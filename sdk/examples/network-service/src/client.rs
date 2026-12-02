@@ -9,6 +9,7 @@ use nieuw_os_net_client::{
     Connection, ConnectionState, Error, Read, Session, Status, DATA, MAX_RESOLVED,
 };
 use nieuw_os_network_service::wire::{self, HeaderFields, Operation, Packet};
+use nieuw_os_network_service::DNS_TIMEOUT_TICKS;
 use nieuw_os_sdk_runtime::{
     native, Error as RuntimeError, Handle, NetworkSource, Outgoing, ReceiveEndpoint, Received,
     SendEndpoint, Transport, WaitCondition,
@@ -830,13 +831,20 @@ const SLIRP_NAME: &str = "example.com";
 /// RFC 6761 reserved name: the real resolver must answer NXDOMAIN; the
 /// harness tells NXDOMAIN from an empty NOERROR on the wire.
 const SLIRP_MISSING: &str = "missing.invalid";
+/// Mode 10: the scripted resolver withholds the reply to the first query for
+/// this name until the fresh query arrives, then sends that late reply
+/// (203.0.113.10) before the fresh answer (203.0.113.20).
+const SLIRP_LATE: &str = "late.test";
+const SLIRP_FRESH: [u8; 4] = [203, 0, 113, 20];
 /// N02-T6: the lease comes from QEMU's libslirp DHCP server. App A resolves a
 /// public name through the lease DNS server (forwarded by libslirp to the
 /// host's real resolver), records the first answer and the answer count and
-/// gets NotFound for a reserved .invalid name;
+/// expects NotFound (mode 7), Timeout (mode 8) or ServerFailure (mode 9) for
+/// a reserved .invalid name, or in mode 10 a Timeout and then only the fresh
+/// answer for a late name, according to the fixture selected by the manifest;
 /// app B, without a UDP/53 grant, is refused and fetches over HTTP from the
 /// host alias 192.0.2.1, which libslirp translates to the harness oracle.
-fn slirp(session: &mut Session<NativeTransport>, slot: usize, first: u16) -> ! {
+fn slirp(session: &mut Session<NativeTransport>, slot: usize, first: u16, mode: u64) -> ! {
     let wait = 3000;
     if slot == 0 {
         let start = tick();
@@ -852,10 +860,35 @@ fn slirp(session: &mut Session<NativeTransport>, slot: usize, first: u16) -> ! {
         support::put(624, tick());
         support::put(656, u64::from(u32::from_be_bytes(out[0])));
         support::put(664, count as u64);
-        check(
-            resolve(session, SLIRP_MISSING, wait) == Err(Error::Service(Status::NotFound)),
-            163,
-        );
+        if mode == 8 || mode == 10 {
+            let name = if mode == 8 { SLIRP_MISSING } else { SLIRP_LATE };
+            let budget = 700;
+            let start = tick();
+            check(
+                resolve(session, name, budget) == Err(Error::Service(Status::Timeout)),
+                164,
+            );
+            let elapsed = tick().checked_sub(start).unwrap_or_else(|| fail(165));
+            check((DNS_TIMEOUT_TICKS..budget).contains(&elapsed), 165);
+            support::put(632, elapsed); // Elapsed ticks of the Timeout (modes 8 and 10).
+            if mode == 10 {
+                // A fresh query; the late reply to the first one must not answer it.
+                let fresh = resolve(session, SLIRP_LATE, budget);
+                check(fresh == Ok(SLIRP_FRESH), 166);
+                support::put(640, u64::from(u32::from_be_bytes(SLIRP_FRESH)));
+            }
+        } else if mode == 9 {
+            check(
+                resolve(session, SLIRP_MISSING, wait) == Err(Error::Service(Status::ServerFailure)),
+                167,
+            );
+            support::put(632, Status::ServerFailure as u64);
+        } else {
+            check(
+                resolve(session, SLIRP_MISSING, wait) == Err(Error::Service(Status::NotFound)),
+                163,
+            );
+        }
     } else {
         check(
             resolve(session, SLIRP_NAME, wait) == Err(Error::Service(Status::Access)),
@@ -932,8 +965,9 @@ fn run() -> ! {
     if support::word(104) == 6 {
         dhcp(&mut session, slot, first)
     }
-    if support::word(104) == 7 {
-        slirp(&mut session, slot, first)
+    let mode = support::word(104);
+    if matches!(mode, 7..=10) {
+        slirp(&mut session, slot, first, mode)
     }
     if support::word(104) == 2 {
         check(slot == 0, 60);

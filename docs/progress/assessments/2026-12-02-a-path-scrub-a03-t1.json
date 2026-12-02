@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "claude/a-path-scrub-20261202",
+  "task": "Sanitise the A evidence group: redact the A03-T1 receipt path prefixes and regenerate the image-viewer R22 leaf gates in a neutral-path sandbox (owner decision 2 Dec)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Receipt: prefix-only redaction. Image-viewer: the four R22 leaf gates were regenerated at the original source commit with toolchain 1.90.0 in a bubblewrap sandbox with neutral paths (same verdicts, 15 host tests), stored as verification-regenerated-20261202 with PROVENANCE.json; the original directory leaves HEAD and stays in history. No criterion, native or score change."
+}

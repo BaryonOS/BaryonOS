@@ -1561,6 +1561,20 @@ fn finish(s: &mut State) -> ! {
         let net = evidence().net.unwrap();
         #[cfg(not(feature = "native-system-tcp"))]
         {
+            // H04-TXDOWN probe modes skip the base ARP/UDP/DNS phase: only the
+            // six raw denials and the post-close stale-capability refusal.
+            #[cfg(any(
+                feature = "test-system-net-link-txdown",
+                feature = "test-system-net-link-txctl"
+            ))]
+            require(
+                net[2..6] == [0, 0, 0, 7] && net[8..13] == [0, 0, 0, 0, 1],
+                b"NET_PROTOCOL_EVIDENCE",
+            );
+            #[cfg(not(any(
+                feature = "test-system-net-link-txdown",
+                feature = "test-system-net-link-txctl"
+            )))]
             require(
                 net[2..6] == [1, 1, 1, 7] && net[8..13] == [2, 2, 1, 1, 1],
                 b"NET_PROTOCOL_EVIDENCE",

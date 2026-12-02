@@ -1,7 +1,9 @@
 #!/bin/bash
+# Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
+for v in R02_SCRATCH R02_WORKTREES; do [[ ${!v:-} == /* && ${!v} != *[[:space:]]* ]] || { echo "$v must be an absolute path without whitespace" >&2; exit 2; }; done
 set -uo pipefail
-W=$HOME/projects/BaryonOS-worktrees/r-track
-S=$HOME/projects/BaryonOS-scratch/r
+W=${R02_WORKTREES:?set R02_WORKTREES}/r-track
+S=${R02_SCRATCH:?set R02_SCRATCH}
 export NOS_BUILD_DIR=$W/build/r NOS_TARGET_DIR=$W/build/r-target CARGO_TARGET_DIR=$W/build/r-target NOS_QEMU_ACCEL=kvm CARGO_NET_OFFLINE=true
 cd "$W" || exit 1
 mkdir -p "$S/baseline2" || exit 1

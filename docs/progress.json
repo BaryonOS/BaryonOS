@@ -661,7 +661,7 @@
       },
       {
         "id": "H02",
-        "remaining": "Define and test the reference device set and physical controller support; cover applicable error/hotplug paths on that set.",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) the unfinished USB-to-input-policy integration per NATIVE-USB-HID.md: bounded kernel/device-service completion handoff, long-lived requester lifecycle and a coexistence contract for other DMA consumers, native in QEMU [H with K and U]; (2) owner names the reference PC set and its USB controllers [owner, via the #667 G2 decision package]; (3) H admits the named controller beyond the qemu-xhci allowlist with a QEMU regression [H]; (4) sanitised physical keyboard, mouse and USB runs on each configuration [H + authorised operator]; (5) physical hotplug and invalid-response matrix on that set [H].",
         "requirements": [
           {
             "description": "Common keyboard and mouse input on the documented reference profile",
@@ -670,7 +670,7 @@
               "native"
             ],
             "observation": "Native display/input and USB boot-protocol keyboard/mouse reports pass in the defined QEMU fixture.",
-            "remaining": "HW-FR target is unset; physical controllers are rejected by the current qemu-xhci allowlist.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) HW-FR target named (OD-HW-TARGETS) [owner, via the #667 G2 decision package]; (2) reference USB controller admitted beyond the qemu-xhci allowlist [H]; (3) sanitised physical keyboard and mouse run on each reference configuration, no device identifiers in public logs (OD-HW-PUBLISH) [H + operator].",
             "evidence": [
               "drivers/ps2/src/lib.rs",
               "kernel/src/m2/xhci/usb.rs",
@@ -686,7 +686,7 @@
               "native"
             ],
             "observation": "Both keyboard and mouse same-port reattach pass. Mouse unplug with a held button, generation retirement, slot reuse and stale work rejection are covered by PR480's USB cases.",
-            "remaining": "Only bounded QEMU root-port fixtures; general hubs, IRQ operation, controller reset and long-lived product policy handoff remain outside acceptance.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical unplug and replug of keyboard and mouse on each reference configuration [H + operator]; (2) hub, IRQ-driven operation and controller reset paths required by the reference controllers, first in QEMU, then physically [H]; (3) bounded completion handoff to the input policy, long-lived requester lifecycle and DMA-consumer coexistence contract (NATIVE-USB-HID.md), native in QEMU [H with K and U]. Bounded QEMU root-port fixtures alone are not acceptance.",
             "evidence": [
               "kernel/src/m2/xhci/usb.rs",
               "tools/run_usb_hid.py",
@@ -701,7 +701,7 @@
               "native"
             ],
             "observation": "xHCI fault/no-DMAR/read-only cases and strict descriptor/report parsing exist; the fixture retains retired pages and checks canaries. Update 25 Nov 2026 (#515, 744f1b75; ledger H02-T5 verified): the opt-in native-usb-hid-refusal profile refuses four out-of-profile devices on root port 1 (hub, non-boot tablet, high-speed keyboard, USB storage), keeps serving the boot mouse on port 2 and recovers port 1 with a new-generation boot keyboard after unplug (QEMU only).",
-            "remaining": "Physical invalid-response matrix is absent; some malformed responses have host-only evidence; canaries detect writes and do not themselves prevent them.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical invalid-response and refusal matrix on the reference controllers [H + operator]; (2) native evidence for the malformed responses that currently have host-only tests [H]; (3) DMA containment record per configuration (shared with H06 row 3) [H].",
             "evidence": [
               "drivers/usb/src/lib.rs",
               "kernel/src/m2/xhci.rs",
@@ -715,7 +715,7 @@
       },
       {
         "id": "H03",
-        "remaining": "Complete product audio/GPU interfaces and agreed budgets, then physical measurement and practical usability trials.",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H03-T3b capless ingress on the four VM-SND-1 endpoints: engine admission [B], trusted boot bindings [K], broker and native fixture [H], exact-head GO from K and B; (2) output-only ring-3 audio broker with the AUDIO right and syscall block 0xC0-0xCF, native oracle kept [H, K; B Security Floor review]; (3) required GPU feature set decided [owner, via the #667 G2 decision package]; (4) audio and graphics budgets frozen [H with R]; (5) physical output, latency and usability on the reference PC [H, R, U + operator; capture equipment from the owner].",
         "requirements": [
           {
             "description": "Native graphics output",
@@ -724,7 +724,7 @@
               "native"
             ],
             "observation": "GOP framebuffer display and four DISPI modes have pixel-oracle evidence; PR480 repeats positive raw33 and expected unsupported-device refusal raw35.",
-            "remaining": "No physical GPU/display test, EDID/timing coverage or product ring-3 mode-change service.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical GOP display run with EDID and timing record on each reference configuration [H + operator]; (2) product ring-3 mode-change service where the frozen budgets require it [H with U].",
             "evidence": [
               "kernel/src/framebuffer.rs",
               "docs/implementation/NATIVE-DISPI-MODESET.md",
@@ -739,7 +739,7 @@
               "source"
             ],
             "observation": "The reference contract treats GOP as baseline while required acceleration/device families still need selection.",
-            "remaining": "Required GPU feature set and physical target are not decided; no hardware acceptance.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) required GPU feature set for H03 decided; OD-HW-FAMILIES places GPU acceleration in later product development without removing the condition [owner, via the #667 G2 decision package]; (2) implementation and physical test of that set [H].",
             "evidence": [
               "docs/drivers/HARDWARE-TARGETS.md",
               "docs/drivers/hardware-matrix.json"
@@ -752,7 +752,7 @@
               "native"
             ],
             "observation": "All five kernel-only virtio-snd cases pass at PR480: normal, no-device, access-platform refusal, fence-reinit and quarantine, each raw33. H03-T3c source hardening is included.",
-            "remaining": "PCM/WAV emulator output is not audible hardware playback; ring-3 audio broker/app capability and native audio service remain absent. Configuration changes after DRIVER_OK remain open.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) the four boot-created VM-SND-1 ingress endpoints refuse capability-carrying messages before enqueue, with per-endpoint negative tests and unchanged ordinary IPC [engine admission B, trusted boot bindings K, broker and native fixture H; exact-head GO from K and B]; (2) output-only ring-3 broker with the manifest-only AUDIO right, 0xC0-0xCF calls and KERNEL-AND-SECURITY-CONTRACT section 4 rows [H with K]; (3) native evidence for bounded control progress including Flush with saturated data queues, revocation, cleanup and broker crash recovery, PCM/WAV oracle kept [H]; (4) configuration changes after DRIVER_OK [H]; (5) audible playback on the reference PC [H + operator].",
             "evidence": [
               "kernel/src/m2/snd.rs",
               "drivers/virtio-snd/src/queue.rs",
@@ -767,7 +767,7 @@
             "implementation": "missing",
             "verification": [],
             "observation": "No physical budget acceptance record exists in the hardware matrix.",
-            "remaining": "Freeze budgets and measure actual output, workload/underrun behavior, latency and usability on the selected physical configuration.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) audio and graphics budgets frozen in a decision; ADR-R02-L1-BUDGETS covers input-to-display only [H with R]; (2) capture equipment provided [owner, via the #667 G2 decision package]; (3) physical output, underrun and latency measurement [H with R + operator]; (4) usability trial [U].",
             "evidence": [
               "docs/drivers/hardware-matrix.json",
               "docs/FULL-TEST-RELEASE.md"
@@ -777,7 +777,7 @@
       },
       {
         "id": "H04",
-        "remaining": "Native virtual networking advances must be retained as evidence; H04 still requires named supported physical hardware and the agreed connection families.",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H04-TXDOWN (-27) implemented and native-tested per #600 with N review [H, N]; (2) virtio-net re-initialisation after S3 wake, native [H]; (3) reference PC with its wired NIC named [owner, via the #667 G2 decision package]; (4) driver and physical runs for the named NIC [H + operator]; (5) Wi-Fi chipset and agreed Bluetooth scope decided, then implemented and tested [owner, via the #667 G2 decision package], [H].",
         "requirements": [
           {
             "description": "Ethernet on supported hardware",
@@ -786,7 +786,7 @@
               "native"
             ],
             "observation": "virtio-net provides real native packets in the QEMU profile; no accepted physical NIC is recorded.",
-            "remaining": "A supported physical NIC and driver remain required; e1000e is unsupported in the current matrix and no e1000e driver path exists.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) reference PC and its wired NIC family named; wired Ethernet has priority under OD-HW-FAMILIES [owner, via the #667 G2 decision package]; (2) native driver for that family, with a QEMU model where one exists [H]; (3) sanitised physical link, traffic and failure run without MAC addresses (OD-HW-PUBLISH) [H + operator].",
             "evidence": [
               "drivers/virtio-net/src/lib.rs",
               "kernel/src/m2/m3/network.rs",
@@ -801,7 +801,7 @@
               "source"
             ],
             "observation": "These device families remain owner scope decisions and have no supported driver rows.",
-            "remaining": "Select chipsets, firmware/licensing and exact Bluetooth scope; implement and test physical paths.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) Wi-Fi chipset, firmware licence and exact Bluetooth scope decided; OD-HW-FAMILIES places them after the priority families without removing the condition [owner, via the #667 G2 decision package]; (2) drivers and physical tests [H].",
             "evidence": [
               "docs/drivers/HARDWARE-TARGETS.md",
               "docs/drivers/hardware-matrix.json"
@@ -814,7 +814,7 @@
               "native"
             ],
             "observation": "Native link down/up clears retained RX, preserves down-window no-send invariants and reacquires a fresh neighbor; link-storm exhaustion resets/latches the device. Network integration adds reconnect/configuration work. Update 27 Nov 2026 (#601, 8ee0d501): the H04-TXDOWN amendment to ADR-H04-LINK-20261119 decides that a TX completed across a link-down edge returns -27 (TX_EDGE); design only.",
-            "remaining": "Hardware unplug/cable/radio/sleep-resume is untested; in-flight TX at the down edge is decided (-27, #601) but not implemented or native-tested (#600).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) in-flight TX at the link-down edge returns -27 TX_EDGE, implemented from the feature-off baseline with N review of the syscall exemption and tx_edge_completed at most tx_completed, native gate passing (#600) [H, N]; (2) virtio-net re-initialisation or fail-closed refusal after an S3 wake, native [H]; (3) physical cable unplug, radio loss and sleep-resume on the reference NIC [H + operator].",
             "evidence": [
               "tools/run_net_link.py",
               "docs/implementation/VIRTIO-NET.md",
@@ -828,7 +828,7 @@
       },
       {
         "id": "H05",
-        "remaining": "Preserve the completed QEMU work while requiring physical firmware, power/battery scope and complete product resume evidence.",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H05-T5c slices 2-4 and T5e/T5f with B (UNLOCK, authentication) and S (post-wake remount) [B, S, H]; (2) B implements the agreed O5 mutation freeze through export, durable commit and LOCK, then H's production SUSPEND gate (T5d-P) [B, then H]; (3) OQ1 product-S3 lifecycle: sensitive plaintext, derived keys and recovery secrets removed from the relevant processes and services, or a controlled S3 refusal, natively verified [B with H, K, U]; (4) app-level shutdown flow [H with U]; (5) physical power profile (power-button wake decided; battery stays in scope) [owner decided, via the #667 G2 decision package]; (6) physical S5, S3, thermal and battery measurement on the reference PC [H + operator].",
         "requirements": [
           {
             "description": "ACPI shutdown and safe flush/recovery",
@@ -837,7 +837,7 @@
               "native"
             ],
             "observation": "Latest native-power performs five S5 shutdowns and corrupted-DSDT refusal; the power-system gate includes normal, flush-error and flush-timeout plus cold recovery.",
-            "remaining": "Physical ACPI firmware and app-level save/discard/cancel shutdown flows are not accepted.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) app-level save, discard and cancel shutdown flow with native evidence [H with U]; (2) physical S5 on each reference configuration's firmware [H + operator].",
             "evidence": [
               "drivers/acpi-power/src/lib.rs",
               "tools/test_power_system.py",
@@ -852,8 +852,8 @@
             "verification": [
               "native"
             ],
-            "observation": "PR480 covers three S3 cycles plus corrupt FACS, stale-token, unarmed-wake and FACS-end refusal. Expected exits are33/39/37/37/39, all without timeout.",
-            "remaining": "QMP wake under one QEMU/OVMF policy only; physical wake sources, AML _PTS/_WAK, wider firmware and SMP/FPU product resume remain unverified.",
+            "observation": "PR480 covers three S3 cycles plus corrupt FACS, stale-token, unarmed-wake and FACS-end refusal. Expected exits are 33/39/37/37/39, all without timeout.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical wake source: the power button (OD-HW-POWER decided on 2 December 2026) [owner decided]; (2) physical S3 including AML _PTS/_WAK on the reference firmware [H + operator]; (3) SMP and FPU state across product resume [H with K].",
             "evidence": [
               "kernel/src/m2/sleep.rs",
               "tools/run_sleep.py",
@@ -868,7 +868,7 @@
               "native"
             ],
             "observation": "Current 12-stage power gate passes S3 loss refusal, RNG reinit and held-completion quiescence plus cold recovery; broker device-access latches/counters are present. Update 26-27 Nov 2026: virtio-blk lane 0 is re-validated and re-initialised after an S3 wake, with quarantine -24 on refusal and O13 latch carryover (#556, 945847d8; ledger H05-T5c verified); in the TEST profiles SUSPEND refuses with -25 unless the Key Service instance is LOCKED and erased (#597, 8b00a9c0; ledger H05-T5d-T verified), and the noscrub red control halts with LOCK_STACK_RESIDUE before SUSPEND (#613, af7415df). All QEMU/TCG.",
-            "remaining": "The entropy delivery demonstration is kernel-driven; block re-initialisation covers lane 0 with no ring-3 block capability (T5c slices 2-4: key erasure/UNLOCK, post-wake remount, ring-3 re-grant remain open); production LOCK waits for owner decision O5; complete product device/session survival is not established. Some latches are source/counter checks only.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) T5c slice 2: key erasure and UNLOCK after B lands UNLOCK and the kernel-checkable authentication signal [B, then H]; (2) T5c slice 3: post-wake remount with -26 RemountRefused per VOLUME-POST-WAKE-REMOUNT [S with H]; (3) T5c slice 4: ring-3 block re-grant [H]; (4) T5e and T5f-1 (-28 NOT_AUTHENTICATED) [H after B]; (5) B implements the agreed O5 mutation freeze through export, durable commit and LOCK, then H's production SUSPEND gate (T5d-P) [B, then H]; (6) OQ1 product-S3 lifecycle: sensitive plaintext, derived keys and recovery secrets removed from the relevant processes and services, or a controlled S3 refusal, natively verified, ownership agreed with H, K, U [B]; (7) source-or-counter-only latches given native checks [H].",
             "evidence": [
               "kernel/src/m2/m3/keyring.rs",
               "kernel/src/m2/m3/volume.rs",
@@ -886,7 +886,7 @@
             "implementation": "missing",
             "verification": [],
             "observation": "OD-HW-POWER and HW-FR remain open; no measured thermal or battery support record exists.",
-            "remaining": "Define the hardware power profile and measure thermal/battery, wake reliability and energy on physical devices.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) hardware power profile: battery support stays in scope, so a battery-powered second configuration (RC-2) is required (OD-HW-POWER decided on 2 December 2026) [owner decided]; (2) thermal, battery, wake-reliability and energy measurement on the reference configurations [H + operator].",
             "evidence": [
               "docs/drivers/hardware-matrix.json",
               "docs/drivers/physical-protocols.json"
@@ -896,7 +896,7 @@
       },
       {
         "id": "H06",
-        "remaining": "No point can be awarded for protocols or emulation alone; multiple named physical configurations must pass.",
+        "remaining": "Physical only (updated 2026-12-02 @6d1cfe01): (1) owner names at least two x86-64 reference configurations, starting with one available controlled machine, plus operator and signer (OD-HW-TARGETS, OD-HW-SIGNERS), R03 install transport (OD-HW-FAMILIES) and capture route [owner, via the #667 G2 decision package]; (2) signed, sanitised HW-INV runs on each configuration against an independent Linux inventory [H + operator]; (3) every applicable hardware-matrix family passes per configuration, including storage (USB mass storage as install transport, NVMe/AHCI) and entropy (RNG) [H]; (4) per-configuration DMA/IOMMU record [H].",
         "requirements": [
           {
             "description": "Several predefined representative physical PC configurations",
@@ -905,7 +905,7 @@
               "source"
             ],
             "observation": "No representative physical PC configurations have been selected: HW-FR target is null. VM-FR and VM-VMW are emulation profiles; nine hardware owner decisions remain open.",
-            "remaining": "Select the representative PC set and settle required device families and measurement/capture arrangements.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) at least two distinct x86-64 reference configurations named, the first an available controlled machine; no invented identity and no purchase without permission (OD-HW-TARGETS) [owner, via the #667 G2 decision package]; (2) authorised operator and signing identity named (OD-HW-SIGNERS) [owner, via the #667 G2 decision package]; (3) R03 install transport and capture equipment decided [owner, via the #667 G2 decision package].",
             "evidence": [
               "docs/drivers/hardware-matrix.json",
               "docs/drivers/HARDWARE-TARGETS.md"
@@ -918,7 +918,7 @@
               "native"
             ],
             "observation": "All HW-FR entries are pending or unsupported with evidence_level none; H06-T4 prepares protocols and signature validation only. H06-T3 adds a read-only native-hw-inventory kernel/loader pair that emits the HW-INV markers; it passes two QEMU configurations against QMP query-pci and configured CPUID/DMAR, and its inventory is rejected as a virtual capture. H06-T5 makes every terminal path of that pair halt without port 0xF4 (four QEMU fixtures). H06-T6 packs it into a deterministic raw GPT/FAT32 image with a recorded SHA-256 that boots in QEMU as a disk. H06-T7 adds the serial-timeout fixture and an HLT=1 check for every terminal fixture. H06-T8 (#507, 78dc7b18, 25 Nov 2026) makes every full-line fixture marker an exact-line match and reruns all HW-INV cases natively in QEMU.",
-            "remaining": "Physical operators, authorization and signed actual runs remain missing; host validation of evidence format proves no device support.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) HW-INV removable image booted on each configuration through the one-time boot menu, with signed, sanitised capture compared against an independent Linux inventory (OD-HW-BOOT, OD-HW-INV-ROUTE) [H + operator]; (2) the H02-H05 family rows and every other applicable matrix family (storage including USB mass storage, NVMe and AHCI; entropy; ACPI; VT-d) pass per configuration; storage and RNG have no physical row yet [H].",
             "evidence": [
               "docs/drivers/hardware-matrix.json",
               "docs/drivers/physical-protocols.json",
@@ -934,7 +934,7 @@
               "native"
             ],
             "observation": "The matrix names trusted kernel transport versus unsupported isolation. VT-d-contained qemu-xhci exercises bounded DMA and refusal fixtures.",
-            "remaining": "No general physical DMA/IOMMU acceptance or user-driver isolation across the representative configurations.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical DMAR/IOMMU record and per-device DMA containment statement for each configuration [H]; (2) user-driver isolation limits stated in the matrix for each configuration [H].",
             "evidence": [
               "docs/drivers/DRIVER-ARCHITECTURE.md",
               "kernel/src/m2/iommu.rs",
@@ -2330,7 +2330,7 @@
       },
       {
         "id": "R01",
-        "remaining": "Complete and test the real installer/recovery chain; do not confuse app INSTALL transactions or a Windows QEMU bundle with OS installation.",
+        "remaining": "No OS installer exists. A native installer, an integrated upgrade and independent-recovery chain and a physical practical test all remain; the physical parts need the reference-hardware and physical-operation owner decisions.",
         "requirements": [
           {
             "description": "User installs the OS using controlled preserve/wipe choices",
@@ -2338,12 +2338,13 @@
             "verification": [
               "source"
             ],
-            "observation": "The complete OS installer is explicitly a proposal; current INSTALL APIs are app/storage transactions and do not implement physical OS partition installation.",
-            "remaining": "Implement native disk inventory/GPT/plan execution, stable target identity, preserve/wipe authorization and accessible installer flow.",
+            "observation": "updated 2026-12-02 @6d1cfe01: docs/product/new-os-installer-spec.md is still a proposal and states that no installer has been built or released; no installer source landed since 24 November. The INSTALL APIs in sdk/app-management remain app and storage transactions, not OS installation.",
+            "remaining": "(1) R with S: native disk inventory and GPT plan execution with stable target identity; (2) R with B: preserve/wipe authorization with explicit confirmation under the Security Floor; (3) R with U: accessible installer flow following ADR-058 conventions; (4) R: native QEMU gate on a disposable image proving both the preserve and the wipe path; (5) owner: the R03-INSTALL install-target transport left open in ADR-H-AUDIO-HW-OWNER-20261127.",
             "evidence": [
               "docs/product/new-os-installer-spec.md",
               "docs/roadmap-pipeline/ledger.json",
-              "sdk/app-management/src/installer.rs"
+              "sdk/app-management/src/installer.rs",
+              "https://github.com/BaryonOS/BaryonOS/pull/634"
             ]
           },
           {
@@ -2352,33 +2353,37 @@
             "verification": [
               "native"
             ],
-            "observation": "Existing B03 signed update slots, interrupted-update and cold volume recovery have bounded native evidence; PR477/480 preserve uncertain storage outcomes.",
-            "remaining": "These isolated fixtures do not prove an integrated installed product, independent recovery medium or preserve/wipe recovery on physical hardware.",
+            "observation": "updated 2026-12-02 @6d1cfe01: B03 (signed updates and rollback) is accepted. Since 24 November the B-owned REL-05 trial boot with TPM 2.0 (#524), the TPM_UNENROLLED halt (#608) and the S7 anchor authority (#649) landed. They remain isolated fixtures, not an installed-product upgrade or recovery chain.",
+            "remaining": "(1) R: one native gate that upgrades an installed image, rolls it back and checks preserved user data by hash; (2) R with B: independent recovery medium that boots, verifies and restores, as a native gate; (3) H with owner: the same chain on physical reference hardware (owner lever).",
             "evidence": [
               "boot/loader/src/signed.rs",
               "docs/implementation/B03-SIGNED-UPDATES.md",
               "docs/verification/B03-ACCEPTANCE.md",
               "docs/verification/B03-KEY-POLICY-1.md",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45304894273/job/138146193206"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45304894273/job/138146193206",
+              "https://github.com/BaryonOS/BaryonOS/pull/524",
+              "https://github.com/BaryonOS/BaryonOS/pull/608",
+              "https://github.com/BaryonOS/BaryonOS/pull/649"
             ]
           },
           {
             "description": "Practical independent recovery test on supported hardware",
             "implementation": "missing",
             "verification": [],
-            "observation": "HW-FR target and physical install protocol owner decisions remain open.",
-            "remaining": "Named hardware, authorized physical installation and user practical recovery task are required.",
+            "observation": "updated 2026-12-02 @6d1cfe01: ADR-H-AUDIO-HW-OWNER-20261127 (#634) decided boot medium, disk protection, capture and publication rules, but OD-HW-TARGETS stays open: no reference configuration or device identity exists, so every physical protocol is blocked.",
+            "remaining": "(1) owner: reference PC decision (OD-HW-TARGETS, #667 owner lever); (2) owner: explicit permission for physical install and wipe on that device; (3) H: named entry in docs/drivers/hardware-matrix.json; (4) R with U: practical install and recovery task performed by a user (human evidence).",
             "evidence": [
               "docs/drivers/physical-protocols.json",
               "docs/drivers/hardware-matrix.json",
-              "docs/FULL-TEST-RELEASE.md"
+              "docs/FULL-TEST-RELEASE.md",
+              "https://github.com/BaryonOS/BaryonOS/pull/634"
             ]
           }
         ]
       },
       {
         "id": "R02",
-        "remaining": "Define budgets, finish a stable combined product image and run the specified endurance and physical measurements.",
+        "remaining": "Tier 1 targets are decided (ADR-R02-L1-BUDGETS-20261127) but every profile cell is still open, no guest-side timestamp exists, no stable combined image exists and no physical reference hardware exists. Physical acceptance is an owner lever.",
         "requirements": [
           {
             "description": "Predefine duration, workload, energy, memory and latency budgets",
@@ -2386,20 +2391,21 @@
             "verification": [
               "source"
             ],
-            "observation": "2026-11-27 @3be6d3ef: FR-R02 prescribes 100 cold starts and 24 hours of combined product use. ADR-R02-L1-BUDGETS-20261127 (project owner, 2026-11-27, recorded in #530 issuecomment-7219541052) fixes the tier 1 product targets: first visible feedback p50 50 ms, p95 100 ms and p99 200 ms at most; light-interaction completion p95 250 ms at most; at least 60 Hz with no 60 Hz cap; idle CPU at most 1 % of one core on physical reference hardware; no persistent memory growth after warm-up. It also fixes the physical, KVM, WHPX and TCG profile rules, metric and percentile definitions and freeze-before-measuring. Per-profile hardware, resolution, methods, final workload, and memory and energy budgets remain open cells.",
-            "remaining": "Freeze the open per-profile cells (reference hardware, input-to-display and energy method, a 1 ms guest timestamp, a present timestamp, final workload and memory budget) before each acceptance measurement.",
+            "observation": "updated 2026-12-02 @6d1cfe01: ADR-R02-L1-BUDGETS-20261127 fixes the tier 1 targets (first feedback p50 50 ms, p95 100 ms, p99 200 ms; light completion p95 250 ms; 60 Hz base without cap; idle CPU 1 % of one core on physical hardware; no persistent memory growth) and the profile rules. No open cell has been frozen since. The application clock is still the 100 Hz kernel tick.",
+            "remaining": "(1) K: guest timestamp source with at most 1 ms resolution readable by the compositor; (2) U: compositor present timestamp at the first commit with changed tiles; (3) R with U: frozen KVM diagnostic protocol (workload, interaction classes, sample counts, percentile rule) in a new docs/verification/r02-*-YYYYMMDD/ directory; (4) H with owner: physical reference hardware, resolution, refresh rates, input-to-display method and energy method; (5) R with U: final combined workload and memory budget per profile. (6) R with owner: the energy budget value, frozen before the first energy measurement; a method alone cannot establish budget compliance.",
             "evidence": [
               "docs/FULL-TEST-RELEASE.md",
               "docs/roadmap-pipeline/ledger.json",
-              "https://github.com/BaryonOS/BaryonOS/blob/3be6d3efb660caa16d198e34f2cc4cd8588d9bba/docs/DECISIONS.md"
+              "https://github.com/BaryonOS/BaryonOS/blob/3be6d3efb660caa16d198e34f2cc4cd8588d9bba/docs/DECISIONS.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/DECISIONS.md"
             ]
           },
           {
             "description": "Meet endurance and data-integrity budgets on physical hardware",
             "implementation": "missing",
             "verification": [],
-            "observation": "Component/native cold recovery and repeated S3/S5 demonstrate bounded tests only; HW-FR has no accepted physical evidence.",
-            "remaining": "No one-image 100-cold-start/24-hour physical combined-workload evidence, energy measurements or product-wide leak/integrity assessment.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Unchanged since 24 November: no stable combined final image and no physical reference hardware; component cold recovery and repeated S3/S5 remain bounded tests.",
+            "remaining": "(1) R: define the stable combined final image and FR-R02 workload; (2) R: VM-FR rehearsal of 100 cold starts and a 24-hour combined session with a memory and integrity observer; (3) H with owner: the same run on physical reference hardware with energy measurement (owner lever); (4) R with S: product-wide leak and data-integrity assessment.",
             "evidence": [
               "docs/drivers/hardware-matrix.json",
               "tools/test_power_system.py",
@@ -2413,8 +2419,8 @@
             "verification": [
               "native"
             ],
-            "observation": "PR480 passes the scripted native window-session gates at scales 1 and 2 on merge checkout 4677238. R02 performance candidates since then (local KVM A/B, 5+5 window sessions each, host-side 0.2 s screendump grid, not hosted or physical): #540 (ffea3883, 2026-11-26) changed-region repaint, run median 26.93 to 19.50 s; #578 (8033e2dd, 2026-11-26) compositor clock once per pass, 19.25 to 17.21 s; #603 (ae0fbd5a, 2026-11-27) SUR1 reply wait with ipc_wait and a 150-tick deadline, 37.60 to 36.86 s with --clipboard --workspace. Tier 1 targets are decided; profile-specific measurement details remain open, and existing runs do not establish compliance. These automated interaction and recovery checks do not establish product latency, physical performance or human usability acceptance. Separately, the historical Windows/WHPX A/B study measures idle CPU use on its own frozen sources.",
-            "remaining": "Current-source physical performance and human usability acceptance are absent; retained ignored UX tests/known limitations must be resolved or scoped by the fixed contract.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Since #603 the only new R02 measurement is the #632 tick-split diagnostic: six interleaved local KVM window sessions on bbdbea88, one arm with a diagnostic snapshot patch, 10 ms guest ticks; it localises repaint time but is neither acceptance nor tier 1 evidence. The KVM completion proxies (0.37 to 0.70 s medians on a 0.2 s grid) remain a coarse indication of a gap to the 250 ms completion target. Open R work: #661 (leaf-local fault isolation, unmerged, one open review finding, native per-leaf fixture waits for K's reporter); #602 (K, H1 1.111 against the unchanged 1.05 limit, on hold).",
+            "remaining": "(1) R: KVM guest-side measurement against tier 1 once timestamp cells (1) and (2) of row 1 exist, as a diagnostic regression guard only; (2) R with U: close the full-window repaint gap to the 250 ms completion target; (3) R with K: leaf-local fault isolation (#661) with a source-bound native fixture; (4) H with owner: physical input-to-display acceptance measurement; (5) U with owner: human usability evaluation; (6) R: resolve or scope the retained ignored UX tests.",
             "evidence": [
               "docs/implementation/VM-HARDWARE-AND-PERFORMANCE.md",
               "docs/implementation/GUI-IDLE-WAIT.md",
@@ -2424,14 +2430,17 @@
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640704/job/138191630768",
               "https://github.com/BaryonOS/BaryonOS/blob/ae0fbd5a0d06a727db00276927645fc8be631e6b/docs/verification/r02-window-baseline-20261126/README.md",
               "https://github.com/BaryonOS/BaryonOS/blob/ae0fbd5a0d06a727db00276927645fc8be631e6b/docs/verification/r02-compositor-turn-ab-20261126/README.md",
-              "https://github.com/BaryonOS/BaryonOS/blob/ae0fbd5a0d06a727db00276927645fc8be631e6b/docs/verification/r02-sur1-ipc-wait-20261127/README.md"
+              "https://github.com/BaryonOS/BaryonOS/blob/ae0fbd5a0d06a727db00276927645fc8be631e6b/docs/verification/r02-sur1-ipc-wait-20261127/README.md",
+              "https://github.com/BaryonOS/BaryonOS/pull/661",
+              "https://github.com/BaryonOS/BaryonOS/pull/602",
+              "https://github.com/BaryonOS/BaryonOS/blob/3009755beedc3cd98605d3a8a2e2f6441ba2ae5b/docs/verification/r02-repaint-tick-split-20261127/README.md"
             ]
           }
         ]
       },
       {
         "id": "R03",
-        "remaining": "Retain the implemented governance foundations, but complete SBOM, reproducibility, supported maintenance and concrete product obligations before accepting R03.",
+        "remaining": "Same-host default-profile reproduction now matches; independent-environment and release-image reproduction, an SBOM, a supported release and patch policy and concrete accessibility and privacy obligations remain.",
         "requirements": [
           {
             "description": "Independent reproducible release build",
@@ -2439,12 +2448,14 @@
             "verification": [
               "host"
             ],
-            "observation": "tools/repro_check.py compares two isolated default builds on one host. The recorded actual run completed but returned exit1 because loader and ESP payload differed.",
-            "remaining": "Resolve nondeterminism and reproduce a final release independently with complete source/tool/firmware/input binding; same-host payload comparison is not disk-image reproduction.",
+            "observation": "updated 2026-12-02 @6d1cfe01: #493 (B04) made the UEFI loader link deterministic (/Brepro, /DEBUG:NONE). tools/repro_check.py at 0c590f13 reports no differences for kernel, loader and ESP payload: same host, same checkout path, default profile. This is not independent-environment or disk-image reproduction.",
+            "remaining": "(1) R with CI: reproduction in an independent environment (second host or hosted runner) with source, tool and firmware binding; (2) R: release profile and full disk-image comparison, not only the payload; (3) R with B: release provenance record bound to the compared artifacts.",
             "evidence": [
               "tools/repro_check.py",
               "tools/tests/test_repro_check.py",
-              "docs/roadmap-pipeline/receipts/B04-T2.json"
+              "docs/roadmap-pipeline/receipts/B04-T2.json",
+              "https://github.com/BaryonOS/BaryonOS/blob/ae735e2ce66fbf44a9b7535b4b2b10a969b15d04/docs/verification/b04-repro-loader-20261124/README.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/ae735e2ce66fbf44a9b7535b4b2b10a969b15d04/docs/verification/b04-repro-loader-20261124/repro/4-head-green.json"
             ]
           },
           {
@@ -2453,8 +2464,8 @@
             "verification": [
               "source"
             ],
-            "observation": "MPL-2.0 scope and third-party notices are applied; R03-T1 SBOM generator is still blocked and tools/sbom.py is absent.",
-            "remaining": "Complete SBOM for the actual image, direct/transitive crates, vendored patches, tools, firmware, fonts and models with verified license records.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Unchanged since 24 November: licence scope and notices are applied; tools/sbom.py is still absent.",
+            "remaining": "(1) R: SBOM generator for the actual image covering direct and transitive crates and vendored patches; (2) R: tools, firmware, fonts and models with verified licence records; (3) R: host test and CI binding of the SBOM to a release build.",
             "evidence": [
               "LICENSE",
               "LICENSING.md",
@@ -2469,11 +2480,13 @@
             "verification": [
               "source"
             ],
-            "observation": "SECURITY.md describes active main development and explicitly no supported production release, structured older-version support or guaranteed remediation deadline.",
-            "remaining": "Establish supported release/version periods, patch/advisory roles, production signing/key compromise recovery and maintenance responsibilities.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Unchanged since 24 November: SECURITY.md states active main development without a supported production release; ADR-B04-POLICY-DIRECTION-20261127 approves the D1-D7 signing-policy direction for design and bounded synthetic implementation (#644); production authorisation, production keys and release support are not decided.",
+            "remaining": "(1) owner: supported release and version periods; (2) R with B: patch and advisory roles; implementation and production authorisation of signing and key-compromise recovery within the approved D1-D7 direction; (3) owner: named maintenance responsibilities.",
             "evidence": [
               "SECURITY.md",
-              "docs/implementation/EUROPE-AND-RELEASE.md"
+              "docs/implementation/EUROPE-AND-RELEASE.md",
+              "https://github.com/BaryonOS/BaryonOS/pull/644",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/DECISIONS.md"
             ]
           },
           {
@@ -2482,8 +2495,8 @@
             "verification": [
               "source"
             ],
-            "observation": "SECURITY.md provides the concrete GitHub private vulnerability-report URL, report contents, private follow-up and disclosure process.",
-            "remaining": "No reporting-channel test or guaranteed response time was established here; full release triage/patch capability remains separate.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Unchanged: SECURITY.md provides the private vulnerability-report route and disclosure process.",
+            "remaining": "(1) owner: response-time commitment; (2) R: a recorded reporting-channel test procedure that sends no external report without owner permission.",
             "evidence": [
               "SECURITY.md"
             ]
@@ -2494,8 +2507,8 @@
             "verification": [
               "source"
             ],
-            "observation": "Release requirements and privacy/accessibility design baselines are documented; the document explicitly disclaims implementation/certification/legal conformity.",
-            "remaining": "Determine concrete distribution/role applicability and produce product accessibility/privacy/data-flow and human validation evidence. This audit makes no current legal conclusion.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Unchanged: release, privacy and accessibility baselines are documented and explicitly disclaim certification and legal conformity.",
+            "remaining": "(1) owner: distribution role and applicable obligations (no legal conclusion is made here); (2) U with R: product accessibility evidence; (3) B with R: privacy and data-flow record; (4) U with owner: human validation with real participants (owner lever).",
             "evidence": [
               "docs/implementation/EUROPE-AND-RELEASE.md",
               "docs/LOCAL-PRIVACY-CONTRACT.md",

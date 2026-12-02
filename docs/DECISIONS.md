@@ -5,6 +5,69 @@ This document distinguishes the decisions and authority of the project owner
 from those of the executing roles. Source quotations retain their original
 wording and speaker.
 
+## ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202 — Personal e-mail addresses are confidential personal data
+
+**Status:** accepted. It formalises the project owner's decision of 2 December
+2026, relayed by the PR guard and recorded without any personal value in
+issue 667 (comment 7344360781). It is permanent and binding for all current and
+future specialists, extends ADR-HW-PRIVACY-ISOLATION-20261202 and adds no new
+layer, label or merge block. No address is named in this record.
+
+**Decision:**
+
+1. **Classification.** Personal e-mail addresses of the project owner and of
+   any contributor are confidential personal data. Values are held only in
+   confidential reports to the owner and never in the repository, issues, pull
+   requests, logs, evidence, prompts or memory notes.
+2. **Commit identity.** Commits use only the owner's verified GitHub noreply
+   address or a documented bot form, as author and as committer. A public
+   `.mailmap` never lists a personal address.
+3. **Current public text.** Addresses are removed from current public files
+   and publications under the approved sanitisation procedure (issue 667,
+   comment 7342729293).
+4. **Scan.** A read-only content scan of Git history, commit metadata,
+   branches, tags, issues, pull-request comments, CI logs, artifacts and
+   releases is authorised for the responsible specialists (CI for logs and
+   artifacts). It runs locally and confidentially, with no public CI job and no
+   external review service. Patterns come from local Git metadata and
+   configuration and are never written into the repository, scripts, workflows
+   or fixtures. Categories: personal addresses, user names and local paths,
+   host names and hardware identifiers, IP and MAC addresses, credentials and
+   tokens, and data about private computers, home network or servers. Findings
+   go to the owner only.
+5. **Severity and route.** B assesses the severity of any exposure and sets
+   the sanitisation route. Nothing is deleted without weighing the evidence
+   chain and acceptance criteria.
+6. **Prevention.** CI implements checks that reject an author or committer
+   address outside the noreply and bot forms without embedding real addresses.
+7. **Account setting.** The GitHub account-level e-mail privacy settings
+   belong to the owner. A specialist may point out a symptom but does not
+   change the setting.
+8. **Reserved to the owner.** History rewrite, force-push, disabling
+   repository protection, and external communication on the owner's behalf,
+   including a request to GitHub support, each need separate owner permission.
+
+**Removal strategy for historical exposure (draft by G, to be completed with
+B's severity assessment):** (a) stop new exposure first: owner-held account
+setting and the CI preventive check; (b) scrub current files; (c) metadata in
+existing commits cannot be removed without a history rewrite, so the options,
+in increasing impact, are to accept and record the residual exposure, to ask
+GitHub support (owner permission) to purge cached views and unreachable
+objects, or to rewrite history (separate owner permission, with branch,
+open-PR, evidence-hash and acceptance consequences assessed first); (d) logs
+and artifacts are expired or removed only after B confirms that no acceptance
+evidence depends on them. B's input: (e) obsolete non-main branches may be deleted with the owner's permission, while purging
+pull-request refs is left to the owner and GitHub support; B advises against
+rewriting main because of the evidence chain (c); the owner decides, and residual
+metadata is recorded and accepted until then; pull-request-time checks cannot
+see squash-merge authors, so the identity check also runs on the merged
+commit (a); and the git identity is set explicitly whenever HOME is isolated
+(f). The strategy becomes binding only through B's assessment and the owner's
+decision on each reserved step.
+
+**Evidence limit:** documentation only; no scan result, exposure finding or
+removal has been executed or verified by this record.
+
 ## ADR-GOVERNANCE-AUTONOMY-20261127 — One governance baseline for all agent clients and G's mandate to formalise approved decisions
 
 **Status:** accepted. It formalises two owner decisions of 27 November 2026,
@@ -2015,6 +2078,14 @@ session's context must rotate were only in issue comments.
    Market potential is a research question, not an assumption. The design
    ambition and product specification remain in `docs/DESIGN-AMBITION.md` and
    `docs/implementation/PRODUCT-SPEC.md`.
+   Owner addition of 2 December 2026: Baryon OS is a full consumer OS meant to
+   become globally available and usable; Europe is the primary strategic
+   audience, without geographic limitation. International usability,
+   accessibility, localisation, hardware compatibility, security, privacy,
+   performance, gaming and daily consumer use remain product drivers. It is not
+   a personal OS for the project owner: the owner's private infrastructure and
+   development hardware never determine product architecture or hardware
+   support.
 7. **Quantum.**
    - From this decision on, post-quantum cryptography is a current obligation.
      It builds on ADR-007, ADR-012, ADR-017 and ADR-028; those decisions alone
