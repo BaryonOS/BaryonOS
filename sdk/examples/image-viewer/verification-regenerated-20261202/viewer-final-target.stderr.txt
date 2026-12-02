@@ -1,0 +1,12 @@
+   Compiling zune-core v0.5.3
+   Compiling simd-adler32 v0.3.10
+   Compiling nieuw-os-sdk-runtime v0.1.0 (/work/sdk/runtime)
+   Compiling ui-core v0.1.0 (/work/crates/ui-core)
+   Compiling nieuw-os-surface-protocol v0.1.0 (/work/ui/surface-protocol)
+   Compiling zune-inflate v0.2.54
+   Compiling zune-jpeg v0.5.16-rc3 (/work/services/image-codec/vendor/zune-jpeg-0.5.16-rc3)
+   Compiling nieuw-os-input-core v0.1.0 (/work/services/input-core)
+   Compiling zune-png v0.5.2
+   Compiling nieuw-os-image-codec v0.1.0 (/work/services/image-codec)
+   Compiling nieuw-os-image-viewer v0.1.0 (/work/sdk/examples/image-viewer)
+    Finished `release` profile [optimized] target(s) in 1.88s
