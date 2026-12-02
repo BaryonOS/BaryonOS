@@ -13,7 +13,11 @@ The oracle is (1) one HTTP server on 127.0.0.1:8090 that accepts exactly one
 connection, checks app B's exact request and answers app B's exact response,
 and (2) a bounded parser of the netdev's filter-dump pcap, which is the wire
 record the runner binds to the broker counters and to app A's DNS results.
-The isolated variant forwards the negative query to a silent endpoint.
+The isolated variants run in a private loopback-only namespace: the timeout
+variant forwards the negative query to a silent endpoint; the truncated and
+stale variants answer from a scripted resolver (one malformed then one
+truncated reply; a late reply to a timed-out query sent just before the fresh
+answer).
 """
 from __future__ import annotations
 from contextlib import contextmanager
@@ -23,6 +27,7 @@ import socket
 import struct
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 from network_service_peer import REQUESTS, RESPONSES
@@ -36,6 +41,8 @@ NEGATIVE = "missing.invalid"
 ISOLATED_RESOLVER = "198.51.100.53"
 SILENT_UPSTREAM = "198.51.100.54"
 FIXTURE_ADDRESS = "93.184.216.34"
+LATE = "late.test"
+STALE_ADDRESS, FRESH_ADDRESS = "203.0.113.10", "203.0.113.20"
 MAX_PCAP_BYTES = 4 * 1024 * 1024
 MAX_FRAMES = 4096
 
@@ -141,19 +148,18 @@ def _ready(resolver):
     raise RuntimeError("Isolated DNS resolver did not answer the readiness query")
 
 
-@contextmanager
-def silent_resolver(directory, parent_namespaces):
+def _isolate(directory, parent_namespaces, addresses):
     """Configure the disposable loopback-only namespace before launching QEMU."""
     if (parent_namespaces is None or os.getpid() != 1
             or any(current == parent for current, parent in zip(namespace_ids(), parent_namespaces, strict=True))
             or [name for _, name in socket.if_nameindex()] != ["lo"]):
-        raise RuntimeError("The silent resolver requires private PID, network and mount namespaces")
-    for args in (("link", "set", "lo", "up"), ("address", "add", ISOLATED_RESOLVER + "/32", "dev", "lo"),
-                 ("address", "add", SILENT_UPSTREAM + "/32", "dev", "lo")):
-        subprocess.run(["ip", *args], timeout=5, check=True)
+        raise RuntimeError("The isolated resolver requires private PID, network and mount namespaces")
+    subprocess.run(["ip", "link", "set", "lo", "up"], timeout=5, check=True)
+    for address in addresses:
+        subprocess.run(["ip", "address", "add", address + "/32", "dev", "lo"], timeout=5, check=True)
     for family in ("-4", "-6"):
         if subprocess.check_output(["ip", family, "route", "show", "default"], timeout=5).strip():
-            raise RuntimeError("The silent resolver namespace has a default route")
+            raise RuntimeError("The isolated resolver namespace has a default route")
     config = directory / "resolv.conf"
     config.write_text(f"nameserver {ISOLATED_RESOLVER}\n", encoding="ascii")
     resolver_config = Path("/etc/resolv.conf").resolve(strict=True)
@@ -161,6 +167,11 @@ def silent_resolver(directory, parent_namespaces):
     if resolver_config.read_bytes() != config.read_bytes():
         raise RuntimeError("The isolated resolver configuration was not mounted")
 
+
+@contextmanager
+def silent_resolver(directory, parent_namespaces):
+    """Mode 8: dnsmasq answers NAME and forwards NEGATIVE to a silent endpoint."""
+    _isolate(directory, parent_namespaces, (ISOLATED_RESOLVER, SILENT_UPSTREAM))
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as upstream, (directory / "dnsmasq.log").open("wb") as log:
         upstream.bind((SILENT_UPSTREAM, 53))
         upstream.setblocking(False)
@@ -182,6 +193,97 @@ def silent_resolver(directory, parent_namespaces):
             except subprocess.TimeoutExpired:
                 resolver.kill()
                 resolver.wait(timeout=3)
+
+
+def _question_end(query: bytes) -> int:
+    at = 12
+    while query[at]:
+        at += 1 + query[at]
+    return at + 5
+
+
+def reply(query: bytes, *, flags=0x8180, addresses=(), ttl=60) -> bytes:
+    """A response to `query` (ID and question echoed) with A records for its name."""
+    end = _question_end(query)
+    head = query[:2] + struct.pack("!HHHHH", flags, 1, len(addresses), 0, 0)
+    answers = b"".join(struct.pack("!HHHIH", 0xc00c, 1, 1, ttl, 4) + socket.inet_aton(a) for a in addresses)
+    return head + query[12:end] + answers
+
+
+def malformed(query: bytes) -> bytes:
+    """Mode 9: ID matches, but the question name is a pointer to itself."""
+    return query[:2] + struct.pack("!HHHHH", 0x8180, 1, 0, 0, 0) + b"\xc0\x0c\0\x01\0\x01"
+
+
+class ScriptedResolver(threading.Thread):
+    """Modes 9 and 10: the only resolver libslirp may reach in the namespace.
+
+    NAME gets FIXTURE_ADDRESS. Mode 9: NEGATIVE gets one malformed reply, then
+    one truncated reply (TC set, no records). Mode 10: the first LATE query is
+    held; when the second arrives, the late reply to the first (STALE_ADDRESS)
+    is sent, then after a pause the fresh answer (FRESH_ADDRESS).
+    """
+
+    def __init__(self, mode: int, deadline: float):
+        super().__init__(daemon=True)
+        if mode not in (9, 10):
+            raise ValueError("The scripted resolver serves modes 9 and 10 only")
+        self.mode, self.deadline = mode, deadline
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.socket.bind((ISOLATED_RESOLVER, 53))
+        self.socket.settimeout(0.2)
+        self.queries, self.sent, self.error, self.held = [], [], None, None
+        self.stop = threading.Event()
+
+    def _send(self, kind, payload, peer):
+        self.socket.sendto(payload, peer)
+        self.sent.append(kind)
+
+    def run(self):
+        try:
+            while not self.stop.is_set() and time.monotonic() < self.deadline:
+                try:
+                    query, peer = self.socket.recvfrom(4096)
+                except TimeoutError:
+                    continue
+                name = _qname(query)
+                self.queries.append(name)
+                if len(self.queries) > 4:
+                    raise ValueError("Unexpected extra DNS query")
+                if name == NAME:
+                    self._send("positive", reply(query, addresses=(FIXTURE_ADDRESS,)), peer)
+                elif self.mode == 9 and name == NEGATIVE:
+                    self._send("malformed", malformed(query), peer)
+                    time.sleep(0.2)
+                    self._send("truncated", reply(query, flags=0x8380), peer)
+                elif self.mode == 10 and name == LATE and self.held is None:
+                    self.held = (query, peer)
+                elif self.mode == 10 and name == LATE:
+                    self._send("stale", reply(self.held[0], addresses=(STALE_ADDRESS,)), self.held[1])
+                    time.sleep(0.2)
+                    self._send("fresh", reply(query, addresses=(FRESH_ADDRESS,)), peer)
+                else:
+                    raise ValueError(f"Unexpected DNS query {name!r}")
+        except (OSError, ValueError, IndexError) as error:
+            self.error = f"{type(error).__name__}: {error}"
+
+    def finish(self) -> dict:
+        self.stop.set()
+        self.join(timeout=2)
+        self.socket.close()
+        return dict(mode=self.mode, queries=self.queries, sent=self.sent, error=self.error)
+
+
+@contextmanager
+def scripted_resolver(directory, parent_namespaces, mode, timeout):
+    """Modes 9 and 10: no dnsmasq; libslirp forwards to the scripted resolver."""
+    _isolate(directory, parent_namespaces, (ISOLATED_RESOLVER,))
+    resolver = ScriptedResolver(mode, time.monotonic() + timeout)
+    resolver.start()
+    try:
+        yield resolver
+    finally:
+        resolver.stop.set()
 
 
 def upstream_queries(upstream):
@@ -286,7 +388,8 @@ def parse_pcap(path: Path) -> dict:
         raise ValueError("pcap link type is not Ethernet")
     at, frames, guest, slirp, other = 24, 0, 0, 0, 0
     acks, dns, http_syns, foreign = [], [], 0, []
-    queries, query_names, reply_packets, other_ip = {}, [], 0, 0
+    queries, query_names, reply_packets, other_ip, replies = {}, [], 0, 0, []
+    order = {}
     network = ipaddress.ip_network(NET)
     while at < len(data):
         if at + 16 > len(data):
@@ -335,15 +438,21 @@ def parse_pcap(path: Path) -> dict:
         elif dport == 53 and dst == DNS and source == GUEST_MAC and len(payload) >= 2:
             question = _qname(payload)
             queries[(payload[:2], sport)] = question
+            order.setdefault((payload[:2], sport), len(query_names))
             query_names.append(question)
         elif sport == 53 and src == DNS and destination == GUEST_MAC:
             reply_packets += 1
             # Bind each answer to a guest query seen earlier: same ID, port and name.
             question = queries.get((payload[:2], dport))
-            answer = dns_answers(payload, question) if question in (NAME, NEGATIVE) else None
-            if answer is not None:
+            answer = dns_answers(payload, question) if question in (NAME, NEGATIVE, LATE) else None
+            if answer is not None and question in (NAME, NEGATIVE):
                 dns.append(dict(name=question, rcode=answer[0], addresses=answer[1]))
+            # Every reply in wire order, bound to the index of the guest query it answers.
+            flags = struct.unpack("!H", payload[2:4])[0] if len(payload) >= 4 else 0
+            replies.append(dict(query=order.get((payload[:2], dport)), name=question, parsed=answer is not None,
+                                truncated=bool(flags & 0x0200), rcode=answer[0] if answer else None,
+                                addresses=answer[1] if answer else None))
     return dict(frames=frames, guest_frames=guest, slirp_frames=slirp, other_frames=other,
-                dhcp_acks=acks, dns_responses=dns, dns_queries=query_names, dns_reply_packets=reply_packets,
+                dhcp_acks=acks, dns_responses=dns, dns_queries=query_names, dns_reply_packets=reply_packets, dns_replies=replies,
                 http_syns=http_syns, foreign=foreign,
                 other_ip=other_ip)
