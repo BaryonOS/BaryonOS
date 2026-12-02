@@ -736,7 +736,7 @@ evidence). The broker, the syscalls and every physical protocol are NOT RUN.
 
 **Rollback:** revert the commit. The five matrix entries return to `open`.
 
-<!-- adr-slot: n02-internet -->
+<!-- adr-slot: 692 -->
 
 ## ADR-N02-INTERNET-EGRESS-20261202 — One native GET to one external destination behind a default-deny egress allowlist
 
