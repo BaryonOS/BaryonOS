@@ -55,7 +55,6 @@ class Classifier(unittest.TestCase):
         for path in ("docs/ROADMAP.md", "drivers/usb/README.md", "verification.md"):
             self.assertFalse(checker.is_excluded(path), path)
 
-
     def test_localised_file_exemption_is_exact_path_only(self):
         exempt = "docs/implementation/u06-study-kit/TOESTEMMING.md"
         self.assertTrue(checker.is_excluded(exempt))
