@@ -353,6 +353,20 @@ class DependabotContractTests(unittest.TestCase):
                     },
                 })
 
+    def test_codeql_action_steps_update_together(self):
+        """CodeQL init and analyze refuse to run different releases in one job."""
+        updates = [
+            update for update in self.config["updates"]
+            if update["package-ecosystem"] == "github-actions"
+        ]
+        self.assertEqual(len(updates), 1)
+        self.assertEqual(updates[0]["groups"], {
+            "codeql-action": {"patterns": ["github/codeql-action*"]},
+        })
+        workflow = (ROOT / ".github/workflows/codeql.yml").read_text(encoding="utf-8")
+        pins = set(re.findall(r"uses: github/codeql-action/\w+@([0-9a-f]{40})", workflow))
+        self.assertEqual(len(pins), 1, "every codeql-action step must use one release")
+
     def test_rust_toolchain_updates_are_bounded_and_active_launchers_stay_pinned(self):
         """Propose one compiler update and reject drift in active literal launchers."""
         updates = [
