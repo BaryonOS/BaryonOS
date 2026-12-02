@@ -4,7 +4,7 @@ Implementation of amendment H04-TXDOWN of ADR-H04-LINK-20261119 (#600): a TX com
 
 ## Scope and binding
 
-- Base: `main` `0da75899`. Tested head: `99845aec` (the implementation commit `92a29485` merged with that main; source fingerprint v3 `8d715dc20b0b7a40…`, identical on every run below). The tree was not changed between the byte-identity builds, the S3 control and the native runs. An earlier set of runs on `92a29485` over `main` `6d1cfe01` (fingerprint `d79cff00b67cb95f…`) gave the same results and is superseded.
+- Base: `main` `0da75899`. Tested head: `97b06cbf` (implementation commit `92a29485`, that main merged in as `99845aec`, and N's review change binding the -27 exemption to `0x71`; source fingerprint v3 `32e5f399461c6199…`, identical on every run below). The tree was not changed between the byte-identity builds, the S3 control and the native runs. Earlier sets of runs on `92a29485` over `main` `6d1cfe01` (`d79cff00b67cb95f…`) and on `99845aec` (`8d715dc20b0b7a40…`) gave the same results and are superseded.
 - Changed (test profiles only, all under `cfg(feature = "test-system-net-link*")`): `kernel/src/m2/m3/network.rs` and `system.rs`, `kernel/Cargo.toml` (features `test-system-net-link-txdown`, `-txdown2`, `-txctl`), `sdk/runtime/src/native.rs` (`NET_TX_EDGE = -27`), `sdk/examples/net-probe/src/main.rs` (modes 3/4/5), `tools/run_net_link.py`, `tools/net_test_peer.py`, `tools/build.py`, `tools/run_system.py`, `tools/tests/test_net_link.py`.
 - Not changed: `.github/**` (hosted wiring is CI's, #494), `DECISIONS.md`, `docs/handoffs/H/CURRENT.md`, the ABI (`abi_info` stays 1.5) and every product API.
 - Review: N reviews the `syscall()` exemption and the `tx_edge_completed <= tx_completed` assertion (#529); N's pre-implementation correction for the control probe (issue #600 comment 7223451657) is implemented as written.
@@ -26,7 +26,7 @@ S3 profiles do not compile `network.rs` (it exists only under `native-system-net
 
 ## Native runs (`python3 -B tools/run_net_link.py --case <case>`, raw exit 33 inside the gate, `link_gate=True`)
 
-Two rounds of the three new cases on the tested head, plus the existing link cases and N's ring-3 service link case: 12 invocations, all exit 0, none timed out. The same set ran earlier on `92a29485` (three rounds, 20 invocations including that earlier set, all exit 0).
+Two rounds of the three new cases on the tested head, plus the existing link cases and N's ring-3 service link case: 12 invocations, all exit 0, none timed out. The same set also passed on the two earlier heads named above.
 
 | Case | Kernel feature | Runs | Window deltas (submitted / completed / edge / denied / tx_refused / timeouts) | Peer frames | Result |
 |---|---|---:|---|---:|---|
