@@ -4,7 +4,12 @@
 
 [`src/host_store.rs`](src/host_store.rs) models a user-side coordinator for
 staged checkpoint publication, current authorization, exact freshness binding
-and revocable restored-queue handles. Its tests exercise serialized revocation,
+and revocable restored-queue handles. Initial state comes from an independent
+authority as an exact prior manifest or verified genesis; unavailable authority
+fails closed. The modeled backend checks that exact prior before staging and
+atomically at publication while retaining the preceding checkpoint. These are
+trusted adapter assumptions, not native rollback or durability evidence.
+Its tests exercise serialized revocation,
 candidate verification and uncertain publication using injected test adapters.
 The adapters do not provide cryptography, durable storage or an independent
 native anchor. The existing client commit path does not yet require a durable

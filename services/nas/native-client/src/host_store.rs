@@ -54,7 +54,16 @@ pub trait Backend {
     /// Across this backend, block all new attempts while any prior publication
     /// outcome is unresolved, including across replacement coordinators.
     /// A failed or unavailable fence must retain that backend-wide gate.
-    fn begin_attempt(&mut self, attempt: &[u8; 32]) -> Result<(), StoreError>;
+    /// Compare exact current published manifest (including independently
+    /// supplied genesis) before any staging can alter retained data.
+    fn begin_attempt(
+        &mut self,
+        attempt: &[u8; 32],
+        expected: &Option<Manifest>,
+    ) -> Result<(), StoreError>;
+    /// Abort only an incomplete stage, retaining any data required to retry.
+    /// Failure leaves the backend-wide gate closed.
+    fn abort_stage(&mut self, attempt: &[u8; 32]) -> Result<(), StoreError>;
     fn commitment(&mut self, bytes: &[u8; CHECKPOINT_BYTES]) -> [u8; 32];
     fn stage_chunk(
         &mut self,
@@ -69,7 +78,20 @@ pub trait Backend {
     /// manifest. Block publication while any earlier attempt is unresolved,
     /// including direct calls and across coordinators. Refuse terminal attempts.
     /// On uncertainty atomically set the backend-wide gate and retain prior bytes.
-    fn publish(&mut self, manifest: &Manifest) -> Result<(), StoreError>;
+    /// Atomically compare expected prior and preserve its full bytes before
+    /// replacing it. A mismatch or uncertain comparison fails closed.
+    fn publish(
+        &mut self,
+        manifest: &Manifest,
+        expected: &Option<Manifest>,
+    ) -> Result<(), StoreError>;
+    /// Pin exact prior and complete candidate under the backend-wide gate before
+    /// the independent compare-and-extend. Failures keep the gate closed.
+    fn reserve_decision(
+        &mut self,
+        candidate: &Manifest,
+        prior: &Option<Manifest>,
+    ) -> Result<(), StoreError>;
     /// Make the uncertain attempt terminal before a fresh authority read. Once
     /// this succeeds no delayed completion can modify published bytes, even
     /// after a later attempt publishes. Repeated fences are idempotent, because
@@ -114,6 +136,18 @@ pub trait TrustedPeerConnection {
 /// Observe only after a successful backend fence; return the current exact
 /// authoritative state after that fence, never a stale observation.
 pub trait IndependentAuthority {
+    /// Independently authoritative current state; None means verified genesis,
+    /// not an unavailable read. Unavailability must return an error.
+    fn current(&mut self, binding: &Binding) -> Result<Option<Manifest>, StoreError>;
+    /// Exactly one per-domain serialized compare-and-extend. Unknown is never
+    /// blindly retried; the backend journal and gate remain in place.
+    fn compare_and_extend(
+        &mut self,
+        expected: &Option<Manifest>,
+        candidate: &Manifest,
+    ) -> Result<(), StoreError>;
+    /// Make an uncertain extend terminal before independently reading its result.
+    fn fence_extend(&mut self, candidate: &Manifest) -> Result<(), StoreError>;
     fn observe(
         &mut self,
         prior: &Option<Manifest>,
@@ -156,26 +190,40 @@ pub struct Coordinator<C: TrustedPeerConnection> {
 impl<C: TrustedPeerConnection> Coordinator<C> {
     /// Instance must be unique and allocated by the trusted local supervisor.
     /// Predictable bytes do not provide cryptographic unforgeability.
-    pub fn new(binding: Binding, instance: [u8; 32], connection: C) -> Self {
-        Self {
+    pub fn new(
+        binding: Binding,
+        instance: [u8; 32],
+        connection: C,
+        authority: &mut impl IndependentAuthority,
+    ) -> Result<Self, StoreError> {
+        let anchor = authority.current(&binding)?;
+        if anchor.as_ref().is_some_and(|m| m.binding != binding) {
+            return Err(StoreError::Unauthorized);
+        }
+        Ok(Self {
             connection,
             instance,
             binding,
             active: true,
             generation: 1,
-            anchor: None,
+            anchor,
             pending: None,
             client: None,
-        }
+        })
     }
     /// Disable access immediately; success additionally means any uncertain
     /// publication is terminally fenced. On fence failure access stays revoked,
     /// pending is retained, and this method may be called again for cleanup.
-    pub fn revoke(&mut self, backend: &mut impl Backend) -> Result<(), StoreError> {
+    pub fn revoke(
+        &mut self,
+        authority: &mut impl IndependentAuthority,
+        backend: &mut impl Backend,
+    ) -> Result<(), StoreError> {
         self.active = false;
         self.client = None;
         self.generation = self.generation.saturating_add(1);
         if let Some(candidate) = &self.pending {
+            authority.fence_extend(candidate)?;
             backend.fence_attempt(candidate)?;
         }
         Ok(())
@@ -211,7 +259,7 @@ impl<C: TrustedPeerConnection> Coordinator<C> {
         if !auth.authorize(&self.binding, &cp) {
             return Err(StoreError::Unauthorized);
         }
-        backend.begin_attempt(&attempt)?;
+        backend.begin_attempt(&attempt, &self.anchor)?;
         let mut bytes = [0; CHECKPOINT_BYTES];
         cp.encode(&mut bytes);
         let manifest = Manifest {
@@ -224,9 +272,15 @@ impl<C: TrustedPeerConnection> Coordinator<C> {
             commitment: backend.commitment(&bytes),
         };
         for (i, chunk) in bytes.chunks(CHUNK_BYTES).enumerate() {
-            backend.stage_chunk(&manifest, i, chunk)?;
+            if let Err(error) = backend.stage_chunk(&manifest, i, chunk) {
+                backend.abort_stage(&attempt)?;
+                return Err(error);
+            }
         }
-        backend.flush_chunks(&manifest)?;
+        if let Err(error) = backend.flush_chunks(&manifest) {
+            backend.abort_stage(&attempt)?;
+            return Err(error);
+        }
         Ok(Candidate {
             instance: self.instance,
             checkpoint: cp,
@@ -239,6 +293,7 @@ impl<C: TrustedPeerConnection> Coordinator<C> {
         &mut self,
         candidate: Candidate,
         auth: &mut A,
+        authority: &mut impl IndependentAuthority,
         backend: &mut B,
     ) -> Result<(), StoreError> {
         self.live(&candidate.manifest.binding)?;
@@ -258,19 +313,27 @@ impl<C: TrustedPeerConnection> Coordinator<C> {
         if !auth.authorize(&self.binding, &candidate.checkpoint) {
             return Err(StoreError::Unauthorized);
         }
-        match backend.publish(&candidate.manifest) {
-            Ok(()) => {
-                self.client = None;
-                self.anchor = Some(candidate.manifest);
-                Ok(())
-            }
-            Err(StoreError::Unknown) => {
-                self.client = None;
-                self.pending = Some(candidate.manifest);
-                Err(StoreError::Unknown)
-            }
-            Err(e) => Err(e),
+        backend.reserve_decision(&candidate.manifest, &candidate.expected)?;
+        // The journal/gate survives every post-submit error, including conflict.
+        self.client = None;
+        self.pending = Some(candidate.manifest.clone());
+        authority.compare_and_extend(&candidate.expected, &candidate.manifest)?;
+        if backend.fence_attempt(&candidate.manifest).is_err() {
+            return Err(StoreError::Unknown);
         }
+        if backend
+            .finalize_attempt(
+                &candidate.manifest,
+                &candidate.expected,
+                &Some(candidate.manifest.clone()),
+            )
+            .is_err()
+        {
+            return Err(StoreError::Unknown);
+        }
+        self.anchor = Some(candidate.manifest);
+        self.pending = None;
+        Ok(())
     }
     /// Reads a trusted independent authority, never a provider observation.
     pub fn resolve_unknown(
@@ -280,6 +343,7 @@ impl<C: TrustedPeerConnection> Coordinator<C> {
     ) -> Result<(), StoreError> {
         self.live(&self.binding)?;
         let candidate = self.pending.as_ref().ok_or(StoreError::Invalid)?;
+        authority.fence_extend(candidate)?;
         backend.fence_attempt(candidate)?;
         let observed = authority.observe(&self.anchor, candidate)?;
         if observed.as_ref() != Some(candidate) && observed != self.anchor {

@@ -7,7 +7,10 @@ use nieuw_os_nas_client::{
     Checkpoint, Client, Remote, State, CHECKPOINT_BYTES,
 };
 use nieuw_os_nas_core::{Error, Principal, Session, Upload};
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 fn binding() -> Binding {
     Binding {
@@ -46,6 +49,8 @@ struct Chunk {
     index: usize,
     bytes: Vec<u8>,
 }
+type DelayedExtend = Rc<RefCell<Option<(Option<Manifest>, Manifest)>>>;
+
 #[derive(Default)]
 struct Fake {
     staged: Vec<Chunk>,
@@ -57,6 +62,11 @@ struct Fake {
     unknown_applied: bool,
     attempts: Vec<[u8; 32]>,
     unresolved: Option<[u8; 32]>,
+    active: Option<[u8; 32]>,
+    authority_state: Rc<RefCell<Option<Manifest>>>,
+    extend_delayed: DelayedExtend,
+    extend_fenced: Rc<RefCell<Vec<[u8; 32]>>>,
+    extend_calls: Rc<Cell<usize>>,
     fenced: Vec<[u8; 32]>,
     fail_fence: bool,
     fail_finalize: bool,
@@ -83,6 +93,18 @@ impl Fake {
         }
         self.commitment(&bytes) == manifest.commitment
     }
+    fn complete_delayed_extend(&mut self) -> bool {
+        let Some((expected, candidate)) = self.extend_delayed.borrow_mut().take() else {
+            return false;
+        };
+        if self.extend_fenced.borrow().contains(&candidate.attempt)
+            || *self.authority_state.borrow() != expected
+        {
+            return false;
+        }
+        *self.authority_state.borrow_mut() = Some(candidate);
+        true
+    }
     fn complete_delayed(&mut self) -> bool {
         let Some((manifest, chunks)) = self.delayed.take() else {
             return false;
@@ -95,14 +117,29 @@ impl Fake {
     }
 }
 impl Backend for Fake {
-    fn begin_attempt(&mut self, attempt: &[u8; 32]) -> Result<(), StoreError> {
-        if self.unresolved.is_some() {
+    fn begin_attempt(
+        &mut self,
+        attempt: &[u8; 32],
+        expected: &Option<Manifest>,
+    ) -> Result<(), StoreError> {
+        if self.unresolved.is_some() || self.active.is_some() {
             return Err(StoreError::Unknown);
+        }
+        if self.published.as_ref().map(|p| &p.0) != expected.as_ref() {
+            return Err(StoreError::Stale);
         }
         if self.attempts.contains(attempt) {
             return Err(StoreError::Invalid);
         }
         self.attempts.push(*attempt);
+        self.active = Some(*attempt);
+        Ok(())
+    }
+    fn abort_stage(&mut self, attempt: &[u8; 32]) -> Result<(), StoreError> {
+        if self.active != Some(*attempt) {
+            return Err(StoreError::Invalid);
+        }
+        self.active = None;
         Ok(())
     }
     fn commitment(&mut self, bytes: &[u8; CHECKPOINT_BYTES]) -> [u8; 32] {
@@ -155,12 +192,15 @@ impl Backend for Fake {
         }
         Ok(())
     }
-    fn publish(&mut self, m: &Manifest) -> Result<(), StoreError> {
+    fn publish(&mut self, m: &Manifest, expected: &Option<Manifest>) -> Result<(), StoreError> {
         if self.unresolved.is_some() {
             return Err(StoreError::Unknown);
         }
         if self.fenced.contains(&m.attempt) {
             return Err(StoreError::Invalid);
+        }
+        if self.published.as_ref().map(|p| &p.0) != expected.as_ref() {
+            return Err(StoreError::Stale);
         }
         if self.staged.len() != CHUNKS || self.staged.iter().any(|c| c.manifest != *m) {
             return Err(StoreError::Invalid);
@@ -176,7 +216,25 @@ impl Backend for Fake {
             }
             return Err(StoreError::Unknown);
         }
+        if let Some(prior) = self.published.clone() {
+            self.retained.push(prior);
+        }
         self.published = Some((m.clone(), self.staged.clone()));
+        Ok(())
+    }
+    fn reserve_decision(
+        &mut self,
+        candidate: &Manifest,
+        prior: &Option<Manifest>,
+    ) -> Result<(), StoreError> {
+        if self.active != Some(candidate.attempt)
+            || self.unresolved.is_some()
+            || self.published.as_ref().map(|p| &p.0) != prior.as_ref()
+        {
+            return Err(StoreError::Stale);
+        }
+        self.preserved = self.published.clone();
+        self.unresolved = Some(candidate.attempt);
         Ok(())
     }
     fn fence_attempt(&mut self, m: &Manifest) -> Result<(), StoreError> {
@@ -204,7 +262,7 @@ impl Backend for Fake {
         if self.unresolved != Some(candidate.attempt) || !self.fenced.contains(&candidate.attempt) {
             return Err(StoreError::Invalid);
         }
-        if self.published.as_ref().map(|p| &p.0) != selected.as_ref() {
+        if selected.as_ref() != Some(candidate) && selected != prior {
             return Err(StoreError::Stale);
         }
         let candidate_data = if self.published.as_ref().is_some_and(|p| &p.0 == candidate) {
@@ -223,11 +281,17 @@ impl Backend for Fake {
         {
             return Err(StoreError::Invalid);
         }
-        if let Some(data) = prior_data {
-            self.retained.push(data);
+        if let Some(ref data) = prior_data {
+            self.retained.push(data.clone());
         }
-        self.retained.push(candidate_data);
+        self.retained.push(candidate_data.clone());
+        self.published = if selected.as_ref() == Some(candidate) {
+            Some(candidate_data)
+        } else {
+            prior_data
+        };
         self.unresolved = None;
+        self.active = None;
         Ok(())
     }
     fn open_manifest(&mut self) -> Result<Manifest, StoreError> {
@@ -307,6 +371,15 @@ impl Remote for CountingRemote {
 
 struct UnreachableAuthority;
 impl IndependentAuthority for UnreachableAuthority {
+    fn compare_and_extend(&mut self, _: &Option<Manifest>, _: &Manifest) -> Result<(), StoreError> {
+        panic!("unexpected authority extend")
+    }
+    fn fence_extend(&mut self, _: &Manifest) -> Result<(), StoreError> {
+        Ok(())
+    }
+    fn current(&mut self, _: &Binding) -> Result<Option<Manifest>, StoreError> {
+        panic!("unexpected authority read")
+    }
     fn observe(
         &mut self,
         _: &Option<Manifest>,
@@ -341,6 +414,15 @@ struct Independent {
     result: Result<Option<Manifest>, StoreError>,
 }
 impl IndependentAuthority for Independent {
+    fn compare_and_extend(&mut self, _: &Option<Manifest>, _: &Manifest) -> Result<(), StoreError> {
+        Ok(())
+    }
+    fn fence_extend(&mut self, _: &Manifest) -> Result<(), StoreError> {
+        Ok(())
+    }
+    fn current(&mut self, _: &Binding) -> Result<Option<Manifest>, StoreError> {
+        self.result.clone()
+    }
     fn observe(
         &mut self,
         _: &Option<Manifest>,
@@ -350,6 +432,92 @@ impl IndependentAuthority for Independent {
     }
 }
 
+struct SharedAuthority {
+    state: Rc<RefCell<Option<Manifest>>>,
+    delayed: DelayedExtend,
+    fenced: Rc<RefCell<Vec<[u8; 32]>>>,
+    calls: Rc<Cell<usize>>,
+    unknown: bool,
+    applied: bool,
+}
+impl IndependentAuthority for SharedAuthority {
+    fn current(&mut self, _: &Binding) -> Result<Option<Manifest>, StoreError> {
+        Ok(self.state.borrow().clone())
+    }
+    fn compare_and_extend(
+        &mut self,
+        expected: &Option<Manifest>,
+        candidate: &Manifest,
+    ) -> Result<(), StoreError> {
+        self.calls.set(self.calls.get() + 1);
+        if *self.state.borrow() != *expected {
+            return Err(StoreError::Stale);
+        }
+        if !self.unknown || self.applied {
+            *self.state.borrow_mut() = Some(candidate.clone());
+        } else {
+            *self.delayed.borrow_mut() = Some((expected.clone(), candidate.clone()));
+        }
+        if self.unknown {
+            Err(StoreError::Unknown)
+        } else {
+            Ok(())
+        }
+    }
+    fn fence_extend(&mut self, candidate: &Manifest) -> Result<(), StoreError> {
+        if !self.fenced.borrow().contains(&candidate.attempt) {
+            self.fenced.borrow_mut().push(candidate.attempt);
+        }
+        Ok(())
+    }
+    fn observe(
+        &mut self,
+        _: &Option<Manifest>,
+        _: &Manifest,
+    ) -> Result<Option<Manifest>, StoreError> {
+        Ok(self.state.borrow().clone())
+    }
+}
+fn publish<A: Authorization>(
+    coordinator: &mut Coordinator<Connection>,
+    candidate: host_store::Candidate,
+    auth: &mut A,
+    fake: &mut Fake,
+) -> Result<(), StoreError> {
+    let mut authority = SharedAuthority {
+        state: fake.authority_state.clone(),
+        delayed: fake.extend_delayed.clone(),
+        fenced: fake.extend_fenced.clone(),
+        calls: fake.extend_calls.clone(),
+        unknown: fake.unknown,
+        applied: fake.unknown_applied,
+    };
+    coordinator.publish(candidate, auth, &mut authority, fake)
+}
+fn revoke(coordinator: &mut Coordinator<Connection>, fake: &mut Fake) -> Result<(), StoreError> {
+    let mut authority = SharedAuthority {
+        state: fake.authority_state.clone(),
+        delayed: fake.extend_delayed.clone(),
+        fenced: fake.extend_fenced.clone(),
+        calls: fake.extend_calls.clone(),
+        unknown: false,
+        applied: false,
+    };
+    coordinator.revoke(&mut authority, fake)
+}
+fn new_coordinator(
+    binding: Binding,
+    instance: [u8; 32],
+    connection: Connection,
+) -> Coordinator<Connection> {
+    Coordinator::new(
+        binding,
+        instance,
+        connection,
+        &mut Independent { result: Ok(None) },
+    )
+    .unwrap()
+}
 fn client() -> Client {
     let mut client = Client::new();
     client.enqueue([3; 32], 0, 0, b"encrypted object").unwrap();
@@ -372,12 +540,16 @@ fn stage(
         .unwrap()
 }
 fn setup() -> (Coordinator<Connection>, Fake) {
-    let mut coordinator = Coordinator::new(binding(), [11; 32], valid_connection());
+    let mut coordinator = new_coordinator(binding(), [11; 32], valid_connection());
     let mut fake = Fake::default();
     let candidate = stage(&coordinator, &mut fake, 1, 1);
-    coordinator
-        .publish(candidate, &mut Auth { allowed: true }, &mut fake)
-        .unwrap();
+    publish(
+        &mut coordinator,
+        candidate,
+        &mut Auth { allowed: true },
+        &mut fake,
+    )
+    .unwrap();
     (coordinator, fake)
 }
 fn prepared(coordinator: &Coordinator<Connection>, fake: &mut Fake) -> host_store::Prepared {
@@ -389,7 +561,7 @@ fn prepared(coordinator: &Coordinator<Connection>, fake: &mut Fake) -> host_stor
 #[test]
 fn restored_queue_reconciles_via_head_without_implicit_commit() {
     let remote = CountingRemote::default();
-    let mut coordinator = Coordinator::new(
+    let mut coordinator = new_coordinator(
         binding(),
         [11; 32],
         Connection {
@@ -399,9 +571,13 @@ fn restored_queue_reconciles_via_head_without_implicit_commit() {
     );
     let mut fake = Fake::default();
     let candidate = stage(&coordinator, &mut fake, 1, 1);
-    coordinator
-        .publish(candidate, &mut Auth { allowed: true }, &mut fake)
-        .unwrap();
+    publish(
+        &mut coordinator,
+        candidate,
+        &mut Auth { allowed: true },
+        &mut fake,
+    )
+    .unwrap();
     let prep = prepared(&coordinator, &mut fake);
     let handle = coordinator
         .handoff(prep, &mut Auth { allowed: true })
@@ -423,18 +599,27 @@ fn restored_queue_reconciles_via_head_without_implicit_commit() {
 fn revocation_serializes_with_publication_in_both_orders() {
     let (mut coordinator, mut fake) = setup();
     let staged = stage(&coordinator, &mut fake, 2, 2);
-    coordinator.revoke(&mut fake).unwrap();
+    revoke(&mut coordinator, &mut fake).unwrap();
     assert!(matches!(
-        coordinator.publish(staged, &mut Auth { allowed: true }, &mut fake),
+        publish(
+            &mut coordinator,
+            staged,
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
         Err(StoreError::Unauthorized)
     ));
     assert_eq!(fake.published.as_ref().unwrap().0.publication, 1);
     let (mut coordinator, mut fake) = setup();
     let staged = stage(&coordinator, &mut fake, 2, 2);
-    coordinator
-        .publish(staged, &mut Auth { allowed: true }, &mut fake)
-        .unwrap();
-    coordinator.revoke(&mut fake).unwrap();
+    publish(
+        &mut coordinator,
+        staged,
+        &mut Auth { allowed: true },
+        &mut fake,
+    )
+    .unwrap();
+    revoke(&mut coordinator, &mut fake).unwrap();
     assert!(matches!(
         coordinator.prepare(&mut Auth { allowed: true }, &mut fake),
         Err(StoreError::Unauthorized)
@@ -446,7 +631,7 @@ fn revocation_serializes_with_publication_in_both_orders() {
 fn restore_handoff_races_revoke_and_invalidates_stale_handles() {
     let (mut coordinator, mut fake) = setup();
     let prep = prepared(&coordinator, &mut fake);
-    coordinator.revoke(&mut fake).unwrap();
+    revoke(&mut coordinator, &mut fake).unwrap();
     assert!(matches!(
         coordinator.handoff(prep, &mut Auth { allowed: true }),
         Err(StoreError::Unauthorized)
@@ -458,7 +643,7 @@ fn restore_handoff_races_revoke_and_invalidates_stale_handles() {
         .unwrap();
     let mut out = [0; 32];
     assert_eq!(coordinator.read(handle, 0, &mut out), Ok(16));
-    coordinator.revoke(&mut fake).unwrap();
+    revoke(&mut coordinator, &mut fake).unwrap();
     assert!(matches!(
         coordinator.read(handle, 0, &mut out),
         Err(StoreError::Unauthorized)
@@ -474,9 +659,13 @@ fn replay_with_same_number_but_different_attempt_and_commitment_fails() {
     let (mut coordinator, mut fake) = setup();
     let old = fake.published.clone().unwrap();
     let staged = stage(&coordinator, &mut fake, 2, 2);
-    coordinator
-        .publish(staged, &mut Auth { allowed: true }, &mut fake)
-        .unwrap();
+    publish(
+        &mut coordinator,
+        staged,
+        &mut Auth { allowed: true },
+        &mut fake,
+    )
+    .unwrap();
     let valid = fake.published.clone().unwrap();
     let mut forged = old;
     forged.0.publication = valid.0.publication;
@@ -501,16 +690,20 @@ fn restore_handoff_rechecks_exact_anchor_and_full_object_mapping() {
     let (mut coordinator, mut fake) = setup();
     let prep = prepared(&coordinator, &mut fake);
     let staged = stage(&coordinator, &mut fake, 2, 2);
-    coordinator
-        .publish(staged, &mut Auth { allowed: true }, &mut fake)
-        .unwrap();
+    publish(
+        &mut coordinator,
+        staged,
+        &mut Auth { allowed: true },
+        &mut fake,
+    )
+    .unwrap();
     assert!(matches!(
         coordinator.handoff(prep, &mut Auth { allowed: true }),
         Err(StoreError::Stale)
     ));
     let mut other = binding();
     other.objects[0][31] ^= 1;
-    let foreign = Coordinator::new(other, [12; 32], valid_connection());
+    let foreign = new_coordinator(other, [12; 32], valid_connection());
     assert!(matches!(
         foreign.stage(
             &client(),
@@ -563,7 +756,12 @@ fn unknown_publication_requires_exact_independent_resolution_of_both_outcomes() 
         fake.unknown = true;
         fake.unknown_applied = applied;
         assert!(matches!(
-            coordinator.publish(staged, &mut Auth { allowed: true }, &mut fake),
+            publish(
+                &mut coordinator,
+                staged,
+                &mut Auth { allowed: true },
+                &mut fake
+            ),
             Err(StoreError::Unknown)
         ));
         assert!(matches!(
@@ -617,21 +815,34 @@ fn unknown_publication_requires_exact_independent_resolution_of_both_outcomes() 
 }
 
 #[test]
-fn new_publication_invalidates_old_handles_and_old_candidates() {
+fn active_candidate_blocks_another_and_publication_invalidates_old_handle() {
     let (mut coordinator, mut fake) = setup();
-    let p = prepared(&coordinator, &mut fake);
-    let h = coordinator.handoff(p, &mut Auth { allowed: true }).unwrap();
-    let stale = stage(&coordinator, &mut fake, 2, 2);
-    let newer = stage(&coordinator, &mut fake, 3, 3);
-    coordinator
-        .publish(newer, &mut Auth { allowed: true }, &mut fake)
+    let prep = prepared(&coordinator, &mut fake);
+    let handle = coordinator
+        .handoff(prep, &mut Auth { allowed: true })
         .unwrap();
+    let first = stage(&coordinator, &mut fake, 2, 2);
+    let before = fake.staged[0].bytes.clone();
     assert!(matches!(
-        coordinator.publish(stale, &mut Auth { allowed: true }, &mut fake),
-        Err(StoreError::Stale)
+        coordinator.stage(
+            &client(),
+            3,
+            [3; 32],
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
+        Err(StoreError::Unknown)
     ));
+    assert_eq!(fake.staged[0].bytes, before);
+    publish(
+        &mut coordinator,
+        first,
+        &mut Auth { allowed: true },
+        &mut fake,
+    )
+    .unwrap();
     assert!(matches!(
-        coordinator.read(h, 0, &mut [0; 32]),
+        coordinator.read(handle, 0, &mut [0; 32]),
         Err(StoreError::Unauthorized)
     ));
 }
@@ -673,36 +884,39 @@ fn staging_or_flush_failure_never_changes_authoritative_checkpoint() {
 }
 
 #[test]
-fn competing_candidates_cannot_publish_another_attempts_chunks() {
-    // The fake has only one staging area; replacement must fail closed.
-    for first_a in [true, false] {
-        let (mut coordinator, mut fake) = setup();
-        let a = stage(&coordinator, &mut fake, 2, 2);
-        let b = stage(&coordinator, &mut fake, 3, 3);
-        if first_a {
-            assert!(matches!(
-                coordinator.publish(a, &mut Auth { allowed: true }, &mut fake),
-                Err(StoreError::Invalid)
-            ));
-            assert_eq!(fake.published.as_ref().unwrap().0.publication, 1);
-            assert!(coordinator
-                .prepare(&mut Auth { allowed: true }, &mut fake)
-                .is_ok());
-            coordinator
-                .publish(b, &mut Auth { allowed: true }, &mut fake)
-                .unwrap();
-            assert_eq!(fake.published.as_ref().unwrap().0.publication, 3);
-        } else {
-            coordinator
-                .publish(b, &mut Auth { allowed: true }, &mut fake)
-                .unwrap();
-            assert!(matches!(
-                coordinator.publish(a, &mut Auth { allowed: true }, &mut fake),
-                Err(StoreError::Stale)
-            ));
-            assert_eq!(fake.published.as_ref().unwrap().0.publication, 3);
-        }
-    }
+fn competing_coordinator_cannot_overwrite_active_staging() {
+    let (mut coordinator, mut fake) = setup();
+    let prior = fake.published.clone().unwrap();
+    let mut authority = SharedAuthority {
+        state: fake.authority_state.clone(),
+        delayed: fake.extend_delayed.clone(),
+        fenced: fake.extend_fenced.clone(),
+        calls: fake.extend_calls.clone(),
+        unknown: false,
+        applied: false,
+    };
+    let other = Coordinator::new(binding(), [12; 32], valid_connection(), &mut authority).unwrap();
+    let first = stage(&coordinator, &mut fake, 2, 2);
+    let before = fake.staged[0].bytes.clone();
+    assert!(matches!(
+        other.stage(
+            &client(),
+            3,
+            [3; 32],
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
+        Err(StoreError::Unknown)
+    ));
+    assert_eq!(fake.staged[0].bytes, before);
+    assert!(fake.published.as_ref().unwrap().0 == prior.0);
+    publish(
+        &mut coordinator,
+        first,
+        &mut Auth { allowed: true },
+        &mut fake,
+    )
+    .unwrap();
 }
 
 #[test]
@@ -710,11 +924,10 @@ fn foreign_coordinator_handle_is_not_accepted() {
     let (mut a, mut fake_a) = setup();
     let prep_a = prepared(&a, &mut fake_a);
     let handle_a = a.handoff(prep_a, &mut Auth { allowed: true }).unwrap();
-    let mut b = Coordinator::new(binding(), [12; 32], valid_connection());
+    let mut b = new_coordinator(binding(), [12; 32], valid_connection());
     let mut fake_b = Fake::default();
     let staged = stage(&b, &mut fake_b, 1, 1);
-    b.publish(staged, &mut Auth { allowed: true }, &mut fake_b)
-        .unwrap();
+    publish(&mut b, staged, &mut Auth { allowed: true }, &mut fake_b).unwrap();
     let prep_b = prepared(&b, &mut fake_b);
     let _handle_b = b.handoff(prep_b, &mut Auth { allowed: true }).unwrap();
     assert!(matches!(
@@ -729,7 +942,12 @@ fn changed_candidate_after_flush_cannot_replace_previous_checkpoint() {
     let candidate = stage(&coordinator, &mut fake, 2, 2);
     fake.staged[1].bytes[3] ^= 1;
     assert!(matches!(
-        coordinator.publish(candidate, &mut Auth { allowed: true }, &mut fake),
+        publish(
+            &mut coordinator,
+            candidate,
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
         Err(StoreError::Invalid)
     ));
     assert_eq!(fake.published.as_ref().unwrap().0.publication, 1);
@@ -740,13 +958,13 @@ fn changed_candidate_after_flush_cannot_replace_previous_checkpoint() {
 
 #[test]
 fn foreign_candidate_cannot_cross_coordinator_after_revoke() {
-    let mut a = Coordinator::new(binding(), [11; 32], valid_connection());
-    let mut b = Coordinator::new(binding(), [12; 32], valid_connection());
+    let mut a = new_coordinator(binding(), [11; 32], valid_connection());
+    let mut b = new_coordinator(binding(), [12; 32], valid_connection());
     let mut fake = Fake::default();
     let candidate = stage(&a, &mut fake, 1, 1);
-    a.revoke(&mut fake).unwrap();
+    revoke(&mut a, &mut fake).unwrap();
     assert!(matches!(
-        b.publish(candidate, &mut Auth { allowed: true }, &mut fake),
+        publish(&mut b, candidate, &mut Auth { allowed: true }, &mut fake),
         Err(StoreError::Unauthorized)
     ));
     assert!(fake.published.is_none());
@@ -760,7 +978,12 @@ fn uncertain_attempt_must_be_fenced_before_prior_resolution_and_later_publish() 
     fake.unknown = true;
     fake.unknown_applied = false;
     assert!(matches!(
-        coordinator.publish(candidate, &mut Auth { allowed: true }, &mut fake),
+        publish(
+            &mut coordinator,
+            candidate,
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
         Err(StoreError::Unknown)
     ));
     let mut authority = Independent {
@@ -781,9 +1004,13 @@ fn uncertain_attempt_must_be_fenced_before_prior_resolution_and_later_publish() 
         .unwrap();
     fake.unknown = false;
     let later = stage(&coordinator, &mut fake, 3, 3);
-    coordinator
-        .publish(later, &mut Auth { allowed: true }, &mut fake)
-        .unwrap();
+    publish(
+        &mut coordinator,
+        later,
+        &mut Auth { allowed: true },
+        &mut fake,
+    )
+    .unwrap();
     // A late backend completion is rejected after the attempt became terminal.
     assert!(!fake.complete_delayed());
     assert_eq!(fake.published.as_ref().unwrap().0.publication, 3);
@@ -796,12 +1023,17 @@ fn uncertain_attempt_must_be_fenced_before_prior_resolution_and_later_publish() 
 fn prepared_restore_cannot_cross_coordinator_after_revoke() {
     let (mut a, mut fake_a) = setup();
     let prepared_a = prepared(&a, &mut fake_a);
-    let mut b = Coordinator::new(binding(), [12; 32], valid_connection());
+    let mut b = new_coordinator(binding(), [12; 32], valid_connection());
     let mut fake_b = Fake::default();
     let candidate_b = stage(&b, &mut fake_b, 1, 1);
-    b.publish(candidate_b, &mut Auth { allowed: true }, &mut fake_b)
-        .unwrap();
-    a.revoke(&mut fake_a).unwrap();
+    publish(
+        &mut b,
+        candidate_b,
+        &mut Auth { allowed: true },
+        &mut fake_b,
+    )
+    .unwrap();
+    revoke(&mut a, &mut fake_a).unwrap();
     assert!(matches!(
         b.handoff(prepared_a, &mut Auth { allowed: true }),
         Err(StoreError::Unauthorized)
@@ -815,7 +1047,12 @@ fn publication_reauthorizes_at_decision_without_backend_or_anchor_change() {
     let candidate = stage(&coordinator, &mut fake, 2, 2);
     let verifies_before = fake.verifies;
     assert!(matches!(
-        coordinator.publish(candidate, &mut Auth { allowed: false }, &mut fake),
+        publish(
+            &mut coordinator,
+            candidate,
+            &mut Auth { allowed: false },
+            &mut fake
+        ),
         Err(StoreError::Unauthorized)
     ));
     assert_eq!(fake.verifies, verifies_before);
@@ -838,7 +1075,12 @@ fn publication_rechecks_authority_after_candidate_verification() {
     let old = fake.published.as_ref().unwrap().0.clone();
     let candidate = stage(&coordinator, &mut fake, 2, 2);
     assert!(matches!(
-        coordinator.publish(candidate, &mut DenySecondAuthorization(0), &mut fake),
+        publish(
+            &mut coordinator,
+            candidate,
+            &mut DenySecondAuthorization(0),
+            &mut fake
+        ),
         Err(StoreError::Unauthorized)
     ));
     assert!(fake.published.as_ref().unwrap().0 == old);
@@ -856,12 +1098,17 @@ fn revoke_fences_unknown_attempt_and_retries_without_restoring_access() {
         fake.unknown = true;
         fake.unknown_applied = applied;
         assert!(matches!(
-            coordinator.publish(staged, &mut Auth { allowed: true }, &mut fake),
+            publish(
+                &mut coordinator,
+                staged,
+                &mut Auth { allowed: true },
+                &mut fake
+            ),
             Err(StoreError::Unknown)
         ));
         fake.fail_fence = true;
         assert!(matches!(
-            coordinator.revoke(&mut fake),
+            revoke(&mut coordinator, &mut fake),
             Err(StoreError::Backend)
         ));
         assert!(matches!(
@@ -878,26 +1125,23 @@ fn revoke_fences_unknown_attempt_and_retries_without_restoring_access() {
             assert!(fake.published.as_ref().unwrap().0 == prior.0);
         }
         fake.fail_fence = false;
-        assert_eq!(coordinator.revoke(&mut fake), Ok(()));
+        assert_eq!(revoke(&mut coordinator, &mut fake), Ok(()));
         // The fenced delayed write must not become visible after revoke success.
         assert!(!fake.complete_delayed());
         assert!(matches!(
             coordinator.prepare(&mut Auth { allowed: true }, &mut fake),
             Err(StoreError::Unauthorized)
         ));
-        assert_eq!(
-            fake.published.as_ref().unwrap().0.publication,
-            if applied { 2 } else { 1 }
-        );
+        assert_eq!(fake.published.as_ref().unwrap().0.publication, 1);
         // Repeated cleanup is safe and does not reauthorize or replay.
-        assert_eq!(coordinator.revoke(&mut fake), Ok(()));
+        assert_eq!(revoke(&mut coordinator, &mut fake), Ok(()));
     }
 }
 
 #[test]
 fn revoked_uncertain_checkpoint_never_releases_gate_after_fence() {
     for applied in [false, true] {
-        let mut original = Coordinator::new(binding(), [11; 32], valid_connection());
+        let mut original = new_coordinator(binding(), [11; 32], valid_connection());
         let mut fake = Fake::default();
         let mut prior_client = Client::new();
         prior_client.enqueue([3; 32], 0, 0, b"prior bytes").unwrap();
@@ -910,9 +1154,7 @@ fn revoked_uncertain_checkpoint_never_releases_gate_after_fence() {
                 &mut fake,
             )
             .unwrap();
-        original
-            .publish(prior, &mut Auth { allowed: true }, &mut fake)
-            .unwrap();
+        publish(&mut original, prior, &mut Auth { allowed: true }, &mut fake).unwrap();
         let prior_bytes = fake.published.as_ref().unwrap().1[0].bytes.clone();
         let mut candidate_client = Client::new();
         candidate_client
@@ -933,15 +1175,20 @@ fn revoked_uncertain_checkpoint_never_releases_gate_after_fence() {
         fake.unknown = true;
         fake.unknown_applied = applied;
         assert!(matches!(
-            original.publish(candidate, &mut Auth { allowed: true }, &mut fake),
+            publish(
+                &mut original,
+                candidate,
+                &mut Auth { allowed: true },
+                &mut fake
+            ),
             Err(StoreError::Unknown)
         ));
         fake.fail_fence = true;
         assert!(matches!(
-            original.revoke(&mut fake),
+            revoke(&mut original, &mut fake),
             Err(StoreError::Backend)
         ));
-        let replacement = Coordinator::new(binding(), [12; 32], valid_connection());
+        let replacement = new_coordinator(binding(), [12; 32], valid_connection());
         let mut replacement_client = Client::new();
         replacement_client
             .enqueue([3; 32], 0, 0, b"distinct replacement bytes")
@@ -957,11 +1204,11 @@ fn revoked_uncertain_checkpoint_never_releases_gate_after_fence() {
             Err(StoreError::Unknown)
         ));
         assert!(matches!(
-            Backend::publish(&mut fake, &candidate_manifest),
+            Backend::publish(&mut fake, &candidate_manifest, &None),
             Err(StoreError::Unknown)
         ));
         fake.fail_fence = false;
-        original.revoke(&mut fake).unwrap();
+        revoke(&mut original, &mut fake).unwrap();
         assert_eq!(fake.unresolved, Some([2; 32]));
         assert!(matches!(
             replacement.stage(
@@ -974,17 +1221,19 @@ fn revoked_uncertain_checkpoint_never_releases_gate_after_fence() {
             Err(StoreError::Unknown)
         ));
         assert!(matches!(
-            Backend::publish(&mut fake, &candidate_manifest),
+            Backend::publish(&mut fake, &candidate_manifest, &None),
             Err(StoreError::Unknown)
         ));
         assert!(!fake.complete_delayed());
-        if applied {
-            assert_eq!(fake.published.as_ref().unwrap().1[0].bytes, candidate_bytes);
-            assert_eq!(fake.preserved.as_ref().unwrap().1[0].bytes, prior_bytes);
-        } else {
-            assert_eq!(fake.published.as_ref().unwrap().1[0].bytes, prior_bytes);
-            assert_eq!(fake.staged[0].bytes, candidate_bytes);
-        }
+        assert_eq!(fake.published.as_ref().unwrap().1[0].bytes, prior_bytes);
+        assert_eq!(fake.staged[0].bytes, candidate_bytes);
+        assert_eq!(
+            fake.authority_state
+                .borrow()
+                .as_ref()
+                .map(|m| m.publication),
+            Some(if applied { 2 } else { 1 })
+        );
         assert!(matches!(
             original.resolve_unknown(&mut UnreachableAuthority, &mut fake),
             Err(StoreError::Unauthorized)
@@ -995,7 +1244,7 @@ fn revoked_uncertain_checkpoint_never_releases_gate_after_fence() {
 #[test]
 fn live_unknown_finalization_retains_exact_selected_bytes_before_gate_release() {
     for applied in [false, true] {
-        let mut coordinator = Coordinator::new(binding(), [11; 32], valid_connection());
+        let mut coordinator = new_coordinator(binding(), [11; 32], valid_connection());
         let mut fake = Fake::default();
         let mut prior_client = Client::new();
         prior_client.enqueue([3; 32], 0, 0, b"prior bytes").unwrap();
@@ -1008,9 +1257,13 @@ fn live_unknown_finalization_retains_exact_selected_bytes_before_gate_release() 
                 &mut fake,
             )
             .unwrap();
-        coordinator
-            .publish(prior_stage, &mut Auth { allowed: true }, &mut fake)
-            .unwrap();
+        publish(
+            &mut coordinator,
+            prior_stage,
+            &mut Auth { allowed: true },
+            &mut fake,
+        )
+        .unwrap();
         let prior = fake.published.clone().unwrap();
         let mut candidate_client = Client::new();
         candidate_client
@@ -1029,7 +1282,12 @@ fn live_unknown_finalization_retains_exact_selected_bytes_before_gate_release() 
         fake.unknown = true;
         fake.unknown_applied = applied;
         assert!(matches!(
-            coordinator.publish(candidate_stage, &mut Auth { allowed: true }, &mut fake),
+            publish(
+                &mut coordinator,
+                candidate_stage,
+                &mut Auth { allowed: true },
+                &mut fake
+            ),
             Err(StoreError::Unknown)
         ));
         let chosen = if applied { &candidate } else { &prior };
@@ -1064,7 +1322,7 @@ fn live_unknown_finalization_retains_exact_selected_bytes_before_gate_release() 
 
 #[test]
 fn prior_resolution_retains_unapplied_candidate_after_client_is_dropped_and_new_publish() {
-    let mut coordinator = Coordinator::new(binding(), [11; 32], valid_connection());
+    let mut coordinator = new_coordinator(binding(), [11; 32], valid_connection());
     let mut fake = Fake::default();
     let mut prior_client = Client::new();
     prior_client.enqueue([3; 32], 0, 0, b"prior bytes").unwrap();
@@ -1077,9 +1335,7 @@ fn prior_resolution_retains_unapplied_candidate_after_client_is_dropped_and_new_
             &mut fake,
         )
         .unwrap();
-    coordinator
-        .publish(p, &mut Auth { allowed: true }, &mut fake)
-        .unwrap();
+    publish(&mut coordinator, p, &mut Auth { allowed: true }, &mut fake).unwrap();
     let prior = fake.published.clone().unwrap();
     let candidate = {
         let mut candidate_client = Client::new();
@@ -1105,7 +1361,12 @@ fn prior_resolution_retains_unapplied_candidate_after_client_is_dropped_and_new_
     fake.unknown = true;
     fake.unknown_applied = false;
     assert!(matches!(
-        coordinator.publish(candidate, &mut Auth { allowed: true }, &mut fake),
+        publish(
+            &mut coordinator,
+            candidate,
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
         Err(StoreError::Unknown)
     ));
     coordinator
@@ -1130,9 +1391,13 @@ fn prior_resolution_retains_unapplied_candidate_after_client_is_dropped_and_new_
             &mut fake,
         )
         .unwrap();
-    coordinator
-        .publish(next, &mut Auth { allowed: true }, &mut fake)
-        .unwrap();
+    publish(
+        &mut coordinator,
+        next,
+        &mut Auth { allowed: true },
+        &mut fake,
+    )
+    .unwrap();
     let kept = fake
         .retained
         .iter()
@@ -1155,7 +1420,12 @@ fn missing_or_damaged_candidate_keeps_gate_closed_even_when_prior_was_selected()
     fake.unknown = true;
     fake.unknown_applied = false;
     assert!(matches!(
-        coordinator.publish(candidate, &mut Auth { allowed: true }, &mut fake),
+        publish(
+            &mut coordinator,
+            candidate,
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
         Err(StoreError::Unknown)
     ));
     fake.staged[0].bytes[8] ^= 1;
@@ -1193,7 +1463,7 @@ fn foreign_or_unavailable_peer_fails_before_any_remote_operation() {
         None,
     ] {
         let remote = CountingRemote::default();
-        let mut coordinator = Coordinator::new(
+        let mut coordinator = new_coordinator(
             binding(),
             [11; 32],
             Connection {
@@ -1203,9 +1473,13 @@ fn foreign_or_unavailable_peer_fails_before_any_remote_operation() {
         );
         let mut fake = Fake::default();
         let candidate = stage(&coordinator, &mut fake, 1, 1);
-        coordinator
-            .publish(candidate, &mut Auth { allowed: true }, &mut fake)
-            .unwrap();
+        publish(
+            &mut coordinator,
+            candidate,
+            &mut Auth { allowed: true },
+            &mut fake,
+        )
+        .unwrap();
         let prep = prepared(&coordinator, &mut fake);
         let handle = coordinator
             .handoff(prep, &mut Auth { allowed: true })
@@ -1230,5 +1504,333 @@ fn foreign_or_unavailable_peer_fails_before_any_remote_operation() {
         assert_eq!(coordinator.read(handle, 0, &mut after), Ok(len));
         assert_eq!(after, before);
         assert_eq!(coordinator.state(handle, 0), Ok(State::NeedsReconcile));
+    }
+}
+
+#[test]
+fn replacement_requires_independent_exact_anchor_and_backend_expected_prior() {
+    let mut original = new_coordinator(binding(), [11; 32], valid_connection());
+    let mut fake = Fake::default();
+    let mut old_client = Client::new();
+    old_client
+        .enqueue([3; 32], 0, 0, b"original A unique bytes")
+        .unwrap();
+    let candidate_a = original
+        .stage(
+            &old_client,
+            5,
+            [1; 32],
+            &mut Auth { allowed: true },
+            &mut fake,
+        )
+        .unwrap();
+    publish(
+        &mut original,
+        candidate_a,
+        &mut Auth { allowed: true },
+        &mut fake,
+    )
+    .unwrap();
+    let a = fake.published.clone().unwrap();
+    revoke(&mut original, &mut fake).unwrap();
+    let mut unavailable = Independent {
+        result: Err(StoreError::Backend),
+    };
+    assert!(matches!(
+        Coordinator::new(binding(), [12; 32], valid_connection(), &mut unavailable),
+        Err(StoreError::Backend)
+    ));
+    let absent = new_coordinator(binding(), [12; 32], valid_connection());
+    let mut new_client = Client::new();
+    new_client
+        .enqueue([3; 32], 0, 0, b"different replacement bytes")
+        .unwrap();
+    assert!(matches!(
+        absent.stage(
+            &new_client,
+            1,
+            [2; 32],
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
+        Err(StoreError::Stale)
+    ));
+    assert!(fake.published.as_ref().unwrap().0 == a.0);
+    assert_eq!(fake.published.as_ref().unwrap().1[0].bytes, a.1[0].bytes);
+    let mut stale_manifest = a.0.clone();
+    stale_manifest.publication = 4;
+    let mut stale_authority = Independent {
+        result: Ok(Some(stale_manifest)),
+    };
+    let stale = Coordinator::new(
+        binding(),
+        [13; 32],
+        valid_connection(),
+        &mut stale_authority,
+    )
+    .unwrap();
+    assert!(matches!(
+        stale.stage(
+            &new_client,
+            6,
+            [3; 32],
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
+        Err(StoreError::Stale)
+    ));
+    assert!(fake.published.as_ref().unwrap().0 == a.0);
+    let mut authority = Independent {
+        result: Ok(Some(a.0.clone())),
+    };
+    let mut replacement =
+        Coordinator::new(binding(), [14; 32], valid_connection(), &mut authority).unwrap();
+    assert!(matches!(
+        replacement.stage(
+            &new_client,
+            4,
+            [4; 32],
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
+        Err(StoreError::Invalid)
+    ));
+    // A rewind after construction cannot satisfy the independently anchored A.
+    fake.published = None;
+    assert!(matches!(
+        replacement.stage(
+            &new_client,
+            6,
+            [5; 32],
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
+        Err(StoreError::Stale)
+    ));
+    fake.published = Some(a.clone());
+    let candidate_b = replacement
+        .stage(
+            &new_client,
+            6,
+            [6; 32],
+            &mut Auth { allowed: true },
+            &mut fake,
+        )
+        .unwrap();
+    // A concurrent change after staging must be checked again atomically at publish.
+    fake.published = None;
+    assert!(matches!(
+        publish(
+            &mut replacement,
+            candidate_b,
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
+        Err(StoreError::Stale)
+    ));
+    fake.published = Some(a.clone());
+    // The stale decision did not enter authority; the original client still
+    // owns its bytes and can explicitly abort this unsubmitted stage.
+    fake.abort_stage(&[6; 32]).unwrap();
+    let candidate_b = replacement
+        .stage(
+            &new_client,
+            6,
+            [7; 32],
+            &mut Auth { allowed: true },
+            &mut fake,
+        )
+        .unwrap();
+    publish(
+        &mut replacement,
+        candidate_b,
+        &mut Auth { allowed: true },
+        &mut fake,
+    )
+    .unwrap();
+    assert!(fake
+        .retained
+        .iter()
+        .any(|p| p.0 == a.0 && p.1[0].bytes == a.1[0].bytes));
+    assert_ne!(fake.published.as_ref().unwrap().1[0].bytes, a.1[0].bytes);
+}
+
+#[test]
+fn replacement_cannot_bypass_unresolved_backend_even_with_independent_prior() {
+    let (mut original, mut fake) = setup();
+    let a = fake.published.clone().unwrap();
+    let candidate = stage(&original, &mut fake, 2, 2);
+    fake.unknown = true;
+    fake.unknown_applied = false;
+    assert!(matches!(
+        publish(
+            &mut original,
+            candidate,
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
+        Err(StoreError::Unknown)
+    ));
+    let mut authority = Independent {
+        result: Ok(Some(a.0.clone())),
+    };
+    let replacement =
+        Coordinator::new(binding(), [12; 32], valid_connection(), &mut authority).unwrap();
+    assert!(matches!(
+        replacement.stage(
+            &client(),
+            3,
+            [3; 32],
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
+        Err(StoreError::Unknown)
+    ));
+    assert!(fake.published.as_ref().unwrap().0 == a.0);
+    assert_eq!(fake.published.as_ref().unwrap().1[0].bytes, a.1[0].bytes);
+}
+
+fn shared_authority(fake: &Fake) -> SharedAuthority {
+    SharedAuthority {
+        state: fake.authority_state.clone(),
+        delayed: fake.extend_delayed.clone(),
+        fenced: fake.extend_fenced.clone(),
+        calls: fake.extend_calls.clone(),
+        unknown: false,
+        applied: false,
+    }
+}
+
+#[test]
+fn stale_coordinator_cannot_extend_after_authority_advanced_and_backend_rewound() {
+    let (mut a, mut fake) = setup();
+    let x = fake.published.clone().unwrap();
+    let mut current = shared_authority(&fake);
+    let mut b = Coordinator::new(binding(), [12; 32], valid_connection(), &mut current).unwrap();
+    let mut y_client = Client::new();
+    y_client.enqueue([3; 32], 0, 0, b"distinct Y").unwrap();
+    let y = a
+        .stage(
+            &y_client,
+            2,
+            [2; 32],
+            &mut Auth { allowed: true },
+            &mut fake,
+        )
+        .unwrap();
+    publish(&mut a, y, &mut Auth { allowed: true }, &mut fake).unwrap();
+    let y_snapshot = fake.published.clone().unwrap();
+    assert_eq!(
+        fake.authority_state.borrow().as_ref().unwrap().publication,
+        2
+    );
+    // The storage provider replays X while B still holds its earlier X.
+    fake.published = Some(x.clone());
+    let mut z_client = Client::new();
+    z_client.enqueue([3; 32], 0, 0, b"distinct Z").unwrap();
+    let z = b
+        .stage(
+            &z_client,
+            3,
+            [3; 32],
+            &mut Auth { allowed: true },
+            &mut fake,
+        )
+        .unwrap();
+    assert!(matches!(
+        publish(&mut b, z, &mut Auth { allowed: true }, &mut fake),
+        Err(StoreError::Stale)
+    ));
+    assert_eq!(fake.unresolved, Some([3; 32]));
+    assert_eq!(
+        fake.authority_state.borrow().as_ref().unwrap().publication,
+        2
+    );
+    assert!(fake.published.as_ref().unwrap().0 == x.0);
+    assert!(fake
+        .retained
+        .iter()
+        .any(|p| p.0 == y_snapshot.0 && p.1[0].bytes == y_snapshot.1[0].bytes));
+    let mut live_authority = shared_authority(&fake);
+    let replacement =
+        Coordinator::new(binding(), [13; 32], valid_connection(), &mut live_authority).unwrap();
+    assert!(matches!(
+        replacement.stage(
+            &client(),
+            4,
+            [4; 32],
+            &mut Auth { allowed: true },
+            &mut fake
+        ),
+        Err(StoreError::Unknown)
+    ));
+}
+
+#[test]
+fn lost_extend_reply_is_fenced_and_resolved_without_repeat_across_replacement() {
+    for applied in [false, true] {
+        let (mut coordinator, mut fake) = setup();
+        let prior = fake.published.clone().unwrap();
+        let mut candidate_client = Client::new();
+        candidate_client
+            .enqueue([3; 32], 0, 0, b"distinct pending Y")
+            .unwrap();
+        let candidate = coordinator
+            .stage(
+                &candidate_client,
+                2,
+                [2; 32],
+                &mut Auth { allowed: true },
+                &mut fake,
+            )
+            .unwrap();
+        let candidate_snapshot = (fake.staged[0].manifest.clone(), fake.staged.clone());
+        fake.unknown = true;
+        fake.unknown_applied = applied;
+        let calls = fake.extend_calls.get();
+        assert!(matches!(
+            publish(
+                &mut coordinator,
+                candidate,
+                &mut Auth { allowed: true },
+                &mut fake
+            ),
+            Err(StoreError::Unknown)
+        ));
+        assert_eq!(fake.extend_calls.get(), calls + 1);
+        // Backend still contains prior; authoritative anchor might already be Y.
+        assert!(fake.published.as_ref().unwrap().0 == prior.0);
+        let mut independent = shared_authority(&fake);
+        let replacement =
+            Coordinator::new(binding(), [12; 32], valid_connection(), &mut independent).unwrap();
+        assert!(matches!(
+            replacement.stage(
+                &client(),
+                3,
+                [3; 32],
+                &mut Auth { allowed: true },
+                &mut fake
+            ),
+            Err(StoreError::Unknown)
+        ));
+        coordinator
+            .resolve_unknown(&mut independent, &mut fake)
+            .unwrap();
+        assert_eq!(fake.extend_calls.get(), calls + 1);
+        assert!(!fake.complete_delayed_extend());
+        let selected = if applied { &candidate_snapshot } else { &prior };
+        assert!(fake.published.as_ref().unwrap().0 == selected.0);
+        assert_eq!(
+            fake.published.as_ref().unwrap().1[0].bytes,
+            selected.1[0].bytes
+        );
+        assert!(fake
+            .retained
+            .iter()
+            .any(|p| p.0 == candidate_snapshot.0 && p.1[0].bytes == candidate_snapshot.1[0].bytes));
+        assert!(fake
+            .retained
+            .iter()
+            .any(|p| p.0 == prior.0 && p.1[0].bytes == prior.1[0].bytes));
     }
 }
