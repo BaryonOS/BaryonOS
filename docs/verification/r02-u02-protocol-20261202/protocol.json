@@ -6,16 +6,48 @@
   "profile": "kvm-local-linux-host",
   "role": "diagnostic gap analysis and regression guard only",
   "reference_targets_ms": {
-    "a_feedback": {"p50": 50, "p95": 100, "p99": 200},
-    "b_completion": {"p95": 250},
-    "c_external_io_feedback_and_progress": {"max": 250},
+    "a_feedback": {
+      "p50": 50,
+      "p95": 100,
+      "p99": 200
+    },
+    "b_completion": {
+      "p95": 250
+    },
+    "c_external_io_feedback_and_progress": {
+      "max": 250
+    },
     "d_present_reference_period": 16.667
   },
   "kvm_pass_threshold": null,
-  "scales": {"1": [1280, 720], "2": [1920, 1080]},
-  "qemu": {"accel": "kvm", "machine": "pc-q35-8.2", "cpu": "qemu64", "smp": 1, "memory": "256M"},
-  "timestamp_source": {"name": "K5 boot-monotonic", "quantum_ms": 1, "consumer": "compositor", "on_error": "refuse run"},
-  "input_acceptance_labels": ["kernel-stamped", "compositor-receive"],
+  "scales": {
+    "1": [
+      1280,
+      720
+    ],
+    "2": [
+      1920,
+      1080
+    ]
+  },
+  "qemu": {
+    "accel": "kvm",
+    "machine": "pc-q35-8.2",
+    "cpu": "qemu64",
+    "smp": 1,
+    "memory": "256M"
+  },
+  "timestamp_source": {
+    "name": "K5 boot-monotonic",
+    "quantum_ms": 1,
+    "consumer": "compositor",
+    "on_error": "refuse run"
+  },
+  "input_acceptance_labels": [
+    "kernel-stamped",
+    "compositor-receive"
+  ],
+  "t_first_attribution": "damage tagged with the causing input sequence (preferred); otherwise non-input repaints frozen and a sample with a non-input repaint between T_in and T_first is invalid",
   "idle_gap_ms": 500,
   "no_completion_gap_ms": 2000,
   "warmup_discarded_per_class_per_run": 10,

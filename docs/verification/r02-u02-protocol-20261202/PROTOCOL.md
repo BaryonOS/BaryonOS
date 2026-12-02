@@ -60,8 +60,14 @@ recorded for cross-checking only and never replace a guest value.
   `compositor-receive` and are reported separately, never pooled with kernel-stamped
   samples.
 - **T_first, first feedback.** The end of the first compositor presentation pass after
-  T_in that changes at least one tile (the first `present` blit sequence in
-  `sdk/examples/window-session/src/main.rs` that carries damage caused by the input).
+  T_in that changes at least one tile **attributed to that input** (the first `present`
+  blit sequence in `sdk/examples/window-session/src/main.rs` that carries damage caused
+  by the input). Attribution, in order of preference: (1) damage is tagged with the
+  sequence number of the input that caused it, and only damage carrying the sample's
+  sequence number counts; (2) if tagging is not available, the diagnostic feature
+  freezes clock, timer and banner repaints, and a sample is invalid when any repaint not
+  caused by input falls between T_in and T_first. An unrelated tile change never counts
+  as first feedback.
 - **T_done, completion.** The end of the first compositor presentation pass whose frame
   shows the finished result. "Finished" is defined per interaction by the same state the
   existing runner oracle checks (exact app-body image, switcher image or `SHELL_READY`
@@ -85,8 +91,8 @@ performed and discarded as warm-up.
 
 | Class | Interactions (each repeated in rotation) |
 |---|---|
-| (a) feedback | calculator digit key; Materiaal editor character key; pointer button press on a calculator button; pointer click that moves focus to the other window |
-| (b) completion | the finished results of the class (a) inputs (digit shown, character shown, button result shown, focus frame moved); switcher opened; minimised window restored; clipboard paste shown in the target window |
+| (a) feedback | calculator digit key; Materiaal editor character key; Tab focus move in Materiaal; pointer button press on a calculator button; pointer click that moves focus to the other window |
+| (b) completion | the finished results of the class (a) inputs (digit shown, character shown, focus indicator moved by Tab, button result shown, focus frame moved); switcher opened; Alt+Tab switch completed; minimised window restored; clipboard paste shown in the target window |
 | (c) external I/O | Materiaal save: feedback and progress indication; completion of the storage write is reported but has no budget here |
 | (d) present intervals | a pointer window-move sequence of 60 relative steps, each step sent without waiting for the previous presentation |
 
