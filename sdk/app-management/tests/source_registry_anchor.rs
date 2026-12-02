@@ -117,7 +117,9 @@ impl Model {
             && next.iter().filter(|new| !current.contains(new)).count() == 1
     }
     fn commit(&mut self, s: Snapshot, revoke: bool, lose_reply: bool) -> Outcome {
-        if self.closed && self.published.is_some() {
+        // A closed model with any stored or published snapshot is fenced until
+        // recovery, including a first commit whose reply was lost.
+        if self.closed && (self.published.is_some() || self.disk.is_some()) {
             return Outcome::Closed;
         }
         if !s.authenticated
@@ -393,4 +395,26 @@ fn pending_revoke_does_not_reopen_confirmed_old_snapshot() {
     m.pending_revoke = true;
     assert_eq!(m.recover(), Outcome::Closed);
     assert!(!m.accepts(record().id, 1));
+}
+
+#[test]
+fn lost_first_commit_reply_fences_further_commits_until_recovery() {
+    let mut m = Model::new(4);
+    let first = m.candidate(vec![record()]);
+    assert_eq!(m.commit(first.clone(), false, true), Outcome::Closed);
+    assert!(m.published.is_none());
+    let (disk, chain, budget) = (m.disk.as_ref().map(Snapshot::digest), m.chain, m.budget);
+    let mut other = record();
+    other.id = SourceId::from_bytes([2; 32]);
+    let second = m.candidate(vec![other]);
+    assert_eq!(m.commit(second, false, false), Outcome::Closed);
+    assert_eq!(
+        (m.disk.as_ref().map(Snapshot::digest), m.chain, m.budget),
+        (disk, chain, budget)
+    );
+    assert!(!m.accepts(record().id, 1));
+    assert_eq!(m.recover(), Outcome::Accepted);
+    assert_eq!(m.chain, chain);
+    assert_eq!(m.published.as_ref().unwrap(), &first.records);
+    assert!(m.accepts(record().id, 1));
 }
