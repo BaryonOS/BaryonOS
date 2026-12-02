@@ -3195,6 +3195,19 @@ def _public_ci_documents():
             yield path.relative_to(ROOT).as_posix(), yaml.safe_load(text) or {}, text
 
 
+def _whole_context_uses(document, text):
+    """Expressions that use `secrets` or `vars` other than as `<context>.<NAME>`.
+
+    Covers `${{ }}` bodies and bare `if:` values (also expressions). Serialising, filtering
+    (`secrets.*`), indexing or passing the whole context would bypass the name allowlist."""
+    expressions = re.findall(r"\$\{\{(.*?)\}\}", text, re.DOTALL)
+    jobs = list((document.get("jobs") or {}).values())
+    holders = jobs + [step for job in jobs for step in job.get("steps") or []]
+    holders += (document.get("runs") or {}).get("steps") or []
+    expressions += [str(holder["if"]) for holder in holders if "if" in holder]
+    return [e for e in expressions if re.search(r"(?i)\b(?:secrets|vars)\b(?!\.[A-Za-z_])", e)]
+
+
 class PublicInfrastructureIsolationTests(unittest.TestCase):
     """CI-HOSTED isolation: GitHub-hosted runners only, no private hosts, no inbound paths."""
 
@@ -3219,15 +3232,24 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
 
     def test_only_allowlisted_secrets_and_variables_are_referenced(self):
         """No secret or variable may carry a private host, address, key or tunnel endpoint."""
-        for path, _, text in _public_ci_documents():
+        for path, document, text in _public_ci_documents():
             with self.subTest(path=path):
                 # GitHub expressions are case-insensitive.
                 secrets = {name.upper() for name in re.findall(r"(?i)\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)", text)}
                 variables = {name.upper() for name in re.findall(r"(?i)\bvars\.([A-Za-z_][A-Za-z0-9_]*)", text)}
                 self.assertLessEqual(secrets, ALLOWED_SECRETS)
                 self.assertLessEqual(variables, ALLOWED_VARIABLES)
-                # Whole-context use (inherit, serialisation, indexing or a bare context) would bypass the allowlist.
-                self.assertNotRegex(text, r"(?i)secrets:\s*inherit|\b(?:secrets|vars)\s*(?:\[|\}\}|\))")
+                self.assertNotRegex(text, r"(?i)secrets:\s*inherit")
+                self.assertEqual(_whole_context_uses(document, text), [])
+
+    def test_whole_context_detector_rejects_known_bypasses(self):
+        """Negative controls: serialising, filtering, indexing or passing the whole context is caught."""
+        for expression in ("toJSON(secrets || '')", "join(secrets.*, ' ')", "format('{0}', secrets, 'a')",
+                           "toJSON(vars && vars || '')", "toJSON(secrets)", "secrets['X']", "VARS"):
+            with self.subTest(expression=expression):
+                self.assertNotEqual(_whole_context_uses({}, "env:\n  A: ${{ " + expression + " }}\n"), [])
+                self.assertNotEqual(_whole_context_uses({"jobs": {"j": {"if": expression}}}, ""), [])
+        self.assertEqual(_whole_context_uses({}, "A: ${{ secrets.GITHUB_TOKEN }} ${{ Vars.X }}\n"), [])
 
     def test_no_tunnel_or_remote_execution_tooling(self):
         """No SSH, tunnel, relay or listening socket can expose a runner or reach a private host."""
@@ -3249,8 +3271,9 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
             with self.subTest(path=path):
                 if document.get("jobs"):  # composite actions have no triggers
                     # An allowlist, not a denylist: new event sources need an explicit review here.
+                    # workflow_call: a local reusable workflow, itself scanned by these tests.
                     self.assertLessEqual(names, {"pull_request", "merge_group", "push", "schedule",
-                                                 "workflow_dispatch", "workflow_run"})
+                                                 "workflow_dispatch", "workflow_run", "workflow_call"})
                 if "workflow_run" in names:  # internal re-check of this repository's own runs only
                     self.assertEqual(path, ".github/workflows/merge-hold-recheck.yml")
                 jobs = document.get("jobs") or {}
@@ -3262,7 +3285,9 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
                     if "download-artifact" in uses:
                         self.assertTrue(uses.startswith("actions/download-artifact@"), uses)
                     self.assertFalse(uses.startswith("actions/github-script@"), "github-script needs an explicit review")
-                    self.assertNotRegex(step.get("run", ""), r"gh\s+run\s+download|gh\s+api[^\n]*artifacts")
+                    # Join line continuations; any artifacts REST path (gh api, curl, wget) is rejected.
+                    script = re.sub(r"\\\r?\n", " ", step.get("run", ""))
+                    self.assertNotRegex(script, r"gh\s+run\s+download|gh\s+api[^\n]*artifacts|/actions/artifacts\b")
                     if "download-artifact" in uses:
                         # Same-run artifacts only: no other run, repository or token.
                         self.assertFalse({"run-id", "repository", "github-token"} & set(step.get("with") or {}),
