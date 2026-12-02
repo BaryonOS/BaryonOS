@@ -67,10 +67,13 @@ fn releasable_frames(state: &State) -> usize {
     total
 }
 
-/// Creates an endpoint owned by `owner`, gives each of `senders` a SEND
-/// handle and returns (owner's RECV handle, the SEND handles).
-fn channel(owner: u64, senders: &[u64]) -> (u64, [u64; 2]) {
-    let engine = m4::engine();
+/// Creates an endpoint owned by `owner`, gives each of `senders` (at most
+/// two) a SEND handle and returns (owner's RECV handle, the SEND handles).
+/// Takes the caller's engine borrow so no second `m4::engine()` borrow exists.
+fn channel(engine: &mut capability_core::Engine, owner: u64, senders: &[u64]) -> (u64, [u64; 2]) {
+    if senders.len() > 2 {
+        fail(b"CHANNEL_SENDERS");
+    }
     let root = engine
         .create_endpoint(owner)
         .unwrap_or_else(|_| fail(b"ENDPOINT"));
@@ -131,10 +134,10 @@ pub fn manifest(state: &mut State) {
         fail(b"BINDINGS");
     }
 
-    let (s_recv, [o_to_s, a_to_s]) = channel(service, &[observer, app]);
-    let (o_recv, [s_to_o, _]) = channel(observer, &[service]);
-    let (a_recv, _) = channel(app, &[]);
-    let (h_recv, [o_to_h, _]) = channel(helper, &[observer]);
+    let (s_recv, [o_to_s, a_to_s]) = channel(engine, service, &[observer, app]);
+    let (o_recv, [s_to_o, _]) = channel(engine, observer, &[service]);
+    let (a_recv, _) = channel(engine, app, &[]);
+    let (h_recv, [o_to_h, _]) = channel(engine, helper, &[observer]);
     if !engine.check_invariants() || engine.stats().queued_messages != 0 {
         fail(b"MANIFEST_ENGINE");
     }

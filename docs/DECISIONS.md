@@ -768,8 +768,10 @@ text are unchanged.
   refuses), ends every bound process, and frees the slot with a new
   generation only after the last bound process passed `Engine::exit`; a slot
   whose generation would overflow is retired permanently.
-- When the issuer ends, its sessions freeze (`Locked`, no issuer); only a
-  later kernel-sourced `SESSION_ISSUE` holder may re-adopt or retire them.
+- When the issuer ends, `Engine::exit` retires its live sessions before any
+  reaping, and the kernel ends their bound processes as it ends the issuer's
+  spawned children. Keeping applications across a session-service restart
+  (re-adoption) is not implemented; it is follow-up #697.
 - Syscalls `0xB0`–`0xB4` exist only in the TEST profile
   `test-session-principal` (single CPU); the SMP retirement path and a
   product profile need their own change.

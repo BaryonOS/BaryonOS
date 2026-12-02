@@ -479,8 +479,8 @@ struct Session {
     retired: bool,
     state: u8,
     user: u64,
-    /// PID of the `SESSION_ISSUE` holder that opened or re-adopted it; 0 when
-    /// frozen after that holder ended.
+    /// PID of the `SESSION_ISSUE` holder that opened it; 0 once the session
+    /// is retiring or free (also after that holder ended).
     issuer: u64,
     unlock_epoch: u32,
     /// Advanced whenever another session becomes `Active` (A -> B -> A).
@@ -1334,7 +1334,7 @@ impl Engine {
         self.bind(pid, binding)
     }
     /// Registers `pid` into an `Active` session that the `SESSION_ISSUE`
-    /// holder `issuer` opened or re-adopted (the session's first process).
+    /// holder `issuer` opened (the session's first process).
     pub fn register_in_session(
         &mut self,
         pid: u64,
