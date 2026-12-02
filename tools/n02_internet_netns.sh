@@ -92,10 +92,13 @@ NFT
   iptables -I FORWARD 1 -o "$HOST_IF" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 }
 
+# The caller passes PATH and HOME explicitly (sudo's secure_path and root HOME
+# would otherwise replace them): sudo -E env "PATH=$PATH" "HOME=$HOME" ...
 run() {
   local user=${SUDO_USER:?run through sudo from the runner user}
+  case "${HOME:-/root}" in /root|/root/*) echo "n02_internet_netns: pass the runner HOME explicitly" >&2; exit 2 ;; esac
   exec ip netns exec "$NS" sudo -u "$user" \
-    --preserve-env=PATH,HOME,GITHUB_ACTIONS,RUNNER_ENVIRONMENT,NOS_BUILD_DIR,NOS_TARGET_DIR,CARGO_TARGET_DIR,CARGO_NET_OFFLINE,NOS_QEMU_MACHINE,OS_OVMF_CODE,OS_OVMF_VARS,RUSTUP_HOME,CARGO_HOME \
+    --preserve-env=PATH,HOME,GITHUB_ACTIONS,RUNNER_ENVIRONMENT,RUNNER_TEMP,NOS_BUILD_DIR,NOS_TARGET_DIR,CARGO_TARGET_DIR,CARGO_NET_OFFLINE,NOS_QEMU_MACHINE,OS_OVMF_CODE,OS_OVMF_VARS,RUSTUP_HOME,CARGO_HOME,LD_LIBRARY_PATH,pythonLocation \
     -- "$@"
 }
 
