@@ -766,7 +766,7 @@ fn internet(session: &mut Session<NativeTransport>, grace: u64) {
     bump(432);
     let start = tick();
     let mut response = [0u8; INTERNET_MAX];
-    let (mut sent, mut received, mut close_requested) = (0, 0, false);
+    let (mut sent, mut received, mut close_requested, mut ended) = (0, 0, false, false);
     let mut out = [0; DATA];
     loop {
         check(tick() - start < 1500, 173);
@@ -797,12 +797,14 @@ fn internet(session: &mut Session<NativeTransport>, grace: u64) {
                     received = end;
                     support::put(456, received as u64)
                 }
-                Ok(Read::End) => {}
+                Ok(Read::End) => ended = true,
                 Err(e) if again(e) => {}
                 Err(_) => fail(177),
             }
         }
-        if state == ConnectionState::PeerClosed && !close_requested {
+        // A FIN can arrive with data still buffered (one reply carries at most
+        // DATA bytes); close only once receive reports the end of the stream.
+        if state == ConnectionState::PeerClosed && ended && !close_requested {
             check(sent == INTERNET_REQUEST.len() && received >= 13, 178);
             session.close(connection).unwrap_or_else(|_| fail(179));
             close_requested = true;

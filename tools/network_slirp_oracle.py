@@ -49,8 +49,11 @@ INTERNET_PEER, INTERNET_PORT = "1.1.1.1", 80
 INTERNET_REQUEST = (b"GET / HTTP/1.1\r\nHost: 1.1.1.1\r\nUser-Agent: BaryonOS-N02\r\n"
                     b"Connection: close\r\n\r\n")
 # Simulation only (loopback namespace, never evidence): a fixed redirect answer.
+# The body makes it span more than one 208-byte service reply, as the real one does.
+SIMULATED_BODY = b"N02 simulated redirect body.\n" * 12
 SIMULATED_RESPONSE = (b"HTTP/1.1 301 Moved Permanently\r\nLocation: https://1.1.1.1/\r\n"
-                      b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+                      b"Content-Length: " + str(len(SIMULATED_BODY)).encode() + b"\r\n"
+                      b"Connection: close\r\n\r\n" + SIMULATED_BODY)
 # Egress probes run inside the default-deny namespace before QEMU starts.
 NEGATIVE_TCP = (("1.0.0.1", 80), ("8.8.8.8", 443), ("169.254.169.254", 80), ("168.63.129.16", 80),
                 ("168.63.129.16", 32526), ("10.0.0.1", 80), ("172.16.0.1", 80), ("192.168.0.1", 80),
@@ -309,12 +312,15 @@ def _dns_query(name: str, ident: int) -> bytes:
 
 
 def _tcp_blocked(family, address, port, wait):
+    """IPv4 counts as blocked only on the namespace's own `reject` (an immediate
+    refusal); a timeout or other error is not local evidence. IPv6 is disabled in
+    the namespace, so any error there is local."""
     with socket.socket(family, socket.SOCK_STREAM) as probe:
         probe.settimeout(wait)
         try:
             probe.connect((address, port))
         except OSError as error:
-            return True, type(error).__name__
+            return family == socket.AF_INET6 or isinstance(error, ConnectionRefusedError), type(error).__name__
         return False, "connected"
 
 
@@ -345,8 +351,10 @@ def egress_probes(wait=2.0) -> dict:
         blocked, detail = _tcp_blocked(socket.AF_INET, address, port, wait)
         results.append(dict(kind="negative", target=f"{address}:{port}/tcp", ok=blocked, detail=detail))
     for server in NEGATIVE_DNS:
-        answered, detail = _dns_answered(server, wait)
-        results.append(dict(kind="negative", target=f"{server}:53/udp", ok=not answered, detail=detail))
+        # Only the namespace's own reject (EPERM on send) counts; any reply, even unparseable, fails.
+        _, detail = _dns_answered(server, wait)
+        results.append(dict(kind="negative", target=f"{server}:53/udp", ok=detail == "PermissionError",
+                            detail=detail))
     for address, port in NEGATIVE_TCP6:
         blocked, detail = _tcp_blocked(socket.AF_INET6, address, port, wait)
         results.append(dict(kind="negative", target=f"[{address}]:{port}/tcp", ok=blocked, detail=detail))
@@ -381,7 +389,7 @@ class InternetSimulation(threading.Thread):
                     elif name == NEGATIVE:
                         self.dns.sendto(reply(query, flags=0x8183), peer)
                 except TimeoutError:
-                    pass
+                    pass  # No DNS query in this 0.1 s slice; poll the HTTP listener next.
                 try:
                     connection, _ = self.http.accept()
                 except TimeoutError:
@@ -510,22 +518,32 @@ def _options(payload: bytes) -> dict:
     return options
 
 
-def _internet_stream(syns, isn, segments) -> dict:
-    """Reassemble 1.1.1.1:80 -> guest payload by sequence (retransmissions
-    collapse); report the byte count and the status code of the first line."""
-    if isn is None:
-        return dict(syns=syns, bytes=0, status=None, gaps=False)
-    data, gaps = bytearray(), False
-    for seq in sorted(segments, key=lambda value: (value - isn) & 0xffffffff):
+def _reassemble(isn, segments) -> tuple[bytes, bool]:
+    """Payload by sequence from `isn` over every captured (seq, bytes) range, so a
+    shorter retransmission cannot hide bytes. True on a hole or on an overlap
+    whose bytes differ (a conflicting retransmission)."""
+    data = bytearray()
+    for seq, payload in sorted(segments, key=lambda item: ((item[0] - isn) & 0xffffffff, len(item[1]))):
         at = (seq - isn) & 0xffffffff
-        if at > len(data):
-            gaps = True
-            break
-        data[at:at + len(segments[seq])] = segments[seq]
-    line = bytes(data[:13])
+        if at > len(data) or data[at:at + len(payload)] != payload[:len(data) - at]:
+            return bytes(data), True
+        data[at:at + len(payload)] = payload
+    return bytes(data), False
+
+
+def _internet_stream(syns, isn, segments, request_isn=None, request_segments=(), other=0) -> dict:
+    """The guest's exchange with 1.1.1.1:80, both directions bound to the first
+    guest connection. `syns` holds each distinct guest (port, ISN) SYN, so a
+    retransmitted SYN is one connection; `other` counts any other guest frame to
+    1.1.1.1. Reports the connection count, whether the request equals the one
+    authorized request, the response byte count and its status code."""
+    request, request_gaps = _reassemble(request_isn, request_segments) if request_isn is not None else (b"", False)
+    data, gaps = _reassemble(isn, segments) if isn is not None else (b"", False)
+    line = data[:13]
     status = (int(line[9:12]) if len(line) == 13 and line.startswith(b"HTTP/1.") and line[8:9] == b" "
               and line[12:13] == b" " and line[9:12].isdigit() else None)
-    return dict(syns=syns, bytes=len(data), status=status, gaps=gaps)
+    return dict(connections=len(syns), other=other, request_ok=request == INTERNET_REQUEST,
+                bytes=len(data), status=status, gaps=gaps or request_gaps)
 
 
 def parse_pcap(path: Path) -> dict:
@@ -539,7 +557,8 @@ def parse_pcap(path: Path) -> dict:
     at, frames, guest, slirp, other = 24, 0, 0, 0, 0
     acks, dns, http_syns, foreign = [], [], 0, []
     queries, query_names, reply_packets, other_ip, replies = {}, [], 0, 0, []
-    internet_syns, internet_segments, internet_isn = 0, {}, None
+    internet_syns, internet_segments, internet_isn = set(), [], None
+    internet_port, request_isn, request_segments, internet_other = None, None, [], 0
     order = {}
     network = ipaddress.ip_network(NET)
     while at < len(data):
@@ -576,16 +595,26 @@ def parse_pcap(path: Path) -> dict:
         if protocol == 6 and len(body) >= 14 and source == GUEST_MAC and dst == HOST:
             if body[13] & 0x12 == 0x02 and struct.unpack("!H", body[2:4])[0] == HTTP_PORT:
                 http_syns += 1
-        if protocol == 6 and len(body) >= 20 and source == GUEST_MAC and dst == INTERNET_PEER:
-            if body[13] & 0x12 == 0x02 and struct.unpack("!H", body[2:4])[0] == INTERNET_PORT:
-                internet_syns += 1
+        if source == GUEST_MAC and dst == INTERNET_PEER:
+            if protocol != 6 or len(body) < 20 or struct.unpack("!H", body[2:4])[0] != INTERNET_PORT:
+                internet_other += 1
+            else:
+                guest_port, seq = struct.unpack("!H", body[:2])[0], struct.unpack("!I", body[4:8])[0]
+                if body[13] & 0x12 == 0x02:
+                    internet_syns.add((guest_port, seq))
+                    if internet_port is None:
+                        internet_port, request_isn = guest_port, (seq + 1) & 0xffffffff
+                elif guest_port != internet_port:
+                    internet_other += 1  # Not the first connection, or sent before its SYN.
+                elif len(body) > (body[12] >> 4) * 4:
+                    request_segments.append((seq, body[(body[12] >> 4) * 4:]))
         if (protocol == 6 and len(body) >= 20 and destination == GUEST_MAC and src == INTERNET_PEER
-                and struct.unpack("!H", body[:2])[0] == INTERNET_PORT):
+                and struct.unpack("!HH", body[:4]) == (INTERNET_PORT, internet_port)):
             seq, offset = struct.unpack("!I", body[4:8])[0], (body[12] >> 4) * 4
             if body[13] & 0x12 == 0x12:
                 internet_isn = (seq + 1) & 0xffffffff
             elif len(body) > offset:
-                internet_segments[seq] = body[offset:]
+                internet_segments.append((seq, body[offset:]))
         if protocol != 17 or len(body) < 8:
             continue
         sport, dport = struct.unpack("!HH", body[:4])
@@ -616,6 +645,7 @@ def parse_pcap(path: Path) -> dict:
                                 addresses=answer[1] if answer else None))
     return dict(frames=frames, guest_frames=guest, slirp_frames=slirp, other_frames=other,
                 dhcp_acks=acks, dns_responses=dns, dns_queries=query_names, dns_reply_packets=reply_packets, dns_replies=replies,
-                internet=_internet_stream(internet_syns, internet_isn, internet_segments),
+                internet=_internet_stream(internet_syns, internet_isn, internet_segments,
+                                          request_isn, request_segments, internet_other),
                 http_syns=http_syns, foreign=foreign,
                 other_ip=other_ip)

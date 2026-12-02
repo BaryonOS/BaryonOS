@@ -58,6 +58,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -394,7 +395,9 @@ def evaluate_internet(report, wire, oracle, app_b):
         probes = report.get("egress_probes") or {}
         if probes.get("passed") is not True:
             raise ValueError("Egress probes did not pass")
-    if (stream.get("syns", 0) < 1 or stream.get("gaps") is not False or stream.get("status") is None
+    # ADR-N02-INTERNET-EGRESS-20261202: exactly one connection carrying exactly the authorized request.
+    if (stream.get("connections") != 1 or stream.get("other") != 0 or stream.get("request_ok") is not True
+            or stream.get("gaps") is not False or stream.get("status") is None
             or stream["status"] != app_b["632"] or stream.get("bytes") != app_b["456"]
             or app_b["640"] != int(ipaddress.ip_address(slirp.INTERNET_PEER)) or app_b["648"] != slirp.INTERNET_PORT
             or (simulation and stream["status"] != 301)):
@@ -406,6 +409,9 @@ def internet_gate(directory):
     namespace of an ephemeral GitHub-hosted runner; return the probe results."""
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("slirp-internet runs only on an ephemeral GitHub-hosted runner")
+    # The n02inet namespace holds only loopback and its veth end (tools/n02_internet_netns.sh).
+    if {name for _, name in socket.if_nameindex()} != {"lo", "n02g"}:
+        raise RuntimeError("slirp-internet must run inside the n02inet egress namespace")
     if Path("/etc/resolv.conf").read_text(encoding="ascii").split() != ["nameserver", slirp.INTERNET_PEER]:
         raise RuntimeError("slirp-internet needs the n02inet namespace resolver (nameserver 1.1.1.1 only)")
     probes = slirp.egress_probes()
