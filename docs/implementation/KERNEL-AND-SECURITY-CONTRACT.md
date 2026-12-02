@@ -183,10 +183,11 @@ and the [rights](../../crates/capability-core/src/lib.rs) are also host-tested.
 | `0xA2` | `artifact_read` | handle, buffer pointer, length 1–65,536, 0, 0, 0 | RDX=bytes copied, 0 at the end | `ARTIFACT_VERIFY` |
 | `0xA3` | `artifact_unmap` | handle, 0, 0, 0, 0, 0 | RDX=0; PDPT entry 2 is empty | `ARTIFACT_MAP` |
 
-No artifact address, length, offset or digest is accepted from user space:
-the kernel returns base and exact length, keeps the read cursor in the
-artifact state and compares the verifier's digest with the manifest-pinned
-reference. Both rights are manifest-only and non-delegable, never imply each
+No artifact address, length or offset is accepted from user space: the
+kernel returns base and exact length and keeps the read cursor in the artifact
+state. The only digest from user space is the one the trusted verifier reports
+to `artifact_verify`; the kernel compares it with the reference digest pinned
+in the boot manifest, which never comes from user space. Both rights are manifest-only and non-delegable, never imply each
 other, are never held by one process at the same time (`create` refuses with
 `-5 EACCESS`), and are granted only to named system principals of the boot
 manifest, never through an application manifest.
@@ -196,7 +197,9 @@ the capability engine) → binding of the handle to the live artifact
 generation → user buffer (the copy rules above; any pointer range reaching
 `0x80000000`, including the artifact window itself, gives `-3 EFAULT`) →
 artifact state → commit. Every refusal leaves the state, read cursor, link
-count, PDPT entry 2 and the caller's buffer unchanged. `artifact_read` checks
+count, PDPT entry 2 and the caller's buffer unchanged. The one exception is
+`-32 EMISMATCH`, a verdict rather than a refusal: it moves the artifact to
+`Rejected` and changes nothing else. `artifact_read` checks
 all of up to 17 destination pages before copying a byte.
 
 Artifact-specific codes. K confirmed these numbers and the 16-byte `artifact_map`
