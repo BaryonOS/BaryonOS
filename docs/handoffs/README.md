@@ -103,8 +103,11 @@ status, rubric, weights and acceptance conditions stay unchanged. The shared
 - A resuming agent first verifies branch, HEAD, worktree status, ownership and
   the freshness of the handoff, and only then writes.
 - Task state stays out of every `AGENTS.md` file.
-- Public text contains no secrets, tokens or local session IDs. Local paths
-  may appear only as an optional addition, never as the only location of a fact.
+- Public text contains no secrets, tokens or local session IDs, and no
+  personal usernames, local file paths, hostnames or other data excluded by
+  ADR-HW-PRIVACY-ISOLATION-20261202 part B. A handoff names the repository,
+  branch, exact HEAD and GitHub links only; local working state stays in the
+  private handoff.
 - Times are UTC, taken from `date -u` when written.
 - Context rotation: prepare the checkpoint at 70 %, choose the moment at 75 %,
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).

@@ -818,9 +818,14 @@ a privacy choice or a schedule never relaxes them.
    conditions. Specialist H works out the physical hardware isolation in the
    hardware-evidence protocols (`docs/drivers/HARDWARE-TARGETS.md`,
    `docs/drivers/physical-protocols.json`, `tools/hw_matrix.py`). Specialist CI
-   makes the isolation enforceable in the workflows. Earlier publications are
-   checked; findings are reported to the owner confidentially and are not
-   republished.
+   makes the isolation enforceable in the workflows, including a privacy scan
+   of new diffs for excluded data such as home-directory paths. Handoffs name
+   the repository, branch, exact HEAD and GitHub links only
+   (`docs/handoffs/README.md`). Earlier publications are checked; findings
+   are reported to the owner confidentially and are not republished.
+   Rewriting or deleting earlier publications, including protected historical
+   evidence and comment edit history, is a materially irreversible step and
+   needs a separate owner decision.
 
 **Authority and limits:** the owner's approval is required again only for
 financial commitments, physical actions, external communication on the owner's
