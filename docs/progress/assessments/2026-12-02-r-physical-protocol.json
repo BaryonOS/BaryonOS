@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/r-physical-protocol-20261202",
+  "task": "Owner decision O4 = A: physical R02/U02 measurement method with a 1 ms uncertainty budget, parts list with cost classes, freeze of hardware-independent ADR-R02-L1 cells, U02 budget agreement",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Method, calibration, uncertainty bound (421 µs worst case), energy, idle-CPU and memory methods, U02 classes and sample counts are frozen; nothing was measured or bought. RC-1 identity, display, energy budget value, rig firmware, kernel accounting and every purchase remain open, so no criterion is accepted."
+}

@@ -355,7 +355,7 @@ Local execution on 30 October 2026:
 |---|---|
 | `python3 -B ui/native/verify.py` | Exit 1: `FileNotFoundError: cargo`. No host tests, Clippy, build or new native raster images executed. Existing evidence files not rewritten. |
 | SVG parser check with `xml.etree.ElementTree` | Exit 0: namespace/viewBox correct. First shell variant had a Python quote-syntax error (exit 1); corrected parser check passed. |
-| `python3 -B /home/simon/.copilot/session-state/038b6cdc1bb74465872d0b93e6a6e0cd/files/render-design.py ui/design/save-recovery.svg /home/simon/.copilot/session-state/038b6cdc1bb74465872d0b93e6a6e0cd/files/save-recovery.png` | System librsvg/Cairo, without installation; actual design rendered and inspected. No native runtime or operation trial. |
+| `python3 -B <home>/.copilot/session-state/<session-id>/files/render-design.py ui/design/save-recovery.svg <home>/.copilot/session-state/<session-id>/files/save-recovery.png` | System librsvg/Cairo, without installation; actual design rendered and inspected. No native runtime or operation trial. |
 | `git diff --check` | Exit 0; only assigned design-package files added in the worktree. |
 | `python3 -B tools/progress.py --check` | Exit 0; existing rubric 34/100 consistent. Design/asset review closes no U03/U04/U06/R01 criterion: proposal **34% → 34%**. |
 
@@ -403,7 +403,7 @@ audit. Design source and examined runtime source remain different.
 | Materiaal app | `d84f5333ad11d91b44ea822382562d78a508ec12794518cc70a0a47b583c06db` |
 | Token source | `ui/prototype/tokens.css`: `0c588509e0cb0f94bbda2c6969da8d79d463359bfc9684687a684210a54aadcf`, unchanged |
 | Read-only bundle | `native-materiaal-probe-0818f5e-ad23a2ee91.tar.gz`, 2,682,413 bytes, SHA-256 `3c476387f7aa7657207e2a0ee96b7d1b159695de1716305cdbefa795b26447b2` |
-| Location | `/home/simon/.copilot/session-state/1b87793863ad4dcc8f16a0bd10884654/files/ui-image-0818/`; adjacent `handoff.json` contains the run command and source, tool, userspace, firmware, input and frame binding |
+| Location | `<home>/.copilot/session-state/<session-id>/files/ui-image-0818/`; adjacent `handoff.json` contains the run command and source, tool, userspace, firmware, input and frame binding |
 
 ### What was actually inspected and checked
 
@@ -480,7 +480,7 @@ unexecuted.
 From the dedicated repository root:
 
 ```sh
-python3 -B /home/simon/.copilot/session-state/038b6cdc1bb74465872d0b93e6a6e0cd/files/verify-native-fixture.py /home/simon/.copilot/session-state/1b87793863ad4dcc8f16a0bd10884654/files/ui-image-0818
+python3 -B <home>/.copilot/session-state/<session-id>/files/verify-native-fixture.py <home>/.copilot/session-state/<session-id>/files/ui-image-0818
 ```
 
 Exit 0: bundle hash/size, manifest members, six lossless pixel round trips,
@@ -489,7 +489,7 @@ requests checked. No guest started, bundle code executed or evidence file
 changed. The verification script is a session artifact; existing repository
 helpers `capture_graphics.decode_png` and `run_graphics.ppm` supply pixel
 checking. Complete JSON output is in
-`/home/simon/.copilot/session-state/038b6cdc1bb74465872d0b93e6a6e0cd/files/native-fixture-verification.json`.
+`<home>/.copilot/session-state/<session-id>/files/native-fixture-verification.json`.
 `git diff --check` and `python3 -B tools/progress.py --check` also returned
 exit 0. The lead agent/manager retains ownership of central assessment files;
 role 15 supplies only this 34% → 34% proposal with evidence.
@@ -563,7 +563,8 @@ bottom edge of a 240-high viewport.
 
 | Status | Full copy | Compact copy | Dropped in compact |
 |---|---|---|---|
-| Generic failure (incl. deny) | Handeling mislukt. Je tekst blijft open. | Mislukt. Je tekst blijft open. | "Handeling" |
+| Generic failure | Handeling mislukt. Je tekst blijft open. | Mislukt. Je tekst blijft open. | "Handeling" |
+| Deny (`Service(Access)`, U03-T3 part 2) | Geen toestemming voor dit document. Er is niets gewijzigd. | Geen toestemming. Niets gewijzigd. | "voor dit document" |
 | InvalidUtf8 | Dit bestand is geen geldige UTF-8-tekst. | Geen geldige UTF-8-tekst. | — |
 | NoFreeObject | Er is geen ruimte voor een nieuw document. | Geen ruimte voor nieuw document. | — |
 | ReadOnly | Alleen lezen: wijzigen is niet toegestaan. | Alleen lezen: wijzigen kan niet. | — |
@@ -583,6 +584,8 @@ bottom edge of a 240-high viewport.
 | PreviewUnavailable | Geen volledige tekstpreview beschikbaar; er is niets hersteld. | Geen preview; niets hersteld. | "volledige" |
 | ClipboardTooLong | Deze selectie past nog niet op het klembord. | Selectie te groot voor klembord. | "nog" |
 | ClipboardUnavailable | Kopiëren of plakken onderbroken. Probeer opnieuw. | Klembordfout. Probeer opnieuw. | copy/paste distinction |
+
+**Deny copy (U03-T3 part 2, 2 December 2026).** `Service(Access)` now has its own copy instead of the generic failure. It departs from the English target row above ("No permission to save this document. Your text remains open."): the volume service also answers `Access` to READ for a cross-domain object, so, as with the I/O copy, the text names the document and that nothing changed rather than a failed save. A host test drives a real refusal (a read-only service on the same disk) and checks that the draft stays, no COMMIT is sent and every disk sector is unchanged. Native refusal evidence is a separate gate; no human trial has run.
 
 All other statuses already fit one compact line and keep their full copy. The
 compact strings are a UX-writing judgement. They keep each failure and its
