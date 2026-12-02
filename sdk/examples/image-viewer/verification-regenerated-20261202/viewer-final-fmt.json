@@ -1,0 +1,14 @@
+{
+  "command": [
+    "cargo",
+    "fmt",
+    "--manifest-path",
+    "sdk/examples/image-viewer/Cargo.toml",
+    "--",
+    "--check"
+  ],
+  "cwd": "/work",
+  "started_unix": 1796207956.656684,
+  "duration_s": 0.018296003341674805,
+  "returncode": 0
+}

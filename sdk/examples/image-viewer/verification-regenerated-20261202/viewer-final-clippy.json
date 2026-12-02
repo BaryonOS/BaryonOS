@@ -1,0 +1,18 @@
+{
+  "command": [
+    "cargo",
+    "clippy",
+    "--locked",
+    "--offline",
+    "--manifest-path",
+    "sdk/examples/image-viewer/Cargo.toml",
+    "--all-targets",
+    "--",
+    "-D",
+    "warnings"
+  ],
+  "cwd": "/work",
+  "started_unix": 1796207956.151776,
+  "duration_s": 0.5047702789306641,
+  "returncode": 0
+}

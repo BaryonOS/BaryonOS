@@ -3216,6 +3216,167 @@ class HeavyRunnerRoutingTests(unittest.TestCase):
         self.assertNotIn("inputs.", HEAVY_RUNNER_EXPRESSION)
 
 
+# Owner decision of 2 December 2026 (#667 issuecomment-7342147227, part 2): public CI never
+# reaches private infrastructure. These contracts make that decision enforceable in review.
+HOSTED_RUNNER_LABELS = ("ubuntu-24.04", "ubuntu-26.04", "ubuntu-slim")
+ALLOWED_SECRETS = {"GITHUB_TOKEN", "BARYON_PROJECTS_TOKEN"}
+ALLOWED_VARIABLES = {"BARYON_HEAVY_ENABLED"}
+REMOTE_ACCESS_TOOLS = re.compile(
+    r"\b(?:ssh|scp|sftp|sshpass|rsync|ngrok|cloudflared|tailscale|zerotier(?:-cli)?|wg-quick|frpc|"
+    r"localtunnel|tmate|upterm|bore|chisel)\b|\bn(?:c|cat) [^\n]*-l|\bsocat\b[^\n]*LISTEN",
+    re.IGNORECASE)
+
+
+def _public_ci_documents():
+    """Yield (path, parsed, text) for every workflow and local composite action."""
+    for pattern in ("workflows/*.y*ml", "actions/**/action.y*ml"):
+        for path in sorted((ROOT / ".github").glob(pattern)):
+            text = path.read_text(encoding="utf-8")
+            yield path.relative_to(ROOT).as_posix(), yaml.safe_load(text) or {}, text
+
+
+def _loaded_strings(node):
+    """Every key and value string of the parsed YAML, i.e. after YAML escapes are decoded."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            yield from _loaded_strings(key)
+            yield from _loaded_strings(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _loaded_strings(item)
+    elif isinstance(node, str):
+        yield node
+
+
+def _expression_bodies(text):
+    """`${{ }}` bodies; a `}}` inside a single-quoted expression string does not end the body."""
+    bodies, start = [], text.find("${{")
+    while start != -1:
+        end, quoted = start + 3, False
+        while end < len(text) and (quoted or not text.startswith("}}", end)):
+            quoted ^= text[end] == "'"  # '' (an escaped quote) toggles twice
+            end += 1
+        bodies.append(text[start + 3:end])
+        start = text.find("${{", end + 2)
+    return bodies
+
+
+def _expression_texts(document, text):
+    """Everything GitHub evaluates as an expression: `${{ }}` bodies in the raw text and in every
+    decoded string (YAML escapes such as \\x73 cannot hide a name), plus bare `if:` values."""
+    expressions = _expression_bodies(text)
+    for value in _loaded_strings(document):
+        expressions += _expression_bodies(value)
+    jobs = [job for job in (document.get("jobs") or {}).values() if isinstance(job, dict)]
+    holders = jobs + [step for job in jobs for step in job.get("steps") or []]
+    holders += (document.get("runs") or {}).get("steps") or []
+    expressions += [str(holder["if"]) for holder in holders if "if" in holder]
+    return expressions
+
+
+def _whole_context_uses(document, text):
+    """Expressions that use `secrets` or `vars` other than as `<context>.<NAME>`: serialising,
+    filtering (`secrets.*`), indexing or passing the whole context would bypass the name allowlist."""
+    return [e for e in _expression_texts(document, text)
+            if re.search(r"(?i)\b(?:secrets|vars)\b(?!\.[A-Za-z_])", e)]
+
+
+class PublicInfrastructureIsolationTests(unittest.TestCase):
+    """CI-HOSTED isolation: GitHub-hosted runners only, no private hosts, no inbound paths."""
+
+    def test_every_job_runs_on_a_github_hosted_label(self):
+        """A self-hosted label, runner group or label list could schedule on private hardware."""
+        for path, document, _ in _public_ci_documents():
+            for job_id, job in (document.get("jobs") or {}).items():
+                if "uses" in job:
+                    # Only local reusable workflows, which this glob scans themselves; a remote one could
+                    # pick a self-hosted runner or tooling that no test here ever sees.
+                    with self.subTest(path=path, job=job_id, reusable=True):
+                        self.assertTrue(str(job["uses"]).startswith("./.github/workflows/"), job["uses"])
+                    continue
+                with self.subTest(path=path, job=job_id):
+                    runs_on = job.get("runs-on")
+                    self.assertIsInstance(runs_on, str, "label lists and runner groups are not allowed")
+                    # The only expression is the guarded GitHub-hosted larger runner (HeavyRunnerRoutingTests).
+                    self.assertIn(runs_on, HOSTED_RUNNER_LABELS + (HEAVY_RUNNER_EXPRESSION,))
+                    self.assertNotIn("self-hosted", runs_on)
+        lint = yaml.safe_load((ROOT / ".github/actionlint.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(lint["self-hosted-runner"]["labels"], ["ubuntu-26.04"])
+
+    def test_only_allowlisted_secrets_and_variables_are_referenced(self):
+        """No secret or variable may carry a private host, address, key or tunnel endpoint."""
+        for path, document, text in _public_ci_documents():
+            with self.subTest(path=path):
+                # GitHub expressions are case-insensitive; names are read from the raw text and from every
+                # decoded string, so a YAML escape cannot hide one.
+                searched = "\n".join([text, *_loaded_strings(document)])
+                secrets = {name.upper() for name in re.findall(r"(?i)\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)", searched)}
+                variables = {name.upper() for name in re.findall(r"(?i)\bvars\.([A-Za-z_][A-Za-z0-9_]*)", searched)}
+                self.assertLessEqual(secrets, ALLOWED_SECRETS)
+                self.assertLessEqual(variables, ALLOWED_VARIABLES)
+                self.assertNotRegex(searched, r"(?i)secrets:\s*inherit")
+                self.assertFalse([job for job in (document.get("jobs") or {}).values()
+                                  if isinstance(job, dict) and str(job.get("secrets", "")).lower() == "inherit"])
+                self.assertEqual(_whole_context_uses(document, text), [])
+
+    def test_whole_context_detector_rejects_known_bypasses(self):
+        """Negative controls: serialising, filtering, indexing or passing the whole context is caught,
+        also behind YAML escapes or a `}}` inside an expression string."""
+        for expression in ("toJSON(secrets || '')", "join(secrets.*, ' ')", "format('{0}', secrets, 'a')",
+                           "toJSON(vars && vars || '')", "toJSON(secrets)", "secrets['X']", "VARS",
+                           "toJSON('}}' && secrets)", "toJSON('it''s }}' && vars)"):
+            with self.subTest(expression=expression):
+                self.assertNotEqual(_whole_context_uses({}, "env:\n  A: ${{ " + expression + " }}\n"), [])
+                self.assertNotEqual(_whole_context_uses({"jobs": {"j": {"if": expression}}}, ""), [])
+        for raw in ('env:\n  A: "${{ toJSON(\\x73ecrets) }}"\n', 'env:\n  C: "$\\x7b{ toJSON(vars) }}"\n',
+                    'env:\n  D: "${{ toJSON(\\u0073ecrets) }}"\n'):
+            with self.subTest(raw=raw):
+                self.assertNotEqual(_whole_context_uses(yaml.safe_load(raw), raw), [])
+        self.assertEqual(_whole_context_uses({}, "A: ${{ secrets.GITHUB_TOKEN }} ${{ Vars.X }}\n"), [])
+
+    def test_no_tunnel_or_remote_execution_tooling(self):
+        """No SSH, tunnel, relay or listening socket can expose a runner or reach a private host."""
+        for path, document, _ in _public_ci_documents():
+            jobs = document.get("jobs") or {}
+            steps = [step for job in jobs.values() for step in job.get("steps") or []]
+            steps += (document.get("runs") or {}).get("steps") or []
+            for index, step in enumerate(steps):
+                with self.subTest(path=path, step=step.get("name", index)):
+                    self.assertNotRegex(step.get("run", ""), REMOTE_ACCESS_TOOLS)
+                    self.assertNotRegex(step.get("uses", ""), r"(?i)tmate|upterm|ngrok|tailscale|cloudflared|ssh")
+
+    def test_no_workflow_ingests_results_from_outside_the_run(self):
+        """Physical or private results never enter a public workflow automatically."""
+        for path, document, _ in _public_ci_documents():
+            triggers = document.get(True, document.get("on")) or {}
+            names = set(triggers) if isinstance(triggers, dict) else set(
+                [triggers] if isinstance(triggers, str) else triggers)
+            with self.subTest(path=path):
+                if document.get("jobs"):  # composite actions have no triggers
+                    # An allowlist, not a denylist: new event sources need an explicit review here.
+                    # workflow_call: a local reusable workflow, itself scanned by these tests.
+                    self.assertLessEqual(names, {"pull_request", "merge_group", "push", "schedule",
+                                                 "workflow_dispatch", "workflow_run", "workflow_call"})
+                if "workflow_run" in names:  # internal re-check of this repository's own runs only
+                    self.assertEqual(path, ".github/workflows/merge-hold-recheck.yml")
+                jobs = document.get("jobs") or {}
+                steps = [step for job in jobs.values() for step in job.get("steps") or []]
+                steps += (document.get("runs") or {}).get("steps") or []
+                for step in steps:
+                    uses = step.get("uses", "")
+                    # Only GitHub's own download action may fetch artifacts; no CLI or script fetches either.
+                    if "download-artifact" in uses:
+                        self.assertTrue(uses.startswith("actions/download-artifact@"), uses)
+                    self.assertFalse(uses.startswith("actions/github-script@"), "github-script needs an explicit review")
+                    # Join line continuations; any artifacts REST path (gh api, curl, wget) is rejected.
+                    script = re.sub(r"\\\r?\n", " ", step.get("run", ""))
+                    self.assertNotRegex(script, r"gh\s+run\s+download|gh\s+api[^\n]*artifacts|/actions/(?:runs/\S+/)?artifacts\b")
+                    if "download-artifact" in uses:
+                        # Same-run artifacts only: no other run, repository or token.
+                        self.assertFalse({"run-id", "repository", "github-token"} & set(step.get("with") or {}),
+                                         step.get("name"))
+
+
 def load_tool(name):
     """Import tools/<name>.py under a private name (the trusted copies run the same file)."""
     spec = importlib.util.spec_from_file_location(f"{name}_under_test", ROOT / "tools" / f"{name}.py")

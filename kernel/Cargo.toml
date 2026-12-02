@@ -269,6 +269,13 @@ test-system-net-recover = ["native-system-net", "test-system-recover"]
 test-system-net-link = ["native-system-net"]
 # H04-T3: handshaked toggles exhaust the transition budget and latch a reset.
 test-system-net-link-storm = ["test-system-net-link"]
+# H04-TXDOWN (ADR-H04-LINK-20261119 amendment): the first accepted TX of the
+# boot is held from collection until the kernel epoch advanced by 1 (txdown)
+# or 2 (txdown2), so the completion crosses a link edge and returns -27.
+test-system-net-link-txdown = ["test-system-net-link"]
+test-system-net-link-txdown2 = ["test-system-net-link-txdown"]
+# H04-TXDOWN control: the same probe sequence without a hold.
+test-system-net-link-txctl = ["test-system-net-link"]
 # Bounded native TCP fixture; protocol processing stays in the ring-3 app.
 native-system-tcp = ["native-system-net", "monotonic-clock", "fpu-context"]
 # Reusable ring-3 network service and two IPC-only clients; separate manifest.

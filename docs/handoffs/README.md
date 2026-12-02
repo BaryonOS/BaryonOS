@@ -135,6 +135,9 @@ review round or merge block, and leave enqueue autonomy unchanged.
   ADR-HW-PRIVACY-ISOLATION-20261202 part B. A handoff names the repository,
   branch, exact HEAD and GitHub links only; local working state stays in the
   private handoff.
+- Personal e-mail addresses are confidential personal data
+  (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202): never in public or shared text,
+  and commits use only the verified noreply or a bot identity.
 - Times are UTC, taken from `date -u` when written.
 - Context rotation: prepare the checkpoint at 70 %, choose the moment at 75 %,
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).
