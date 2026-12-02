@@ -42,7 +42,8 @@ class FakeQemu:
 # Independent copy of the expected per-role (ok, error) replies.
 COUNTS = {"normal": [(16, 1), (27, 7), (11, 6)], "recover": [(4, 0), (4, 5), (0, 5)],
           "interrupt": [(2, 0), (6, 2), (4, 2)], "repair": [(4, 0), (4, 3), (0, 3)],
-          "offline": [(3, 0), (8, 2), (5, 2)], "resume": [(3, 0), (15, 2), (12, 2)]}
+          "offline": [(3, 0), (8, 2), (5, 2)], "resume": [(3, 0), (15, 2), (12, 2)],
+          "revoke_interrupt": [(2, 0), (6, 2), (4, 2)], "revoke_repair": [(4, 0), (4, 3), (0, 3)]}
 
 
 def transcript(case):
@@ -57,7 +58,8 @@ def transcript(case):
             else ["NAS:MANIFEST:PASS"])
     export = {"normal": ["NAS:REPLAY_EXPORT:PASS", "NAS:GUEST_OFFLINE:PASS"],
               "interrupt": ["NAS:PURGE_INTERRUPTED:PASS"],
-              "offline": ["NAS:NAS_OFFLINE:PASS"]}.get(case, [])
+              "offline": ["NAS:NAS_OFFLINE:PASS"],
+              "revoke_interrupt": ["NAS:REVOKE_INTERRUPTED:PASS"]}.get(case, [])
     return "\n".join([*runner.BOOT, *head,
                       *[f"NAS:{name}:{value:020d}" for name, value in numbers],
                       *export, "NAS:BROKERS:PASS", "NAS:CLEANUP:PASS",
@@ -184,9 +186,41 @@ class NasRunnerTests(unittest.TestCase):
 
     def test_stage_parents_are_fixed(self):
         self.assertEqual(runner.PARENTS,
-                         {"recover": "normal", "repair": "interrupt", "resume": "offline"})
+                         {"recover": "normal", "repair": "interrupt", "resume": "offline",
+                          "revoke_repair": "revoke_interrupt"})
         self.assertEqual(list(runner.FEATURES),
-                         ["normal", "recover", "interrupt", "repair", "offline", "resume"])
+                         ["normal", "recover", "interrupt", "repair", "offline", "resume",
+                          "revoke_interrupt", "revoke_repair"])
+        self.assertEqual(runner.FEATURES["revoke_interrupt"], "test-system-nas-revoke-interrupt")
+        self.assertEqual(runner.FEATURES["revoke_repair"], "test-system-nas-revoke-repair")
+        self.assertIn("revoke_interrupt", runner.NO_HANDOFF)
+        self.assertIn("revoke_repair", runner.NO_HANDOFF)
+
+    def test_revoke_window_requires_its_own_crash_marker_and_counts(self):
+        serial = transcript("revoke_interrupt")
+        marker = "NAS:REVOKE_INTERRUPTED:PASS\n"
+        mutations = [
+            ("revoke_interrupt", serial.replace(marker, "")),
+            ("revoke_interrupt", serial + marker),
+            # The evict-window marker is not revoke-window evidence.
+            ("revoke_interrupt", serial.replace(marker, "NAS:PURGE_INTERRUPTED:PASS\n")),
+            # An answered revoke (one more admin success) is not the crash window.
+            ("revoke_interrupt", serial.replace("NAS:RPC_OK:00000000000000000002",
+                                                "NAS:RPC_OK:00000000000000000003")),
+            ("revoke_interrupt", serial.replace("NAS:DISK_WRITES:00000000000000000001",
+                                                "NAS:DISK_WRITES:00000000000000000000")),
+            # The repair boot must write (explicit purge, then the evict).
+            ("revoke_repair", transcript("revoke_repair").replace(
+                "NAS:DISK_WRITES:00000000000000000001", "NAS:DISK_WRITES:00000000000000000000")),
+            ("revoke_repair", transcript("revoke_repair").replace(
+                "NAS:BROKERS:PASS", marker + "NAS:BROKERS:PASS")),
+            ("interrupt", transcript("interrupt").replace(
+                "NAS:PURGE_INTERRUPTED:PASS\n", marker)),
+        ]
+        for case, text in mutations:
+            with self.subTest(case=case, text=text[-80:]), self.assertRaises(ValueError):
+                runner.evaluate(case, text, 33, False)
+        self.assertIn(marker, runner.safe_serial_evidence(serial))
 
     def test_offline_stage_requires_the_nas_exit_marker_and_resume_must_write(self):
         offline, resume = transcript("offline"), transcript("resume")
