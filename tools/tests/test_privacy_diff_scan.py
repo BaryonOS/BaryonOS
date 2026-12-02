@@ -137,7 +137,8 @@ class Allowlist(unittest.TestCase):
                     '[[allow]]\nrule = "private-ip"\npaths = ["x"]\nreason = "r"\n',
                     '[[allow]]\nrule = "home-path"\npaths = ["x"]\nreason = "r"\nvalue = "v"\n',
                     '[[allow]]\nrule = "home-path"\npaths = ["?*/*"]\nreason = "r"\n',
-                    '[[allow]]\nrule = "home-path"\npaths = ["docs/[a-z]*"]\nreason = "r"\n'):
+                    '[[allow]]\nrule = "home-path"\npaths = ["docs/[a-z]*"]\nreason = "r"\n',
+                    'cidr = "' + ".".join(["10", "0", "0", "0"]) + '/30"\n'):
             with self.subTest(bad=bad), tempfile.TemporaryDirectory() as tmp:
                 (Path(tmp) / ".github").mkdir()
                 (Path(tmp) / scan.ALLOWLIST).write_text(bad, encoding="utf-8")
@@ -259,8 +260,26 @@ class Diff(unittest.TestCase):
                                                  encoding="utf-8")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "bad allowlist")
-        with self.assertRaises(ValueError):
-            self.run_main()
+        self.assertEqual(self.run_main()[0], 1)
+
+    def test_an_invalid_proposed_allowlist_never_prints_its_values(self):
+        (self.repo / ".github").mkdir()
+        host = ".".join(["10", "203", "0", "23"])
+        base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, check=True, capture_output=True,
+                              text=True).stdout.strip()
+        for bad in (f'[[allow]]\nrule = "private-ip"\npaths = ["x"]\ncidr = "{host}/24"\nreason = "r"\n',
+                    f'[[allow]]\nrule = "{host}"\npaths = ["x"]\nreason = "r"\n',
+                    f'[other]\ncidr = "{host}/32"\n'):
+            with self.subTest(bad=bad):
+                (self.repo / scan.ALLOWLIST).write_text(bad, encoding="utf-8")
+                self.git("add", "-A")
+                self.git("commit", "-q", "-m", "bad allowlist")
+                out, err = io.StringIO(), io.StringIO()
+                with mock.patch.object(scan, "ROOT", self.repo), contextlib.redirect_stdout(out), \
+                        contextlib.redirect_stderr(err):
+                    code = scan.main(["--base", base, "--head", "HEAD"])
+                self.assertEqual(code, 1)
+                self.assertNotIn(host, out.getvalue() + err.getvalue())
 
     def test_a_file_turned_into_a_symlink_is_scanned(self):
         (self.repo / "a.txt").unlink()

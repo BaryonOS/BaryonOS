@@ -124,7 +124,10 @@ def load_allowlist(root: Path, rev: str | None = None) -> list[dict]:
                            capture_output=True)
             return []
         text = shown.stdout.decode("utf-8")
-    entries = tomllib.loads(text).get("allow", [])
+    data = tomllib.loads(text)
+    if set(data) - {"allow"}:
+        raise ValueError(f"{ALLOWLIST}: only [[allow]] entries are permitted")
+    entries = data.get("allow", [])
     for entry in entries:
         if set(entry) - {"rule", "paths", "cidr", "reason"} or not entry.get("reason") or not entry.get("paths"):
             raise ValueError(f"{ALLOWLIST}: every entry needs rule, paths and reason, and nothing else")
@@ -237,8 +240,14 @@ def main(argv=None) -> int:
     parser.add_argument("--base", required=True, help="exact base commit (CI: the PR or merge-group base tip; locally: git merge-base origin/main HEAD)")
     parser.add_argument("--head", default="HEAD")
     args = parser.parse_args(argv)
-    entries, denylist = load_allowlist(ROOT, args.base), load_denylist()
-    load_allowlist(ROOT, args.head)  # a malformed proposed allowlist fails here, not after it lands
+    try:
+        entries = load_allowlist(ROOT, args.base)
+        load_allowlist(ROOT, args.head)  # a malformed proposed allowlist fails here, not after it lands
+    except Exception:  # noqa: BLE001 - the error text may quote a value, so it is never printed
+        print(f"privacy scan: {ALLOWLIST} is invalid at the base or head; check it locally with this script",
+              file=sys.stderr)
+        return 1
+    denylist = load_denylist()
     findings = [(path, line, rule) for path, line, text in added_lines(args.base, args.head, ROOT)
                 for rule in scan_line(path, text, entries, denylist)]
     for path, line, rule in findings:
