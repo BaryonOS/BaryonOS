@@ -60,7 +60,7 @@
       "status": "native",
       "evidence": {
         "path": "docs/verification/n04-native-revoke-20261105/revoke-report.json",
-        "sha256": "5ee8097baf6932245c8eee9e66fd1e3e0069c0d77f05aab1c00fed11f6249652"
+        "sha256": "504c153281a5e1658279c8bf7e1d02209e0f6d1b75e9744f554616014693e98e"
       },
       "remaining": "Core denial mapped: in native profile test-net-service-revoke (source a2a89daf) app A keeps a live TCP handle inside its own destination grant, the grant is revoked by an authenticated policy process, the connection is reset and five later uses (send, receive, new open, UDP send, UDP receive) are denied; the host peer sees no further SYN, data, FIN or UDP from app A. Not covered: network handles only, no document, NAS, key or other file handle after revocation; 'earlier external copies noted separately' is not exercised (no user-visible notice of data already sent); single synthetic localhost Ethernet peer under QEMU TCG, no physical hardware. N04 remains open in docs/progress.json."
     },

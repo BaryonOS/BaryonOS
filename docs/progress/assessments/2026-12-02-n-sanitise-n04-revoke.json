@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sanitise-n04-revoke-20261202",
+  "task": "In-place sanitisation of docs/verification/n04-native-revoke-20261105 with tool R and PROVENANCE; LP-10 evidence digest in b06-lp-matrix-20261123 updated under B's scoped route decision (option a); guard assignment #667 issuecomment-7347632249",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Two native revoke records of 5 November 2026 lose local account paths; two SHA256SUMS entries and the LP-10 evidence digest (matrix.json and its README line) move to the sanitised hash. tools/lp_matrix.py and its tests are unchanged and pass. The N04 item citing the group README is partial and not accepted; no regeneration was used."
+}
