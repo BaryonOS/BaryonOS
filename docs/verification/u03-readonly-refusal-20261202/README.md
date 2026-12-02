@@ -23,7 +23,15 @@ box U03-4), **not** a human trial and **not** acceptance of U03.
   bytes identical, that is the cold reopen of the post-refusal image. `record.json`
   checks the five hash equalities.
 - A negative control that makes the whole profile writable fails at the first
-  refusal phase.
+  refusal phase. The mutation was reconstructed from the earlier recorded
+  description, because the original mutated file was not preserved, and was rerun
+  at 12:35–12:37 UTC on source commit `a45e82e565a5e241180513e6cb74ac75274d2c64`.
+
+The three passing runs in `record.json` were executed between 12:38 and 12:40 UTC
+on 2 December 2026 from source commit `a4ee36d7e1d84bb60f4821cae20fd84a5eaf77fb`
+(`source_sha256` in `record.json`). The fingerprint covers `sdk/` but not
+`docs/` or the root `README.md`; a later change under a fingerprinted path
+requires a new run.
 
 ## Reproduction
 

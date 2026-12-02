@@ -736,7 +736,128 @@ evidence). The broker, the syscalls and every physical protocol are NOT RUN.
 
 **Rollback:** revert the commit. The five matrix entries return to `open`.
 
-<!-- adr-slot: spare-1 -->
+## ADR-HW-PRIVACY-ISOLATION-20261202 — owner levers for physical acceptance and binding privacy, hardware-isolation and evidence-publication conditions
+
+**Status:** accepted. This ADR formalises two project-owner decisions given directly
+to Specialist G on 2 December 2026 and received at about 10:12Z (`date -u`):
+"Owner decisions G2 — #667" and "BINDING OWNER DECISION — PRIVACY, HARDWARE
+ISOLATION & INFRASTRUCTURE SECURITY". The source text is Dutch; the sanitised
+English record is
+<https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342147227>. One
+detail about the owner's personal hardware is withheld from every public text
+under part B. G records these decisions under ADR-GOVERNANCE-AUTONOMY-20261127,
+item 6. The protected-file review stays required.
+
+**Problem:** 19 roadmap points (H02–H06, B05, U06, R01, R02 and the physical
+budget clause of U02) cannot be closed by software alone
+([#667](https://github.com/BaryonOS/BaryonOS/issues/667)). The open
+`OD-HW-*` entries in ADR-H-AUDIO-HW-OWNER-20261127 blocked every physical
+protocol. Physical validation also brings personal hardware, home networks
+and raw evidence near a public repository and public CI.
+
+### Part A — owner levers (decision package G2)
+
+| # | Decision |
+| --- | --- |
+| O1 | Option A if suitable hardware is available, otherwise B. Specialist H identifies a suitable **Intel RC-1** reference configuration, preferably existing, borrowed or refurbished hardware. RC-2 (laptop) is kept for later. No purchase without explicit owner permission. A personal owner machine may serve only as an additional local test configuration under part B: each test needs separate owner permission, and its results, identity and any data from it are never published. |
+| O2 | The project owner is the only operator and signer, with a separate hardware-evidence signing key. No production keys. |
+| O3 | Install transport: USB mass storage. S3 wake source: the physical power button. Battery support stays in H05 scope, so RC-2 is required later. |
+| O4 | Physical measurement includes energy, 100 cold starts and a 24-hour stability run. The input-to-display method must demonstrably reach ≤ 1 ms. A 240 fps camera gives 4.17 ms and does not qualify. A light sensor with timestamped USB HID input is preferred. Install and wipe only on explicitly designated, isolated test storage. No purchase without permission. |
+| O5 | An independent external security review (B05) and a quote request are prepared; free academic and open-source audit options are investigated without lowering independence or quality. Sending a request is external communication on the owner's behalf and needs the owner's approval. No financial commitment without permission. |
+| O6 | Preparation of the U06 pilot (about 5 volunteers), followed by the formal round (12–16 participants) under ADR-U-OWNER-20261127, with consent, privacy and reproducible results. |
+| O7 | Specialist H proposes the Wi-Fi/Bluetooth chipset and the initial Bluetooth and GPU feature set. The proposal weighs firmware licences, maintainability, hardware acceleration, modern gaming, high refresh rates and future AMD, Intel and NVIDIA support. A minimal first implementation must not create a structural architectural limitation. |
+
+Effect on the `OD-HW-*` matrix of ADR-H-AUDIO-HW-OWNER-20261127. That ADR's text is
+unchanged; its matrix status column is superseded as follows:
+
+| Decision | New status |
+| --- | --- |
+| OD-HW-TARGETS | direction decided (Intel RC-1 first, RC-2 laptop later); still open until H names a concrete configuration and the owner approves it. `tools/hw_matrix.py` keeps refusing a decided entry while the HW-FR target is null. |
+| OD-HW-SIGNERS | decided: the project owner is the only operator and signer; a separate hardware-evidence key, never a production key. Registering the key remains an owner action. |
+| OD-HW-FAMILIES | install transport decided: USB mass storage. Wi-Fi, Bluetooth and GPU scope follow H's O7 proposal and owner approval. |
+| OD-HW-POWER | decided: power-button wake; battery and thermal stay in H05 scope. |
+| OD-HW-PUBLISH | tightened by part B: allowlist-only publication after owner approval. |
+
+### Part B — binding privacy, hardware-isolation and infrastructure-security conditions
+
+These conditions bind every current and future specialist, agent, workflow and
+hardware test. They bind with the same force as the Security Floor (ADR-035):
+a privacy choice or a schedule never relaxes them.
+
+1. **Hardware isolation.** The owner's daily personal computer is never
+   designated as RC-1 or RC-2. A separate, dedicated test computer is preferred.
+   The personal computer is used only for local, isolated tests and only after
+   separate owner permission. No agent or test accesses personal disks,
+   partitions, EFI system partitions, TPM keys or user data. No change to BIOS,
+   Secure Boot, a bootloader or an existing operating system happens without
+   explicit owner permission.
+2. **Network and CI isolation.** There are no self-hosted GitHub Actions runners
+   on the owner's personal computer or home server. There are no inbound
+   connections, port forwarding, SSH exposure, tunnels, remote execution or
+   external management interfaces. No public CI workflow connects automatically
+   to private infrastructure. Physical tests run locally on isolated hardware,
+   preferably on a separate network segment. Physical test results are never
+   uploaded automatically.
+3. **Publication allowlist.** Public text, commits, issues, pull requests,
+   artifacts and logs never contain:
+   - serial numbers, hardware UUIDs, MAC or IP addresses, or hostnames;
+   - personal usernames, local or private filesystem paths, or network
+     configurations (repository-relative paths, GitHub links and
+     artifact or run references are permitted and remain required in
+     acceptance reports);
+   - raw hardware inventories, system logs, firmware dumps or memory dumps;
+   - private keys, TPM identities or traceable hardware fingerprints;
+   - identifiable photos, metadata or data of personal equipment.
+
+   Only an explicit allowlist may be published: sanitised, non-personal test
+   results, relevant technical specifications of dedicated test hardware, and
+   verification data signed with a separate project key. Nothing from the
+   owner's personal machine is on the allowlist.
+4. **Evidence pipeline.** For evidence from physical hardware or private
+   infrastructure, the required order is: local isolated execution → private
+   evidence storage → sanitisation → secret and privacy scan → owner approval
+   → signed public evidence. Raw data stays local. Public evidence keeps enough
+   verifiability for an independent audit without exposing private
+   infrastructure. The signing key is one clearly identified hardware-evidence
+   key, held offline by the project owner, never present in CI and used with a
+   maintained signing tool. Hosted CI and QEMU evidence does not need owner
+   approval per commit, but item 3 applies to it in full: it is sanitised and
+   privacy-scanned before publication.
+5. **Execution and review.** Specialist B reviews these privacy and security
+   conditions. Specialist H works out the physical hardware isolation in the
+   hardware-evidence protocols (`docs/drivers/HARDWARE-TARGETS.md`,
+   `docs/drivers/physical-protocols.json`, `tools/hw_matrix.py`). Specialist CI
+   makes the isolation enforceable in the workflows, including a privacy scan
+   of new diffs for excluded data such as home-directory paths. That scan uses
+   generic patterns only; public workflows contain no personal username,
+   hostname or path literal, and any personal denylist stays local. Capture
+   and evidence tools that write absolute local paths are corrected by their
+   owners. Handoffs name
+   the repository, branch, exact HEAD and GitHub links only
+   (`docs/handoffs/README.md`). Earlier publications are checked; findings
+   are reported to the owner confidentially and are not republished.
+   Rewriting or deleting earlier publications, including protected historical
+   evidence and comment edit history, is a materially irreversible step and
+   needs a separate owner decision.
+
+**Authority and limits:** the owner's approval is required again only for
+financial commitments, physical actions, external communication on the owner's
+behalf and materially irreversible decisions. Such a block must not delay other
+executable work. No acceptance condition, evidence level, D1–D3 rule or H1
+(1.05) is relaxed. Roadmap points follow only demonstrable realisation,
+verification and formal acceptance by the PR guard.
+
+**Consequences:** H, R, B, U and CI have the tasks listed above (distribution
+recorded on #667). Physical protocols stay blocked until an approved RC-1
+exists, the evidence pipeline is in place and the owner approves each physical
+action. Until the protocols implement part B, no physical evidence is published.
+
+**Review criteria:** revisit when the owner names a dedicated RC-1, when the
+evidence pipeline is implemented, or when a scan finds a publication that
+violates part B.
+
+**Rollback:** revert the commit. The `OD-HW-*` status returns to ADR-H-AUDIO-HW-OWNER-20261127.
+Part B binds as an owner decision regardless of this record.
 
 <!-- adr-slot: spare-2 -->
 
@@ -6857,7 +6978,7 @@ on 6 November 2026 (project owner's instruction, PR #241).
 **Decision:**
 
 - Every workflow job runs on `[self-hosted, Linux, X64, unraid, build]`.
-- Personal machines (`MSIMON-wsl`, Windows host `MSIMON`) execute no PR code.
+- Personal machines (`<personal-wsl-host>`, Windows host `<personal-windows-host>`) execute no PR code.
 - GitHub-hosted runners are not used without explicit permission because of the budget.
 - Artifacts are short-lived (3 days). Evidence of record remains compact in `docs/verification/`.
 - Required checks `host-quality` and `qemu-smoke` (ci.yml) receive no path filter.
@@ -6875,7 +6996,7 @@ on 6 November 2026 (project owner's instruction, PR #241).
 
 - The Unraid runners and their container isolation, sudo rights and mounts
   were not assessed here.
-- The two Tower runners share one physical host. At most two heavy jobs
+- The two self-hosted runners share one physical host. At most two heavy jobs
   therefore run simultaneously, but that host's CPU, RAM and I/O were not measured.
 
 ## ADR-CI-HOSTED-20261108 — GitHub-hosted Ubuntu runners by default

@@ -1,8 +1,8 @@
 {
   "kind": "local development evidence, KVM acceleration on a developer host; not hosted CI and not human evidence",
   "task": "GOLF U03 boxes U03-1 (native refusal run) and U03-3 (unchanged-disk oracle with cold reopen), #667",
-  "source_commit": "88fa4cf76776c29b1a5c4e2397ae6cbbbee7e368",
-  "source_sha256": "bf46a447c7b36c7aad0b29132721ad1f8d1400351e254146886b0e593cc8d405",
+  "source_commit": "a4ee36d7e1d84bb60f4821cae20fd84a5eaf77fb",
+  "source_sha256": "c06687676743de427461b3c725ac55b1d8aaf427bf8ad1dcdd9b8e418a026b24",
   "source_fingerprint_version": 3,
   "readonly_run": {
     "kernel_feature": "test-window-session-readonly",
@@ -57,8 +57,8 @@
       "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
     ],
     "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
-    "serial_sha256": "9424e31588ed23feec6b0aecb65f4890ef29df83d508d52fc3a94b852d0d74e1",
-    "duration_s": 9.37,
+    "serial_sha256": "28504e59f9dc17e36ea1ed42b4659a447c4a0c6c68ac4bf2308a86f6ba6ac84a",
+    "duration_s": 9.06,
     "phases": {
       "readonly-list": {
         "oracle": "readonly-list",
@@ -131,7 +131,7 @@
     "passed": true,
     "library_gate": true,
     "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
-    "serial_sha256": "c7c6f839604fc16bd6970e120f92d152a2745f7e2a21e327ac1e605c4143a992",
+    "serial_sha256": "12b9e7291877da6c6c46c16f3d4d1c7b59e39cb19017e3eacf2c745d0dc0f305",
     "disk_oracle_generation": 5,
     "phases": [
       "library-empty",
@@ -154,7 +154,7 @@
     "library_gate": true,
     "library_cold": true,
     "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
-    "serial_sha256": "9a404387f1dd20fe5e0a82cff63e2c71c7d09028ce88629254f3202404347399",
+    "serial_sha256": "94932115ec10a4bb1745def9f2079f4cf29ba82aa5cd1dab4fd25ca673439ef5",
     "phases": {
       "library-cold-list": {
         "oracle": "library-cold-list",
@@ -188,7 +188,7 @@
     "disk_oracle_generation": 5
   },
   "hash_equalities_checked": "readonly volume == readonly oracle disk == writable parent volume == cold-reopen volume == cold-reopen parent volume",
-  "negative_control": "Kernel mutation (service writable, block grant writable, grant assertion removed) made the gate fail at phase readonly-organize-denied with TimeoutError after readonly-opened; the kernel source was restored afterwards.",
+  "negative_control": "Reconstructed from the earlier recorded description (the original mutated file was not preserved) and rerun on source_commit a45e82e565a5e241180513e6cb74ac75274d2c64: in kernel/src/m2/m3/window_session.rs the test-window-session-readonly feature was removed from the readonly selection (service word and block grant writable) and the READONLY_GRANT assertion was deleted (mutated source_sha256 7f4f3be1d2c39dde138855856a9c2663f766e582dc0f4243774ddcccf079bcf1). The writable parent run still passed (raw QEMU exit 33); the read-only gate failed (passed=false) at phase readonly-organize-denied with TimeoutError after readonly-list and readonly-opened. The kernel source was restored and the source fingerprint re-checked afterwards.",
   "not_claimed": [
     "hosted TCG run (U03-4, CI)",
     "human understanding (U06)",
