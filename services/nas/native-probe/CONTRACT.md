@@ -310,7 +310,8 @@ administrator's Shutdown with `ReopenRequired`. The kernel accepts that exit
 only in these stages, only for the NAS slot, only with word 40 = 3 and only
 if VOLUME word 200 is exactly 1 (never fired, a retry or NAS success fail as
 `VOLUME_FAULT_RESULT`); it then emits `NAS:VOLUME_FAULT:PASS`. In every other
-stage exit 4 fails as `ROLE_RESULT`, and VOLUME word 200 must stay 0.
+stage exit 4 fails (as `INTERRUPT_RESULT` in the interrupt stages, otherwise
+as `ROLE_RESULT`), and VOLUME word 200 must stay 0.
 Expected successes/errors: admin 1/3, NAS 1/5, guest 0/2 (its Denied rights
 probes run before the fault).
 
@@ -334,7 +335,9 @@ uncommitted data sectors are not authority state). A cold boot follows each:
 Evidence limit: an `Io` status returned by the volume service on the real IPC
 reply path, chosen by a TEST-only compile-time feature. Not covered: a
 block-device or controller error, power loss, torn writes, evict-window
-faults, remote sessions or physical erasure.
+faults, remote sessions or physical erasure. No claim is made about cleaning
+up the upload session left open after the COMMIT `Io` (it stays open until
+the boot ends) or about reusing its streamed sectors.
 
 ## Offline edit across a NAS cold restart (P02-T3)
 
