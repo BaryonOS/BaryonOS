@@ -7,7 +7,7 @@ de aparte detached worktree `build/release-dev1-source`; de gecorrigeerde
 buildisolatie hieronder gebruikt een tweede onveranderde ca45-worktree
 buiten de Cargo-configuratievoorouders. Deze bewijsbranch
 bevat alleen documentatie/gegenereerde tekstrapporten, geen runtimepatch.
-NAS-intake blijft afzonderlijk bewaard op `simon/native-nas-release-intake`
+NAS-intake blijft afzonderlijk bewaard op `<user>/native-nas-release-intake`
 en concept-PR #83; die is niet in deze kandidaat opgenomen.
 
 Bronvingerafdruk v3:
