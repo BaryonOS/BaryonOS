@@ -48,7 +48,7 @@ Quality and complete acceptance criteria take precedence over context reduction;
 UI/UX tasks retain the approved references and visual, interaction and accessibility checks.
 Client setup and evidence limits are documented in `docs/TOKEN-GUARD.md`.
 Client-side tools such as RTK output filtering and the Ponytail minimal-change skill may be used where the client provides them; they do not replace preserved exit codes, hosted Graphify or native gates.
-Approved review tools: the ECC (Everything Claude Code) review agents and the hosted CodeRabbit reviewer. Their findings are input to verify, not acceptance; they do not replace exit codes, native gates or protected-file review. CodeRabbit merge-block rules are in `docs/CI.md` ("CodeRabbit and merge blocks"). Use one output wrapper per command: never wrap `tools/tokenguard.py run` in `rtk` or the reverse.
+Approved review tools: the ECC (Everything Claude Code) review agents, a client-side plugin where the client provides it, and the hosted CodeRabbit reviewer. Their findings are input for verification, not acceptance; they do not replace exit codes, native gates or protected-file review. CodeRabbit merge-block rules are in `docs/CI.md` ("CodeRabbit and merge blocks"). Use one output wrapper per command: never wrap `tools/tokenguard.py run` in `rtk` or the reverse.
 
 ## Product ambition
 
