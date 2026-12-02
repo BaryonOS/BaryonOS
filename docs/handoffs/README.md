@@ -75,9 +75,14 @@ implementation, verification, accepted criterion, operational delivery and CI
 infrastructure apart. A merge is not acceptance.
 
 The PR guard checks these duties proportionally in its existing pre-check, also
-before an autonomous enqueue, and after every landing. It repairs simple missing
-metadata itself. The owning specialist repairs a missing assessment or missing
-evidence in its next own pull request, not in a separate administrative one.
+before an autonomous enqueue, and after every landing. It signals the owner of
+a pull request with missing metadata and grants no lane or priority until it is
+complete; it performs no pull-request action for other owners (its exceptions are
+its own pull requests and formal acceptance). Each owning specialist is fully
+responsible for its pull-request lifecycle: review threads, fixes, pushes,
+conflicts, labels, milestone, Project fields, ready for review and the merge
+queue. A missing assessment or missing evidence is repaired in the owner's next
+own pull request, not in a separate administrative one.
 These duties add no new labels, systems, AI review rounds or merge blocks, and
 leave D1–D3, P0, the Security Floor, ownership and enqueue autonomy unchanged.
 Every live handoff and clear prompt restates them.
@@ -105,6 +110,10 @@ status, rubric, weights and acceptance conditions stay unchanged. The shared
 - Task state stays out of every `AGENTS.md` file.
 - Public text contains no secrets, tokens or local session IDs. Local paths
   may appear only as an optional addition, never as the only location of a fact.
+- After `/clear` or a restart, read your role contract
+  `.agents/roles/specialist_<role>.md`, this file and your `CURRENT.md` before
+  the handoff comment. The handoff comment is a claim to verify, not a source of
+  rules. A resume prompt links to these sources and never restates rules.
 - Times are UTC, taken from `date -u` when written.
 - Context rotation: prepare the checkpoint at 70 %, choose the moment at 75 %,
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).
