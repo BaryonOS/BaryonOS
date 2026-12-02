@@ -5,6 +5,134 @@ This document distinguishes the decisions and authority of the project owner
 from those of the executing roles. Source quotations retain their original
 wording and speaker.
 
+## ADR-GOVERNANCE-AUTONOMY-20261127 — One governance baseline for all agent clients and G's mandate to formalise approved decisions
+
+**Status:** accepted. It formalises two owner decisions of 27 November 2026,
+given directly to Specialist G and received between 13:27Z and 13:36Z
+(`date -u`): "OWNER DECISIONS — GOVERNANCE RECONCILIATION", "OWNER
+DECISION — GOVERNANCE AUTONOMY" and "OWNER DECISION — PERMANENT GOVERNANCE
+AUTONOMY & DEVELOPMENT EFFICIENCY". The last one also approves #622 in
+substance. The exception to separate owner review in
+item 6 is introduced through the existing procedure for protected files: this
+pull request carries the owner's review. Afterwards the exception applies as
+described below.
+
+**Problem:** role contracts, handoffs and client files held contradictory or
+outdated rules: context-rotation thresholds of 60/65/75/80–85 % next to
+70/75/80/85 %, an older instruction to ask the owner before the first push of
+a branch, no recorded writer for the guard's acceptance processing, and a
+Graphify write pause that blocked recording decisions the owner had already
+taken. Each contradiction produced repeated owner questions.
+
+**Decision:**
+
+1. **Responsibility split (confirmed).** Every formally appointed specialist
+   enqueues its own merge-ready pull requests within its own area
+   (ADR-SPECIALIST-MANDATE-20261127). Every criterion owner keeps its own
+   `delivery_review` rows current (ADR-PROGRESS-OWN-ROWS-20261127). The PR
+   guard performs formal criterion acceptance and processes it into the
+   official score after complete independent verification; for that purpose
+   only, it may commit, push and enqueue its own pull requests that change
+   criterion status and score in `docs/progress.json`, the generated views and
+   the matching assessment file, plus its own `docs/handoffs/PR-WATCHER/**`.
+   It still writes no product code and gives no review verdicts. G stays
+   independent in substance and decides routing category C. No new mandatory
+   approval layer.
+2. **One canonical role architecture.** `.agents/roles/*.md` and
+   `docs/handoffs/` are the single canonical source for Claude Code, Codex and
+   GitHub Copilot. Client files under `.claude`, `.codex` and `.github` are
+   adapters without task state. Compatibility work is preparation, not a
+   migration GO.
+3. **Context rotation.** For every specialist the thresholds are 70 % prepare
+   the checkpoint, 75 % choose the rotation moment, 80 % CLEAR_READY with a
+   verified handoff, 85 % hard limit (owner 26 November 2026 about 21:15Z,
+   confirmed 27 November). They replace the values in item 5 of
+   ADR-SPECIALIST-TEAM-20261125. The guard still rotates only at the owner's
+   request.
+4. **No separate approval per push or enqueue.** Within an existing mandate a
+   specialist pushes and enqueues without asking first. Older instructions to
+   ask the owner before a push, the first push of a branch or an enqueue are
+   void. Required checks, the pre-merge open-run check, D1–D3, rulesets and the
+   Security Floor are unchanged.
+5. **Superseded questions.** An owner question that a newer decision answers
+   is recorded as decided and is not asked again after a context rotation.
+   Hosted Graphify is the decision register; no parallel register exists.
+6. **G's governance mandate.** G may, without a second owner approval:
+   process owner decisions already taken into binding documentation; draft,
+   update and integrate ADRs that only formalise approved decisions; bring
+   `AGENTS.md`, `CLAUDE.md`, role contracts and handoff instructions in line
+   with them; correct outdated or contradictory instructions; record existing
+   authority correctly; apply approved governance decisions equally to Claude
+   Code, Codex and GitHub Copilot; and remove administrative inefficiencies
+   within this mandate. This includes protected documentation files, but only
+   when the change demonstrably stays within an approved decision. Every such
+   pull request names the decision it formalises, keeps the review required
+   for protected files by ADR-SPECIALIST-MANDATE-20261127 (outside G's own
+   workstream), and never bypasses a ruleset or technical GitHub protection.
+   G never approves its own review.
+7. **Graphify.** G manages shared decision knowledge and may accept, correct,
+   consolidate and withdraw memories after validating each one individually:
+   origin, correctness, currency, contradictions and scope. Notes keep five
+   classes apart: explicit owner decision, validated decision rule,
+   demonstrable technical fact or lesson, unconfirmed hypothesis, and new
+   policy proposal. Only validated knowledge within the mandate is published;
+   a policy proposal goes to the owner. This replaces the earlier G write
+   pause and the rule that G accepts only 1:1 traceable candidates.
+8. **Escalation to the owner** only for: a fundamental new architecture
+   choice, a material change to a binding contract not yet approved,
+   relaxation of a safety or acceptance condition, a change of product
+   vision, a new financial commitment, an extension of a role's own
+   authority, or a materially unresolved risk. Administrative processing of a
+   decision already taken is not an owner question.
+
+9. **Permanent governance mission (owner, "PERMANENT GOVERNANCE AUTONOMY &
+   DEVELOPMENT EFFICIENCY", 27 November 2026).** G continuously guards and
+   improves the quality, consistency, efficiency and durability of project
+   governance, so that specialists are not blocked by decisions already
+   taken, outdated instructions, context rotation or organisational
+   dependencies. Where possible G measures avoided owner questions, avoided
+   repeated reviews, avoided context loss, time lost to dependencies,
+   recurring contradictions and the effect on PR-to-main lead time. New
+   decision rules need evidence and validated generalisation, and no extra
+   administrative system is introduced without demonstrable net value. This
+   work has no final completion state. It does not widen G's authority
+   beyond items 6 to 8.
+10. **CI performance-engineering mandate (same owner decision).** CI holds
+    the permanent responsibility "CONTINUOUS PR-TO-MAIN OPTIMIZATION — NO
+    FINAL COMPLETION STATE": it continuously minimises the full PR-to-main
+    lead time without loss of quality, safety or reliable verification.
+    Reaching the current P0 targets is not an end point. Historical process
+    inefficiency is not by itself a necessary safety measure; effective
+    quality control, D1–D3, required checks and the Security Floor stay.
+
+11. **Continuous optimisation (owner, "CONTINUOUS BARYONOS OPTIMIZATION",
+    27 November 2026, 13:37Z in the PR guard's log, relayed to CI, G, K and
+    R).** Permanent mandates with no final completion state:
+    - CI minimises PR-to-main lead time.
+    - G minimises organisational delay, repeated owner questions,
+      unnecessary review rounds, conflicting instructions and context loss.
+    - K maximises safe kernel performance, scalability and robustness.
+    - R identifies and measures runtime bottlenecks and maximises real
+      runtime performance and user experience. Kernel changes stay with K.
+    - The PR guard maximises safe integration throughput and tracks real
+      project gain.
+
+    The cycle is measure, analyse, prioritise, implement, verify, integrate,
+    and measure again. Work is chosen by net project value, without duplicate
+    research or overlapping ownership. Existing measurements, infrastructure
+    and Graphify are reused. CI, virtualisation and OS runtime performance
+    are kept separate. No role becomes an approval layer, and necessary
+    checks stay.
+
+**Alternatives considered:** keeping a separate owner review for every
+documentation change (rejected by the owner: it repeats decisions already
+taken); a separate decision register next to Graphify (rejected: it would
+duplicate the register).
+
+**Rollback:** the owner withdraws or narrows item 6 or 7 by a later decision;
+G then stops the affected actions, and documentation already integrated stays
+until a correcting pull request lands.
+
 ## ADR-B02-T3-ANCHOR-20261127 — B02 cold rollback anchor as storage domain 1 of the B anchor service
 
 **Status:** project-owner decision of 27 November 2026, given directly to
@@ -207,15 +335,287 @@ the date and commit in the row text, and passes `progress.py --check`.
      list. Amendments inside an existing ADR need no slot. This comment and
      unused slots go away with the move to one file per ADR. -->
 
-<!-- adr-slot: 636 -->
+## ADR-PROGRESS-ROW-CHECK-20261127 — Advisory row-level check of the progress register and optional criterion lists in assessments
+
+**Status:** accepted by the project owner on 27 November 2026 at about 13:35 UTC, in the CI chat (#494 issuecomment-7219844497 §7):
+- P1 GO, advisory, in an existing light job;
+- P2 GO;
+- P3 two-week measurement agreed.
+
+The CI specialist proposed it in #494 issuecomment-7219480767, and G routed it (routing C, Q4, 27 November 2026 13:44 UTC). An independent D2 review (separate read-only agent, GO, 27 November 2026) and a CodeRabbit review preceded integration. It changes no required check, ruleset, score, criterion or acceptance result.
+
+**Problem:** owners edit their own `delivery_review` rows (ADR-PROGRESS-OWN-ROWS-20261127). `tools/progress.py --check` never calls git, so several rules were not checked:
+- an unchanged header;
+- guard-only fields;
+- a fresh `updated` marker on an edited row;
+- local evidence that exists at the commit the renderer links to.
+
+Assessment files also could not name criteria, so "only rows of named criteria" was not deterministic.
+
+**Decision:**
+1. `python3 -B tools/progress.py --check-rows --base <sha>` compares the register with a base commit. It reports fixed rule names and criterion IDs only, never row text. The rules:
+   - a guard-only change (`schema_version`, `rubric_version`, `assessment`, `tracks`);
+   - a changed shared `delivery_review` header field;
+   - a changed row without a new valid `updated YYYY-MM-DD @<7-40 hex>` marker anywhere in its text;
+   - an added local evidence path that is missing at the header `source_commit` (reported as unknown when that commit is absent, never as missing);
+   - a changed criterion not named in an assessment file the diff adds;
+   - a removed criterion.
+
+   The mode exits 1 with findings and 0 without. Any internal failure prints `Progress row report skipped (<Type>).` and exits 0. `--check` and `--write` are unchanged.
+2. The mode runs as one step of `ci.yml#ci-impact-shadow` on `pull_request` only, with the merge ref's first parent as base. It writes the job summary and one warning and never fails the job. It is not a required check. Promotion to required needs proven reliability and a D decision.
+3. Assessment files may carry an optional `criteria` list of existing, distinct criterion IDs. Naming a criterion is not proof of ownership or authorisation; the PR guard keeps formal acceptance and the score.
+4. P3: from 27 November to 11 December 2026, CI counts the merge-queue ejections and rebase conflicts caused by the shared count lines in `README.md` and `docs/PROGRESS.md`. Q-C (whether the README keeps the delivery counts) is decided after that measurement.
+
+**Deviations from the proposal:**
+- Rule (c) accepts the marker anywhere in the row text, as ADR-PROGRESS-OWN-ROWS-20261127 words it, not only as a leading prefix.
+- Rule (d) checks the header `source_commit`, which is where `delivery_block` links, rather than the row's cited SHA.
+
+**Source:** branch `ci/progress-check-rows-20261127`. Changed files:
+- `tools/progress.py` (`report_rows`, `row_findings`, `row_markers`, `added_assessment_criteria`);
+- `tools/tests/test_progress.py`;
+- `.github/workflows/ci.yml` (`ci-impact-shadow`);
+- `tests/test_ci_workflows.py`.
+
+**Rollback:** revert the commit. The advisory step disappears, `criteria` fields become invalid again, and `--check` and `--write` behave as before.
 
 <!-- adr-slot: 631 -->
 
-<!-- adr-slot: 629 -->
+## ADR-U-OWNER-20261127 — compact recovery copy, U02 budgets, native accessibility broker and the first U06 study
 
-<!-- adr-slot: 632 -->
+**Status:** accepted. Project owner decisions given directly in the UI-U session on
+27 November 2026 (about 13:27 UTC), recorded by the UI-U specialist. They answer the
+UI-U open owner items (compact failure layout, U02 interaction budgets, U04 screen-reader
+chain) and the open owner questions in
+[U06-USABILITY-PROTOCOL.md §12](implementation/U06-USABILITY-PROTOCOL.md#12-owner-decisions-27-november-2026).
+Rubric, weights, acceptance conditions, D1–D3 and the Security Floor are unchanged.
 
-<!-- adr-slot: 624 -->
+**Compact UI and recovery.** Shorter, content-equivalent status and failure copy is
+approved for compact viewports. All necessary information, available actions and
+recovery routes remain. No relevant document, control or failure state is hidden. Where
+shorter copy is not enough, the screen uses controlled vertical scrolling or an
+accessible responsive layout. Overlap and clipping are not allowed. The compact
+save-progress indicator is restored inside the viewport. The related ignored regression
+tests (SR11 in `ui/native/tests/recovery_matrix.rs`) are enabled once the behaviour is
+correct.
+
+**U02 interaction budgets.** UI-U agrees concrete UI latency and frame-pacing budgets
+directly with R under the R02-L1 performance contract. The priorities are fast visible
+feedback, smooth motion, predictable input, HiDPI and responsiveness. Blocking work on
+the UI thread is avoided. The budgets become binding only when R and UI-U record them
+together with their measurement method.
+
+**U04 native accessibility.** GO for a native accessibility broker: one consistent
+semantic interface and event channel for screen readers, local TTS and future braille.
+- It reuses the existing semantic trees. There is no separate accessibility
+  implementation per application.
+- Privacy and capability isolation are kept. Assistive technology receives only
+  explicitly authorised access, as a capability.
+- Maintained, offline components are preferred. Audio dependencies are agreed with H.
+- Braille is supported in the architecture from the start.
+- All existing accessibility acceptance conditions stay in force, and real human
+  evidence is still required.
+
+**U06 first study.** A first study on the tasks that are natively testable now may start.
+It is not a full U06 acceptance claim. The §6 budgets are accepted, with a SUS target of
+75–80 above the floor of 68. The first round runs as a pilot of about five participants,
+followed by a formal round of 12–16 participants with a targeted accessibility subgroup.
+These are practical sizes, not a claim of statistical representativeness. The procedure
+uses:
+- informed consent, a designated human observer and data minimisation;
+- raw data stored locally outside the repository, kept for at most 90 days after the
+  analysis is complete;
+- a check of the applicable privacy requirements before recruitment;
+- no screen recording unless separately and explicitly consented, and never camera or
+  microphone recording;
+- sessions in Dutch with a validated Dutch SUS;
+- one recorded reference profile, preferably hardware-accelerated (Linux/KVM), with
+  results from different accelerators never mixed;
+- voluntary participation, with no compensation or new costs without separate approval.
+
+The project owner arranges participants and observation. An AI-agent review never
+replaces a human user test.
+
+**Consequences:** the compact failure layout, the save-progress bar and SR11 become a UI-U
+implementation task. UI-U opens the U02 budget agreement with R. The broker needs a design
+(interface, capability, event channel, privacy) before code, reviewed under the Security
+Floor. The U06 protocol is updated (§6 accepted, §12 answered) and the study kit is
+prepared: consent text, privacy procedure, Dutch SUS source and reference profile.
+
+**Review criteria:** no compact frame clips or overlaps a failure or progress element; the
+U02 budgets name a measurement method and a host profile; no application can read another
+application's semantic tree without a granted capability; U06 findings and claims cite
+human sessions only.
+
+## ADR-R02-L1-BUDGETS-20261127 — R02 performance budgets: product targets and profile-bound acceptance
+
+**Status:** accepted. Project-owner decision of 27 November 2026, 13:27 UTC, recorded
+verbatim in #530 issuecomment-7219541052. The owner delegates profile-bound technical
+budgeting to Specialist R, in consultation with U, K and H, provided that the product
+targets below are not silently weakened. Drafted by Specialist R. It closes the
+decision part of R02-L1. It does not accept R02. It changes no FR-R02 text and no P0
+CI performance target; those targets remain fully in force.
+
+**Problem:** FR-R02 (`docs/FULL-TEST-RELEASE.md`) requires endurance, workload, p50,
+p95, energy, memory and latency limits fixed in advance, and these are never relaxed
+afterwards. No such limit existed. The existing R02 evidence consists of local KVM
+host timings on a 0.2 s screendump retry grid
+(`docs/verification/r02-*-2026112*/`). The single-CPU guest clock that applications
+read runs at a nominal 100 Hz (10 ms per tick, `kernel/src/m2/m3.rs`). Neither can
+resolve targets of 50 to 100 ms.
+
+**Decision, tier 1: product targets (project owner; binding on every acceptance
+profile and never relaxed per profile):**
+
+| Area | Target |
+|---|---|
+| First visible feedback on regular local interactions | p50 ≤ 50 ms, p95 ≤ 100 ms, p99 ≤ 200 ms |
+| Completion of regular light interactions without an external I/O dependency | p95 ≤ 250 ms |
+| Graphical output | stable and smooth at no less than 60 Hz as the base profile; no architectural cap at 60 Hz; work towards 120, 144 and 240 Hz on suitable hardware |
+| Frame pacing | matched to the actual refresh rate; missed frames and latency recorded separately |
+| Idle CPU load | at most 1 % of one CPU core on suitable physical reference hardware (target) |
+| Memory | no persistent growth after warm-up during a stable, repeated workload |
+| Behaviour under pressure | no starvation, lost input, data loss or instability |
+| Endurance | 100 cold starts and 24 hours of combined product use (FR-R02, unchanged) |
+
+**Decision, tier 2: profiles.** Physical hardware, KVM, WHPX and TCG are separate
+profiles. QEMU host timings never replace physical input-to-display measurements.
+
+| Profile | Role | What it can evaluate | Timing source |
+|---|---|---|---|
+| Physical reference hardware | acceptance of tier 1 latency, refresh rate, frame pacing, idle CPU and energy | all tier 1 targets | input-to-display with an external or hardware timestamp; method open |
+| KVM (local Linux host) | optimisation A/B and regression guard | relative change, ordering, guest-side intervals once a ≤ 1 ms guest timestamp exists | guest timestamps (open); host phase times on the 0.2 s grid are diagnostic only |
+| WHPX (Windows developer host) | idle and responsiveness regression guard | relative change of QEMU host-process CPU | host-process accounting; not physical idle CPU |
+| TCG (hosted CI) | functional gates and the separate P0 CI targets | pass or fail of native gates; no tier 1 latency judgement | none for tier 1 |
+
+**Rules:**
+
+1. **Freeze before measuring.** Before an acceptance measurement on a profile, its
+   workload, resolution, hardware, measurement method, percentile definition, minimum
+   sample count, and memory and energy budgets are recorded in a dated amendment of
+   this ADR or in a frozen file under a new `docs/verification/r02-*-<date>/`
+   directory. An open cell blocks acceptance on that profile. A frozen budget is never
+   relaxed after a failed measurement.
+2. **VM thresholds are regression guards, not product targets.** A KVM, WHPX or TCG
+   number never substitutes for a tier 1 target. It is set before the measurement
+   that uses it and is never derived from the values a candidate already reaches.
+3. **Metric definitions.** *First visible feedback* is the interval from the input
+   event (physical input, or its delivery to the guest input driver on a VM) to the
+   presentation of the first frame that visibly reflects it. *Completion* is the
+   interval to the presentation of the frame that shows the finished result. The
+   current `last_input_to_verified_app_image_s` is a host-side completion proxy on a
+   0.2 s grid. No first-feedback metric exists yet.
+4. **Percentiles.** Nearest-rank over the pooled per-interaction samples of one
+   profile and one workload. A reported p50 needs at least 10 samples, a p95 at least
+   20, and a p99 at least 100. With fewer samples only the maximum is reported. Five
+   runs of one phase cannot yield a p95 or p99.
+5. **Frame pacing.** Each presented frame is recorded against the display's actual
+   refresh interval. Missed or late frames are counted separately from input latency.
+   A 60 Hz pass does not imply readiness for 120, 144 or 240 Hz.
+6. **Existing evidence.** The KVM medians of 0.37 to 0.70 s for
+   `last_input_to_verified_app_image_s` (`docs/verification/r02-sur1-ipc-wait-20261127/`)
+   indicate a gap to the 250 ms completion target for full-window repaints. They are
+   coarse proxies, not an evaluation. The 99.37 % to 11.67 % WHPX result
+   (`docs/verification/gui-idle-20261102/windows-ab/`) is QEMU host-process CPU and is
+   not comparable with the 1 % physical idle target.
+7. **Work order.** No new general baseline. Optimisations are ranked by the largest
+   evidenced gap against tier 1 that a profile can resolve. Each optimisation is
+   verified by its own A/B run.
+
+**User-interface classes (Specialist U, under ADR-U-OWNER-20261127, #629; proposal
+#530 issuecomment-7219594221, adopted here):** U02 uses the tier 1 targets unchanged.
+U supplies the interaction classes and the measurement points; R owns the measurement
+method and the profile split.
+
+- Regular local feedback: p50 ≤ 50 ms, p95 ≤ 100 ms, p99 ≤ 200 ms.
+- Light interaction completion: p95 ≤ 250 ms.
+- Actions with an external I/O dependency: visible feedback and a progress indication
+  within 250 ms.
+- Frame pacing: at the active refresh rate, with 60 Hz as the base and no 60 Hz cap.
+- HiDPI: the same targets. The UI thread never blocks.
+- Guest measurement points (KVM, WHPX, TCG; diagnostic only):
+  - input acceptance to the first compositor commit with changed tiles (first feedback);
+  - input acceptance to `SHELL_READY` where it applies;
+  - present intervals.
+- Only physical input-to-display measurement is product evidence.
+
+**Open cells, frozen before the corresponding acceptance measurement:**
+
+- physical reference hardware, resolution and refresh rates (H, with the open HW-FR
+  decision);
+- input-to-display method and energy method and budget on physical hardware (H);
+- a guest timestamp source with at least 1 ms resolution (K);
+- a present or scanout timestamp at the compositor, starting with the first commit with
+  changed tiles (U);
+- the final combined workload and the memory budget per profile (R with U).
+
+**Source:** #530 issuecomment-7219541052 (owner text); `docs/FULL-TEST-RELEASE.md`
+(FR-R02); `docs/verification/r02-window-baseline-20261126/`,
+`docs/verification/r02-sur1-ipc-wait-20261127/`,
+`docs/verification/gui-idle-20261102/windows-ab/`; `kernel/src/m2/m3.rs` (100 Hz clock).
+
+**Rollback:** only through a new project-owner decision. Tier 1 cannot be relaxed by
+an executing role.
+
+
+## ADR-L01-ARTIFACT-MAP-20261127 — sealed, verified, read-only model weights mapped by capability
+
+**Status:** accepted by the project owner on 27 November 2026 (answers to Q0–Q6 of
+`docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md`, given in the Specialist L session);
+recorded by Specialist L. Nothing is implemented by this ADR. Interface owners: K (kernel
+paging, process lifecycle, syscall numbers) and B (Security Floor review of the new rights);
+R for later measured performance work.
+
+**Problem:** the pinned Qwen2.5-0.5B-Instruct weights (988,097,824 bytes) cannot reach the
+native ring-3 AI process: `USER_QUOTA` is 8 MiB, the frame pool is 256 MiB, the user window
+is 1 GiB, page tables and mapping records are bounded per process, every user frame has a
+writable kernel identity alias, and no shared memory exists. The design document lists the
+nine limits and three options with sources.
+
+**Decision (owner):**
+1. **Q0 ADR, bounded mechanism.** A bounded, reusable mechanism for *immutable* shared memory
+   is introduced; generic writable shared memory is not.
+2. **Q1 verification in ring 3.** SHA-256 runs in a trusted ring-3 verifier holding a
+   distinct, manifest-only `ARTIFACT_VERIFY` right; no cryptography in the kernel. The kernel
+   enforces rights, object identity, the verification state and the byte comparison with the
+   trusted reference digest. The frames are made immutable (sealed: no writable alias, no DMA
+   target) before verification; the verifier reads the same frames that are later mapped; the
+   verdict is bound to object identity, length, generation and digest; any deviation fails
+   closed. The verifier is part of the trusted base for integrity, because the reference
+   digest is public.
+3. **Q2 dedicated weight pool.** Weight frames come from a logically separate pool built from
+   kernel-validated available physical memory, reusing the existing frame allocator, with no
+   hardcoded physical addresses, separate accounting and a hard quota sized to the artifact.
+   Private process frames, kernel frames and weight frames stay strictly separate. A larger
+   QEMU memory profile is introduced only for the relevant AI tests.
+4. **Q3 ring-3 loader.** Bytes arrive through a ring-3 loader using the existing block
+   service. The boot protocol is not changed; the kernel stays independent of model formats
+   and tensor parsing. Loading is bounded, avoids unnecessary full copies, and ends in seal,
+   verify and read-only mapping.
+5. **Q4 own native profile.** The mechanism gets its own native test profile; `native-ai-job`
+   and the `milestone-m4` profiles keep their current guarantees. Minimum native coverage:
+   correct verification and mapping; a wrong digest; writes to sealed frames; access by an
+   unauthorised process; quota and address-bound overruns; revocation, process exit and frame
+   reclamation; SMP and TLB correctness where applicable.
+6. **Q5 private memory.** The authorised AI process gets a profile-bound private cap of at most
+   64 MiB, enforced by the kernel and not reserved up front; the general `USER_QUOTA` stays
+   8 MiB; shared weights are accounted separately. The 24 MiB f32 KV cache at 1,024 tokens fits;
+   the remaining scratch, stack and image needs must be justified. No silent context truncation
+   or unbounded growth. 64 MiB is an initial phase bound, not a product limit.
+7. **Q6 window.** `0x80000000..0xC0000000` (PDPT entry 2) is approved as the phase-1 read-only
+   window, checked for overlap, alignment, bounds and guard regions. It is not a public ABI
+   constant: the kernel returns base and length, so a larger model can later use a controlled
+   extension of the memory model.
+
+**Invariants kept:** process isolation, capability enforcement (manifest-only, non-delegable,
+PID- and generation-bound), W^X (weights are never writable or executable for users and have no
+writable kernel alias after sealing), fail-closed behaviour, D1–D3 and all existing acceptance
+conditions. L01 stays open until its formal acceptance conditions are met.
+
+**Source:** `docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md` (sections 2–7), pull request
+#624, issue #534.
+
+**Rollback:** the mechanism is feature-gated in its own profile; reverting its commits removes
+it without changing existing profiles.
 
 ## ADR-H-AUDIO-HW-OWNER-20261127 — owner decisions on H03 audio (B1, B2, B4) and on physical hardware (OD-HW-*)
 
@@ -259,6 +659,24 @@ Floor unchanged. H coordinates with K, B, N and S.
   - bounded audio buffers, controlled scheduling, revocation, cleanup and
     crash recovery are designed in;
   - latency is optimised without weakening isolation.
+
+**H03-T3b capability attachments (project-owner decision, 27 November 2026).**
+The four trusted boot-created VM-SND-1 ingress endpoints reject messages
+carrying capabilities before enqueue, transfer reservation or queue
+mutation. The restriction belongs to the live endpoint object and ends
+with its lifetime. Its scope is the private control and data endpoints
+for the ordinary fixture client and the system assistive client.
+Ordinary IPC, all other endpoints and message types, application rights
+and the Security Floor retain their existing behaviour.
+
+Negative tests must prove refusal on each of the four endpoints and
+unchanged ordinary IPC elsewhere. The full-receiver case must leave
+resources unchanged and allow subsequent capless control and data
+delivery. Native tests must demonstrate bounded control progress,
+including Flush, when the data queues are saturated. K and B must each
+review and give GO on the implementation diff. This approval narrows the fixture ingress and establishes no
+runtime or acceptance evidence. The decision is
+[recorded on #564](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7227712309).
 
 **Physical hardware (`OD-HW-*`).**
 
