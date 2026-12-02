@@ -56,6 +56,10 @@ def main() -> int:
             count += n
         if count:
             changed[path] = (old, text.encode("utf-8"), count)
+    if not changed:
+        # A mistyped account must not write an empty record that blocks a rerun.
+        print("refused: no account path matched; nothing written", file=sys.stderr)
+        return 2
 
     sources_path = GROUP / "sources.json"
     sources_old = sources_path.read_bytes()

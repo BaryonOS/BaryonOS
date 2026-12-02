@@ -70,3 +70,23 @@ exists. `provenance.json` is the machine-readable form of this record.
 | `pr79-e79e3b17/docs/PROJECT-STATE.md` | 1 | `c8cc326dc9c1b4e9ea33ad78ac3988ef197ab971b5a54a63212132f38857dbf6` | `a6fb5d9d8a6f917389c6ad9ffd580db38da7245e97a5b7ec24a2f13feb801ad9` |
 
 Git blob IDs, original and sanitised, are in `provenance.json`.
+
+## Archive index notice
+
+The archive index `README.md` is not sanitised and is not one of the nine
+files. On 2 December 2026 it received only a dated notice at the top that
+qualifies its byte-preservation statements for the nine files and links to this
+record; no other line changed. Its original bytes (SHA-256
+`0b36f9324779fbb6bdf4a998199143a512695efc743f391dec011a21c0dbd5c7`, git blob
+`db5623d6b57764f1936b5da1608d9a815a701c16`) remain verifiable at the base
+commit; the new bytes have SHA-256
+`804d07c06d897c56859743a216881eb375ee1d50320bfa87d08a6bbf31714f8e` and git blob
+`3499b57da7205ef530739d22ba845d0bd5e7f3d0`. The five commit-bound issue274
+inventories named above also record the original SHA-256 of this index. They
+are dated historical records under lesson 4, keep the original value, and
+verify at the base commit. No live manifest records it.
+
+The script now refuses an empty change set before any write, so a mistyped
+account value cannot leave an empty record that blocks a corrected run. This
+does not change the result of the recorded run: rerunning it on the original
+archive at the base commit yields the same nine files and counts.
