@@ -21,14 +21,14 @@
     "read_calls": 193
   },
   "source_fingerprint_version": 3,
-  "source_sha256": "3556ead1d56a1d896ad38df588e554f0f8840b6bc75830594b00b85fdb6919d6",
-  "kernel_sha256": "1b4e02746e5e1be1fee68e4877c651f5e32287e45b54cb0db65b1a0e4fe8ebf9",
+  "source_sha256": "b6a1c1c87f2a8f8d111a68f1d62c999a23bf450b54193cee2f21f89ace16af20",
+  "kernel_sha256": "c12835fc0dfa9564a4442e0a827cbec8cdae59540e0a72402b4fea3bf2d17f9b",
   "loader_sha256": "0065fdf6899b18282f517e265d33db97743126f744f0e0bc9accf2c09e274625",
   "probe_sha256": "b392dbebf4bd8cf3e25eb4eee1909f170271dd9d9e353afe45631863a2cba7d5",
   "reference_digest_test_stub": "ef137aad1ed04b8514e51eaf530ebef24d9181c27c6fe2c91fc7dd83347bab74",
   "artifact_length": 12578824,
   "qemu_version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers",
   "qemu_profile": "development-package; pc-q35-10.0/qemu64/TCG/1CPU/256MiB",
-  "serial_sha256": "53469955e0433f8f7a3d19499fe20589245084ee34e2add79bae1ba3737ad17e",
-  "repetitions_passed_at_this_source": 2
+  "serial_sha256": "9ad306ba117caa478eff2909f9fc4ead23bd65d09cb14e4698ae9ca00a966264",
+  "repetitions_passed_at_this_source": 3
 }

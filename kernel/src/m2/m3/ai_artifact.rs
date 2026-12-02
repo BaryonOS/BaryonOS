@@ -107,6 +107,10 @@ const fn pattern(i: u64) -> u64 {
 struct Grant {
     pid: u64,
     right: Right,
+    /// The engine handle and its object key (`index | generation << 32`):
+    /// a grant answers only for exactly this capability object.
+    handle: u64,
+    key: u64,
     binding: Binding,
 }
 #[derive(Clone, Copy)]
@@ -132,6 +136,8 @@ struct Store {
     free0: usize,
     kernel_tables0: usize,
     handles: [u64; 2],
+    /// A previous holder lifetime's handle value, presented after slot reuse.
+    stale_handle: u64,
     lifetimes: u64,
     faults: u64,
     unlinks: u64,
@@ -154,6 +160,7 @@ static mut STORE: Store = Store {
     free0: 0,
     kernel_tables0: 0,
     handles: [0; 2],
+    stale_handle: 0,
     lifetimes: 0,
     faults: 0,
     unlinks: 0,
@@ -357,6 +364,11 @@ fn grant(s: &State, slot: usize, right: Right) -> Result<u64, ()> {
         Right::Verify => engine.create_artifact_verify(pid),
     }
     .unwrap_or_else(|_| fail(b"GRANT_ENGINE"));
+    let key = match right {
+        Right::Map => engine.check_artifact_map(pid, handle),
+        Right::Verify => engine.check_artifact_verify(pid, handle),
+    }
+    .unwrap_or_else(|_| fail(b"GRANT_KEY"));
     let binding = store()
         .registry
         .grant()
@@ -369,6 +381,8 @@ fn grant(s: &State, slot: usize, right: Right) -> Result<u64, ()> {
     *free = Some(Grant {
         pid,
         right,
+        handle,
+        key,
         binding,
     });
     Ok(handle)
@@ -388,12 +402,14 @@ fn grant_of(pid: u64, right: Right) -> Option<Grant> {
 /// live generation. Returns the binding; nothing changes on refusal.
 fn authorize(pid: u64, handle: u64, right: Right) -> Result<Binding, i64> {
     let engine = m4::engine();
-    match right {
+    let key = match right {
         Right::Map => engine.check_artifact_map(pid, handle),
         Right::Verify => engine.check_artifact_verify(pid, handle),
     }
     .map_err(error)?;
-    let grant = grant_of(pid, right).ok_or(E_REVOKED)?;
+    let grant = grant_of(pid, right)
+        .filter(|g| g.key == key)
+        .ok_or(E_REVOKED)?;
     match store().registry.artifact() {
         Some(a) if a.binding() == grant.binding => Ok(grant.binding),
         _ => Err(E_REVOKED),
@@ -571,6 +587,47 @@ fn unmap(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
 
 // ---- lifecycle hooks from m3 ----
 
+/// After `cap_close`/`cap_revoke` (K review of #703): a grant whose handle no
+/// longer names its object is dropped, and a link it held is unlinked first,
+/// so a closed `ARTIFACT_MAP` handle never leaves the window mapped.
+pub(super) fn after_close(s: &mut State, slot: usize) {
+    let pid = s.processes[slot].pid;
+    for index in 0..store().grants.len() {
+        let Some(g) = store().grants[index] else {
+            continue;
+        };
+        if g.pid != pid {
+            continue;
+        }
+        let engine = m4::engine();
+        let live = match g.right {
+            Right::Map => engine.check_artifact_map(pid, g.handle),
+            Right::Verify => engine.check_artifact_verify(pid, g.handle),
+        };
+        if live == Ok(g.key) {
+            continue;
+        }
+        if g.right == Right::Map && store().link.map(|l| l.0) == Some(pid) {
+            let paging = s.processes[slot].paging.as_mut().unwrap();
+            require(paging.unlink_artifact(), b"CLOSE_UNLINK");
+            store()
+                .registry
+                .artifact_mut()
+                .unwrap()
+                .unlink(g.binding)
+                .unwrap_or_else(|_| fail(b"CLOSE_COUNT"));
+            store().link = None;
+            store().unlinks += 1;
+            print_number(b"AIART:UNLINK:CAUSE=CLOSE:LINKS:", u64::from(links()));
+        }
+        store()
+            .registry
+            .drop_grant(g.binding)
+            .unwrap_or_else(|_| fail(b"CLOSE_DROP_GRANT"));
+        store().grants[index] = None;
+    }
+}
+
 /// Called by `cleanup` before `retire_authority` and `Paging::destroy`: a
 /// remaining link is unlinked (entry cleared, count decremented) and every
 /// artifact grant of the PID is dropped, so no stale binding survives it.
@@ -620,7 +677,11 @@ pub(super) fn audit_window(pid: u64, tables: &Paging) {
     if entry == 0 {
         return;
     }
-    assert_eq!(entry, store().tables[0] | paging::ARTIFACT_LINK_FLAGS);
+    assert_eq!(entry & paging::DIRTY, 0);
+    assert_eq!(
+        entry & !paging::ACCESSED,
+        store().tables[0] | paging::ARTIFACT_LINK_FLAGS
+    );
     assert_eq!(store().link.map(|l| l.0), Some(pid));
     assert_eq!(live_state(), Some(Life::Verified));
     assert!(grant_of(pid, Right::Map).is_some());
@@ -1067,7 +1128,8 @@ fn step(s: &mut State) -> bool {
                 b"MAP_RESULT",
             );
             require(
-                entry2(s, HOLDER) == store().tables[0] | paging::ARTIFACT_LINK_FLAGS,
+                entry2(s, HOLDER) & !paging::ACCESSED
+                    == store().tables[0] | paging::ARTIFACT_LINK_FLAGS,
                 b"MAP_ENTRY",
             );
             s.audit_process(HOLDER);
@@ -1084,6 +1146,10 @@ fn step(s: &mut State) -> bool {
                 return false;
             };
             require(r[0] == 0 && r[1] == LENGTH / 8 && r[2] == 0, b"SCAN");
+            // After real use the hardware has set Accessed bits; both audits
+            // must still hold (K review of #703).
+            s.audit_process(HOLDER);
+            paging::audit_artifact_tables(s.frames, ID, 2, &store().tables, pages());
             print_number(b"AIART:SCANNED_WORDS:", r[1]);
             pass(b"MAPPED_PATTERN_AND_ZERO_TAIL");
         }
@@ -1237,25 +1303,57 @@ fn step(s: &mut State) -> bool {
             }
             take_fault(HOLDER, 4, BASE + 8, b"AFTER_UNMAP_FAULT");
             pass(b"UNMAP_FLUSHED");
-            // Test 9: a fresh lifetime in the same slot, without a grant,
-            // presenting the previous lifetime's handle value.
+            store().stale_handle = h;
             respawn(s, HOLDER);
+            store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
         }
+        // K review of #703: closing the map handle while linked unlinks it.
         50 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"MAP_BEFORE_CLOSE");
+            require(links() == 1, b"MAP_BEFORE_CLOSE_COUNT");
+        }
+        51 => {
+            let Some(r) = run(s, HOLDER, 0x10, [h, 0, 0, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"CLOSE_LINKED_HANDLE");
+            require(
+                links() == 0
+                    && store().link.is_none()
+                    && entry2(s, HOLDER) == 0
+                    && grant_of(s.processes[HOLDER].pid, Right::Map).is_none(),
+                b"CLOSE_LEFT_LINK",
+            );
+        }
+        52 => {
+            if !run_fatal(s, HOLDER, LOAD, [BASE, 0, 0, 0, 0, 0]) {
+                return false;
+            }
+            take_fault(HOLDER, 4, BASE, b"AFTER_CLOSE_FAULT");
+            pass(b"CLOSE_WHILE_LINKED_UNLINKS");
+            // Test 9: a fresh lifetime in the same slot, without a grant,
+            // presenting an earlier lifetime's handle value.
+            respawn(s, HOLDER);
+        }
+        53 => {
+            let stale = store().stale_handle;
+            let Some(r) = run(s, HOLDER, 0xA0, [stale, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
             expect(r, Error::BadHandle.code(), b"STALE_AFTER_REUSE");
             require(entry2(s, HOLDER) == 0, b"STALE_ENTRY2");
             pass(b"STALE_HANDLE_AFTER_SLOT_REUSE");
         }
-        51 => {
+        54 => {
             if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
                 return false;
             }
             take_exit(HOLDER, b"FINAL_HOLDER_EXIT");
         }
-        52 => {
+        55 => {
             if !run_fatal(s, PEER, EXIT, [0; 6]) {
                 return false;
             }

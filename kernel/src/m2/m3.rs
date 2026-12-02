@@ -2487,6 +2487,10 @@ fn event(source: *const u64) -> *const u64 {
             let (rax, rdx) = m4::syscall(state, current, number, args);
             #[cfg(feature = "milestone-m6b")]
             m5::ipc_result(current, number, rax);
+            #[cfg(feature = "native-ai-artifact")]
+            if matches!(number, 0x10 | 0x12) {
+                ai_artifact::after_close(state, current);
+            }
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }

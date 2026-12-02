@@ -65,6 +65,12 @@ pub fn build_artifact_tables(
 /// L01: flags of the PDPT link and of every shared directory/table entry.
 #[cfg(feature = "native-ai-artifact")]
 pub const ARTIFACT_LINK_FLAGS: u64 = PRESENT | USER | NX;
+/// Hardware-set bits the audits tolerate (K review of #703): Accessed may be
+/// set by any user read; Dirty must stay clear because nothing can write.
+#[cfg(feature = "native-ai-artifact")]
+pub const ACCESSED: u64 = 1 << 5;
+#[cfg(feature = "native-ai-artifact")]
+pub const DIRTY: u64 = 1 << 6;
 /// L01 audit of the shared artifact directory: every used PD and PT entry is
 /// exactly `PRESENT | USER | NX` without `WRITE`, every other entry is zero,
 /// every table belongs to `ARTIFACT_ASID`, and every artifact frame is sealed
@@ -88,7 +94,9 @@ pub fn audit_artifact_tables(
         } else {
             0
         };
-        assert_eq!(read(pd, index), expected, "L01: artifact PD entry");
+        let entry = read(pd, index);
+        assert_eq!(entry & DIRTY, 0, "L01: artifact PD entry dirty");
+        assert_eq!(entry & !ACCESSED, expected, "L01: artifact PD entry");
     }
     let sealed = Owner::Artifact {
         id,
@@ -108,8 +116,10 @@ pub fn audit_artifact_tables(
                 assert_eq!(read(pt, slot), 0, "L01: artifact PT tail");
                 continue;
             };
+            let leaf = read(pt, slot);
+            assert_eq!(leaf & DIRTY, 0, "L01: artifact leaf dirty");
             assert_eq!(
-                read(pt, slot),
+                leaf & !ACCESSED,
                 pa | ARTIFACT_LINK_FLAGS,
                 "L01: artifact leaf"
             );

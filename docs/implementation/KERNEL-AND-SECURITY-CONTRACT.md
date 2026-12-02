@@ -215,7 +215,10 @@ no other profile assigns them. Because a grant is bound before `Verified`,
 
 Link accounting is serial on the single CPU of this profile. Process exit
 and termination unlink a remaining link before the address space is
-destroyed. A new artifact generation is refused while a grant bound to the
+destroyed, and closing the `ARTIFACT_MAP` handle unlinks it and drops the
+grant. A separate boot that fires the `Paging::destroy` linked-window
+assertion is waived by K ([#703 review](https://github.com/BaryonOS/BaryonOS/pull/703#issuecomment-7343467266)):
+that path is unreachable behind the unlink in process cleanup. A new artifact generation is refused while a grant bound to the
 previous generation survives, and generations are never reused. Sources:
 [model mapping design](LOCAL-AI-L01-MODEL-MAPPING.md) sections 4–5,
 [K's interface answers](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7219369139)

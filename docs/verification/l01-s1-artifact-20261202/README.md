@@ -50,14 +50,16 @@ On one CPU in QEMU TCG (`qemu64`, 256 MiB), every line below is a separate marke
   stays empty, and a read of the window faults with `#PF` code 4. The holder's
   write faults (code 7) and instruction fetch faults (code 21, RIP = CR2).
 - **Unlink and recovery.**
+  - Closing the map handle while linked unlinks the window and drops the grant; the next access faults (code 4) (K review of #703).
+  - Window audits run again after the full scan and tolerate only the hardware Accessed bit; Dirty must be clear.
   - Exit and fault unlink before the address space is destroyed (counted).
   - After an unmap, the next access faults (code 4), so the translation is gone.
   - A new lifetime in the same slot that presents the old handle value gets `-4`.
   - At the end, both generations are released, the capability engine is empty, and
     every frame is back.
 
-Repetitions: 3 local passes. Two are at the source in `summary.json` (`3556ead1…`),
-one at an earlier revision of the same branch. Hosted CI has no step for this
+Repetitions: 3 local passes at the source in `summary.json`, after K's review changes;
+3 earlier passes at prior revisions of the same branch. Hosted CI has no step for this
 profile yet.
 
 ## Limits
@@ -68,5 +70,7 @@ profile yet.
 - No model bytes, no block-service loader, no weight pool, no inference.
 - QEMU only, one CPU: no physical hardware, SMP, PCID/PGE, sleep/wake or performance
   claim.
-- The `Paging::destroy` assertion for a still-linked window is compiled in but not
-  triggered by a separate negative boot.
+- No separate negative boot fires the `Paging::destroy` assertion for a still-linked
+  window. K waived it: the path is unreachable behind `detach`'s PDPT[2]==0 check,
+  and exit/fault-while-linked stages cover it
+  (https://github.com/BaryonOS/BaryonOS/pull/703#issuecomment-7343467266).

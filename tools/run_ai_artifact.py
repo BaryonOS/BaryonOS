@@ -99,8 +99,10 @@ def expected_lines(digest: str) -> list[str]:
         link, unlink_fault, *fault(7, BASE + 0x123), "AIART:WRITE_FAULTS:PASS",
         link, unlink_fault, *fault(21, BASE), "AIART:EXEC_FAULTS:PASS",
         link, f"AIART:UNMAP:LINKS:{number(0)}", *fault(4, BASE + 8), "AIART:UNMAP_FLUSHED:PASS",
+        link, f"AIART:UNLINK:CAUSE=CLOSE:LINKS:{number(0)}", *fault(4, BASE),
+        "AIART:CLOSE_WHILE_LINKED_UNLINKS:PASS",
         "AIART:STALE_HANDLE_AFTER_SLOT_REUSE:PASS", *released(2),
-        f"AIART:LIFETIMES:{number(10)}", f"AIART:FAULTS:{number(4)}", f"AIART:UNLINKS:{number(4)}",
+        f"AIART:LIFETIMES:{number(11)}", f"AIART:FAULTS:{number(5)}", f"AIART:UNLINKS:{number(5)}",
         f"AIART:RELEASES:{number(2)}", "AIART:FREE_FRAMES:#", *END,
     ]
 

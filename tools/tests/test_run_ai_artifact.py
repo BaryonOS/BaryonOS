@@ -71,7 +71,8 @@ class SerialParser(unittest.TestCase):
             (f"AIART:FAULT:CR2:{gate.BASE:020d}", f"AIART:FAULT:CR2:{gate.BASE + 4096:020d}"),
             (f"AIART:ZERO_PAGES:{gate.PAGES:020d}", f"AIART:ZERO_PAGES:{gate.PAGES - 1:020d}"),
             (f"AIART:READ_PLAN_PAGES:{17:020d}", f"AIART:READ_PLAN_PAGES:{16:020d}"),
-            (f"AIART:UNLINKS:{4:020d}", f"AIART:UNLINKS:{3:020d}"),
+            (f"AIART:UNLINKS:{5:020d}", f"AIART:UNLINKS:{4:020d}"),
+            (f"AIART:UNLINK:CAUSE=CLOSE:LINKS:{0:020d}", f"AIART:UNLINK:CAUSE=CLOSE:LINKS:{1:020d}"),
             (f"AIART:SCANNED_WORDS:{gate.LENGTH // 8:020d}", f"AIART:SCANNED_WORDS:{0:020d}"),
         ]
         for old, new in replacements:
