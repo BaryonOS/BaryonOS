@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "4f1abccb76ac7dfe7f11af56eb475851025b9d6f",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/s09-g0-destination-gates-20261202",
+  "task": "CI (#494, S09 R4-R8 gate plan G0/G1 under owner decision S09-R8, #610 issuecomment-7349434468): lint destination-core as a no_std library (S09 C3/P10) and enforce the R3 cross-check corpus floors and the absence of skipped tests in ci.yml host-quality",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. host-quality now runs clippy for destination-core --lib --no-default-features on x86_64-unknown-none with -D warnings (S09 coordinator request C3, P10); locally exit 0. The S09 R3 cross-check step required only a non-empty corpus and accepted a skipped unittest; it now requires at least 30 forward and 185 reverse images (the hosted counts in run 46907415487) and fails when either unittest class reports a skipped test. Locally the step passes (30 and 185 images), and two mutants fail it: a floor of 186 and an injected 'OK (skipped=1)' line. No test or gate is weakened; no criterion is accepted, because S09 R5-R8 are not implemented. Not established: the hosted host-quality run of this PR."
+}
