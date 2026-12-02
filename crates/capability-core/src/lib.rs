@@ -483,6 +483,8 @@ struct Session {
     /// frozen after that holder ended.
     issuer: u64,
     unlock_epoch: u32,
+    /// Advanced whenever another session becomes `Active` (A -> B -> A).
+    switch_epoch: u32,
     /// Live processes bound to this incarnation.
     members: u32,
 }
@@ -494,6 +496,7 @@ impl Session {
         user: 0,
         issuer: 0,
         unlock_epoch: 0,
+        switch_epoch: 0,
         members: 0,
     };
 }
@@ -505,6 +508,7 @@ pub struct SessionRecord {
     pub user: u64,
     pub state: u8,
     pub unlock_epoch: u32,
+    pub switch_epoch: u32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Node {
@@ -1190,16 +1194,29 @@ impl Engine {
         }
         Ok(index)
     }
+    /// Rev 4 (A -> B -> A): advances every other live session's
+    /// `switch_epoch` when session `except` becomes `Active`. It never wraps:
+    /// a session that cannot record another switch is retired instead (spec
+    /// 4.1, S4; its processes are reaped). Infallible, so callers run it only
+    /// after every fallible check of the activation has passed.
+    fn switch_others(&mut self, except: usize) {
+        for i in 0..MAX_SESSION_OBJECTS {
+            if i != except && matches!(self.sessions[i].state, SESSION_ACTIVE | SESSION_LOCKED) {
+                match self.sessions[i].switch_epoch.checked_add(1) {
+                    Some(next) => self.sessions[i].switch_epoch = next,
+                    None => self.begin_retirement(i),
+                }
+            }
+        }
+    }
     fn session_key(index: usize, generation: u32) -> u64 {
         index as u64 | u64::from(generation) << 32
     }
-    /// A session the calling `SESSION_ISSUE` holder opened, or a frozen one it
-    /// may re-adopt.
+    /// A session the calling `SESSION_ISSUE` holder opened.
     fn issued_session(&self, pid: u64, issue: u64, key: u64) -> Result<usize, Error> {
         self.session_issuer(pid, issue)?;
         let i = self.session_index(key)?;
-        let issuer = self.sessions[i].issuer;
-        if issuer != pid && issuer != 0 {
+        if self.sessions[i].issuer != pid {
             return Err(Error::Access);
         }
         Ok(i)
@@ -1217,6 +1234,7 @@ impl Engine {
             .position(|s| !s.retired && s.state == SESSION_FREE)
             .ok_or(Error::Quota)?;
         let generation = self.sessions[i].generation;
+        self.switch_others(i);
         self.sessions[i] = Session {
             generation,
             state: SESSION_ACTIVE,
@@ -1227,8 +1245,8 @@ impl Engine {
         Ok(Self::session_key(i, generation))
     }
     /// Lock or unlock. Neither changes the key or generation; every
-    /// `Locked -> Active` advances `unlock_epoch` (fail-closed grant rule).
-    /// A frozen session is re-adopted by the caller.
+    /// `Locked -> Active` advances `unlock_epoch` and every other live
+    /// session's `switch_epoch`.
     pub fn session_set_state(
         &mut self,
         pid: u64,
@@ -1245,6 +1263,9 @@ impl Engine {
             (_, SESSION_ACTIVE | SESSION_LOCKED) => s.unlock_epoch,
             _ => return Err(Error::Invalid),
         };
+        if s.state == SESSION_LOCKED && state == SESSION_ACTIVE {
+            self.switch_others(i);
+        }
         self.sessions[i] = Session {
             state,
             issuer: pid,
@@ -1253,36 +1274,37 @@ impl Engine {
         };
         Ok(unlock_epoch)
     }
-    /// Retirement steps 1 and 2: the session becomes `Retiring` (every query
-    /// answers `Revoked` from now on) and every live bound PID is written to
-    /// `out` for the kernel to end. Step 3 (generation advance, slot free)
-    /// runs in `exit` once the last bound process is gone, or here at once
-    /// when none is bound.
-    pub fn session_retire(
-        &mut self,
-        pid: u64,
-        issue: u64,
-        key: u64,
-        out: &mut [u64; MAX_PROCESSES],
-    ) -> Result<usize, Error> {
+    /// Retirement step 1: the session becomes `Retiring` (every query answers
+    /// `Revoked` from now on) and the number of its live bound processes is
+    /// returned. The kernel ends them through `session_orphans` (step 2);
+    /// step 3 (generation advance, slot free) runs in `exit` once the last
+    /// one is gone, or here at once when none is bound.
+    pub fn session_retire(&mut self, pid: u64, issue: u64, key: u64) -> Result<usize, Error> {
         let i = self.issued_session(pid, issue, key)?;
-        let binding = Id {
-            index: i as u16,
-            generation: self.sessions[i].generation,
-        };
+        self.begin_retirement(i);
+        Ok(self.sessions[i].members as usize)
+    }
+    fn begin_retirement(&mut self, i: usize) {
+        self.sessions[i].state = SESSION_RETIRING;
+        self.sessions[i].issuer = 0;
+        if self.sessions[i].members == 0 {
+            self.finish_session(i);
+        }
+    }
+    /// Live processes bound to a retiring session, which the kernel must end
+    /// (retirement step 2, mirroring `orphans`). Returns the count written.
+    pub fn session_orphans(&self, out: &mut [u64; MAX_PROCESSES]) -> usize {
         let mut n = 0;
         for p in &self.processes {
-            if p.live && p.session == binding {
+            if p.live
+                && p.session != Id::NONE
+                && self.sessions[p.session.index as usize].state == SESSION_RETIRING
+            {
                 out[n] = p.pid;
                 n += 1;
             }
         }
-        self.sessions[i].state = SESSION_RETIRING;
-        self.sessions[i].issuer = pid;
-        if self.sessions[i].members == 0 {
-            self.finish_session(i);
-        }
-        Ok(n)
+        n
     }
     fn finish_session(&mut self, i: usize) {
         let (generation, retired) = advance(self.sessions[i].generation);
@@ -1338,6 +1360,7 @@ impl Engine {
             user: s.user,
             state: s.state,
             unlock_epoch: s.unlock_epoch,
+            switch_epoch: s.switch_epoch,
         })
     }
     /// The kernel record of `target`'s session (option B delivery). PIDs are
@@ -2057,15 +2080,14 @@ impl Engine {
                 self.finish_session(i);
             }
         }
-        // A03 K5: an ended `SESSION_ISSUE` holder freezes its sessions. They
-        // serve nothing (`Locked`) and keep their processes until a
-        // kernel-sourced holder re-adopts or retires them.
-        for s in &mut self.sessions {
-            if s.state != SESSION_FREE && s.issuer == pid {
-                if s.state == SESSION_ACTIVE {
-                    s.state = SESSION_LOCKED;
-                }
-                s.issuer = 0;
+        // A03 rev 4 (K5): an ended `SESSION_ISSUE` holder's sessions retire
+        // before any reaping; the kernel ends their processes through
+        // `session_orphans`, as it ends the holder's spawned children.
+        for i in 0..MAX_SESSION_OBJECTS {
+            if self.sessions[i].issuer == pid
+                && matches!(self.sessions[i].state, SESSION_ACTIVE | SESSION_LOCKED)
+            {
+                self.begin_retirement(i);
             }
         }
         self.processes[p].live = false;
@@ -2921,6 +2943,7 @@ impl Engine {
                 s.user,
                 s.issuer,
                 u64::from(s.unlock_epoch),
+                u64::from(s.switch_epoch),
                 u64::from(s.members),
             ] {
                 add(&mut h, x);
@@ -3067,6 +3090,7 @@ impl Engine {
                 s.user,
                 s.issuer,
                 u64::from(s.unlock_epoch),
+                u64::from(s.switch_epoch),
                 u64::from(s.members),
             ] {
                 add(&mut h, x);
@@ -3219,6 +3243,7 @@ impl Engine {
                 s.user,
                 s.issuer,
                 u64::from(s.unlock_epoch),
+                u64::from(s.switch_epoch),
                 u64::from(s.members),
             ] {
                 add(&mut h, x);
@@ -3365,6 +3390,7 @@ impl Engine {
                 s.user,
                 s.issuer,
                 u64::from(s.unlock_epoch),
+                u64::from(s.switch_epoch),
                 u64::from(s.members),
             ] {
                 add(&mut h, x);
@@ -3611,10 +3637,14 @@ impl Engine {
                 .iter()
                 .filter(|p| p.live && p.session == binding)
                 .count();
-            let issued = s.issuer == 0
-                || self
-                    .process(s.issuer)
-                    .is_ok_and(|p| self.processes[p].session == Id::NONE);
+            // Live sessions always have a live, unbound issuer; retiring and
+            // free ones have none (issuer death retires, rev 4).
+            let issued = if matches!(s.state, SESSION_ACTIVE | SESSION_LOCKED) {
+                self.process(s.issuer)
+                    .is_ok_and(|p| self.processes[p].session == Id::NONE)
+            } else {
+                s.issuer == 0
+            };
             if s.generation == 0
                 || s.retired && (s.state != SESSION_FREE || s.generation != u32::MAX)
                 || s.state > SESSION_RETIRING
@@ -4001,7 +4031,7 @@ mod digest_differential {
             assert_eq!(stats.handles, 21);
             assert_eq!(stats.nodes, 29);
             assert_eq!(stats.endpoints, 9);
-            assert_eq!(stats.state_digest, 0x8fd0118540fdadcd);
+            assert_eq!(stats.state_digest, 0x531d989f2babf0e3);
             same(&e);
             assert_eq!(e.stats(), stats);
             assert_eq!(e, before);

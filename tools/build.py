@@ -120,6 +120,8 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    *KEYRING_FEATURES, *MATERIAAL_FEATURES, *NAS_FEATURES, *UPDATE_FEATURES, *SYSTEM_FEATURES, *MEMORY_FEATURES, "native-fpu", "test-fpu-wait", "framebuffer", "native-display-probe", "native-system-display-input", "native-dispi-probe"]
 # L01 native SSE2 AI job (kept out of the shared list line to avoid merge collisions).
 KERNEL_FEATURES += ["native-ai-job"]
+# A03 K1c session principal TEST fixture (same reason).
+KERNEL_FEATURES += ["test-session-principal"]
 
 
 def inspect_elf(path):
@@ -359,6 +361,18 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_SDK_APP_ELF": str(app.resolve()),
             "NOS_SDK_SERVICE_ELF": str(service.resolve()),
         }
+    elif kernel_feature == "test-session-principal":
+        # One probe ELF serves all four roles (S, O, A, H); DATA word 0 selects.
+        from build_users import inspect_user
+        app_target = TARGET / "session-probe"
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/session-probe/build.py")],
+                   "build-session-probe", extra_env={"CARGO_TARGET_DIR": str(app_target)})
+        app = app_target / "x86_64-unknown-none/release/session-probe"
+        qsim_report = {"app_sha256": sha256(app), "app_elf": inspect_user(app)}
+        extra_env = {
+            "NOS_SDK_APP_ELF": str(app.resolve()),
+            "NOS_SDK_SERVICE_ELF": str(app.resolve()),
+        }
     elif kernel_feature in SYSTEM_FEATURES:
         from build_users import inspect_user
         binaries = {}
@@ -550,6 +564,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
             manifest["task_grant"] = qsim_report
+        elif kernel_feature == "test-session-principal":
+            manifest["session_principal"] = qsim_report
         elif kernel_feature in VOLUME_FEATURES:
             manifest["volume_docs"] = qsim_report
         elif kernel_feature in SUPERVISOR_FEATURES:

@@ -119,7 +119,9 @@ pub fn manifest(state: &mut State) {
     engine
         .register_in_session(app, service, issue, key)
         .unwrap_or_else(|_| fail(b"REGISTER_APP"));
-    engine.register(helper).unwrap_or_else(|_| fail(b"REGISTER"));
+    engine
+        .register(helper)
+        .unwrap_or_else(|_| fail(b"REGISTER"));
     // Bindings as the kernel recorded them, before any probe runs.
     if engine.session_of(observer, observe, app).map(|r| r.key) != Ok(key)
         || engine.session_of(observer, observe, helper) != Err(capability_core::Error::Type)
@@ -132,6 +134,7 @@ pub fn manifest(state: &mut State) {
     let (s_recv, [o_to_s, a_to_s]) = channel(service, &[observer, app]);
     let (o_recv, [s_to_o, _]) = channel(observer, &[service]);
     let (a_recv, _) = channel(app, &[]);
+    let (h_recv, [o_to_h, _]) = channel(helper, &[observer]);
     if !engine.check_invariants() || engine.stats().queued_messages != 0 {
         fail(b"MANIFEST_ENGINE");
     }
@@ -144,15 +147,21 @@ pub fn manifest(state: &mut State) {
     }
     let rows: [(usize, [u64; 7]); 4] = [
         (SERVICE, [issue, key, app, s_to_o, s_recv, 0, 0]),
-        (OBSERVER, [observe, key, app, o_to_s, o_recv, helper, observer]),
+        (
+            OBSERVER,
+            [observe, key, app, o_to_s, o_recv, helper, observer],
+        ),
         (APP, [0, 0, issue, a_to_s, a_recv, 0, 0]),
-        (HELPER, [0, 0, issue, 0, 0, 0, 0]),
+        (HELPER, [0, 0, issue, 0, h_recv, observer, 0]),
     ];
     for (slot, values) in rows {
         for (index, value) in values.into_iter().enumerate() {
             put(state, slot, 56 + index as u64 * 8, value);
         }
     }
+
+    // O releases H after its step-3 checks (no exit race on H's binding).
+    put(state, OBSERVER, 112, o_to_h);
 
     state.free_baseline = state
         .free_count()
@@ -182,6 +191,8 @@ pub fn observe_fault(_state: &mut State, slot: usize, _context: &[u64; 22], _cou
 }
 
 pub fn poll(state: &mut State) -> Option<*const u64> {
+    // Rev 4: an ended issuer's sessions retire; end their processes first.
+    session::reap(state);
     if state.ticks >= TIMEOUT_TICKS || state.fault || state.unexpected {
         fail(b"TIMEOUT_OR_FAULT");
     }

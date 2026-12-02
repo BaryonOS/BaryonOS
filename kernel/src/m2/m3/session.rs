@@ -1,11 +1,12 @@
 //! A03 session principal syscalls `0xB0`–`0xB4` (GOLF K-KERNEL K1c;
 //! docs/implementation/A03-SESSION-KERNEL-FIXTURE.md). Authority lives in
 //! `capability_core`; this layer only validates arguments, copies the fixed
-//! 32-byte record out and ends the processes a retirement names.
+//! 40-byte record out and ends the processes a retirement names.
 //!
-//! Single-CPU only: `session_retire` ends every bound process synchronously
-//! through the non-SMP kill path, so the engine completes retirement step 3
-//! before the call returns. The SMP path (asynchronous step 3) is not built.
+//! Single-CPU only: `reap` ends every process bound to a retiring session
+//! synchronously through the non-SMP termination path (as `reap_orphans`
+//! does), so the engine completes retirement step 3 before `session_retire`
+//! returns. The SMP path (asynchronous step 3) is not built.
 use super::*;
 use capability_core::{Error, MAX_PROCESSES, PROCESS_KILLED};
 
@@ -14,9 +15,9 @@ pub(super) const SESSION_QUERY: u64 = 0xb1;
 pub(super) const SESSION_OPEN: u64 = 0xb2;
 pub(super) const SESSION_SET_STATE: u64 = 0xb3;
 pub(super) const SESSION_RETIRE: u64 = 0xb4;
-const RECORD_BYTES: u64 = 32;
+const RECORD_BYTES: u64 = 40;
 
-/// Processes ended by `session_retire` since boot (diagnostic evidence only).
+/// Processes ended by session retirement since boot (diagnostic evidence only).
 static mut RETIRE_KILLS: u64 = 0;
 
 pub(super) fn retire_kills() -> u64 {
@@ -59,6 +60,7 @@ fn call(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> Result<u
                 record.user,
                 u64::from(record.state),
                 u64::from(record.unlock_epoch),
+                u64::from(record.switch_epoch),
             ]
             .into_iter()
             .enumerate()
@@ -68,38 +70,53 @@ fn call(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> Result<u
             m4::write_plan(&copy, &bytes);
             Ok(0)
         }
-        SESSION_OPEN => m4::engine().session_open(pid, args[0], args[1]),
+        // An activation can retire another session whose switch_epoch would
+        // overflow (spec 4.1); its processes are ended before returning.
+        SESSION_OPEN => {
+            let key = m4::engine().session_open(pid, args[0], args[1])?;
+            reap(state);
+            Ok(key)
+        }
         SESSION_SET_STATE => {
             let next = u8::try_from(args[2]).map_err(|_| Error::Invalid)?;
-            m4::engine()
-                .session_set_state(pid, args[0], args[1], next)
-                .map(u64::from)
+            let epoch = m4::engine().session_set_state(pid, args[0], args[1], next)?;
+            reap(state);
+            Ok(u64::from(epoch))
         }
-        _ => retire(state, pid, args[0], args[1]),
+        _ => {
+            let count = m4::engine().session_retire(pid, args[0], args[1])?;
+            reap(state);
+            Ok(count as u64)
+        }
     }
 }
 
-/// Retirement steps 1 and 2 in the engine, then the synchronous non-SMP kill
-/// of every bound process. Each teardown passes `Engine::exit`, which
+/// Retirement step 2: ends every live process bound to a retiring session
+/// (after `session_retire`, or after the issuer's own exit) through the full
+/// non-SMP termination path. Each teardown passes `Engine::exit`, which
 /// completes step 3 after the last one.
-fn retire(state: &mut State, pid: u64, issue: u64, key: u64) -> Result<u64, Error> {
-    let mut bound = [0u64; MAX_PROCESSES];
-    let count = m4::engine().session_retire(pid, issue, key, &mut bound)?;
-    for target_pid in &bound[..count] {
-        let Some(target) = state.processes[..state.amount]
-            .iter()
-            .position(|process| process.pid == *target_pid && process.status != Status::Dead)
-        else {
-            // The engine and the scheduler disagree about a live process:
-            // fail closed instead of leaving a bound process running.
-            panic!("session member without a live kernel process");
-        };
-        // A spawner's `Process` object, if any, records the kill.
-        m4::engine().process_died(*target_pid, PROCESS_KILLED, 0);
-        state.processes[target].status = Status::Dying;
-        state.cleanup(target);
-        // SAFETY: Single CPU, IF=0; see `retire_kills`.
-        unsafe { *ptr::addr_of_mut!(RETIRE_KILLS) += 1 };
+pub(super) fn reap(state: &mut State) {
+    loop {
+        let mut bound = [0u64; MAX_PROCESSES];
+        let count = m4::engine().session_orphans(&mut bound);
+        if count == 0 {
+            return;
+        }
+        for target_pid in &bound[..count] {
+            let Some(target) = state.processes[..state.amount]
+                .iter()
+                .position(|process| process.pid == *target_pid && process.status != Status::Dead)
+            else {
+                // The engine and the scheduler disagree about a live process:
+                // fail closed instead of leaving a bound process running.
+                panic!("session member without a live kernel process");
+            };
+            // A spawner's `Process` object, if any, records the kill.
+            m4::engine().process_died(*target_pid, PROCESS_KILLED, 0);
+            state.processes[target].status = Status::Dying;
+            state.cleanup(target);
+            // SAFETY: Single CPU, IF=0; see `retire_kills`.
+            unsafe { *ptr::addr_of_mut!(RETIRE_KILLS) += 1 };
+        }
     }
-    Ok(count as u64)
 }
