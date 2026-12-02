@@ -1,11 +1,12 @@
 #!/bin/bash
+# Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
 # Local KVM A/B of the native window session: A = base worktree, B = fix
 # worktree. Builds both images, runs the Materiaal normal probe on B, then ten
 # interleaved window sessions per side. Exits non-zero if any step failed.
 # The recorded run built A in the earlier batch (same 3b9a94c5 image, see README).
 set -uo pipefail
-O=$HOME/projects/BaryonOS-scratch/r/ab4
-A=$HOME/projects/BaryonOS-worktrees/r-base; B=$HOME/projects/BaryonOS-worktrees/r-dirty
+O=${R02_SCRATCH:?set R02_SCRATCH}/ab4
+A=${R02_WORKTREES:?set R02_WORKTREES}/r-base; B=${R02_WORKTREES:?set R02_WORKTREES}/r-dirty
 mkdir -p "$O" || exit 1
 export NOS_QEMU_ACCEL=kvm CARGO_NET_OFFLINE=true OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
 VGA=/usr/share/seabios/vgabios-stdvga.bin BIOS=/usr/share/seabios/bios-256k.bin

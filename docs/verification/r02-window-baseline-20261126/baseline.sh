@@ -1,7 +1,8 @@
 #!/bin/bash
+# Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
 set -uo pipefail
-W=$HOME/projects/BaryonOS-worktrees/r-turn
-S=$HOME/projects/BaryonOS-scratch/r
+W=${R02_WORKTREES:?set R02_WORKTREES}/r-turn
+S=${R02_SCRATCH:?set R02_SCRATCH}
 export NOS_BUILD_DIR=$W/build/r NOS_TARGET_DIR=$W/build/r-target CARGO_TARGET_DIR=$W/build/r-target NOS_QEMU_ACCEL=kvm CARGO_NET_OFFLINE=true
 cd "$W"
 echo "head $(git rev-parse HEAD)" > $S/baseline3/meta.txt

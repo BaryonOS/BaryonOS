@@ -7,8 +7,8 @@
 20:27:53Z ws-B2 exit 0 load_after 3.30 3.83 3.86 12/8035 2376952
 20:27:53Z ws-A2 load_before 3.30 3.83 3.86 7/8036 2376957
 20:28:53Z ws-A2 exit 0 load_after 3.70 3.89 3.88 4/8076 2387494
-20:28:53Z B kernel.elf before nit: 1aaca1444a964b97a66a7e2884bc6d2d79afec8b1344875a3759e1b1d5c14d2b  $HOME/projects/BaryonOS-worktrees/r-turn/build/r-win/esp/kernel.elf
+20:28:53Z B kernel.elf before nit: 1aaca1444a964b97a66a7e2884bc6d2d79afec8b1344875a3759e1b1d5c14d2b  <worktrees>/r-turn/build/r-win/esp/kernel.elf
 20:28:53Z nit diff:  1 file changed, 1 insertion(+), 1 deletion(-)
 20:28:57Z build-B-nit exit 0
-20:28:57Z B kernel.elf after nit: 1aaca1444a964b97a66a7e2884bc6d2d79afec8b1344875a3759e1b1d5c14d2b  $HOME/projects/BaryonOS-worktrees/r-turn/build/r-win/esp/kernel.elf
+20:28:57Z B kernel.elf after nit: 1aaca1444a964b97a66a7e2884bc6d2d79afec8b1344875a3759e1b1d5c14d2b  <worktrees>/r-turn/build/r-win/esp/kernel.elf
 20:28:57Z done

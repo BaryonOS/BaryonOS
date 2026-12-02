@@ -39,7 +39,7 @@ box; formal acceptance only by the PR guard).
   valid open P2 thread (title-bar controls on retired windows), native leaf
   fixture missing.
 - **Abandoned WIP:** detached worktree `r02-leaf-fixture` at `0766cfde`; its diff
-  equals `~/projects/BaryonOS-scratch/r/r02-589-fixture.patch` (SHA-256
+  equals `<scratch>/r02-589-fixture.patch` (SHA-256
   `3f57573a…c5f`). Rebuild on the then-current head if R02 row 3 resumes.
 - **Next:** land #675 and #681; then the runner repeat mode (protocol section 6)
   once K5 and U02-2 are scheduled.
@@ -244,7 +244,7 @@ directory. Request U review (UI/a11y); U does not merge. R updates
 ## Fix in progress (25 Nov 2026, checkpoint 12:30Z)
 
 - Branch `claude/r02-dirty-repaint-20261125` (worktree
-  `~/projects/BaryonOS-worktrees/r-dirty`), head `cceeb461`, not pushed.
+  `<worktrees>/r-dirty`), head `cceeb461`, not pushed.
   Base `3b9a94c5` (identical Materiaal `lib.rs` to `origin/main`).
 - Change: in retained mode the existing sparse scan RETAINs runs of tiles
   whose rendered bytes match the digest cache (render every tile, RETAIN on
@@ -256,7 +256,7 @@ directory. Request U review (UI/a11y); U does not merge. R updates
   separate probe renderer (it overflowed by 99 bytes).
 - Host: suite, clippy, fmt green; `tests/retained_digest.rs` fails on the
   base `lib.rs` (1608 tiles for a one-character edit) and passes on the fix.
-- Local KVM A/B (`~/projects/BaryonOS-scratch/r/ab2/`, head `5cd55d1c`,
+- Local KVM A/B (`<scratch>/ab2/`, head `5cd55d1c`,
   load average 3.3–9.3, host-side latencies on the 0.2 s retry grid):
   10/10 window sessions pass raw 33; duration A 26.55–28.16 s (median 26.83),
   B 21.83–22.99 s (median 22.74). Many phases drop from ~0.85 s to ~0.25 s
@@ -291,7 +291,7 @@ directory. Request U review (UI/a11y); U does not merge. R updates
   injects Shift+F10 then Esc. A never finishes the menu frame before Esc
   supersedes it; B presents the menu and then fell back to a full repaint.
   Must appear as a finding in the PR. Rerun on `a155749c` in
-  `~/projects/BaryonOS-scratch/r/ab3/`.
+  `<scratch>/ab3/`.
 - Side finding (pre-existing on `main`, U's code path): input loss on an idle
   view triggers no repaint, so the InputLost banner appears only on the next
   view change.

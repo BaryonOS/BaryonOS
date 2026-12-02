@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
+# Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
 # R02 native: Materiaal recover in the SAME build dir as its validated normal parent (contract NATIVE-MATERIAAL-PROBE.md, ab5.sh).
 set -uo pipefail
-A=$HOME/projects/BaryonOS-worktrees/r-turn-a; O=$HOME/projects/BaryonOS-scratch/r/native-20261127
+A=${R02_WORKTREES:?set R02_WORKTREES}/r-turn-a; O=${R02_SCRATCH:?set R02_SCRATCH}/native-20261127
 export CARGO_NET_OFFLINE=true OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
 unset NOS_QEMU_ACCEL; VGA=/usr/share/seabios/vgabios-stdvga.bin
 log(){ echo "$(date -u +%H:%M:%SZ) $*" >> $O/meta.txt; }

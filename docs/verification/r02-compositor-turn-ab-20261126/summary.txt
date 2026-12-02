@@ -45,9 +45,9 @@ hc document-menu-contrast-restored: A1:568d3c32 B1:568d3c32 B2:568d3c32 A2:568d3
 hc calculator-high-contrast: A1:213945d6 B1:213945d6 B2:213945d6 A2:213945d6
 hc calculator-contrast-restored: A1:031b78fc B1:031b78fc B2:031b78fc A2:031b78fc
 workspace frame_sha256 phases 66, differing ['workspace-work', 'workspace-search', 'clipboard-rejected', 'clipboard-pasted', 'clipboard-back', 'lock-veld-overlay-open', 'lock-unlocked']
-Materiaal normal: passed=True; raw=33; $HOME/projects/BaryonOS-worktrees/r-turn/build/m/run/materiaal-normal-c4850608f1
-Materiaal keyboard: passed=True; raw=33; $HOME/projects/BaryonOS-worktrees/r-turn/build/m/run/materiaal-keyboard-4a95a84f9c
-Materiaal recover: passed=True; raw=33; $HOME/projects/BaryonOS-worktrees/r-turn/build/m/run/materiaal-recover-09110a7fe4
+Materiaal normal: passed=True; raw=33; <worktrees>/r-turn/build/m/run/materiaal-normal-c4850608f1
+Materiaal keyboard: passed=True; raw=33; <worktrees>/r-turn/build/m/run/materiaal-keyboard-4a95a84f9c
+Materiaal recover: passed=True; raw=33; <worktrees>/r-turn/build/m/run/materiaal-recover-09110a7fe4
 recover result.json final ERRORS 1, SAVE_ACKS 0, DISK_WRITES 0, DISK_FLUSHES 0
-20:28:53Z B kernel.elf before nit: 1aaca1444a964b97a66a7e2884bc6d2d79afec8b1344875a3759e1b1d5c14d2b  $HOME/projects/BaryonOS-worktrees/r-turn/build/r-win/esp/kernel.elf
-20:28:57Z B kernel.elf after nit: 1aaca1444a964b97a66a7e2884bc6d2d79afec8b1344875a3759e1b1d5c14d2b  $HOME/projects/BaryonOS-worktrees/r-turn/build/r-win/esp/kernel.elf
+20:28:53Z B kernel.elf before nit: 1aaca1444a964b97a66a7e2884bc6d2d79afec8b1344875a3759e1b1d5c14d2b  <worktrees>/r-turn/build/r-win/esp/kernel.elf
+20:28:57Z B kernel.elf after nit: 1aaca1444a964b97a66a7e2884bc6d2d79afec8b1344875a3759e1b1d5c14d2b  <worktrees>/r-turn/build/r-win/esp/kernel.elf

@@ -1,4 +1,5 @@
 #!/bin/bash
+# Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
 # R02 tick-split diagnostic: D = main bbdbea88 + local diag patch (never committed), M = clean main control. KVM, scale 1, CI flags.
 set -uo pipefail
 O=${R02_OUTPUT_DIR:?Set R02_OUTPUT_DIR to a new output directory}
@@ -6,7 +7,7 @@ if [ -e "$O" ]; then printf "Output path already exists: %s\n" "$O" >&2; exit 1;
 mkdir -p "$O" || exit 1
 O=$(cd "$O" && printf '%s.' "$PWD") || exit 1
 O=${O%.}
-D=$HOME/projects/BaryonOS-scratch/r/diag-tick/src; M=$HOME/projects/BaryonOS-worktrees/r-tick
+D=${R02_SCRATCH:?set R02_SCRATCH}/diag-tick/src; M=${R02_WORKTREES:?set R02_WORKTREES}/r-tick
 export NOS_QEMU_ACCEL=kvm CARGO_NET_OFFLINE=true OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
 VGA=/usr/share/seabios/vgabios-stdvga.bin BIOS=/usr/share/seabios/bios-256k.bin
 log(){ echo "$(date -u +%H:%M:%SZ) $*" >> "$O/meta.txt"; }

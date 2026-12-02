@@ -1,8 +1,9 @@
 #!/bin/bash
+# Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
 # R02 (1) A/B 5+5, KVM, CI flags --clipboard --workspace, scale 1. A = candidate (ipc_wait, 150 ticks), B = main post-#586.
 set -uo pipefail
-O=$HOME/projects/BaryonOS-scratch/r/ab7
-A=$HOME/projects/BaryonOS-worktrees/r-turn-a; B=$HOME/projects/BaryonOS-worktrees/r-base
+O=${R02_SCRATCH:?set R02_SCRATCH}/ab7
+A=${R02_WORKTREES:?set R02_WORKTREES}/r-turn-a; B=${R02_WORKTREES:?set R02_WORKTREES}/r-base
 export NOS_QEMU_ACCEL=kvm CARGO_NET_OFFLINE=true OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
 VGA=/usr/share/seabios/vgabios-stdvga.bin BIOS=/usr/share/seabios/bios-256k.bin
 log(){ echo "$(date -u +%H:%M:%SZ) $*" >> $O/meta.txt; }
