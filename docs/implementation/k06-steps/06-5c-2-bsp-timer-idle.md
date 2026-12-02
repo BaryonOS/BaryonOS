@@ -7,7 +7,7 @@
 > "on `<commit>`" describe that date.
 
 **Date:** 6 November 2026 · **Base:** the head of step 05 (F19/F15) [not yet built]
-**Branch/worktree:** `feat/k06-5c2-bsp-timer` in `/home/simon/projects/nieuw-os-k06-5c2`
+**Branch/worktree:** `feat/k06-5c2-bsp-timer` in `<home>/projects/nieuw-os-k06-5c2`
 **Spec:** `K06-SMP.md` §3.1 steps 3–6, §3.3, §4.3, §6.5, §9.6; ADR-045 (Sys3), -053, -073, -074;
 audit findings F6, F9, F11 and F13.
 
