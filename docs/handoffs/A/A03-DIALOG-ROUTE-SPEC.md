@@ -15,6 +15,9 @@ when the route is implemented and its native cases pass.
   (blocker: explicit and automatic deny were indistinguishable; fixed in
   sections 4, 6 and 8) and K issuecomment-7346216568 (GO with nits, folded in;
   native-step condition in section 9).
+- Second delta round at `aa727dc2`: U GO (issuecomment-7346348518), K GO
+  (issuecomment-7346433126), B review issuecomment-7346488259 (§2, §7, §11 GO;
+  §8 additions D20, D21 and the owner-scope line folded in).
 - Session principal: `A03-SESSION-PRINCIPAL-SPEC.md` revision 5 (landed as
   #680, `9c9db341`). That file is not changed here; where this file refers to
   its sections, revision 5 governs.
@@ -138,7 +141,11 @@ deadline starts when the `PROMPT` send succeeds. A queued entry can receive no
 
 **On `DECISION`:** check the sender pin, exact length, tag, kind, and that the
 nonce belongs to the in-flight entry and is unused. Consume the nonce on first
-use. Refuse when `rights_granted` is empty, is not a subset of
+use. A `DECISION` refused by any of these checks (sender pin, length, tag,
+kind, stale, duplicate or queued nonce) is never counted as an explicit deny,
+whatever its `verdict`. For a non-allow `verdict` the rights and duration
+fields are ignored and never used; the entry is answered DENIED. For
+`verdict` 1 only: refuse when `rights_granted` is empty, is not a subset of
 `rights_requested`, or contains `RIGHT_EXPORT`, or when `duration_granted` is
 longer than `duration_requested` (`UntilClose` < `Session`). On allow, re-check
 the session, owner scope and object revision immediately before the commit
@@ -240,7 +247,7 @@ either name cannot be resolved, the dialog service sends deny with `verdict` 0
 | D4 | Forged sender: a process with a valid `DECISION` send capability that is not the pinned dialog PID | refused, counted, no grant |
 | D5 | Duplicate nonce | second `DECISION` refused |
 | D6 | Stale nonce from a completed request | refused |
-| D7 | Dialog stub exits while an entry is pending | every pending entry DENIED |
+| D7 | Dialog stub exits while an entry is pending; then a later `OP_ASK` | every pending entry DENIED; the later `OP_ASK` DENIED with zero prompts (no re-pin from ring 3) |
 | D8 | Requester faults while its prompt is pending; decision arrives later | refused as stale; no grant |
 | D9 | Widened decision (adds `RIGHT_WRITE` to a read-only request) | refused; DENIED |
 | D10 | `DECISION` containing `RIGHT_EXPORT` | refused |
@@ -251,14 +258,22 @@ either name cannot be resolved, the dialog service sends deny with `verdict` 0
 | D15 | Second `OP_ASK` from a requester with a pending entry | DENIED, no second prompt |
 | D16 | Two requesters: second is queued, unprompted; a `DECISION` for its nonce before its prompt | refused; second prompt sent only after the first completes |
 | D17 | Keepalive accepted, then from a wrong sender, for a stale nonce and an 11th time | first extends; the other three are refused and leave the deadline unchanged |
-| D18 | Cool-down: repeated `OP_ASK` after a deny within the cool-down, and after 3 explicit denies (`verdict` 2); separately, 3 automatic denies (`verdict` 0, an undefined value, timeout) | first two: DENIED, zero prompts; automatic denies: no session-wide refusal, the pair is prompted again after the cool-down |
+| D18 | Cool-down: repeated `OP_ASK` after a deny within the cool-down, and after 3 explicit denies (`verdict` 2); separately, 3 automatic denies (`verdict` 0, an undefined value, timeout) | first two: DENIED, zero prompts; after 2 counted denies the pair is still prompted again after the cool-down; automatic denies: no session-wide refusal, the pair is prompted again after the cool-down |
 | D19 | Session locked with a prompt pending | DENIED; no grant (revision 5 N14 covers the race with the commit) |
+| D20 | Duration widening: `DECISION` with `verdict` 1, a valid rights subset and `duration_granted` = `Session` for an `UntilClose` request | refused; DENIED; no grant |
+| D21 | Automatic denies (`verdict` 0 and an undefined value) with a non-empty `rights_granted` that would pass the subset check | DENIED; **no grant**; cool-down only, not counted |
+
+**Owner scope on this route:** revision 5's N7, N7a and M2 are executed
+through `OP_ASK` on the dialog route (zero prompts on a mismatch), not only
+through the fixture route this file replaces.
 
 **Mutation controls (each must turn the gate red):** remove the sender pin
 (D4), nonce consumption (D5), the subset check (D9), the export refusal in
 `DECISION` (D10), the deadline (D3), the dialog-exit deny (D7), the
-one-in-flight rule (D16), the keepalive limit (D17) or the explicit-deny
-filter, so that every non-allow value counts (D18). Revision 5 M2 (owner
+one-in-flight rule (D16), the keepalive limit (D17), the explicit-deny filter
+so that every non-allow value counts (D18), a three-deny threshold lowered to 2
+(D18), the duration check (D20), or the verdict classification so that every
+value other than 2 is treated as allow (D21). Revision 5 M2 (owner
 check after `PROMPT`) and M5 (commit re-check removed) also apply to this route.
 
 **Host tests** in `sdk/examples/task-grant-broker`: codec round trip and every
@@ -286,6 +301,9 @@ timing constants.
    kernel change that enables 0xB0/0xB1 and the `SESSION_OBSERVE` bootstrap in
    `native-task-grant-volume`, together with box 7 and a lock driver for D19.
    K takes it after #687 lands; A does not edit that dispatch.
+   **B conditions (#723 issuecomment-7346503887):** the broker's `handle` entry
+   point must not remain a public bypass of this route, and `trusted_grant`
+   gets the owner-scope re-check immediately before the commit.
 3. Hosted CI for the new cases is requested from CI (box 8).
 
 The existing cases (`volume`, `volume-denied`, `normal`, `denied`, `fault`),
@@ -319,7 +337,10 @@ The existing cases (`volume`, `volume-denied`, `normal`, `denied`, `fault`),
 ## 11. Evidence limits
 
 QEMU x86_64 only. The dialog service is a TEST stub, not U's window; #630's
-trusted window is a precondition for A03 acceptance (section 10). There is
+trusted window is a precondition for A03 acceptance (section 10). The
+`verdict` 0/2 distinction comes from the scripted TEST stub: it demonstrates
+the broker's classification, not the dialog's behaviour. The 60 s re-prompt
+is a TEST-slice value (section 6), not D2 product behaviour. There is
 no human usability test and no screen-reader trial. Authentication is the TEST
 session fixture. The cool-down key is the PID. Timing in TCG is not
 representative of real hardware.
