@@ -11,6 +11,8 @@ use crate::{
     MIN_ARCHIVE, SECTOR,
 };
 
+pub mod v2;
+
 pub const COPY: usize = 2048;
 pub const COPY_SECTORS: u64 = 4;
 /// Catalog area read at mount: both copies plus the reserved sectors 8-15.
@@ -130,11 +132,31 @@ impl Catalog {
 /// `scope_sectors` sectors. This is the mount validator and the pre-write
 /// validator of 2.7 step 4.
 pub fn decode(bytes: &[u8; COPY], scope_sectors: u64) -> Option<Catalog> {
+    if bytes[RECORDS_END..SUM_AT].iter().any(|byte| *byte != 0) {
+        return None;
+    }
+    let mut catalog = decode_header(bytes, scope_sectors, VERSION)?;
+    let mut end = DATA_START;
+    let mut previous = 0;
+    let mut previous_sealed = 0;
+    for index in 0..catalog.count {
+        let record = decode_record(bytes, index, &catalog, previous, previous_sealed)?;
+        if record.first != end {
+            return None;
+        }
+        end = record.end();
+        previous = record.id;
+        previous_sealed = record.sealed_sequence;
+        catalog.records[index] = record;
+    }
+    (catalog.next_free == end).then_some(catalog)
+}
+
+fn decode_header(bytes: &[u8; COPY], scope_sectors: u64, version: u16) -> Option<Catalog> {
     if bytes[..8] != MAGIC
-        || u16::from_le_bytes([bytes[8], bytes[9]]) != VERSION
+        || u16::from_le_bytes([bytes[8], bytes[9]]) != version
         || fnv64(FNV_OFFSET, &bytes[..SUM_AT]) != get64(bytes, SUM_AT)
         || bytes[11..16] != [0; 5]
-        || bytes[RECORDS_END..SUM_AT].iter().any(|byte| *byte != 0)
     {
         return None;
     }
@@ -155,51 +177,41 @@ pub fn decode(bytes: &[u8; COPY], scope_sectors: u64) -> Option<Catalog> {
         || catalog.formatted != scope_sectors
         || catalog.next_free < DATA_START
         || catalog.next_free > catalog.formatted
+        || bytes[RECORDS_AT + count * RECORD..RECORDS_END]
+            .iter()
+            .any(|byte| *byte != 0)
     {
         return None;
     }
-    let mut end = DATA_START;
-    let mut previous = 0;
-    let mut previous_sealed = 0;
-    for index in 0..MAX_ENTRIES {
-        let raw = &bytes[RECORDS_AT + index * RECORD..RECORDS_AT + (index + 1) * RECORD];
-        if index >= count {
-            if raw.iter().any(|byte| *byte != 0) {
-                return None;
-            }
-            continue;
-        }
-        let record = Record::decode(raw);
-        let label_length = usize::from(record.label_length);
-        // Entry IDs are never 0 (2.3) and strictly ascending; extents are
-        // contiguous from sector 16, which also makes first sectors ascend.
-        // Sealing sequences: FORMAT commits sequence 1 without records and
-        // each SEAL adds one record at the new sequence, so they are >= 2,
-        // <= the copy's sequence and strictly ascending (revision 3).
-        if record.id <= previous
-            || record.sealed_sequence < 2
-            || record.sealed_sequence > catalog.sequence
-            || record.sealed_sequence <= previous_sealed
-            || record.id >= catalog.next_entry
-            || record.first != end
-            || record.length < MIN_ARCHIVE
-            || record.length > MAX_ARCHIVE
-            || label_length == 0
-            || label_length > LABEL
-            || raw[41..48].iter().any(|byte| *byte != 0)
-            || record.label[label_length..].iter().any(|byte| *byte != 0)
-            // O14: label content at mount, the CREATE rule of 2.3 in full.
-            // After the length clauses, so the slice is within the label.
-            || !crate::valid_name(&record.label[..label_length])
-        {
-            return None;
-        }
-        end = record.end();
-        previous = record.id;
-        previous_sealed = record.sealed_sequence;
-        catalog.records[index] = record;
+    Some(catalog)
+}
+
+fn decode_record(
+    bytes: &[u8; COPY],
+    index: usize,
+    catalog: &Catalog,
+    previous: u64,
+    previous_sealed: u64,
+) -> Option<Record> {
+    let raw = &bytes[RECORDS_AT + index * RECORD..RECORDS_AT + (index + 1) * RECORD];
+    let record = Record::decode(raw);
+    let label_length = usize::from(record.label_length);
+    if record.id <= previous
+        || record.sealed_sequence < 2
+        || record.sealed_sequence > catalog.sequence
+        || record.sealed_sequence <= previous_sealed
+        || record.id >= catalog.next_entry
+        || record.length < MIN_ARCHIVE
+        || record.length > MAX_ARCHIVE
+        || label_length == 0
+        || label_length > LABEL
+        || raw[41..48].iter().any(|byte| *byte != 0)
+        || record.label[label_length..].iter().any(|byte| *byte != 0)
+        || !crate::valid_name(&record.label[..label_length])
+    {
+        return None;
     }
-    (catalog.next_free == end).then_some(catalog)
+    Some(record)
 }
 
 /// The higher-sequence copy `higher` extends `lower` (2.6 mount rule).
@@ -312,5 +324,100 @@ pub fn mount_rule(area: &[[u8; SECTOR]; AREA_SECTORS], scope_sectors: u64) -> Mo
                 Mount::Corrupt
             }
         }
+    }
+}
+
+// Host-only prototype of S09-CATALOG-V2 §5.5 rule 1. CREATE continues to
+// use the v1 allocator until the catalog v2 integration is ready.
+#[cfg(test)]
+mod allocation_v2 {
+    use super::{sectors_for, Catalog, Record, DATA_START, ID, MAX_ARCHIVE, MAX_ENTRIES, SECTOR};
+    use core::ops::Range;
+
+    fn first_reusable_range(committed: &Catalog, other: Option<&Catalog>) -> Option<Range<u64>> {
+        let formatted = committed.formatted;
+        let mut occupied = [(0, 0); 2 * MAX_ENTRIES];
+        let mut count = 0;
+        for catalog in core::iter::once(committed).chain(other) {
+            if catalog.id != committed.id || catalog.formatted != formatted {
+                return None;
+            }
+            for record in catalog.records.get(..catalog.count)? {
+                let last = record.first.checked_add(sectors_for(record.length))?;
+                if record.first < DATA_START || last <= record.first || last > formatted {
+                    return None;
+                }
+                occupied[count] = (record.first, last);
+                count += 1;
+            }
+        }
+        occupied[..count].sort_unstable();
+        let mut first = DATA_START;
+        let minimum = sectors_for(MAX_ARCHIVE);
+        // The sentinel checks the final free region by the same size rule.
+        for (start, end) in occupied[..count]
+            .iter()
+            .copied()
+            .chain([(formatted, formatted)])
+        {
+            if start.saturating_sub(first) >= minimum {
+                return Some(first..start);
+            }
+            first = first.max(end);
+        }
+        None
+    }
+
+    fn catalog(formatted: u64, ranges: &[(u64, u64)]) -> Catalog {
+        let mut catalog = Catalog::formatted([1; ID], formatted);
+        catalog.count = ranges.len();
+        for (index, &(first, end)) in ranges.iter().enumerate() {
+            catalog.records[index] = Record {
+                id: index as u64 + 1,
+                first,
+                length: (end - first) * SECTOR as u64,
+                ..Record::EMPTY
+            };
+        }
+        catalog
+    }
+
+    #[test]
+    fn skips_1026_sectors_and_selects_the_lowest_region_of_1027() {
+        // Records are sorted by ID, not by their first sector.
+        let committed = catalog(5000, &[(2199, 2200), (1042, 1172)]);
+        assert_eq!(first_reusable_range(&committed, None), Some(1172..2199));
+    }
+
+    #[test]
+    fn stale_copy_blocks_reuse_until_both_copies_omit_the_extent() {
+        let committed = catalog(3500, &[(1500, 1600)]);
+        let stale = catalog(3500, &[(1020, 1200), (1500, 1600)]);
+        assert_eq!(
+            first_reusable_range(&committed, Some(&stale)),
+            Some(1600..3500)
+        );
+        assert_eq!(
+            first_reusable_range(&committed, Some(&committed)),
+            Some(16..1500)
+        );
+    }
+
+    #[test]
+    fn overlapping_extents_coalesce_and_short_tail_is_outside_rule_one() {
+        let committed = catalog(1500, &[(16, 900)]);
+        let stale = catalog(1500, &[(400, 450)]);
+        assert_eq!(first_reusable_range(&committed, Some(&stale)), None);
+    }
+
+    #[test]
+    fn rejects_extent_overflow_and_mismatched_copy_geometry() {
+        let mut committed = catalog(3500, &[(100, 200)]);
+        assert_eq!(
+            first_reusable_range(&committed, Some(&catalog(3501, &[]))),
+            None
+        );
+        committed.records[0].first = u64::MAX;
+        assert_eq!(first_reusable_range(&committed, None), None);
     }
 }
