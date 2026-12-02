@@ -23,7 +23,7 @@ const REPORT_WORDS: usize = 14;
 const TIMEOUT_TICKS: u64 = 2000;
 const USEFUL_ARENA_BYTES: u64 = 7216;
 #[cfg(feature = "native-smp-m3-soak")]
-static mut SOAK_DONE: bool = false;
+static SOAK_DONE: AtomicBool = AtomicBool::new(false);
 
 fn fail(reason: &[u8]) -> ! {
     serial::write(b"QSIM:FAIL:");
@@ -128,7 +128,7 @@ fn valid_completed_report(report: &[u64; REPORT_WORDS], pattern: u64) -> bool {
 
 pub fn poll(state: &mut State) -> Option<*const u64> {
     #[cfg(feature = "native-smp-m3-soak")]
-    if unsafe { SOAK_DONE } {
+    if SOAK_DONE.load(Ordering::Acquire) {
         return None;
     }
     #[cfg(feature = "native-smp-m3-soak")]
@@ -220,8 +220,7 @@ pub fn poll(state: &mut State) -> Option<*const u64> {
             b"QSIM:DEADLINE:PASS\nQSIM:RESOURCE_LIMITS:PASS\nQSIM:PROCESS_ISOLATION:PASS\n",
         );
         serial::write(b"SMP:SOAK:K07:QSIM:PASS:CPUS=4\n");
-        // SAFETY: KERNEL/IF=0 is the sole observer of this fixture flag.
-        unsafe { SOAK_DONE = true };
+        SOAK_DONE.store(true, Ordering::Release);
         return None;
     }
 
@@ -273,6 +272,5 @@ pub fn poll(state: &mut State) -> Option<*const u64> {
 
 #[cfg(feature = "native-smp-m3-soak")]
 pub fn soak_done() -> bool {
-    // SAFETY: called only from the KERNEL-serialized progress path.
-    unsafe { SOAK_DONE }
+    SOAK_DONE.load(Ordering::Acquire)
 }
