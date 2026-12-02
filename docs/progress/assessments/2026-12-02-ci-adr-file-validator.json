@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/adr-files-validation-20261127",
+  "task": "Prepare advisory per-file ADR validation, worker protected-path coverage and CI impact classification (catalogue revision 26) for the ADR file convention (#494, prerequisite of #643).",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. CI governance tooling only: an advisory host-quality report for docs/decisions/*.md, docs/decisions/ protected for pipeline and roadmap workers, docs/decisions/** attributed to host-quality in the CI-impact catalogue, and two merge-hold/security-alerts obligations re-cited to stable docs/CI-CONTRACT.md lines. No product criterion, native acceptance evidence or independent human audit changes; local tests do not establish hosted acceptance. No delivery_review row changes."
+}
