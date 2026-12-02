@@ -127,8 +127,9 @@ slot of that domain (`PER_DOMAIN`), two bits and one revision:
 A tombstoned slot therefore admits exactly one COMMIT per binding (I3). No
 collection state is kept, because a create-only binding may only create
 absent collections (4.2). The number of simultaneously live `CreateOnly`
-bindings is bounded by a constant (proposed: 2, one per domain);
-`open_create_only` beyond it returns `Busy`.
+bindings is bounded by a constant of 2 in total (both may name the same
+domain); `open_create_only` beyond it returns `Busy`. `end_binding` returns the
+number of sessions it discarded, like `detach`.
 
 ### 3.3 Order of checks
 
@@ -213,8 +214,8 @@ a `CreateOnly` binding began on the same domain:
   install `Busy` check (3.3 step 3). Today a legacy BEGIN replaces only a
   legacy upload session *[main]*; this extension applies to create-only
   sessions only, so that a portal cannot block the owner's endpoint.
-- A `Full` APPEND, COMMIT or ABORT on it is refused with `Access`; the
-  session is unchanged. `Full` INSTALL_BEGIN and INSTALL_COLLECTION keep
+- A `Full` APPEND, COMMIT, ABORT, INSTALL_APPEND or INSTALL_COMMIT on it is
+  refused with `Access`; the session is unchanged. `Full` INSTALL_BEGIN and INSTALL_COLLECTION keep
   their existing `Busy` rule for any staged session.
 - The replacement runs before the `handle_for` principal, `uncertain`,
   `read_only` and `Quota` checks, so a `Full` BEGIN that those checks then
@@ -291,10 +292,14 @@ session succeeds.
 | N20e | `open_create_only` beyond the bound; identifier counter at its maximum | `Busy`; no binding issued | wrap to a used identifier |
 | N20f | CreateOnly commits once into a tombstoned slot that holds deleted versions, then BEGIN or COMMIT twice more on that slot | first commit succeeds and keeps the deleted versions as history; later BEGINs `Access`; history unchanged | one bit for both `created` and `fresh` |
 | N20g | after a `Full` COMMIT, RENAME or META on a slot the binding restored, the binding's BEGIN and META on that slot | `Access`; the owner's version stays current and in history, its metadata unchanged | no `last` check |
-| N20h | the binding creates a slot from revision 0; the owner commits a version and then DELETEs the slot; the binding BEGINs on the tombstone | `Access`; the owner's version stays in history | the not-present branch applied to a slot the binding has touched; `fresh` accumulated instead of assigned |
+| N20h | the binding creates a slot from revision 0; the owner commits a version and then DELETEs the slot; the binding BEGINs on the tombstone | `Access`; the owner's version stays in history | the not-present branch applied to a slot the binding has touched |
 
-Equivalent mutant, listed, not tested: dropping the COMMIT re-check of the
-BEGIN rule (4.2).
+Equivalent mutants, listed, not tested: dropping the COMMIT re-check of the
+BEGIN rule (4.2); `fresh` accumulated instead of assigned (3.2), because with
+the `last` check every later COMMIT of the binding on a touched slot has
+expected revision `last` and a first COMMIT starts from `fresh` false, so
+assignment and accumulation always agree (found by the host implementation's
+mutation run, 2 December 2026).
 
 ## 8. Route
 
