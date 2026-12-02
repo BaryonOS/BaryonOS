@@ -32,8 +32,9 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
   B02 (2 points, wave 2); B04 follows. B05 is an owner lever (external
   reviewer). Every B PR closes at least one box of the `GOLF B02` checklist
   on #667; work that closes no box waits.
-- Active primary B PR: #665, branch `codex/b03-s7-native-20261127`, worktree
-  `/home/simon/projects/BaryonOS-worktrees/b03-s7-native`. Besides the U13c
+- Active primary B PR: #665, branch `codex/b03-s7-native-20261127` (local
+  worktree paths are not published, owner privacy decision of 2 December
+  2026, #667 issuecomment-7342147227). Besides the U13c
   TEST staged-record specification it now carries Golf step 0: B's
   `delivery_review` rows for B02, B04, B05 and B06 refreshed to main
   `6d1cfe01` with numbered remaining lists (score and status unchanged;
