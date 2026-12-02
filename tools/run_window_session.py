@@ -503,9 +503,12 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
         if feature != expected_feature:
             raise ValueError("Window feature does not match the requested scale")
         loader = "desktop-mode" if scale == 1 else "desktop-hidpi"
-    if (manifest.get("kernel_feature") != feature or manifest.get("loader_feature") != loader
-            or manifest.get("source_sha256") != frozen or manifest.get("source_fingerprint_version") != 3):
-        raise ValueError("Build the unchanged native window probe first")
+    mismatched = [name for name, expected in (
+        ("kernel_feature", feature), ("loader_feature", loader), ("source_sha256", frozen),
+        ("source_fingerprint_version", 3)) if manifest.get(name) != expected]
+    if mismatched:
+        raise ValueError(f"Build the unchanged native window probe ({feature}) first; "
+                         f"manifest fields that differ: {', '.join(mismatched)}")
     check_esp(BUILD / "esp", manifest)
     apps = manifest.get("materiaal", {}).get("apps", [])
     if len(apps) != len(NAMES) or {a["name"] for a in apps} != NAMES:

@@ -338,8 +338,8 @@ fn native_readonly_refusal_oracles() {
             ui.set_compositor_cursor(true).unwrap();
             ui.refresh().unwrap();
             let mut seq = 0;
-            let denied =
-                Status::Failed(Error::Storage(StorageError::Service(VolumeStatus::Access)));
+            let access = || Error::Storage(StorageError::Service(VolumeStatus::Access));
+            let denied = Status::Failed(access());
             snapshot(&ui, "readonly-list", directory.as_deref());
             ctrl(&mut ui, &mut seq, PhysicalKey::F);
             text(&mut ui, &mut seq, "reis");
@@ -350,7 +350,10 @@ fn native_readonly_refusal_oracles() {
             // Organize into a new collection: the service refuses the write.
             ctrl(&mut ui, &mut seq, PhysicalKey::G);
             text(&mut ui, &mut seq, "Werk");
-            assert!(refused(&mut ui, &mut seq, PhysicalKey::Enter, false).is_err());
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::Enter, false),
+                Err(access())
+            );
             assert_eq!(ui.view().status, denied);
             snapshot(&ui, "readonly-organize-denied", directory.as_deref());
             plain(&mut ui, &mut seq, PhysicalKey::Escape);
@@ -361,7 +364,10 @@ fn native_readonly_refusal_oracles() {
             assert_eq!(ui.view().contents, Some("x"));
             assert_eq!(ui.view().status, Status::Dirty);
             snapshot(&ui, "readonly-edited", directory.as_deref());
-            assert!(refused(&mut ui, &mut seq, PhysicalKey::S, true).is_err());
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::S, true),
+                Err(access())
+            );
             assert_eq!(ui.view().status, denied);
             assert!(!ui.document().is_saving() && ui.document().is_dirty());
             snapshot(&ui, "readonly-save-denied", directory.as_deref());
