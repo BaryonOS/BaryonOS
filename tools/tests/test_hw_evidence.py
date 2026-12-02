@@ -30,6 +30,11 @@ FIXTURE_REFERENCE = "synthetic test fixture"
 WILDCARD_LINES = {
     "HWINV:ACPI:DMAR=*": "HWINV:ACPI:DMAR=PRESENT:DRHD=1",
     "HDA:PLAYBACK:START:*": "HDA:PLAYBACK:START:MS=2000",
+    "POWER:S5:PM1A=*": "POWER:S5:PM1A=0x0404:SLP_TYP=5:SCI_EN=1",
+    "POWER:S3:PM1A=*": "POWER:S3:PM1A=0x0404:SLP_TYP=3:SCI_EN=1",
+    "G0:FRAMEBUFFER:*": "G0:FRAMEBUFFER:1280:800:1280:1",
+    "HDA:CODEC:*": "HDA:CODEC:10ec:0269",
+    "INSTALL:TARGET:*": "INSTALL:TARGET:USB-MSC:0000:00:14.0",
 }
 # Firmware console output that can precede the loader's marker on the same serial line (from a QEMU/OVMF capture).
 FIRMWARE = '\x1b[2J\x1b[001;001HBdsDxe: starting Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)'
@@ -247,25 +252,36 @@ class Fixture:
 
     def record(self, *, ident: str | None = None, key: Path | None = None, namespace: str = NAMESPACE,
                name: str | None = None, inventory: dict | None = None, lines: list[str] | None = None,
-               mutate=None, **changes) -> str:
+               transcript: bytes | None = None, mutate=None, **changes) -> str:
+        """Write and optionally sign a record. inventory and lines are the raw run; the record binds their
+        sanitised forms from the same pure transforms --sanitise uses (raw cross-checks: SanitiseTests)."""
         ident = ident or self.protocol_id
         spec = self.get(ident)
         if name is None:
             name = RECORD if ident == self.protocol_id else self.record_name(ident)
         directory = name.rsplit("/", 1)[0]
         inventory = physical_inventory() if inventory is None else inventory
+        raw_lines = self.serial_lines(ident, inventory) if lines is None else lines
+        raw_inventory = json.dumps(inventory).encode()
+        if transcript is None:
+            try:
+                transcript = hw_evidence.encode_transcript(hw_evidence.sanitise_lines(spec, raw_lines))
+            except hw_evidence.EvidenceError:  # a refused line: publish the raw lines so the validator must reject
+                transcript = "".join(line + "\n" for line in raw_lines).encode()
         record = dict(
-            schema=1, kind=NAMESPACE, protocol=dict(id=ident, version=spec["version"]),
+            schema=2, kind=NAMESPACE, protocol=dict(id=ident, version=spec["version"]),
             profile="HW-FR", target=TARGET, devices=list(spec["devices"]),
             image=dict(name="baryonos-test.img", sha256="1" * 64), source_sha256="2" * 64,
             source_commit="3" * 40,
-            inventory=self.write(f"{directory}/inventory.json", json.dumps(inventory).encode()),
-            serial_log=self.write(f"{directory}/serial.log", "\n".join(
-                self.serial_lines(ident, inventory) if lines is None else lines).encode() + b"\n"),
-            secure_boot="disabled", operator="Test Operator", signer=SIGNER, date="2026-11-19",
+            inventory=self.write(f"{directory}/inventory.json",
+                                 json.dumps(hw_evidence.sanitise_inventory(inventory), indent=2).encode()),
+            transcript=self.write(f"{directory}/transcript.log", transcript),
+            raw_inventory_sha256=hashlib.sha256(raw_inventory).hexdigest(),
+            raw_serial_log_sha256=hashlib.sha256("\n".join(raw_lines).encode()).hexdigest(),
+            secure_boot="disabled", operator=hw_evidence.OPERATOR, signer=SIGNER, date="2026-11-19",
             safety_confirmations={action: True for action in spec["forbidden_actions"]},
             steps=[dict(id=step["id"], result="pass") for step in spec["steps"]],
-            dma_posture="unsupported", passed=True, notes="synthetic fixture; not physical evidence")
+            dma_posture="unsupported", passed=True, notes="synthetic fixture; not physical evidence", rig=None)
         record.update(changes)
         if mutate is not None:
             mutate(record)
@@ -284,6 +300,11 @@ class Fixture:
             self.ready(required)
             names.append(self.record(ident=required, key=key, **changes))
         return names
+
+
+def raw_sanitise(root: Path, ident: str, inventory: dict, lines: list[str]) -> dict:
+    """Run --sanitise's core on a raw inventory and serial log (the raw cross-checks live there)."""
+    return hw_evidence.sanitise(ident, json.dumps(inventory).encode(), "\n".join(lines).encode() + b"\n", root)
 
 
 def symlink(link: Path, target: str, testcase: unittest.TestCase):
@@ -755,8 +776,8 @@ class RepositoryStateTests(unittest.TestCase):
                              "absent from the log: 0000:00:1f.3;")
 
     def test_preconditions_state_the_full_prerequisite_binding(self):
-        """Catalogue text matches the validator: target, source_sha256, source_commit and inventory SHA-256."""
-        binding = "with the same target, source_sha256, source_commit and inventory SHA-256 as this record"
+        """Catalogue text matches the validator: target, source_sha256, source_commit and raw inventory SHA-256."""
+        binding = "with the same target, source_sha256, source_commit and raw inventory SHA-256 as this record"
         for ident, protocol in hw_evidence.load_protocols().items():
             required = hw_evidence.PREREQUISITES[ident]
             stated = [text for text in protocol["preconditions"]
@@ -815,7 +836,9 @@ class SignedEvidenceTests(unittest.TestCase):
 
     def test_hash_bindings(self):
         self.rejects(self.signed(mutate=lambda r: r["inventory"].update(sha256="0" * 64)), "inventory SHA-256")
-        self.rejects(self.signed(mutate=lambda r: r["serial_log"].update(sha256="0" * 64)), "serial log SHA-256")
+        self.rejects(self.signed(mutate=lambda r: r["transcript"].update(sha256="0" * 64)), "transcript SHA-256")
+        self.rejects(self.signed(raw_serial_log_sha256="0" * 63), "raw_serial_log_sha256 must be")
+        self.rejects(self.signed(raw_inventory_sha256=None), "raw_inventory_sha256 must be")
         name = self.signed()
         (self.root / RECORD_DIR / "inventory.json").write_text(json.dumps(physical_inventory(pci=[])))
         self.rejects(name, "inventory SHA-256")
@@ -860,7 +883,10 @@ class SignedEvidenceTests(unittest.TestCase):
                 self.rejects(self.signed(inventory=physical_inventory(pci=pci)), f"PCI vendor {vendor}")
         lines = self.fixture.serial_lines()
         self.rejects(self.signed(lines=["HWINV:CPUID:VENDOR=AuthenticAMD:HYPERVISOR=1"] + lines), "hypervisor bit")
-        self.rejects(self.signed(lines=["HWINV:PCI:0000:00:02.0:1B36:000d:0c:03:30:01"] + lines), "PCI vendor 1B36")
+        # A raw PCI line never reaches a transcript; sanitisation checks it against the raw inventory first.
+        with self.assertRaisesRegex(hw_evidence.EvidenceError, "PCI vendor 1B36"):
+            raw_sanitise(self.root, "H05-S5", physical_inventory(),
+                         ["HWINV:PCI:0000:00:02.0:1B36:000d:0c:03:30:01"] + lines)
         self.rejects(self.signed(inventory=physical_inventory(cpuid=dict(vendor="GenuineIntel"))), "hypervisor bit")
 
     def test_failed_runs_cannot_be_relabelled_as_passed(self):
@@ -882,8 +908,9 @@ class SignedEvidenceTests(unittest.TestCase):
         # A reset whose marker follows firmware output on the same line, as the loader writes it without a newline.
         self.rejects(self.signed(lines=lines + [FIRMWARE + "BOOT:EBS_OK", "KERNEL:ENTRY"]),
                      "relabelled as passed: BOOT:EBS_OK appears 2 time.*exactly 1")
-        log = self.root / RECORD_DIR / "serial.log"
-        self.assertIn((FIRMWARE + "BOOT:EBS_OK\n").encode(), log.read_bytes())
+        transcript = (self.root / RECORD_DIR / "transcript.log").read_bytes()
+        self.assertEqual(transcript.count(b"BOOT:EBS_OK\n"), 2)
+        self.assertNotIn(b"BdsDxe", transcript)  # firmware console bytes are dropped
 
         def fail_serial_step(record):
             record["steps"][3]["result"] = "fail"
@@ -987,7 +1014,7 @@ class SignedEvidenceTests(unittest.TestCase):
         """The dependent log has no HWINV:SECUREBOOT line, so only the inventory check can stop the claim."""
         unknown = physical_inventory(secure_boot="unknown")
         inv = self.fixture.record(ident="HW-INV", key=self.key, inventory=unknown)
-        self.assertIn("HWINV:SECUREBOOT=ABSENT", (self.root / inv).parent.joinpath("serial.log").read_text())
+        self.assertIn("HWINV:SECUREBOOT=ABSENT", (self.root / inv).parent.joinpath("transcript.log").read_text())
         self.assertTrue(hw_evidence.validate_record(inv, self.root)["passed"])
         self.assertTrue(hw_evidence.validate_record(self.signed(inventory=unknown), self.root)["passed"])
         self.rejects(self.signed(inventory=unknown, secure_boot="enabled"),
@@ -1046,9 +1073,43 @@ class SignedEvidenceTests(unittest.TestCase):
     def test_hwinv_pci_lines_in_other_protocol_logs_must_match(self):
         lines = self.fixture.serial_lines()
         listing = pci_lines(physical_inventory())
-        self.assertTrue(hw_evidence.validate_record(self.signed(lines=lines + listing), self.root)["passed"])
-        self.rejects(self.signed(lines=lines + listing[1:]), "not bound to the serial log.*absent from the log")
-        self.rejects(self.signed(lines=lines + [listing[-1]]), "not bound to the serial log.*absent from the log")
+        name = self.signed(lines=lines + listing)
+        self.assertTrue(hw_evidence.validate_record(name, self.root)["passed"])
+        self.assertNotIn("HWINV:PCI:0000", (self.root / RECORD_DIR / "transcript.log").read_text())
+        for partial in (lines + listing[1:], lines + [listing[-1]]):
+            with self.assertRaisesRegex(hw_evidence.EvidenceError, "not bound to the serial log.*absent from the log"):
+                raw_sanitise(self.root, "H05-S5", physical_inventory(), partial)
+
+    def test_published_files_must_be_sanitised(self):
+        lines = self.fixture.serial_lines()
+        # An unsanitised transcript (an extra console line) is rejected even with a valid signature.
+        raw = "".join(line + "\n" for line in ["console noise"] + lines).encode()
+        self.rejects(self.signed(transcript=raw), "transcript is not sanitised")
+        # A refused wildcard tail cannot be published by hand either.
+        index = lines.index(WILDCARD_LINES["POWER:S5:PM1A=*"])
+        wide = lines[:index] + ["POWER:S5:PM1A=0x" + "1" * 12 + ":SLP_TYP=5:SCI_EN=1"] + lines[index + 1:]
+        self.rejects(self.signed(transcript="".join(line + "\n" for line in wide).encode()),
+                     "POWER:S5:PM1A=\\* content is outside its sanitisation grammar")
+        self.rejects(self.signed(transcript="BOOT:EBS_OK\né\n".encode()), "not ASCII")
+        # A raw-schema inventory is not publishable.
+        self.rejects(self.signed(mutate=lambda r: r.update(inventory=self.fixture.write(
+            f"{RECORD_DIR}/inventory.json", json.dumps(physical_inventory()).encode()))), "unknown format")
+
+    def test_record_directory_is_default_deny(self):
+        name = self.signed()
+        hw_evidence.validate_record(name, self.root)
+        for extra in ("serial.log", "photo.txt"):
+            (self.root / RECORD_DIR / extra).write_text("ok\n")
+            with self.subTest(extra=extra):
+                self.rejects(name, f"entries outside the record.*{extra}")
+            (self.root / RECORD_DIR / extra).unlink()
+        (self.root / RECORD_DIR / "README.md").write_text("Sanitised HW-FR record.\n")
+        hw_evidence.validate_record(name, self.root)
+
+    def test_operator_role_and_rig(self):
+        self.rejects(self.signed(operator="Test Operator"), "role 'project-owner'")
+        self.rejects(self.signed(rig={"id": "rig-a"}), "rig must be null")
+        self.rejects(self.signed(schema=1), "unknown record schema")
 
     def test_prerequisite_cycle_is_reported(self):
         self.fixture.get("HW-INV")["prerequisites"] = ["H05-S5"]
@@ -1058,6 +1119,88 @@ class SignedEvidenceTests(unittest.TestCase):
             self.rejects(name, "prerequisite cycle")
             with self.assertRaisesRegex(hw_evidence.EvidenceError, "prerequisite cycle"):
                 hw_evidence.check(self.root)
+
+
+class SanitiseTests(unittest.TestCase):
+    """--sanitise: raw cross-checks, default-deny transcript, refusals; runs without ssh-keygen."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name) / "repo"
+        self.root.mkdir()
+        self.fixture = Fixture(self.root, "HW-INV")
+        self.spec = self.fixture.protocol
+
+    def test_hw_inv_output_drops_addresses_and_unlisted_lines(self):
+        inventory, lines = physical_inventory(), self.fixture.serial_lines()
+        # Console text a raw capture can carry; assembled from parts so this file passes its own scan.
+        noise = ["login: " + "alice", "/" + "home/" + "alice/capture", "Serial Number: " + "ABC123XYZ"]
+        result = raw_sanitise(self.root, "HW-INV", inventory, noise + lines)
+        clean = json.loads(result["inventory"])
+        self.assertEqual((clean["schema"], clean["kind"], clean["pci_count"]), (3, hw_evidence.SANITISED_KIND, 2))
+        self.assertTrue(all(set(f) == set(hw_evidence.SANITISED_PCI_FIELDS) for f in clean["pci"]))
+        transcript = result["transcript"].decode()
+        self.assertNotIn("HWINV:PCI:0000", transcript)
+        self.assertIn("HWINV:PCI:COUNT=2\n", transcript)
+        self.assertFalse(any(part in transcript for part in ("alice", "ABC123XYZ")))
+        self.assertEqual(result["raw_inventory_sha256"], hashlib.sha256(json.dumps(inventory).encode()).hexdigest())
+        lines_out = transcript.splitlines()
+        self.assertEqual(hw_evidence.sanitise_lines(self.spec, lines_out), lines_out)
+        self.assertEqual(hw_evidence.scan_bytes("t", result["transcript"]), [])
+        hw_evidence._inventory(result["inventory"], sanitised=True)
+
+    def test_failure_content_is_dropped_and_tokens_kept(self):
+        lines = ["x" + "BOOT:EBS_OK", "KERNEL_PANIC at /" + "home/" + "alice", "ACPI:DISCOVERY:MCFG_DMAR seen",
+                 "HWINV:PCI:0000:00:00.0:8086:4660:06:00:00:02", "HWINV:BEGIN"]
+        self.assertEqual(hw_evidence.sanitise_lines(self.spec, lines),
+                         ["BOOT:EBS_OK", "KERNEL_PANIC", "ACPI:DISCOVERY:MCFG_DMAR", "HWINV:BEGIN"])
+
+    def test_wildcard_tails_outside_the_grammar_are_refused_without_echo(self):
+        r03 = self.fixture.get("R03-INSTALL")
+        serial_like = "S4EW" + "NX0R" + "123456"
+        for spec, line in ((r03, "INSTALL:TARGET:NVME:" + serial_like),
+                           (r03, "INSTALL:TARGET:NVME:0x" + "a" * 12),
+                           (self.fixture.get("H05-S5"), "POWER:S5:PM1A=0x0404:SLP_TYP=5:SCI_EN=1:" + serial_like),
+                           (self.spec, "HWINV:SECUREBOOT=0 " + serial_like)):
+            with self.subTest(line=line), self.assertRaises(hw_evidence.EvidenceError) as caught:
+                hw_evidence.sanitise_lines(spec, ["KERNEL:ENTRY", line])
+            self.assertIn("serial line 2:", str(caught.exception))
+            self.assertNotIn(serial_like, str(caught.exception))
+        self.assertEqual(hw_evidence.sanitise_lines(r03, ["INSTALL:TARGET:NVME:0000:01:00.0"]),
+                         ["INSTALL:TARGET:NVME:0000:01:00.0"])
+
+    def test_sanitisation_cannot_change_the_outcome(self):
+        lines = self.fixture.serial_lines()
+        # The only boot marker carries trailing bytes: the raw run fails, a bare marker would pass.
+        self.assertEqual(lines[0], "BOOT:EBS_OK")
+        with self.assertRaisesRegex(hw_evidence.EvidenceError, "change the run's outcome"):
+            raw_sanitise(self.root, "HW-INV", physical_inventory(), ["BOOT:EBS_OK" + "-x"] + lines[1:])
+
+    def test_catalogue_wildcard_without_grammar_is_rejected(self):
+        self.fixture.get("H04-NET")["required_markers"].append("NET:PEER:ADDRESS=*")
+        self.fixture.write_protocols()
+        with self.assertRaisesRegex(hw_evidence.EvidenceError, "NET:PEER:ADDRESS=\\* have no sanitisation grammar"):
+            hw_evidence.load_protocols(self.root)
+
+    def test_command_line_refuses_raw_inputs_in_the_repository_and_never_overwrites(self):
+        with tempfile.TemporaryDirectory() as temp:
+            private = Path(temp)
+            (private / "inventory.json").write_text(json.dumps(physical_inventory()))
+            (private / "serial.log").write_text("\n".join(self.fixture.serial_lines()) + "\n")
+            command = [sys.executable, "-B", str(Path(hw_evidence.__file__)), "--sanitise", "HW-INV",
+                       "--raw-inventory", str(private / "inventory.json"), "--raw-log", str(private / "serial.log"),
+                       "--out", str(private / "out")]
+            first = subprocess.run(command, capture_output=True, text=True, check=False)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertNotIn(temp, first.stdout)
+            self.assertEqual(sorted(p.name for p in (private / "out").iterdir()), ["inventory.json", "transcript.log"])
+            again = subprocess.run(command, capture_output=True, text=True, check=False)
+            self.assertEqual(again.returncode, 1)
+            self.assertNotIn(temp, again.stderr)
+            with self.assertRaisesRegex(hw_evidence.EvidenceError, "outside the repository"):
+                hw_evidence.sanitise_files("HW-INV", hw_evidence.ROOT / hw_evidence.PROTOCOLS,
+                                           hw_evidence.ROOT / hw_evidence.PROTOCOLS, private / "never")
 
 
 @unittest.skipUnless(SSH_KEYGEN, NO_SSH)
@@ -1171,8 +1314,9 @@ class ProtocolEvidenceTests(unittest.TestCase):
                 ("duplicate line", dict(lines=lines[:first + 1] + lines[first:]), "twice"),
                 ("malformed line", dict(lines=lines[:first + 1] + [lines[first + 1].upper()] + lines[first + 2:]),
                  "malformed HWINV:PCI")):
-            with self.subTest(case=label):
-                self.rejects(self.signed(**changes), f"inventory not bound to the serial log: .*{reason}")
+            with self.subTest(case=label), self.assertRaisesRegex(
+                    hw_evidence.EvidenceError, f"inventory not bound to the serial log: .*{reason}"):
+                raw_sanitise(self.root, "HW-INV", changes.get("inventory", inventory), changes["lines"])
         # A larger, agreeing listing is accepted.
         self.assertTrue(hw_evidence.validate_record(
             self.signed(inventory=bigger, lines=self.fixture.serial_lines(inventory=bigger)), self.root)["passed"])
@@ -1271,11 +1415,11 @@ class ProtocolEvidenceTests(unittest.TestCase):
     def test_listed_device_requires_its_transport_marker(self):
         self.use("R03-INSTALL")
         lines = self.fixture.serial_lines()
-        target = lines.index("INSTALL:TARGET:1")
+        target = lines.index(WILDCARD_LINES["INSTALL:TARGET:*"])
 
         def with_target(*markers):
             return lines[:target] + list(markers) + lines[target + 1:]
-        usb = with_target("INSTALL:TARGET:USB-MSC:0000:00:14.0")
+        usb = with_target(WILDCARD_LINES["INSTALL:TARGET:*"])
 
         def fail_step(record):
             record["steps"][3]["result"] = "fail"

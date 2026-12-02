@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "8625873b8853f23e3d6e6fb55d2cdce5d925e908",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/h-iso2b-sanitised-record",
+  "task": "Sanitised evidence record schema 2 and default-deny sanitiser (ADR-HW-PRIVACY-ISOLATION-20261202 part B, stage 3 of the evidence pipeline), slice ISO-2b",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Tooling only: tools/hw_evidence.py --sanitise turns a private raw inventory and serial log into a publishable sanitised inventory (schema 3) and marker-only transcript, and record schema 2 binds those plus the raw hashes, the project-owner role and a null rig. No criterion, implementation state or evidence changes; no physical protocol is ready and no physical evidence exists."
+}

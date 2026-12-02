@@ -1,10 +1,11 @@
 {
-  "schema": 1,
+  "schema": 2,
   "namespace": "baryonos-hw-evidence",
   "allowed_signers": "docs/drivers/hw-allowed-signers",
-  "scope": "Prepared physical HW-FR test packages under docs/FULL-TEST-RELEASE.md (no authorization for physical operations is implied). No protocol has been executed on physical hardware. A protocol may only be run when its status is ready; every protocol is currently blocked for the reasons listed. A record of a protocol with prerequisites is accepted only when an accepted, passing record of each prerequisite exists with the same target, source_sha256, source_commit and inventory SHA-256 as this record. tools/hw_evidence.py --check validates this file and every docs/verification/<new-directory>/hw-evidence*.json record.",
+  "scope": "Prepared physical HW-FR test packages under docs/FULL-TEST-RELEASE.md (no authorization for physical operations is implied). No protocol has been executed on physical hardware. A protocol may only be run when its status is ready; every protocol is currently blocked for the reasons listed. A record of a protocol with prerequisites is accepted only when an accepted, passing record of each prerequisite exists with the same target, source_sha256, source_commit and raw inventory SHA-256 as this record. tools/hw_evidence.py --check validates this file and every docs/verification/<new-directory>/hw-evidence*.json record.",
   "signing": {
-    "record_location": "docs/verification/<new-directory>/hw-evidence*.json with the inventory and serial log in the same directory",
+    "record_location": "docs/verification/<new-directory>/hw-evidence*.json: exactly one record per new directory, holding only the record, its .sig, the sanitised inventory and transcript it references and an optional README.md (default deny); the raw inventory and serial log never enter the repository and are bound only by raw_inventory_sha256 and raw_serial_log_sha256",
+    "record_fields": "schema=2; operator is the role 'project-owner', never a name; rig is null until the rig registration (ISO-2c) defines it",
     "sign": "ssh-keygen -Y sign -f <owner-private-key> -n baryonos-hw-evidence <record>  (produces <record>.sig; the private key never enters the repository)",
     "verify": "ssh-keygen -Y verify -f docs/drivers/hw-allowed-signers -I <signer> -n baryonos-hw-evidence -s <record>.sig < <record>"
   },
@@ -40,7 +41,9 @@
     "source_sha256",
     "source_commit",
     "inventory",
-    "serial_log",
+    "transcript",
+    "raw_inventory_sha256",
+    "raw_serial_log_sha256",
     "secure_boot",
     "operator",
     "signer",
@@ -49,14 +52,21 @@
     "steps",
     "dma_posture",
     "passed",
-    "notes"
+    "notes",
+    "rig"
   ],
   "inventory_format": {
-    "file": "JSON object in the record directory, bound by inventory.sha256 in the signed record",
-    "keys": "schema=2, kind='baryonos-hw-inventory', cpuid={vendor: 12-character CPUID vendor string, hypervisor_bit: CPUID.1:ECX[31] as boolean}, secure_boot='enabled'|'disabled'|'unknown', acpi={dmar: 'present'|'absent' (an ACPI DMAR table was found), drhd_units: integer 0..64, 0 when absent}, pci=[{address: 'ssss:bb:dd.f', vendor, device: 4 lowercase hex digits, class, subclass, prog_if, revision: 2 lowercase hex digits}]",
+    "file": "The raw inventory (schema 2) stays private and is bound by raw_inventory_sha256; the record directory holds its sanitised form (schema 3), bound by inventory.sha256 in the signed record",
+    "keys": "schema=2, kind='baryonos-hw-inventory', cpuid={vendor: 12-character CPUID vendor string, hypervisor_bit: CPUID.1:ECX[31] as boolean}, secure_boot='enabled'|'disabled'|'unknown', acpi={dmar: 'present'|'absent' (an ACPI DMAR table was found), drhd_units: integer 0..64, 0 when absent}, pci=[{address: 'ssss:bb:dd.f', vendor, device: 4 lowercase hex digits, class, subclass, prog_if, revision: 2 lowercase hex digits}] (raw); sanitised: schema=3, kind='baryonos-hw-inventory-sanitised', the same cpuid, secure_boot and acpi, pci_count=<number of functions> and pci=[{vendor, device, class, subclass, prog_if}] without address or revision, sorted canonically (duplicates kept)",
     "dmar": "acpi.dmar records only that the firmware publishes a DMAR table with the given number of DRHD units (read-only table observation). It is never evidence of VT-d containment; only a run's own *:BUS_MASTER:CONTAINED marker is. Schema-1 inventories are rejected.",
     "rejection": "A recorded hypervisor bit, or any PCI vendor 1af4 (virtio), 1b36 (QEMU), 1234 (QEMU/Bochs display), 15ad (VMware) or 80ee (VirtualBox), marks a virtual capture and the record is rejected.",
-    "log_binding": "The inventory must agree with the record's own serial log. pci must equal the HWINV:PCI:<...> lines exactly (lowercase hex, each function once, no PCI address twice) and the single HWINV:PCI:COUNT=<n> must equal their number; this applies to every HW-INV record and to any record whose serial log names HWINV:PCI. The HWINV:ACPI:DMAR line must equal acpi, and every kernel ACPI discovery marker must agree with it: ACPI:UNAVAILABLE:NO_DMAR needs dmar='absent', ACPI:UNAVAILABLE:NO_DMAR_UNITS needs dmar='present' with drhd_units=0, ACPI:DISCOVERY:MCFG_DMAR needs dmar='present' with drhd_units >= 1."
+    "log_binding": "Sanitisation checks the raw inventory against the raw serial log; the validator repeats the checks on the sanitised pair, where the single HWINV:PCI:COUNT must equal pci_count. The raw inventory must agree with the run's own serial log. pci must equal the HWINV:PCI:<...> lines exactly (lowercase hex, each function once, no PCI address twice) and the single HWINV:PCI:COUNT=<n> must equal their number; this applies to every HW-INV record and to any record whose serial log names HWINV:PCI. The HWINV:ACPI:DMAR line must equal acpi, and every kernel ACPI discovery marker must agree with it: ACPI:UNAVAILABLE:NO_DMAR needs dmar='absent', ACPI:UNAVAILABLE:NO_DMAR_UNITS needs dmar='present' with drhd_units=0, ACPI:DISCOVERY:MCFG_DMAR needs dmar='present' with drhd_units >= 1."
+  },
+  "sanitisation": {
+    "tool": "python3 -B tools/hw_evidence.py --sanitise <protocol> --raw-inventory <private file> --raw-log <private file> --out <new directory>; raw inputs inside the repository are refused and existing output files are never overwritten",
+    "inventory": "PCI addresses and revisions are removed; everything else is copied after the raw checks",
+    "transcript": "Default deny, line by line: each BOOT:EBS_OK occurrence becomes a bare marker; a failure-marker line keeps only the marker (its content is dropped); kernel ACPI discovery tokens are kept as tokens; a line equal to a required or device marker is kept; a wildcard marker line is kept only when it matches the validator's fixed line grammar (LINE_GRAMMARS) and is refused otherwise; the HWINV CPUID, Secure Boot, DMAR and PCI count lines are kept in every protocol; every other line, including the HWINV:PCI function lines, is dropped",
+    "guarantees": "Sanitisation is refused when it would change the run's pass/fail outcome or a device's transport markers, when the sanitised pair fails the validator's checks, or when the privacy scan finds an excluded class; the validator rejects a transcript that is not its own sanitisation. A heuristic privacy scan and default deny are not proof of absence: owner review precedes signing."
   },
   "hwinv_marker_format": [
     "HWINV:BEGIN",
@@ -114,7 +124,7 @@
         "Reconnect internal disks only if they were disconnected for the session, then power on normally; the previous system starts unchanged because no firmware setting, boot entry or internal disk was changed.",
         "If the previous boot behaviour does not return, stop: no firmware repair, CMOS clearing or reflashing; record the observation and escalate to the project owner."
       ],
-      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "serial_log", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes"]
+      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "transcript", "raw_inventory_sha256", "raw_serial_log_sha256", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes", "rig"]
     },
     {
       "id": "H05-S5",
@@ -139,7 +149,7 @@
       "markers_implemented": true,
       "preconditions": [
         "Owner decisions OD-HW-TARGETS, OD-HW-BOOT, OD-HW-DISKS, OD-HW-CAPTURE, OD-HW-SIGNERS and OD-HW-PUBLISH are recorded as decided.",
-        "An HW-INV record with the same target, source_sha256, source_commit and inventory SHA-256 as this record has been accepted by tools/hw_evidence.py; its inventory is reused for this record.",
+        "An HW-INV record with the same target, source_sha256, source_commit and raw inventory SHA-256 as this record has been accepted by tools/hw_evidence.py; its inventory is reused for this record.",
         "The image is built with the native-acpi-s5 kernel feature from a clean checkout of the recorded source commit; image SHA-256 and source fingerprint v3 are recorded.",
         "The machine is powered off and on mains power; internal disks are disconnected or untouched according to OD-HW-DISKS."
       ],
@@ -163,7 +173,7 @@
         "Reconnect internal disks only if they were disconnected for the session, then power on normally; the previous system starts unchanged because no firmware setting, boot entry or internal disk was changed.",
         "If the previous boot behaviour does not return, stop: no firmware repair, CMOS clearing or reflashing; record the observation and escalate to the project owner."
       ],
-      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "serial_log", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes"]
+      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "transcript", "raw_inventory_sha256", "raw_serial_log_sha256", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes", "rig"]
     },
     {
       "id": "H05-S3",
@@ -188,7 +198,7 @@
       "markers_implemented": false,
       "preconditions": [
         "Owner decisions OD-HW-TARGETS, OD-HW-BOOT, OD-HW-DISKS, OD-HW-CAPTURE, OD-HW-SIGNERS, OD-HW-PUBLISH and OD-HW-POWER are recorded as decided, including the wake source.",
-        "Accepted HW-INV and H05-S5 records exist with the same target, source_sha256, source_commit and inventory SHA-256 as this record.",
+        "Accepted HW-INV and H05-S5 records exist with the same target, source_sha256, source_commit and raw inventory SHA-256 as this record.",
         "The image is built with the native-acpi-s3 kernel feature from a clean checkout of the recorded source commit; image SHA-256 and source fingerprint v3 are recorded.",
         "The machine is powered off and on mains power; internal disks are disconnected or untouched according to OD-HW-DISKS."
       ],
@@ -213,7 +223,7 @@
         "Reconnect internal disks only if they were disconnected for the session, then power on normally; the previous system starts unchanged because no firmware setting, boot entry or internal disk was changed.",
         "If the previous boot behaviour does not return, stop: no firmware repair, CMOS clearing or reflashing; record the observation and escalate to the project owner."
       ],
-      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "serial_log", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes"]
+      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "transcript", "raw_inventory_sha256", "raw_serial_log_sha256", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes", "rig"]
     },
     {
       "id": "H02-USB",
@@ -239,7 +249,7 @@
       "markers_implemented": true,
       "preconditions": [
         "Owner decisions OD-HW-TARGETS, OD-HW-BOOT, OD-HW-DISKS, OD-HW-CAPTURE, OD-HW-SIGNERS, OD-HW-PUBLISH and OD-HW-FAMILIES are recorded as decided, including the named USB keyboard and mouse models.",
-        "An accepted HW-INV record with the same target, source_sha256, source_commit and inventory SHA-256 as this record exists; the bound inventory lists an xHCI function (PCI class 0c/03/30) and acpi.dmar='present' with drhd_units >= 1. DMAR presence is a table observation only and never evidence of VT-d containment, which only the USB:DOMAIN:PASS and USB:BUS_MASTER:CONTAINED markers of this run provide.",
+        "An accepted HW-INV record with the same target, source_sha256, source_commit and raw inventory SHA-256 as this record exists; the bound inventory lists an xHCI function (PCI class 0c/03/30) and acpi.dmar='present' with drhd_units >= 1. DMAR presence is a table observation only and never evidence of VT-d containment, which only the USB:DOMAIN:PASS and USB:BUS_MASTER:CONTAINED markers of this run provide.",
         "The image is built with the native-usb-hid-probe kernel feature from a clean checkout of the recorded source commit; image SHA-256 and source fingerprint v3 are recorded.",
         "A USB boot-protocol keyboard and mouse are attached directly to root ports of the xHCI controller (no hub); internal disks are disconnected or untouched according to OD-HW-DISKS."
       ],
@@ -265,7 +275,7 @@
         "Reconnect internal disks only if they were disconnected for the session, then power on normally; the previous system starts unchanged because no firmware setting, boot entry or internal disk was changed.",
         "If the previous boot behaviour does not return, stop: no firmware repair, CMOS clearing or reflashing; record the observation and escalate to the project owner."
       ],
-      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "serial_log", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes"]
+      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "transcript", "raw_inventory_sha256", "raw_serial_log_sha256", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes", "rig"]
     },
     {
       "id": "H03-AV",
@@ -290,7 +300,7 @@
       "markers_implemented": false,
       "preconditions": [
         "Owner decisions OD-HW-TARGETS, OD-HW-BOOT, OD-HW-DISKS, OD-HW-CAPTURE, OD-HW-SIGNERS, OD-HW-PUBLISH and OD-HW-FAMILIES are recorded as decided.",
-        "An accepted HW-INV record with the same target, source_sha256, source_commit and inventory SHA-256 as this record shows the display controller and HD Audio controller.",
+        "An accepted HW-INV record with the same target, source_sha256, source_commit and raw inventory SHA-256 as this record shows the display controller and HD Audio controller.",
         "The image is built from a clean checkout of the recorded source commit with a profile that contains both the framebuffer and a native HD Audio driver; image SHA-256 and source fingerprint v3 are recorded.",
         "A display is connected to the firmware's primary output and speakers or headphones to the analogue output at low volume; internal disks are disconnected or untouched according to OD-HW-DISKS."
       ],
@@ -317,7 +327,7 @@
         "Reconnect internal disks only if they were disconnected for the session, then power on normally; the previous system starts unchanged because no firmware setting, boot entry or internal disk was changed.",
         "If the previous boot behaviour does not return, stop: no firmware repair, CMOS clearing or reflashing; record the observation and escalate to the project owner."
       ],
-      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "serial_log", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes"]
+      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "transcript", "raw_inventory_sha256", "raw_serial_log_sha256", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes", "rig"]
     },
     {
       "id": "H04-NET",
@@ -342,7 +352,7 @@
       "markers_implemented": false,
       "preconditions": [
         "Owner decisions OD-HW-TARGETS, OD-HW-BOOT, OD-HW-DISKS, OD-HW-CAPTURE, OD-HW-SIGNERS, OD-HW-PUBLISH and OD-HW-FAMILIES are recorded as decided.",
-        "An accepted HW-INV record with the same target, source_sha256, source_commit and inventory SHA-256 as this record shows an Intel Ethernet controller of the e1000e family.",
+        "An accepted HW-INV record with the same target, source_sha256, source_commit and raw inventory SHA-256 as this record shows an Intel Ethernet controller of the e1000e family.",
         "The image is built with the native e1000e profile from a clean checkout of the recorded source commit; image SHA-256 and source fingerprint v3 are recorded.",
         "The Ethernet port is cabled only to an isolated test switch with a dedicated test peer running the project's test peer; internal disks are disconnected or untouched according to OD-HW-DISKS."
       ],
@@ -367,7 +377,7 @@
         "Reconnect internal disks only if they were disconnected for the session, then power on normally; the previous system starts unchanged because no firmware setting, boot entry or internal disk was changed.",
         "If the previous boot behaviour does not return, stop: no firmware repair, CMOS clearing or reflashing; record the observation and escalate to the project owner."
       ],
-      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "serial_log", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes"]
+      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "transcript", "raw_inventory_sha256", "raw_serial_log_sha256", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes", "rig"]
     },
     {
       "id": "R03-INSTALL",
@@ -393,7 +403,7 @@
       "markers_implemented": false,
       "preconditions": [
         "Owner decisions OD-HW-TARGETS, OD-HW-BOOT, OD-HW-DISKS, OD-HW-CAPTURE, OD-HW-SIGNERS, OD-HW-PUBLISH and OD-HW-FAMILIES are recorded as decided, including a written authorization for writes to the named disposable target medium and the install-target transport.",
-        "Accepted HW-INV, H02-USB and H05-S5 records exist with the same target, source_sha256, source_commit and inventory SHA-256 as this record.",
+        "Accepted HW-INV, H02-USB and H05-S5 records exist with the same target, source_sha256, source_commit and raw inventory SHA-256 as this record.",
         "The installer image is built from a clean checkout of the recorded source commit; image SHA-256 and source fingerprint v3 are recorded.",
         "A second, empty, labelled disposable removable medium is the only writable target; internal disks are disconnected or untouched according to OD-HW-DISKS."
       ],
@@ -418,7 +428,7 @@
         "Reconnect internal disks only if they were disconnected for the session, then power on normally; the previous system starts unchanged because no firmware setting, boot entry or internal disk was changed.",
         "If the previous boot behaviour does not return, stop: no firmware repair, CMOS clearing or reflashing; record the observation and escalate to the project owner."
       ],
-      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "serial_log", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes"]
+      "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "transcript", "raw_inventory_sha256", "raw_serial_log_sha256", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes", "rig"]
     }
   ]
 }
