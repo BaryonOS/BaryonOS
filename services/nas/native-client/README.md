@@ -14,8 +14,9 @@ authority's serialized section, after checking that the independent value
 still equals the value this coordinator last extended or exactly read and that
 the backend still holds that value. Another coordinator's successful
 compare-and-extend therefore invalidates the earlier holder's handles; a stale
-handle exposes no bytes and issues no remote operation. The model refuses
-parallel coordinators and claims safety only, not availability.
+handle exposes no bytes and issues no remote operation. The check is
+value-only: coordinators bound to the same value may each hold handles until
+one advances it. The model claims safety only, not availability.
 Its tests exercise serialized revocation,
 candidate verification and uncertain publication using injected test adapters.
 The adapters do not provide cryptography, durable storage or an independent

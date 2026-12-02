@@ -117,8 +117,9 @@ worktree status, ownership and freshness against that comment.
   stale-access boundary (#628 issuecomment-7342051686). Publication is
   decided by one independent compare-and-extend; every restore and access
   effect runs inside the authority's serialized section and checks both the
-  independent value and the backend. The model refuses parallel coordinators
-  and claims safety only. It does not implement native persistence,
+  independent value and the backend. The check is value-only (open question
+  to B on #628 whether holder state is required); the model claims safety
+  only. It does not implement native persistence,
   cryptography, an independent native anchor or a durable pre-send
   checkpoint; native integration stays blocked until B's exact-head GO.
 - Owner decisions of 27 Nov 2026 (record:

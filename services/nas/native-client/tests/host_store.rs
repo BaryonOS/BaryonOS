@@ -2143,15 +2143,31 @@ fn y_recoverable(fake: &mut Fake, y: &Manifest) -> bool {
         .any(|s| s.0 == *y && fake.snapshot_valid(s))
 }
 /// The stale coordinator cannot publish Z over Y, and Y stays recoverable.
-fn assert_z_never_published(b: &mut Coordinator<Connection>, fake: &mut Fake, y: &Manifest) {
-    if let Ok(z) = b.stage(
+/// After a lost extend reply the backend gate refuses staging, which is what
+/// keeps the staged Y intact; otherwise staging succeeds and publication is
+/// Stale at the compare-and-extend.
+fn assert_z_never_published(
+    b: &mut Coordinator<Connection>,
+    fake: &mut Fake,
+    y: &Manifest,
+    how: Advance,
+) {
+    let staged = b.stage(
         &distinct(b"distinct Z"),
         3,
         [3; 32],
         &mut Auth { allowed: true },
         fake,
-    ) {
-        assert!(publish(b, z, &mut Auth { allowed: true }, fake).is_err());
+    );
+    match how {
+        Advance::LostExtend => assert!(matches!(staged, Err(StoreError::Unknown))),
+        _ => {
+            let z = staged.unwrap();
+            assert_eq!(
+                publish(b, z, &mut Auth { allowed: true }, fake),
+                Err(StoreError::Stale)
+            );
+        }
     }
     assert!(fake.authority_state.borrow().as_ref() == Some(y));
     assert!(fake.published.as_ref().is_none_or(|p| p.0.publication != 3));
@@ -2232,7 +2248,7 @@ fn variant_1_stale_prepared_restore_is_never_handed_off() {
             Err(StoreError::Stale)
         ));
         assert_no_remote_operation(&remote);
-        assert_z_never_published(&mut b, &mut fake, &y);
+        assert_z_never_published(&mut b, &mut fake, &y, how);
         assert_eq!(outside_effects(), 0);
     }
 }
@@ -2297,7 +2313,69 @@ fn variant_2_stale_handle_exposes_no_bytes_and_no_remote_operation() {
             Err(StoreError::Stale)
         ));
         assert_no_remote_operation(&remote);
-        assert_z_never_published(&mut b, &mut fake, &y);
+        assert_z_never_published(&mut b, &mut fake, &y, how);
         assert_eq!(outside_effects(), 0);
     }
+}
+
+/// The option 1 predicate is value-only: two coordinators bound to the same
+/// independent value both receive handles until one of them advances it. This
+/// pins current behaviour; whether condition 1(a) also requires holder state
+/// is an open question to B on #628.
+#[test]
+fn coordinators_at_the_same_value_both_receive_handles_until_one_advances() {
+    let (mut a, mut fake) = setup();
+    let remote = CountingRemote::default();
+    let mut b = coordinator_b(&fake, &remote);
+    let prep_a = prepared(&a, &mut fake);
+    let handle_a = a
+        .handoff(
+            prep_a,
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
+        .unwrap();
+    let prep_b = prepared(&b, &mut fake);
+    let handle_b = b
+        .handoff(
+            prep_b,
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
+        .unwrap();
+    let mut out = [0u8; 32];
+    assert_eq!(
+        a.read(
+            handle_a,
+            0,
+            &mut out,
+            &mut shared_authority(&fake),
+            &mut fake
+        ),
+        Ok(16)
+    );
+    assert_eq!(
+        b.read(
+            handle_b,
+            0,
+            &mut out,
+            &mut shared_authority(&fake),
+            &mut fake
+        ),
+        Ok(16)
+    );
+    let x = fake.published.clone().unwrap();
+    advance_to_y(&mut a, &mut fake, &x, Advance::Plain);
+    fake.published = None;
+    assert!(b
+        .read(
+            handle_b,
+            0,
+            &mut out,
+            &mut shared_authority(&fake),
+            &mut fake
+        )
+        .is_err());
 }
