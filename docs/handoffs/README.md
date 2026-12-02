@@ -96,7 +96,7 @@ Owner decision of 2 December 2026, relayed by the PR guard:
 - These duties grant no additional GitHub rights or token scopes.
 These duties add no new labels, systems, AI review rounds or merge blocks, and
 leave D1–D3, P0, the Security Floor, ownership and enqueue autonomy unchanged.
-Every live handoff and clear prompt restates them.
+Every live handoff and clear prompt links to them.
 
 ADR-PROGRESS-OWN-ROWS-20261127 (#622) gives every criterion owner, current and
 future, permission and responsibility to keep the `delivery_review` rows of its
