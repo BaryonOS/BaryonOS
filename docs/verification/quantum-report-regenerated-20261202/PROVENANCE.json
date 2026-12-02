@@ -93,14 +93,14 @@
         },
         "invalid-target": "INVALID_REQUEST"
       },
-      "verdict": "equivalent; strict superset (+2 validation tests added after the original capture)",
+      "verdict": "equivalent on every outcome this original records (command exits, fixtures, scope, passed); the strict-superset test ruling (+2 validation tests) applies to the m2-m4 capture, not to this original",
       "equivalence": {
         "compared": [
           "command names and exits",
           "argv after argv[0], except the toolchain argument",
           "fixture names, exits and passed",
           "deterministic fixture outcomes",
-          "rust test names and results",
+          "rust test names and results (m2-m4 capture only; see note)",
           "scope",
           "passed"
         ],
@@ -111,6 +111,7 @@
           "paths"
         ],
         "rust_tests": {
+          "applies_to": "docs/verification/m2-m4/quantum/tests.stdout.txt at the base commit, not this original",
           "original_count": 25,
           "regenerated_count": 27,
           "original_names_matched_ok": [
@@ -172,7 +173,7 @@
           "bytes": 4294
         }
       ],
-      "note": "same regenerated run as the m2-m4/quantum group; the two originals differed only in elapsed_seconds"
+      "note": "same regenerated run as the m2-m4/quantum group. The two originals are different source snapshots: besides elapsed_seconds, their files hashes differ for qsim-core/src/statevector.rs, qsim-core/tests/cancellation.rs and the qsim-cli binary. For this original, equivalence covers only what its report records: the 8 command names and exits, the 5 fixture names, exits and passed values, scope and passed. It has no captured test output, so the rust_tests comparison (25 -> 27) is supported only for the m2-m4 capture (tests.stdout.txt) and is not claimed for this original."
     }
   ],
   "binders": [
