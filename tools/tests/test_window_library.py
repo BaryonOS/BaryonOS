@@ -228,7 +228,7 @@ class LibraryEvidenceTests(unittest.TestCase):
                 # Both path checks run before result.json is read, so the message proves the reason.
                 with self.assertRaisesRegex(ValueError, "not a runner directory"):
                     check(report, Path(name))
-                with self.assertRaisesRegex(ValueError, "escaped the checkout"):
+                with self.assertRaisesRegex(ValueError, "escaped checkout"):
                     check(report, Path(tempfile.gettempdir()) / "run" / ("window-" + "2" * 32))
             # A custom NOS_BUILD_DIR anywhere inside the checkout, not only build/, is supported.
             with tempfile.TemporaryDirectory(dir=ROOT, prefix="library-evidence-custom-") as custom:
