@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/n02-slirp-timeout-20261127",
+  "task": "N02 isolated resolver fixtures: TEST-only kernel modes 8 (timeout), 9 (malformed then truncated reply) and 10 (superseded late reply), GOLF N02 boxes 1 to 3 on #667.",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Adds three TEST-only kernel features, each selecting one client mode in a loopback-only namespace with libslirp, and binds each guest status to kernel evidence and the pcap. Native runs and mutations are recorded in the pull request. A merge is not acceptance; N02 also needs internet HTTP under the default-deny egress allowlist and a libslirp link transition."
+}

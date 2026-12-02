@@ -2855,6 +2855,32 @@ class CiImpactShadowTests(unittest.TestCase):
         self.assertLess(steps.index(candidate), steps.index(coverage))
         self.assertEqual(steps[1]["with"], {"host-dependencies": "true"})
 
+    def test_s09_destination_cross_check_runs_both_directions_fail_closed(self):
+        """S09 R3: the Rust/oracle differential must never pass vacuously in host-quality."""
+        steps = self.ci["jobs"]["host-quality"]["steps"]
+        step, = [s for s in steps if s.get("name", "").startswith("S09 R3 destination oracle")]
+        root = "${{ github.workspace }}/build/"
+        self.assertEqual(step["env"], {
+            "DEST_ORACLE_OUT": root + "dest-oracle",
+            "DEST_REVERSE_OUT": root + "dest-reverse",
+            "DEST_REVERSE_IN": root + "dest-reverse",
+        })
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("if", step)
+        run = step["run"].splitlines()
+        order = [
+            "--test oracle_images",
+            'test "$forward" -gt 0',
+            "tests.test_volume_destination_disk.RustCrossCheck",
+            "tests.test_volume_destination_disk.ReverseDifferential",
+            'test "$reverse" -gt 0',
+            "--test reverse_differential",
+        ]
+        positions = [next(i for i, line in enumerate(run) if marker in line) for marker in order]
+        self.assertEqual(positions, sorted(positions))
+        names = [s.get("name", "") for s in steps]
+        self.assertLess(names.index("Root Rust host tests"), names.index(step["name"]))
+
     def test_adr_file_report_is_advisory_in_host_quality(self):
         steps = self.ci["jobs"]["host-quality"]["steps"]
         report, = [step for step in steps if "tools/validate_adrs.py" in step.get("run", "")]
@@ -3253,7 +3279,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     break
                 below |= more
             below_any |= {(path, job_id) for job_id in below - {GATE_JOB} if GATE_JOB in jobs}
-        self.assertEqual(len(below_any), 30)
+        self.assertEqual(len(below_any), 31)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
@@ -3475,7 +3501,8 @@ class MergeGroupGateTests(unittest.TestCase):
         jobs = self.workflows[net]["jobs"]
         self.assertEqual(self.started(jobs, "pull_request", ("net-broker-quality",)),
                          {"net-broker-quality": "failure", "native-network-service": "skipped",
-                          "native-network-extensions": "skipped", "native-network-slirp": "skipped"})
+                          "native-network-extensions": "skipped", "native-network-slirp": "skipped",
+                          "native-network-slirp-faults": "skipped"})
         implicit = json.loads(json.dumps(jobs))
         del implicit["native-network-slirp"]["if"]
         self.assertEqual(self.started(implicit, "pull_request")["native-network-slirp"], "skipped")

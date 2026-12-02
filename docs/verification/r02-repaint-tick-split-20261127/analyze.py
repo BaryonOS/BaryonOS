@@ -2,7 +2,8 @@
 """Summarise the R02 tick-split diagnostic (local, KVM, 10 ms ticks)."""
 import json, os, re, sys
 from pathlib import Path
-O = Path(os.environ.get("R02_OUTPUT_DIR", Path.home() / "projects/BaryonOS-scratch/r/diag-tick/out"))
+# Local paths generalised on 2 December 2026 (project-owner privacy decision).
+O = Path(os.environ.get("R02_OUTPUT_DIR") or sys.exit("Set R02_OUTPUT_DIR to the run output directory"))
 B = ["AWAY", "LOOP", "INPUT", "RENDER", "SEND", "REPLY", "TAIL"]
 def last(raw, prefix):
     blocks = re.findall(re.escape(prefix + "SNAPSHOT:BEGIN\n") + r"(.*?)" + re.escape(prefix + "SNAPSHOT:END\n"), raw, re.S)
