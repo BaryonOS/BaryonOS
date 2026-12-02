@@ -1,0 +1,20 @@
+{
+  "kind": "current-replay-source-not-historical-runtime",
+  "sha256": {
+    "tools/storage_backend_replay.py": "3cb82a4ac393c6c53b30a1e285ac2a5bb8ef662465c64082b1f1aaf875cd01f1",
+    "tests/test_storage_backend_replay.py": "c3cb6892f13ed11b683cd5e0a88645160f1f5730260859ffec796051c2e11fe3",
+    "docs/verification/native-storage-backend-gate/README.md": "64638c16e5860fa30cc7b1e4018b1a50296f1ce20dec4ff6ff9d70d2521480b1",
+    "docs/verification/native-storage-backend-gate/COMMANDS.md": "e016e2025a72a4db0483823d737501890e044abc83ac366cedf66683fce4730a",
+    "docs/verification/native-storage-backend-gate/verify_evidence.py": "289f58f37a813313ad28fca962ff8ddd562d62c7879ab96c379a4cd56adaf2ae",
+    "docs/verification/native-storage-backend-gate/verification.json": "8ff699d75686b38fbadd0ff64faa4c76e47e1b58c54a9f7d52c3359a3c425212",
+    "docs/verification/native-storage-backend-gate/btrfs/README.md": "6b90803c79c293be1804b8e99ec57ce5456904e967b14ddd8c5fb9c4ec7e6f82",
+    "docs/verification/native-storage-backend-gate/btrfs/metadata/README.md": "aa5bf7229236c8ef44008f90bb3eb4d46c50f572ca7560b4c0289522dc7847d7",
+    "docs/verification/native-storage-backend-gate/native/README.md": "84a79b954049785e1370b75e4dc23e807261fc1a63038ab52f4fa643c57221fc",
+    "docs/verification/native-storage-backend-gate/native-current/README.md": "25da93cb2f2ba2194f20012215ffacb66fd8ed803d234e84540d10df58933222",
+    "docs/verification/native-storage-backend-gate/openzfs/README.md": "9a3d62067af5a16b557351091842fe570445813f85225ef985fdfa50d06e1804",
+    "docs/verification/native-storage-backend-gate/openzfs/COMMANDS.md": "3bdc87c31eac8b44904fc8ccb1a2b316afe224fce9826ed635dc2fdf4192a49d",
+    "docs/verification/native-storage-backend-gate/PRIMARY-SOURCES.md": "dae3a388c82995542e6d6487e39a8d6041bb503dc6d670f515daee7777aa6578",
+    "docs/verification/native-storage-backend-gate/btrfs/sha256-manifest.json.historical.txt": "e1745280c8079fbef5ab9d93b265c3c10e14ea05ef8681048870fa44a38f5a74",
+    "docs/verification/native-storage-backend-gate/btrfs/metadata/sha256-manifest.json.historical.txt": "c8c61ccbffd343bd8d149058e9379fed80769b64ce56eec94aec5e97507e0fa5"
+  }
+}
