@@ -92,6 +92,7 @@ updates:
       - /sdk/examples/presentation
       - /sdk/examples/random-probe
       - /sdk/examples/search-volume
+      - /sdk/examples/session-probe
       - /sdk/examples/settings-volume
       - /sdk/examples/spreadsheet
       - /sdk/examples/table-editor
