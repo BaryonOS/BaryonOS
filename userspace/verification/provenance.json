@@ -1,0 +1,27 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "07443c79371eb2d5b028a43840e84167c8e88114",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "host-evidence.json",
+      "original_sha256": "2be5e3980f21525528ab0215d021e5186fa65bb78814d904c830bd5fe3700392",
+      "sanitised_sha256": "3fd8368618b9622d9618d50e291aff091aecc74869e37d6ab0d76e18c2d4cd98",
+      "reason": "paths"
+    },
+    {
+      "path": "ipc-host-evidence.json",
+      "original_sha256": "83238f42f0af7d0a90220baeadfae562396a8c9d046f4848269382c38e06df9a",
+      "sanitised_sha256": "df0ab10ec75e0dd0a7af818aef35b5a42b1dcaf77a2ca9bec36e3e2bd46de843",
+      "reason": "paths"
+    },
+    {
+      "path": "large-host-evidence.json",
+      "original_sha256": "ba13ffd0cf025c7300f76688da12383adaf179e94c5d81f1648f9855feb134c0",
+      "sanitised_sha256": "61ed9c5c43892a152e72530dac94c9ff7dca991d366e5ea5174cec6c0c078a8e",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": []
+}

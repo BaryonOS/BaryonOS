@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "07443c79371eb2d5b028a43840e84167c8e88114",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/k-userspace-sanitise-20261202",
+  "task": "Owner sanitisation decision: removal-only sanitisation of local account paths in userspace/verification with PROVENANCE (B pre-review GO with conditions)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Three host-evidence JSON files of the October 2026 userspace probes in userspace/verification lose local account paths; the group is not hash-bound, so no binder entry changes. A PROVENANCE record lists original and sanitised hashes and names the commit-bound blob inventories in docs/verification/parallel-b10 with their verification route. No criterion in docs/progress.json cites the group; no criterion is accepted, no gate evidence of an accepted criterion changes, and no regeneration was possible."
+}
