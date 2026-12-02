@@ -290,6 +290,43 @@ jobs:
           if ! python3 -B -I tools/validate_adrs.py; then
             echo "::warning title=ADR files (advisory)::ADR file validation reported findings."
           fi
+
+      - name: Privacy scan of the lines this change adds
+        # Owner decision of 2 December 2026: no personal paths, MAC or private addresses, hardware serials or
+        # key material may be (re)published. Generic patterns only; findings name file, line and rule, never the value.
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        env:
+          SCAN_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$SCAN_BASE"
+          python3 -B -I tools/privacy_diff_scan.py --base "$SCAN_BASE" --head HEAD
+      - name: Commit identities use the noreply or a bot form
+        # Owner decision of 2 December 2026 (#667): no personal e-mail address in any author or committer field.
+        # No real address is embedded: only the noreply and bot forms pass, and a failure names the commit, never
+        # the value. Pull requests only: commits GitHub creates for the queue follow an account-level setting.
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The commits endpoint lists at most 250 commits; a longer pull request is refused, not half-checked.
+          count=$(gh api "repos/$REPO/pulls/$PR" --jq .commits)
+          if [ "$count" -gt 250 ]; then
+            echo "::error::$count commits exceed the 250 this check can list; split the pull request"
+            exit 1
+          fi
+          bad=$(gh api --paginate "repos/$REPO/pulls/$PR/commits" --jq '.[]
+            | select([.commit.author.email, .commit.committer.email]
+              | all(test("\\A[^@\\s]+@users\\.noreply\\.github\\.com\\z") or test("\\Anoreply@github\\.com\\z")) | not)
+            | .sha')
+          if [ -n "$bad" ]; then
+            printf '::error::commit %s has an author or committer address that is not a GitHub noreply or bot form\n' $bad
+            exit 1
+          fi
+          echo "commit identities: all noreply or bot forms"
       - name: Progress consistency and clean tree
         shell: bash
         run: |
