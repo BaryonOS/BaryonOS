@@ -7,7 +7,7 @@
 > "on `<commit>`" describe that date.
 
 **Date:** 6 November 2026 · **Base:** the head of step 06 (5c-2) [not yet built]
-**Branch/worktree:** `feat/k06-5e-proc-shootdown` in `/home/simon/projects/nieuw-os-k06-5e`
+**Branch/worktree:** `feat/k06-5e-proc-shootdown` in `<home>/projects/nieuw-os-k06-5e`
 **Spec:** `K06-SMP.md` §2 (INV-1, INV-4, INV-5), §5 point 6, §7.1, §7.2, §9.3, §9.9–9.10; ADR-072, -075;
 audit finding F18.
 

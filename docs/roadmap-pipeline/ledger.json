@@ -99,7 +99,7 @@
           "at": "2026-11-18T19:31:06+00:00",
           "event": "manual-codex-claim",
           "base": "8a46c15e272005caaa96baa88b73f3a2a7cbb9e3",
-          "dispatch": "/home/simon/projects/BaryonOS-worktrees/roadmap-codex/build/roadmap-pipeline/manual/A02-T1-0e0c6833e079437f9eb76f127330624a/dispatch.json",
+          "dispatch": "<checkout>/build/roadmap-pipeline/manual/A02-T1-0e0c6833e079437f9eb76f127330624a/dispatch.json",
           "brief_sha256": "687899aa74057db93124f6fd1a763c6bc20c4104069ff4736f6865dc022b2e8c"
         },
         {
@@ -111,7 +111,7 @@
           "at": "2026-11-18T19:31:38+00:00",
           "event": "manual-codex-claim",
           "base": "70e154e3f50ddcd7776ad085a7654eb392ac6b01",
-          "dispatch": "/home/simon/projects/BaryonOS-worktrees/roadmap-codex/build/roadmap-pipeline/manual/A02-T1-595b9877c0c74045a47c55dc3c6adbf2/dispatch.json",
+          "dispatch": "<checkout>/build/roadmap-pipeline/manual/A02-T1-595b9877c0c74045a47c55dc3c6adbf2/dispatch.json",
           "brief_sha256": "286529d04bdc60d14893da2372e17d1d60e5e5186221dd8c10104ebefcd0e79d"
         },
         {
@@ -124,7 +124,7 @@
           "at": "2026-11-18T19:33:39+00:00",
           "event": "manual-codex-claim",
           "base": "c86418e416bc5a151926fe8722232acf0c00cbb4",
-          "dispatch": "/home/simon/projects/BaryonOS-worktrees/roadmap-codex/build/roadmap-pipeline/manual/A02-T1-ae1274012f8b47869c579cd80bbc457c/dispatch.json",
+          "dispatch": "<checkout>/build/roadmap-pipeline/manual/A02-T1-ae1274012f8b47869c579cd80bbc457c/dispatch.json",
           "brief_sha256": "56a58378304f240a73e1b537925d60f52665811200a7963e5dc956dc73a86060"
         },
         {
@@ -137,7 +137,7 @@
           "at": "2026-11-18T19:37:08+00:00",
           "event": "manual-codex-claim",
           "base": "d292cea88902a9e0ba79b9d4a91747df0971f023",
-          "dispatch": "/home/simon/projects/BaryonOS-worktrees/roadmap-codex/build/roadmap-pipeline/manual/A02-T1-b3db287a0560474a964320e56ef99921/dispatch.json",
+          "dispatch": "<checkout>/build/roadmap-pipeline/manual/A02-T1-b3db287a0560474a964320e56ef99921/dispatch.json",
           "brief_sha256": "955324ba5569f3d183192ede75247327059897c023d06433d42ce67b0b918731"
         },
         {
