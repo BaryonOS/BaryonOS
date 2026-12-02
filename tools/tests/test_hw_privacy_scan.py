@@ -27,7 +27,7 @@ SAMPLES = {
     "ipv6-address": "address " + "fe80::" + "1ff:fe23:4567:890a",
     "uuid": "id " + UUID,
     "home-path": "log in /" + "home/" + "alice" + "/projects",
-    "serial-number": "Serial Number: " + "ABC123XYZ",
+    "serial-number": j("Serial", " Number: ", "ABC123XYZ"),
     "hostname": j("hostname=", "workbench"),
     "username": j("username: ", "alice"),
     "network-credential": "ssid=" + "HomeNet",
