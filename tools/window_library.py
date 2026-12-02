@@ -237,6 +237,8 @@ def readonly_counters(raw: bytes) -> dict:
     """Last value of each kernel-printed read-only evidence word."""
     found = {}
     for name, value in SERIAL_NUMBER.findall(raw):
+        if int(value) > (1 << 64) - 1:  # 20 digits can exceed the kernel's u64 words
+            raise ValueError(f"Read-only evidence word {name.decode('ascii')} exceeds u64")
         found[name.decode("ascii")] = int(value)
     return found
 

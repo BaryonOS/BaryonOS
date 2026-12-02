@@ -187,6 +187,8 @@ class LibraryEvidenceTests(unittest.TestCase):
                     library.readonly_oracle(bad, parent, image)
             with self.assertRaises(ValueError):  # a missing counter is not zero
                 library.readonly_oracle(serial.replace(b"WINDOW:BLOCK:WRITES", b"WINDOW:BLOCK:WRITEZ"), parent, image)
+            with self.assertRaisesRegex(ValueError, "exceeds u64"):  # 20 digits above 2^64-1
+                library.readonly_counters(b"WINDOW:VOLUME:REJECTED:%020d\n" % (1 << 64))
             with self.assertRaises(ValueError):  # one changed byte in the stopped image
                 library.readonly_oracle(serial, parent, image[:-1] + b"X")
 
