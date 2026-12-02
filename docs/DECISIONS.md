@@ -759,7 +759,7 @@ and raw evidence near a public repository and public CI.
 
 | # | Decision |
 | --- | --- |
-| O1 | Option A if suitable hardware is available, otherwise B. Specialist H identifies a suitable **Intel RC-1** reference configuration, preferably existing, borrowed or refurbished hardware. RC-2 (laptop) is kept for later. No purchase without explicit owner permission. A personal owner machine may serve only as an additional local test configuration under part B. |
+| O1 | Option A if suitable hardware is available, otherwise B. Specialist H identifies a suitable **Intel RC-1** reference configuration, preferably existing, borrowed or refurbished hardware. RC-2 (laptop) is kept for later. No purchase without explicit owner permission. A personal owner machine may serve only as an additional local test configuration under part B: each test needs separate owner permission, and its results, identity and any data from it are never published. |
 | O2 | The project owner is the only operator and signer, with a separate hardware-evidence signing key. No production keys. |
 | O3 | Install transport: USB mass storage. S3 wake source: the physical power button. Battery support stays in H05 scope, so RC-2 is required later. |
 | O4 | Physical measurement includes energy, 100 cold starts and a 24-hour stability run. The input-to-display method must demonstrably reach ≤ 1 ms. A 240 fps camera gives 4.17 ms and does not qualify. A light sensor with timestamped USB HID input is preferred. Install and wipe only on explicitly designated, isolated test storage. No purchase without permission. |
@@ -801,14 +801,18 @@ a privacy choice or a schedule never relaxes them.
 3. **Publication allowlist.** Public text, commits, issues, pull requests,
    artifacts and logs never contain:
    - serial numbers, hardware UUIDs, MAC or IP addresses, or hostnames;
-   - personal usernames, file paths or network configurations;
+   - personal usernames, local or private filesystem paths, or network
+     configurations (repository-relative paths, GitHub links and
+     artifact or run references are permitted and remain required in
+     acceptance reports);
    - raw hardware inventories, system logs, firmware dumps or memory dumps;
    - private keys, TPM identities or traceable hardware fingerprints;
    - identifiable photos, metadata or data of personal equipment.
 
    Only an explicit allowlist may be published: sanitised, non-personal test
    results, relevant technical specifications of dedicated test hardware, and
-   verification data signed with a separate project key.
+   verification data signed with a separate project key. Nothing from the
+   owner's personal machine is on the allowlist.
 4. **Evidence pipeline.** For evidence from physical hardware or private
    infrastructure, the required order is: local isolated execution → private
    evidence storage → sanitisation → secret and privacy scan → owner approval
