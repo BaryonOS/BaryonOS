@@ -759,7 +759,7 @@ and raw evidence near a public repository and public CI.
 
 | # | Decision |
 | --- | --- |
-| O1 | Option A if suitable hardware is available, otherwise B. Specialist H identifies a suitable **Intel RC-1** reference configuration, preferably existing, borrowed or refurbished hardware. RC-2 (laptop) is kept for later. No purchase without explicit owner permission. A personal owner machine may serve only as an additional local AMD test configuration under part B. |
+| O1 | Option A if suitable hardware is available, otherwise B. Specialist H identifies a suitable **Intel RC-1** reference configuration, preferably existing, borrowed or refurbished hardware. RC-2 (laptop) is kept for later. No purchase without explicit owner permission. A personal owner machine may serve only as an additional local test configuration under part B. |
 | O2 | The project owner is the only operator and signer, with a separate hardware-evidence signing key. No production keys. |
 | O3 | Install transport: USB mass storage. S3 wake source: the physical power button. Battery support stays in H05 scope, so RC-2 is required later. |
 | O4 | Physical measurement includes energy, 100 cold starts and a 24-hour stability run. The input-to-display method must demonstrably reach ≤ 1 ms. A 240 fps camera gives 4.17 ms and does not qualify. A light sensor with timestamped USB HID input is preferred. Install and wipe only on explicitly designated, isolated test storage. No purchase without permission. |
