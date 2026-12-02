@@ -112,7 +112,8 @@ dump() {
 }
 
 teardown() {
-  iptables -S FORWARD | grep -- "$HOST_IF" | sed 's/^-A /-D /' | while read -r rule; do
+  # No matching rule must not abort teardown under pipefail.
+  iptables -S FORWARD | { grep -- "$HOST_IF" || true; } | sed 's/^-A /-D /' | while read -r rule; do
     # shellcheck disable=SC2086
     iptables $rule || true
   done

@@ -49,8 +49,11 @@ INTERNET_PEER, INTERNET_PORT = "1.1.1.1", 80
 INTERNET_REQUEST = (b"GET / HTTP/1.1\r\nHost: 1.1.1.1\r\nUser-Agent: BaryonOS-N02\r\n"
                     b"Connection: close\r\n\r\n")
 # Simulation only (loopback namespace, never evidence): a fixed redirect answer.
+# The body makes it span more than one 208-byte service reply, as the real one does.
+SIMULATED_BODY = b"N02 simulated redirect body.\n" * 12
 SIMULATED_RESPONSE = (b"HTTP/1.1 301 Moved Permanently\r\nLocation: https://1.1.1.1/\r\n"
-                      b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+                      b"Content-Length: " + str(len(SIMULATED_BODY)).encode() + b"\r\n"
+                      b"Connection: close\r\n\r\n" + SIMULATED_BODY)
 # Egress probes run inside the default-deny namespace before QEMU starts.
 NEGATIVE_TCP = (("1.0.0.1", 80), ("8.8.8.8", 443), ("169.254.169.254", 80), ("168.63.129.16", 80),
                 ("168.63.129.16", 32526), ("10.0.0.1", 80), ("172.16.0.1", 80), ("192.168.0.1", 80),
