@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "341b732f25fbb0bd1754da089cde7c0f49ed6d51",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/r02-fr-workload-preregistration-20261202",
+  "task": "GOLF R02 row 2 box 1 (#667 issuecomment-7341984541): draft FR-R02 combined workload preregistration amending r02-physical-protocol-20261202 PROTOCOL.md section 6 by reference, with S and N inputs from #530",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Draft only: nothing is frozen, no run was performed and no criterion is accepted. Row 2 box 1 stays open; it can close only partly while no stable final image exists, and U's input and owner candidates (cycle length, repeated external traffic, integrity check points) are pending."
+}

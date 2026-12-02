@@ -41,12 +41,40 @@ is an owner candidate (section 5) until the project owner decides it.
 |---|---|---|---|
 | Interaction | frozen | U with R | PROTOCOL.md §7 |
 | Storage: create, edit, save, reopen and hash-check one document | frozen | S with R | PROTOCOL.md §6 |
-| Full storage: fill, refusal, recovery after freeing space | open; S answered, integration pending. VM cases exist (M6e Quota/Full; S08 `full` with ENOSPC and cold recovery). Open per S: refusal copy on the final image, reproducible filling of the final image, physical evidence | S | S1, [#530 issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925) |
-| Integrity observer: check set and check points, consistency across cold starts | open; S answered, integration pending. Reference: host-oracle domain digests plus the hash chain (M6E acceptance). Existing cuts are process kills without cache loss; ACPI S5 covers orderly shutdown. Open per S: real power-cut evidence | S | S2, S3, [#530 issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925) |
-| Network action per cycle | open; N answered, integration pending | N | N1, [#530 issuecomment-7351496068](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351496068) |
-| Network failure set and injection, VM-FR and HW-FR | open; N answered, integration pending. Open per N: native TCP reset, user-visible copy (N with U), physical injection (N with H) | N | N2, N3, [#530 issuecomment-7351496068](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351496068) |
+| Full storage: fill, refusal, recovery after freeing space | open; from S's answer: VM cases exist (M6e Quota/Full; S08 `full` with ENOSPC and cold recovery). Open per S: refusal copy on the final image, reproducible filling of the final image, physical evidence | S | S1, [#530 issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925) |
+| Integrity observer: check set and check points, consistency across cold starts | open; from S's answer: Reference: host-oracle domain digests plus the hash chain (M6E acceptance). Existing cuts are process kills without cache loss; ACPI S5 covers orderly shutdown. Open per S: real power-cut evidence | S | S2, S3, [#530 issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925) |
+| Network action per cycle | open; proposal in section 3.1 | N | N1, [#530 issuecomment-7351496068](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351496068) |
+| Network failure set and injection, VM-FR and HW-FR | open; proposal in section 3.1. Open per N: native TCP reset, user-visible copy (N with U), physical injection (N with H) | N | N2, N3, [#530 issuecomment-7351496068](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351496068) |
 | CPU and IPC pressure on the native window session | open | U | U1, U2 |
 | Browser and download, media, app management, NAS, AI | open; later amendment | owning specialist | PROTOCOL.md §6 |
+
+### 3.1 Network module (proposal from N's input, not frozen)
+
+Source: N's answer on #530 (main `341b732f`). It is bounded by the owner decision of
+2 December, 10:13Z, in [#529 issuecomment-7342146552](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7342146552).
+
+- **Per-cycle action (VM-FR).** A DHCP lease, a DNS A resolution of the fixture name,
+  and one HTTP request through the broker to a host-loopback oracle under libslirp
+  (`tools/run_network_dhcp.py --case slirp`).
+- **External request.** At most one external request per run, until the owner decides
+  otherwise (section 5). Repeated external traffic per cycle is not covered by the
+  current owner decision. The external destination (#692) is not on `main` yet.
+
+| Failure | Expected outcome | Recovery check | VM injection | Artefact |
+|---|---|---|---|---|
+| DNS timeout | timeout, no cache mutation | next resolution succeeds | namespace resolver fixture | mode 8, #662 |
+| Truncated or malformed DNS reply | ServerFailure, no cache mutation | next resolution succeeds | namespace resolver fixture | mode 9, #662 |
+| Late or superseded DNS reply | never accepted | — | namespace resolver fixture | mode 10, #662 |
+| NXDOMAIN | not-found, nothing cached as an address | — | fixture name | `--case slirp`, `--case dhcp` |
+| Link down and up | withdrawal, offline state | re-lease and re-resolution | QMP `set_link` | `--case link`; libslirp uplink mode 12 (#701, draft) |
+| DHCP NAK | lease refused | reacquire | synthetic peer | `--case dhcp` |
+| Device reset | quarantine, no stale TX | service restored | runner case | `run_network_service.py --case device-reset` |
+
+Open items, from N:
+
+- Native TCP reset injection. Only host tests exist.
+- The user-visible copy and state for each failure (N with U). The artefacts above prove broker and stack outcomes only.
+- Physical injection on reference hardware (N with H).
 
 ## 4. Observer and records
 
