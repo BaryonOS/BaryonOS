@@ -35,7 +35,10 @@ numeric-profile mismatch.
   them only on success, so neither refused request changes the caller's buffer. The
   kernel prints `AIJOB:RUNn:REFUSED:CONTEXT_LIMIT` and `AIJOB:RUNn:CANCELLED` for each
   run, and only after it has checked the job's outcome words and its own count of
-  signals. The cancel word is a test signal from the observer, not a product
+  signals. The kernel does not observe the token count or the decode position:
+  "over the context limit" and "mid-decode" rest on the job's own report words,
+  and only the cancel signal and its count are kernel-side evidence. The cancel
+  word is a test signal from the observer, not a product
   cancellation API. Out-of-memory, a missing model and a wrong digest are not covered.
 - Capabilities: none. The process has no IPC endpoint or network authority.
 
