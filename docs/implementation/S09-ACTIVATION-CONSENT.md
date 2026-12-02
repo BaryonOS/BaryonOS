@@ -16,7 +16,7 @@ activation stays an owner-only decision (section 12).
 **Owner and review.** U owns this document and the dialog-facing behaviour. S
 owns [S09-DESTINATION-SERVICE.md](S09-DESTINATION-SERVICE.md) and the
 consent-store anchor contract (its section 3.4, on draft PR #747, head
-`3753f090`); U proposes changes there as review comments only. B reviews
+`0d0283ad`); U proposes changes there as review comments only. B reviews
 sections 5, 6, 7 and 8; K reviews sections 4 and 7; S reviews sections 3, 5,
 6 and 11. A review by another AI session is not a human audit.
 
@@ -34,7 +34,7 @@ Sources, in order of precedence where they disagree:
    in issuecomment-7351491538), conditions 1–5. These are folded into ADR items 3, 4, 5, 7 and 8 at
    `e2ba92a0`; on any difference, B's conditions apply.
 3. S09-DESTINATION-SERVICE.md section 3.4 and rows N39–N44 (PR #747 at
-   `3753f090`), the consumer contract of the cold-freshness anchor.
+   `0d0283ad`), the consumer contract of the cold-freshness anchor.
 4. [S09-DESTINATION-SERVICE.md](S09-DESTINATION-SERVICE.md) on `main`
    (`341b732f`): sections 3.1–3.3, 4.1, 4.3, 6 and the decided owner items O1,
    O11, O12, O13 and O17 in 8.1.
@@ -96,7 +96,7 @@ Transitions that are **never** allowed:
 `{owner, principal = backup portal, destination ID, operations ⊆ {verify},
 revocation generation}` may exist only while L1 is `On`. The option is shown
 only for VERIFY and is unchecked at every opening *[decided: O1]*. It lives in
-the same consent store (section 5) *[proposed; open item C3 with S]*.
+the same consent store (section 5) *[agreed by S; item C3]*.
 
 ## 4. Route: the dialog acts on the S09 control lane
 
@@ -109,13 +109,14 @@ use the A03 `OP_ASK` route. The frozen A03 dialog route (#717) is unchanged,
 and its D10/D11 refusal of `RIGHT_EXPORT` stays as a regression test (AC21)
 *[ADR item 1; B GO; S GO]*. No A03 right is widened.
 
-**Consent facility** *[proposed; to be named jointly with S in the R7 design,
-open item G2]*: one system process, the *S09 consent facility*, holds the
-control-lane SEND root, the operation-lane roots, the control-reply endpoint,
-the consent store and the only capability on anchor domain 2 (section 5). The
-shell draws its trusted surface. Keeping one holder avoids a further IPC hop
-inside the trust boundary. Apps, the portal, the destination service and the
-volume service hold none of these (N44).
+**Consent facility** *[agreed by S and U; PR #747 3.4 rule 1]*: one system
+process, the *S09 consent facility*, holds the control-lane SEND root, the
+operation-lane roots, the control-reply endpoint, the consent store and the
+only capability on anchor domain 2 (section 5). It holds no destination block
+handle, volume handle, network capability or portal intake. The shell draws
+its trusted surface. Keeping one holder avoids a further IPC hop inside the
+trust boundary. Apps, the portal, the destination service and the volume
+service hold none of these (N18, N44).
 
 ### 4.2 Checks on every decision
 
@@ -227,7 +228,7 @@ Revocation applies to one (owner profile, destination), or to every
 destination of the profile on profile removal.
 
 **Proposed order** *[proposed; reconciles ADR item 5 with PR #747 3.4 rule 3;
-needs S and B section review]*:
+S agreed with R1 applied; B ruling pending]*:
 
 1. **In-boot generation.** The facility advances the in-memory revocation
    generation, so no new BIND under the old generation is issued or accepted.
@@ -246,12 +247,29 @@ Steps 1, 3 and 4 are kernel and in-boot state and happen regardless of the
 persistent steps (PR #747, 3.4 rule 3). A completed SEAL stays sealed;
 revocation never undoes a completed operation.
 
-**Partial failure.** If a persistent step fails, the in-boot revocation
-already holds, and the dialog says "Turned off for now. This PC could not save
-the change; it will ask for your consent again after a restart." It never
-shows the destination as on *[B constraint 4: "revoked, cleanup pending",
-never "active"; S: "not done" until the last extend]*. At the next startup the
-anchor rule gives deny-all (section 5.3), so the failure is safe.
+**Extend budget.** Each revocation costs two extends (I and X). The facility
+reserves two extends per boot for revocations: activations and grants never
+consume the last two (PR #747, 3.4 rule 3).
+
+**Partial failure** *[S review R1 on #748, issuecomment-7351746128; PR #747
+3.4 rule 3, "Failed intent extend"]*. The in-boot revocation (steps 1, 3 and
+4) holds in every case. The dialog never shows the destination as on
+*[B constraint 4: "revoked, cleanup pending", never "active"; S: "not done"
+until the last extend]*. What the user is told depends on which step failed:
+
+- **I failed** (`Unavailable`, `RateLimited`, `Corrupt`, or a lost response
+  that a new `read()` does not settle): the chain has not moved, so the
+  pre-revocation store would be accepted at the next startup. The facility
+  holds deny-all for that destination for the rest of the boot and retries I
+  only through a new `read()`. The dialog says: "Turned off for now. This PC
+  could not save the change, so backups to {label} may be on again after a
+  restart. Try again before you restart." The revocation is never reported as
+  done (AC24). A `Conflict` on I gives deny-all.
+- **I succeeded, A1 or X failed:** the chain has moved past every
+  pre-revocation store, so the next startup gives deny-all or rolls the new
+  store forward (section 5.3). The dialog says: "Turned off for now. This PC
+  could not finish saving the change; it will ask for your consent again after
+  a restart."
 
 **Profile removal.** The L1 record and every remembered VERIFY are revoked and
 confirmed first; only then may the issuer tombstone the profile ID
@@ -347,7 +365,8 @@ dialog never says "all devices", "always" or "automatic".
 | Situation | Message |
 |---|---|
 | Change not yet effective (section 5.2) | "Saving your choice…"; on failure: "Your choice was not saved. Nothing changed." |
-| Revocation, persistent step failed (section 7) | "Turned off for now. This PC could not save the change; it will ask for your consent again after a restart." |
+| Revocation, intent extend I failed (section 7) | "Turned off for now. This PC could not save the change, so backups to {label} may be on again after a restart. Try again before you restart." |
+| Revocation, I succeeded but a later step failed (section 7) | "Turned off for now. This PC could not finish saving the change; it will ask for your consent again after a restart." |
 | Deny-all at startup (section 5.3) | "Backup permissions were reset because this PC could not confirm they are current. Turn on backups again to continue." |
 | Lock interrupted a backup (section 8.1) | "Backup stopped when the screen locked. Backups that finished before that are kept. Start again?" |
 | Destination class refused (section 8.2) | "This drive type needs encrypted backup, which is not available yet." |
@@ -424,6 +443,7 @@ the anchor, it is a production-activation precondition and runs with swtpm.
 | AC21 | Regression | A03 D10 and D11 stay green | M4 profile |
 | AC22 | Startup with `Stale` or `Foreign` store (N39, N42 setup) | deny-all; the dialog offers only "give consent again"; recovery only on a user action | anchor (production precondition) |
 | AC23 | Three explicit denies for (owner, destination X) | cool-down applies to X only; destination Y unaffected | R5 |
+| AC24 | "Turn off" with the intent extend I failing (`Unavailable`), then a reboot (see N40 (d)) | in the same boot: in-boot revocation holds, deny-all for that destination, "may be on again after a restart" shown, never "revoked"; I retried only after a new `read()`; activations cannot use the two reserved revocation extends | anchor (production precondition) |
 
 **Mutation controls** (each turns the named case red): allow commit without
 the session re-check → AC13; sender pin removed → AC5; pin fallback to "accept
@@ -433,7 +453,8 @@ authentication required for revocation → AC11; owner filter removed → AC12;
 auto-resume after unlock → AC14; L0 gate removed → AC15; latch cleared on BIND
 → AC16; consent store included in a restore → AC17; in-boot regression
 accepted → AC18; class check removed → AC19; abnormal outcome counted as allow
-→ AC4.
+→ AC4; "revoked" reported after a failed I, or I retried without a new
+`read()` → AC24.
 
 **Not native evidence** (browser prototype and UI checks only): wording, equal
 weight, focus order, accessible names, bidi isolation, 200 % scaling, high
@@ -476,18 +497,18 @@ All of these are required; none is met today.
 | ID | Item | State |
 |---|---|---|
 | G1 | A03 `OP_ASK` refuses `RIGHT_EXPORT` | Resolved by route (b): S GO, B GO (PR #743, issuecomment-7351473606); K pin pending |
-| G2 | Is the S09 trusted dialog the A03 dialog service? Who is the consent facility? | Open: proposal in 4.1; to be named with S in R7 |
+| G2 | Is the S09 trusted dialog the A03 dialog service? Who is the consent facility? | Resolved: one S09 consent facility, separate from A03 (4.1); S agreed (#748 issuecomment-7351746128; PR #747 3.4 rule 1) |
 | G3 | Requester identity with no app requester | Resolved: key (owner profile, destination), ADR item 2 |
-| G4 | No persisted grant duration in `task-grant-core` | Open: proposal that the consent store of 3.4 holds remembered VERIFY; S to confirm |
+| G4 | No persisted grant duration in `task-grant-core` | Resolved: the consent store of 3.4 holds remembered VERIFY; S agreed (#748 issuecomment-7351746128) |
 | G5 | No allow counter | Resolved: allows counted, ADR item 2 |
 | G6 | No native trusted window | Open: precondition 12.6 |
 | C1 | Esc: counted deny (A03 route) versus cancel (prototype) | Open: proposal "explicit deny, counted"; B and the design system to align |
 | C2 | `user_id` u64 versus 16-byte profile ID | Open: O12 design with S |
-| C3 | Remembered VERIFY in the consent store | Open, with G4 |
+| C3 | Remembered VERIFY in the consent store | Resolved, with G4 |
 | C4 | A remembered deny (D2) versus O1 | Open: this route remembers no deny; the cool-down is volatile *[proposed]* |
 | P1 | PID non-reuse within one boot | Open: *[unproven]*, K verification |
 | P2 | Plaintext per destination class | Resolved: O11 local class only (B condition 5) |
-| P3 | Revocation order with the anchor | Open: proposal in 7; S and B review |
+| P3 | Revocation order with the anchor | S agreed with R1 applied (section 7, failed I); B rules on one order across #747 and #748, including the extend budget |
 | P4 | Lock with an in-flight unit | Resolved: B condition 4 plus the U UX rule |
 | P5 | Native localisation, RTL, IME | Open |
 
