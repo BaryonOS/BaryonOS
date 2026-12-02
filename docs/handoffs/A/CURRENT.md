@@ -7,8 +7,8 @@ paths are optional convenience only.
 
 - **Live state:** the newest comment beginning with `HANDOFF A` on issue #536.
   The current one is https://github.com/BaryonOS/BaryonOS/issues/536#issuecomment-7222141699.
-- **Last updated:** 2026-11-27 (UTC), main bbdbea88 (A03-T2c-3 landed as #635,
-  2f9df421).
+- **Last updated:** 2026-12-02 (UTC), main 6d1cfe01 (see "State 2026-12-02"
+  below; the live HANDOFF comment wins over this file).
 
 ## Resume procedure
 
@@ -234,30 +234,26 @@ escape remain unverified. Review by B and the remaining contract tests are
 needed before a source-management adapter or product claim. A03 ownership-source
 question is issuecomment-7227046940; do not assume its answer.
 
+## State 2026-12-02 (Roadmap Golf, #667)
 
-## A handoff — 2026-11-27T21:12:27Z
-
-- PR #650 is draft/BEHIND at remote `d5f580bcb66986fad288d4dd1de3535cf7484fc4`.
-  Local worktree `~/projects/BaryonOS-worktrees/a02-t2-source-anchor`, branch
-  `codex/a02-t2-source-anchor`, contains `611aaf66b2c45f7d8f2baae2bf4513040b6c7b66`
-  on top: a tested fixture-nonce repair not yet pushed or CodeQL-verified.
-- B reviewed the single-source model at d5f580bc (issuecomment-7227351536).
-  Exact authenticated intent, multi-source revoke settlement and install-time
-  reauthorization remain open (issuecomment-7227360867). A02 is not accepted.
-- Host tests, clippy and fmt on 611aaf66: exit 0, local logs
-  `build/a02-t2/all-tests-codeql.log`, `clippy-codeql.log`, `fmt-codeql.log`.
-  Serial/soft freestanding build on the prior source: exit 0; initial build
-  without CI flags failed (101, LLVM SIGILL). Progress check: 43/100, exit 0.
-- Remote CodeQL flags a test fixture nonce critical; do not dismiss it.
-  `host-quality` fails strict impact coverage; CI owns the repair (#494
-  issuecomment-7228001908). `merge-hold` failed; no queue preconditions met.
-- Next: after CI supplies its reviewed fix, fetch and inspect the board,
-  merge current main once, retain 611aaf66, validate, push once, then verify
-  exact-head CodeQL, review threads and all required gates before enqueue.
-- A02-T3: K's source review is issuecomment-7227735977; B's review is
-  pending. A03 session identity proposal is issuecomment-7227628903; exact
-  lifecycle hooks and object scope remain open. No native TPM, hardware or
-  independent human audit is claimed. Local resume record:
-  `~/projects/BaryonOS-scratch/BaryonOS-Codex-Handoff/01-SPECIALIST-A.md`.
-
-**Handoff update 2026-11-27T22:16:11Z:** owner requested all completed scoped work be pushed before transfer. The nonce repair and this handoff were pushed as PR #650 head `2f7637f9`; the earlier statement that they remain unpushed is superseded. Hosted checks and CodeQL on that head are pending. CI PR #657 is queued; after it lands, integrate current main and rerun exact-head gates. The actual final head is the commit containing this update.
+- PR #650 merges main 6d1cfe01 once, which includes CI's impact-catalogue
+  repair (#657). The fixture-nonce repair (611aaf66) passed CodeQL on the
+  previous head a347a7bc. On the merged head, with toolchain 1.100.0:
+  app-management tests 59 pass / 0 fail, clippy and fmt exit 0,
+  serial/soft `x86_64-unknown-none` build exit 0, `ci_impact.py coverage
+  --strict` exit 0 (citation drift warning only), `progress.py --check` exit 0.
+  These are ignored local logs under `build/a02-t2/*-20261202.log`.
+- Golf step 0: #650 also refreshes the A02, A03 and A04 `delivery_review`
+  rows with concrete remaining lists. Score and status are unchanged.
+- The CodeRabbit multi-source revoke thread on #650 is the known open item
+  "multi-source revoke fencing" (#536 issuecomment-7227360867). It is answered
+  and resolved without a push under the review-scope stop.
+- A03 is the Golf wave-1 criterion. The owner direction (#536
+  issuecomment-7227628903) keeps A03 fail-closed TEST-only until a trusted
+  session-principal source exists. A specifies that binding as the next
+  slice, with K (kernel-issued session identity bound to the capability
+  lifecycle), U (the login/lock flow creates and retires it) and B (security
+  GO). The checklist lives on #667 as `GOLF A03`.
+- Next safe action: queue #650 once the exact-head gates are green, then
+  write the A03 session-principal binding specification (docs only) and
+  request K, U and B review.
