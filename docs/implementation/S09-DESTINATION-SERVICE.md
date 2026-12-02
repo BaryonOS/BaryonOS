@@ -1749,8 +1749,9 @@ the undefine, redefine and replay revival is not defended, see the threat
 model of COLD-FRESHNESS-ANCHOR.md); the anchor's joint native tests run for
 this domain; B02 box (2), the generation binding of B02 box (3) for domain 2,
 and the B02 box (4) cases rollback, replay and lost revocation after a crash
-cut (scope statement of B on PR #743, issuecomment-7351473606); and N39–N44
-passing natively. KEY1 (B02 box 6) and B02 boxes (1) and (5) are not
+cut (scope statement of B on PR #743, issuecomment-7351473606); N39–N44
+passing natively; and the loss-of-facility rule of 4.3 with N45 passing
+natively (B F1 (a) on PR #748). KEY1 (B02 box 6) and B02 boxes (1) and (5) are not
 dependencies. **Inherited residuals**, stated and not defended: a compromised
 measured kernel (T3) can force permanent denial; a boot-path attacker before
 B04, a swtpm host administrator who restores TPM state with the store, the
@@ -1882,6 +1883,26 @@ Design with existing primitives only:
   against every request it has not yet served. A SEAL already served before
   UNBIND has completed and stays sealed; revocation never undoes a completed
   operation.
+- **Loss of the consent facility** *[design; B condition F1 (a) on PR #748,
+  issuecomment-7352539865, proposed by U in #747 issuecomment-7352671157;
+  production precondition]*. The consent facility (3.4 rule 1) holds the
+  dialog's control-lane roots and control-reply endpoint, so a facility crash
+  before steps 3 and 4 of 3.4 rule 3 would otherwise leave queued requests
+  and volume-side bindings without a specified end, because a lane revoke
+  does not cancel requests already queued and does not reach block handles.
+  The destination service therefore treats loss of the facility as an UNBIND
+  of every lane: before it serves each request, it checks its SEND handle on
+  the facility's control-reply endpoint, and a `Revoked` -10 or `Closed` -9
+  (the facility exited, `Engine::exit` revoked its descendant nodes, or
+  `maintain` reclaimed the endpoint) puts every lane in the unbound state of
+  2.3. That the kernel reports one of the two from the facility's exit
+  onward, with no window in which a queued request is still served, is
+  *[unproven]*: it depends on whether the manifest-delegated SEND node
+  descends from the facility's node, and N45 must show it natively. Every queued request, a SEAL included, is then answered `Access` and
+  cannot commit; no further BIND is accepted for the rest of the boot,
+  because no facility remains to issue one (once-per-boot rule, 2.1); and the
+  volume-side bindings of those lanes end in the same step (4.1, mechanism
+  with R4). Earlier sealed entries stay sealed and verify. N45 tests this.
 
 Needs explicit approval, because each is a kernel or shared-ABI change, and is
 not assumed here:
@@ -2066,6 +2087,7 @@ review, not items of this document.
 | N42 | Recovery after denial (3.4 rule 5) | the state of N39 after deny-all; separately `Foreign` (replaced TPM) and a `read()` error | user action "give consent again" in the trusted dialog; afterwards S1 and S2 are written back in turn | a new empty store committed on `read()`; S1 and S2 are both `Stale`; activation and remembered permissions must be granted again; `Foreign` handled as `Stale`; on a `read()` error nothing is committed and deny-all stays. Kills: a recovery that re-commits refused content; a recovery without a user action; a commit after a failed `read()` | D + anchor | host, QEMU |
 | N43 | Restoring user data restores no authorisation (3.4 rule 6) | an export made while activation and a remembered VERIFY were held; both revoked afterwards and acknowledged | RESTORE through the approved route; reboot | user objects restored; consent store unchanged and the revocations stay; neither the exported archive nor the destination scope contains consent-store bytes (scan for its record header). Kills: a consent store inside a source domain or restore target | P + D + V | host, QEMU |
 | N44 | Holder of the consent anchor capability (3.4 rule 1) | profile start | count holders of the consent-domain capability; the destination service, portal, volume service and an app attempt read and extend on it; the consent facility attempts the network domain | only the consent facility holds it; every other attempt is refused; no cross-domain reach. Kills: a manifest that grants the capability to another process | K | QEMU |
+| N45 | Loss of the consent facility during a revocation (4.3; B F1 (a) on PR #748) | an export lane bound and transferred to the portal, 50 % appended, with a SEND and a SEAL queued on the lane; a revocation of the destination started; the facility crashes (a) before step 3 (UNBIND) of 3.4 rule 3, (b) between steps 3 and 4 | the queued requests are served; the portal then sends SEND and SEAL again; a BIND attempt on the control lane | S: every queued and later request answered `Access`; no SEND or SEAL commits (write counter and LIST unchanged; the writing entry is discarded); no BIND accepted for the rest of the boot; the volume-side binding of that lane has ended; earlier sealed entries verify. Kills: a service that serves operation lanes without checking the control-reply handle; a check only at BIND time; ending the lanes but not the volume-side binding | K + S (+ V for the volume side) | host, then QEMU (production precondition) |
 
 Every row except N19, N20, N24, N26 and N32 needs only the destination service and
 existing primitives; N24 also needs a simulated disk with late completion and,
@@ -2078,7 +2100,8 @@ for the service check O17 (a), are host rows of R2 with the simulated disk,
 and its case (c), for the portal check O17 (b), needs portal code and belongs
 to R7. N39–N44 (2 December 2026) test the consent-store anchoring of 3.4;
 they need the anchor domain of B and are production-activation preconditions,
-not R5–R7 rows. Each host test is
+not R5–R7 rows. N45 (F1 (a), 4.3) tests the loss of the consent facility; it
+needs no anchor and is also a production-activation precondition. Each host test is
 paired with a mutation that disables its check and must make the test fail, as for the archive and name-check tests *[main
 practice]*.
 
