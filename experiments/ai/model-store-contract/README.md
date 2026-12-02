@@ -83,7 +83,7 @@ These fixtures do not prove model loading, installation, or inference. A
 bare-metal build proves only compilation for `x86_64-unknown-none`.
 
 The bounded gates for this leaf, run against root-contract branch
-`simon/native-artifact-store-contract` at `7f4f7bf`, are:
+`<user>/native-artifact-store-contract` at `7f4f7bf`, are:
 
 ```sh
 cargo +1.90.0 test --offline --locked --manifest-path experiments/ai/model-store-contract/Cargo.toml
