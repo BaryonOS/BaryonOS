@@ -11,6 +11,10 @@ when the route is implemented and its native cases pass.
 - B Security Floor review: issuecomment-7222210086 (Q2, Q5, B1–B3).
 - U review: issuecomment-7222312908 (Q1, Q3, U-R1–U-R3, session events, UX).
 - K review of U-R1/U-R2 and the codec correction: issuecomment-7226875224.
+- Delta reviews of this file at `be29c2b7` (#717): U issuecomment-7346137519
+  (blocker: explicit and automatic deny were indistinguishable; fixed in
+  sections 4, 6 and 8) and K issuecomment-7346216568 (GO with nits, folded in;
+  native-step condition in section 9).
 - Session principal: `A03-SESSION-PRINCIPAL-SPEC.md` revision 5 (landed as
   #680, `9c9db341`). That file is not changed here; where this file refers to
   its sections, revision 5 governs.
@@ -43,8 +47,10 @@ section.
    check would also catch it (B Q2, defence in depth with its own case).
    Export through a dialog needs an ADR and a per-export design from U first.
 5. Every abnormal outcome fails closed: no answer, any verdict other than
-   allow, a dialog exit, a requester exit, a session change and every parse
-   failure are a deny.
+   allow (including an explicit user deny and every undefined value), a dialog
+   exit, a requester exit, a session change and every parse failure are a
+   deny. Section 6 only decides which denies count toward re-prompt limits;
+   it never turns a non-allow value into a grant.
 6. A grant never outlives its declared duration (session principal
    revision 5, section 5, including lock time).
 7. Owner scope (session principal revision 5, section 6) is checked before any
@@ -62,13 +68,31 @@ section.
   into immutable state. Every message on `DECISION` whose kernel-supplied
   sender is not that PID is refused, even when the sender holds a valid send
   capability (K condition 2).
-- No new kernel feature beyond `ipc-wait` is needed.
+- The bootstrap also hands one `SESSION_OBSERVE` handle each to the broker and
+  the dialog service (revision 5, sections 4.2 and 5); #687's
+  `MAX_SESSION_OBSERVE_OBJECTS = 2` fits exactly these two.
+- Profile: `native-task-grant-volume`, the only profile with the broker volume
+  pin (word 408).
+- In the TEST profile a dialog-service exit is terminal until reboot: there is
+  no respawn path, so the PID pin is never refreshed in TEST.
+- No new kernel feature beyond `ipc-wait` is needed for the route itself; the
+  session syscalls need the K change named in section 9.
 
 ## 4. Wire format (frozen)
 
 All messages are fixed-size little-endian `u64` words. Each message is checked
 for exact length, `TAG` and `kind`; any mismatch is refused and counted.
 Display strings are never part of the protocol.
+
+Every message carries `TAG` in the envelope tag field. `PROMPT`, `DECISION`
+and `KEEPALIVE` also repeat it as payload word 0, and both copies must match;
+`OP_ASK` carries it only in the envelope, like the other request operations.
+`Bytes` is the payload length, within `MAX_PAYLOAD` (256) and the 320-byte
+envelope.
+
+"Frozen" means that existing fields, sizes and values do not change. A later
+revision may only add a new `kind` or a new defined value, under the same U, B
+and K review; an undefined value stays a deny until then.
 
 | Message | Direction | Words | Bytes | Fields in order |
 |---|---|---|---|---|
@@ -85,7 +109,11 @@ Display strings are never part of the protocol.
 - `PROMPT` carries the session key and user, as revision 5 section 5 requires
   (the 64-byte layout of the 27 Nov draft is superseded).
 - `DECISION` is 48 bytes, not the 40 bytes of the draft label (K codec
-  correction). `verdict` 1 is allow; every other value is deny.
+  correction).
+- `verdict` values: 1 is allow; 2 is an **explicit user deny** ("Don't allow"
+  or Esc); every other value is a deny that is **not** counted as an explicit
+  deny. The dialog service sends `verdict` 0 for every automatic deny
+  (unresolved name, session event, its own failure paths).
 
 ## 5. Broker algorithm
 
@@ -123,16 +151,26 @@ the in-flight entry's live and unexpired nonce in a session that is still
 deadline to a full period from monotonic ticks. It never changes rights,
 duration or verdict. A refused keepalive leaves the deadline unchanged.
 
+**Session check per round:** "still `Active`" means that `session_query`
+(0xB1) returns `Active` with the key, user and `switch_epoch` recorded for the
+entry; any other result counts as a session change. The broker never observes
+`Retiring` directly (`session_index` reports `Revoked`, and `session_of` on a
+dead PID reports `Closed`). The check runs every round for the in-flight,
+pending and queued entries alike (D19), and again immediately before a commit.
+
 **Cancellation (every case answers the app DENIED and starts the cool-down):**
 - deadline reached;
 - the dialog endpoint reports `Revoked` or `Closed`: **every** pending entry is
   denied;
 - the requester's reply endpoint reports `Revoked` or `Closed` (T2c-3 probe):
   the entry is dropped and a late decision is refused as stale;
-- the session of a pending entry becomes `Locked`, `Retiring` or `Revoked`, or
-  its `switch_epoch` changes: the entry is denied (U session events; revision 5
-  U1 lock rule: pending prompts are answered DENY, existing grants are
-  suspended and resume only under revision 5 section 5).
+- the session check above fails for a pending or queued entry: the entry is
+  denied (U session events; revision 5 U1 lock rule: pending prompts are
+  answered DENY, existing grants are suspended and resume only under revision 5
+  section 5).
+
+None of these cancellations counts as an explicit user deny; only `verdict` 2
+does (section 6).
 
 **Nonce:** a strictly increasing 64-bit counter per broker incarnation,
 combined with the boot epoch. It guarantees uniqueness and single use together
@@ -148,16 +186,18 @@ prompt and reveals nothing about the user.
 
 ## 6. Timing values (U Q3)
 
-The M3 monotonic clock is the PIT IRQ count, nominally 100 Hz
-(`kernel/src/m2/m3.rs`, monotonic-ticks syscall).
+The M3 monotonic clock is the PIT IRQ count: divisor 11932, about 99.998 Hz
+(`kernel/src/m2/m3.rs`, monotonic-ticks syscall). Ticks count delivered IRQ0
+interrupts only, so under TCG a deadline lasts at least its wall time, which
+errs toward deny.
 
 | Rule | Value | Ticks |
 |---|---|---|
 | Deadline from successful `PROMPT` send | 120 s | 12 000 |
 | "More time" announcement by the dialog (U-owned UI) | 20 s before the deadline | 2 000 |
 | Keepalives per entry | at most 10 | – |
-| Cool-down after any non-allow outcome, per (requester, object) | 60 s | 6 000 |
-| Explicit denies of one pair before it is not prompted again for the rest of the session | 3 | – |
+| Cool-down after any non-allow outcome, per (requester, object); **TEST-slice value**, see below | 60 s | 6 000 |
+| Explicit user denies (`verdict` 2 only) of one pair before it is not prompted again for the rest of the session | 3 | – |
 
 - The broker deadline is independent of individual `ipc_wait` calls, which
   stay within the existing 1 000-tick horizon (K).
@@ -165,8 +205,19 @@ The M3 monotonic clock is the PIT IRQ count, nominally 100 Hz
   revision 5. The session-wide refusal ends with that principal.
 - **Cool-down key:** the requester PID, until a trusted PID → package-identity
   source exists (Q1). Evidence limit: an app restart escapes the cool-down.
-- **TEST timing:** the native timeout and cool-down cases may use shortened
-  TEST-profile constants so that the hosted TCG run stays bounded. The default
+- **Explicit-deny count:** only `verdict` 2 counts toward the three-deny rule.
+  A timeout, any other non-allow `verdict`, a cancellation or an unresolved
+  name starts the cool-down but is not counted, so a pair is never blocked for
+  the session without the user refusing it.
+- **Re-prompt after a deny is a TEST-slice rule.** Owner decision D2 with
+  readings R2–R5 (`docs/DECISIONS.md`, "D2 — Simplified permission prompts")
+  holds a temporary denial for the identical request until the app closes and
+  allows a new prompt only after a new deliberate user gesture. The 60 s
+  re-prompt is not that product behaviour; the product rule is reconciled with
+  U on #630 (section 10).
+- **TEST timing:** the native timeout and cool-down cases must use shortened
+  TEST-profile constants, because the fixture bound is `TIMEOUT_TICKS =
+  20_000`, so that the hosted TCG run stays bounded. The default
   values above are fixed in code and checked by a host test. A shortened value
   is labelled in the evidence and is never the product value.
 
@@ -176,15 +227,15 @@ Not part of the broker protocol. The dialog service resolves `requester_pid`
 to the display name bound to the signature identity of the verified install
 record in app management, with its verified source line, and resolves
 `object` through the Materiaal catalogue. Requester text is never shown. If
-either name cannot be resolved, the dialog service sends deny and shows
-nothing. The TEST stub shows nothing and answers from its scripted case.
+either name cannot be resolved, the dialog service sends deny with `verdict` 0
+(not counted as an explicit deny) and shows nothing. The TEST stub shows nothing and answers from its scripted case.
 
 ## 8. Native cases (TEST profile, raw QEMU exit 33 each; none run yet)
 
 | ID | Case | Expected |
 |---|---|---|
 | D1 | Allow | grant committed with the decided subset; app `STATUS_OK` |
-| D2 | Deny | app DENIED; no grant |
+| D2 | Explicit user deny (`verdict` 2) | app DENIED; no grant; counted once |
 | D3 | Timeout | DENIED at the deadline; no grant; cool-down starts |
 | D4 | Forged sender: a process with a valid `DECISION` send capability that is not the pinned dialog PID | refused, counted, no grant |
 | D5 | Duplicate nonce | second `DECISION` refused |
@@ -200,18 +251,20 @@ nothing. The TEST stub shows nothing and answers from its scripted case.
 | D15 | Second `OP_ASK` from a requester with a pending entry | DENIED, no second prompt |
 | D16 | Two requesters: second is queued, unprompted; a `DECISION` for its nonce before its prompt | refused; second prompt sent only after the first completes |
 | D17 | Keepalive accepted, then from a wrong sender, for a stale nonce and an 11th time | first extends; the other three are refused and leave the deadline unchanged |
-| D18 | Cool-down: repeated `OP_ASK` after a deny within 60 s, and after 3 explicit denies | DENIED, zero prompts |
+| D18 | Cool-down: repeated `OP_ASK` after a deny within the cool-down, and after 3 explicit denies (`verdict` 2); separately, 3 automatic denies (`verdict` 0, an undefined value, timeout) | first two: DENIED, zero prompts; automatic denies: no session-wide refusal, the pair is prompted again after the cool-down |
 | D19 | Session locked with a prompt pending | DENIED; no grant (revision 5 N14 covers the race with the commit) |
 
 **Mutation controls (each must turn the gate red):** remove the sender pin
 (D4), nonce consumption (D5), the subset check (D9), the export refusal in
 `DECISION` (D10), the deadline (D3), the dialog-exit deny (D7), the
-one-in-flight rule (D16) or the keepalive limit (D17). Revision 5 M2 (owner
+one-in-flight rule (D16), the keepalive limit (D17) or the explicit-deny
+filter, so that every non-allow value counts (D18). Revision 5 M2 (owner
 check after `PROMPT`) and M5 (commit re-check removed) also apply to this route.
 
 **Host tests** in `sdk/examples/task-grant-broker`: codec round trip and every
-refusal path, the pending-table state machine, and the default timing
-constants.
+refusal path, the verdict classification (1 allow, 2 counted deny, every other
+value an uncounted deny), the pending-table state machine, and the default
+timing constants.
 
 ## 9. Order of work and write set
 
@@ -224,6 +277,15 @@ constants.
    section 8 in `tools/run_task_grant.py`, and the task-grant feature lines in
    `kernel/Cargo.toml` and `kernel/src/m2/m3.rs`. The exact kernel write set is
    posted on #536 before the first kernel commit; K reviews it.
+   **K dependency (K condition, #717 issuecomment-7346216568):** after #687,
+   the session syscalls 0xB0–0xB4 exist only under `test-session-principal`,
+   which is a `compile_error!` together with `native-task-grant` and
+   `native-system`; `native-task-grant-volume` includes `native-system`.
+   Without a change, `session_of` returns ENOSYS there and every request is
+   denied (fail-closed, D1 red). The native step therefore needs a K-owned
+   kernel change that enables 0xB0/0xB1 and the `SESSION_OBSERVE` bootstrap in
+   `native-task-grant-volume`, together with box 7 and a lock driver for D19.
+   K takes it after #687 lands; A does not edit that dispatch.
 3. Hosted CI for the new cases is requested from CI (box 8).
 
 The existing cases (`volume`, `volume-denied`, `normal`, `denied`, `fault`),
@@ -231,10 +293,24 @@ The existing cases (`volume`, `volume-denied`, `normal`, `denied`, `fault`),
 
 ## 10. Open questions
 
-- **U:** does box 6 close on the labelled ring-3 stub with these native cases,
-  or only once U's trusted window (#630) drives the route? A's proposal: the
-  broker side closes on the stub; the UI tests stay a U item on #630 and are
-  named as a limit.
+- **Answered (U, issuecomment-7346137519):** box 6 may close on the labelled
+  ring-3 stub as the broker route replacing the kernel fixture. Because A03
+  requires *visible* task permissions and the stub shows nothing, #630's
+  trusted window driving this route, with its UI tests, is a **named
+  precondition for A03 acceptance** (boxes 9–10), not only an evidence limit.
+- **U, open (non-blocking for the freeze; values not yet agreed):**
+  1. Cool-down scope: whether session-event cancellations and queued entries
+     the user never saw start the cool-down (U suggests excluding them).
+  2. D2/R2 reconciliation: hold an explicit deny until requester exit (the PID
+     key allows this) and re-prompt only after a deliberate gesture, and
+     reconcile the "Session" duration with D2's two-choice model, on #630.
+  3. Dialog side (U-owned, #630): a conservative local deadline, "More time"
+     hidden after the 10th extension, and a "submitted" state that does not
+     claim access was granted.
+  4. A wait bound for queued requests (one prompt can last about 22 minutes
+     with keepalives), and a non-blocking `OP_ASK` in the SDK.
+  5. Names: U's Q1 system-catalogue name for system components and the
+     object's collection context are not yet in section 7.
 - **U, A (app management):** the Q1 name source depends on a trusted PID →
   verified install record lookup that does not exist natively yet. Until it
   exists, the real dialog must deny (U's fail-closed rule), so a usable product
@@ -242,7 +318,8 @@ The existing cases (`volume`, `volume-denied`, `normal`, `denied`, `fault`),
 
 ## 11. Evidence limits
 
-QEMU x86_64 only. The dialog service is a TEST stub, not U's window. There is
+QEMU x86_64 only. The dialog service is a TEST stub, not U's window; #630's
+trusted window is a precondition for A03 acceptance (section 10). There is
 no human usability test and no screen-reader trial. Authentication is the TEST
 session fixture. The cool-down key is the PID. Timing in TCG is not
 representative of real hardware.
