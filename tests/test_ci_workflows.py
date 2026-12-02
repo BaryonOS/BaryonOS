@@ -931,6 +931,23 @@ class WorkflowContractTests(unittest.TestCase):
                     (ROOT / other_path).read_text(encoding="utf-8"),
                 )
 
+    def test_internet_egress_is_confined_to_one_non_required_job(self):
+        """N02 box 5 (#692): only native-network-internet opens the egress namespace, always tears it down."""
+        users = [(path, job_id) for path, workflow in self.workflows.items()
+                 for job_id, job in (workflow.get("jobs") or {}).items()
+                 if "n02_internet_netns.sh" in json.dumps(job)]
+        self.assertEqual(users, [(".github/workflows/net-broker-quality.yml", "native-network-internet")])
+        job = self.workflows[users[0][0]]["jobs"]["native-network-internet"]
+        self.assertEqual(job["runs-on"], "ubuntu-24.04")
+        calls = {step["run"].split("n02_internet_netns.sh ", 1)[1].split()[0]: step for step in job["steps"]
+                 if "n02_internet_netns.sh" in step.get("run", "")}
+        self.assertEqual(list(calls), ["setup", "run", "dump", "teardown"])
+        for action in ("dump", "teardown"):
+            self.assertEqual(calls[action].get("if"), "${{ always() }}")
+        self.assertIn("--case slirp-internet", calls["run"]["run"])
+        catalogue = (ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8")
+        self.assertIn('id = "native-network-internet"\nclass = "advisory"', catalogue)
+
     def test_native_network_fault_scenarios_preserve_separate_required_reports(self):
         """Merged revocation and backpressure probes must run without overwriting evidence."""
         service = self.workflows[".github/workflows/net-broker-quality.yml"]["jobs"]["native-network-service"]
@@ -3253,7 +3270,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     break
                 below |= more
             below_any |= {(path, job_id) for job_id in below - {GATE_JOB} if GATE_JOB in jobs}
-        self.assertEqual(len(below_any), 31)
+        self.assertEqual(len(below_any), 32)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
@@ -3476,7 +3493,8 @@ class MergeGroupGateTests(unittest.TestCase):
         self.assertEqual(self.started(jobs, "pull_request", ("net-broker-quality",)),
                          {"net-broker-quality": "failure", "native-network-service": "skipped",
                           "native-network-extensions": "skipped", "native-network-slirp": "skipped",
-                          "native-network-slirp-faults": "skipped"})
+                          "native-network-slirp-faults": "skipped",
+                          "native-network-internet": "skipped"})
         implicit = json.loads(json.dumps(jobs))
         del implicit["native-network-slirp"]["if"]
         self.assertEqual(self.started(implicit, "pull_request")["native-network-slirp"], "skipped")

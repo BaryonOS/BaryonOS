@@ -459,3 +459,98 @@ jobs:
             build/n02-ci-slirp-stale/run/network-dhcp-*/network-peer.json
             build/n02-ci-slirp-stale/run/network-dhcp-*/slirp.pcap
             build/n02-ci-slirp-stale/run/network-dhcp-*/resolv.conf
+
+  # N02 box 5 (#692, ADR-N02-INTERNET-EGRESS-20261202): one native GET to 1.1.1.1:80 behind
+  # the default-deny egress namespace of tools/n02_internet_netns.sh, only on this ephemeral
+  # GitHub-hosted runner. Depends on a third-party host, so it stays non-required.
+  native-network-internet:
+    needs: net-broker-quality
+    # Explicit: a skipped merge-group gate must not skip this job through implicit success().
+    if: ${{ !cancelled() && needs.net-broker-quality.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/n02-internet-ci-native
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/n02-internet-ci-host
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned kernel and service compilers
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+      - name: Namespace prerequisites (ephemeral GitHub-hosted runner only)
+        run: |
+          if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" != 0 ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          command -v ip nft iptables
+      - name: Fetch locked inputs before offline native builders
+        run: |
+          cargo +1.100.0 fetch --locked
+          for manifest in \
+            sdk/Cargo.toml \
+            sdk/examples/system/Cargo.toml \
+            sdk/examples/keyring/Cargo.toml \
+            sdk/examples/volume-docs/Cargo.toml \
+            services/network-service/protocol/Cargo.toml \
+            sdk/net-client/Cargo.toml \
+            sdk/examples/network-service/Cargo.toml
+          do
+            cargo +1.100.0 fetch --locked --manifest-path "$manifest"
+          done
+      - name: libslirp oracle and pcap counterexamples
+        run: python3 -B -m unittest discover -s tools/tests -p test_network_slirp_oracle.py
+      - name: Default-deny egress namespace
+        run: sudo -E tools/n02_internet_netns.sh setup
+      - name: Native GET to 1.1.1.1:80 (mode 11) inside the egress namespace
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/n02-ci-internet
+        run: |
+          sudo -E env "PATH=$PATH" "HOME=$HOME" tools/n02_internet_netns.sh run \
+            python3 -B -u tools/run_network_dhcp.py --case slirp-internet
+      # Separate always() steps: a failed dump never skips the teardown.
+      - name: Record the egress firewall tables
+        if: ${{ always() }}
+        run: sudo -E tools/n02_internet_netns.sh dump build/n02-ci-internet/egress
+      - name: Remove the egress namespace
+        if: ${{ always() }}
+        run: sudo -E tools/n02_internet_netns.sh teardown
+      - name: Preserve tracked source integrity
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+      - name: Preserve compact evidence and report archive availability
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
+          name: native-network-internet-evidence
+          required-paths: |
+            build/n02-ci-internet/network-dhcp-slirp-internet-report.json
+            build/n02-ci-internet/egress/nft-namespace.txt
+            build/n02-ci-internet/egress/nft-host.txt
+          path: |
+            build/n02-ci-internet/manifest.json
+            build/n02-ci-internet/network-dhcp-slirp-internet-report.json
+            build/n02-ci-internet/logs/
+            build/n02-ci-internet/egress/nft-namespace.txt
+            build/n02-ci-internet/egress/nft-host.txt
+            build/n02-ci-internet/egress/iptables-forward.txt
+            build/n02-ci-internet/run/network-dhcp-*/egress-probes.json
+            build/n02-ci-internet/run/network-dhcp-*/result.json
+            build/n02-ci-internet/run/network-dhcp-*/serial.txt
+            build/n02-ci-internet/run/network-dhcp-*/stderr.txt
+            build/n02-ci-internet/run/network-dhcp-*/network-peer.json
+            build/n02-ci-internet/run/network-dhcp-*/slirp.pcap
