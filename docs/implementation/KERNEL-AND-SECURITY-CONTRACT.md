@@ -166,10 +166,15 @@ ADR-L01-ARTIFACT-MAP-20261127 maps one sealed, verified, read-only and
 non-executable artifact (model weights) into a process at PDPT entry 2. The
 four calls below exist only in the `native-ai-artifact` TEST profile and
 return `-2 ENOSYS` in every other profile, as do the reserved numbers
-`0xA4`–`0xAF` in every profile. The existing ABI version applies. These rows
-specify the planned native dispatch; no profile dispatches them yet. The
+`0xA4`–`0xAF` in every profile. The existing ABI version applies. The
+`native-ai-artifact` profile dispatches them
+([`ai_artifact.rs`](../../kernel/src/m2/m3/ai_artifact.rs), runner
+`tools/run_ai_artifact.py`) over a kernel-filled synthetic artifact. Until S2
+adds the ring-3 verifier that hashes, the reference digest is a build-time host
+SHA-256 of that synthetic pattern (a test stub), so the profile shows rights,
+state, mapping and fault behaviour, not integrity. The
 [artifact state machine and registry](../../crates/kernel-core/src/artifact.rs)
-and the [rights](../../crates/capability-core/src/lib.rs) are host-tested.
+and the [rights](../../crates/capability-core/src/lib.rs) are also host-tested.
 
 | No. | Name | Arguments (register order) | Result on success | Right |
 |---|---|---|---|---|
