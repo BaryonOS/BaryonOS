@@ -668,8 +668,11 @@ halts with authenticated recovery (option B as the fail-closed fallback).
   a second, staging ESP path and makes it durable before the next boot; it
   never overwrites the current record first. The loader reads both paths
   read-only, verifies each, and uses the newest record the rules above
-  accept; an older record next to it is refused and ignored, and two records
-  with one serial halt. After both copies of the accepted pair have advanced,
+  accept; an older record next to it is refused and ignored. Two records
+  with one serial but different record digests halt. An identical copy at
+  both paths (same serial and digest), as a cut during promotion leaves
+  between the copy and the removal of the staging copy, counts as one record
+  (host model `staged_record_replacement_converges`). After both copies of the accepted pair have advanced,
   the deliverer promotes the staged record to the current path and removes
   the staging copy. `LREC` in state ACCEPTED is not by itself that signal:
   it is the TPM copy, which the loader writes before the UEFI copy, so a cut
