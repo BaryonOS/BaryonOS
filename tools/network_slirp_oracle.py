@@ -43,6 +43,20 @@ SILENT_UPSTREAM = "198.51.100.54"
 FIXTURE_ADDRESS = "93.184.216.34"
 LATE = "late.test"
 STALE_ADDRESS, FRESH_ADDRESS = "203.0.113.10", "203.0.113.20"
+# Mode 11 (owner decision 2 December 2026, #529): the agreed resolver and the one
+# external HTTP destination, both 1.1.1.1; the guest sends exactly this request.
+INTERNET_PEER, INTERNET_PORT = "1.1.1.1", 80
+INTERNET_REQUEST = (b"GET / HTTP/1.1\r\nHost: 1.1.1.1\r\nUser-Agent: BaryonOS-N02\r\n"
+                    b"Connection: close\r\n\r\n")
+# Simulation only (loopback namespace, never evidence): a fixed redirect answer.
+SIMULATED_RESPONSE = (b"HTTP/1.1 301 Moved Permanently\r\nLocation: https://1.1.1.1/\r\n"
+                      b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+# Egress probes run inside the default-deny namespace before QEMU starts.
+NEGATIVE_TCP = (("1.0.0.1", 80), ("8.8.8.8", 443), ("169.254.169.254", 80), ("168.63.129.16", 80),
+                ("168.63.129.16", 32526), ("10.0.0.1", 80), ("172.16.0.1", 80), ("192.168.0.1", 80),
+                ("1.1.1.1", 443))
+NEGATIVE_DNS = ("8.8.8.8", "168.63.129.16")
+NEGATIVE_TCP6 = (("2606:4700:4700::1111", 80),)
 MAX_PCAP_BYTES = 4 * 1024 * 1024
 MAX_FRAMES = 4096
 
@@ -148,7 +162,7 @@ def _ready(resolver):
     raise RuntimeError("Isolated DNS resolver did not answer the readiness query")
 
 
-def _isolate(directory, parent_namespaces, addresses):
+def _isolate(directory, parent_namespaces, addresses, nameserver=ISOLATED_RESOLVER):
     """Configure the disposable loopback-only namespace before launching QEMU."""
     if (parent_namespaces is None or os.getpid() != 1
             or any(current == parent for current, parent in zip(namespace_ids(), parent_namespaces, strict=True))
@@ -161,7 +175,7 @@ def _isolate(directory, parent_namespaces, addresses):
         if subprocess.check_output(["ip", family, "route", "show", "default"], timeout=5).strip():
             raise RuntimeError("The isolated resolver namespace has a default route")
     config = directory / "resolv.conf"
-    config.write_text(f"nameserver {ISOLATED_RESOLVER}\n", encoding="ascii")
+    config.write_text(f"nameserver {nameserver}\n", encoding="ascii")
     resolver_config = Path("/etc/resolv.conf").resolve(strict=True)
     subprocess.run(["mount", "--bind", str(config), str(resolver_config)], timeout=5, check=True)
     if resolver_config.read_bytes() != config.read_bytes():
@@ -286,6 +300,121 @@ def scripted_resolver(directory, parent_namespaces, mode, timeout):
         resolver.stop.set()
 
 
+def _dns_query(name: str, ident: int) -> bytes:
+    return (struct.pack("!HHHHHH", ident, 0x0100, 1, 0, 0, 0)
+            + b"".join(bytes([len(label)]) + label.encode("ascii") for label in name.split(".")) + b"\0\0\x01\0\x01")
+
+
+def _tcp_blocked(family, address, port, wait):
+    with socket.socket(family, socket.SOCK_STREAM) as probe:
+        probe.settimeout(wait)
+        try:
+            probe.connect((address, port))
+        except OSError as error:
+            return True, type(error).__name__
+        return False, "connected"
+
+
+def _dns_answered(server, wait):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.settimeout(wait)
+        query = _dns_query(NAME, 0x4e02)
+        try:
+            probe.sendto(query, (server, 53))
+            reply, sender = probe.recvfrom(4096)
+        except OSError as error:
+            return False, type(error).__name__
+        answered = sender == (server, 53) and dns_answers(reply, NAME) is not None and reply[:2] == query[:2]
+        return answered, "answered" if answered else "unrelated reply"
+
+
+def egress_probes(wait=2.0) -> dict:
+    """Positive and negative egress results inside the default-deny namespace.
+
+    The only positive probe is one DNS query to the agreed resolver: the HTTP
+    destination receives nothing but the guest's single request.
+    """
+    results = []
+    ok, detail = _dns_answered(INTERNET_PEER, wait)
+    results.append(dict(kind="positive", target=f"{INTERNET_PEER}:53/udp", ok=ok,
+                        detail=detail if ok else detail + " (host forward blocked or resolver unreachable)"))
+    for address, port in NEGATIVE_TCP:
+        blocked, detail = _tcp_blocked(socket.AF_INET, address, port, wait)
+        results.append(dict(kind="negative", target=f"{address}:{port}/tcp", ok=blocked, detail=detail))
+    for server in NEGATIVE_DNS:
+        answered, detail = _dns_answered(server, wait)
+        results.append(dict(kind="negative", target=f"{server}:53/udp", ok=not answered, detail=detail))
+    for address, port in NEGATIVE_TCP6:
+        blocked, detail = _tcp_blocked(socket.AF_INET6, address, port, wait)
+        results.append(dict(kind="negative", target=f"[{address}]:{port}/tcp", ok=blocked, detail=detail))
+    return dict(passed=all(r["ok"] for r in results), results=results)
+
+
+class InternetSimulation(threading.Thread):
+    """Mode 11 simulation in a private loopback-only namespace: 1.1.1.1 is a
+    local alias serving DNS and one fixed HTTP answer. Not N02 evidence."""
+
+    def __init__(self, deadline: float):
+        super().__init__(daemon=True)
+        self.deadline, self.error, self.queries, self.requests = deadline, None, [], []
+        self.dns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.dns.bind((INTERNET_PEER, 53))
+        self.dns.settimeout(0.1)
+        self.http = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.http.bind((INTERNET_PEER, INTERNET_PORT))
+        self.http.listen(2)
+        self.http.settimeout(0.1)
+        self.stop = threading.Event()
+
+    def run(self):
+        try:
+            while not self.stop.is_set() and time.monotonic() < self.deadline:
+                try:
+                    query, peer = self.dns.recvfrom(4096)
+                    name = _qname(query)
+                    self.queries.append(name)
+                    if name == NAME:
+                        self.dns.sendto(reply(query, addresses=(FIXTURE_ADDRESS,)), peer)
+                    elif name == NEGATIVE:
+                        self.dns.sendto(reply(query, flags=0x8183), peer)
+                except TimeoutError:
+                    pass
+                try:
+                    connection, _ = self.http.accept()
+                except TimeoutError:
+                    continue
+                with connection:
+                    connection.settimeout(5)
+                    request = b""
+                    while not request.endswith(b"\r\n\r\n") and len(request) < 4096:
+                        chunk = connection.recv(4096)
+                        if not chunk:
+                            break
+                        request += chunk
+                    self.requests.append(request == INTERNET_REQUEST)
+                    connection.sendall(SIMULATED_RESPONSE)
+        except (OSError, ValueError) as error:
+            self.error = f"{type(error).__name__}: {error}"
+
+    def finish(self) -> dict:
+        self.stop.set()
+        self.join(timeout=2)
+        self.dns.close()
+        self.http.close()
+        return dict(simulation=True, queries=self.queries, requests=self.requests, error=self.error)
+
+
+@contextmanager
+def internet_simulation(directory, parent_namespaces, timeout):
+    _isolate(directory, parent_namespaces, (INTERNET_PEER,), nameserver=INTERNET_PEER)
+    simulation = InternetSimulation(time.monotonic() + timeout)
+    simulation.start()
+    try:
+        yield simulation
+    finally:
+        simulation.stop.set()
+
+
 def upstream_queries(upstream):
     """At most two observations suffice to distinguish the exact one-query case."""
     names = []
@@ -378,6 +507,24 @@ def _options(payload: bytes) -> dict:
     return options
 
 
+def _internet_stream(syns, isn, segments) -> dict:
+    """Reassemble 1.1.1.1:80 -> guest payload by sequence (retransmissions
+    collapse); report the byte count and the status code of the first line."""
+    if isn is None:
+        return dict(syns=syns, bytes=0, status=None, gaps=False)
+    data, gaps = bytearray(), False
+    for seq in sorted(segments, key=lambda value: (value - isn) & 0xffffffff):
+        at = (seq - isn) & 0xffffffff
+        if at > len(data):
+            gaps = True
+            break
+        data[at:at + len(segments[seq])] = segments[seq]
+    line = bytes(data[:13])
+    status = (int(line[9:12]) if len(line) == 13 and line.startswith(b"HTTP/1.") and line[8:9] == b" "
+              and line[12:13] == b" " and line[9:12].isdigit() else None)
+    return dict(syns=syns, bytes=len(data), status=status, gaps=gaps)
+
+
 def parse_pcap(path: Path) -> dict:
     """Bounded summary of the filter-dump capture of the libslirp netdev."""
     with path.open("rb") as capture:
@@ -389,6 +536,7 @@ def parse_pcap(path: Path) -> dict:
     at, frames, guest, slirp, other = 24, 0, 0, 0, 0
     acks, dns, http_syns, foreign = [], [], 0, []
     queries, query_names, reply_packets, other_ip, replies = {}, [], 0, 0, []
+    internet_syns, internet_segments, internet_isn = 0, {}, None
     order = {}
     network = ipaddress.ip_network(NET)
     while at < len(data):
@@ -416,7 +564,8 @@ def parse_pcap(path: Path) -> dict:
             continue
         ihl = (frame[14] & 0xf) * 4
         protocol, src, dst = frame[23], socket.inet_ntoa(frame[26:30]), socket.inet_ntoa(frame[30:34])
-        body = frame[14 + ihl:]
+        # Trim to the IP total length: short frames carry Ethernet padding.
+        body = frame[14 + ihl:14 + max(ihl, struct.unpack("!H", frame[16:18])[0])]
         if source == GUEST_MAC and src != "0.0.0.0" and (ipaddress.ip_address(src) not in network
                                                         or ipaddress.ip_address(dst) not in network
                                                         and dst != "255.255.255.255"):
@@ -424,6 +573,16 @@ def parse_pcap(path: Path) -> dict:
         if protocol == 6 and len(body) >= 14 and source == GUEST_MAC and dst == HOST:
             if body[13] & 0x12 == 0x02 and struct.unpack("!H", body[2:4])[0] == HTTP_PORT:
                 http_syns += 1
+        if protocol == 6 and len(body) >= 20 and source == GUEST_MAC and dst == INTERNET_PEER:
+            if body[13] & 0x12 == 0x02 and struct.unpack("!H", body[2:4])[0] == INTERNET_PORT:
+                internet_syns += 1
+        if (protocol == 6 and len(body) >= 20 and destination == GUEST_MAC and src == INTERNET_PEER
+                and struct.unpack("!H", body[:2])[0] == INTERNET_PORT):
+            seq, offset = struct.unpack("!I", body[4:8])[0], (body[12] >> 4) * 4
+            if body[13] & 0x12 == 0x12:
+                internet_isn = (seq + 1) & 0xffffffff
+            elif len(body) > offset:
+                internet_segments[seq] = body[offset:]
         if protocol != 17 or len(body) < 8:
             continue
         sport, dport = struct.unpack("!HH", body[:4])
@@ -454,5 +613,6 @@ def parse_pcap(path: Path) -> dict:
                                 addresses=answer[1] if answer else None))
     return dict(frames=frames, guest_frames=guest, slirp_frames=slirp, other_frames=other,
                 dhcp_acks=acks, dns_responses=dns, dns_queries=query_names, dns_reply_packets=reply_packets, dns_replies=replies,
+                internet=_internet_stream(internet_syns, internet_isn, internet_segments),
                 http_syns=http_syns, foreign=foreign,
                 other_ip=other_ip)
