@@ -1,0 +1,45 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "e80f424413bbb70bef48c966209664a5d4f51a5d",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "normal/result.json",
+      "original_sha256": "4fc21803d2b364f3740986f75c7f2b545c403950635d040494895292e2d14cfb",
+      "sanitised_sha256": "5b9690747c1a6ad4dc184bf3041754d37f2a727bc7e55e8e0d2993bf042770d6",
+      "reason": "paths"
+    },
+    {
+      "path": "power/result.json",
+      "original_sha256": "be023b53ce475557a7485fd5cb284279c7f4b1d91343a6d9079ae079209e473d",
+      "sanitised_sha256": "a2ac0568e64c0162ee9843487846cf7663c290ebe20196bc253ff8be00eb301c",
+      "reason": "paths"
+    },
+    {
+      "path": "power-lock/result.json",
+      "original_sha256": "22eddee1fe31d4e43486791a43a60a5eb16bf58bc809f9435abbba84c2d0752f",
+      "sanitised_sha256": "3775c195c2a5f6c2bb459b8f537088a2445890826a4a984602abc745b8a8712a",
+      "reason": "paths"
+    },
+    {
+      "path": "power-lock-exit/result.json",
+      "original_sha256": "e1bb2d9a7cb828e627ef66627861a3c5cc187f0770bbebdc3a88c36980114015",
+      "sanitised_sha256": "9de94f8b91f08743e9ce7945eafb873cc1bd67228dc7438f858f9ed57af0c455",
+      "reason": "paths"
+    },
+    {
+      "path": "power-lock-noscrub/result.json",
+      "original_sha256": "1f422658c233163c641559874ca4d8da8fc09b2d79e9b8961c69ad02c388d67f",
+      "sanitised_sha256": "a724e9bbaffdd6c31584a36012bb7dabe518264d04ccf714023a1ba72299d2f2",
+      "reason": "paths"
+    },
+    {
+      "path": "power-s3/result.json",
+      "original_sha256": "cd8c9ec4f8938147258f8771d12868cff7405a8463b67140a310058e6b17059a",
+      "sanitised_sha256": "68924b323cc4344bff8d086fd27d9c1673cff92d03349327b08ab85bfb4fb863",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": []
+}

@@ -149,6 +149,43 @@ pub fn actor(pid: u64) -> Actor {
     }
 }
 
+mod scope {
+    /// Owner of volume domain 0 (A03 object scope, B1/B4). The broker copies
+    /// the kernel-written startup word once, at construction; the field is
+    /// private and nothing can change it afterwards, so no request or IPC
+    /// supplies or rewrites an owner.
+    ///
+    /// ```
+    /// use nieuw_os_task_grant_broker_example::DomainOwner;
+    /// let owner = DomainOwner::from_startup_word(7);
+    /// assert!(owner.admits(7) && !owner.admits(8));
+    /// ```
+    ///
+    /// ```compile_fail
+    /// let mut owner = nieuw_os_task_grant_broker_example::DomainOwner::from_startup_word(7);
+    /// owner.0 = 8; // private: the owner cannot be rewritten after the copy
+    /// ```
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct DomainOwner(u64);
+
+    impl DomainOwner {
+        /// From the kernel-written startup word; 0 means no recorded owner.
+        pub const fn from_startup_word(word: u64) -> Self {
+            Self(word)
+        }
+
+        /// The owner check: true only when a nonzero owner equals
+        /// `session_user`, the kernel-reported user of the sender's session.
+        /// Owner 0 denies every user. No administrator or system owner
+        /// encoding is defined yet; when one is, it must deny here as well.
+        pub const fn admits(self, session_user: u64) -> bool {
+            self.0 != 0 && session_user == self.0
+        }
+    }
+}
+
+pub use scope::DomainOwner;
+
 const HANDLES: usize = 4;
 
 pub struct Broker<T: Transport> {
@@ -160,13 +197,23 @@ pub struct Broker<T: Transport> {
     registered: [Option<(Object, usize)>; 2],
     /// Broker-side index of issued grants: holder, object and core handle.
     handles: [Option<(Actor, Object, Handle)>; HANDLES],
+    /// Owner of volume domain 0, fixed at construction.
+    owner: DomainOwner,
 }
 
 impl<T: Transport> Broker<T> {
+    /// A broker with no recorded domain owner: `handle_in_session` denies
+    /// every request.
+    pub fn new(transport: T, epoch: u64) -> Self {
+        Self::with_owner(transport, epoch, DomainOwner::from_startup_word(0))
+    }
+
     /// Registers each of `OBJECTS` at its current volume revision (STAT). An
     /// object whose STAT fails stays unregistered and can never be granted.
-    pub fn new(transport: T, epoch: u64) -> Self {
+    /// `owner` must come from the kernel-written startup word, never from IPC.
+    pub fn with_owner(transport: T, epoch: u64, owner: DomainOwner) -> Self {
         let mut broker = Self {
+            owner,
             volume: Client::new(transport, epoch, 1),
             grants: Grants::new(1),
             registered: [None; 2],
@@ -373,6 +420,25 @@ impl<T: Transport> Broker<T> {
         Ok(before - after)
     }
 
+    /// Session-scoped request path (A03 specification, section 5 step 3).
+    /// `session_user` must be the kernel-reported user of the sender's
+    /// `Active` session, never a request field. The owner check runs first: a
+    /// mismatch, or owner 0, denies before any object or grant lookup, prompt
+    /// or transport call. Not enforced natively yet: the native bin still
+    /// calls `handle` until the kernel writes the owner word and session
+    /// records exist.
+    pub fn handle_in_session(
+        &mut self,
+        sender: u64,
+        session_user: u64,
+        request: Request,
+    ) -> (u64, [u8; DATA_MAX], usize) {
+        if !self.owner.admits(session_user) {
+            return (STATUS_DENIED, [0; DATA_MAX], 0);
+        }
+        self.handle(sender, request)
+    }
+
     /// Decides one request. `sender` must be the kernel-supplied sender PID.
     /// Returns the reply status, data and data length (as `decode_reply`).
     pub fn handle(&mut self, sender: u64, request: Request) -> (u64, [u8; DATA_MAX], usize) {
@@ -575,6 +641,10 @@ mod tests {
 
     /// Seeds objects 1 and 2 (first commit is `REVISION`), then starts the broker.
     fn setup_with(one: &[u8]) -> (Broker<Recorder>, Client<Seeder>) {
+        setup_owned(one, DomainOwner::from_startup_word(0))
+    }
+
+    fn setup_owned(one: &[u8], owner: DomainOwner) -> (Broker<Recorder>, Client<Seeder>) {
         let volume = Rc::new(RefCell::new((
             Service::new(VOLUME_EPOCH, Table::EMPTY, false),
             Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]),
@@ -589,7 +659,7 @@ mod tests {
             stale_at: None,
             fail_at: None,
         };
-        let broker = Broker::new(recorder, VOLUME_EPOCH);
+        let broker = Broker::with_owner(recorder, VOLUME_EPOCH, owner);
         assert_eq!(ops(&broker), [wire::STAT, wire::STAT]);
         (broker, seeder)
     }
@@ -668,6 +738,103 @@ mod tests {
             object,
             claimed_actor,
         }
+    }
+
+    // A03 box 5 (host): object-ownership and scope check before any prompt.
+    const USER_A: u64 = 0x0a;
+    const USER_B: u64 = 0x0b;
+
+    /// A broker owned by `owner` with a live READ grant on object 1 for OWNER,
+    /// so every deny below is decided by the owner check alone.
+    fn owned_granted(owner: u64) -> Broker<Recorder> {
+        let mut broker = setup_owned(CONTENT, DomainOwner::from_startup_word(owner)).0;
+        broker
+            .trusted_grant(
+                OWNER,
+                OBJECT_ONE,
+                REVISION,
+                RIGHT_READ,
+                DURATION_UNTIL_CLOSE,
+            )
+            .unwrap();
+        broker
+    }
+
+    #[test]
+    fn owner_check_admits_only_the_recorded_nonzero_owner() {
+        let owner = DomainOwner::from_startup_word(USER_A);
+        assert!(owner.admits(USER_A));
+        assert!(!owner.admits(USER_B));
+        assert!(!owner.admits(0));
+        let none = DomainOwner::from_startup_word(0);
+        for user in [0, USER_A, USER_B, u64::MAX] {
+            assert!(!none.admits(user));
+        }
+    }
+
+    #[test]
+    fn owner_session_is_served() {
+        let mut broker = owned_granted(USER_A);
+        let (status, data, length) =
+            broker.handle_in_session(OWNER, USER_A, request(OP_READ, OBJECT_ONE, OWNER));
+        assert_eq!((status, &data[..length]), (STATUS_OK, &CONTENT[..]));
+    }
+
+    #[test]
+    fn other_user_is_denied_before_any_lookup_or_transport_call() {
+        let mut broker = owned_granted(USER_A);
+        for op in [OP_READ, OP_WRITE, OP_CLOSE, OP_RETIRE] {
+            for object in [OBJECT_ONE, OBJECT_TWO, 99] {
+                assert_eq!(
+                    broker.handle_in_session(OWNER, USER_B, request(op, object, OWNER)),
+                    (STATUS_DENIED, [0; DATA_MAX], 0)
+                );
+            }
+        }
+        // Only the two startup STATs: the deny reached no transport.
+        assert_eq!(ops(&broker), [wire::STAT, wire::STAT]);
+        // The grant is untouched (the CLOSE above was denied, not applied).
+        assert_eq!(broker.live_grants(OWNER), 1);
+    }
+
+    #[test]
+    fn owner_zero_denies_every_session() {
+        for mut broker in [owned_granted(0), granted()] {
+            for user in [0, USER_A, USER_B] {
+                assert_eq!(
+                    broker
+                        .handle_in_session(OWNER, user, request(OP_READ, OBJECT_ONE, OWNER))
+                        .0,
+                    STATUS_DENIED
+                );
+            }
+            assert_eq!(ops(&broker), [wire::STAT, wire::STAT]);
+            assert_eq!(broker.live_grants(OWNER), 1);
+        }
+    }
+
+    #[test]
+    fn owner_is_fixed_after_construction() {
+        let mut broker = owned_granted(USER_A);
+        // Requests carrying the other user's id in every app-supplied field
+        // change nothing: the owner comes only from the startup word.
+        for op in [OP_READ, OP_WRITE, OP_CLOSE, OP_RETIRE, USER_B] {
+            let _ = broker.handle(OWNER, request(op, USER_B, USER_B));
+            let _ = broker.handle_in_session(OWNER, USER_B, request(op, USER_B, USER_B));
+        }
+        assert_eq!(broker.owner, DomainOwner::from_startup_word(USER_A));
+        assert_eq!(
+            broker
+                .handle_in_session(OWNER, USER_B, request(OP_READ, OBJECT_ONE, OWNER))
+                .0,
+            STATUS_DENIED
+        );
+        assert_eq!(
+            broker
+                .handle_in_session(OWNER, USER_A, request(OP_READ, OBJECT_ONE, OWNER))
+                .0,
+            STATUS_OK
+        );
     }
 
     #[test]
