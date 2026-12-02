@@ -67,8 +67,10 @@ interval, so no clock synchronisation between devices is needed.
   (including Alt+Tab and paste) and the S1 and frame-pacing stimuli. It has no
   free-text, programmable key-sequence or other OS-command path.
 - **Physical arming.** A switch or jumper on the rig arms it; disarmed, it emits no
-  reports. The rig is unplugged from RC-1 outside sessions, is never attached to the
-  owner's personal computer, and is labelled as a keystroke-injection device.
+  reports. It is armed only after RC-1 shows the desktop marker, so it never sends input
+  to firmware or the loader. The rig is unplugged from RC-1 outside sessions and during
+  every other physical protocol, is never attached to the owner's personal computer, and
+  is labelled as a keystroke-injection device.
 - **Stimuli.**
   - **S1, calibrated test surface (diagnostic decomposition).** A TEST-only window
     whose 64 × 64 logical-pixel patch switches between black and white on each input,
@@ -143,9 +145,21 @@ display model and refresh rate.
   boot order or Secure Boot keys.
 - **100 cold starts.** Each from power off: either the owner presses the physical
   power button, or an MCU-driven relay in parallel with the front-panel power switch
-  does it, only if the owner permits that physical modification. Per start: time to
-  the desktop marker, boot success, and verification by hash of the designated test
-  data on isolated test storage. Every failure is recorded; none is retried silently.
+  does it, only if the owner permits that physical modification.
+  - **Route to the removable medium.** Each start reaches the USB medium either (i) by
+    the owner's manual selection in the firmware's one-time boot menu, or (ii) without
+    any input, when RC-1's existing and unchanged firmware boot order already starts the
+    removable medium. The boot order is never changed (`OD-HW-BOOT`), and the rig is
+    disarmed during boot, so it never sends keys to the firmware. The route is recorded
+    per start.
+  - **Intervals.** I1: power-on (the power step in the power-meter log, ±1 s) to the
+    loader's `BOOT:EBS_OK` serial marker; I1 includes the manual menu selection under
+    route (i) and is reported but not budgeted. I2: `BOOT:EBS_OK` to the desktop marker
+    (`SHELL_READY` or the image's named desktop marker), from run-relative serial
+    capture times. No boot-time budget exists in tier 1; I2 is reported per start.
+  - **Pass.** 100 of 100 starts reach the desktop marker and pass the hash check of the
+    designated test data on isolated test storage. Every failure is recorded; none is
+    retried silently.
 - **24-hour run.** The rig injects the combined workload in cycles of fixed length
   for 24 hours. Recorded: every U02 sample, lost-input events (no reaction within 5 s),
   crashes, restarts, end-of-cycle memory, power, and a data-integrity check by hash at
@@ -209,8 +223,11 @@ section 2 (rig) and this section (pipeline).
 6. The owner signs the sanitised record with the separate hardware-evidence key
    (`ssh-keygen -Y sign ... -n baryonos-hw-evidence`, decision O2). The published
    `allowed_signers` principal is neutral (for example `baryonos-hw-evidence`), never a
-   personal e-mail address or name. Records follow
-   `docs/drivers/physical-protocols.json` and are checked by `tools/hw_evidence.py`.
+   personal e-mail address or name. Records follow the hardware-evidence record schema
+   that H defines for the privacy and isolation decision, including its optional `rig`
+   object, and are checked by `tools/hw_evidence.py`. The earlier format that publishes
+   a raw inventory and serial log is not used for R02 records; the sanitiser's fields are
+   written against H's published schema.
 7. Publication goes into a new `docs/verification/r02-physical-*-YYYYMMDD/` directory.
    No automatic upload exists at any step.
 
