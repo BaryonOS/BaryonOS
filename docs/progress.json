@@ -2061,7 +2061,7 @@
       },
       {
         "id": "P02",
-        "remaining": "updated 2026-12-02 @6d1cfe01: open items: (1) native client queue persistence across a guest restart (P02-T3 slice 3, owner GO 27 Nov, P with B); (2) authenticated peer and real transport for resume (P with N); (3) LAN/internet transition with unchanged authority (P with N); (4) #653 replacement-coordinator stale-access boundary (B ruling requested).",
+        "remaining": "updated 2026-12-02 @6d1cfe01: open items: (1) native client queue persistence across a guest restart (P02-T3 slice 3, owner GO 27 Nov, P with B); (2) authenticated peer and real transport for resume (P with N); (3) LAN/internet transition with unchanged authority (P with N); (4) #653 replacement-coordinator stale-access fix under B's fail-closed ruling of 2 Dec: P implements it with the variant-1/variant-2 negative tests and the mutation control B requires; a native NAS anchor domain or custodian stays an owner decision.",
         "requirements": [
           {
             "description": "Previously authorized peers resume automatically",
@@ -2087,7 +2087,7 @@
               "native"
             ],
             "observation": "updated 2026-12-02 @6d1cfe01: The bounded queue keeps local and observed remote ciphertext, enforces CAS conflicts and never treats Unknown as an ACK; the native resume stage shows a stale-base edit end in Conflict with no write and a reconciled edit commit revision 2.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: (1) authenticated, encrypted durable client checkpoint (slice 3, P with B); (2) the #653 replacement and rollback boundary (P with B); (3) a user-visible conflict flow (U with P).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) authenticated, encrypted durable client checkpoint (slice 3, P with B); (2) the #653 fail-closed replacement and rollback fix under B's 2 Dec ruling, with its negative tests (P); (3) a user-visible conflict flow (U with P).",
             "evidence": [
               "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-client/src/checkpoint.rs",
               "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-client/README.md",

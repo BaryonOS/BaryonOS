@@ -171,10 +171,13 @@ worktree status, ownership and freshness against that comment.
   `updated 2026-12-02 @6d1cfe01` and a numbered list of open items with
   owners. Score and status are unchanged.
 - #653 (P02-T3 host checkpoint recovery) stays draft and closes no P04 box,
-  so it waits. Its replacement-coordinator stale-access boundary is put to B
-  for a ruling on #628 (fail closed, or a serialized host authority
-  predicate); the OWNER question of 27 Nov 22:21Z on #592 is withdrawn if B
-  rules within its mandate. The uncommitted local WIP for that fix was
+  so it waits. B ruled on 2 Dec 2026 that the fail-closed boundary is inside
+  the existing #628 host contract (issuecomment-7342051686), with five binding
+  conditions, variant-1/variant-2 negative tests with a lost response and a
+  replacement coordinator, and a mutation control; the remaining work is P's
+  implementation. The host part of the OWNER question of 27 Nov 22:21Z on #592
+  is withdrawn; a native NAS anchor domain, holder or custodian stays an owner
+  decision. The uncommitted local WIP for that fix was
   recorded as abandoned in its current form on 2 Dec; it was never pushed,
   reviewed or fully tested, and a later fix starts again from the published
   head and B's ruling.
