@@ -7,10 +7,9 @@ conveniences and never the source of truth. Tasks come from
 `docs/progress.json`, the roadmap ledger, issues and pull requests; newer ADRs
 and live evidence take precedence.
 
-State as of 27 Nov 2026 14:05Z (main 10091f5b).
+State as of 2 Dec 2026 10:30Z (main 6d1cfe01).
 
-**Live handoff:** the newest "HANDOFF" comment on issue #592, currently
-https://github.com/BaryonOS/BaryonOS/issues/592#issuecomment-7217363475
+**Live handoff:** the newest comment starting "HANDOFF P" on issue #592
 (HEADs, commands and exit codes, not-run list, next safe action). Graphify is
 optional context only; every fact here and in that comment can be reproduced
 from the repository and GitHub. On resume, first verify branch, HEAD,
@@ -163,11 +162,33 @@ worktree status, ownership and freshness against that comment.
 - A new `tools/test_nas.py` stage or failure label must extend the
   `safe_serial_evidence` allowlists.
 
+## Roadmap Golf (#667)
+
+- Focus: one criterion at a time, P04 first, then P01. The P04 checklist is
+  the "GOLF P04" comment on #667; every P PR closes at least one box on it,
+  and work that closes no box waits.
+- Step 0 (this refresh): the P01-P04 `delivery_review` rows carry
+  `updated 2026-12-02 @6d1cfe01` and a numbered list of open items with
+  owners. Score and status are unchanged.
+- #653 (P02-T3 host checkpoint recovery) stays draft and closes no P04 box,
+  so it waits. Its replacement-coordinator stale-access boundary is put to B
+  for a ruling on #628 (fail closed, or a serialized host authority
+  predicate); the OWNER question of 27 Nov 22:21Z on #592 is withdrawn if B
+  rules within its mandate. The uncommitted local WIP for that fix was
+  recorded as abandoned in its current form on 2 Dec; it was never pushed,
+  reviewed or fully tested, and a later fix starts again from the published
+  head and B's ruling.
+
 ## Next
 
-1. P02-T3 slice 3 (#628): after B answers, write the ADR for the guest
-   store, then the native wiring.
-2. P01-T2 and P03: design and ADRs with B and N within the owner decisions.
+1. P04 item 4: a native stage that interrupts the NAS between revoke WRITE
+   and revoke PURGE, then repairs; disk oracle and runner allowlists extended.
+   The stage word and exit observation live in the kernel fixture
+   `kernel/src/m2/m3/nas.rs`, outside the P write set: agree that part with K.
+2. P04 item 5: the volume-error path during revoke/evict fails closed (fault
+   injection agreed with K or S).
+3. Remaining P04 items wait on A/B (administrator identity), U (LP-21) and
+   N (authenticated transport); then P01.
 
 Handoff threads: #592 (live HANDOFF), #554 (P02-T3). Update
 the live handoff before an ownership change or a stop.
