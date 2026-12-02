@@ -257,7 +257,7 @@ pub(super) fn syscall(s: &mut State, slot: usize, number: u64, args: [u64; 6]) -
             // H04-TXDOWN: -27 is a completion (counted at collection), not a
             // refusal; like -8 it is never counted in `denied`.
             #[cfg(feature = "test-system-net-link")]
-            if code == link::TX_EDGE {
+            if code == link::TX_EDGE && number == 0x71 {
                 return (code, 0);
             }
             if code != -8 {
@@ -1293,6 +1293,8 @@ pub(super) mod link {
         assert!(observations >= c.events && (!l.supported || c.queries > 0));
         // H04-TXDOWN: every edge completion is also a completion.
         assert!(c.tx_edge_completed <= r.tx_completed);
+        // The harness drops the link on a quiet wire (no TX in flight at the
+        // edge), so only the TXDOWN profiles may see a TX cross an edge.
         #[cfg(not(any(
             feature = "test-system-net-link-txdown",
             feature = "test-system-net-link-txctl"
