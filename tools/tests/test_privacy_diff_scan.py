@@ -152,6 +152,9 @@ class Allowlist(unittest.TestCase):
     def test_allowlist_file_may_name_cidrs_but_nothing_else(self):
         self.assertEqual(rules(f'cidr = "{PRIVATE}/32"', scan.ALLOWLIST), [])
         self.assertEqual(rules(f"reason = \"seen at {HOME}\"", scan.ALLOWLIST), ["home-path"])
+        self.assertEqual(rules(f"reason = \"seen at {PRIVATE}\"", scan.ALLOWLIST), ["private-ip"])
+        self.assertEqual(rules(f"# {PRIVATE}", scan.ALLOWLIST), ["private-ip"])
+        self.assertEqual(rules(f'cidr = "{PRIVATE}/32"  # also {PRIVATE}', scan.ALLOWLIST), ["private-ip"])
 
     def test_repository_allowlist_loads(self):
         self.assertTrue(all(entry["reason"] for entry in scan.load_allowlist(scan.ROOT)))
@@ -161,10 +164,11 @@ class Denylist(unittest.TestCase):
     def test_local_denylist_outside_the_repository(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "deny.txt"
-            path.write_text("# comment\nzz-synthetic-host\n", encoding="utf-8")
+            path.write_text("# comment\n  # zz-indented-comment\nzz-synthetic-host\n", encoding="utf-8")
             with mock.patch.dict(os.environ, {"PRIVACY_SCAN_DENYLIST": str(path)}):
                 denylist = scan.load_denylist()
         self.assertEqual(rules("ping ZZ-Synthetic-Host.local", denylist=denylist), ["local-denylist"])
+        self.assertEqual(rules("x # zz-indented-comment", denylist=denylist), [])
 
     def test_denylist_inside_the_repository_is_refused(self):
         with mock.patch.dict(os.environ, {"PRIVACY_SCAN_DENYLIST": str(scan.ROOT / "README.md")}):
@@ -229,6 +233,34 @@ class Diff(unittest.TestCase):
         found = [r for path, _, text in scan.added_lines("HEAD~1", "HEAD", self.repo)
                  for r in scan.scan_line(path, text, [], [])]
         self.assertIn("mac-address", found)
+
+    def run_main(self):
+        out = io.StringIO()
+        with mock.patch.object(scan, "ROOT", self.repo), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(io.StringIO()):
+            code = scan.main(["--base", "HEAD~1", "--head", "HEAD"])
+        return code, out.getvalue()
+
+    def test_a_path_holding_a_value_is_withheld_from_the_report(self):
+        mac = "-".join(["08", "1b", "2c", "3d", "4e", "5f"])
+        (self.repo / f"nic-{mac}.txt").write_text("x\n", encoding="utf-8")
+        (self.repo / "plain.txt").write_text(f"{HOME}/x\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "path")
+        code, out = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertNotIn(mac, out)
+        self.assertIn("<path withheld: it contains a finding>:0: mac-address", out)
+        self.assertIn("plain.txt:1: home-path", out)
+
+    def test_a_malformed_proposed_allowlist_fails_before_it_lands(self):
+        (self.repo / ".github").mkdir()
+        (self.repo / scan.ALLOWLIST).write_text('[[allow]]\nrule = "nope"\npaths = ["x"]\nreason = "r"\n',
+                                                 encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "bad allowlist")
+        with self.assertRaises(ValueError):
+            self.run_main()
 
     def test_a_file_turned_into_a_symlink_is_scanned(self):
         (self.repo / "a.txt").unlink()

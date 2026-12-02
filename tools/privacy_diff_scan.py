@@ -173,7 +173,7 @@ def load_denylist() -> list[str]:
     if path.is_relative_to(ROOT):
         raise ValueError("the denylist must live outside the repository")
     return [line.strip().lower() for line in path.read_text(encoding="utf-8").splitlines()
-            if line.strip() and not line.startswith("#")]
+            if line.strip() and not line.strip().startswith("#")]
 
 
 def scan_line(path: str, text: str, entries: list[dict], denylist: list[str]) -> list[str]:
@@ -181,8 +181,8 @@ def scan_line(path: str, text: str, entries: list[dict], denylist: list[str]) ->
     for rule, patterns in RULES.items():
         for match in (m for pattern in patterns for m in pattern.finditer(text)):
             value = match.group(1) if match.groups() else match.group(0)
-            # The allowlist names its reviewed CIDRs; its other rules still apply.
-            if rule == "private-ip" and path == ALLOWLIST:
+            # The allowlist names its reviewed CIDRs on cidr lines only; its other lines are scanned in full.
+            if rule == "private-ip" and path == ALLOWLIST and re.fullmatch(r"\s*cidr\s*=\s*\"[^\"#]*\"\s*", text):
                 continue
             if not _ignored(rule, value) and not _allowed(entries, rule, path, value):
                 found.append(rule)
@@ -238,11 +238,14 @@ def main(argv=None) -> int:
     parser.add_argument("--head", default="HEAD")
     args = parser.parse_args(argv)
     entries, denylist = load_allowlist(ROOT, args.base), load_denylist()
+    load_allowlist(ROOT, args.head)  # a malformed proposed allowlist fails here, not after it lands
     findings = [(path, line, rule) for path, line, text in added_lines(args.base, args.head, ROOT)
                 for rule in scan_line(path, text, entries, denylist)]
     for path, line, rule in findings:
-        # Never print the value: the location and rule are enough to fix it.
-        print(f"{path}:{line}: {rule}")
+        # Never print the value: the location and rule are enough to fix it. A path that itself holds a
+        # value is withheld too, so the log does not republish it.
+        shown = "<path withheld: it contains a finding>" if scan_line(path, path, entries, denylist) else path
+        print(f"{shown}:{line}: {rule}")
     if findings:
         print(f"privacy scan: {len(findings)} finding(s) in added lines; remove the value or add a reviewed "
               f"entry with a reason to {ALLOWLIST} when it is not personal", file=sys.stderr)
