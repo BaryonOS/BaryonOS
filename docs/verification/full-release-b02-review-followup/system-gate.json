@@ -26,8 +26,8 @@
         "test_system_*.py"
       ],
       "exit": 0,
-      "stdout": "/home/simon/projects/nieuw-os-b02/build/fu-system/logs/system-host-0.stdout.txt",
-      "stderr": "/home/simon/projects/nieuw-os-b02/build/fu-system/logs/system-host-0.stderr.txt"
+      "stdout": "<home>/projects/nieuw-os-b02/build/fu-system/logs/system-host-0.stdout.txt",
+      "stderr": "<home>/projects/nieuw-os-b02/build/fu-system/logs/system-host-0.stderr.txt"
     },
     {
       "command": [
@@ -41,15 +41,15 @@
         "nieuw-os-sdk-runtime"
       ],
       "exit": 0,
-      "stdout": "/home/simon/projects/nieuw-os-b02/build/fu-system/logs/system-host-1.stdout.txt",
-      "stderr": "/home/simon/projects/nieuw-os-b02/build/fu-system/logs/system-host-1.stderr.txt"
+      "stdout": "<home>/projects/nieuw-os-b02/build/fu-system/logs/system-host-1.stdout.txt",
+      "stderr": "<home>/projects/nieuw-os-b02/build/fu-system/logs/system-host-1.stderr.txt"
     }
   ],
   "stages": [
     {
       "case": "normal",
       "passed": true,
-      "run_directory": "/home/simon/projects/nieuw-os-b02/build/fu-system/run/system-normal-efd85cf51b5b4d1994e8dbe3d159e975",
+      "run_directory": "<home>/projects/nieuw-os-b02/build/fu-system/run/system-normal-efd85cf51b5b4d1994e8dbe3d159e975",
       "raw_qemu_exit": 33,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "46253293f67bf503008318f3b095137dc455fda3ef5e8f2df001c912531f182b",
@@ -58,7 +58,7 @@
     {
       "case": "recover",
       "passed": true,
-      "run_directory": "/home/simon/projects/nieuw-os-b02/build/fu-system/run/system-recover-3afd5d6e57fb44d88ad1c5662c5b4dc8",
+      "run_directory": "<home>/projects/nieuw-os-b02/build/fu-system/run/system-recover-3afd5d6e57fb44d88ad1c5662c5b4dc8",
       "raw_qemu_exit": 33,
       "before_sha256": "46253293f67bf503008318f3b095137dc455fda3ef5e8f2df001c912531f182b",
       "after_sha256": "46253293f67bf503008318f3b095137dc455fda3ef5e8f2df001c912531f182b",
@@ -66,5 +66,5 @@
     }
   ],
   "final_kernel_sha256": "5187b2acf37b5babd5625909fb7faab1be12cc5741d6f386f019ee00f37ff0b1",
-  "final_manifest": "/home/simon/projects/nieuw-os-b02/build/fu-system/manifest.json"
+  "final_manifest": "<home>/projects/nieuw-os-b02/build/fu-system/manifest.json"
 }
