@@ -23,6 +23,8 @@ pub struct Session {
     pub principal: u64,
     /// v7 only: service-issued, never reused during this service instance.
     pub upload_token: u32,
+    /// The `CreateOnly` identifier the session was begun under (0 = `Full`).
+    pub binding: u32,
     pub object: usize,
     pub expected: u64,
     pub request_id: u64,
@@ -56,6 +58,8 @@ pub struct InstallVersion {
 pub struct InstallSession {
     pub principal: u64,
     pub upload_token: u32,
+    /// The `CreateOnly` identifier the install was begun under (0 = `Full`).
+    pub binding: u32,
     pub object: usize,
     pub request_id: u64,
     pub n: usize,
@@ -113,6 +117,21 @@ impl Staged {
             Self::Install(s) => s.upload_token,
         }
     }
+    /// The `CreateOnly` identifier the session was begun under (0 = `Full`).
+    pub fn binding(&self) -> u32 {
+        match self {
+            Self::Upload(s) => s.binding,
+            #[cfg(feature = "l2-install")]
+            Self::Install(s) => s.binding,
+        }
+    }
+    fn set_binding(&mut self, id: u32) {
+        match self {
+            Self::Upload(s) => s.binding = id,
+            #[cfg(feature = "l2-install")]
+            Self::Install(s) => s.binding = id,
+        }
+    }
     fn bind(&mut self, principal: u64, token: u32) {
         match self {
             Self::Upload(s) => (s.principal, s.upload_token) = (principal, token),
@@ -127,6 +146,95 @@ impl Staged {
             Self::Install(s) => &s.chunks[..s.chunk_count],
         }
     }
+}
+
+/// Per-endpoint authority within the endpoint's domain
+/// (docs/implementation/VOLUME-ENDPOINT-BINDINGS.md). Only the trusted
+/// adapter chooses it, from the ingress a request arrived on (I1); no body
+/// field, request ID, token or object number selects or widens it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Binding {
+    /// Today's behaviour: every operation of the domain.
+    Full,
+    /// Export portal: the non-mutating operations only (4.1).
+    ReadOnly,
+    /// Restore portal: reads plus creation under the state rules of 4.2. The
+    /// identifier is issued by `Service::open_create_only`.
+    CreateOnly(u32),
+}
+
+/// Simultaneously live `CreateOnly` bindings (3.2: one per domain).
+pub const CREATE_ONLY_BINDINGS: usize = 2;
+
+/// The non-mutating operations this build serves (4.1). An allow-list: a
+/// code added later is refused until it is classified here (I5).
+const fn reads(operation: u16) -> bool {
+    matches!(
+        operation,
+        wire::STAT
+            | wire::READ
+            | wire::LIST
+            | wire::COLLECTION_STAT
+            | wire::DOMAIN_STAT
+            | wire::VERSION_STAT
+    ) || cfg!(feature = "l2-install") && operation == wire::PROVENANCE_STAT
+}
+
+/// The operation class of a binding (3.3 step 2), a pure function of the
+/// operation code: `true` when the binding may send the operation at all.
+/// For `CreateOnly` the state rules of 4.2 still apply afterwards; the
+/// identifier is not checked here.
+pub const fn permitted(binding: Binding, operation: u16) -> bool {
+    match binding {
+        Binding::Full => true,
+        Binding::ReadOnly => reads(operation),
+        Binding::CreateOnly(_) => {
+            reads(operation)
+                || matches!(
+                    operation,
+                    wire::BEGIN
+                        | wire::APPEND
+                        | wire::COMMIT
+                        | wire::ABORT
+                        | wire::META
+                        | wire::COLLECTION
+                )
+                || cfg!(feature = "l2-install")
+                    && matches!(
+                        operation,
+                        wire::INSTALL_BEGIN
+                            | wire::INSTALL_APPEND
+                            | wire::INSTALL_COMMIT
+                            | wire::INSTALL_COLLECTION
+                    )
+        }
+    }
+}
+
+/// Operations that continue or end a staged session (4.2 session rule).
+const fn continues(operation: u16) -> bool {
+    matches!(
+        operation,
+        wire::APPEND | wire::COMMIT | wire::ABORT | wire::INSTALL_APPEND | wire::INSTALL_COMMIT
+    )
+}
+
+/// What one `CreateOnly` binding did to one slot of its domain (3.2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Rights {
+    /// Set by every own COMMIT or INSTALL_COMMIT; permits META.
+    created: bool,
+    /// Assigned per own COMMIT; permits a further BEGIN on a present slot.
+    fresh: bool,
+    /// Entry revision after the own last COMMIT, INSTALL_COMMIT or META.
+    last: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CreateOnly {
+    id: u32,
+    domain: usize,
+    slots: [Rights; PER_DOMAIN],
 }
 
 struct Cache {
@@ -193,6 +301,9 @@ pub struct Service {
     uncertain: bool,
     // Separate counters avoid revealing another domain's upload activity.
     next_upload_token: [u32; DOMAINS],
+    /// Live `CreateOnly` bindings; identifiers are never reused (3.1).
+    bindings: [Option<CreateOnly>; CREATE_ONLY_BINDINGS],
+    next_binding: u32,
     pub counters: Counters,
 }
 
@@ -243,6 +354,8 @@ impl Service {
             admission_checked: false,
             uncertain: false,
             next_upload_token: [1; DOMAINS],
+            bindings: [None; CREATE_ONLY_BINDINGS],
+            next_binding: 1,
             counters: Counters::default(),
         }
     }
@@ -286,10 +399,28 @@ impl Service {
     /// Handle one already sender-authenticated request. `domain` must come from
     /// the kernel-bound endpoint the request arrived on, never from the body.
     pub fn handle(&mut self, domain: usize, body: &[u8; SIZE], disk: &mut impl Disk) -> [u8; SIZE] {
+        self.handle_bound(domain, Binding::Full, body, disk)
+    }
+
+    /// `handle` for an ingress with an explicit `binding`, which the trusted
+    /// adapter derives from that ingress exactly like `domain` (I1).
+    pub fn handle_bound(
+        &mut self,
+        domain: usize,
+        binding: Binding,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> [u8; SIZE] {
         assert!(domain < DOMAINS);
-        // Legacy callers cannot replace, append, commit or cancel an active
-        // token-bound upload, even with a colliding request ID/revision.
         if let Ok(request) = wire::validate_request(body, self.epoch, domain) {
+            // Binding class, identifier and session rule (3.3 steps 2-3)
+            // before every pre-check below and before any session is taken.
+            if let Err(status) = self.admit(domain, binding, &request) {
+                self.counters.rejected += 1;
+                return wire::error_reply(&request, self.epoch, status, 0);
+            }
+            // Legacy callers cannot replace, append, commit or cancel an active
+            // token-bound upload, even with a colliding request ID/revision.
             if matches!(
                 request.operation,
                 wire::BEGIN
@@ -308,7 +439,7 @@ impl Service {
                 return wire::error_reply(&request, self.epoch, Status::Busy, 0);
             }
         }
-        self.handle_inner(domain, body, disk)
+        self.handle_inner(domain, binding, body, disk)
     }
 
     /// v7 entry point. `principal` MUST come from the kernel-delivered sender
@@ -319,6 +450,18 @@ impl Service {
         &mut self,
         domain: usize,
         principal: u64,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> [u8; SIZE] {
+        self.handle_for_bound(domain, principal, Binding::Full, body, disk)
+    }
+
+    /// `handle_for` for an ingress with an explicit `binding` (I1).
+    pub fn handle_for_bound(
+        &mut self,
+        domain: usize,
+        principal: u64,
+        binding: Binding,
         body: &[u8; SIZE],
         disk: &mut impl Disk,
     ) -> [u8; SIZE] {
@@ -334,8 +477,14 @@ impl Service {
                 );
             }
         };
-        let rejected =
-            |status| upload::wrap(wire::error_reply(&request, self.epoch, status, 0), token);
+        let epoch = self.epoch;
+        let rejected = |status| upload::wrap(wire::error_reply(&request, epoch, status, 0), token);
+        // 3.3 steps 2-3: before the principal, `uncertain`, staged-session
+        // and Quota checks below.
+        if let Err(status) = self.admit(domain, binding, &request) {
+            self.counters.rejected += 1;
+            return rejected(status);
+        }
         if principal == 0 {
             self.counters.rejected += 1;
             return rejected(Status::Access);
@@ -352,7 +501,7 @@ impl Service {
                 self.counters.rejected += 1;
                 return rejected(Status::Quota);
             };
-            let response = self.handle_inner(domain, &canonical, disk);
+            let response = self.handle_inner(domain, binding, &canonical, disk);
             if wire::header(&response).status != Status::Ok as i32 {
                 return upload::wrap(response, 0);
             }
@@ -364,17 +513,179 @@ impl Service {
                 .bind(principal, issued);
             return upload::wrap(response, issued);
         }
-        if matches!(
-            request.operation,
-            wire::APPEND | wire::COMMIT | wire::ABORT | wire::INSTALL_APPEND | wire::INSTALL_COMMIT
-        ) && !self.sessions[domain]
-            .as_ref()
-            .is_some_and(|s| s.principal() == principal && s.upload_token() == token)
+        if continues(request.operation)
+            && !self.sessions[domain]
+                .as_ref()
+                .is_some_and(|s| s.principal() == principal && s.upload_token() == token)
         {
             self.counters.rejected += 1;
             return rejected(Status::Access);
         }
-        upload::wrap(self.handle_inner(domain, &canonical, disk), token)
+        upload::wrap(self.handle_inner(domain, binding, &canonical, disk), token)
+    }
+
+    /// Trusted adapter only, never a wire operation: issue a new `CreateOnly`
+    /// identifier for `domain` with no rights yet (3.2). `Busy` when
+    /// `CREATE_ONLY_BINDINGS` are live or the counter would wrap; identifiers
+    /// are never reused within this instance.
+    pub fn open_create_only(&mut self, domain: usize) -> Result<u32, Status> {
+        assert!(domain < DOMAINS);
+        let Some(free) = self.bindings.iter().position(Option::is_none) else {
+            return Err(Status::Busy);
+        };
+        let Some(next) = self.next_binding.checked_add(1) else {
+            return Err(Status::Busy);
+        };
+        let id = self.next_binding;
+        self.next_binding = next;
+        self.bindings[free] = Some(CreateOnly {
+            id,
+            domain,
+            slots: [Rights::default(); PER_DOMAIN],
+        });
+        Ok(id)
+    }
+
+    /// Trusted adapter only: end a `CreateOnly` binding. Every session begun
+    /// under `id` is discarded (counted like `detach`) and its rights are
+    /// forgotten. Idempotent; returns the number of discarded sessions.
+    pub fn end_binding(&mut self, id: u32) -> usize {
+        if id == 0 {
+            return 0;
+        }
+        let mut discarded = 0;
+        for staged in &mut self.sessions {
+            if staged.as_ref().is_some_and(|s| s.binding() == id) {
+                *staged = None;
+                self.counters.aborted_sessions += 1;
+                discarded += 1;
+            }
+        }
+        for live in &mut self.bindings {
+            if live.as_ref().is_some_and(|b| b.id == id) {
+                *live = None;
+            }
+        }
+        discarded
+    }
+
+    /// The live `CreateOnly` binding `id` of `domain` (I5), by position.
+    fn create_only(&self, domain: usize, id: u32) -> Option<usize> {
+        self.bindings
+            .iter()
+            .position(|b| b.as_ref().is_some_and(|b| b.id == id && b.domain == domain))
+    }
+
+    /// 3.3 steps 2 and 3. Uses no table, cache or disk state; only the
+    /// session slot of `domain`, which a `Full` BEGIN may replace (4.3).
+    fn admit(&mut self, domain: usize, binding: Binding, request: &Header) -> Result<(), Status> {
+        let operation = request.operation;
+        if !permitted(binding, operation) {
+            return Err(Status::Access);
+        }
+        let owner = self.sessions[domain].as_ref().map(Staged::binding);
+        match binding {
+            Binding::ReadOnly => Ok(()),
+            Binding::CreateOnly(id) => {
+                if self.create_only(domain, id).is_none() {
+                    return Err(Status::Access);
+                }
+                match operation {
+                    // Never replace a session: Busy before anything is taken.
+                    wire::BEGIN | wire::INSTALL_BEGIN | wire::INSTALL_COLLECTION
+                        if owner.is_some_and(|owner| owner != id) =>
+                    {
+                        Err(Status::Busy)
+                    }
+                    // Access also without a session: hides another's (I6).
+                    operation if continues(operation) && owner != Some(id) => Err(Status::Access),
+                    _ => Ok(()),
+                }
+            }
+            Binding::Full => {
+                let foreign = owner.is_some_and(|owner| owner != 0);
+                if operation == wire::BEGIN && foreign {
+                    // A portal cannot block the owner's endpoint (4.3).
+                    self.sessions[domain] = None;
+                    self.counters.aborted_sessions += 1;
+                } else if continues(operation) && foreign {
+                    return Err(Status::Access);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// The create-only state rules of 4.2 (3.3 step 5), checked before the
+    /// operation's own state checks. A refusal changes nothing.
+    fn create_only_rule(&self, domain: usize, id: u32, request: &Header) -> Result<(), Status> {
+        let rights = match self.create_only(domain, id) {
+            Some(index) => self.bindings[index]
+                .as_ref()
+                .map_or(Rights::default(), |b| {
+                    b.slots[request.object as usize - domain * PER_DOMAIN]
+                }),
+            None => return Err(Status::Access),
+        };
+        let entry = &self.table.entries[request.object as usize];
+        let allowed = match request.operation {
+            // COMMIT re-checks the BEGIN rule (defence in depth, 4.2).
+            wire::BEGIN | wire::COMMIT => {
+                if rights.created {
+                    entry.revision == rights.last && (!entry.present || rights.fresh)
+                } else {
+                    !entry.present
+                }
+            }
+            wire::META => rights.created && entry.present && entry.revision == rights.last,
+            // Creation only: no rename, no removal, no present collection.
+            wire::COLLECTION => {
+                request.name_length != 0
+                    && !self.table.collection(domain, request.aux as usize).present
+            }
+            _ => true,
+        };
+        if allowed {
+            Ok(())
+        } else {
+            Err(Status::Access)
+        }
+    }
+
+    /// After a successful create-only request: tag a newly staged session
+    /// with its binding (I4) and record the slot rights (3.2).
+    fn record(&mut self, domain: usize, id: u32, request: &Header) {
+        let object = request.object as usize;
+        let revision = self.table.entries[object].revision;
+        if matches!(request.operation, wire::BEGIN | wire::INSTALL_BEGIN) {
+            if let Some(staged) = self.sessions[domain].as_mut() {
+                staged.set_binding(id);
+            }
+            return;
+        }
+        let Some(index) = self.create_only(domain, id) else {
+            return;
+        };
+        let Some(binding) = self.bindings[index].as_mut() else {
+            return;
+        };
+        let rights = &mut binding.slots[object - domain * PER_DOMAIN];
+        match request.operation {
+            wire::COMMIT => {
+                // Assigned, not accumulated (3.2).
+                rights.fresh =
+                    request.revision == 0 || rights.fresh && request.revision == rights.last;
+                rights.created = true;
+                rights.last = revision;
+            }
+            wire::INSTALL_COMMIT => {
+                rights.created = true;
+                rights.fresh = true;
+                rights.last = revision;
+            }
+            wire::META => rights.last = revision,
+            _ => {}
+        }
     }
 
     /// Trusted adapter/supervisor notification only, never a wire operation.
@@ -401,6 +712,7 @@ impl Service {
     fn handle_inner(
         &mut self,
         domain: usize,
+        binding: Binding,
         body: &[u8; SIZE],
         disk: &mut impl Disk,
     ) -> [u8; SIZE] {
@@ -426,8 +738,14 @@ impl Service {
                 | wire::VERSION_STAT
                 | wire::PROVENANCE_STAT
         );
+        let rule = match binding {
+            Binding::CreateOnly(id) if mutating => self.create_only_rule(domain, id, &request),
+            _ => Ok(()),
+        };
         let result = if mutating && self.read_only {
             Err((Status::Access, 0))
+        } else if let Err(status) = rule {
+            Err((status, 0))
         } else {
             match request.operation {
                 wire::STAT => self.stat(&request),
@@ -457,7 +775,12 @@ impl Service {
             }
         };
         match result {
-            Ok(body) => body,
+            Ok(body) => {
+                if let Binding::CreateOnly(id) = binding {
+                    self.record(domain, id, &request);
+                }
+                body
+            }
             Err((status, revision)) => {
                 if status == Status::Unknown {
                     self.counters.unknown += 1;
@@ -542,6 +865,7 @@ impl Service {
         let mut session = Session {
             principal: 0,
             upload_token: 0,
+            binding: 0,
             object,
             expected: request.revision,
             request_id: request.request_id,
@@ -1363,6 +1687,7 @@ impl Service {
         let mut session = InstallSession {
             principal: 0,
             upload_token: 0,
+            binding: 0,
             object,
             request_id: request.request_id,
             n: manifest.count,
@@ -1722,5 +2047,27 @@ mod install_commit_tests {
         assert_eq!(reply.status, Status::Stale as i32);
         assert!(service.sessions[0].is_none());
         assert_eq!(service.counters.table_writes, 0);
+    }
+}
+
+#[cfg(test)]
+mod binding_counter_tests {
+    use super::*;
+
+    /// N20e (counter part): an exhausted identifier counter never wraps to
+    /// an identifier issued before; nothing is issued.
+    #[test]
+    fn exhausted_binding_counter_never_wraps() {
+        let mut service = Service::new(7, Table::EMPTY, false);
+        service.next_binding = u32::MAX;
+        for _ in 0..2 {
+            assert_eq!(service.open_create_only(0), Err(Status::Busy));
+            assert_eq!(service.bindings, [None; CREATE_ONLY_BINDINGS]);
+            assert_eq!(service.next_binding, u32::MAX);
+        }
+        service.next_binding = u32::MAX - 1;
+        assert_eq!(service.open_create_only(1), Ok(u32::MAX - 1));
+        assert_eq!(service.open_create_only(1), Err(Status::Busy));
+        assert_eq!(service.next_binding, u32::MAX);
     }
 }
