@@ -1655,6 +1655,8 @@ change the volume wire's authorization behaviour and need their own
 specification and host tests (route step R4). Until then, restore's
 non-overwrite guarantee rests on trusted portal code, and this document does not
 claim service enforcement.
+The R4 specification is `docs/implementation/VOLUME-ENDPOINT-BINDINGS.md`
+*[design, revision 3, 2 December 2026]*.
 
 ### 4.3 Mapping onto capability-core and the kernel
 
