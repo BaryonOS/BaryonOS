@@ -35,7 +35,10 @@ One microcontroller (MCU) is both the input device and the clock for both ends o
 interval, so no clock synchronisation between devices is needed.
 
 - **Input side.** The MCU enumerates on RC-1 as a USB HID keyboard and mouse (boot
-  protocol compatible). For each sample it reads its free-running microsecond timer
+  protocol compatible). Its USB descriptor towards RC-1 exposes **only** these HID
+  interfaces: no CDC serial, mass-storage, vendor, reset or DFU interface (on RP2040 or
+  RP2350 the SDK's USB reset interface is disabled). RC-1, which runs the system under
+  test, has no way to reflash or reconfigure the rig. For each sample it reads its free-running microsecond timer
   (`t0`) and arms the HID report in the same critical section. `t0` corresponds to the
   moment a physical key or button would close. The USB polling delay of the host
   controller is therefore part of the measured latency, as it is for a real keyboard,
@@ -50,19 +53,37 @@ interval, so no clock synchronisation between devices is needed.
   light to dark) and a validity flag.
 - **Logging.** The MCU writes records to a local microSD card (preferred) or to a
   USB-to-serial adapter on an isolated logging computer designated by the owner. It
-  never uses a network. RC-1 sees only the HID device.
+  never uses a network. RC-1 sees only the HID device. Logging is **one-way**: the MCU
+  never forwards bytes that RC-1 originates (HID output and LED reports included) to the
+  logger, and the logger accepts only the fixed record format. If the logging computer
+  is the owner's personal computer, the binding privacy decision part B item 1 applies:
+  separate owner permission per test, no access to personal data, raw logs only in
+  private storage.
+- **Firmware and flashing.** The rig firmware is project code with a recorded build
+  hash. It is flashed only through the physical boot-select route from the
+  owner-designated logging computer, never from RC-1. The firmware hash is part of every
+  session record.
+- **Fixed stimulus set.** The firmware can emit only the frozen interactions of section 7
+  (including Alt+Tab and paste) and the S1 and frame-pacing stimuli. It has no
+  free-text, programmable key-sequence or other OS-command path.
+- **Physical arming.** A switch or jumper on the rig arms it; disarmed, it emits no
+  reports. The rig is unplugged from RC-1 outside sessions, is never attached to the
+  owner's personal computer, and is labelled as a keystroke-injection device.
 - **Stimuli.**
   - **S1, calibrated test surface (diagnostic decomposition).** A TEST-only window
     whose 64 × 64 logical-pixel patch switches between black and white on each input,
-    through the normal input, application and compositor path.
+    through the normal input, application and compositor path. The measurement image
+    freezes clock, timer and banner repaints for S1.
   - **S2, real interface (acceptance).** The real interactions of section 7. The sensor
     covers the element that changes. An interaction whose luminance step under the
     sensor is too small for reliable detection (section 4, calibration C3) is reported
-    as **not measurable**, never as passed. No clock, timer, banner or animated content
-    may repaint under the sensor during a sample; the measurement image freezes such
-    repaints, and a sample with a non-input repaint under the sensor is invalid.
+    as **not measurable**, never as passed. A sample starts only after at least 500 ms
+    of static luminance under the sensor; a sample with any transition under the sensor
+    that the input did not cause is invalid. (The repaint freeze of clock, timer and
+    banner content applies to S1 only.)
 - **Frame pacing.** A TEST-only surface alternates black and white on every presented
-  frame for 10 s. The sensor records each transition; the MCU logs every interval.
+  frame for at least 20 s per configuration. The sensor records each transition; the
+  MCU logs every interval.
 
 ## 3. Uncertainty budget (bound: at most 1 ms per interval)
 
@@ -145,12 +166,16 @@ R owns the method. Acceptance requires the physical profile of this protocol.
 | (a) regular local feedback | `t0` to the first visible change | p50 ≤ 50 ms, p95 ≤ 100 ms, p99 ≤ 200 ms | key in the calculator; key in a Materiaal text field; Tab focus move in Materiaal; pointer press on a button; pointer click that moves focus between windows |
 | (b) light completion | `t0` to the visible finished result | p95 ≤ 250 ms | the finished results of the class (a) inputs; switcher shown; Alt+Tab switch completed; minimised window restored; clipboard paste shown |
 | (c) external-I/O action | `t0` to visible feedback, and `t0` to a visible progress indication | both ≤ 250 ms | Materiaal save |
-| (d) frame pacing | interval between presented frames | at the active refresh rate; 60 Hz base, no cap; late frame = interval > 1.5 × refresh period | TEST surface of section 2 |
+| (d) frame pacing | interval between presented frames | at the active refresh rate (60 Hz base, no cap): median interval within ±5 % of the refresh period; late frames (interval > 1.5 × period) at most 0.1 % of at least 1000 intervals; no interval above 2.0 × period | TEST surface of section 2 |
 
-- Samples: at least 100 valid samples per class, from at least 4 interactions with at
-  least 25 valid samples each (class c: at least 100 samples of its one interaction).
-  Class (d): at least 100 intervals. Nearest-rank percentiles over pooled samples of one
-  class and configuration (ADR rule 4). No outlier removal.
+- Samples: at least 100 valid samples per class, from at least 4 **measurable**
+  interactions with at least 25 valid samples each. Interactions that are not
+  measurable (section 2) do not count towards the 4 but stay in the report. Classes (a)
+  and (b) each need at least one keyboard and at least one pointer interaction
+  measured; otherwise the class is not met. Class (c): at least 100 valid samples per
+  sensor placement, with feedback and progress indication measured separately.
+  Class (d): at least 1000 intervals per configuration. Nearest-rank percentiles over
+  pooled samples of one class and configuration (ADR rule 4). No outlier removal.
 - Configurations: RC-1's native resolution at 100 % and at 200 % (HiDPI), matching the
   window-session profiles; if the panel is at least 2560 pixels wide, also at its
   native recommended scale. The same targets apply; each configuration is evaluated
@@ -161,17 +186,30 @@ R owns the method. Acceptance requires the physical profile of this protocol.
 
 ## 8. Privacy and evidence pipeline (binding owner decision, 2 December 2026)
 
+Conditions 1 to 10 of B's review of this method (#685, 2 December 2026) are written into
+section 2 (rig) and this section (pipeline).
+
 1. Execution only on isolated RC-1 hardware, never on the owner's daily computer; no
    network connection of the rig; no self-hosted runner or remote access.
 2. Raw data (MCU logs, power logs, serial logs) stays local in private storage.
-3. Sanitisation keeps only the allowlist: timings, counts, calibration statistics,
-   image and source hashes, power values, and the public specifications of the
-   dedicated test hardware (CPU model, display model, refresh rate). It removes serial
-   numbers, UUIDs, MAC and IP addresses, hostnames, user names, paths and photos.
+3. Sanitisation is **default-deny**: the sanitiser emits only the named fields of a
+   fixed record schema and drops everything else; it does not redact raw logs. Allowed
+   fields: run-relative timings, counts, calibration statistics, image, source and
+   firmware hashes, power values, the date (day resolution) and model-level
+   specifications of the dedicated test hardware (CPU model, display model, refresh
+   rate, resolution, RAM size, firmware vendor and version). Never emitted: anything
+   device-unique, explicitly including the display's EDID serial number and manufacture
+   week and year, disk and USB serial numbers, SMBIOS UUIDs, MAC and IP addresses,
+   hostnames, user names, paths, photos and wall-clock times of day. The schema drops
+   EDID-derived fields by name because the OS may log EDID. The sanitiser's tests
+   include negative fixtures containing each of these items, and its output must
+   contain none of them. B reviews the sanitiser code.
 4. A secret and privacy scan runs on the sanitised files.
 5. The owner approves publication.
 6. The owner signs the sanitised record with the separate hardware-evidence key
-   (`ssh-keygen -Y sign ... -n baryonos-hw-evidence`, decision O2); records follow
+   (`ssh-keygen -Y sign ... -n baryonos-hw-evidence`, decision O2). The published
+   `allowed_signers` principal is neutral (for example `baryonos-hw-evidence`), never a
+   personal e-mail address or name. Records follow
    `docs/drivers/physical-protocols.json` and are checked by `tools/hw_evidence.py`.
 7. Publication goes into a new `docs/verification/r02-physical-*-YYYYMMDD/` directory.
    No automatic upload exists at any step.
