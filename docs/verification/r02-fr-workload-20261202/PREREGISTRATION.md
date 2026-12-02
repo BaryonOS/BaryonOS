@@ -25,7 +25,7 @@ acceptance (ADR-R02-L1-BUDGETS-20261127 tier 2).
 ## 2. Limits (tier 1, unchanged)
 
 No new number is introduced here. A value that is not in ADR-R02-L1-BUDGETS-20261127
-is an owner candidate (section 5) until the project owner decides it.
+stays an owner decision (section 5) until the project owner decides it.
 
 | Cell | Tier 1 target | Operational rule |
 |---|---|---|
@@ -52,13 +52,23 @@ is an owner candidate (section 5) until the project owner decides it.
 
 Source: N's answer on #530 (main `341b732f`). It is bounded by the owner decision of
 2 December, 10:13Z, in [#529 issuecomment-7342146552](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7342146552).
+Updated with N's cycle input on the owner decision of 17:01Z (sent to R on 2 December,
+about 17:05Z; N's delta check on this PR confirms it).
 
 - **Per-cycle action (VM-FR).** A DHCP lease, a DNS A resolution of the fixture name,
   and one HTTP request through the broker to a host-loopback oracle under libslirp
-  (`tools/run_network_dhcp.py --case slirp`).
-- **External request.** At most one external request per run, until the owner decides
-  otherwise (section 5). Repeated external traffic per cycle is not covered by the
-  current owner decision. The external destination (#692) is not on `main` yet.
+  (`tools/run_network_dhcp.py --case slirp`), with slirp `restrict=on` and local resolver
+  fixtures. No cycle traffic leaves the QEMU or host loopback.
+- **External request (owner decision of 2 December 2026, 17:01Z, [#667 issuecomment-7352792950](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7352792950) item 1).**
+  Each cycle uses the local host-loopback oracle only. At most one external request per
+  run, and only inside the authorised, isolated GitHub-hosted CI environment under its
+  existing network conditions. No external test connection is made from the owner's
+  private infrastructure. It runs only in the existing hosted `restrict=off` job, to the
+  single fixed HTTP host already approved for N02 (#692, `99ebae84`): no new destination
+  and no retry to another host. A failed external request is recorded as an environment
+  observation, not as a cycle failure.
+- **Fault injections** are reproducible and seeded. N02 and N04 budgets and acceptance
+  criteria are not lowered; the cycle reuses the existing oracles only.
 
 | Failure | Expected outcome | Recovery check | VM injection | Artefact |
 |---|---|---|---|---|
@@ -69,6 +79,13 @@ Source: N's answer on #530 (main `341b732f`). It is bounded by the owner decisio
 | Link down and up | withdrawal, offline state | re-lease and re-resolution | QMP `set_link` | `--case link`; libslirp uplink mode 12 (#701, draft) |
 | DHCP NAK | lease refused | reacquire | synthetic peer | `--case dhcp` |
 | Device reset | quarantine, no stale TX | service restored | runner case | `run_network_service.py --case device-reset` |
+| TCP reset, loss or backpressure | bounded error, no hang | next request succeeds | open (host tests only) | to be named by N |
+| Revoke of a live network grant | access denied | grant stays denied after reconnect | broker revoke | to be named by N |
+
+Integrity checks after each network fault, around every cold start and at shutdown (N):
+the broker handle and socket count is back to baseline (no leak); a revoked grant stays
+denied after reconnect; the DHCP lease is re-acquired; no unauthorised frame reaches the
+peer.
 
 Open items, from N:
 
@@ -87,12 +104,17 @@ These records follow PROTOCOL.md §5 and §6:
 
 All logs are local. Nothing is logged over a network.
 
-## 5. Owner candidates (not frozen)
+## 5. Decisions and remaining owner questions
 
-- Cycle length and module order (U2).
-- Repeated external network traffic over the 24-hour run (N1).
-- Integrity check points per cold start and at the end of the run (S2).
-- The failure-injection schedule: which failure, and how often per cycle or per N cycles (N2, S1).
+The owner decided on 2 December 2026, 17:01Z ([#667 issuecomment-7352792950](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7352792950) item 1):
+
+- **External traffic (N1): decided.** See section 3.1.
+- **Delegated to R, decided with N, S, U and K (not frozen yet):** cycle length and module
+  order (U2); integrity checks per cycle, after relevant fault injections, around cold
+  starts and at shutdown (S2); the fault-injection schedule (N2, S1); reproducible
+  workloads and measurement methods. They are frozen under section 6 before execution.
+- **Still owner decisions:** any limit value not in ADR-R02-L1-BUDGETS-20261127. Existing
+  performance budgets and acceptance criteria are not lowered.
 
 ## 6. Freeze rule
 
