@@ -3,7 +3,7 @@
   "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
   "assessment_basis": "parent_commit",
   "branch": "claude/k-a03-session-identity-20261202",
-  "task": "A03 box 3 / GOLF K-KERNEL K1c (docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md, PR #680): kernel-issued session principal in capability-core: manifest-only, non-delegable SESSION_ISSUE and SESSION_OBSERVE rights, a two-slot session table with index|generation<<32 keys, immutable per-process bindings written only at registration, lock/unlock with unlock_epoch, three-step retirement freeing a slot only after its last bound process passed Engine::exit, and freeze on issuer exit; host tests and engine mutation controls",
+  "task": "A03 box 3 / GOLF K-KERNEL K1c (docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md revision 5, PR #680): kernel-issued session principal in capability-core (SESSION_ISSUE/SESSION_OBSERVE, session table, immutable bindings, unlock_epoch and switch_epoch, retirement and issuer-death retirement), syscalls 0xB0-0xB4 and the TEST-only single-CPU native fixture test-session-principal with a labelled session-service probe",
   "previous_score": 43,
-  "summary": "43/100 unchanged. Engine layer and host tests only in this head: no kernel syscall, native profile or broker binding exists yet, so no A03 capability, native evidence or acceptance changes. The M1, M4 and M5 smoke regressions are run against this head."
+  "summary": "43/100 unchanged. Engine, kernel syscalls and one TEST-only native fixture (raw QEMU 33, local) for A03 box 3 only. A03 also needs the trusted session service (box 4), the broker binding (box 7), the trusted dialog, hosted CI and independent verification, so no A03 acceptance or score change."
 }
