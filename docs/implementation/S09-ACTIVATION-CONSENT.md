@@ -9,7 +9,7 @@ dialog, with no silent or automatic activation, and with consent that is
 explicit, scoped, revocable and understandable for consumers worldwide.
 
 It is written against **ADR-S09-CONSENT-ROUTE-20261202**, which is *proposed*
-on draft PR #743 (head `da155d7e`) and not yet accepted. Until that ADR is
+on draft PR #743 (head `e2ba92a0`) and not yet accepted. Until that ADR is
 accepted, every rule here that depends on it is a proposal. Production
 activation stays an owner-only decision (section 12).
 
@@ -28,11 +28,11 @@ this document; *[open]* is unresolved and listed in section 13;
 
 Sources, in order of precedence where they disagree:
 
-1. ADR-S09-CONSENT-ROUTE-20261202 (PR #743 at `da155d7e`), including the owner
+1. ADR-S09-CONSENT-ROUTE-20261202 (PR #743 at `e2ba92a0`), including the owner
    decision on its item 6 (PR #743, issuecomment-7351439231).
 2. B's binding review of that ADR (PR #743, issuecomment-7351473606, corrected
-   in issuecomment-7351491538), conditions 1–5. Where the ADR text is weaker
-   (its items 7 and 8), B's conditions apply.
+   in issuecomment-7351491538), conditions 1–5. These are folded into ADR items 3, 4, 5, 7 and 8 at
+   `e2ba92a0`; on any difference, B's conditions apply.
 3. S09-DESTINATION-SERVICE.md section 3.4 and rows N39–N44 (PR #747 at
    `3753f090`), the consumer contract of the cold-freshness anchor.
 4. [S09-DESTINATION-SERVICE.md](S09-DESTINATION-SERVICE.md) on `main`
