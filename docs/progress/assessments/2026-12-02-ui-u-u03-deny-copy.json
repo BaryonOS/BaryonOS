@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ui-u-u03-deny-copy-20261202",
+  "task": "UI-U GOLF U03-2 (#667): specific copy for a service deny (Service(Access)) in Materiaal, with a host deny row",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. status_label and compact_status_label now map Service(Access) to its own copy ('Geen toestemming voor dit document. Er is niets gewijzigd.' / 'Geen toestemming. Niets gewijzigd.') instead of the generic failure. The copy names the document and that nothing changed, not a failed save, because Access also answers READ for a cross-domain object. Test evidence: sr07_deny_has_specific_copy is no longer ignored and also checks that deny differs from the read-only mode copy; a new recovery-matrix row recovers the v7 volume service read-only from the same disk, so a real BEGIN is refused with Access, and asserts the draft, caret and focus are kept at 100 % and 200 %, the semantic Status equals the deny copy, no COMMIT is sent, revision 1 and the original bytes remain, and every disk sector is byte-identical. Two mutation controls fail as expected (deny arm removed; service kept writable). ui/native: 148 host tests passed, 0 ignored; clippy -D warnings, fmt and the x86_64-unknown-none scalar build pass on Rust 1.100.0. This closes GOLF U03-2 at host level only. Native refusal on the read-only window-session profile (U03-1), the native unchanged-disk oracle (U03-3) and a hosted run job (U03-4) remain; no human trial has run."
+}

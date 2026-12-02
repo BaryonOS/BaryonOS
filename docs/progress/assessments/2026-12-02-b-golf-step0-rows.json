@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/b03-s7-native-20261127",
+  "task": "Roadmap Golf step 0 (#667): refresh specialist B's delivery_review rows for B02, B04, B05 and B06 to main 6d1cfe01 with concrete remaining lists; clarify the U13c promotion signal in REL-05 section 10.5",
+  "previous_score": 43,
+  "summary": "43/100 unchanged; no status change. B02 rows now record the KEY1 relay (#486), ADR-B02-T3-ANCHOR-20261127 and the host-only S7 authority (#649); B06 records the capability-free native AI job fixture (#538) as partial. B02, B04, B05 and B06 remain open; nothing here is acceptance evidence.",
+  "criteria": ["B02", "B04", "B05", "B06"]
+}
