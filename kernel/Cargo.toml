@@ -184,6 +184,8 @@ native-qsim-job = ["milestone-m4"]
 # L01: one ring-3 SSE2 AI job plus the fpu-b canary; single CPU, no sleep/wake.
 native-ai-job = ["fpu-context", "monotonic-clock"]
 native-sdk-app = ["milestone-m4"]
+# L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
+native-ai-artifact = ["milestone-m4"]
 test-sdk-app-denied = ["native-sdk-app"]
 # A03 grant broker; reuses the sdk-app dispatch with a three-process manifest.
 # ipc-wait: the broker probes client reply endpoints (A03-T2c-3, owner option A).
@@ -286,6 +288,12 @@ test-net-service-dhcp = ["native-net-service"]
 test-net-service-link = ["test-net-service-dhcp", "test-system-net-link"]
 # N02-T6: one DHCP lease, DNS and HTTP through QEMU's libslirp router.
 test-net-service-slirp = ["test-net-service-dhcp"]
+# N02 isolated resolver fixtures (TEST only, at most one per build; the slirp
+# case is the unchanged control): 8 silent upstream, 9 malformed then truncated
+# reply, 10 superseded late reply after a timeout.
+test-net-service-slirp-timeout = ["test-net-service-slirp"]
+test-net-service-slirp-truncated = ["test-net-service-slirp"]
+test-net-service-slirp-stale = ["test-net-service-slirp"]
 # N04: the revoke manifest plus a full listener sweep at two quiescent points;
 # idle processes use the existing bounded wait ABI. The revoke case is unchanged.
 test-net-service-port-sweep = ["test-net-service-revoke", "ipc-wait"]
