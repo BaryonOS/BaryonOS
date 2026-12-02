@@ -1,6 +1,6 @@
-    Checking nieuw-os-net-protocol v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/services/net-protocol)
-    Checking nieuw-os-net-stack v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/services/net-stack)
-    Checking nieuw-os-net-config v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/services/net-config)
+    Checking nieuw-os-net-protocol v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/services/net-protocol)
+    Checking nieuw-os-net-stack v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/services/net-stack)
+    Checking nieuw-os-net-config v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/services/net-config)
 error: `assert!(true)` will be optimized out by the compiler
   --> src/time.rs:53:9
    |

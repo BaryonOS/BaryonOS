@@ -1,4 +1,4 @@
-   Compiling nieuw-os-net-stack v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/native-net-config-worktree/services/net-stack)
+   Compiling nieuw-os-net-stack v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/native-net-config-worktree/services/net-stack)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
      Running unittests src/lib.rs (target/net-config-host/debug/deps/nieuw_os_net_stack-533a77bb6c83be03)
 

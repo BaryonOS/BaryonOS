@@ -22,5 +22,5 @@
     "services/net-stack/tests/configuration.rs": "7d76937053e26da7952f4089c17ca193fdb8dc5ef5030d247bd8ddcb60225c1a",
     "services/net-config/README.md": "ca1a29aa55fd7dbf31c99fc438f539eb33f8c7f6bbc5d38764e826bb0e96a016"
   },
-  "log_sha256": "8ec009728d38a7beec3d1342f525b1a5b34b40085ab30bce90572753bf915eb7"
+  "log_sha256": "564e6c737b2831f5c697e9abca885a99012c05996f974cd8b9337cd145ccc039"
 }
