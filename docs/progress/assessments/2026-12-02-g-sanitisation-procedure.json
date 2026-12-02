@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "61276454ddf1cefa6ee13e596c38e6ec795f9c74",
+  "assessment_basis": "parent_commit",
+  "branch": "g/sanitisation-adr-20261202",
+  "task": "Record the owner's sanitisation decision and B's procedure for protected files and historical evidence as ADR-SANITISATION-PROCEDURE-20261202 (extends ADR-HW-PRIVACY-ISOLATION-20261202)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance documentation only: an ADR and one line in B's role contract; no criterion, implementation or evidence changes."
+}
