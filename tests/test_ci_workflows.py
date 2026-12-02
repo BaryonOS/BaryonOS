@@ -933,6 +933,20 @@ class WorkflowContractTests(unittest.TestCase):
                     (ROOT / other_path).read_text(encoding="utf-8"),
                 )
 
+    def test_native_network_slirp_fault_modes_run_with_separate_build_dirs(self):
+        """N02 modes 8-10 and the mode-12 link down/up case run in order, each in its own build dir."""
+        job = self.workflows[".github/workflows/net-broker-quality.yml"]["jobs"]["native-network-slirp-faults"]
+        cases = []
+        for step in job["steps"]:
+            tokens = shlex.split(step.get("run", "").replace("\\\n", " "))
+            if "tools/run_network_dhcp.py" in tokens:
+                self.assertNotIn("if", step)
+                self.assertEqual(step["env"], {"CARGO_NET_OFFLINE": "true"})
+                case = tokens[tokens.index("--case") + 1]
+                self.assertEqual(tokens[0], f'NOS_BUILD_DIR=$GITHUB_WORKSPACE/build/n02-ci-{case}')
+                cases.append(case)
+        self.assertEqual(cases, ["slirp-timeout", "slirp-truncated", "slirp-stale", "slirp-link"])
+
     def test_native_network_fault_scenarios_preserve_separate_required_reports(self):
         """Merged revocation and backpressure probes must run without overwriting evidence."""
         service = self.workflows[".github/workflows/net-broker-quality.yml"]["jobs"]["native-network-service"]
