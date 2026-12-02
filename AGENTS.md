@@ -7,6 +7,15 @@ Source quotations retain their original speaker.
 
 This is an independent OS research project. Do not use an existing OS kernel as its foundation. Begin with x86_64/QEMU/UEFI; do not install on real devices. This file defines working practices, not evidence of system security.
 
+## Bootstrap (every new or cleared session)
+
+A shared checkout may be stale; never trust it or edit it. Run `git fetch origin`, then read `origin/main` through `git show origin/main:<path>` or a fresh worktree, in this order: `AGENTS.md`, your own `.agents/roles/<role>.md`, `docs/handoffs/<role>/CURRENT.md`, and the newest `HANDOFF` comment, verified against Git and GitHub. Memory only supplements these files.
+
+- Context budget: 400k verified window; prepare the checkpoint at 70 %, choose the moment at 75 %, be CLEAR_READY at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).
+- Privacy: personal e-mail addresses are confidential personal data, commits use only the verified noreply address, and no usernames, local paths or hostnames appear in public text (issue 667, comment 7344360781; ADR-HW-PRIVACY-ISOLATION-20261202).
+- Roadmap: GOLF on issue 667.
+- Tools: RTK output filtering, Graphify MCP, Token Guard, Ponytail, ECC, CodeRabbit, and the OS-Dev skill `.agents/skills/os-dev` (see the sections below).
+
 ## Reading route
 
 The full active product assignment and binding acceptance matrix are in
@@ -50,6 +59,8 @@ Client setup and evidence limits are documented in `docs/TOKEN-GUARD.md`.
 Client-side tools such as RTK output filtering and the Ponytail minimal-change skill may be used where the client provides them; they do not replace preserved exit codes, hosted Graphify or native gates. Use one output wrapper per command: never wrap `tools/tokenguard.py run` in `rtk` or the reverse.
 
 ## Product ambition
+
+**Product vision (permanent).** Baryon OS is a full consumer operating system meant to become globally available and usable, with Europe as the primary strategic audience and no geographic limitation. International usability, accessibility, localisation, hardware compatibility, security, privacy, performance, gaming and daily consumer use remain product drivers. It is not a personal OS for the project owner: the owner's private infrastructure and development hardware never determine product architecture or hardware support.
 
 Addition of 27 October 2026: privacy must not replace normal connected functionality or a high standard of finish. Internet access, automatic resumption and synchronisation, the same OS experience on clients and NAS devices, and understandable multi-device pairing are product requirements. Request renewed permission for a new trust boundary or consequential action, not for every normal repetition within existing permissions. Temporary probe capabilities and read-only recovery are not permanent product choices. Assess both security and usability under docs/DESIGN-AMBITION.md; do not claim absolute resistance to hacking or already measured parity with existing platforms.
 
