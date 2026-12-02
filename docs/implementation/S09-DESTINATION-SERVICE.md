@@ -1632,19 +1632,32 @@ same store rolls back with it, so neither is sufficient.
 **Contract** (consumer side of the cold-freshness anchor; interface, commit
 protocol, startup rule and errors as in COLD-FRESHNESS-ANCHOR.md):
 
-1. **Domain.** One anchor domain for the consent store, allocated by B in
-   COLD-FRESHNESS-ANCHOR.md (domain ID and NV handle chosen by B). Only the
-   consent facility process holds the kernel capability for it; the
-   destination service, portal, dialog lanes, volume service and apps do not.
+1. **Domain.** Anchor domain 2 (`0x0100B312`, TEST range), allocated by B
+   for the consent store (recorded in COLD-FRESHNESS-ANCHOR.md by B; domain 1
+   stays reserved for B02 storage key state). The manifest grants its kernel
+   capability to exactly one holder, the consent facility process that commits
+   the consent store (named by S and U with the R7 design); the destination
+   service, portal, dialog lanes, volume service and apps do not hold it. The
+   per-domain extend budget is isolated from every other domain.
 2. **Store.** One consent store per device, authenticated as a B02 record,
    carrying `instance`, `prev` and its digest `D(S)` as the anchor's commit
    protocol requires.
-3. **Commit then extend.** An activation, remembered permission, revocation
-   or opt-out is effective, and is reported to the dialog and the user, only
-   after the extend X succeeds (anchor rule (a)). A revocation that was not
-   acknowledged is reported as not done. The in-boot revocation of live lanes
-   and volume-side bindings (3.3, 4.3) happens regardless, because it is
-   kernel state of the running boot.
+3. **Commit order.** A change is effective, and is reported to the dialog
+   and the user, only after its last extend succeeds (anchor rule (a)).
+   - *Activation and remembered permission:* commit then extend (A1, X), as in
+     the anchor's protocol. A replay of the older store in the window between
+     A1 and X loses only a grant that was never acknowledged (anchor rule (c)).
+   - *Revocation and opt-out:* that window would make the pre-revocation store
+     acceptable again, so the order changes: **I**, `extend(read(), D(intent))`
+     with a revocation-intent record, which moves the chain past every stored
+     store; then A1, the new store with `prev` = the chain after I; then X.
+     A cut after I leaves only stores that are `Stale` (deny-all); a cut after
+     A1 rolls the new store forward; a cut after X accepts it. No cut leaves
+     the pre-revocation store acceptable. This costs two extends per
+     revocation within the per-domain budget.
+   A revocation that was not acknowledged is reported as not done. The in-boot
+   revocation of live lanes and volume-side bindings (3.3, 4.3) happens
+   regardless, because it is kernel state of the running boot.
 4. **Startup.** The anchor's startup rule applies. Accept, and roll forward
    once, use the store. `Stale`, `Foreign`, any `AnchorError`, and a missing
    or unauthenticated store all give **deny-all**: no activation, no
@@ -1652,10 +1665,13 @@ protocol, startup rule and errors as in COLD-FRESHNESS-ANCHOR.md):
    production destination boundary does not start. The dialog states that
    consent must be given again. Denial never falls back to the store's own
    generation, to another copy, or to a network or NAS source.
-5. **Recovery after denial** *[proposal; B to confirm for this domain]*. On an
-   explicit user action in the trusted dialog, the consent facility commits a
-   new **empty** store with `prev = read()` and extends. It never re-commits
-   the content of a refused store. The chain then moves past every earlier
+5. **Recovery after denial** *[agreed with B, 2 December 2026]*. The consent
+   facility commits a new **empty** store with `prev = read()` and extends,
+   only (a) on an explicit user action in the trusted dialog with the user
+   present, never automatically; (b) after a successful `read()`: on
+   `Unavailable` or any read error nothing is committed and deny-all stays;
+   (c) with no activation, no remembered permission and no carry-over from a
+   refused store. (d) `Foreign` is handled like `Stale`. The chain then moves past every earlier
    store, so no older store can be accepted afterwards. A stray extend (anchor
    P3) still needs B's authorised re-genesis with a fresh instance.
 6. **Separation from user data.** The consent store lies outside every source
@@ -1672,9 +1688,11 @@ protocol, startup rule and errors as in COLD-FRESHNESS-ANCHOR.md):
 and capability of rule 1; M1-HAUTH enforced natively by the loader (without it
 the undefine, redefine and replay revival is not defended, see the threat
 model of COLD-FRESHNESS-ANCHOR.md); the anchor's joint native tests run for
-this domain; and N39–N44 passing natively. It does not depend on other B02
-work (KEY1 lifecycle, FR-B02N, FR-B02P, FR-B02R) unless B records a specific
-reason here. **Inherited residuals**, stated and not defended: a compromised
+this domain; B02 box (2), the generation binding of B02 box (3) for domain 2,
+and the B02 box (4) cases rollback, replay and lost revocation after a crash
+cut (scope statement of B on PR #743, issuecomment-7351473606); and N39–N44
+passing natively. KEY1 (B02 box 6) and B02 boxes (1) and (5) are not
+dependencies. **Inherited residuals**, stated and not defended: a compromised
 measured kernel (T3) can force permanent denial; a boot-path attacker before
 B04, a swtpm host administrator who restores TPM state with the store, the
 loss of both accepted-pair copies (U13c) and a physical attacker can revive an
@@ -1984,9 +2002,9 @@ review, not items of this document.
 | N36 | CREATE and APPEND refusal order (2.3, revision 3; O15) | export lane bound; (a1) another lane writing; (a2) nothing writing, and no sector free, and separately 16 entries sealed (`Busy` and `Full` cannot apply together, 2.3); (b) an entry with 525 280 bytes appended; (c) a CREATE refused with `Busy` | (a1), (a2) CREATE with an invalid label, then with a valid label; (b) APPEND of 160 bytes with the right offset, then with a wrong offset; (c) after the other entry is sealed, CREATE again on the same binding | (a1) `Invalid` -1, then `Busy` -21; (a2) `Invalid` -1, then `Full` -17 (the second CREATE reaches the operation because the refused first one left the binding's CREATE unused, O15); (b) `Range` -3 with nothing appended and the entry still `writing`, then `Stale` -10; (c) CREATE `Ok` (O15). Kills: `Full` instead of `Range` for the archive bound; a CREATE order that reports `Busy` or `Full` before a bad label; a refused CREATE that uses up the binding (the second CREATE of (a1) or (a2), or the CREATE of (c), returns `Access` -5) | S | host (R2) |
 | N37 | SEAL content digest and portal trailer check (2.7 step 3 and "Stale valid content"; *[owner decision O17, 23 November 2026]*: cases (a), (b), (d) test the service check O17 (a), case (c) the portal check O17 (b); revision 4, revision 5) | one sealed entry E1; export of E2 on lane X; the free sectors at E2's extent hold a valid v1 archive of exactly E2's sector-aligned length that differs from E2 (for the barrier-1 variant of (a) and for (b), where every write of the entry, the SEAL tail included, is lost or not stored, a stale archive of the same length need not be sector-aligned; review 8, RQ8-4): (a) a READ or VERIFY on another lane whose completion -13 resets the device while X holds completed, unflushed APPEND writes (as N33), and separately the device's own reset during the barrier-1 submission (as N26 (d)), under both reset models; (b) without a reset, a simulated disk that reports success for every write of the entry and for barrier 1 but stores none of them, so that the stale valid archive stays whole, under both reset models; (c) portal code against a service stub whose SEAL reply `aux`, and separately whose LIST record trailer FNV-64, differs from the trailer of the exported archive; (d) (revision 5) unlike the shared precondition above, a freshly formatted destination with no sealed entry, no stale archive and no fault, with APPENDs refused with `Stale` (wrong offset) and with `Full` (past the scope end) between APPENDs answered `Ok` | (a), (b) SEAL on X; then control LIST, INFO and a CREATE on a new export binding; (d) SEAL on X only; (c) the portal's export flow | (a) cache dropped and (b): S `Corrupt` -18, nothing listed, no catalog write, writing entry discarded, no safe path, so the later CREATE runs (decided: no latch, pending O9, 2.7); (a) cache kept: SEAL `Ok`, `aux` equals the sent trailer, E1 and E2 listed; (b) no reset occurs, so both reset models give the same outcome; (d) SEAL `Ok` and `aux` equals the trailer of the bytes answered `Ok` (refused APPENDs are not hashed); in (a) and (b), under both reset models, every listed entry verifies; (c) P reports the export as failed, never as sealed or confirmed, and does not repeat it blindly. Since the latching sub-question is decided (2.7), a latching implementation is a defect (revision 5; this replaces the review-6 OPT6-1 note, under which it was not counted as one). Host tests at `f993a1a3` *[PR #413]*: (a) `n37a_read_timeout_over_stale_valid_archive` (READ and VERIFY resets, sector-aligned stale archive; N33 (iii)) and `n37a_own_reset_at_barrier1_over_stale_valid_archive` (stale archive not sector-aligned); (b) `n37b_unstored_entry_writes_over_stale_valid_archive` (stale archive not sector-aligned; asserts the stale extent whole and no reset); (d) `n37_digest_covers_only_appends_answered_ok`. Kills (mutant names of CODE-REVIEW-O17-O18): a SEAL without the content comparison ((a) cache dropped and (b) list the stale archive; M1); a mismatch that sets the safe-path latch (the latch is set, and the later CREATE would return `Access` -5; M4); a mismatch that replies another status than `Corrupt` (M5: `Io`); a mismatch that writes a catalog copy (catalog write count above 0; M9); a digest updated for an APPEND refused with `Stale` or `Full` ((d) SEAL `Corrupt`; M2b, M3b); a digest that skips full-size APPENDs or is never updated ((a) cache kept and (d) SEAL `Corrupt`; M12, M13); a portal that does not compare the reported trailer ((c) reports sealed) | S + P | host (R2) for (a), (b), (d); (c) with the portal (R7) |
 | N39 | Old consent store after revocation (3.4 rules 2–4) | store S1 with activation and a remembered VERIFY for destination D, acknowledged; then a revocation of D acknowledged (store S2, chain after S2); the authentic S1 is written back (disk attacker or full-disk image restore) | reboot; the dialog asks to use the remembered VERIFY for D; the activation check runs; reboot again | `Stale`: deny-all, no remembered permission, no activation, D revoked, the production boundary not started, also after the second reboot. Kills: accepting an authentic store without the chain check; using the store's own revocation generation as freshness | D + anchor | host model, then QEMU with swtpm |
-| N40 | Cut between commit and extend of a revocation (3.4 rule 3) | revocation of D written (A1) and flushed; cut before X | reboot | roll forward once, the revocation is effective; before the cut the dialog had not reported it done. Kills: acknowledging at A1; a second extend after the roll-forward | D + anchor | host, QEMU cut |
+| N40 | Cut during a revocation (3.4 rule 3; B02 box (4), lost revocation after a crash cut) | store S1 with activation and a remembered VERIFY for D, acknowledged; revocation of D started; cut (a) after the intent extend I, (b) after A1, (c) after X; in each case the authentic S1 is also written back | reboot | (a) deny-all (`Stale`); (b) the new store rolls forward once and D is revoked; (c) D revoked; S1 is never accepted; the dialog had reported nothing done before the cut. Kills: commit-then-extend for a revocation (S1 accepted after a cut at A1); acknowledging before the last extend; a second extend after the roll-forward | D + anchor | host, QEMU cut |
 | N41 | Anchor missing, squatted or failing (3.4 rule 4) | (a) consent domain index absent; (b) squatted by an index with other attributes; (c) TPM fault at run time; (d) consent store unauthenticated | start the consent facility; activation check | deny-all and no production activation in each case; no fallback to the store's generation or another copy. Kills: fail-open on an `AnchorError` | D + K | host, QEMU with swtpm |
-| N42 | Recovery after denial (3.4 rule 5) | the state of N39 after deny-all | user action "give consent again" in the trusted dialog; afterwards S1 and S2 are written back in turn | a new empty store committed on `read()`; S1 and S2 are both `Stale`; activation and remembered permissions must be granted again. Kills: a recovery that re-commits refused content; a recovery without a user action | D + anchor | host, QEMU |
+| N42 | Recovery after denial (3.4 rule 5) | the state of N39 after deny-all; separately `Foreign` (replaced TPM) and a `read()` error | user action "give consent again" in the trusted dialog; afterwards S1 and S2 are written back in turn | a new empty store committed on `read()`; S1 and S2 are both `Stale`; activation and remembered permissions must be granted again; `Foreign` handled as `Stale`; on a `read()` error nothing is committed and deny-all stays. Kills: a recovery that re-commits refused content; a recovery without a user action; a commit after a failed `read()` | D + anchor | host, QEMU |
 | N43 | Restoring user data restores no authorisation (3.4 rule 6) | an export made while activation and a remembered VERIFY were held; both revoked afterwards and acknowledged | RESTORE through the approved route; reboot | user objects restored; consent store unchanged and the revocations stay; neither the exported archive nor the destination scope contains consent-store bytes (scan for its record header). Kills: a consent store inside a source domain or restore target | P + D + V | host, QEMU |
 | N44 | Holder of the consent anchor capability (3.4 rule 1) | profile start | count holders of the consent-domain capability; the destination service, portal, volume service and an app attempt read and extend on it; the consent facility attempts the network domain | only the consent facility holds it; every other attempt is refused; no cross-domain reach. Kills: a manifest that grants the capability to another process | K | QEMU |
 
