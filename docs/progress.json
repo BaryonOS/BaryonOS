@@ -1001,7 +1001,7 @@
       },
       {
         "id": "U03",
-        "remaining": "updated 2026-12-02 @6d1cfe01. Remaining for acceptance: (1) native refusal run: execute the test-window-session-readonly profile with a walkthrough phase that attempts save, rename and organize under the read-only grant, with Access refusals at the volume service and the live REJECTED, COMMITS and block write/flush counters asserted (runner case; U); (2) specific denied copy: Service(Access) maps to understandable read-only copy and sr07_deny_has_specific_copy is active (U); (3) unchanged-disk oracle: an independent hash of the disk image before and after the refusal run plus a cold reopen of the previous revision (U); (4) hosted evidence: the readonly-compile job of native-window-session.yml becomes a run job with stored artifacts (CI, protected workflow); (5) formal acceptance by the PR guard with the native evidence links. The History reading order (#447) is fixed by #483. Open question for the PR guard, settled before acceptance and without relaxing the criterion: whether 'understandable' requires U06 human evidence (A) or is met by native N and V evidence.",
+        "remaining": "updated 2026-12-02 @a4ee36d7. Remaining for acceptance: (1) hosted evidence: the readonly-compile job of native-window-session.yml becomes a run job with stored artifacts (CI, protected workflow; draft #719 is stacked on #702); (2) a native rename-then-save attempt under the read-only grant: rename has no separate volume operation (rename_draft is local and is persisted by the save commit, whose refusal is shown natively), but no walkthrough phase exercises it (U); (3) the evidence-level decision, settled before acceptance and without relaxing the criterion: whether 'understandable' requires U06 human evidence (A) or is met by native N and V evidence; (4) formal acceptance by the PR guard with the evidence links. Delivered: #684 (596c6036) maps Service(Access) to specific read-only copy and activates sr07_deny_has_specific_copy; #702 runs the test-window-session-readonly profile natively on a local KVM host (raw exit 33): organize and save attempts are refused by the volume service with REJECTED=2, COMMITS=0 and zero block writes and flushes, the disk image stays byte-identical and a cold reopen of that image passes; a negative control fails (docs/verification/u03-readonly-refusal-20261202/). Local KVM runs are development evidence, not hosted acceptance. The History reading order (#447) is fixed by #483.",
         "requirements": [
           {
             "description": "Open, edit, rename and organize real native documents",
@@ -1026,8 +1026,8 @@
             "verification": [
               "target"
             ],
-            "observation": "#455/#480 part1 adds the native read-only grant/profile and compiles it in CI. Host tests cover read-only and denied mutations. updated 2026-12-02 @6d1cfe01: the volume service returns Access for every mutating operation while read_only is set, and the test-window-session-readonly profile grants only BLOCK_READ and asserts READ_ONLY=1, COMMITS=0 and zero block writes and flushes at teardown; hosted CI only compiles that profile. #523 adds the client-side ReadOnly refusal for Ctrl+S on a read-only document (local native Materiaal recover probe raw exit 33 at feba6c3b; not hosted).",
-            "remaining": "No native execution of the read-only window-session profile, no walkthrough phase that attempts mutations, no specific denied copy (sr07_deny_has_specific_copy is ignored), no independent unchanged-disk oracle and no hosted run.",
+            "observation": "#455/#480 part1 adds the native read-only grant/profile and compiles it in CI. Host tests cover read-only and denied mutations. updated 2026-12-02 @6d1cfe01: the volume service returns Access for every mutating operation while read_only is set, and the test-window-session-readonly profile grants only BLOCK_READ and asserts READ_ONLY=1, COMMITS=0 and zero block writes and flushes at teardown; hosted CI only compiles that profile. #523 adds the client-side ReadOnly refusal for Ctrl+S on a read-only document (local native Materiaal recover probe raw exit 33 at feba6c3b; not hosted). updated 2026-12-02 @a4ee36d7: #684 adds specific read-only deny copy (sr07_deny_has_specific_copy active); #702 executes the read-only profile natively on a local KVM host: organize and save are refused with Access, REJECTED=2, COMMITS=0, WRITES=0 and FLUSHES=0, the disk stays byte-identical, the cold reopen passes and a negative control fails. Hosted CI still only compiles the profile.",
+            "remaining": "updated 2026-12-02 @a4ee36d7: no hosted run (CI, #719), no native rename-then-save attempt, and the U06 versus native N+V evidence-level decision (with human evidence if U06 is required).",
             "evidence": [
               "kernel/Cargo.toml",
               "kernel/src/m2/m3/window_session.rs",
@@ -1037,7 +1037,8 @@
               "https://github.com/BaryonOS/BaryonOS/pull/480#issuecomment-7122327749",
               "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/volume/src/service.rs",
               "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/kernel/src/m2/m3/window_session.rs",
-              "https://github.com/BaryonOS/BaryonOS/pull/523"
+              "https://github.com/BaryonOS/BaryonOS/pull/523",
+              "docs/verification/u03-readonly-refusal-20261202/record.json"
             ]
           },
           {
