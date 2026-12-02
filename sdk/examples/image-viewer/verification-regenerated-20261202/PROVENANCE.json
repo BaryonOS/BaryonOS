@@ -115,7 +115,7 @@
         "x86_64-unknown-none"
       ]
     ],
-    "command_note": "The original invoked the rustup proxy as cargo +1.90.0; the regeneration runs the 1.90.0 toolchain cargo directly from PATH, with CARGO_TARGET_DIR=/work/target/r22-viewer and CARGO_NET_OFFLINE=true.",
+    "command_note": "The original invoked cargo through the rustup proxy with a 1.90.0 toolchain override; the regeneration runs the 1.90.0 toolchain cargo directly from PATH, with CARGO_TARGET_DIR=/work/target/r22-viewer and CARGO_NET_OFFLINE=true.",
     "toolchain": {
       "cargo": "cargo 1.90.0 (840b83a10 2025-07-30)",
       "rustc": "rustc 1.90.0 (1159e78c4 2025-09-14)",

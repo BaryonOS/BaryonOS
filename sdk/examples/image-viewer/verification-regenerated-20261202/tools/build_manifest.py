@@ -66,6 +66,13 @@ def write_json(path, value):
 
 
 def main():
+    if len(sys.argv) != 4:
+        sys.exit(
+            "usage: build_manifest.py <original-commit> <regen-checkout> <regen-out-dir>\n"
+            "  <original-commit>  last commit that contains " + ORIG + "\n"
+            "  <regen-checkout>   worktree at source commit " + SOURCE[:8] + " built by regen_viewer.py\n"
+            "  <regen-out-dir>    directory with the gate logs regen_viewer.py wrote"
+        )
     base, regen, out = sys.argv[1], sys.argv[2], sys.argv[3]
     orig_manifest = json.loads(git("show", f"{base}:{ORIG}/leaf-gates.json"))
     names = git("ls-tree", "--name-only", f"{base}:{ORIG}").decode().split()
@@ -150,7 +157,7 @@ def main():
             "source_commit": SOURCE,
             "leaf_inputs_match_original": True,
             "gate_commands": [g["command"] for g in gates],
-            "command_note": "The original invoked the rustup proxy as cargo +1.90.0; the regeneration runs the 1.90.0 toolchain cargo directly from PATH, with CARGO_TARGET_DIR=/work/target/r22-viewer and CARGO_NET_OFFLINE=true.",
+            "command_note": "The original invoked cargo through the rustup proxy with a 1.90.0 toolchain override; the regeneration runs the 1.90.0 toolchain cargo directly from PATH, with CARGO_TARGET_DIR=/work/target/r22-viewer and CARGO_NET_OFFLINE=true.",
             "toolchain": {"cargo": version("cargo"), "rustc": version("rustc"),
                           "clippy": version("cargo-clippy"), "rustfmt": version("rustfmt")},
             "environment_class": "bubblewrap sandbox (" + subprocess.check_output(["bwrap", "--version"]).decode().strip()
