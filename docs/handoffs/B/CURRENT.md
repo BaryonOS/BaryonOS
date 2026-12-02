@@ -23,27 +23,25 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
 - Record real issue–PR, parent/sub and blocked-by links; closing keywords only for the
   scoped issue a PR fully resolves. Merged = Done, other closure = Closed. A merge is not
   criterion acceptance. No schema/permission changes, no artificial issues.
-- Gap: neither the local gh token (no `read:project`) nor the cloud session (repository-scoped) can reach project 5, so membership and
-  fields are not set; owner action needed.
+- Owner decision of 2 December 2026, relayed by the PR guard (`docs/handoffs/README.md`, #705): B sets the
+  labels, milestone, Project #5 Status, Subsystem and Work Type and the `Refs`/`Part of` link of its own PRs. The
+  shared local gh login has the `project` scope; the PR guard only checks and signals. Never print a token.
 
-## Current cycle — 2026-12-02T10:07:52Z
+## Current cycle — 2026-12-02T12:58Z
 
 - Roadmap Golf (#667): B works one criterion at a time. Current criterion is
   B02 (2 points, wave 2); B04 follows. B05 is an owner lever (external
   reviewer). Every B PR closes at least one box of the `GOLF B02` checklist
-  on #667; work that closes no box waits.
-- Active primary B PR: #665, branch `codex/b03-s7-native-20261127` (local
-  worktree paths are not published, owner privacy decision of 2 December
-  2026, #667 issuecomment-7342147227). Besides the U13c
-  TEST staged-record specification it now carries Golf step 0: B's
-  `delivery_review` rows for B02, B04, B05 and B06 refreshed to main
-  `6d1cfe01` with numbered remaining lists (score and status unchanged;
-  assessment `docs/progress/assessments/2026-12-02-b-golf-step0-rows.json`)
-  and the REL-05 section 10.5 fix for the CodeRabbit finding: promotion needs
-  both accepted-pair copies at the staged pair; `LREC` ACCEPTED alone is the
-  TPM copy. `progress.py --write`, `--check`, `--check-rows --base 6d1cfe01`
-  (0 findings) and `git diff --check` exit 0. Native tests NOT RUN
-  (documentation and inventory only).
+  on #667; work that closes no box waits. Box 2 slice 1 has not started.
+- #665 (Golf step 0 B rows and the U13c TEST staging route) landed at
+  `32f2dafd`. In the merge queue: #711 (B evidence-group sanitisation,
+  head `32b1c199`) and #698 (B05 external review package, head `81856a7d`).
+- Sanitisation reviews (owner condition 2, ADR-SANITISATION-PROCEDURE-20261202
+  on #718): B gave GO on #718 at `82e84753` and on #705 at `7536cb5e`, gave
+  route rulings to L, S and G, and gave a file-level GO on #721 at
+  `04183f1d`. Under the owner decision of #667 issuecomment-7346119685, the
+  public GitHub handle alone is not a finding. Pending for B: the S C1 branch
+  file-level check, and the (b) delta check on K's new #714/#715 heads.
 - B02 open items (numbering of the progress row and of `GOLF B02`): (1) native
   encrypted metadata records; (2) native S7 service for storage domain 1;
   (3) B02-T3 generation binding with relay cold restart and a stale-image
@@ -62,8 +60,8 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
 
 ## Standing owner rules for B (27 Nov, relayed by the PR guard)
 
-- Project integrity: per own PR, B maintains labels, milestone, Project fields (Status, Subsystem, Work Type; the
-  local token lacks `read:project`, so the PR guard sets them), `Part of`/`Refs`, source-bound evidence, a D3
+- Project integrity: per own PR, B maintains labels, milestone, Project fields (Status, Subsystem, Work Type; B sets
+  them itself, owner decision of 2 December 2026), `Part of`/`Refs`, source-bound evidence, a D3
   assessment in `docs/progress/assessments/` (also for docs or handoff PRs), this file and a Graphify `remember`
   note for durable knowledge. The PR body names the affected criteria and the evidence behind any progress claim. A
   merge is not acceptance.
