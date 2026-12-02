@@ -1193,15 +1193,15 @@ infrastructure. `tests/test_ci_workflows.py::PublicInfrastructureIsolationTests`
   (`./.github/workflows/`), which is checked by the same tests;
 - only the secrets `GITHUB_TOKEN` and `BARYON_PROJECTS_TOKEN` and the variable `BARYON_HEAVY_ENABLED` may be
   referenced (case-insensitive); `secrets: inherit` and any other use of `secrets` or `vars` inside an expression
-  (`${{ }}` or a bare `if:`) than `<context>.<NAME>` are rejected, so serialising, filtering, indexing or passing
-  the whole context fails;
+  (`${{ }}` or a bare `if:`, read from the raw text and after YAML escapes are decoded) than `<context>.<NAME>`
+  are rejected, so serialising, filtering, indexing or passing the whole context fails;
 - no inline `run` script or action reference uses SSH, tunnel, relay or listening-socket tooling (scripts
   called from a step are reviewed like any other code, not by this test);
 - workflow triggers come from an allowlist (`pull_request`, `merge_group`, `push`, `schedule`, `workflow_dispatch`,
   `workflow_call` for a local reusable workflow, and `workflow_run` only for the internal merge-hold re-check);
   only `actions/download-artifact` may fetch artifacts, for the same run only, and no `gh run download`, artifact
-  REST path (`/actions/artifacts`, also via `curl` or a continued line) or `github-script` step is allowed. These
-  tests close the artifact routes; a run script that downloads from another URL is reviewed like any other code,
+  REST path known to these tests (`/actions/artifacts`, `/actions/runs/<id>/artifacts`, also via `curl` or a
+  continued line) or `github-script` step is allowed. These tests close the known artifact routes; a run script that downloads from another URL is reviewed like any other code,
   and third-party actions are pinned and reviewed, not allowlisted. An owner-approved, signed ingestion path for
   physical results would be a new, explicit exception.
 

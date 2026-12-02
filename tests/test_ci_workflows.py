@@ -3195,17 +3195,50 @@ def _public_ci_documents():
             yield path.relative_to(ROOT).as_posix(), yaml.safe_load(text) or {}, text
 
 
-def _whole_context_uses(document, text):
-    """Expressions that use `secrets` or `vars` other than as `<context>.<NAME>`.
+def _loaded_strings(node):
+    """Every key and value string of the parsed YAML, i.e. after YAML escapes are decoded."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            yield from _loaded_strings(key)
+            yield from _loaded_strings(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _loaded_strings(item)
+    elif isinstance(node, str):
+        yield node
 
-    Covers `${{ }}` bodies and bare `if:` values (also expressions). Serialising, filtering
-    (`secrets.*`), indexing or passing the whole context would bypass the name allowlist."""
-    expressions = re.findall(r"\$\{\{(.*?)\}\}", text, re.DOTALL)
-    jobs = list((document.get("jobs") or {}).values())
+
+def _expression_bodies(text):
+    """`${{ }}` bodies; a `}}` inside a single-quoted expression string does not end the body."""
+    bodies, start = [], text.find("${{")
+    while start != -1:
+        end, quoted = start + 3, False
+        while end < len(text) and (quoted or not text.startswith("}}", end)):
+            quoted ^= text[end] == "'"  # '' (an escaped quote) toggles twice
+            end += 1
+        bodies.append(text[start + 3:end])
+        start = text.find("${{", end + 2)
+    return bodies
+
+
+def _expression_texts(document, text):
+    """Everything GitHub evaluates as an expression: `${{ }}` bodies in the raw text and in every
+    decoded string (YAML escapes such as \\x73 cannot hide a name), plus bare `if:` values."""
+    expressions = _expression_bodies(text)
+    for value in _loaded_strings(document):
+        expressions += _expression_bodies(value)
+    jobs = [job for job in (document.get("jobs") or {}).values() if isinstance(job, dict)]
     holders = jobs + [step for job in jobs for step in job.get("steps") or []]
     holders += (document.get("runs") or {}).get("steps") or []
     expressions += [str(holder["if"]) for holder in holders if "if" in holder]
-    return [e for e in expressions if re.search(r"(?i)\b(?:secrets|vars)\b(?!\.[A-Za-z_])", e)]
+    return expressions
+
+
+def _whole_context_uses(document, text):
+    """Expressions that use `secrets` or `vars` other than as `<context>.<NAME>`: serialising,
+    filtering (`secrets.*`), indexing or passing the whole context would bypass the name allowlist."""
+    return [e for e in _expression_texts(document, text)
+            if re.search(r"(?i)\b(?:secrets|vars)\b(?!\.[A-Za-z_])", e)]
 
 
 class PublicInfrastructureIsolationTests(unittest.TestCase):
@@ -3234,21 +3267,31 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
         """No secret or variable may carry a private host, address, key or tunnel endpoint."""
         for path, document, text in _public_ci_documents():
             with self.subTest(path=path):
-                # GitHub expressions are case-insensitive.
-                secrets = {name.upper() for name in re.findall(r"(?i)\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)", text)}
-                variables = {name.upper() for name in re.findall(r"(?i)\bvars\.([A-Za-z_][A-Za-z0-9_]*)", text)}
+                # GitHub expressions are case-insensitive; names are read from the raw text and from every
+                # decoded string, so a YAML escape cannot hide one.
+                searched = "\n".join([text, *_loaded_strings(document)])
+                secrets = {name.upper() for name in re.findall(r"(?i)\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)", searched)}
+                variables = {name.upper() for name in re.findall(r"(?i)\bvars\.([A-Za-z_][A-Za-z0-9_]*)", searched)}
                 self.assertLessEqual(secrets, ALLOWED_SECRETS)
                 self.assertLessEqual(variables, ALLOWED_VARIABLES)
-                self.assertNotRegex(text, r"(?i)secrets:\s*inherit")
+                self.assertNotRegex(searched, r"(?i)secrets:\s*inherit")
+                self.assertFalse([job for job in (document.get("jobs") or {}).values()
+                                  if isinstance(job, dict) and str(job.get("secrets", "")).lower() == "inherit"])
                 self.assertEqual(_whole_context_uses(document, text), [])
 
     def test_whole_context_detector_rejects_known_bypasses(self):
-        """Negative controls: serialising, filtering, indexing or passing the whole context is caught."""
+        """Negative controls: serialising, filtering, indexing or passing the whole context is caught,
+        also behind YAML escapes or a `}}` inside an expression string."""
         for expression in ("toJSON(secrets || '')", "join(secrets.*, ' ')", "format('{0}', secrets, 'a')",
-                           "toJSON(vars && vars || '')", "toJSON(secrets)", "secrets['X']", "VARS"):
+                           "toJSON(vars && vars || '')", "toJSON(secrets)", "secrets['X']", "VARS",
+                           "toJSON('}}' && secrets)", "toJSON('it''s }}' && vars)"):
             with self.subTest(expression=expression):
                 self.assertNotEqual(_whole_context_uses({}, "env:\n  A: ${{ " + expression + " }}\n"), [])
                 self.assertNotEqual(_whole_context_uses({"jobs": {"j": {"if": expression}}}, ""), [])
+        for raw in ('env:\n  A: "${{ toJSON(\\x73ecrets) }}"\n', 'env:\n  C: "$\\x7b{ toJSON(vars) }}"\n',
+                    'env:\n  D: "${{ toJSON(\\u0073ecrets) }}"\n'):
+            with self.subTest(raw=raw):
+                self.assertNotEqual(_whole_context_uses(yaml.safe_load(raw), raw), [])
         self.assertEqual(_whole_context_uses({}, "A: ${{ secrets.GITHUB_TOKEN }} ${{ Vars.X }}\n"), [])
 
     def test_no_tunnel_or_remote_execution_tooling(self):
@@ -3287,7 +3330,7 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
                     self.assertFalse(uses.startswith("actions/github-script@"), "github-script needs an explicit review")
                     # Join line continuations; any artifacts REST path (gh api, curl, wget) is rejected.
                     script = re.sub(r"\\\r?\n", " ", step.get("run", ""))
-                    self.assertNotRegex(script, r"gh\s+run\s+download|gh\s+api[^\n]*artifacts|/actions/artifacts\b")
+                    self.assertNotRegex(script, r"gh\s+run\s+download|gh\s+api[^\n]*artifacts|/actions/(?:runs/\S+/)?artifacts\b")
                     if "download-artifact" in uses:
                         # Same-run artifacts only: no other run, repository or token.
                         self.assertFalse({"run-id", "repository", "github-token"} & set(step.get("with") or {}),
