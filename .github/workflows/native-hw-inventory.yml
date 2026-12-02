@@ -75,7 +75,7 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned Rust and emulator
         run: |
-          rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy --target x86_64-unknown-none,x86_64-unknown-uefi
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy --target x86_64-unknown-none,x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Ubuntu emulator package diagnostics
@@ -89,7 +89,7 @@ jobs:
           python3 -B -m unittest discover -s tools/tests -p 'test_hw_*.py' -v
           python3 -B tools/hw_evidence.py --check
           python3 -B tools/hw_matrix.py --check
-          cargo +1.100.0 test --locked -p pci-core -p boot-protocol
+          cargo +1.100.1 test --locked -p pci-core -p boot-protocol
       - name: Own hw-inventory loader and kernel
         run: |
           python3 -B tools/build.py --kernel-feature native-hw-inventory

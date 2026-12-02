@@ -6,7 +6,7 @@ runs:
     - name: Fetch every locked app dependency before offline builders
       shell: bash
       run: |
-        cargo +1.100.0 fetch --locked
+        cargo +1.100.1 fetch --locked
         for manifest in \
           sdk/Cargo.toml \
           sdk/examples/materiaal/Cargo.toml \
@@ -17,5 +17,5 @@ runs:
           ui/native/Cargo.toml \
           ui/surface-protocol/Cargo.toml
         do
-          cargo +1.100.0 fetch --locked --manifest-path "$manifest"
+          cargo +1.100.1 fetch --locked --manifest-path "$manifest"
         done

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/rust-toolchain-1.100.1-20261202",
+  "task": "Move the pinned Rust toolchain from 1.100.0 to 1.100.1 together with every active launcher pin (supersedes dependabot #670; refs #494).",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Toolchain maintenance: Rust 1.100.1 (2026-11-27) backports the fix for the Iterator-inference regression rust-lang/rust#166229. rust-toolchain.toml and every active +1.100.0 launcher, workflow step, catalogue pin, preflight check and test fixture move together; historical receipts and verification records keep their recorded version. No product criterion, native acceptance evidence or independent human audit changes. No delivery_review row changes."
+}

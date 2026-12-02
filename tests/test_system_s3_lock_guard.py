@@ -27,7 +27,7 @@ class LockCallerGuardTests(unittest.TestCase):
     def build(self, features: str) -> subprocess.CompletedProcess:
         command, environment = system_build().cargo_command(features)
         # The pinned toolchain, the init binary only, a target dir in this checkout.
-        command = ["cargo", "+1.100.0", *command[1:command.index("--bins")], "--bin", "system-init",
+        command = ["cargo", "+1.100.1", *command[1:command.index("--bins")], "--bin", "system-init",
                    *command[command.index("--bins") + 1:]]
         environment["CARGO_TARGET_DIR"] = os.environ.get(
             "NOS_LOCK_GUARD_TARGET", str(ROOT / "target/s3-lock-caller-guard"))

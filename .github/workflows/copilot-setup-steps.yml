@@ -41,7 +41,7 @@ jobs:
       - name: Rust toolchain and freestanding targets
         shell: bash
         run: |
-          rustup toolchain install 1.100.0 --profile minimal \
+          rustup toolchain install 1.100.1 --profile minimal \
             --component rustfmt,clippy \
             --target x86_64-unknown-none,x86_64-unknown-uefi
       - name: Pinned QEMU, OVMF and software TPM

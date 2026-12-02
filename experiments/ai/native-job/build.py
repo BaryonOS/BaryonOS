@@ -214,8 +214,8 @@ def main() -> None:
     manifest = str(HERE / "Cargo.toml")
     try:
         report["source_tree_sha256"] = source_tree_sha256()
-        report["rustc"] = run(["rustc", "+1.100.0", "--version"], "rustc", env).strip()
-        run(["cargo", "+1.100.0", "build", "--manifest-path", manifest, "--locked", "--offline", "--release",
+        report["rustc"] = run(["rustc", "+1.100.1", "--version"], "rustc", env).strip()
+        run(["cargo", "+1.100.1", "build", "--manifest-path", manifest, "--locked", "--offline", "--release",
              "--target", TARGET, "--features", "native", "--bin", "ai-job-native"], "cargo-build", env)
         binary = output / "ai-job-native.elf"
         publish(binary, (target / TARGET / "release/ai-job-native").read_bytes())
@@ -226,7 +226,7 @@ def main() -> None:
         symbols = run(["nm", str(binary)], "symbols", env)
         report["instruction_gate"] = inspect_instructions(disassembly, call_slots(binary, disassembly, symbols))
         report["disassembly_sha256"] = sha(output / "disassembly.stdout.txt")
-        expected = run(["cargo", "+1.100.0", "run", "--manifest-path", manifest, "--locked", "--offline",
+        expected = run(["cargo", "+1.100.1", "run", "--manifest-path", manifest, "--locked", "--offline",
                         "--release", "--bin", "ai-job-expected"], "host-expected", host_env)
         report["expected"] = json.loads(expected)
         report["binary_sha256"] = sha(binary)

@@ -8,7 +8,7 @@
 //! `tests/test_volume_archive_v2_written.py` requires the independent Python
 //! reader (`tools/volume_archive.py` `parse_v2`) to accept every archive with
 //! exactly the manifest's values. Regenerate after a deliberate change:
-//! `NOS_WRITE_FIXTURES=1 cargo +1.100.0 test --locked -p volume-core --test archive_v2_writer`.
+//! `NOS_WRITE_FIXTURES=1 cargo +1.100.1 test --locked -p volume-core --test archive_v2_writer`.
 mod common;
 
 use common::{fill, Local, SimDisk};

@@ -389,21 +389,21 @@ evidence = []
 [[workflow.job.variant]]
 id = "ai-model-reader"
 check_name = "component-quality (ai-model-reader)"
-matrix = { component = "ai-model-reader", manifest = "experiments/ai/model-store-contract/Cargo.toml", toolchain = "1.100.0" }
+matrix = { component = "ai-model-reader", manifest = "experiments/ai/model-store-contract/Cargo.toml", toolchain = "1.100.1" }
 cargo = ["experiments/ai/model-store-contract/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "ai-reference-forward"
 check_name = "component-quality (ai-reference-forward)"
-matrix = { component = "ai-reference-forward", manifest = "experiments/ai/reference-forward/Cargo.toml", toolchain = "1.100.0" }
+matrix = { component = "ai-reference-forward", manifest = "experiments/ai/reference-forward/Cargo.toml", toolchain = "1.100.1" }
 cargo = ["experiments/ai/reference-forward/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "image-viewer"
 check_name = "component-quality (image-viewer)"
-matrix = { component = "image-viewer", manifest = "sdk/examples/image-viewer/Cargo.toml", toolchain = "1.100.0" }
+matrix = { component = "image-viewer", manifest = "sdk/examples/image-viewer/Cargo.toml", toolchain = "1.100.1" }
 cargo = ["sdk/examples/image-viewer/Cargo.toml"]
 inputs = ["services/image-codec/fixtures/**"]
 evidence = []
@@ -411,56 +411,56 @@ evidence = []
 [[workflow.job.variant]]
 id = "virtio-snd"
 check_name = "component-quality (virtio-snd)"
-matrix = { component = "virtio-snd", manifest = "drivers/virtio-snd/Cargo.toml", toolchain = "1.100.0" }
+matrix = { component = "virtio-snd", manifest = "drivers/virtio-snd/Cargo.toml", toolchain = "1.100.1" }
 cargo = ["drivers/virtio-snd/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "power-lifecycle-core"
 check_name = "component-quality (power-lifecycle-core)"
-matrix = { component = "power-lifecycle-core", manifest = "crates/power-lifecycle-core/Cargo.toml", toolchain = "1.100.0" }
+matrix = { component = "power-lifecycle-core", manifest = "crates/power-lifecycle-core/Cargo.toml", toolchain = "1.100.1" }
 cargo = ["crates/power-lifecycle-core/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "acpi-power"
 check_name = "component-quality (acpi-power)"
-matrix = { component = "acpi-power", manifest = "drivers/acpi-power/Cargo.toml", toolchain = "1.100.0" }
+matrix = { component = "acpi-power", manifest = "drivers/acpi-power/Cargo.toml", toolchain = "1.100.1" }
 cargo = ["drivers/acpi-power/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "usb"
 check_name = "component-quality (usb)"
-matrix = { component = "usb", manifest = "drivers/usb/Cargo.toml", toolchain = "1.100.0" }
+matrix = { component = "usb", manifest = "drivers/usb/Cargo.toml", toolchain = "1.100.1" }
 cargo = ["drivers/usb/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "document-import"
 check_name = "component-quality (document-import)"
-matrix = { component = "document-import", manifest = "sdk/examples/document-import/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
+matrix = { component = "document-import", manifest = "sdk/examples/document-import/Cargo.toml", toolchain = "1.100.1", features = "--features host-cli" }
 cargo = ["sdk/examples/document-import/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "document-export"
 check_name = "component-quality (document-export)"
-matrix = { component = "document-export", manifest = "sdk/examples/document-export/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
+matrix = { component = "document-export", manifest = "sdk/examples/document-export/Cargo.toml", toolchain = "1.100.1", features = "--features host-cli" }
 cargo = ["sdk/examples/document-export/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "image-crop"
 check_name = "component-quality (image-crop)"
-matrix = { component = "image-crop", manifest = "sdk/examples/image-crop/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
+matrix = { component = "image-crop", manifest = "sdk/examples/image-crop/Cargo.toml", toolchain = "1.100.1", features = "--features host-cli" }
 cargo = ["sdk/examples/image-crop/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "image-export"
 check_name = "component-quality (image-export)"
-matrix = { component = "image-export", manifest = "sdk/examples/image-export/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
+matrix = { component = "image-export", manifest = "sdk/examples/image-export/Cargo.toml", toolchain = "1.100.1", features = "--features host-cli" }
 cargo = ["sdk/examples/image-export/Cargo.toml"]
 inputs = ["services/image-codec/fixtures/**"]
 evidence = []
@@ -468,35 +468,35 @@ evidence = []
 [[workflow.job.variant]]
 id = "audio-clip"
 check_name = "component-quality (audio-clip)"
-matrix = { component = "audio-clip", manifest = "sdk/examples/audio-clip/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
+matrix = { component = "audio-clip", manifest = "sdk/examples/audio-clip/Cargo.toml", toolchain = "1.100.1", features = "--features host-cli" }
 cargo = ["sdk/examples/audio-clip/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "presentation"
 check_name = "component-quality (presentation)"
-matrix = { component = "presentation", manifest = "sdk/examples/presentation/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
+matrix = { component = "presentation", manifest = "sdk/examples/presentation/Cargo.toml", toolchain = "1.100.1", features = "--features host-cli" }
 cargo = ["sdk/examples/presentation/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "spreadsheet"
 check_name = "component-quality (spreadsheet)"
-matrix = { component = "spreadsheet", manifest = "sdk/examples/spreadsheet/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
+matrix = { component = "spreadsheet", manifest = "sdk/examples/spreadsheet/Cargo.toml", toolchain = "1.100.1", features = "--features host-cli" }
 cargo = ["sdk/examples/spreadsheet/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "table-editor"
 check_name = "component-quality (table-editor)"
-matrix = { component = "table-editor", manifest = "sdk/examples/table-editor/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
+matrix = { component = "table-editor", manifest = "sdk/examples/table-editor/Cargo.toml", toolchain = "1.100.1", features = "--features host-cli" }
 cargo = ["sdk/examples/table-editor/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
 id = "net-config"
 check_name = "component-quality (net-config)"
-matrix = { component = "net-config", manifest = "services/net-config/Cargo.toml", toolchain = "1.100.0" }
+matrix = { component = "net-config", manifest = "services/net-config/Cargo.toml", toolchain = "1.100.1" }
 cargo = ["services/net-config/Cargo.toml"]
 evidence = []
 

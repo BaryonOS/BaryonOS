@@ -1451,13 +1451,13 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         for step in covering:
             self.assertFalse({"if", "continue-on-error"} & set(step), step["name"])
         host = "\n".join(step["run"] for step in covering)
-        clippy, = [line for line in host.splitlines() if "cargo +1.100.0 clippy --locked -p boot-protocol " in line]
+        clippy, = [line for line in host.splitlines() if "cargo +1.100.1 clippy --locked -p boot-protocol " in line]
         self.assertTrue(clippy.rstrip().endswith(" --all-targets -- -D warnings"))
         for package in ("boot-protocol", "kernel-core", "pci-core", "keyring-core"):
             self.assertIn(f" -p {package} ", clippy)
-        for covered in ("cargo +1.100.0 fmt --all -- --check",
-                        "cargo +1.100.0 fmt --manifest-path sdk/Cargo.toml --all -- --check",
-                        "cargo +1.100.0 clippy --locked --manifest-path drivers/rtc/Cargo.toml "
+        for covered in ("cargo +1.100.1 fmt --all -- --check",
+                        "cargo +1.100.1 fmt --manifest-path sdk/Cargo.toml --all -- --check",
+                        "cargo +1.100.1 clippy --locked --manifest-path drivers/rtc/Cargo.toml "
                         "--all-targets -- -D warnings"):
             self.assertIn(covered, host)
         for name in ("native-foundation", "native-hw-inventory", "native-power", "native-rtc",
@@ -2107,7 +2107,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         "CARGO_TARGET_X86_64_UNKNOWN_NONE_RUSTFLAGS"):
                 self.assertNotIn(key, env)
         args = shlex.split(step["run"])
-        self.assertEqual(args[:3], ["cargo", "+1.100.0", "build"])
+        self.assertEqual(args[:3], ["cargo", "+1.100.1", "build"])
         self.assertEqual(args.count("--config"), 1)
         additions = tomllib.loads(args[args.index("--config") + 1])
         self.assertEqual(additions, {"target": {"x86_64-unknown-none": {
@@ -2410,7 +2410,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, commands)
         for operation in ("test", "clippy", "fmt"):
-            self.assertRegex(commands, rf"cargo \+1\.100\.0 {operation}\b")
+            self.assertRegex(commands, rf"cargo \+1\.100\.1 {operation}\b")
         self.assertNotIn("run_window_session.py", commands)
         self.assertNotIn("tools/build.py", commands)
 
@@ -2496,11 +2496,11 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         step, = action["runs"]["steps"]
         self.assertEqual(step["shell"], "bash")
         lines = [line.strip().rstrip("\\").strip() for line in step["run"].splitlines()]
-        self.assertEqual(lines[0], "cargo +1.100.0 fetch --locked")
+        self.assertEqual(lines[0], "cargo +1.100.1 fetch --locked")
         manifests = lines[lines.index("for manifest in") + 1:lines.index("do")]
         self.assertEqual(len(manifests), len(set(manifests)))
         self.assertEqual(set(manifests), FETCH_MANIFESTS)
-        self.assertIn('cargo +1.100.0 fetch --locked --manifest-path "$manifest"', lines)
+        self.assertIn('cargo +1.100.1 fetch --locked --manifest-path "$manifest"', lines)
         self.assertNotIn("fetch --locked", self.text)
         for job_id, job in self.work_jobs().items():
             with self.subTest(job=job_id):
@@ -2509,7 +2509,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 self.assertEqual(uses.count("./.github/actions/fetch-locked-deps"), 1)
                 fetch = uses.index("./.github/actions/fetch-locked-deps")
                 rust = next(index for index, item in enumerate(steps)
-                            if "rustup toolchain install 1.100.0" in item.get("run", ""))
+                            if "rustup toolchain install 1.100.1" in item.get("run", ""))
                 offline = [index for index, item in enumerate(steps)
                            if "--offline" in item.get("run", "")
                            or item.get("env", {}).get("CARGO_NET_OFFLINE") == "true"]
