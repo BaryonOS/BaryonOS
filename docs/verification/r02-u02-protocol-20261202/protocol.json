@@ -1,0 +1,32 @@
+{
+  "protocol": "r02-u02-kvm-diagnostic",
+  "frozen": "2026-12-02",
+  "status": "preregistration",
+  "accepts_criteria": [],
+  "profile": "kvm-local-linux-host",
+  "role": "diagnostic gap analysis and regression guard only",
+  "reference_targets_ms": {
+    "a_feedback": {"p50": 50, "p95": 100, "p99": 200},
+    "b_completion": {"p95": 250},
+    "c_external_io_feedback_and_progress": {"max": 250},
+    "d_present_reference_period": 16.667
+  },
+  "kvm_pass_threshold": null,
+  "scales": {"1": [1280, 720], "2": [1920, 1080]},
+  "qemu": {"accel": "kvm", "machine": "pc-q35-8.2", "cpu": "qemu64", "smp": 1, "memory": "256M"},
+  "timestamp_source": {"name": "K5 boot-monotonic", "quantum_ms": 1, "consumer": "compositor", "on_error": "refuse run"},
+  "input_acceptance_labels": ["kernel-stamped", "compositor-receive"],
+  "idle_gap_ms": 500,
+  "no_completion_gap_ms": 2000,
+  "warmup_discarded_per_class_per_run": 10,
+  "min_valid_samples_per_class_per_scale": 100,
+  "min_valid_samples_per_interaction_per_scale": 20,
+  "min_intervals_class_d_per_scale": 100,
+  "min_cold_starts_per_scale": 5,
+  "lost_input_after_ms": 5000,
+  "late_frame_factor": 1.5,
+  "percentile": "nearest-rank; p50 needs 10, p95 needs 20, p99 needs 100, else maximum only",
+  "outlier_removal": false,
+  "memory_budget": "not measured here; R02 endurance protocol",
+  "energy_budget": "not measurable on KVM; physical profile"
+}
