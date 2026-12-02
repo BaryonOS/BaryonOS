@@ -56,9 +56,10 @@ GitHub support (owner permission) to purge cached views and unreachable
 objects, or to rewrite history (separate owner permission, with branch,
 open-PR, evidence-hash and acceptance consequences assessed first); (d) logs
 and artifacts are expired or removed only after B confirms that no acceptance
-evidence depends on them. B's input: (e) obsolete non-main branches may be deleted, while purging
-pull-request refs is left to the owner and GitHub support; main is not
-rewritten, because of the evidence chain (c); pull-request-time checks cannot
+evidence depends on them. B's input: (e) obsolete non-main branches may be deleted with the owner's permission, while purging
+pull-request refs is left to the owner and GitHub support; B advises against
+rewriting main because of the evidence chain (c); the owner decides, and residual
+metadata is recorded and accepted until then; pull-request-time checks cannot
 see squash-merge authors, so the identity check also runs on the merged
 commit (a); and the git identity is set explicitly whenever HOME is isolated
 (f). The strategy becomes binding only through B's assessment and the owner's
