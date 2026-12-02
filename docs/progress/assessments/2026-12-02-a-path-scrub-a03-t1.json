@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "claude/a-path-scrub-20261202",
+  "task": "Redact local home-path prefixes in the A03-T1 pipeline receipt (owner decision 2 Dec, G GO category C)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Prefix-only redaction in one receipt plus a README note; no evidence content, hash or criterion changes. The image-viewer verification folder is hash-bound by leaf-gates.json and stays untouched pending B."
+}
