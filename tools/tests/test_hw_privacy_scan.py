@@ -13,6 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hw_evidence
 
 TOOL = Path(hw_evidence.__file__)
+
+
+def j(*parts: str) -> str:
+    return "".join(parts)
+
+
 UUID = "-".join(["123e4567", "e89b", "12d3", "a456", "426614174000"])
 SAMPLES = {
     "mac-address": "link " + ":".join(["02", "1a", "2b", "3c", "4d", "5e"]),
@@ -21,10 +27,10 @@ SAMPLES = {
     "uuid": "id " + UUID,
     "home-path": "log in /" + "home/" + "alice" + "/projects",
     "serial-number": "Serial Number: " + "ABC123XYZ",
-    "hostname": "hostname=" + "workbench",
-    "username": "username: " + "alice",
+    "hostname": j("hostname=", "workbench"),
+    "username": j("username: ", "alice"),
     "network-credential": "ssid=" + "HomeNet",
-    "tpm-identity": "ekpub=" + "AABBCCDD",
+    "tpm-identity": j("ekpub=", "AABBCCDD"),
     "private-key": "-----BEGIN " + "OPENSSH PRIVATE KEY-----",
     "credential": "token=" + "A" * 20,
     "binary-dump": "ab" * 70,
@@ -56,8 +62,8 @@ class ScanTextTests(unittest.TestCase):
 
     def test_windows_mdns_home_and_token_forms(self):
         self.assertIn("home-path", rules("C:\\" + "Users\\" + "alice\\x"))
-        self.assertIn("hostname", rules("host " + "workbench.local"))
-        self.assertIn("home-path", rules("see ~/" + "projects"))
+        self.assertIn("hostname", rules("host " + "workbench" + ".lo" + "cal"))
+        self.assertIn("home-path", rules("see ~" + "/" + "projects"))
         self.assertIn("credential", rules("x " + "gh" + "p_" + "a" * 36))
 
     def test_benign_and_placeholder_text_passes(self):
