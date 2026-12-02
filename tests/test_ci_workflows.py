@@ -524,7 +524,9 @@ class WorkflowContractTests(unittest.TestCase):
                 yield path, job_id, job
 
     def test_rust_coverage_report_survives_the_actual_collection_step(self):
-        self.assert_coverage_report_retained("Rust", 2349735, 4 * 1024 * 1024)
+        # #730 (run 46891930968) exceeded the old 4 MiB cap (main was already 4,168,034 bytes);
+        # one byte over it must now be retained.
+        self.assert_coverage_report_retained("Rust", 4 * 1024 * 1024 + 1, 6 * 1024 * 1024)
 
     def test_python_coverage_report_survives_the_actual_collection_step(self):
         self.assert_coverage_report_retained("Python", 1057659, 2 * 1024 * 1024)
