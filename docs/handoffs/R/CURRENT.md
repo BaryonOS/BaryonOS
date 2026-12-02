@@ -19,7 +19,7 @@ Release). It is not a backlog: criteria live in `docs/progress.json` (R01–R03)
   (project owner). Profile cells are frozen before each measurement and are never
   relaxed after a failed measurement.
 
-## Roadmap golf checkpoint (2 December 2026, 10:2xZ UTC)
+## Roadmap golf checkpoint (2 December 2026)
 
 This section supersedes the state sections below where they conflict. Main is
 `6d1cfe01`; score 43/100. Plan: #667 (one criterion at a time; every PR closes a

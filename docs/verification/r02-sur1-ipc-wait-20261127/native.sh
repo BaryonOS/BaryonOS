@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
+for v in R02_SCRATCH R02_WORKTREES; do [[ ${!v:-} == /* && ${!v} != *[[:space:]]* ]] || { echo "$v must be an absolute path without whitespace" >&2; exit 2; }; done
 # R02 (1) native acceptance on the final head (U: s1+s2 raw exit 33 + passed=true; Materiaal normal/keyboard/recover).
 # TCG like hosted CI (NOS_QEMU_ACCEL unset). Sequential; one QEMU at a time.
 set -uo pipefail

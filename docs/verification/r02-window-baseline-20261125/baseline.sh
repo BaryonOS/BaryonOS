@@ -1,5 +1,6 @@
 #!/bin/bash
 # Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
+for v in R02_SCRATCH R02_WORKTREES; do [[ ${!v:-} == /* && ${!v} != *[[:space:]]* ]] || { echo "$v must be an absolute path without whitespace" >&2; exit 2; }; done
 set -uo pipefail
 W=${R02_WORKTREES:?set R02_WORKTREES}/r-track
 S=${R02_SCRATCH:?set R02_SCRATCH}

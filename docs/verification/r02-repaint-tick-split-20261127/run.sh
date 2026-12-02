@@ -1,5 +1,6 @@
 #!/bin/bash
 # Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
+for v in R02_SCRATCH R02_WORKTREES; do [[ ${!v:-} == /* ]] || { echo "$v must be an absolute path" >&2; exit 2; }; done
 # R02 tick-split diagnostic: D = main bbdbea88 + local diag patch (never committed), M = clean main control. KVM, scale 1, CI flags.
 set -uo pipefail
 O=${R02_OUTPUT_DIR:?Set R02_OUTPUT_DIR to a new output directory}

@@ -1,10 +1,11 @@
 #!/bin/bash
 # Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
+for v in R02_SCRATCH R02_WORKTREES; do [[ ${!v:-} == /* && ${!v} != *[[:space:]]* ]] || { echo "$v must be an absolute path without whitespace" >&2; exit 2; }; done
 set -uo pipefail
 W=${R02_WORKTREES:?set R02_WORKTREES}/r-turn
 S=${R02_SCRATCH:?set R02_SCRATCH}
 export NOS_BUILD_DIR=$W/build/r NOS_TARGET_DIR=$W/build/r-target CARGO_TARGET_DIR=$W/build/r-target NOS_QEMU_ACCEL=kvm CARGO_NET_OFFLINE=true
-cd "$W"
+cd "$W" || exit 1
 echo "head $(git rev-parse HEAD)" > $S/baseline3/meta.txt
 python3 -B -u tools/build.py --kernel-feature native-window-session-probe > $S/baseline3/build.log 2>&1; rc=$?; echo "build_exit $rc" >> $S/baseline3/meta.txt; [ $rc = 0 ] || exit 1
 for i in 1 2 3 4 5; do

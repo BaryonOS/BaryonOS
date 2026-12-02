@@ -1,5 +1,6 @@
 #!/bin/bash
 # Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
+for v in R02_SCRATCH R02_WORKTREES; do [[ ${!v:-} == /* && ${!v} != *[[:space:]]* ]] || { echo "$v must be an absolute path without whitespace" >&2; exit 2; }; done
 # R02 (2) A/B: A = main ffea3883 (r-turn-a), B = once-per-turn clock (r-turn).
 # Five interleaved window sessions per side plus Materiaal normal/recover/keyboard on B.
 set -uo pipefail

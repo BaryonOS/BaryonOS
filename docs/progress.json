@@ -2340,7 +2340,7 @@
               "source"
             ],
             "observation": "updated 2026-12-02 @6d1cfe01: ADR-R02-L1-BUDGETS-20261127 fixes the tier 1 targets (first feedback p50 50 ms, p95 100 ms, p99 200 ms; light completion p95 250 ms; 60 Hz base without cap; idle CPU 1 % of one core on physical hardware; no persistent memory growth) and the profile rules. No open cell has been frozen since. The application clock is still the 100 Hz kernel tick.",
-            "remaining": "(1) K: guest timestamp source with at most 1 ms resolution readable by the compositor; (2) U: compositor present timestamp at the first commit with changed tiles; (3) R with U: frozen KVM diagnostic protocol (workload, interaction classes, sample counts, percentile rule) in a new docs/verification/r02-*-YYYYMMDD/ directory; (4) H with owner: physical reference hardware, resolution, refresh rates, input-to-display method and energy method; (5) R with U: final combined workload and memory budget per profile.",
+            "remaining": "(1) K: guest timestamp source with at most 1 ms resolution readable by the compositor; (2) U: compositor present timestamp at the first commit with changed tiles; (3) R with U: frozen KVM diagnostic protocol (workload, interaction classes, sample counts, percentile rule) in a new docs/verification/r02-*-YYYYMMDD/ directory; (4) H with owner: physical reference hardware, resolution, refresh rates, input-to-display method and energy method; (5) R with U: final combined workload and memory budget per profile. (6) R with owner: the energy budget value, frozen before the first energy measurement; a method alone cannot establish budget compliance.",
             "evidence": [
               "docs/FULL-TEST-RELEASE.md",
               "docs/roadmap-pipeline/ledger.json",
@@ -2367,7 +2367,7 @@
             "verification": [
               "native"
             ],
-            "observation": "updated 2026-12-02 @6d1cfe01: No new measurement since #603. The KVM completion proxies (0.37 to 0.70 s medians on a 0.2 s grid) remain a coarse indication of a gap to the 250 ms completion target. Open R work: #661 (leaf-local fault isolation, unmerged, one open review finding, native per-leaf fixture waits for K's reporter); #602 (K, H1 1.111 against the unchanged 1.05 limit, on hold).",
+            "observation": "updated 2026-12-02 @6d1cfe01: Since #603 the only new R02 measurement is the #632 tick-split diagnostic: six interleaved local KVM window sessions on bbdbea88, one arm with a diagnostic snapshot patch, 10 ms guest ticks; it localises repaint time but is neither acceptance nor tier 1 evidence. The KVM completion proxies (0.37 to 0.70 s medians on a 0.2 s grid) remain a coarse indication of a gap to the 250 ms completion target. Open R work: #661 (leaf-local fault isolation, unmerged, one open review finding, native per-leaf fixture waits for K's reporter); #602 (K, H1 1.111 against the unchanged 1.05 limit, on hold).",
             "remaining": "(1) R: KVM guest-side measurement against tier 1 once timestamp cells (1) and (2) of row 1 exist, as a diagnostic regression guard only; (2) R with U: close the full-window repaint gap to the 250 ms completion target; (3) R with K: leaf-local fault isolation (#661) with a source-bound native fixture; (4) H with owner: physical input-to-display acceptance measurement; (5) U with owner: human usability evaluation; (6) R: resolve or scope the retained ignored UX tests.",
             "evidence": [
               "docs/implementation/VM-HARDWARE-AND-PERFORMANCE.md",
@@ -2380,7 +2380,8 @@
               "https://github.com/BaryonOS/BaryonOS/blob/ae0fbd5a0d06a727db00276927645fc8be631e6b/docs/verification/r02-compositor-turn-ab-20261126/README.md",
               "https://github.com/BaryonOS/BaryonOS/blob/ae0fbd5a0d06a727db00276927645fc8be631e6b/docs/verification/r02-sur1-ipc-wait-20261127/README.md",
               "https://github.com/BaryonOS/BaryonOS/pull/661",
-              "https://github.com/BaryonOS/BaryonOS/pull/602"
+              "https://github.com/BaryonOS/BaryonOS/pull/602",
+              "https://github.com/BaryonOS/BaryonOS/blob/3009755beedc3cd98605d3a8a2e2f6441ba2ae5b/docs/verification/r02-repaint-tick-split-20261127/README.md"
             ]
           }
         ]
@@ -2427,12 +2428,13 @@
             "verification": [
               "source"
             ],
-            "observation": "updated 2026-12-02 @6d1cfe01: Unchanged since 24 November: SECURITY.md states active main development without a supported production release; the B03 production policy proposals (#644) are not decided.",
-            "remaining": "(1) owner: supported release and version periods; (2) R with B: patch and advisory roles, production signing and key-compromise recovery; (3) owner: named maintenance responsibilities.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Unchanged since 24 November: SECURITY.md states active main development without a supported production release; ADR-B04-POLICY-DIRECTION-20261127 approves the D1-D7 signing-policy direction for design and bounded synthetic implementation (#644); production authorisation, production keys and release support are not decided.",
+            "remaining": "(1) owner: supported release and version periods; (2) R with B: patch and advisory roles; implementation and production authorisation of signing and key-compromise recovery within the approved D1-D7 direction; (3) owner: named maintenance responsibilities.",
             "evidence": [
               "SECURITY.md",
               "docs/implementation/EUROPE-AND-RELEASE.md",
-              "https://github.com/BaryonOS/BaryonOS/pull/644"
+              "https://github.com/BaryonOS/BaryonOS/pull/644",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/DECISIONS.md"
             ]
           },
           {

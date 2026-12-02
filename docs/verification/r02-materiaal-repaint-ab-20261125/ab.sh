@@ -1,5 +1,6 @@
 #!/bin/bash
 # Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
+for v in R02_SCRATCH R02_WORKTREES; do [[ ${!v:-} == /* && ${!v} != *[[:space:]]* ]] || { echo "$v must be an absolute path without whitespace" >&2; exit 2; }; done
 # Local KVM A/B of the native window session: A = base worktree, B = fix
 # worktree. Builds both images, runs the Materiaal normal probe on B, then ten
 # interleaved window sessions per side. Exits non-zero if any step failed.

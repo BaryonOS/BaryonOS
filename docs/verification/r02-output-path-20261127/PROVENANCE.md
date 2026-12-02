@@ -9,6 +9,9 @@ completed local KVM runs or are the scripts that drove them.
   scripts read their locations from required environment variables (`R02_SCRATCH`,
   `R02_WORKTREES`, `R02_OUTPUT_DIR`) and carry a one-line header saying so. The stubbed
   path test, if listed, sets those variables instead of a fake home directory.
+- Review follow-up (#675): each script also has one guard line that refuses a relative
+  location variable (and, where the script expands paths unquoted, whitespace) before it
+  creates or changes anything; one unguarded `cd` exits on failure.
 - Unchanged: every measured value, hash, exit code, marker and result line.
 - The original bytes remain in the repository history at `6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1`; their SHA-256 is
   recorded below. No file here is listed in an R hash manifest, so no manifest changed.

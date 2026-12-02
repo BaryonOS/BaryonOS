@@ -1,5 +1,6 @@
 #!/bin/bash
 # Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
+for v in R02_SCRATCH R02_WORKTREES; do [[ ${!v:-} == /* && ${!v} != *[[:space:]]* ]] || { echo "$v must be an absolute path without whitespace" >&2; exit 2; }; done
 # R02 (1) A/B 5+5, KVM, CI flags --clipboard --workspace, scale 1. A = candidate (ipc_wait, 150 ticks), B = main post-#586.
 set -uo pipefail
 O=${R02_SCRATCH:?set R02_SCRATCH}/ab7
