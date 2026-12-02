@@ -86,7 +86,7 @@
   },
   "store_before_sha256": "d643826b99ef5847fbc917e63e91e1bcbb40063c540b827b93c8016e550fe0af",
   "store_after_sha256": "d643826b99ef5847fbc917e63e91e1bcbb40063c540b827b93c8016e550fe0af",
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/b04-secure-boot-test/build/run/secure-boot-tampered-74a6046d26",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/b04-secure-boot-test/build/run/secure-boot-tampered-74a6046d26",
   "passed": true,
   "problems": []
 }

@@ -661,7 +661,7 @@
       },
       {
         "id": "H02",
-        "remaining": "Define and test the reference device set and physical controller support; cover applicable error/hotplug paths on that set.",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) the unfinished USB-to-input-policy integration per NATIVE-USB-HID.md: bounded kernel/device-service completion handoff, long-lived requester lifecycle and a coexistence contract for other DMA consumers, native in QEMU [H with K and U]; (2) owner names the reference PC set and its USB controllers [owner, via the #667 G2 decision package]; (3) H admits the named controller beyond the qemu-xhci allowlist with a QEMU regression [H]; (4) sanitised physical keyboard, mouse and USB runs on each configuration [H + authorised operator]; (5) physical hotplug and invalid-response matrix on that set [H].",
         "requirements": [
           {
             "description": "Common keyboard and mouse input on the documented reference profile",
@@ -670,7 +670,7 @@
               "native"
             ],
             "observation": "Native display/input and USB boot-protocol keyboard/mouse reports pass in the defined QEMU fixture.",
-            "remaining": "HW-FR target is unset; physical controllers are rejected by the current qemu-xhci allowlist.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) HW-FR target named (OD-HW-TARGETS) [owner, via the #667 G2 decision package]; (2) reference USB controller admitted beyond the qemu-xhci allowlist [H]; (3) sanitised physical keyboard and mouse run on each reference configuration, no device identifiers in public logs (OD-HW-PUBLISH) [H + operator].",
             "evidence": [
               "drivers/ps2/src/lib.rs",
               "kernel/src/m2/xhci/usb.rs",
@@ -686,7 +686,7 @@
               "native"
             ],
             "observation": "Both keyboard and mouse same-port reattach pass. Mouse unplug with a held button, generation retirement, slot reuse and stale work rejection are covered by PR480's USB cases.",
-            "remaining": "Only bounded QEMU root-port fixtures; general hubs, IRQ operation, controller reset and long-lived product policy handoff remain outside acceptance.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical unplug and replug of keyboard and mouse on each reference configuration [H + operator]; (2) hub, IRQ-driven operation and controller reset paths required by the reference controllers, first in QEMU, then physically [H]; (3) bounded completion handoff to the input policy, long-lived requester lifecycle and DMA-consumer coexistence contract (NATIVE-USB-HID.md), native in QEMU [H with K and U]. Bounded QEMU root-port fixtures alone are not acceptance.",
             "evidence": [
               "kernel/src/m2/xhci/usb.rs",
               "tools/run_usb_hid.py",
@@ -701,7 +701,7 @@
               "native"
             ],
             "observation": "xHCI fault/no-DMAR/read-only cases and strict descriptor/report parsing exist; the fixture retains retired pages and checks canaries. Update 25 Nov 2026 (#515, 744f1b75; ledger H02-T5 verified): the opt-in native-usb-hid-refusal profile refuses four out-of-profile devices on root port 1 (hub, non-boot tablet, high-speed keyboard, USB storage), keeps serving the boot mouse on port 2 and recovers port 1 with a new-generation boot keyboard after unplug (QEMU only).",
-            "remaining": "Physical invalid-response matrix is absent; some malformed responses have host-only evidence; canaries detect writes and do not themselves prevent them.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical invalid-response and refusal matrix on the reference controllers [H + operator]; (2) native evidence for the malformed responses that currently have host-only tests [H]; (3) DMA containment record per configuration (shared with H06 row 3) [H].",
             "evidence": [
               "drivers/usb/src/lib.rs",
               "kernel/src/m2/xhci.rs",
@@ -715,7 +715,7 @@
       },
       {
         "id": "H03",
-        "remaining": "Complete product audio/GPU interfaces and agreed budgets, then physical measurement and practical usability trials.",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H03-T3b capless ingress on the four VM-SND-1 endpoints: engine admission [B], trusted boot bindings [K], broker and native fixture [H], exact-head GO from K and B; (2) output-only ring-3 audio broker with the AUDIO right and syscall block 0xC0-0xCF, native oracle kept [H, K; B Security Floor review]; (3) required GPU feature set decided [owner, via the #667 G2 decision package]; (4) audio and graphics budgets frozen [H with R]; (5) physical output, latency and usability on the reference PC [H, R, U + operator; capture equipment from the owner].",
         "requirements": [
           {
             "description": "Native graphics output",
@@ -724,7 +724,7 @@
               "native"
             ],
             "observation": "GOP framebuffer display and four DISPI modes have pixel-oracle evidence; PR480 repeats positive raw33 and expected unsupported-device refusal raw35.",
-            "remaining": "No physical GPU/display test, EDID/timing coverage or product ring-3 mode-change service.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical GOP display run with EDID and timing record on each reference configuration [H + operator]; (2) product ring-3 mode-change service where the frozen budgets require it [H with U].",
             "evidence": [
               "kernel/src/framebuffer.rs",
               "docs/implementation/NATIVE-DISPI-MODESET.md",
@@ -739,7 +739,7 @@
               "source"
             ],
             "observation": "The reference contract treats GOP as baseline while required acceleration/device families still need selection.",
-            "remaining": "Required GPU feature set and physical target are not decided; no hardware acceptance.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) required GPU feature set for H03 decided; OD-HW-FAMILIES places GPU acceleration in later product development without removing the condition [owner, via the #667 G2 decision package]; (2) implementation and physical test of that set [H].",
             "evidence": [
               "docs/drivers/HARDWARE-TARGETS.md",
               "docs/drivers/hardware-matrix.json"
@@ -752,7 +752,7 @@
               "native"
             ],
             "observation": "All five kernel-only virtio-snd cases pass at PR480: normal, no-device, access-platform refusal, fence-reinit and quarantine, each raw33. H03-T3c source hardening is included.",
-            "remaining": "PCM/WAV emulator output is not audible hardware playback; ring-3 audio broker/app capability and native audio service remain absent. Configuration changes after DRIVER_OK remain open.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) the four boot-created VM-SND-1 ingress endpoints refuse capability-carrying messages before enqueue, with per-endpoint negative tests and unchanged ordinary IPC [engine admission B, trusted boot bindings K, broker and native fixture H; exact-head GO from K and B]; (2) output-only ring-3 broker with the manifest-only AUDIO right, 0xC0-0xCF calls and KERNEL-AND-SECURITY-CONTRACT section 4 rows [H with K]; (3) native evidence for bounded control progress including Flush with saturated data queues, revocation, cleanup and broker crash recovery, PCM/WAV oracle kept [H]; (4) configuration changes after DRIVER_OK [H]; (5) audible playback on the reference PC [H + operator].",
             "evidence": [
               "kernel/src/m2/snd.rs",
               "drivers/virtio-snd/src/queue.rs",
@@ -767,7 +767,7 @@
             "implementation": "missing",
             "verification": [],
             "observation": "No physical budget acceptance record exists in the hardware matrix.",
-            "remaining": "Freeze budgets and measure actual output, workload/underrun behavior, latency and usability on the selected physical configuration.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) audio and graphics budgets frozen in a decision; ADR-R02-L1-BUDGETS covers input-to-display only [H with R]; (2) capture equipment provided [owner, via the #667 G2 decision package]; (3) physical output, underrun and latency measurement [H with R + operator]; (4) usability trial [U].",
             "evidence": [
               "docs/drivers/hardware-matrix.json",
               "docs/FULL-TEST-RELEASE.md"
@@ -777,7 +777,7 @@
       },
       {
         "id": "H04",
-        "remaining": "Native virtual networking advances must be retained as evidence; H04 still requires named supported physical hardware and the agreed connection families.",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H04-TXDOWN (-27) implemented and native-tested per #600 with N review [H, N]; (2) virtio-net re-initialisation after S3 wake, native [H]; (3) reference PC with its wired NIC named [owner, via the #667 G2 decision package]; (4) driver and physical runs for the named NIC [H + operator]; (5) Wi-Fi chipset and agreed Bluetooth scope decided, then implemented and tested [owner, via the #667 G2 decision package], [H].",
         "requirements": [
           {
             "description": "Ethernet on supported hardware",
@@ -786,7 +786,7 @@
               "native"
             ],
             "observation": "virtio-net provides real native packets in the QEMU profile; no accepted physical NIC is recorded.",
-            "remaining": "A supported physical NIC and driver remain required; e1000e is unsupported in the current matrix and no e1000e driver path exists.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) reference PC and its wired NIC family named; wired Ethernet has priority under OD-HW-FAMILIES [owner, via the #667 G2 decision package]; (2) native driver for that family, with a QEMU model where one exists [H]; (3) sanitised physical link, traffic and failure run without MAC addresses (OD-HW-PUBLISH) [H + operator].",
             "evidence": [
               "drivers/virtio-net/src/lib.rs",
               "kernel/src/m2/m3/network.rs",
@@ -801,7 +801,7 @@
               "source"
             ],
             "observation": "These device families remain owner scope decisions and have no supported driver rows.",
-            "remaining": "Select chipsets, firmware/licensing and exact Bluetooth scope; implement and test physical paths.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) Wi-Fi chipset, firmware licence and exact Bluetooth scope decided; OD-HW-FAMILIES places them after the priority families without removing the condition [owner, via the #667 G2 decision package]; (2) drivers and physical tests [H].",
             "evidence": [
               "docs/drivers/HARDWARE-TARGETS.md",
               "docs/drivers/hardware-matrix.json"
@@ -814,7 +814,7 @@
               "native"
             ],
             "observation": "Native link down/up clears retained RX, preserves down-window no-send invariants and reacquires a fresh neighbor; link-storm exhaustion resets/latches the device. Network integration adds reconnect/configuration work. Update 27 Nov 2026 (#601, 8ee0d501): the H04-TXDOWN amendment to ADR-H04-LINK-20261119 decides that a TX completed across a link-down edge returns -27 (TX_EDGE); design only.",
-            "remaining": "Hardware unplug/cable/radio/sleep-resume is untested; in-flight TX at the down edge is decided (-27, #601) but not implemented or native-tested (#600).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) in-flight TX at the link-down edge returns -27 TX_EDGE, implemented from the feature-off baseline with N review of the syscall exemption and tx_edge_completed at most tx_completed, native gate passing (#600) [H, N]; (2) virtio-net re-initialisation or fail-closed refusal after an S3 wake, native [H]; (3) physical cable unplug, radio loss and sleep-resume on the reference NIC [H + operator].",
             "evidence": [
               "tools/run_net_link.py",
               "docs/implementation/VIRTIO-NET.md",
@@ -828,7 +828,7 @@
       },
       {
         "id": "H05",
-        "remaining": "Preserve the completed QEMU work while requiring physical firmware, power/battery scope and complete product resume evidence.",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H05-T5c slices 2-4 and T5e/T5f with B (UNLOCK, authentication) and S (post-wake remount) [B, S, H]; (2) B implements the agreed O5 mutation freeze through export, durable commit and LOCK, then H's production SUSPEND gate (T5d-P) [B, then H]; (3) OQ1 product-S3 lifecycle: sensitive plaintext, derived keys and recovery secrets removed from the relevant processes and services, or a controlled S3 refusal, natively verified [B with H, K, U]; (4) app-level shutdown flow [H with U]; (5) physical power profile (power-button wake decided; battery stays in scope) [owner decided, via the #667 G2 decision package]; (6) physical S5, S3, thermal and battery measurement on the reference PC [H + operator].",
         "requirements": [
           {
             "description": "ACPI shutdown and safe flush/recovery",
@@ -837,7 +837,7 @@
               "native"
             ],
             "observation": "Latest native-power performs five S5 shutdowns and corrupted-DSDT refusal; the power-system gate includes normal, flush-error and flush-timeout plus cold recovery.",
-            "remaining": "Physical ACPI firmware and app-level save/discard/cancel shutdown flows are not accepted.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) app-level save, discard and cancel shutdown flow with native evidence [H with U]; (2) physical S5 on each reference configuration's firmware [H + operator].",
             "evidence": [
               "drivers/acpi-power/src/lib.rs",
               "tools/test_power_system.py",
@@ -852,8 +852,8 @@
             "verification": [
               "native"
             ],
-            "observation": "PR480 covers three S3 cycles plus corrupt FACS, stale-token, unarmed-wake and FACS-end refusal. Expected exits are33/39/37/37/39, all without timeout.",
-            "remaining": "QMP wake under one QEMU/OVMF policy only; physical wake sources, AML _PTS/_WAK, wider firmware and SMP/FPU product resume remain unverified.",
+            "observation": "PR480 covers three S3 cycles plus corrupt FACS, stale-token, unarmed-wake and FACS-end refusal. Expected exits are 33/39/37/37/39, all without timeout.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical wake source: the power button (OD-HW-POWER decided on 2 December 2026) [owner decided]; (2) physical S3 including AML _PTS/_WAK on the reference firmware [H + operator]; (3) SMP and FPU state across product resume [H with K].",
             "evidence": [
               "kernel/src/m2/sleep.rs",
               "tools/run_sleep.py",
@@ -868,7 +868,7 @@
               "native"
             ],
             "observation": "Current 12-stage power gate passes S3 loss refusal, RNG reinit and held-completion quiescence plus cold recovery; broker device-access latches/counters are present. Update 26-27 Nov 2026: virtio-blk lane 0 is re-validated and re-initialised after an S3 wake, with quarantine -24 on refusal and O13 latch carryover (#556, 945847d8; ledger H05-T5c verified); in the TEST profiles SUSPEND refuses with -25 unless the Key Service instance is LOCKED and erased (#597, 8b00a9c0; ledger H05-T5d-T verified), and the noscrub red control halts with LOCK_STACK_RESIDUE before SUSPEND (#613, af7415df). All QEMU/TCG.",
-            "remaining": "The entropy delivery demonstration is kernel-driven; block re-initialisation covers lane 0 with no ring-3 block capability (T5c slices 2-4: key erasure/UNLOCK, post-wake remount, ring-3 re-grant remain open); production LOCK waits for owner decision O5; complete product device/session survival is not established. Some latches are source/counter checks only.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) T5c slice 2: key erasure and UNLOCK after B lands UNLOCK and the kernel-checkable authentication signal [B, then H]; (2) T5c slice 3: post-wake remount with -26 RemountRefused per VOLUME-POST-WAKE-REMOUNT [S with H]; (3) T5c slice 4: ring-3 block re-grant [H]; (4) T5e and T5f-1 (-28 NOT_AUTHENTICATED) [H after B]; (5) B implements the agreed O5 mutation freeze through export, durable commit and LOCK, then H's production SUSPEND gate (T5d-P) [B, then H]; (6) OQ1 product-S3 lifecycle: sensitive plaintext, derived keys and recovery secrets removed from the relevant processes and services, or a controlled S3 refusal, natively verified, ownership agreed with H, K, U [B]; (7) source-or-counter-only latches given native checks [H].",
             "evidence": [
               "kernel/src/m2/m3/keyring.rs",
               "kernel/src/m2/m3/volume.rs",
@@ -886,7 +886,7 @@
             "implementation": "missing",
             "verification": [],
             "observation": "OD-HW-POWER and HW-FR remain open; no measured thermal or battery support record exists.",
-            "remaining": "Define the hardware power profile and measure thermal/battery, wake reliability and energy on physical devices.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) hardware power profile: battery support stays in scope, so a battery-powered second configuration (RC-2) is required (OD-HW-POWER decided on 2 December 2026) [owner decided]; (2) thermal, battery, wake-reliability and energy measurement on the reference configurations [H + operator].",
             "evidence": [
               "docs/drivers/hardware-matrix.json",
               "docs/drivers/physical-protocols.json"
@@ -896,7 +896,7 @@
       },
       {
         "id": "H06",
-        "remaining": "No point can be awarded for protocols or emulation alone; multiple named physical configurations must pass.",
+        "remaining": "Physical only (updated 2026-12-02 @6d1cfe01): (1) owner names at least two x86-64 reference configurations, starting with one available controlled machine, plus operator and signer (OD-HW-TARGETS, OD-HW-SIGNERS), R03 install transport (OD-HW-FAMILIES) and capture route [owner, via the #667 G2 decision package]; (2) signed, sanitised HW-INV runs on each configuration against an independent Linux inventory [H + operator]; (3) every applicable hardware-matrix family passes per configuration, including storage (USB mass storage as install transport, NVMe/AHCI) and entropy (RNG) [H]; (4) per-configuration DMA/IOMMU record [H].",
         "requirements": [
           {
             "description": "Several predefined representative physical PC configurations",
@@ -905,7 +905,7 @@
               "source"
             ],
             "observation": "No representative physical PC configurations have been selected: HW-FR target is null. VM-FR and VM-VMW are emulation profiles; nine hardware owner decisions remain open.",
-            "remaining": "Select the representative PC set and settle required device families and measurement/capture arrangements.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) at least two distinct x86-64 reference configurations named, the first an available controlled machine; no invented identity and no purchase without permission (OD-HW-TARGETS) [owner, via the #667 G2 decision package]; (2) authorised operator and signing identity named (OD-HW-SIGNERS) [owner, via the #667 G2 decision package]; (3) R03 install transport and capture equipment decided [owner, via the #667 G2 decision package].",
             "evidence": [
               "docs/drivers/hardware-matrix.json",
               "docs/drivers/HARDWARE-TARGETS.md"
@@ -918,7 +918,7 @@
               "native"
             ],
             "observation": "All HW-FR entries are pending or unsupported with evidence_level none; H06-T4 prepares protocols and signature validation only. H06-T3 adds a read-only native-hw-inventory kernel/loader pair that emits the HW-INV markers; it passes two QEMU configurations against QMP query-pci and configured CPUID/DMAR, and its inventory is rejected as a virtual capture. H06-T5 makes every terminal path of that pair halt without port 0xF4 (four QEMU fixtures). H06-T6 packs it into a deterministic raw GPT/FAT32 image with a recorded SHA-256 that boots in QEMU as a disk. H06-T7 adds the serial-timeout fixture and an HLT=1 check for every terminal fixture. H06-T8 (#507, 78dc7b18, 25 Nov 2026) makes every full-line fixture marker an exact-line match and reruns all HW-INV cases natively in QEMU.",
-            "remaining": "Physical operators, authorization and signed actual runs remain missing; host validation of evidence format proves no device support.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) HW-INV removable image booted on each configuration through the one-time boot menu, with signed, sanitised capture compared against an independent Linux inventory (OD-HW-BOOT, OD-HW-INV-ROUTE) [H + operator]; (2) the H02-H05 family rows and every other applicable matrix family (storage including USB mass storage, NVMe and AHCI; entropy; ACPI; VT-d) pass per configuration; storage and RNG have no physical row yet [H].",
             "evidence": [
               "docs/drivers/hardware-matrix.json",
               "docs/drivers/physical-protocols.json",
@@ -934,7 +934,7 @@
               "native"
             ],
             "observation": "The matrix names trusted kernel transport versus unsupported isolation. VT-d-contained qemu-xhci exercises bounded DMA and refusal fixtures.",
-            "remaining": "No general physical DMA/IOMMU acceptance or user-driver isolation across the representative configurations.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical DMAR/IOMMU record and per-device DMA containment statement for each configuration [H]; (2) user-driver isolation limits stated in the matrix for each configuration [H].",
             "evidence": [
               "docs/drivers/DRIVER-ARCHITECTURE.md",
               "kernel/src/m2/iommu.rs",
@@ -2065,7 +2065,7 @@
       },
       {
         "id": "P01",
-        "remaining": "P01 requires the encryption, identity and native-network joins; existing core/storage proofs are meaningful but insufficient.",
+        "remaining": "updated 2026-12-02 @6d1cfe01: open items: (1) authenticated two-OS pairing with verified peer identity (P with N, B); (2) client encryption of content, names and manifests with the B02 seal/unseal mapping of the 27 Nov owner decision (P with B); (3) native tampering, administrator-capture, crash and rollback tests on that encrypted chain (P).",
         "requirements": [
           {
             "description": "Native client and NAS roles pair with verified identity",
@@ -2073,13 +2073,12 @@
             "verification": [
               "native"
             ],
-            "observation": "Native NAS core/probe uses kernel-supplied local principals and bounded invite/accept operations; fresh normal/cold probe passes.",
-            "remaining": "Local fingerprints/principals are not authenticated remote identities; two-OS transport, verified peer/account binding and native pairing UX remain missing.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Native NAS core and probe use kernel-checked local process principals (LocalBinding) and bounded invite/accept; the six-stage native NAS gate passes on the main 6d1cfe01 tree.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) authenticated remote identity bound to a NAS principal over the native transport (waits on N03-T3, owner N with P); (2) fingerprint-verified first pairing per the 27 Nov P03 owner decision (P with B); (3) native pairing UX (U with P).",
             "evidence": [
-              "services/nas/native-core/src/lib.rs",
-              "services/nas/native-probe/src/lib.rs",
-              "services/nas/native-probe/CONTRACT.md",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640708/job/138191503999"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-core/src/lib.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-probe/CONTRACT.md",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46073195836/job/140754811944"
             ]
           },
           {
@@ -2088,11 +2087,11 @@
             "verification": [
               "source"
             ],
-            "observation": "The management core stores only opaque input; keyring sealed records and the NAS consumer mapping are separate. NAS-SEAL-LIFECYCLE is explicitly a proposal.",
-            "remaining": "Implement authorized client encryption for content/names/manifests, peer/namespace-to-volume authority mapping and the bounded record/wire join. Synthetic opaque bytes do not prove E2EE.",
+            "observation": "updated 2026-12-02 @6d1cfe01: The NAS stores only opaque synthetic input; no client encryption is wired. The 27 Nov owner decision fixes the P01-T2 context mapping (authenticated local manifest, encrypted names and indexes, B02 seal/unseal, publication after durable ciphertext commit).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) P01-T2 ADR and host implementation of the authenticated manifest and record context (P with B); (2) native client seal/unseal through the B02 API (waits on B02-T1/T3, owner B with P); (3) native proof that the NAS volume holds no plaintext name or content (P).",
             "evidence": [
-              "services/nas/native-core/README.md",
-              "docs/implementation/NAS-SEAL-LIFECYCLE.md"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-core/README.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/NAS-SEAL-LIFECYCLE.md"
             ]
           },
           {
@@ -2101,49 +2100,50 @@
             "verification": [
               "native"
             ],
-            "observation": "Local management/volume probes reject stale/replayed handles and retain Unknown outcomes; normal/cold NAS passes on the accepted merge tree.",
-            "remaining": "Execute end-to-end ciphertext tampering, identity/invite attacks, administrator-capture, crash and rollback tests on the real native encryption/transport chain.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Native probes reject stale and replayed handles, keep Unknown outcomes and pass the interrupt/repair and offline/resume stages; all of this runs on synthetic opaque bytes without encryption.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) ciphertext tampering and rollback tests on the real encrypted chain (P with B); (2) identity and invite attacks over the native transport (P with N); (3) administrator-capture test showing no key or plaintext reaches the NAS (P).",
             "evidence": [
-              "services/nas/native-probe/src/volume_transport.rs",
-              "services/nas/native-volume/src/lib.rs",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640708/job/138191503999"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-probe/src/volume_transport.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-volume/src/lib.rs",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46073195836/job/140754811944"
             ]
           }
         ]
       },
       {
         "id": "P02",
-        "remaining": "Retain P02-T1/T2 as completed building blocks; native transport, durable client persistence and conflict/resume integration still block the gate.",
+        "remaining": "updated 2026-12-02 @6d1cfe01: open items: (1) native client queue persistence across a guest restart (P02-T3 slice 3, owner GO 27 Nov, P with B); (2) authenticated peer and real transport for resume (P with N); (3) LAN/internet transition with unchanged authority (P with N); (4) #653 replacement-coordinator stale-access fix under B's fail-closed ruling of 2 Dec: P implements it with the variant-1/variant-2 negative tests and the mutation control B requires; a native NAS anchor domain or custodian stays an owner decision.",
         "requirements": [
           {
             "description": "Previously authorized peers resume automatically",
             "implementation": "partial",
             "verification": [
-              "host"
+              "host",
+              "native"
             ],
-            "observation": "Client::reconcile_latest uses Service::head and a revision-checked read in one session; checkpoints restore unfinished work as NeedsReconcile without live session/upload handles.",
-            "remaining": "No native sync agent or remote Head wire opcode. Peer authentication, atomic durable checkpoints and trusted freshness remain required.",
+            "observation": "updated 2026-12-02 @6d1cfe01: NASP opcode 15 Head, the Remote trait and the NaspRemote adapter landed (#577, #595); native stages offline and resume reconcile through Head across a NAS cold restart on the 6d1cfe01 tree.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) persistence of the client queue across the guest's own restart (slice 3, P with B); (2) authenticated peer instead of local process principals (P with N); (3) resume over a real transport (P with N).",
             "evidence": [
-              "services/nas/native-client/src/lib.rs",
-              "services/nas/native-core/src/lib.rs",
-              "docs/roadmap-pipeline/receipts/P02-T1.json",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640708/job/138191504211",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640708/job/138191504376"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-client/src/lib.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-probe/CONTRACT.md",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46073195836/job/140754811944",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46073195836/job/140754811848"
             ]
           },
           {
             "description": "Offline edits and conflicts do not silently lose data",
             "implementation": "partial",
             "verification": [
-              "host"
+              "host",
+              "native"
             ],
-            "observation": "Four-entry bounded queue retains local and observed remote ciphertext, enforces CAS conflicts and never treats Unknown as an ACK; canonical codec rejects malformed state/padding/duplicates.",
-            "remaining": "Host queue bytes are not authenticated durable disk state; native offline-edit/cold-restart/reconcile and practical conflict UI are unverified.",
+            "observation": "updated 2026-12-02 @6d1cfe01: The bounded queue keeps local and observed remote ciphertext, enforces CAS conflicts and never treats Unknown as an ACK; the native resume stage shows a stale-base edit end in Conflict with no write and a reconciled edit commit revision 2.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) authenticated, encrypted durable client checkpoint (slice 3, P with B); (2) the #653 fail-closed replacement and rollback fix under B's 2 Dec ruling, with its negative tests (P); (3) a user-visible conflict flow (U with P).",
             "evidence": [
-              "services/nas/native-client/src/checkpoint.rs",
-              "services/nas/native-client/README.md",
-              "docs/roadmap-pipeline/receipts/P02-T2.json",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640708/job/138191504211"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-client/src/checkpoint.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-client/README.md",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46073195836/job/140754811944",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46073195836/job/140754811848"
             ]
           },
           {
@@ -2152,19 +2152,18 @@
             "verification": [
               "source"
             ],
-            "observation": "Contracts require peer-bound authorization and forbid implicit provider/fallback selection; current client calls a local core and NASP has no remote sync route.",
-            "remaining": "Implement and exercise native transport switching/reconnect with unchanged peer/scope authority and loss handling.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Contracts require peer-bound authorization and forbid implicit provider or fallback selection; the native route is local QEMU IPC only.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) native transport switching and reconnect with unchanged peer and scope authority (P with N); (2) loss handling during the switch (P).",
             "evidence": [
-              "services/nas/native-client/README.md",
-              "services/nas/native-probe/src/lib.rs",
-              "docs/implementation/NAS-SHARING-AND-INTERNET.md"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-client/README.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/NAS-SHARING-AND-INTERNET.md"
             ]
           }
         ]
       },
       {
         "id": "P03",
-        "remaining": "No multi-device gate acceptance until enrollment/rotation/recovery are integrated and run natively.",
+        "remaining": "updated 2026-12-02 @6d1cfe01: open items: (1) P03 ADR and implementation of device enrollment and revocation under the 27 Nov owner decision (P with B, N); (2) rotation and concurrent writers across key generations (P with B); (3) recovery without escrow, natively exercised (P with B).",
         "requirements": [
           {
             "description": "Securely add and revoke devices",
@@ -2172,12 +2171,11 @@
             "verification": [
               "source"
             ],
-            "observation": "The proposed lifecycle names verified identities, enrollment generations and separate admin/content authority; local NAS revokes guest namespaces, not device enrollment.",
-            "remaining": "Adopt and implement owner/security decisions for initial/secondary enrollment authority, device identities and trust transfer; then native negative tests.",
+            "observation": "updated 2026-12-02 @6d1cfe01: The owner approved the P03 device authority architecture on 27 Nov (fingerprint-verified first pairing, enrollment only by an authorized device, sessions revoked before cleanup). The native NAS revokes guest namespaces, not device enrollments.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) P03 ADR with the key hierarchy agreed with B and N (P); (2) device enrollment and revocation implementation (P with B); (3) native negative tests for unauthorized enrollment and revoked devices (P).",
             "evidence": [
-              "docs/implementation/NAS-DEVICE-KEYS-PROPOSAL.md",
-              "services/nas/native-core/src/lib.rs",
-              "docs/roadmap-pipeline/receipts/P03-T1.json"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/NAS-DEVICE-KEYS-PROPOSAL.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-core/src/lib.rs"
             ]
           },
           {
@@ -2186,14 +2184,13 @@
             "verification": [
               "host"
             ],
-            "observation": "Native-core CAS rejects conflicting revisions; native-client retains both sides. Device key hierarchy, rotation distribution and publication remain proposed.",
-            "remaining": "No native multi-device rotation or concurrent writer recovery across encrypted key generations.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Native-core CAS rejects conflicting revisions and native-client retains both sides; key generations and rotation are not implemented.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) controlled key rotation on revocation and loss (P with B); (2) native concurrent writers across key generations (P).",
             "evidence": [
-              "services/nas/native-core/src/lib.rs",
-              "services/nas/native-client/src/lib.rs",
-              "docs/implementation/NAS-DEVICE-KEYS-PROPOSAL.md",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640708/job/138191504376",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640708/job/138191504211"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-core/src/lib.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-client/src/lib.rs",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46073195836/job/140754811842",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46073195836/job/140754811848"
             ]
           },
           {
@@ -2202,18 +2199,18 @@
             "verification": [
               "source"
             ],
-            "observation": "Keyring persistent export/restore provides an existing bounded high-entropy-secret route; the proposed NAS device design prohibits provider escrow.",
-            "remaining": "Define authorized device recovery and independent cold freshness; execute lost/revoked device, wrong secret, stale snapshot and interrupted rotation scenarios.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Keyring persistent export/restore gives a bounded high-entropy-secret route; the owner decision allows recovery only through an authorized device or an offline high-entropy secret, with no escrow.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) device recovery design with independent cold freshness (P with B); (2) lost/revoked device, wrong secret, stale snapshot and interrupted rotation scenarios run natively (P).",
             "evidence": [
-              "services/keyring/src/persistent.rs",
-              "docs/implementation/NAS-DEVICE-KEYS-PROPOSAL.md"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/keyring/src/persistent.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/NAS-DEVICE-KEYS-PROPOSAL.md"
             ]
           }
         ]
       },
       {
         "id": "P04",
-        "remaining": "Finish authenticated product administration, native interrupted purge/recovery and end-to-end revoked remote-session refusal; keep all completed local native evidence visible.",
+        "remaining": "updated 2026-12-02 @6d1cfe01: open items (GOLF P04 checklist on #667): (1) product NAS administrator identity instead of the manifest PID principal, also across restart (P with A, B); (2) native LP-21 administration screen (U with P); (3) quota management for an authenticated remote guest (P with N); (4) native interruption in the revoke WRITE-to-PURGE window (P, kernel fixture stage with K); (5) LP-25 volume-error path during revoke/evict fails closed (P, fault injection with K or S); (6) revoke and evict of an authenticated remote guest (P with N, B); (7) end-to-end refusal of a revoked remote session across a NAS restart (P with N, B).",
         "requirements": [
           {
             "description": "Native NAS administrator manages quotas",
@@ -2221,13 +2218,12 @@
             "verification": [
               "native"
             ],
-            "observation": "SetQuota uses the separate admin principal, counts published and reserved bytes and works with a full guest quota; native P04-T2 workload exercises full/cancel/retry/quota increase.",
-            "remaining": "No product native administration identity/LP-21 screen or authenticated remote guest integration.",
+            "observation": "updated 2026-12-02 @6d1cfe01: SetQuota uses the separate admin principal, counts published and reserved bytes and adjusts a full guest quota; the native normal stage exercises full, cancel, retry, refused decrease and increase on the 6d1cfe01 tree.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) product administrator identity bound to an authenticated local principal and kept across NAS restart, not LocalBinding NOSPROC1+PID (P with A, B); (2) native LP-21 screen limited to quota, usage, identity and status (U with P); (3) quota and usage for an authenticated remote guest over the native transport (P with N).",
             "evidence": [
-              "services/nas/native-core/src/lib.rs",
-              "services/nas/native-probe/CONTRACT.md",
-              "docs/roadmap-pipeline/receipts/P04-T2.json",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640708/job/138191503999"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-core/src/lib.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-probe/CONTRACT.md",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46073195836/job/140754811944"
             ]
           },
           {
@@ -2236,13 +2232,13 @@
             "verification": [
               "native"
             ],
-            "observation": "Revoke persists a higher-epoch tombstone before handle retirement; evict performs a second durable transaction. P04-T2 revokes/evicts a second guest only after kernel-observed guest exit.",
-            "remaining": "P04-T1 interrupted native LP-25 purge is not complete; adapter temporary snapshots/history and exact logical-deletion coverage still need acceptance. No physical secure-erase claim.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Revoke persists a higher-epoch tombstone before handle retirement and evict is a second durable transaction. P04-T1 (#533) adds native interrupt and repair stages: an NAS exit between evict WRITE and history PURGE keeps one Revoked copy, and repair returns ReopenRequired, runs finish_cleanup and ends with no history; disk_oracle checks both images.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) native interruption between revoke WRITE and revoke PURGE, with recovery keeping the guest denied and ending without history (P, kernel fixture stage with K); (2) an injected volume error during revoke or evict fails closed without reviving authority or claiming deletion (P, fault injection with K or S); (3) revoke and evict of an authenticated remote guest without its consent or keys (P with N, B). No power-loss or physical secure-erase claim.",
             "evidence": [
-              "services/nas/native-core/src/lib.rs",
-              "services/nas/native-probe/CONTRACT.md",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640708/job/138191503999",
-              "docs/roadmap-pipeline/receipts/P04-T2.json"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-core/src/lib.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-probe/CONTRACT.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-probe/disk_oracle.py",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46073195836/job/140754811944"
             ]
           },
           {
@@ -2251,13 +2247,13 @@
             "verification": [
               "native"
             ],
-            "observation": "Sessions/uploads are boot/epoch bound and not restored; the current normal/cold probe passes with cold_disk_unchanged true and source-bound captured replay checks.",
-            "remaining": "Remote authenticated old sessions and production administration across restart are not demonstrated; fixture principal and capacity limits remain.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Sessions and uploads are boot and epoch bound and never restored; the native cold stage replays the exact boot-1 session and upload tokens and gets Stale with an unchanged disk.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) end-to-end refusal of a revoked authenticated remote session and upload, before and after a NAS cold restart, over the native transport (P with N, B); (2) the same with the product administrator identity of P04 item 1 (P).",
             "evidence": [
-              "services/nas/native-core/src/lib.rs",
-              "services/nas/native-probe/disk_oracle.py",
-              "tools/test_nas.py",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640708/job/138191503999"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-core/src/lib.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/nas/native-probe/disk_oracle.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/tools/test_nas.py",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46073195836/job/140754811944"
             ]
           }
         ]
