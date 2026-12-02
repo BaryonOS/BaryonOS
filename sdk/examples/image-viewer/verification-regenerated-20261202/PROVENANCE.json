@@ -139,7 +139,7 @@
       "viewer-final-fmt": "same as original (exit 0)",
       "viewer-final-target": "same as original (exit 0)"
     },
-    "host_tests": "15 passed (1 + 14 + 0), equal to the original 15; the same test names and results as the original, compared order-insensitively",
+    "host_tests": "15 passed, 0 failed, equal to the original 15; the same test names and results as the original, compared order-insensitively by this builder",
     "log_comparison": {
       "viewer-final-tests.stdout.txt": "differs from the original",
       "viewer-final-tests.stderr.txt": "differs from the original",

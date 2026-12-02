@@ -15,6 +15,7 @@ git blob IDs, commands and versions: never a local path.
 """
 import hashlib
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -34,6 +35,28 @@ def sha(data):
 
 def git(*args):
     return subprocess.check_output(["git", *args])
+
+
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def read_json(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def test_results(text):
+    """Return (sorted 'test ... ok/FAILED' lines, passed, failed) from cargo test stdout."""
+    lines = sorted(l for l in text.splitlines() if l.startswith("test ") and " ... " in l)
+    passed = failed = 0
+    for l in text.splitlines():
+        m = re.match(r"test result: \w+\. (\d+) passed; (\d+) failed;", l)
+        if m:
+            passed += int(m.group(1))
+            failed += int(m.group(2))
+    return lines, passed, failed
 
 
 def write_json(path, value):
@@ -60,11 +83,11 @@ def main():
         for ext in ("json", "stdout.txt", "stderr.txt"):
             fn = f"{name}.{ext}"
             shutil.copyfile(os.path.join(out, fn), os.path.join(NEW, fn))
-            digest = sha(open(os.path.join(NEW, fn), "rb").read())
+            digest = sha(read_bytes(os.path.join(NEW, fn)))
             logs.append({"path": f"{NEW}/{fn}", "sha256": digest})
             if ext != "json":
                 comparison[fn] = "byte-identical to the original" if digest == orig_files[fn]["sha256"] else "differs from the original"
-        record = json.load(open(os.path.join(NEW, f"{name}.json")))
+        record = read_json(os.path.join(NEW, f"{name}.json"))
         original = next(g for g in orig_manifest["gates"] if g["name"] == name)
         gates.append({
             "name": name,
@@ -74,20 +97,29 @@ def main():
             "verdict_matches_original": record["returncode"] == original["exit"],
             "logs": logs,
         })
-    inputs = {p: sha(open(os.path.join(regen, p), "rb").read()) for p in orig_manifest["leaf_inputs"]}
+    inputs = {p: sha(read_bytes(os.path.join(regen, p))) for p in orig_manifest["leaf_inputs"]}
     if inputs != orig_manifest["leaf_inputs"]:
         sys.exit("leaf inputs differ from the original manifest")
+    # Refuse to emit success evidence unless every gate passed and the test
+    # results equal the original ones (order-insensitive).
+    failed_gates = [g["name"] for g in gates if g["exit"] != 0 or not g["verdict_matches_original"]]
+    if failed_gates:
+        sys.exit(f"gate verdicts differ from the original: {failed_gates}")
+    new_lines, passed, failed = test_results(read_bytes(os.path.join(NEW, "viewer-final-tests.stdout.txt")).decode())
+    old_lines, old_passed, old_failed = test_results(git("show", f"{base}:{ORIG}/viewer-final-tests.stdout.txt").decode())
+    if failed or new_lines != old_lines or passed != orig_manifest["host_tests"] or passed != old_passed:
+        sys.exit("regenerated test results differ from the original")
     manifest = {
         "task": orig_manifest["task"] + "-REGENERATED-20261202",
         "scope": orig_manifest["scope"],
         "source_commit": SOURCE,
         "leaf_inputs": inputs,
         "gates": gates,
-        "host_tests": 15,
+        "host_tests": passed,
         "host_tests_original": orig_manifest["host_tests"],
         "artifact": {
             "path": RLIB,
-            "sha256": sha(open(os.path.join(regen, RLIB), "rb").read()),
+            "sha256": sha(read_bytes(os.path.join(regen, RLIB))),
             "kind": "rlib, NOT executable/boot image",
             "note": "Differs from the original artifact hash because the rlib embeds the build paths, which are now neutral.",
         },
@@ -124,9 +156,9 @@ def main():
             "environment_class": "bubblewrap sandbox (" + subprocess.check_output(["bwrap", "--version"]).decode().strip()
             + "): --unshare-all, cleared environment, checkout at /work, toolchain at /opt/rustup (read-only), cargo home at /opt/cargo, HOME=/nonexistent, read-only /usr and /etc/alternatives, tmpfs /tmp; no network",
             "raw_exit_codes": {g["name"]: g["exit"] for g in gates},
-            "manifest": {"path": f"{NEW}/leaf-gates.json", "sha256": sha(open(manifest_path, "rb").read())},
+            "manifest": {"path": f"{NEW}/leaf-gates.json", "sha256": sha(read_bytes(manifest_path))},
             "per_case_verdict": {g["name"]: ("same as original (exit 0)" if g["verdict_matches_original"] else "DIFFERENT") for g in gates},
-            "host_tests": "15 passed (1 + 14 + 0), equal to the original 15; the same test names and results as the original, compared order-insensitively",
+            "host_tests": f"{passed} passed, {failed} failed, equal to the original {orig_manifest['host_tests']}; the same test names and results as the original, compared order-insensitively by this builder",
             "log_comparison": comparison,
             "log_comparison_note": "Only the empty logs are byte-identical. viewer-final-tests.stdout.txt lists the same 15 tests with the same results in a different (parallel) order and ends with one extra blank line. The stderr logs differ in build paths (now /work), timings and compile order. Verdicts, not log bytes, are the reproduced property.",
             "reproduction": {
