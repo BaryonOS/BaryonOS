@@ -27,9 +27,7 @@ that introduced this file. The original bytes remain in the repository history a
 
 Command: `SANITISE_ACCOUNT=… SANITISE_GH_USER=… python3 -I sanitise_paths.py <base-commit>`, run once
 on the unsanitised group of the base commit; the two values are supplied privately and appear nowhere
-in the repository. The tool is identified by its git blob id `1ea611420602895d76519dddaba3f90485a579c8`: the tool reviewed on #699
-(`docs/verification/gui-idle-20261102/sanitise_paths.py` on that pull request). It works on its own
-directory, so a byte-identical copy was placed in each group root for its single run; this group root keeps the one remaining copy, which the other groups of this change cite by blob id.
+in the repository. The tool is identified by its git blob id `1ea611420602895d76519dddaba3f90485a579c8`: the tool reviewed on #699 and kept on `main` at `docs/verification/gui-idle-20261102/sanitise_paths.py` (landing commit `9439971750f082bde212e44d686974b0db8d2f36`). It works on its own directory, so a byte-identical copy was placed in each group root for its single run and removed afterwards; no copy is kept in this group.
 It refuses to run when `provenance.json` exists. `provenance.json` is the machine-readable form of this record.
 
 ## Files (5)
