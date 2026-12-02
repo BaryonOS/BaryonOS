@@ -1,0 +1,15 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "late-completion.md",
+      "original_sha256": "5b7e126d629f5528fd1c6feec079c11892b3c086778ef518de20e26f7682ace0",
+      "sanitised_sha256": "c6f5c00fb31b5364e9209679beca4bd7682812d92b0f69f0105980a6494be25b",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": []
+}

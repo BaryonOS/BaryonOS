@@ -1,0 +1,100 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "0-normal/result.json",
+      "original_sha256": "03581610bd43e4977fbad2011d757f31c30adbaa266329b77e6aac89176a3969",
+      "sanitised_sha256": "3056d81907d2ce265d0d7e8a53113bdae86b4d7d8811cd504b5f1b8a920460a9",
+      "reason": "paths"
+    },
+    {
+      "path": "1-recover/result.json",
+      "original_sha256": "5a8894404c6a63a2e162b44e0f0a3dc013c2a6329ba10285a833620b6561b00d",
+      "sanitised_sha256": "c9e72efaf5cfb18f9559e6b8df507e4b3a83d91825bf96e08a41e08c29a4e0f6",
+      "reason": "paths"
+    },
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "73f8e0aa4024bc845f57e51410fbcbe06d9f065680988f90adccd6f3734ce28e",
+      "sanitised_sha256": "dfacf5ac2debcb44e643ced4262f3e1dc7c96574c80fc6ecf1f0df3468f6cab5",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "host/2.stderr.txt",
+      "original_sha256": "5703a1f2f2b5ece7a4521f077f186686698b91b1a97f4ef4a310c1959284ce11",
+      "sanitised_sha256": "7131f0fc9b3ce60285bdeec164a1509c7cec520ca4073445c89a04701de7fc9b",
+      "reason": "paths"
+    },
+    {
+      "path": "host/3.stderr.txt",
+      "original_sha256": "9c1ec4acf3fe0c2134ae6bb8fbd1f997c128d1850741413e37b0708667d89a32",
+      "sanitised_sha256": "6200946311c20ec026f9209446bde4900131fb04d6ce63363b0cb822f52e8e96",
+      "reason": "paths"
+    },
+    {
+      "path": "host/4.stderr.txt",
+      "original_sha256": "2da29f6675cd1fd94d0dec391eaec34d8be0b5dff882e631554fb6808e1695c3",
+      "sanitised_sha256": "3021e2fe2ad4afea9f675cf2bca5d3941990ca6e8ae3c3fef291ee96ba992718",
+      "reason": "paths"
+    },
+    {
+      "path": "tcp-system-gate.json",
+      "original_sha256": "4621d3cd3d454762ecf8ac25b5766b2edcccf2a633ba74b318c6d1067b19b428",
+      "sanitised_sha256": "d24d0eda5ad291417cabe4b57ba8bfaa93851f1f984064ebe7be58d3bbcd0b16",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "0-normal/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "03581610bd43e4977fbad2011d757f31c30adbaa266329b77e6aac89176a3969",
+      "new_sha256": "3056d81907d2ce265d0d7e8a53113bdae86b4d7d8811cd504b5f1b8a920460a9"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "1-recover/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "5a8894404c6a63a2e162b44e0f0a3dc013c2a6329ba10285a833620b6561b00d",
+      "new_sha256": "c9e72efaf5cfb18f9559e6b8df507e4b3a83d91825bf96e08a41e08c29a4e0f6"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "host/2.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "5703a1f2f2b5ece7a4521f077f186686698b91b1a97f4ef4a310c1959284ce11",
+      "new_sha256": "7131f0fc9b3ce60285bdeec164a1509c7cec520ca4073445c89a04701de7fc9b"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "host/3.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "9c1ec4acf3fe0c2134ae6bb8fbd1f997c128d1850741413e37b0708667d89a32",
+      "new_sha256": "6200946311c20ec026f9209446bde4900131fb04d6ce63363b0cb822f52e8e96"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "host/4.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "2da29f6675cd1fd94d0dec391eaec34d8be0b5dff882e631554fb6808e1695c3",
+      "new_sha256": "3021e2fe2ad4afea9f675cf2bca5d3941990ca6e8ae3c3fef291ee96ba992718"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "tcp-system-gate.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "4621d3cd3d454762ecf8ac25b5766b2edcccf2a633ba74b318c6d1067b19b428",
+      "new_sha256": "d24d0eda5ad291417cabe4b57ba8bfaa93851f1f984064ebe7be58d3bbcd0b16"
+    }
+  ]
+}
