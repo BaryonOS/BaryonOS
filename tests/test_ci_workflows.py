@@ -2923,16 +2923,24 @@ class CiImpactShadowTests(unittest.TestCase):
         run = step["run"].splitlines()
         order = [
             "--test oracle_images",
-            'test "$forward" -gt 0',
-            "tests.test_volume_destination_disk.RustCrossCheck",
-            "tests.test_volume_destination_disk.ReverseDifferential",
-            'test "$reverse" -gt 0',
+            'test "$forward" -ge 30',
+            "for check in RustCrossCheck ReverseDifferential; do",
+            '"tests.test_volume_destination_disk.$check"',
+            "grep -q 'skipped'",
+            'test "$reverse" -ge 185',
             "--test reverse_differential",
         ]
         positions = [next(i for i, line in enumerate(run) if marker in line) for marker in order]
         self.assertEqual(positions, sorted(positions))
         names = [s.get("name", "") for s in steps]
         self.assertLess(names.index("Root Rust host tests"), names.index(step["name"]))
+
+    def test_s09_destination_core_lints_as_no_std_library(self):
+        """S09 C3 (P10): host-quality lints destination-core as the native profile links it."""
+        steps = self.ci["jobs"]["host-quality"]["steps"]
+        runs = "\n".join(s.get("run", "") for s in steps)
+        self.assertIn("cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features "
+                      "--target x86_64-unknown-none -- -D warnings", runs)
 
     def test_adr_file_report_is_advisory_in_host_quality(self):
         steps = self.ci["jobs"]["host-quality"]["steps"]
