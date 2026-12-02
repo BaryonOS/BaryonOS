@@ -1,17 +1,25 @@
-# A03 session-principal binding (specification proposal)
+# A03 session-principal binding (specification)
 
-- **Status:** proposal for review by K, U and B. Nothing in this file is
-  implemented, built or tested. It closes box 1 of the `GOLF A03` checklist
-  on issue #667 (issuecomment-7341956645) once it lands; box 2 closes only
-  with GO comments from K, U and B.
+- **Status:** design specification, revision 2. Nothing in this file is
+  implemented, built or tested. Revision 1 (`9244b824`) was reviewed by B and
+  K with GO with changes. This revision folds in those changes:
+  - B: issuecomment-7342095101;
+  - K: issuecomment-7342102978.
+
+  U's lifecycle (issuecomment-7342016368) is in 4.6.
+- **Checklist:** this file closes box 1 of the `GOLF A03` checklist on issue
+  #667 (issuecomment-7341956645) once it lands. Box 2 closes when K, U and B
+  confirm GO on this revision.
 - **Basis:** main `6d1cfe01`, 2 December 2026.
 - **Owner direction (27 Nov 2026, #536 issuecomment-7227628903):** A03 stays
   fail-closed and TEST-only until a trusted session-principal source exists.
-  The proposed source is a kernel-issued session identity
-  `(session_id, user_id, generation)` bound to the existing capability
-  lifecycle. U owns the trusted flow that creates and retires it (accepted in
-  issuecomment-7227651173), K owns issuance and retirement, and B gives the
-  Security Floor GO.
+  - The source is a kernel-issued session identity
+    `(session_id, user_id, generation)` bound to the existing capability
+    lifecycle.
+  - U owns the trusted flow that creates and retires it (accepted in
+    issuecomment-7227651173).
+  - K owns issuance and retirement.
+  - B gives the Security Floor GO.
 - **Unchanged:** the A03 acceptance text, the Security Floor (ADR-035), D1–D3,
   owner option A for exit retirement (reply-endpoint closure) and the trusted
   dialog design reviewed in issuecomment-7219926332.
@@ -39,107 +47,124 @@ sign-in and lock flow is not implemented.
   its lifetime. A process inherits the binding of its spawner, or the binding
   the issue-right holder names when it launches into a session it opened.
 - **S4.** A retired session identity never becomes valid again. Its slot
-  generation advances on retirement, so a stale key fails with `Revoked`.
+  generation advances on retirement, so a stale key fails with `Revoked`. A
+  slot whose generation would overflow is retired permanently and never
+  reused.
 - **S5.** Retiring a session ends every process bound to it through the
-  existing process-exit path before the identity is reported retired. The
-  broker's existing reply-endpoint closure (T2c-3) then retires their grants.
+  existing process-exit path before the slot is reused. The broker's
+  reply-endpoint closure (T2c-3) retires their grants.
 - **S6.** The broker grants, prompts and serves only for a sender whose
-  kernel-reported session is `Active` and whose user matches the object's
-  owner scope. Every other case is a deny with zero prompts.
+  kernel-reported session is `Active` and whose user matches the owner of
+  the object's domain. The owner check runs before any prompt. Every other
+  case is a deny with zero prompts.
 - **S7.** Any missing, unknown or inconsistent session state is a deny.
+- **S8.** System principals hold no user session. The session service, the
+  broker and the dialog service are unbound, so `session_retire` can never
+  kill them. Unbound is never an exemption: the broker denies every request
+  from an unbound sender.
+- **S9.** The session and user of a request come only from the kernel
+  (`session_of`, `session_query`), never from the request body.
 
 ## 3. Facts on main this design relies on
 
-- `Engine::register` in `crates/capability-core/src/lib.rs` accepts a PID only
-  when it is greater than `last_pid`, so a PID is never reused within one
-  boot. A PID plus an immutable binding therefore identifies one process
-  incarnation. K is asked to confirm this also holds for the SMP and
-  `m2_legacy` paths (question K1).
-- `Message320` has a 64-bit `reserved` word next to `sender_pid`.
-  `validate_send` rejects a nonzero value from a sender, the send path sets
-  `sender_pid` at enqueue, and the queue invariant check requires
-  `reserved == 0` for queued messages.
-- Manifest-only objects such as `ANCHOR` are created by
-  `create_anchor`/`create_console_source` with a per-slot generation, and they
-  are checked by `check_console_source`, which returns
+- **PID non-reuse (K1, confirmed by K):**
+  - Kernel PIDs come only from `State::next_pid` through
+    `kernel_core::user::issue_pid` (rejects 0, `checked_add`, `Quota` on
+    exhaustion), under the kernel lock on the BSP and SMP paths.
+  - `Engine::register` refuses `pid <= last_pid`.
+  - `m2_legacy` is built only under `native-smp-legacy`; the A03 TEST
+    feature `compile_error!`s with that feature.
+- **Message wire format:** `Message320` keeps its 64-bit `reserved` word at 0.
+  `validate_send` rejects a nonzero value from a sender. The ring-3 runtime
+  (`sdk/runtime/src/message.rs`, `validate`) rejects a received message with
+  a nonzero `reserved`, so the kernel must not stamp it (K2).
+- **Manifest-only objects:** objects such as `ANCHOR` are created with a
+  per-slot generation. `check_console_source` returns
   `index | generation << 32` as the object key.
 
-## 4. Proposed kernel interface (K owns the final form)
+## 4. Kernel interface (K owns the final form)
 
 ### 4.1 Session object
 
-- A new object table `sessions[MAX_SESSION_OBJECTS]`, initially 2 (one active
-  session and one locked session, following the first-version rule in
-  `PROFILES-AND-USERS.md`).
-- Each entry holds `generation: u32`, `state` (`Free`, `Active`, `Locked`,
-  `Retiring`), `user_id: u64` (nonzero) and `issuer_pid`.
-- **Session key:** `index | generation << 32`, the same shape as other object
-  keys. In the owner's tuple, `session_id` is the index, `generation` is the
-  slot generation and `user_id` is the stored value. Key 0 means "no session".
+- A new object table `sessions[MAX_SESSION_OBJECTS]` with
+  `MAX_SESSION_OBJECTS = 2`: one active and one locked session, following the
+  first-version rule in `PROFILES-AND-USERS.md`.
+- Each entry holds:
+  - `generation: u32`, starting at 1;
+  - `state`: `Free`, `Active`, `Locked` or `Retiring`;
+  - `user_id: u64`, nonzero;
+  - `issuer_pid`, cleared when the session is frozen (4.6);
+  - `unlock_epoch: u32`, advanced by every `Locked → Active` transition;
+  - a live count of bound processes.
+- **Session key:** `index | generation << 32`.
+  - In the owner's tuple, `session_id` is the index, `generation` is the slot
+    generation and `user_id` is the stored value.
+  - Key 0 means unbound.
+  - Lock and unlock change neither the key nor the generation.
 
 ### 4.2 Rights
 
-Bit values are placeholders; K allocates them.
+K allocates the bits at implementation time from the next free bits on
+`main`, coordinated on #530. Neither right carries `DERIVE`, `TRANSFER` or
+`REVOKE`.
 
 - `SESSION_ISSUE`: manifest-only, non-delegable, one holder. Granted by kernel
   bootstrap to the trusted session service only.
 - `SESSION_OBSERVE`: manifest-only, non-delegable. Granted by kernel bootstrap
   to the task-grant broker and, later, to the dialog service. It reveals the
-  user and state of a session key and nothing else.
+  session record of a PID or key and nothing else.
 
 ### 4.3 Operations
 
 | Operation | Right | Effect | Errors |
 |---|---|---|---|
 | `session_open(issue, user_id) -> key` | `SESSION_ISSUE` | Allocates a free slot in state `Active` with this `user_id` | `Quota` (no free slot), `Invalid` (`user_id == 0`), `Access`, `Type` |
-| `session_set_state(issue, key, Locked or Active)` | `SESSION_ISSUE` | Changes the state only; no capability changes | `Revoked` (stale key), `Invalid` (from `Retiring`) |
+| `session_set_state(issue, key, Locked or Active)` | `SESSION_ISSUE` | Changes the state only; `Locked → Active` advances `unlock_epoch` | `Revoked` (stale key), `Invalid` (from `Retiring`) |
 | `session_retire(issue, key)` | `SESSION_ISSUE` | Runs the retirement order in 4.5 | `Revoked` (already retired) |
-| `session_query(observe, key) -> (user_id, state)` | `SESSION_OBSERVE` | Read-only | `Revoked` (stale or retired key) |
+| `session_of(observe, pid) -> [key, user_id, state, unlock_epoch]` | `SESSION_OBSERVE` | Read-only, 32 bytes through the validated user-copy plan | `Access` (no right), `Closed` (PID not live or never issued), `Type` (live but unbound) |
+| `session_query(observe, key) -> [key, user_id, state, unlock_epoch]` | `SESSION_OBSERVE` | Read-only, same four words | `Revoked` (stale, retiring or retired key) |
 | spawn into a session | `SESSION_ISSUE` plus the existing launch right | The child's binding is the named key; only for a session this holder opened | `Access`, `Revoked` |
 
-The user identifier is chosen by the session service after authentication.
-The kernel cannot verify a password and does not try; S2 makes the session
+The session service chooses the user identifier after authentication. The
+kernel cannot verify a password and does not try; S2 makes the session
 service the only possible source. B owns the authentication step itself
 (agreement recorded under ADR-KEYRING-LOCK-20261126, draft #631).
 
-### 4.4 Delivering the sender's session to a receiver
+### 4.4 Delivering the sender's session to a receiver (option B, K2)
 
-**Preferred, option A:** at enqueue, where the send path already writes
-`sender_pid`, the kernel also writes the sender's session key into the
-`reserved` word (renamed `sender_session`).
-- Senders must still send 0, so `validate_send` is unchanged.
-- The queue invariant becomes `sender_session == binding(sender_pid)` at
-  enqueue time.
-- The principal is then bound to the exact message, with no extra syscall
-  and no time-of-check/time-of-use gap.
+The broker calls `session_of(observe, sender_pid)` for each request. This
+keeps the 320-byte wire format and every existing queue and snapshot
+invariant. It has no exploitable time-of-check gap:
+- PIDs are never reused and bindings are immutable, so the call returns
+  only the sender's own binding or a refusal;
+- the call reports the current state, which is stricter than the state at
+  enqueue;
+- a message enqueued before its session was retired is denied, because the
+  call then returns `Revoked`.
 
-**Alternative, option B:** `session_of(observe, pid) -> key`.
-- It is race-free only because PIDs are not reused and bindings are
-  immutable.
-- A sender that exited before the query yields `Closed`, which the broker
-  treats as a deny.
-- It costs one syscall per request.
+The broker uses `session_query(observe, key)` to probe, each round, every key
+that holds grants.
 
-K chooses (question K2).
+### 4.5 Retirement order (`session_retire`, K3)
 
-### 4.5 Retirement order (`session_retire`)
+1. **Synchronous, under the kernel lock.** The state becomes `Retiring`.
+   From this point `session_of` and `session_query` return `Revoked`, and
+   open, spawn-into and set-state are refused. The broker therefore denies
+   everything for the session before any process has died.
+2. **Same syscall.** `sched::kill_request` is issued for every live bound
+   process; none returns to ring 3 afterwards.
+3. **Asynchronous completion.** Each bound process's teardown passes
+   `retire_authority`, which decrements the session's live count. When the
+   count reaches 0 and the state is `Retiring`, the slot generation advances
+   and the slot becomes `Free`. On generation overflow the slot is retired
+   permanently instead (S4). Step 3 never happens before the last bound
+   process has passed `Engine::exit`, so the reply-endpoint probe has already
+   retired its grants (S5).
 
-One serialized kernel transaction, failing closed at every step:
+If a teardown never completes, the slot stays `Retiring` forever (S4, S7,
+N10).
 
-1. Set the state to `Retiring`. From this point `session_query` returns
-   `Revoked`, and `session_open`, spawn into the session and
-   `session_set_state` are refused.
-2. Kill every process bound to the key through the existing
-   `m4::process_exit` path. Their endpoints close, so the broker's
-   reply-endpoint probe observes `Revoked`/`Closed` and retires their grants
-   (T2c-3, unchanged).
-3. Advance the slot generation and set the slot to `Free`.
-
-If step 2 cannot complete, the slot stays `Retiring` and is never reused (S4,
-S7). K decides whether step 2 is synchronous or completes asynchronously
-before step 3 (question K3).
-
-### 4.6 Lifecycle from the trusted flow (U input)
+### 4.6 Lifecycle from the trusted flow (U input, K5)
 
 U's lifecycle (#536 issuecomment-7342016368) drives the operations above:
 
@@ -147,17 +172,25 @@ U's lifecycle (#536 issuecomment-7342016368) drives the operations above:
   calls `session_open`. The shell, an app or an app-supplied PID never
   triggers it.
 - **Lock and unlock by the same user:** `session_set_state` only. The key and
-  generation are unchanged.
+  generation are unchanged; `unlock_epoch` advances on unlock. Unlock follows
+  the O8 order (authentication, T5f-1, UNLOCK, T5f-2); in the TEST profile
+  the authentication is the fixture event.
 - **User switch:** the first session goes to `Locked`; a second
   `session_open` gives the second session its own slot and generation.
 - **Sign-out, guest sign-out or shutdown:** `session_retire`.
-- **Session-service death:** fail closed, with no silent re-issue. K
-  decides between retiring and freezing the session (question K5); U
-  requires a fresh sign-in in both cases.
+- **Session-service death (K5): freeze.**
+  - On exit or fault of the `SESSION_ISSUE` holder, the kernel sets every
+    `Active` session it opened to `Locked` and clears its issuer.
+  - This fails closed for A03, because the broker serves nothing while
+    `Locked`, and the user's apps and unsaved work survive the crash.
+  - A frozen session can be made `Active` again, or retired, only by a new
+    `SESSION_ISSUE` holder from a kernel source (a kernel respawn path, never
+    a message), and only after a fresh sign-in (U's requirement).
+  - Without a respawn path (the TEST profile), frozen sessions stay `Locked`
+    until shutdown.
 
-The system-level order around the kernel transaction in 4.5 (U proposal; K
-and B to confirm):
-
+The system-level order around 4.5 (U proposal, confirmed in substance by K
+and B):
 1. Input is cut and goes to the session service only.
 2. Pending prompts for the session are answered DENY.
 3. `session_retire` runs (4.5).
@@ -166,108 +199,143 @@ and B to confirm):
 5. Keys are erased in B's order (ADR-KEYRING-LOCK-20261126).
 6. The sign-in screen appears.
 
-In the kernel transaction, apps end inside step 3 (4.5 step 2). U's step 4
-is satisfied by that kill path, and the interactive unsaved-work handling
-happens before step 1.
-
 ## 5. Broker changes (A)
 
-- `Actor` gains `session: u64` (key) and `user: u64`. Grants are bound to
-  `(pid, session, user, object, revision, rights)`.
-- **Per request:**
-  - Sender session key 0: deny, with a new code `DENIED_NO_SESSION`.
-  - `session_query` returns anything other than `Active`: deny, except
-    `CLOSE`/`RETIRE` of the sender's own grants.
-  - Grant key or user differs from the sender's: deny and retire that grant.
-- **Lock:** while a session is `Locked`, the broker issues no prompt and no
-  new grant for it and serves no `READ`/`WRITE` for it. A pending prompt for
-  that session is answered as a deny. This is stricter than the key rule in
-  `PROFILES-AND-USERS.md` (keys may stay in memory while locked); U and B are
-  asked whether existing grants may keep serving while locked (questions U1,
-  B2).
-- **Retirement detection:** each round, the broker probes `session_query`
-  for every session key that holds live grants, next to the existing
-  reply-endpoint probe. `Revoked` retires every grant of that session. This
-  reuses the polled pattern of option A and adds no general kernel event
-  channel.
+- `Actor` gains `session: u64` (key), `user: u64` and the `unlock_epoch` at
+  grant time. Grants are bound to
+  `(pid, session, user, unlock_epoch, object, revision, rights)`.
+- **Per request, in this order:**
+  1. Call `session_of(observe, sender_pid)`. `Type` (unbound) is a deny with
+     the new code `DENIED_NO_SESSION`. `Closed`, `Revoked` or any other
+     error is a deny.
+  2. If the state is not `Active`, deny everything except `CLOSE`/`RETIRE`
+     of the sender's own grants.
+  3. Owner check (section 6) before any prompt: a mismatch is a deny with
+     zero prompts.
+  4. If the grant's session, user or `unlock_epoch` differs from the
+     sender's, deny and retire that grant.
+- **Lock (TEST-slice rule, B2):** while a session is `Locked`, the broker
+  issues no prompt and no new grant for it, and serves no `READ`/`WRITE`.
+  Pending prompts are answered DENY.
+  - Existing grants stay recorded but suspended.
+  - Whether they resume after unlock of the same key, or are refused because
+    `unlock_epoch` advanced, is U's decision (U1). The TEST slice refuses
+    them (fail closed), which is the K recommendation.
+  - If U later allows background serving while locked, B's conditions (a)–(e)
+    in issuecomment-7342095101 apply.
+- **Retirement detection:** each round, the broker probes `session_query` for
+  every key that holds live grants, next to the existing reply-endpoint
+  probe. `Revoked` retires every grant of that session. This reuses the
+  polled pattern of option A and adds no general kernel event channel.
 - **Dialog route:** the prompt request to the dialog service carries the
   sender's session key and user. The dialog service checks with its own
   `SESSION_OBSERVE` handle that the session is `Active` and owns the visible
-  surface, before it shows anything (U-R1/U-R2 constraints unchanged).
+  surface, before it shows anything. The U-R1/U-R2 constraints are
+  unchanged.
 
 ## 6. Object scope (B1)
 
-- **TEST profile:** kernel bootstrap records one `owner_user_id` for the
-  read-only volume domain 0 together with the broker's volume grant. The
-  broker reads it through a kernel query, never from a request. A sender whose
-  session `user_id` differs is denied with zero prompts.
-- **Product:** per-object and per-name user namespaces come from encrypted
-  object storage (`ENCRYPTED-OBJECT-STORAGE.md`, S and B). That work is outside
-  this slice. B is asked whether a volume-level user binding is sufficient for
-  the A03 claim, or whether A03 acceptance must wait for per-object namespaces
-  (question B1).
+B accepts a volume-level owner binding for the A03 claim when every volume
+domain has exactly one owner (issuecomment-7342095101).
 
-## 7. Native negative tests (TEST profile, raw QEMU exit 33 each)
+- **Owner record:** kernel bootstrap takes `owner_user_id` for volume domain 0
+  from the manifest. It is immutable for the boot and never taken from a
+  request.
+- **Delivery (K, change 5):** a kernel-written startup word next to the
+  existing volume-service pin in the broker's bootstrap words, not a new
+  syscall. B's condition reads "only through a manifest-only right or an
+  equivalent read-only query". The word is kernel-written and visible only to
+  the broker, the same trust as the existing volume-service pin. B is asked
+  to confirm this equivalence (B4).
+- A domain with no recorded owner, owner 0, or an administrator or system
+  owner denies every user session with zero prompts.
+- A `user_id` is never reissued to a different profile while any domain
+  still records it as owner.
+- **Claim limit:** ownership is per volume domain only. The acceptance record
+  states that the following are not claimed:
+  - shared or mixed-owner volumes;
+  - per-object and per-name namespaces;
+  - on-disk encryption (invariant 7, B02, `ENCRYPTED-OBJECT-STORAGE.md`).
+
+  These come from encrypted object storage (S and B), outside this slice.
+
+## 7. Native tests (TEST profile, raw QEMU exit 33 each)
 
 | ID | Case | Expected |
 |---|---|---|
-| N1 | App process sends a nonzero `reserved`/`sender_session` | `Invalid` at send; nothing queued |
+| N1 | App process sends a nonzero `reserved` word | `Invalid` at send; nothing queued (existing `validate_send` rule) |
 | N2 | Process without `SESSION_ISSUE` calls `session_open` | `Access`/`BadHandle`; no slot used |
 | N3 | Attempt to delegate `SESSION_ISSUE` or `SESSION_OBSERVE` | refused; holder set unchanged |
-| N4 | Request from a process with no session binding | broker deny, zero prompts |
-| N5 | Session retired; old key queried and used | `Revoked`; bound processes dead; all their grants retired before the generation advances |
+| N4 | Request from an unbound process | broker deny `DENIED_NO_SESSION`, zero prompts |
+| N5 | Session retired; old key queried and used, including a message enqueued before retirement | `Revoked`; queued message denied; bound processes killed; slot `Free` only after the last teardown |
 | N6 | New session opened in the reused slot; old key presented | `Revoked`; old grants are not usable by the new session |
 | N7 | Second session with a different `user_id` requests an object of the first user | deny, zero prompts |
-| N8 | Session `Locked`, then a request and a prompt | deny; no prompt shown; existing grants serve nothing (pending U1/B2) |
+| N7a | User session requests an object in an administrator-owned or unowned domain | deny, zero prompts |
+| N8 | Session `Locked`, then a request and a prompt; then unlock of the same key | deny while locked; no prompt; after unlock, grants from before the lock are refused (`unlock_epoch` changed) unless U1 decides otherwise |
 | N9 | Hostile helper in the same session claims the owner's identity | deny (existing T2b case, now with session binding) |
-| N10 | Retirement interrupted (kill fails) | slot stays `Retiring`; queries `Revoked`; no reuse |
-| N11 | Session service dies with a session `Active` | no silent re-issue; requests and prompts denied until a fresh sign-in (K5 decides retire or freeze) |
+| N10 | A bound process's teardown never completes | slot stays `Retiring`; queries `Revoked`; no reuse |
+| N11 | Session service dies with a session `Active` | session frozen (`Locked`, issuer cleared); requests and prompts denied; no re-issue; bound processes alive |
 | N12 | Switch user, then sign out the first user | first key `Revoked`; second session's grants unaffected; first session's pending prompts answered DENY |
+| N13 | Generation at its maximum, then retirement | slot retired permanently; no reuse |
+| M1 | Mutation control: broker takes the session or user from the request body | the gate fails (red) |
+| M2 | Mutation control: owner check moved after `PROMPT` | the gate fails (red) |
 
-The existing cases stay green: `volume`, `volume-denied`, `normal`,
-`denied`, `fault`, `native-sdk-app` and the six-stage NAS gate.
+The existing cases (`volume`, `volume-denied`, `normal`, `denied`, `fault`)
+launch their apps into a fixture session; unbound gets no exemption (S8).
+They stay green, as do `native-sdk-app` and the six-stage NAS gate.
 
 ## 8. Write sets and owners
 
 | Part | Owner | Files (indicative) |
 |---|---|---|
-| Session object, rights, operations, delivery, retirement | K | `crates/capability-core/src/lib.rs`, kernel syscall dispatch, `sdk/runtime/src/native.rs` |
-| TEST session service and later the real sign-in/lock flow | U (UX), B (authentication step) | new service under `sdk/examples/` or `services/`, per U and B |
-| Broker binding, scope check, new kernel profile cases | A | `sdk/examples/task-grant-broker/**`, `kernel/src/m2/m3/task_grant*.rs`, `tools/run_task_grant.py` |
+| Session object, rights, operations, retirement, freeze, `owner_user_id` bootstrap word, `compile_error!` with `native-smp-legacy` | K | `crates/capability-core/src/lib.rs`, kernel syscall dispatch, `sdk/runtime/src/native.rs` (`session_of`/`session_query` wrappers; `SESSION_ISSUE` wrappers when U's service exists) |
+| TEST session service (explicit TEST feature, no typed credentials) and later the real sign-in/lock flow | U (UX), B (authentication step) | per U and B |
+| Broker binding, owner check, new kernel profile cases, mutation controls | A | `sdk/examples/task-grant-broker/**`, `kernel/src/m2/m3/task_grant*.rs`, `tools/run_task_grant.py` |
 | Hosted gate steps for the new cases | CI | `.github/**` (request only) |
 
 A reports its kernel write set on #536 before any kernel commit. Shared files
 (`kernel/Cargo.toml`, `kernel/src/m2/m3.rs`) are coordinated with K on #530.
+Implementation (box 3) starts after K, U and B GO on the same head.
 
-## 9. Questions
+## 9. Questions and answers
 
-- **K1.** Does PID non-reuse hold on every kernel path, including SMP and
-  `m2_legacy`?
-- **K2.** Option A (`reserved` → `sender_session`) or option B
-  (`session_of`) for delivery?
-- **K3.** Is retirement step 2 synchronous, and where does it sit relative to
-  the existing `retire_authority` ordering?
-- **K4.** Bit allocation and table size for `SESSION_ISSUE`,
-  `SESSION_OBSERVE` and `MAX_SESSION_OBJECTS`.
-- **U1.** Partly answered (issuecomment-7342016368): while locked, a request
-  that would need a prompt is denied with zero prompts, and the lock screen
-  shows no prompt content. Still open: may existing grants keep serving
-  while locked?
-- **U2.** Answered by U (issuecomment-7342016368): a TEST-only session
-  service raises the "authenticated" event from a fixture and is visibly
-  labelled TEST. It accepts no typed credentials, and the native shell keeps
-  refusing local-user authentication. U builds it as box 4, after U03 unless
-  it blocks A earlier.
-- **K5.** When the session service dies: retire or freeze the session?
-- **B1.** Is a volume-level user binding enough for the A03 scope claim?
-- **B2.** Same as U1, from the key-isolation side (invariant 9).
-- **B3.** Can A03 acceptance use a TEST session service with labelled fixture
-  authentication, or must the session come from the real authentication flow
-  (box 4 on the GOLF A03 checklist)? Until B answers, the conservative
-  reading applies: the real flow is required.
+- **K1.** PID non-reuse: holds on every path the A03 profile can build (K).
+- **K2.** Delivery: option B, `session_of` and `session_query` (K).
+- **K3.** Retirement: synchronous steps 1–2, asynchronous step 3 gated on
+  the live count (K).
+- **K4.** `MAX_SESSION_OBJECTS = 2`; K allocates the bits at
+  implementation (K).
+- **K5.** Session-service death: freeze, re-adoption only by a
+  kernel-sourced holder after a fresh sign-in (K).
+- **U1. Open.** After unlock of the same key, do grants from before the lock
+  resume, or are they refused because `unlock_epoch` advanced? While
+  locked, prompts are already zero and the TEST slice serves nothing (U,
+  issuecomment-7342016368; B2).
+- **U2.** The TEST session service raises the "authenticated" event from a
+  fixture, is visibly labelled TEST, accepts no typed credentials, and the
+  native shell keeps refusing local-user authentication (U). U builds it as
+  box 4.
+- **B1.** A volume-level owner binding is sufficient under the conditions and
+  the claim limit in section 6 (B).
+- **B2.** No key-isolation objection either way; U decides; the TEST slice
+  uses the strict rule (B).
+- **B3.** A labelled TEST session service with fixture authentication is
+  acceptable from the Security Floor side (B), under these conditions:
+  - It builds only under an explicit TEST feature and accepts no typed
+    credentials.
+  - The kernel and broker paths are the product paths; only the
+    "authenticated" trigger is a fixture, and replacing it with B's
+    authentication step changes no kernel or broker interface.
+  - Unlock follows the O8 order.
+  - The acceptance record states that user authentication, lock security
+    and H05 are not demonstrated.
+
+  The PR guard judges at acceptance whether this meets the owner direction.
+- **B4. Open.** Is the kernel-written `owner_user_id` startup word (section
+  6) equivalent to the read-only query required in B1 condition 1?
 
 ## 10. Evidence limits
 
 This is a design. No code, build or test exists for it. It claims no
-acceptance and changes no score. Authentication, encrypted per-user
-namespaces, hardware and a human audit are outside this slice.
+acceptance and changes no score. Authentication, lock security, encrypted
+per-user namespaces, H05, hardware and a human audit are outside this slice.
