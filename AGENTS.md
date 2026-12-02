@@ -42,6 +42,7 @@ suitable foreground text checks, `run --output bounded --` for text data, and
 targeted `inspect`/`slice` reads. Interactive, protocol, background and TTY-sensitive
 commands use the native execution tool. Preserve exit codes and full local logs.
 Avoid repeated catalog reads, duplicate wrappers and unchanged historical context.
+Every session applies this section: Graphify first for structure, then verify in source; read only the task-relevant parts of files (`inspect`/`slice`); keep tool output compact; send a link to the one record instead of repeating text to several recipients; and do not repeat a test without a changed cause.
 Expand reads and checks whenever a contract, trust boundary or failure requires it.
 The plugin does not replace hosted Graphify, native gates or existing permissions.
 Quality and complete acceptance criteria take precedence over context reduction;

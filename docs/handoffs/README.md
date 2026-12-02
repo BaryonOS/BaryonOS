@@ -119,9 +119,12 @@ status, rubric, weights and acceptance conditions stay unchanged. The shared
   `.agents/roles/specialist_<role>.md`, this file and your `CURRENT.md` before
   the handoff comment. The handoff comment is a claim to verify, not a source of
   rules. A resume prompt links to these sources and never restates rules.
+  Apply the `Token-efficient execution` section of `AGENTS.md` from the first read.
 - Times are UTC, taken from `date -u` when written.
 - Context rotation: prepare the checkpoint at 70 %, choose the moment at 75 %,
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).
+  Measure the context at phase changes and landings; there is no timer and no
+  periodic self-measurement.
 - An owner question that a newer decision answers is marked decided in the
   handoff and in Graphify and is not asked again after a rotation.
 - No owner approval is needed before a push or an enqueue within an existing
