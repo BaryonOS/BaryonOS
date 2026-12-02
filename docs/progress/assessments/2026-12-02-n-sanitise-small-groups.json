@@ -5,5 +5,5 @@
   "branch": "claude/sanitise-n-small-groups-20261202",
   "task": "In-place sanitisation of five small N evidence groups (full-release-native-wait-b02-net, -b02-tcp, full-release-network-dev-9ddc6b6, tcp-loss-backpressure-20261103, drivers/virtio-net/verification) with tool R and PROVENANCE under ADR-SANITISATION-PROCEDURE-20261202; guard assignment #667 issuecomment-7347632249",
   "previous_score": 43,
-  "summary": "43/100 unchanged. Seventeen October 2026 network logs and records lose local account paths; 15 dependent SHA256SUMS entries are re-hashed in place. Outside citations are dated, commit-bound records kept under lesson 4. No criterion in docs/progress.json cites these groups; no criterion is accepted and no regeneration was used. n04-native-revoke-20261105 is held back because a live LP matrix validates its digest."
+  "summary": "43/100 unchanged. Seventeen network logs and records of October and November 2026 lose local account paths; 15 dependent SHA256SUMS entries are re-hashed in place. Outside citations are dated, commit-bound records kept under lesson 4. No criterion in docs/progress.json cites these groups; no criterion is accepted and no regeneration was used. n04-native-revoke-20261105 is held back because a live LP matrix validates its digest."
 }
