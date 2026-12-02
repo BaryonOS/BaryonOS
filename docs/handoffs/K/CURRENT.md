@@ -51,8 +51,3 @@ criteria need, listed in the `GOLF K-KERNEL` comment on #667
   paired diagnostic run 46071371599 showed candidate/control ratios
   0.80–0.94 and is diagnostic only (#602 issuecomment-7342031781). It closes
   no Golf box and waits.
-
-## Optional local paths
-
-`~/projects/BaryonOS-scratch/k/` (runbooks, review copies, evidence logs);
-the K worktree for K1c is `~/projects/BaryonOS-worktrees/k-golf`.
