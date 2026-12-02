@@ -488,3 +488,40 @@ fn grants_never_consume_the_revocation_reserve() {
     assert_eq!(w.revoke(&mut f, Revocation::Destination(D)), Revoked::Done);
     assert!(!f.remembered(D));
 }
+
+/// B's worst case at the minimum budget: a failed roll-forward attempt,
+/// recovery, a grant and a revocation are exactly five extends.
+#[test]
+fn worst_case_boot_fits_the_minimum_budget() {
+    let (mut w, mut f, _) = s1();
+    w.cut_after(1); // grant A1 lands, X is cut: the next boot must roll forward
+    assert!(w.grant(&mut f, Grant::Destination(D + 1)).is_err());
+    w.tpm.fail_next = Some(AnchorError::Unavailable); // the roll-forward fails
+    let mut f = w.boot();
+    assert_eq!(f.denial(), Some(Denial::Anchor(AnchorError::Unavailable)));
+    assert_eq!(w.recover(&mut f, true), Ok(()));
+    assert_eq!(w.grant(&mut f, Grant::Activation), Ok(()));
+    assert_eq!(w.revoke(&mut f, Revocation::Activation), Revoked::Done);
+    assert_eq!(w.tpm.budget, 0);
+}
+
+/// B: `Conflict` and `RateLimited` never reached the TPM and do not count.
+#[test]
+fn refused_extends_do_not_spend_the_pool() {
+    let (mut w, mut f, _) = s1();
+    w.tpm.budget = 0; // the TPM-side limit is hit before the facility's own
+    assert_eq!(
+        w.grant(&mut f, Grant::Destination(D + 1)),
+        Err(Fail::Anchor(AnchorError::RateLimited))
+    );
+    w.tpm.budget = BUDGET;
+    for d in 8..30 {
+        if w.grant(&mut f, Grant::Destination(d)) == Err(Fail::Reserve) {
+            break;
+        }
+    }
+    assert_eq!(
+        w.tpm.budget, REVOCATION_RESERVE,
+        "the refused extend was not counted"
+    );
+}

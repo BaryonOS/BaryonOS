@@ -125,6 +125,15 @@ pub enum Revoked {
     BudgetSpent,
 }
 
+/// B: an extend that fails at kernel step 1 (`Conflict`) or 2
+/// (`RateLimited`) never reached the TPM and does not count; every other
+/// outcome may have written and counts.
+fn refund(used: &mut u32, r: &Result<(), AnchorError>) {
+    if matches!(r, Err(AnchorError::Conflict | AnchorError::RateLimited)) {
+        *used -= 1;
+    }
+}
+
 fn bit(d: u8) -> u32 {
     1u32.checked_shl(d.into()).unwrap_or(0)
 }
@@ -192,8 +201,13 @@ impl Facility {
                 } else if chain != s.prev {
                     Err(Denial::Stale)
                 } else if f.used < f.budget {
+                    // The roll-forward is exempt from the reserve only
+                    // because it is the first extend of the boot.
+                    assert_eq!(f.used, 0);
                     f.used += 1;
-                    a.extend(&s.prev, &d).map_err(Denial::Anchor)
+                    let res = a.extend(&s.prev, &d);
+                    refund(&mut f.used, &res);
+                    res.map_err(Denial::Anchor)
                 } else {
                     Err(Denial::Anchor(AnchorError::RateLimited))
                 }
@@ -271,7 +285,9 @@ impl Facility {
     /// B R4: a `Conflict` on any domain-2 extend is deny-all for the rest of
     /// the boot, and no further extend follows.
     fn extend(&mut self, a: &mut impl Anchor, c: &Digest, d: &Digest) -> Result<(), Fail> {
-        a.extend(c, d).map_err(|e| {
+        let res = a.extend(c, d);
+        refund(&mut self.used, &res);
+        res.map_err(|e| {
             if e == AnchorError::Conflict {
                 self.deny(Denial::Anchor(e));
             }
@@ -298,7 +314,9 @@ impl Facility {
         let i = r.intent(&s.instance, &c, rv);
         let p = a.after(&c, &i);
         self.used += 1;
-        match a.extend(&c, &i) {
+        let res = a.extend(&c, &i);
+        refund(&mut self.used, &res);
+        match res {
             Ok(()) => {}
             Err(AnchorError::Conflict) => {
                 self.deny(Denial::Anchor(AnchorError::Conflict));
@@ -324,7 +342,9 @@ impl Facility {
             return Revoked::NotSaved;
         }
         self.used += 1;
-        match a.extend(&p, &r.digest(&next)) {
+        let res = a.extend(&p, &r.digest(&next));
+        refund(&mut self.used, &res);
+        match res {
             Ok(()) => {
                 self.live = Some(next);
                 self.unsaved = Unsaved::default();
