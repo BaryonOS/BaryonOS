@@ -29,7 +29,10 @@ with the original commit and the old and new SHA-256 of every changed file.
 
 - Residual scan of every changed group for the account name (case-insensitive), the GitHub user
   name in local paths and the host name: 0 matches.
-- `sha256sum -c` of every `SHA256SUMS` in a changed group: exit 0.
+- `sha256sum -c` of every `SHA256SUMS` in a changed group: exit 0, except `b02-tamper-20261123`, whose
+  nine `*/serial.txt` entries already fail on main at the base commit (committed blobs differ from the
+  manifest, cause not established); those files and entries are unchanged here, and every file this
+  change touches passes.
 - SHA-256 of every changed file equals `sanitised_sha256` in its `provenance.json`; no original
   SHA-256 of a changed file remains anywhere in the tree outside the provenance records.
 - Token-level diff: 235 tokens removed and 235 added; every removed token is a local path or an

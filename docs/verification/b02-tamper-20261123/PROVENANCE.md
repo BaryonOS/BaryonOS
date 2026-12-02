@@ -8,7 +8,9 @@ amendment on the same issue. The original bytes remain in the repository history
 ## Classification
 
 - Hash-bound inside the group only (B amendment of 2 December 2026, conditions a-e): every binder is
-  inside the group and was recomputed to a fixpoint (`sha256sum -c` exit 0); no file outside the group
+  inside the group and was recomputed to a fixpoint (`sha256sum -c` passes for every changed file;
+  the nine `*/serial.txt` entries already fail on main at `e80f4244`, where the committed blobs do not
+  match the manifest; this change leaves those files and entries untouched); no file outside the group
   records the original SHA-256 or git blob id of a changed file (full-hash search, case-insensitive);
   nothing is signed; no accepted criterion cites the group.
 - Regeneration is not used: the runs were made on a local development machine that
