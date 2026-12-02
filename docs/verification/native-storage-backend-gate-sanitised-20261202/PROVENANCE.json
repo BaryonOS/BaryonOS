@@ -32,7 +32,7 @@
     {
       "path": "replay-source-manifest.json",
       "original_sha256": "e724614fd32bf7fb836d6d3394f490147463d476c39d3ff07cddca6d672b155c",
-      "new_sha256": "97502cc16252cb1c0d64ca04f63cce8867ce3f282476c64a0de4b4ffe868c761"
+      "new_sha256": "ee4112fa6abaf6cfddd99d4198803aaa5b4e3bdc3ccd1172fe397aee1fd67bd3"
     },
     {
       "path": "verify_evidence.py",
@@ -62,7 +62,8 @@
     "rebinding": "Every in-group hash of a changed file is replaced by its final hash (fixpoint); openzfs/artifact-sha256.json `bytes` fields of changed files are recomputed. For 'redacted' files sanitised = R(original) holds byte for byte; for 'rebound' and 'redacted+rebound' files sanitised = rebind(R(original)) with the old-to-new map below.",
     "verifier_constants": "verify_evidence.py: only the two BTRFS_MANIFESTS SHA-256 literals are rebound.",
     "compressed_members": "none (group holds only .json, .md, .py, .txt and .gitattributes)",
-    "local_payload_mode": "--evidence-root mode compares against original local payload bytes; rebound manifest hashes no longer match unredacted local copies of redacted files."
+    "local_payload_mode": "--evidence-root mode compares against original local payload bytes; rebound manifest hashes no longer match unredacted local copies of redacted files.",
+    "post_copy_rebinding": "After the copy, replay-source-manifest.json (kind current-replay-source) was rebound to the current replay sources: tools/storage_backend_replay.py changed only by its evidence-directory pointer in this PR; tests/test_storage_backend_replay.py had already changed on main in dce783f6 (14 Nov 2026), so its entry was stale before this copy. Both old-to-new pairs are in old_to_new_sha256; the manifest stays rebind(R(original))."
   },
   "old_to_new_sha256": {
     "d08628fc33b8e0c95685679d574a291fda42c9da5e41aa38f20a244940c042ad": "64638c16e5860fa30cc7b1e4018b1a50296f1ce20dec4ff6ff9d70d2521480b1",
@@ -108,9 +109,11 @@
     "ee8861a8c25470448ca4fe60598586a02ce884831a4564a2efedff2a3d64698e": "3364439a2af91079e36b4443344ae0b1fdb0d2a126b04bc0311aba7697dace12",
     "d4ee4ca5e64ed5aa00221b158952d2211ee2bc55d179810d6b571a2cf42c2f43": "14e38aca1ba5cac6e78935ffaf297548fe6060ca39aeeb18989c602f8a7c1ef3",
     "e8dfc1004a42ae712951ef498fa64d56a2f10abdd0d85c0d7a783f7144538026": "e4ab2505279a9a0091936b835daccce13149999bdfd6563d0db9d8d1acf97efa",
-    "e724614fd32bf7fb836d6d3394f490147463d476c39d3ff07cddca6d672b155c": "97502cc16252cb1c0d64ca04f63cce8867ce3f282476c64a0de4b4ffe868c761",
+    "e724614fd32bf7fb836d6d3394f490147463d476c39d3ff07cddca6d672b155c": "ee4112fa6abaf6cfddd99d4198803aaa5b4e3bdc3ccd1172fe397aee1fd67bd3",
     "d98c099935fe9a16ad0a2691ac6f9890f8aba62d2a8f7051c0124c54eb0340bd": "723ac809afcbc5233136952ead3aea5438c62b564f0d9e307cf3112917850b66",
-    "79827d6e3cd0fe9c62ade15475ac7b7025301c5ecc59be0e5239a234ea9487a2": "289f58f37a813313ad28fca962ff8ddd562d62c7879ab96c379a4cd56adaf2ae"
+    "79827d6e3cd0fe9c62ade15475ac7b7025301c5ecc59be0e5239a234ea9487a2": "289f58f37a813313ad28fca962ff8ddd562d62c7879ab96c379a4cd56adaf2ae",
+    "3cb82a4ac393c6c53b30a1e285ac2a5bb8ef662465c64082b1f1aaf875cd01f1": "4381dc359e23a8d445fe93715920e3b4932c5a695ce59560a711275452430402",
+    "c3cb6892f13ed11b683cd5e0a88645160f1f5730260859ffec796051c2e11fe3": "6bc9645c695e6fecab723dadb7352d255d90f62891845c98868f92e552ce9dec"
   },
   "files": [
     {
@@ -1942,7 +1945,7 @@
       "class": "rebound",
       "original_sha256": "e724614fd32bf7fb836d6d3394f490147463d476c39d3ff07cddca6d672b155c",
       "original_blob": "b16576efcfa609d289667e3928fbd496445ca436",
-      "new_sha256": "97502cc16252cb1c0d64ca04f63cce8867ce3f282476c64a0de4b4ffe868c761",
+      "new_sha256": "ee4112fa6abaf6cfddd99d4198803aaa5b4e3bdc3ccd1172fe397aee1fd67bd3",
       "replacements": {}
     },
     {

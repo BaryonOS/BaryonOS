@@ -33,8 +33,13 @@ the original SHA-256, the original git blob ID, the new SHA-256 and the class.
 Limits: the `source_sha256` and manifest values now describe the sanitised
 bytes, not the original captures; the original values are in
 `PROVENANCE.json`. The keys of `replay-source-manifest.json` still name the
-original directory path. The optional `--evidence-root` mode compares against
-original local payloads and is not expected to match redacted files.
+original directory path. Its two replay-source values were rebound after the
+copy to the current `tools/storage_backend_replay.py` (changed only by its
+evidence-directory pointer) and `tests/test_storage_backend_replay.py` (already
+changed on `main` in `dce783f6`, so that entry was stale before this copy); both
+pairs are in `old_to_new_sha256` and the field `redaction.post_copy_rebinding`.
+The optional `--evidence-root` mode compares against original local payloads
+and is not expected to match redacted files.
 
 ## Verification
 
