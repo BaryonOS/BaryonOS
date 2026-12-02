@@ -208,6 +208,9 @@ jobs:
           done
           cargo +1.100.0 clippy --manifest-path sdk/Cargo.toml --locked --all-targets -- -D warnings
           cargo +1.100.0 fmt --manifest-path sdk/Cargo.toml --all -- --check
+          cargo +1.100.0 test --locked --manifest-path sdk/examples/session-probe/Cargo.toml --target-dir "$PWD/target"
+          cargo +1.100.0 clippy --locked --manifest-path sdk/examples/session-probe/Cargo.toml --all-targets --target-dir "$PWD/target" -- -D warnings
+          cargo +1.100.0 fmt --manifest-path sdk/examples/session-probe/Cargo.toml -- --check
           python3 -B sdk/examples/catalog-read/build.py
           python3 -B sdk/examples/volume-docs/build.py
       - name: User allocator and RTC core
@@ -463,6 +466,18 @@ jobs:
           NOS_TARGET_DIR="$PWD/target/ci-task-grant-fault" \
           CARGO_TARGET_DIR="$PWD/target/ci-task-grant-fault" \
           python3 -B tools/run_task_grant.py --case fault
+      - name: A03 session principal - native fixture
+        shell: bash
+        run: |
+          rm -rf build/ci-session-principal-normal target/ci-session-principal-normal
+          NOS_BUILD_DIR="$PWD/build/ci-session-principal-normal" \
+          NOS_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+          CARGO_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+          python3 -B tools/build.py --kernel-feature test-session-principal
+          NOS_BUILD_DIR="$PWD/build/ci-session-principal-normal" \
+          NOS_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+          CARGO_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+          python3 -B tools/run_session_principal.py --case normal
       - name: Preserve compact QEMU diagnostics
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -525,6 +540,12 @@ jobs:
             build/ci-sdk-denied/run/native-sdk-app-denied-*/result.json
             build/ci-sdk-denied/run/native-sdk-app-denied-*/serial.txt
             build/ci-sdk-denied/run/native-sdk-app-denied-*/stderr.txt
+            build/ci-session-principal-normal/manifest.json
+            build/ci-session-principal-normal/session-principal-normal.json
+            build/ci-session-principal-normal/logs/*.json
+            build/ci-session-principal-normal/logs/*.stdout.txt
+            build/ci-session-principal-normal/logs/*.stderr.txt
+            build/ci-session-principal-normal/run/session-principal-normal-*/result.json
             build/ci-task-grant-normal/manifest.json
             build/ci-task-grant-normal/native-task-grant-normal.json
             build/ci-task-grant-normal/logs/*.json
