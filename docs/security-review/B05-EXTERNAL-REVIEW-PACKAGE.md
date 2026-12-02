@@ -17,7 +17,9 @@ use an existing OS kernel. Public repository:
 
 - **Kernel:** x86_64, Rust `no_std`, minimal assembly. Every `unsafe` block
   carries a local `// SAFETY:` comment.
-- **Boot:** own UEFI loader. TEST profiles add TPM 2.0 trial boot (REL-05).
+- **Boot:** own UEFI loader. TEST builds add TPM 2.0 M1-HAUTH provisioning
+  and verify-only experiments on disposable swtpm state. The REL-05 trial-boot
+  path (loader step S6, `signed-boot-trial`) is specified but not built.
 - **Isolation:** ring-3 processes with capability-based IPC (`capability-core`).
 - **Drivers:** VirtIO block and network drivers through a trusted kernel
   transport (no IOMMU confinement).
@@ -121,8 +123,10 @@ python3 -B tools/run_tpm.py --case normal
 python3 -B tools/b05_scope_check.py
 ```
 
-Only real kernel markers together with raw QEMU exit 33 count as a pass. Each
-harness creates disposable images under `$NOS_BUILD_DIR/run/`. Never attach a
+A normal boot smoke run passes only with the real kernel markers and raw QEMU
+exit 33. Other harnesses apply their own case-specific markers and exit codes:
+the fail-closed loader halt cases of `run_tpm.py`, for example, pass only with
+raw exit 35 and their refusal markers. Each harness creates disposable images under `$NOS_BUILD_DIR/run/`. Never attach a
 host disk.
 
 ## 6. Deliverables
