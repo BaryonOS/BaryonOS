@@ -199,6 +199,115 @@ impl Artifact {
     }
 }
 
+/// The single live artifact of one id, with its rights bindings (S1
+/// activation, K condition: one live object per `(id, generation)`, no
+/// generation reuse while stale references survive).
+///
+/// Generations start at 1, increase by one per `create` and never wrap: after
+/// `u32::MAX` the id is permanently exhausted. A *grant* is a kernel-recorded
+/// rights handle (`ARTIFACT_MAP` or `ARTIFACT_VERIFY`) bound to the current
+/// generation; the kernel drops it when the handle is closed or its process
+/// exits. A new generation is refused while any grant of the previous one
+/// survives or while the previous object is not retired, so a stale handle
+/// can never name a newer artifact.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Registry {
+    id: u16,
+    /// Generation of the live or last retired object; 0 before the first `create`.
+    generation: u32,
+    live: Option<Artifact>,
+    grants: u16,
+}
+
+impl Registry {
+    pub const fn new(id: u16) -> Result<Self, ArtifactError> {
+        if id == 0 {
+            return Err(ArtifactError::Frames(Error::Range));
+        }
+        Ok(Self {
+            id,
+            generation: 0,
+            live: None,
+            grants: 0,
+        })
+    }
+    pub const fn generation(&self) -> u32 {
+        self.generation
+    }
+    pub const fn grants(&self) -> u16 {
+        self.grants
+    }
+    pub fn artifact(&self) -> Option<&Artifact> {
+        self.live.as_ref()
+    }
+    pub fn artifact_mut(&mut self) -> Option<&mut Artifact> {
+        self.live.as_mut()
+    }
+
+    /// Start the next generation as an `Empty` artifact. Refused with
+    /// nothing changed: `Busy` while an object exists (retire it first),
+    /// `Stale` while a grant of the previous generation survives, and
+    /// `Frames(Exhausted)` once every generation was used.
+    pub fn create(&mut self, length: u64, reference: [u8; 32]) -> Result<Binding, ArtifactError> {
+        if self.live.is_some() {
+            return Err(ArtifactError::Busy);
+        }
+        if self.grants != 0 {
+            return Err(ArtifactError::Stale);
+        }
+        let generation = self
+            .generation
+            .checked_add(1)
+            .ok_or(ArtifactError::Frames(Error::Exhausted))?;
+        let binding = Binding {
+            id: self.id,
+            generation,
+            length,
+        };
+        let artifact = Artifact::new(binding, reference)?;
+        self.generation = generation;
+        self.live = Some(artifact);
+        Ok(binding)
+    }
+
+    /// Bind one rights grant to the live generation. Refused for a missing,
+    /// `Rejected` or `Released` object and on counter overflow.
+    pub fn grant(&mut self) -> Result<Binding, ArtifactError> {
+        let artifact = self.live.as_ref().ok_or(ArtifactError::State)?;
+        if matches!(artifact.state(), State::Rejected | State::Released) {
+            return Err(ArtifactError::State);
+        }
+        let binding = artifact.binding();
+        self.grants = self.grants.checked_add(1).ok_or(ArtifactError::Busy)?;
+        Ok(binding)
+    }
+
+    /// Drop one grant of `binding`, which must name this id's current or last
+    /// retired generation; a drop without a grant is refused, never wrapped.
+    pub fn drop_grant(&mut self, binding: Binding) -> Result<(), ArtifactError> {
+        if binding.id != self.id || binding.generation != self.generation {
+            return Err(ArtifactError::Stale);
+        }
+        self.grants = self.grants.checked_sub(1).ok_or(ArtifactError::State)?;
+        Ok(())
+    }
+
+    /// Forget a `Released` object once none of its frames remains owned by
+    /// it (the kernel freed and zeroed them all). Grants may outlive it; they
+    /// stay stale and block the next `create` until dropped.
+    pub fn retire<const N: usize>(&mut self, frames: &Frames<N>) -> Result<(), ArtifactError> {
+        let artifact = self.live.as_ref().ok_or(ArtifactError::State)?;
+        if artifact.state() != State::Released {
+            return Err(ArtifactError::State);
+        }
+        if frames.artifact_frames(self.id, self.generation) != 0 {
+            return Err(ArtifactError::Busy);
+        }
+        self.live = None;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
@@ -549,5 +658,156 @@ mod tests {
         }
         assert_eq!(zeroed, pages);
         assert_eq!(f.availability(), before);
+    }
+
+    const LEN: u64 = 3 * PAGE + 9;
+
+    /// Reserve, fill and seal the live object of `r` in `f`.
+    fn sealed_in(r: &mut Registry, f: &mut Frames<N>) -> (Binding, Vec<u64>) {
+        let b = r.artifact().unwrap().binding();
+        let owner = Owner::Artifact {
+            id: b.id,
+            generation: b.generation,
+            sealed: false,
+        };
+        let mut pages = vec![0; r.artifact().unwrap().pages()];
+        f.allocate_many(owner, &mut pages, |_| {}).unwrap();
+        let a = r.artifact_mut().unwrap();
+        a.begin_fill().unwrap();
+        a.seal(f).unwrap();
+        (b, pages)
+    }
+    fn release_and_free(r: &mut Registry, f: &mut Frames<N>, b: Binding, pages: &[u64]) {
+        r.artifact_mut().unwrap().release().unwrap();
+        // Frames still owned: the object cannot be forgotten yet.
+        assert_eq!(r.retire(f), Err(ArtifactError::Busy));
+        let owner = Owner::Artifact {
+            id: b.id,
+            generation: b.generation,
+            sealed: true,
+        };
+        for &pa in pages {
+            f.free(pa, owner, |_| {}).unwrap();
+        }
+        assert_eq!(f.artifact_frames(b.id, b.generation), 0);
+        r.retire(f).unwrap();
+    }
+
+    // S1 activation (K): one live object per id, created only when the
+    // previous one is retired; refusals change nothing.
+    #[test]
+    fn registry_holds_one_live_object_per_id() {
+        assert_eq!(Registry::new(0), Err(ArtifactError::Frames(Error::Range)));
+        let mut f = pool();
+        let mut r = Registry::new(ID).unwrap();
+        assert!(r.artifact().is_none());
+        assert_eq!(r.grant(), Err(ArtifactError::State));
+        // A length that does not fit the budget creates nothing.
+        let too_long = (ARTIFACT_QUOTA as u64 + 1) * PAGE;
+        assert_eq!(
+            r.create(too_long, REF),
+            Err(ArtifactError::Frames(Error::Range))
+        );
+        assert_eq!(r.generation(), 0);
+        let b1 = r.create(LEN, REF).unwrap();
+        assert_eq!((b1.id, b1.generation, b1.length), (ID, 1, LEN));
+        assert_eq!(r.artifact().unwrap().state(), State::Empty);
+        assert_eq!(r.create(LEN, REF), Err(ArtifactError::Busy));
+        assert_eq!(r.generation(), 1);
+        // Retire is refused before Released, and while frames are owned.
+        assert_eq!(r.retire(&f), Err(ArtifactError::State));
+        let (b, pages) = sealed_in(&mut r, &mut f);
+        assert_eq!(r.create(LEN, REF), Err(ArtifactError::Busy));
+        release_and_free(&mut r, &mut f, b, &pages);
+        assert_eq!(r.retire(&f), Err(ArtifactError::State));
+        let b2 = r.create(LEN, REF).unwrap();
+        assert_eq!(b2.generation, 2);
+    }
+
+    // S1 activation (K): a generation is never reused, and the next one is
+    // refused while a grant of the previous one survives.
+    #[test]
+    fn registry_refuses_a_new_generation_while_stale_grants_survive() {
+        let mut f = pool();
+        let mut r = Registry::new(ID).unwrap();
+        r.create(LEN, REF).unwrap();
+        let verify = r.grant().unwrap();
+        let map = r.grant().unwrap();
+        assert_eq!(verify, map);
+        assert_eq!(r.grants(), 2);
+        let (b, pages) = sealed_in(&mut r, &mut f);
+        release_and_free(&mut r, &mut f, b, &pages);
+        // Grants outlive the object and block the next generation.
+        assert_eq!(r.create(LEN, REF), Err(ArtifactError::Stale));
+        assert_eq!(r.generation(), 1);
+        r.drop_grant(verify).unwrap();
+        assert_eq!(r.create(LEN, REF), Err(ArtifactError::Stale));
+        r.drop_grant(map).unwrap();
+        // No underflow, and a forged or other-id binding drops nothing.
+        assert_eq!(r.drop_grant(map), Err(ArtifactError::State));
+        let next = r.create(LEN, REF).unwrap();
+        assert_eq!(next.generation, 2);
+        assert_ne!(next, map);
+        let grant = r.grant().unwrap();
+        assert_eq!(r.drop_grant(map), Err(ArtifactError::Stale));
+        let other_id = Binding {
+            id: ID + 1,
+            ..grant
+        };
+        assert_eq!(r.drop_grant(other_id), Err(ArtifactError::Stale));
+        assert_eq!(r.grants(), 1);
+        // The live object never answers to the old generation.
+        let a = r.artifact_mut().unwrap();
+        assert_eq!(a.link(map), Err(ArtifactError::Stale));
+    }
+
+    // S1 activation (B/K): no grant on a rejected or released object.
+    #[test]
+    fn registry_grants_only_to_a_usable_object() {
+        let mut f = pool();
+        let mut r = Registry::new(ID).unwrap();
+        let b = r.create(LEN, REF).unwrap();
+        let grant = r.grant().unwrap();
+        let (_, pages) = sealed_in(&mut r, &mut f);
+        let a = r.artifact_mut().unwrap();
+        while a.read(b, u64::MAX, |_, _| Ok::<(), ()>(())).unwrap() != 0 {}
+        assert_eq!(a.verify(b, &[0; 32]), Err(ArtifactError::Mismatch));
+        assert_eq!(r.grant(), Err(ArtifactError::State));
+        r.artifact_mut().unwrap().release().unwrap();
+        assert_eq!(r.grant(), Err(ArtifactError::State));
+        assert_eq!(r.grants(), 1);
+        r.drop_grant(grant).unwrap();
+        release_and_free_released(&mut r, &mut f, b, &pages);
+    }
+    fn release_and_free_released(r: &mut Registry, f: &mut Frames<N>, b: Binding, pages: &[u64]) {
+        let owner = Owner::Artifact {
+            id: b.id,
+            generation: b.generation,
+            sealed: true,
+        };
+        for &pa in pages {
+            f.free(pa, owner, |_| {}).unwrap();
+        }
+        r.retire(f).unwrap();
+        assert!(r.artifact().is_none());
+    }
+
+    // Generation exhaustion is a permanent refusal, never a wrap to 0 or 1.
+    #[test]
+    fn registry_generation_exhaustion_is_permanent() {
+        let mut r = Registry::new(ID).unwrap();
+        r.generation = u32::MAX - 1;
+        let last = r.create(LEN, REF).unwrap();
+        assert_eq!(last.generation, u32::MAX);
+        r.artifact_mut().unwrap().release().unwrap();
+        r.retire(&*pool()).unwrap();
+        for _ in 0..2 {
+            assert_eq!(
+                r.create(LEN, REF),
+                Err(ArtifactError::Frames(Error::Exhausted))
+            );
+            assert_eq!(r.generation(), u32::MAX);
+            assert!(r.artifact().is_none());
+        }
     }
 }
