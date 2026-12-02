@@ -270,8 +270,15 @@ def generate_fixture(*, clipboard: bool = False, workspace: bool = False, scale:
     if result.returncode or source_hash() != frozen:
         raise ValueError("Host fixture failed or source changed: " + str(directory))
     hashes, frames = {}, {}
+    if readonly:
+        phases = window_library.READONLY_PHASES
+    elif library:
+        phases = window_library.PHASES
+    else:
+        phases = FIXTURE_PHASES
+    phases = phases + (CLIPBOARD_PHASES if clipboard else ())
     for size in (("880x510",) if readonly else ("880x510", "1120x660")):
-        for phase in (window_library.READONLY_PHASES if readonly else window_library.PHASES if library else FIXTURE_PHASES) + (CLIPBOARD_PHASES if clipboard else ()):
+        for phase in phases:
             path = private_path(directory / f"{size}-{phase}.ppm", regular=True)
             if path.stat().st_size > 3 * 1120 * 660 + 128:
                 raise ValueError("Oversized oracle")
@@ -623,7 +630,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                   session_route_requested=session_route, session_route_gate=False,
                   library_requested=library, library_gate=False, library_cold=parent is not None and not readonly,
                   readonly_requested=readonly, readonly_gate=False,
-                  library_parent=None if parent is None else {k: v for k, v in parent.items() if k != "image"},
+                  library_parent=None if parent is None or readonly else {k: v for k, v in parent.items() if k != "image"},
+                  readonly_parent=None if not readonly else {k: v for k, v in parent.items() if k != "image"},
                   native_scale200_gate=False, trusted_lock_gate=False, locked_f7_gate=False,
                   run_directory=str(directory), qemu_sha256=qemu_hash, immutable=immutable, phases={})
     if calculator_recall:

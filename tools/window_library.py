@@ -251,7 +251,8 @@ def readonly_oracle(raw: bytes, parent: dict, image: bytes) -> dict:
     expected = {"WINDOW:VOLUME:READ_ONLY": 1, "WINDOW:VOLUME:COMMITS": 0,
                 "WINDOW:VOLUME:UNKNOWN": 0, "WINDOW:VOLUME:UNCERTAIN": 0,
                 "WINDOW:BLOCK:WRITES": 0, "WINDOW:BLOCK:FLUSHES": 0}
-    wrong = {name: counters.get(name) for name, value in expected.items() if counters.get(name) != value}
+    wrong = {name: {"expected": value, "actual": counters.get(name)}
+             for name, value in expected.items() if counters.get(name) != value}
     if wrong:
         raise ValueError("Read-only kernel counters differ from the refusal oracle: " + repr(wrong))
     if counters.get("WINDOW:VOLUME:REJECTED") != DENIED_ERRORS:
