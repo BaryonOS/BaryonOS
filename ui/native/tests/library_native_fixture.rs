@@ -379,7 +379,8 @@ fn native_readonly_refusal_oracles() {
             assert!(!ui.document().is_dirty());
             snapshot(&ui, "readonly-restored", directory.as_deref());
             let rejected = || host.borrow_mut().service.counters.rejected;
-            assert_eq!(rejected(), 2); // the refused organize and content save
+            // The refused organize and content save.
+            assert_eq!(rejected(), 2);
             // Rename then save: the rename only changes the draft, so the service
             // first sees it at the save, which it refuses like a content save.
             plain(&mut ui, &mut seq, PhysicalKey::F2);
@@ -387,7 +388,8 @@ fn native_readonly_refusal_oracles() {
             plain(&mut ui, &mut seq, PhysicalKey::Enter);
             assert_eq!(ui.view().status, Status::Renamed);
             assert!(ui.document().is_dirty());
-            assert_eq!(rejected(), 2); // a rename alone never reaches the service
+            // A rename alone never reaches the service.
+            assert_eq!(rejected(), 2);
             snapshot(&ui, "readonly-renamed", directory.as_deref());
             assert_eq!(
                 refused(&mut ui, &mut seq, PhysicalKey::S, true),
