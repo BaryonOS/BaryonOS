@@ -10,7 +10,7 @@ sanitisation assignment (https://github.com/BaryonOS/BaryonOS/issues/667#issueco
 ## Classification
 
 - Hash-bound inside the group. The binder is `SHA256SUMS` (2 changed entries); it does not list itself.
-- Not signed. `docs/progress.json` cites `README.md` of this group (unchanged) for an N04 item whose implementation is `partial`; no accepted criterion cites the group.
+- Not signed. `docs/progress.json` cites `README.md` of this group (unchanged) for an N04 item with status `open` (implementation `partial`); no accepted criterion cites the group.
 - References outside the group: a search of `main` at the base commit for the full SHA-256 and the git blob id of every changed file found
   the original SHA-256 of `revoke-report.json` in `docs/verification/b06-lp-matrix-20261123/matrix.json` (row LP-10, `evidence.sha256`) and in
   `docs/verification/b06-lp-matrix-20261123/README.md` (LP-10 evidence line). `tools/lp_matrix.py` validates that digest, so the matrix is a
@@ -31,7 +31,8 @@ Verification route: `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:docs/veri
 ## What changed
 
 - Local account paths: the Linux home directory of the account became `<home>`; the GitHub user name inside
-  a local directory name became `<user>` where a further path segment follows it.
+  a local directory name becomes `<user>` where a further path segment follows it (the rule R applies;
+  this group has no such occurrence, so it has 0 `<user>` replacements).
 - Dependent SHA-256 values: every value equal to an earlier hash (original or intermediate) of a changed file
   was replaced by its final hash, repeated until stable; a self-check before any write fails the run unless
   every binder entry holds the final hash and no earlier hash remains. No other byte changed.
