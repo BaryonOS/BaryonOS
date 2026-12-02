@@ -342,7 +342,8 @@ impl Scene {
         self.notification_focus_close = true;
     }
     fn begin_keyboard_move(&mut self, damage: &mut Damage) {
-        if self.focused_visible() {
+        // Movement is compositor-owned, so a retired fallback keeps it like the pointer drag.
+        if self.visible(self.focused) {
             self.cancel_pointer();
             self.close_window_menu(damage);
             self.keyboard_move = Some(KeyboardMove {

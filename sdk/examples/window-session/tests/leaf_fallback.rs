@@ -221,3 +221,46 @@ fn retired_leaf_keeps_trusted_title_bar_controls_without_body_delivery() {
         assert_eq!(scene.mouse(x, y, false, false), Ok(None));
     }
 }
+
+#[test]
+fn retired_leaf_keeps_keyboard_move_and_window_menu_without_key_delivery() {
+    use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+    // Every key must be consumed by the compositor; main.rs forwards
+    // unconsumed keys only while focused_visible() holds, which a retired leaf never does.
+    fn tap(scene: &mut Scene, damage: &mut Damage, key: PhysicalKey, alt: bool) {
+        for action in [KeyAction::Press, KeyAction::Release] {
+            let modifiers = KeyboardModifiers {
+                left_alt: alt,
+                ..Default::default()
+            };
+            let event = KeyboardEvent {
+                key,
+                action,
+                modifiers,
+            };
+            assert!(scene.palette_key(event, damage).unwrap());
+            assert!(!scene.focused_visible());
+        }
+    }
+    for dead in 0..2 {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        scene.retire_leaf(dead, &mut damage).unwrap();
+        scene.select(dead).unwrap();
+
+        tap(&mut scene, &mut damage, PhysicalKey::Space, true);
+        assert!(scene.window_menu_is_open());
+        tap(&mut scene, &mut damage, PhysicalKey::Escape, false);
+        assert!(!scene.window_menu_is_open());
+
+        let before = scene.windows[dead].body;
+        tap(&mut scene, &mut damage, PhysicalKey::F7, true);
+        assert!(scene.keyboard_move_is_active());
+        tap(&mut scene, &mut damage, PhysicalKey::Right, false);
+        tap(&mut scene, &mut damage, PhysicalKey::Down, false);
+        tap(&mut scene, &mut damage, PhysicalKey::Enter, false);
+        assert!(!scene.keyboard_move_is_active());
+        assert_ne!(scene.windows[dead].body, before);
+        assert_eq!(scene.focused, dead);
+    }
+}
