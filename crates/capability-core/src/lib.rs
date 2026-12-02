@@ -58,6 +58,13 @@ pub const ARTIFACT_VERIFY: u64 = 65536;
 pub const ARTIFACT_VERIFY_RIGHTS: u64 = ARTIFACT_VERIFY;
 /// Cold-freshness operations on one manifest-bound domain.
 pub const ANCHOR: u64 = 1 << 17;
+/// A03 session principal (docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md):
+/// open, lock, unlock and retire sessions and launch into them. Manifest-only,
+/// non-delegable, one holder (the trusted session service).
+pub const SESSION_ISSUE: u64 = 1 << 18;
+/// A03: read the kernel record of a sender's session. Manifest-only and
+/// non-delegable (task-grant broker, later the dialog service).
+pub const SESSION_OBSERVE: u64 = 1 << 19;
 
 pub const KNOWN_RIGHTS: u64 = ALL_RIGHTS
     | BLOCK_RIGHTS
@@ -70,7 +77,9 @@ pub const KNOWN_RIGHTS: u64 = ALL_RIGHTS
     | POWER_RIGHTS
     | ARTIFACT_MAP_RIGHTS
     | ARTIFACT_VERIFY_RIGHTS
-    | ANCHOR;
+    | ANCHOR
+    | SESSION_ISSUE
+    | SESSION_OBSERVE;
 pub const MAX_LAUNCH_OBJECTS: usize = 8;
 pub const MAX_PROCESS_OBJECTS: usize = MAX_PROCESSES;
 pub const MAX_ENTROPY_OBJECTS: usize = 4;
@@ -91,7 +100,19 @@ const ARTIFACT_MAP_BASE: usize = POWER_BASE + MAX_POWER_OBJECTS;
 const ARTIFACT_VERIFY_BASE: usize = ARTIFACT_MAP_BASE + MAX_ARTIFACT_MAP_OBJECTS;
 const ANCHOR_BASE: usize = ARTIFACT_VERIFY_BASE + MAX_ARTIFACT_VERIFY_OBJECTS;
 pub const MAX_ANCHOR_DOMAINS: usize = 8;
-const OBJECT_COUNT: usize = ANCHOR_BASE + MAX_ANCHOR_DOMAINS;
+pub const MAX_SESSION_ISSUE_OBJECTS: usize = 1;
+pub const MAX_SESSION_OBSERVE_OBJECTS: usize = 2;
+const SESSION_ISSUE_BASE: usize = ANCHOR_BASE + MAX_ANCHOR_DOMAINS;
+const SESSION_OBSERVE_BASE: usize = SESSION_ISSUE_BASE + MAX_SESSION_ISSUE_OBJECTS;
+const OBJECT_COUNT: usize = SESSION_OBSERVE_BASE + MAX_SESSION_OBSERVE_OBJECTS;
+/// A03 first version: one active and one locked session (PROFILES-AND-USERS).
+pub const MAX_SESSION_OBJECTS: usize = 2;
+/// Session states reported by `session_of`/`session_query`. `FREE` and
+/// `RETIRING` are never reported: both answer `Revoked`.
+pub const SESSION_FREE: u8 = 0;
+pub const SESSION_ACTIVE: u8 = 1;
+pub const SESSION_LOCKED: u8 = 2;
+pub const SESSION_RETIRING: u8 = 3;
 /// Lifecycle state of a spawned child as reported through `OBSERVE`.
 pub const PROCESS_RUNNING: u8 = 1;
 pub const PROCESS_EXITED: u8 = 2;
@@ -437,13 +458,53 @@ struct Process {
     pid: u64,
     live: bool,
     slots: [Slot; MAX_SLOTS],
+    /// A03 session binding: written only at registration, immutable for the
+    /// process lifetime, `Id::NONE` when unbound.
+    session: Id,
 }
 impl Process {
     const EMPTY: Self = Self {
         pid: 0,
         live: false,
         slots: [Slot::EMPTY; MAX_SLOTS],
+        session: Id::NONE,
     };
+}
+/// One A03 session incarnation. `generation` advances only when retirement
+/// completes, so a key never names a later session in the same slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Session {
+    generation: u32,
+    /// Set when `generation` cannot advance: the slot is never reused.
+    retired: bool,
+    state: u8,
+    user: u64,
+    /// PID of the `SESSION_ISSUE` holder that opened or re-adopted it; 0 when
+    /// frozen after that holder ended.
+    issuer: u64,
+    unlock_epoch: u32,
+    /// Live processes bound to this incarnation.
+    members: u32,
+}
+impl Session {
+    const EMPTY: Self = Self {
+        generation: 1,
+        retired: false,
+        state: SESSION_FREE,
+        user: 0,
+        issuer: 0,
+        unlock_epoch: 0,
+        members: 0,
+    };
+}
+/// Kernel record of one live session, as returned to a `SESSION_OBSERVE`
+/// holder. `key` is `index | generation << 32`; 0 never names a session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SessionRecord {
+    pub key: u64,
+    pub user: u64,
+    pub state: u8,
+    pub unlock_epoch: u32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Node {
@@ -705,6 +766,9 @@ pub struct Engine {
     artifact_map: [EntropyObject; MAX_ARTIFACT_MAP_OBJECTS],
     artifact_verify: [EntropyObject; MAX_ARTIFACT_VERIFY_OBJECTS],
     anchors: [EntropyObject; MAX_ANCHOR_DOMAINS],
+    session_issue: [EntropyObject; MAX_SESSION_ISSUE_OBJECTS],
+    session_observe: [EntropyObject; MAX_SESSION_OBSERVE_OBJECTS],
+    sessions: [Session; MAX_SESSION_OBJECTS],
     last_pid: u64,
 }
 /// Caller-owned comparison storage. Never used as an authority engine or
@@ -804,6 +868,9 @@ impl Engine {
             artifact_map,
             artifact_verify,
             anchors,
+            session_issue,
+            session_observe,
+            sessions,
             last_pid,
         } = self;
         let out = &mut destination.state;
@@ -821,6 +888,9 @@ impl Engine {
         out.artifact_map.copy_from_slice(artifact_map);
         out.artifact_verify.copy_from_slice(artifact_verify);
         out.anchors.copy_from_slice(anchors);
+        out.session_issue.copy_from_slice(session_issue);
+        out.session_observe.copy_from_slice(session_observe);
+        out.sessions.copy_from_slice(sessions);
         out.last_pid = *last_pid;
     }
     /// Use directly in a static initializer in the kernel, not as a stack local.
@@ -840,6 +910,9 @@ impl Engine {
             artifact_map: [EntropyObject::EMPTY; MAX_ARTIFACT_MAP_OBJECTS],
             artifact_verify: [EntropyObject::EMPTY; MAX_ARTIFACT_VERIFY_OBJECTS],
             anchors: [EntropyObject::EMPTY; MAX_ANCHOR_DOMAINS],
+            session_issue: [EntropyObject::EMPTY; MAX_SESSION_ISSUE_OBJECTS],
+            session_observe: [EntropyObject::EMPTY; MAX_SESSION_OBSERVE_OBJECTS],
+            sessions: [Session::EMPTY; MAX_SESSION_OBJECTS],
             last_pid: 0,
         }
     }
@@ -984,7 +1057,17 @@ impl Engine {
         Ok(self.attach(process, slot, self.node_id(node)))
     }
     fn create_console_source(&mut self, owner: u64, rights: u64) -> Result<u64, Error> {
-        if ![DISPLAY, INPUT, POWER, ARTIFACT_MAP, ARTIFACT_VERIFY].contains(&rights) {
+        if ![
+            DISPLAY,
+            INPUT,
+            POWER,
+            ARTIFACT_MAP,
+            ARTIFACT_VERIFY,
+            SESSION_ISSUE,
+            SESSION_OBSERVE,
+        ]
+        .contains(&rights)
+        {
             return Err(Error::Invalid);
         }
         let p = self.process(owner)?;
@@ -996,6 +1079,8 @@ impl Engine {
             POWER => (self.power.as_mut_slice(), POWER_BASE),
             ARTIFACT_MAP => (self.artifact_map.as_mut_slice(), ARTIFACT_MAP_BASE),
             ARTIFACT_VERIFY => (self.artifact_verify.as_mut_slice(), ARTIFACT_VERIFY_BASE),
+            SESSION_ISSUE => (self.session_issue.as_mut_slice(), SESSION_ISSUE_BASE),
+            SESSION_OBSERVE => (self.session_observe.as_mut_slice(), SESSION_OBSERVE_BASE),
             _ => unreachable!("console-source selector was validated"),
         };
         let object = objects
@@ -1052,9 +1137,228 @@ impl Engine {
     }
     /// Returns the manifest-bound domain and the object-generation key.
     pub fn check_anchor(&self, pid: u64, handle: u64) -> Result<(u8, u64), Error> {
-        let key = self.check_console_source(pid, handle, ANCHOR_BASE..OBJECT_COUNT, ANCHOR)?;
+        let key =
+            self.check_console_source(pid, handle, ANCHOR_BASE..SESSION_ISSUE_BASE, ANCHOR)?;
         let domain = (key as u32 as usize - ANCHOR_BASE) as u8;
         Ok((domain, key))
+    }
+
+    // ---- A03 session principal (docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md) ----
+
+    /// Manifest-only: only kernel bootstrap gives the session service this.
+    pub fn create_session_issue(&mut self, owner: u64) -> Result<u64, Error> {
+        self.create_console_source(owner, SESSION_ISSUE)
+    }
+    /// Manifest-only: only kernel bootstrap gives a trusted broker this.
+    pub fn create_session_observe(&mut self, owner: u64) -> Result<u64, Error> {
+        self.create_console_source(owner, SESSION_OBSERVE)
+    }
+    fn session_issuer(&self, pid: u64, handle: u64) -> Result<(), Error> {
+        self.check_console_source(
+            pid,
+            handle,
+            SESSION_ISSUE_BASE..SESSION_OBSERVE_BASE,
+            SESSION_ISSUE,
+        )?;
+        // S8: the issuer is a system principal and never session-bound, so a
+        // retirement can never end the service that performs it.
+        if self.processes[self.process(pid)?].session != Id::NONE {
+            return Err(Error::Access);
+        }
+        Ok(())
+    }
+    fn session_observer(&self, pid: u64, handle: u64) -> Result<(), Error> {
+        self.check_console_source(
+            pid,
+            handle,
+            SESSION_OBSERVE_BASE..OBJECT_COUNT,
+            SESSION_OBSERVE,
+        )
+        .map(|_| ())
+    }
+    /// A live (`Active` or `Locked`) incarnation named exactly by `key`.
+    /// Free, retiring, retired, stale and malformed keys are all `Revoked`.
+    fn session_index(&self, key: u64) -> Result<usize, Error> {
+        let index = usize::try_from(key & 0xffff_ffff).map_err(|_| Error::Revoked)?;
+        let generation = (key >> 32) as u32;
+        let s = self.sessions.get(index).ok_or(Error::Revoked)?;
+        if s.retired
+            || s.generation != generation
+            || !matches!(s.state, SESSION_ACTIVE | SESSION_LOCKED)
+        {
+            return Err(Error::Revoked);
+        }
+        Ok(index)
+    }
+    fn session_key(index: usize, generation: u32) -> u64 {
+        index as u64 | u64::from(generation) << 32
+    }
+    /// A session the calling `SESSION_ISSUE` holder opened, or a frozen one it
+    /// may re-adopt.
+    fn issued_session(&self, pid: u64, issue: u64, key: u64) -> Result<usize, Error> {
+        self.session_issuer(pid, issue)?;
+        let i = self.session_index(key)?;
+        let issuer = self.sessions[i].issuer;
+        if issuer != pid && issuer != 0 {
+            return Err(Error::Access);
+        }
+        Ok(i)
+    }
+    /// Sign-in: after authentication the session service opens an `Active`
+    /// session for `user`. The kernel cannot verify the user and does not try.
+    pub fn session_open(&mut self, pid: u64, issue: u64, user: u64) -> Result<u64, Error> {
+        self.session_issuer(pid, issue)?;
+        if user == 0 {
+            return Err(Error::Invalid);
+        }
+        let i = self
+            .sessions
+            .iter()
+            .position(|s| !s.retired && s.state == SESSION_FREE)
+            .ok_or(Error::Quota)?;
+        let generation = self.sessions[i].generation;
+        self.sessions[i] = Session {
+            generation,
+            state: SESSION_ACTIVE,
+            user,
+            issuer: pid,
+            ..Session::EMPTY
+        };
+        Ok(Self::session_key(i, generation))
+    }
+    /// Lock or unlock. Neither changes the key or generation; every
+    /// `Locked -> Active` advances `unlock_epoch` (fail-closed grant rule).
+    /// A frozen session is re-adopted by the caller.
+    pub fn session_set_state(
+        &mut self,
+        pid: u64,
+        issue: u64,
+        key: u64,
+        state: u8,
+    ) -> Result<u32, Error> {
+        let i = self.issued_session(pid, issue, key)?;
+        let s = self.sessions[i];
+        let unlock_epoch = match (s.state, state) {
+            (SESSION_LOCKED, SESSION_ACTIVE) => {
+                s.unlock_epoch.checked_add(1).ok_or(Error::Quota)?
+            }
+            (_, SESSION_ACTIVE | SESSION_LOCKED) => s.unlock_epoch,
+            _ => return Err(Error::Invalid),
+        };
+        self.sessions[i] = Session {
+            state,
+            issuer: pid,
+            unlock_epoch,
+            ..s
+        };
+        Ok(unlock_epoch)
+    }
+    /// Retirement steps 1 and 2: the session becomes `Retiring` (every query
+    /// answers `Revoked` from now on) and every live bound PID is written to
+    /// `out` for the kernel to end. Step 3 (generation advance, slot free)
+    /// runs in `exit` once the last bound process is gone, or here at once
+    /// when none is bound.
+    pub fn session_retire(
+        &mut self,
+        pid: u64,
+        issue: u64,
+        key: u64,
+        out: &mut [u64; MAX_PROCESSES],
+    ) -> Result<usize, Error> {
+        let i = self.issued_session(pid, issue, key)?;
+        let binding = Id {
+            index: i as u16,
+            generation: self.sessions[i].generation,
+        };
+        let mut n = 0;
+        for p in &self.processes {
+            if p.live && p.session == binding {
+                out[n] = p.pid;
+                n += 1;
+            }
+        }
+        self.sessions[i].state = SESSION_RETIRING;
+        self.sessions[i].issuer = pid;
+        if self.sessions[i].members == 0 {
+            self.finish_session(i);
+        }
+        Ok(n)
+    }
+    fn finish_session(&mut self, i: usize) {
+        let (generation, retired) = advance(self.sessions[i].generation);
+        self.sessions[i] = Session {
+            generation,
+            retired,
+            ..Session::EMPTY
+        };
+    }
+    fn bind(&mut self, pid: u64, binding: Id) -> Result<(), Error> {
+        let p = self.process(pid)?;
+        if binding != Id::NONE {
+            let members = &mut self.sessions[binding.index as usize].members;
+            *members = members.checked_add(1).ok_or(Error::Quota)?;
+        }
+        self.processes[p].session = binding;
+        Ok(())
+    }
+    /// Registers `pid` with its spawner's binding (S3). A spawner whose
+    /// session is retiring cannot add processes to it.
+    pub fn register_child(&mut self, pid: u64, spawner: u64) -> Result<(), Error> {
+        let binding = self.processes[self.process(spawner)?].session;
+        if binding != Id::NONE && self.sessions[binding.index as usize].state == SESSION_RETIRING {
+            return Err(Error::Revoked);
+        }
+        self.register(pid)?;
+        self.bind(pid, binding)
+    }
+    /// Registers `pid` into an `Active` session that the `SESSION_ISSUE`
+    /// holder `issuer` opened or re-adopted (the session's first process).
+    pub fn register_in_session(
+        &mut self,
+        pid: u64,
+        issuer: u64,
+        issue: u64,
+        key: u64,
+    ) -> Result<(), Error> {
+        let i = self.issued_session(issuer, issue, key)?;
+        if self.sessions[i].issuer != issuer || self.sessions[i].state != SESSION_ACTIVE {
+            return Err(Error::Access);
+        }
+        let binding = Id {
+            index: i as u16,
+            generation: self.sessions[i].generation,
+        };
+        self.register(pid)?;
+        self.bind(pid, binding)
+    }
+    fn session_record(&self, key: u64) -> Result<SessionRecord, Error> {
+        let s = self.sessions[self.session_index(key)?];
+        Ok(SessionRecord {
+            key,
+            user: s.user,
+            state: s.state,
+            unlock_epoch: s.unlock_epoch,
+        })
+    }
+    /// The kernel record of `target`'s session (option B delivery). PIDs are
+    /// never reused and bindings are immutable, so this can only describe
+    /// the sender itself or refuse: `Closed` for a PID that is not live,
+    /// `Type` for an unbound process, `Revoked` once its session retires.
+    pub fn session_of(&self, pid: u64, observe: u64, target: u64) -> Result<SessionRecord, Error> {
+        self.session_observer(pid, observe)?;
+        let p = self.process(target).map_err(|_| Error::Closed)?;
+        let binding = self.processes[p].session;
+        if binding == Id::NONE {
+            return Err(Error::Type);
+        }
+        self.session_record(Self::session_key(
+            binding.index as usize,
+            binding.generation,
+        ))
+    }
+    pub fn session_query(&self, pid: u64, observe: u64, key: u64) -> Result<SessionRecord, Error> {
+        self.session_observer(pid, observe)?;
+        self.session_record(key)
     }
     fn check_console_source(
         &self,
@@ -1347,6 +1651,7 @@ impl Engine {
             .ok_or(Error::Quota)?;
         self.processes[p].pid = pid;
         self.processes[p].live = true;
+        self.processes[p].session = Id::NONE;
         self.last_pid = pid;
         Ok(())
     }
@@ -1742,6 +2047,27 @@ impl Engine {
                 self.nodes[id.index as usize].refs -= 1;
             }
         }
+        // A03 retirement step 3: the last bound process completes a retiring
+        // session only after its own authority was revoked above.
+        let binding = core::mem::replace(&mut self.processes[p].session, Id::NONE);
+        if binding != Id::NONE {
+            let i = binding.index as usize;
+            self.sessions[i].members -= 1;
+            if self.sessions[i].state == SESSION_RETIRING && self.sessions[i].members == 0 {
+                self.finish_session(i);
+            }
+        }
+        // A03 K5: an ended `SESSION_ISSUE` holder freezes its sessions. They
+        // serve nothing (`Locked`) and keep their processes until a
+        // kernel-sourced holder re-adopts or retires them.
+        for s in &mut self.sessions {
+            if s.state != SESSION_FREE && s.issuer == pid {
+                if s.state == SESSION_ACTIVE {
+                    s.state = SESSION_LOCKED;
+                }
+                s.issuer = 0;
+            }
+        }
         self.processes[p].live = false;
         for e in &mut self.endpoints {
             if e.live && e.owner == pid {
@@ -1773,6 +2099,8 @@ impl Engine {
             .chain(self.artifact_map.iter_mut())
             .chain(self.artifact_verify.iter_mut())
             .chain(self.anchors.iter_mut())
+            .chain(self.session_issue.iter_mut())
+            .chain(self.session_observe.iter_mut())
         {
             if e.live && e.owner == pid {
                 e.open = false;
@@ -1909,8 +2237,14 @@ impl Engine {
         } else if i < ANCHOR_BASE {
             let n = self.artifact_verify[i - ARTIFACT_VERIFY_BASE];
             n.live && n.generation == id.generation
-        } else if i < OBJECT_COUNT {
+        } else if i < SESSION_ISSUE_BASE {
             let n = self.anchors[i - ANCHOR_BASE];
+            n.live && n.generation == id.generation
+        } else if i < SESSION_OBSERVE_BASE {
+            let n = self.session_issue[i - SESSION_ISSUE_BASE];
+            n.live && n.generation == id.generation
+        } else if i < OBJECT_COUNT {
+            let n = self.session_observe[i - SESSION_OBSERVE_BASE];
             n.live && n.generation == id.generation
         } else {
             false
@@ -1940,8 +2274,12 @@ impl Engine {
             self.artifact_map[i - ARTIFACT_MAP_BASE].open
         } else if i < ANCHOR_BASE {
             self.artifact_verify[i - ARTIFACT_VERIFY_BASE].open
-        } else {
+        } else if i < SESSION_ISSUE_BASE {
             self.anchors[i - ANCHOR_BASE].open
+        } else if i < SESSION_OBSERVE_BASE {
+            self.session_issue[i - SESSION_ISSUE_BASE].open
+        } else {
+            self.session_observe[i - SESSION_OBSERVE_BASE].open
         }
     }
     fn allowed_rights(&self, id: Id) -> u64 {
@@ -1968,8 +2306,12 @@ impl Engine {
             ARTIFACT_MAP_RIGHTS
         } else if i < ANCHOR_BASE {
             ARTIFACT_VERIFY_RIGHTS
-        } else {
+        } else if i < SESSION_ISSUE_BASE {
             ANCHOR
+        } else if i < SESSION_OBSERVE_BASE {
+            SESSION_ISSUE
+        } else {
+            SESSION_OBSERVE
         }
     }
     fn object_refs(&mut self, id: Id) -> &mut u32 {
@@ -1996,8 +2338,12 @@ impl Engine {
             &mut self.artifact_map[i - ARTIFACT_MAP_BASE].nodes
         } else if i < ANCHOR_BASE {
             &mut self.artifact_verify[i - ARTIFACT_VERIFY_BASE].nodes
-        } else {
+        } else if i < SESSION_ISSUE_BASE {
             &mut self.anchors[i - ANCHOR_BASE].nodes
+        } else if i < SESSION_OBSERVE_BASE {
+            &mut self.session_issue[i - SESSION_ISSUE_BASE].nodes
+        } else {
+            &mut self.session_observe[i - SESSION_OBSERVE_BASE].nodes
         }
     }
     fn attach(&mut self, p: usize, s: usize, node: Id) -> u64 {
@@ -2183,6 +2529,8 @@ impl Engine {
             .chain(self.artifact_map.iter_mut())
             .chain(self.artifact_verify.iter_mut())
             .chain(self.anchors.iter_mut())
+            .chain(self.session_issue.iter_mut())
+            .chain(self.session_observe.iter_mut())
         {
             if e.live && e.nodes == 0 {
                 let (generation, retired) = advance(e.generation);
@@ -2548,6 +2896,8 @@ impl Engine {
             .chain(self.artifact_map.iter())
             .chain(self.artifact_verify.iter())
             .chain(self.anchors.iter())
+            .chain(self.session_issue.iter())
+            .chain(self.session_observe.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -2556,6 +2906,22 @@ impl Engine {
                 u64::from(e.open),
                 e.owner,
                 u64::from(e.nodes),
+            ] {
+                add(&mut h, x);
+            }
+        }
+        for p in &self.processes {
+            id(&mut h, p.session);
+        }
+        for s in &self.sessions {
+            for x in [
+                u64::from(s.generation),
+                u64::from(s.retired),
+                u64::from(s.state),
+                s.user,
+                s.issuer,
+                u64::from(s.unlock_epoch),
+                u64::from(s.members),
             ] {
                 add(&mut h, x);
             }
@@ -2676,6 +3042,8 @@ impl Engine {
             .chain(self.artifact_map.iter())
             .chain(self.artifact_verify.iter())
             .chain(self.anchors.iter())
+            .chain(self.session_issue.iter())
+            .chain(self.session_observe.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -2684,6 +3052,22 @@ impl Engine {
                 u64::from(e.open),
                 e.owner,
                 u64::from(e.nodes),
+            ] {
+                add(&mut h, x);
+            }
+        }
+        for p in &self.processes {
+            id(&mut h, p.session);
+        }
+        for s in &self.sessions {
+            for x in [
+                u64::from(s.generation),
+                u64::from(s.retired),
+                u64::from(s.state),
+                s.user,
+                s.issuer,
+                u64::from(s.unlock_epoch),
+                u64::from(s.members),
             ] {
                 add(&mut h, x);
             }
@@ -2810,6 +3194,8 @@ impl Engine {
             .chain(self.artifact_map.iter())
             .chain(self.artifact_verify.iter())
             .chain(self.anchors.iter())
+            .chain(self.session_issue.iter())
+            .chain(self.session_observe.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -2818,6 +3204,22 @@ impl Engine {
                 u64::from(e.open),
                 e.owner,
                 u64::from(e.nodes),
+            ] {
+                add(&mut h, x);
+            }
+        }
+        for p in &self.processes {
+            id(&mut h, p.session);
+        }
+        for s in &self.sessions {
+            for x in [
+                u64::from(s.generation),
+                u64::from(s.retired),
+                u64::from(s.state),
+                s.user,
+                s.issuer,
+                u64::from(s.unlock_epoch),
+                u64::from(s.members),
             ] {
                 add(&mut h, x);
             }
@@ -2938,6 +3340,8 @@ impl Engine {
             .chain(self.artifact_map.iter())
             .chain(self.artifact_verify.iter())
             .chain(self.anchors.iter())
+            .chain(self.session_issue.iter())
+            .chain(self.session_observe.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -2946,6 +3350,22 @@ impl Engine {
                 u64::from(e.open),
                 e.owner,
                 u64::from(e.nodes),
+            ] {
+                add(&mut h, x);
+            }
+        }
+        for p in &self.processes {
+            id(&mut h, p.session);
+        }
+        for s in &self.sessions {
+            for x in [
+                u64::from(s.generation),
+                u64::from(s.retired),
+                u64::from(s.state),
+                s.user,
+                s.issuer,
+                u64::from(s.unlock_epoch),
+                u64::from(s.members),
             ] {
                 add(&mut h, x);
             }
@@ -3166,6 +3586,8 @@ impl Engine {
             (ARTIFACT_MAP_BASE, self.artifact_map.as_slice()),
             (ARTIFACT_VERIFY_BASE, self.artifact_verify.as_slice()),
             (ANCHOR_BASE, self.anchors.as_slice()),
+            (SESSION_ISSUE_BASE, self.session_issue.as_slice()),
+            (SESSION_OBSERVE_BASE, self.session_observe.as_slice()),
         ] {
             for (i, e) in device.iter().enumerate() {
                 if e.generation == 0
@@ -3178,6 +3600,47 @@ impl Engine {
                     return false;
                 }
             }
+        }
+        for (i, s) in self.sessions.iter().enumerate() {
+            let binding = Id {
+                index: i as u16,
+                generation: s.generation,
+            };
+            let members = self
+                .processes
+                .iter()
+                .filter(|p| p.live && p.session == binding)
+                .count();
+            let issued = s.issuer == 0
+                || self
+                    .process(s.issuer)
+                    .is_ok_and(|p| self.processes[p].session == Id::NONE);
+            if s.generation == 0
+                || s.retired && (s.state != SESSION_FREE || s.generation != u32::MAX)
+                || s.state > SESSION_RETIRING
+                || s.members as usize != members
+                || !issued
+                || s.state == SESSION_FREE
+                    && *s
+                        != (Session {
+                            generation: s.generation,
+                            retired: s.retired,
+                            ..Session::EMPTY
+                        })
+                || s.state != SESSION_FREE && s.user == 0
+                || s.state == SESSION_RETIRING && s.members == 0
+            {
+                return false;
+            }
+        }
+        if self.processes.iter().any(|p| {
+            p.session != Id::NONE
+                && (!p.live
+                    || self.sessions.get(p.session.index as usize).is_none_or(|s| {
+                        s.generation != p.session.generation || s.state == SESSION_FREE
+                    }))
+        }) {
+            return false;
         }
         self.nodes.iter().enumerate().all(|(i, n)| {
             if n.live {
@@ -3538,7 +4001,7 @@ mod digest_differential {
             assert_eq!(stats.handles, 21);
             assert_eq!(stats.nodes, 29);
             assert_eq!(stats.endpoints, 9);
-            assert_eq!(stats.state_digest, 0x7c9f3ce6138cb40a);
+            assert_eq!(stats.state_digest, 0x8fd0118540fdadcd);
             same(&e);
             assert_eq!(e.stats(), stats);
             assert_eq!(e, before);
