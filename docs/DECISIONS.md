@@ -921,7 +921,8 @@ and B's amendment [issuecomment-7342935040](https://github.com/BaryonOS/BaryonOS
   owner, never republished.
 - **Classification.** Each evidence group is classified as not hash-bound,
   hash-bound, signed, or cited by an accepted criterion. CI keeps the inventory;
-  B confirms it. Findings stay private to the owner and B.
+  B confirms it. Findings stay out of public text (owner, B and CI's private
+  list).
 - **C1 — unbound file: edit in place.** A file is unbound when it is listed in
   no `SHA256SUMS` or manifest, the SHA-256 of its current bytes appears nowhere
   in the tree, it has no signature and no accepted criterion cites it. Its owner
@@ -932,7 +933,9 @@ and B's amendment [issuecomment-7342935040](https://github.com/BaryonOS/BaryonOS
   gate run in an isolated environment with neutral checkout, build and home
   paths and neutral user and host names. If regeneration is not possible, a
   removal-only sanitised copy is made with the placeholders `<home>/`, `<user>`,
-  `<host>` and `<checkout>/`. Redacting raw logs in place is not allowed.
+  `<host>` and `<checkout>/`. A sanitised copy is a removal-only placeholder
+  substitution (`sanitised = R(original)`). Outside the in-place exception
+  below, no file is redacted in place.
   - A changed copy never reuses the original directory name. It goes in
     `<original>-regenerated-YYYYMMDD/` or `<original>-sanitised-YYYYMMDD/`, and
     the originals leave HEAD in the same pull request.
@@ -952,8 +955,10 @@ and B's amendment [issuecomment-7342935040](https://github.com/BaryonOS/BaryonOS
 - **In-place exception (B amendment).** A hash-bound group may be sanitised in
   place when all of the following hold: (a) every binder is inside the group and
   is recomputed to a fixpoint; (b) no file outside the group records an old
-  hash, checked with full SHA-256 and blob IDs; (c) no accepted criterion cites
-  the group; (d) `PROVENANCE.md` and `provenance.json` at the group root record
+  hash, checked with full SHA-256 and blob IDs including decompressed-content
+  hashes, except a dated historical record that meets lesson 4; (c) no accepted
+  criterion cites the group, except transitively through such a dated record
+  under lesson 4; (d) `PROVENANCE.md` and `provenance.json` at the group root record
   the original commit and the old-to-new hash per file, with the statement
   "sanitised copy, not the original"; (e) the PR guard checks the chain.
   Otherwise the new-directory route applies.
@@ -972,7 +977,9 @@ and B's amendment [issuecomment-7342935040](https://github.com/BaryonOS/BaryonOS
 - **Every sanitisation pull request** names the evidence group, the category of
   each file and the check used, includes the provenance record and a D3
   assessment, repeats no removed value in text, fixtures or commit messages,
-  and gets B's confirmation before merge.
+  and gets B's confirmation before merge. For B's own evidence groups, B's
+  confirmation is the author's statement, not an independent review; the PR
+  guard's chain check (condition 7) is the independent check.
 
 ### Lessons from the first case (#699, `gui-idle-20261102`)
 
@@ -983,13 +990,14 @@ sanitisation tools.
 1. **Compressed members.** Data inside compressed files is not visible to a
    byte scan of the archive. A sanitiser decodes each compressed member, applies
    the same rules, recompresses deterministically with the original header
-   settings, and re-hashes binders of decompressed-content hashes.
+   settings, drops a stored file name or comment that carries excluded data,
+   and re-hashes binders of decompressed-content hashes.
 2. **Rerun guard.** A sanitiser refuses to run when its provenance record
    already exists, so a rerun cannot empty the audit trail.
 3. **Fixpoint re-hash.** Every earlier hash of a file, original or
    intermediate, maps to its final hash. A self-check before any write fails the
    run unless every binder entry holds the final hash and no earlier hash
-   remains outside the provenance records.
+   remains in the group outside its provenance records.
 4. **Transitive citations.** The search for outside references covers full
    SHA-256 values and blob IDs, including decompressed-content hashes, and
    follows citations into accepted criteria. A dated historical record outside
@@ -998,7 +1006,13 @@ sanitisation tools.
    original stays verifiable at a pinned commit through the group's provenance
    and `PROVENANCE.md` names the record and its verification route. A live
    manifest outside the group still blocks it. Re-hashing a dated record would
-   present sanitised bytes as the reported original (condition 5).
+   present sanitised bytes as the reported original (condition 5). A later
+   change to such a record goes only through the C3 route of the record's own
+   group. When the record belongs to the evidence chain of an accepted
+   criterion, the PR guard's chain check confirms before landing that the chain
+   resolves through the pinned-commit route; otherwise the criterion owner
+   reports the criterion for re-verification under condition 9 (B correction,
+   #699 issuecomment-7344370938).
 5. **Generic matches.** Pattern hits that are bundle-relative keys or
    repository names, not a personal account or host, are classified by the
    owning specialist and B, checked against the environment without printing

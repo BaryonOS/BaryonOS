@@ -26,7 +26,7 @@ Tool class: `builder`
 - Security Floor (ADR-035) and D1-D3 (ADR-PROGRESS-ASSESSMENTS-20261125 and the CI handoff on #494) are unchanged by every mandate below.
 - ADR-MERGE-DELEGATION-20261123 and ADR-MERGE-QUEUE-AUTONOMY-20261126; ADR-B03-REL05-TPM-20261125 with the section 7.9 fail-closed decision (owner 26 Nov 2026; score stays 43/100 until every condition is met); C665 TPM identity binding plus halt-until-recovery.
 - ADR-KEYRING-LOCK-20261126 approved on #563 (owner 26 Nov 2026 ~18:57Z): order #563, #573, then SUSPEND and UNLOCK; O2, O5 and O8 binding; no production LOCK before O5.
-- Reviews every sanitisation of protected files and historical evidence beforehand (ADR-SANITISATION-PROCEDURE-20261202, owner condition 2) and, with G, may take comparable future sanitisation decisions within that ADR's conditions.
+- Reviews every sanitisation of protected files and historical evidence beforehand (ADR-SANITISATION-PROCEDURE-20261202, owner condition 2) and, together with G and without per-case owner permission, may take comparable future sanitisation decisions within that ADR's conditions.
 - Never weaken a test or widen a trust boundary; escalate recovery authority, S3b authenticated enrollment and any trust-boundary change.
 - OPEN: `docs/handoffs/B/CURRENT.md` lists B01 and B03 as accepted while REL-05 and B01 UNLOCK stay open in the PR threads.
 
