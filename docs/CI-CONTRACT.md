@@ -1176,3 +1176,23 @@ Status after phase 3; phase 4 adds no new limit beyond "Selection". Limits marke
   path filter starts runs everything while merge-hold keeps verifying every applicable gate, and host-quality,
   qemu-smoke, CodeQL and the acceptance hold are unchanged. `shadow` (above)
   is the separate emergency switch for the enforcement itself.
+
+## Public-infrastructure isolation (owner decision of 2 December 2026)
+
+Record: #667 issuecomment-7342147227, part 2. Public workflows never reach the project owner's private
+infrastructure. `tests/test_ci_workflows.py::PublicInfrastructureIsolationTests` (host-quality) enforces it:
+
+- every job runs on a GitHub-hosted label (`ubuntu-24.04`, `ubuntu-26.04`, `ubuntu-slim`) or on the single
+  guarded expression for the GitHub-hosted larger runner `baryon-heavy-16` (`HeavyRunnerRoutingTests`);
+  label lists, runner groups and `self-hosted` are rejected;
+- only the secrets `GITHUB_TOKEN` and `BARYON_PROJECTS_TOKEN` and the variable `BARYON_HEAVY_ENABLED` may be
+  referenced; `secrets: inherit` and whole-context serialisation are rejected;
+- no step runs SSH, tunnel, relay or listening-socket tooling;
+- no workflow takes `repository_dispatch`, `workflow_run` is limited to the internal merge-hold re-check, and
+  `download-artifact` reads same-run artifacts only. Physical test results therefore cannot enter a public
+  workflow automatically; an owner-approved, signed ingestion path would be a new, explicit exception.
+
+Not enforceable from a workflow test: runner registrations and runner-group settings are organisation settings
+reserved to the project owner. State verified with the GitHub API on 2 December 2026: 0 self-hosted runners at
+organisation and repository level; `baryon-heavy-16` is a GitHub-hosted larger runner (16-core) in group
+`Baryon-Heavy`.
