@@ -924,14 +924,28 @@ class WorkflowContractTests(unittest.TestCase):
         ):
             self.assertNotIn(excluded, commands)
 
+        # The only automatic KVM use is the advisory native-scale2 twin (PDCA cycle 2, #494):
+        # exactly one occurrence, in that job's env, never a needs of another job, and
+        # catalogued as advisory, so it can never replace the TCG acceptance leg.
+        twin_path = ".github/workflows/native-window-session.yml"
         for other_path in self.workflows:
             if other_path == path:
                 continue
             with self.subTest(path=other_path):
-                self.assertNotIn(
-                    "NOS_QEMU_ACCEL",
-                    (ROOT / other_path).read_text(encoding="utf-8"),
-                )
+                text = (ROOT / other_path).read_text(encoding="utf-8")
+                if other_path != twin_path:
+                    self.assertNotIn("NOS_QEMU_ACCEL", text)
+                    continue
+                self.assertEqual(text.count("NOS_QEMU_ACCEL"), 1)
+                jobs = self.workflows[twin_path]["jobs"]
+                self.assertEqual(jobs[KVM_TWIN_JOB]["env"]["NOS_QEMU_ACCEL"], "kvm")
+                for job_id, job in jobs.items():
+                    needs = job.get("needs", [])
+                    self.assertNotIn(KVM_TWIN_JOB, [needs] if isinstance(needs, str) else needs, job_id)
+                catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
+                classes = [job["class"] for workflow in catalogue["workflow"] if workflow["path"] == twin_path
+                           for job in workflow["job"] if job["id"] == KVM_TWIN_JOB]
+                self.assertEqual(classes, ["advisory"])
 
     def test_native_network_fault_scenarios_preserve_separate_required_reports(self):
         """Merged revocation and backpressure probes must run without overwriting evidence."""
@@ -2184,6 +2198,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
 
 
 WINDOW_WORKFLOW = ".github/workflows/native-window-session.yml"
+KVM_TWIN_JOB = "native-window-session-kvm"
 # Every report assertion of the native window gates (CI-EVIDENCE, U02-U06),
 # keyed by the run content that selects its own step. Parallel legs may move
 # steps between jobs but must not drop or exchange an assertion.
@@ -2245,7 +2260,10 @@ def window_step_problems(jobs):
     """List assertions or rules missing from the single step that owns them."""
     problems = []
     for needle, required in list(WINDOW_STEP_ASSERTS.items()) + list(WINDOW_STEP_RULES.items()):
-        found = [step for job in jobs.values() for step in job["steps"] if needle in step.get("run", "")]
+        # The advisory KVM twin repeats the native-scale2 invocation on purpose; the TCG contract
+        # stays owned by exactly one step of the acceptance jobs.
+        found = [step for job_id, job in jobs.items() if job_id != KVM_TWIN_JOB
+                 for step in job["steps"] if needle in step.get("run", "")]
         if len(found) != 1:
             problems.append(f"{needle}: {len(found)} owning steps")
             continue
@@ -2387,6 +2405,38 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             invocations.add(frozenset(token for token in shlex.split(command) if token.startswith("--")))
         self.assertEqual(invocations, WINDOW_INVOCATIONS)
 
+    def test_kvm_twin_mirrors_native_scale2_and_stays_advisory(self):
+        """The KVM twin runs the native-scale2 invocation unchanged and fails closed without KVM."""
+        job = self.jobs[KVM_TWIN_JOB]
+        self.assert_gated_root(job)
+        self.assertEqual(job["runs-on"], "ubuntu-24.04")
+        self.assertNotIn("strategy", job)
+        self.assertEqual(job["env"]["NOS_WINDOW_SCALE"], "2")
+        self.assertEqual(job["env"]["NOS_WINDOW_PROBE_FEATURE"], "native-window-session-hidpi-probe")
+        self.assertEqual(job["env"]["NOS_QEMU_MACHINE"], "pc-q35-8.2")
+        own = {job["env"][key] for key in ("NOS_BUILD_DIR", "NOS_TARGET_DIR", "CARGO_TARGET_DIR")}
+        self.assertEqual(len(own), 3)
+        self.assertTrue(all("native-scale2-kvm" in path for path in own))
+        self.assertGreaterEqual(int(job["timeout-minutes"]), 2700 // 60 + WINDOW_SETUP_MINUTES)
+        commands = "\n".join(step.get("run", "") for step in job["steps"])
+        segment = commands.replace("\\\n", " ").split("tools/run_window_session.py")[1].split("2>&1", 1)[0]
+        self.assertEqual(frozenset(token for token in shlex.split(segment) if token.startswith("--")),
+                         frozenset({"--clipboard", "--workspace", "--scale", "--timeout",
+                                    "--bios-rom", "--vga-rom"}))
+        self.assertIn("--timeout 2700", segment.replace("  ", " "))
+        for required in ("test -c /dev/kvm", "test -r /dev/kvm", "test -w /dev/kvm",
+                         "qemu-system-x86_64 -accel help | grep -Fx kvm", "kvm-unavailable",
+                         "assert qemu_accel() == \"kvm\"", "non-KVM report"):
+            self.assertIn(required, commands)
+        report = [step for step in job["steps"] if step.get("name") == "Require a passing report bound to KVM"]
+        self.assertEqual([step.get("if") for step in report], ["${{ always() }}"])
+        lines = {line.strip() for line in report[0]["run"].splitlines()}
+        for required in ('assert report["passed"] is True and report["native_gate"] is True',
+                         'assert report["smoke_only"] is False and report["raw_qemu_exit"] == 33',
+                         'assert report["scale"] == 2 and report["native_scale200_gate"] is True'):
+            self.assertIn(required, lines)
+        self.assertNotIn(KVM_TWIN_JOB, self.jobs["normal-and-package"]["needs"])
+
     def test_six_proof_artifacts_keep_unique_names(self):
         names = []
         for job in self.jobs.values():
@@ -2409,7 +2459,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 
     def test_layout_is_host_native_readonly_and_packaging(self):
         self.assertEqual(set(self.jobs), {GATE_JOB, "host-checks", "native-window-session",
-                                          "readonly-compile", "normal-and-package"})
+                                          "native-window-session-kvm", "readonly-compile",
+                                          "normal-and-package"})
         self.assertNotIn("actions/download-artifact", self.text)
         self.assertNotIn("actions/upload-artifact", self.text)
 
@@ -3453,7 +3504,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     break
                 below |= more
             below_any |= {(path, job_id) for job_id in below - {GATE_JOB} if GATE_JOB in jobs}
-        self.assertEqual(len(below_any), 31)
+        self.assertEqual(len(below_any), 32)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
