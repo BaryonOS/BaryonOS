@@ -115,7 +115,7 @@ class HardwareMatrixTests(MatrixCase):
         self.assertEqual((summary["schema"], summary["profiles"], summary["supported"]), (2, 3, 0))
         # The committed VM-FR xhci and acpi rows still bind to their archived passing reports.
         self.assertEqual(summary["native_verified"], 2)
-        self.assertEqual(summary["owner_decisions_open"], 4)  # ADR-H-AUDIO-HW-OWNER-20261127
+        self.assertEqual(summary["owner_decisions_open"], 3)  # TARGETS, SIGNERS and FAMILIES; ADR-HW-PRIVACY-ISOLATION-20261202 decided POWER
         self.assertIsNone(self.row("HW-FR", "gop")[0]["target"])
         for mutate in (lambda d: d["profiles"][0]["devices"][0].pop("dma_posture"),
                        lambda d: d["profiles"][0]["devices"][0].pop("evidence_level"),
@@ -393,8 +393,9 @@ class HardwareMatrixTests(MatrixCase):
         fixture = Fixture(self.root)
         self.matrix.update(profiles=fixture.matrix["profiles"], owner_decisions=fixture.matrix["owner_decisions"])
         summary = self.check()
-        # The fixture catalogue leaves two decisions open.
-        self.assertEqual(summary["owner_decisions_open"], 2)
+        # The fixture mirrors the committed catalogue and leaves one decision open (OD-HW-POWER is decided
+        # by ADR-HW-PRIVACY-ISOLATION-20261202).
+        self.assertEqual(summary["owner_decisions_open"], 1)
         fixture.decision("OD-HW-CAPTURE").update(status="open")
         fixture.decision("OD-HW-CAPTURE").pop("reference")
         # No record references H05-S5: the catalogue state alone fails the matrix check.
