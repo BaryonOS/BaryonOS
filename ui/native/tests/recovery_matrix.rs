@@ -13,8 +13,11 @@
 //! - `Protocol` at COMMIT: the same forgery on the COMMIT reply; the session
 //!   must report `Uncertain`, never Saved, and offer no retry.
 //! - `Interrupted`: the request endpoint is revoked, so the BEGIN send fails in
-//!   the transport (not a service deny; `Service(Access)` belongs to U03-T3
-//!   part 2 and is only listed in the ignored copy test).
+//!   the transport (not a service deny).
+//! - `Denied` (U03-T3 part 2, host level): the service is recovered read-only
+//!   from the same disk, so BEGIN is refused with `Service(Access)`; the status
+//!   shows the deny copy and every disk sector is byte-identical afterwards.
+//!   Native refusal on the read-only window-session profile is a separate gate.
 //!
 //! Per row, at 100 % and 200 %: draft bytes, caret and selection anchor are
 //! unchanged; exactly one semantic node is focused and it is enabled; the Status
@@ -27,8 +30,8 @@
 //! (`Painter::wrapped`), not elided, so "fits its elision width" is checked as
 //! "all wrapped lines fit inside `Layout::status`" with the renderer's font.
 //! The matrix uses 800x600 @ 100 % and 1600x900 @ 200 % (both 800-wide logical
-//! layouts with two status lines). Known defect, as an ignored test that fails
-//! today: distinct deny copy (UX-SR07, U03-T3 part 2). The compact 640x480 @
+//! layouts with two status lines). Deny has its own copy (UX-SR07, U03-T3
+//! part 2). The compact 640x480 @
 //! 200 % status uses one-line compact copy (ADR-U-OWNER-20261127, SR11).
 mod common;
 use common::*;
@@ -51,7 +54,7 @@ use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use volume_core::{
     client::{Client, Transport as CoreTransport},
     service::Service,
-    wire, Status as VolumeStatus, CHUNK, MAX_LENGTH,
+    wire, Disk, Status as VolumeStatus, CHUNK, MAX_LENGTH, SECTOR, VOLUME_SECTORS,
 };
 
 const GENERIC: &str = "Handeling mislukt. Je tekst blijft open.";
@@ -63,6 +66,7 @@ enum Fault {
     ProtocolAtBegin,
     ProtocolAtCommit,
     Interrupted,
+    Denied,
 }
 
 /// Domain-1 writer over the shared service, mirroring the private domain-0
@@ -135,6 +139,9 @@ fn expected_status(fault: Fault, status: Status) -> bool {
         Fault::ProtocolAtCommit => {
             status == Status::Failed(Error::Storage(StorageError::Uncertain))
         }
+        Fault::Denied => {
+            status == Status::Failed(Error::Storage(StorageError::Service(VolumeStatus::Access)))
+        }
         Fault::Interrupted => matches!(
             status,
             Status::Failed(Error::Storage(StorageError::Interrupted { .. }))
@@ -168,8 +175,14 @@ fn recovery_row(fault: Fault) {
                     .unwrap();
             }
         }
+        // Same disk, read-only service: reads still work, mutations get Access.
+        Fault::Denied => {
+            let h = &mut *host.borrow_mut();
+            h.service = Service::recover(EPOCH, true, &mut h.disk).unwrap();
+        }
         _ => {}
     }
+    let before = sectors(&mut host.borrow_mut().disk);
     let (mut d, mut o, mut s) = (
         vec![0; MAX_LENGTH],
         vec![0; MAX_LENGTH],
@@ -313,6 +326,25 @@ fn recovery_row(fault: Fault) {
         assert_eq!(h.bytes(0), b"Original");
         assert!(!h.requests.iter().any(|r| r.operation == wire::COMMIT));
     }
+    if fault == Fault::Denied {
+        // The refusal happens at the service: BEGIN was sent and answered.
+        assert!(h.requests.iter().any(|r| r.operation == wire::BEGIN));
+        assert!(
+            sectors(&mut h.disk) == before,
+            "a denied save changed the disk"
+        );
+    }
+}
+
+/// Every sector of the test disk, read through the `Disk` trait.
+fn sectors(disk: &mut impl Disk) -> Vec<[u8; SECTOR]> {
+    (0..VOLUME_SECTORS)
+        .map(|sector| {
+            let mut out = [0; SECTOR];
+            disk.read(sector, &mut out).unwrap();
+            out
+        })
+        .collect()
 }
 
 macro_rules! scenario {
@@ -339,6 +371,7 @@ scenario!(
     Fault::ProtocolAtCommit
 );
 scenario!(interrupted_send_closes_without_saved, Fault::Interrupted);
+scenario!(denied_save_keeps_draft_disk_and_shows_deny, Fault::Denied);
 
 fn failed(error: StorageError) -> &'static str {
     status_label(Status::Failed(Error::Storage(error)))
@@ -361,11 +394,20 @@ fn sr07_known_io_error_has_specific_copy() {
 }
 
 #[test]
-#[ignore = "U05 defect: status_label maps Service(Access) to generic copy (render.rs:1750); deny copy is planned in U03-T3 part 2"]
 fn sr07_deny_has_specific_copy() {
     let deny = failed(StorageError::Service(VolumeStatus::Access));
     assert_ne!(deny, GENERIC, "deny shows generic copy");
     assert_ne!(deny, failed(StorageError::Service(VolumeStatus::Io)));
+    assert_ne!(
+        deny,
+        failed(StorageError::ReadOnly),
+        "deny is not the read-only mode"
+    );
+    // Access also answers READ, so the copy must not claim a save was attempted.
+    assert!(
+        !deny.contains("opslaan") && !deny.contains("opgeslagen"),
+        "{deny:?}"
+    );
 }
 
 /// ADR-U-OWNER-20261127: where the one-line compact status rect cannot grow

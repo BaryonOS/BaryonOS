@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/n-golf-step0-20261202",
+  "task": "Roadmap acceptance sprint step 0 (#667): refresh the N02, N03 and N04 delivery_review rows to main 6d1cfe01 with a numbered remaining list and owner per item",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Own rows only under ADR-PROGRESS-OWN-ROWS-20261127; no status, rubric, weight or acceptance change. N02 numbers seven items; item 4 (native Resolve denial without a UDP/53 grant) is already shown on main push run 46076326000, and six remain: native DNS timeout (#662, K mode 8), truncated or malformed reply, stale response, internet HTTP, libslirp link transition, and the owner interpretation of a real authorized connection. N03 lists seven items from landing the B1 provider to a native handshake and independent review. N04 lists five items from native S5 on swtpm to the UDP sweep. Unlanded branches are named in text only, never as evidence.",
+  "criteria": [
+    "N02",
+    "N03",
+    "N04"
+  ]
+}

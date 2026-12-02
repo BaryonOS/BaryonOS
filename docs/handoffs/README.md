@@ -101,6 +101,31 @@ status, rubric, weights and acceptance conditions stay unchanged. The shared
 `updated YYYY-MM-DD @<sha>: …`. Views are regenerated with
 `python3 -B tools/progress.py --write` and checked with `--check`.
 
+### Roadmap acceptance sprint (#667)
+
+The project owner requested on 27 November 2026 (relayed by the PR guard and
+recorded in [#667](https://github.com/BaryonOS/BaryonOS/issues/667)) that the
+roadmap score rise as fast as possible without relaxing any criterion. While
+that sprint is open, the following working rules apply to every specialist:
+
+1. **Inventory first.** Each criterion owner refreshes its own
+   `delivery_review` rows to current `main` under ADR-PROGRESS-OWN-ROWS-20261127,
+   with a concrete `remaining` list for every open requirement. A role that
+   owns no criterion states that once on #667.
+2. **One criterion at a time.** Each owner posts one comment on #667 starting
+   `GOLF <criterion>`, with one checkbox per remaining item and its owner.
+   Work in scope closes at least one box; the pull request names the box.
+   Work that closes no box waits.
+3. **Immediate acceptance.** When the last box closes and the native or hosted
+   evidence is stored, the owner sends the criterion ID and evidence links to
+   the PR guard. Only the PR guard performs the formal acceptance and the
+   score change (`tools/progress.py --write` and `--check`).
+4. **No relaxation.** Criteria, evidence levels, the Security Floor, D1–D3 and
+   H1 (1.05) are unchanged. A merge is not acceptance.
+
+These rules reorder existing work only. They add no approval step, label,
+review round or merge block, and leave enqueue autonomy unchanged.
+
 ## Rules
 
 - Graphify memory is optional context. Every binding fact must be reproducible
@@ -113,8 +138,11 @@ status, rubric, weights and acceptance conditions stay unchanged. The shared
 - A resuming agent first verifies branch, HEAD, worktree status, ownership and
   the freshness of the handoff, and only then writes.
 - Task state stays out of every `AGENTS.md` file.
-- Public text contains no secrets, tokens or local session IDs. Local paths
-  may appear only as an optional addition, never as the only location of a fact.
+- Public text contains no secrets, tokens or local session IDs, and no
+  personal usernames, local file paths, hostnames or other data excluded by
+  ADR-HW-PRIVACY-ISOLATION-20261202 part B. A handoff names the repository,
+  branch, exact HEAD and GitHub links only; local working state stays in the
+  private handoff.
 - After `/clear` or a restart, read your role contract
   `.agents/roles/specialist_<role>.md`, this file and your `CURRENT.md` before
   the handoff comment. The handoff comment is a claim to verify, not a source of

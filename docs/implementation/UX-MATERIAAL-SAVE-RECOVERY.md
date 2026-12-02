@@ -563,7 +563,8 @@ bottom edge of a 240-high viewport.
 
 | Status | Full copy | Compact copy | Dropped in compact |
 |---|---|---|---|
-| Generic failure (incl. deny) | Handeling mislukt. Je tekst blijft open. | Mislukt. Je tekst blijft open. | "Handeling" |
+| Generic failure | Handeling mislukt. Je tekst blijft open. | Mislukt. Je tekst blijft open. | "Handeling" |
+| Deny (`Service(Access)`, U03-T3 part 2) | Geen toestemming voor dit document. Er is niets gewijzigd. | Geen toestemming. Niets gewijzigd. | "voor dit document" |
 | InvalidUtf8 | Dit bestand is geen geldige UTF-8-tekst. | Geen geldige UTF-8-tekst. | — |
 | NoFreeObject | Er is geen ruimte voor een nieuw document. | Geen ruimte voor nieuw document. | — |
 | ReadOnly | Alleen lezen: wijzigen is niet toegestaan. | Alleen lezen: wijzigen kan niet. | — |
@@ -583,6 +584,8 @@ bottom edge of a 240-high viewport.
 | PreviewUnavailable | Geen volledige tekstpreview beschikbaar; er is niets hersteld. | Geen preview; niets hersteld. | "volledige" |
 | ClipboardTooLong | Deze selectie past nog niet op het klembord. | Selectie te groot voor klembord. | "nog" |
 | ClipboardUnavailable | Kopiëren of plakken onderbroken. Probeer opnieuw. | Klembordfout. Probeer opnieuw. | copy/paste distinction |
+
+**Deny copy (U03-T3 part 2, 2 December 2026).** `Service(Access)` now has its own copy instead of the generic failure. It departs from the English target row above ("No permission to save this document. Your text remains open."): the volume service also answers `Access` to READ for a cross-domain object, so, as with the I/O copy, the text names the document and that nothing changed rather than a failed save. A host test drives a real refusal (a read-only service on the same disk) and checks that the draft stays, no COMMIT is sent and every disk sector is unchanged. Native refusal evidence is a separate gate; no human trial has run.
 
 All other statuses already fit one compact line and keep their full copy. The
 compact strings are a UX-writing judgement. They keep each failure and its
