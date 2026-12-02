@@ -1,0 +1,114 @@
+# PROVENANCE — sanitised copy of `gui-idle-20261102`
+
+**Sanitised copy, not the original.** On 2 December 2026 this evidence group was sanitised under the
+project-owner decision on protected files and historical evidence (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293),
+with B's protected-path review on the pull request that introduced this file. The original bytes
+remain in the repository history at `bc12d35f1ef696d773ae172aaecf155c3a5395da`.
+
+## Classification
+
+- Hash-bound inside the group only: `app-component-manifest.json`, `checkpoint.json`,
+  `recovery-integration/commands.json` and `windows-ab/index.json` record SHA-256 values of other
+  files here. No file outside the group binds these files (CI binder list v2 and an independent
+  search for full SHA-256, git blob ids and upper-case hex, two levels deep).
+- Not signed. Cited as evidence in `docs/progress.json` (U02, R02); neither criterion is accepted.
+- Regeneration is not possible: the runs were made on 2 November 2026 on local machines that the
+  isolation decision excludes from new evidence runs.
+
+## What changed
+
+- Local account paths: the Linux home directory and the Windows profile directory of the account
+  became `<home>`; the GitHub user name inside two local directory names became `<user>`.
+- Kept byte-identical: GitHub run and pull-request URLs (owner category C decision and B ruling of
+  2 December 2026: public evidence links) and CI-runner paths (not personal).
+- Dependent SHA-256 values: every value equal to the original hash of a changed file was replaced
+  by its sanitised hash, repeated until stable. No other byte, line or field changed (token-level
+  check: every removed token is a local path or an old hash, every added token a placeholder or a
+  new hash; line counts unchanged).
+
+Command: `SANITISE_ACCOUNT=… SANITISE_GH_USER=… python3 -I sanitise_paths.py <base-commit>`; the two
+values are supplied privately and appear nowhere in the repository. `provenance.json` is the
+machine-readable form of this record.
+
+## Files (36)
+
+| File | Reason | SHA-256 of original | SHA-256 of sanitised copy |
+|---|---|---|---|
+| `app-component-logs/calculator/chain-final.txt` | paths | `816fd065aa0eeeabb03ed5218c36a36c1902aebaa413ca5b066a7df53e43b339` | `8540b9387d1e23981f98c3d946a80621f78c0704991ee7c9e0b862b78f91dbcd` |
+| `app-component-logs/calculator/clippy-host.txt` | paths | `3ba1e4d31de7f26608ee9e192a9323893d778705d71814a0b85914c6dd167bd2` | `c252695ea5222ac8c52db44fd2b6525156a7e05c1c08c08b332ac35ec05e0cef` |
+| `app-component-logs/calculator/clippy-native.txt` | paths | `5b898d717f580a1110c7e1242656c834a164248d9031e8d1fb6d8160f4135161` | `fa2437ddaef12cb34a15f9b96775f3990181781618402d71e4a8e7e7663c0723` |
+| `app-component-logs/calculator/host-test.txt` | paths | `5c7ea98256b98777357ff02019bfdd4a068e148531670cf442c54f0b79a2a14b` | `cb854f16127ff25b3deb72dc3db95744179df9a60d476d442a5784e01e49cc81` |
+| `app-component-logs/calculator/native-build.txt` | paths | `dca9c66c4c7944647ba7f12cbe148fe45dddacc4caf8541e07f80e07cabf131c` | `914c903f9e7e293fbe9f3d95bef8df6380130e1dc955fe191db1f2bd00545dbc` |
+| `app-component-logs/materiaal/chain-final.txt` | paths | `5c384aa17589c27a5b6dfe1709f9223aa93afe2f579e18e8d471fdcafd810b8f` | `942830f61d6bd4de1c2ce179596dfad7d96c224a95e474bd0d965eef38a9a907` |
+| `app-component-logs/materiaal/clippy-host.txt` | paths | `72865d6a0ac1ea776ce7c83c7122a8f10ac819e6c93408dc571672af04191321` | `b93d44e1f59ba6b5fa72c49437856a87504b5907e17393a12f686139400badbd` |
+| `app-component-logs/materiaal/clippy-native.txt` | paths | `b69375f0eb160341e678ae60abfd2ab87c3c05573b89381396185faf719690a9` | `2d145856d732adab81a94ff7680b48b8a91b38e38ff19d9288314803a000a2ed` |
+| `app-component-logs/materiaal/elf-test.txt` | paths | `c7419dc13eb59c919a4fca7caab13c994b6224a9a117f86d41e580e485e66ad8` | `15aee89364ffb5faaa0c7801956b85f6a0f1452e555ee861ac7ff8151476461d` |
+| `app-component-logs/materiaal/host-test.txt` | paths | `e1fed5a4365ebeee4453a711cb436031b2fb4f8a6bba74a4083119b5a9b237d8` | `e06fbb1712e2a5ba097544354327058600310234c02ec5093a2103f487279e47` |
+| `app-component-logs/materiaal/native-build.txt` | paths | `377d7bc46c73d3bbfa6fabad947ecad4c0cac83db5dc06582d3d9edb1411d5f7` | `cbd47cb8a38afd09abc3f73f09f02b2f6567fb34be0aabcccb3d89c3ef9b580f` |
+| `app-component-manifest.json` | re-hashed binder | `3536871d9af8f89561dfee0127f763666a67ed94fc8dea822da8201da04c24f0` | `ee499da742997a34fd1cc5b310af387f65971b25833b334e9a6af56d9443559d` |
+| `calculator-clippy.txt` | paths | `19ab5c5d3b87ad572ea9959ef5c072990dffb03f2c5c400a1985e37b587ee831` | `3ee6cd10d8715eb750b2bf3e242aa7f16546203a11996275172e65095162306f` |
+| `calculator-host.txt` | paths | `730ba4acfa46481b0a51f101d2bd63201474a13dbb1c081f285018c06f9a0f9d` | `e0fe6aa99d237b6fa85068155e5644bfcfa029d644def7380697d409a46d9f5f` |
+| `checkpoint.json` | re-hashed binder | `c67aa6d4c2d103378c0d98ce5e9edd66fc54ecb6844c0a569de3250c35fa9d0e` | `178ca711e500c55281b08778053bb6a8b40a52678749d95092de4ce40ac74f60` |
+| `materiaal-clippy.txt` | paths | `9b3f48711971951e7eb9fe3d398489dfc034738d0a60f0d2eabf26b7bca59b17` | `eea819e369d3446cb2b2350b5e5b04b9bcf7a2dacf8892f062dd4489aa7ef6c2` |
+| `materiaal-host.txt` | paths | `f1e261b5663f0dea01ab571a3fabfd394f8ab4669dc8cb8870722bae8628093e` | `a9bcc3ec003274cc6feee0f7b0329296002a6e5ca433a6ee46cbf9b7b0eb551d` |
+| `normal-bundle-337/bundle-verification.json` | paths | `78a93dc63092e8d8dae26d04a0ec17e64b53cbd6490a62968e24133fcfa24c1a` | `4280173f1b2ff771f2fd788a0f66aa05789cb2fce08385a47e5ac8cb3d513718` |
+| `normal-bundle-337/extraction-integrity.json` | paths | `141de2a61f303673154fc1a791a0fea48271b468ea744faaa0f7f4941f63c4eb` | `8dc1ff4bc914200d0ad853b87e46ca712d3ebbe33675d75e9bbb4f467edbce5a` |
+| `recovery-integration/build-fault.txt` | paths | `4ca51c8f468d88535fdad2ba68448daeda3ecff11103e942eea960c7005a68f3` | `01178f733b3dfb3a2e8b698f0f758510893077e4f07d311515cb0fff74497a97` |
+| `recovery-integration/build-native.txt` | paths | `cf27a4302b05b453ad0cbfe2f8c2e28990dbc4506e3ac8935951764f6e5a275f` | `87d688bf042b72e0942c6c91c71bc41ed449558539a81655da457b8c4f38bdc6` |
+| `recovery-integration/clippy-fault.txt` | paths | `9e5f4a2b88dc0eab9981cd5103eb391515058187135c7ab8eff1ca4baab4b2c1` | `13342d96169dc7747c21056ada42eb71b0713103feb3fb677944e662c56da65b` |
+| `recovery-integration/clippy-host.txt` | paths | `40dfb7443732a7ffbaa9ab37f69bdef8bfc29d9cd0d2fd075ae23f0bbce0f9ac` | `be85ec8222455e93e8d9155add190728a597e46f8f05db55e1963edef4502dbd` |
+| `recovery-integration/clippy-native.txt` | paths | `a083934116647ee800930d81e2fef61c7c25844629a4b0ee2528b7359e5d7507` | `3cf6bc1ee4f785fac779c0bcd39e67d0a40e73b0bca51792adbfd0eb12ae09c6` |
+| `recovery-integration/commands.json` | paths | `a2e755acdc82a3d1d7fa8a5eb93953809a132f85e613de05c74a642f9c620d95` | `080bf6dc6f47b45ff9a5fe0c0446ad48a129148df65d81662d7daf7261d7636d` |
+| `recovery-integration/host.txt` | paths | `ae0d6325ef92c37d20c8d8802cc795c32bdd2c8c48e80f2936171c54c7a2a153` | `09a1b31aa7e126030b8183b7273fc43bae218d131b6d94ed870e940aa9ee9d2b` |
+| `window-session-clippy.txt` | paths | `c2163d260d8a19c17863b3e03ec35dc83a3c3a4e8d70e0317f3cc8b69b0c9f6c` | `8c0cf65997c22561306987981dd16fc23f7625b1e20b983a439c8c8c22cdd820` |
+| `window-session-host.txt` | paths | `91ea9da85ff227079ecc1dd757ef27526e507173255a5dca2b6f1927860b1dd2` | `07640a41d4d6188b871173db3d907332ccf56c3fe11c8a7f5efe19444328673d` |
+| `windows-ab/1-A-console.txt` | paths | `99de9e0107b1e690e525fad497a625afd0232e97e1f9a60ffd6dafc621f72e0e` | `885b41df5e904f62978bd3818cfe8675beca85eeba2543ba65415fa5be01d9eb` |
+| `windows-ab/2-B-console.txt` | paths | `250c16f214c8c6f516587fd2ce82315560d893ae1bebf4cac285d40cc68c48cd` | `4ccd3f90472f06ffa05ae8ac3bf7ff70a7efdc2362730ae010f2241bdb40fcd7` |
+| `windows-ab/3-B-console.txt` | paths | `8b3fb9fdf53c4479511f42fa58bb82502cc8d729dbb5f586eaa46b1901866c72` | `d29432c50257218e02fc7883bd2714eca8adceec4b88f7b2be39496cddc3b46b` |
+| `windows-ab/4-A-console.txt` | paths | `c07a9d14b03a9f4566d10b5e0ecb9bafcfd3e697413a4bc2e72a07fb9c84e061` | `fccb33e76aa31df0bd4e45cf74b5693c7522d9475d0e99cdf8f52258a690c839` |
+| `windows-ab/5-A-console.txt` | paths | `e1c60d6fccb3cd3279911a2c93d35bae03b70ea34e6c2b2bd1bddd0ec52f98f2` | `497660e1332ed641ec2b22341d7d1fce5dd7f0aa1dae6dcf132e34be69e9ad38` |
+| `windows-ab/6-B-console.txt` | paths | `04a53284bb562c5204801003f6bdc88103cf73271b9dc87e87bd496e5340df0e` | `a690cae5231e78ef63962f0182b33244e6e64560a24f6433ce92a6beadb627b7` |
+| `windows-ab/index.json` | re-hashed binder | `6d7d0f88fb2c6f96231c94b2d9d72b205be502542e5c6fea5ac3f131ed94a970` | `a4a01c7637b8937caa662a15c5d6ed4f7d3727bf15578b886f278e966a25c217` |
+| `windows-ab/result.json` | paths | `a65e925353bfdcc3ca81661821aeb16c694eb77f287cb9006a796cdceb7ae540` | `99fbd3538f811fdc26d4c4eee41c83e88e2e018dda16fc9e036bbd0cfdf9551f` |
+
+## Binder entries re-hashed (37)
+
+| Binder | Binds | Entries | Old SHA-256 | New SHA-256 |
+|---|---|---|---|---|
+| `app-component-manifest.json` | `app-component-logs/calculator/clippy-host.txt` | 1 | `3ba1e4d31de7f26608ee9e192a9323893d778705d71814a0b85914c6dd167bd2` | `c252695ea5222ac8c52db44fd2b6525156a7e05c1c08c08b332ac35ec05e0cef` |
+| `app-component-manifest.json` | `app-component-logs/calculator/clippy-native.txt` | 1 | `5b898d717f580a1110c7e1242656c834a164248d9031e8d1fb6d8160f4135161` | `fa2437ddaef12cb34a15f9b96775f3990181781618402d71e4a8e7e7663c0723` |
+| `app-component-manifest.json` | `app-component-logs/calculator/native-build.txt` | 1 | `dca9c66c4c7944647ba7f12cbe148fe45dddacc4caf8541e07f80e07cabf131c` | `914c903f9e7e293fbe9f3d95bef8df6380130e1dc955fe191db1f2bd00545dbc` |
+| `app-component-manifest.json` | `app-component-logs/materiaal/clippy-host.txt` | 1 | `72865d6a0ac1ea776ce7c83c7122a8f10ac819e6c93408dc571672af04191321` | `b93d44e1f59ba6b5fa72c49437856a87504b5907e17393a12f686139400badbd` |
+| `app-component-manifest.json` | `app-component-logs/materiaal/clippy-native.txt` | 1 | `b69375f0eb160341e678ae60abfd2ab87c3c05573b89381396185faf719690a9` | `2d145856d732adab81a94ff7680b48b8a91b38e38ff19d9288314803a000a2ed` |
+| `app-component-manifest.json` | `app-component-logs/materiaal/native-build.txt` | 1 | `377d7bc46c73d3bbfa6fabad947ecad4c0cac83db5dc06582d3d9edb1411d5f7` | `cbd47cb8a38afd09abc3f73f09f02b2f6567fb34be0aabcccb3d89c3ef9b580f` |
+| `checkpoint.json` | `app-component-logs/calculator/chain-final.txt` | 1 | `816fd065aa0eeeabb03ed5218c36a36c1902aebaa413ca5b066a7df53e43b339` | `8540b9387d1e23981f98c3d946a80621f78c0704991ee7c9e0b862b78f91dbcd` |
+| `checkpoint.json` | `app-component-logs/calculator/clippy-host.txt` | 1 | `3ba1e4d31de7f26608ee9e192a9323893d778705d71814a0b85914c6dd167bd2` | `c252695ea5222ac8c52db44fd2b6525156a7e05c1c08c08b332ac35ec05e0cef` |
+| `checkpoint.json` | `app-component-logs/calculator/clippy-native.txt` | 1 | `5b898d717f580a1110c7e1242656c834a164248d9031e8d1fb6d8160f4135161` | `fa2437ddaef12cb34a15f9b96775f3990181781618402d71e4a8e7e7663c0723` |
+| `checkpoint.json` | `app-component-logs/calculator/host-test.txt` | 1 | `5c7ea98256b98777357ff02019bfdd4a068e148531670cf442c54f0b79a2a14b` | `cb854f16127ff25b3deb72dc3db95744179df9a60d476d442a5784e01e49cc81` |
+| `checkpoint.json` | `app-component-logs/calculator/native-build.txt` | 1 | `dca9c66c4c7944647ba7f12cbe148fe45dddacc4caf8541e07f80e07cabf131c` | `914c903f9e7e293fbe9f3d95bef8df6380130e1dc955fe191db1f2bd00545dbc` |
+| `checkpoint.json` | `app-component-logs/materiaal/chain-final.txt` | 1 | `5c384aa17589c27a5b6dfe1709f9223aa93afe2f579e18e8d471fdcafd810b8f` | `942830f61d6bd4de1c2ce179596dfad7d96c224a95e474bd0d965eef38a9a907` |
+| `checkpoint.json` | `app-component-logs/materiaal/clippy-host.txt` | 1 | `72865d6a0ac1ea776ce7c83c7122a8f10ac819e6c93408dc571672af04191321` | `b93d44e1f59ba6b5fa72c49437856a87504b5907e17393a12f686139400badbd` |
+| `checkpoint.json` | `app-component-logs/materiaal/clippy-native.txt` | 1 | `b69375f0eb160341e678ae60abfd2ab87c3c05573b89381396185faf719690a9` | `2d145856d732adab81a94ff7680b48b8a91b38e38ff19d9288314803a000a2ed` |
+| `checkpoint.json` | `app-component-logs/materiaal/elf-test.txt` | 1 | `c7419dc13eb59c919a4fca7caab13c994b6224a9a117f86d41e580e485e66ad8` | `15aee89364ffb5faaa0c7801956b85f6a0f1452e555ee861ac7ff8151476461d` |
+| `checkpoint.json` | `app-component-logs/materiaal/host-test.txt` | 1 | `e1fed5a4365ebeee4453a711cb436031b2fb4f8a6bba74a4083119b5a9b237d8` | `e06fbb1712e2a5ba097544354327058600310234c02ec5093a2103f487279e47` |
+| `checkpoint.json` | `app-component-logs/materiaal/native-build.txt` | 1 | `377d7bc46c73d3bbfa6fabad947ecad4c0cac83db5dc06582d3d9edb1411d5f7` | `cbd47cb8a38afd09abc3f73f09f02b2f6567fb34be0aabcccb3d89c3ef9b580f` |
+| `checkpoint.json` | `calculator-clippy.txt` | 2 | `19ab5c5d3b87ad572ea9959ef5c072990dffb03f2c5c400a1985e37b587ee831` | `3ee6cd10d8715eb750b2bf3e242aa7f16546203a11996275172e65095162306f` |
+| `checkpoint.json` | `calculator-host.txt` | 1 | `730ba4acfa46481b0a51f101d2bd63201474a13dbb1c081f285018c06f9a0f9d` | `e0fe6aa99d237b6fa85068155e5644bfcfa029d644def7380697d409a46d9f5f` |
+| `checkpoint.json` | `materiaal-clippy.txt` | 2 | `9b3f48711971951e7eb9fe3d398489dfc034738d0a60f0d2eabf26b7bca59b17` | `eea819e369d3446cb2b2350b5e5b04b9bcf7a2dacf8892f062dd4489aa7ef6c2` |
+| `checkpoint.json` | `materiaal-host.txt` | 1 | `f1e261b5663f0dea01ab571a3fabfd394f8ab4669dc8cb8870722bae8628093e` | `a9bcc3ec003274cc6feee0f7b0329296002a6e5ca433a6ee46cbf9b7b0eb551d` |
+| `checkpoint.json` | `window-session-clippy.txt` | 2 | `c2163d260d8a19c17863b3e03ec35dc83a3c3a4e8d70e0317f3cc8b69b0c9f6c` | `8c0cf65997c22561306987981dd16fc23f7625b1e20b983a439c8c8c22cdd820` |
+| `checkpoint.json` | `window-session-host.txt` | 1 | `91ea9da85ff227079ecc1dd757ef27526e507173255a5dca2b6f1927860b1dd2` | `07640a41d4d6188b871173db3d907332ccf56c3fe11c8a7f5efe19444328673d` |
+| `recovery-integration/commands.json` | `recovery-integration/build-fault.txt` | 2 | `4ca51c8f468d88535fdad2ba68448daeda3ecff11103e942eea960c7005a68f3` | `01178f733b3dfb3a2e8b698f0f758510893077e4f07d311515cb0fff74497a97` |
+| `recovery-integration/commands.json` | `recovery-integration/build-native.txt` | 2 | `cf27a4302b05b453ad0cbfe2f8c2e28990dbc4506e3ac8935951764f6e5a275f` | `87d688bf042b72e0942c6c91c71bc41ed449558539a81655da457b8c4f38bdc6` |
+| `recovery-integration/commands.json` | `recovery-integration/clippy-fault.txt` | 2 | `9e5f4a2b88dc0eab9981cd5103eb391515058187135c7ab8eff1ca4baab4b2c1` | `13342d96169dc7747c21056ada42eb71b0713103feb3fb677944e662c56da65b` |
+| `recovery-integration/commands.json` | `recovery-integration/clippy-host.txt` | 2 | `40dfb7443732a7ffbaa9ab37f69bdef8bfc29d9cd0d2fd075ae23f0bbce0f9ac` | `be85ec8222455e93e8d9155add190728a597e46f8f05db55e1963edef4502dbd` |
+| `recovery-integration/commands.json` | `recovery-integration/clippy-native.txt` | 2 | `a083934116647ee800930d81e2fef61c7c25844629a4b0ee2528b7359e5d7507` | `3cf6bc1ee4f785fac779c0bcd39e67d0a40e73b0bca51792adbfd0eb12ae09c6` |
+| `recovery-integration/commands.json` | `recovery-integration/host.txt` | 1 | `ae0d6325ef92c37d20c8d8802cc795c32bdd2c8c48e80f2936171c54c7a2a153` | `09a1b31aa7e126030b8183b7273fc43bae218d131b6d94ed870e940aa9ee9d2b` |
+| `windows-ab/index.json` | `windows-ab/1-A-console.txt` | 1 | `99de9e0107b1e690e525fad497a625afd0232e97e1f9a60ffd6dafc621f72e0e` | `885b41df5e904f62978bd3818cfe8675beca85eeba2543ba65415fa5be01d9eb` |
+| `windows-ab/index.json` | `windows-ab/2-B-console.txt` | 1 | `250c16f214c8c6f516587fd2ce82315560d893ae1bebf4cac285d40cc68c48cd` | `4ccd3f90472f06ffa05ae8ac3bf7ff70a7efdc2362730ae010f2241bdb40fcd7` |
+| `windows-ab/index.json` | `windows-ab/3-B-console.txt` | 1 | `8b3fb9fdf53c4479511f42fa58bb82502cc8d729dbb5f586eaa46b1901866c72` | `d29432c50257218e02fc7883bd2714eca8adceec4b88f7b2be39496cddc3b46b` |
+| `windows-ab/index.json` | `windows-ab/4-A-console.txt` | 1 | `c07a9d14b03a9f4566d10b5e0ecb9bafcfd3e697413a4bc2e72a07fb9c84e061` | `fccb33e76aa31df0bd4e45cf74b5693c7522d9475d0e99cdf8f52258a690c839` |
+| `windows-ab/index.json` | `windows-ab/5-A-console.txt` | 1 | `e1c60d6fccb3cd3279911a2c93d35bae03b70ea34e6c2b2bd1bddd0ec52f98f2` | `497660e1332ed641ec2b22341d7d1fce5dd7f0aa1dae6dcf132e34be69e9ad38` |
+| `windows-ab/index.json` | `windows-ab/6-B-console.txt` | 1 | `04a53284bb562c5204801003f6bdc88103cf73271b9dc87e87bd496e5340df0e` | `a690cae5231e78ef63962f0182b33244e6e64560a24f6433ce92a6beadb627b7` |
+| `windows-ab/index.json` | `windows-ab/result.json` | 1 | `a65e925353bfdcc3ca81661821aeb16c694eb77f287cb9006a796cdceb7ae540` | `99fbd3538f811fdc26d4c4eee41c83e88e2e018dda16fc9e036bbd0cfdf9551f` |
+| `checkpoint.json` | `app-component-manifest.json` | 1 | `3536871d9af8f89561dfee0127f763666a67ed94fc8dea822da8201da04c24f0` | `ee499da742997a34fd1cc5b310af387f65971b25833b334e9a6af56d9443559d` |

@@ -19,32 +19,32 @@
   "artifacts": {
     "1-A-console.txt": {
       "raw_sha256": "fe28059b15a77771e05a693ed4ec9d9ee876fa6f587b9927dad5004d7163d17a",
-      "included_sha256": "99de9e0107b1e690e525fad497a625afd0232e97e1f9a60ffd6dafc621f72e0e",
+      "included_sha256": "885b41df5e904f62978bd3818cfe8675beca85eeba2543ba65415fa5be01d9eb",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     },
     "2-B-console.txt": {
       "raw_sha256": "d965f018d4926ac176e6e0fc0bb0301f83f5eccce80eef15df45cb86c674ae6b",
-      "included_sha256": "250c16f214c8c6f516587fd2ce82315560d893ae1bebf4cac285d40cc68c48cd",
+      "included_sha256": "4ccd3f90472f06ffa05ae8ac3bf7ff70a7efdc2362730ae010f2241bdb40fcd7",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     },
     "3-B-console.txt": {
       "raw_sha256": "7b6780836b6b9b218b262f67f2e76b54b6cde840aead8294decae0821e6c32a0",
-      "included_sha256": "8b3fb9fdf53c4479511f42fa58bb82502cc8d729dbb5f586eaa46b1901866c72",
+      "included_sha256": "d29432c50257218e02fc7883bd2714eca8adceec4b88f7b2be39496cddc3b46b",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     },
     "4-A-console.txt": {
       "raw_sha256": "fd917c1dcd617b27d74f0c2224a0ca2ea73c204bab54eb315c093cba98006e8c",
-      "included_sha256": "c07a9d14b03a9f4566d10b5e0ecb9bafcfd3e697413a4bc2e72a07fb9c84e061",
+      "included_sha256": "fccb33e76aa31df0bd4e45cf74b5693c7522d9475d0e99cdf8f52258a690c839",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     },
     "5-A-console.txt": {
       "raw_sha256": "38bd611b190d8d59af8308cfcfe08a778c45ccbede749c1b57c74675c063834b",
-      "included_sha256": "e1c60d6fccb3cd3279911a2c93d35bae03b70ea34e6c2b2bd1bddd0ec52f98f2",
+      "included_sha256": "497660e1332ed641ec2b22341d7d1fce5dd7f0aa1dae6dcf132e34be69e9ad38",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     },
     "6-B-console.txt": {
       "raw_sha256": "48a31debc3202b68ad26e51792f1afa604081d60c19eb13dafb1c475624e9097",
-      "included_sha256": "04a53284bb562c5204801003f6bdc88103cf73271b9dc87e87bd496e5340df0e",
+      "included_sha256": "a690cae5231e78ef63962f0182b33244e6e64560a24f6433ce92a6beadb627b7",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     }
   },
@@ -62,7 +62,7 @@
     "note": "One opt-in paused-QEMU smoke test skipped; formal A/B uses no pause. Exact scripts/tests included in windows-harness."
   },
   "aggregate_original_file": "aggregate-original.json.gz",
-  "aggregate_included_readable_sha256": "a65e925353bfdcc3ca81661821aeb16c694eb77f287cb9006a796cdceb7ae540",
+  "aggregate_included_readable_sha256": "99fbd3538f811fdc26d4c4eee41c83e88e2e018dda16fc9e036bbd0cfdf9551f",
   "aggregate_note": "aggregate_sha256 applies to raw original/gzip-decompressed bytes. Readable result.json changes only CRLF to LF; all JSON values unchanged.",
   "independent_ai_review": {
     "passed": true,
