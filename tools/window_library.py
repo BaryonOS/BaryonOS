@@ -38,8 +38,10 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
             if not all(state.values()):
                 return False
             current = state["MATERIAL"][-1]
-            if current["ERRORS"] > errors or current["PROBES"] != 3:
-                raise ValueError("Native library error or missing isolation probes")
+            if current["ERRORS"] > errors:
+                raise ValueError(f"Native library error at {name}: ERRORS={current['ERRORS']}, expected {errors}")
+            if current["PROBES"] != 3:
+                raise ValueError(f"Native library isolation probes at {name}: PROBES={current['PROBES']}, expected 3")
             if current["ERRORS"] < errors:
                 return False
             if contents is not None and (current["DRAFT_BYTES"], current["DRAFT_SUM"]) != (len(contents), volume_disk.fnv(contents)):
