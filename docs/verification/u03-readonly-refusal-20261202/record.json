@@ -1,8 +1,8 @@
 {
   "kind": "local development evidence, KVM acceleration on a developer host; not hosted CI and not human evidence",
   "task": "GOLF U03 boxes U03-1 (native refusal run) and U03-3 (unchanged-disk oracle with cold reopen), #667",
-  "source_commit": "0588ab86d1f424ccc650abee24ff7092fae7083f",
-  "source_sha256": "3553032ad6b85af638c82070e2a3f13982c6c4f52585b7068096233cab1b9aa4",
+  "source_commit": "88fa4cf76776c29b1a5c4e2397ae6cbbbee7e368",
+  "source_sha256": "bf46a447c7b36c7aad0b29132721ad1f8d1400351e254146886b0e593cc8d405",
   "source_fingerprint_version": 3,
   "readonly_run": {
     "kernel_feature": "test-window-session-readonly",
@@ -57,8 +57,8 @@
       "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
     ],
     "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
-    "serial_sha256": "be056a150e86e6b2017d443e8f0b872873345a86e9f368281a49380041c3146c",
-    "duration_s": 9.45,
+    "serial_sha256": "9424e31588ed23feec6b0aecb65f4890ef29df83d508d52fc3a94b852d0d74e1",
+    "duration_s": 9.37,
     "phases": {
       "readonly-list": {
         "oracle": "readonly-list",
@@ -131,7 +131,7 @@
     "passed": true,
     "library_gate": true,
     "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
-    "serial_sha256": "595c764f615dd78b7d9d67d99ee7ddf9b13a3e3618ef57a6337e83c185c540d1",
+    "serial_sha256": "c7c6f839604fc16bd6970e120f92d152a2745f7e2a21e327ac1e605c4143a992",
     "disk_oracle_generation": 5,
     "phases": [
       "library-empty",
@@ -154,7 +154,7 @@
     "library_gate": true,
     "library_cold": true,
     "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
-    "serial_sha256": "05110a8077c18878dad5e167e146376bfa82278ebb841297aba7646084fd4513",
+    "serial_sha256": "9a404387f1dd20fe5e0a82cff63e2c71c7d09028ce88629254f3202404347399",
     "phases": {
       "library-cold-list": {
         "oracle": "library-cold-list",
