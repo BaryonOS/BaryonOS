@@ -2,7 +2,7 @@
 
 Datum: 30 oktober 2026, Europe/Amsterdam. Basis:
 `f52dab50af281dab2c94ab2c9e31aaabd299246a`, branch
-`simonvanieperen-legendary-broccoli`. De bijgevoegde hashes binden de
+`<user>-legendary-broccoli`. De bijgevoegde hashes binden de
 implementatie en tests op implementatiecheckpoint
 `de8ff67ffbd44207024895afeb470c43fbced298`; dit is uitsluitend
 host-/crosscompilebewijs. Controleer de hashes tegen die commit, niet tegen
@@ -23,7 +23,7 @@ bestaande binaries read-only hergebruikt, zonder installatie/fetch of schrijven
 in gedeelde toolhomes:
 
 ```sh
-P=<tools>
+P=<checkout>/.tools/nieuw-os
 export PATH="$P/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$P/cargo/bin:$PATH"
 export LD_LIBRARY_PATH="$P/host-cc/usr/lib/x86_64-linux-gnu"
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$P/cargo/bin/cc"
@@ -51,10 +51,12 @@ kernel, SDK, netwerk of gedeelde documentatie.
 
 ## Path redaction (2 December 2026)
 
-Under the project owner's decision of 2 December 2026 (relayed by the PR guard
-through Specialist G), the absolute local path in this README was replaced by a
-placeholder (`<tools>` for the original local toolchain directory). No other
-byte changed. Logs and reports in this directory whose SHA-256 is recorded in a
-manifest are deliberately left unchanged: under G's decision of 2 December 2026,
-hash-bound evidence is neither redacted in place nor re-bound; B and CI prepare
-a sanitised copy in a new child directory instead.
+PROVENANCE: sanitised copy of the original README, not the original. Under the
+project owner's decision of 2 December 2026 on sanitising historical evidence
+(recorded on #667), the absolute local toolchain path in this README was
+replaced by the standard placeholder `<checkout>/` (the original checkout's
+`.tools` directory) and the user name in the branch name by `<user>`. Changed bytes are placeholders only; the original remains
+in Git history. Logs and reports in this directory whose SHA-256 is recorded in
+a manifest are not changed here: they follow the procedure of that decision
+(classification, B review, regeneration or a sanitised child copy with its own
+provenance record).

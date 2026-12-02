@@ -10,7 +10,7 @@ results are recorded by the lead in the parent task receipt.
 # NAS-IPC-PROBE-1 / replace-Unknown / gerichte CI
 
 Datum: 30 oktober 2026, Europe/Amsterdam. Branch:
-`simonvanieperen-legendary-broccoli`, basis
+`<user>-legendary-broccoli`, basis
 `109c9f0217a163c8836e5788a1a12a941a2e2627`; geteste bron is het
 checkpoint met deze bundle. `source.sha256` bindt alle betrokken NAS-bron,
 lokale afhankelijkheden, linkers, SDK-bron en de nieuwe workflow.
@@ -50,7 +50,7 @@ gelezen. Er zijn geen tools geïnstalleerd of opgehaald en er is geen
 gedeelde buildmap beschreven:
 
 ```sh
-P=<tools>
+P=<checkout>/.tools/nieuw-os
 export PATH="$P/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$P/cargo/bin:$PATH"
 export LD_LIBRARY_PATH="$P/host-cc/usr/lib/x86_64-linux-gnu"
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$P/cargo/bin/cc"
@@ -147,10 +147,12 @@ disk, permanente NAS, productiekeys of extern opslagaccount gebruikt.
 
 ## Path redaction (2 December 2026)
 
-Under the project owner's decision of 2 December 2026 (relayed by the PR guard
-through Specialist G), the absolute local path in this README was replaced by a
-placeholder (`<tools>` for the original local toolchain directory). No other
-byte changed. Logs and reports in this directory whose SHA-256 is recorded in a
-manifest are deliberately left unchanged: under G's decision of 2 December 2026,
-hash-bound evidence is neither redacted in place nor re-bound; B and CI prepare
-a sanitised copy in a new child directory instead.
+PROVENANCE: sanitised copy of the original README, not the original. Under the
+project owner's decision of 2 December 2026 on sanitising historical evidence
+(recorded on #667), the absolute local toolchain path in this README was
+replaced by the standard placeholder `<checkout>/` (the original checkout's
+`.tools` directory) and the user name in the branch name by `<user>`. Changed bytes are placeholders only; the original remains
+in Git history. Logs and reports in this directory whose SHA-256 is recorded in
+a manifest are not changed here: they follow the procedure of that decision
+(classification, B review, regeneration or a sanitised child copy with its own
+provenance record).
