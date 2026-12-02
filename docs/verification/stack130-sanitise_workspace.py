@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Replace the personal workspace name in stack130-historical-central.json.
+"""Replace personal names in stack130-historical-central.json with role names.
 
 Run once from the repository root on the files of the base commit:
-    SANITISE_WORKSPACE=... python3 -I docs/verification/stack130-sanitise_workspace.py <base-commit>
+    SANITISE_WORKSPACE=... SANITISE_FIRST_NAME=... \
+        python3 -I docs/verification/stack130-sanitise_workspace.py <base-commit>
 
-The workspace name comes from the environment only and is never written,
-printed or logged. The function `rename` (R) replaces that literal with the
-functional role name `project-owner-workspace` and changes no other byte. The
+Both values come from the environment only and are never written, printed or
+logged. The function `rename` (R) replaces the workspace name with the
+functional role name `project-owner-workspace`, and the owner's first name used
+as a person in the historical Dutch prose with the role (lesson 5):
+`door <name>` -> `door de projecteigenaar`, every other (sentence-initial)
+occurrence -> `De projecteigenaar`. It changes no other byte. The
 binder chain inside the flat group is then updated: the `sha256` and `bytes`
 fields of `historical_central_archive` in `stack130-validation.json`, and the
 two matching lines of `stack130-SHA256SUMS` (coreutils `sha256sum`). The script
@@ -18,6 +22,7 @@ issuecomment-7352792950, item 3; ADR-SANITISATION-PROCEDURE-20261202
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -30,14 +35,18 @@ PROV_JSON = f"{VER}/stack130-provenance-workspace.json"
 PROV_MD = f"{VER}/stack130-PROVENANCE-WORKSPACE.md"
 TOOL = f"{VER}/stack130-sanitise_workspace.py"
 ROLE = "project-owner-workspace"
-EXPECTED = 4
+EXPECTED = {ROLE: 4, "door de projecteigenaar": 8, "De projecteigenaar": 18}
+EXPECTED_OVERLAYS = 6
 DECISION = "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7352792950"
 
 
-def rename(data: bytes, workspace: str) -> tuple[bytes, int]:
-    """R: literal workspace name -> functional role name; deterministic and idempotent."""
-    old = workspace.encode("utf-8")
-    return data.replace(old, ROLE.encode()), data.count(old)
+def rename(data: bytes, workspace: str, first: str) -> tuple[bytes, dict]:
+    """R: personal names -> role names, in this order; deterministic and idempotent."""
+    counts = {}
+    for old, new in ((workspace, ROLE), (f"door {first}", "door de projecteigenaar"), (first, "De projecteigenaar")):
+        counts[new] = data.count(old.encode("utf-8"))
+        data = data.replace(old.encode("utf-8"), new.encode())
+    return data, counts
 
 
 def sha256(data: bytes) -> str:
@@ -63,9 +72,10 @@ def replace_once(data: bytes, old: bytes, new: bytes) -> bytes:
     return data.replace(old, new)
 
 
-def affected_overlays(report: dict) -> list[str]:
-    return [f"{commit}:{name}" for commit, overlay in report["overlays"].items()
-            for name, entry in overlay.items() if ROLE in entry["unified_diff"]]
+def affected_overlays(before: dict, after: dict) -> list[str]:
+    return [f"{commit}:{name}" for commit, overlay in after["overlays"].items()
+            for name, entry in overlay.items()
+            if entry["unified_diff"] != before["overlays"][commit][name]["unified_diff"]]
 
 
 def record(entry_path: str, old: bytes, new: bytes) -> dict:
@@ -75,8 +85,10 @@ def record(entry_path: str, old: bytes, new: bytes) -> dict:
 
 def main() -> int:
     workspace = os.environ.get("SANITISE_WORKSPACE", "")
-    if len(sys.argv) != 2 or not workspace:
-        print("usage: SANITISE_WORKSPACE=... stack130-sanitise_workspace.py <base-commit>", file=sys.stderr)
+    first = os.environ.get("SANITISE_FIRST_NAME", "")
+    if len(sys.argv) != 2 or not workspace or not first:
+        print("usage: SANITISE_WORKSPACE=... SANITISE_FIRST_NAME=... stack130-sanitise_workspace.py <base-commit>",
+              file=sys.stderr)
         return 2
     if Path(PROV_JSON).exists() or Path(PROV_MD).exists():
         print("refused: provenance record exists", file=sys.stderr)
@@ -87,13 +99,13 @@ def main() -> int:
         assert data == git("show", f"{base}:{path}"), path
 
     # Self-check before any write.
-    target, count = rename(olds[TARGET], workspace)
+    target, count = rename(olds[TARGET], workspace, first)
     assert count == EXPECTED, count
-    assert workspace.encode() not in target and rename(target, workspace) == (target, 0)
+    assert workspace.encode() not in target and rename(target, workspace, first)[0] == target
+    assert not re.search(rb"\b" + re.escape(first.encode()) + rb"\b", target)
     assert olds[TARGET].count(b"\n") == target.count(b"\n")
-    report = json.loads(target)
-    overlays = affected_overlays(report)
-    assert len(overlays) == EXPECTED, overlays
+    overlays = affected_overlays(json.loads(olds[TARGET]), json.loads(target))
+    assert len(overlays) == EXPECTED_OVERLAYS, overlays
 
     old_t, new_t = olds[TARGET], target
     validation = replace_once(olds[VALIDATION], f'"sha256": "{sha256(old_t)}"'.encode(),
@@ -122,11 +134,11 @@ def main() -> int:
         "procedure": "ADR-SANITISATION-PROCEDURE-20261202, in-place exception",
         "base_commit": base,
         "tool": TOOL,
-        "redaction_function": f"rename (R): literal personal workspace name -> {ROLE}",
-        "replacements": {ROLE: count},
+        "redaction_function": f"rename (R): personal workspace name -> {ROLE}; owner's first name as a person -> role",
+        "replacements": count,
         "files": [record(p, olds[p], news[p]) for p in (TARGET, VALIDATION, MANIFEST)],
         "overlays_no_longer_reproducing_historical_bytes": overlays,
-        "not_changed": "public GitHub handle, permitted repository URLs and all other overlay text",
+        "not_changed": "public GitHub handle, permitted repository URLs and all other text",
         "signed": False,
     }
     for path, data in news.items():
@@ -135,12 +147,14 @@ def main() -> int:
     rows = "\n".join(f"| `{Path(f['path']).name}` | `{f['original_sha256']}`<br>`{f['original_git_blob']}` "
                      f"| `{f['sanitised_sha256']}`<br>`{f['sanitised_git_blob']}` |" for f in prov["files"])
     listed = "\n".join(f"- `{o}`" for o in overlays)
-    Path(PROV_MD).write_text(f"""# PROVENANCE — workspace name in `stack130-historical-central.json`
+    Path(PROV_MD).write_text(f"""# PROVENANCE — personal names in `stack130-historical-central.json`
 
-**Sanitised copy, not the original.** On 2 December 2026 the personal workspace
-name in `stack130-historical-central.json` was replaced in place by the functional
-role name `{ROLE}` ({count} replacement(s)) under the project-owner decision
-{DECISION} (item 3) and ADR-SANITISATION-PROCEDURE-20261202 (in-place exception).
+**Sanitised copy, not the original.** On 2 December 2026 personal names in
+`stack130-historical-central.json` were replaced in place under the project-owner
+decision {DECISION} (item 3) and ADR-SANITISATION-PROCEDURE-20261202 (in-place
+exception): the personal workspace name by the functional role name `{ROLE}`,
+and the owner's first name used as a person in the historical Dutch prose by
+the role, `de projecteigenaar` (lesson 5). Replacements: {count}.
 The public GitHub handle and the permitted repository URLs are unchanged. The
 original bytes remain in the repository history at base commit `{base}`.
 
@@ -160,14 +174,14 @@ format unchanged. Verify from the repository root:
 
 Every overlay applies to its baseline commit and reproduced the recorded
 `historical_sha256` before this change. The overlays below contained the
-workspace name in a removed line; they no longer reproduce the historical bytes.
+changed text; they no longer reproduce the historical bytes.
 Those bytes stay recoverable from the repository history (base commit above).
 All other overlays are unchanged.
 
 {listed}
 
-Tool: `{TOOL}` (function `rename`, R), run once with the workspace name supplied
-privately through `SANITISE_WORKSPACE`; the value appears nowhere in the repository.
+Tool: `{TOOL}` (function `rename`, R), run once with both values supplied
+privately through `SANITISE_WORKSPACE` and `SANITISE_FIRST_NAME`.
 `stack130-provenance-workspace.json` is the machine-readable form. **Not signed.**
 """)
     return 0

@@ -58,8 +58,8 @@
   "progress": "No assessment choice made. All five central bytes retained verbatim from PR127 (41); the integrator owns final central metadata and later ADR renumbering.",
   "historical_central_archive": {
     "path": "docs/verification/stack130-historical-central.json",
-    "sha256": "0c1227e08439b4dd8d53251d0b5ac39f34a816300ef47d14a5a34fe52c4f18f2",
-    "bytes": 163373
+    "sha256": "c01eeb2f29854e4f91f1e8f39825e0d7d553a6e10f7ef2891dd5e32a3d99ca8a",
+    "bytes": 163711
   },
   "integration_decisions": [
     "PR127 volledige protocol/client zijn de superset van PR130 sparse transport; behoud extra PR130 sparse deadline/peer/epoch-regressie.",

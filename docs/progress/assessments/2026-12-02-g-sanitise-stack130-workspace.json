@@ -3,7 +3,7 @@
   "source_commit": "1bacddde85b3f82e0d217ba60fa9ac5124389d78",
   "assessment_basis": "parent_commit",
   "branch": "g/sanitise-stack130-workspace-20261202",
-  "task": "Publication sanitisation of stack130-historical-central.json (G-SAN-S130W, in-place exception): the personal workspace name replaced by the functional role name project-owner-workspace under the owner decision of 2026-12-02T17:01Z (item 3); binder chain stack130-validation.json and stack130-SHA256SUMS updated; provenance records the four overlays that no longer reproduce historical bytes",
+  "task": "Publication sanitisation of stack130-historical-central.json (G-SAN-S130W, in-place exception): the personal workspace name replaced by the functional role name project-owner-workspace and the owner's first name used as a person replaced by the role (lesson 5), under the owner decision of 2026-12-02T17:01Z (item 3); binder chain stack130-validation.json and stack130-SHA256SUMS updated; provenance records the six overlays that no longer reproduce historical bytes",
   "previous_score": 43,
   "summary": "43/100 unchanged. No criterion cites the stack130 group; a sanitised copy adds no acceptance evidence and changes no criterion."
 }
