@@ -50,7 +50,7 @@ gelezen. Er zijn geen tools geïnstalleerd of opgehaald en er is geen
 gedeelde buildmap beschreven:
 
 ```sh
-P=/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os
+P=<tools>
 export PATH="$P/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$P/cargo/bin:$PATH"
 export LD_LIBRARY_PATH="$P/host-cc/usr/lib/x86_64-linux-gnu"
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$P/cargo/bin/cc"
@@ -144,3 +144,14 @@ de PR blijft concept. Een reviewthread wordt pas na geteste push opgelost.
 Rollback: laat deze probe buiten het kernelmanifest; de nieuwe core en
 workflow zijn afzonderlijk terug te draaien. Geen migratie, persoonlijke
 disk, permanente NAS, productiekeys of extern opslagaccount gebruikt.
+
+## Path redaction (2 December 2026)
+
+Under the project owner's decision of 2 December 2026 (relayed by the PR guard
+through Specialist G), absolute local paths in this directory's logs and reports
+were replaced by placeholders: `<checkout>` for the original worktree,
+`<tools>` for its local toolchain directory and `<rustup-home>` for the rustup
+home. No other byte changed. The SHA-256 manifests in this directory were
+recomputed over the redacted files; the raw originals and their original hashes
+remain in Git history at commit `8ffd86174afe5f3a1bb031061dfc3bebe1f885fa`. This is a privacy redaction, not new
+evidence.

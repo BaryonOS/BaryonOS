@@ -4,7 +4,7 @@
   "native_execution": false,
   "binaries": {
     "nas-probe": {
-      "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/build/nas-probe-main94/users/nas-probe.elf",
+      "path": "<checkout>/build/nas-probe-main94/users/nas-probe.elf",
       "bytes": 91688,
       "sha256": "cc989cc33bb489263c1a75c4c87e3ad17f54ccd2390605ad13d183a75865d2ba",
       "elf": {
@@ -52,7 +52,7 @@
       "zero_fill_bytes": 0
     },
     "nas-volume": {
-      "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/build/nas-probe-main94/users/nas-volume.elf",
+      "path": "<checkout>/build/nas-probe-main94/users/nas-volume.elf",
       "bytes": 97816,
       "sha256": "2aaffaeef2129e6305f3fa05525acf2a004a64b429e9f6792f1c998a61b453f5",
       "elf": {

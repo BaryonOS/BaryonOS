@@ -23,7 +23,7 @@ bestaande binaries read-only hergebruikt, zonder installatie/fetch of schrijven
 in gedeelde toolhomes:
 
 ```sh
-P=/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os
+P=<tools>
 export PATH="$P/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$P/cargo/bin:$PATH"
 export LD_LIBRARY_PATH="$P/host-cc/usr/lib/x86_64-linux-gnu"
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$P/cargo/bin/cc"
@@ -48,3 +48,14 @@ gewijzigd. Dit rapport levert bron en +0-assessment aan hun integratie-eigenaar;
 het is geen tweede roadmap. Eerstvolgende implementatiestap: aansluiten op de
 bestaande volumeclient binnen `services/nas/**`, zonder wijzigingen in
 kernel, SDK, netwerk of gedeelde documentatie.
+
+## Path redaction (2 December 2026)
+
+Under the project owner's decision of 2 December 2026 (relayed by the PR guard
+through Specialist G), absolute local paths in this directory's logs and reports
+were replaced by placeholders: `<checkout>` for the original worktree,
+`<tools>` for its local toolchain directory and `<rustup-home>` for the rustup
+home. No other byte changed. The SHA-256 manifests in this directory were
+recomputed over the redacted files; the raw originals and their original hashes
+remain in Git history at commit `8ffd86174afe5f3a1bb031061dfc3bebe1f885fa`. This is a privacy redaction, not new
+evidence.

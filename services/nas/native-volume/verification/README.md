@@ -104,3 +104,14 @@ transportintegratie buiten `services/nas/**` nodig. Zonder verruiming van
 het huidige schrijfgebied wordt die grens niet stil overschreden.
 Rollback van dit checkpoint: revert de NAS-commits; er is nog geen
 productiedata, native manifest, ABI of bestaand diskformaat gemigreerd.
+
+## Path redaction (2 December 2026)
+
+Under the project owner's decision of 2 December 2026 (relayed by the PR guard
+through Specialist G), absolute local paths in this directory's logs and reports
+were replaced by placeholders: `<checkout>` for the original worktree,
+`<tools>` for its local toolchain directory and `<rustup-home>` for the rustup
+home. No other byte changed. The SHA-256 manifests in this directory were
+recomputed over the redacted files; the raw originals and their original hashes
+remain in Git history at commit `8ffd86174afe5f3a1bb031061dfc3bebe1f885fa`. This is a privacy redaction, not new
+evidence.
