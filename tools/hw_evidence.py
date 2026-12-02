@@ -21,8 +21,8 @@ checks on the sanitised pair and requires the transcript to be its own sanitisat
 forbids every record that binds that inventory from claiming ``enabled``. A protocol may
 be ``ready`` only while none of the owner decisions that block it is open, and a
 record is accepted only when the accepted records its protocol requires exist
-with the same target, ``source_sha256``, ``source_commit`` and raw inventory
-SHA-256. Every failure rejects the record (fail closed).
+with the same target, ``source_sha256``, ``source_commit``, raw inventory
+SHA-256 and sanitised inventory SHA-256. Every failure rejects the record (fail closed).
 
 Every file in a record directory must also pass the privacy scan (``--scan``, ``--scan-diff``): it rejects the
 excluded classes of ADR-HW-PRIVACY-ISOLATION-20261202 part B (addresses, identifiers, personal paths, secrets,
@@ -990,7 +990,10 @@ def _record_protocol(path: Path) -> object:
 
 
 def _require_prerequisites(root: Path, name: str, summary: dict, active: frozenset[str]) -> None:
-    """Require an accepted, passing prerequisite record with the same target, source hash, commit and raw inventory.
+    """Require an accepted, passing prerequisite record with the same target, source hash, commit and inventory.
+
+    The raw inventory hash is only asserted by the record; the sanitised inventory hash is verified against its
+    file, and sanitisation is deterministic, so both must match.
 
     Every candidate is fully validated (signature, protocol status, owner decisions and its own prerequisites);
     a candidate that fails validation never counts.
@@ -1015,11 +1018,12 @@ def _require_prerequisites(root: Path, name: str, summary: dict, active: frozens
                 continue
             found = (other["protocol"] == required and other["passed"] is True
                      and all(other[key] == summary[key]
-                             for key in ("target", "source_sha256", "source_commit", "raw_inventory_sha256")))
+                             for key in ("target", "source_sha256", "source_commit", "raw_inventory_sha256",
+                                     "inventory_sha256")))
             if found:
                 break
         _require(found, f"precondition unmet: no accepted, passing {required} record with the same target, "
-                        "source_sha256, source_commit and raw inventory SHA-256")
+                        "source_sha256, source_commit, raw inventory SHA-256 and sanitised inventory SHA-256")
 
 
 def validate_record(name: str | Path, root: Path = ROOT) -> dict:
@@ -1145,7 +1149,8 @@ def _validate_record(name: str, root: Path, active: frozenset[str]) -> dict:
     summary = dict(path=name, protocol=protocol["id"], version=protocol["version"], profile=record["profile"],
                    target=record["target"], devices=list(devices), passed=record["passed"],
                    dma_posture=record["dma_posture"], signer=signer, source_sha256=record["source_sha256"],
-                   source_commit=record["source_commit"], raw_inventory_sha256=record["raw_inventory_sha256"])
+                   source_commit=record["source_commit"], raw_inventory_sha256=record["raw_inventory_sha256"],
+                   inventory_sha256=record["inventory"]["sha256"])
     _require_prerequisites(root, name, summary, active)
     return summary
 
@@ -1188,7 +1193,11 @@ def sanitise_files(protocol_id: str, raw_inventory: Path, raw_log: Path, out: Pa
             sources.append(_read(resolved, limit))
         except OSError as error:
             raise EvidenceError(f"cannot read raw input: {error.strerror or type(error).__name__}") from error
-    result = sanitise(protocol_id, *sources, root=root)
+    try:
+        result = sanitise(protocol_id, *sources, root=root)
+    except EvidenceError as error:
+        # Raw-check messages quote raw lines; the command line prints the reason without them.
+        raise EvidenceError(re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", "<redacted>", str(error))) from None
     written = {}
     try:
         out.mkdir(parents=True, exist_ok=True)

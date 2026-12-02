@@ -776,8 +776,9 @@ class RepositoryStateTests(unittest.TestCase):
                              "absent from the log: 0000:00:1f.3;")
 
     def test_preconditions_state_the_full_prerequisite_binding(self):
-        """Catalogue text matches the validator: target, source_sha256, source_commit and raw inventory SHA-256."""
-        binding = "with the same target, source_sha256, source_commit and raw inventory SHA-256 as this record"
+        """Catalogue text matches the validator: target, source_sha256, source_commit and both inventory hashes."""
+        binding = ("with the same target, source_sha256, source_commit, raw inventory SHA-256 and sanitised inventory "
+                   "SHA-256 as this record")
         for ident, protocol in hw_evidence.load_protocols().items():
             required = hw_evidence.PREREQUISITES[ident]
             stated = [text for text in protocol["preconditions"]
@@ -1106,6 +1107,14 @@ class SignedEvidenceTests(unittest.TestCase):
         (self.root / RECORD_DIR / "README.md").write_text("Sanitised HW-FR record.\n")
         hw_evidence.validate_record(name, self.root)
 
+    def test_prerequisite_binds_the_verified_sanitised_inventory(self):
+        """Copying the HW-INV raw hash cannot bind a different sanitised inventory to the accepted run."""
+        other = physical_inventory(acpi=dict(dmar="absent", drhd_units=0))
+        self.assertTrue(hw_evidence.validate_record(self.signed(), self.root)["passed"])
+        hw_inv = json.loads((self.root / self.prerequisites[0]).read_text())
+        self.rejects(self.signed(inventory=other, raw_inventory_sha256=hw_inv["raw_inventory_sha256"]),
+                     "precondition unmet.*HW-INV")
+
     def test_operator_role_and_rig(self):
         self.rejects(self.signed(operator="Test Operator"), "role 'project-owner'")
         self.rejects(self.signed(rig={"id": "rig-a"}), "rig must be null")
@@ -1198,6 +1207,15 @@ class SanitiseTests(unittest.TestCase):
             again = subprocess.run(command, capture_output=True, text=True, check=False)
             self.assertEqual(again.returncode, 1)
             self.assertNotIn(temp, again.stderr)
+            # A raw-check failure names the problem without quoting the raw line.
+            secret = "Ab" + "Cd" + "Ef" + "Gh"
+            lines = [line.replace("GenuineIntel", secret) for line in self.fixture.serial_lines()]
+            (private / "serial.log").write_text("\n".join(lines) + "\n")
+            failed = subprocess.run(command[:-1] + [str(private / "out2")], capture_output=True, text=True,
+                                    check=False)
+            self.assertEqual(failed.returncode, 1)
+            self.assertIn("malformed HWINV:CPUID marker <redacted>", failed.stderr)
+            self.assertNotIn(secret, failed.stderr)
             with self.assertRaisesRegex(hw_evidence.EvidenceError, "outside the repository"):
                 hw_evidence.sanitise_files("HW-INV", hw_evidence.ROOT / hw_evidence.PROTOCOLS,
                                            hw_evidence.ROOT / hw_evidence.PROTOCOLS, private / "never")
