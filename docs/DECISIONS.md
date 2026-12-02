@@ -5,6 +5,14 @@ This document distinguishes the decisions and authority of the project owner
 from those of the executing roles. Source quotations retain their original
 wording and speaker.
 
+## ADR-MODEL-GOVERNANCE-20261202 — Adaptive model and effort governance with model stability as the default
+
+**Status:** accepted. It records two owner decisions of 2 December 2026 given directly to the PR guard: "Project-wide Adaptive Model & Effort Governance" and its addendum "Model Stability & Net Token Efficiency". The addendum prevails on conflict.
+
+**Decision:** any specialist may propose a model or effort change, but the current combination stays unless the net expected gain is substantial or a weighty quality or security interest justifies the cost. The PR guard filters and bundles proposals; the owner approves every change beforehand; a change follows a verified handover, a guard-written follow-up prompt, an owner-run `/clear` and owner-selected model and effort. The U, H and G specialists stay on their current model for now. The rules are in the root `AGENTS.md` (section "Model and effort governance"); no parallel instruction layer is introduced.
+
+**Consequences:** no model switch inside a built-up context, no `/compact` as a substitute, no periodic model reviews. Existing security, privacy, quality, performance and acceptance criteria and all guard duties are unchanged. Costs of a switch (request, coordination, review, handover, prompt, re-orientation, rework, owner time) are weighed against continuing, using realistic estimates.
+
 ## ADR-GOVERNANCE-AUTONOMY-20261127 — One governance baseline for all agent clients and G's mandate to formalise approved decisions
 
 **Status:** accepted. It formalises two owner decisions of 27 November 2026,
