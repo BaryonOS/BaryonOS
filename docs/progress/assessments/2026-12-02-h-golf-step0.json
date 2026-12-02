@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/h-golf-step0",
+  "task": "Roadmap Golf step 0 (#667): refresh the H02-H06 delivery_review rows to main 6d1cfe01 with concrete remaining lists and owners",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Only the remaining text of H's own rows changes; implementation states, verification levels, evidence, rubric, weights and statuses are untouched. H02-H06 stay open: every criterion needs physical reference hardware, and the QEMU-closable items are the H02 USB-to-input-policy integration, H03-T3b ingress and broker, H04-TXDOWN and virtio-net post-wake handling, and the H05-T5c/T5e/T5f slices with B's O5 freeze and the OQ1 product-S3 lifecycle. No native, physical or human evidence is added.",
+  "criteria": [
+    "H02",
+    "H03",
+    "H04",
+    "H05",
+    "H06"
+  ]
+}

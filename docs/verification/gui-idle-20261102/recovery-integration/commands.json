@@ -1,6 +1,6 @@
 {
-  "cwd": "/home/simon/.codex-local-os-tests/window-idle-b1b292a",
-  "cargo_target_dir": "/home/simon/.codex-local-os-tests/window-idle-b1b292a/target/agent-window",
+  "cwd": "<home>/.codex-local-os-tests/window-idle-b1b292a",
+  "cargo_target_dir": "<home>/.codex-local-os-tests/window-idle-b1b292a/target/agent-window",
   "commands": [
     {
       "name": "format-owned",
@@ -32,7 +32,7 @@
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/recovery-integration/host.txt",
       "raw_log_sha256": "70a1e00ffb34f7baae63714e9e52632686ca3a6663acd8f7d1b0941e1413df7f",
-      "sha256": "ae0d6325ef92c37d20c8d8802cc795c32bdd2c8c48e80f2936171c54c7a2a153"
+      "sha256": "09a1b31aa7e126030b8183b7273fc43bae218d131b6d94ed870e940aa9ee9d2b"
     },
     {
       "name": "clippy-host",
@@ -51,8 +51,8 @@
       ],
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/recovery-integration/clippy-host.txt",
-      "raw_log_sha256": "40dfb7443732a7ffbaa9ab37f69bdef8bfc29d9cd0d2fd075ae23f0bbce0f9ac",
-      "sha256": "40dfb7443732a7ffbaa9ab37f69bdef8bfc29d9cd0d2fd075ae23f0bbce0f9ac"
+      "raw_log_sha256": "be85ec8222455e93e8d9155add190728a597e46f8f05db55e1963edef4502dbd",
+      "sha256": "be85ec8222455e93e8d9155add190728a597e46f8f05db55e1963edef4502dbd"
     },
     {
       "name": "clippy-native",
@@ -76,8 +76,8 @@
       ],
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/recovery-integration/clippy-native.txt",
-      "raw_log_sha256": "a083934116647ee800930d81e2fef61c7c25844629a4b0ee2528b7359e5d7507",
-      "sha256": "a083934116647ee800930d81e2fef61c7c25844629a4b0ee2528b7359e5d7507"
+      "raw_log_sha256": "3cf6bc1ee4f785fac779c0bcd39e67d0a40e73b0bca51792adbfd0eb12ae09c6",
+      "sha256": "3cf6bc1ee4f785fac779c0bcd39e67d0a40e73b0bca51792adbfd0eb12ae09c6"
     },
     {
       "name": "clippy-fault",
@@ -101,8 +101,8 @@
       ],
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/recovery-integration/clippy-fault.txt",
-      "raw_log_sha256": "9e5f4a2b88dc0eab9981cd5103eb391515058187135c7ab8eff1ca4baab4b2c1",
-      "sha256": "9e5f4a2b88dc0eab9981cd5103eb391515058187135c7ab8eff1ca4baab4b2c1"
+      "raw_log_sha256": "13342d96169dc7747c21056ada42eb71b0713103feb3fb677944e662c56da65b",
+      "sha256": "13342d96169dc7747c21056ada42eb71b0713103feb3fb677944e662c56da65b"
     },
     {
       "name": "build-native",
@@ -113,8 +113,8 @@
       ],
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/recovery-integration/build-native.txt",
-      "raw_log_sha256": "cf27a4302b05b453ad0cbfe2f8c2e28990dbc4506e3ac8935951764f6e5a275f",
-      "sha256": "cf27a4302b05b453ad0cbfe2f8c2e28990dbc4506e3ac8935951764f6e5a275f"
+      "raw_log_sha256": "87d688bf042b72e0942c6c91c71bc41ed449558539a81655da457b8c4f38bdc6",
+      "sha256": "87d688bf042b72e0942c6c91c71bc41ed449558539a81655da457b8c4f38bdc6"
     },
     {
       "name": "build-fault",
@@ -126,8 +126,8 @@
       ],
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/recovery-integration/build-fault.txt",
-      "raw_log_sha256": "4ca51c8f468d88535fdad2ba68448daeda3ecff11103e942eea960c7005a68f3",
-      "sha256": "4ca51c8f468d88535fdad2ba68448daeda3ecff11103e942eea960c7005a68f3"
+      "raw_log_sha256": "01178f733b3dfb3a2e8b698f0f758510893077e4f07d311515cb0fff74497a97",
+      "sha256": "01178f733b3dfb3a2e8b698f0f758510893077e4f07d311515cb0fff74497a97"
     },
     {
       "name": "fmt-check",

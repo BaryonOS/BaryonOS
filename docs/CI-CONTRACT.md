@@ -1176,3 +1176,36 @@ Status after phase 3; phase 4 adds no new limit beyond "Selection". Limits marke
   path filter starts runs everything while merge-hold keeps verifying every applicable gate, and host-quality,
   qemu-smoke, CodeQL and the acceptance hold are unchanged. `shadow` (above)
   is the separate emergency switch for the enforcement itself.
+
+## Stable obligation references
+
+- ADR-MERGE-HOLD-20261113: `.github/workflows/merge-hold.yml` runs `tools/merge_hold.py` for the SHA-bound merge hold.
+- ADR-CI-SECURITY-ALERTS-20261111: `.github/workflows/security-alerts.yml` runs `tools/security_alerts_summary.py` for the public-safe alert summary.
+
+## Public-infrastructure isolation (owner decision of 2 December 2026)
+
+Record: #667 issuecomment-7342147227, part 2. Public workflows never reach the project owner's private
+infrastructure. `tests/test_ci_workflows.py::PublicInfrastructureIsolationTests` (host-quality) enforces it:
+
+- every job runs on a GitHub-hosted label (`ubuntu-24.04`, `ubuntu-26.04`, `ubuntu-slim`) or on the single
+  guarded expression for the GitHub-hosted larger runner `baryon-heavy-16` (`HeavyRunnerRoutingTests`);
+  label lists, runner groups and `self-hosted` are rejected; a job may call only a local reusable workflow
+  (`./.github/workflows/`), which is checked by the same tests;
+- only the secrets `GITHUB_TOKEN` and `BARYON_PROJECTS_TOKEN` and the variable `BARYON_HEAVY_ENABLED` may be
+  referenced (case-insensitive); `secrets: inherit` and any other use of `secrets` or `vars` inside an expression
+  (`${{ }}` or a bare `if:`, read from the raw text and after YAML escapes are decoded) than `<context>.<NAME>`
+  are rejected, so serialising, filtering, indexing or passing the whole context fails;
+- no inline `run` script or action reference uses SSH, tunnel, relay or listening-socket tooling (scripts
+  called from a step are reviewed like any other code, not by this test);
+- workflow triggers come from an allowlist (`pull_request`, `merge_group`, `push`, `schedule`, `workflow_dispatch`,
+  `workflow_call` for a local reusable workflow, and `workflow_run` only for the internal merge-hold re-check);
+  only `actions/download-artifact` may fetch artifacts, for the same run only, and no `gh run download`, artifact
+  REST path known to these tests (`/actions/artifacts`, `/actions/runs/<id>/artifacts`, also via `curl` or a
+  continued line) or `github-script` step is allowed. These tests close the known artifact routes; a run script that downloads from another URL is reviewed like any other code,
+  and third-party actions are pinned and reviewed, not allowlisted. An owner-approved, signed ingestion path for
+  physical results would be a new, explicit exception.
+
+Not enforceable from a workflow test: runner registrations and runner-group settings are organisation settings
+reserved to the project owner. State verified with the GitHub API on 2 December 2026: 0 self-hosted runners at
+organisation and repository level; `baryon-heavy-16` is a GitHub-hosted larger runner (16-core) in group
+`Baryon-Heavy`.

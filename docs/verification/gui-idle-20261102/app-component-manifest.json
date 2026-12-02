@@ -15,16 +15,16 @@
   },
   "logs": {
     "target/agent-apps/materiaal/chain-final.log": "3044c1a586807be60fa8bd96d0adb2144fe33c0e2bb5307b5d4d1703a12ae796",
-    "target/agent-apps/materiaal/clippy-host.log": "72865d6a0ac1ea776ce7c83c7122a8f10ac819e6c93408dc571672af04191321",
-    "target/agent-apps/materiaal/clippy-native.log": "b69375f0eb160341e678ae60abfd2ab87c3c05573b89381396185faf719690a9",
+    "target/agent-apps/materiaal/clippy-host.log": "b93d44e1f59ba6b5fa72c49437856a87504b5907e17393a12f686139400badbd",
+    "target/agent-apps/materiaal/clippy-native.log": "2d145856d732adab81a94ff7680b48b8a91b38e38ff19d9288314803a000a2ed",
     "target/agent-apps/materiaal/elf-test.log": "f66abfb7a26077e287b613e126be5aa861fa00df99bad7d0273fff3ea76f68fe",
     "target/agent-apps/materiaal/host-test.log": "4c1058bbe5b9bb7cb643588ff04534b7c4a2b92b3d189ba3cea60295aad5e501",
-    "target/agent-apps/materiaal/native-build.log": "377d7bc46c73d3bbfa6fabad947ecad4c0cac83db5dc06582d3d9edb1411d5f7",
+    "target/agent-apps/materiaal/native-build.log": "cbd47cb8a38afd09abc3f73f09f02b2f6567fb34be0aabcccb3d89c3ef9b580f",
     "target/agent-apps/calculator/chain-final.log": "ebad703835a959336ecff6ab8902a16f12fdec62858a1490cfbb50cb6d1cb261",
-    "target/agent-apps/calculator/clippy-host.log": "3ba1e4d31de7f26608ee9e192a9323893d778705d71814a0b85914c6dd167bd2",
-    "target/agent-apps/calculator/clippy-native.log": "5b898d717f580a1110c7e1242656c834a164248d9031e8d1fb6d8160f4135161",
+    "target/agent-apps/calculator/clippy-host.log": "c252695ea5222ac8c52db44fd2b6525156a7e05c1c08c08b332ac35ec05e0cef",
+    "target/agent-apps/calculator/clippy-native.log": "fa2437ddaef12cb34a15f9b96775f3990181781618402d71e4a8e7e7663c0723",
     "target/agent-apps/calculator/host-test.log": "24c2152f387d0aee3f6f0de368237fb1eb43fd1377ae1b8c5e167cae348635b5",
-    "target/agent-apps/calculator/native-build.log": "dca9c66c4c7944647ba7f12cbe148fe45dddacc4caf8541e07f80e07cabf131c"
+    "target/agent-apps/calculator/native-build.log": "914c903f9e7e293fbe9f3d95bef8df6380130e1dc955fe191db1f2bd00545dbc"
   },
   "patch_sha256": "6347415efa22944818dd69eb1a3f2208a6ef4e72e6ec1fbe61de929cfc569efb",
   "elf": {
