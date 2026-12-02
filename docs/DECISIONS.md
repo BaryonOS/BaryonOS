@@ -781,7 +781,7 @@ unchanged; its matrix status column is superseded as follows:
 ### Part B — binding privacy, hardware-isolation and infrastructure-security conditions
 
 These conditions bind every current and future specialist, agent, workflow and
-hardware test. They are part of the Security Floor's protection of unshared data:
+hardware test. They bind with the same force as the Security Floor (ADR-035):
 a privacy choice or a schedule never relaxes them.
 
 1. **Hardware isolation.** The owner's daily personal computer is never
@@ -809,17 +809,26 @@ a privacy choice or a schedule never relaxes them.
    Only an explicit allowlist may be published: sanitised, non-personal test
    results, relevant technical specifications of dedicated test hardware, and
    verification data signed with a separate project key.
-4. **Evidence pipeline.** The required order is: local isolated execution →
-   private evidence storage → sanitisation → secret and privacy scan → owner
-   approval → signed public evidence. Raw data stays local. Public evidence
-   keeps enough verifiability for an independent audit without exposing private
-   infrastructure.
+4. **Evidence pipeline.** For evidence from physical hardware or private
+   infrastructure, the required order is: local isolated execution → private
+   evidence storage → sanitisation → secret and privacy scan → owner approval
+   → signed public evidence. Raw data stays local. Public evidence keeps enough
+   verifiability for an independent audit without exposing private
+   infrastructure. The signing key is one clearly identified hardware-evidence
+   key, held offline by the project owner, never present in CI and used with a
+   maintained signing tool. Hosted CI and QEMU evidence does not need owner
+   approval per commit, but item 3 applies to it in full: it is sanitised and
+   privacy-scanned before publication.
 5. **Execution and review.** Specialist B reviews these privacy and security
    conditions. Specialist H works out the physical hardware isolation in the
    hardware-evidence protocols (`docs/drivers/HARDWARE-TARGETS.md`,
    `docs/drivers/physical-protocols.json`, `tools/hw_matrix.py`). Specialist CI
    makes the isolation enforceable in the workflows, including a privacy scan
-   of new diffs for excluded data such as home-directory paths. Handoffs name
+   of new diffs for excluded data such as home-directory paths. That scan uses
+   generic patterns only; public workflows contain no personal username,
+   hostname or path literal, and any personal denylist stays local. Capture
+   and evidence tools that write absolute local paths are corrected by their
+   owners. Handoffs name
    the repository, branch, exact HEAD and GitHub links only
    (`docs/handoffs/README.md`). Earlier publications are checked; findings
    are reported to the owner confidentially and are not republished.
