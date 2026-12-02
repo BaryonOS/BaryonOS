@@ -252,7 +252,10 @@ def generate_fixture(*, clipboard: bool = False, workspace: bool = False, scale:
     command = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
                str(ROOT / "ui/native/Cargo.toml"), "--test",
                "library_native_fixture" if library or readonly else "window_native_fixture", "--",
-               *(["native_readonly_refusal_oracles"] if readonly else []), "--nocapture"]
+               # One test per run: both library tests write into the same fixture directory.
+               *(["native_readonly_refusal_oracles"] if readonly
+                 else ["native_library_walkthrough_and_cold_controller_oracles"] if library else []),
+               "--nocapture"]
     commands = [command]
     if clipboard:
         commands.append(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
