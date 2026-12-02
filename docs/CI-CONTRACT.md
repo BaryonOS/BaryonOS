@@ -1189,12 +1189,15 @@ infrastructure. `tests/test_ci_workflows.py::PublicInfrastructureIsolationTests`
 
 - every job runs on a GitHub-hosted label (`ubuntu-24.04`, `ubuntu-26.04`, `ubuntu-slim`) or on the single
   guarded expression for the GitHub-hosted larger runner `baryon-heavy-16` (`HeavyRunnerRoutingTests`);
-  label lists, runner groups and `self-hosted` are rejected;
+  label lists, runner groups and `self-hosted` are rejected; a job may call only a local reusable workflow
+  (`./.github/workflows/`), which is checked by the same tests;
 - only the secrets `GITHUB_TOKEN` and `BARYON_PROJECTS_TOKEN` and the variable `BARYON_HEAVY_ENABLED` may be
-  referenced; `secrets: inherit` and whole-context serialisation are rejected;
-- no step runs SSH, tunnel, relay or listening-socket tooling;
-- no workflow takes `repository_dispatch`, `workflow_run` is limited to the internal merge-hold re-check, and
-  `download-artifact` reads same-run artifacts only. Physical test results therefore cannot enter a public
+  referenced (case-insensitive); `secrets: inherit`, indexing and whole-context use are rejected;
+- no inline `run` script or action reference uses SSH, tunnel, relay or listening-socket tooling (scripts
+  called from a step are reviewed like any other code, not by this test);
+- workflow triggers come from an allowlist (`pull_request`, `merge_group`, `push`, `schedule`, `workflow_dispatch`,
+  and `workflow_run` only for the internal merge-hold re-check); only `actions/download-artifact` may fetch
+  artifacts, for the same run only, and no `gh run download`, artifact API call or `github-script` step is allowed. Physical test results therefore cannot enter a public
   workflow automatically; an owner-approved, signed ingestion path would be a new, explicit exception.
 
 Not enforceable from a workflow test: runner registrations and runner-group settings are organisation settings

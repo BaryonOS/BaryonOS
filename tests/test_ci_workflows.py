@@ -3202,7 +3202,11 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
         """A self-hosted label, runner group or label list could schedule on private hardware."""
         for path, document, _ in _public_ci_documents():
             for job_id, job in (document.get("jobs") or {}).items():
-                if "uses" in job:  # a reusable-workflow call has no runner of its own
+                if "uses" in job:
+                    # Only local reusable workflows, which this glob scans themselves; a remote one could
+                    # pick a self-hosted runner or tooling that no test here ever sees.
+                    with self.subTest(path=path, job=job_id, reusable=True):
+                        self.assertTrue(str(job["uses"]).startswith("./.github/workflows/"), job["uses"])
                     continue
                 with self.subTest(path=path, job=job_id):
                     runs_on = job.get("runs-on")
@@ -3217,10 +3221,13 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
         """No secret or variable may carry a private host, address, key or tunnel endpoint."""
         for path, _, text in _public_ci_documents():
             with self.subTest(path=path):
-                self.assertLessEqual(set(re.findall(r"\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)", text)), ALLOWED_SECRETS)
-                self.assertLessEqual(set(re.findall(r"\bvars\.([A-Za-z_][A-Za-z0-9_]*)", text)), ALLOWED_VARIABLES)
-                self.assertNotRegex(text, r"secrets:\s*inherit|to[Jj][Ss][Oo][Nn]\(\s*(?:secrets|vars)\s*\)|secrets\[")
-                self.assertNotRegex(text, r"vars\[")
+                # GitHub expressions are case-insensitive.
+                secrets = {name.upper() for name in re.findall(r"(?i)\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)", text)}
+                variables = {name.upper() for name in re.findall(r"(?i)\bvars\.([A-Za-z_][A-Za-z0-9_]*)", text)}
+                self.assertLessEqual(secrets, ALLOWED_SECRETS)
+                self.assertLessEqual(variables, ALLOWED_VARIABLES)
+                # Whole-context use (inherit, serialisation, indexing or a bare context) would bypass the allowlist.
+                self.assertNotRegex(text, r"(?i)secrets:\s*inherit|\b(?:secrets|vars)\s*(?:\[|\}\}|\))")
 
     def test_no_tunnel_or_remote_execution_tooling(self):
         """No SSH, tunnel, relay or listening socket can expose a runner or reach a private host."""
@@ -3240,14 +3247,23 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
             names = set(triggers) if isinstance(triggers, dict) else set(
                 [triggers] if isinstance(triggers, str) else triggers)
             with self.subTest(path=path):
-                self.assertNotIn("repository_dispatch", names)
+                if document.get("jobs"):  # composite actions have no triggers
+                    # An allowlist, not a denylist: new event sources need an explicit review here.
+                    self.assertLessEqual(names, {"pull_request", "merge_group", "push", "schedule",
+                                                 "workflow_dispatch", "workflow_run"})
                 if "workflow_run" in names:  # internal re-check of this repository's own runs only
                     self.assertEqual(path, ".github/workflows/merge-hold-recheck.yml")
                 jobs = document.get("jobs") or {}
                 steps = [step for job in jobs.values() for step in job.get("steps") or []]
                 steps += (document.get("runs") or {}).get("steps") or []
                 for step in steps:
-                    if "download-artifact" in step.get("uses", ""):
+                    uses = step.get("uses", "")
+                    # Only GitHub's own download action may fetch artifacts; no CLI or script fetches either.
+                    if "download-artifact" in uses:
+                        self.assertTrue(uses.startswith("actions/download-artifact@"), uses)
+                    self.assertFalse(uses.startswith("actions/github-script@"), "github-script needs an explicit review")
+                    self.assertNotRegex(step.get("run", ""), r"gh\s+run\s+download|gh\s+api[^\n]*artifacts")
+                    if "download-artifact" in uses:
                         # Same-run artifacts only: no other run, repository or token.
                         self.assertFalse({"run-id", "repository", "github-token"} & set(step.get("with") or {}),
                                          step.get("name"))
