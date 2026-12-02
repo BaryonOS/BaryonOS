@@ -1272,6 +1272,16 @@ condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}
 timeout_minutes = 15
 evidence = ["native-network-slirp-evidence"]
 
+[[workflow.job]]
+# N02 resolver faults (#662): loopback-only namespace, no external egress; non-required.
+id = "native-network-slirp-faults"
+class = "advisory"
+activation = "automatic"
+needs = ["net-broker-quality"]
+condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
+timeout_minutes = 25
+evidence = ["native-network-slirp-faults-evidence"]
+
 [[workflow]]
 path = ".github/workflows/net-tls-quality.yml"
 owner = "ci-owner"
