@@ -438,7 +438,7 @@
           "rejected_frame": null,
           "wire_frames_sent": 131128,
           "passed": true,
-          "raw_path": "/home/runner/work/BaryonOS/BaryonOS/build/n04-ci-port-sweep/run/network-service-port-sweep-e7ba6c19aaa14228b8d18fc812e694dc/network-sweep.jsonl",
+          "raw_path": "<checkout>/build/n04-ci-port-sweep/run/network-service-port-sweep-e7ba6c19aaa14228b8d18fc812e694dc/network-sweep.jsonl",
           "capture": {
             "actions": 131110,
             "bytes": 39890212,
@@ -1953,7 +1953,7 @@
           "rejected_frame": null,
           "wire_frames_sent": 0,
           "passed": true,
-          "raw_path": "/home/runner/work/BaryonOS/BaryonOS/build/n01-ci-exhaustion/run/network-service-exhaustion-d4c1b34d6e23431db01c6e3f7ec31f3d/network-discard.bin"
+          "raw_path": "<checkout>/build/n01-ci-exhaustion/run/network-service-exhaustion-d4c1b34d6e23431db01c6e3f7ec31f3d/network-discard.bin"
         }
       }
     }

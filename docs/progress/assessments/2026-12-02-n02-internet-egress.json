@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6a70f2180ba773c874e4317d98a160d037823c95",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/n02-internet-20261202",
+  "task": "N02 GOLF box 5 (#667): one native GET to 1.1.1.1:80 behind a default-deny egress namespace on a GitHub-hosted runner (ADR-N02-INTERNET-EGRESS-20261202), TEST-only kernel mode 11 with a one-port grant, and removal of home paths from two N02 receipts.",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Local runs are loopback simulations only and are labelled as such; the hosted run on a GitHub-hosted runner is the evidence. A merge is not acceptance."
+}

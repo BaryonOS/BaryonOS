@@ -112,6 +112,15 @@ worktree status, ownership and freshness against that comment.
 
 ## Open and blocked
 
+- P02-T3 host coordinator (#653, draft): implements B's option 1 for the
+  stale-access boundary (#628 issuecomment-7342051686). Publication is
+  decided by one independent compare-and-extend; every restore and access
+  effect runs inside the authority's serialized section and checks both the
+  independent value and the backend. The check is value-only (open question
+  to B on #628 whether holder state is required); the model claims safety
+  only. It does not implement native persistence,
+  cryptography, an independent native anchor or a durable pre-send
+  checkpoint; native integration stays blocked until B's exact-head GO.
 - Owner decisions of 27 Nov 2026 (record:
   https://github.com/BaryonOS/BaryonOS/issues/592#issuecomment-7219530664).
   They grant GO for ADRs, implementation and verification within their
