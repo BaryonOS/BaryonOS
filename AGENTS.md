@@ -11,9 +11,8 @@ This is an independent OS research project. Do not use an existing OS kernel as 
 
 A shared checkout may be stale; never trust it or edit it. Run `git fetch origin`, then read `origin/main` through `git show origin/main:<path>` or a fresh worktree, in this order: `AGENTS.md`, your own `.agents/roles/<role>.md`, `docs/handoffs/<role>/CURRENT.md`, and the newest `HANDOFF` comment, verified against Git and GitHub. Memory only supplements these files.
 
-- Context budget: 400k verified window; prepare the checkpoint at 70 %, choose the moment at 75 %, be CLEAR_READY at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).
+- Context budget and rotation: the context-rotation basis in ADR-MODEL-GOVERNANCE-20261202 (PR 700), with the thresholds of ADR-GOVERNANCE-AUTONOMY-20261127.
 - Privacy: personal e-mail addresses are confidential personal data, commits use only the verified noreply address, and no usernames, local paths or hostnames appear in public text (issue 667, comment 7344360781; ADR-HW-PRIVACY-ISOLATION-20261202).
-- Roadmap: GOLF on issue 667.
 - Tools: RTK output filtering, Graphify MCP, Token Guard, Ponytail, ECC, CodeRabbit, and the OS-Dev skill `.agents/skills/os-dev` (see the sections below).
 
 ## Reading route
