@@ -18,6 +18,11 @@ when the route is implemented and its native cases pass.
 - Second delta round at `aa727dc2`: U GO (issuecomment-7346348518), K GO
   (issuecomment-7346433126), B review issuecomment-7346488259 (§2, §7, §11 GO;
   §8 additions D20, D21 and the owner-scope line folded in).
+- Third delta at `711a0cdf`: B §8 GO (issuecomment-7346813766), U GO
+  (issuecomment-7349411571). A Copilot review thread on section 5 (same-user
+  lock and unlock between rounds) is folded in: `unlock_epoch` is compared for
+  pending entries and at the commit, D19 is extended and a mutation control
+  is added.
 - Session principal: `A03-SESSION-PRINCIPAL-SPEC.md` revision 5 (landed as
   #680, `9c9db341`). That file is not changed here; where this file refers to
   its sections, revision 5 governs.
@@ -159,11 +164,19 @@ deadline to a full period from monotonic ticks. It never changes rights,
 duration or verdict. A refused keepalive leaves the deadline unchanged.
 
 **Session check per round:** "still `Active`" means that `session_query`
-(0xB1) returns `Active` with the key, user and `switch_epoch` recorded for the
-entry; any other result counts as a session change. The broker never observes
-`Retiring` directly (`session_index` reports `Revoked`, and `session_of` on a
-dead PID reports `Closed`). The check runs every round for the in-flight,
-pending and queued entries alike (D19), and again immediately before a commit.
+(0xB1) returns `Active` with the key, user, `switch_epoch` **and
+`unlock_epoch`** recorded for the entry at `OP_ASK`; any other result counts
+as a session change. `unlock_epoch` is compared because a same-user lock and
+unlock between two rounds leaves the key, user and `switch_epoch` unchanged
+and the state `Active` again; only `unlock_epoch` advances (revision 5
+sections 4.1 and 4.6), and revision 5 U1 requires that a prompt pending
+across a lock is answered DENY. The broker never observes `Retiring` directly
+(`session_index` reports `Revoked`, and `session_of` on a dead PID reports
+`Closed`). The check runs every round for the in-flight, pending and queued
+entries alike (D19), and again, with the same fields, immediately before a
+commit from a dialog decision. The `unlock_epoch` comparison applies to
+pending entries only: for existing grants `unlock_epoch` stays diagnostic and
+the revision 5 U1 resume rule is unchanged.
 
 **Cancellation (every case answers the app DENIED and starts the cool-down):**
 - deadline reached;
@@ -259,7 +272,7 @@ either name cannot be resolved, the dialog service sends deny with `verdict` 0
 | D16 | Two requesters: second is queued, unprompted; a `DECISION` for its nonce before its prompt | refused; second prompt sent only after the first completes |
 | D17 | Keepalive accepted, then from a wrong sender, for a stale nonce and an 11th time | first extends; the other three are refused and leave the deadline unchanged |
 | D18 | Cool-down: repeated `OP_ASK` after a deny within the cool-down, and after 3 explicit denies (`verdict` 2); separately, 3 automatic denies (`verdict` 0, an undefined value, timeout) | first two: DENIED, zero prompts; after 2 counted denies the pair is still prompted again after the cool-down; automatic denies: no session-wide refusal, the pair is prompted again after the cool-down |
-| D19 | Session locked with a prompt pending | DENIED; no grant (revision 5 N14 covers the race with the commit) |
+| D19 | Session locked with a prompt pending; separately, a same-user lock **and** unlock both between two broker rounds, with one entry in flight and one queued, then an allow `DECISION` for the in-flight nonce | DENIED; no grant for either entry (the changed `unlock_epoch` cancels both; revision 5 N14 covers the race with the commit); an existing grant of the same pair still resumes under revision 5 U1 |
 | D20 | Duration widening: `DECISION` with `verdict` 1, a valid rights subset and `duration_granted` = `Session` for an `UntilClose` request | refused; DENIED; no grant |
 | D21 | Automatic denies (`verdict` 0 and an undefined value) with a non-empty `rights_granted` that would pass the subset check | DENIED; **no grant**; cool-down only, not counted |
 
@@ -272,8 +285,9 @@ through the fixture route this file replaces.
 `DECISION` (D10), the deadline (D3), the dialog-exit deny (D7), the
 one-in-flight rule (D16), the keepalive limit (D17), the explicit-deny filter
 so that every non-allow value counts (D18), a three-deny threshold lowered to 2
-(D18), the duration check (D20), or the verdict classification so that every
-value other than 2 is treated as allow (D21). Revision 5 M2 (owner
+(D18), the duration check (D20), the verdict classification so that every
+value other than 2 is treated as allow (D21), or the `unlock_epoch` comparison
+for pending entries (D19, lock and unlock between rounds). Revision 5 M2 (owner
 check after `PROMPT`) and M5 (commit re-check removed) also apply to this route.
 
 **Host tests** in `sdk/examples/task-grant-broker`: codec round trip and every
