@@ -48,6 +48,7 @@ BENIGN = (
     "mode 640:480:32:65:640:6553:0:0", '"cgroup": "0::/user.slice"', "out = Path.home() / x",
 )
 PHYSICAL_ONLY = {"uuid", "binary-dump"}
+MAC_NAME = "-".join(["02", "1a", "2b", "3c", "4d", "5e"])  # a public-tier hit inside a file name
 
 
 def rules(text: str) -> set[str]:
@@ -78,6 +79,14 @@ class ScanTextTests(unittest.TestCase):
                 self.assertEqual(rule in found, rule not in PHYSICAL_ONLY)
         self.assertEqual({r[0] for r in hw_evidence.PRIVACY_RULES if r[1] == "physical"}, PHYSICAL_ONLY)
 
+    def test_ipv4_zero_and_broadcast_octets_allow_only_masks(self):
+        for octets in (["255", "1", "2", "3"], ["0", "1", "2", "3"], ["255", "0", "255", "0"]):
+            with self.subTest(octets=octets):
+                self.assertIn("ipv4-address", rules("addr " + ".".join(octets)))
+        for octets in (["0", "0", "0", "0"], ["255"] * 4, ["255", "255", "252", "0"], ["255", "128", "0", "0"]):
+            with self.subTest(octets=octets):
+                self.assertNotIn("ipv4-address", rules("mask " + ".".join(octets)))
+
     def test_findings_name_line_and_rule_only(self):
         self.assertEqual(hw_evidence.scan_text("clean\n" + SAMPLES["serial-number"]), [(2, "serial-number")])
 
@@ -97,8 +106,13 @@ class ScanBytesTests(unittest.TestCase):
         self.assertEqual(hw_evidence.scan_bytes("a.png", b"\x89PNG\xff\xfe", physical=False), [])
 
     def test_file_name_is_scanned(self):
-        self.assertEqual(hw_evidence.scan_bytes(f"evidence/{UUID}.txt", b"ok"),
-                         [f"evidence/{UUID}.txt: file name: uuid"])
+        self.assertEqual(hw_evidence.scan_bytes(f"evidence/{UUID}.txt", b"ok"), ["<redacted-name>: file name: uuid"])
+
+    def test_sensitive_file_name_is_never_echoed(self):
+        problems = hw_evidence.scan_bytes(f"evidence/{MAC_NAME}.txt", (SAMPLES["ipv4-address"] + "\n").encode())
+        self.assertEqual(problems, ["<redacted-name>: file name: mac-address", "<redacted-name>:1: ipv4-address"])
+        self.assertEqual(hw_evidence.scan_bytes(f"{MAC_NAME}.png", b"\xff"),
+                         ["<redacted-name>: file name: mac-address", "<redacted-name>: not UTF-8 text (default deny)"])
 
 
 class ScanFilesTests(unittest.TestCase):
@@ -132,6 +146,35 @@ class ScanFilesTests(unittest.TestCase):
         for index in range(hw_evidence.PRIVACY_MAX_FILES + 1):
             (self.dir / f"f{index:03}.txt").write_text("ok\n")
         self.assertIn("more than", hw_evidence.scan_files(self.root, self.dir)[-1])
+        self.assertEqual(hw_evidence.scan_files(self.dir, self.dir)[-1],
+                         f"<root>: more than {hw_evidence.PRIVACY_MAX_FILES} files")
+
+    def test_symlinked_directory_is_denied_not_followed(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "leak.txt").write_text(SAMPLES["home-path"] + "\n")
+        try:
+            (self.dir / "linked").symlink_to(outside, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f"symlinks unavailable: {error}")
+        self.assertEqual(hw_evidence.scan_files(self.root, self.dir),
+                         ["docs/verification/hw-x/linked: symlink or aliased path (default deny)"])
+
+    def test_sensitive_names_in_symlink_and_size_messages_are_redacted(self):
+        (self.dir / f"{MAC_NAME}.txt").write_bytes(b"x" * (hw_evidence.MAX_LOG + 1))
+        try:
+            (self.dir / f"{MAC_NAME}.lnk").symlink_to(self.dir / "README.md")
+        except OSError as error:
+            self.skipTest(f"symlinks unavailable: {error}")
+        problems = hw_evidence.scan_files(self.root, self.dir)
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(all(problem.startswith("<redacted-name>: ") for problem in problems))
+        self.assertFalse(any(MAC_NAME in problem for problem in problems))
+
+    def test_not_a_directory_is_rejected(self):
+        (self.dir / "a.txt").write_text("ok\n")
+        with self.assertRaisesRegex(hw_evidence.EvidenceError, "not a directory"):
+            hw_evidence.scan_files(self.root, self.dir / "a.txt")
 
     def test_record_validation_runs_the_scan_first(self):
         (self.dir / "hw-evidence.json").write_text("{}")
@@ -187,6 +230,29 @@ class ScanDiffTests(unittest.TestCase):
         self.assertIn("file name: uuid", problems)
         self.assertIn("binary file changed", problems)
 
+    def test_added_line_starting_with_plus_plus_is_scanned(self):
+        self.old.write_text("legacy " + SAMPLES["ipv4-address"] + "\nkeep\n++ " + SAMPLES["serial-number"] + "\n")
+        self.commit("add")
+        self.assertEqual(self.scan(), ["docs/verification/old/README.md:3: serial-number"])
+
+    def test_rename_only_destination_name_is_scanned(self):
+        self.git("mv", "docs/verification/old/README.md", f"docs/verification/old/{MAC_NAME}.md")
+        self.commit("rename")
+        self.assertEqual(self.scan(), ["<redacted-name>: file name: mac-address"])
+
+    def test_binary_only_destination_name_is_scanned(self):
+        (self.old.parent / f"{MAC_NAME}.jpg").write_bytes(b"\xff\xd8\x00")
+        self.commit("add")
+        self.assertEqual(self.scan(), ["<redacted-name>: file name: mac-address"])
+        self.assertEqual(self.scan(physical=True), ["<redacted-name>: file name: mac-address",
+                                                    "<redacted-name>: binary file changed (default deny)"])
+
+    def test_physical_rejects_non_utf8_added_lines(self):
+        self.old.write_bytes(self.old.read_bytes() + b"caf\xe9 latin-1\n")
+        self.commit("add")
+        self.assertEqual(self.scan(), [])
+        self.assertEqual(self.scan(physical=True), ["docs/verification/old/README.md:3: not UTF-8 text (default deny)"])
+
     def test_paths_outside_the_pathspecs_are_ignored(self):
         other = self.root / "tools"
         other.mkdir()
@@ -218,6 +284,18 @@ class CommandLineTests(unittest.TestCase):
             self.assertIn("a.txt:1: credential", dirty.stderr)
             self.assertNotIn("A" * 20, dirty.stderr + dirty.stdout)
             self.assertNotIn(temp, dirty.stderr + dirty.stdout)
+
+    def test_scan_requires_a_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            regular = Path(temp) / "a.txt"
+            regular.write_text(SAMPLES["credential"] + "\n")
+            for target in (regular, Path(temp) / "missing"):
+                with self.subTest(target=target.name):
+                    result = self.run_tool("--scan", str(target))
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("--scan argument 1 is not a directory", result.stderr)
+                    self.assertNotIn("findings", result.stdout)
+                    self.assertNotIn(temp, result.stderr + result.stdout)
 
     def test_a_mode_is_required(self):
         self.assertEqual(self.run_tool().returncode, 2)
