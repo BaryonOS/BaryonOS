@@ -516,13 +516,15 @@ def _options(payload: bytes) -> dict:
 
 
 def _reassemble(isn, segments) -> tuple[bytes, bool]:
-    """Payload by sequence from `isn` (retransmissions collapse); True on a hole."""
+    """Payload by sequence from `isn` over every captured (seq, bytes) range, so a
+    shorter retransmission cannot hide bytes. True on a hole or on an overlap
+    whose bytes differ (a conflicting retransmission)."""
     data = bytearray()
-    for seq in sorted(segments, key=lambda value: (value - isn) & 0xffffffff):
+    for seq, payload in sorted(segments, key=lambda item: ((item[0] - isn) & 0xffffffff, len(item[1]))):
         at = (seq - isn) & 0xffffffff
-        if at > len(data):
+        if at > len(data) or data[at:at + len(payload)] != payload[:len(data) - at]:
             return bytes(data), True
-        data[at:at + len(segments[seq])] = segments[seq]
+        data[at:at + len(payload)] = payload
     return bytes(data), False
 
 
@@ -532,7 +534,7 @@ def _internet_stream(syns, isn, segments, request_isn=None, request_segments=(),
     retransmitted SYN is one connection; `other` counts any other guest frame to
     1.1.1.1. Reports the connection count, whether the request equals the one
     authorized request, the response byte count and its status code."""
-    request, request_gaps = _reassemble(request_isn, dict(request_segments)) if request_isn is not None else (b"", False)
+    request, request_gaps = _reassemble(request_isn, request_segments) if request_isn is not None else (b"", False)
     data, gaps = _reassemble(isn, segments) if isn is not None else (b"", False)
     line = data[:13]
     status = (int(line[9:12]) if len(line) == 13 and line.startswith(b"HTTP/1.") and line[8:9] == b" "
@@ -552,8 +554,8 @@ def parse_pcap(path: Path) -> dict:
     at, frames, guest, slirp, other = 24, 0, 0, 0, 0
     acks, dns, http_syns, foreign = [], [], 0, []
     queries, query_names, reply_packets, other_ip, replies = {}, [], 0, 0, []
-    internet_syns, internet_segments, internet_isn = set(), {}, None
-    internet_port, request_isn, request_segments, internet_other = None, None, {}, 0
+    internet_syns, internet_segments, internet_isn = set(), [], None
+    internet_port, request_isn, request_segments, internet_other = None, None, [], 0
     order = {}
     network = ipaddress.ip_network(NET)
     while at < len(data):
@@ -602,14 +604,14 @@ def parse_pcap(path: Path) -> dict:
                 elif guest_port != internet_port:
                     internet_other += 1  # Not the first connection, or sent before its SYN.
                 elif len(body) > (body[12] >> 4) * 4:
-                    request_segments[seq] = body[(body[12] >> 4) * 4:]
+                    request_segments.append((seq, body[(body[12] >> 4) * 4:]))
         if (protocol == 6 and len(body) >= 20 and destination == GUEST_MAC and src == INTERNET_PEER
                 and struct.unpack("!HH", body[:4]) == (INTERNET_PORT, internet_port)):
             seq, offset = struct.unpack("!I", body[4:8])[0], (body[12] >> 4) * 4
             if body[13] & 0x12 == 0x12:
                 internet_isn = (seq + 1) & 0xffffffff
             elif len(body) > offset:
-                internet_segments[seq] = body[offset:]
+                internet_segments.append((seq, body[offset:]))
         if protocol != 17 or len(body) < 8:
             continue
         sport, dport = struct.unpack("!HH", body[:4])

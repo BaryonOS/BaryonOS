@@ -119,7 +119,15 @@ class PcapTest(unittest.TestCase):
                 ("second connection", exchange(extra=exchange(port=40002)), dict(connections=2)),
                 ("other port", exchange(extra=[tcp(True, 40003, 7, 0x02, peer_port=443)]), dict(other=1)),
                 ("data without syn", exchange(extra=[tcp(True, 40004, 9, 0x18, b"x")]), dict(other=1, connections=1)),
-                ("data before syn", [tcp(True, 40001, 101, 0x18, b"x"), *exchange()], dict(other=1))):
+                ("data before syn", [tcp(True, 40001, 101, 0x18, b"x"), *exchange()], dict(other=1)),
+                # A shorter retransmission must not hide the second request.
+                ("shorter retransmission", exchange(slirp.INTERNET_REQUEST * 2,
+                                                    extra=[tcp(True, 40001, 101, 0x18, slirp.INTERNET_REQUEST)]),
+                 dict(request_ok=False, gaps=False)),
+                ("conflicting request", exchange(post, extra=[tcp(True, 40001, 101, 0x18, slirp.INTERNET_REQUEST)]),
+                 dict(gaps=True)),
+                ("conflicting response", exchange(extra=[tcp(False, 40001, 501, 0x18, answer.replace(b"301", b"200"))]),
+                 dict(gaps=True))):
             with self.subTest(name):
                 self.assertEqual({k: self.parse(pcap(frames))["internet"][k] for k in expected}, expected)
 
@@ -470,12 +478,13 @@ class SlirpRunnerTest(unittest.TestCase):
 
     def test_internet_stream_reassembles_by_sequence(self):
         line = b"HTTP/1.1 301 Moved Permanently\r\n"
-        segments = {1001: line[:10], 1011: line[10:], 1001 + len(line): b"rest"}
-        request = {7: slirp.INTERNET_REQUEST[:5], 12: slirp.INTERNET_REQUEST[5:]}
-        self.assertEqual(slirp._internet_stream({(1, 6)}, 1001, dict(segments), 7, request),
+        segments = [(1001, line[:10]), (1011, line[10:]), (1001 + len(line), b"rest"), (1001, line[:4])]
+        request = [(7, slirp.INTERNET_REQUEST[:5]), (12, slirp.INTERNET_REQUEST[5:])]
+        self.assertEqual(slirp._internet_stream({(1, 6)}, 1001, segments, 7, request),
                          dict(connections=1, other=0, request_ok=True, bytes=len(line) + 4, status=301, gaps=False))
-        self.assertTrue(slirp._internet_stream({(1, 6)}, 1001, {1011: line[10:]})["gaps"])
-        self.assertTrue(slirp._internet_stream({(1, 6)}, 1001, dict(segments), 7, {12: request[12]})["gaps"])
+        self.assertTrue(slirp._internet_stream({(1, 6)}, 1001, [(1011, line[10:])])["gaps"])
+        self.assertTrue(slirp._internet_stream({(1, 6)}, 1001, segments, 7, request[1:])["gaps"])
+        self.assertTrue(slirp._internet_stream({(1, 6)}, 1001, segments + [(1001, b"HTTP/1.1 200")])["gaps"])
         self.assertEqual(slirp._internet_stream(set(), None, {})["status"], None)
 
     def test_mutants_are_refused(self):
