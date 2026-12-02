@@ -7,7 +7,7 @@
 > "on `<commit>`" describe that date.
 
 **Date:** 6 November 2026 · **Base:** `7ffdacfa` (`fix/k06-f8-swapgs`, PR #231, top of the K06 stack)
-**Branch/worktree:** `feat/k06-5b2-kernel-lock` in `/home/simon/projects/nieuw-os-k06-5b2`
+**Branch/worktree:** `feat/k06-5b2-kernel-lock` in `<home>/projects/nieuw-os-k06-5b2`
 **Spec:** `docs/implementation/K06-SMP.md` §2 (INV-2, INV-6), §4.2, §5 (revision of ADR-024), §8;
 ADR-024, -053, -060, -074; audit finding F20.
 

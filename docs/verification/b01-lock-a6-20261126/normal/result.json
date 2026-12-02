@@ -353,8 +353,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-normal-4ebb2a6bea1945c2919354fef71c4566",
-  "volume_directory": "/home/simon/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-image-6a83cb1b2ce54fb785c2fc6f7c04d233",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-normal-4ebb2a6bea1945c2919354fef71c4566",
+  "volume_directory": "<home>/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-image-6a83cb1b2ce54fb785c2fc6f7c04d233",
   "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "after_sha256": "26d3fa1e387b3717f51987d29f7824b221d37e9ca67b5b0973658ab1c4cb5fc3",
   "firmware_sha256": {

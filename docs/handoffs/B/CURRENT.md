@@ -23,49 +23,45 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
 - Record real issue–PR, parent/sub and blocked-by links; closing keywords only for the
   scoped issue a PR fully resolves. Merged = Done, other closure = Closed. A merge is not
   criterion acceptance. No schema/permission changes, no artificial issues.
-- Gap: neither the local gh token (no `read:project`) nor the cloud session (repository-scoped) can reach project 5, so membership and
-  fields are not set; owner action needed.
+- Owner decision of 2 December 2026, relayed by the PR guard (`docs/handoffs/README.md`, #705): B sets the
+  labels, milestone, Project #5 Status, Subsystem and Work Type and the `Refs`/`Part of` link of its own PRs. The
+  shared local gh login has the `project` scope; the PR guard only checks and signals. Never print a token.
 
-## Current cycle — 2026-11-27T21:15:04Z
+## Current cycle — 2026-12-02T12:58Z
 
-- Active primary B PR: #649, branch codex/b03-s7-anchor-20261127,
-  worktree /home/simon/projects/BaryonOS-worktrees/b03-s7-anchor.
-  The source baseline before this handoff refresh is
-  7d7e8d6f3f8156bc1879e157b80b334483c8b8aa; it merged
-  origin/main dc29612c before push. The only dirty file at this
-  checkpoint is this handoff. Fetch and recheck the live head and status
-  before acting. The newest B HANDOFF comment on #649 gives
-  detailed exact-head evidence and review state.
-- #649 is a bounded host-only REL-05 S7 foundation: ANCHOR capability,
-  nondelegable authority model, private completion mailbox, one-way
-  Running-to-Writing fence and four attempted extends per domain per boot.
-  The planned syscall ABI is documented; native syscalls, CRB operations,
-  authenticated ENROLL/BootInfo handoff and joint N04 evidence remain open.
-  N04 stays option 5A. No REL-05 or N04 criterion is accepted by #649.
-  The score stays 43/100.
-- Source-bound checks on the last S7 code change: capability-core tests
-  exit 0 (96 unit pass, one ignored, 11 integration pass), clippy exit 0,
-  cargo fmt check exit 0, progress.py --check exit 0, git diff --check
-  exit 0. Raw logs: ignored build/s7-evidence/anchor-completion-test-fix.log,
-  capability-clippy-fix.log, fmt-check-fix.log, and
-  progress-handoff-refresh.log. The handoff-only progress check and diff
-  check both exit 0. Hosted exact-head CI is pending after the main merge.
-  Native S7 syscalls/CRB/joint N04, hardware and human audit: NOT RUN.
-- The owner approved the U13c TEST route on #529: stage a signed ENROLL
-  or recovery record at a second ESP path, validate both records, choose
-  the newest accepted one, and promote primary only after TPM and UEFI
-  accepted-serial copies advance. Loss of both copies stays fail closed
-  until independently authorized recovery. Production keys and anchors
-  remain out of scope.
-- Landed B PRs: #524 REL-05 base (ce562ddc), #573 LOCK L1 (40c10d3a),
-  #590 S3 LOCK noscrub (9fe65ba9), #608 M1-HAUTH unenrolled halt
-  (29735929), and #631 owner ADRs (ee29246b). Their handoffs are
-  historical; #649 is the active source.
+- Roadmap Golf (#667): B works one criterion at a time. Current criterion is
+  B02 (2 points, wave 2); B04 follows. B05 is an owner lever (external
+  reviewer). Every B PR closes at least one box of the `GOLF B02` checklist
+  on #667; work that closes no box waits. Box 2 slice 1 has not started.
+- #665 (Golf step 0 B rows and the U13c TEST staging route) has landed.
+- B is the protected-file reviewer for sanitisation (owner condition 2,
+  ADR-SANITISATION-PROCEDURE-20261202 on #718). Route rulings are on #667.
+  Under the owner decision of #667 issuecomment-7346119685, the public GitHub
+  handle alone is not a finding.
+- Live state is not kept here (`docs/handoffs/README.md`). That covers open
+  and queued PRs with their heads, reviewed heads and pending reviews. It lives
+  in the newest `HANDOFF B` comment on the active B thread (#711 while it is
+  open, otherwise #564).
+- B02 open items (numbering of the progress row and of `GOLF B02`): (1) native
+  encrypted metadata records; (2) native S7 service for storage domain 1;
+  (3) B02-T3 generation binding with relay cold restart and a stale-image
+  replay case; (4) the seven native negative tests of
+  ADR-B02-T3-ANCHOR-20261127; (5) remaining tamper cases; (6) KEY1 relay
+  residuals; (7) hosted evidence to the PR guard.
+- K confirmed on #529 that `kernel/src/m2/m3/tpm_fixture.rs` is free for B's
+  scoped TEST S7 slice. Preserve K's live scheduler/return hunks in `m3.rs`.
+  No native S7 code has been written yet.
+
+## Prior cycle — 2026-11-27T22:17:32Z
+
+- #649 landed at `7fceb5fd` (host-only S7 authority foundation, not REL-05
+  or N04 acceptance). #665 opened with the U13c TEST route specification.
+  Landed B PRs before it: #524, #573, #590, #608, #631.
 
 ## Standing owner rules for B (27 Nov, relayed by the PR guard)
 
-- Project integrity: per own PR, B maintains labels, milestone, Project fields (Status, Subsystem, Work Type; the
-  local token lacks `read:project`, so the PR guard sets them), `Part of`/`Refs`, source-bound evidence, a D3
+- Project integrity: per own PR, B maintains labels, milestone, Project fields (Status, Subsystem, Work Type; B sets
+  them itself, owner decision of 2 December 2026), `Part of`/`Refs`, source-bound evidence, a D3
   assessment in `docs/progress/assessments/` (also for docs or handoff PRs), this file and a Graphify `remember`
   note for durable knowledge. The PR body names the affected criteria and the evidence behind any progress claim. A
   merge is not acceptance.
@@ -148,19 +144,14 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
 
 ## Next executable task
 
-1. On #649, wait for all exact-head hosted workflows to finish. If
-   merge-hold failed solely because checks were pending, rerun its
-   failed job once after the other applicable jobs finish. Repair
-   substantive failures before queueing.
-2. Recheck the exact head, all required and applicable checks, open
-   run list [], zero unresolved review threads, mergeStateStatus in
-   CLEAN/HAS_HOOKS/BEHIND, and autoMergeRequest null. Enqueue via
-   GraphQL enqueuePullRequest(expectedHeadOid). Wait for and verify
-   its landing; report it to PR guard, N, K and CI.
-3. Then take a new B PR for the native S7 path and owner-approved
-   U13c TEST record flow, with disjoint ownership on shared files.
-   Keep REL-05 section 7.9 fail closed. No score increase until
-   every acceptance condition is met.
+1. On #665, wait for exact-head CI and reviews. Repair substantive failures;
+   then require open runs `[]`, zero unresolved threads, `mergeStateStatus`
+   CLEAN/HAS_HOOKS/BEHIND and null `autoMergeRequest`, enqueue with the
+   expected head and verify the landing.
+2. Next B PR: B02 item 2, the native S7 anchor service with storage domain 1
+   alongside network domain 0 (K's #529 ABI: 0xB0/0xB1, deferred CRB
+   completion), plus the first native negative tests of item 4. Keep REL-05
+   section 7.9 fail closed and N04 option 5A.
 
 ## External dependencies and limits
 
