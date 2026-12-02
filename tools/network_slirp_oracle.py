@@ -378,7 +378,7 @@ class InternetSimulation(threading.Thread):
                     elif name == NEGATIVE:
                         self.dns.sendto(reply(query, flags=0x8183), peer)
                 except TimeoutError:
-                    pass
+                    pass  # No DNS query in this 0.1 s slice; poll the HTTP listener next.
                 try:
                     connection, _ = self.http.accept()
                 except TimeoutError:
