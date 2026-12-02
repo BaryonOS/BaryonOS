@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/h-sanitise-bound-protected",
+  "task": "Owner sanitisation decision: removal-only sanitisation of local account paths in 23 hash-bound H evidence files (h03-dispi-modeset-20261123, native-display-input-bff1ed7, drivers/acpi-power/verification) with in-group re-hash and PROVENANCE",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Twenty-three evidence files in three groups lose local account paths (home and user placeholders, pattern of #699); the in-group binders were re-hashed (SHA256SUMS lines of the changed files only, plus the qmp-trace digest pinned in h03 positive/result.json), and a PROVENANCE record per group lists original and sanitised hashes and the outside references that keep citing the original. Only the h03 group is cited in the register, for open criterion H03; the other two groups are cited there by no criterion. No accepted criterion's gate evidence changes, and no regeneration was possible."
+}
