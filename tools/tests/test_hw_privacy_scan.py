@@ -1,0 +1,221 @@
+"""Privacy scan for physical evidence (ADR-HW-PRIVACY-ISOLATION-20261202 part B); synthetic samples only.
+
+Samples are assembled from parts so this file itself contains nothing the scanner would flag.
+"""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import hw_evidence
+
+TOOL = Path(hw_evidence.__file__)
+UUID = "-".join(["123e4567", "e89b", "12d3", "a456", "426614174000"])
+SAMPLES = {
+    "mac-address": "link " + ":".join(["02", "1a", "2b", "3c", "4d", "5e"]),
+    "ipv4-address": "address " + ".".join(["192", "168", "1", "23"]),
+    "ipv6-address": "address " + "fe80::" + "1ff:fe23:4567:890a",
+    "uuid": "id " + UUID,
+    "home-path": "log in /" + "home/" + "alice" + "/projects",
+    "serial-number": "Serial Number: " + "ABC123XYZ",
+    "hostname": "hostname=" + "workbench",
+    "username": "username: " + "alice",
+    "network-credential": "ssid=" + "HomeNet",
+    "tpm-identity": "ekpub=" + "AABBCCDD",
+    "private-key": "-----BEGIN " + "OPENSSH PRIVATE KEY-----",
+    "credential": "token=" + "A" * 20,
+    "binary-dump": "ab" * 70,
+}
+BENIGN = (
+    "address 10.0.2.15", "loopback 127.0.0.1", "doc 203.0.113.9", "mask 255.255.255.0", "v 1.90.0",
+    "link " + ":".join(["52", "54", "00", "12", "34", "56"]), "id 00000000-0000-0000-0000-000000000000",
+    "esp C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "loop ::1", "time 12:30:45",
+    "HWINV:PCI:0000:00:1f.3:8086:a0e8:0c:03:30:00", "sha " + "ab" * 32,
+    "serial log: raw", '"serial_log": {"path": "x"}', '"serial": {', "serial=<redacted>", "hostname: <host>",
+    "home /home/<user>/x", "see std::mem::swap", "time 12:30", "the serial port is COM1",
+    # Calibrated against existing QEMU evidence: project-synthetic identifiers, code, versions and mode strings.
+    "serial=NOS-SYSTEM-TEST", "mac=02:00:00:00:00:07", "dst ff:ff:ff:ff:ff:ff", "serial: PASS",
+    "serial = out.decode(x)", "hostname = socket.gethostname()", "kernel 6.18.54.1-generic",
+    "mode 640:480:32:65:640:6553:0:0", '"cgroup": "0::/user.slice"', "out = Path.home() / x",
+)
+PHYSICAL_ONLY = {"uuid", "binary-dump"}
+
+
+def rules(text: str) -> set[str]:
+    return {rule for _, rule in hw_evidence.scan_text(text)}
+
+
+class ScanTextTests(unittest.TestCase):
+    def test_every_excluded_class_is_detected(self):
+        for rule, sample in SAMPLES.items():
+            with self.subTest(rule=rule):
+                self.assertIn(rule, rules(sample))
+
+    def test_windows_mdns_home_and_token_forms(self):
+        self.assertIn("home-path", rules("C:\\" + "Users\\" + "alice\\x"))
+        self.assertIn("hostname", rules("host " + "workbench.local"))
+        self.assertIn("home-path", rules("see ~/" + "projects"))
+        self.assertIn("credential", rules("x " + "gh" + "p_" + "a" * 36))
+
+    def test_benign_and_placeholder_text_passes(self):
+        for text in BENIGN:
+            with self.subTest(text=text):
+                self.assertEqual(hw_evidence.scan_text(text), [])
+
+    def test_public_tier_omits_physical_rules(self):
+        for rule, sample in SAMPLES.items():
+            with self.subTest(rule=rule):
+                found = {r for _, r in hw_evidence.scan_text(sample, physical=False)}
+                self.assertEqual(rule in found, rule not in PHYSICAL_ONLY)
+        self.assertEqual({r[0] for r in hw_evidence.PRIVACY_RULES if r[1] == "physical"}, PHYSICAL_ONLY)
+
+    def test_findings_name_line_and_rule_only(self):
+        self.assertEqual(hw_evidence.scan_text("clean\n" + SAMPLES["serial-number"]), [(2, "serial-number")])
+
+
+class ScanBytesTests(unittest.TestCase):
+    def test_output_never_echoes_the_value(self):
+        for rule, sample in SAMPLES.items():
+            value = sample.split()[-1]
+            with self.subTest(rule=rule):
+                problems = hw_evidence.scan_bytes("evidence/x.txt", sample.encode())
+                self.assertTrue(problems)
+                self.assertFalse(any(value in problem for problem in problems))
+
+    def test_non_text_is_denied(self):
+        self.assertEqual(hw_evidence.scan_bytes("a.png", b"\x89PNG\xff\xfe"), ["a.png: not UTF-8 text (default deny)"])
+        self.assertEqual(hw_evidence.scan_bytes("a.txt", b"ok\x00ok"), ["a.txt: contains NUL bytes (default deny)"])
+        self.assertEqual(hw_evidence.scan_bytes("a.png", b"\x89PNG\xff\xfe", physical=False), [])
+
+    def test_file_name_is_scanned(self):
+        self.assertEqual(hw_evidence.scan_bytes(f"evidence/{UUID}.txt", b"ok"),
+                         [f"evidence/{UUID}.txt: file name: uuid"])
+
+
+class ScanFilesTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.dir = self.root / "docs" / "verification" / "hw-x"
+        self.dir.mkdir(parents=True)
+
+    def test_clean_directory(self):
+        (self.dir / "README.md").write_text("Sanitised transcript; counts and pass or fail only.\n")
+        self.assertEqual(hw_evidence.scan_files(self.root, self.dir), [])
+
+    def test_leak_is_reported_with_path_line_and_rule(self):
+        (self.dir / "log.txt").write_text("ok\n" + SAMPLES["ipv4-address"] + "\n")
+        self.assertEqual(hw_evidence.scan_files(self.root, self.dir),
+                         ["docs/verification/hw-x/log.txt:2: ipv4-address"])
+
+    def test_symlink_and_binary_are_denied(self):
+        (self.dir / "photo.jpg").write_bytes(b"\xff\xd8\xff")
+        try:
+            (self.dir / "link.txt").symlink_to(self.dir / "photo.jpg")
+        except OSError as error:
+            self.skipTest(f"symlinks unavailable: {error}")
+        problems = "\n".join(hw_evidence.scan_files(self.root, self.dir))
+        self.assertIn("photo.jpg: not UTF-8 text", problems)
+        self.assertIn("link.txt: symlink", problems)
+
+    def test_file_count_is_bounded(self):
+        for index in range(hw_evidence.PRIVACY_MAX_FILES + 1):
+            (self.dir / f"f{index:03}.txt").write_text("ok\n")
+        self.assertIn("more than", hw_evidence.scan_files(self.root, self.dir)[-1])
+
+    def test_record_validation_runs_the_scan_first(self):
+        (self.dir / "hw-evidence.json").write_text("{}")
+        (self.dir / "notes.txt").write_text(SAMPLES["home-path"])
+        with self.assertRaisesRegex(hw_evidence.EvidenceError, "privacy scan rejected the record directory"):
+            hw_evidence.validate_record("docs/verification/hw-x/hw-evidence.json", self.root)
+        (self.dir / "notes.txt").write_text("clean\n")
+        with self.assertRaises((hw_evidence.EvidenceError, OSError)) as caught:
+            hw_evidence.validate_record("docs/verification/hw-x/hw-evidence.json", self.root)
+        self.assertNotIn("privacy scan", str(caught.exception))
+
+
+class ScanDiffTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.old = self.root / "docs" / "verification" / "old" / "README.md"
+        self.old.parent.mkdir(parents=True)
+        self.old.write_text("legacy " + SAMPLES["ipv4-address"] + "\nkeep\n")
+        self.git("init", "-q")
+        self.commit("base")
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.test",
+                        "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+
+    def scan(self, *paths, physical=False):
+        return hw_evidence.scan_diff(self.root, "HEAD~1", tuple(paths) or hw_evidence.PRIVACY_DIFF_PATHS, physical)
+
+    def test_existing_leak_and_removal_are_ignored(self):
+        self.old.write_text("keep\nclean addition\n")
+        self.commit("sanitise")
+        self.assertEqual(self.scan(), [])
+
+    def test_added_leak_is_reported_with_its_line(self):
+        self.old.write_text("legacy " + SAMPLES["ipv4-address"] + "\nkeep\n" + SAMPLES["serial-number"] + "\n")
+        self.commit("add")
+        self.assertEqual(self.scan(), ["docs/verification/old/README.md:3: serial-number"])
+
+    def test_new_file_name_and_binary_are_checked(self):
+        new = self.root / "docs" / "drivers"
+        new.mkdir(parents=True)
+        (new / f"x-{UUID}.md").write_text("ok\n")
+        (new / "photo.jpg").write_bytes(b"\xff\xd8\xff\x00")
+        self.commit("add")
+        self.assertEqual(self.scan(), [])  # public tier: neither rule applies
+        problems = "\n".join(self.scan(physical=True))
+        self.assertIn("file name: uuid", problems)
+        self.assertIn("binary file changed", problems)
+
+    def test_paths_outside_the_pathspecs_are_ignored(self):
+        other = self.root / "tools"
+        other.mkdir()
+        (other / "x.txt").write_text(SAMPLES["home-path"] + "\n")
+        self.commit("add")
+        self.assertEqual(self.scan(), [])
+        self.assertEqual(self.scan("tools"), ["tools/x.txt:1: home-path"])
+
+    def test_unsafe_revision_and_failure_are_rejected(self):
+        with self.assertRaisesRegex(hw_evidence.EvidenceError, "unsafe revision"):
+            hw_evidence.scan_diff(self.root, "--output=x")
+        with self.assertRaisesRegex(hw_evidence.EvidenceError, "failed"):
+            hw_evidence.scan_diff(self.root, "does-not-exist")
+
+
+class CommandLineTests(unittest.TestCase):
+    def run_tool(self, *args):
+        return subprocess.run([sys.executable, "-B", str(TOOL), *args], capture_output=True, text=True, check=False)
+
+    def test_scan_exit_codes_and_no_echo(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "a.txt").write_text("ok\n")
+            clean = self.run_tool("--scan", temp)
+            self.assertEqual((clean.returncode, json.loads(clean.stdout)["findings"]), (0, 0))
+            (directory / "a.txt").write_text(SAMPLES["credential"] + "\n")
+            dirty = self.run_tool("--scan", temp)
+            self.assertEqual(dirty.returncode, 1)
+            self.assertIn("a.txt:1: credential", dirty.stderr)
+            self.assertNotIn("A" * 20, dirty.stderr + dirty.stdout)
+            self.assertNotIn(temp, dirty.stderr + dirty.stdout)
+
+    def test_a_mode_is_required(self):
+        self.assertEqual(self.run_tool().returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
