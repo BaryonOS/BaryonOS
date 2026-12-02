@@ -163,7 +163,7 @@ pub enum Binding {
     CreateOnly(u32),
 }
 
-/// Simultaneously live `CreateOnly` bindings (3.2: one per domain).
+/// Simultaneously live `CreateOnly` bindings: 2 in total (3.2).
 pub const CREATE_ONLY_BINDINGS: usize = 2;
 
 /// The non-mutating operations this build serves (4.1). An allow-list: a

@@ -621,13 +621,15 @@ enum Kind {
     Tokened,
     #[cfg(feature = "l2-install")]
     Install,
+    #[cfg(feature = "l2-install")]
+    TokenedInstall,
 }
 
 fn kinds() -> Vec<Kind> {
     #[allow(unused_mut)]
     let mut all = vec![Kind::Legacy, Kind::Tokened];
     #[cfg(feature = "l2-install")]
-    all.push(Kind::Install);
+    all.extend([Kind::Install, Kind::TokenedInstall]);
     all
 }
 
@@ -653,6 +655,14 @@ fn stage_create_only(s: &mut Service, d: &mut SimDisk, id: u32, kind: Kind) -> u
             assert_eq!(call(s, d, co, &h, &data), Status::Ok);
             0
         }
+        #[cfg(feature = "l2-install")]
+        Kind::TokenedInstall => {
+            let (h, data) = install_begin(80, 5, 1);
+            let (st, token) = call7(s, d, co, &h, &data, 0);
+            assert_eq!(st, Status::Ok);
+            assert_ne!(token, 0);
+            token
+        }
     }
 }
 
@@ -665,7 +675,7 @@ fn continuations(kind: Kind) -> Vec<(Header, Vec<u8>)> {
             abort(80, 4, 0),
         ],
         #[cfg(feature = "l2-install")]
-        Kind::Install => vec![
+        Kind::Install | Kind::TokenedInstall => vec![
             install_append(80, 5, 0, b"x"),
             install_commit(80, 5, 1),
             abort(80, 5, 0),
@@ -726,6 +736,23 @@ fn n20b_create_only_session_continues_only_through_its_own_binding() {
                 "{label} handle_for"
             );
             assert_eq!(snapshot(&s, &d), before, "{label} unbound");
+        }
+        // R4-IMPL-2b: Full INSTALL_BEGIN and INSTALL_COLLECTION keep their
+        // existing Busy rule for a create-only session (4.3).
+        #[cfg(feature = "l2-install")]
+        for (h, data) in [install_begin(87, 6, 1), install_collection(3)] {
+            let label = format!("{kind:?} Full op {}", h.operation);
+            assert_eq!(
+                call(&mut s, &mut d, Binding::Full, &h, &data),
+                Status::Busy,
+                "{label}"
+            );
+            assert_eq!(
+                call7(&mut s, &mut d, Binding::Full, &h, &data, 0).0,
+                Status::Busy,
+                "{label} v7"
+            );
+            assert_eq!(snapshot(&s, &d), before, "{label}");
         }
         finish_create_only(&mut s, &mut d, a, kind, token);
     }
@@ -838,6 +865,17 @@ fn n20b3_full_begin_replaces_a_create_only_session() {
             assert_eq!(staged.binding(), 0, "{label}");
             finish_full(&mut s, &mut d, token);
         }
+        // R4-IMPL-2a: the replacement precedes the principal check (4.3), so
+        // a Full token-bound BEGIN refused for principal 0 has still ended it.
+        let (mut s, mut d) = setup();
+        let id = s.open_create_only(0).unwrap();
+        stage_create_only(&mut s, &mut d, id, kind);
+        let aborted = s.counters.aborted_sessions;
+        let (h, data) = begin(41, FULL_SLOT, 0, 3);
+        let body = s.handle_for_bound(0, 0, Binding::Full, &upload::encode(&h, &data, 0), &mut d);
+        assert_eq!(status(&wire::header(&body)), Status::Access, "{kind:?}");
+        assert!(s.staged(0).is_none(), "{kind:?}");
+        assert_eq!(s.counters.aborted_sessions, aborted + 1, "{kind:?}");
     }
 }
 
@@ -845,25 +883,35 @@ fn n20b3_full_begin_replaces_a_create_only_session() {
 
 #[test]
 fn n20c_end_binding_and_identifier_checks() {
-    for kind in kinds() {
+    for (index, kind) in kinds().into_iter().enumerate() {
         let (mut s, mut d) = setup();
         let id = s.open_create_only(0).unwrap();
-        stage_create_only(&mut s, &mut d, id, kind);
+        let token = stage_create_only(&mut s, &mut d, id, kind);
         let aborted = s.counters.aborted_sessions;
         assert_eq!(s.end_binding(id), 1, "{kind:?}");
         assert!(s.staged(0).is_none());
         assert_eq!(s.counters.aborted_sessions, aborted + 1);
         assert_eq!(s.end_binding(id), 0, "idempotent");
-        let before = snapshot(&s, &d);
-        let co = Binding::CreateOnly(id);
-        for (h, data) in [plain(wire::STAT, 0, 0, 0), begin(83, 4, 0, 1)] {
-            assert_eq!(call(&mut s, &mut d, co, &h, &data), Status::Access);
-            assert_eq!(call7(&mut s, &mut d, co, &h, &data, 0).0, Status::Access);
+        // The Full slot admits one session per setup: alternate its kind.
+        {
+            let tokened = index % 2 == 1;
+            let full_token = stage_full(&mut s, &mut d, tokened);
+            let before = snapshot(&s, &d);
+            let co = Binding::CreateOnly(id);
+            for (h, data) in [plain(wire::STAT, 0, 0, 0), begin(83, 4, 0, 1)] {
+                assert_eq!(call(&mut s, &mut d, co, &h, &data), Status::Access);
+                assert_eq!(call7(&mut s, &mut d, co, &h, &data, 0).0, Status::Access);
+            }
+            for (h, data) in continuations(kind) {
+                assert_eq!(call(&mut s, &mut d, co, &h, &data), Status::Access);
+                assert_eq!(
+                    call7(&mut s, &mut d, co, &h, &data, token.max(1)).0,
+                    Status::Access
+                );
+            }
+            assert_eq!(snapshot(&s, &d), before, "{kind:?} tokened={tokened}");
+            finish_full(&mut s, &mut d, full_token);
         }
-        for (h, data) in continuations(kind) {
-            assert_eq!(call(&mut s, &mut d, co, &h, &data), Status::Access);
-        }
-        assert_eq!(snapshot(&s, &d), before);
         // Never reused: the next identifier differs.
         assert_ne!(s.open_create_only(0).unwrap(), id);
     }
@@ -895,7 +943,15 @@ fn n20c_end_binding_and_identifier_checks() {
 
 // --- N20d: restores run unchanged through CreateOnly ---------------------------
 
-fn restore_v1(bytes: &[u8], prepare: bool, binding: Option<Binding>) -> (archive::Report, Table) {
+/// Which endpoint a restore runs through: `Full`, or a `CreateOnly`
+/// binding newly opened on the destination service.
+#[derive(Clone, Copy, Debug)]
+enum Via {
+    Full,
+    NewCreateOnly,
+}
+
+fn restore_v1(bytes: &[u8], prepare: bool, via: Via) -> (archive::Report, Table) {
     let mut s = Service::new(EPOCH, Table::EMPTY, false);
     let mut d = SimDisk::new();
     if prepare {
@@ -905,18 +961,17 @@ fn restore_v1(bytes: &[u8], prepare: bool, binding: Option<Binding>) -> (archive
         c.write(9, 0, b"Oud", 11, fill(9, 1)).unwrap();
         c.delete(9, 1).unwrap();
     }
-    let binding = binding.map(|b| match b {
-        Binding::CreateOnly(_) => Binding::CreateOnly(s.open_create_only(1).unwrap()),
-        other => other,
-    });
-    let report = match binding {
-        Some(b) => archive::restore(
-            &mut reader(bytes),
-            &mut scratch(),
-            &mut bound(&mut s, &mut d, 1, b),
-            1,
-        ),
-        None => archive::restore(
+    let report = match via {
+        Via::NewCreateOnly => {
+            let b = Binding::CreateOnly(s.open_create_only(1).unwrap());
+            archive::restore(
+                &mut reader(bytes),
+                &mut scratch(),
+                &mut bound(&mut s, &mut d, 1, b),
+                1,
+            )
+        }
+        Via::Full => archive::restore(
             &mut reader(bytes),
             &mut scratch(),
             &mut full(&mut s, &mut d, 1),
@@ -931,10 +986,10 @@ fn restore_v1(bytes: &[u8], prepare: bool, binding: Option<Binding>) -> (archive
 fn n20d_restores_through_create_only_match_full() {
     let (mut s, mut d) = source();
     let (v1, v2) = exports(&mut s, &mut d, None);
-    let co = Some(Binding::CreateOnly(0));
+    let co = Via::NewCreateOnly;
     // archive::restore into a fresh domain, and with conflicts.
     for prepare in [false, true] {
-        let reference = restore_v1(&v1, prepare, None);
+        let reference = restore_v1(&v1, prepare, Via::Full);
         assert_eq!(restore_v1(&v1, prepare, co), reference, "prepare={prepare}");
         if prepare {
             let (report, table) = reference;
@@ -947,17 +1002,17 @@ fn n20d_restores_through_create_only_match_full() {
         }
     }
     // archive::restore_native into a never-used domain.
-    let native = |binding: Option<Binding>| {
+    let native = |via: Via| {
         let mut s = Service::new(EPOCH, Table::EMPTY, false);
         let mut d = SimDisk::new();
         let mut recorded = ArchiveV2::default();
-        let report = match binding {
-            Some(_) => {
+        let report = match via {
+            Via::NewCreateOnly => {
                 let id = s.open_create_only(1).unwrap();
                 let mut c = bound(&mut s, &mut d, 1, Binding::CreateOnly(id));
                 archive::restore_native(|| reader(&v2), &mut scratch(), &mut c, 1, &mut recorded)
             }
-            None => {
+            Via::Full => {
                 let mut c = full(&mut s, &mut d, 1);
                 archive::restore_native(|| reader(&v2), &mut scratch(), &mut c, 1, &mut recorded)
             }
@@ -965,17 +1020,17 @@ fn n20d_restores_through_create_only_match_full() {
         .unwrap();
         (report, recorded, *s.table())
     };
-    let reference = native(None);
+    let reference = native(Via::Full);
     assert_ne!(reference.0.restored, 0);
     assert_eq!(native(co), reference);
     #[cfg(feature = "l2-install")]
     {
-        let l2 = |binding: Option<Binding>| {
+        let l2 = |via: Via| {
             let mut s = Service::new(EPOCH, Table::EMPTY, false);
             let mut d = SimDisk::new();
             let mut recorded = ArchiveV2::default();
-            let report = match binding {
-                Some(_) => {
+            let report = match via {
+                Via::NewCreateOnly => {
                     let id = s.open_create_only(1).unwrap();
                     let mut c = bound(&mut s, &mut d, 1, Binding::CreateOnly(id));
                     archive::restore_native_l2(
@@ -986,7 +1041,7 @@ fn n20d_restores_through_create_only_match_full() {
                         &mut recorded,
                     )
                 }
-                None => {
+                Via::Full => {
                     let mut c = full(&mut s, &mut d, 1);
                     archive::restore_native_l2(
                         || reader(&v2),
@@ -1000,7 +1055,8 @@ fn n20d_restores_through_create_only_match_full() {
             .unwrap();
             (report, recorded, *s.table())
         };
-        let reference = l2(None);
+        let reference = l2(Via::Full);
+        assert_ne!(reference.0.restored, 0);
         assert_eq!(l2(co), reference);
     }
 }
@@ -1049,6 +1105,17 @@ fn n20f_one_commit_into_a_tombstone_keeps_its_history() {
         assert_eq!(call(&mut s, &mut d, co, &h, &data), Status::Access);
     }
     assert_eq!(snapshot(&s, &d), before);
+    // With a staged Full session (BEGIN would be Busy there, 4.2): the
+    // COMMIT refusal leaves that session alone.
+    {
+        let token = stage_full(&mut s, &mut d, true);
+        let before = snapshot(&s, &d);
+        let (h, data) = commit(81, 2, 3, 1);
+        assert_eq!(call(&mut s, &mut d, co, &h, &data), Status::Access);
+        assert_eq!(call7(&mut s, &mut d, co, &h, &data, 1).0, Status::Access);
+        assert_eq!(snapshot(&s, &d), before);
+        finish_full(&mut s, &mut d, token);
+    }
     // META on its own object is still permitted.
     bound(&mut s, &mut d, 0, co).meta(2, 3, 1, 1, 1).unwrap();
 }
@@ -1092,6 +1159,15 @@ fn n20g_owner_change_ends_the_rights_on_a_restored_slot() {
             "{change}"
         );
         assert_eq!(snapshot(&s, &d), before, "{change}");
+        let token = stage_full(&mut s, &mut d, change == wire::META);
+        let staged_before = snapshot(&s, &d);
+        assert_eq!(
+            call7(&mut s, &mut d, co, &h, &data, 0).0,
+            Status::Access,
+            "{change} with a Full session"
+        );
+        assert_eq!(snapshot(&s, &d), staged_before, "{change}");
+        finish_full(&mut s, &mut d, token);
         let entry = s.table().entries[4];
         assert_eq!(entry.revision, 4);
         match change {
