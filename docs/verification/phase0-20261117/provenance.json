@@ -1,0 +1,53 @@
+{
+  "kind": "sanitised-copy",
+  "statement": "sanitised copy, not the original",
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "procedure": "ADR-SANITISATION-PROCEDURE-20261202, in-place exception",
+  "group": "docs/verification/phase0-20261117",
+  "base_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "tool": "docs/verification/phase0-20261117/sanitise_phase0_paths.py",
+  "redaction_function": "sanitise (R): literal Linux home root of the account -> <home>/",
+  "placeholder_classes": [
+    "<home>/"
+  ],
+  "binders_inside_group": [],
+  "files": [
+    {
+      "path": "docs/verification/phase0-20261117/README.md",
+      "replacements": {
+        "<home>/": 1
+      },
+      "original_sha256": "de6af30bd5f5f1e12feb9259c664c088e9b6ace0b1c8b885fbf5aecded2771fb",
+      "original_git_blob": "44b527432340418a448853329617e5beb0caea3a",
+      "sanitised_sha256": "2bc083c2f6774eddb3d081c0f09ab7d587b732be8e90a6847b0751ae46b22355",
+      "sanitised_git_blob": "d17bc5fa47488d7932cd432789433fd36675c699",
+      "outside_records": [
+        {
+          "record": "docs/verification/issue274-archive-entrypoints-20261118/coverage.json",
+          "value": "git_blob",
+          "pinned_commit": "221d0322fe4a53070eec72982d8382f4ee1cf47f"
+        },
+        {
+          "record": "docs/verification/issue274-combined-language-20261118/collector.json",
+          "value": "git_blob",
+          "pinned_commit": "2073e4affd8a46a4bd0a1b95bcb06f7c2b0062c2"
+        },
+        {
+          "record": "docs/verification/issue274-combined-language-20261118/coverage.json",
+          "value": "git_blob",
+          "pinned_commit": "2073e4affd8a46a4bd0a1b95bcb06f7c2b0062c2"
+        },
+        {
+          "record": "docs/verification/issue274-hardened-integrity-20261118/output/coverage.json",
+          "value": "git_blob",
+          "pinned_commit": "c99c872d2a93372f1a514495153deaba7517bbd7"
+        },
+        {
+          "record": "docs/verification/issue274-language-coverage-20261118/coverage.json",
+          "value": "git_blob",
+          "pinned_commit": "68757cd2a2f313972609f9573f6cc10d45541b85"
+        }
+      ]
+    }
+  ]
+}
