@@ -83,11 +83,17 @@ responsible for its pull-request lifecycle: review threads, fixes, pushes,
 conflicts, labels, milestone, Project fields, ready for review and the merge
 queue. A missing assessment or missing evidence is repaired in the owner's next
 own pull request, not in a separate administrative one.
-Interim rule until the owner decides the token scope: an owner whose token lacks
-the `read:project` scope states the exact Project #5 values (Status, Subsystem,
-Work Type) in the pull-request body and marks them as blocked on token scope.
-The guard treats that statement as complete for lane purposes, so a lane is
-never withheld for token scope alone, and it does not set the fields itself.
+Owner decision of 2 December 2026, relayed by the PR guard:
+- Every specialist maintains the metadata of its own pull requests: labels,
+  milestone (CI pull requests are exempt), Project #5 Status, Subsystem and Work
+  Type, and the `Refs #N` or `Part of #N` link. The shared local GitHub CLI
+  login already has the `project` scope, so there is no token-scope exception.
+- The PR guard only checks, signals and coordinates metadata; it does not set
+  it for other owners.
+- No token, credential or authentication output appears in prompts, logs,
+  comments or the repository; never print a token (for example with
+  `gh auth token` or by echoing `GH_TOKEN`).
+- These duties grant no additional GitHub rights or token scopes.
 These duties add no new labels, systems, AI review rounds or merge blocks, and
 leave D1–D3, P0, the Security Floor, ownership and enqueue autonomy unchanged.
 Every live handoff and clear prompt restates them.
