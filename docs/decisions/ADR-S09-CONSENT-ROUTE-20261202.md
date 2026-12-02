@@ -28,18 +28,34 @@ A03 dialog route (PR #717) is frozen.
 3. **Sender pin on the control lane (check 4c).** The start manifest writes the
    dialog's PID into the service start context. A control request from any
    other `sender_pid` receives `Access`, changes no state and gets no reply. A
-   negative test sits next to N22. This is defence in depth beside capability
-   ownership, not a replacement for it. **Known limit:** PID non-reuse within
-   one boot is not proven; K verifies the pin before acceptance.
+   negative test sits next to N22. The service reads the pinned PID once from
+   its start context; the pin cannot change for the service's lifetime and no
+   IPC message can set or change it. If the start-context PID is missing, zero
+   or malformed, every control request gets `Access` with no state change and
+   no reply (fail closed), with its own negative test next to N22. This is
+   defence in depth beside capability ownership, which stays the primary
+   control. **Known limit:** PID non-reuse within one boot is not proven; K
+   verifies the pin before acceptance.
 4. **Session re-check.** Every consent decision on this route re-checks
    `session_query` for `Active` with the same key, user, `switch_epoch` and
    `unlock_epoch` as when the dialog was shown (K; A03 session principal
-   specification, section 5).
+   specification, section 5). Contracts name `session_query` by its name in
+   K's kernel contract, never by a syscall number. The A03 session calls sit at
+   `0xD0`–`0xD4` (K's #687); B's block stays `0xB0`–`0xBF`, with
+   `anchor_read`/`anchor_extend` at `0xB0`/`0xB1` and `0xB2` reserved for the
+   anchor. K, A and B confirm this on #687 after it lands; no per-specialist
+   renumbering.
 5. **Activation record.** Activation is a persisted, integrity-protected,
    profile-bound record with a monotonic generation. It fails closed and grants
    nothing by itself. Export, restore and format always need a fresh
    per-operation grant (O1). Revocation order: increment the generation first,
    then UNBIND, then revoke. Revocation is never blocked by authentication.
+   Integrity protection uses B02's existing key hierarchy: no new key and no
+   new trust boundary. Activation and consent records are never restorable
+   user data: a restore of user data always yields the inactive state and needs
+   a fresh opt-in. A generation regression seen within one boot fails closed to
+   inactive; across restarts only the anchor of item 6 can prove no revival,
+   and until then that limit stays named and the route stays TEST-only.
 6. **Additional production-activation precondition (owner decision,
    2 December 2026, 16:05Z).** Production activation additionally requires B02
    cold-rollback anchoring for the durable protection of activation, consent
@@ -68,16 +84,33 @@ A03 dialog route (PR #717) is frozen.
      explicit per-user opt-in, every R8 condition and the owner's separate
      written activation GO (ADR-S09-R8-REVIEW-ACTIVATION-20261202 item 4)
      stay required.
+   - **Scope of the anchor dependency (B).** S09 production activation
+     depends on box (2) of B02, the native S7 anchor service; on the generation
+     binding of box (3) for the domain that holds activation and consent state,
+     including a stale-image replay case; and on the box (4) cases rollback,
+     replay and lost revocation after a crash cut. Boxes (1), (5) and (6) are
+     not preconditions. B and S record the anchor contract and its acceptance
+     tests, including "an older disk image plus a restart does not revive a
+     revoked activation", in the existing specification.
 7. **Lock.** On lock: no new SEND; pending and queued units are cancelled; the
-   current atomic unit finishes or aborts; UNBIND; no automatic resume.
-8. **Plaintext at rest (v1).** The v1 route stores backups in plaintext at the
-   destination. The consent text must say so plainly.
+   current atomic unit may finish only if it needs no further key use or
+   source read after the lock event, otherwise it aborts (ADR-KEYRING-LOCK O2,
+   O5 and O8); UNBIND; no automatic resume.
+8. **Plaintext at rest (v1).** v1 plaintext at rest is accepted only for the
+   O11 v1 destination class: a separate local storage device under the user's
+   physical control. NAS destinations (own or a friend's) and external
+   providers get no plaintext; they require client-side end-to-end encryption
+   under [LOCAL-PRIVACY-CONTRACT.md](../LOCAL-PRIVACY-CONTRACT.md) sections 1
+   and 2.4 and ENCRYPTED-OBJECT-STORAGE (D5), and the service refuses them by
+   destination class. Consent text cannot waive this, because it is part of
+   the Security Floor. The consent text says plainly that the backup is stored
+   in plaintext and that anyone with physical access to the device can read
+   it.
 
-**Open points for B and K before acceptance:** the PID-reuse limit (item 3);
-whether plaintext at rest (item 8) is acceptable under
-[LOCAL-PRIVACY-CONTRACT.md](../LOCAL-PRIVACY-CONTRACT.md) for every destination
-class or only for local destinations; the exact `session_query` interface
-reference in K's current kernel contract.
+Items 3, 4, 5, 7 and 8 include B's binding conditions of 2 December 2026
+(PR 743, comment 7351473606), which also gave route item 1 a GO.
+
+**Open point for K before acceptance:** the PID-reuse limit (item 3).
 
 **Follow-up:** U writes `docs/implementation/S09-ACTIVATION-CONSENT.md` against
 this ADR.
