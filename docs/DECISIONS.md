@@ -6857,7 +6857,7 @@ on 6 November 2026 (project owner's instruction, PR #241).
 **Decision:**
 
 - Every workflow job runs on `[self-hosted, Linux, X64, unraid, build]`.
-- Personal machines (`MSIMON-wsl`, Windows host `MSIMON`) execute no PR code.
+- Personal machines (`<personal-wsl-host>`, Windows host `<personal-windows-host>`) execute no PR code.
 - GitHub-hosted runners are not used without explicit permission because of the budget.
 - Artifacts are short-lived (3 days). Evidence of record remains compact in `docs/verification/`.
 - Required checks `host-quality` and `qemu-smoke` (ci.yml) receive no path filter.
@@ -6875,7 +6875,7 @@ on 6 November 2026 (project owner's instruction, PR #241).
 
 - The Unraid runners and their container isolation, sudo rights and mounts
   were not assessed here.
-- The two Tower runners share one physical host. At most two heavy jobs
+- The two self-hosted runners share one physical host. At most two heavy jobs
   therefore run simultaneously, but that host's CPU, RAM and I/O were not measured.
 
 ## ADR-CI-HOSTED-20261108 — GitHub-hosted Ubuntu runners by default

@@ -7,7 +7,7 @@
 > "on `<commit>`" describe that date.
 
 **Date:** 6 November 2026 · **Base:** the head of step 01 (5b-2) [not yet built]
-**Branch/worktree:** `fix/k06-f3-f4-lockdep` in `/home/simon/projects/nieuw-os-k06-f3f4`
+**Branch/worktree:** `fix/k06-f3-f4-lockdep` in `<home>/projects/nieuw-os-k06-f3f4`
 **Spec:** `K06-SMP.md` §4.2–4.4; ADR-074 (addenda 5b, F2); audit findings F3, F4 and F-T1.
 
 ## 1. Problem (why now)
