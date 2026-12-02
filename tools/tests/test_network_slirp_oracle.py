@@ -117,7 +117,9 @@ class PcapTest(unittest.TestCase):
                 ("post", exchange(post), dict(request_ok=False)),
                 ("two requests", exchange(slirp.INTERNET_REQUEST * 2), dict(request_ok=False)),
                 ("second connection", exchange(extra=exchange(port=40002)), dict(connections=2)),
-                ("other port", exchange(extra=[tcp(True, 40003, 7, 0x02, peer_port=443)]), dict(other=1))):
+                ("other port", exchange(extra=[tcp(True, 40003, 7, 0x02, peer_port=443)]), dict(other=1)),
+                ("data without syn", exchange(extra=[tcp(True, 40004, 9, 0x18, b"x")]), dict(other=1, connections=1)),
+                ("data before syn", [tcp(True, 40001, 101, 0x18, b"x"), *exchange()], dict(other=1))):
             with self.subTest(name):
                 self.assertEqual({k: self.parse(pcap(frames))["internet"][k] for k in expected}, expected)
 
