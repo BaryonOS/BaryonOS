@@ -924,7 +924,180 @@ Part B binds as an owner decision regardless of this record.
 
 <!-- adr-slot: spare-2 -->
 
-<!-- adr-slot: spare-3 -->
+## ADR-SANITISATION-PROCEDURE-20261202 — controlled sanitisation of protected files and historical evidence
+
+**Status:** accepted. This ADR extends ADR-HW-PRIVACY-ISOLATION-20261202, part B.
+It formalises the project owner's decision of 2 December 2026 on sanitising
+protected files and historical evidence, recorded in translated and sanitised
+form in [#667 issuecomment-7342729293](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293),
+and the procedure that Specialist B set under that decision in the #667 comments
+cited below. G records it under ADR-GOVERNANCE-AUTONOMY-20261127, item 6. The
+protected-file review stays required. This record contains no removed value.
+
+**Problem:** published files and historical evidence contained personal data
+that part B of ADR-HW-PRIVACY-ISOLATION-20261202 excludes from public text. Much
+of that evidence is bound by hashes and manifests, and some of it supports
+accepted criteria. A naive edit breaks the evidence chain, presents changed
+bytes as an original, or lets an acceptance lapse silently.
+
+### Owner decision (binding conditions)
+
+Protected files and historical evidence that contain personal data may be
+sanitised in a controlled way, without per-file owner permission. G coordinates
+with B, the owners of the evidence groups, CI and the PR guard. **G and B may
+take future comparable sanitisation decisions independently within these
+conditions.**
+
+1. Remove personal home paths, user names, host names, hardware identifiers and
+   other private data; replace them with standardised, platform-independent
+   placeholders.
+2. B reviews the protected-file changes beforehand under the existing security
+   procedures.
+3. Regenerate evidence from an isolated, sanitised test environment where
+   possible.
+4. Recompute dependent hashes, manifests and signatures through the official
+   evidence pipeline.
+5. Keep verifiable provenance of replacement evidence. Never present modified
+   historical evidence as an unchanged original.
+6. Re-run the relevant verifications and regression tests.
+7. The PR guard independently verifies the integrity and validity of the
+   renewed evidence chain.
+8. Prevent re-publication through PR diffs, logs, artifacts and commit
+   messages, and build structural prevention into new evidence.
+9. Security, quality and acceptance criteria are not lowered. If existing
+   evidence cannot be replaced reliably, the criterion is marked as needing
+   re-verification.
+10. History rewrite, force-push and disabling repository protection stay
+    excluded without separate owner permission.
+
+### Procedure (B, 2 December 2026)
+
+Sources: B's ruling [issuecomment-7342698131](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342698131),
+B's refinement [issuecomment-7342769609](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342769609)
+and B's amendment [issuecomment-7342935040](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342935040).
+**C2 of issuecomment-7342698131 is superseded by issuecomment-7342769609.**
+
+- **Never:** history rewrite, force-push or a branch-protection change without
+  the owner's explicit permission; an in-place edit of signed evidence;
+  re-binding an edited file to an old manifest. Removing a file from HEAD does
+  not remove it from git history; that residual exposure is reported to the
+  owner, never republished.
+- **Classification.** Each evidence group is classified as not hash-bound,
+  hash-bound, signed, or cited by an accepted criterion. CI keeps the inventory;
+  B confirms it. Findings stay out of public text (owner, B and CI's private
+  list).
+- **C1 — unbound file: edit in place.** A file is unbound when it is listed in
+  no `SHA256SUMS` or manifest, the SHA-256 of its current bytes appears nowhere
+  in the tree, it has no signature and no accepted criterion cites it. Its owner
+  replaces only the excluded data with generic placeholders and changes no other
+  byte; JSON stays valid. A dated note goes in the directory README, or in the
+  PR body for JSON.
+- **Hash-bound or signed evidence.** Regeneration is preferred: an unchanged
+  gate run in an isolated environment with neutral checkout, build and home
+  paths and neutral user and host names. If regeneration is not possible, a
+  removal-only sanitised copy is made with the placeholders `<home>/`, `<user>`,
+  `<host>` and `<checkout>/`. A sanitised copy is a removal-only placeholder
+  substitution (`sanitised = R(original)`). Outside the in-place exception
+  below, no file is redacted in place.
+  - A changed copy never reuses the original directory name. It goes in
+    `<original>-regenerated-YYYYMMDD/` or `<original>-sanitised-YYYYMMDD/`, and
+    the originals leave HEAD in the same pull request.
+  - A `PROVENANCE.json` records at least: `kind` (`regenerated` or
+    `sanitised-copy`) with the statement "not the original"; the original
+    directory, last commit, manifest path and manifest SHA-256, and per-file
+    original SHA-256 and git blob IDs. For `regenerated`: gate commands, source
+    commit, tool and toolchain versions, environment class, raw exit codes, new
+    manifest SHA-256 and the per-case verdict compared with the original. For
+    `sanitised-copy`: redaction tool and version, the placeholder classes used
+    (never the replaced values), the replacement count per file, and the
+    property `sanitised = R(original)` for a recorded deterministic redaction
+    function R, which the PR guard verifies by re-running R on the original
+    blob from history.
+  - Recomputed manifests come from the group's official tool, which CI names
+    per group.
+- **In-place exception (B amendment).** A hash-bound group may be sanitised in
+  place when all of the following hold: (a) every binder is inside the group and
+  is recomputed to a fixpoint; (b) no file outside the group records an old
+  hash, checked with full SHA-256 and blob IDs including decompressed-content
+  hashes, except a dated historical record that meets lesson 4; (c) no accepted
+  criterion cites the group, except transitively through such a dated record
+  under lesson 4; (d) `PROVENANCE.md` and `provenance.json` at the group root record
+  the original commit and the old-to-new hash per file, with the statement
+  "sanitised copy, not the original"; (e) the PR guard checks the chain.
+  Otherwise the new-directory route applies.
+- **Signatures.** No evidence bundle in the tree is cryptographically signed
+  today. An owner key action is needed only for future physical-hardware
+  evidence signed with the O2 hardware-evidence key and for any future release
+  or production signature. TEST-key signatures can be regenerated from the
+  public `tools/update-keys/TEST-*` seeds and never count as owner signatures.
+- **C3 — evidence cited by an accepted criterion.** Regeneration is preferred.
+  The evidence stays untouched until CI and B agree the replacement package and
+  the PR guard, after its chain check, re-points the acceptance record to the
+  replacement or to a blob URL pinned at the original commit. If regeneration
+  fails or yields a different verdict, the criterion owner reports it and the
+  PR guard marks the criterion for re-verification. A sanitisation never lets an
+  acceptance lapse and never changes the score silently.
+- **Every sanitisation pull request** names the evidence group, the category of
+  each file and the check used, includes the provenance record and a D3
+  assessment, repeats no removed value in text, fixtures or commit messages,
+  and gets B's confirmation before merge. For B's own evidence groups, B's
+  confirmation is the author's statement, not an independent review; the PR
+  guard's chain check (condition 7) is the independent check.
+
+### Lessons from the first case (#699, `gui-idle-20261102`)
+
+These lessons come from B's reviews and the PR guard's chain check on
+[#699](https://github.com/BaryonOS/BaryonOS/pull/699) and bind later
+sanitisation tools.
+
+1. **Compressed members.** Data inside compressed files is not visible to a
+   byte scan of the archive. A sanitiser decodes each compressed member, applies
+   the same rules, recompresses deterministically with the original header
+   settings, drops a stored file name or comment that carries excluded data,
+   and re-hashes binders of decompressed-content hashes.
+2. **Rerun guard.** A sanitiser refuses to run when its provenance record
+   already exists, so a rerun cannot empty the audit trail.
+3. **Fixpoint re-hash.** Every earlier hash of a file, original or
+   intermediate, maps to its final hash. A self-check before any write fails the
+   run unless every binder entry holds the final hash and no earlier hash
+   remains in the group outside its provenance records.
+4. **Transitive citations.** The search for outside references covers full
+   SHA-256 values and blob IDs, including decompressed-content hashes, and
+   follows citations into accepted criteria. A dated historical record outside
+   the group (an observation, an audit citation or a commit-bound inventory)
+   keeps its original hash and does not block in-place sanitisation when the
+   original stays verifiable at a pinned commit through the group's provenance
+   and `PROVENANCE.md` names the record and its verification route. A live
+   manifest outside the group still blocks it. Re-hashing a dated record would
+   present sanitised bytes as the reported original (condition 5). A later
+   change to such a record goes only through the C3 route of the record's own
+   group. When the record belongs to the evidence chain of an accepted
+   criterion, the PR guard's chain check confirms before landing that the chain
+   resolves through the pinned-commit route; otherwise the criterion owner
+   reports the criterion for re-verification under condition 9 (B correction,
+   #699 issuecomment-7344370938).
+5. **Generic matches.** Pattern hits that are bundle-relative keys or
+   repository names, not a personal account or host, are classified by the
+   owning specialist and B, checked against the environment without printing
+   the value, and left unchanged.
+
+**Authority and limits:** part B of ADR-HW-PRIVACY-ISOLATION-20261202 and the
+authority clause of that ADR are unchanged. History rewrite, force-push,
+branch deletion and repository-protection changes stay owner decisions. No
+acceptance condition, evidence level, D1–D3 rule or H1 is relaxed.
+
+**Consequences:** evidence-group owners sanitise their groups under this
+procedure; CI keeps the inventory and the official recompute commands; B reviews
+every protected-file change; the PR guard verifies each renewed chain. The group
+tracker stays on #667.
+
+**Review criteria:** revisit when the first regenerated (not sanitised) group
+lands, when signed physical evidence exists, or when a chain check finds a
+defect this procedure does not cover.
+
+**Rollback:** revert the commit. The owner decision and B's rulings on #667 stay
+binding as recorded there.
+
 
 <!-- adr-slot: spare-4 -->
 
