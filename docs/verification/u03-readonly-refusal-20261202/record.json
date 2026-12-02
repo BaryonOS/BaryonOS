@@ -1,8 +1,8 @@
 {
   "kind": "local development evidence, KVM acceleration on a developer host; not hosted CI and not human evidence",
-  "task": "GOLF U03 boxes U03-1 (native refusal run) and U03-3 (unchanged-disk oracle), #667",
-  "source_commit": "4d531f7b84f774db7cd0374085d9ef5e88ee225a",
-  "source_sha256": "4aed7b4a50d547d900da2989c6902d710257f31e441aab459f24f832457481e0",
+  "task": "GOLF U03 boxes U03-1 (native refusal run) and U03-3 (unchanged-disk oracle with cold reopen), #667",
+  "source_commit": "0588ab86d1f424ccc650abee24ff7092fae7083f",
+  "source_sha256": "3553032ad6b85af638c82070e2a3f13982c6c4f52585b7068096233cab1b9aa4",
   "source_fingerprint_version": 3,
   "readonly_run": {
     "kernel_feature": "test-window-session-readonly",
@@ -57,8 +57,8 @@
       "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
     ],
     "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
-    "serial_sha256": "463c89246f0d78ba42a3907b7beb4b98f8ad85b07346dcdcc5faeb7aa0928979",
-    "duration_s": 9.28,
+    "serial_sha256": "be056a150e86e6b2017d443e8f0b872873345a86e9f368281a49380041c3146c",
+    "duration_s": 9.45,
     "phases": {
       "readonly-list": {
         "oracle": "readonly-list",
@@ -131,7 +131,7 @@
     "passed": true,
     "library_gate": true,
     "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
-    "serial_sha256": "8abc3a1d40d54d568c9c50ddaab8cad855ac96ddbdeab16b8bffe668b10f2892",
+    "serial_sha256": "595c764f615dd78b7d9d67d99ee7ddf9b13a3e3618ef57a6337e83c185c540d1",
     "disk_oracle_generation": 5,
     "phases": [
       "library-empty",
@@ -146,6 +146,48 @@
       "library-opened"
     ]
   },
+  "cold_reopen_of_the_identical_image": {
+    "what": "the existing cold-reopen gate (--library --library-cold-parent) booted a fresh VM on a verified copy of the parent image; the read-only run proved that image byte-identical afterwards, so this is the cold reopen of the post-refusal bytes",
+    "kernel_feature": "native-window-session-probe",
+    "raw_qemu_exit": 33,
+    "passed": true,
+    "library_gate": true,
+    "library_cold": true,
+    "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
+    "serial_sha256": "05110a8077c18878dad5e167e146376bfa82278ebb841297aba7646084fd4513",
+    "phases": {
+      "library-cold-list": {
+        "oracle": "library-cold-list",
+        "frame_sha256": "31dac1a1753b90db70f60353b69c916991ef7221af7df805a09a62a27a28e2be",
+        "ERRORS": 0,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      },
+      "library-cold-search": {
+        "oracle": "library-cold-search",
+        "frame_sha256": "120124b1b07f1d64cfc712e02a6f33a62fe42c629a2e492b78eb74a33890944c",
+        "ERRORS": 0,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      },
+      "library-cold-opened": {
+        "oracle": "library-cold-opened",
+        "frame_sha256": "3b21d2043df8e3d79df082ab08455b9b3784ecf42ea4a81f5d41cef0b5bec14e",
+        "ERRORS": 0,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      },
+      "library-cold-history": {
+        "oracle": "library-cold-history",
+        "frame_sha256": "aff6174d7b0548211d1bd0dc527f5ad7638cc172047d44e01eef1de8c3bb8f50",
+        "ERRORS": 0,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      }
+    },
+    "disk_oracle_generation": 5
+  },
+  "hash_equalities_checked": "readonly volume == readonly oracle disk == writable parent volume == cold-reopen volume == cold-reopen parent volume",
   "negative_control": "Kernel mutation (service writable, block grant writable, grant assertion removed) made the gate fail at phase readonly-organize-denied with TimeoutError after readonly-opened; the kernel source was restored afterwards.",
   "not_claimed": [
     "hosted TCG run (U03-4, CI)",

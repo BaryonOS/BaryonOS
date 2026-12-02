@@ -85,7 +85,9 @@ Er is niets gewijzigd.`). After shutdown the runner requires, from the kernel's
 live service words, `READ_ONLY=1`, exactly two `REJECTED` requests (one refused
 organize and one refused save), zero `COMMITS`, `UNKNOWN` and `UNCERTAIN`, and
 zero block writes and flushes. It also hashes the stopped disk image against the
-parent's bytes. The gate is not a full native gate (`native_gate` stays false).
+parent's bytes. Because the image is then byte-identical, the existing cold-reopen
+gate on the parent is the cold reopen of the post-refusal image; the hosted job runs
+it after this gate and compares the volume hashes. The gate is not a full native gate (`native_gate` stays false).
 A negative control that makes the whole profile writable fails at the first
 refusal phase. Hosted CI currently only compiles this profile; a hosted run job is
 a separate step. No human trial or account authentication is claimed.
