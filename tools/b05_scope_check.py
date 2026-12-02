@@ -7,6 +7,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SCOPE = Path("docs/security-review/scope.json")
 BOUNDARIES = {"syscalls-usercopy", "ipc-lengths", "capability-engine", "virtio-dma",
               "network-parsers", "elf-loader", "keyring-recovery"}
+# Owner decision O5 (2 December 2026, #667): optional additions the owner may include.
+# They never replace a required boundary.
+OPTIONAL_BOUNDARIES = {"tpm-boot-path", "anchor-authority", "keyring-lock-relay"}
 
 
 def check(root: Path = ROOT) -> dict:
@@ -15,14 +18,14 @@ def check(root: Path = ROOT) -> dict:
     if not isinstance(scope, dict) or set(scope) != {"status", "boundaries"} or scope["status"] != "PROPOSED":
         raise ValueError("review scope must remain PROPOSED")
     rows = scope["boundaries"]
-    if not isinstance(rows, list) or len(rows) != len(BOUNDARIES):
+    if not isinstance(rows, list) or not rows or len(rows) > len(BOUNDARIES | OPTIONAL_BOUNDARIES):
         raise ValueError("required review boundaries missing")
     seen, references = set(), 0
     for row in rows:
         if not isinstance(row, dict) or set(row) != {"id", "invariants", "files", "tests", "evidence"}:
             raise ValueError("invalid boundary")
         ident = row["id"]
-        if not isinstance(ident, str) or ident not in BOUNDARIES or ident in seen:
+        if not isinstance(ident, str) or ident not in BOUNDARIES | OPTIONAL_BOUNDARIES or ident in seen:
             raise ValueError("duplicate/unknown boundary")
         seen.add(ident)
         invariants = row["invariants"]
@@ -42,7 +45,10 @@ def check(root: Path = ROOT) -> dict:
                 if not actual.is_relative_to(root) or not actual.is_file():
                     raise ValueError("scope path escapes repository or is not a file")
                 references += 1
-    return dict(proposed=True, boundaries=len(seen), references=references,
+    if not BOUNDARIES <= seen:
+        raise ValueError("required review boundaries missing")
+    return dict(proposed=True, boundaries=len(seen), required=len(seen & BOUNDARIES),
+                optional=len(seen & OPTIONAL_BOUNDARIES), references=references,
                 limit="Path inventory only; no test execution, evidence acceptance or external review.")
 
 
