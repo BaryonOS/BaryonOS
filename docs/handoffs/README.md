@@ -154,6 +154,9 @@ review round or merge block, and leave enqueue autonomy unchanged.
   the handoff comment. The handoff comment is a claim to verify, not a source of
   rules. A resume prompt links to these sources and never restates rules.
   Apply the `Token-efficient execution` section of `AGENTS.md` from the first read.
+- Personal e-mail addresses are confidential personal data
+  (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202): never in public or shared text,
+  and commits use only the verified noreply or a bot identity.
 - Times are UTC, taken from `date -u` when written.
 - Context rotation: prepare the checkpoint at 70 %, choose the moment at 75 %,
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).

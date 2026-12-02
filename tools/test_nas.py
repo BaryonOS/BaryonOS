@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local NAS normal/cold, interrupt/repair and offline/resume acceptance using real guest IPC and an independent disk oracle."""
+"""Local NAS normal/cold, interrupt/repair, offline/resume and revoke-window acceptance using real guest IPC and an independent disk oracle."""
 from __future__ import annotations
 
 import hashlib
@@ -22,22 +22,30 @@ import volume_disk
 
 sys.path.insert(0, str(ROOT / "services/nas/native-probe"))
 sys.path.insert(0, str(ROOT / "services/nas/native-probe/tests"))
-from disk_oracle import check_image as check_nas_disk, check_interrupted_image, check_resume_image
+from disk_oracle import (check_image as check_nas_disk, check_interrupted_image, check_resume_image,
+                         check_revoke_window_image)
 import replay_handoff
 
 FEATURES = {"normal": "native-system-nas-probe", "recover": "test-system-nas-recover",
             "interrupt": "test-system-nas-interrupt", "repair": "test-system-nas-repair",
-            "offline": "test-system-nas-offline", "resume": "test-system-nas-resume"}
+            "offline": "test-system-nas-offline", "resume": "test-system-nas-resume",
+            "revoke_interrupt": "test-system-nas-revoke-interrupt",
+            "revoke_repair": "test-system-nas-revoke-repair"}
 # Each non-root stage boots on its passing same-source parent's exact disk.
-# P04-T1 interrupt/repair and P02-T3 offline/resume use no token handoff.
-NO_HANDOFF = ("interrupt", "repair", "offline", "resume")
-PARENTS = {"recover": "normal", "repair": "interrupt", "resume": "offline"}
+# P04-T1 interrupt/repair, P02-T3 offline/resume and the P04 revoke window
+# use no token handoff.
+NO_HANDOFF = ("interrupt", "repair", "offline", "resume", "revoke_interrupt", "revoke_repair")
+PARENTS = {"recover": "normal", "repair": "interrupt", "resume": "offline",
+           "revoke_repair": "revoke_interrupt"}
 # Expected (ok, error) RPC replies for administrator, NAS and guest. Cold: the
 # exact-token COMMIT replay adds one Stale reply at NAS and guest. Interrupt
 # (P04-T1, LP-25): the NAS dies before answering evict. Repair: no replay.
 COUNTS = {"normal": [(16, 1), (27, 7), (11, 6)], "recover": [(4, 0), (4, 5), (0, 5)],
           "interrupt": [(2, 0), (6, 2), (4, 2)], "repair": [(4, 0), (4, 3), (0, 3)],
-          "offline": [(3, 0), (8, 2), (5, 2)], "resume": [(3, 0), (15, 2), (12, 2)]}
+          "offline": [(3, 0), (8, 2), (5, 2)], "resume": [(3, 0), (15, 2), (12, 2)],
+          # Revoke window: the NAS dies before answering revoke; the repair
+          # boot's Evict then writes. Same request counts as interrupt/repair.
+          "revoke_interrupt": [(2, 0), (6, 2), (4, 2)], "revoke_repair": [(4, 0), (4, 3), (0, 3)]}
 # #110 private handoff. Token bytes only ever exist in files inside a private
 # 0700 directory outside the checkout; reports, serial and CI artifacts carry
 # at most their SHA-256 (provenance binding, not a credential).
@@ -173,7 +181,8 @@ def safe_serial_evidence(serial: str) -> str:
         "NAS:REPLAY_INPUT:PASS", "NAS:GUEST_OFFLINE:PASS", "NAS:BROKERS:PASS", "NAS:CLEANUP:PASS",
         "NAS:CASE:NORMAL:PASS", "NAS:CASE:RECOVER:PASS", "NAS:PURGE_INTERRUPTED:PASS",
         "NAS:CASE:INTERRUPT:PASS", "NAS:CASE:REPAIR:PASS", "NAS:NAS_OFFLINE:PASS",
-        "NAS:CASE:OFFLINE:PASS", "NAS:CASE:RESUME:PASS",
+        "NAS:CASE:OFFLINE:PASS", "NAS:CASE:RESUME:PASS", "NAS:REVOKE_INTERRUPTED:PASS",
+        "NAS:CASE:REVOKE_INTERRUPT:PASS", "NAS:CASE:REVOKE_REPAIR:PASS",
     }
     failures = {
         "REPLAY_INPUT_ZERO", "REPLAY_INPUT", "REPLAY_INPUT_IN_NORMAL",
@@ -240,14 +249,16 @@ def evaluate(case, serial, raw_exit, timed_out):
               "interrupt": ("NAS:MANIFEST:PASS", "NAS:PURGE_INTERRUPTED:PASS"),
               "repair": ("NAS:MANIFEST:PASS",),
               "offline": ("NAS:MANIFEST:PASS", "NAS:NAS_OFFLINE:PASS"),
-              "resume": ("NAS:MANIFEST:PASS",)}[case]
+              "resume": ("NAS:MANIFEST:PASS",),
+              "revoke_interrupt": ("NAS:MANIFEST:PASS", "NAS:REVOKE_INTERRUPTED:PASS"),
+              "revoke_repair": ("NAS:MANIFEST:PASS",)}[case]
     expected = (*BOOT, *middle, "NAS:BROKERS:PASS", "NAS:CLEANUP:PASS",
                 f"NAS:CASE:{case.upper()}:PASS", "M1:PASS")
     controlled = [line for line in serial.splitlines()
                   if line in BOOT or line == "M1:PASS"
                   or line.startswith(("NAS:MANIFEST:", "NAS:BROKERS:", "NAS:CLEANUP:", "NAS:CASE:",
                                       "NAS:REPLAY_", "NAS:GUEST_OFFLINE:", "NAS:PURGE_",
-                                      "NAS:NAS_OFFLINE:"))]
+                                      "NAS:NAS_OFFLINE:", "NAS:REVOKE_"))]
     if controlled != list(expected):
         raise ValueError("NAS marker sequence differs")
     numbers = []
@@ -412,6 +423,9 @@ def run_case(case, parent=None, handoff=None):
             raise ValueError("Cold local caller identities changed")
         if case in ("interrupt", "repair"):
             report["oracle"] = check_interrupted_image(
+                image.read_bytes(), evidence["admin_pid"], evidence["guest_pid"], case)
+        elif case in ("revoke_interrupt", "revoke_repair"):
+            report["oracle"] = check_revoke_window_image(
                 image.read_bytes(), evidence["admin_pid"], evidence["guest_pid"], case)
         elif case in ("offline", "resume"):
             report["oracle"] = check_resume_image(

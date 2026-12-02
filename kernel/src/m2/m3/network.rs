@@ -254,6 +254,12 @@ pub(super) fn syscall(s: &mut State, slot: usize, number: u64, args: [u64; 6]) -
             if code == -14 && matches!(number, 0x70..=0x72) && super::system::resumed() {
                 return (code, 0);
             }
+            // H04-TXDOWN: -27 is a completion (counted at collection), not a
+            // refusal; like -8 it is never counted in `denied`.
+            #[cfg(feature = "test-system-net-link")]
+            if code == link::TX_EDGE && number == 0x71 {
+                return (code, 0);
+            }
             if code != -8 {
                 runtime().denied += 1;
             }
@@ -318,6 +324,10 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
                 .map_err(error)?;
             r.next_ticket = next;
             r.pending = Some((pid, key, ticket));
+            // Records the publication epoch; before the submission count so
+            // the TXDOWN snapshot sees the state just before this 0x70.
+            #[cfg(feature = "test-system-net-link")]
+            link::published(r, ticket, s.ticks, a[3]);
             r.tx_submitted += 1;
             #[cfg(feature = "test-net-service-device-reset")]
             if r.fault.armed && r.fault.ticket == 0 {
@@ -349,6 +359,8 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
                 return result.map(|n| n as u64);
             }
             if r.pending == Some((pid, key, a[1])) {
+                #[cfg(feature = "test-system-net-link-txdown")]
+                link::held_read(r, a[1]);
                 return Err(-8);
             }
             Err(-1)
@@ -445,12 +457,29 @@ pub(super) fn broker_tick(s: &State) {
     if link::poll(r, s.ticks) {
         return;
     }
-    if let Some(binding) = r.pending {
+    // H04-TXDOWN: the held ticket skips only poll_tx (RX polling continues)
+    // until its edge depth or its own TX deadline, where poll_tx gives -13.
+    // Without the feature this expands to exactly `r.pending`.
+    #[cfg(not(feature = "test-system-net-link-txdown"))]
+    macro_rules! collectable {
+        ($r:expr, $now:expr) => {
+            $r.pending
+        };
+    }
+    #[cfg(feature = "test-system-net-link-txdown")]
+    macro_rules! collectable {
+        ($r:expr, $now:expr) => {
+            link::collectable($r, $now)
+        };
+    }
+    if let Some(binding) = collectable!(r, s.ticks) {
         match r.device.as_mut().unwrap().poll_tx(s.ticks) {
             Ok(Some(length)) => {
                 r.pending = None;
                 r.completed = Some((binding, Ok(length)));
                 r.tx_completed += 1;
+                #[cfg(feature = "test-system-net-link")]
+                link::collected(r);
             }
             Ok(None) => {}
             Err(e) => {
@@ -600,6 +629,14 @@ pub(super) fn print_and_check(tx: u64, rx: u64) {
             assert_eq!(r.resets, 1);
             assert_eq!(r.reset_acks, 1);
         }
+    } else if cfg!(any(
+        feature = "test-system-net-link-txdown",
+        feature = "test-system-net-link-txctl"
+    )) {
+        // H04-TXDOWN probe modes skip the base ARP/UDP/DNS phase; the exact
+        // window deltas are asserted in link::check_and_print.
+        assert!(r.rx_completed == 0 && r.rx_delivered == 0 && r.timeouts == 0);
+        assert!(r.resets == 1 && r.reset_acks == 1 && !r.quarantined);
     } else {
         assert!(r.tx_completed >= 4 && r.rx_delivered >= 5 && r.denied >= 7 && r.timeouts == 0);
     }
@@ -657,9 +694,34 @@ pub(super) mod link {
     #[cfg(not(feature = "native-net-service"))]
     pub(in super::super) const MODE: u64 = if cfg!(feature = "test-system-net-link-storm") {
         2
+    } else if cfg!(feature = "test-system-net-link-txdown2") {
+        4
+    } else if cfg!(feature = "test-system-net-link-txdown") {
+        3
+    } else if cfg!(feature = "test-system-net-link-txctl") {
+        5
     } else {
         1
     };
+    /// H04-TXDOWN: a TX completion collected in a later kernel link epoch than
+    /// its publication. A completion, not a refusal; -27 is the first free
+    /// value after -23 LINK_DOWN, -24 quarantine, -25 KL2 and -26 remount.
+    pub(super) const TX_EDGE: i64 = -27;
+    /// Epoch advance that ends the hold of the first accepted TX.
+    #[cfg(feature = "test-system-net-link-txdown")]
+    const DEPTH: u64 = if cfg!(feature = "test-system-net-link-txdown2") {
+        2
+    } else {
+        1
+    };
+    /// Counters snapshotted at the first accepted 0x70 of a TXDOWN probe:
+    /// tx_submitted, tx_completed, tx_edge_completed, denied, tx_refused,
+    /// timeouts.
+    #[cfg(any(
+        feature = "test-system-net-link-txdown",
+        feature = "test-system-net-link-txctl"
+    ))]
+    type Snapshot = [u64; 6];
 
     #[derive(Clone, Copy)]
     struct Counters {
@@ -674,6 +736,7 @@ pub(super) mod link {
         windows: u64,
         window_delta: u64,
         queries: u64,
+        tx_edge_completed: u64,
     }
     pub(super) struct Link {
         monitor: Option<LinkMonitor>,
@@ -689,6 +752,20 @@ pub(super) mod link {
         /// Ticks of the last real down and up edges (N02-T3b ordering proof).
         #[cfg(feature = "test-net-service-link")]
         edge_ticks: (u64, u64),
+        /// Kernel epoch at the publication of the pending TX (None without
+        /// STATUS: then -27 never occurs).
+        tx_epoch: Option<u64>,
+        #[cfg(any(
+            feature = "test-system-net-link-txdown",
+            feature = "test-system-net-link-txctl"
+        ))]
+        snapshot: Option<Snapshot>,
+        /// The held first ticket: (ticket, publication epoch, TX deadline).
+        #[cfg(feature = "test-system-net-link-txdown")]
+        hold: Option<(u64, u64, u64)>,
+        /// NETLINK:TX_HELD printed (once per boot).
+        #[cfg(feature = "test-system-net-link-txdown")]
+        held_marked: bool,
     }
     impl Link {
         pub(super) const NEW: Self = Self {
@@ -712,10 +789,99 @@ pub(super) mod link {
                 windows: 0,
                 window_delta: 0,
                 queries: 0,
+                tx_edge_completed: 0,
             },
             #[cfg(feature = "test-net-service-link")]
             edge_ticks: (0, 0),
+            tx_epoch: None,
+            #[cfg(any(
+                feature = "test-system-net-link-txdown",
+                feature = "test-system-net-link-txctl"
+            ))]
+            snapshot: None,
+            #[cfg(feature = "test-system-net-link-txdown")]
+            hold: None,
+            #[cfg(feature = "test-system-net-link-txdown")]
+            held_marked: false,
         };
+    }
+
+    /// After an accepted 0x70 published `ticket` with TX deadline
+    /// `now + timeout`; before `tx_submitted` counts it.
+    pub(super) fn published(r: &mut Runtime, ticket: u64, now: u64, timeout: u64) {
+        let _ = (ticket, now, timeout);
+        // Publication requires a usable link, so a recorded epoch is up.
+        r.link.tx_epoch = r.link.state.map(|(epoch, _)| epoch);
+        #[cfg(any(
+            feature = "test-system-net-link-txdown",
+            feature = "test-system-net-link-txctl"
+        ))]
+        if r.link.snapshot.is_none() {
+            r.link.snapshot = Some([
+                r.tx_submitted,
+                r.tx_completed,
+                r.link.counters.tx_edge_completed,
+                r.denied,
+                r.link.counters.tx_refused,
+                r.timeouts,
+            ]);
+            #[cfg(feature = "test-system-net-link-txdown")]
+            if let Some(epoch) = r.link.tx_epoch {
+                r.link.hold = Some((ticket, epoch, now.saturating_add(timeout)));
+            }
+        }
+    }
+
+    /// True while the held ticket must not be collected: its epoch advance
+    /// is below DEPTH and its TX deadline has not arrived.
+    #[cfg(feature = "test-system-net-link-txdown")]
+    pub(super) fn hold(r: &Runtime, now: u64) -> bool {
+        match (r.link.hold, r.link.state) {
+            (Some((_, start, deadline)), Some((epoch, _))) => {
+                now < deadline && epoch.saturating_sub(start) < DEPTH
+            }
+            _ => false,
+        }
+    }
+
+    /// The pending binding unless the hold applies to it this tick.
+    #[cfg(feature = "test-system-net-link-txdown")]
+    pub(super) fn collectable(r: &Runtime, now: u64) -> Option<Binding> {
+        r.pending.filter(|_| !hold(r, now))
+    }
+
+    /// Runner handshake: the owner read the held ticket and got Again.
+    #[cfg(feature = "test-system-net-link-txdown")]
+    pub(super) fn held_read(r: &mut Runtime, ticket: u64) {
+        if !r.link.held_marked && r.link.hold.is_some_and(|(held, _, _)| held == ticket) {
+            r.link.held_marked = true;
+            print_number(b"NETLINK:TX_HELD:", ticket);
+        }
+    }
+
+    /// After broker_tick collected an `Ok(length)` TX completion through
+    /// poll_tx: a later kernel epoch than at publication makes it -27.
+    /// Error, deadline, reset and owner-exit paths never get here.
+    pub(super) fn collected(r: &mut Runtime) {
+        let published = r.link.tx_epoch.take();
+        #[cfg(feature = "test-system-net-link-txdown")]
+        {
+            r.link.hold = None;
+        }
+        if let (Some(at), Some((epoch, _)), Some((binding, Ok(_)))) =
+            (published, r.link.state, r.completed)
+        {
+            if at != epoch {
+                r.completed = Some((binding, Err(TX_EDGE)));
+                r.link.counters.tx_edge_completed += 1;
+                print_number(b"NETLINK:TX_EDGE:", epoch);
+            }
+        }
+        #[cfg(any(
+            feature = "test-system-net-link-txdown",
+            feature = "test-system-net-link-txctl"
+        ))]
+        print_number(b"NETLINK:TX_COLLECTED:", r.tx_completed);
     }
 
     pub(super) fn attach(link: &mut Link, device: &Device) {
@@ -1019,6 +1185,8 @@ pub(super) mod link {
         // service ignored the refusal.
         assert!(c.tx_refused <= 1 && c.rx_refused <= 1);
         assert!(c.queries > 0 && 0 < down && down < up);
+        // H04-TXDOWN: every edge completion is also a completion.
+        assert!(c.tx_edge_completed <= r.tx_completed);
         (down, up)
     }
 
@@ -1060,6 +1228,7 @@ pub(super) mod link {
             (b"SYSTEM:NETLINK_OBSERVATIONS:", observations),
             (b"SYSTEM:NETLINK_BUSY:", c.busy),
             (b"SYSTEM:NETLINK_QUERIES:", c.queries),
+            (b"SYSTEM:NETLINK_TX_EDGE_COMPLETED:", c.tx_edge_completed),
             (b"SYSTEM:NETLINK_PROBE_SUPPORTED:", probe[0]),
             (b"SYSTEM:NETLINK_PROBE_FIRST_EPOCH:", probe[1]),
             (b"SYSTEM:NETLINK_PROBE_DOWN_EPOCH:", probe[2]),
@@ -1084,6 +1253,23 @@ pub(super) mod link {
                     [1, 9, 9, 5, 4, 0, 0, 0, 1, 4, 0, 1],
                     [1, 1, 0, 0, 0, 0, 0, 0, 0, 3, 2, 1],
                 )
+            } else if cfg!(feature = "test-system-net-link-txdown2") {
+                // Off then on: one closed window. The probe observes the up
+                // epoch only; the down epoch can pass while it polls 0x71.
+                (
+                    [1, 3, 3, 2, 1, 0, 0, 0, 0, 1, 0, 0],
+                    [1, 1, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0],
+                )
+            } else if cfg!(any(
+                feature = "test-system-net-link-txdown",
+                feature = "test-system-net-link-txctl"
+            )) {
+                // One down edge; the window is still open at owner exit, so
+                // it is never counted as closed. One TX refused while down.
+                (
+                    [1, 2, 2, 1, 1, 0, 1, 0, 0, 0, 0, 0],
+                    [1, 1, 2, 0, 1, 0, 0, 0, 0, 3, 0, 0],
+                )
             } else if l.supported {
                 (
                     [1, 3, 3, 2, 1, 0, 1, 1, 1, 1, 0, 0],
@@ -1105,5 +1291,71 @@ pub(super) mod link {
             assert_eq!(last, epoch);
         }
         assert!(observations >= c.events && (!l.supported || c.queries > 0));
+        // H04-TXDOWN: every edge completion is also a completion.
+        assert!(c.tx_edge_completed <= r.tx_completed);
+        // The harness drops the link on a quiet wire (no TX in flight at the
+        // edge), so only the TXDOWN profiles may see a TX cross an edge.
+        #[cfg(not(any(
+            feature = "test-system-net-link-txdown",
+            feature = "test-system-net-link-txctl"
+        )))]
+        assert_eq!(c.tx_edge_completed, 0, "no TX crosses an edge");
+        #[cfg(any(
+            feature = "test-system-net-link-txdown",
+            feature = "test-system-net-link-txctl"
+        ))]
+        check_txprobe(r);
+    }
+
+    /// H04-TXDOWN acceptance table: deltas from the snapshot at the first
+    /// accepted 0x70 to owner exit. `denied` is the table value plus the two
+    /// stale-capability refusals (0x70 and 0x74 -> -4) inside the window.
+    #[cfg(all(
+        not(feature = "native-net-service"),
+        any(
+            feature = "test-system-net-link-txdown",
+            feature = "test-system-net-link-txctl"
+        )
+    ))]
+    fn check_txprobe(r: &Runtime) {
+        let before = r
+            .link
+            .snapshot
+            .unwrap_or_else(|| panic!("TXDOWN snapshot missing"));
+        let now = [
+            r.tx_submitted,
+            r.tx_completed,
+            r.link.counters.tx_edge_completed,
+            r.denied,
+            r.link.counters.tx_refused,
+            r.timeouts,
+        ];
+        let mut delta = [0; 6];
+        for (index, value) in delta.iter_mut().enumerate() {
+            *value = now[index]
+                .checked_sub(before[index])
+                .unwrap_or_else(|| panic!("TXDOWN counter decreased"));
+        }
+        for (label, value) in [
+            (&b"SYSTEM:NETLINK_TXPROBE_SUBMITTED:"[..], delta[0]),
+            (b"SYSTEM:NETLINK_TXPROBE_COMPLETED:", delta[1]),
+            (b"SYSTEM:NETLINK_TXPROBE_EDGE_COMPLETED:", delta[2]),
+            (b"SYSTEM:NETLINK_TXPROBE_DENIED:", delta[3]),
+            (b"SYSTEM:NETLINK_TXPROBE_TX_REFUSED:", delta[4]),
+            (b"SYSTEM:NETLINK_TXPROBE_TIMEOUTS:", delta[5]),
+        ] {
+            print_number(label, value);
+        }
+        // submitted, completed, edge completed, denied (+2), tx refused, timeouts.
+        let expected: [u64; 6] = if cfg!(feature = "test-system-net-link-txdown2") {
+            [2, 2, 1, 1 + 2, 0, 0]
+        } else if cfg!(feature = "test-system-net-link-txdown") {
+            [1, 1, 1, 2 + 2, 1, 0]
+        } else {
+            [1, 1, 0, 2 + 2, 1, 0]
+        };
+        assert_eq!(delta, expected, "TXDOWN window deltas");
+        // The only stop is the owner-exit stop, and it was acknowledged.
+        assert!(r.resets == 1 && r.reset_acks == 1 && !r.quarantined && r.offline != 0);
     }
 }

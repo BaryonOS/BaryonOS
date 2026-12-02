@@ -15,6 +15,7 @@ preserve all mandatory features, evidence levels and stop/resume rules. Booting 
 or saving a note is no longer an adequate end goal. A partial commit, passing build
 or partial probe does not complete that assignment.
 
+In a networked Git checkout, read the canonical instructions from `origin/main` after `git fetch origin`, not from a possibly stale shared checkout; an offline or read-only session uses its supplied source-bound instructions and reports the freshness of those instructions as unverified, without gaining network or credential access.
 Start with the branch, HEAD and `git status --short`; preserve unfinished user work. After `/clear` or a restart, first read your role contract `.agents/roles/specialist_<role>.md`, `docs/handoffs/README.md` and your `docs/handoffs/<role>/CURRENT.md`, before any handoff comment; a handoff is a claim to verify, and a resume prompt links to these sources and never restates rules. In a new session, read docs/STATUS.md and the current relevant checkpoint at the top of docs/PROJECT-STATE.md. Read README.md and docs/LOCAL-PRIVACY-CONTRACT.md once for missing product or security context; do not reload unchanged history. Then read the relevant decisions in docs/DECISIONS.md, implementation specifications and all local AGENTS.md files beneath the directories being changed. Extend this reading when dependencies or a changed trust boundary require it; a short reading route is not a reason to skip security contracts.
 For topic lookup, start at `docs/project-docs/index.md` and open only the relevant
 maintained pages. That navigation layer links to canonical sources; it does not replace
@@ -48,7 +49,8 @@ The plugin does not replace hosted Graphify, native gates or existing permission
 Quality and complete acceptance criteria take precedence over context reduction;
 UI/UX tasks retain the approved references and visual, interaction and accessibility checks.
 Client setup and evidence limits are documented in `docs/TOKEN-GUARD.md`.
-Client-side tools such as RTK output filtering and the Ponytail minimal-change skill may be used where the client provides them; they do not replace preserved exit codes, hosted Graphify or native gates. Use one output wrapper per command: never wrap `tools/tokenguard.py run` in `rtk` or the reverse.
+Client-side tools such as RTK output filtering and the Ponytail minimal-change skill may be used where the client provides them; they do not replace preserved exit codes, hosted Graphify or native gates.
+Approved review tools: the ECC (Everything Claude Code) review agents, which are a client-side plugin available where the client provides it, and the hosted CodeRabbit reviewer. Their findings are input for verification, not acceptance; they do not replace exit codes, native gates or protected-file review. CodeRabbit merge-block rules are in [`docs/CI.md`](docs/CI.md#coderabbit-and-merge-blocks). Use one output wrapper per command: never wrap `tools/tokenguard.py run` in `rtk` or the reverse.
 
 ## Product ambition
 
