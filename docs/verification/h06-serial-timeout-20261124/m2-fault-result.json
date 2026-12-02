@@ -61,7 +61,7 @@
     "code": "/usr/share/OVMF/OVMF_CODE_4M.fd",
     "code_sha256": "874f15a7c9110e78a89db159f0f68fc97e9076b74777520de1c235426f758aa7"
   },
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/h06-t7/build/r/hwinv-m2-fault-947c97383b",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/h06-t7/build/r/hwinv-m2-fault-947c97383b",
   "stdout": "\u001b[2J\u001b[001;001H\u001b[=3h\u001b[2J\u001b[001;001H\u001b[2J\u001b[001;001H\u001b[8;056;240t\u001b[2J\u001b[001;001HBdsDxe: loading Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)\r\nBdsDxe: starting Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)\r\nBOOT:EBS_OK\nKERNEL:ENTRY\nBOOTINFO:OK\nKS-01:PASS\nKS-02:PASS\nACPI:UNAVAILABLE:NO_DMAR\nDEVICE-EXECUTION:BLOCKED:ADAPTER_ABSENT\nKS-03:PASS\nM2:FAULT:KERNEL_UD:PASS\nM2:FAIL:KERNEL_EXCEPTION\n",
   "artifacts": {
     "OVMF_CODE.fd": "874f15a7c9110e78a89db159f0f68fc97e9076b74777520de1c235426f758aa7",
