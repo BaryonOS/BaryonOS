@@ -117,10 +117,14 @@ def scan_line(path: str, text: str, entries: list[dict], denylist: list[str]) ->
 
 
 def added_lines(base: str, head: str, root: Path = ROOT) -> list[tuple[str, int, str]]:
-    """(path, line, text) for every line that head adds relative to base; binary files are skipped."""
+    """(path, line, text) for every line head adds relative to base.
+
+    Renames are not detected: a moved file counts as added in full, so moving an unsanitised
+    file elsewhere is scanned completely. Binary files are skipped.
+    """
     diff = subprocess.run(
         ["git", "-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--unified=0",
-         "--diff-filter=AMR", "-M", base, head, "--"],
+         "--diff-filter=AM", "--no-renames", base, head, "--"],
         cwd=root, check=True, capture_output=True, text=True, errors="replace").stdout
     lines, path, number = [], None, 0
     for raw in diff.splitlines():

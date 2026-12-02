@@ -117,6 +117,14 @@ class Diff(unittest.TestCase):
         lines = scan.added_lines("HEAD~1", "HEAD", self.repo)
         self.assertEqual(lines, [("a.txt", 2, f"new {MAC}"), ("b.txt", 1, "one"), ("b.txt", 2, "two")])
 
+    def test_a_moved_file_is_scanned_in_full(self):
+        (self.repo / "evidence").mkdir()
+        self.git("mv", "a.txt", "evidence/a.txt")
+        self.git("commit", "-q", "-m", "move")
+        lines = scan.added_lines("HEAD~1", "HEAD", self.repo)
+        self.assertEqual(lines, [("evidence/a.txt", 1, "keep"), ("evidence/a.txt", 2, f"old {HOME}")])
+        self.assertEqual(scan.scan_line(*lines[1][::2], [], []), ["home-path"])
+
     def test_output_names_location_and_rule_but_never_the_value(self):
         (self.repo / "a.txt").write_text(f"keep\nnew {MAC}\n", encoding="utf-8")
         self.git("commit", "-q", "-am", "change")
