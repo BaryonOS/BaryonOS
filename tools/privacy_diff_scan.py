@@ -25,8 +25,8 @@ GENERIC_HOMES = {"agent", "claude", "runner"}
 NAME = r"([A-Za-z0-9_][A-Za-z0-9_.-]*)"
 RULES = {
     "home-path": [
-        # Any `/home/<name>` segment, also nested (/mnt/backup/home/x) or in a repository path; a relative
-        # `home/<name>` (tar listings, ../home/x) only in lower case, so prose such as Home/End passes.
+        # Any home segment followed by a name, also below a mount point or inside a repository path; a
+        # relative one (tar listings, parent-relative paths) only in lower case, so key names in prose pass.
         re.compile(r"/+(?:home|HOME)/+" + NAME),
         re.compile(r"(?:^|(?<=[\s\"'=:(\[,;`]))/+home/+" + NAME, re.IGNORECASE),  # any case at a path root
         re.compile(r"(?<![\w.$/-])home/+" + NAME),
@@ -37,7 +37,7 @@ RULES = {
         re.compile(r"\b[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/)([A-Za-z0-9][^\\/\s\"'<>%$]*)", re.IGNORECASE),
         re.compile(r"(?<![\w.-])(?:/mnt)?/[A-Za-z]/Users/" + NAME, re.IGNORECASE),  # WSL and Git Bash
     ],
-    "macos-user-path": [  # APFS is case-insensitive; nested volumes (/Volumes/Data/Users/x) count too
+    "macos-user-path": [  # APFS is case-insensitive; a Users segment on another volume counts too
         re.compile(r"/Users/+" + NAME),
         re.compile(r"(?:^|(?<=[\s\"'=:(\[,;`]))/users/+" + NAME),          # lower case at a path root
         re.compile(r"\\/Users\\/" + NAME, re.IGNORECASE),           # JSON-escaped
