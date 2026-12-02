@@ -54,7 +54,7 @@ fn refused(
     sequence: &mut u64,
     physical: PhysicalKey,
     control: bool,
-) -> Result<(), nieuw_os_materiaal::controller::Error> {
+) -> Result<(), Error> {
     let mut outcome = Ok(());
     for action in [KeyAction::Press, KeyAction::Release] {
         *sequence += 1;
