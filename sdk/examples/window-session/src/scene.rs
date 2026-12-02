@@ -436,7 +436,8 @@ impl Scene {
         )
     }
     fn open_window_menu(&mut self) {
-        if self.focused_visible() {
+        // The menu is compositor-owned, so a retired fallback keeps it.
+        if self.visible(self.focused) {
             self.palette_close();
             self.cancel_pointer();
             self.window_menu_target = self.focused;
@@ -1498,10 +1499,6 @@ impl Scene {
                 }
                 let frame = self.frame(index);
                 if frame.contains(x as i32, y as i32) {
-                    if self.retired[index] {
-                        self.select(index)?;
-                        return Ok(None);
-                    }
                     self.select(index)?;
                     if y < self.windows[index].body.y as u32 {
                         if self.window_menu_button(index).contains(x as i32, y as i32) {
@@ -1518,7 +1515,8 @@ impl Scene {
                         self.drag = Some((index, x as i32 - b.x, y as i32 - b.y));
                         return Ok(None);
                     }
-                    return Ok(Some(index));
+                    // Title-bar controls stay compositor-owned; a retired body only takes focus.
+                    return Ok((!self.retired[index]).then_some(index));
                 }
             }
             return Ok(None);

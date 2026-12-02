@@ -174,3 +174,50 @@ fn retiring_focused_leaf_does_not_restore_a_minimized_peer() {
     scene.select(1).unwrap();
     assert!(scene.focused_visible());
 }
+
+#[test]
+fn retired_leaf_keeps_trusted_title_bar_controls_without_body_delivery() {
+    use nieuw_os_graphics::Rect;
+    use nieuw_os_window_session::scene::WindowState;
+    fn centre(rect: Rect) -> (u32, u32) {
+        (
+            (rect.x + rect.width as i32 / 2) as u32,
+            (rect.y + rect.height as i32 / 2) as u32,
+        )
+    }
+    // A fresh scene per gesture; the fallback is raised so no click hits the peer.
+    fn retired(dead: usize) -> Scene {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        scene.retire_leaf(dead, &mut damage).unwrap();
+        scene.select(dead).unwrap();
+        scene
+    }
+    for dead in 0..2 {
+        let mut scene = retired(dead);
+        let (x, y) = centre(scene.minimize_button(dead));
+        assert_eq!(scene.mouse(x, y, true, true), Ok(None));
+        assert_eq!(scene.window_state(dead), Some(WindowState::Minimized));
+
+        let mut scene = retired(dead);
+        let (x, y) = centre(scene.window_menu_button(dead));
+        assert_eq!(scene.mouse(x, y, true, true), Ok(None));
+        assert!(scene.window_menu_is_open());
+
+        let mut scene = retired(dead);
+        let frame = scene.frame(dead);
+        let (x, y) = ((frame.x + 80) as u32, (frame.y + 15) as u32);
+        let before = scene.windows[dead].body;
+        assert_eq!(scene.mouse(x, y, true, true), Ok(None));
+        assert_eq!(scene.mouse(x - 30, y + 20, false, true), Ok(None));
+        assert_ne!(scene.windows[dead].body, before);
+
+        let mut scene = retired(dead);
+        let body = scene.windows[dead].body;
+        let (x, y) = ((body.x + 8) as u32, (body.y + 8) as u32);
+        assert_eq!(scene.mouse(x, y, true, true), Ok(None));
+        assert_eq!(scene.focused, dead);
+        assert_eq!(scene.mouse(x, y, false, true), Ok(None));
+        assert_eq!(scene.mouse(x, y, false, false), Ok(None));
+    }
+}
