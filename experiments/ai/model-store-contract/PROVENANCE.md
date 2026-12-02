@@ -9,8 +9,9 @@ gave GO on this route beforehand.
 ## Change
 
 - Line 86 only. A personal account name used as a branch-name prefix was
-  replaced by the placeholder `<user>/`. This removed a value and added
-  nothing; no other byte changed.
+  replaced by the non-identifying placeholder `<user>/`. The identifying value
+  was removed and only the placeholder was inserted in its place; no other
+  byte changed.
 - Category: bound only by dated, commit-bound records (B classification,
   2026-12-02). L01 is open, so no accepted criterion depends on these bytes.
   `docs/progress.json` names only the path, which stays valid, so the progress
