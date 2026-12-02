@@ -1,7 +1,11 @@
 {
   "kind": "regenerated",
   "statement": "not the original",
-  "decision": "Owner decision 2026-12-02 (#667 issuecomment-7342729293), B refinement issuecomment-7342769609; G GO category C; B GO for the A group",
+  "decision": "Owner decision 2026-12-02 (#667 issuecomment-7342729293) with B's refinement (issuecomment-7342769609) and G GO (category C).",
+  "reviews": {
+    "receipt_redaction": "B GO, category C1, on #691 at head 612f0ddd (docs/roadmap-pipeline/receipts/A03-T1.json only).",
+    "regenerated_evidence": "B prior-review GO on #691 at head e486eaed (this directory, before the provenance clarifications of the next head). The PR guard's independent chain check (owner condition 7) is separate and still required."
+  },
   "original": {
     "directory": "sdk/examples/image-viewer/verification",
     "introduced_in": "c210366dd0f40c61c9f06f251bf525bebdbfbf90",
@@ -135,9 +139,26 @@
       "viewer-final-fmt": "same as original (exit 0)",
       "viewer-final-target": "same as original (exit 0)"
     },
-    "host_tests": "15 passed (1 + 14 + 0), equal to the original 15",
-    "manifest_tool": "No official tool exists for this ad-hoc R22 leaf manifest; it was recomputed by a recorded script with SHA-256 over each log file.",
+    "host_tests": "15 passed (1 + 14 + 0), equal to the original 15; the same test names and results as the original, compared order-insensitively",
+    "log_comparison": {
+      "viewer-final-tests.stdout.txt": "differs from the original",
+      "viewer-final-tests.stderr.txt": "differs from the original",
+      "viewer-final-clippy.stdout.txt": "byte-identical to the original",
+      "viewer-final-clippy.stderr.txt": "differs from the original",
+      "viewer-final-fmt.stdout.txt": "byte-identical to the original",
+      "viewer-final-fmt.stderr.txt": "byte-identical to the original",
+      "viewer-final-target.stdout.txt": "byte-identical to the original",
+      "viewer-final-target.stderr.txt": "differs from the original"
+    },
+    "log_comparison_note": "Only the empty logs are byte-identical. viewer-final-tests.stdout.txt lists the same 15 tests with the same results in a different (parallel) order and ends with one extra blank line. The stderr logs differ in build paths (now /work), timings and compile order. Verdicts, not log bytes, are the reproduced property.",
+    "reproduction": {
+      "gate_runner": "sdk/examples/image-viewer/verification-regenerated-20261202/tools/regen_viewer.py",
+      "gate_runner_invocation": "python3 -I sdk/examples/image-viewer/verification-regenerated-20261202/tools/regen_viewer.py <worktree-at-6b3fbfaf> <out-dir>",
+      "manifest_builder": "sdk/examples/image-viewer/verification-regenerated-20261202/tools/build_manifest.py",
+      "manifest_builder_invocation": "python3 -I sdk/examples/image-viewer/verification-regenerated-20261202/tools/build_manifest.py <original-commit> <worktree-at-6b3fbfaf> <out-dir>",
+      "note": "The R22 leaf manifest is an ad-hoc format with no official repository tool; these two scripts are the recomputation method. Re-running them gives the same verdicts and manifest structure; timings, test order and the rlib hash may differ."
+    },
     "personal_data_scan": "No home path, user name or host name in any regenerated file."
   },
-  "not_regenerated": "The original review record (AI read-only code review and its fix re-review) is historical and is not re-run; see the original manifest in git history."
+  "not_regenerated": "The original review record (an AI read-only code review and its fix re-review) is historical and is not re-run; see the original manifest in git history."
 }
