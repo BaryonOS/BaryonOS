@@ -49,6 +49,31 @@ class Rules(unittest.TestCase):
         self.assertEqual(rules(WIN.replace("\\", "\\\\")), ["windows-user-path"])
 
 
+class PatternGaps(unittest.TestCase):
+    def test_variants_found_by_the_D2_review(self):
+        user = "Zq" + "synth"
+        cases = {
+            "home-path": ["/home/" + user + "/x", "/var/home/" + user.lower() + "/x",
+                          "\\/home\\/" + user.lower(), "%2Fhome%2F" + user.lower()],
+            "windows-user-path": ["/mnt/c/Users/" + user, "/c/Users/" + user],
+            "mac-address": [".".join(["081b", "2c3d", "4e5f"])],
+            "private-ip": [".".join(["100", "64", "1", "9"]), "fd" + "12:3456::1", "fe" + "80::1",
+                           ".".join(["010", "000", "000", "001"])],
+            "serial-field": ["ID_" + "SERIAL_SHORT=" + "AB12CD34EF"],
+            "key-material": ["-----BEGIN PGP " + "PRIVATE KEY BLOCK-----", "PuTTY-User-" + "Key-File-3: ssh-ed25519",
+                             "Private" + "Key = " + "A" * 43 + "="],
+        }
+        for rule, texts in cases.items():
+            for text in texts:
+                with self.subTest(rule=rule, text=text):
+                    self.assertIn(rule, rules(text))
+
+    def test_public_and_documentation_addresses_pass(self):
+        for text in (".".join(["8", "8", "8", "8"]), ".".join(["192", "0", "2", "1"]), "version 10.0.2"):
+            with self.subTest(text=text):
+                self.assertNotIn("private-ip", rules(text))
+
+
 class Allowlist(unittest.TestCase):
     ENTRY = {"rule": "private-ip", "paths": ["tools/run_network_*.py"], "cidr": ".".join(["10", "203", "0", "0"]) + "/30",
              "reason": "Synthetic network namespace for the test."}
@@ -60,7 +85,11 @@ class Allowlist(unittest.TestCase):
         self.assertEqual(rules(f"ip {other}", "tools/run_network_dhcp.py", [self.ENTRY]), ["private-ip"])
 
     def test_entries_need_a_reason_and_a_known_rule(self):
-        for bad in ('[[allow]]\nrule = "private-ip"\npaths = ["x"]\ncidr = "' + ".".join(["10", "0", "0", "0"]) + '/8"\n',
+        for bad in ('[[allow]]\nrule = "home-path"\npaths = ["*"]\nreason = "r"\n',
+                    '[[allow]]\nrule = "home-path"\npaths = "docs/x.md"\nreason = "r"\n',
+                    '[[allow]]\nrule = "home-path"\npaths = ["docs/**"]\nreason = "r"\n',
+                    '[[allow]]\nrule = "home-path"\npaths = ["docs/x.md"]\ncidr = "' + ".".join(["10", "0", "0", "0"]) + '/30"\nreason = "r"\n',
+                    '[[allow]]\nrule = "private-ip"\npaths = ["docs/x.md"]\ncidr = "' + ".".join(["10", "0", "0", "0"]) + '/16"\nreason = "r"\n','[[allow]]\nrule = "private-ip"\npaths = ["x"]\ncidr = "' + ".".join(["10", "0", "0", "0"]) + '/8"\n',
                     '[[allow]]\nrule = "nope"\npaths = ["x"]\nreason = "r"\n',
                     '[[allow]]\nrule = "private-ip"\npaths = ["x"]\nreason = "r"\n',
                     '[[allow]]\nrule = "home-path"\npaths = ["x"]\nreason = "r"\nvalue = "v"\n'):
@@ -115,15 +144,41 @@ class Diff(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "change")
         lines = scan.added_lines("HEAD~1", "HEAD", self.repo)
-        self.assertEqual(lines, [("a.txt", 2, f"new {MAC}"), ("b.txt", 1, "one"), ("b.txt", 2, "two")])
+        self.assertEqual(lines, [("a.txt", 0, "a.txt"), ("a.txt", 2, f"new {MAC}"), ("b.txt", 0, "b.txt"),
+                                 ("b.txt", 1, "one"), ("b.txt", 2, "two")])
 
     def test_a_moved_file_is_scanned_in_full(self):
         (self.repo / "evidence").mkdir()
         self.git("mv", "a.txt", "evidence/a.txt")
         self.git("commit", "-q", "-m", "move")
         lines = scan.added_lines("HEAD~1", "HEAD", self.repo)
-        self.assertEqual(lines, [("evidence/a.txt", 1, "keep"), ("evidence/a.txt", 2, f"old {HOME}")])
-        self.assertEqual(scan.scan_line(*lines[1][::2], [], []), ["home-path"])
+        self.assertEqual(lines, [("evidence/a.txt", 0, "evidence/a.txt"), ("evidence/a.txt", 1, "keep"),
+                                 ("evidence/a.txt", 2, f"old {HOME}")])
+        self.assertEqual(scan.scan_line(*lines[2][::2], [], []), ["home-path"])
+
+    def test_diff_text_cannot_forge_a_header(self):
+        (self.repo / "a.txt").write_text("keep\n++ /dev/null\n" + f"later {HOME}\n", encoding="utf-8")
+        self.git("commit", "-q", "-am", "forge")
+        texts = [text for _, _, text in scan.added_lines("HEAD~1", "HEAD", self.repo)]
+        self.assertIn(f"later {HOME}", texts)
+
+    def test_binary_and_utf16_content_is_searched(self):
+        (self.repo / "c.bin").write_bytes(b"\x00\x01" + HOME.encode())
+        (self.repo / "d.txt").write_bytes(("x " + HOME).encode("utf-16"))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "binary")
+        found = [r for path, _, text in scan.added_lines("HEAD~1", "HEAD", self.repo)
+                 for r in scan.scan_line(path, text, [], [])]
+        self.assertEqual(found.count("home-path"), 2)
+
+    def test_a_personal_value_in_a_path_is_found(self):
+        name = "nic-" + "-".join(["08", "1b", "2c", "3d", "4e", "5f"]) + ".txt"
+        (self.repo / name).write_text("x\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "path")
+        found = [r for path, _, text in scan.added_lines("HEAD~1", "HEAD", self.repo)
+                 for r in scan.scan_line(path, text, [], [])]
+        self.assertIn("mac-address", found)
 
     def test_output_names_location_and_rule_but_never_the_value(self):
         (self.repo / "a.txt").write_text(f"keep\nnew {MAC}\n", encoding="utf-8")

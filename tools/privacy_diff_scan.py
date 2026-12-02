@@ -8,6 +8,7 @@ a file outside the repository); no public workflow sets it.
 """
 
 import argparse
+import difflib
 import fnmatch
 import ipaddress
 import os
@@ -21,14 +22,32 @@ ROOT = Path(__file__).resolve().parents[1]
 ALLOWLIST = ".github/privacy-allowlist.toml"
 # Generic sandbox and runner homes, not personal accounts.
 GENERIC_HOMES = {"agent", "claude", "runner"}
+NAME = r"([A-Za-z0-9_][A-Za-z0-9_.-]*)"
 RULES = {
-    "home-path": re.compile(r"(?<![\w.-])/home/([a-z_][a-z0-9_.-]*)"),
-    "windows-user-path": re.compile(r"\b[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/)([A-Za-z0-9][^\\/\s\"'<>%$]*)", re.IGNORECASE),
-    "macos-user-path": re.compile(r"(?<![\w.-])/Users/([A-Za-z0-9][\w.-]*)"),
-    "mac-address": re.compile(r"(?<![0-9A-Fa-f:-])((?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2})(?![0-9A-Fa-f:-])"),
-    "private-ip": re.compile(r"(?<![\d.])((?:10|127|169\.254|172\.(?:1[6-9]|2\d|3[01])|192\.168)(?:\.\d{1,3}){1,3})(?![\d.])"),
-    "serial-field": re.compile(r"(?i)\b(?:serial(?:[_ -]?(?:number|no))?|product[_-]?uuid|system[_-]?uuid|board[_-]?serial|chassis[_-]?serial)\b[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9][A-Za-z0-9-]{5,}+)(?!\s*\()"),
-    "key-material": re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\bAGE-SECRET-KEY-1[0-9A-Z]{20,}"),
+    "home-path": [
+        re.compile(r"(?<![\w.-])(?:/var)?/home/" + NAME, re.IGNORECASE),
+        re.compile(r"\\/home\\/" + NAME, re.IGNORECASE),            # JSON-escaped
+        re.compile(r"%2Fhome%2F" + NAME, re.IGNORECASE),             # URL-encoded
+    ],
+    "windows-user-path": [
+        re.compile(r"\b[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/)([A-Za-z0-9][^\\/\s\"'<>%$]*)", re.IGNORECASE),
+        re.compile(r"(?<![\w.-])(?:/mnt)?/[A-Za-z]/Users/" + NAME, re.IGNORECASE),  # WSL and Git Bash
+    ],
+    "macos-user-path": [re.compile(r"(?<![\w.-])/Users/" + NAME)],
+    "mac-address": [
+        re.compile(r"(?<![0-9A-Fa-f:])((?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2})(?![0-9A-Fa-f:-])"),
+        re.compile(r"(?<![0-9A-Fa-f.])([0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4})(?![0-9A-Fa-f.])"),  # dotted
+    ],
+    "private-ip": [
+        re.compile(r"(?<![\d.])(0*(?:10|127|100|169|172|192)(?:\.\d{1,3}){3})(?![\d.])"),
+        re.compile(r"(?<![0-9A-Fa-f:])((?:f[cd][0-9A-Fa-f]{2}|fe[89abAB][0-9A-Fa-f]):[0-9A-Fa-f:]*:[0-9A-Fa-f]+)", re.IGNORECASE),
+    ],
+    "serial-field": [re.compile(
+        r"(?i)(?<![A-Za-z0-9])(?:id_)?(?:serial(?:[_ -]?(?:number|no|short))?|product[_-]?uuid|system[_-]?uuid|"
+        r"board[_-]?serial|chassis[_-]?serial)(?![A-Za-z0-9])[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9][A-Za-z0-9-]{5,}+)(?!\s*\()")],
+    "key-material": [re.compile(
+        r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAGE-SECRET-KEY-1[0-9A-Z]{20,}|"
+        r"PuTTY-User-Key-File-\d|(?m:^\s*PrivateKey\s*=\s*[A-Za-z0-9+/]{42,43}=)")],
 }
 GENERIC_USERS = {"public", "default", "shared", "all users", "username", "user", "name", "me", "you", "example"}
 PLACEHOLDER = re.compile(r"^(?:[xX0]+|0+|[xX]+|(?i:redacted|example|placeholder|none|null|unknown|test|dummy|n/?a))$")
@@ -41,15 +60,24 @@ def _ignored(rule: str, value: str) -> bool:
     if rule in ("windows-user-path", "macos-user-path"):
         return value.lower() in GENERIC_USERS
     if rule == "mac-address":
-        octets = re.split("[:-]", value.lower())
+        digits = re.sub("[^0-9a-f]", "", value.lower())
+        octets = [digits[i:i + 2] for i in range(0, 12, 2)]
         # QEMU's OUI, locally administered addresses (bit 1 of the first octet) and all-zero/broadcast.
         local = int(octets[0], 16) & 0x02
         return octets[:3] == ["52", "54", "00"] or bool(local) or set(octets) <= {"00"} or set(octets) <= {"ff"}
     if rule == "private-ip":
         try:
-            address = ipaddress.ip_address(value)
+            if ":" in value:
+                address = ipaddress.ip_address(value)
+            else:
+                address = ipaddress.ip_address(".".join(str(int(octet)) for octet in value.split(".")))
         except ValueError:
-            return True  # partial dotted forms such as 10.0 are versions, not addresses
+            return True  # versions and other dotted numbers are not addresses
+        cgnat = ipaddress.ip_network("100.64.0.0/10")
+        if not (address.is_private or address.is_link_local or address in cgnat) or address.is_loopback:
+            return True
+        if address.version == 4 and str(address).startswith("192.0.2."):
+            return True  # documentation range
         # Loopback and QEMU's user-mode (slirp) virtual network.
         return address.is_loopback or address in ipaddress.ip_network("10.0.2.0/24")
     if rule == "serial-field":
@@ -69,8 +97,17 @@ def load_allowlist(root: Path) -> list[dict]:
             raise ValueError(f"{ALLOWLIST}: every entry needs rule, paths and reason, and nothing else")
         if entry["rule"] not in RULES:
             raise ValueError(f"{ALLOWLIST}: unknown rule {entry['rule']}")
-        if entry["rule"] == "private-ip" and "cidr" not in entry:
-            raise ValueError(f"{ALLOWLIST}: private-ip entries must name a cidr")
+        paths = entry["paths"]
+        if not isinstance(paths, list) or not all(isinstance(glob, str) and glob for glob in paths):
+            raise ValueError(f"{ALLOWLIST}: paths must be a list of path globs")
+        if any(glob.startswith(("*", "/")) or "**" in glob or "/" not in glob and "*" in glob for glob in paths):
+            raise ValueError(f"{ALLOWLIST}: paths must name a directory or file, not a repository-wide wildcard")
+        if (entry["rule"] == "private-ip") != ("cidr" in entry):
+            raise ValueError(f"{ALLOWLIST}: private-ip entries, and only they, name a cidr")
+        if "cidr" in entry:
+            network = ipaddress.ip_network(entry["cidr"])  # raises on an invalid network
+            if network.prefixlen < (24 if network.version == 4 else 64):
+                raise ValueError(f"{ALLOWLIST}: a cidr may cover at most a /24 (IPv4) or /64 (IPv6)")
     return entries
 
 
@@ -101,8 +138,8 @@ def load_denylist() -> list[str]:
 
 def scan_line(path: str, text: str, entries: list[dict], denylist: list[str]) -> list[str]:
     found = []
-    for rule, pattern in RULES.items():
-        for match in pattern.finditer(text):
+    for rule, patterns in RULES.items():
+        for match in (m for pattern in patterns for m in pattern.finditer(text)):
             value = match.group(1) if match.groups() else match.group(0)
             # The allowlist names its reviewed CIDRs; its other rules still apply.
             if rule == "private-ip" and path == ALLOWLIST:
@@ -116,25 +153,35 @@ def scan_line(path: str, text: str, entries: list[dict], denylist: list[str]) ->
     return found
 
 
-def added_lines(base: str, head: str, root: Path = ROOT) -> list[tuple[str, int, str]]:
-    """(path, line, text) for every line head adds relative to base.
+def _text(data: bytes) -> list[str]:
+    """Lines of a blob; NUL bytes (binary, UTF-16) are dropped so ASCII values are still seen."""
+    return data.replace(b"\x00", b"").decode("utf-8", errors="replace").splitlines()
 
-    Renames are not detected: a moved file counts as added in full, so moving an unsanitised
-    file elsewhere is scanned completely. Binary files are skipped.
+
+def added_lines(base: str, head: str, root: Path = ROOT) -> list[tuple[str, int, str]]:
+    """(path, line, text) for every line head adds relative to base, plus each changed path (line 0).
+
+    Files are compared blob by blob, so diff text can never be mistaken for a header, and renames,
+    attributes and text conversion play no part: a moved file counts as added in full and binary or
+    UTF-16 content is searched byte-wise.
     """
-    diff = subprocess.run(
-        ["git", "-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--unified=0",
-         "--diff-filter=AM", "--no-renames", base, head, "--"],
-        cwd=root, check=True, capture_output=True, text=True, errors="replace").stdout
-    lines, path, number = [], None, 0
-    for raw in diff.splitlines():
-        if raw.startswith("+++ "):
-            path = None if raw == "+++ /dev/null" else raw[6:] if raw.startswith("+++ b/") else raw[4:]
-        elif raw.startswith("@@"):
-            number = int(re.match(r"@@ -\S+ \+(\d+)", raw).group(1))
-        elif raw.startswith("+") and path is not None:
-            lines.append((path, number, raw[1:]))
-            number += 1
+    names = subprocess.run(
+        ["git", "diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", base, head, "--"],
+        cwd=root, check=True, capture_output=True).stdout.decode("utf-8", errors="replace").split("\0")
+    lines = []
+    for path in filter(None, names):
+        lines.append((path, 0, path))
+        new = _text(subprocess.run(["git", "cat-file", "blob", f"{head}:{path}"], cwd=root,
+                                   check=True, capture_output=True).stdout)
+        old_blob = subprocess.run(["git", "cat-file", "blob", f"{base}:{path}"], cwd=root, capture_output=True)
+        old = _text(old_blob.stdout) if old_blob.returncode == 0 else []
+        if not old:
+            lines.extend((path, number, text) for number, text in enumerate(new, 1))
+            continue
+        matcher = difflib.SequenceMatcher(None, old, new, autojunk=False)
+        for tag, _, _, j1, j2 in matcher.get_opcodes():
+            if tag in ("insert", "replace"):
+                lines.extend((path, number + 1, new[number]) for number in range(j1, j2))
     return lines
 
 
