@@ -2841,6 +2841,17 @@ class CiImpactShadowTests(unittest.TestCase):
         self.assertLess(steps.index(candidate), steps.index(coverage))
         self.assertEqual(steps[1]["with"], {"host-dependencies": "true"})
 
+    def test_privacy_scan_gates_pull_requests_and_merge_groups(self):
+        """Owner decision of 2 December 2026: the added-line privacy scan blocks, it is not advisory."""
+        steps = self.ci["jobs"]["host-quality"]["steps"]
+        step, = [s for s in steps if "tools/privacy_diff_scan.py" in s.get("run", "")]
+        self.assertEqual(step["if"], "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("|| true", step["run"])
+        self.assertNotIn("${{", step["run"])  # the base reaches the script only through env
+        self.assertIn('--base "$SCAN_BASE" --head HEAD', step["run"])
+        self.assertNotIn("PRIVACY_SCAN_DENYLIST", str(step))  # the denylist stays local
+
     def test_shadow_job_reports_progress_rows_without_gating(self):
         """CI-PROG-1 P1 (owner, 27 Nov 2026): advisory row report, pull_request only, never fails the job."""
         steps = self.ci["jobs"]["ci-impact-shadow"]["steps"]

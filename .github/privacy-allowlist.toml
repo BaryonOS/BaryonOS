@@ -1,0 +1,40 @@
+# Reviewed exceptions for tools/privacy_diff_scan.py. Every entry needs a rule, path globs and a
+# reason that contains no personal literal. Values are never listed; private-ip entries name a CIDR.
+# Changes to this file are CI-owned and reviewed like any policy change.
+
+[[allow]]
+rule = "key-material"
+paths = ["tools/update-keys/TEST-*"]
+reason = "Public QEMU-only test keys documented in root AGENTS.md; never production keys."
+
+# N02 restrict=off internet case (#692): the isolated network namespace link on an ephemeral
+# GitHub-hosted runner, and the negative egress probes that must be refused. Not personal equipment.
+[[allow]]
+rule = "private-ip"
+paths = ["tools/n02_internet_netns.sh", "tools/network_slirp_oracle.py", "tools/tests/test_network_slirp_oracle.py", ".github/workflows/net-broker-quality.yml"]
+cidr = "10.203.0.0/30"
+reason = "Point-to-point veth link of the N02 test namespace on an ephemeral GitHub-hosted runner."
+
+[[allow]]
+rule = "private-ip"
+paths = ["tools/network_slirp_oracle.py", "tools/tests/test_network_slirp_oracle.py", "tools/n02_internet_netns.sh"]
+cidr = "10.0.0.1/32"
+reason = "Negative egress probe target (RFC 1918) that the N02 namespace must refuse."
+
+[[allow]]
+rule = "private-ip"
+paths = ["tools/network_slirp_oracle.py", "tools/tests/test_network_slirp_oracle.py", "tools/n02_internet_netns.sh"]
+cidr = "172.16.0.1/32"
+reason = "Negative egress probe target (RFC 1918) that the N02 namespace must refuse."
+
+[[allow]]
+rule = "private-ip"
+paths = ["tools/network_slirp_oracle.py", "tools/tests/test_network_slirp_oracle.py", "tools/n02_internet_netns.sh"]
+cidr = "192.168.0.1/32"
+reason = "Negative egress probe target (RFC 1918) that the N02 namespace must refuse."
+
+[[allow]]
+rule = "private-ip"
+paths = ["tools/network_slirp_oracle.py", "tools/tests/test_network_slirp_oracle.py", "tools/n02_internet_netns.sh", "docs/DECISIONS.md", "docs/decisions/*.md"]
+cidr = "169.254.169.254/32"
+reason = "Well-known cloud metadata address; a negative egress probe and policy text, not a host."
