@@ -15,9 +15,34 @@ Release). It is not a backlog: criteria live in `docs/progress.json` (R01–R03)
   expected head and verification on `main` (`ADR-SPECIALIST-TEAM-20261125`
   item 2, merged with #527). Merge order is coordinated with the PR guard. No
   force-push, admin bypass, direct `main` push or weakened test.
-- **Budgets:** candidate values only. R02-L1 requires a project-owner decision
-  before any numeric budget becomes binding; budgets are never relaxed after a
-  failed measurement.
+- **Budgets:** tier 1 targets are binding since `ADR-R02-L1-BUDGETS-20261127`
+  (project owner). Profile cells are frozen before each measurement and are never
+  relaxed after a failed measurement.
+
+## Roadmap golf checkpoint (2 December 2026, 10:2xZ UTC)
+
+This section supersedes the state sections below where they conflict. Main is
+`6d1cfe01`; score 43/100. Plan: #667 (one criterion at a time; every PR closes a
+box; formal acceptance only by the PR guard).
+
+- **Active criterion:** U02 with U (wave 1), then R02. R owns U02-3 (frozen KVM
+  protocol, #681) and U02-3b (KVM diagnostic measurement and gap analysis).
+- **Checklists:** GOLF R02 #667 issuecomment-7341984541; GOLF U02
+  issuecomment-7341992417 (U); K's timestamp is GOLF K-KERNEL box K5
+  (issuecomment-7342017252: 1 ms quantum, compositor-only consumer, explicit
+  error instead of a 10 ms fallback).
+- **Finding:** per `ADR-R02-L1-BUDGETS-20261127` only physical input-to-display
+  measurement is product evidence, so U02's budget clause shares the reference-PC
+  owner lever with R02 and H02–H06. Exact needs went to G (#667 owner package).
+- **Open R PRs:** #675 (step 0 rows R01–R03 and this pointer); #681 (U02-3
+  protocol, U review requested); #661 parked as draft, Project Blocked, one
+  valid open P2 thread (title-bar controls on retired windows), native leaf
+  fixture missing.
+- **Abandoned WIP:** detached worktree `r02-leaf-fixture` at `0766cfde`; its diff
+  equals `~/projects/BaryonOS-scratch/r/r02-589-fixture.patch` (SHA-256
+  `3f57573a…c5f`). Rebuild on the then-current head if R02 row 3 resumes.
+- **Next:** land #675 and #681; then the runner repeat mode (protocol section 6)
+  once K5 and U02-2 are scheduled.
 
 ## Output-path follow-up (27 November 2026, 20:26Z UTC)
 
