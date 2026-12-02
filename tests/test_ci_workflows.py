@@ -2874,6 +2874,7 @@ class CiImpactShadowTests(unittest.TestCase):
             "--test oracle_images",
             'test "$forward" -ge 30',
             "for check in RustCrossCheck ReverseDifferential; do",
+            '"tests.test_volume_destination_disk.$check"',
             "grep -q 'skipped'",
             'test "$reverse" -ge 185',
             "--test reverse_differential",

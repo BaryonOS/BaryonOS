@@ -204,7 +204,7 @@ jobs:
           cargo +1.100.0 fmt --all -- --check
       - name: S09 R3 destination oracle cross-check (fail closed)
         # Both directions of the Rust core / Python oracle differential (S09-DESTINATION-SERVICE.md 8.2 R5).
-        # Without these variables the cross-check tests return early, so every direction asserts a non-empty corpus.
+        # Without these variables the cross-check tests are skipped, so every direction asserts a corpus floor and no skip.
         env:
           DEST_ORACLE_OUT: ${{ github.workspace }}/build/dest-oracle
           DEST_REVERSE_OUT: ${{ github.workspace }}/build/dest-reverse
