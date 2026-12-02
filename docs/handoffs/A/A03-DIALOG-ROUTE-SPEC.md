@@ -164,7 +164,7 @@ deadline to a full period from monotonic ticks. It never changes rights,
 duration or verdict. A refused keepalive leaves the deadline unchanged.
 
 **Session check per round:** "still `Active`" means that `session_query`
-(0xB1) returns `Active` with the key, user, `switch_epoch` **and
+returns `Active` with the key, user, `switch_epoch` **and
 `unlock_epoch`** recorded for the entry at `OP_ASK`; any other result counts
 as a session change. `unlock_epoch` is compared because a same-user lock and
 unlock between two rounds leaves the key, user and `switch_epoch` unchanged
@@ -307,14 +307,18 @@ timing constants.
    `kernel/Cargo.toml` and `kernel/src/m2/m3.rs`. The exact kernel write set is
    posted on #536 before the first kernel commit; K reviews it.
    **K dependency (K condition, #717 issuecomment-7346216568):** after #687,
-   the session syscalls 0xB0–0xB4 exist only under `test-session-principal`,
-   which is a `compile_error!` together with `native-task-grant` and
-   `native-system`; `native-task-grant-volume` includes `native-system`.
-   Without a change, `session_of` returns ENOSYS there and every request is
-   denied (fail-closed, D1 red). The native step therefore needs a K-owned
-   kernel change that enables 0xB0/0xB1 and the `SESSION_OBSERVE` bootstrap in
-   `native-task-grant-volume`, together with box 7 and a lock driver for D19.
-   K takes it after #687 lands; A does not edit that dispatch.
+   K's session syscalls exist only under `test-session-principal`, which is
+   a `compile_error!` together with `native-task-grant` and `native-system`;
+   `native-task-grant-volume` includes `native-system`. Without a change,
+   `session_of` returns ENOSYS there and every request is denied
+   (fail-closed, D1 red). The native step therefore needs a K-owned kernel
+   change that enables `session_of`, `session_query` and the
+   `SESSION_OBSERVE` bootstrap in `native-task-grant-volume`, together with
+   box 7 and a lock driver for D19.
+   K takes it after #687 lands; A does not edit that dispatch. This file
+   names the session calls only; their syscall numbers are K's to assign
+   (`KERNEL-AND-SECURITY-CONTRACT.md` already gives `0xB0`/`0xB1` to
+   `anchor_read`/`anchor_extend`).
    **B conditions (#723 issuecomment-7346503887):** the broker's `handle` entry
    point must not remain a public bypass of this route, and `trusted_grant`
    gets the owner-scope re-check immediately before the commit.
