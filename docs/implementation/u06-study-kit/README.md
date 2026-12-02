@@ -11,11 +11,35 @@ no result exists. U06 remains **open**; this kit changes no criterion and no sco
 | File | Purpose | Language |
 |---|---|---|
 | [TOESTEMMING.md](TOESTEMMING.md) | Participant information and consent form (protocol §7, §12.4–§12.5) | Dutch (participant-facing, plain language at about B1 level) |
+| [CONSENT-EN.md](CONSENT-EN.md) | The same form in English: reviewer reference and participant form | English (participant-facing, plain language) |
 | [PRIVACY-PROCEDURE.md](PRIVACY-PROCEDURE.md) | Local raw-data handling, pseudonym key, retention and deletion, and the checklist to complete before recruitment (protocol §8, §12.4) | English |
 | [PILOT-PLAN.md](PILOT-PLAN.md) | Pilot of about five participants before the preregistration freeze (protocol §10 step 3, §12.3) | English |
 
-The consent text is the only Dutch file in this kit, because the first round is held in
-Dutch (protocol §12.6). Everything else follows the English documentation rule.
+The Dutch consent form is the only Dutch file in this kit, because the first round is
+held in Dutch (protocol §12.6). Everything else follows the English documentation rule.
+
+## Consent language
+
+BaryonOS is meant for users worldwide, with Europe as the primary audience. Every
+participant therefore receives the information and consent form in a language they
+understand *[owner decision, 2 December 2026]*:
+
+- Two versions exist: Dutch ([TOESTEMMING.md](TOESTEMMING.md)) and English
+  ([CONSENT-EN.md](CONSENT-EN.md)). They carry the same content and the same consent
+  items; a change to one is made in the other in the same commit.
+- The participant chooses the version before the session; the observer records the
+  language next to the pseudonym. Consent is valid only on a form in a language the
+  participant states they understand.
+- A participant who understands neither version is not enrolled until a translation
+  exists that has been checked against the English version by a fluent reader and
+  approved like the other versions. A translation made during the session, oral or
+  written, does not replace the form.
+- The questionnaires follow the same rule: a session uses a SUS version validated in
+  the session language (protocol §12.6; see "Dutch SUS source" below for Dutch).
+- Language check: `TOESTEMMING.md` is exempt from the English-docs check
+  (`tools/check_english_docs.py`, `EXCLUDED_FILES`) by its exact path only; every other
+  check still applies to it. A further localised form needs its own exact-path entry,
+  authorised by G (owner decision, 2 December 2026).
 
 ## Dutch SUS source
 

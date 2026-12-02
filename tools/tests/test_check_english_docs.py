@@ -56,6 +56,25 @@ class Classifier(unittest.TestCase):
             self.assertFalse(checker.is_excluded(path), path)
 
 
+    def test_localised_file_exemption_is_exact_path_only(self):
+        exempt = "docs/implementation/u06-study-kit/TOESTEMMING.md"
+        self.assertTrue(checker.is_excluded(exempt))
+        for path in (
+            "docs/implementation/u06-study-kit/README.md",
+            "docs/implementation/u06-study-kit/TOESTEMMING.md.bak",
+            "docs/implementation/u06-study-kit/toestemming.md",
+            "docs/implementation/u06-study-kit/other/TOESTEMMING.md",
+            "x/docs/implementation/u06-study-kit/TOESTEMMING.md",
+        ):
+            self.assertFalse(checker.is_excluded(path), path)
+
+    def test_every_exempt_file_is_one_markdown_file(self):
+        for path in checker.EXCLUDED_FILES:
+            self.assertTrue(path.endswith(".md"), path)
+            self.assertNotIn("*", path)
+            self.assertFalse(path.endswith("/"), path)
+
+
 class Scanner(unittest.TestCase):
     def test_scanner_reports_only_active_dutch_files(self):
         with tempfile.TemporaryDirectory() as tmp:

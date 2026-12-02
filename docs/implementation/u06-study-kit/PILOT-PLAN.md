@@ -54,7 +54,8 @@ before the first counted session. The protocol text is not changed here.
 - Proposal: pilot participants do not take part in the formal round, so that familiarity
   with the tasks does not bias counted results.
 - Participation is voluntary and unpaid (§12.8). The same consent text
-  ([TOESTEMMING.md](TOESTEMMING.md)) is used as in the formal round.
+  ([TOESTEMMING.md](TOESTEMMING.md) or [CONSENT-EN.md](CONSENT-EN.md), in a language the
+  participant understands) is used as in the formal round.
 - In addition, one pilot expert (a person familiar with the system) runs the tasks on the
   same host and accelerator to provide the §6 time-budget baseline. The expert's data is
   kept separate from participant data.

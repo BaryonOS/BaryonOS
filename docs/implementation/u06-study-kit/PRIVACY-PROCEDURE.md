@@ -98,8 +98,11 @@ Items are things to verify; none is asserted here.
       General Data Protection Regulation applies to this study) and the legal basis for
       processing decided.
 - [ ] Whether an ethics or research review is needed decided and, if so, obtained.
-- [ ] Consent text ([TOESTEMMING.md](TOESTEMMING.md)) approved; contact placeholders filled
-      in on the printed copy only.
+- [ ] Consent texts ([TOESTEMMING.md](TOESTEMMING.md) and [CONSENT-EN.md](CONSENT-EN.md))
+      approved and identical in content; contact placeholders filled in on the printed
+      copy only.
+- [ ] Each participant can receive the form in a language they understand (README,
+      "Consent language"); any further translation checked and approved before use.
 - [ ] Observer designated, briefed on this procedure and the session script.
 - [ ] Local storage location chosen, outside any repository and any synchronised or shared
       folder; disk or volume encryption status recorded.
