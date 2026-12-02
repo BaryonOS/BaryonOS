@@ -410,6 +410,29 @@ class SlirpRunnerTest(unittest.TestCase):
         self.assertTrue(slirp._internet_stream(1, 1001, {1011: line[10:]})["gaps"])
         self.assertEqual(slirp._internet_stream(1, None, {})["status"], None)
 
+    def test_slirp_link_handshake_waits_for_quiet_then_down_observed(self):
+        class Fake:
+            pass
+        resolver, oracle = Fake(), Fake()
+        resolver.sent, oracle.result = ["positive"], dict(response_sent=False)
+        control = runner.SlirpLinkHandshake(resolver, oracle, self.RUN, 0)
+        toggles = []
+        control.toggle = lambda up, process: toggles.append(up)
+        control(b"", None)
+        self.assertEqual((toggles, control.phase), ([], "wait-quiet"))
+        resolver.sent.append("negative")
+        oracle.result["response_sent"] = True
+        control(b"", None)
+        control.ready_at -= control.QUIET_S
+        control(b"", None)
+        self.assertEqual((toggles, control.phase), ([False], "wait-observed"))
+        control(b"NETLINK:QUERY:DOWN:" + b"%020d" % 1 + b"\n", None)
+        self.assertEqual(toggles, [False])
+        control(runner.DOWN_OBSERVED, None)
+        self.assertEqual((toggles, control.phase), ([False, True], "done"))
+        self.assertEqual(runner.ISOLATED["slirp-link"], 12)
+        self.assertEqual(runner.CASES["slirp-link"], "test-net-service-slirp-link")
+
     def test_mutants_are_refused(self):
         first_ack = self.report()["wire"]["dhcp_acks"][0]
         mutants = {

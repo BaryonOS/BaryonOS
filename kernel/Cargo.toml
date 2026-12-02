@@ -296,6 +296,10 @@ test-net-service-slirp-stale = ["test-net-service-slirp"]
 # for one GET through libslirp; runs only on a GitHub-hosted runner inside the
 # default-deny egress namespace of tools/n02_internet_netns.sh.
 test-net-service-slirp-internet = ["test-net-service-slirp"]
+# N02 box 6: one QMP link down/up on the libslirp uplink in the loopback-only
+# namespace (withdrawal, libslirp re-lease, fresh resolution); reuses the
+# unchanged N02-T3b link machinery.
+test-net-service-slirp-link = ["test-net-service-slirp", "test-net-service-link"]
 # N04: the revoke manifest plus a full listener sweep at two quiescent points;
 # idle processes use the existing bounded wait ABI. The revoke case is unchanged.
 test-net-service-port-sweep = ["test-net-service-revoke", "ipc-wait"]
