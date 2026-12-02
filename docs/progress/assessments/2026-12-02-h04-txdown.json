@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/h04-txdown",
+  "task": "H04-TXDOWN (#600): implement -27 TX_EDGE in the net-link test profiles and run the three native cases (Roadmap Golf box H04-1)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Closes box H04-1 on the H04 checklist: the in-flight TX at a link-down edge returns -27 and is native-tested on QEMU/TCG. H04 stays open: it needs a supported physical NIC, Wi-Fi and the agreed Bluetooth functions on physical hardware. No native hardware, physical or human evidence is added."
+}
