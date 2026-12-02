@@ -308,9 +308,10 @@ until the last extend]*. What the user is told depends on which step failed:
   again." *[B R5 (a); AC28]*. Revocations requested while one is pending may be folded
   into a single I, A1 and X *[B R5 (b)]*.
 - **Facility crash during a revocation:** `Engine::exit` revokes everything
-  the facility issued or held, so the in-boot revocation holds. I has not
-  happened, so the outcome is that of a failed I, with no dialog until the
-  next consent surface *[K review on #748, issuecomment-7352363085]*.
+  the facility issued or held, so the in-boot revocation holds. If the crash
+  comes before I, I has not happened and the outcome is that of a failed I,
+  with no dialog until the next consent surface. After I, A1 or X, the
+  outcomes of N40 (a)–(c) apply *[S delta review on #748, issuecomment-7352403645; K review on #748, issuecomment-7352363085]*.
 - **I succeeded, A1 or X failed:** the chain has moved past every
   pre-revocation store, so the next startup gives deny-all or rolls the new
   store forward (section 5.3). The dialog says: "Turned off for now. This PC
@@ -503,7 +504,7 @@ the anchor, it is a production-activation precondition and runs with swtpm.
 | AC25 | Esc held down before an opt-in dialog appears, then key repeat, then one fresh Esc key-down | held key and repeat ignored, dialog stays open, nothing counted; the fresh key-down gives `Off` with one deny counted | R5 + trusted input path |
 | AC26 | Opt-in or grant dialog closed by lock, switch, retire, timeout, teardown or parse failure | state unchanged; no deny and no allow counted; no BIND | R5 + session wiring |
 | AC27 | Revocation dialog for an `On` destination, then Esc | stays `On`; nothing counted; no revocation step runs | R5 |
-| AC28 | Two revocations in one boot with the domain-2 extend budget at its minimum, so I of the second is refused as `RateLimited` (N40 (e)) | in-boot revocation and deny-all hold; the `RateLimited` message is shown, never "Try again before you restart" and never "revoked" | R5 + anchor fixture |
+| AC28 | Domain-2 extend budget at its minimum (5) and already spent, for example one grant and two revocations, then a third revocation, so I is refused as `RateLimited` by the anchor or by the facility's own budget check before I (N40 (e)) | in-boot revocation and deny-all hold; the `RateLimited` message is shown, never "Try again before you restart" and never "revoked" | R5 + anchor fixture |
 
 **Mutation controls** (each turns the named case red): allow commit without
 the session re-check → AC13; sender pin removed → AC5; pin fallback to "accept
