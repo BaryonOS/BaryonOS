@@ -252,6 +252,18 @@ class ScanDiffTests(unittest.TestCase):
         self.commit("retype")
         self.assertTrue(any(problem.endswith("credential") for problem in self.scan()))
 
+    def test_git_quoted_file_name_is_decoded_and_redacted(self):
+        (self.old.parent / j('token="', "A" * 20, '".md')).write_text("x\n")
+        self.commit("add")
+        problems = self.scan()
+        self.assertIn("<redacted-name>: file name: credential", problems)
+        self.assertFalse(any("A" * 20 in problem for problem in problems))
+
+    def test_physical_rejects_nul_bytes_git_shows_as_text(self):
+        self.old.write_bytes(self.old.read_bytes() + b"x" * 8200 + b"\n" + b"a\x00b\n")
+        self.commit("add")
+        self.assertTrue(any(problem.endswith("NUL byte (default deny)") for problem in self.scan(physical=True)))
+
     def test_binary_only_destination_name_is_scanned(self):
         (self.old.parent / f"{MAC_NAME}.jpg").write_bytes(b"\xff\xd8\x00")
         self.commit("add")

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import codecs
 import datetime
 import fnmatch
 import hashlib
@@ -271,6 +272,13 @@ def _shown(label: str, physical: bool) -> tuple[str, list[str]]:
     return ("<redacted-name>" if found else label), found
 
 
+def _git_unquote(name: str) -> str:
+    """Undo git's C-style quoting of an odd path name (quotes, backslashes, control and octal escapes)."""
+    if len(name) > 1 and name[0] == name[-1] == '"':
+        return codecs.escape_decode(name[1:-1].encode())[0].decode("utf-8", "replace")
+    return name
+
+
 def scan_bytes(label: str, data: bytes, physical: bool = True) -> list[str]:
     """Scan one file's bytes and its name. In the physical tier anything that is not UTF-8 text is rejected: a
     photograph, dump or archive cannot be judged by this scanner, so default-deny applies."""
@@ -335,7 +343,6 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
 
     def destination(name: str) -> None:
         nonlocal path, label
-        name = name[1:-1] if len(name) > 1 and name[0] == name[-1] == '"' else name  # git quotes odd names
         if name != path:  # each file section names its destination once
             path = name
             label, found = _shown(name, physical)
@@ -354,7 +361,7 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
             rest = raw[len("diff --git "):]
             half = len(rest) // 2
             if rest[half:half + 1] == " " and rest[:half].replace("a/", "b/", 1) == rest[half + 1:]:
-                destination(rest[half + 1:].strip('"')[2:])
+                destination(_git_unquote(rest[half + 1:])[2:])
         elif raw.startswith("@@"):
             in_hunk = True
             hunk = re.match(r"@@ -\S+ \+(\d+)", raw)
@@ -363,13 +370,15 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
             if raw.startswith("+"):  # inside a hunk "+++" is an added line that begins with "++"
                 if physical and not utf8:
                     problems.append(f"{label}:{number}: not UTF-8 text (default deny)")
+                elif physical and "\x00" in raw:  # git treats NUL after its 8000-byte probe as text
+                    problems.append(f"{label}:{number}: NUL byte (default deny)")
                 else:
                     problems.extend(f"{label}:{number}: {rule}" for _, rule in scan_text(raw[1:], physical))
                 number += 1
         elif raw.startswith(("rename to ", "copy to ")):
-            destination(raw.split(" to ", 1)[1])
+            destination(_git_unquote(raw.split(" to ", 1)[1]))
         elif raw.startswith(("+++ b/", '+++ "b/')):
-            destination(raw[4:].strip('"')[2:])
+            destination(_git_unquote(raw[4:])[2:])
         elif raw.startswith("Binary files ") and physical:
             problems.append(f"{label}: binary file changed (default deny)")
     return problems
