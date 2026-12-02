@@ -25,7 +25,11 @@ GENERIC_HOMES = {"agent", "claude", "runner"}
 NAME = r"([A-Za-z0-9_][A-Za-z0-9_.-]*)"
 RULES = {
     "home-path": [
-        re.compile(r"(?<![\w.-])(?:/var)?/home/" + NAME, re.IGNORECASE),
+        # Any `/home/<name>` segment, also nested (/mnt/backup/home/x) or in a repository path; a relative
+        # `home/<name>` (tar listings, ../home/x) only in lower case, so prose such as Home/End passes.
+        re.compile(r"/+(?:home|HOME)/+" + NAME),
+        re.compile(r"(?:^|(?<=[\s\"'=:(\[,;`]))/+home/+" + NAME, re.IGNORECASE),  # any case at a path root
+        re.compile(r"(?<![\w.$/-])home/+" + NAME),
         re.compile(r"\\/home\\/" + NAME, re.IGNORECASE),            # JSON-escaped
         re.compile(r"%2Fhome%2F" + NAME, re.IGNORECASE),             # URL-encoded
     ],
@@ -33,18 +37,35 @@ RULES = {
         re.compile(r"\b[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/)([A-Za-z0-9][^\\/\s\"'<>%$]*)", re.IGNORECASE),
         re.compile(r"(?<![\w.-])(?:/mnt)?/[A-Za-z]/Users/" + NAME, re.IGNORECASE),  # WSL and Git Bash
     ],
-    "macos-user-path": [re.compile(r"(?<![\w.-])/Users/" + NAME)],
+    "macos-user-path": [  # APFS is case-insensitive; nested volumes (/Volumes/Data/Users/x) count too
+        re.compile(r"/Users/+" + NAME),
+        re.compile(r"(?:^|(?<=[\s\"'=:(\[,;`]))/users/+" + NAME),          # lower case at a path root
+        re.compile(r"\\/Users\\/" + NAME, re.IGNORECASE),           # JSON-escaped
+        re.compile(r"%2FUsers%2F" + NAME, re.IGNORECASE),            # URL-encoded
+    ],
     "mac-address": [
-        re.compile(r"(?<![0-9A-Fa-f:])((?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2})(?![0-9A-Fa-f:-])"),
+        # Not part of a longer hex run (IPv6), but a `mac:` prefix is fine.
+        re.compile(r"(?<![0-9A-Fa-f])(?<![0-9A-Fa-f]{2}[:-])((?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2})"
+                   r"(?![0-9A-Fa-f])(?![:-][0-9A-Fa-f])"),
         re.compile(r"(?<![0-9A-Fa-f.])([0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4})(?![0-9A-Fa-f.])"),  # dotted
+        re.compile(r"(?i)\bmac\s*[:=]\s*((?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2})(?![0-9a-f])"),  # "ac" is hex
+        # Bare 12 hex digits only with a MAC keyword (a bare run could be a short commit hash), and
+        # systemd's MAC-derived interface names.
+        re.compile(r"(?i)(?:mac|hw|ether|lladdr|hwaddr)[\w\"' ]{0,8}[:=]\s*[\"']?([0-9a-f]{12})(?![0-9a-f])"),
+        re.compile(r"(?i)(?<![a-z0-9])enx([0-9a-f]{12})(?![0-9a-f])"),
     ],
     "private-ip": [
         re.compile(r"(?<![\d.])(0*(?:10|127|100|169|172|192)(?:\.\d{1,3}){3})(?![\d.])"),
         re.compile(r"(?<![0-9A-Fa-f:])((?:f[cd][0-9A-Fa-f]{2}|fe[89abAB][0-9A-Fa-f]):[0-9A-Fa-f:]*:[0-9A-Fa-f]+)", re.IGNORECASE),
     ],
-    "serial-field": [re.compile(
-        r"(?i)(?<![A-Za-z0-9])(?:id_)?(?:serial(?:[_ -]?(?:number|no|short))?|product[_-]?uuid|system[_-]?uuid|"
-        r"board[_-]?serial|chassis[_-]?serial)(?![A-Za-z0-9])[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9][A-Za-z0-9-]{5,}+)(?!\s*\()")],
+    "serial-field": [
+        re.compile(
+            r"(?i)(?<![A-Za-z0-9])(?:id_)?(?:serial(?:[_ -]?(?:number|no|short))?|product[_-]?uuid|system[_-]?uuid|"
+            r"board[_-]?serial|chassis[_-]?serial)(?![A-Za-z0-9])[\"']?\s*[:=]\s*[\"']?"
+            r"([A-Za-z0-9][A-Za-z0-9-]{5,}+)(?!\s*\()"),
+        re.compile(r"\biSerial\s+\d+\s+([A-Za-z0-9][A-Za-z0-9-]{5,}+)"),  # lsusb -v
+        re.compile(r"(?i)\bATTRS?\{serial\}\s*==\s*\"([A-Za-z0-9][A-Za-z0-9-]{5,}+)\""),  # udev rules
+    ],
     "key-material": [re.compile(
         r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAGE-SECRET-KEY-1[0-9A-Z]{20,}|"
         r"PuTTY-User-Key-File-\d|(?m:^\s*PrivateKey\s*=\s*[A-Za-z0-9+/]{42,43}=)")],
@@ -87,11 +108,23 @@ def _ignored(rule: str, value: str) -> bool:
     return False
 
 
-def load_allowlist(root: Path) -> list[dict]:
-    path = root / ALLOWLIST
-    if not path.is_file():
-        return []
-    entries = tomllib.loads(path.read_text(encoding="utf-8")).get("allow", [])
+def load_allowlist(root: Path, rev: str | None = None) -> list[dict]:
+    """The reviewed allowlist; with rev, the copy in that commit (CI: the base, so a change cannot
+    widen the allowlist and use the new entry in the same diff)."""
+    if rev is None:
+        path = root / ALLOWLIST
+        if not path.is_file():
+            return []
+        text = path.read_text(encoding="utf-8")
+    else:
+        shown = subprocess.run(["git", "cat-file", "blob", f"{rev}:{ALLOWLIST}"], cwd=root, capture_output=True)
+        if shown.returncode != 0:
+            # Only "the base has no allowlist" means empty; any other git failure stops the scan.
+            subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"], cwd=root, check=True,
+                           capture_output=True)
+            return []
+        text = shown.stdout.decode("utf-8")
+    entries = tomllib.loads(text).get("allow", [])
     for entry in entries:
         if set(entry) - {"rule", "paths", "cidr", "reason"} or not entry.get("reason") or not entry.get("paths"):
             raise ValueError(f"{ALLOWLIST}: every entry needs rule, paths and reason, and nothing else")
@@ -100,7 +133,8 @@ def load_allowlist(root: Path) -> list[dict]:
         paths = entry["paths"]
         if not isinstance(paths, list) or not all(isinstance(glob, str) and glob for glob in paths):
             raise ValueError(f"{ALLOWLIST}: paths must be a list of path globs")
-        if any(glob.startswith(("*", "/")) or "**" in glob or "/" not in glob and "*" in glob for glob in paths):
+        if any(glob.startswith(("*", "/")) or "**" in glob or "/" not in glob and "*" in glob
+               or set("?[]") & set(glob) for glob in paths):
             raise ValueError(f"{ALLOWLIST}: paths must name a directory or file, not a repository-wide wildcard")
         if (entry["rule"] == "private-ip") != ("cidr" in entry):
             raise ValueError(f"{ALLOWLIST}: private-ip entries, and only they, name a cidr")
@@ -111,9 +145,15 @@ def load_allowlist(root: Path) -> list[dict]:
     return entries
 
 
+def _glob_match(path: str, glob: str) -> bool:
+    """Segment-wise: `*` never crosses a `/`."""
+    parts, globs = path.split("/"), glob.split("/")
+    return len(parts) == len(globs) and all(fnmatch.fnmatchcase(p, g) for p, g in zip(parts, globs))
+
+
 def _allowed(entries: list[dict], rule: str, path: str, value: str) -> bool:
     for entry in entries:
-        if entry["rule"] != rule or not any(fnmatch.fnmatchcase(path, glob) for glob in entry["paths"]):
+        if entry["rule"] != rule or not any(_glob_match(path, glob) for glob in entry["paths"]):
             continue
         if "cidr" in entry:
             try:
@@ -165,16 +205,23 @@ def added_lines(base: str, head: str, root: Path = ROOT) -> list[tuple[str, int,
     attributes and text conversion play no part: a moved file counts as added in full and binary or
     UTF-16 content is searched byte-wise.
     """
-    names = subprocess.run(
-        ["git", "diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", base, head, "--"],
+    raw = subprocess.run(
+        ["git", "diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=AMT", base, head, "--"],
         cwd=root, check=True, capture_output=True).stdout.decode("utf-8", errors="replace").split("\0")
     lines = []
-    for path in filter(None, names):
+    # -z --raw: ":<old mode> <new mode> <old> <new> <status>" NUL "<path>" NUL; T is a type change
+    # (file <-> symlink), whose new content is scanned in full like an added file.
+    for meta, path in zip(raw[0::2], raw[1::2]):
+        old_mode, new_mode, status = meta[1:].split(" ")[0], meta.split(" ")[1], meta.split(" ")[-1]
         lines.append((path, 0, path))
+        if new_mode == "160000":
+            continue  # a submodule gitlink has no blob here; its path is scanned above
+        if status == "T":
+            old_mode = "missing"
         new = _text(subprocess.run(["git", "cat-file", "blob", f"{head}:{path}"], cwd=root,
                                    check=True, capture_output=True).stdout)
         old_blob = subprocess.run(["git", "cat-file", "blob", f"{base}:{path}"], cwd=root, capture_output=True)
-        old = _text(old_blob.stdout) if old_blob.returncode == 0 else []
+        old = _text(old_blob.stdout) if old_blob.returncode == 0 and old_mode not in ("missing", "160000") else []
         if not old:
             lines.extend((path, number, text) for number, text in enumerate(new, 1))
             continue
@@ -190,7 +237,7 @@ def main(argv=None) -> int:
     parser.add_argument("--base", required=True, help="exact base commit (CI: the PR or merge-group base tip; locally: git merge-base origin/main HEAD)")
     parser.add_argument("--head", default="HEAD")
     args = parser.parse_args(argv)
-    entries, denylist = load_allowlist(ROOT), load_denylist()
+    entries, denylist = load_allowlist(ROOT, args.base), load_denylist()
     findings = [(path, line, rule) for path, line, text in added_lines(args.base, args.head, ROOT)
                 for rule in scan_line(path, text, entries, denylist)]
     for path, line, rule in findings:

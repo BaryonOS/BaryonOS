@@ -1,6 +1,7 @@
 # Reviewed exceptions for tools/privacy_diff_scan.py. Every entry needs a rule, path globs and a
 # reason that contains no personal literal. Values are never listed; private-ip entries name a CIDR.
-# Changes to this file are CI-owned and reviewed like any policy change.
+# Changes to this file are CI-owned and reviewed like any policy change. The scan reads this file from the
+# base commit, so a new entry takes effect only after it lands, never in the change that adds it.
 
 [[allow]]
 rule = "key-material"

@@ -68,6 +68,31 @@ class PatternGaps(unittest.TestCase):
                 with self.subTest(rule=rule, text=text):
                     self.assertIn(rule, rules(text))
 
+    def test_variants_found_by_the_delta_D2_review(self):
+        user = "zq" + "synth"
+        hexes = "08" + "1b2c3d4e5f"
+        cases = {
+            "home-path": ["/mnt/backup" + "/home/" + user + "/x", "/run/host" + "/home/" + user, "../" + "home/" + user,
+                          "home/" + user + "/.bashrc", "/" + "HOME/" + user, "cd /" + "Home/" + user, "docs/" + "home/" + user + "/n.txt", "//" + "home//" + user],
+            "macos-user-path": ["/Volumes/Data" + "/Users/" + user, "x/" + "Users/" + user + "/n.txt",
+                                "cd " + "/users/" + user, "\\/Users\\/" + user, "%2F" + "Users%2F" + user],
+            "mac-address": ["mac:" + ":".join(["08", "1b", "2c", "3d", "4e", "5f"]), "hw=" + hexes, "enx" + hexes],
+            "serial-field": ['ATTRS{' + 'serial}=="' + "AB12CD34EF" + '"', "i" + "Serial    3 " + "AB12CD34EF"],
+        }
+        for rule, texts in cases.items():
+            for text in texts:
+                with self.subTest(rule=rule, text=text):
+                    self.assertIn(rule, rules(text))
+
+    def test_prose_and_code_that_resemble_the_new_patterns_pass(self):
+        for text in ("Home/End and Shift selection", "Left/Right/Home/End keys", "Windows 11 Home/Pro", "$HOME/projects", "XDG_CONFIG_HOME/x",
+                     "build/memory-ci/*/users/memory/report.json", "require(serial == report)", "serial::inject()",
+                     "commit " + "a483e7" + "112233"):
+            with self.subTest(text=text):
+                self.assertEqual(rules(text), [])
+        # An IPv6 address with two-digit groups is an address, not a MAC.
+        self.assertNotIn("mac-address", rules("fe80::" + ":".join(["aa", "bb", "cc", "dd", "ee", "ff"])))
+
     def test_public_and_documentation_addresses_pass(self):
         for text in (".".join(["8", "8", "8", "8"]), ".".join(["192", "0", "2", "1"]), "version 10.0.2"):
             with self.subTest(text=text):
@@ -92,12 +117,19 @@ class Allowlist(unittest.TestCase):
                     '[[allow]]\nrule = "private-ip"\npaths = ["docs/x.md"]\ncidr = "' + ".".join(["10", "0", "0", "0"]) + '/16"\nreason = "r"\n','[[allow]]\nrule = "private-ip"\npaths = ["x"]\ncidr = "' + ".".join(["10", "0", "0", "0"]) + '/8"\n',
                     '[[allow]]\nrule = "nope"\npaths = ["x"]\nreason = "r"\n',
                     '[[allow]]\nrule = "private-ip"\npaths = ["x"]\nreason = "r"\n',
-                    '[[allow]]\nrule = "home-path"\npaths = ["x"]\nreason = "r"\nvalue = "v"\n'):
+                    '[[allow]]\nrule = "home-path"\npaths = ["x"]\nreason = "r"\nvalue = "v"\n',
+                    '[[allow]]\nrule = "home-path"\npaths = ["?*/*"]\nreason = "r"\n',
+                    '[[allow]]\nrule = "home-path"\npaths = ["docs/[a-z]*"]\nreason = "r"\n'):
             with self.subTest(bad=bad), tempfile.TemporaryDirectory() as tmp:
                 (Path(tmp) / ".github").mkdir()
                 (Path(tmp) / scan.ALLOWLIST).write_text(bad, encoding="utf-8")
                 with self.assertRaises(ValueError):
                     scan.load_allowlist(Path(tmp))
+
+    def test_a_glob_star_stays_inside_one_segment(self):
+        entry = {"rule": "home-path", "paths": ["docs/*"], "reason": "r"}
+        self.assertEqual(rules(f"{HOME}/x", "docs/a.md", [entry]), [])
+        self.assertEqual(rules(f"{HOME}/x", "docs/deep/a.md", [entry]), ["home-path"])
 
     def test_allowlist_file_may_name_cidrs_but_nothing_else(self):
         self.assertEqual(rules(f'cidr = "{PRIVATE}/32"', scan.ALLOWLIST), [])
@@ -179,6 +211,38 @@ class Diff(unittest.TestCase):
         found = [r for path, _, text in scan.added_lines("HEAD~1", "HEAD", self.repo)
                  for r in scan.scan_line(path, text, [], [])]
         self.assertIn("mac-address", found)
+
+    def test_a_file_turned_into_a_symlink_is_scanned(self):
+        (self.repo / "a.txt").unlink()
+        os.symlink(HOME + "/secret", self.repo / "a.txt")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "type change")
+        found = [r for path, _, text in scan.added_lines("HEAD~1", "HEAD", self.repo)
+                 for r in scan.scan_line(path, text, [], [])]
+        self.assertIn("home-path", found)
+
+    def test_a_submodule_gitlink_is_scanned_by_path_only(self):
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, check=True, capture_output=True,
+                                text=True).stdout.strip()
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{commit},vendor/mod")
+        self.git("commit", "-q", "-m", "submodule")
+        self.assertEqual(scan.added_lines("HEAD~1", "HEAD", self.repo), [("vendor/mod", 0, "vendor/mod")])
+
+    def test_the_allowlist_comes_from_the_base(self):
+        """A change cannot widen the allowlist and use the new entry in the same diff."""
+        (self.repo / ".github").mkdir()
+        (self.repo / scan.ALLOWLIST).write_text(
+            '[[allow]]\nrule = "home-path"\npaths = ["a.txt"]\nreason = "r"\n', encoding="utf-8")
+        (self.repo / "a.txt").write_text(f"keep\nnew {HOME}/x\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "widen and use")
+        self.assertEqual(scan.load_allowlist(self.repo, "HEAD~1"), [])
+        self.assertEqual(len(scan.load_allowlist(self.repo, "HEAD")), 1)
+        with self.assertRaises(subprocess.CalledProcessError):
+            scan.load_allowlist(self.repo, "no-such-commit")
+        with mock.patch.object(scan, "ROOT", self.repo), contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(scan.main(["--base", "HEAD~1", "--head", "HEAD"]), 1)
 
     def test_output_names_location_and_rule_but_never_the_value(self):
         (self.repo / "a.txt").write_text(f"keep\nnew {MAC}\n", encoding="utf-8")
