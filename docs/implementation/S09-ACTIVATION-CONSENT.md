@@ -237,8 +237,9 @@ never harder than consent, and an authentication failure never blocks it
 Revocation applies to one (owner profile, destination), or to every
 destination of the profile on profile removal.
 
-**Proposed order** *[proposed; reconciles ADR item 5 with PR #747 3.4 rule 3;
-S agreed with R1 applied; B ruling pending]*:
+**Binding order** *[decided: B ruling on #748, issuecomment-7352207183; reconciles ADR item 5 with PR #747
+3.4 rule 3; S agreed with R1 applied]*. PR #747 3.4 rule 3 prevails on any
+difference:
 
 1. **In-boot generation.** The facility advances the in-memory revocation
    generation, so no new BIND under the old generation is issued or accepted.
@@ -254,7 +255,8 @@ S agreed with R1 applied; B ruling pending]*:
 6. Report **revoked** only after X (production) or after the commit (TEST).
 
 Steps 1, 3 and 4 are kernel and in-boot state and happen regardless of the
-persistent steps (PR #747, 3.4 rule 3). A completed SEAL stays sealed;
+persistent steps (PR #747, 3.4 rule 3). They never wait on step 2: they run
+whether I succeeds, fails or is still outstanding *[B R1]*. A completed SEAL stays sealed;
 revocation never undoes a completed operation.
 
 **Extend budget.** Each revocation costs two extends (I and X). The facility
@@ -267,14 +269,24 @@ consume the last two (PR #747, 3.4 rule 3).
 *[B constraint 4: "revoked, cleanup pending", never "active"; S: "not done"
 until the last extend]*. What the user is told depends on which step failed:
 
-- **I failed** (`Unavailable`, `RateLimited`, `Corrupt`, or a lost response
+- **I failed** (`Unavailable`, `Corrupt`, or a lost response
   that a new `read()` does not settle): the chain has not moved, so the
   pre-revocation store would be accepted at the next startup. The facility
   holds deny-all for that destination for the rest of the boot and retries I
   only through a new `read()`. The dialog says: "Turned off for now. This PC
   could not save the change, so backups to {label} may be on again after a
   restart. Try again before you restart." The revocation is never reported as
-  done (AC24). A `Conflict` on I gives deny-all.
+  done (AC24). I is one bounded call, and no retry of I runs before UNBIND
+  *[B R1]*. A `Conflict` on I, as on any domain-2 extend, gives whole-store
+  deny-all (every destination) for the rest of the boot and no further extend
+  in that boot *[B R4]*.
+- **I refused with `RateLimited`** (the per-boot reserve is spent): the same
+  in-boot revocation and deny-all apply, but a retry cannot succeed in this
+  boot, so the dialog never says "Try again before you restart". It says:
+  "Turned off until this PC restarts. This PC cannot save more changes now, so
+  backups to {label} will be on again after a restart until you turn them off
+  again." *[B R5 (a); AC28]*. Revocations requested while one is pending may be folded
+  into a single I, A1 and X *[B R5 (b)]*.
 - **I succeeded, A1 or X failed:** the chain has moved past every
   pre-revocation store, so the next startup gives deny-all or rolls the new
   store forward (section 5.3). The dialog says: "Turned off for now. This PC
@@ -376,6 +388,7 @@ dialog never says "all devices", "always" or "automatic".
 |---|---|
 | Change not yet effective (section 5.2) | "Saving your choice…"; on failure: "Your choice was not saved. Nothing changed." |
 | Revocation, intent extend I failed (section 7) | "Turned off for now. This PC could not save the change, so backups to {label} may be on again after a restart. Try again before you restart." |
+| Revocation, intent extend I refused with `RateLimited` (section 7) | "Turned off until this PC restarts. This PC cannot save more changes now, so backups to {label} will be on again after a restart until you turn them off again." |
 | Revocation, I succeeded but a later step failed (section 7) | "Turned off for now. This PC could not finish saving the change; it will ask for your consent again after a restart." |
 | Deny-all at startup (section 5.3) | "Backup permissions were reset because this PC could not confirm they are current. Turn on backups again to continue." |
 | Lock interrupted a backup (section 8.1) | "Backup stopped when the screen locked. Backups that finished before that are kept. Start again?" |
@@ -389,7 +402,16 @@ dialog never says "all devices", "always" or "automatic".
 - Two buttons of equal visual weight in a fixed order, allow first, then the
   alternative; no preselection; no countdown pressure; "More time" announced
   20 s before any deadline (A03 dialog route section 6 pattern).
-- **Esc** closes the dialog as an explicit deny *[proposed; open item C1]*.
+- **Esc** *[decided: C1, B ruling on #748, issuecomment-7352207183, under R6]*:
+  - on the opt-in (L1) and grant (L2) dialogs, Esc is an explicit deny,
+    counted like "Not now"; it never allows and never remembers;
+  - on the revocation dialog, Esc means "keep as is": nothing changes and
+    nothing is counted;
+  - Esc counts only as a fresh key-down on the trusted input path, while the
+    dialog holds focus, after the dialog is shown; a key held from before the dialog, and key repeat, are
+    ignored (AC25);
+  - a close by lock, switch, retire, timeout, teardown or parse failure is
+    never counted (AC26).
 - Tab and Shift+Tab move through the controls; Space toggles the checkbox.
 - The dialog survives 200 % scaling and high contrast.
 - **Untrusted text** (device labels) is inserted as text, never as markup, in
@@ -454,6 +476,10 @@ the anchor, it is a production-activation precondition and runs with swtpm.
 | AC22 | Startup with `Stale` or `Foreign` store (N39, N42 setup) | deny-all; the dialog offers only "give consent again"; recovery only on a user action | anchor (production precondition) |
 | AC23 | Three explicit denies for (owner, destination X) | cool-down applies to X only; destination Y unaffected | R5 |
 | AC24 | "Turn off" with the intent extend I failing (`Unavailable`), then a reboot (see N40 (d)) | in the same boot: in-boot revocation holds, deny-all for that destination, "may be on again after a restart" shown, never "revoked"; I retried only after a new `read()`; activations cannot use the two reserved revocation extends | anchor (production precondition) |
+| AC25 | Esc held down before an opt-in dialog appears, then key repeat, then one fresh Esc key-down | held key and repeat ignored, dialog stays open, nothing counted; the fresh key-down gives `Off` with one deny counted | R5 + trusted input path |
+| AC26 | Opt-in or grant dialog closed by lock, switch, retire, timeout, teardown or parse failure | state unchanged; no deny and no allow counted; no BIND | R5 + session wiring |
+| AC27 | Revocation dialog for an `On` destination, then Esc | stays `On`; nothing counted; no revocation step runs | R5 |
+| AC28 | Two revocations in one boot with the domain-2 extend budget at its minimum, so I of the second is refused as `RateLimited` (N40 (e)) | in-boot revocation and deny-all hold; the `RateLimited` message is shown, never "Try again before you restart" and never "revoked" | R5 + anchor fixture |
 
 **Mutation controls** (each turns the named case red): allow commit without
 the session re-check → AC13; sender pin removed → AC5; pin fallback to "accept
@@ -464,7 +490,9 @@ auto-resume after unlock → AC14; L0 gate removed → AC15; latch cleared on BI
 → AC16; consent store included in a restore → AC17; in-boot regression
 accepted → AC18; class check removed → AC19; abnormal outcome counted as allow
 → AC4; "revoked" reported after a failed I, or I retried without a new
-`read()` → AC24.
+`read()` → AC24; Esc counted on a held key or key repeat → AC25; a
+non-user close counted → AC26; Esc on the revocation dialog changes state or
+counts → AC27; "Try again before you restart" shown on `RateLimited` → AC28.
 
 **Not native evidence** (browser prototype and UI checks only): wording, equal
 weight, focus order, accessible names, bidi isolation, 200 % scaling, high
@@ -512,13 +540,13 @@ All of these are required; none is met today.
 | G4 | No persisted grant duration in `task-grant-core` | Resolved: the consent store of 3.4 holds remembered VERIFY; S agreed (#748 issuecomment-7351746128) |
 | G5 | No allow counter | Resolved: allows counted, ADR item 2 |
 | G6 | No native trusted window | Open: precondition 12.6 |
-| C1 | Esc: counted deny (A03 route) versus cancel (prototype) | Open: proposal "explicit deny, counted"; B and the design system to align |
+| C1 | Esc: counted deny (A03 route) versus cancel (prototype) | Resolved: B ruling on #748, issuecomment-7352207183 (GO under R6). Explicit deny counted like "Not now" on L1 and L2; "keep as is" and not counted on the revocation dialog; fresh key-down only; non-user closes never counted (section 9.6; AC25–AC27) |
 | C2 | `user_id` u64 versus 16-byte profile ID | Open: O12 design with S |
 | C3 | Remembered VERIFY in the consent store | Resolved, with G4 |
 | C4 | A remembered deny (D2) versus O1 | Open: this route remembers no deny; the cool-down is volatile *[proposed]* |
 | P1 | PID non-reuse within one boot | Open: *[unproven]*, K verification |
 | P2 | Plaintext per destination class | Resolved: O11 local class only (B condition 5) |
-| P3 | Revocation order with the anchor | S agreed with R1 applied (section 7, failed I); B rules on one order across #747 and #748, including the extend budget |
+| P3 | Revocation order with the anchor | Resolved: binding order in section 7 (B ruling on #748, issuecomment-7352207183; full ruling with R1–R6 on #747, issuecomment-7352206038). PR #747 3.4 rule 3 prevails. The two-extend reserve is a requirement on B's S7 domain-2 constant (≥ 5 per boot) |
 | P4 | Lock with an in-flight unit | Resolved: B condition 4 plus the U UX rule |
 | P5 | Native localisation, RTL, IME | Open |
 
