@@ -62,7 +62,8 @@ class AgentGovernanceTests(unittest.TestCase):
             paths.extend((f".agents/roles/{role}.md", f".codex/agents/{role}.toml",
                           f".claude/agents/{slug}.md", f".github/agents/{slug}.agent.md"))
         paths.extend((".agents/skills/development-loop/SKILL.md",
-                      ".claude/skills/development-loop/SKILL.md"))
+                      ".claude/skills/development-loop/SKILL.md",
+                      ".claude/skills/os-dev/SKILL.md"))
         for path in paths:
             with self.subTest(path=path):
                 self.assertTrue(agent_pipeline.is_protected(path))
