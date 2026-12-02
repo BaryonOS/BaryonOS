@@ -96,6 +96,41 @@ class PcapTest(unittest.TestCase):
                          [dict(name=slirp.NAME, rcode=0, addresses=["93.184.215.14", "96.7.128.198"])])
         self.assertEqual((summary["http_syns"], summary["foreign"]), (1, []))
 
+    def test_internet_exchange_binds_request_and_response_to_one_connection(self):
+        def tcp(guest_to_peer, port, seq, flags, payload=b"", peer_port=slirp.INTERNET_PORT):
+            ports = (port, peer_port) if guest_to_peer else (peer_port, port)
+            segment = struct.pack("!HHIIBBHHH", *ports, seq, 0, 5 << 4, flags, 4096, 0, 0) + payload
+            if guest_to_peer:
+                return frame(SLIRP_MAC, slirp.GUEST_MAC, ip(slirp.DHCP_START, slirp.INTERNET_PEER, 6, segment))
+            return frame(slirp.GUEST_MAC, SLIRP_MAC, ip(slirp.INTERNET_PEER, slirp.DHCP_START, 6, segment))
+
+        answer = b"HTTP/1.1 301 Moved Permanently\r\n\r\n"
+
+        def exchange(request=slirp.INTERNET_REQUEST, port=40001, extra=()):
+            return [tcp(True, port, 100, 0x02), tcp(False, port, 500, 0x12),
+                    tcp(True, port, 101, 0x18, request), tcp(False, port, 501, 0x18, answer), *extra]
+
+        good = self.parse(pcap(exchange(extra=[tcp(True, 40001, 100, 0x02)])))["internet"]  # SYN retransmitted
+        self.assertEqual(good, dict(connections=1, other=0, request_ok=True, bytes=len(answer), status=301, gaps=False))
+        post = slirp.INTERNET_REQUEST.replace(b"GET", b"POST", 1)
+        for name, frames, expected in (
+                ("post", exchange(post), dict(request_ok=False)),
+                ("two requests", exchange(slirp.INTERNET_REQUEST * 2), dict(request_ok=False)),
+                ("second connection", exchange(extra=exchange(port=40002)), dict(connections=2)),
+                ("other port", exchange(extra=[tcp(True, 40003, 7, 0x02, peer_port=443)]), dict(other=1)),
+                ("data without syn", exchange(extra=[tcp(True, 40004, 9, 0x18, b"x")]), dict(other=1, connections=1)),
+                ("data before syn", [tcp(True, 40001, 101, 0x18, b"x"), *exchange()], dict(other=1)),
+                # A shorter retransmission must not hide the second request.
+                ("shorter retransmission", exchange(slirp.INTERNET_REQUEST * 2,
+                                                    extra=[tcp(True, 40001, 101, 0x18, slirp.INTERNET_REQUEST)]),
+                 dict(request_ok=False, gaps=False)),
+                ("conflicting request", exchange(post, extra=[tcp(True, 40001, 101, 0x18, slirp.INTERNET_REQUEST)]),
+                 dict(gaps=True)),
+                ("conflicting response", exchange(extra=[tcp(False, 40001, 501, 0x18, answer.replace(b"301", b"200"))]),
+                 dict(gaps=True))):
+            with self.subTest(name):
+                self.assertEqual({k: self.parse(pcap(frames))["internet"][k] for k in expected}, expected)
+
     def test_nxdomain_for_the_negative_name_is_recorded(self):
         frames = [query(ident=7), response(["1.2.3.4"]), query(ident=8, name=slirp.NEGATIVE)]
         negative = bytearray(response([], name=slirp.NEGATIVE, rcode=3))
@@ -330,6 +365,127 @@ class SlirpRunnerTest(unittest.TestCase):
         self.assertIsNone(slirp.dns_answers(slirp.malformed(query), slirp.LATE))
         with self.assertRaises(ValueError):
             slirp.ScriptedResolver(8, 0)
+
+    def internet_case(self, simulation=False):
+        peer = int.from_bytes(socket.inet_aton(slirp.INTERNET_PEER), "big")
+        wire = dict(http_syns=0, foreign=[f"{slirp.DHCP_START}->{slirp.INTERNET_PEER}"],
+                    internet=dict(connections=1, other=0, request_ok=True, bytes=345, status=301, gaps=False))
+        oracle = dict(connections=0, request_ok=False, response_sent=False, error=None)
+        if simulation:
+            oracle["internet_simulation"] = dict(simulation=True, queries=[], requests=[True], error=None)
+        b = {"632": 301, "640": peer, "648": 80, "456": 345}
+        return wire, oracle, b
+
+    def evaluate_internet(self, report, oracle, b):
+        lease = int.from_bytes(LEASE, "big")
+        observed = dict(network=dict(NET_TX_COMPLETED=20, NET_RX_DELIVERED=18),
+                        processes=dict(SERVICE={"576": lease, "584": lease, "448": 2},
+                                       APP_A={"656": int.from_bytes(socket.inet_aton("93.184.215.14"), "big"),
+                                              "664": 2, "632": 0, "640": 0},
+                                       APP_B=b))
+        return runner.evaluate_slirp(report, oracle, observed, case="slirp-internet")
+
+    def test_internet_case_binds_app_b_to_the_one_destination(self):
+        self.assertEqual(runner.CASES["slirp-internet"], "test-net-service-slirp-internet")
+        for simulation in (False, True):
+            wire, oracle, b = self.internet_case(simulation)
+            report = self.report(**wire)
+            if simulation:
+                report["simulation"] = True
+            else:
+                report["egress_probes"] = dict(passed=True, results=[])
+            self.evaluate_internet(report, oracle, b)
+            for name, wire_change, oracle_change, b_change, report_change in (
+                    ("oracle touched", {}, {"connections": 1}, {}, {}),
+                    ("other destination", {"foreign": [f"{slirp.DHCP_START}->1.0.0.1"]}, {}, {}, {}),
+                    ("loopback http", {"http_syns": 1}, {}, {}, {}),
+                    ("no connection", {"internet": dict(wire["internet"], connections=0)}, {}, {}, {}),
+                    ("two connections", {"internet": dict(wire["internet"], connections=2)}, {}, {}, {}),
+                    ("other port", {"internet": dict(wire["internet"], other=1)}, {}, {}, {}),
+                    ("request differs", {"internet": dict(wire["internet"], request_ok=False)}, {}, {}, {}),
+                    ("gap", {"internet": dict(wire["internet"], gaps=True)}, {}, {}, {}),
+                    ("status differs", {}, {}, {"632": 200}, {}),
+                    ("length differs", {}, {}, {"456": 344}, {}),
+                    ("peer differs", {}, {}, {"640": 0x01000001}, {}),
+                    ("port differs", {}, {}, {"648": 443}, {}),
+                    ("probes", {}, {}, {}, {"simulation": None, "egress_probes": dict(passed=False)}
+                     if not simulation else {"simulation": None})):
+                report = self.report(**dict(wire, **wire_change))
+                report.update({"simulation": True} if simulation else {"egress_probes": dict(passed=True)})
+                report.update({k: v for k, v in report_change.items() if v is not None})
+                for key, value in report_change.items():
+                    if value is None:
+                        report.pop(key, None)
+                with self.subTest(simulation=simulation, mutation=name), self.assertRaises(ValueError):
+                    self.evaluate_internet(report, dict(oracle, **oracle_change), dict(b, **b_change))
+
+    def test_internet_gate_refuses_outside_a_github_hosted_runner(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+                "os.environ", {"GITHUB_ACTIONS": "", "RUNNER_ENVIRONMENT": ""}), self.assertRaises(RuntimeError):
+            runner.internet_gate(Path(directory))
+
+    def test_egress_probes_need_every_negative_blocked(self):
+        local = lambda server, wait: (True, "answered") if server == slirp.INTERNET_PEER else (False, "PermissionError")
+        with patch.object(slirp, "_dns_answered", side_effect=local), \
+                patch.object(slirp, "_tcp_blocked", return_value=(True, "ConnectionRefusedError")):
+            result = slirp.egress_probes()
+        self.assertTrue(result["passed"])
+        self.assertEqual(sum(r["kind"] == "positive" for r in result["results"]), 1)
+        self.assertIn("169.254.169.254:80/tcp", [r["target"] for r in result["results"]])
+        with patch.object(slirp, "_dns_answered", return_value=(True, "answered")), \
+                patch.object(slirp, "_tcp_blocked", return_value=(True, "x")):
+            self.assertFalse(slirp.egress_probes()["passed"])  # 8.8.8.8 answered
+        with patch.object(slirp, "_dns_answered", return_value=(False, "TimeoutError")), \
+                patch.object(slirp, "_tcp_blocked", return_value=(True, "x")):
+            failed = slirp.egress_probes()
+        self.assertFalse(failed["passed"])
+        self.assertIn("host forward blocked", failed["results"][0]["detail"])
+        # A negative DNS probe that times out or gets any reply is not the namespace's own reject.
+        for detail in ("TimeoutError", "unrelated reply"):
+            with patch.object(slirp, "_dns_answered", side_effect=lambda server, wait: (
+                    (True, "answered") if server == slirp.INTERNET_PEER else (False, detail))), \
+                    patch.object(slirp, "_tcp_blocked", return_value=(True, "ConnectionRefusedError")), \
+                    self.subTest(detail=detail):
+                self.assertFalse(slirp.egress_probes()["passed"])
+
+    def test_tcp_probe_counts_only_a_local_refusal_as_blocked(self):
+        class Probe:
+            def __init__(self, error):
+                self.error = error
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+            def settimeout(self, wait):
+                pass
+            def connect(self, address):
+                if self.error:
+                    raise self.error
+
+        for family, error, blocked in ((socket.AF_INET, ConnectionRefusedError(), True),
+                                       (socket.AF_INET, TimeoutError(), False),
+                                       (socket.AF_INET, None, False),
+                                       (socket.AF_INET6, OSError(101, "unreachable"), True)):
+            with patch.object(slirp.socket, "socket", return_value=Probe(error)), self.subTest(error=error):
+                self.assertEqual(slirp._tcp_blocked(family, "192.0.2.9", 80, 1)[0], blocked)
+
+    def test_internet_gate_requires_the_egress_namespace(self):
+        hosted = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}
+        with tempfile.TemporaryDirectory() as directory, patch.dict("os.environ", hosted), \
+                patch.object(runner.socket, "if_nameindex", return_value=[(1, "lo"), (2, "eth0")]), \
+                self.assertRaisesRegex(RuntimeError, "n02inet"):
+            runner.internet_gate(Path(directory))
+
+    def test_internet_stream_reassembles_by_sequence(self):
+        line = b"HTTP/1.1 301 Moved Permanently\r\n"
+        segments = [(1001, line[:10]), (1011, line[10:]), (1001 + len(line), b"rest"), (1001, line[:4])]
+        request = [(7, slirp.INTERNET_REQUEST[:5]), (12, slirp.INTERNET_REQUEST[5:])]
+        self.assertEqual(slirp._internet_stream({(1, 6)}, 1001, segments, 7, request),
+                         dict(connections=1, other=0, request_ok=True, bytes=len(line) + 4, status=301, gaps=False))
+        self.assertTrue(slirp._internet_stream({(1, 6)}, 1001, [(1011, line[10:])])["gaps"])
+        self.assertTrue(slirp._internet_stream({(1, 6)}, 1001, segments, 7, request[1:])["gaps"])
+        self.assertTrue(slirp._internet_stream({(1, 6)}, 1001, segments + [(1001, b"HTTP/1.1 200")])["gaps"])
+        self.assertEqual(slirp._internet_stream(set(), None, {})["status"], None)
 
     def test_mutants_are_refused(self):
         first_ack = self.report()["wire"]["dhcp_acks"][0]
