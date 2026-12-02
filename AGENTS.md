@@ -7,14 +7,6 @@ Source quotations retain their original speaker.
 
 This is an independent OS research project. Do not use an existing OS kernel as its foundation. Begin with x86_64/QEMU/UEFI; do not install on real devices. This file defines working practices, not evidence of system security.
 
-## Bootstrap (every new or cleared session)
-
-A shared checkout may be stale; never trust it or edit it. Run `git fetch origin`, then read `origin/main` through `git show origin/main:<path>` or a fresh worktree, in this order: `AGENTS.md`, your own `.agents/roles/<role>.md`, `docs/handoffs/<role>/CURRENT.md`, and the newest `HANDOFF` comment, verified against Git and GitHub. Memory only supplements these files.
-
-- Context budget and rotation: the context-rotation basis in ADR-MODEL-GOVERNANCE-20261202 (PR 700), with the thresholds of ADR-GOVERNANCE-AUTONOMY-20261127.
-- Privacy: personal e-mail addresses are confidential personal data, commits use only the verified noreply address, and no usernames, local paths or hostnames appear in public text (issue 667, comment 7344360781; ADR-HW-PRIVACY-ISOLATION-20261202).
-- Tools: RTK output filtering, Graphify MCP, Token Guard, Ponytail, ECC, CodeRabbit, and the OS-Dev skill `.agents/skills/os-dev` (see the sections below).
-
 ## Reading route
 
 The full active product assignment and binding acceptance matrix are in
@@ -23,7 +15,7 @@ preserve all mandatory features, evidence levels and stop/resume rules. Booting 
 or saving a note is no longer an adequate end goal. A partial commit, passing build
 or partial probe does not complete that assignment.
 
-Start with the branch, HEAD and `git status --short`; preserve unfinished user work. In a new session, read docs/STATUS.md and the current relevant checkpoint at the top of docs/PROJECT-STATE.md. Read README.md and docs/LOCAL-PRIVACY-CONTRACT.md once for missing product or security context; do not reload unchanged history. Then read the relevant decisions in docs/DECISIONS.md, implementation specifications and all local AGENTS.md files beneath the directories being changed. Extend this reading when dependencies or a changed trust boundary require it; a short reading route is not a reason to skip security contracts.
+Read the canonical instructions from `origin/main` after `git fetch origin`, not from a possibly stale shared checkout. Start with the branch, HEAD and `git status --short`; preserve unfinished user work. In a new session, read docs/STATUS.md and the current relevant checkpoint at the top of docs/PROJECT-STATE.md. Read README.md and docs/LOCAL-PRIVACY-CONTRACT.md once for missing product or security context; do not reload unchanged history. Then read the relevant decisions in docs/DECISIONS.md, implementation specifications and all local AGENTS.md files beneath the directories being changed. Extend this reading when dependencies or a changed trust boundary require it; a short reading route is not a reason to skip security contracts.
 For topic lookup, start at `docs/project-docs/index.md` and open only the relevant
 maintained pages. That navigation layer links to canonical sources; it does not replace
 the state, decision, contract or evidence files named above.
@@ -55,11 +47,10 @@ The plugin does not replace hosted Graphify, native gates or existing permission
 Quality and complete acceptance criteria take precedence over context reduction;
 UI/UX tasks retain the approved references and visual, interaction and accessibility checks.
 Client setup and evidence limits are documented in `docs/TOKEN-GUARD.md`.
-Client-side tools such as RTK output filtering and the Ponytail minimal-change skill may be used where the client provides them; they do not replace preserved exit codes, hosted Graphify or native gates. Use one output wrapper per command: never wrap `tools/tokenguard.py run` in `rtk` or the reverse.
+Client-side tools such as RTK output filtering and the Ponytail minimal-change skill may be used where the client provides them; they do not replace preserved exit codes, hosted Graphify or native gates.
+The ECC review agents and CodeRabbit are approved review tools on the same terms; CodeRabbit merge-block rules are in `docs/CI.md` ("CodeRabbit and merge blocks"). Use one output wrapper per command: never wrap `tools/tokenguard.py run` in `rtk` or the reverse.
 
 ## Product ambition
-
-**Product vision (permanent).** Baryon OS is a full consumer operating system meant to become globally available and usable, with Europe as the primary strategic audience and no geographic limitation. International usability, accessibility, localisation, hardware compatibility, security, privacy, performance, gaming and daily consumer use remain product drivers. It is not a personal OS for the project owner: the owner's private infrastructure and development hardware never determine product architecture or hardware support.
 
 Addition of 27 October 2026: privacy must not replace normal connected functionality or a high standard of finish. Internet access, automatic resumption and synchronisation, the same OS experience on clients and NAS devices, and understandable multi-device pairing are product requirements. Request renewed permission for a new trust boundary or consequential action, not for every normal repetition within existing permissions. Temporary probe capabilities and read-only recovery are not permanent product choices. Assess both security and usability under docs/DESIGN-AMBITION.md; do not claim absolute resistance to hacking or already measured parity with existing platforms.
 

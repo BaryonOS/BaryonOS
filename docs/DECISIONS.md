@@ -1894,6 +1894,14 @@ session's context must rotate were only in issue comments.
    Market potential is a research question, not an assumption. The design
    ambition and product specification remain in `docs/DESIGN-AMBITION.md` and
    `docs/implementation/PRODUCT-SPEC.md`.
+   Owner addition of 2 December 2026: Baryon OS is a full consumer OS meant to
+   become globally available and usable; Europe is the primary strategic
+   audience, without geographic limitation. International usability,
+   accessibility, localisation, hardware compatibility, security, privacy,
+   performance, gaming and daily consumer use remain product drivers. It is not
+   a personal OS for the project owner: the owner's private infrastructure and
+   development hardware never determine product architecture or hardware
+   support.
 7. **Quantum.**
    - From this decision on, post-quantum cryptography is a current obligation.
      It builds on ADR-007, ADR-012, ADR-017 and ADR-028; those decisions alone
