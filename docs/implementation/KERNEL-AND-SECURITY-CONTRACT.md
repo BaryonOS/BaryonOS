@@ -194,9 +194,10 @@ artifact state → commit. Every refusal leaves the state, read cursor, link
 count, PDPT entry 2 and the caller's buffer unchanged. `artifact_read` checks
 all of up to 17 destination pages before copying a byte.
 
-Artifact-specific codes. The numbers are proposed by Specialist L; K confirms
-or renumbers them before the native dispatch lands, avoiding the codes
-already assigned by another profile.
+Artifact-specific codes. K confirmed these numbers and the 16-byte `artifact_map`
+output on 2 December 2026 ([#688 review](https://github.com/BaryonOS/BaryonOS/pull/688#issuecomment-7342587570));
+no other profile assigns them. Because a grant is bound before `Verified`,
+`artifact_map` checks the artifact state again at map time.
 
 | Code | Meaning |
 |---|---|
