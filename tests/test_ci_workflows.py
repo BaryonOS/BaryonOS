@@ -2841,6 +2841,13 @@ class CiImpactShadowTests(unittest.TestCase):
         self.assertLess(steps.index(candidate), steps.index(coverage))
         self.assertEqual(steps[1]["with"], {"host-dependencies": "true"})
 
+    def test_adr_file_report_is_advisory_in_host_quality(self):
+        steps = self.ci["jobs"]["host-quality"]["steps"]
+        report, = [step for step in steps if "tools/validate_adrs.py" in step.get("run", "")]
+        self.assertIn("if ! python3 -B -I tools/validate_adrs.py; then", report["run"])
+        self.assertIn("::warning title=ADR files (advisory)::", report["run"])
+        self.assertNotIn("continue-on-error", report)
+
     def test_privacy_scan_gates_pull_requests_and_merge_groups(self):
         """Owner decision of 2 December 2026: the added-line privacy scan blocks, it is not advisory."""
         steps = self.ci["jobs"]["host-quality"]["steps"]
