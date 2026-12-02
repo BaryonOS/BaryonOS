@@ -655,7 +655,7 @@
       },
       {
         "id": "H02",
-        "remaining": "Physical work only (updated 2026-12-02 @6d1cfe01): (1) owner names the reference PC set and its USB controllers [owner, via the #667 G2 decision package]; (2) H admits the named controller beyond the qemu-xhci allowlist with a QEMU regression [H]; (3) sanitised physical keyboard, mouse and USB runs on each configuration [H + authorised operator]; (4) physical hotplug and invalid-response matrix on that set [H].",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) the unfinished USB-to-input-policy integration per NATIVE-USB-HID.md: bounded kernel/device-service completion handoff, long-lived requester lifecycle and a coexistence contract for other DMA consumers, native in QEMU [H with K and U]; (2) owner names the reference PC set and its USB controllers [owner, via the #667 G2 decision package]; (3) H admits the named controller beyond the qemu-xhci allowlist with a QEMU regression [H]; (4) sanitised physical keyboard, mouse and USB runs on each configuration [H + authorised operator]; (5) physical hotplug and invalid-response matrix on that set [H].",
         "requirements": [
           {
             "description": "Common keyboard and mouse input on the documented reference profile",
@@ -680,7 +680,7 @@
               "native"
             ],
             "observation": "Both keyboard and mouse same-port reattach pass. Mouse unplug with a held button, generation retirement, slot reuse and stale work rejection are covered by PR480's USB cases.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical unplug and replug of keyboard and mouse on each reference configuration [H + operator]; (2) hub, IRQ-driven operation and controller reset paths required by the reference controllers, first in QEMU, then physically [H]. Bounded QEMU root-port fixtures alone are not acceptance.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical unplug and replug of keyboard and mouse on each reference configuration [H + operator]; (2) hub, IRQ-driven operation and controller reset paths required by the reference controllers, first in QEMU, then physically [H]; (3) bounded completion handoff to the input policy, long-lived requester lifecycle and DMA-consumer coexistence contract (NATIVE-USB-HID.md), native in QEMU [H with K and U]. Bounded QEMU root-port fixtures alone are not acceptance.",
             "evidence": [
               "kernel/src/m2/xhci/usb.rs",
               "tools/run_usb_hid.py",
@@ -822,7 +822,7 @@
       },
       {
         "id": "H05",
-        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H05-T5c slices 2-4 and T5e/T5f with B (UNLOCK, authentication) and S (post-wake remount) [B, S, H]; (2) production LOCK after owner decision O5 [B, then H T5d-P]; (3) app-level shutdown flow [H with U]; (4) physical wake source and power profile chosen (OD-HW-POWER) [owner, via the #667 G2 decision package]; (5) physical S5, S3, thermal and battery measurement on the reference PC [H + operator].",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H05-T5c slices 2-4 and T5e/T5f with B (UNLOCK, authentication) and S (post-wake remount) [B, S, H]; (2) B implements the agreed O5 mutation freeze through export, durable commit and LOCK, then H's production SUSPEND gate (T5d-P) [B, then H]; (3) OQ1 product-S3 lifecycle: sensitive plaintext, derived keys and recovery secrets removed from the relevant processes and services, or a controlled S3 refusal, natively verified [B with H, K, U]; (4) app-level shutdown flow [H with U]; (5) physical power profile (power-button wake decided; battery stays in scope) [owner decided, via G2]; (6) physical S5, S3, thermal and battery measurement on the reference PC [H + operator].",
         "requirements": [
           {
             "description": "ACPI shutdown and safe flush/recovery",
@@ -847,7 +847,7 @@
               "native"
             ],
             "observation": "PR480 covers three S3 cycles plus corrupt FACS, stale-token, unarmed-wake and FACS-end refusal. Expected exits are33/39/37/37/39, all without timeout.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical wake source chosen (OD-HW-POWER open) [owner, via the #667 G2 decision package]; (2) physical S3 including AML _PTS/_WAK on the reference firmware [H + operator]; (3) SMP and FPU state across product resume [H with K].",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical wake source: the power button (OD-HW-POWER decided on 2 December 2026) [owner decided]; (2) physical S3 including AML _PTS/_WAK on the reference firmware [H + operator]; (3) SMP and FPU state across product resume [H with K].",
             "evidence": [
               "kernel/src/m2/sleep.rs",
               "tools/run_sleep.py",
@@ -862,7 +862,7 @@
               "native"
             ],
             "observation": "Current 12-stage power gate passes S3 loss refusal, RNG reinit and held-completion quiescence plus cold recovery; broker device-access latches/counters are present. Update 26-27 Nov 2026: virtio-blk lane 0 is re-validated and re-initialised after an S3 wake, with quarantine -24 on refusal and O13 latch carryover (#556, 945847d8; ledger H05-T5c verified); in the TEST profiles SUSPEND refuses with -25 unless the Key Service instance is LOCKED and erased (#597, 8b00a9c0; ledger H05-T5d-T verified), and the noscrub red control halts with LOCK_STACK_RESIDUE before SUSPEND (#613, af7415df). All QEMU/TCG.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: (1) T5c slice 2: key erasure and UNLOCK after B lands UNLOCK and the kernel-checkable authentication signal [B, then H]; (2) T5c slice 3: post-wake remount with -26 RemountRefused per VOLUME-POST-WAKE-REMOUNT [S with H]; (3) T5c slice 4: ring-3 block re-grant [H]; (4) T5e and T5f-1 (-28 NOT_AUTHENTICATED) [H after B]; (5) production LOCK (T5d-P) after owner decision O5 [B, then H]; (6) source-or-counter-only latches given native checks [H].",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) T5c slice 2: key erasure and UNLOCK after B lands UNLOCK and the kernel-checkable authentication signal [B, then H]; (2) T5c slice 3: post-wake remount with -26 RemountRefused per VOLUME-POST-WAKE-REMOUNT [S with H]; (3) T5c slice 4: ring-3 block re-grant [H]; (4) T5e and T5f-1 (-28 NOT_AUTHENTICATED) [H after B]; (5) B implements the agreed O5 mutation freeze through export, durable commit and LOCK, then H's production SUSPEND gate (T5d-P) [B, then H]; (6) OQ1 product-S3 lifecycle: sensitive plaintext, derived keys and recovery secrets removed from the relevant processes and services, or a controlled S3 refusal, natively verified, ownership agreed with H, K, U [B]; (7) source-or-counter-only latches given native checks [H].",
             "evidence": [
               "kernel/src/m2/m3/keyring.rs",
               "kernel/src/m2/m3/volume.rs",
@@ -880,7 +880,7 @@
             "implementation": "missing",
             "verification": [],
             "observation": "OD-HW-POWER and HW-FR remain open; no measured thermal or battery support record exists.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: (1) hardware power profile, including whether a battery-powered configuration is required, decided (OD-HW-POWER) [owner, via the #667 G2 decision package]; (2) thermal, battery, wake-reliability and energy measurement on the reference configurations [H + operator].",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) hardware power profile: battery support stays in scope, so a battery-powered second configuration (RC-2) is required (OD-HW-POWER decided on 2 December 2026) [owner decided]; (2) thermal, battery, wake-reliability and energy measurement on the reference configurations [H + operator].",
             "evidence": [
               "docs/drivers/hardware-matrix.json",
               "docs/drivers/physical-protocols.json"
@@ -890,7 +890,7 @@
       },
       {
         "id": "H06",
-        "remaining": "Physical only (updated 2026-12-02 @6d1cfe01): (1) owner names at least two x86-64 reference configurations, starting with one available controlled machine, plus operator and signer (OD-HW-TARGETS, OD-HW-SIGNERS), R03 install transport (OD-HW-FAMILIES) and capture route [owner, via the #667 G2 decision package]; (2) signed, sanitised HW-INV runs on each configuration against an independent Linux inventory [H + operator]; (3) every required matrix family passes per configuration [H]; (4) per-configuration DMA/IOMMU record [H].",
+        "remaining": "Physical only (updated 2026-12-02 @6d1cfe01): (1) owner names at least two x86-64 reference configurations, starting with one available controlled machine, plus operator and signer (OD-HW-TARGETS, OD-HW-SIGNERS), R03 install transport (OD-HW-FAMILIES) and capture route [owner, via the #667 G2 decision package]; (2) signed, sanitised HW-INV runs on each configuration against an independent Linux inventory [H + operator]; (3) every applicable hardware-matrix family passes per configuration, including storage (USB mass storage as install transport, NVMe/AHCI) and entropy (RNG) [H]; (4) per-configuration DMA/IOMMU record [H].",
         "requirements": [
           {
             "description": "Several predefined representative physical PC configurations",
@@ -912,7 +912,7 @@
               "native"
             ],
             "observation": "All HW-FR entries are pending or unsupported with evidence_level none; H06-T4 prepares protocols and signature validation only. H06-T3 adds a read-only native-hw-inventory kernel/loader pair that emits the HW-INV markers; it passes two QEMU configurations against QMP query-pci and configured CPUID/DMAR, and its inventory is rejected as a virtual capture. H06-T5 makes every terminal path of that pair halt without port 0xF4 (four QEMU fixtures). H06-T6 packs it into a deterministic raw GPT/FAT32 image with a recorded SHA-256 that boots in QEMU as a disk. H06-T7 adds the serial-timeout fixture and an HLT=1 check for every terminal fixture. H06-T8 (#507, 78dc7b18, 25 Nov 2026) makes every full-line fixture marker an exact-line match and reruns all HW-INV cases natively in QEMU.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: (1) HW-INV removable image booted on each configuration through the one-time boot menu, with signed, sanitised capture compared against an independent Linux inventory (OD-HW-BOOT, OD-HW-INV-ROUTE) [H + operator]; (2) the H02-H05 family rows pass per configuration [H].",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) HW-INV removable image booted on each configuration through the one-time boot menu, with signed, sanitised capture compared against an independent Linux inventory (OD-HW-BOOT, OD-HW-INV-ROUTE) [H + operator]; (2) the H02-H05 family rows and every other applicable matrix family (storage including USB mass storage, NVMe and AHCI; entropy; ACPI; VT-d) pass per configuration; storage and RNG have no physical row yet [H].",
             "evidence": [
               "docs/drivers/hardware-matrix.json",
               "docs/drivers/physical-protocols.json",
