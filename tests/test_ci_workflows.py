@@ -3253,7 +3253,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     break
                 below |= more
             below_any |= {(path, job_id) for job_id in below - {GATE_JOB} if GATE_JOB in jobs}
-        self.assertEqual(len(below_any), 30)
+        self.assertEqual(len(below_any), 31)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
@@ -3475,7 +3475,8 @@ class MergeGroupGateTests(unittest.TestCase):
         jobs = self.workflows[net]["jobs"]
         self.assertEqual(self.started(jobs, "pull_request", ("net-broker-quality",)),
                          {"net-broker-quality": "failure", "native-network-service": "skipped",
-                          "native-network-extensions": "skipped", "native-network-slirp": "skipped"})
+                          "native-network-extensions": "skipped", "native-network-slirp": "skipped",
+                          "native-network-slirp-faults": "skipped"})
         implicit = json.loads(json.dumps(jobs))
         del implicit["native-network-slirp"]["if"]
         self.assertEqual(self.started(implicit, "pull_request")["native-network-slirp"], "skipped")

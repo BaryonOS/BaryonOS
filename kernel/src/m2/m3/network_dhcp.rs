@@ -12,6 +12,44 @@ const LINK: bool = cfg!(feature = "test-net-service-link");
 /// N02-T6: QEMU's libslirp is the router, DHCP server and DNS forwarder; one
 /// lease, no NAK. App A's grant names the libslirp DNS address 192.0.2.3.
 const SLIRP: bool = cfg!(feature = "test-net-service-slirp");
+/// N02 isolated resolver fixtures (TEST only): the harness runs libslirp in a
+/// loopback-only namespace with a scripted resolver. Mode 8: the negative
+/// query is never answered (Timeout). Mode 9: one malformed reply, then a
+/// truncated one (ServerFailure). Mode 10: the first query for the late name
+/// times out and its reply arrives only after the fresh query (fresh answer).
+const SLIRP_TIMEOUT: bool = cfg!(feature = "test-net-service-slirp-timeout");
+const SLIRP_TRUNCATED: bool = cfg!(feature = "test-net-service-slirp-truncated");
+const SLIRP_STALE: bool = cfg!(feature = "test-net-service-slirp-stale");
+#[cfg(any(
+    all(
+        feature = "test-net-service-slirp-timeout",
+        feature = "test-net-service-slirp-truncated"
+    ),
+    all(
+        feature = "test-net-service-slirp-timeout",
+        feature = "test-net-service-slirp-stale"
+    ),
+    all(
+        feature = "test-net-service-slirp-truncated",
+        feature = "test-net-service-slirp-stale"
+    ),
+))]
+compile_error!("at most one N02 isolated resolver fixture per build");
+/// Client mode at offset 104: 6 DHCP, 7 libslirp control, 8 to 10 the fixtures.
+const MODE: u64 = if SLIRP_TIMEOUT {
+    8
+} else if SLIRP_TRUNCATED {
+    9
+} else if SLIRP_STALE {
+    10
+} else if SLIRP {
+    7
+} else {
+    6
+};
+/// Mode 10: the only address the fresh query may return (the late reply to
+/// the timed-out query carries 203.0.113.10 and must never be accepted).
+const FRESH_ADDRESS: u64 = 0xcb00_7114;
 const OFFSETS: [u64; 35] = [
     240, 400, 408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496, 504, 512, 520, 528, 536,
     544, 552, 560, 568, 576, 584, 592, 600, 608, 616, 624, 632, 640, 648, 656, 664,
@@ -126,7 +164,7 @@ pub(super) fn manifest(s: &mut State) {
             (80, app),
             (88, 8080 + index as u64 * 10),
             (96, if index == 0 { 53 } else { 9001 }),
-            (104, if SLIRP { 7 } else { 6 }),
+            (104, MODE),
         ] {
             put(s, slot, offset, value);
         }
@@ -369,15 +407,24 @@ fn check_slirp(service: &[u64; 35]) {
     // connection (app B), no malformed or dropped frame. Rejected: A =
     // malformed 1 + Access 1 + NotFound 1; B = malformed 1 + Access 1 +
     // refused Resolve 1 + wrong token 1.
+    // Fixture deltas (Timeout and ServerFailure replace NotFound as A's third
+    // rejection): mode 9 counts its malformed reply; mode 10 adds the fresh
+    // query and counts the superseded late reply as malformed, whether it
+    // reaches a closed port or, by chance, the fresh query's port (wrong ID).
+    let (rejected, queries, malformed, dropped) = match MODE {
+        9 => (7, 2, 1, 0),
+        10 => (7, 3, 1, 0),
+        _ => (7, 2, 0, 0),
+    };
     require(
-        service[6] == 7
-            && service[7] == 2
+        service[6] == rejected
+            && service[7] == queries
             && service[8] == 0
             && service[9] == 1
             && service[13] == 3
             && service[14] == 0
-            && service[15] == 0
-            && service[16] == 0
+            && service[15] == malformed
+            && service[16] == dropped
             && service[18] == 0
             && service[19] == 0
             && service[20] == 0,
@@ -402,6 +449,17 @@ fn check_slirp(service: &[u64; 35]) {
             && (1..=8).contains(&a[34]),
         b"SLIRP_APP_A_EVIDENCE",
     );
+    // Offsets 632 and 640 (a[30], a[31]) are written by app A only after the
+    // exact fixture status: mode 8 the elapsed ticks of the Timeout, mode 9
+    // ServerFailure (12), mode 10 the elapsed ticks of the first Timeout and
+    // the fresh address. The deadline is 300 ticks; the client budget is 700.
+    let fixture = match MODE {
+        8 => (300..700).contains(&a[30]) && a[31] == 0,
+        9 => a[30] == 12 && a[31] == 0,
+        10 => (300..700).contains(&a[30]) && a[31] == FRESH_ADDRESS,
+        _ => true,
+    };
+    require(fixture, b"SLIRP_FIXTURE_EVIDENCE");
     // App B received exactly RESPONSE_B (77 bytes) and requested one close.
     require(
         b[2] == 1 && b[8] == 77 && b[9] == 1 && b[29] == 1 && b[33] == 0 && b[34] == 0,
