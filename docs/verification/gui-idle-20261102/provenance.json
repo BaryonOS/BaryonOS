@@ -259,7 +259,7 @@
     {
       "path": "windows-ab/README.md",
       "original_sha256": "4c87b3d545efec3c98dce3b51e9e1381d0428d651e42a10f70a3a6fb63fb40ca",
-      "sanitised_sha256": "30e20c710072c4f70eef249daedbfec928147d332f8884a0e20879c3b00aef61",
+      "sanitised_sha256": "c027c505166da62719fbc036d4df1cbe555903c4e2e420baec62beb78285620c",
       "reason": "re-hashed binder"
     },
     {
@@ -281,7 +281,7 @@
     {
       "path": "windows-ab/index.json",
       "original_sha256": "6d7d0f88fb2c6f96231c94b2d9d72b205be502542e5c6fea5ac3f131ed94a970",
-      "sanitised_sha256": "87ce0d1bfac2b8bf09f6860b319262a6ad0827183fe2c9c7b53d04f2b2e7e03f",
+      "sanitised_sha256": "3c6b362e63d3a1c5666612f19451b546fe7cad39fbfaae84e442cdf2bced89ab",
       "reason": "re-hashed binder"
     },
     {
@@ -530,7 +530,7 @@
       "hash_of": "decompressed content",
       "entries": 1,
       "old_sha256": "26fc841be9ff0d1414db0eb23c245cb0a812504993cbd44ff432d213930f3637",
-      "new_sha256": "bb9d92736b56bde17c5722f6651d895499c8189d8a492bee2cf92b28186bfeeb"
+      "new_sha256": "49892ec884bb2836bb4b34a95e1afd514bb7520a27df36fff1085c2b1fb6010d"
     },
     {
       "binder": "windows-ab/aggregate-original.json.gz",
@@ -590,27 +590,11 @@
     },
     {
       "binder": "windows-ab/index.json",
-      "binds": "windows-ab/1-A-native.json.gz",
-      "hash_of": "decompressed content",
-      "entries": 1,
-      "old_sha256": "87e3fa845a284f73c9b4f5d535536c05ff2b6d36fb02c9ad3fc5df95b284476b",
-      "new_sha256": "8d785598a2a4273bc160beff0902aa3e7e46d6e7bd37d3fdaf71ab50593665b4"
-    },
-    {
-      "binder": "windows-ab/index.json",
       "binds": "windows-ab/2-B-console.txt",
       "hash_of": "file",
       "entries": 1,
       "old_sha256": "250c16f214c8c6f516587fd2ce82315560d893ae1bebf4cac285d40cc68c48cd",
       "new_sha256": "4ccd3f90472f06ffa05ae8ac3bf7ff70a7efdc2362730ae010f2241bdb40fcd7"
-    },
-    {
-      "binder": "windows-ab/index.json",
-      "binds": "windows-ab/2-B-native.json.gz",
-      "hash_of": "decompressed content",
-      "entries": 1,
-      "old_sha256": "848cb2bcc5853c6bf4405bce608ee99d92e8c9b77418aed4795532d0dddca60c",
-      "new_sha256": "e895cacefc199c533504857d4d2475f46f52961788f9a60b05312cb2dcfdbb8b"
     },
     {
       "binder": "windows-ab/index.json",
@@ -622,27 +606,11 @@
     },
     {
       "binder": "windows-ab/index.json",
-      "binds": "windows-ab/3-B-native.json.gz",
-      "hash_of": "decompressed content",
-      "entries": 1,
-      "old_sha256": "beabc639bd150a4fecfbe34e610fb813fa4bc44f1dc438ec59e2a73123aa734b",
-      "new_sha256": "5e4b56db6b2e7630f745f7694a2f7601bef227c236ae3caafbb5a49c119fbd48"
-    },
-    {
-      "binder": "windows-ab/index.json",
       "binds": "windows-ab/4-A-console.txt",
       "hash_of": "file",
       "entries": 1,
       "old_sha256": "c07a9d14b03a9f4566d10b5e0ecb9bafcfd3e697413a4bc2e72a07fb9c84e061",
       "new_sha256": "fccb33e76aa31df0bd4e45cf74b5693c7522d9475d0e99cdf8f52258a690c839"
-    },
-    {
-      "binder": "windows-ab/index.json",
-      "binds": "windows-ab/4-A-native.json.gz",
-      "hash_of": "decompressed content",
-      "entries": 1,
-      "old_sha256": "65427a661dec3315b66d1d76c44232b56712432e3d3b52d294fa61683848bd11",
-      "new_sha256": "44c2a9e8706d60d2cf908d9be2566d4fcb74f23437ae1114ac5d12d097f9e6f4"
     },
     {
       "binder": "windows-ab/index.json",
@@ -654,19 +622,59 @@
     },
     {
       "binder": "windows-ab/index.json",
-      "binds": "windows-ab/5-A-native.json.gz",
-      "hash_of": "decompressed content",
-      "entries": 1,
-      "old_sha256": "58676a237cf8a45e6099c11f64fb4e5ffba985e65b83120cdc03cc35acf3c37a",
-      "new_sha256": "e9150b53efd6a006813a509bd181f73ee5e1504b099b0a755060b51e441c69c8"
-    },
-    {
-      "binder": "windows-ab/index.json",
       "binds": "windows-ab/6-B-console.txt",
       "hash_of": "file",
       "entries": 1,
       "old_sha256": "04a53284bb562c5204801003f6bdc88103cf73271b9dc87e87bd496e5340df0e",
       "new_sha256": "a690cae5231e78ef63962f0182b33244e6e64560a24f6433ce92a6beadb627b7"
+    },
+    {
+      "binder": "windows-ab/index.json",
+      "binds": "windows-ab/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "a65e925353bfdcc3ca81661821aeb16c694eb77f287cb9006a796cdceb7ae540",
+      "new_sha256": "d362ec90e7c0357b113f1dd13431858eaecd96a89f0dfee7da89b892bc89e9d9"
+    },
+    {
+      "binder": "windows-ab/index.json",
+      "binds": "windows-ab/1-A-native.json.gz",
+      "hash_of": "decompressed content",
+      "entries": 1,
+      "old_sha256": "87e3fa845a284f73c9b4f5d535536c05ff2b6d36fb02c9ad3fc5df95b284476b",
+      "new_sha256": "8d785598a2a4273bc160beff0902aa3e7e46d6e7bd37d3fdaf71ab50593665b4"
+    },
+    {
+      "binder": "windows-ab/index.json",
+      "binds": "windows-ab/2-B-native.json.gz",
+      "hash_of": "decompressed content",
+      "entries": 1,
+      "old_sha256": "848cb2bcc5853c6bf4405bce608ee99d92e8c9b77418aed4795532d0dddca60c",
+      "new_sha256": "e895cacefc199c533504857d4d2475f46f52961788f9a60b05312cb2dcfdbb8b"
+    },
+    {
+      "binder": "windows-ab/index.json",
+      "binds": "windows-ab/3-B-native.json.gz",
+      "hash_of": "decompressed content",
+      "entries": 1,
+      "old_sha256": "beabc639bd150a4fecfbe34e610fb813fa4bc44f1dc438ec59e2a73123aa734b",
+      "new_sha256": "5e4b56db6b2e7630f745f7694a2f7601bef227c236ae3caafbb5a49c119fbd48"
+    },
+    {
+      "binder": "windows-ab/index.json",
+      "binds": "windows-ab/4-A-native.json.gz",
+      "hash_of": "decompressed content",
+      "entries": 1,
+      "old_sha256": "65427a661dec3315b66d1d76c44232b56712432e3d3b52d294fa61683848bd11",
+      "new_sha256": "44c2a9e8706d60d2cf908d9be2566d4fcb74f23437ae1114ac5d12d097f9e6f4"
+    },
+    {
+      "binder": "windows-ab/index.json",
+      "binds": "windows-ab/5-A-native.json.gz",
+      "hash_of": "decompressed content",
+      "entries": 1,
+      "old_sha256": "58676a237cf8a45e6099c11f64fb4e5ffba985e65b83120cdc03cc35acf3c37a",
+      "new_sha256": "e9150b53efd6a006813a509bd181f73ee5e1504b099b0a755060b51e441c69c8"
     },
     {
       "binder": "windows-ab/index.json",
@@ -682,7 +690,7 @@
       "hash_of": "decompressed content",
       "entries": 1,
       "old_sha256": "26fc841be9ff0d1414db0eb23c245cb0a812504993cbd44ff432d213930f3637",
-      "new_sha256": "bb9d92736b56bde17c5722f6651d895499c8189d8a492bee2cf92b28186bfeeb"
+      "new_sha256": "49892ec884bb2836bb4b34a95e1afd514bb7520a27df36fff1085c2b1fb6010d"
     },
     {
       "binder": "windows-ab/index.json",
@@ -691,14 +699,6 @@
       "entries": 1,
       "old_sha256": "34388fb69e69e05ac60bb4086b237ebd2ef732ee01971fe64fdf916b539ab976",
       "new_sha256": "cc7ea0bd4e9817840ba0bd75a009ae83f83580ba35e8cbb5b3098d5bcd86f88a"
-    },
-    {
-      "binder": "windows-ab/index.json",
-      "binds": "windows-ab/result.json",
-      "hash_of": "file",
-      "entries": 1,
-      "old_sha256": "a65e925353bfdcc3ca81661821aeb16c694eb77f287cb9006a796cdceb7ae540",
-      "new_sha256": "99fbd3538f811fdc26d4c4eee41c83e88e2e018dda16fc9e036bbd0cfdf9551f"
     },
     {
       "binder": "windows-ab/result.json",

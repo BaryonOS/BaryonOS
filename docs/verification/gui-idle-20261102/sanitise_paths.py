@@ -15,9 +15,11 @@ Rules (placeholders only; no other byte changes):
     (GitHub URLs keep it: owner category C decision, public evidence links)
 Gzip files are sanitised on their decompressed content and recompressed
 deterministically (mtime 0, no file name). Afterwards every SHA-256 value in this
-group that equals the original hash of a changed file, or of a changed gzip file's
-decompressed content, is replaced by the sanitised hash, repeated until nothing
-changes. PROVENANCE.md and provenance.json record every file and every binder entry.
+group that equals an earlier hash (original or intermediate) of a changed file, or of
+a changed gzip file's decompressed content, is replaced by its final hash, repeated
+until nothing changes; a self-check then fails the run, before any write, unless every
+binder entry holds the final hash and no earlier hash remains. PROVENANCE.md and
+provenance.json record every file and every binder entry.
 Run it once on the unsanitised group of <base-commit>: it refuses to run when
 provenance.json already exists, so a rerun cannot erase the record.
 """
@@ -78,14 +80,22 @@ def main() -> int:
     path_changed = sorted(p for p in files if current[p] != original[p])
     old_hash = {p: sha(raw[p]) for p in files}
     old_content_hash = {p: sha(original[p]) for p in files if p.suffix == ".gz"}
-    binder_log = []
+
+    def now(p: Path, kind: str) -> str:
+        return sha(encoded(p)) if kind == "file" else sha(current[p])
+
+    # Every hash a file has had; a file can change in several rounds, so earlier values
+    # (original and intermediate) are all remapped to the newest.
+    history = {(p, "file"): [old_hash[p]] for p in files}
+    history.update({(p, "decompressed content"): [h] for p, h in old_content_hash.items()})
+    entries = {}  # (binder, bound file, kind) -> entry; old_sha256 is the value in the original binder
     for _ in range(10):
-        mapping = {}  # old hash -> (new hash, bound file, hash kind)
-        for p in files:
-            if current[p] != original[p]:
-                mapping[old_hash[p]] = (sha(encoded(p)), p, "file")
-                if p in old_content_hash:
-                    mapping[old_content_hash[p]] = (sha(current[p]), p, "decompressed content")
+        mapping = {}  # earlier hash -> (newest hash, bound file, hash kind)
+        for (p, kind), seen in history.items():
+            new = now(p, kind)
+            if seen[-1] != new:
+                seen.append(new)
+            mapping.update({old: (new, p, kind) for old in seen[:-1]})
         progress = False
         for p in files:
             data = current[p]
@@ -93,8 +103,10 @@ def main() -> int:
                 count = data.count(old.encode())
                 if count:
                     data = data.replace(old.encode(), new.encode())
-                    binder_log.append({"binder": str(p.relative_to(HERE)), "binds": str(target.relative_to(HERE)),
-                                       "hash_of": kind, "entries": count, "old_sha256": old, "new_sha256": new})
+                    entry = entries.setdefault((p, target, kind), {
+                        "binder": str(p.relative_to(HERE)), "binds": str(target.relative_to(HERE)),
+                        "hash_of": kind, "entries": count, "old_sha256": old})
+                    entry["new_sha256"] = new
             if data != current[p]:
                 current[p] = data
                 progress = True
@@ -102,6 +114,16 @@ def main() -> int:
             break
     else:
         print("re-hash did not converge", file=sys.stderr)
+        return 1
+    binder_log = list(entries.values())
+    # Self-check before any write: each binder entry holds the final hash of its target,
+    # and no earlier hash of a changed file is left anywhere in the group.
+    wrong = [e for e in binder_log if e["new_sha256"] != now(HERE / e["binds"], e["hash_of"])]
+    earlier = {h for seen in history.values() for h in seen[:-1]}
+    stale = [p for p in files if any(h.encode() in current[p] for h in earlier)]
+    if wrong or stale:
+        print(f"self-check failed: {len(wrong)} binder entries, {len(stale)} files with an earlier hash",
+              file=sys.stderr)
         return 1
     changed = sorted(p for p in files if current[p] != original[p])
     for p in changed:

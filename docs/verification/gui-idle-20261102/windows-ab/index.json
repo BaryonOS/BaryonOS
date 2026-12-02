@@ -1,5 +1,5 @@
 {
-  "aggregate_sha256": "bb9d92736b56bde17c5722f6651d895499c8189d8a492bee2cf92b28186bfeeb",
+  "aggregate_sha256": "49892ec884bb2836bb4b34a95e1afd514bb7520a27df36fff1085c2b1fb6010d",
   "native_reports": {
     "1-A-native.json.gz": "8d785598a2a4273bc160beff0902aa3e7e46d6e7bd37d3fdaf71ab50593665b4",
     "2-B-native.json.gz": "e895cacefc199c533504857d4d2475f46f52961788f9a60b05312cb2dcfdbb8b",
@@ -62,7 +62,7 @@
     "note": "One opt-in paused-QEMU smoke test skipped; formal A/B uses no pause. Exact scripts/tests included in windows-harness."
   },
   "aggregate_original_file": "aggregate-original.json.gz",
-  "aggregate_included_readable_sha256": "99fbd3538f811fdc26d4c4eee41c83e88e2e018dda16fc9e036bbd0cfdf9551f",
+  "aggregate_included_readable_sha256": "d362ec90e7c0357b113f1dd13431858eaecd96a89f0dfee7da89b892bc89e9d9",
   "aggregate_note": "aggregate_sha256 applies to raw original/gzip-decompressed bytes. Readable result.json changes only CRLF to LF; all JSON values unchanged.",
   "independent_ai_review": {
     "passed": true,
