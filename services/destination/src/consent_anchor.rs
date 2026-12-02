@@ -1,6 +1,6 @@
 //! HOST MODEL of the S09 consent-store rollback anchoring (spec section 3.4 of
-//! `docs/implementation/S09-DESTINATION-SERVICE.md` as proposed in PR #747 at
-//! `0d0283ad`; design not accepted, not implemented natively). It models the
+//! `docs/implementation/S09-DESTINATION-SERVICE.md` as proposed in PR #747,
+//! with B's conditions R1-R5; design not accepted, not implemented natively). It models the
 //! *S09 consent facility*, a different process from the destination service:
 //! the destination service must never link or call this module (N44), which
 //! is why it sits behind the non-default `consent-anchor` feature.
@@ -18,13 +18,15 @@
 //! per boot reserved for revocations; recovery to an empty store only on a
 //! user action after a successful `read()` (rule 5).
 //!
-//! Open on #747: which pool the startup roll-forward and the recovery extend
-//! draw from. This model lets the roll-forward use any budget and makes
-//! recovery respect the revocation reserve.
+//! Budget (B, #747): one pool per boot. The startup roll-forward is its first
+//! extend and is exempt from the revocation reserve; recovery, grants and
+//! revocations draw from the same pool, and only revocations may use the
+//! reserve. `startup` takes the domain budget as a parameter (S7 passes the
+//! kernel's actual value, at least 5).
 
 pub type Digest = [u8; 32];
 
-/// Anchor domain of the consent store (B allocation proposed in PR #747).
+/// Anchor domain of the consent store (`0x0100B312`, B allocation, PR #752).
 pub const DOMAIN: u8 = 2;
 /// Extends per boot that only revocations may use (3.4 rule 3).
 pub const REVOCATION_RESERVE: u32 = 2;
@@ -211,8 +213,8 @@ impl Facility {
                     Err(Denial::Stale)
                 } else if f.used < f.budget {
                     // The roll-forward is exempt from the reserve only
-                    // because it is the first extend of the boot.
-                    assert_eq!(f.used, 0);
+                    // because it is the first extend of the boot (`used` is 0
+                    // here); it still counts against the one pool.
                     f.used += 1;
                     let res = a.extend(&s.prev, &d);
                     refund(&mut f.used, &res);
@@ -332,12 +334,19 @@ impl Facility {
                 return Revoked::NotSaved;
             }
             Err(AnchorError::RateLimited) => return Revoked::BudgetSpent,
-            // Settle by a new read, never by a second extend.
-            Err(_) => {
-                if a.read() != Ok(p) {
+            // Settle by a new read, never by a second extend (B R3): `p` means
+            // I landed; `c` means it did not; any other value is a chain moved
+            // under its only holder, i.e. `Conflict` (B R4); a failing read
+            // leaves it unsettled.
+            Err(_) => match a.read() {
+                Ok(x) if x == p => {}
+                Ok(x) if x == c => return Revoked::NotSaved,
+                Ok(_) => {
+                    self.deny(Denial::Anchor(AnchorError::Conflict));
                     return Revoked::NotSaved;
                 }
-            }
+                Err(_) => return Revoked::NotSaved,
+            },
         }
         // The chain is past every earlier store: a failure from here on is
         // deny-all in this boot; the next startup denies or rolls forward.

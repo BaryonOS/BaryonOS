@@ -1,6 +1,6 @@
 //! HOST MODEL tests for N39–N42, the revocation budget reserve and B's
-//! conditions R2–R5 on S09 spec 3.4 (PR #747 at `0d0283ad`, B GO with
-//! conditions issuecomment-7352206038). Not evidence of TPM, swtpm or native
+//! conditions R2–R5 on S09 spec 3.4 (PR #747; B conditions
+//! issuecomment-7352206038 and joint delta issuecomment-7353294942). Not evidence of TPM, swtpm or native
 //! behaviour; N39–N42 stay open until they pass natively. The test anchor uses
 //! the chain arithmetic of `update_core::anchor` for domain 2.
 use destination_core::consent_anchor::*;
@@ -37,6 +37,8 @@ struct Tpm {
     unavailable: bool,
     /// Next extend fails before the TPM write.
     fail_next: Option<AnchorError>,
+    /// With `fail_next`: another writer moves the chain to this value.
+    foreign_move: Option<Digest>,
     /// The extend that brings `extends` to this value lands, but its response
     /// is lost.
     lose_on: Option<u32>,
@@ -61,6 +63,9 @@ impl Anchor for Tpm {
         }
         self.budget -= 1;
         if let Some(e) = self.fail_next.take() {
+            if let Some(x) = self.foreign_move.take() {
+                self.chain = x;
+            }
             return Err(e);
         }
         if !alive(&self.cut) {
@@ -147,6 +152,7 @@ impl World {
                 extends: 0,
                 unavailable: false,
                 fail_next: None,
+                foreign_move: None,
                 lose_on: None,
                 read_dies_after_extend: false,
                 cut: cut.clone(),
@@ -321,6 +327,13 @@ fn n40e_two_revocations_in_one_boot() {
         Revoked::BudgetSpent
     );
     assert!(!f.activated(), "the third revocation still holds in-boot");
+    assert_eq!(w.tpm.budget, 0, "no extend past the budget");
+    let g = w.boot();
+    assert!(
+        g.denial().is_none() && g.activated(),
+        "residual: opt-out unsaved"
+    );
+    assert!(!g.remembered(D) && !g.remembered(D + 1));
 
     let (mut w, mut f, _) = s1();
     assert_eq!(w.revoke(&mut f, Revocation::Destination(D)), Revoked::Done);
@@ -544,4 +557,58 @@ fn later_revocation_folds_an_unsaved_one() {
     assert!(!f.remembered(D) && !f.remembered(D + 1));
     let g = w.boot();
     assert!(!g.remembered(D) && !g.remembered(D + 1), "D stays revoked");
+}
+
+/// B C1 (joint delta on #747): a failed I during which the chain moved to a
+/// foreign value is `Conflict`: whole-store deny-all, no further extend.
+#[test]
+fn foreign_chain_move_during_a_failed_intent_is_deny_all() {
+    let (mut w, mut f, _) = s1();
+    w.tpm.fail_next = Some(AnchorError::Unavailable);
+    w.tpm.foreign_move = Some([0x77; 32]);
+    assert_eq!(
+        w.revoke(&mut f, Revocation::Destination(D)),
+        Revoked::NotSaved
+    );
+    assert_eq!(f.denial(), Some(Denial::Anchor(AnchorError::Conflict)));
+    assert!(denied_all(&f));
+    let extends = w.tpm.extends;
+    assert_eq!(
+        w.revoke(&mut f, Revocation::Destination(D + 1)),
+        Revoked::NotSaved
+    );
+    assert_eq!(w.grant(&mut f, Grant::Activation), Err(Fail::Denied));
+    assert_eq!(w.recover(&mut f, true), Err(Fail::Reserve));
+    assert_eq!(w.tpm.extends, extends, "no extend after the Conflict");
+}
+
+/// B N2: the startup roll-forward and recovery draw from the one pool, so
+/// fewer grants fit afterwards and the revocation reserve still holds.
+#[test]
+fn roll_forward_and_recovery_spend_the_same_pool() {
+    let grants_then_revoke = |w: &mut World, f: &mut Facility| {
+        let mut attempted = 0;
+        for d in 8..30 {
+            match w.grant(f, Grant::Destination(d)) {
+                Ok(()) => attempted += 1,
+                Err(Fail::Reserve) => break,
+                Err(e) => panic!("{e:?}"),
+            }
+        }
+        assert_eq!(attempted, BUDGET - REVOCATION_RESERVE - 1);
+        assert_eq!(w.revoke(f, Revocation::Destination(8)), Revoked::Done);
+    };
+
+    let (mut w, mut f, _) = s1();
+    w.cut_after(1); // A1 lands, X is cut: the next boot rolls forward
+    assert!(w.grant(&mut f, Grant::Destination(D + 1)).is_err());
+    let mut f = w.boot();
+    assert_eq!(f.denial(), None);
+    assert_eq!(w.tpm.budget, BUDGET - 1, "the roll-forward was spent");
+    grants_then_revoke(&mut w, &mut f);
+
+    let mut w = World::new();
+    let mut f = w.boot();
+    assert_eq!(w.recover(&mut f, true), Ok(()));
+    grants_then_revoke(&mut w, &mut f);
 }
