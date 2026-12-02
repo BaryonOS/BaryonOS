@@ -84,6 +84,22 @@ class PatternGaps(unittest.TestCase):
                 with self.subTest(rule=rule, text=text):
                     self.assertIn(rule, rules(text))
 
+    def test_variants_found_by_the_second_delta_D2_review(self):
+        hexes = "08" + "1b2c3d4e5f"
+        cases = {
+            "private-ip": ["The NAS is at " + ".".join(["192", "168", "1", "20"]) + "."],
+            "mac-address": ["wlx" + hexes, "wwx" + hexes],
+            "serial-field": ['ENV{ID_' + 'SERIAL_SHORT}=="' + "WD-WCC6Y1234567" + '"',
+                             'ENV{ID_' + 'SERIAL}=="' + "WDC_WD10EZEX-00B_WD-WCC6Y1234567" + '"',
+                             'ATTRS{' + 'serial}=="' + "AB12_CD34EF" + '"'],
+            "home-path": ["/" + "home/" + "\u00e9" + "ric/x"],
+            "windows-user-path": ["C:" + "\\" + "Users" + "\\" + "\u00c9" + "lodie"],
+        }
+        for rule, texts in cases.items():
+            for text in texts:
+                with self.subTest(rule=rule, text=text):
+                    self.assertIn(rule, rules(text))
+
     def test_prose_and_code_that_resemble_the_new_patterns_pass(self):
         for text in ("Home/End and Shift selection", "Left/Right/Home/End keys", "Windows 11 Home/Pro", "$HOME/projects", "XDG_CONFIG_HOME/x",
                      "build/memory-ci/*/users/memory/report.json", "require(serial == report)", "serial::inject()",

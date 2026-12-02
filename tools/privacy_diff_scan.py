@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ALLOWLIST = ".github/privacy-allowlist.toml"
 # Generic sandbox and runner homes, not personal accounts.
 GENERIC_HOMES = {"agent", "claude", "runner"}
-NAME = r"([A-Za-z0-9_][A-Za-z0-9_.-]*)"
+NAME = r"(\w[\w.-]*)"  # Unicode word characters: profile names may be non-ASCII
 RULES = {
     "home-path": [
         # Any home segment followed by a name, also below a mount point or inside a repository path; a
@@ -34,7 +34,7 @@ RULES = {
         re.compile(r"%2Fhome%2F" + NAME, re.IGNORECASE),             # URL-encoded
     ],
     "windows-user-path": [
-        re.compile(r"\b[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/)([A-Za-z0-9][^\\/\s\"'<>%$]*)", re.IGNORECASE),
+        re.compile(r"\b[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/)([^\W_][^\\/\s\"'<>%$]*)", re.IGNORECASE),
         re.compile(r"(?<![\w.-])(?:/mnt)?/[A-Za-z]/Users/" + NAME, re.IGNORECASE),  # WSL and Git Bash
     ],
     "macos-user-path": [  # APFS is case-insensitive; a Users segment on another volume counts too
@@ -52,10 +52,10 @@ RULES = {
         # Bare 12 hex digits only with a MAC keyword (a bare run could be a short commit hash), and
         # systemd's MAC-derived interface names.
         re.compile(r"(?i)(?:mac|hw|ether|lladdr|hwaddr)[\w\"' ]{0,8}[:=]\s*[\"']?([0-9a-f]{12})(?![0-9a-f])"),
-        re.compile(r"(?i)(?<![a-z0-9])enx([0-9a-f]{12})(?![0-9a-f])"),
+        re.compile(r"(?i)(?<![a-z0-9])(?:en|wl|ww|sl)x([0-9a-f]{12})(?![0-9a-f])"),
     ],
     "private-ip": [
-        re.compile(r"(?<![\d.])(0*(?:10|127|100|169|172|192)(?:\.\d{1,3}){3})(?![\d.])"),
+        re.compile(r"(?<![\d.])(0*(?:10|127|100|169|172|192)(?:\.\d{1,3}){3})(?!\d|\.\d)"),
         re.compile(r"(?<![0-9A-Fa-f:])((?:f[cd][0-9A-Fa-f]{2}|fe[89abAB][0-9A-Fa-f]):[0-9A-Fa-f:]*:[0-9A-Fa-f]+)", re.IGNORECASE),
     ],
     "serial-field": [
@@ -64,7 +64,7 @@ RULES = {
             r"board[_-]?serial|chassis[_-]?serial)(?![A-Za-z0-9])[\"']?\s*[:=]\s*[\"']?"
             r"([A-Za-z0-9][A-Za-z0-9-]{5,}+)(?!\s*\()"),
         re.compile(r"\biSerial\s+\d+\s+([A-Za-z0-9][A-Za-z0-9-]{5,}+)"),  # lsusb -v
-        re.compile(r"(?i)\bATTRS?\{serial\}\s*==\s*\"([A-Za-z0-9][A-Za-z0-9-]{5,}+)\""),  # udev rules
+        re.compile(r"(?i)\b(?:ATTRS?|ENV)\{(?:serial|ID_SERIAL(?:_SHORT)?)\}\s*==\s*\"([A-Za-z0-9][\w.-]{5,}+)\""),  # udev
     ],
     "key-material": [re.compile(
         r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAGE-SECRET-KEY-1[0-9A-Z]{20,}|"
