@@ -1250,7 +1250,7 @@
       },
       {
         "id": "N02",
-        "remaining": "updated 2026-12-02 @6d1cfe01: (1) native DNS timeout case, #662 Draft, waits on K's TEST-only mode-8 release after #602 H1 (N with K); (2) native truncated and malformed DNS replies refused through a protocol-conforming test resolver (N); (3) native stale response: a late reply to a timed-out or superseded query is never accepted (N); (4) native Resolve denial for a slot without the lease-DNS UDP/53 grant (N); (5) native HTTP to an authorized internet destination through the libslirp restrict=off job, bound in the pcap (N, destination scope needs an owner decision under GR-09); (6) link down/up transition on the libslirp uplink with re-lease and re-resolution (N); (7) interpretation of real authorized connection: libslirp NAT through the runner network, or a physical NIC and operator network on the H02/H04 reference PC (owner decision; physical case H with N).",
+        "remaining": "updated 2026-12-02 @6d1cfe01: (1) native DNS timeout case, #662 Draft, waits on K's TEST-only mode-8 release after #602 H1 (N with K); (2) native truncated and malformed DNS replies refused through a protocol-conforming test resolver (N); (3) native stale response: a late reply to a timed-out or superseded query is never accepted (N); (4) shown natively, no work left: app B, holding no UDP/53 grant, gets Access on Resolve in the dhcp, link, route and slirp cases, raw 33 on main push run 46076326000 at 0276a05a, code-identical to 6d1cfe01; (5) native HTTP to an authorized internet destination through the libslirp restrict=off job, bound in the pcap (N, destination scope needs an owner decision under GR-09); (6) link down/up transition on the libslirp uplink with re-lease and re-resolution (N); (7) interpretation of real authorized connection: libslirp NAT through the runner network, or a physical NIC and operator network on the H02/H04 reference PC (owner decision; physical case H with N).",
         "requirements": [
           {
             "description": "Address configuration",
@@ -1277,7 +1277,7 @@
               "native"
             ],
             "observation": "Lease-supplied A resolver with bounded TTL/negative cache/epoch invalidation; native A,NXDOMAIN,wrong-ID/wrong-port refusals and re-resolution after changed lease demonstrated. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: example.com resolved through the CI runner's real resolver; answer bound to the guest's own query ID/port in the pcap. N02-T6 NXDOMAIN slice (PR #502, merged as 734820d6; hosted native-network-slirp job https://github.com/BaryonOS/BaryonOS/actions/runs/45495318624/job/138804547805 on tested head f31b9062): the reserved name missing.invalid returns NotFound in-guest and exactly one rcode-3 response without addresses, bound to its own query and name, appears on the wire; NXDOMAIN versus empty NOERROR is distinguished only by the pcap. The answer comes from the host-configured resolver via libslirp. updated 2026-12-02 @6d1cfe01: #506 pins the real systemd-resolved stub reply shape (NXDOMAIN, no SOA) as NotFound and never cached. A Draft branch (#662, not on main) adds an isolated libslirp DNS timeout fixture; native mode 8 NOT RUN.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: Native timeout (#662, K mode 8), truncated or malformed reply, stale late reply and grant denial cases are not run natively; host code rejects a TC=1 reply without a TCP retry.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Native timeout (#662, K mode 8), truncated or malformed reply and stale late reply cases are not run natively; host code rejects a TC=1 reply without a TCP retry. Resolve denial without a UDP/53 grant is shown natively (main push run 46076326000).",
             "evidence": [
               "services/net-protocol/src/resolver.rs",
               "services/network-service/tests/dns_resolve.rs",
@@ -1286,7 +1286,9 @@
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
               "https://github.com/BaryonOS/BaryonOS/pull/502",
               "https://github.com/BaryonOS/BaryonOS/pull/506",
-              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/network-service/tests/dns_resolve.rs"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/network-service/tests/dns_resolve.rs",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46076326000/job/140765008005",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46076326000/job/140765008102"
             ]
           },
           {
