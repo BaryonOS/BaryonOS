@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "e80f424413bbb70bef48c966209664a5d4f51a5d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/b-evidence-sanitise-20261202",
+  "task": "Owner decision on protected files and historical evidence (2 December 2026): sanitise B's own evidence groups in place where the B amendment allows it, and classify the rest",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Nine groups lose local account paths in place with recorded provenance; dependent hashes are recomputed to a fixpoint. The accepted B01 and B03 evidence contains only generic sandbox and CI paths and is unchanged. Five externally hash-bound groups stay open for the new-directory route. No criterion, score or acceptance changes."
+}

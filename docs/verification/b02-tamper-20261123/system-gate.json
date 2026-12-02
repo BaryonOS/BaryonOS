@@ -26,8 +26,8 @@
         "test_system_*.py"
       ],
       "exit": 0,
-      "stdout": "/home/simon/projects/BaryonOS-worktrees/b02-tamper-native/build/logs/system-host-0.stdout.txt",
-      "stderr": "/home/simon/projects/BaryonOS-worktrees/b02-tamper-native/build/logs/system-host-0.stderr.txt"
+      "stdout": "<home>/projects/BaryonOS-worktrees/b02-tamper-native/build/logs/system-host-0.stdout.txt",
+      "stderr": "<home>/projects/BaryonOS-worktrees/b02-tamper-native/build/logs/system-host-0.stderr.txt"
     },
     {
       "command": [
@@ -41,15 +41,15 @@
         "nieuw-os-sdk-runtime"
       ],
       "exit": 0,
-      "stdout": "/home/simon/projects/BaryonOS-worktrees/b02-tamper-native/build/logs/system-host-1.stdout.txt",
-      "stderr": "/home/simon/projects/BaryonOS-worktrees/b02-tamper-native/build/logs/system-host-1.stderr.txt"
+      "stdout": "<home>/projects/BaryonOS-worktrees/b02-tamper-native/build/logs/system-host-1.stdout.txt",
+      "stderr": "<home>/projects/BaryonOS-worktrees/b02-tamper-native/build/logs/system-host-1.stderr.txt"
     }
   ],
   "stages": [
     {
       "case": "normal",
       "passed": true,
-      "run_directory": "/home/simon/projects/BaryonOS-worktrees/b02-tamper-native/build/run/system-normal-b23daab264694c5fb2ce63e4fb9f7bd8",
+      "run_directory": "<home>/projects/BaryonOS-worktrees/b02-tamper-native/build/run/system-normal-b23daab264694c5fb2ce63e4fb9f7bd8",
       "raw_qemu_exit": 33,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "6c2bbfc1549b09ec4fa8959e928a067f7bc9ac9fba6aec0f2c99314460168962",
@@ -58,7 +58,7 @@
     {
       "case": "recover",
       "passed": true,
-      "run_directory": "/home/simon/projects/BaryonOS-worktrees/b02-tamper-native/build/run/system-recover-e5067aeba2b74821ab3edf88e16ecf49",
+      "run_directory": "<home>/projects/BaryonOS-worktrees/b02-tamper-native/build/run/system-recover-e5067aeba2b74821ab3edf88e16ecf49",
       "raw_qemu_exit": 33,
       "before_sha256": "6c2bbfc1549b09ec4fa8959e928a067f7bc9ac9fba6aec0f2c99314460168962",
       "after_sha256": "6c2bbfc1549b09ec4fa8959e928a067f7bc9ac9fba6aec0f2c99314460168962",
@@ -66,5 +66,5 @@
     }
   ],
   "final_kernel_sha256": "42d44a0cd83d17ed4b07205945019e824f49d9b3d48985c4658e6e50f7fe8eaa",
-  "final_manifest": "/home/simon/projects/BaryonOS-worktrees/b02-tamper-native/build/manifest.json"
+  "final_manifest": "<home>/projects/BaryonOS-worktrees/b02-tamper-native/build/manifest.json"
 }
