@@ -437,6 +437,7 @@ jobs:
             build/n02-ci-slirp-timeout/network-dhcp-slirp-timeout-report.json
             build/n02-ci-slirp-truncated/network-dhcp-slirp-truncated-report.json
             build/n02-ci-slirp-stale/network-dhcp-slirp-stale-report.json
+            build/n02-ci-slirp-link/network-dhcp-slirp-link-report.json
           path: |
             build/n02-ci-slirp-timeout/manifest.json
             build/n02-ci-slirp-timeout/network-dhcp-slirp-timeout-report.json
@@ -465,3 +466,12 @@ jobs:
             build/n02-ci-slirp-stale/run/network-dhcp-*/network-peer.json
             build/n02-ci-slirp-stale/run/network-dhcp-*/slirp.pcap
             build/n02-ci-slirp-stale/run/network-dhcp-*/resolv.conf
+            build/n02-ci-slirp-link/manifest.json
+            build/n02-ci-slirp-link/network-dhcp-slirp-link-report.json
+            build/n02-ci-slirp-link/logs/
+            build/n02-ci-slirp-link/run/network-dhcp-*/result.json
+            build/n02-ci-slirp-link/run/network-dhcp-*/serial.txt
+            build/n02-ci-slirp-link/run/network-dhcp-*/stderr.txt
+            build/n02-ci-slirp-link/run/network-dhcp-*/network-peer.json
+            build/n02-ci-slirp-link/run/network-dhcp-*/slirp.pcap
+            build/n02-ci-slirp-link/run/network-dhcp-*/resolv.conf
