@@ -2428,6 +2428,11 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertIn(required, commands)
         report = [step for step in job["steps"] if step.get("name") == "Require a passing report bound to KVM"]
         self.assertEqual([step.get("if") for step in report], ["${{ always() }}"])
+        lines = {line.strip() for line in report[0]["run"].splitlines()}
+        for required in ('assert report["passed"] is True and report["native_gate"] is True',
+                         'assert report["smoke_only"] is False and report["raw_qemu_exit"] == 33',
+                         'assert report["scale"] == 2 and report["native_scale200_gate"] is True'):
+            self.assertIn(required, lines)
         self.assertNotIn(KVM_TWIN_JOB, self.jobs["normal-and-package"]["needs"])
 
     def test_six_proof_artifacts_keep_unique_names(self):
