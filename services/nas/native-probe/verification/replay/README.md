@@ -131,7 +131,7 @@ inspecteerde beide ELF's; report `build-report.json` was gemarkeerd
 | `nas-volume.elf` | 97.976 | `251a1caf4e1e3f6879856e62b9fee0372a1fb6c4fa0e62f3f85d12e46c450989` |
 
 Volledige gate-uitvoer staat in `leaf-gates.log`, SHA-256
-`15e34f71c73a7a6907894bd64fb5e93dc99ddc2730ebe3922b743dd11f497e3b`.
+`f29099425cc894ee82155e18340ea80386482ffdc0acecceb9cfda5eedf550c0`.
 Een eerste verkennende unittest-selectie voor `test_disk_oracle.py` eindigde
 met exit 5 omdat deze leaf geen tests met die naam bevat; er is daarom geen
 disk-oracletest geclaimd. **Niet uitgevoerd:** QEMU/native exact-replay-run,

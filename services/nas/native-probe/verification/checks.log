@@ -251,11 +251,11 @@ COMMAND cargo build --offline --locked --release --manifest-path services/nas/na
     Finished `release` profile [optimized] target(s) in 0.04s
 RESULT exit=0 elapsed=1s
 COMMAND cargo clippy --offline --locked --release --manifest-path services/nas/native-probe/Cargo.toml --features native --bins --target x86_64-unknown-none -- -D warnings
-    Checking nieuw-os-nas-probe v0.1.0 (<checkout>/services/nas/native-probe)
+    Checking nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.10s
 RESULT exit=0 elapsed=0s
 COMMAND python3 -B services/nas/native-probe/build.py
-   Compiling nieuw-os-nas-probe v0.1.0 (<checkout>/services/nas/native-probe)
+   Compiling nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.39s
     Finished `release` profile [optimized] target(s) in 0.01s
 RESULT exit=0 elapsed=0s

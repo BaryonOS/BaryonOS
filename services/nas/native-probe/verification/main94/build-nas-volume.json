@@ -1,12 +1,12 @@
 {
   "command": [
-    "<tools>/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo",
+    "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo",
     "build",
     "--offline",
     "--locked",
     "--release",
     "--manifest-path",
-    "<checkout>/services/nas/native-probe/Cargo.toml",
+    "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-probe/Cargo.toml",
     "--features",
     "native",
     "--bin",
@@ -14,7 +14,7 @@
     "--target",
     "x86_64-unknown-none"
   ],
-  "cwd": "<checkout>",
+  "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli",
   "started_unix": 1793381389.6982658,
   "duration_s": 0.38871288299560547,
   "returncode": 0

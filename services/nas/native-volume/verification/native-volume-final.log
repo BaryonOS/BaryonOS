@@ -1,6 +1,6 @@
 + cargo test --offline --locked --manifest-path services/nas/native-volume/Cargo.toml
-   Compiling nieuw-os-nas-core v0.1.0 (<checkout>/services/nas/native-core)
-   Compiling nieuw-os-nas-volume v0.1.0 (<checkout>/services/nas/native-volume)
+   Compiling nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-core)
+   Compiling nieuw-os-nas-volume v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-volume)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
      Running unittests src/lib.rs (target/nas-core/debug/deps/nieuw_os_nas_volume-c790dff98a33befc)
 
@@ -34,8 +34,8 @@ real	0m1.167s
 user	0m1.036s
 sys	0m0.264s
 + cargo test --offline --locked --release --manifest-path services/nas/native-volume/Cargo.toml -- --nocapture
-   Compiling nieuw-os-nas-core v0.1.0 (<checkout>/services/nas/native-core)
-   Compiling nieuw-os-nas-volume v0.1.0 (<checkout>/services/nas/native-volume)
+   Compiling nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-core)
+   Compiling nieuw-os-nas-volume v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-volume)
     Finished `release` profile [optimized] target(s) in 1.15s
      Running unittests src/lib.rs (target/nas-core/release/deps/nieuw_os_nas_volume-c926811e0ee58253)
 
@@ -71,18 +71,18 @@ real	0m1.346s
 user	0m1.183s
 sys	0m0.258s
 + cargo clippy --offline --locked --manifest-path services/nas/native-volume/Cargo.toml --all-targets -- -D warnings
-    Checking nieuw-os-nas-core v0.1.0 (<checkout>/services/nas/native-core)
-    Checking nieuw-os-nas-volume v0.1.0 (<checkout>/services/nas/native-volume)
+    Checking nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-core)
+    Checking nieuw-os-nas-volume v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-volume)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
 
 real	0m0.275s
 user	0m0.170s
 sys	0m0.120s
 + cargo clippy --offline --locked --release --manifest-path services/nas/native-volume/Cargo.toml --all-targets -- -D warnings
-    Checking catalog-core v0.1.0 (<checkout>/services/catalog)
-    Checking nieuw-os-nas-core v0.1.0 (<checkout>/services/nas/native-core)
-    Checking volume-core v0.1.0 (<checkout>/services/volume)
-    Checking nieuw-os-nas-volume v0.1.0 (<checkout>/services/nas/native-volume)
+    Checking catalog-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/catalog)
+    Checking nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-core)
+    Checking volume-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/volume)
+    Checking nieuw-os-nas-volume v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-volume)
     Finished `release` profile [optimized] target(s) in 0.38s
 
 real	0m0.402s
@@ -94,8 +94,8 @@ real	0m0.454s
 user	0m0.359s
 sys	0m0.061s
 + cargo build --offline --locked --manifest-path services/nas/native-volume/Cargo.toml --release --target x86_64-unknown-none
-   Compiling nieuw-os-nas-core v0.1.0 (<checkout>/services/nas/native-core)
-   Compiling nieuw-os-nas-volume v0.1.0 (<checkout>/services/nas/native-volume)
+   Compiling nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-core)
+   Compiling nieuw-os-nas-volume v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-volume)
     Finished `release` profile [optimized] target(s) in 0.16s
 
 real	0m0.169s
