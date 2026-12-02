@@ -293,9 +293,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The commits endpoint lists at most 250 commits; a longer pull request is refused, not half-checked.
+          count=$(gh api "repos/$REPO/pulls/$PR" --jq .commits)
+          if [ "$count" -gt 250 ]; then
+            echo "::error::$count commits exceed the 250 this check can list; split the pull request"
+            exit 1
+          fi
           bad=$(gh api --paginate "repos/$REPO/pulls/$PR/commits" --jq '.[]
             | select([.commit.author.email, .commit.committer.email]
-              | all(test("@users\\.noreply\\.github\\.com$") or . == "noreply@github.com") | not)
+              | all(test("\\A[^@\\s]+@users\\.noreply\\.github\\.com\\z") or test("\\Anoreply@github\\.com\\z")) | not)
             | .sha')
           if [ -n "$bad" ]; then
             printf '::error::commit %s has an author or committer address that is not a GitHub noreply or bot form\n' $bad
