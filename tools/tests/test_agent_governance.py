@@ -62,8 +62,7 @@ class AgentGovernanceTests(unittest.TestCase):
         self.assertEqual(link.readlink().as_posix(), "../../.agents/skills/os-dev")
         canonical = ROOT / ".agents/skills/os-dev"
         self.assertEqual(link.resolve(), canonical.resolve())
-        self.assertEqual((link / "SKILL.md").read_bytes(), (canonical / "SKILL.md").read_bytes())
-        self.assertRegex((link / "SKILL.md").read_text(), r"(?m)^name: os-dev$")
+        self.assertRegex((link / "SKILL.md").read_text(encoding="utf-8"), r"(?m)^name: os-dev$")
 
     def test_workers_cannot_authorize_edits_to_shared_policy(self):
         paths = ["tools/tests/test_agent_governance.py", "tools/agent_adapters.py"]
@@ -73,6 +72,7 @@ class AgentGovernanceTests(unittest.TestCase):
                           f".claude/agents/{slug}.md", f".github/agents/{slug}.agent.md"))
         paths.extend((".agents/skills/development-loop/SKILL.md",
                       ".claude/skills/development-loop/SKILL.md",
+                      # The link itself, and the path a replacement directory would use.
                       ".claude/skills/os-dev", ".claude/skills/os-dev/SKILL.md"))
         for path in paths:
             with self.subTest(path=path):
