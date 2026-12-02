@@ -335,11 +335,116 @@ the date and commit in the row text, and passes `progress.py --check`.
      list. Amendments inside an existing ADR need no slot. This comment and
      unused slots go away with the move to one file per ADR. -->
 
-<!-- adr-slot: 636 -->
+## ADR-PROGRESS-ROW-CHECK-20261127 — Advisory row-level check of the progress register and optional criterion lists in assessments
+
+**Status:** accepted by the project owner on 27 November 2026 at about 13:35 UTC, in the CI chat (#494 issuecomment-7219844497 §7):
+- P1 GO, advisory, in an existing light job;
+- P2 GO;
+- P3 two-week measurement agreed.
+
+The CI specialist proposed it in #494 issuecomment-7219480767, and G routed it (routing C, Q4, 27 November 2026 13:44 UTC). An independent D2 review (separate read-only agent, GO, 27 November 2026) and a CodeRabbit review preceded integration. It changes no required check, ruleset, score, criterion or acceptance result.
+
+**Problem:** owners edit their own `delivery_review` rows (ADR-PROGRESS-OWN-ROWS-20261127). `tools/progress.py --check` never calls git, so several rules were not checked:
+- an unchanged header;
+- guard-only fields;
+- a fresh `updated` marker on an edited row;
+- local evidence that exists at the commit the renderer links to.
+
+Assessment files also could not name criteria, so "only rows of named criteria" was not deterministic.
+
+**Decision:**
+1. `python3 -B tools/progress.py --check-rows --base <sha>` compares the register with a base commit. It reports fixed rule names and criterion IDs only, never row text. The rules:
+   - a guard-only change (`schema_version`, `rubric_version`, `assessment`, `tracks`);
+   - a changed shared `delivery_review` header field;
+   - a changed row without a new valid `updated YYYY-MM-DD @<7-40 hex>` marker anywhere in its text;
+   - an added local evidence path that is missing at the header `source_commit` (reported as unknown when that commit is absent, never as missing);
+   - a changed criterion not named in an assessment file the diff adds;
+   - a removed criterion.
+
+   The mode exits 1 with findings and 0 without. Any internal failure prints `Progress row report skipped (<Type>).` and exits 0. `--check` and `--write` are unchanged.
+2. The mode runs as one step of `ci.yml#ci-impact-shadow` on `pull_request` only, with the merge ref's first parent as base. It writes the job summary and one warning and never fails the job. It is not a required check. Promotion to required needs proven reliability and a D decision.
+3. Assessment files may carry an optional `criteria` list of existing, distinct criterion IDs. Naming a criterion is not proof of ownership or authorisation; the PR guard keeps formal acceptance and the score.
+4. P3: from 27 November to 11 December 2026, CI counts the merge-queue ejections and rebase conflicts caused by the shared count lines in `README.md` and `docs/PROGRESS.md`. Q-C (whether the README keeps the delivery counts) is decided after that measurement.
+
+**Deviations from the proposal:**
+- Rule (c) accepts the marker anywhere in the row text, as ADR-PROGRESS-OWN-ROWS-20261127 words it, not only as a leading prefix.
+- Rule (d) checks the header `source_commit`, which is where `delivery_block` links, rather than the row's cited SHA.
+
+**Source:** branch `ci/progress-check-rows-20261127`. Changed files:
+- `tools/progress.py` (`report_rows`, `row_findings`, `row_markers`, `added_assessment_criteria`);
+- `tools/tests/test_progress.py`;
+- `.github/workflows/ci.yml` (`ci-impact-shadow`);
+- `tests/test_ci_workflows.py`.
+
+**Rollback:** revert the commit. The advisory step disappears, `criteria` fields become invalid again, and `--check` and `--write` behave as before.
 
 <!-- adr-slot: 631 -->
 
-<!-- adr-slot: 629 -->
+## ADR-U-OWNER-20261127 — compact recovery copy, U02 budgets, native accessibility broker and the first U06 study
+
+**Status:** accepted. Project owner decisions given directly in the UI-U session on
+27 November 2026 (about 13:27 UTC), recorded by the UI-U specialist. They answer the
+UI-U open owner items (compact failure layout, U02 interaction budgets, U04 screen-reader
+chain) and the open owner questions in
+[U06-USABILITY-PROTOCOL.md §12](implementation/U06-USABILITY-PROTOCOL.md#12-owner-decisions-27-november-2026).
+Rubric, weights, acceptance conditions, D1–D3 and the Security Floor are unchanged.
+
+**Compact UI and recovery.** Shorter, content-equivalent status and failure copy is
+approved for compact viewports. All necessary information, available actions and
+recovery routes remain. No relevant document, control or failure state is hidden. Where
+shorter copy is not enough, the screen uses controlled vertical scrolling or an
+accessible responsive layout. Overlap and clipping are not allowed. The compact
+save-progress indicator is restored inside the viewport. The related ignored regression
+tests (SR11 in `ui/native/tests/recovery_matrix.rs`) are enabled once the behaviour is
+correct.
+
+**U02 interaction budgets.** UI-U agrees concrete UI latency and frame-pacing budgets
+directly with R under the R02-L1 performance contract. The priorities are fast visible
+feedback, smooth motion, predictable input, HiDPI and responsiveness. Blocking work on
+the UI thread is avoided. The budgets become binding only when R and UI-U record them
+together with their measurement method.
+
+**U04 native accessibility.** GO for a native accessibility broker: one consistent
+semantic interface and event channel for screen readers, local TTS and future braille.
+- It reuses the existing semantic trees. There is no separate accessibility
+  implementation per application.
+- Privacy and capability isolation are kept. Assistive technology receives only
+  explicitly authorised access, as a capability.
+- Maintained, offline components are preferred. Audio dependencies are agreed with H.
+- Braille is supported in the architecture from the start.
+- All existing accessibility acceptance conditions stay in force, and real human
+  evidence is still required.
+
+**U06 first study.** A first study on the tasks that are natively testable now may start.
+It is not a full U06 acceptance claim. The §6 budgets are accepted, with a SUS target of
+75–80 above the floor of 68. The first round runs as a pilot of about five participants,
+followed by a formal round of 12–16 participants with a targeted accessibility subgroup.
+These are practical sizes, not a claim of statistical representativeness. The procedure
+uses:
+- informed consent, a designated human observer and data minimisation;
+- raw data stored locally outside the repository, kept for at most 90 days after the
+  analysis is complete;
+- a check of the applicable privacy requirements before recruitment;
+- no screen recording unless separately and explicitly consented, and never camera or
+  microphone recording;
+- sessions in Dutch with a validated Dutch SUS;
+- one recorded reference profile, preferably hardware-accelerated (Linux/KVM), with
+  results from different accelerators never mixed;
+- voluntary participation, with no compensation or new costs without separate approval.
+
+The project owner arranges participants and observation. An AI-agent review never
+replaces a human user test.
+
+**Consequences:** the compact failure layout, the save-progress bar and SR11 become a UI-U
+implementation task. UI-U opens the U02 budget agreement with R. The broker needs a design
+(interface, capability, event channel, privacy) before code, reviewed under the Security
+Floor. The U06 protocol is updated (§6 accepted, §12 answered) and the study kit is
+prepared: consent text, privacy procedure, Dutch SUS source and reference profile.
+
+**Review criteria:** no compact frame clips or overlaps a failure or progress element; the
+U02 budgets name a measurement method and a host profile; no application can read another
+application's semantic tree without a granted capability; U06 findings and claims cite
+human sessions only.
 
 ## ADR-R02-L1-BUDGETS-20261127 — R02 performance budgets: product targets and profile-bound acceptance
 
@@ -452,7 +557,65 @@ method and the profile split.
 an executing role.
 
 
-<!-- adr-slot: 624 -->
+## ADR-L01-ARTIFACT-MAP-20261127 — sealed, verified, read-only model weights mapped by capability
+
+**Status:** accepted by the project owner on 27 November 2026 (answers to Q0–Q6 of
+`docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md`, given in the Specialist L session);
+recorded by Specialist L. Nothing is implemented by this ADR. Interface owners: K (kernel
+paging, process lifecycle, syscall numbers) and B (Security Floor review of the new rights);
+R for later measured performance work.
+
+**Problem:** the pinned Qwen2.5-0.5B-Instruct weights (988,097,824 bytes) cannot reach the
+native ring-3 AI process: `USER_QUOTA` is 8 MiB, the frame pool is 256 MiB, the user window
+is 1 GiB, page tables and mapping records are bounded per process, every user frame has a
+writable kernel identity alias, and no shared memory exists. The design document lists the
+nine limits and three options with sources.
+
+**Decision (owner):**
+1. **Q0 ADR, bounded mechanism.** A bounded, reusable mechanism for *immutable* shared memory
+   is introduced; generic writable shared memory is not.
+2. **Q1 verification in ring 3.** SHA-256 runs in a trusted ring-3 verifier holding a
+   distinct, manifest-only `ARTIFACT_VERIFY` right; no cryptography in the kernel. The kernel
+   enforces rights, object identity, the verification state and the byte comparison with the
+   trusted reference digest. The frames are made immutable (sealed: no writable alias, no DMA
+   target) before verification; the verifier reads the same frames that are later mapped; the
+   verdict is bound to object identity, length, generation and digest; any deviation fails
+   closed. The verifier is part of the trusted base for integrity, because the reference
+   digest is public.
+3. **Q2 dedicated weight pool.** Weight frames come from a logically separate pool built from
+   kernel-validated available physical memory, reusing the existing frame allocator, with no
+   hardcoded physical addresses, separate accounting and a hard quota sized to the artifact.
+   Private process frames, kernel frames and weight frames stay strictly separate. A larger
+   QEMU memory profile is introduced only for the relevant AI tests.
+4. **Q3 ring-3 loader.** Bytes arrive through a ring-3 loader using the existing block
+   service. The boot protocol is not changed; the kernel stays independent of model formats
+   and tensor parsing. Loading is bounded, avoids unnecessary full copies, and ends in seal,
+   verify and read-only mapping.
+5. **Q4 own native profile.** The mechanism gets its own native test profile; `native-ai-job`
+   and the `milestone-m4` profiles keep their current guarantees. Minimum native coverage:
+   correct verification and mapping; a wrong digest; writes to sealed frames; access by an
+   unauthorised process; quota and address-bound overruns; revocation, process exit and frame
+   reclamation; SMP and TLB correctness where applicable.
+6. **Q5 private memory.** The authorised AI process gets a profile-bound private cap of at most
+   64 MiB, enforced by the kernel and not reserved up front; the general `USER_QUOTA` stays
+   8 MiB; shared weights are accounted separately. The 24 MiB f32 KV cache at 1,024 tokens fits;
+   the remaining scratch, stack and image needs must be justified. No silent context truncation
+   or unbounded growth. 64 MiB is an initial phase bound, not a product limit.
+7. **Q6 window.** `0x80000000..0xC0000000` (PDPT entry 2) is approved as the phase-1 read-only
+   window, checked for overlap, alignment, bounds and guard regions. It is not a public ABI
+   constant: the kernel returns base and length, so a larger model can later use a controlled
+   extension of the memory model.
+
+**Invariants kept:** process isolation, capability enforcement (manifest-only, non-delegable,
+PID- and generation-bound), W^X (weights are never writable or executable for users and have no
+writable kernel alias after sealing), fail-closed behaviour, D1–D3 and all existing acceptance
+conditions. L01 stays open until its formal acceptance conditions are met.
+
+**Source:** `docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md` (sections 2–7), pull request
+#624, issue #534.
+
+**Rollback:** the mechanism is feature-gated in its own profile; reverting its commits removes
+it without changing existing profiles.
 
 ## ADR-H-AUDIO-HW-OWNER-20261127 — owner decisions on H03 audio (B1, B2, B4) and on physical hardware (OD-HW-*)
 
@@ -496,6 +659,24 @@ Floor unchanged. H coordinates with K, B, N and S.
   - bounded audio buffers, controlled scheduling, revocation, cleanup and
     crash recovery are designed in;
   - latency is optimised without weakening isolation.
+
+**H03-T3b capability attachments (project-owner decision, 27 November 2026).**
+The four trusted boot-created VM-SND-1 ingress endpoints reject messages
+carrying capabilities before enqueue, transfer reservation or queue
+mutation. The restriction belongs to the live endpoint object and ends
+with its lifetime. Its scope is the private control and data endpoints
+for the ordinary fixture client and the system assistive client.
+Ordinary IPC, all other endpoints and message types, application rights
+and the Security Floor retain their existing behaviour.
+
+Negative tests must prove refusal on each of the four endpoints and
+unchanged ordinary IPC elsewhere. The full-receiver case must leave
+resources unchanged and allow subsequent capless control and data
+delivery. Native tests must demonstrate bounded control progress,
+including Flush, when the data queues are saturated. K and B must each
+review and give GO on the implementation diff. This approval narrows the fixture ingress and establishes no
+runtime or acceptance evidence. The decision is
+[recorded on #564](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7227712309).
 
 **Physical hardware (`OD-HW-*`).**
 
