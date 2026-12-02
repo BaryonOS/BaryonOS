@@ -671,9 +671,16 @@ halts with authenticated recovery (option B as the fail-closed fallback).
   accept; an older record next to it is refused and ignored, and two records
   with one serial halt. After both copies of the accepted pair have advanced,
   the deliverer promotes the staged record to the current path and removes
-  the staging copy. It observes acceptance in `LREC` (state ACCEPTED with the
-  staged serial and record digest, readable with an empty `authValue`; the
-  OS-side observer is open). Waiting keeps the old record as the boot record
+  the staging copy. `LREC` in state ACCEPTED is not by itself that signal:
+  it is the TPM copy, which the loader writes before the UEFI copy, so a cut
+  between the two writes leaves `LREC` ACCEPTED while the UEFI copy is still
+  behind. The deliverer therefore promotes only after it has read both copies
+  at the staged pair: `LREC` in state ACCEPTED with the staged serial and
+  record digest (readable with an empty `authValue`) and the UEFI copy with
+  the same serial and digest. Until both match, it keeps the staged record
+  and waits for a later boot. An OS-side read of the UEFI copy (its variable
+  attributes) and the OS-side observer itself are open; until both exist,
+  promotion is not implemented. Waiting keeps the old record as the boot record
   when the staged one fails verification (another EK, bad signature), a path
   the host model does not cover (it has no EK or signature). Every cut then
   leaves a record that equals the accepted pair or is newer, so a replacement

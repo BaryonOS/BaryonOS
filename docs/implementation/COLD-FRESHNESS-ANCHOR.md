@@ -271,7 +271,9 @@ the ESP, so every cut converges on the next boot (host model
 For a record replacement, the project owner approved the staged TEST route
 on 27 November 2026 (REL-05 section 10.5, issue #529). The deliverer stages
 the new signed record at a second ESP path before the loader advances the TPM
-copy and promotes it after both copies advance. The loader reads both paths,
+copy and promotes it only after it has read both copies at the staged pair;
+`LREC` ACCEPTED alone is the TPM copy and is not that signal (REL-05 section
+10.5). The loader reads both paths,
 uses the newest accepted record and never writes the ESP. The host model
 re-presents the staged record after every cut but does not model ESP
 durability; under the approved design every cut of the replacement and of the
