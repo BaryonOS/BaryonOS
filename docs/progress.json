@@ -1250,7 +1250,7 @@
       },
       {
         "id": "N02",
-        "remaining": "Real authorized connection end-to-end evidence.",
+        "remaining": "updated 2026-12-02 @6d1cfe01: (1) native DNS timeout case, #662 Draft, waits on K's TEST-only mode-8 release after #602 H1 (N with K); (2) native truncated and malformed DNS replies refused through a protocol-conforming test resolver (N); (3) native stale response: a late reply to a timed-out or superseded query is never accepted (N); (4) native Resolve denial for a slot without the lease-DNS UDP/53 grant (N); (5) native HTTP to an authorized internet destination through the libslirp restrict=off job, bound in the pcap (N, destination scope needs an owner decision under GR-09); (6) link down/up transition on the libslirp uplink with re-lease and re-resolution (N); (7) interpretation of real authorized connection: libslirp NAT through the runner network, or a physical NIC and operator network on the H02/H04 reference PC (owner decision; physical case H with N).",
         "requirements": [
           {
             "description": "Address configuration",
@@ -1259,14 +1259,15 @@
               "native"
             ],
             "observation": "DHCP DISCOVER/OFFER/SELECT/ACK applies lease through same transport; NAK withdraws and fresh lease acquired. Host expiry/no-default-DNS cases exist; three native extension cases pass exact main. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: QEMU's independent DHCP server leases the guest address (one ACK bound to the pcap).",
-            "remaining": "Current execution uses controlled synthetic Ethernet peer.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: DHCP against an independent server is shown only through QEMU libslirp (#485); DHCP on a physical or operator network depends on item 7 of this criterion. No other address-configuration gap is known.",
             "evidence": [
               "services/net-config/src/automatic.rs",
               "services/network-service/tests/dhcp_config.rs",
               "sdk/examples/network-service/src/service.rs",
               "docs/verification/n04-successor-20261124/network-dhcp-report.json",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
+              "https://github.com/BaryonOS/BaryonOS/pull/485"
             ]
           },
           {
@@ -1275,14 +1276,17 @@
             "verification": [
               "native"
             ],
-            "observation": "Lease-supplied A resolver with bounded TTL/negative cache/epoch invalidation; native A,NXDOMAIN,wrong-ID/wrong-port refusals and re-resolution after changed lease demonstrated. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: example.com resolved through the CI runner's real resolver; answer bound to the guest's own query ID/port in the pcap. N02-T6 NXDOMAIN slice (PR #502, merged as 734820d6; hosted native-network-slirp job https://github.com/BaryonOS/BaryonOS/actions/runs/45495318624/job/138804547805 on tested head f31b9062): the reserved name missing.invalid returns NotFound in-guest and exactly one rcode-3 response without addresses, bound to its own query and name, appears on the wire; NXDOMAIN versus empty NOERROR is distinguished only by the pcap. The answer comes from the host-configured resolver via libslirp.",
-            "remaining": "Real authorized resolver/interoperability scenario not established; DNS timeout, truncation and stale-response cases against a real resolver not run.",
+            "observation": "Lease-supplied A resolver with bounded TTL/negative cache/epoch invalidation; native A,NXDOMAIN,wrong-ID/wrong-port refusals and re-resolution after changed lease demonstrated. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: example.com resolved through the CI runner's real resolver; answer bound to the guest's own query ID/port in the pcap. N02-T6 NXDOMAIN slice (PR #502, merged as 734820d6; hosted native-network-slirp job https://github.com/BaryonOS/BaryonOS/actions/runs/45495318624/job/138804547805 on tested head f31b9062): the reserved name missing.invalid returns NotFound in-guest and exactly one rcode-3 response without addresses, bound to its own query and name, appears on the wire; NXDOMAIN versus empty NOERROR is distinguished only by the pcap. The answer comes from the host-configured resolver via libslirp. updated 2026-12-02 @6d1cfe01: #506 pins the real systemd-resolved stub reply shape (NXDOMAIN, no SOA) as NotFound and never cached. A Draft branch (#662, not on main) adds an isolated libslirp DNS timeout fixture; native mode 8 NOT RUN.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Native timeout (#662, K mode 8), truncated or malformed reply, stale late reply and grant denial cases are not run natively; host code rejects a TC=1 reply without a TCP retry.",
             "evidence": [
               "services/net-protocol/src/resolver.rs",
               "services/network-service/tests/dns_resolve.rs",
               "docs/verification/n04-successor-20261124/network-dhcp-report.json",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
+              "https://github.com/BaryonOS/BaryonOS/pull/502",
+              "https://github.com/BaryonOS/BaryonOS/pull/506",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/network-service/tests/dns_resolve.rs"
             ]
           },
           {
@@ -1292,12 +1296,13 @@
               "native"
             ],
             "observation": "Native off-link case uses DHCP router/default route and router MAC, with real guest packets verified by controlled peer. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: libslirp is router and DNS forwarder; HTTP to the router alias reaches a host-loopback oracle.",
-            "remaining": "Single Python peer plays router/host/server; actual forwarding path not exercised.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: libslirp forwards guest HTTP to a host-loopback oracle (#485); forwarding to an internet destination (item 5) and a physical router (item 7) are not exercised.",
             "evidence": [
               "tools/run_network_dhcp.py",
               "docs/verification/n04-successor-20261124/network-dhcp-route-report.json",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
+              "https://github.com/BaryonOS/BaryonOS/pull/485"
             ]
           },
           {
@@ -1307,7 +1312,7 @@
               "native"
             ],
             "observation": "Actual QMP link down/up changes virtio-net STATUS; old configuration withdrawn, fresh lease and DNS acquired; transmit window checked unchanged while down.",
-            "remaining": "Bounded single transition under emulation; real authorized connection transition not recorded.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Only one QMP link cycle on the synthetic peer; no transition on the libslirp uplink (item 6) or on a real connection (item 7).",
             "evidence": [
               "sdk/examples/network-service/src/service.rs",
               "docs/verification/n04-successor-20261124/network-dhcp-link-report.json",
@@ -1321,20 +1326,22 @@
               "native"
             ],
             "observation": "Native IPv4/ARP/TCP/UDP/DHCP/DNS and HTTP fixture traffic execute; current reports explicitly scope synthetic localhost Ethernet. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case adds DHCP, real-resolver DNS and HTTP through QEMU user networking (restrict=off, owner decision 24 Nov 2026, non-required job).",
-            "remaining": "libslirp is QEMU user networking on the same host, not a physical or operator network; internet HTTP, real connection transitions, and timeout, truncation and stale-response cases against a real resolver remain unproven; NXDOMAIN came only from the host-configured resolver via libslirp (PR #502).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Items 1 to 3 and 5 of this criterion: DNS timeout, truncation and stale-response cases and internet HTTP are unproven natively; item 7 decides whether libslirp NAT counts as a real authorized connection.",
             "evidence": [
               "docs/verification/n04-successor-20261124/README.md",
               "docs/verification/n04-successor-20261124/network-dhcp-route-report.json",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
+              "https://github.com/BaryonOS/BaryonOS/pull/485",
+              "https://github.com/BaryonOS/BaryonOS/pull/502"
             ]
           }
         ]
       },
       {
         "id": "N03",
-        "remaining": "Native provider and service/bootstrap; Native-authorized crypto randomness; Native peer/time policy and complete negative handshake evidence.",
+        "remaining": "updated 2026-12-02 @6d1cfe01: (1) land the ADR-N03-PROVIDER-20261125 B1 provider (ml-kem, verified ed25519-dalek, portable AES-256-GCM and SHA-384) in net-tls; branch codex/n03-b1-provider-20261127 at 76ace875 has host and target-build evidence and is not on main (N); (2) native TLS service and bootstrap ELF with a native handshake against a peer from QEMU (N); (3) native authorized entropy lease for every handshake random value (N with B); (4) trusted calendar time for certificate validity (N with B and K); (5) peer model per FR-N03: pin plus hostname or explicit pin-only scope (N); (6) native negative handshakes: wrong pin, impostor key, expired and malformed certificate, wrong ALPN, TLS 1.2, classical-only peer, no plaintext released (N); (7) independent review of the native provider path (reviewer outside N).",
         "requirements": [
           {
             "description": "Maintained TLS and fixed hybrid profile implemented",
@@ -1342,13 +1349,14 @@
             "verification": [
               "host"
             ],
-            "observation": "rustls0.23.46 profile module restricts TLS1.3/X25519MLKEM768/TLS13_AES_256_GCM_SHA384/ALPN;17 loopback+8 profile tests pass exact main; native-compatible library compiles.",
-            "remaining": "No selected working native crypto provider/service/bootstrap; no native handshake.",
+            "observation": "rustls0.23.46 profile module restricts TLS1.3/X25519MLKEM768/TLS13_AES_256_GCM_SHA384/ALPN;17 loopback+8 profile tests pass exact main; native-compatible library compiles. updated 2026-12-02 @6d1cfe01: ADR-N03-PROVIDER-20261125 selects provider route B1 with a later B2 migration (#543). The B1 provider branch is published but not on main.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Items 1 and 2 of this criterion: B1 provider on main and a native TLS service with a native handshake.",
             "evidence": [
               "services/net-tls/Cargo.toml",
               "services/net-tls/src/profile.rs",
               "services/net-tls/tests/profile.rs",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178",
+              "https://github.com/BaryonOS/BaryonOS/pull/543"
             ]
           },
           {
@@ -1357,13 +1365,15 @@
             "verification": [
               "host"
             ],
-            "observation": "Exact DER/SPKI pins, mutual CertificateVerify proof of private-key possession, extra-chain rejection and ALPN gate exercised. Host positives use fixed time; pin is identity, hostname/roots/validity not consulted.",
-            "remaining": "Native trusted time/peer model and certificate-validity/hostname requirements not implemented/proven.",
+            "observation": "Exact DER/SPKI pins, mutual CertificateVerify proof of private-key possession, extra-chain rejection and ALPN gate exercised. Host positives use fixed time; pin is identity, hostname/roots/validity not consulted. updated 2026-12-02 @6d1cfe01: #543 adds host interoperability against Node's bundled OpenSSL 3.5 in both directions (H2).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Items 4 and 5 of this criterion: trusted calendar time, certificate validity and the hostname or pin-only peer model natively.",
             "evidence": [
               "services/net-tls/README.md",
               "services/net-tls/src/profile.rs",
               "services/net-tls/tests/loopback.rs",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178",
+              "https://github.com/BaryonOS/BaryonOS/pull/543",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/net-tls/tests/loopback.rs"
             ]
           },
           {
@@ -1372,12 +1382,13 @@
             "verification": [
               "host"
             ],
-            "observation": "Wrong pins,impostor keys,missing client cert,wrong suite/ALPN,TLS1.2,unavailable time and RNG denial all pass host negatives; no released plaintext on negative handshake paths.",
-            "remaining": "Execute required native handshakes, malformed/expired certificate cases on actual native TLS principal.",
+            "observation": "Wrong pins,impostor keys,missing client cert,wrong suite/ALPN,TLS1.2,unavailable time and RNG denial all pass host negatives; no released plaintext on negative handshake paths. updated 2026-12-02 @6d1cfe01: #543 adds a classical-only OpenSSL server that receives no fallback (host).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Item 6 of this criterion: every negative handshake on the native TLS principal.",
             "evidence": [
               "services/net-tls/tests/loopback.rs",
               "services/net-tls/tests/profile.rs",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178",
+              "https://github.com/BaryonOS/BaryonOS/pull/543"
             ]
           },
           {
@@ -1387,7 +1398,7 @@
               "host"
             ],
             "observation": "Classical-only server/client refused; library cannot configure missing hybrid group/suite. KeyServiceRandom covers rustls random calls in synthetic host tests; AWS-LC KEM/signing randomness bypasses it as host-only oracle.",
-            "remaining": "Native provider RNG/platform route and fail-closed full-profile handshake absent.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Item 3 of this criterion: native entropy lease and a fail-closed full-profile native handshake; host AWS-LC randomness is a host oracle only.",
             "evidence": [
               "services/net-tls/src/profile.rs",
               "services/net-tls/src/random.rs",
@@ -1400,7 +1411,7 @@
       },
       {
         "id": "N04",
-        "remaining": "Production issuer/permission route; Durable revocation and generation-bound regrant; Delegated helper subgrants.",
+        "remaining": "updated 2026-12-02 @6d1cfe01: (1) native S5: bind the durable grant store to B's native S7 extend-chain anchor on QEMU and swtpm, with cold reopen, torn write, stale replay, lost reply without another extend, cap exhaustion and launch authority (N; waits on B's native S7 interface and evidence); (2) durable revocation across a network-service restart and generation-bound explicit regrant, native (N); (3) production issuer and user permission route per ADR-NET-ISSUER-20261125 replacing manifest-fixed grants (N; UI with U); (4) positive delegated helper with an attenuated subgrant and descendant revocation, native (N); (5) extend the bounded 16-port UDP sweep to all ports or record why the bounded set suffices (N). Decision 5A stays in force until joint native 5B acceptance with B.",
         "requirements": [
           {
             "description": "Per-process and destination permissions enforced natively",
@@ -1409,12 +1420,13 @@
               "native"
             ],
             "observation": "Two actual app principals have kernel-bound ingress and restricted destination grants; wrong destinations/caller requests denied; packet oracle rejects unexpected traffic.",
-            "remaining": "Production issuer/user permission route is absent; current manifest-fixed clients/grants only.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Item 3 of this criterion: the production issuer and user permission route is absent natively; grants remain manifest-fixed.",
             "evidence": [
               "services/network-service/src/lib.rs",
               "sdk/examples/network-service/src/service.rs",
               "docs/verification/n04-successor-20261124/network-service-normal-report.json",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/N04-ISSUER-DELEGATION.md"
             ]
           },
           {
@@ -1423,12 +1435,17 @@
             "verification": [
               "native"
             ],
-            "observation": "Native revoke sends authenticated policy command, aborts live appA TCP and denies five retained-handle operations; peer observes RST and no further unauthorized appA frames; appB unaffected.",
-            "remaining": "Durable revocation across service restart and generation-bound explicit regrant remain absent under existing N04 contract.",
+            "observation": "Native revoke sends authenticated policy command, aborts live appA TCP and denies five retained-handle operations; peer observes RST and no further unauthorized appA frames; appB unaffected. updated 2026-12-02 @6d1cfe01: Host model only: the durable grant store follows B's extend-chain anchor contract (#575) with a two-slot crash-consistent replacement torn at every byte (C143, #584); B's S7 host anchor foundation landed (#649).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Items 1 and 2 of this criterion: native S5 on swtpm and durable revocation with generation-bound regrant across a service restart.",
             "evidence": [
               "docs/verification/n04-native-revoke-20261105/README.md",
               "docs/verification/n04-successor-20261124/network-service-revoke-report.json",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516",
+              "https://github.com/BaryonOS/BaryonOS/pull/575",
+              "https://github.com/BaryonOS/BaryonOS/pull/584",
+              "https://github.com/BaryonOS/BaryonOS/pull/649",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/net-broker/src/durable.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/COLD-FRESHNESS-ANCHOR.md"
             ]
           },
           {
@@ -1438,12 +1455,13 @@
               "native"
             ],
             "observation": "Unregistered helper sends six well-formed app-endpoint requests; actual sender rejected before decoded/backend/traffic effect; both legitimate clients subsequently succeed. Historical sender-bypass mutant fails raw35.",
-            "remaining": "Positive delegated helper with attenuated subgrant and descendant revocation not implemented; proposal only.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Item 4 of this criterion: the issuer ADR is approved (#543) but the positive delegated helper and descendant revocation are not implemented.",
             "evidence": [
               "docs/verification/n04-helper-20261114/README.md",
               "docs/verification/n04-successor-20261124/network-service-helper-report.json",
               "docs/implementation/N04-ISSUER-DELEGATION.md",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516",
+              "https://github.com/BaryonOS/BaryonOS/pull/543"
             ]
           },
           {
@@ -1453,13 +1471,14 @@
               "native"
             ],
             "observation": "Separate full-sweep successor verifies65535 TCP ports plus16 bounded UDP ports before/after revoke; totals131070 exact RSTs,zero SYN-ACK/UDP replies. Exact-main extension rerun passes raw33; negative peer controls detect synthetic forbidden replies.",
-            "remaining": "Native TCP sweep complete in tested profile; UDP sweep is explicitly bounded16 ports, not exhaustive protocol assurance.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Item 5 of this criterion. The full TCP sweep stays green after the fixture budget widening (#574); UDP remains bounded to 16 ports.",
             "evidence": [
               "docs/verification/n04-successor-20261124/network-service-port-sweep-report.json",
               "docs/roadmap-pipeline/receipts/N04-T1-successor-20261124.json",
               "tools/network_service_peer.py",
               "tools/test_network_service_peer.py",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
+              "https://github.com/BaryonOS/BaryonOS/pull/574"
             ]
           }
         ]
