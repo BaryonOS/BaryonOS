@@ -275,7 +275,8 @@ difference:
 6. Report **revoked** only after X (production) or after the commit (TEST).
 
 Steps 1, 3 and 4 are kernel and in-boot state and happen regardless of the
-persistent steps (PR #747, 3.4 rule 3). They never wait on step 2: they run
+persistent steps, while the facility runs (a facility crash is the open
+residual F1 below) (PR #747, 3.4 rule 3). They never wait on step 2: they run
 whether I succeeds, fails or is still outstanding *[B R1]*. A completed SEAL stays sealed;
 revocation never undoes a completed operation.
 
@@ -285,7 +286,8 @@ consume the last two (PR #747, 3.4 rule 3).
 
 **Partial failure** *[S review R1 on #748, issuecomment-7351746128; PR #747
 3.4 rule 3, "Failed intent extend"]*. The in-boot revocation (steps 1, 3 and
-4) holds in every case. The dialog never shows the destination as on
+4) holds in every case below except a facility crash, which is an open
+residual (F1). The dialog never shows the destination as on
 *[B constraint 4: "revoked, cleanup pending", never "active"; S: "not done"
 until the last extend]*. What the user is told depends on which step failed:
 
@@ -300,18 +302,32 @@ until the last extend]*. What the user is told depends on which step failed:
   *[B R1]*. A `Conflict` on I, as on any domain-2 extend, gives whole-store
   deny-all (every destination) for the rest of the boot and no further extend
   in that boot *[B R4]*.
-- **I refused with `RateLimited`** (the per-boot reserve is spent): the same
+- **I refused with `RateLimited`** (the per-boot reserve is spent, reported by
+  the anchor or by the facility's own reserve check before I): the same
   in-boot revocation and deny-all apply, but a retry cannot succeed in this
   boot, so the dialog never says "Try again before you restart". It says:
   "Turned off until this PC restarts. This PC cannot save more changes now, so
   backups to {label} will be on again after a restart until you turn them off
   again." *[B R5 (a); AC28]*. Revocations requested while one is pending may be folded
   into a single I, A1 and X *[B R5 (b)]*.
-- **Facility crash during a revocation:** `Engine::exit` revokes everything
-  the facility issued or held, so the in-boot revocation holds. If the crash
-  comes before I, I has not happened and the outcome is that of a failed I,
-  with no dialog until the next consent surface. After I, A1 or X, the
-  outcomes of N40 (a)–(c) apply *[S delta review on #748, issuecomment-7352403645; K review on #748, issuecomment-7352363085]*.
+- **Facility crash during a revocation: open residual, TEST only**
+  *[B condition F1 on #748, issuecomment-7352539865, option (b)]*.
+  `Engine::exit` revokes the capabilities the facility issued or held, but
+  that alone does not complete the in-boot revocation: a kernel revoke does
+  not cancel requests the portal already queued (step 3), and a lane revoke
+  does not reach the volume-side bindings (step 4). If the crash comes before
+  steps 3 and 4 have completed on every lane, for that lane no UNBIND or no
+  volume-side revoke runs and its bindings have no specified end, so a queued
+  request, a SEAL included, could still commit after the user revoked. This
+  document therefore makes no in-boot guarantee for this case. The residual
+  blocks production activation (section 12, item 7) until PR #747 4.3
+  specifies that the destination service treats loss of the facility as an
+  UNBIND of every lane, with the volume-side bindings ended by the lane
+  revoke, and a negative test shows that no SEND or SEAL commits after such a
+  crash (B's option (a)). For the persistent chain: a crash before I has the
+  outcome of a failed I, with no dialog until the next consent surface; after
+  I, A1 or X, the outcomes of N40 (a)–(c) apply *[S delta review on #748,
+  issuecomment-7352403645; K review on #748, issuecomment-7352363085]*.
 - **I succeeded, A1 or X failed:** the chain has moved past every
   pre-revocation store, so the next startup gives deny-all or rolls the new
   store forward (section 5.3). The dialog says: "Turned off for now. This PC
@@ -482,7 +498,7 @@ the anchor, it is a production-activation precondition and runs with swtpm.
 | AC3 | Opt-in: "Not now" or Esc | `Off`; deny counted; no record | R5 |
 | AC4 | Opt-in: timeout, dialog exit, session change, parse failure | `Off`; not counted; no BIND | R5 |
 | AC5 | Control request from a process other than the pinned facility (test injection with a SEND capability) | `Access`; no state change; no reply (check 4c; beside N22) | R5 + K pin |
-| AC6 | Start-context PID missing, zero or malformed | every control request `Access`, no reply | R5 + K pin |
+| AC6 | Start-context PID missing, zero, malformed, or equal to the portal's PID | every control request `Access`, no reply | R5 + K pin |
 | AC7 | BIND with a stale or repeated grant generation | refused | R5 |
 | AC8 | Second export after AC1; and a cloned catalog presenting a remembered destination ID | a fresh L2 prompt each time; no export without it | R5 |
 | AC9 | Remembered VERIFY, then "Turn off" | in-boot generation advanced; BIND under the old generation refused; live lane `Revoked` (N6 style); "revoked" reported only after the commit | R5 |
@@ -501,7 +517,7 @@ the anchor, it is a production-activation precondition and runs with swtpm.
 | AC22 | Startup with `Stale` or `Foreign` store (N39, N42 setup) | deny-all; the dialog offers only "give consent again"; recovery only on a user action | anchor (production precondition) |
 | AC23 | Three explicit denies for (owner, destination X) | cool-down applies to X only; destination Y unaffected | R5 |
 | AC24 | "Turn off" with the intent extend I failing (`Unavailable`), then a reboot (see N40 (d)) | in the same boot: in-boot revocation holds, deny-all for that destination, "may be on again after a restart" shown, never "revoked"; I retried only after a new `read()`; activations cannot use the two reserved revocation extends | anchor (production precondition) |
-| AC25 | Esc held down before an opt-in dialog appears, then key repeat, then one fresh Esc key-down | held key and repeat ignored, dialog stays open, nothing counted; the fresh key-down gives `Off` with one deny counted | R5 + trusted input path |
+| AC25 | Esc held down before an opt-in dialog appears, then key repeat, then one fresh Esc key-down; separately, an Esc while the dialog does not hold focus, and an Esc injected outside the trusted input path | held key, repeat, unfocused and injected Esc ignored, dialog stays open, nothing counted; only the fresh focused key-down gives `Off` with one deny counted | R5 + trusted input path |
 | AC26 | Opt-in or grant dialog closed by lock, switch, retire, timeout, teardown or parse failure | state unchanged; no deny and no allow counted; no BIND | R5 + session wiring |
 | AC27 | Revocation dialog for an `On` destination, then Esc | stays `On`; nothing counted; no revocation step runs | R5 |
 | AC28 | Domain-2 extend budget at its minimum (5) and already spent, for example one grant and two revocations, then a third revocation, so I is refused as `RateLimited` by the anchor or by the facility's own budget check before I (N40 (e)) | in-boot revocation and deny-all hold; the `RateLimited` message is shown, never "Try again before you restart" and never "revoked" | R5 + anchor fixture |
@@ -515,8 +531,8 @@ auto-resume after unlock → AC14; L0 gate removed → AC15; latch cleared on BI
 → AC16; consent store included in a restore → AC17; in-boot regression
 accepted → AC18; class check removed → AC19; abnormal outcome counted as allow
 → AC4; "revoked" reported after a failed I, or I retried without a new
-`read()` → AC24; Esc counted on a held key or key repeat → AC25; a
-non-user close counted → AC26; Esc on the revocation dialog changes state or
+`read()` → AC24; Esc counted on a held key, key repeat, without focus or
+off the trusted path → AC25; a non-user close counted → AC26; Esc on the revocation dialog changes state or
 counts → AC27; "Try again before you restart" shown on `RateLimited` → AC28.
 
 **Not native evidence** (browser prototype and UI checks only): wording, equal
@@ -559,6 +575,21 @@ All of these are required; none is fully met today. Parts of item 4 are on
 5. **B01 authentication path** for native re-authentication (O8).
 6. **Native trusted surface** in the shell that apps cannot draw over (the
    current native dialog stub shows nothing).
+7. **Facility-crash residual closed** *[B condition F1 on #748,
+   issuecomment-7352539865]*: PR #747 4.3 specifies loss of the facility as an
+   UNBIND of every lane, with the volume-side bindings ended by the lane
+   revoke, and its negative test (crash during a revocation with a request
+   already queued; no SEND or SEAL commits afterwards) passes natively. Until
+   then the section 7 facility-crash case is an open residual and this route
+   stays TEST-only. Option (a) is proposed to S on #747,
+   issuecomment-7352671157.
+8. **R4 native mapping** *[B, non-blocking note on #748]*: B ruling R4 (a
+   `Conflict` on any domain-2 extend gives whole-store deny-all and no further
+   extend in that boot) needs a native case; none is recorded here. Separately,
+   the volume-side revoke in section 7 step 4 relies on route step R4
+   (`docs/implementation/VOLUME-ENDPOINT-BINDINGS.md`), whose N19 and N20 must
+   pass natively, not only on the host (S09-DESTINATION-SERVICE.md, R8); no
+   native evidence for them is recorded here.
 
 ## 13. Resolved and open items
 
@@ -579,6 +610,7 @@ All of these are required; none is fully met today. Parts of item 4 are on
 | P3 | Revocation order with the anchor | Resolved: binding order in section 7 (B ruling on #748, issuecomment-7352207183; full ruling with R1–R6 on #747, issuecomment-7352206038). PR #747 3.4 rule 3 prevails. The two-extend reserve is a requirement on B's S7 domain-2 constant (≥ 5 per boot) |
 | P4 | Lock with an in-flight unit | Resolved: B condition 4 plus the U UX rule |
 | P5 | Native localisation, RTL, IME | Open |
+| F1 | Facility crash during a revocation before UNBIND: queued requests and volume-side bindings have no specified end | Open, TEST only: B condition F1 on #748, issuecomment-7352539865, option (b) taken; option (a) proposed to S for PR #747 4.3 (#747 issuecomment-7352671157); blocks production activation (precondition 12.7) |
 
 ## 14. Evidence limits
 
