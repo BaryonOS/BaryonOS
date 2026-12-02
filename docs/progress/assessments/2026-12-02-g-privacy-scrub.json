@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "0da758994bb696a3f552216e0109f4e5f546b18d",
+  "assessment_basis": "parent_commit",
+  "branch": "g/privacy-scrub-20261202",
+  "task": "Replace personal local paths and host names in unprotected shared documentation with generic placeholders (owner decision 2026-12-02, scrub unprotected files)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Documentation sanitisation only; no criterion, implementation or evidence changes."
+}
