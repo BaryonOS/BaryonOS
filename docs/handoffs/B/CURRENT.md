@@ -33,15 +33,15 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
   B02 (2 points, wave 2); B04 follows. B05 is an owner lever (external
   reviewer). Every B PR closes at least one box of the `GOLF B02` checklist
   on #667; work that closes no box waits. Box 2 slice 1 has not started.
-- #665 (Golf step 0 B rows and the U13c TEST staging route) landed at
-  `32f2dafd`. In the merge queue: #711 (B evidence-group sanitisation,
-  head `32b1c199`) and #698 (B05 external review package, head `81856a7d`).
-- Sanitisation reviews (owner condition 2, ADR-SANITISATION-PROCEDURE-20261202
-  on #718): B gave GO on #718 at `82e84753` and on #705 at `7536cb5e`, gave
-  route rulings to L, S and G, and gave a file-level GO on #721 at
-  `04183f1d`. Under the owner decision of #667 issuecomment-7346119685, the
-  public GitHub handle alone is not a finding. Pending for B: the S C1 branch
-  file-level check, and the (b) delta check on K's new #714/#715 heads.
+- #665 (Golf step 0 B rows and the U13c TEST staging route) has landed.
+- B is the protected-file reviewer for sanitisation (owner condition 2,
+  ADR-SANITISATION-PROCEDURE-20261202 on #718). Route rulings are on #667.
+  Under the owner decision of #667 issuecomment-7346119685, the public GitHub
+  handle alone is not a finding.
+- Live state is not kept here (`docs/handoffs/README.md`). That covers open
+  and queued PRs with their heads, reviewed heads and pending reviews. It lives
+  in the newest `HANDOFF B` comment on the active B thread (#711 while it is
+  open, otherwise #564).
 - B02 open items (numbering of the progress row and of `GOLF B02`): (1) native
   encrypted metadata records; (2) native S7 service for storage domain 1;
   (3) B02-T3 generation binding with relay cold restart and a stale-image
