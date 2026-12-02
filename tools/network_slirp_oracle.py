@@ -599,7 +599,9 @@ def parse_pcap(path: Path) -> dict:
                     internet_syns.add((guest_port, seq))
                     if internet_port is None:
                         internet_port, request_isn = guest_port, (seq + 1) & 0xffffffff
-                elif guest_port == internet_port and len(body) > (body[12] >> 4) * 4:
+                elif guest_port != internet_port:
+                    internet_other += 1  # Not the first connection, or sent before its SYN.
+                elif len(body) > (body[12] >> 4) * 4:
                     request_segments[seq] = body[(body[12] >> 4) * 4:]
         if (protocol == 6 and len(body) >= 20 and destination == GUEST_MAC and src == INTERNET_PEER
                 and struct.unpack("!HH", body[:4]) == (INTERNET_PORT, internet_port)):
