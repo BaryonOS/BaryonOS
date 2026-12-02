@@ -988,6 +988,18 @@ impl Engine {
             return Err(Error::Invalid);
         }
         let p = self.process(owner)?;
+        // L01 separation (B review of #633, condition 1): one process never
+        // holds both artifact rights, so a mapping holder cannot verify and
+        // the verifier never maps. Refused before any slot, node or object
+        // state changes, also when capacity for the requested right is free.
+        let other = match rights {
+            ARTIFACT_MAP => Some(&self.artifact_verify),
+            ARTIFACT_VERIFY => Some(&self.artifact_map),
+            _ => None,
+        };
+        if other.is_some_and(|objects| objects.iter().any(|e| e.live && e.owner == owner)) {
+            return Err(Error::Access);
+        }
         let slot = self.slots(p, 1)?[0];
         let node = self.free_nodes(1)?[0];
         let (objects, base) = match rights {
