@@ -258,7 +258,8 @@ def readonly_oracle(raw: bytes, parent: dict, image: bytes) -> dict:
     if wrong:
         raise ValueError("Read-only kernel counters differ from the refusal oracle: " + repr(wrong))
     if counters.get("WINDOW:VOLUME:REJECTED") != DENIED_ERRORS:
-        raise ValueError("The volume service did not refuse exactly the attempted writes")
+        raise ValueError("The volume service did not refuse exactly the attempted writes: "
+                         f"REJECTED={counters.get('WINDOW:VOLUME:REJECTED')}, expected {DENIED_ERRORS}")
     if image != parent["image"] or sha256_bytes(image) != parent["volume_sha256"]:
         raise ValueError("A refused write changed the disk image")
     disk_oracle(image)
