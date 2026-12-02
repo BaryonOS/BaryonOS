@@ -243,7 +243,7 @@ def expected(case: str) -> dict:
         refused = int(case != "txdown2")
         window_denied = {"txdown1": 2, "txdown2": 1, "txctl": 2}[case] + 2
         tx, rx_done, rx_delivered, denied, resets = frames, 0, 0, 8 + window_denied, 1
-        base_net = dict.fromkeys(base_net, 0) | {"NET_APP_DENIED": 7, "NET_STALE_CAP": 1}
+        probe_defaults = dict.fromkeys(base_net, 0) | {"NET_APP_DENIED": 7, "NET_STALE_CAP": 1}
         epoch = 3 if case == "txdown2" else 2
         kernel = dict(SUPPORTED=1, EPOCH=epoch, EVENTS=epoch, UPS=epoch - 1, DOWNS=1, SYNTHETIC=0,
                       TX_REFUSED=refused, RX_REFUSED=0, RX_DROPPED=0, WINDOWS=int(case == "txdown2"),
@@ -258,7 +258,7 @@ def expected(case: str) -> dict:
         peer_events = ["udp_txprobe_frames"] * frames
         peer = dict.fromkeys(BASE_PEER, 0) | dict(accepted_frames=frames, udp_txprobe_frames=frames)
         toggles = [False, True] if case == "txdown2" else [False]
-        net = base_net | {"NET_TX_SUBMITTED": tx, "NET_TX_COMPLETED": tx, "NET_TX_COMPLETIONS": tx,
+        net = probe_defaults | {"NET_TX_SUBMITTED": tx, "NET_TX_COMPLETED": tx, "NET_TX_COMPLETIONS": tx,
                           "NET_RX_COMPLETED": rx_done, "NET_RX_DELIVERED": rx_delivered,
                           "NET_RX_FRAMES": rx_delivered, "NET_DENIED": denied,
                           "NET_RESETS": resets, "NET_RESET_ACKS": resets}
@@ -368,9 +368,10 @@ def check_markers(case: str, stdout: str, want: dict) -> dict:
 
 
 def check_open_window(case: str, lines: list[str], events: list, queries: list) -> dict:
-    """TXDOWN-1 and the control end with the link down: one window opens at
-    the down edge and is never closed, so no up edge and no close marker may
-    follow it, and the TX and publication counters cannot be compared."""
+    """TXDOWN-1 and the control end with the link down: one window opens (its
+    open markers print immediately before the down-edge marker) and is never
+    closed, so no up edge and no close marker may follow it, and the TX and
+    publication counters cannot be compared."""
     opens = {kind: [index for index, line in enumerate(lines) if line.startswith(f"NETLINK:WINDOW_OPEN_{kind}:")]
              for kind in ("TX", "PUBLISHED")}
     down = lines.index(marker("NETLINK:EVENT:DOWN:", 2))

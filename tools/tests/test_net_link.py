@@ -281,8 +281,8 @@ def fixture(case):
     events = list(want["peer_events"])
     peer_evidence = dict(connected=True, error=None, counts=dict(want["peer"]),
                          events=[dict(sequence=index + 1, event=event,
-                                      # TX probe payloads differ by their sequence byte
-                                      payload_sha256=hashlib.sha256(f"{event}{index}".encode()).hexdigest())
+                                      # TX probe payloads differ by their 1-based sequence byte
+                                      payload_sha256=hashlib.sha256(f"{event}{index + 1}".encode()).hexdigest())
                                  for index, event in enumerate(events)])
     control = None
     if toggles:
