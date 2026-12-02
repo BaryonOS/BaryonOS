@@ -129,7 +129,9 @@ review round or merge block, and leave enqueue autonomy unchanged.
   the freshness of the handoff, and only then writes.
 - Task state stays out of every `AGENTS.md` file.
 - Public text contains no secrets, tokens or local session IDs, and no
-  personal usernames, local file paths, hostnames or other data excluded by
+  personal usernames (local operating-system account names; the owner's
+  public GitHub handle alone is permitted, ADR-USERNAME-CLASSIFICATION-20261202),
+  local file paths, hostnames or other data excluded by
   ADR-HW-PRIVACY-ISOLATION-20261202 part B. A handoff names the repository,
   branch, exact HEAD and GitHub links only; local working state stays in the
   private handoff.
