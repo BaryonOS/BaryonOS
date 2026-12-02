@@ -16,7 +16,7 @@ explicit, scoped and revocable.
 section 4.3 already gives the dialog the roots on the S09 control lane. The
 A03 dialog route (PR #717) is frozen.
 
-**Decision (proposed):**
+**Decision:**
 
 1. **Route.** The S09 trusted dialog acts directly on the S09 control lane
    (section 4.3: the dialog holds the roots; BIND then SEND; UNBIND then
