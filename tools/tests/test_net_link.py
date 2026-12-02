@@ -96,6 +96,37 @@ class PeerScheduleTests(unittest.TestCase):
                 copy.deepcopy(machine).handle(frame)
 
 
+def txprobe(sequence):
+    return client_udp(peer.TXPROBE_PREFIX + b"\x05\0\0\0\0\0\0\0" + bytes((sequence,)), peer.PEER_IP, 9000, 49156)
+
+
+class TxProbePeerTests(unittest.TestCase):
+    """H04-TXDOWN: the probe frames are counted and never answered."""
+
+    def test_txprobe_frames_are_counted_without_a_reply(self):
+        machine = peer.PeerMachine(txprobe=2)
+        self.assertEqual(machine.handle(txprobe(1)), [])
+        self.assertEqual(machine.handle(txprobe(2)), [])
+        self.assertEqual((machine.counts["udp_txprobe_frames"], machine.counts["response_frames"],
+                          machine.counts["accepted_frames"]), (2, 0, 2))
+        self.assertEqual([event["event"] for event in machine.events], ["udp_txprobe_frames"] * 2)
+        with self.assertRaises(peer.ProtocolError):
+            machine.handle(txprobe(3))  # beyond the case's frame count
+
+    def test_txprobe_is_opt_in_and_exclusive(self):
+        self.assertNotIn("udp_txprobe_frames", peer.PeerMachine().counts)
+        plain = peer.PeerMachine()
+        self.assertEqual(len(plain.handle(txprobe(1))), 1)  # without txprobe it is an ordinary echo
+        self.assertEqual(plain.counts["udp_echo_requests"], 1)
+        for kwargs in (dict(txprobe=3), dict(txprobe=-1), dict(txprobe=True), dict(txprobe=1, predown=True)):
+            with self.assertRaises(ValueError, msg=kwargs):
+                peer.PeerMachine(**kwargs)
+        machine = peer.PeerMachine(txprobe=1)
+        for frame in (ARP, echo(b"nieuw-os-native/1:")):
+            with self.assertRaises(peer.ProtocolError):
+                copy.deepcopy(machine).handle(frame)
+
+
 class FakeQmp:
     def __init__(self, reply=None):
         self.trace = [dict(request=dict(execute="qmp_capabilities", id=1), response=dict(**{"return": {}}, id=1))]
@@ -175,6 +206,29 @@ class LinkControlTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             link.LinkControl("nostatus", 0.0)
 
+    def test_txprobe_cases_react_only_to_their_kernel_markers(self):
+        m = link.marker
+        noise = ["NETLINK:ATTACH:STATUS", m("NETLINK:EVENT:UP:", 1), held(8), m("NETLINK:DOWN_REFUSED:", 2),
+                 m("NETLINK:TX_HELD:", 2), m("NETLINK:TX_COLLECTED:", 2)]
+        for case, trigger in (("txdown1", m("NETLINK:TX_HELD:", 1)), ("txdown2", m("NETLINK:TX_HELD:", 1)),
+                              ("txctl", m("NETLINK:TX_COLLECTED:", 1))):
+            with self.subTest(case=case):
+                control, connections = controller(case)
+                feed(control, noise + [m("NETLINK:EVENT:DOWN:", 2)])
+                self.assertEqual((connections, control.actions), ([], []))
+                feed(control, [trigger, trigger])
+                self.assertEqual([action["up"] for action in control.actions], [False])
+                feed(control, [m("NETLINK:EVENT:DOWN:", 3), m("NETLINK:EVENT:DOWN:", 2), m("NETLINK:EVENT:DOWN:", 2)])
+                want = [False, True] if case == "txdown2" else [False]
+                self.assertEqual(([action["up"] for action in control.actions], control.phase), (want, "done"))
+        # The control never waits for TX_HELD, the held cases never for TX_COLLECTED.
+        control, _ = controller("txctl")
+        feed(control, [m("NETLINK:TX_HELD:", 1)])
+        self.assertEqual(control.actions, [])
+        control, _ = controller("txdown1")
+        feed(control, [m("NETLINK:TX_COLLECTED:", 1)])
+        self.assertEqual(control.actions, [])
+
 
 def lines_for(case):
     """A self-consistent serial tail, written out by hand for each case."""
@@ -183,6 +237,17 @@ def lines_for(case):
     if case == "nostatus":
         return out + ["NETLINK:ATTACH:NO_STATUS"]
     out += ["NETLINK:ATTACH:STATUS", m("NETLINK:EVENT:UP:", 1), m("NETLINK:QUERY:UP:", 1)]
+    if case in link.TXPROBE_CASES:  # copied from the native runs of 2 December 2026
+        window = [m("NETLINK:WINDOW_OPEN_TX:", 1), m("NETLINK:WINDOW_OPEN_PUBLISHED:", 1 << 16 | 1)]
+        if case == "txctl":
+            return out + [m("NETLINK:TX_COLLECTED:", 1), *window, m("NETLINK:EVENT:DOWN:", 2),
+                          m("NETLINK:QUERY:DOWN:", 2)]
+        out += [m("NETLINK:TX_HELD:", 1), *window, m("NETLINK:EVENT:DOWN:", 2)]
+        if case == "txdown1":
+            return out + [m("NETLINK:TX_EDGE:", 2), m("NETLINK:TX_COLLECTED:", 1), m("NETLINK:QUERY:DOWN:", 2)]
+        return out + [m("NETLINK:WINDOW_CLOSE_TX:", 1), m("NETLINK:WINDOW_CLOSE_PUBLISHED:", 1 << 16 | 1),
+                      m("NETLINK:EVENT:UP:", 3), m("NETLINK:TX_EDGE:", 3), m("NETLINK:TX_COLLECTED:", 1),
+                      m("NETLINK:QUERY:UP:", 3), m("NETLINK:TX_COLLECTED:", 2)]
     out += [held(i) for i in range(1, 9)]
     window = [m("NETLINK:WINDOW_OPEN_TX:", 9), m("NETLINK:WINDOW_OPEN_PUBLISHED:", 9 << 16 | 9)]
     closing = [m("NETLINK:WINDOW_CLOSE_TX:", 9), m("NETLINK:WINDOW_CLOSE_PUBLISHED:", 9 << 16 | 9)]
@@ -216,7 +281,8 @@ def fixture(case):
     events = list(want["peer_events"])
     peer_evidence = dict(connected=True, error=None, counts=dict(want["peer"]),
                          events=[dict(sequence=index + 1, event=event,
-                                      payload_sha256=hashlib.sha256(event.encode()).hexdigest())
+                                      # TX probe payloads differ by their sequence byte
+                                      payload_sha256=hashlib.sha256(f"{event}{index}".encode()).hexdigest())
                                  for index, event in enumerate(events)])
     control = None
     if toggles:
@@ -326,6 +392,50 @@ class VerifierTests(unittest.TestCase):
             return "\n".join(lines[:first] + moved + lines[first:]) + "\n"
         with self.subTest(case="next_open_before_up"):
             self.assert_rejected("storm", next_open_before_up, "window k+1 opened before up edge k")
+
+    def test_txprobe_expectations_follow_the_amendment_table(self):
+        # (submitted, completed, edge completed, window denied incl. the two stale -4, tx refused, timeouts)
+        table = {"txdown1": (1, 1, 1, 4, 1, 0), "txdown2": (2, 2, 1, 3, 0, 0), "txctl": (1, 1, 0, 4, 1, 0)}
+        for case, row in table.items():
+            kernel = link.expected(case)["kernel"]
+            self.assertEqual(tuple(kernel[f"TXPROBE_{key}"] for key in (
+                "SUBMITTED", "COMPLETED", "EDGE_COMPLETED", "DENIED", "TX_REFUSED", "TIMEOUTS")), row)
+            self.assertEqual(link.expected(case)["net"]["NET_DENIED"], 8 + row[3])
+        for case in ("normal", "storm", "nostatus"):
+            self.assertEqual(link.expected(case)["kernel"]["TX_EDGE_COMPLETED"], 0)
+
+    def test_txprobe_marker_counterexamples(self):
+        m = link.marker
+        edge2, edge3 = m("NETLINK:TX_EDGE:", 2) + "\n", m("NETLINK:TX_EDGE:", 3) + "\n"
+        collected = m("NETLINK:TX_COLLECTED:", 1) + "\n"
+        down = m("NETLINK:EVENT:DOWN:", 2) + "\n"
+        self.assert_rejected("txdown1", lambda *a: a[1].replace(edge2, ""), "held TX not classified -27")
+        self.assert_rejected("txctl", lambda *a: a[1].replace(collected, collected + edge2), "-27 in the control")
+        self.assert_rejected("txdown1", lambda *a: a[1].replace(collected + m("NETLINK:QUERY:DOWN:", 2),
+                                                                m("NETLINK:QUERY:DOWN:", 2) + "\n" + collected.rstrip()),
+                             "probe saw the down state before the collection")
+        self.assert_rejected("txdown1", lambda *a: a[1].replace(m("NETLINK:TX_HELD:", 1) + "\n", ""), "no handshake")
+        self.assert_rejected("txctl", lambda *a: a[1].replace(collected + m("NETLINK:WINDOW_OPEN_TX:", 1),
+                                                              m("NETLINK:WINDOW_OPEN_TX:", 1)).replace(
+            down, down + collected), "control collected after the down edge")
+        self.assert_rejected("txdown1", lambda *a: a[1] + m("NETLINK:WINDOW_CLOSE_TX:", 1) + "\n",
+                             "a window closed although the link stayed down")
+        self.assert_rejected("txdown1", lambda *a: a[1] + m("NETLINK:EVENT:UP:", 3) + "\n", "unexpected up edge")
+        up3 = m("NETLINK:EVENT:UP:", 3) + "\n"
+        self.assert_rejected("txdown2", lambda *a: a[1].replace(up3 + edge3, edge3 + up3),
+                             "collected before the final edge")
+        self.assert_rejected("txdown2", lambda *a: a[1].replace(m("NETLINK:TX_COLLECTED:", 2) + "\n", ""),
+                             "second TX never collected")
+        self.assert_rejected("normal", lambda *a: a[1] + m("NETLINK:TX_EDGE:", 3) + "\n", "-27 in the normal case")
+        for case, key, value in (("txdown1", "NETLINK_TXPROBE_DENIED", 3), ("txdown1", "NETLINK_TX_EDGE_COMPLETED", 0),
+                                 ("txdown2", "NETLINK_TXPROBE_SUBMITTED", 1), ("txctl", "NETLINK_TXPROBE_EDGE_COMPLETED", 1),
+                                 ("txctl", "NET_DENIED", 13), ("normal", "NETLINK_TX_EDGE_COMPLETED", 1)):
+            with self.subTest(case=case, key=key):
+                self.assert_rejected(case, lambda report, *_: report["evidence"].__setitem__(key, value))
+        self.assert_rejected("txdown2", lambda *a: a[2]["counts"].__setitem__("udp_txprobe_frames", 1))
+        self.assert_rejected("txdown1", lambda *a: a[3]["trace"].append(dict(
+            request=dict(execute="set_link", id=3, arguments=dict(name="net0", up=True)),
+            response={"return": {}, "id": 3})), "the TXDOWN-1 link stays down")
 
     def test_final_evidence_counterexamples(self):
         for case, key, value in (("normal", "NETLINK_WINDOW_DELTA", 1), ("normal", "NETLINK_TX_REFUSED", 0),
