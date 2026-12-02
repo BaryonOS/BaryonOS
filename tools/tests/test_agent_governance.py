@@ -55,6 +55,16 @@ class AgentGovernanceTests(unittest.TestCase):
             with self.subTest(client=client):
                 self.assertIn(f"`{contract}`", adapter.read_text())
 
+    def test_os_dev_skill_has_one_canonical_copy(self):
+        link = ROOT / ".claude/skills/os-dev"
+        # A relative symlink keeps one SKILL.md for Claude and Codex, so the two cannot drift.
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(link.readlink().as_posix(), "../../.agents/skills/os-dev")
+        canonical = ROOT / ".agents/skills/os-dev"
+        self.assertEqual(link.resolve(), canonical.resolve())
+        self.assertEqual((link / "SKILL.md").read_bytes(), (canonical / "SKILL.md").read_bytes())
+        self.assertRegex((link / "SKILL.md").read_text(), r"(?m)^name: os-dev$")
+
     def test_workers_cannot_authorize_edits_to_shared_policy(self):
         paths = ["tools/tests/test_agent_governance.py", "tools/agent_adapters.py"]
         for role in ROLES:
@@ -63,7 +73,7 @@ class AgentGovernanceTests(unittest.TestCase):
                           f".claude/agents/{slug}.md", f".github/agents/{slug}.agent.md"))
         paths.extend((".agents/skills/development-loop/SKILL.md",
                       ".claude/skills/development-loop/SKILL.md",
-                      ".claude/skills/os-dev/SKILL.md"))
+                      ".claude/skills/os-dev", ".claude/skills/os-dev/SKILL.md"))
         for path in paths:
             with self.subTest(path=path):
                 self.assertTrue(agent_pipeline.is_protected(path))
