@@ -114,7 +114,12 @@ and its D10/D11 refusal of `RIGHT_EXPORT` stays as a regression test (AC21)
 **Consent facility** *[agreed by S and U; PR #747 3.4 rule 1]*: one system
 process, the *S09 consent facility*, holds the control-lane SEND root, the
 operation-lane roots, the control-reply endpoint, the consent store and the
-only capability on anchor domain 2 (section 5). It holds no destination block
+only capability on anchor domain 2 (section 5), and one `SESSION_OBSERVE`
+handle from kernel bootstrap, the only source of the session key it checks in
+4.2 *[K review on #748, issuecomment-7352363085]*. The lane roots carry SEND, TRANSFER and REVOKE: BIND
+needs TRANSFER and the revoke in section 7 needs REVOKE, so the R5 manifest
+grants all three (the existing bootstrap precedents grant SEND only). It holds
+no destination block
 handle, volume handle, network capability or portal intake. The shell draws
 its trusted surface. Keeping one holder avoids a further IPC hop inside the
 trust boundary. Apps, the portal, the destination service and the volume
@@ -122,16 +127,23 @@ service hold none of these (N18, N44).
 
 ### 4.2 Checks on every decision
 
-1. **Sender pin, check 4c** *[ADR item 3; B condition 1]*. The start manifest
-   writes the consent facility's PID into the destination service's start
-   context. The service reads it **once**; it cannot change for the
-   service's lifetime and no IPC message can set or change it. A control
-   request whose kernel-stamped `sender_pid` differs receives `Access`, changes
-   no state and gets no reply. If the start-context PID is missing, zero or
-   malformed, **every** control request receives `Access` with no reply (fail
-   closed). Capability ownership stays the primary control; the pin is defence
-   in depth. PID non-reuse within one boot is *[unproven]* until K verifies the
-   pin (section 12).
+1. **Sender pin, check 4c** *[ADR item 3; B condition 1; K review on #748, issuecomment-7352363085]*. The
+   start manifest writes the consent facility's PID into the destination
+   service's start context. Start-context words are ordinary writable process
+   data; the kernel guarantees only that no other process writes them. The
+   service therefore copies the word **once** at start and never reads it
+   again (service discipline, as in the keyring service); no IPC message can
+   set or change the copy. A control request whose kernel-stamped
+   `sender_pid` differs receives `Access`, changes no state and gets no reply.
+   A pin of 0 fails closed by construction, because the kernel never stamps
+   PID 0; a pin equal to the portal's PID also fails closed. In both cases
+   **every** control request receives `Access` with no reply. No other wrong
+   value can be detected locally. A restarted facility gets a fresh PID, so
+   the pin never matches again in that boot: control requests are refused
+   until the next boot. PID non-reuse within one boot is confirmed by K (P1).
+   Capability ownership stays the primary control; the pin is defence in
+   depth. **Not implemented:** on `main` the CONTROL lane has no sender check
+   and replies on CONTROL are not suppressed, so AC5 and AC6 need code first.
 2. **Session re-check** *[ADR item 4; B condition 2]*. When the dialog opens,
    the facility records the result of `session_query` (named in K's kernel
    contract; this document uses no syscall number). Before it commits any
@@ -248,9 +260,17 @@ difference:
    accepted after a cut (PR #747, 3.4 rule 3).
 3. **UNBIND** on every live lane bound to that destination; wait for `Ok`;
    repeat on a lost reply; `Io`, `Corrupt`, kernel `Revoked` or `Closed` also
-   permit step 4 (S09-DESTINATION-SERVICE.md 4.3).
-4. **Kernel revoke** of the lane nodes, which also ends the portal's
-   volume-side bindings.
+   permit step 4 (S09-DESTINATION-SERVICE.md 4.3). UNBIND is required: a
+   kernel revoke does not cancel requests the portal already queued, because
+   they carry no capability. Letting `Io` and `Corrupt` proceed is safe only
+   while `Failed` and `Corrupt` stay terminal states of the destination
+   service (it reaches `Mounted` only by boot mount or by FORMAT from
+   `Blank`); a change there reopens this step *[K review on #748, issuecomment-7352363085]*.
+4. **Kernel revoke** of the lane nodes, **plus** the separate volume-side
+   revoke of the portal's bindings (the R4 mechanism,
+   S09-DESTINATION-SERVICE.md 4.1). A lane revoke alone does not reach block
+   handles: derived and transferred nodes keep the parent's object, and
+   `revoke` marks only descendants *[K review on #748, issuecomment-7352363085]*.
 5. **Commit** the new store (A1), then **extend** (X).
 6. Report **revoked** only after X (production) or after the commit (TEST).
 
@@ -287,6 +307,10 @@ until the last extend]*. What the user is told depends on which step failed:
   backups to {label} will be on again after a restart until you turn them off
   again." *[B R5 (a); AC28]*. Revocations requested while one is pending may be folded
   into a single I, A1 and X *[B R5 (b)]*.
+- **Facility crash during a revocation:** `Engine::exit` revokes everything
+  the facility issued or held, so the in-boot revocation holds. I has not
+  happened, so the outcome is that of a failed I, with no dialog until the
+  next consent surface *[K review on #748, issuecomment-7352363085]*.
 - **I succeeded, A1 or X failed:** the chain has moved past every
   pre-revocation store, so the next startup gives deny-all or rolls the new
   store forward (section 5.3). The dialog says: "Turned off for now. This PC
@@ -467,7 +491,7 @@ the anchor, it is a production-activation precondition and runs with swtpm.
 | AC13 | Dialog open, then (a) lock and unlock, (b) switch A→B→A, (c) a different session key; then allow | decision refused at commit; no BIND; not counted | R5 + `session_query` wiring |
 | AC14 | Lock during an export | no new SEND; queued units cancelled; the current unit finishes only without further key use or source read, else aborts; UNBIND; L1 stays `On`; no automatic resume | R5 + session wiring |
 | AC15 | Profile without L0 (no TEST gate) | no opt-in entry point; BIND refused | R5 |
-| AC16 | O13 latch set, then opt-in, rebind and a new grant | WRITE to the destination scope still refused; READ and the remount FLUSH still work | R5 + K5 latch |
+| AC16 | O13 latch set, then opt-in, rebind and a new grant | WRITE to the destination scope still refused; READ and the remount FLUSH still work | R5 + O13 latch (N38) in the K5 per-device broker |
 | AC17 | Restore user data on a fresh store | activation `Off`; fresh opt-in needed (see also N43) | R5 |
 | AC18 | Consent store replaced by an older generation within one boot | deny-all for the rest of the boot | R5 |
 | AC19 | Destination of a NAS or provider class (fixture) | no plaintext opt-in offered; service refuses by class | R5 + class fixture |
@@ -501,7 +525,9 @@ understandable.
 
 ## 12. Preconditions for production activation
 
-All of these are required; none is met today.
+All of these are required; none is fully met today. Parts of item 4 are on
+`main`: the O13 latch with native N38 slice 1 (cases a, b, c, e) and slice 2
+(case f) under `test-volume-o13-latch` *[K review on #748, issuecomment-7352363085]*.
 
 1. **ADR accepted.** ADR-S09-CONSENT-ROUTE-20261202 accepted after B's
    protected-file GO and K's sender-pin verification (PR #743).
@@ -523,9 +549,12 @@ All of these are required; none is met today.
    security review, explicit per-user opt-in (this document), every R8
    condition of S09-DESTINATION-SERVICE.md 8.2, and the owner's separate
    written activation GO.
-4. **K:** `session_query` wiring for the R5 profile after #687; the
-   control-lane pin (check 4c) verified; the O13 kernel latch with its own
-   native test.
+4. **K:** a `SESSION_OBSERVE` handle and `session_query` wiring for the R5
+   profile (single-CPU only after #687; R5 needs its own bootstrap wiring
+   after the A03 kernel PR); the control-lane pin (check 4c) implemented and
+   tested (AC5, AC6); N38 case (d), the re-grant behind AC16's "new grant",
+   and cases (g)–(l); destination-range registration outside test profiles;
+   AC16 itself.
 5. **B01 authentication path** for native re-authentication (O8).
 6. **Native trusted surface** in the shell that apps cannot draw over (the
    current native dialog stub shows nothing).
@@ -544,7 +573,7 @@ All of these are required; none is met today.
 | C2 | `user_id` u64 versus 16-byte profile ID | Open: O12 design with S |
 | C3 | Remembered VERIFY in the consent store | Resolved, with G4 |
 | C4 | A remembered deny (D2) versus O1 | Open: this route remembers no deny; the cool-down is volatile *[proposed]* |
-| P1 | PID non-reuse within one boot | Open: *[unproven]*, K verification |
+| P1 | PID non-reuse within one boot | Resolved as a kernel item: confirmed by K (K review on #748, issuecomment-7352363085); the pin itself is open (4.2, AC5, AC6) |
 | P2 | Plaintext per destination class | Resolved: O11 local class only (B condition 5) |
 | P3 | Revocation order with the anchor | Resolved: binding order in section 7 (B ruling on #748, issuecomment-7352207183; full ruling with R1–R6 on #747, issuecomment-7352206038). PR #747 3.4 rule 3 prevails. The two-extend reserve is a requirement on B's S7 domain-2 constant (≥ 5 per boot) |
 | P4 | Lock with an in-flight unit | Resolved: B condition 4 plus the U UX rule |
