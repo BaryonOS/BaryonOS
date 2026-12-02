@@ -15,7 +15,7 @@ preserve all mandatory features, evidence levels and stop/resume rules. Booting 
 or saving a note is no longer an adequate end goal. A partial commit, passing build
 or partial probe does not complete that assignment.
 
-Start with the branch, HEAD and `git status --short`; preserve unfinished user work. In a new session, read docs/STATUS.md and the current relevant checkpoint at the top of docs/PROJECT-STATE.md. Read README.md and docs/LOCAL-PRIVACY-CONTRACT.md once for missing product or security context; do not reload unchanged history. Then read the relevant decisions in docs/DECISIONS.md, implementation specifications and all local AGENTS.md files beneath the directories being changed. Extend this reading when dependencies or a changed trust boundary require it; a short reading route is not a reason to skip security contracts.
+Start with the branch, HEAD and `git status --short`; preserve unfinished user work. In a new session, read docs/STATUS.md and the current relevant checkpoint at the top of docs/PROJECT-STATE.md. Read README.md and docs/LOCAL-PRIVACY-CONTRACT.md once for missing product or security context; do not reload unchanged history. Then read the relevant decisions in docs/DECISIONS.md and the ADR files in docs/decisions/, implementation specifications and all local AGENTS.md files beneath the directories being changed. Extend this reading when dependencies or a changed trust boundary require it; a short reading route is not a reason to skip security contracts.
 For topic lookup, start at `docs/project-docs/index.md` and open only the relevant
 maintained pages. That navigation layer links to canonical sources; it does not replace
 the state, decision, contract or evidence files named above.
@@ -25,7 +25,7 @@ For OS development tasks, use the repository skill `.agents/skills/os-dev/SKILL.
 ## Instruction layers and state
 
 - This file holds durable project rules; `<dir>/AGENTS.md` adds rules for its subtree; `~/.codex/AGENTS.md` adds only the personal working method. Read local instruction files for every changed directory; not every client loads them automatically. This root file and newer ADRs prevail on a conflict. The portable Codex starter and its unverified parity checklist are in `docs/CODEX-START.md` and `docs/CODEX-PARITY.md`.
-- No changing context in any `AGENTS.md`. Current tasks, owners, results and decisions live in the `NEXT AGENT HANDOFF` of docs/PROJECT-STATE.md, docs/progress.json, docs/DECISIONS.md, docs/verification/, ignored `build/` (raw logs, pipeline runtime state), GitHub issues/PRs/Actions and hosted Graphify memory.
+- No changing context in any `AGENTS.md`. Current tasks, owners, results and decisions live in the `NEXT AGENT HANDOFF` of docs/PROJECT-STATE.md, docs/progress.json, docs/DECISIONS.md, docs/decisions/, docs/verification/, ignored `build/` (raw logs, pipeline runtime state), GitHub issues/PRs/Actions and hosted Graphify memory.
 - Change an `AGENTS.md` only for a durable command, convention, pitfall or protected path, in a separate `docs(agents):` commit; pipeline workers propose such lessons in their result instead.
 
 ## Repository map
@@ -150,7 +150,7 @@ close findings, accept criteria or override another workstream's ownership.
 ## Definition of done
 
 Report the commit/baseline version, changed files, exact commands executed, exit status, relevant log paths, new assumptions and remaining risks. 'Not run' is not a passing test result.
-Update docs/PROJECT-STATE.md after each milestone. Record architecture changes in docs/DECISIONS.md. Add only meaningful tests. Use existing scripts such as tools/preflight.py and tools/build.py and the current commands in .github/workflows/; check availability and applicability before running them. Do not reimplement existing tooling or fabricate execution.
+Update docs/PROJECT-STATE.md after each milestone. Record architecture changes as a new ADR file in docs/decisions/ (docs/DECISIONS.md is the historical register). Add only meaningful tests. Use existing scripts such as tools/preflight.py and tools/build.py and the current commands in .github/workflows/; check availability and applicability before running them. Do not reimplement existing tooling or fabricate execution.
 
 ## Code review rules
 
