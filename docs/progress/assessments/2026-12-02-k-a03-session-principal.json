@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/k-a03-session-identity-20261202",
+  "task": "A03 box 3 / GOLF K-KERNEL K1c (docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md, PR #680): kernel-issued session principal in capability-core: manifest-only, non-delegable SESSION_ISSUE and SESSION_OBSERVE rights, a two-slot session table with index|generation<<32 keys, immutable per-process bindings written only at registration, lock/unlock with unlock_epoch, three-step retirement freeing a slot only after its last bound process passed Engine::exit, and freeze on issuer exit; host tests and engine mutation controls",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Engine layer and host tests only in this head: no kernel syscall, native profile or broker binding exists yet, so no A03 capability, native evidence or acceptance changes. The M1, M4 and M5 smoke regressions are run against this head."
+}
