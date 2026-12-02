@@ -715,7 +715,7 @@
       },
       {
         "id": "H03",
-        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H03-T3b capless ingress on the four VM-SND-1 endpoints with K and B GO on the exact diff [H, K, B]; (2) output-only ring-3 audio broker with the AUDIO right and syscall block 0xC0-0xCF, native oracle kept [H, K; B Security Floor review]; (3) required GPU feature set decided [owner, via the #667 G2 decision package]; (4) audio and graphics budgets frozen [H with R]; (5) physical output, latency and usability on the reference PC [H, R, U + operator; capture equipment from the owner].",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H03-T3b capless ingress on the four VM-SND-1 endpoints: engine admission [B], trusted boot bindings [K], broker and native fixture [H], exact-head GO from K and B; (2) output-only ring-3 audio broker with the AUDIO right and syscall block 0xC0-0xCF, native oracle kept [H, K; B Security Floor review]; (3) required GPU feature set decided [owner, via the #667 G2 decision package]; (4) audio and graphics budgets frozen [H with R]; (5) physical output, latency and usability on the reference PC [H, R, U + operator; capture equipment from the owner].",
         "requirements": [
           {
             "description": "Native graphics output",
@@ -752,7 +752,7 @@
               "native"
             ],
             "observation": "All five kernel-only virtio-snd cases pass at PR480: normal, no-device, access-platform refusal, fence-reinit and quarantine, each raw33. H03-T3c source hardening is included.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: (1) the four boot-created VM-SND-1 ingress endpoints refuse capability-carrying messages before enqueue, with per-endpoint negative tests and unchanged ordinary IPC [H; K and B GO on the diff]; (2) output-only ring-3 broker with the manifest-only AUDIO right, 0xC0-0xCF calls and KERNEL-AND-SECURITY-CONTRACT section 4 rows [H with K]; (3) native evidence for bounded control progress including Flush with saturated data queues, revocation, cleanup and broker crash recovery, PCM/WAV oracle kept [H]; (4) configuration changes after DRIVER_OK [H]; (5) audible playback on the reference PC [H + operator].",
+            "remaining": "updated 2026-12-02 @6d1cfe01: (1) the four boot-created VM-SND-1 ingress endpoints refuse capability-carrying messages before enqueue, with per-endpoint negative tests and unchanged ordinary IPC [engine admission B, trusted boot bindings K, broker and native fixture H; exact-head GO from K and B]; (2) output-only ring-3 broker with the manifest-only AUDIO right, 0xC0-0xCF calls and KERNEL-AND-SECURITY-CONTRACT section 4 rows [H with K]; (3) native evidence for bounded control progress including Flush with saturated data queues, revocation, cleanup and broker crash recovery, PCM/WAV oracle kept [H]; (4) configuration changes after DRIVER_OK [H]; (5) audible playback on the reference PC [H + operator].",
             "evidence": [
               "kernel/src/m2/snd.rs",
               "drivers/virtio-snd/src/queue.rs",
@@ -828,7 +828,7 @@
       },
       {
         "id": "H05",
-        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H05-T5c slices 2-4 and T5e/T5f with B (UNLOCK, authentication) and S (post-wake remount) [B, S, H]; (2) B implements the agreed O5 mutation freeze through export, durable commit and LOCK, then H's production SUSPEND gate (T5d-P) [B, then H]; (3) OQ1 product-S3 lifecycle: sensitive plaintext, derived keys and recovery secrets removed from the relevant processes and services, or a controlled S3 refusal, natively verified [B with H, K, U]; (4) app-level shutdown flow [H with U]; (5) physical power profile (power-button wake decided; battery stays in scope) [owner decided, via G2]; (6) physical S5, S3, thermal and battery measurement on the reference PC [H + operator].",
+        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H05-T5c slices 2-4 and T5e/T5f with B (UNLOCK, authentication) and S (post-wake remount) [B, S, H]; (2) B implements the agreed O5 mutation freeze through export, durable commit and LOCK, then H's production SUSPEND gate (T5d-P) [B, then H]; (3) OQ1 product-S3 lifecycle: sensitive plaintext, derived keys and recovery secrets removed from the relevant processes and services, or a controlled S3 refusal, natively verified [B with H, K, U]; (4) app-level shutdown flow [H with U]; (5) physical power profile (power-button wake decided; battery stays in scope) [owner decided, via the #667 G2 decision package]; (6) physical S5, S3, thermal and battery measurement on the reference PC [H + operator].",
         "requirements": [
           {
             "description": "ACPI shutdown and safe flush/recovery",
@@ -852,7 +852,7 @@
             "verification": [
               "native"
             ],
-            "observation": "PR480 covers three S3 cycles plus corrupt FACS, stale-token, unarmed-wake and FACS-end refusal. Expected exits are33/39/37/37/39, all without timeout.",
+            "observation": "PR480 covers three S3 cycles plus corrupt FACS, stale-token, unarmed-wake and FACS-end refusal. Expected exits are 33/39/37/37/39, all without timeout.",
             "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical wake source: the power button (OD-HW-POWER decided on 2 December 2026) [owner decided]; (2) physical S3 including AML _PTS/_WAK on the reference firmware [H + operator]; (3) SMP and FPU state across product resume [H with K].",
             "evidence": [
               "kernel/src/m2/sleep.rs",
