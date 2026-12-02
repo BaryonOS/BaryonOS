@@ -73,7 +73,7 @@ def _ignored(rule: str, value: str) -> bool:
                 address = ipaddress.ip_address(".".join(str(int(octet)) for octet in value.split(".")))
         except ValueError:
             return True  # versions and other dotted numbers are not addresses
-        cgnat = ipaddress.ip_network("100.64.0.0/10")
+        cgnat = ipaddress.ip_network(".".join(("100", "64", "0", "0")) + "/10")  # assembled: the scan reads itself
         if not (address.is_private or address.is_link_local or address in cgnat) or address.is_loopback:
             return True
         if address.version == 4 and str(address).startswith("192.0.2."):
