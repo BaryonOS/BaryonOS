@@ -82,7 +82,7 @@ fn nonzero(offset: u64) -> u64 {
 }
 
 // Kept local: the SDK exposes no raw syscall adapter. Only step 3 uses it, for
-// the two malformed-argument refusals of 0xB0 that the typed wrapper cannot
+// the two malformed-argument refusals of 0xD0 that the typed wrapper cannot
 // express. Same int80 register contract and `decode_return` as the SDK.
 fn raw(number: u64, args: [u64; 6]) -> Result<u64, Error> {
     let mut primary = number;
@@ -227,9 +227,9 @@ fn observer() -> ! {
     // A refused call writes nothing: the sentinel buffer must stay intact.
     let mut out = [u64::MAX; 5];
     let pointer = out.as_mut_ptr() as u64;
-    refused(raw(0xB0, [observe, app, pointer, 1, 0, 0]), INVALID);
+    refused(raw(0xD0, [observe, app, pointer, 1, 0, 0]), INVALID);
     check(out == [u64::MAX; 5]);
-    refused(raw(0xB0, [observe, app, 0, 0, 0, 0]), FAULT);
+    refused(raw(0xD0, [observe, app, 0, 0, 0, 0]), FAULT);
     // H stays live (blocked on its endpoint) until this release, so its
     // unbound check above can only answer Type.
     send(

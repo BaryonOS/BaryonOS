@@ -1,4 +1,4 @@
-//! A03 session principal syscalls `0xB0`–`0xB4` (GOLF K-KERNEL K1c;
+//! A03 session principal syscalls `0xD0`–`0xD4` (GOLF K-KERNEL K1c;
 //! docs/implementation/A03-SESSION-KERNEL-FIXTURE.md). Authority lives in
 //! `capability_core`; this layer only validates arguments, copies the fixed
 //! 40-byte record out and ends the processes a retirement names.
@@ -10,11 +10,11 @@
 use super::*;
 use capability_core::{Error, MAX_PROCESSES, PROCESS_KILLED};
 
-pub(super) const SESSION_OF: u64 = 0xb0;
-pub(super) const SESSION_QUERY: u64 = 0xb1;
-pub(super) const SESSION_OPEN: u64 = 0xb2;
-pub(super) const SESSION_SET_STATE: u64 = 0xb3;
-pub(super) const SESSION_RETIRE: u64 = 0xb4;
+pub(super) const SESSION_OF: u64 = 0xd0;
+pub(super) const SESSION_QUERY: u64 = 0xd1;
+pub(super) const SESSION_OPEN: u64 = 0xd2;
+pub(super) const SESSION_SET_STATE: u64 = 0xd3;
+pub(super) const SESSION_RETIRE: u64 = 0xd4;
 const RECORD_BYTES: u64 = 40;
 
 /// Processes ended by session retirement since boot (diagnostic evidence only).

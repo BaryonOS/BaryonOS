@@ -122,7 +122,7 @@ mod qsim_job;
 #[cfg_attr(feature = "native-task-grant", path = "m3/task_grant.rs")]
 #[cfg_attr(feature = "test-session-principal", path = "m3/session_fixture.rs")]
 mod sdk_app;
-// A03 session principal syscalls 0xB0-0xB4 (GOLF K-KERNEL K1c), TEST-only for now.
+// A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), TEST-only for now.
 #[cfg(feature = "test-session-principal")]
 mod session;
 #[cfg(all(
@@ -2402,9 +2402,9 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "test-session-principal")]
-        let supervisor_call = supervisor_call || matches!(number, 0xb0..=0xb4);
+        let supervisor_call = supervisor_call || matches!(number, 0xd0..=0xd4);
         #[cfg(feature = "test-session-principal")]
-        if matches!(number, 0xb0..=0xb4) {
+        if matches!(number, 0xd0..=0xd4) {
             let (rax, rdx) = session::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;

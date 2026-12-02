@@ -192,7 +192,7 @@ test-sdk-app-denied = ["native-sdk-app"]
 native-task-grant = ["native-sdk-app", "ipc-wait"]
 test-task-grant-denied = ["native-task-grant"]
 # A03 session principal (GOLF K-KERNEL K1c): TEST-only single-CPU fixture with
-# a labelled session-service probe; syscalls 0xB0-0xB4 exist only here.
+# a labelled session-service probe; syscalls 0xD0-0xD4 exist only here.
 test-session-principal = ["native-sdk-app", "ipc-wait"]
 # A03-T2c-3: the owner ends by a ring-3 #UD; its grants must still be retired.
 test-task-grant-fault = ["native-task-grant"]

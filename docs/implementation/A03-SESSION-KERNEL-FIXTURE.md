@@ -14,11 +14,11 @@ Every unused argument must be 0 (else `Invalid` -1). Errors are the
 
 | No. | Call | Arguments | `rdx` on success |
 |---|---|---|---|
-| `0xB0` | `session_of` | `observe_handle, pid, out_ptr` | 0; writes 40 bytes |
-| `0xB1` | `session_query` | `observe_handle, key, out_ptr` | 0; writes 40 bytes |
-| `0xB2` | `session_open` | `issue_handle, user_id` | new key |
-| `0xB3` | `session_set_state` | `issue_handle, key, state` (1 Active, 2 Locked) | `unlock_epoch` |
-| `0xB4` | `session_retire` | `issue_handle, key` | number of bound processes ended |
+| `0xD0` | `session_of` | `observe_handle, pid, out_ptr` | 0; writes 40 bytes |
+| `0xD1` | `session_query` | `observe_handle, key, out_ptr` | 0; writes 40 bytes |
+| `0xD2` | `session_open` | `issue_handle, user_id` | new key |
+| `0xD3` | `session_set_state` | `issue_handle, key, state` (1 Active, 2 Locked) | `unlock_epoch` |
+| `0xD4` | `session_retire` | `issue_handle, key` | number of bound processes ended |
 
 The 40-byte output is five little-endian `u64` words `[key, user_id, state,
 unlock_epoch, switch_epoch]`. `switch_epoch` advances for every other live
@@ -94,7 +94,7 @@ O_READY, `3` LOCKED, `4` UNLOCKED, `5` RETIRED, `6` NEWKEY(key), `7` ACK.
    `session_of(H)` = `Type`; `session_of(own PID)` = `Type`;
    `session_of(0xFFFF)` = `Closed`; `session_query` of `0`, `K + 1`,
    `K ^ (1 << 32)`, `2 | 1 << 32` = `Revoked`; `session_open(observe, 7)` =
-   `Type`; raw `0xB0` with a nonzero 4th argument = `Invalid`; raw `0xB0`
+   `Type`; raw `0xD0` with a nonzero 4th argument = `Invalid`; raw `0xD0`
    with `out_ptr = 0` = `Fault`. Send ACK to H, then O_READY to S.
 4. **S:** receive A_READY and O_READY (any order); `session_of(issue, A)` =
    `Type`; `session_open(issue, 0)` = `Invalid`; `session_set_state(K, 9)` =

@@ -533,13 +533,13 @@ pub fn suspend(power: Handle) -> Result<(), Error> {
 /// the session `pid` is bound to, read with a `SESSION_OBSERVE` handle. A
 /// refused call writes nothing.
 pub fn session_of(observe: u64, pid: u64) -> Result<[u64; 5], Error> {
-    session_record(0xB0, observe, pid)
+    session_record(0xD0, observe, pid)
 }
 
 /// The record `[key, user_id, state, unlock_epoch, switch_epoch]` of a live
 /// session `key`.
 pub fn session_query(observe: u64, key: u64) -> Result<[u64; 5], Error> {
-    session_record(0xB1, observe, key)
+    session_record(0xD1, observe, key)
 }
 
 fn session_record(number: u64, observe: u64, selector: u64) -> Result<[u64; 5], Error> {
@@ -554,7 +554,7 @@ fn session_record(number: u64, observe: u64, selector: u64) -> Result<[u64; 5], 
 
 /// Open a session for `user` with a `SESSION_ISSUE` handle; returns its key.
 pub fn session_open(issue: u64, user: u64) -> Result<u64, Error> {
-    match call(0xB2, [issue, user, 0, 0, 0, 0])? {
+    match call(0xD2, [issue, user, 0, 0, 0, 0])? {
         // Key 0 is never issued; treat it as a kernel ABI violation.
         0 => Err(Error::InvalidReturn),
         key => Ok(key),
@@ -563,10 +563,10 @@ pub fn session_open(issue: u64, user: u64) -> Result<u64, Error> {
 
 /// Move `key` to `state` (1 Active, 2 Locked); returns the unlock epoch.
 pub fn session_set_state(issue: u64, key: u64, state: u64) -> Result<u64, Error> {
-    call(0xB3, [issue, key, state, 0, 0, 0])
+    call(0xD3, [issue, key, state, 0, 0, 0])
 }
 
 /// Retire `key`; returns the number of bound processes the kernel ended.
 pub fn session_retire(issue: u64, key: u64) -> Result<u64, Error> {
-    call(0xB4, [issue, key, 0, 0, 0, 0])
+    call(0xD4, [issue, key, 0, 0, 0, 0])
 }

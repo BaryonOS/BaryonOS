@@ -956,9 +956,16 @@ text are unchanged.
   reaping, and the kernel ends their bound processes as it ends the issuer's
   spawned children. Keeping applications across a session-service restart
   (re-adoption) is not implemented; it is follow-up #697.
-- Syscalls `0xB0`–`0xB4` exist only in the TEST profile
+- Syscalls `0xD0`–`0xD4` exist only in the TEST profile
   `test-session-principal` (single CPU); the SMP retirement path and a
   product profile need their own change.
+- Number block: `0xD0`–`0xDF` belongs to the A03 session principal;
+  `0xD5`–`0xDF` stay reserved. The first proposal used `0xB0`–`0xB4`, which
+  collides with B's block `0xB0`–`0xBF` (B2 in ADR-H-AUDIO-HW-OWNER-20261127; anchor
+  `0xB0`–`0xB2`). K moved the calls on 2 December 2026 with the B2 method:
+  no dispatch arm, SDK constant or open PR used `0xD*` as a syscall number
+  (the only `0xd0` hits are the LAPIC timer IDT vector, a separate
+  namespace). Semantics, rights and errors are unchanged.
 
 **Evidence limits:** host tests and engine mutation controls in
 `crates/capability-core`; one TEST-only native fixture

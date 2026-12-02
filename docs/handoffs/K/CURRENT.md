@@ -35,7 +35,7 @@ criteria need, listed in the `GOLF K-KERNEL` comment on #667
 - **K1 (A03):** kernel-issued session principal. Specification
   `docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md` (PR #680, K/U/B GO on
   `3a55f66c`). K1c implements it: engine layer in `capability-core`, then
-  syscalls `0xB0`–`0xB4` and a TEST-only native profile with negative cases.
+  syscalls `0xD0`–`0xD4` and a TEST-only native profile with negative cases.
 - **K2 (N02):** exact-head review of N's TEST-only modes 8–10 on #662.
 - **K3 (S09):** `monotonic-clock` combination check, done on the kernel side
   (#610 issuecomment-7342147391).

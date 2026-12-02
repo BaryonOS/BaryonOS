@@ -1,9 +1,9 @@
 {
   "date": "2026-12-02",
-  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "source_commit": "230e77db1b2beea1b6121c4829640c570341260f",
   "assessment_basis": "parent_commit",
   "branch": "claude/k-a03-session-identity-20261202",
-  "task": "A03 box 3 / GOLF K-KERNEL K1c (docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md revision 5, PR #680): kernel-issued session principal in capability-core (SESSION_ISSUE/SESSION_OBSERVE, session table, immutable bindings, unlock_epoch and switch_epoch, retirement and issuer-death retirement), syscalls 0xB0-0xB4 and the TEST-only single-CPU native fixture test-session-principal with a labelled session-service probe",
+  "task": "A03 box 3 / GOLF K-KERNEL K1c (docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md revision 5, PR #680): kernel-issued session principal in capability-core (SESSION_ISSUE/SESSION_OBSERVE, session table, immutable bindings, unlock_epoch and switch_epoch, retirement and issuer-death retirement), syscalls 0xD0-0xD4 (block 0xD0-0xDF, moved out of B's 0xB0-0xBF) and the TEST-only single-CPU native fixture test-session-principal with a labelled session-service probe",
   "previous_score": 43,
-  "summary": "43/100 unchanged. Engine, kernel syscalls and one TEST-only native fixture (raw QEMU 33, local) for A03 box 3 only. A03 also needs the trusted session service (box 4), the broker binding (box 7), the trusted dialog, hosted CI and independent verification, so no A03 acceptance or score change."
+  "summary": "43/100 unchanged. Engine, kernel syscalls and one TEST-only native fixture (raw QEMU 33, local, rerun after the syscall renumber) for A03 box 3 only. A03 also needs the trusted session service (box 4), the broker binding (box 7), the trusted dialog, hosted CI and independent verification, so no A03 acceptance or score change."
 }

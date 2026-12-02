@@ -40,7 +40,7 @@ switch_epoch]` (A03 spec revision 4); `switch_epoch` is 0 in every step because
 only one session is live at a time. O runs its unbound-H check first in step 3:
 H exits on its own after step 2 and would then read as `Closed`.
 
-The two malformed-argument refusals of `0xB0` (nonzero fourth argument →
+The two malformed-argument refusals of `0xD0` (nonzero fourth argument →
 `Invalid` -1, `out_ptr = 0` → `Fault` -3) use a local raw `int 0x80` wrapper in
 `main.rs` with the SDK register contract and `decode_return`; the first also
 checks that the refused call left a sentinel output buffer untouched.
