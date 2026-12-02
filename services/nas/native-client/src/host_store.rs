@@ -153,6 +153,26 @@ pub trait IndependentAuthority {
         prior: &Option<Manifest>,
         candidate: &Manifest,
     ) -> Result<Option<Manifest>, StoreError>;
+    /// Run `effect` in the same per-domain serialized section as the check that
+    /// the authoritative value still equals `expected`, the value this
+    /// coordinator last extended or exactly read. A later compare-and-extend is
+    /// ordered after the effect. A mismatch returns Stale; an unavailable or
+    /// uncertain read returns an error; neither runs the effect.
+    fn serialized<R>(
+        &mut self,
+        expected: &Option<Manifest>,
+        effect: impl FnOnce() -> Result<R, StoreError>,
+    ) -> Result<R, StoreError>;
+}
+
+/// Condition (b) inside the serialized section: the backend still holds exactly
+/// this coordinator's own value. A rewound or replaced backend is Stale.
+fn backend_holds(backend: &mut impl Backend, anchor: &Option<Manifest>) -> Result<(), StoreError> {
+    if anchor.is_some() && Some(backend.open_manifest()?) == *anchor {
+        Ok(())
+    } else {
+        Err(StoreError::Stale)
+    }
 }
 
 /// An unexposed staged checkpoint; its expected anchor prevents stale writers.
@@ -354,48 +374,57 @@ impl<C: TrustedPeerConnection> Coordinator<C> {
         self.pending = None;
         Ok(())
     }
+    /// Reads the backend only inside the authority's serialized section.
     pub fn prepare<A: Authorization, B: Backend>(
         &self,
         auth: &mut A,
+        authority: &mut impl IndependentAuthority,
         backend: &mut B,
     ) -> Result<Prepared, StoreError> {
         self.live(&self.binding)?;
         if self.pending.is_some() {
             return Err(StoreError::Unknown);
         }
-        let manifest = backend.open_manifest()?;
-        if Some(&manifest) != self.anchor.as_ref()
-            || manifest.binding != self.binding
-            || manifest.schema != 1
-            || manifest.length != CHECKPOINT_BYTES
-            || manifest.chunks != CHUNKS
-            || manifest.attempt == [0; 32]
-        {
-            return Err(StoreError::Stale);
-        }
-        backend.check_chunk_count(&manifest)?;
-        let mut bytes = [0; CHECKPOINT_BYTES];
-        for (i, chunk) in bytes.chunks_mut(CHUNK_BYTES).enumerate() {
-            backend.open_chunk(&manifest, i, chunk)?;
-        }
-        if backend.commitment(&bytes) != manifest.commitment {
-            return Err(StoreError::Invalid);
-        }
-        let checkpoint = Checkpoint::decode(&bytes).map_err(|_| StoreError::Invalid)?;
-        if !auth.authorize(&self.binding, &checkpoint) {
-            return Err(StoreError::Unauthorized);
-        }
-        Ok(Prepared {
-            instance: self.instance,
-            manifest,
-            checkpoint,
+        authority.serialized(&self.anchor, || {
+            backend_holds(backend, &self.anchor)?;
+            let manifest = backend.open_manifest()?;
+            if Some(&manifest) != self.anchor.as_ref()
+                || manifest.binding != self.binding
+                || manifest.schema != 1
+                || manifest.length != CHECKPOINT_BYTES
+                || manifest.chunks != CHUNKS
+                || manifest.attempt == [0; 32]
+            {
+                return Err(StoreError::Stale);
+            }
+            backend.check_chunk_count(&manifest)?;
+            let mut bytes = [0; CHECKPOINT_BYTES];
+            for (i, chunk) in bytes.chunks_mut(CHUNK_BYTES).enumerate() {
+                backend.open_chunk(&manifest, i, chunk)?;
+            }
+            if backend.commitment(&bytes) != manifest.commitment {
+                return Err(StoreError::Invalid);
+            }
+            let checkpoint = Checkpoint::decode(&bytes).map_err(|_| StoreError::Invalid)?;
+            if !auth.authorize(&self.binding, &checkpoint) {
+                return Err(StoreError::Unauthorized);
+            }
+            Ok(Prepared {
+                instance: self.instance,
+                manifest,
+                checkpoint,
+            })
         })
     }
     /// Restore-handoff linearization: no decoded data is returned to the caller.
+    /// The handle is issued inside the serialized section, after an exact match
+    /// of the independent value, the backend and the prepared manifest.
     pub fn handoff<A: Authorization>(
         &mut self,
         prepared: Prepared,
         auth: &mut A,
+        authority: &mut impl IndependentAuthority,
+        backend: &mut impl Backend,
     ) -> Result<Handle, StoreError> {
         self.live(&prepared.manifest.binding)?;
         if prepared.instance != self.instance {
@@ -407,53 +436,18 @@ impl<C: TrustedPeerConnection> Coordinator<C> {
         if !auth.authorize(&self.binding, &prepared.checkpoint) {
             return Err(StoreError::Unauthorized);
         }
-        self.generation = self.generation.checked_add(1).ok_or(StoreError::Invalid)?;
-        self.client = Some(Client::restore(prepared.checkpoint));
-        Ok(Handle {
-            instance: self.instance,
-            generation: self.generation,
+        let (anchor, generation, client) = (&self.anchor, &mut self.generation, &mut self.client);
+        authority.serialized(anchor, || {
+            backend_holds(backend, anchor)?;
+            *generation = generation.checked_add(1).ok_or(StoreError::Invalid)?;
+            *client = Some(Client::restore(prepared.checkpoint));
+            Ok(Handle {
+                instance: self.instance,
+                generation: *generation,
+            })
         })
     }
-    fn client(&mut self, handle: Handle) -> Result<&mut Client, StoreError> {
-        self.live(&self.binding)?;
-        if self.instance != handle.instance || self.generation != handle.generation {
-            return Err(StoreError::Unauthorized);
-        }
-        self.client.as_mut().ok_or(StoreError::Unauthorized)
-    }
-    /// Observe a queue state only while the handle is valid.
-    pub fn state(&mut self, handle: Handle, slot: usize) -> Result<State, StoreError> {
-        Ok(self
-            .client(handle)?
-            .edit(slot)
-            .map_err(|_| StoreError::Invalid)?
-            .state())
-    }
-    /// Copy locally held ciphertext only while the handle is valid.
-    pub fn read(
-        &mut self,
-        handle: Handle,
-        slot: usize,
-        out: &mut [u8],
-    ) -> Result<usize, StoreError> {
-        let bytes = self
-            .client(handle)?
-            .edit(slot)
-            .map_err(|_| StoreError::Invalid)?
-            .local_ciphertext();
-        if out.len() < bytes.len() {
-            return Err(StoreError::Invalid);
-        }
-        out[..bytes.len()].copy_from_slice(bytes);
-        Ok(bytes.len())
-    }
-    /// Authorized read-only reconciliation. This model intentionally supplies no
-    /// Commit: the existing client does not yet enforce durable pre-send storage.
-    pub fn reconcile(
-        &mut self,
-        handle: Handle,
-        slot: usize,
-    ) -> Result<Result<State, Failure>, StoreError> {
+    fn check(&self, handle: Handle) -> Result<(), StoreError> {
         self.live(&self.binding)?;
         if self.instance != handle.instance
             || self.generation != handle.generation
@@ -461,11 +455,67 @@ impl<C: TrustedPeerConnection> Coordinator<C> {
         {
             return Err(StoreError::Unauthorized);
         }
-        let remote = self.connection.verified_remote(&self.binding)?;
-        Ok(self
-            .client
-            .as_mut()
-            .ok_or(StoreError::Unauthorized)?
-            .reconcile_latest_via(slot, remote))
+        Ok(())
+    }
+    /// Observe a queue state only while the handle is valid and current.
+    pub fn state(
+        &mut self,
+        handle: Handle,
+        slot: usize,
+        authority: &mut impl IndependentAuthority,
+        backend: &mut impl Backend,
+    ) -> Result<State, StoreError> {
+        self.check(handle)?;
+        let (anchor, client) = (&self.anchor, &self.client);
+        authority.serialized(anchor, || {
+            backend_holds(backend, anchor)?;
+            let client = client.as_ref().ok_or(StoreError::Unauthorized)?;
+            Ok(client.edit(slot).map_err(|_| StoreError::Invalid)?.state())
+        })
+    }
+    /// Copy locally held ciphertext only while the handle is valid and current.
+    pub fn read(
+        &mut self,
+        handle: Handle,
+        slot: usize,
+        out: &mut [u8],
+        authority: &mut impl IndependentAuthority,
+        backend: &mut impl Backend,
+    ) -> Result<usize, StoreError> {
+        self.check(handle)?;
+        let (anchor, client) = (&self.anchor, &self.client);
+        authority.serialized(anchor, || {
+            backend_holds(backend, anchor)?;
+            let client = client.as_ref().ok_or(StoreError::Unauthorized)?;
+            let bytes = client
+                .edit(slot)
+                .map_err(|_| StoreError::Invalid)?
+                .local_ciphertext();
+            if out.len() < bytes.len() {
+                return Err(StoreError::Invalid);
+            }
+            out[..bytes.len()].copy_from_slice(bytes);
+            Ok(bytes.len())
+        })
+    }
+    /// Authorized read-only reconciliation. This model intentionally supplies no
+    /// Commit: the existing client does not yet enforce durable pre-send storage.
+    /// Every remote operation runs inside the serialized section.
+    pub fn reconcile(
+        &mut self,
+        handle: Handle,
+        slot: usize,
+        authority: &mut impl IndependentAuthority,
+        backend: &mut impl Backend,
+    ) -> Result<Result<State, Failure>, StoreError> {
+        self.check(handle)?;
+        let (anchor, binding) = (&self.anchor, &self.binding);
+        let (connection, client) = (&mut self.connection, &mut self.client);
+        authority.serialized(anchor, || {
+            backend_holds(backend, anchor)?;
+            let client = client.as_mut().ok_or(StoreError::Unauthorized)?;
+            let remote = connection.verified_remote(binding)?;
+            Ok(client.reconcile_latest_via(slot, remote))
+        })
     }
 }

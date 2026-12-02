@@ -9,6 +9,13 @@ authority as an exact prior manifest or verified genesis; unavailable authority
 fails closed. The modeled backend checks that exact prior before staging and
 atomically at publication while retaining the preceding checkpoint. These are
 trusted adapter assumptions, not native rollback or durability evidence.
+Every restore, handoff, read, state and reconcile effect runs inside the
+authority's serialized section, after checking that the independent value
+still equals the value this coordinator last extended or exactly read and that
+the backend still holds that value. Another coordinator's successful
+compare-and-extend therefore invalidates the earlier holder's handles; a stale
+handle exposes no bytes and issues no remote operation. The model refuses
+parallel coordinators and claims safety only, not availability.
 Its tests exercise serialized revocation,
 candidate verification and uncertain publication using injected test adapters.
 The adapters do not provide cryptography, durable storage or an independent

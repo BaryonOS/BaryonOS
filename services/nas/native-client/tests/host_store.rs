@@ -12,6 +12,27 @@ use std::{
     rc::Rc,
 };
 
+thread_local! {
+    /// Set only while a fake authority runs an effect in its serialized section.
+    static INSIDE: Cell<bool> = const { Cell::new(false) };
+    /// Backend chunk reads and remote operations observed outside that section.
+    static OUTSIDE: Cell<usize> = const { Cell::new(0) };
+}
+fn note_effect() {
+    if !INSIDE.with(Cell::get) {
+        OUTSIDE.with(|n| n.set(n.get() + 1));
+    }
+}
+fn outside_effects() -> usize {
+    OUTSIDE.with(Cell::get)
+}
+fn run_inside<R>(effect: impl FnOnce() -> Result<R, StoreError>) -> Result<R, StoreError> {
+    INSIDE.with(|i| i.set(true));
+    let result = effect();
+    INSIDE.with(|i| i.set(false));
+    result
+}
+
 fn binding() -> Binding {
     Binding {
         user: [1; 32],
@@ -308,6 +329,7 @@ impl Backend for Fake {
         }
     }
     fn open_chunk(&mut self, m: &Manifest, index: usize, out: &mut [u8]) -> Result<(), StoreError> {
+        note_effect();
         let c = &self.published.as_ref().unwrap().1[index];
         if c.manifest != *m || c.index != index || c.bytes.len() != out.len() {
             return Err(StoreError::Invalid);
@@ -330,15 +352,18 @@ impl Remote for CountingRemote {
         Principal([37; 32])
     }
     fn open(&mut self, namespace: &[u8; 32]) -> Result<Session, Error> {
+        note_effect();
         assert_eq!(namespace, &[3; 32]);
         self.opened.set(self.opened.get() + 1);
         Session::from_bytes(&[1; 40])
     }
     fn stage(&mut self, _: Session, _: usize, _: u64, _: &[u8]) -> Result<Upload, Error> {
+        note_effect();
         self.stages.set(self.stages.get() + 1);
         Err(Error::Invalid)
     }
     fn commit(&mut self, _: Session, _: Upload) -> Result<u64, Error> {
+        note_effect();
         self.commits.set(self.commits.get() + 1);
         Err(Error::Invalid)
     }
@@ -346,10 +371,12 @@ impl Remote for CountingRemote {
         Err(Error::Invalid)
     }
     fn close(&mut self, _: Session) -> Result<(), Error> {
+        note_effect();
         self.closes.set(self.closes.get() + 1);
         Ok(())
     }
     fn head(&mut self, _: Session, object: usize) -> Result<u64, Error> {
+        note_effect();
         assert_eq!(object, 0);
         self.heads.set(self.heads.get() + 1);
         Ok(1)
@@ -361,6 +388,7 @@ impl Remote for CountingRemote {
         revision: u64,
         out: &mut [u8],
     ) -> Result<usize, Error> {
+        note_effect();
         assert_eq!((object, revision), (0, 1));
         self.reads.set(self.reads.get() + 1);
         let bytes = b"encrypted object";
@@ -386,6 +414,13 @@ impl IndependentAuthority for UnreachableAuthority {
         _: &Manifest,
     ) -> Result<Option<Manifest>, StoreError> {
         panic!("authority must not be read when fencing fails")
+    }
+    fn serialized<R>(
+        &mut self,
+        _: &Option<Manifest>,
+        _: impl FnOnce() -> Result<R, StoreError>,
+    ) -> Result<R, StoreError> {
+        panic!("unexpected serialized effect")
     }
 }
 /// Test-only trusted fixture: identity is held outside the Remote.
@@ -430,6 +465,16 @@ impl IndependentAuthority for Independent {
     ) -> Result<Option<Manifest>, StoreError> {
         self.result.clone()
     }
+    fn serialized<R>(
+        &mut self,
+        expected: &Option<Manifest>,
+        effect: impl FnOnce() -> Result<R, StoreError>,
+    ) -> Result<R, StoreError> {
+        if self.result.clone()? != *expected {
+            return Err(StoreError::Stale);
+        }
+        run_inside(effect)
+    }
 }
 
 struct SharedAuthority {
@@ -441,6 +486,16 @@ struct SharedAuthority {
     applied: bool,
 }
 impl IndependentAuthority for SharedAuthority {
+    fn serialized<R>(
+        &mut self,
+        expected: &Option<Manifest>,
+        effect: impl FnOnce() -> Result<R, StoreError>,
+    ) -> Result<R, StoreError> {
+        if *self.state.borrow() != *expected {
+            return Err(StoreError::Stale);
+        }
+        run_inside(effect)
+    }
     fn current(&mut self, _: &Binding) -> Result<Option<Manifest>, StoreError> {
         Ok(self.state.borrow().clone())
     }
@@ -554,7 +609,11 @@ fn setup() -> (Coordinator<Connection>, Fake) {
 }
 fn prepared(coordinator: &Coordinator<Connection>, fake: &mut Fake) -> host_store::Prepared {
     coordinator
-        .prepare(&mut Auth { allowed: true }, fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(fake),
+            fake,
+        )
         .unwrap()
 }
 
@@ -580,9 +639,17 @@ fn restored_queue_reconciles_via_head_without_implicit_commit() {
     .unwrap();
     let prep = prepared(&coordinator, &mut fake);
     let handle = coordinator
-        .handoff(prep, &mut Auth { allowed: true })
+        .handoff(
+            prep,
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .unwrap();
-    assert_eq!(coordinator.reconcile(handle, 0), Ok(Ok(State::Observed(1))));
+    assert_eq!(
+        coordinator.reconcile(handle, 0, &mut shared_authority(&fake), &mut fake),
+        Ok(Ok(State::Observed(1)))
+    );
     assert_eq!(
         (
             remote.opened.get(),
@@ -593,6 +660,8 @@ fn restored_queue_reconciles_via_head_without_implicit_commit() {
         (1, 1, 1, 1)
     );
     assert_eq!((remote.stages.get(), remote.commits.get()), (0, 0));
+    // Backend chunk reads and every remote operation ran inside the section.
+    assert_eq!(outside_effects(), 0);
 }
 
 #[test]
@@ -621,7 +690,11 @@ fn revocation_serializes_with_publication_in_both_orders() {
     .unwrap();
     revoke(&mut coordinator, &mut fake).unwrap();
     assert!(matches!(
-        coordinator.prepare(&mut Auth { allowed: true }, &mut fake),
+        coordinator.prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        ),
         Err(StoreError::Unauthorized)
     ));
     assert_eq!(fake.published.as_ref().unwrap().0.publication, 2);
@@ -633,23 +706,36 @@ fn restore_handoff_races_revoke_and_invalidates_stale_handles() {
     let prep = prepared(&coordinator, &mut fake);
     revoke(&mut coordinator, &mut fake).unwrap();
     assert!(matches!(
-        coordinator.handoff(prep, &mut Auth { allowed: true }),
+        coordinator.handoff(
+            prep,
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        ),
         Err(StoreError::Unauthorized)
     ));
     let (mut coordinator, mut fake) = setup();
     let prep = prepared(&coordinator, &mut fake);
     let handle = coordinator
-        .handoff(prep, &mut Auth { allowed: true })
+        .handoff(
+            prep,
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .unwrap();
     let mut out = [0; 32];
-    assert_eq!(coordinator.read(handle, 0, &mut out), Ok(16));
+    assert_eq!(
+        coordinator.read(handle, 0, &mut out, &mut shared_authority(&fake), &mut fake,),
+        Ok(16)
+    );
     revoke(&mut coordinator, &mut fake).unwrap();
     assert!(matches!(
-        coordinator.read(handle, 0, &mut out),
+        coordinator.read(handle, 0, &mut out, &mut shared_authority(&fake), &mut fake,),
         Err(StoreError::Unauthorized)
     ));
     assert!(matches!(
-        coordinator.reconcile(handle, 0),
+        coordinator.reconcile(handle, 0, &mut shared_authority(&fake), &mut fake),
         Err(StoreError::Unauthorized)
     ));
 }
@@ -676,12 +762,20 @@ fn replay_with_same_number_but_different_attempt_and_commitment_fails() {
     }
     fake.published = Some(forged);
     assert!(matches!(
-        coordinator.prepare(&mut Auth { allowed: true }, &mut fake),
+        coordinator.prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        ),
         Err(StoreError::Stale)
     ));
     fake.published = Some(valid);
     assert!(coordinator
-        .prepare(&mut Auth { allowed: true }, &mut fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .is_ok());
 }
 
@@ -698,7 +792,12 @@ fn restore_handoff_rechecks_exact_anchor_and_full_object_mapping() {
     )
     .unwrap();
     assert!(matches!(
-        coordinator.handoff(prep, &mut Auth { allowed: true }),
+        coordinator.handoff(
+            prep,
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        ),
         Err(StoreError::Stale)
     ));
     let mut other = binding();
@@ -722,27 +821,47 @@ fn chunk_substitution_reorder_truncation_and_corruption_are_rejected() {
     let original = fake.published.clone().unwrap();
     fake.published.as_mut().unwrap().1.swap(0, 1);
     assert!(coordinator
-        .prepare(&mut Auth { allowed: true }, &mut fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .is_err());
     fake.published = Some(original.clone());
     fake.published.as_mut().unwrap().1.pop();
     assert!(coordinator
-        .prepare(&mut Auth { allowed: true }, &mut fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .is_err());
     fake.published = Some(original.clone());
     fake.published.as_mut().unwrap().1[0].bytes[0] ^= 1;
     assert!(coordinator
-        .prepare(&mut Auth { allowed: true }, &mut fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .is_err());
     fake.published = Some(original.clone());
     fake.published.as_mut().unwrap().1[0].bytes.pop();
     assert!(coordinator
-        .prepare(&mut Auth { allowed: true }, &mut fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .is_err());
     fake.published = Some(original);
     fake.published.as_mut().unwrap().1[0].manifest.attempt = [42; 32];
     assert!(coordinator
-        .prepare(&mut Auth { allowed: true }, &mut fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .is_err());
 }
 
@@ -765,7 +884,11 @@ fn unknown_publication_requires_exact_independent_resolution_of_both_outcomes() 
             Err(StoreError::Unknown)
         ));
         assert!(matches!(
-            coordinator.prepare(&mut Auth { allowed: true }, &mut fake),
+            coordinator.prepare(
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            ),
             Err(StoreError::Unknown)
         ));
         assert!(matches!(
@@ -778,7 +901,11 @@ fn unknown_publication_requires_exact_independent_resolution_of_both_outcomes() 
             Err(StoreError::Backend)
         ));
         assert!(matches!(
-            coordinator.prepare(&mut Auth { allowed: true }, &mut fake),
+            coordinator.prepare(
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            ),
             Err(StoreError::Unknown)
         ));
         let mut wrong = candidate.clone();
@@ -793,7 +920,11 @@ fn unknown_publication_requires_exact_independent_resolution_of_both_outcomes() 
             Err(StoreError::Stale)
         ));
         assert!(matches!(
-            coordinator.prepare(&mut Auth { allowed: true }, &mut fake),
+            coordinator.prepare(
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            ),
             Err(StoreError::Unknown)
         ));
         if applied {
@@ -809,7 +940,12 @@ fn unknown_publication_requires_exact_independent_resolution_of_both_outcomes() 
             .unwrap();
         let prep = prepared(&coordinator, &mut fake);
         assert!(coordinator
-            .handoff(prep, &mut Auth { allowed: true })
+            .handoff(
+                prep,
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            )
             .is_ok());
     }
 }
@@ -819,7 +955,12 @@ fn active_candidate_blocks_another_and_publication_invalidates_old_handle() {
     let (mut coordinator, mut fake) = setup();
     let prep = prepared(&coordinator, &mut fake);
     let handle = coordinator
-        .handoff(prep, &mut Auth { allowed: true })
+        .handoff(
+            prep,
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .unwrap();
     let first = stage(&coordinator, &mut fake, 2, 2);
     let before = fake.staged[0].bytes.clone();
@@ -842,7 +983,13 @@ fn active_candidate_blocks_another_and_publication_invalidates_old_handle() {
     )
     .unwrap();
     assert!(matches!(
-        coordinator.read(handle, 0, &mut [0; 32]),
+        coordinator.read(
+            handle,
+            0,
+            &mut [0; 32],
+            &mut shared_authority(&fake),
+            &mut fake,
+        ),
         Err(StoreError::Unauthorized)
     ));
 }
@@ -863,7 +1010,11 @@ fn staging_or_flush_failure_never_changes_authoritative_checkpoint() {
             Err(StoreError::Backend)
         ));
         assert!(coordinator
-            .prepare(&mut Auth { allowed: true }, &mut fake)
+            .prepare(
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            )
             .is_ok());
     }
     fake.fail_at = None;
@@ -879,7 +1030,11 @@ fn staging_or_flush_failure_never_changes_authoritative_checkpoint() {
         Err(StoreError::Backend)
     ));
     assert!(coordinator
-        .prepare(&mut Auth { allowed: true }, &mut fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .is_ok());
 }
 
@@ -923,15 +1078,35 @@ fn competing_coordinator_cannot_overwrite_active_staging() {
 fn foreign_coordinator_handle_is_not_accepted() {
     let (mut a, mut fake_a) = setup();
     let prep_a = prepared(&a, &mut fake_a);
-    let handle_a = a.handoff(prep_a, &mut Auth { allowed: true }).unwrap();
+    let handle_a = a
+        .handoff(
+            prep_a,
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake_a),
+            &mut fake_a,
+        )
+        .unwrap();
     let mut b = new_coordinator(binding(), [12; 32], valid_connection());
     let mut fake_b = Fake::default();
     let staged = stage(&b, &mut fake_b, 1, 1);
     publish(&mut b, staged, &mut Auth { allowed: true }, &mut fake_b).unwrap();
     let prep_b = prepared(&b, &mut fake_b);
-    let _handle_b = b.handoff(prep_b, &mut Auth { allowed: true }).unwrap();
+    let _handle_b = b
+        .handoff(
+            prep_b,
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake_b),
+            &mut fake_b,
+        )
+        .unwrap();
     assert!(matches!(
-        b.read(handle_a, 0, &mut [0; 32]),
+        b.read(
+            handle_a,
+            0,
+            &mut [0; 32],
+            &mut shared_authority(&fake_b),
+            &mut fake_b,
+        ),
         Err(StoreError::Unauthorized)
     ));
 }
@@ -952,7 +1127,11 @@ fn changed_candidate_after_flush_cannot_replace_previous_checkpoint() {
     ));
     assert_eq!(fake.published.as_ref().unwrap().0.publication, 1);
     assert!(coordinator
-        .prepare(&mut Auth { allowed: true }, &mut fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .is_ok());
 }
 
@@ -995,7 +1174,11 @@ fn uncertain_attempt_must_be_fenced_before_prior_resolution_and_later_publish() 
         Err(StoreError::Backend)
     ));
     assert!(matches!(
-        coordinator.prepare(&mut Auth { allowed: true }, &mut fake),
+        coordinator.prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        ),
         Err(StoreError::Unknown)
     ));
     fake.fail_fence = false;
@@ -1015,7 +1198,11 @@ fn uncertain_attempt_must_be_fenced_before_prior_resolution_and_later_publish() 
     assert!(!fake.complete_delayed());
     assert_eq!(fake.published.as_ref().unwrap().0.publication, 3);
     assert!(coordinator
-        .prepare(&mut Auth { allowed: true }, &mut fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .is_ok());
 }
 
@@ -1035,7 +1222,12 @@ fn prepared_restore_cannot_cross_coordinator_after_revoke() {
     .unwrap();
     revoke(&mut a, &mut fake_a).unwrap();
     assert!(matches!(
-        b.handoff(prepared_a, &mut Auth { allowed: true }),
+        b.handoff(
+            prepared_a,
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake_a),
+            &mut fake_a,
+        ),
         Err(StoreError::Unauthorized)
     ));
 }
@@ -1058,7 +1250,11 @@ fn publication_reauthorizes_at_decision_without_backend_or_anchor_change() {
     assert_eq!(fake.verifies, verifies_before);
     assert!(fake.published.as_ref().unwrap().0 == old);
     assert!(coordinator
-        .prepare(&mut Auth { allowed: true }, &mut fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .is_ok());
 }
 
@@ -1085,7 +1281,11 @@ fn publication_rechecks_authority_after_candidate_verification() {
     ));
     assert!(fake.published.as_ref().unwrap().0 == old);
     assert!(coordinator
-        .prepare(&mut Auth { allowed: true }, &mut fake)
+        .prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        )
         .is_ok());
 }
 
@@ -1112,7 +1312,11 @@ fn revoke_fences_unknown_attempt_and_retries_without_restoring_access() {
             Err(StoreError::Backend)
         ));
         assert!(matches!(
-            coordinator.prepare(&mut Auth { allowed: true }, &mut fake),
+            coordinator.prepare(
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            ),
             Err(StoreError::Unauthorized)
         ));
         assert!(matches!(
@@ -1129,7 +1333,11 @@ fn revoke_fences_unknown_attempt_and_retries_without_restoring_access() {
         // The fenced delayed write must not become visible after revoke success.
         assert!(!fake.complete_delayed());
         assert!(matches!(
-            coordinator.prepare(&mut Auth { allowed: true }, &mut fake),
+            coordinator.prepare(
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            ),
             Err(StoreError::Unauthorized)
         ));
         assert_eq!(fake.published.as_ref().unwrap().0.publication, 1);
@@ -1315,7 +1523,11 @@ fn live_unknown_finalization_retains_exact_selected_bytes_before_gate_release() 
             .any(|p| p.0 == candidate.0 && p.1[0].bytes == candidate.1[0].bytes));
         assert!(!fake.complete_delayed());
         assert!(coordinator
-            .prepare(&mut Auth { allowed: true }, &mut fake)
+            .prepare(
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            )
             .is_ok());
     }
 }
@@ -1440,7 +1652,11 @@ fn missing_or_damaged_candidate_keeps_gate_closed_even_when_prior_was_selected()
     ));
     assert_eq!(fake.unresolved, Some([2; 32]));
     assert!(matches!(
-        coordinator.prepare(&mut Auth { allowed: true }, &mut fake),
+        coordinator.prepare(
+            &mut Auth { allowed: true },
+            &mut shared_authority(&fake),
+            &mut fake,
+        ),
         Err(StoreError::Unknown)
     ));
 }
@@ -1482,12 +1698,25 @@ fn foreign_or_unavailable_peer_fails_before_any_remote_operation() {
         .unwrap();
         let prep = prepared(&coordinator, &mut fake);
         let handle = coordinator
-            .handoff(prep, &mut Auth { allowed: true })
+            .handoff(
+                prep,
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            )
             .unwrap();
         let mut before = [0; 32];
-        let len = coordinator.read(handle, 0, &mut before).unwrap();
+        let len = coordinator
+            .read(
+                handle,
+                0,
+                &mut before,
+                &mut shared_authority(&fake),
+                &mut fake,
+            )
+            .unwrap();
         assert!(matches!(
-            coordinator.reconcile(handle, 0),
+            coordinator.reconcile(handle, 0, &mut shared_authority(&fake), &mut fake),
             Err(StoreError::Unauthorized | StoreError::Backend)
         ));
         assert_eq!(
@@ -1501,9 +1730,21 @@ fn foreign_or_unavailable_peer_fails_before_any_remote_operation() {
             (0, 0, 0, 0, 0)
         );
         let mut after = [0; 32];
-        assert_eq!(coordinator.read(handle, 0, &mut after), Ok(len));
+        assert_eq!(
+            coordinator.read(
+                handle,
+                0,
+                &mut after,
+                &mut shared_authority(&fake),
+                &mut fake,
+            ),
+            Ok(len)
+        );
         assert_eq!(after, before);
-        assert_eq!(coordinator.state(handle, 0), Ok(State::NeedsReconcile));
+        assert_eq!(
+            coordinator.state(handle, 0, &mut shared_authority(&fake), &mut fake),
+            Ok(State::NeedsReconcile)
+        );
     }
 }
 
@@ -1832,5 +2073,231 @@ fn lost_extend_reply_is_fenced_and_resolved_without_repeat_across_replacement() 
             .retained
             .iter()
             .any(|p| p.0 == prior.0 && p.1[0].bytes == prior.1[0].bytes));
+    }
+}
+
+/// How the independent value moves from X to Y in B's option 1 matrix.
+#[derive(Clone, Copy, Debug)]
+enum Advance {
+    Plain,
+    LostExtend,
+    Replacement,
+}
+fn distinct(bytes: &[u8]) -> Client {
+    let mut client = Client::new();
+    client.enqueue([3; 32], 0, 0, bytes).unwrap();
+    client
+}
+/// A, or a replacement for A, advances the independent value from X to Y; the
+/// provider then serves X again. A lost extend reply leaves the backend at X.
+fn advance_to_y(
+    a: &mut Coordinator<Connection>,
+    fake: &mut Fake,
+    x: &(Manifest, Vec<Chunk>),
+    how: Advance,
+) -> Manifest {
+    let mut replacement;
+    let writer = match how {
+        Advance::Replacement => {
+            replacement = Coordinator::new(
+                binding(),
+                [13; 32],
+                valid_connection(),
+                &mut shared_authority(fake),
+            )
+            .unwrap();
+            &mut replacement
+        }
+        _ => a,
+    };
+    let y = writer
+        .stage(
+            &distinct(b"distinct Y"),
+            2,
+            [2; 32],
+            &mut Auth { allowed: true },
+            fake,
+        )
+        .unwrap();
+    let y_manifest = fake.staged[0].manifest.clone();
+    if let Advance::LostExtend = how {
+        fake.unknown = true;
+        fake.unknown_applied = true;
+    }
+    let result = publish(writer, y, &mut Auth { allowed: true }, fake);
+    fake.unknown = false;
+    let expected = match how {
+        Advance::LostExtend => Err(StoreError::Unknown),
+        _ => Ok(()),
+    };
+    assert_eq!(result, expected, "{how:?}");
+    assert!(fake.authority_state.borrow().as_ref() == Some(&y_manifest));
+    fake.published = Some(x.clone());
+    y_manifest
+}
+fn y_recoverable(fake: &mut Fake, y: &Manifest) -> bool {
+    let staged = (y.clone(), fake.staged.clone());
+    let snapshots: Vec<_> = fake.retained.iter().cloned().chain([staged]).collect();
+    snapshots
+        .iter()
+        .any(|s| s.0 == *y && fake.snapshot_valid(s))
+}
+/// The stale coordinator cannot publish Z over Y, and Y stays recoverable.
+fn assert_z_never_published(b: &mut Coordinator<Connection>, fake: &mut Fake, y: &Manifest) {
+    if let Ok(z) = b.stage(
+        &distinct(b"distinct Z"),
+        3,
+        [3; 32],
+        &mut Auth { allowed: true },
+        fake,
+    ) {
+        assert!(publish(b, z, &mut Auth { allowed: true }, fake).is_err());
+    }
+    assert!(fake.authority_state.borrow().as_ref() == Some(y));
+    assert!(fake.published.as_ref().is_none_or(|p| p.0.publication != 3));
+    assert!(y_recoverable(fake, y));
+}
+fn assert_no_remote_operation(remote: &CountingRemote) {
+    assert_eq!(
+        (
+            remote.opened.get(),
+            remote.heads.get(),
+            remote.reads.get(),
+            remote.stages.get(),
+            remote.commits.get(),
+            remote.closes.get()
+        ),
+        (0, 0, 0, 0, 0, 0)
+    );
+}
+fn coordinator_b(fake: &Fake, remote: &CountingRemote) -> Coordinator<Connection> {
+    Coordinator::new(
+        binding(),
+        [12; 32],
+        Connection {
+            route: Some(binding()),
+            remote: remote.clone(),
+        },
+        &mut shared_authority(fake),
+    )
+    .unwrap()
+}
+
+/// B option 1, variant 1: B prepares X, A advances to Y, the backend is rewound
+/// to X, then B hands off.
+#[test]
+fn variant_1_stale_prepared_restore_is_never_handed_off() {
+    for how in [Advance::Plain, Advance::LostExtend, Advance::Replacement] {
+        let (mut a, mut fake) = setup();
+        let x = fake.published.clone().unwrap();
+        let remote = CountingRemote::default();
+        let mut b = coordinator_b(&fake, &remote);
+        let prep = prepared(&b, &mut fake);
+        let y = advance_to_y(&mut a, &mut fake, &x, how);
+        assert!(
+            matches!(
+                b.handoff(
+                    prep,
+                    &mut Auth { allowed: true },
+                    &mut shared_authority(&fake),
+                    &mut fake,
+                ),
+                Err(StoreError::Stale)
+            ),
+            "{how:?}"
+        );
+        assert!(matches!(
+            b.prepare(
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            ),
+            Err(StoreError::Stale)
+        ));
+        // A coordinator started after the rewind reads Y independently and
+        // receives no handle while the backend serves X.
+        let fresh = Coordinator::new(
+            binding(),
+            [14; 32],
+            valid_connection(),
+            &mut shared_authority(&fake),
+        )
+        .unwrap();
+        assert!(matches!(
+            fresh.prepare(
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            ),
+            Err(StoreError::Stale)
+        ));
+        assert_no_remote_operation(&remote);
+        assert_z_never_published(&mut b, &mut fake, &y);
+        assert_eq!(outside_effects(), 0);
+    }
+}
+
+/// B option 1, variant 2: B already holds an X handle when A advances to Y and
+/// the backend is rewound to X.
+#[test]
+fn variant_2_stale_handle_exposes_no_bytes_and_no_remote_operation() {
+    for how in [Advance::Plain, Advance::LostExtend, Advance::Replacement] {
+        let (mut a, mut fake) = setup();
+        let x = fake.published.clone().unwrap();
+        let remote = CountingRemote::default();
+        let mut b = coordinator_b(&fake, &remote);
+        let prep = prepared(&b, &mut fake);
+        let handle = b
+            .handoff(
+                prep,
+                &mut Auth { allowed: true },
+                &mut shared_authority(&fake),
+                &mut fake,
+            )
+            .unwrap();
+        // Condition 4: an unavailable authority denies before any effect.
+        let mut out = [0u8; 32];
+        let unavailable = || Independent {
+            result: Err(StoreError::Backend),
+        };
+        assert_eq!(
+            b.read(handle, 0, &mut out, &mut unavailable(), &mut fake),
+            Err(StoreError::Backend)
+        );
+        assert!(matches!(
+            b.reconcile(handle, 0, &mut unavailable(), &mut fake),
+            Err(StoreError::Backend)
+        ));
+        assert_eq!(out, [0; 32]);
+        assert_no_remote_operation(&remote);
+        // Condition (b): the backend no longer holds B's own value while the
+        // independent value is unchanged.
+        let mut swapped = x.clone();
+        swapped.0.publication = 9;
+        fake.published = Some(swapped);
+        assert_eq!(
+            b.read(handle, 0, &mut out, &mut shared_authority(&fake), &mut fake),
+            Err(StoreError::Stale)
+        );
+        fake.published = Some(x.clone());
+
+        let y = advance_to_y(&mut a, &mut fake, &x, how);
+        assert_eq!(
+            b.read(handle, 0, &mut out, &mut shared_authority(&fake), &mut fake),
+            Err(StoreError::Stale),
+            "{how:?}"
+        );
+        assert_eq!(out, [0; 32]);
+        assert_eq!(
+            b.state(handle, 0, &mut shared_authority(&fake), &mut fake),
+            Err(StoreError::Stale)
+        );
+        assert!(matches!(
+            b.reconcile(handle, 0, &mut shared_authority(&fake), &mut fake),
+            Err(StoreError::Stale)
+        ));
+        assert_no_remote_operation(&remote);
+        assert_z_never_published(&mut b, &mut fake, &y);
+        assert_eq!(outside_effects(), 0);
     }
 }
