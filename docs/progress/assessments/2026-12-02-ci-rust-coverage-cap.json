@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "a449de6080e01ed9a3ea503ced5b5e18cbcaa39a",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/rust-coverage-cap-20261202",
+  "task": "CI maintenance (#494): raise the retained Rust coverage XML cap in ci.yml host-quality from 4 MiB to 6 MiB",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. The Rust cobertura XML on main reached 4,168,034 bytes (run 46892839605), 99.4 % of the 4 MiB max-file-bytes of the 'Preserve Rust coverage artifact' step, and #730 (run 46891930968) failed host-quality only on that step with omitted_reason per-file-byte-limit while every Rust test passed. The cap becomes 6 MiB, inside the 7 MiB ceiling that tools/ci_evidence.py enforces; the step still requires the file (required-paths, if-no-files-found: error). tests/test_ci_workflows.py now drives the actual collection step with the observed 4,168,034-byte size and the 6 MiB limit. No test or gate is weakened. Not established: the hosted host-quality run of this PR."
+}
