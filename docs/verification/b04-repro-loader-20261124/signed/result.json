@@ -85,7 +85,7 @@
   },
   "store_before_sha256": "076699da954f618db84d038bbca952b757d9bd92e03850706a821a7e949b4d8a",
   "store_after_sha256": "8fe0d842670692adde7cffd92ebdb4b5398ca40915eb5138c4a8b1344883865d",
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/b04-repro/build/b04sb2/run/secure-boot-signed-fa3ee55e43",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/b04-repro/build/b04sb2/run/secure-boot-signed-fa3ee55e43",
   "passed": true,
   "problems": [],
   "evidence": {

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
+# Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
+for v in R02_SCRATCH R02_WORKTREES; do [[ ${!v:-} == /* && ${!v} != *[[:space:]]* ]] || { echo "$v must be an absolute path without whitespace" >&2; exit 2; }; done
 # R02 (1) native acceptance on the final head (U: s1+s2 raw exit 33 + passed=true; Materiaal normal/keyboard/recover).
 # TCG like hosted CI (NOS_QEMU_ACCEL unset). Sequential; one QEMU at a time.
 set -uo pipefail
-A=$HOME/projects/BaryonOS-worktrees/r-turn-a; O=$HOME/projects/BaryonOS-scratch/r/native-20261127
+A=${R02_WORKTREES:?set R02_WORKTREES}/r-turn-a; O=${R02_SCRATCH:?set R02_SCRATCH}/native-20261127
 export CARGO_NET_OFFLINE=true OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
 unset NOS_QEMU_ACCEL
 VGA=/usr/share/seabios/vgabios-stdvga.bin BIOS=/usr/share/seabios/bios-256k.bin

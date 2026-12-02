@@ -12,25 +12,25 @@
   },
   "checks": {
     "test": {
-      "command": "/bin/bash -lc '/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/rustfmt --edition 2021 sdk/task-grant-core/src/lib.rs sdk/task-grant-core/src/tests.rs\nPATH=/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH CARGO_NET_OFFLINE=true python3 -B tools/tokenguard.py run -- /home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo test --manifest-path sdk/Cargo.toml --locked'",
+      "command": "/bin/bash -lc '<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/rustfmt --edition 2021 sdk/task-grant-core/src/lib.rs sdk/task-grant-core/src/tests.rs\nPATH=<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH CARGO_NET_OFFLINE=true python3 -B tools/tokenguard.py run -- <home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo test --manifest-path sdk/Cargo.toml --locked'",
       "exit_code": 0,
       "log": "build/tokenguard/run-kjt6v8qt.log",
       "log_sha256": "18633c78bea96c27b14ced8498c964f755cce5c1b209e94eeca20aa34b082aea"
     },
     "clippy": {
-      "command": "/bin/bash -lc 'PATH=/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH CARGO_NET_OFFLINE=true python3 -B tools/tokenguard.py run -- /home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo clippy --manifest-path sdk/Cargo.toml --locked --all-targets -- -D warnings'",
+      "command": "/bin/bash -lc 'PATH=<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH CARGO_NET_OFFLINE=true python3 -B tools/tokenguard.py run -- <home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo clippy --manifest-path sdk/Cargo.toml --locked --all-targets -- -D warnings'",
       "exit_code": 0,
       "log": "build/tokenguard/run-muagnbxq.log",
       "log_sha256": "1449a91f2107e663994db96341dc9745af1c5271422b7fe1ee256c1918ac7611"
     },
     "fmt": {
-      "command": "/bin/bash -lc 'PATH=/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH CARGO_NET_OFFLINE=true python3 -B tools/tokenguard.py run -- /home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo fmt --manifest-path sdk/Cargo.toml --all -- --check'",
+      "command": "/bin/bash -lc 'PATH=<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH CARGO_NET_OFFLINE=true python3 -B tools/tokenguard.py run -- <home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo fmt --manifest-path sdk/Cargo.toml --all -- --check'",
       "exit_code": 0,
       "log": "build/tokenguard/run-n4w558yk.log",
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "build": {
-      "command": "/bin/bash -lc 'PATH=/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH CARGO_NET_OFFLINE=true python3 -B tools/tokenguard.py run -- /home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo build --manifest-path sdk/Cargo.toml --locked -p nieuw-os-task-grant-core --release --target x86_64-unknown-none'",
+      "command": "/bin/bash -lc 'PATH=<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH CARGO_NET_OFFLINE=true python3 -B tools/tokenguard.py run -- <home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo build --manifest-path sdk/Cargo.toml --locked -p nieuw-os-task-grant-core --release --target x86_64-unknown-none'",
       "exit_code": 0,
       "log": "build/tokenguard/run-prrsh6k6.log",
       "log_sha256": "ec21980d90dd96b0b422304d917dea6267831c8a7784b39c200d7a2635204424"

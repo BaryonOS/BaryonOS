@@ -7,7 +7,7 @@
 > "on `<commit>`" describe that date.
 
 **Date:** 6 November 2026 · **Base:** the head of step 08 (5d-2) [not yet built]
-**Branch/worktree:** `feat/k06-5f-acceptance` in `/home/simon/projects/nieuw-os-k06-5f`
+**Branch/worktree:** `feat/k06-5f-acceptance` in `<home>/projects/nieuw-os-k06-5f`
 **Spec:** `K06-SMP.md` §6.2b, §7.3, §9 (in full), §11; `docs/PROGRESS.md` (acceptance rules);
 `docs/verification/K07-ACCEPTANCE.md` (boundary "no SMP"); audit findings F10, F12 and F21.
 

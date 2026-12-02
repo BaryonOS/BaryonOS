@@ -264,6 +264,8 @@ test-system-nas-interrupt = ["native-system-nas-probe"]
 test-system-nas-repair = ["native-system-nas-probe"]
 test-system-nas-offline = ["native-system-nas-probe"]
 test-system-nas-resume = ["native-system-nas-probe"]
+test-system-nas-revoke-interrupt = ["native-system-nas-probe"]
+test-system-nas-revoke-repair = ["native-system-nas-probe"]
 # Real NIC integration; the base joint profile never probes or maps a NIC.
 native-system-net = ["native-system", "dep:virtio-net-driver"]
 test-system-net-recover = ["native-system-net", "test-system-recover"]
@@ -272,6 +274,13 @@ test-system-net-recover = ["native-system-net", "test-system-recover"]
 test-system-net-link = ["native-system-net"]
 # H04-T3: handshaked toggles exhaust the transition budget and latch a reset.
 test-system-net-link-storm = ["test-system-net-link"]
+# H04-TXDOWN (ADR-H04-LINK-20261119 amendment): the first accepted TX of the
+# boot is held from collection until the kernel epoch advanced by 1 (txdown)
+# or 2 (txdown2), so the completion crosses a link edge and returns -27.
+test-system-net-link-txdown = ["test-system-net-link"]
+test-system-net-link-txdown2 = ["test-system-net-link-txdown"]
+# H04-TXDOWN control: the same probe sequence without a hold.
+test-system-net-link-txctl = ["test-system-net-link"]
 # Bounded native TCP fixture; protocol processing stays in the ring-3 app.
 native-system-tcp = ["native-system-net", "monotonic-clock", "fpu-context"]
 # Reusable ring-3 network service and two IPC-only clients; separate manifest.
@@ -291,6 +300,12 @@ test-net-service-dhcp = ["native-net-service"]
 test-net-service-link = ["test-net-service-dhcp", "test-system-net-link"]
 # N02-T6: one DHCP lease, DNS and HTTP through QEMU's libslirp router.
 test-net-service-slirp = ["test-net-service-dhcp"]
+# N02 isolated resolver fixtures (TEST only, at most one per build; the slirp
+# case is the unchanged control): 8 silent upstream, 9 malformed then truncated
+# reply, 10 superseded late reply after a timeout.
+test-net-service-slirp-timeout = ["test-net-service-slirp"]
+test-net-service-slirp-truncated = ["test-net-service-slirp"]
+test-net-service-slirp-stale = ["test-net-service-slirp"]
 # N04: the revoke manifest plus a full listener sweep at two quiescent points;
 # idle processes use the existing bounded wait ABI. The revoke case is unchanged.
 test-net-service-port-sweep = ["test-net-service-revoke", "ipc-wait"]

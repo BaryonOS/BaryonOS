@@ -1866,10 +1866,14 @@ fn artifact_rights_are_distinct_typed_manifest_authorities() {
 fn artifact_rights_cannot_derive_delegate_transfer_or_revoke() {
     run(|e| {
         setup(e, 2);
-        let map = e.create_artifact_map(1).unwrap();
-        let verify = e.create_artifact_verify(1).unwrap();
         let (_, send) = destination(e);
-        for (handle, right) in [(map, ARTIFACT_MAP), (verify, ARTIFACT_VERIFY)] {
+        // One artifact right per process at a time: PID 1 holds each in turn.
+        for right in [ARTIFACT_MAP, ARTIFACT_VERIFY] {
+            let handle = if right == ARTIFACT_MAP {
+                e.create_artifact_map(1).unwrap()
+            } else {
+                e.create_artifact_verify(1).unwrap()
+            };
             for rights in [
                 right,
                 right | DERIVE,
@@ -1887,6 +1891,7 @@ fn artifact_rights_cannot_derive_delegate_transfer_or_revoke() {
                 });
             }
             assert_atomic(e, Error::Invalid, |e| e.revoke(1, handle));
+            e.close(1, handle).unwrap();
         }
     });
 }
@@ -1894,24 +1899,59 @@ fn artifact_rights_cannot_derive_delegate_transfer_or_revoke() {
 #[test]
 fn artifact_rights_close_and_exit_reclaim_without_restoring_stale_handle() {
     run(|e| {
-        setup(e, 2);
+        setup(e, 3);
         let map = e.create_artifact_map(1).unwrap();
-        let verify = e.create_artifact_verify(1).unwrap();
+        let verify = e.create_artifact_verify(2).unwrap();
         let map_key = e.check_artifact_map(1, map).unwrap();
-        let verify_key = e.check_artifact_verify(1, verify).unwrap();
+        let verify_key = e.check_artifact_verify(2, verify).unwrap();
         e.close(1, map).unwrap();
         assert_atomic(e, Error::BadHandle, |e| e.check_artifact_map(1, map));
-        assert_eq!(e.check_artifact_verify(1, verify), Ok(verify_key));
-        e.exit(1).unwrap();
-        assert_atomic(e, Error::BadHandle, |e| e.check_artifact_verify(1, verify));
+        assert_eq!(e.check_artifact_verify(2, verify), Ok(verify_key));
+        e.exit(2).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.check_artifact_verify(2, verify));
         assert_eq!(e.stats().artifact_map_objects, 0);
         assert_eq!(e.stats().artifact_verify_objects, 0);
         assert_eq!(e.stats().nodes, 0);
         // Slot reuse yields a new generation; the old keys never come back.
-        let again = e.create_artifact_map(2).unwrap();
-        assert_ne!(map_key, e.check_artifact_map(2, again).unwrap());
-        let again = e.create_artifact_verify(2).unwrap();
-        assert_ne!(verify_key, e.check_artifact_verify(2, again).unwrap());
+        let again = e.create_artifact_map(3).unwrap();
+        assert_ne!(map_key, e.check_artifact_map(3, again).unwrap());
+        let again = e.create_artifact_verify(1).unwrap();
+        assert_ne!(verify_key, e.check_artifact_verify(1, again).unwrap());
+        assert!(e.check_invariants());
+    });
+}
+
+#[test]
+fn artifact_rights_are_mutually_exclusive_per_process() {
+    run(|e| {
+        setup(e, 3);
+        // Holder first: the verify right is refused with Access although its
+        // single object is free; nothing changes.
+        let map = e.create_artifact_map(1).unwrap();
+        assert_eq!(e.stats().artifact_verify_objects, 0);
+        assert_atomic(e, Error::Access, |e| e.create_artifact_verify(1));
+        // Verifier first: the map right is refused before the Quota check.
+        e.close(1, map).unwrap();
+        let verify = e.create_artifact_verify(2).unwrap();
+        assert_atomic(e, Error::Access, |e| e.create_artifact_map(2));
+        // Another process is unaffected by the rule.
+        let map = e.create_artifact_map(3).unwrap();
+        assert_atomic(e, Error::Access, |e| e.create_artifact_verify(3));
+        assert_atomic(e, Error::Access, |e| e.create_artifact_map(2));
+        // Eligibility returns only after the other right is gone: by close...
+        e.close(3, map).unwrap();
+        let verify3 = {
+            e.close(2, verify).unwrap();
+            e.create_artifact_verify(3).unwrap()
+        };
+        assert_atomic(e, Error::Access, |e| e.create_artifact_map(3));
+        // ...or by process exit.
+        e.exit(3).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.check_artifact_verify(3, verify3));
+        e.create_artifact_map(2).unwrap();
+        assert_atomic(e, Error::Access, |e| e.create_artifact_verify(2));
+        // An unknown PID still fails as before, not with Access.
+        assert_atomic(e, Error::BadHandle, |e| e.create_artifact_verify(9));
         assert!(e.check_invariants());
     });
 }
@@ -1919,19 +1959,20 @@ fn artifact_rights_close_and_exit_reclaim_without_restoring_stale_handle() {
 #[test]
 fn artifact_generation_exhaustion_retires_objects_without_wrap() {
     run(|e| {
-        setup(e, 2);
+        setup(e, 3);
         e.artifact_map[0].generation = u32::MAX;
         e.artifact_verify[0].generation = u32::MAX;
         let map = e.create_artifact_map(1).unwrap();
-        let verify = e.create_artifact_verify(1).unwrap();
+        let verify = e.create_artifact_verify(2).unwrap();
         e.exit(1).unwrap();
+        e.exit(2).unwrap();
         assert!(e.artifact_map[0].retired && e.artifact_verify[0].retired);
         assert_eq!(e.stats().retired_artifact_map_objects, 1);
         assert_eq!(e.stats().retired_artifact_verify_objects, 1);
-        assert_atomic(e, Error::Quota, |e| e.create_artifact_map(2));
-        assert_atomic(e, Error::Quota, |e| e.create_artifact_verify(2));
+        assert_atomic(e, Error::Quota, |e| e.create_artifact_map(3));
+        assert_atomic(e, Error::Quota, |e| e.create_artifact_verify(3));
         assert_atomic(e, Error::BadHandle, |e| e.check_artifact_map(1, map));
-        assert_atomic(e, Error::BadHandle, |e| e.check_artifact_verify(1, verify));
+        assert_atomic(e, Error::BadHandle, |e| e.check_artifact_verify(2, verify));
     });
 }
 

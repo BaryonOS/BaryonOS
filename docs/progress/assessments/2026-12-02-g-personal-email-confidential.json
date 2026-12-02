@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "29e159eedc26e8d7a99fc4af41c48161289e5662",
+  "assessment_basis": "parent_commit",
+  "branch": "g/personal-email-confidential-20261202",
+  "task": "Make the owner's decision on confidential personal e-mail addresses canonical in the existing governance",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance record only: no criterion, implementation or evidence changes."
+}

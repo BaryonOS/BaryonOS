@@ -31,7 +31,15 @@ CASES = {
     "normal": ("test-system-net-link", True, True),
     "nostatus": ("test-system-net-link", False, False),
     "storm": ("test-system-net-link-storm", True, True),
+    # H04-TXDOWN (#600): a TX held across one edge, across down and up, and
+    # the unheld control. Probe modes 3/4/5 skip the base ARP/UDP/DNS phase.
+    "txdown1": ("test-system-net-link-txdown", True, True),
+    "txdown2": ("test-system-net-link-txdown2", True, True),
+    "txctl": ("test-system-net-link-txctl", True, True),
 }
+TXPROBE_CASES = ("txdown1", "txdown2", "txctl")
+# UDP frames the probe transmits in each TX probe case (never answered).
+TXPROBE_FRAMES = {"txdown1": 1, "txdown2": 2, "txctl": 1}
 NETDEV = "net0"
 ALLOWED_QMP = ("qmp_capabilities", "set_link")
 # The base schedule delivers 7 frames; the 8th RX completion is the reply to
@@ -55,14 +63,14 @@ class LinkControl:
     """
 
     def __init__(self, case: str, deadline: float, connect=None):
-        if case not in ("normal", "storm"):
-            raise ValueError("only the normal and storm cases toggle the link")
+        if case not in ("normal", "storm", *TXPROBE_CASES):
+            raise ValueError("only the normal, storm and TX probe cases toggle the link")
         self.case = case
         self.deadline = deadline
         self.connect = connect or self._connect
         self.qmp = None
         self.directory = None
-        self.phase = "wait-held"
+        self.phase = "wait-collected" if case == "txctl" else "wait-held"
         self.actions: list[dict] = []
         self.later_done_at: float | None = None
         self.brokers_at: float | None = None
@@ -114,7 +122,20 @@ class LinkControl:
                 self.timeline.append((round(time.monotonic() - self.started, 3), line))
         if line == "SYSTEM:BROKERS:PASS":
             self.brokers_at = time.monotonic()
-        if self.phase == "wait-held":
+        if self.case in TXPROBE_CASES:
+            # Kernel markers only: the held ticket's first Again read (TXDOWN)
+            # or the control's first collection; TXDOWN-2 reconnects after
+            # the kernel applied the down edge.
+            if self.phase == "wait-held" and line == marker("NETLINK:TX_HELD:", 1):
+                self.toggle(False, line, process, run_dir)
+                self.phase = "wait-down" if self.case == "txdown2" else "done"
+            elif self.phase == "wait-collected" and line == marker("NETLINK:TX_COLLECTED:", 1):
+                self.toggle(False, line, process, run_dir)
+                self.phase = "done"
+            elif self.phase == "wait-down" and line == marker("NETLINK:EVENT:DOWN:", 2):
+                self.toggle(True, line, process, run_dir)
+                self.phase = "done"
+        elif self.phase == "wait-held":
             if line == marker("NETLINK:RX_HELD:", PREDOWN_RX):
                 self.toggle(False, line, process, run_dir)
                 self.phase = "wait-refused" if self.case == "normal" else "storm"
@@ -179,7 +200,8 @@ def expected(case: str) -> dict:
     if case == "normal":
         tx, rx_done, rx_delivered, denied, resets = 11, 10, 9, 12, 1
         kernel = dict(SUPPORTED=1, EPOCH=3, EVENTS=3, UPS=2, DOWNS=1, SYNTHETIC=0, TX_REFUSED=1,
-                      RX_REFUSED=1, RX_DROPPED=1, WINDOWS=1, WINDOW_DELTA=0, EXHAUSTED=0)
+                      RX_REFUSED=1, RX_DROPPED=1, WINDOWS=1, WINDOW_DELTA=0, EXHAUSTED=0,
+                      TX_EDGE_COMPLETED=0)
         probe = zero_probe | dict(SUPPORTED=1, FIRST_EPOCH=1, DOWN_EPOCH=2, UP_EPOCH=3, TX_REFUSED=1,
                                   RX_REFUSED=1, STALE_ABSENT=1, ARP_REPLIES=1, UDP_ECHOES=1,
                                   PREDOWN=1, LAST_EPOCH=3)
@@ -194,7 +216,8 @@ def expected(case: str) -> dict:
     elif case == "storm":
         tx, rx_done, rx_delivered, denied, resets = 9, 8, 7, 13, 2
         kernel = dict(SUPPORTED=1, EPOCH=9, EVENTS=9, UPS=5, DOWNS=4, SYNTHETIC=0, TX_REFUSED=0,
-                      RX_REFUSED=0, RX_DROPPED=1, WINDOWS=4, WINDOW_DELTA=0, EXHAUSTED=1)
+                      RX_REFUSED=0, RX_DROPPED=1, WINDOWS=4, WINDOW_DELTA=0, EXHAUSTED=1,
+                      TX_EDGE_COMPLETED=0)
         probe = zero_probe | dict(SUPPORTED=1, FIRST_EPOCH=1, OFFLINE=2, PREDOWN=1, LAST_EPOCH=None)
         events = [("EVENT:UP" if epoch % 2 else "EVENT:DOWN", epoch) for epoch in range(1, 10)]
         queries = None  # the probe samples a subset of the epochs
@@ -207,10 +230,43 @@ def expected(case: str) -> dict:
         tx, rx_done, rx_delivered, denied, resets = 8, 7, 7, 11, 1
         kernel = dict.fromkeys(("SUPPORTED", "EPOCH", "EVENTS", "UPS", "DOWNS", "SYNTHETIC", "TX_REFUSED",
                                 "RX_REFUSED", "RX_DROPPED", "WINDOWS", "WINDOW_DELTA", "EXHAUSTED",
-                                "OBSERVATIONS", "BUSY", "QUERIES"), 0)
+                                "OBSERVATIONS", "BUSY", "QUERIES", "TX_EDGE_COMPLETED"), 0)
         probe = zero_probe
         events, queries, held, dropped, windows, refused = [], [], [], [], 0, []
         peer_events, peer, toggles = list(BASE_EVENTS), dict(BASE_PEER), None
+    elif case in TXPROBE_CASES:
+        # ADR-H04-LINK-20261119 amendment H04-TXDOWN table. Totals = the eight
+        # pre-link raw denials (six 0x70-0x72, two 0x74) + the window deltas;
+        # the window denied delta includes the post-close 0x70/0x74 -> -4.
+        frames = TXPROBE_FRAMES[case]
+        edge = int(case != "txctl")
+        refused = int(case != "txdown2")
+        window_denied = {"txdown1": 2, "txdown2": 1, "txctl": 2}[case] + 2
+        tx, rx_done, rx_delivered, denied, resets = frames, 0, 0, 8 + window_denied, 1
+        probe_defaults = dict.fromkeys(base_net, 0) | {"NET_APP_DENIED": 7, "NET_STALE_CAP": 1}
+        epoch = 3 if case == "txdown2" else 2
+        kernel = dict(SUPPORTED=1, EPOCH=epoch, EVENTS=epoch, UPS=epoch - 1, DOWNS=1, SYNTHETIC=0,
+                      TX_REFUSED=refused, RX_REFUSED=0, RX_DROPPED=0, WINDOWS=int(case == "txdown2"),
+                      WINDOW_DELTA=0, EXHAUSTED=0, TX_EDGE_COMPLETED=edge,
+                      TXPROBE_SUBMITTED=frames, TXPROBE_COMPLETED=frames, TXPROBE_EDGE_COMPLETED=edge,
+                      TXPROBE_DENIED=window_denied, TXPROBE_TX_REFUSED=refused, TXPROBE_TIMEOUTS=0)
+        probe = zero_probe | dict(SUPPORTED=1, FIRST_EPOCH=1, TX_REFUSED=refused, LAST_EPOCH=epoch,
+                                  **({"UP_EPOCH": 3} if case == "txdown2" else {"DOWN_EPOCH": 2}))
+        events = [("EVENT:UP", 1), ("EVENT:DOWN", 2), *([("EVENT:UP", 3)] if case == "txdown2" else [])]
+        queries = [("UP", 1), ("UP", 3) if case == "txdown2" else ("DOWN", 2)]
+        held, dropped, windows, refused_markers = [], [], int(case == "txdown2"), []
+        peer_events = ["udp_txprobe_frames"] * frames
+        peer = dict.fromkeys(BASE_PEER, 0) | dict(accepted_frames=frames, udp_txprobe_frames=frames)
+        toggles = [False, True] if case == "txdown2" else [False]
+        net = probe_defaults | {"NET_TX_SUBMITTED": tx, "NET_TX_COMPLETED": tx, "NET_TX_COMPLETIONS": tx,
+                          "NET_RX_COMPLETED": rx_done, "NET_RX_DELIVERED": rx_delivered,
+                          "NET_RX_FRAMES": rx_delivered, "NET_DENIED": denied,
+                          "NET_RESETS": resets, "NET_RESET_ACKS": resets}
+        tx_markers = dict(held=[] if case == "txctl" else [1], edge=[epoch] if edge else [],
+                          collected=list(range(1, frames + 1)))
+        return dict(net=net, kernel=kernel, probe=probe, events=events, queries=queries, held=held,
+                    dropped=dropped, windows=windows, refused=refused_markers, peer_events=peer_events,
+                    peer=peer, toggles=toggles, tx=tx_markers, open_at_exit=case != "txdown2")
     else:
         raise ValueError("unknown link case")
     net = base_net | {"NET_TX_SUBMITTED": tx, "NET_TX_COMPLETED": tx, "NET_TX_COMPLETIONS": tx,
@@ -219,7 +275,7 @@ def expected(case: str) -> dict:
                       "NET_RESETS": resets, "NET_RESET_ACKS": resets}
     return dict(net=net, kernel=kernel, probe=probe, events=events, queries=queries, held=held,
                 dropped=dropped, windows=windows, refused=refused, peer_events=peer_events,
-                peer=peer, toggles=toggles)
+                peer=peer, toggles=toggles, tx=dict(held=[], edge=[], collected=[]), open_at_exit=False)
 
 
 def check_markers(case: str, stdout: str, want: dict) -> dict:
@@ -258,6 +314,12 @@ def check_markers(case: str, stdout: str, want: dict) -> dict:
                         ("NETLINK:DOWN_REFUSED:", "refused")):
         if numbered(lines, prefix) != want[key]:
             raise ValueError(f"{prefix} markers {numbered(lines, prefix)} != {want[key]}")
+    for prefix, key in (("NETLINK:TX_HELD:", "held"), ("NETLINK:TX_EDGE:", "edge"),
+                        ("NETLINK:TX_COLLECTED:", "collected")):
+        if numbered(lines, prefix) != want["tx"][key]:
+            raise ValueError(f"{prefix} markers {numbered(lines, prefix)} != {want['tx'][key]}")
+    if want["open_at_exit"]:
+        return check_open_window(case, lines, events, queries)
     windows = []
     for kind in ("TX", "PUBLISHED"):
         opened = numbered(lines, f"NETLINK:WINDOW_OPEN_{kind}:")
@@ -287,6 +349,13 @@ def check_markers(case: str, stdout: str, want: dict) -> dict:
             if not all(line.startswith("NETLINK:WINDOW_CLOSE_") for line in lines[closed + 1:up]):
                 raise ValueError(f"{kind} down-window closed before the end of the down interval at line {down}")
             previous = up
+    if case == "txdown2":
+        order = [lines.index(item) for item in (
+            marker("NETLINK:TX_HELD:", 1), marker("NETLINK:EVENT:DOWN:", 2), marker("NETLINK:EVENT:UP:", 3),
+            marker("NETLINK:TX_EDGE:", 3), marker("NETLINK:TX_COLLECTED:", 1),
+            marker("NETLINK:QUERY:UP:", 3), marker("NETLINK:TX_COLLECTED:", 2))]
+        if order != sorted(order):
+            raise ValueError("TXDOWN-2 markers out of order")
     if case == "normal":
         order = [lines.index(item) for item in (
             marker("NETLINK:RX_HELD:", PREDOWN_RX), marker("NETLINK:RX_DROPPED:", 1),
@@ -296,6 +365,32 @@ def check_markers(case: str, stdout: str, want: dict) -> dict:
         if order != sorted(order):
             raise ValueError("link-loss/reconnect markers out of order")
     return dict(events=len(events), queries=queries, windows=windows)
+
+
+def check_open_window(case: str, lines: list[str], events: list, queries: list) -> dict:
+    """TXDOWN-1 and the control end with the link down: one window opens (its
+    open markers print immediately before the down-edge marker) and is never
+    closed, so no up edge and no close marker may follow it, and the TX and
+    publication counters cannot be compared."""
+    opens = {kind: [index for index, line in enumerate(lines) if line.startswith(f"NETLINK:WINDOW_OPEN_{kind}:")]
+             for kind in ("TX", "PUBLISHED")}
+    down = lines.index(marker("NETLINK:EVENT:DOWN:", 2))
+    if (any(line.startswith("NETLINK:WINDOW_CLOSE_") for line in lines)
+            or any(len(found) != 1 or not found[0] < down for found in opens.values())
+            or any(line.startswith(("NETLINK:EVENT:UP:", "NETLINK:SYNTHETIC:")) for line in lines[down:])):
+        raise ValueError("the down window must open once before the down edge and stay open")
+    if case == "txdown1":
+        sequence = (marker("NETLINK:TX_HELD:", 1), marker("NETLINK:EVENT:DOWN:", 2),
+                    marker("NETLINK:TX_EDGE:", 2), marker("NETLINK:TX_COLLECTED:", 1),
+                    marker("NETLINK:QUERY:DOWN:", 2))
+    else:
+        sequence = (marker("NETLINK:TX_COLLECTED:", 1), marker("NETLINK:EVENT:DOWN:", 2),
+                    marker("NETLINK:QUERY:DOWN:", 2))
+    order = [lines.index(item) for item in sequence]
+    if order != sorted(order):
+        raise ValueError(f"{case} markers out of order")
+    return dict(events=len(events), queries=queries,
+                windows=[numbered(lines, "NETLINK:WINDOW_OPEN_TX:"), numbered(lines, "NETLINK:WINDOW_OPEN_PUBLISHED:")])
 
 
 def check_evidence(report: dict, want: dict) -> None:
@@ -420,7 +515,8 @@ def run_net_link(case: str, *, timeout: int = MAX_TIMEOUT):
     control = LinkControl(case, time.monotonic() + timeout) if toggles else None
     report = None
     try:
-        with EthernetPeer(timeout=timeout, predown=status, reconnect=case == "normal") as peer:
+        with EthernetPeer(timeout=timeout, predown=status and case not in TXPROBE_CASES,
+                          reconnect=case == "normal", txprobe=TXPROBE_FRAMES.get(case, 0)) as peer:
             try:
                 report, volume_dir = run_system("normal", timeout=timeout, kernel_feature=feature,
                                                 network_port=peer.port, nic_status=status,

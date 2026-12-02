@@ -3,7 +3,7 @@
   "vm_started": false,
   "artifact_id": 13164815420,
   "artifact_sha256": "abe3805e8a477824c39c8da560580b150fc460dffedb48f9cae211879372e313",
-  "bundle_directory": "C:\\Users\\simon\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\normal-bundle",
+  "bundle_directory": "<home>\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\normal-bundle",
   "bundle_zip_sha256": "b1e635758187567765e5fda5529cdfe4e081915e55d4d2467f92a259489bb059",
   "source_sha256": "3919403542c923bc86467db3184345159a5ce6881567a0e11baa85f2d39f1995",
   "source_commit": "663bb8ca30d1742d8210fee3eb827f8daba106ce",
@@ -71,6 +71,6 @@
   },
   "local_windows_runtime_accepted": false,
   "manifest_deviations": [],
-  "launch_command": "& \"C:\\Users\\simon\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\normal-bundle\\Start-NieuwOS.ps1\" -QemuPath \"C:\\Program Files\\qemu\\qemu-system-x86_64.exe\" -Acceleration Whpx",
+  "launch_command": "& \"<home>\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\normal-bundle\\Start-NieuwOS.ps1\" -QemuPath \"C:\\Program Files\\qemu\\qemu-system-x86_64.exe\" -Acceleration Whpx",
   "launch_not_executed": true
 }

@@ -422,6 +422,13 @@ pub fn net_receive(source: NetworkSource, out: &mut [u8]) -> Result<usize, Error
 /// means the device itself is unusable, and from Again (-8).
 pub const NET_LINK_DOWN: i64 = -23;
 
+/// Test-profile TX result (kernel feature `test-system-net-link`, H04-TXDOWN):
+/// returned only by `net_poll_tx` (0x71) when the kernel observed a link edge
+/// between publication and collection. The device completed the descriptor,
+/// but the frame may or may not have left it. It is a completion, not a
+/// refusal, and carries no length: never read it as a length-0 success.
+pub const NET_TX_EDGE: i64 = -27;
+
 /// H04-T3 test profile only (syscall 0x74): the kernel-owned `(epoch, up)` of
 /// the NIC link for the NetworkSource owner. Read-only; it returns no device
 /// registers, MAC or rights. Kernels without the profile return NoSys; a
