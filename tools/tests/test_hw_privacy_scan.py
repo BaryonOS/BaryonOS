@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -60,6 +61,11 @@ class ScanTextTests(unittest.TestCase):
         for rule, sample in SAMPLES.items():
             with self.subTest(rule=rule):
                 self.assertIn(rule, rules(sample))
+
+    def test_call_exclusion_does_not_backtrack(self):
+        started = time.monotonic()
+        self.assertEqual(hw_evidence.scan_text(j("serial=", "G" * 100000, "(")), [])
+        self.assertLess(time.monotonic() - started, 1.0)
 
     def test_windows_mdns_home_and_token_forms(self):
         self.assertIn("home-path", rules("C:\\" + "Users\\" + "alice\\x"))
@@ -239,6 +245,12 @@ class ScanDiffTests(unittest.TestCase):
         self.git("mv", "docs/verification/old/README.md", f"docs/verification/old/{MAC_NAME}.md")
         self.commit("rename")
         self.assertEqual(self.scan(), ["<redacted-name>: file name: mac-address"])
+
+    def test_type_change_to_symlink_is_scanned(self):
+        self.old.unlink()
+        self.old.symlink_to(SAMPLES["credential"])
+        self.commit("retype")
+        self.assertTrue(any(problem.endswith("credential") for problem in self.scan()))
 
     def test_binary_only_destination_name_is_scanned(self):
         (self.old.parent / f"{MAC_NAME}.jpg").write_bytes(b"\xff\xd8\x00")

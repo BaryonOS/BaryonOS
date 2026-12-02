@@ -184,7 +184,7 @@ def _json(path: Path) -> object:
 # for non-text files, for physical evidence directories.
 _HEX = r"[0-9A-Fa-f]"
 # A key followed by a concrete identifier-like value; a placeholder (<x>, [x], {x}) or a call such as f(...) is not.
-_VALUE = r"""["']?\s*[:=]\s*["']?(?P<value>[A-Za-z0-9][A-Za-z0-9._@/+-]*)(?![\w.@/+-]*\()"""
+_VALUE = r"""["']?\s*[:=]\s*["']?(?P<value>[A-Za-z0-9][A-Za-z0-9._@/+-]*+)(?![\w.@/+-]*\()"""
 # Project-defined synthetic identifiers of QEMU runs (never hardware): virtio serials and NIC addresses.
 SYNTHETIC_SERIAL_PREFIX = "NOS-"
 SYNTHETIC_MAC_PREFIXES = ("52:54:00:", "02:00:00:00:00:", "ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00")
@@ -192,7 +192,7 @@ SYNTHETIC_MAC_PREFIXES = ("52:54:00:", "02:00:00:00:00:", "ff:ff:ff:ff:ff:ff", "
 
 def _ipv4_allowed(match: re.Match) -> bool:
     octets = [int(part) for part in match[0].split(".")]
-    inverse = ~int.from_bytes(bytes(octets)) & 0xFFFFFFFF
+    inverse = ~int.from_bytes(bytes(octets), "big") & 0xFFFFFFFF
     # Leading 0 or 255 is only the unspecified address, broadcast or a netmask (contiguous leading ones).
     return ((octets[0] in (0, 255) and inverse & (inverse + 1) == 0)
             or octets[0] == 127 or octets[:3] == [10, 0, 2]  # loopback, QEMU user net
@@ -295,9 +295,12 @@ def scan_files(root: Path, directory: Path, physical: bool = True) -> list[str]:
         raise EvidenceError(f"{top}: a directory below it is unreadable")  # OSError text would echo a local path
 
     problems, count = [], 0
-    paths = [Path(parent, name) for parent, dirs, files in os.walk(directory, onerror=unreadable)
-             for name in dirs + files]  # os.walk does not descend into symlinked directories
-    for path in sorted(paths):
+    def entries():  # lazy, so the file limit stops the walk early; os.walk does not follow symlinked directories
+        for parent, dirs, files in os.walk(directory, onerror=unreadable):
+            dirs.sort()
+            yield from (Path(parent, name) for name in sorted(dirs + files))
+
+    for path in entries():
         label = path.relative_to(root).as_posix()
         if path.is_symlink():
             problems.append(f"{_shown(label, physical)[0]}: symlink or aliased path (default deny)")
@@ -324,7 +327,7 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
     """
     _require(re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._/~^-]*", base) is not None, f"unsafe revision {base!r}")
     run = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "diff", "--unified=0", "--no-color",
-                          "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMR", base,
+                          "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMRT", base,
                           "--", *pathspecs],
                          capture_output=True, check=False)
     _require(run.returncode == 0, f"git diff against {base!r} failed")
