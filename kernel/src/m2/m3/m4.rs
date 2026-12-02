@@ -566,9 +566,9 @@ mod acceptance {
         // SAFETY: No active syscall; test evidence has one service-stack owner.
         unsafe {
             ptr::addr_of_mut!(EVIDENCE).write(EMPTY_EVIDENCE);
-            #[cfg(feature = "native-smp-m3-soak")]
-            SOAK_DONE.store(false, Ordering::Release);
         }
+        #[cfg(feature = "native-smp-m3-soak")]
+        SOAK_DONE.store(false, Ordering::Release);
         if state.round == 0 {
             // SAFETY: One test manifest at a time, IF=0; reset only before first round.
             unsafe {
@@ -688,6 +688,7 @@ mod acceptance {
             }
             assert_eq!(engine().stats().processes, 0);
             serial::write(b"M4:CLEANUP:PASS\nSMP:SOAK:K07:M4:PASS:CPUS=4\n");
+            // Set once; KERNEL serialises it through `state: &mut State`.
             SOAK_DONE.store(true, Ordering::Release);
             return None;
         }

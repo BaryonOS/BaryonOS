@@ -220,6 +220,7 @@ pub fn poll(state: &mut State) -> Option<*const u64> {
             b"QSIM:DEADLINE:PASS\nQSIM:RESOURCE_LIMITS:PASS\nQSIM:PROCESS_ISOLATION:PASS\n",
         );
         serial::write(b"SMP:SOAK:K07:QSIM:PASS:CPUS=4\n");
+        // Set once; KERNEL serialises it through `state: &mut State`.
         SOAK_DONE.store(true, Ordering::Release);
         return None;
     }

@@ -1398,6 +1398,8 @@ impl State {
                 return Some(next);
             }
         }
+        // Not an atomic read-modify-write: KERNEL serialises this check-then-store
+        // through `state: &mut State`; the atomic only publishes the flag.
         #[cfg(feature = "native-smp-m3-soak")]
         if m4::soak_done() && !SOAK_IPC_READY.load(Ordering::Acquire) {
             smp_ipc_manifest(state);
