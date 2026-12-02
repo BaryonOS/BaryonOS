@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/r-golf-step0-20261202",
+  "task": "Roadmap golf step 0 (#667): refresh Specialist R delivery_review rows R01, R02 and R03 to main 6d1cfe01 with concrete remaining lists",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Inventory refresh only: R01, R02 and R03 rows now state their current source facts and numbered remaining items with owners. #493 resolved same-host loader reproduction for R03; no R criterion gained acceptance evidence, and physical reference hardware remains an owner lever for R01 and R02.",
+  "criteria": ["R01", "R02", "R03"]
+}

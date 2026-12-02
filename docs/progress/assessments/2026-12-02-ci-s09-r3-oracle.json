@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/s09-r3-oracle-20261202",
+  "task": "Run the S09 R3 destination oracle cross-check in both directions, fail closed, in ci.yml host-quality (Roadmap Golf #667, S09 box; refs #494).",
+  "criteria": ["S09"],
+  "previous_score": 43,
+  "summary": "43/100 unchanged. CI gate only: host-quality now runs the forward (Rust-written images checked by the Python oracle) and reverse (oracle-crafted images mounted by the Rust core) destination differential with the environment variables set and a non-empty corpus asserted in each direction; before this, both cross-checks returned early on every hosted run. It provides hosted evidence for one S09 precondition (R5) only; S09 stays open (production copy/restore/export chain and L2 integration). No delivery_review row changes."
+}
