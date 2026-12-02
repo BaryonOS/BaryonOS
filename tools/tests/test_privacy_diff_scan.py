@@ -41,7 +41,7 @@ class Rules(unittest.TestCase):
         for text in ("/home/agent/x", "/home/claude/x", "/home/runner/work", "/home/<user>/x",
                      "C:\\Users\\Public\\x", "C:\\Users\\%USERNAME%\\x", "/Users/Shared/x",
                      "mac " + ":".join(["52", "54", "00", "12", "34", "56"]), "127.0.0.1:8090", "version 10.0",
-                     "serial=" + "VOL" + "-SYSTEM-TEST", "ser" + "ial = tracecase(\"x\")", "serial_number: XXXXXXXX", "192.0.2.15", "an ordinary line"):
+                     "serial=" + "VOL" + "-SYSTEM-TEST", "serial=" + "NOS-" + "B03-STORE", "-serial stdio", "mac " + ":".join(["02", "00", "00", "aa", "bb", "cc"]), ".".join(["10", "0", "2", "15"]) + " slirp guest", "ser" + "ial = tracecase(\"x\")", "serial_number: XXXXXXXX", "192.0.2.15", "an ordinary line"):
             with self.subTest(text=text):
                 self.assertEqual(rules(text), [])
 

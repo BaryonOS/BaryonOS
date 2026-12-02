@@ -42,16 +42,20 @@ def _ignored(rule: str, value: str) -> bool:
         return value.lower() in GENERIC_USERS
     if rule == "mac-address":
         octets = re.split("[:-]", value.lower())
-        return octets[:3] == ["52", "54", "00"] or set(octets) <= {"00"} or set(octets) <= {"ff"}
+        # QEMU's OUI, locally administered addresses (bit 1 of the first octet) and all-zero/broadcast.
+        local = int(octets[0], 16) & 0x02
+        return octets[:3] == ["52", "54", "00"] or bool(local) or set(octets) <= {"00"} or set(octets) <= {"ff"}
     if rule == "private-ip":
         try:
             address = ipaddress.ip_address(value)
         except ValueError:
             return True  # partial dotted forms such as 10.0 are versions, not addresses
-        return address.is_loopback
+        # Loopback and QEMU's user-mode (slirp) virtual network.
+        return address.is_loopback or address in ipaddress.ip_network("10.0.2.0/24")
     if rule == "serial-field":
         # Synthetic emulator serials (for example a QEMU test disk) are not hardware identities.
-        return bool(PLACEHOLDER.match(value) or re.search(r"(?i)test|fixture|example|synthetic|qemu", value))
+        return bool(PLACEHOLDER.match(value) or re.search(r"(?i)test|fixture|example|synthetic|qemu", value)
+                    or value.startswith("NOS-"))
     return False
 
 
