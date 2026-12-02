@@ -1,6 +1,6 @@
 # A03 session-principal binding (specification)
 
-- **Status:** design specification, revision 4. Nothing in this file is
+- **Status:** design specification, revision 5. Nothing in this file is
   implemented, built or tested. Revision 1 (`9244b824`) was reviewed by B and
   K with GO with changes. Revision 2 folded in those changes:
   - B: issuecomment-7342095101;
@@ -25,7 +25,8 @@
   interface.
 - **Checklist:** this file closes box 1 of the `GOLF A03` checklist on issue
   #667 (issuecomment-7341956645) once it lands. Box 2 (GO from K, U and B)
-  closed on revision 2. Revision 4 reopens it until the delta GO.
+  closed on revision 2, and again on revision 4 with the K6, U3 and B5 delta
+  GO; revision 5 records those answers.
 - **Basis:** main `6d1cfe01`, 2 December 2026.
 - **Owner direction (27 Nov 2026, #536 issuecomment-7227628903):** A03 stays
   fail-closed and TEST-only until a trusted session-principal source exists.
@@ -115,7 +116,8 @@ sign-in and lock flow is not implemented.
   - `switch_epoch: u32`, advanced for every *other* live session whenever a
     session becomes `Active` (a `session_open`, or `session_set_state(Active)`
     of a different key). A plain lock and unlock by the same user leaves it
-    unchanged; an A → B → A switch advances A's value (revision 4);
+    unchanged; an A → B → A switch advances A's value (revision 4). It never
+    wraps: a session whose value would overflow is retired (S4, N13; B5);
   - a live count of bound processes.
 - **Session key:** `index | generation << 32`.
   - In the owner's tuple, `session_id` is the index, `generation` is the slot
@@ -219,7 +221,8 @@ U's lifecycle (#536 issuecomment-7342016368) drives the operations above:
     therefore not preserve the apps or their authority (review finding on
     #680).
   - On exit or fault of the `SESSION_ISSUE` holder, every session it opened
-    enters `Retiring` in the same teardown, before orphan reaping:
+    enters `Retiring` in the same teardown, under the kernel lock and before
+    orphan reaping:
     `session_of` and `session_query` return `Revoked`. The bound processes
     end through the existing orphan cleanup, and each slot completes
     step 3 of 4.5 when its live count reaches 0.
@@ -228,7 +231,7 @@ U's lifecycle (#536 issuecomment-7342016368) drives the operations above:
     session's apps is lost on a session-service crash in this slice.
   - Preserving apps across a session-service crash needs a separate kernel
     process-ownership design (K). It is a non-blocking follow-up and not part
-    of A03.
+    of A03; U requires it as a tracked issue (U3).
 
 The system-level order around 4.5 (U proposal, confirmed in substance by K
 and B):
@@ -273,9 +276,15 @@ and B):
     locked session's own grants.
   - Retirement leaves no such window for delivery, because the bound
     processes are killed (4.5 step 2).
-  - A strict lock barrier (the session service waits for a broker
-    acknowledgement before the lock counts as complete) would remove the
-    window. B is asked whether it is required (B5).
+  - B5 (B, 2 Dec): no lock barrier is required for the TEST slice, under
+    these conditions:
+    - nothing is sent after the broker observes `Locked`, `Retiring`,
+      `Revoked` or a changed `switch_epoch`;
+    - replies only ever go to the authenticated sender PID;
+    - the acceptance record documents the residual window.
+
+    A barrier becomes required only if `Locked` later becomes a
+    confidentiality boundary, such as key erasure on screen lock.
 - **Lock (U1, decided by U in issuecomment-7342244866):**
   - While a session is `Locked`, the broker issues no prompt and no new
     grant for it and serves nothing. Pending prompts are answered DENY.
@@ -393,11 +402,15 @@ Implementation (box 3) starts after K, U and B GO on the same head.
   because orphan reaping and `Engine::exit` would end the apps and revoke
   their authority anyway (4.6). Preserving apps across a session-service
   crash is a K follow-up. K is asked to confirm (K6).
-- **K6. Open.** Confirm the revision 4 kernel changes:
-  - `switch_epoch` in the record and in both calls (40 bytes);
-  - empty-session completion inside `session_retire`;
-  - retirement of the issuer's sessions before orphan reaping;
-  - "kill" meaning the full termination path.
+- **K6.** Delta GO on revision 4 (K, #536 issuecomment-7342727392):
+  - `switch_epoch` is overflow-checked for every affected session before
+    any mutation; the record is 40 bytes;
+  - an empty retire completes in the same call;
+  - issuer death sets `Retiring` in `Engine::exit` before reaping, and the
+    kernel session reap mirrors `reap_orphans`;
+  - on the single-CPU TEST profile the kill is the full non-SMP termination
+    path (`process_died`, `Dying`, cleanup, `retire_authority`,
+    `Engine::exit`). SMP is excluded by `compile_error!`.
 - **U1.** Resume after the same user unlocks the same key; `unlock_epoch`
   is diagnostic only; lock time counts toward duration (U,
   issuecomment-7342244866).
@@ -421,19 +434,40 @@ Implementation (box 3) starts after K, U and B GO on the same head.
     and H05 are not demonstrated.
 
   The PR guard judges at acceptance whether this meets the owner direction.
-- **B5. Open.** Is the residual single-send window after the commit re-check
-  (section 5) acceptable for the TEST slice, or is a lock barrier with a
-  broker acknowledgement required? Please also confirm `switch_epoch` for
-  A → B → A and retirement on session-service death.
-- **U3. Open.** Please confirm the two behaviour changes. After a user
-  switch, the first user's grants are retired and prompts reappear on
-  return (PROFILES-AND-USERS key transition); a plain lock and unlock still
-  resumes. On a session-service crash, the session's apps end and unsaved
-  work is lost.
+- **B5.** Delta GO on revision 4 (B), under these conditions:
+  - no lock barrier is needed for the TEST slice, under the conditions in
+    section 5;
+  - `switch_epoch` never wraps;
+  - on issuer death, `Retiring` is set under the kernel lock before orphan
+    reaping.
+- **U3.** Delta GO on revision 4 (U, #536), with these terms:
+  - **Prompts after a switch:** confirmed. Prompts reappear after another
+    user was active in between, while a plain lock and unlock still resumes.
+    The first prompt after a switch says access was reset because another
+    account was used (copy with box 4).
+  - **Retire on session-service death:** accepted for the TEST slice only,
+    on three conditions:
+    - the acceptance record states that unsaved work is lost on
+      session-service death in this slice;
+    - the K follow-up (preserve apps across a service crash) is a tracked
+      issue;
+    - the TEST service text says that apps are closed.
 - **B4.** The kernel-written `owner_user_id` startup word is equivalent,
   under the four conditions in section 6 (B GO on revision 2).
 
-## 10. Evidence limits
+## 10. Acceptance-record statements
+
+These conditions from the reviews must appear in the A03 acceptance record:
+- Ownership is per volume domain only. Shared or mixed-owner volumes,
+  per-object and per-name namespaces and on-disk encryption are not claimed
+  (B1).
+- User authentication, lock security and H05 are not demonstrated; only the
+  "authenticated" trigger is a labelled TEST fixture (B3).
+- One authorised reply can cross a lock inside the single-send window after
+  the commit re-check (B5).
+- Unsaved work is lost on session-service death in this slice (U3).
+
+## 11. Evidence limits
 
 This is a design. No code, build or test exists for it. It claims no
 acceptance and changes no score. Authentication, lock security, encrypted
