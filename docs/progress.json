@@ -2234,7 +2234,7 @@
               "experiments/ai/model-store-contract/README.md",
               "experiments/ai/model-format/README.md",
               "experiments/ai/reference-forward/src/lib.rs",
-              "experiments/ai/reference-forward/README.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/bc12d35f1ef696d773ae172aaecf155c3a5395da/experiments/ai/reference-forward/README.md",
               "docs/roadmap-pipeline/receipts/L01-T2.json",
               "docs/roadmap-pipeline/receipts/L01-T3.json",
               "https://github.com/BaryonOS/BaryonOS/blob/bc12d35f1ef696d773ae172aaecf155c3a5395da/experiments/ai/native-job/README.md",

@@ -6,7 +6,7 @@ issues and pull requests. Newer ADRs and live evidence take precedence over it.
 The canonical live state is the latest `HANDOFF L` comment on issue #534
 (as of 2 December 2026, the newest `HANDOFF L` comment on #534 at the time of reading)
 and the open L pull requests; this file is sufficient to resume from the repository and
-GitHub alone. Local paths below are optional additions for a local session.
+GitHub alone; a local session needs nothing beyond them.
 
 ## Scope, mandate and working agreements (recorded once)
 
