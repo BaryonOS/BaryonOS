@@ -168,6 +168,15 @@ struct Unsaved {
     revoked: u32,
 }
 
+impl Unsaved {
+    fn fold(self, mut c: Consent) -> Consent {
+        c.activated &= !self.opt_out;
+        c.remembered &= !self.revoked;
+        c.revoked |= self.revoked;
+        c
+    }
+}
+
 /// The consent facility's state for one boot.
 #[derive(Debug)]
 pub struct Facility {
@@ -334,7 +343,8 @@ impl Facility {
         // deny-all in this boot; the next startup denies or rolls forward.
         let next = Store {
             prev: p,
-            consent: s.consent.without(rv),
+            // Fold every pending in-boot revocation into this store (B R5 (b)).
+            consent: self.unsaved.fold(s.consent.without(rv)),
             ..s
         };
         if !r.write(&next) {

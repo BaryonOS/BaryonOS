@@ -525,3 +525,23 @@ fn refused_extends_do_not_spend_the_pool() {
         "the refused extend was not counted"
     );
 }
+
+/// B R5 (b): a later revocation folds an earlier unsaved one into its store,
+/// so completing it never brings the earlier destination back.
+#[test]
+fn later_revocation_folds_an_unsaved_one() {
+    let (mut w, mut f, _) = s1();
+    assert_eq!(w.grant(&mut f, Grant::Destination(D + 1)), Ok(()));
+    w.tpm.fail_next = Some(AnchorError::Unavailable);
+    assert_eq!(
+        w.revoke(&mut f, Revocation::Destination(D)),
+        Revoked::NotSaved
+    );
+    assert_eq!(
+        w.revoke(&mut f, Revocation::Destination(D + 1)),
+        Revoked::Done
+    );
+    assert!(!f.remembered(D) && !f.remembered(D + 1));
+    let g = w.boot();
+    assert!(!g.remembered(D) && !g.remembered(D + 1), "D stays revoked");
+}
