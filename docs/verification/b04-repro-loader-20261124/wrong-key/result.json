@@ -87,7 +87,7 @@
   },
   "store_before_sha256": "076699da954f618db84d038bbca952b757d9bd92e03850706a821a7e949b4d8a",
   "store_after_sha256": "076699da954f618db84d038bbca952b757d9bd92e03850706a821a7e949b4d8a",
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/b04-repro/build/b04sb2/run/secure-boot-wrong-key-e6cfddcd1a",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/b04-repro/build/b04sb2/run/secure-boot-wrong-key-e6cfddcd1a",
   "passed": true,
   "problems": []
 }

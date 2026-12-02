@@ -353,8 +353,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-relay-2c49d5e3cf564c409b33b3e1a7294389",
-  "volume_directory": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-image-f459b3a8ab764e70a54e4de011bd0dc1",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-relay-2c49d5e3cf564c409b33b3e1a7294389",
+  "volume_directory": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-image-f459b3a8ab764e70a54e4de011bd0dc1",
   "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "after_sha256": "37240260f5605191c2c7a334284fb15885446d5df5fc27b479f497d64e28078c",
   "firmware_sha256": {

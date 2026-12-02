@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "claude/s09-r4-bindings-spec-20261202",
+  "task": "S09 route step R4: specification of the volume read-only and create-only endpoint bindings",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. VOLUME-ENDPOINT-BINDINGS.md specifies per-endpoint ReadOnly and CreateOnly bindings in the volume service with invariants, check order, caller analysis and the host tests N19/N20. It is a design only; the host implementation, the native mapping (R5/R6) and S09 acceptance remain open."
+}

@@ -1,12 +1,12 @@
 {
-  "aggregate_sha256": "26fc841be9ff0d1414db0eb23c245cb0a812504993cbd44ff432d213930f3637",
+  "aggregate_sha256": "49892ec884bb2836bb4b34a95e1afd514bb7520a27df36fff1085c2b1fb6010d",
   "native_reports": {
-    "1-A-native.json.gz": "87e3fa845a284f73c9b4f5d535536c05ff2b6d36fb02c9ad3fc5df95b284476b",
-    "2-B-native.json.gz": "848cb2bcc5853c6bf4405bce608ee99d92e8c9b77418aed4795532d0dddca60c",
-    "3-B-native.json.gz": "beabc639bd150a4fecfbe34e610fb813fa4bc44f1dc438ec59e2a73123aa734b",
-    "4-A-native.json.gz": "65427a661dec3315b66d1d76c44232b56712432e3d3b52d294fa61683848bd11",
-    "5-A-native.json.gz": "58676a237cf8a45e6099c11f64fb4e5ffba985e65b83120cdc03cc35acf3c37a",
-    "6-B-native.json.gz": "32b1f1d21abf7940b710486742d4eac8772ba51a4a19b09229e8467afc9a9162"
+    "1-A-native.json.gz": "8d785598a2a4273bc160beff0902aa3e7e46d6e7bd37d3fdaf71ab50593665b4",
+    "2-B-native.json.gz": "e895cacefc199c533504857d4d2475f46f52961788f9a60b05312cb2dcfdbb8b",
+    "3-B-native.json.gz": "5e4b56db6b2e7630f745f7694a2f7601bef227c236ae3caafbb5a49c119fbd48",
+    "4-A-native.json.gz": "44c2a9e8706d60d2cf908d9be2566d4fcb74f23437ae1114ac5d12d097f9e6f4",
+    "5-A-native.json.gz": "e9150b53efd6a006813a509bd181f73ee5e1504b099b0a755060b51e441c69c8",
+    "6-B-native.json.gz": "215bae44647f1a3d9116546b8a95fe3ae024c3786c30a05a70a600d1cbef0da3"
   },
   "serial": {
     "1-A-serial.txt.gz": "eb85f7d7099bc176026c62fa24809773d48d02a052e7a6769803513e207ff25d",
@@ -19,38 +19,38 @@
   "artifacts": {
     "1-A-console.txt": {
       "raw_sha256": "fe28059b15a77771e05a693ed4ec9d9ee876fa6f587b9927dad5004d7163d17a",
-      "included_sha256": "99de9e0107b1e690e525fad497a625afd0232e97e1f9a60ffd6dafc621f72e0e",
+      "included_sha256": "885b41df5e904f62978bd3818cfe8675beca85eeba2543ba65415fa5be01d9eb",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     },
     "2-B-console.txt": {
       "raw_sha256": "d965f018d4926ac176e6e0fc0bb0301f83f5eccce80eef15df45cb86c674ae6b",
-      "included_sha256": "250c16f214c8c6f516587fd2ce82315560d893ae1bebf4cac285d40cc68c48cd",
+      "included_sha256": "4ccd3f90472f06ffa05ae8ac3bf7ff70a7efdc2362730ae010f2241bdb40fcd7",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     },
     "3-B-console.txt": {
       "raw_sha256": "7b6780836b6b9b218b262f67f2e76b54b6cde840aead8294decae0821e6c32a0",
-      "included_sha256": "8b3fb9fdf53c4479511f42fa58bb82502cc8d729dbb5f586eaa46b1901866c72",
+      "included_sha256": "d29432c50257218e02fc7883bd2714eca8adceec4b88f7b2be39496cddc3b46b",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     },
     "4-A-console.txt": {
       "raw_sha256": "fd917c1dcd617b27d74f0c2224a0ca2ea73c204bab54eb315c093cba98006e8c",
-      "included_sha256": "c07a9d14b03a9f4566d10b5e0ecb9bafcfd3e697413a4bc2e72a07fb9c84e061",
+      "included_sha256": "fccb33e76aa31df0bd4e45cf74b5693c7522d9475d0e99cdf8f52258a690c839",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     },
     "5-A-console.txt": {
       "raw_sha256": "38bd611b190d8d59af8308cfcfe08a778c45ccbede749c1b57c74675c063834b",
-      "included_sha256": "e1c60d6fccb3cd3279911a2c93d35bae03b70ea34e6c2b2bd1bddd0ec52f98f2",
+      "included_sha256": "497660e1332ed641ec2b22341d7d1fce5dd7f0aa1dae6dcf132e34be69e9ad38",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     },
     "6-B-console.txt": {
       "raw_sha256": "48a31debc3202b68ad26e51792f1afa604081d60c19eb13dafb1c475624e9097",
-      "included_sha256": "04a53284bb562c5204801003f6bdc88103cf73271b9dc87e87bd496e5340df0e",
+      "included_sha256": "a690cae5231e78ef63962f0182b33244e6e64560a24f6433ce92a6beadb627b7",
       "normalization": "CRLF to LF; trailing blank lines removed. Original raw hash retained."
     }
   },
   "standalone_baseline": {
     "file": "baseline-without-measurement.json.gz",
-    "uncompressed_sha256": "34388fb69e69e05ac60bb4086b237ebd2ef732ee01971fe64fdf916b539ab976",
+    "uncompressed_sha256": "cc7ea0bd4e9817840ba0bd75a009ae83f83580ba35e8cbb5b3098d5bcd86f88a",
     "note": "Full native baseline, no 15s CPU diagnostic; not part of formal CPU statistics."
   },
   "unit_checks": {
@@ -62,7 +62,7 @@
     "note": "One opt-in paused-QEMU smoke test skipped; formal A/B uses no pause. Exact scripts/tests included in windows-harness."
   },
   "aggregate_original_file": "aggregate-original.json.gz",
-  "aggregate_included_readable_sha256": "a65e925353bfdcc3ca81661821aeb16c694eb77f287cb9006a796cdceb7ae540",
+  "aggregate_included_readable_sha256": "d362ec90e7c0357b113f1dd13431858eaecd96a89f0dfee7da89b892bc89e9d9",
   "aggregate_note": "aggregate_sha256 applies to raw original/gzip-decompressed bytes. Readable result.json changes only CRLF to LF; all JSON values unchanged.",
   "independent_ai_review": {
     "passed": true,
