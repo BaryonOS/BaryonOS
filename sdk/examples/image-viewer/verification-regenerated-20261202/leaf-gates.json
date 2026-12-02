@@ -1,0 +1,149 @@
+{
+  "task": "R22-IMAGE-VIEWER-LEAF-1-REGENERATED-20261202",
+  "scope": "host tests and freestanding library only; native integration blocked",
+  "source_commit": "6b3fbfaf141d4f1b37176b6ffdfa5413c8bfac30",
+  "leaf_inputs": {
+    "sdk/examples/image-viewer/Cargo.lock": "d6c5f69f83e37c96431dd28b038dd44e25aaf109c4ac2a6bd49576105ad55348",
+    "sdk/examples/image-viewer/Cargo.toml": "aab3e32db9f556aa7d85b07eab6d30fa84758e9e9bbf0dfb5f9d393e3be762b8",
+    "sdk/examples/image-viewer/README.md": "2dd54b68069a6c9e1206291d014aacdb6ff23b815f4ea6ddf7278da8b587a59e",
+    "sdk/examples/image-viewer/src/lib.rs": "f0fbdb1bec6c03cb5109821d5dd1c78d660600a5e20daa2fe206ed5d32b241ab",
+    "sdk/examples/image-viewer/tests/viewer.rs": "e12f19e0776d35483bb7d81fb1e2a0cd79b4b67af457670fe5c4a66143796a90"
+  },
+  "gates": [
+    {
+      "name": "viewer-final-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--manifest-path",
+        "sdk/examples/image-viewer/Cargo.toml"
+      ],
+      "exit": 0,
+      "original_exit": 0,
+      "verdict_matches_original": true,
+      "logs": [
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-tests.json",
+          "sha256": "e044bbea603dd111ebd60c29dbbaef9e927f0c167f76ac10fa78795d4268f74d"
+        },
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-tests.stdout.txt",
+          "sha256": "45b65ca9b055380d61386e9f1647f0575ffcae52c5425d7159f4962ca619a5f1"
+        },
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-tests.stderr.txt",
+          "sha256": "ab3aae53a8f783c8fa485414302420a04f920f3b0f79ab74c6e5e56e1818ad9f"
+        }
+      ]
+    },
+    {
+      "name": "viewer-final-clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--offline",
+        "--manifest-path",
+        "sdk/examples/image-viewer/Cargo.toml",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "original_exit": 0,
+      "verdict_matches_original": true,
+      "logs": [
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-clippy.json",
+          "sha256": "2b6607cf9da369569d630fb92570de91d4162771a8bbefe0297557432293c6c8"
+        },
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-clippy.stdout.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-clippy.stderr.txt",
+          "sha256": "d5465db90f914bc493b04b343e2a530a16b6cf7cc239af32697e7e141abe9956"
+        }
+      ]
+    },
+    {
+      "name": "viewer-final-fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "--manifest-path",
+        "sdk/examples/image-viewer/Cargo.toml",
+        "--",
+        "--check"
+      ],
+      "exit": 0,
+      "original_exit": 0,
+      "verdict_matches_original": true,
+      "logs": [
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-fmt.json",
+          "sha256": "00d063966c79617e533e51fad4735fa79283856e377aea23ee6a142e781a91b0"
+        },
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-fmt.stdout.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-fmt.stderr.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "name": "viewer-final-target",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--offline",
+        "--release",
+        "--lib",
+        "--manifest-path",
+        "sdk/examples/image-viewer/Cargo.toml",
+        "--target",
+        "x86_64-unknown-none"
+      ],
+      "exit": 0,
+      "original_exit": 0,
+      "verdict_matches_original": true,
+      "logs": [
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-target.json",
+          "sha256": "be1b3027de07dff06d0bdc5adf756ab384cca1b037298690b847c4738776a58e"
+        },
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-target.stdout.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "sdk/examples/image-viewer/verification-regenerated-20261202/viewer-final-target.stderr.txt",
+          "sha256": "57e122b11f192fc103e17e691447c8eea60424bb84a961aad886e452ab54d122"
+        }
+      ]
+    }
+  ],
+  "host_tests": 15,
+  "host_tests_original": 15,
+  "artifact": {
+    "path": "target/r22-viewer/x86_64-unknown-none/release/libnieuw_os_image_viewer.rlib",
+    "sha256": "60463bed294b604688dcb7ff1119af45f28b99a778a02c8d6857927a348fa1c5",
+    "kind": "rlib, NOT executable/boot image",
+    "note": "Differs from the original artifact hash because the rlib embeds the build paths, which are now neutral."
+  },
+  "native_runtime_performed": false,
+  "not_run": [
+    "native app/portal/launch/focus",
+    "QEMU user action/framebuffer oracle",
+    "native bounded arena/OOM/job-cancel/revoke",
+    "storage/cold-reopen/integrated release/physical/human gates"
+  ]
+}

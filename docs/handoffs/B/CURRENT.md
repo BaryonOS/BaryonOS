@@ -26,22 +26,39 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
 - Gap: neither the local gh token (no `read:project`) nor the cloud session (repository-scoped) can reach project 5, so membership and
   fields are not set; owner action needed.
 
-## Current cycle
+## Current cycle — 2026-12-02T10:07:52Z
 
-- Session: local "BaryonOS - Specialist B" (27 Nov, resumed from the #590 HANDOFF comment 7213772692). Merge queue
-  autonomy (ADR-MERGE-QUEUE-AUTONOMY-20261126): B enqueues its own merge-ready PRs; the PR guard coordinates and
-  does not approve.
-- Landed: #524 (B03-REL05, ADR-B03-REL05-TPM-20261125 with C665 and the §7.9 fail-closed decision) as ce562ddc;
-  #573 (B01-LOCK L1, issue #564) as 40c10d3a; #590 (S3 LOCK noscrub red-control profile for H05-T5d) as 9fe65ba9
-  on 27 Nov. H adds the `power-s3-noscrub` case after #597 (pitfall reported: `S3_SYSTEM_FEATURES` must include
-  the profile).
-- cycle: REL-05 §7.9 M1-HAUTH halt, PR #608, branch claude/b03-rel05-hauth-unenrolled-20261127. Live head, checks
-  and evidence: the PR body and the newest "HANDOFF — specialist B" comment on #608 (plus its addendum). The
-  verify-only TEST loader halts `TPM_UNENROLLED` with `RECOVERY:REQUIRED` on an unset ownerAuth (never-provisioned or
-  cleared); the enrollment build is the unauthenticated TEST stand-in for S3b.
-- Canonical state (portability rule, 27 Nov): this file plus the newest B HANDOFF comment. Any agent resumes from
-  them alone after checking branch, HEAD, `git status --short`, ownership and freshness; Graphify and client memory
-  are optional context, and local paths are optional additions.
+- Roadmap Golf (#667): B works one criterion at a time. Current criterion is
+  B02 (2 points, wave 2); B04 follows. B05 is an owner lever (external
+  reviewer). Every B PR closes at least one box of the `GOLF B02` checklist
+  on #667; work that closes no box waits.
+- Active primary B PR: #665, branch `codex/b03-s7-native-20261127` (local
+  worktree paths are not published, owner privacy decision of 2 December
+  2026, #667 issuecomment-7342147227). Besides the U13c
+  TEST staged-record specification it now carries Golf step 0: B's
+  `delivery_review` rows for B02, B04, B05 and B06 refreshed to main
+  `6d1cfe01` with numbered remaining lists (score and status unchanged;
+  assessment `docs/progress/assessments/2026-12-02-b-golf-step0-rows.json`)
+  and the REL-05 section 10.5 fix for the CodeRabbit finding: promotion needs
+  both accepted-pair copies at the staged pair; `LREC` ACCEPTED alone is the
+  TPM copy. `progress.py --write`, `--check`, `--check-rows --base 6d1cfe01`
+  (0 findings) and `git diff --check` exit 0. Native tests NOT RUN
+  (documentation and inventory only).
+- B02 open items (numbering of the progress row and of `GOLF B02`): (1) native
+  encrypted metadata records; (2) native S7 service for storage domain 1;
+  (3) B02-T3 generation binding with relay cold restart and a stale-image
+  replay case; (4) the seven native negative tests of
+  ADR-B02-T3-ANCHOR-20261127; (5) remaining tamper cases; (6) KEY1 relay
+  residuals; (7) hosted evidence to the PR guard.
+- K confirmed on #529 that `kernel/src/m2/m3/tpm_fixture.rs` is free for B's
+  scoped TEST S7 slice. Preserve K's live scheduler/return hunks in `m3.rs`.
+  No native S7 code has been written yet.
+
+## Prior cycle — 2026-11-27T22:17:32Z
+
+- #649 landed at `7fceb5fd` (host-only S7 authority foundation, not REL-05
+  or N04 acceptance). #665 opened with the U13c TEST route specification.
+  Landed B PRs before it: #524, #573, #590, #608, #631.
 
 ## Standing owner rules for B (27 Nov, relayed by the PR guard)
 
@@ -121,36 +138,30 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
 
 ## Blockers (external)
 
-- B02-T3 cold rollback anchor: owner ADR required.
+- B02-T3 cold rollback anchor: owner ADR approved in #631; implementation and independent evidence remain open.
 - B05 external human audit: not commissioned.
 - B06 native local AI / model loader rows: missing L/P/A components.
 - B04 hosted Secure Boot job: protected `.github/**` request
   (docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md).
 
-## Queued B work (no PR yet)
-
-- Next after #608 lands: REL-05 S7, the kernel cold-freshness anchor service for N04
-  (`docs/implementation/COLD-FRESHNESS-ANCHOR.md`; promised to N on #529, issuecomment-7217115559). A thin adapter
-  implements N's `FreshnessAnchor` over a capability for `AnchorDomain::Network` only; the syscall number, the
-  capability kind and the TEST extend budget are fixed in that PR and posted on #529 before N wires its S5 run. In the
-  same PR: refresh the B `delivery_review` rows with the #608 landing SHA.
-- Later: B02-T3 cold rollback anchor consumers and B04 production custody (both need owner decisions); SUSPEND and
-  UNLOCK for B01-LOCK (UNLOCK blocked on O2, O5 and O8; no production LOCK before O5).
-
-## Lessons
-
-1. `tools.tests.test_roadmap_runner` has 5 pre-existing failures while build/roadmap-pipeline/STOP exists.
-2. With `GIT_EDITOR=true` in the environment, git-driven `tools/tests` fail (2 failures, 9 errors); run them with it unset.
-3. `tools/run_system.py` requires `NOS_BUILD_DIR` inside the checkout (`private_path`).
-
 ## Next executable task
 
-- #608: after the hosted gates are green on the current head, 0 unresolved threads, `mergeStateStatus`
-  CLEAN/HAS_HOOKS/BEHIND, `autoMergeRequest` null and the open-run check `[]`, enqueue with GraphQL
-  `enqueuePullRequest` and `expectedHeadOid` (never `gh pr merge` while BLOCKED). The required `merge-hold` check
-  fails when the head lacked the base tip at push time (`BASE_SHA` of the push event); fetch and merge `main`
-  immediately before every push and let the gates run again. Report the
-  landing SHA to the PR guard.
-- Then the queued items above, one PR at a time. TEST/QEMU/swtpm only; the progress score stays 43/100.
-- The detailed #524 slice history (M1-HAUTH provisioning, seeded cases, PCR 13 banks, event log) is in the #524
-  HANDOFF/CHECKPOINT comments and the `docs/verification/b03-rel05-*` directories.
+1. On #665, wait for exact-head CI and reviews. Repair substantive failures;
+   then require open runs `[]`, zero unresolved threads, `mergeStateStatus`
+   CLEAN/HAS_HOOKS/BEHIND and null `autoMergeRequest`, enqueue with the
+   expected head and verify the landing.
+2. Next B PR: B02 item 2, the native S7 anchor service with storage domain 1
+   alongside network domain 0 (K's #529 ABI: 0xB0/0xB1, deferred CRB
+   completion), plus the first native negative tests of item 4. Keep REL-05
+   section 7.9 fail closed and N04 option 5A.
+
+## External dependencies and limits
+
+- B02-T3 cold rollback anchor consumers require independent evidence;
+  B05 external human audit is not commissioned; B06 depends on L/P/A
+  native components. B04 hosted Secure Boot integration needs the
+  protected CI workflow owner.
+- B01 LOCK/UNLOCK order is #563, then #573, then SUSPEND/UNLOCK;
+  O2/O5/O8 binding remains. No production LOCK before O5.
+- Project #5 fields remain inaccessible to B's current token; the
+  PR guard owns that metadata update. B does not issue D1-D3 verdicts.

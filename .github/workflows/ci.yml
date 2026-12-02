@@ -200,6 +200,25 @@ jobs:
           cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
           cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --all-targets -- -D warnings
           cargo +1.100.0 fmt --all -- --check
+      - name: S09 R3 destination oracle cross-check (fail closed)
+        # Both directions of the Rust core / Python oracle differential (S09-DESTINATION-SERVICE.md 8.2 R5).
+        # Without these variables the cross-check tests return early, so every direction asserts a non-empty corpus.
+        env:
+          DEST_ORACLE_OUT: ${{ github.workspace }}/build/dest-oracle
+          DEST_REVERSE_OUT: ${{ github.workspace }}/build/dest-reverse
+          DEST_REVERSE_IN: ${{ github.workspace }}/build/dest-reverse
+        run: |
+          rm -rf "$DEST_ORACLE_OUT" "$DEST_REVERSE_OUT"
+          cargo +1.100.0 test --locked -p destination-core --test oracle_images
+          forward=$(find "$DEST_ORACLE_OUT" -maxdepth 1 -name '*.img' | wc -l)
+          echo "forward corpus: $forward Rust-written images"
+          test "$forward" -gt 0
+          python3 -B -m unittest tests.test_volume_destination_disk.RustCrossCheck
+          python3 -B -m unittest tests.test_volume_destination_disk.ReverseDifferential
+          reverse=$(find "$DEST_REVERSE_OUT" -maxdepth 1 -name '*.img' | wc -l)
+          echo "reverse corpus: $reverse oracle-written images"
+          test "$reverse" -gt 0
+          cargo +1.100.0 test --locked -p destination-core --test reverse_differential
       - name: SDK tests and lint
         run: |
           cargo +1.100.0 test --manifest-path sdk/Cargo.toml --locked
@@ -266,6 +285,11 @@ jobs:
         run: c8 report --temp-directory build/coverage-raw/node/raw --reporter cobertura --report-dir build/coverage-raw/node/report
       - name: Native M6c regression build
         run: python3 -B tools/build.py --kernel-feature milestone-m6c
+      - name: Report ADR file validation (advisory)
+        run: |
+          if ! python3 -B -I tools/validate_adrs.py; then
+            echo "::warning title=ADR files (advisory)::ADR file validation reported findings."
+          fi
       - name: Progress consistency and clean tree
         shell: bash
         run: |
