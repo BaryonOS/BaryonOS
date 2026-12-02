@@ -5,7 +5,7 @@ import struct
 import sys
 import tempfile
 import unittest
-from unittest import mock
+import unittest.mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_ai_artifact as gate
 from common import DEVICE_EXECUTION_MARKER, EXPECTED_ACPI_MARKER
@@ -95,10 +95,10 @@ class SerialParser(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             stale = Path(temp) / "native-ai-artifact-result.json"
             stale.write_text('{"passed": true}\n')
-            with mock.patch.object(gate, "BUILD", Path(temp)), mock.patch.object(gate, "ROOT", Path(temp).resolve()), \
-                    mock.patch.object(gate, "private_path", side_effect=lambda path, **_: path), \
-                    mock.patch.object(gate, "source_hash", return_value="0" * 64), \
-                    mock.patch.object(gate, "validate_build", side_effect=ValueError("stale build")):
+            with unittest.mock.patch.object(gate, "BUILD", Path(temp)), unittest.mock.patch.object(gate, "ROOT", Path(temp).resolve()), \
+                    unittest.mock.patch.object(gate, "private_path", side_effect=lambda path, **_: path), \
+                    unittest.mock.patch.object(gate, "source_hash", return_value="0" * 64), \
+                    unittest.mock.patch.object(gate, "validate_build", side_effect=ValueError("stale build")):
                 with self.assertRaises(ValueError):
                     gate.run_ai_artifact()
             self.assertFalse(stale.exists())
