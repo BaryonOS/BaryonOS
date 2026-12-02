@@ -1343,7 +1343,7 @@
       },
       {
         "id": "N03",
-        "remaining": "updated 2026-12-02 @6d1cfe01: (1) land the ADR-N03-PROVIDER-20261125 B1 provider (ml-kem, verified ed25519-dalek, portable AES-256-GCM and SHA-384) in net-tls; branch codex/n03-b1-provider-20261127 at 76ace875 has host and target-build evidence and is not on main (N); (2) native TLS service and bootstrap ELF with a native handshake against a peer from QEMU (N); (3) native authorized entropy lease for every handshake random value (N with B); (4) trusted calendar time for certificate validity (N with B and K); (5) peer model per FR-N03: pin plus hostname or explicit pin-only scope (N); (6) native negative handshakes: wrong pin, impostor key, expired and malformed certificate, wrong ALPN, TLS 1.2, classical-only peer, no plaintext released (N); (7) independent review of the native provider path (reviewer outside N).",
+        "remaining": "updated 2026-12-02 @6d1cfe01: (1) land the ADR-N03-PROVIDER-20261125 B1 provider (ml-kem, verified ed25519-dalek, portable AES-256-GCM and SHA-384) in net-tls; branch codex/n03-b1-provider-20261127 at 76ace875 has host and target-build evidence and is not on main (N); (2) native TLS service and bootstrap ELF with a native handshake against a peer from QEMU (N); (3) native authorized entropy lease for every handshake random value (N with B); (4) trusted calendar time for certificate validity (N with B and K); (5) native peer verification per FR-N03 and ADR-N03-PROVIDER-20261125 P3: repository-public test CA, exact SPKI pins and the fixed test DNS name all checked; pin-only acceptance is limited to labelled development probes and is not N03 evidence (N); (6) native negative handshakes, including the mandatory P3 negatives: wrong name, wrong CA, wrong pin, impostor key, wrong ALPN, wrong suite or group, TLS 1.2, expired and malformed certificate, classical-only peer, no plaintext released (N); (7) independent review of the native provider path (reviewer outside N).",
         "requirements": [
           {
             "description": "Maintained TLS and fixed hybrid profile implemented",
@@ -1368,7 +1368,7 @@
               "host"
             ],
             "observation": "Exact DER/SPKI pins, mutual CertificateVerify proof of private-key possession, extra-chain rejection and ALPN gate exercised. Host positives use fixed time; pin is identity, hostname/roots/validity not consulted. updated 2026-12-02 @6d1cfe01: #543 adds host interoperability against Node's bundled OpenSSL 3.5 in both directions (H2).",
-            "remaining": "updated 2026-12-02 @6d1cfe01: Items 4 and 5 of this criterion: trusted calendar time, certificate validity and the hostname or pin-only peer model natively.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Items 4 to 6 of this criterion: trusted calendar time (T1), certificate validity, and CA, pin and hostname verification with the wrong-name and wrong-CA negatives natively; pin-only probe evidence stays separate.",
             "evidence": [
               "services/net-tls/README.md",
               "services/net-tls/src/profile.rs",
