@@ -7,7 +7,7 @@
 > "on `<commit>`" describe that date.
 
 **Date:** 6 November 2026 · **Base:** the head of step 07 (5e) [not yet built]
-**Branch/worktree:** `feat/k06-5d2-ring3-smp` in `/home/simon/projects/nieuw-os-k06-5d2`
+**Branch/worktree:** `feat/k06-5d2-ring3-smp` in `<home>/projects/nieuw-os-k06-5d2`
 **Spec:** `K06-SMP.md` §2 (INV-1 to INV-7), §3.1 step 5, §3.2, §6.1–6.4, §7.3, §7.4, §8 (5d), §9.1;
 ADR-045 (FXSAVE), -053, -060, -074, -075, -083 and the ADRs of steps 02–07.
 
