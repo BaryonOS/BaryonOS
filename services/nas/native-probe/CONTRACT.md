@@ -90,7 +90,7 @@ zero. The existing volume service uses its **own unmodified** layout.
 | 80 | guest coordination RECV | guest reply SEND | admin coordination RECV |
 | 88 | 0 | volume SEND | 0 |
 | 96 | 0 | volume reply RECV | 0 |
-| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5 | same | same |
+| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7 | same | same |
 | 208 | 0 | repair: 1 after `finish_cleanup` | 0 |
 | 120 | 0 | 1 | 3 |
 | 160 | NAS PID | admin PID | NAS PID |
@@ -243,8 +243,40 @@ guest 0/3. Both disk states are checked by `disk_oracle.py --stage`.
 
 Evidence limit: a controlled NAS process exit between two volume RPCs while
 the volume service stays alive. Not covered: power loss, torn or reordered
-writes, disk errors, the revoke-PURGE window, remote sessions, or physical
-erasure of freed sectors (the oracle checks logical volume state only).
+writes, disk errors, remote sessions, or physical erasure of freed sectors (the oracle checks logical volume state only).
+
+## Interrupted revoke purge and repair (P04, LP-25 revoke window)
+
+The P04-T1 stages cut the NAS between evict's WRITE and evict's history PURGE.
+These two stages cut the earlier window, between revoke's WRITE and revoke's
+history PURGE. Kernel features `test-system-nas-revoke-interrupt` and
+`test-system-nas-revoke-repair` are TEST-only and exclude every other NAS
+stage feature at compile time.
+
+Revoke interrupt (stage 6, writable fresh image, no replay attachment): the
+administrator offers 128 bytes; the guest accepts, opens, commits 96 synthetic
+bytes and exits. With usage Active 96/0 observed, the administrator sends
+Revoke. The NAS publishes the Revoked snapshot (WRITE) and exits with code 3
+and word 40 = 2 before revoke's history PURGE reaches the volume service. The
+kernel requires that exit, emits `NAS:REVOKE_INTERRUPTED:PASS` and reaps the
+still-waiting administrator. Core generation 5; volume generation 8; current
+is the Revoked snapshot (epoch 2) that still holds the 96-byte ciphertext copy,
+and history keeps exactly the Active commit snapshot. Expected
+successes/errors: admin 2/0, NAS 6/2, guest 4/2.
+
+Revoke repair (stage 7, the exact passing revoke-interrupt image, writable):
+the first `Service::recover` must return `ReopenRequired` without writing. The
+NAS calls `VolumeStorage::finish_cleanup`, sets word 208 = 1 and recovers. The
+administrator finds the namespace Revoked (epoch 2, used 96, reserved 0), then
+evicts it; the guest gets `Denied` for administration and Open and replays no
+tokens. The final disk equals the P04-T1 repair outcome: one Evicted tombstone,
+core generation 6, volume generation 11, no history. Expected
+successes/errors: admin 4/0, NAS 4/3, guest 0/3. Both disk states are checked
+by `disk_oracle.check_revoke_window_image`.
+
+Evidence limit: the same as P04-T1 (a controlled NAS process exit between two
+volume RPCs; no power loss, torn writes, disk errors, remote sessions or
+physical erasure).
 
 ## Offline edit across a NAS cold restart (P02-T3)
 

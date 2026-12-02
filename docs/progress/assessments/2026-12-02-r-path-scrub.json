@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/r-golf-step0-20261202",
+  "task": "Owner privacy decision of 2 December 2026: sanitise local paths in R-owned scripts, records and handoff (evidence group: R02 local KVM diagnostics, not hash-bound) with PROVENANCE records",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Thirteen R files in seven docs/verification/r02-* directories now use placeholders or required environment variables instead of local paths, each directory has a PROVENANCE record with original and sanitised SHA-256, and no measured value or manifest changed. Regeneration is not possible for completed local runs; the earlier R02 performance conclusions are unaffected because no result line changed."
+}

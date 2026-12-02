@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "bc12d35f1ef696d773ae172aaecf155c3a5395da",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/b05-review-package-20261202",
+  "task": "Owner decision O5 (2 December 2026): prepare the independent external B05 security review package, a quote-request draft (not sent) and research on free audit routes; scrub the local path from B's own pipeline receipt B02-T1 (category C1)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Preparation only: no reviewer is engaged, no request is sent and no money is committed. B05 stays open until an external human review is performed, blocking findings are retested and selected invariants are machine-checked. The receipt edit replaces one home prefix with a rustup-home placeholder and changes no other byte."
+}

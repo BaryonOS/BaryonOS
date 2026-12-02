@@ -11,5 +11,5 @@ WINDOW phase restored-editor 38.93
 WINDOW phase saved 40.19
 WINDOW phase list 41.39
 WINDOW phase reopened 42.71
-{"passed": true, "native_gate": true, "error": null, "run_directory": "C:\\Users\\simon\\AppData\\Local\\NieuwOS\\Tests\\window-session-20261102\\source\\build\\windows-idle-1f2ac0a\\run\\window-a79f4ebcd23b436ea28235f144897d2b", "duration_s": 43.473061600000165}
-{"passed": true, "native_gate": true, "raw_qemu_exit": 33, "windows_validation_error": null, "report": "C:\\Users\\simon\\AppData\\Local\\NieuwOS\\Tests\\window-session-20261102\\source\\build\\windows-idle-1f2ac0a\\window-session-report.json"}
+{"passed": true, "native_gate": true, "error": null, "run_directory": "<home>\\AppData\\Local\\NieuwOS\\Tests\\window-session-20261102\\source\\build\\windows-idle-1f2ac0a\\run\\window-a79f4ebcd23b436ea28235f144897d2b", "duration_s": 43.473061600000165}
+{"passed": true, "native_gate": true, "raw_qemu_exit": 33, "windows_validation_error": null, "report": "<home>\\AppData\\Local\\NieuwOS\\Tests\\window-session-20261102\\source\\build\\windows-idle-1f2ac0a\\window-session-report.json"}

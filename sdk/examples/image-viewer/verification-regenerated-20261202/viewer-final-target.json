@@ -1,0 +1,18 @@
+{
+  "command": [
+    "cargo",
+    "build",
+    "--locked",
+    "--offline",
+    "--release",
+    "--lib",
+    "--manifest-path",
+    "sdk/examples/image-viewer/Cargo.toml",
+    "--target",
+    "x86_64-unknown-none"
+  ],
+  "cwd": "/work",
+  "started_unix": 1796207956.6750827,
+  "duration_s": 1.8875577449798584,
+  "returncode": 0
+}

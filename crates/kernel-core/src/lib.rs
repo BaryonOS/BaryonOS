@@ -347,6 +347,18 @@ impl<const N: usize> Frames<N> {
         Ok(())
     }
 
+    /// Frames still owned by artifact `(id, generation)`, sealed or not. The
+    /// L01 registry retires a generation only when this is zero.
+    pub fn artifact_frames(&self, id: u16, generation: u32) -> usize {
+        self.owners
+            .iter()
+            .filter(|owner| {
+                matches!(owner, Owner::Artifact { id: i, generation: g, .. }
+                    if *i == id && *g == generation)
+            })
+            .count()
+    }
+
     /// Seal every frame of artifact `(id, generation)`: all `pages` frames must exist, be
     /// unsealed and have no writable alias. Validation completes before any
     /// owner changes; afterwards no writable alias can be recorded.

@@ -344,7 +344,7 @@
       "log": "build/tokenguard/run-7y0184dg.log"
     },
     {
-      "command": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/rustfmt --check --edition 2021 sdk/examples/system/src/init.rs sdk/examples/system/src/app.rs kernel/src/m2/m3/system.rs",
+      "command": "<rustup-home>/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/rustfmt --check --edition 2021 sdk/examples/system/src/init.rs sdk/examples/system/src/app.rs kernel/src/m2/m3/system.rs",
       "exit_code": 0
     },
     {
