@@ -817,6 +817,75 @@ mod tests {
     }
 
     #[test]
+    fn nonce_is_consumed_even_when_validation_fails() {
+        // D5/D6 (B1): a failed allow, commit re-check or session check uses
+        // up the nonce, so a later valid allow with it is stale.
+        let failures: [fn(&mut Dialog, u64) -> Decided; 3] = [
+            |d, n| allow(d, n, RIGHT_READ | RIGHT_EXPORT, DURATION_UNTIL_CLOSE, 1),
+            |d, n| {
+                let msg = decision(n, VERDICT_ALLOW, RIGHT_READ, DURATION_UNTIL_CLOSE);
+                d.decide(PIN, &msg, 1, active, |_| false)
+            },
+            |d, n| {
+                let msg = decision(n, VERDICT_ALLOW, RIGHT_READ, DURATION_UNTIL_CLOSE);
+                d.decide(PIN, &msg, 1, |_| None, |_| true)
+            },
+        ];
+        for fail in failures {
+            let (mut d, nonce) = prompted(READ_UC);
+            assert_eq!(fail(&mut d, nonce), Decided::Denied(APP));
+            assert_eq!(
+                allow(&mut d, nonce, RIGHT_READ, DURATION_UNTIL_CLOSE, 2),
+                Decided::Refused
+            );
+            assert_eq!(d.pending(), 0);
+        }
+    }
+
+    #[test]
+    fn automatic_outcomes_cool_down_but_never_count() {
+        // B2: only verdict 2 counts toward the session refusal (R6 on #748);
+        // every other outcome still starts the cool-down at `now`.
+        let outcomes: [fn(&mut Dialog, u64) -> u64; 5] = [
+            |d, _| {
+                d.tick(DEADLINE_TICKS, active);
+                DEADLINE_TICKS
+            },
+            |d, _| {
+                let relocked = |_| {
+                    Some(Session {
+                        unlock_epoch: 2,
+                        ..S
+                    })
+                };
+                d.tick(1, relocked);
+                1
+            },
+            |d, _| {
+                d.dialog_closed(1);
+                1
+            },
+            |d, n| {
+                allow(d, n, RIGHT_READ | RIGHT_EXPORT, DURATION_UNTIL_CLOSE, 1);
+                1
+            },
+            |d, n| {
+                let msg = decision(n, VERDICT_ALLOW, RIGHT_READ, DURATION_UNTIL_CLOSE);
+                d.decide(PIN, &msg, 1, active, |_| false);
+                1
+            },
+        ];
+        for outcome in outcomes {
+            let (mut d, nonce) = prompted(READ_UC);
+            let now = outcome(&mut d, nonce);
+            assert_eq!(d.pending(), 0);
+            let c = d.cooldowns[d.record(APP, OBJ).unwrap()].unwrap();
+            assert_eq!(c.explicit, 0);
+            assert_eq!(c.until, now + COOLDOWN_TICKS);
+        }
+    }
+
+    #[test]
     fn non_allow_verdicts_never_grant_and_only_verdict_2_counts() {
         // D2 and D21: automatic denies carry a passing rights subset.
         for (verdict, counted) in [(2, 1), (0, 0), (7, 0)] {

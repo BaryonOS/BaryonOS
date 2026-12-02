@@ -49,7 +49,9 @@ exits. The negative profile `test-task-grant-denied` omits both.
 `OP_ASK`, `PROMPT`, `DECISION` and `KEEPALIVE` codec, the verdict
 classification, the allow validator, and the pending-table, keepalive and
 cool-down state machine with the section 6 default timing values. Host unit
-tests cover every refusal path. It is **not wired** into the native broker:
+tests exercise each host-reachable refusal of that code, including nonce
+consumption after a failed validation and the rule that only an explicit deny
+counts toward the session refusal. It is **not wired** into the native broker:
 the fixture above remains the only grant source until the native step (after
 K's session-principal change) adds the endpoints, the dialog stub and the
 section 8 native cases.
