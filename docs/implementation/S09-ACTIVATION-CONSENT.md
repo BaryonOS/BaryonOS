@@ -89,6 +89,8 @@ Transitions that are **never** allowed:
   user (I1);
 - `DenyAll` to `On` without the recovery action of section 5.4 *and* a new
   opt-in;
+- `Revoking` to `On` within the same boot: a revocation that fails stays off
+  for the rest of the boot (section 7);
 - an automatic deny, a timeout, a dialog exit or a session change to anything
   except `Off` or `DenyAll` (I2).
 
@@ -180,6 +182,14 @@ unauthenticated store give **deny-all**: no activation, no remembered
 permission, every destination treated as revoked, and the production
 destination boundary does not start. It never falls back to the store's own
 generation, another copy, or a network or NAS source (PR #747, 3.4 rule 4).
+
+**First use** *[S delta review on #748; anchor details are B's]*. Where no
+consent store was ever committed, the state is `Off` for every destination;
+there is nothing to deny. In production, an anchor domain 2 that is not yet
+provisioned returns `Unavailable`: the state stays `Off`, no opt-in can become
+effective (section 5.2), and the dialog says that backups cannot be turned on
+yet. A missing store after an earlier commit is not first use and gives
+deny-all as above.
 
 Within one boot, a generation regression of the consent store (a store with a
 lower generation than the one this boot has seen) also fails closed to
