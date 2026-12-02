@@ -143,17 +143,20 @@ def cold_parent(directory: Path, *, source: str, manifest: dict | None = None) -
     """Revalidate a stopped successful parent; never use a user disk as input.
 
     With `manifest=None` the parent is *foreign*: it ran from another build
-    directory of the same checkout with the writable probe build (the read-only
+    directory inside the same checkout with the writable probe build (the read-only
     profile is a different kernel feature, so the manifests cannot be equal).
     The parent must then carry the current source hash and the writable feature.
     """
     directory = private_path(directory)
     if manifest is None:
-        build = private_path(ROOT / "build")
+        # NOS_BUILD_DIR may be any directory inside the checkout, so the boundary is
+        # the checkout; the run/window-<hex> layout and the evidence checks below
+        # still have to hold.
+        checkout = private_path(ROOT)
         try:
-            relative = directory.relative_to(build)
+            relative = directory.relative_to(checkout)
         except ValueError as error:
-            raise ValueError("Read-only parent escaped the checkout build directory") from error
+            raise ValueError("Read-only parent escaped the checkout") from error
         if len(relative.parts) < 2 or relative.parts[-2] != "run":
             raise ValueError("Read-only parent is not a runner directory")
         relative = Path(relative.parts[-1])

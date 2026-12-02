@@ -2,6 +2,7 @@
 import copy
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
@@ -226,6 +227,18 @@ class LibraryEvidenceTests(unittest.TestCase):
                         check({**report, key: value})
                 with self.assertRaises(ValueError):  # not inside a run directory
                     check(report, Path(name))
+                with self.assertRaises(ValueError):  # outside the checkout
+                    check(report, Path(tempfile.gettempdir()) / "run" / ("window-" + "2" * 32))
+            # A custom NOS_BUILD_DIR anywhere inside the checkout, not only build/, is supported.
+            with tempfile.TemporaryDirectory(dir=ROOT, prefix="library-evidence-custom-") as custom:
+                moved = Path(custom) / "run" / ("window-" + "3" * 32)
+                shutil.copytree(directory, moved)
+                moved_report = {**report, "run_directory": str(moved)}
+                for phase in library.PHASES[:10]:
+                    self.assertTrue((moved / (phase + ".ppm")).exists())
+                (moved / "result.json").write_text(json.dumps(moved_report))
+                with patch.object(library, "disk_oracle", return_value=decoded()):
+                    self.assertEqual(library.cold_parent(moved, source="b" * 64)["directory"], str(moved))
 
 
 if __name__ == "__main__":
