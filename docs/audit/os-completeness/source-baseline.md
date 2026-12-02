@@ -53,7 +53,7 @@ Head/base zijn live gecontroleerd via GitHub bij de audit. Deze tabel is een
 momentopname en vervangt geen actuele PR-statuscontrole bij later gebruik.
 Andere bestaande worktrees bevatten daarnaast afzonderlijke werkbranches en
 detached snapshots, waaronder PR-/NAS-/netwerk-/hardwarewerk. De hoofdcheckout
-`/home/simon/projects/nieuw-os` stond op `ad2b981`; deze audit heeft daar geen
+`<home>/projects/nieuw-os` stond op `ad2b981`; deze audit heeft daar geen
 bestanden gelezen of gewijzigd. Verscheidene `/tmp`-worktreeverwijzingen
 waren als `prunable` gemarkeerd. Worktree-metadata is geen bewijs dat een
 branch actueel, geïntegreerd of getest is.

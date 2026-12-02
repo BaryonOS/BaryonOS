@@ -1,0 +1,185 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "e80f424413bbb70bef48c966209664a5d4f51a5d",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "0-normal/result.json",
+      "original_sha256": "94c251a7286d37b340a48081ee1ab19cf07d52849c72d72ba6bb04878cd8570d",
+      "sanitised_sha256": "ce0f2e015e28fc6a7fe0c3f5f8411f729ea599918b8e5335e624474f51068b6f",
+      "reason": "paths"
+    },
+    {
+      "path": "1-cold-keystate/result.json",
+      "original_sha256": "e6b76bb43b6ad93df4d762a41deb25f2d71c8cce6c3016053723631e45224780",
+      "sanitised_sha256": "fb921103c671e18aab89391b75764606c5fc5e5d3ae6046574253f7929a23410",
+      "reason": "paths"
+    },
+    {
+      "path": "2-cold-record-tag/result.json",
+      "original_sha256": "f8d5171faedc97cf56e117d3888c1270397be584dd2d01bcb64a85815082f9e3",
+      "sanitised_sha256": "f9da57df138b6071b5367c055a6ba27cc294c103d4333128a3c561109cff9eec",
+      "reason": "paths"
+    },
+    {
+      "path": "3-cold-swapped-blocks/result.json",
+      "original_sha256": "0d44a52ae5da053e35d71c1ecd55ac222386c17ed2673b780057b954deed5340",
+      "sanitised_sha256": "2c2c6c9b3df3652b78827bcb8752205bf2b52e6840a2e16c52c27cb3d1faf7f1",
+      "reason": "paths"
+    },
+    {
+      "path": "4-cold-withheld-secret/result.json",
+      "original_sha256": "0c28bc318c579c578024204ff48dcd2d315ea451f0c437ddfe1531697ad78745",
+      "sanitised_sha256": "50d8c7847c9ff67626c3006401c0bd0db0c75489ab7d7a42d729675f86a13899",
+      "reason": "paths"
+    },
+    {
+      "path": "5-control-wrong-case/result.json",
+      "original_sha256": "f7edba4cc6d7f1f9fc050f1907979b98140715df513886d782ce4c018a709b15",
+      "sanitised_sha256": "eb38a036d999bcb4dbf90efe81857a9bc801f02c5a9af7f22c1e0e1cb0ad1dbc",
+      "reason": "paths"
+    },
+    {
+      "path": "6-recover/result.json",
+      "original_sha256": "b5bb0423b121d33eede60e56ab2baeedab4d30a23a1a49e8e47ca9ceba039723",
+      "sanitised_sha256": "c81e0a4d83e621eac019601c8bcd189c8b7f1f9171dcf1dc89c76e27b19f6a31",
+      "reason": "paths"
+    },
+    {
+      "path": "7-gate-normal/result.json",
+      "original_sha256": "a984e7af5631833f332ecc69d0b610702eac97c3aafaf7d8f4b0891bfc4f8151",
+      "sanitised_sha256": "cf9f9b17550db68ec86ccf03fc92447dac8014e8a5d716e93750e2ab197e6cf8",
+      "reason": "paths"
+    },
+    {
+      "path": "8-gate-recover/result.json",
+      "original_sha256": "4a460732a78a9f4dca30804471699e043849fa5ae7a427c3925bc640aa2bc9f0",
+      "sanitised_sha256": "0dab13fc862df0452cb36e7d95af962e48a123c0ca39f5fd26afd10f3ceef1ef",
+      "reason": "paths"
+    },
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "a54e9b1ed820a003a3490e65f4bbb383d77386213745c3d538df06fb1fd29f81",
+      "sanitised_sha256": "cfd0f4c0647e2f744ced675de71ae6a13e24f76c696348a2976868b9265525a2",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "host/1.stderr.txt",
+      "original_sha256": "2e2900607de01a9297a3082e70bf500042adc1485cccf5463e6301b855100986",
+      "sanitised_sha256": "304c802fbefb7af9ae54b257494db8e58d4107295ef8f4bba138a8b7609e0a2d",
+      "reason": "paths"
+    },
+    {
+      "path": "runs.json",
+      "original_sha256": "449ab6512d4588b3d7f6e5524f230a20a6fbb2fbb130d872d9e645e32b60a296",
+      "sanitised_sha256": "16ed857d8ebd27be30f4a4e33f97b21ad9bf576e715b04727cc1d5c31a7b5bee",
+      "reason": "paths"
+    },
+    {
+      "path": "steps.tsv",
+      "original_sha256": "7abdd469e87dda38bbd314d091171879aaa005481b8d4fe710323baba55ce409",
+      "sanitised_sha256": "4c6e6b9b670db9248ca1bd44c3290be4e12726504b83b3790b7d81b7fc036b7b",
+      "reason": "paths"
+    },
+    {
+      "path": "system-gate.json",
+      "original_sha256": "2e006ca490e4e09419a7e4bc9a548753280856a52fd27eddb4017d134ec9805b",
+      "sanitised_sha256": "c26a4f8e576e7a87ebe5127d0e6387afcd82557922f9d383ff2415a5ec11e5b8",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "0-normal/result.json",
+      "entries": 1,
+      "old_sha256": "94c251a7286d37b340a48081ee1ab19cf07d52849c72d72ba6bb04878cd8570d",
+      "new_sha256": "ce0f2e015e28fc6a7fe0c3f5f8411f729ea599918b8e5335e624474f51068b6f"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "1-cold-keystate/result.json",
+      "entries": 1,
+      "old_sha256": "e6b76bb43b6ad93df4d762a41deb25f2d71c8cce6c3016053723631e45224780",
+      "new_sha256": "fb921103c671e18aab89391b75764606c5fc5e5d3ae6046574253f7929a23410"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "2-cold-record-tag/result.json",
+      "entries": 1,
+      "old_sha256": "f8d5171faedc97cf56e117d3888c1270397be584dd2d01bcb64a85815082f9e3",
+      "new_sha256": "f9da57df138b6071b5367c055a6ba27cc294c103d4333128a3c561109cff9eec"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "3-cold-swapped-blocks/result.json",
+      "entries": 1,
+      "old_sha256": "0d44a52ae5da053e35d71c1ecd55ac222386c17ed2673b780057b954deed5340",
+      "new_sha256": "2c2c6c9b3df3652b78827bcb8752205bf2b52e6840a2e16c52c27cb3d1faf7f1"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "4-cold-withheld-secret/result.json",
+      "entries": 1,
+      "old_sha256": "0c28bc318c579c578024204ff48dcd2d315ea451f0c437ddfe1531697ad78745",
+      "new_sha256": "50d8c7847c9ff67626c3006401c0bd0db0c75489ab7d7a42d729675f86a13899"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "5-control-wrong-case/result.json",
+      "entries": 1,
+      "old_sha256": "f7edba4cc6d7f1f9fc050f1907979b98140715df513886d782ce4c018a709b15",
+      "new_sha256": "eb38a036d999bcb4dbf90efe81857a9bc801f02c5a9af7f22c1e0e1cb0ad1dbc"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "6-recover/result.json",
+      "entries": 1,
+      "old_sha256": "b5bb0423b121d33eede60e56ab2baeedab4d30a23a1a49e8e47ca9ceba039723",
+      "new_sha256": "c81e0a4d83e621eac019601c8bcd189c8b7f1f9171dcf1dc89c76e27b19f6a31"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "7-gate-normal/result.json",
+      "entries": 1,
+      "old_sha256": "a984e7af5631833f332ecc69d0b610702eac97c3aafaf7d8f4b0891bfc4f8151",
+      "new_sha256": "cf9f9b17550db68ec86ccf03fc92447dac8014e8a5d716e93750e2ab197e6cf8"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "8-gate-recover/result.json",
+      "entries": 1,
+      "old_sha256": "4a460732a78a9f4dca30804471699e043849fa5ae7a427c3925bc640aa2bc9f0",
+      "new_sha256": "0dab13fc862df0452cb36e7d95af962e48a123c0ca39f5fd26afd10f3ceef1ef"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "host/1.stderr.txt",
+      "entries": 1,
+      "old_sha256": "2e2900607de01a9297a3082e70bf500042adc1485cccf5463e6301b855100986",
+      "new_sha256": "304c802fbefb7af9ae54b257494db8e58d4107295ef8f4bba138a8b7609e0a2d"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "runs.json",
+      "entries": 1,
+      "old_sha256": "449ab6512d4588b3d7f6e5524f230a20a6fbb2fbb130d872d9e645e32b60a296",
+      "new_sha256": "16ed857d8ebd27be30f4a4e33f97b21ad9bf576e715b04727cc1d5c31a7b5bee"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "steps.tsv",
+      "entries": 1,
+      "old_sha256": "7abdd469e87dda38bbd314d091171879aaa005481b8d4fe710323baba55ce409",
+      "new_sha256": "4c6e6b9b670db9248ca1bd44c3290be4e12726504b83b3790b7d81b7fc036b7b"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "system-gate.json",
+      "entries": 1,
+      "old_sha256": "2e006ca490e4e09419a7e4bc9a548753280856a52fd27eddb4017d134ec9805b",
+      "new_sha256": "c26a4f8e576e7a87ebe5127d0e6387afcd82557922f9d383ff2415a5ec11e5b8"
+    }
+  ]
+}

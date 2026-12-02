@@ -26,8 +26,8 @@
         "test_system_*.py"
       ],
       "exit": 0,
-      "stdout": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/logs/system-host-0.stdout.txt",
-      "stderr": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/logs/system-host-0.stderr.txt"
+      "stdout": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/logs/system-host-0.stdout.txt",
+      "stderr": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/logs/system-host-0.stderr.txt"
     },
     {
       "command": [
@@ -41,15 +41,15 @@
         "nieuw-os-sdk-runtime"
       ],
       "exit": 0,
-      "stdout": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/logs/system-host-1.stdout.txt",
-      "stderr": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/logs/system-host-1.stderr.txt"
+      "stdout": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/logs/system-host-1.stdout.txt",
+      "stderr": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/logs/system-host-1.stderr.txt"
     }
   ],
   "stages": [
     {
       "case": "normal",
       "passed": true,
-      "run_directory": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-normal-b3eda1eb567b4329821b6101bb4103d2",
+      "run_directory": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-normal-b3eda1eb567b4329821b6101bb4103d2",
       "raw_qemu_exit": 33,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "6882879a36e6416eb065975bd5a186f1c2b351c49783832a34baef84c9654eb2",
@@ -58,7 +58,7 @@
     {
       "case": "recover",
       "passed": true,
-      "run_directory": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-recover-e90606aa8fe748aea3e1581e9005a878",
+      "run_directory": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-recover-e90606aa8fe748aea3e1581e9005a878",
       "raw_qemu_exit": 33,
       "before_sha256": "6882879a36e6416eb065975bd5a186f1c2b351c49783832a34baef84c9654eb2",
       "after_sha256": "6882879a36e6416eb065975bd5a186f1c2b351c49783832a34baef84c9654eb2",
@@ -69,7 +69,7 @@
     {
       "case": "relay",
       "passed": true,
-      "run_directory": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-relay-2c49d5e3cf564c409b33b3e1a7294389",
+      "run_directory": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-relay-2c49d5e3cf564c409b33b3e1a7294389",
       "raw_qemu_exit": 33,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "37240260f5605191c2c7a334284fb15885446d5df5fc27b479f497d64e28078c",
@@ -99,7 +99,7 @@
     {
       "case": "relay-not-committed",
       "passed": true,
-      "run_directory": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-relay-not-committed-7f14fbeab90f42e7ba598ecf82627a44",
+      "run_directory": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-relay-not-committed-7f14fbeab90f42e7ba598ecf82627a44",
       "raw_qemu_exit": 33,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "00c36fa0249c600a81b7eae3c19f18aaec5e76be0e2d41bc2594812b7203575e",
@@ -129,7 +129,7 @@
     {
       "case": "relay-timeout",
       "passed": true,
-      "run_directory": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-relay-timeout-80d19e71375a4f4c80b6362f288f5f29",
+      "run_directory": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-relay-timeout-80d19e71375a4f4c80b6362f288f5f29",
       "raw_qemu_exit": 33,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "65485cdcd77d96cc2718b270cb1306029428efa9d4986cdb3a35b13c84ec0656",
@@ -161,7 +161,7 @@
     {
       "case": "relay-leak",
       "passed": true,
-      "run_directory": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-relay-leak-0d82ab7cc48a4e849db22a829fb74323",
+      "run_directory": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/run/system-relay-leak-0d82ab7cc48a4e849db22a829fb74323",
       "raw_qemu_exit": 35,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
@@ -241,5 +241,5 @@
     }
   ],
   "final_kernel_sha256": "e713b3f04a06aefb899cc81a1202ac0e9a727707c502b375f475e562f35f8539",
-  "final_manifest": "/home/simon/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/manifest.json"
+  "final_manifest": "<home>/projects/BaryonOS-worktrees/b-cycle-20261124/build/relay-20261124/manifest.json"
 }

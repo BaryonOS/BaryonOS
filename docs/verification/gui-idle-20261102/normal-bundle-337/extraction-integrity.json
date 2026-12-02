@@ -1,8 +1,8 @@
 {
   "outer": {
-    "archive": "C:\\Users\\simon\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\artifact-13164815420.zip",
+    "archive": "<home>\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\artifact-13164815420.zip",
     "archive_sha256": "abe3805e8a477824c39c8da560580b150fc460dffedb48f9cae211879372e313",
-    "destination": "C:\\Users\\simon\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\artifact",
+    "destination": "<home>\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\artifact",
     "files": {
       "evidence/NieuwOS-Venstersessie-Windows-QEMU.zip": {
         "bytes": 2381650,
@@ -467,9 +467,9 @@
     }
   },
   "normal_bundle": {
-    "archive": "C:\\Users\\simon\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\artifact\\evidence\\NieuwOS-Venstersessie-Windows-QEMU.zip",
+    "archive": "<home>\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\artifact\\evidence\\NieuwOS-Venstersessie-Windows-QEMU.zip",
     "archive_sha256": "b1e635758187567765e5fda5529cdfe4e081915e55d4d2467f92a259489bb059",
-    "destination": "C:\\Users\\simon\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\normal-bundle",
+    "destination": "<home>\\AppData\\Local\\NieuwOS\\Tests\\native-window-337f2f2-ci\\normal-bundle",
     "files": {
       "Acceleration.ps1": {
         "bytes": 7989,
