@@ -151,8 +151,10 @@ R owns the method. Acceptance requires the physical profile of this protocol.
   least 25 valid samples each (class c: at least 100 samples of its one interaction).
   Class (d): at least 100 intervals. Nearest-rank percentiles over pooled samples of one
   class and configuration (ADR rule 4). No outlier removal.
-- Configurations: RC-1's native resolution at 100 % and at the HiDPI scale U names for
-  that display; the same targets apply. Each configuration is evaluated separately.
+- Configurations: RC-1's native resolution at 100 % and at 200 % (HiDPI), matching the
+  window-session profiles; if the panel is at least 2560 pixels wide, also at its
+  native recommended scale. The same targets apply; each configuration is evaluated
+  separately.
 - Every lost input fails class (a). A class is met only if every one of its targets is
   met with the required sample counts; S1 results never replace S2 results.
 - U confirms this section by a GO on the pull request that introduces it.
