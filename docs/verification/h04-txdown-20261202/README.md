@@ -4,14 +4,14 @@ Implementation of amendment H04-TXDOWN of ADR-H04-LINK-20261119 (#600): a TX com
 
 ## Scope and binding
 
-- Base: `main` `0da75899`. Tested head: `97b06cbf` (implementation commit `92a29485`, that main merged in as `99845aec`, and N's review change binding the -27 exemption to `0x71`; source fingerprint v3 `32e5f399461c6199…`, identical on every run below). The tree was not changed between the byte-identity builds, the S3 control and the native runs. Earlier sets of runs on `92a29485` over `main` `6d1cfe01` (`d79cff00b67cb95f…`) and on `99845aec` (`8d715dc20b0b7a40…`) gave the same results and are superseded.
+- Base: `main` `d7743678`. Tested head: `770cc658` (implementation commit `92a29485`, N's review change binding the -27 exemption to `0x71`, and two merges of `main`; source fingerprint v3 `f4d61a812630c5a6…`, identical on every run below). The tree was not changed between the byte-identity builds, the S3 control and the native runs. Earlier sets of runs on `92a29485` over `main` `6d1cfe01` (`d79cff00b67cb95f…`), on `99845aec` (`8d715dc20b0b7a40…`) and on `97b06cbf` (`32e5f399461c6199…`) gave the same results and are superseded. The last merge of `main` brought in `#660` (kernel-core, paging, build.py), which is why the feature-off identity and the native cases were repeated.
 - Changed (test profiles only, all under `cfg(feature = "test-system-net-link*")`): `kernel/src/m2/m3/network.rs` and `system.rs`, `kernel/Cargo.toml` (features `test-system-net-link-txdown`, `-txdown2`, `-txctl`), `sdk/runtime/src/native.rs` (`NET_TX_EDGE = -27`), `sdk/examples/net-probe/src/main.rs` (modes 3/4/5), `tools/run_net_link.py`, `tools/net_test_peer.py`, `tools/build.py`, `tools/run_system.py`, `tools/tests/test_net_link.py`.
 - Not changed: `.github/**` (hosted wiring is CI's, #494), `DECISIONS.md`, `docs/handoffs/H/CURRENT.md`, the ABI (`abi_info` stays 1.5) and every product API.
 - Review: N reviews the `syscall()` exemption and the `tx_edge_completed <= tx_completed` assertion (#529); N's pre-implementation correction for the control probe (issue #600 comment 7223451657) is implemented as written.
 
 ## Feature-off byte identity (amendment requirement)
 
-Builds with the link features off: `main` `0da75899` and the tested head, both built in the same checkout path (the rustc crate hash depends on the path, so comparisons across directories are not valid) with clean target directories and rustc 1.90.0. `.text` and `.data` are byte-identical; sizes are equal.
+Builds with the link features off: `main` `d7743678` and the tested head, both built in the same checkout path (the rustc crate hash depends on the path, so comparisons across directories are not valid) with clean target directories and rustc 1.90.0. `.text` and `.data` are byte-identical; sizes are equal.
 
 | Binary | .text bytes | .text SHA-256 | .data bytes | .data SHA-256 |
 |---|---:|---|---:|---|
@@ -22,7 +22,7 @@ Builds with the link features off: `main` `0da75899` and the tested head, both b
 
 `.rodata` differs only in the embedded `Location` line numbers and, for the `native-system-net` kernel, in the embedded net-probe ELF, as in the H04-T3 evidence. `memcpy`, `memcmp`, `memset` and `memmove` have identical addresses and sizes before and after, each inside one 4 KiB page (the feature-off kernels). In the feature-on kernels (`txdown`, `txdown2`, `txctl`) all four also lie inside one 4 KiB page: `memcmp` 129 B, `memcpy` 23 B, `memmove` 44 B, `memset` 15 B.
 
-S3 profiles do not compile `network.rs` (it exists only under `native-system-net`). Control: `test-system-s3-blk-reinit` and `test-system-s3-held-completion` kernels built from `main` and from the tested head in the same checkout path have byte-identical `.text` (215,107 B and 198,627 B) and `.data` (1,725,496 B and 1,725,312 B). So the change cannot move those kernels' memory routines or change the power-s3 step durations; no hosted duration comparison is claimed here.
+S3 profiles do not compile `network.rs` (it exists only under `native-system-net`). Control: `test-system-s3-blk-reinit` and `test-system-s3-held-completion` kernels built from `main` (`0da75899`, before #660) and from the earlier tested head in the same checkout path have byte-identical `.text` (215,107 B and 198,627 B) and `.data` (1,725,496 B and 1,725,312 B). So the change cannot move those kernels' memory routines or change the power-s3 step durations; no hosted duration comparison is claimed here.
 
 ## Native runs (`python3 -B tools/run_net_link.py --case <case>`, raw exit 33 inside the gate, `link_gate=True`)
 
