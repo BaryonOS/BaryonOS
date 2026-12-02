@@ -19,7 +19,7 @@ import privacy_diff_scan as scan  # noqa: E402
 
 HOME = "/" + "home" + "/" + "zq" + "synth"
 WIN = "C:" + "\\" + "Users" + "\\" + "Zq" + "synth"
-MAC = ":".join(["0a", "1b", "2c", "3d", "4e", "5f"])
+MAC = ":".join(["08", "1b", "2c", "3d", "4e", "5f"])
 PRIVATE = ".".join(["10", "203", "0", "2"])
 SERIAL = "Ser" + "ial" + "_number = " + "AB12" + "CD34" + "EF"
 KEY = "-----BEGIN " + "OPENSSH " + "PRIVATE KEY-----"
