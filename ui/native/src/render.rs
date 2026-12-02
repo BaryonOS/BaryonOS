@@ -1955,8 +1955,13 @@ pub fn status_label(status: Status) -> &'static str {
             "Opslagverbinding verbroken. Tekst blijft open."
         }
         Status::Failed(UiError::Storage(S::Busy)) => "Opslaan loopt al. Je tekst blijft open.",
-        // UX-SR07 copy from UX-MATERIAAL-SAVE-RECOVERY.md; Access (deny) stays
-        // generic until U03-T3 part 2 proves a real deny path.
+        // UX-SR07 copy from UX-MATERIAAL-SAVE-RECOVERY.md.
+        // Access is a service refusal (read-only grant, cross-domain object or
+        // foreign upload session). It also reaches here from READ, so the copy
+        // names the document and that nothing changed, not a failed save.
+        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Access))) => {
+            "Geen toestemming voor dit document. Er is niets gewijzigd."
+        }
         Status::Failed(UiError::Storage(S::Service(volume_core::Status::Full))) => {
             "Opslagruimte vol. Niet opgeslagen. Je tekst blijft open."
         }
@@ -1977,7 +1982,7 @@ const FAILED: &str = "Handeling mislukt. Je tekst blijft open.";
 /// at most 272 logical px wide (the narrowest status width). It keeps the
 /// failure and its recovery route; some secondary facts are dropped (see
 /// UX-MATERIAAL-SAVE-RECOVERY.md, SR11) pending the human trials. Full, Quota,
-/// I/O and the generic failure stay distinct (UX-SR07). Labels that already
+/// I/O, deny and the generic failure stay distinct (UX-SR07). Labels that already
 /// fit map to themselves.
 pub fn compact_status_label(status: Status) -> &'static str {
     use nieuw_os_document_session::volume::Error as S;
@@ -2005,6 +2010,9 @@ pub fn compact_status_label(status: Status) -> &'static str {
         }
         Status::Failed(UiError::Storage(S::Service(V::Io))) => {
             "Lees- of opslagfout. Niets bevestigd."
+        }
+        Status::Failed(UiError::Storage(S::Service(V::Access))) => {
+            "Geen toestemming. Niets gewijzigd."
         }
         _ if status_label(status) == FAILED => "Mislukt. Je tekst blijft open.",
         _ => status_label(status),
@@ -2214,13 +2222,21 @@ impl Paint<'_> {
                         );
                     }
                 }
+                let (full_label, compact_label) = if view.screen == Screen::Rename {
+                    ("Naam toepassen", "Toepassen")
+                } else {
+                    ("Bewaren in collectie", "Bewaren")
+                };
+                let label = if self.measure(full_label, Size::Body, Weight::Semibold)
+                    > l.form_confirm.width.saturating_sub(16)
+                {
+                    compact_label
+                } else {
+                    full_label
+                };
                 self.button(
                     l.form_confirm,
-                    if view.screen == Screen::Rename {
-                        "Naam toepassen"
-                    } else {
-                        "Bewaren in collectie"
-                    },
+                    label,
                     view.focus == Focus::FormConfirm,
                     view.can_save && !workspace.form().is_empty(),
                     ButtonStyle::Primary,

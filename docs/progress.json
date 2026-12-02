@@ -582,7 +582,7 @@
     "criteria": [
       {
         "id": "S09",
-        "remaining": "Substantial native independent-copy and recovery work is proven, but a user-facing production copy/restore/export chain and full L2 integration remain incomplete. No S09 acceptance increase is justified.",
+        "remaining": "updated 2026-12-02 @6d1cfe01: Native test-only copy, verify, restore, export and L2 paths pass in the 35-stage M6e gate, and the destination service core, oracle and catalog v2 codec exist on the host. The user-facing production chain is not connected. Remaining for acceptance: R4 volume read-only/create-only bindings (N19/N20); R5 native destination service in the test-only disk-1 profile, including the hosted R3 cross-check (CI) and the monotonic-clock test profile; R6 native revocation and crash stages; catalog v2 migration, mount integration and native stages; O1 remembered-VERIFY store; O12 owner-binding design with B and U; R7 trusted dialog and portal with U; R8 independent security review of the implementation and the project owner's activation decision. No S09 acceptance increase is justified.",
         "requirements": [
           {
             "description": "Create and verify an independent recovery copy",
@@ -590,15 +590,18 @@
             "verification": [
               "native"
             ],
-            "observation": "v1 archive export to a second disposable virtio disk, host verification and source-disk checks pass in the 26-stage native gate. Destination service core and independent disk oracle exist on main.",
-            "remaining": "The available native path is an explicitly test-only fixture. Production destination service, trusted selection/portal and per-operation enforcement are not connected natively.",
+            "observation": "updated 2026-12-02 @6d1cfe01: v1 archive export to a second disposable virtio disk with independent host decoding and source-disk checks passes in the 35-stage native M6e gate, including the archive-disk stages and the K5 per-disk admission fixtures (PR #623). On the host, the destination service core (R2) links the production archive verifier (PR #505), the R3 Python oracle and reverse differential exist (PR #509, #513), and the catalog v2 single-copy codec, allocation rule and transition model are tested (PR #647, #648, #651).",
+            "remaining": "(1) R5: destination service binary natively in the test-only disk-1 profile with the scripted dialog driver; stages dest-format, dest-export, dest-export-2 and dest-grant-once; N1, N2, N16, N18, N27 and N32 natively. (2) R5 preconditions still open: hosted run of the R3 cross-check and reverse differential (CI) and the monotonic-clock test profile. (3) O1 remembered-VERIFY store. (4) R7 trusted dialog and portal for a user-initiated copy and verify (U with S).",
             "evidence": [
-              "services/volume/src/archive.rs",
-              "services/destination/src/lib.rs",
-              "tools/destination_disk.py",
-              "tools/test_volume.py",
-              "docs/implementation/S09-DESTINATION-SERVICE.md",
-              "https://github.com/BaryonOS/BaryonOS/pull/477#issuecomment-7119252774"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/volume/src/archive.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/destination/src/lib.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/destination/src/catalog/v2.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/tools/destination_disk.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/tools/test_volume.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/S09-DESTINATION-SERVICE.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/S09-CATALOG-V2.md",
+              "https://github.com/BaryonOS/BaryonOS/pull/623",
+              "https://github.com/BaryonOS/BaryonOS/pull/651"
             ]
           },
           {
@@ -607,15 +610,16 @@
             "verification": [
               "native"
             ],
-            "observation": "v1 cold restore with the original source disk absent is native-tested; native INSTALL preserves source provenance for its fixed fixture. Host restore_native_l2 implements multi-version/provenance restoration and uncertain-outcome handling.",
-            "remaining": "Full L2 archive export/cold-restore pipeline has no native caller. Planned l2-export/l2-restore/l2-corrupt/l2-used stages are absent from PLAN; L2 live revisions/stamps remain destination-local by the approved rule.",
+            "observation": "updated 2026-12-02 @6d1cfe01: v1 cold restore with the original source disk absent and native INSTALL with source provenance pass in M6e. The native L2 pipeline passes: l2-export, l2-restore, l2-corrupt, l2-used, l2-restore-cut and recover-l2-cut (PR #490, #492). Host restore_native_l2 covers multi-version/provenance restoration and uncertain outcomes; L2 live revisions and stamps stay destination-local by the approved rule.",
+            "remaining": "(1) R4: volume service read-only and create-only endpoint bindings (separate specification), N19 and N20 on the host and then natively. (2) R5 dest-restore through the destination service. (3) Catalog v2 migration and mount integration, including the mixed-copy downgrade rule and RECORD-VERIFY (proven restorable). (4) R7 user-facing restore selection through the trusted portal (U with S).",
             "evidence": [
-              "services/volume/src/archive.rs",
-              "services/volume/tests/l2_restore.rs",
-              "tools/test_volume.py",
-              "docs/implementation/S09-L2-NATIVE-EXPORT.md",
-              "docs/implementation/S09-L2-NATIVE-STAGE-INTEGRATION-REQUEST.md",
-              "https://github.com/BaryonOS/BaryonOS/pull/477#issuecomment-7119252774"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/volume/src/archive.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/volume/tests/l2_restore.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/tools/test_volume.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/S09-L2-NATIVE-EXPORT.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/S09-RESTORE-FIDELITY.md",
+              "https://github.com/BaryonOS/BaryonOS/pull/490",
+              "https://github.com/BaryonOS/BaryonOS/pull/492"
             ]
           },
           {
@@ -624,15 +628,14 @@
             "verification": [
               "native"
             ],
-            "observation": "Native v1 archive and ustar export are implemented with independent Python decoding; archive v2 format and host code add bounded history/provenance support.",
-            "remaining": "User-facing export destination workflow is missing; ustar is intentionally lossy and does not substitute for native history/provenance restore.",
+            "observation": "updated 2026-12-02 @6d1cfe01: Native v1 archive and ustar export pass in M6e with independent Python decoding (archive-ustar); archive v2 format and host code add bounded history/provenance support. ustar is intentionally lossy and does not replace history/provenance restore.",
+            "remaining": "(1) R5 dest-export and dest-export-2 through the destination service natively. (2) R7 user-facing export workflow to a chosen destination through the trusted dialog and portal, with every label in an isolated bidirectional context (U with S). (3) Native catalog v2 backup time (O5) reported to the user.",
             "evidence": [
-              "services/volume/src/ustar.rs",
-              "tools/volume_archive.py",
-              "docs/implementation/S09-BACKUP-ARCHIVE.md",
-              "docs/implementation/S09-ARCHIVE-V2.md",
-              "tools/test_volume.py",
-              "https://github.com/BaryonOS/BaryonOS/pull/477#issuecomment-7119252774"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/volume/src/ustar.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/tools/volume_archive.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/S09-BACKUP-ARCHIVE.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/S09-ARCHIVE-V2.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/tools/test_volume.py"
             ]
           },
           {
@@ -641,14 +644,17 @@
             "verification": [
               "native"
             ],
-            "observation": "26-stage gate includes corrupted archive, occupied/conflicting destination, full/absent/small/wrong archive disk, intentional cuts and cold recovery; host regressions preserve uncertainty after BEGIN/APPEND/COMMIT/collection/cleanup.",
-            "remaining": "Negative evidence covers bounded fixtures and host destination core, not the still-missing production destination/portal boundary or planned L2 archive cold-restore workflow.",
+            "observation": "updated 2026-12-02 @6d1cfe01: The 35-stage M6e gate covers corrupted, conflicting, full, absent, small and wrong destinations, intentional cuts with cold recovery, L2 corrupt/used/cut cases, the O13 kernel write latch stages o13-latch and o13-latch-0x44 (PR #555) and K5 per-disk timeout fixtures (PR #623). Host regressions preserve uncertainty after BEGIN/APPEND/COMMIT/collection/cleanup; the catalog v2 transitions are modelled on the host (PR #648).",
+            "remaining": "(1) R6 native stages dest-revoke, dest-foreign, dest-full, dest-replay, dest-corrupt, dest-scope, dest-sender and dest-nonarchive, and crash stages dest-cut-append, dest-cut-seal, dest-cut-mirror and dest-after-cut. (2) Catalog v2 host tests N-V1 to N-V21, oracle and R3 differential extended to v2, then native v2 stages after the CI owner's pins. (3) N37 (c) with the portal (R7). (4) R8: every QEMU matrix row natively, native FORMAT entropy evidence, independent security review of the implementation and the owner activation decision.",
             "evidence": [
-              "tools/test_volume.py",
-              "services/volume/tests/install.rs",
-              "services/volume/tests/l2_restore.rs",
-              "docs/implementation/S09-DESTINATION-SERVICE.md",
-              "https://github.com/BaryonOS/BaryonOS/pull/477#issuecomment-7119252774"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/tools/test_volume.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/volume/tests/install.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/volume/tests/l2_restore.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/destination/src/catalog_transitions_v2.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/tests/test_volume_o13_latch.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/S09-DESTINATION-SERVICE.md",
+              "https://github.com/BaryonOS/BaryonOS/pull/555",
+              "https://github.com/BaryonOS/BaryonOS/pull/623"
             ]
           }
         ]
@@ -1250,7 +1256,7 @@
       },
       {
         "id": "N02",
-        "remaining": "Real authorized connection end-to-end evidence.",
+        "remaining": "updated 2026-12-02 @6d1cfe01: (1) native DNS timeout case, #662 Draft, waits on K's TEST-only mode-8 release after #602 H1 (N with K); (2) native truncated and malformed DNS replies refused through a protocol-conforming test resolver (N); (3) native stale response: a late reply to a timed-out or superseded query is never accepted (N); (4) shown natively, no work left: app B, holding no UDP/53 grant, gets Access on Resolve in the dhcp, link, route and slirp cases, raw 33 on main push run 46076326000 at 0276a05a, code-identical to 6d1cfe01; (5) native HTTP to an authorized internet destination through the libslirp restrict=off job, bound in the pcap (N, destination scope needs an owner decision under GR-09); (6) link down/up transition on the libslirp uplink with re-lease and re-resolution (N); (7) interpretation of real authorized connection: libslirp NAT through the runner network, or a physical NIC and operator network on the H02/H04 reference PC (owner decision; physical case H with N).",
         "requirements": [
           {
             "description": "Address configuration",
@@ -1259,14 +1265,15 @@
               "native"
             ],
             "observation": "DHCP DISCOVER/OFFER/SELECT/ACK applies lease through same transport; NAK withdraws and fresh lease acquired. Host expiry/no-default-DNS cases exist; three native extension cases pass exact main. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: QEMU's independent DHCP server leases the guest address (one ACK bound to the pcap).",
-            "remaining": "Current execution uses controlled synthetic Ethernet peer.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: DHCP against an independent server is shown only through QEMU libslirp (#485); DHCP on a physical or operator network depends on item 7 of this criterion. No other address-configuration gap is known.",
             "evidence": [
               "services/net-config/src/automatic.rs",
               "services/network-service/tests/dhcp_config.rs",
               "sdk/examples/network-service/src/service.rs",
               "docs/verification/n04-successor-20261124/network-dhcp-report.json",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
+              "https://github.com/BaryonOS/BaryonOS/pull/485"
             ]
           },
           {
@@ -1275,14 +1282,19 @@
             "verification": [
               "native"
             ],
-            "observation": "Lease-supplied A resolver with bounded TTL/negative cache/epoch invalidation; native A,NXDOMAIN,wrong-ID/wrong-port refusals and re-resolution after changed lease demonstrated. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: example.com resolved through the CI runner's real resolver; answer bound to the guest's own query ID/port in the pcap. N02-T6 NXDOMAIN slice (PR #502, merged as 734820d6; hosted native-network-slirp job https://github.com/BaryonOS/BaryonOS/actions/runs/45495318624/job/138804547805 on tested head f31b9062): the reserved name missing.invalid returns NotFound in-guest and exactly one rcode-3 response without addresses, bound to its own query and name, appears on the wire; NXDOMAIN versus empty NOERROR is distinguished only by the pcap. The answer comes from the host-configured resolver via libslirp.",
-            "remaining": "Real authorized resolver/interoperability scenario not established; DNS timeout, truncation and stale-response cases against a real resolver not run.",
+            "observation": "Lease-supplied A resolver with bounded TTL/negative cache/epoch invalidation; native A,NXDOMAIN,wrong-ID/wrong-port refusals and re-resolution after changed lease demonstrated. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: example.com resolved through the CI runner's real resolver; answer bound to the guest's own query ID/port in the pcap. N02-T6 NXDOMAIN slice (PR #502, merged as 734820d6; hosted native-network-slirp job https://github.com/BaryonOS/BaryonOS/actions/runs/45495318624/job/138804547805 on tested head f31b9062): the reserved name missing.invalid returns NotFound in-guest and exactly one rcode-3 response without addresses, bound to its own query and name, appears on the wire; NXDOMAIN versus empty NOERROR is distinguished only by the pcap. The answer comes from the host-configured resolver via libslirp. updated 2026-12-02 @6d1cfe01: #506 pins the real systemd-resolved stub reply shape (NXDOMAIN, no SOA) as NotFound and never cached. A Draft branch (#662, not on main) adds an isolated libslirp DNS timeout fixture; native mode 8 NOT RUN.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Native timeout (#662, K mode 8), truncated or malformed reply and stale late reply cases are not run natively; host code rejects a TC=1 reply without a TCP retry. Resolve denial without a UDP/53 grant is shown natively (main push run 46076326000).",
             "evidence": [
               "services/net-protocol/src/resolver.rs",
               "services/network-service/tests/dns_resolve.rs",
               "docs/verification/n04-successor-20261124/network-dhcp-report.json",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
+              "https://github.com/BaryonOS/BaryonOS/pull/502",
+              "https://github.com/BaryonOS/BaryonOS/pull/506",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/network-service/tests/dns_resolve.rs",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46076326000/job/140765008005",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46076326000/job/140765008102"
             ]
           },
           {
@@ -1292,12 +1304,13 @@
               "native"
             ],
             "observation": "Native off-link case uses DHCP router/default route and router MAC, with real guest packets verified by controlled peer. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: libslirp is router and DNS forwarder; HTTP to the router alias reaches a host-loopback oracle.",
-            "remaining": "Single Python peer plays router/host/server; actual forwarding path not exercised.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: libslirp forwards guest HTTP to a host-loopback oracle (#485); forwarding to an internet destination (item 5) and a physical router (item 7) are not exercised.",
             "evidence": [
               "tools/run_network_dhcp.py",
               "docs/verification/n04-successor-20261124/network-dhcp-route-report.json",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
+              "https://github.com/BaryonOS/BaryonOS/pull/485"
             ]
           },
           {
@@ -1307,7 +1320,7 @@
               "native"
             ],
             "observation": "Actual QMP link down/up changes virtio-net STATUS; old configuration withdrawn, fresh lease and DNS acquired; transmit window checked unchanged while down.",
-            "remaining": "Bounded single transition under emulation; real authorized connection transition not recorded.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Only one QMP link cycle on the synthetic peer; no transition on the libslirp uplink (item 6) or on a real connection (item 7).",
             "evidence": [
               "sdk/examples/network-service/src/service.rs",
               "docs/verification/n04-successor-20261124/network-dhcp-link-report.json",
@@ -1321,20 +1334,22 @@
               "native"
             ],
             "observation": "Native IPv4/ARP/TCP/UDP/DHCP/DNS and HTTP fixture traffic execute; current reports explicitly scope synthetic localhost Ethernet. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case adds DHCP, real-resolver DNS and HTTP through QEMU user networking (restrict=off, owner decision 24 Nov 2026, non-required job).",
-            "remaining": "libslirp is QEMU user networking on the same host, not a physical or operator network; internet HTTP, real connection transitions, and timeout, truncation and stale-response cases against a real resolver remain unproven; NXDOMAIN came only from the host-configured resolver via libslirp (PR #502).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Items 1 to 3 and 5 of this criterion: DNS timeout, truncation and stale-response cases and internet HTTP are unproven natively; item 7 decides whether libslirp NAT counts as a real authorized connection.",
             "evidence": [
               "docs/verification/n04-successor-20261124/README.md",
               "docs/verification/n04-successor-20261124/network-dhcp-route-report.json",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
+              "https://github.com/BaryonOS/BaryonOS/pull/485",
+              "https://github.com/BaryonOS/BaryonOS/pull/502"
             ]
           }
         ]
       },
       {
         "id": "N03",
-        "remaining": "Native provider and service/bootstrap; Native-authorized crypto randomness; Native peer/time policy and complete negative handshake evidence.",
+        "remaining": "updated 2026-12-02 @6d1cfe01: (1) land the ADR-N03-PROVIDER-20261125 B1 provider (ml-kem, verified ed25519-dalek, portable AES-256-GCM and SHA-384) in net-tls; branch codex/n03-b1-provider-20261127 at 76ace875 has host and target-build evidence and is not on main (N); (2) native TLS service and bootstrap ELF with a native handshake against a peer from QEMU (N); (3) native authorized entropy lease for every handshake random value (N with B); (4) trusted calendar time for certificate validity (N with B and K); (5) native peer verification per FR-N03 and ADR-N03-PROVIDER-20261125 P3: repository-public test CA, exact SPKI pins and the fixed test DNS name all checked; pin-only acceptance is limited to labelled development probes and is not N03 evidence (N); (6) native negative handshakes, including the mandatory P3 negatives: wrong name, wrong CA, wrong pin, impostor key, wrong ALPN, wrong suite or group, TLS 1.2, expired and malformed certificate, classical-only peer, no plaintext released (N); (7) independent review of the native provider path (reviewer outside N).",
         "requirements": [
           {
             "description": "Maintained TLS and fixed hybrid profile implemented",
@@ -1342,13 +1357,14 @@
             "verification": [
               "host"
             ],
-            "observation": "rustls0.23.46 profile module restricts TLS1.3/X25519MLKEM768/TLS13_AES_256_GCM_SHA384/ALPN;17 loopback+8 profile tests pass exact main; native-compatible library compiles.",
-            "remaining": "No selected working native crypto provider/service/bootstrap; no native handshake.",
+            "observation": "rustls0.23.46 profile module restricts TLS1.3/X25519MLKEM768/TLS13_AES_256_GCM_SHA384/ALPN;17 loopback+8 profile tests pass exact main; native-compatible library compiles. updated 2026-12-02 @6d1cfe01: ADR-N03-PROVIDER-20261125 selects provider route B1 with a later B2 migration (#543). The B1 provider branch is published but not on main.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Items 1 and 2 of this criterion: B1 provider on main and a native TLS service with a native handshake.",
             "evidence": [
               "services/net-tls/Cargo.toml",
               "services/net-tls/src/profile.rs",
               "services/net-tls/tests/profile.rs",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178",
+              "https://github.com/BaryonOS/BaryonOS/pull/543"
             ]
           },
           {
@@ -1357,13 +1373,15 @@
             "verification": [
               "host"
             ],
-            "observation": "Exact DER/SPKI pins, mutual CertificateVerify proof of private-key possession, extra-chain rejection and ALPN gate exercised. Host positives use fixed time; pin is identity, hostname/roots/validity not consulted.",
-            "remaining": "Native trusted time/peer model and certificate-validity/hostname requirements not implemented/proven.",
+            "observation": "Exact DER/SPKI pins, mutual CertificateVerify proof of private-key possession, extra-chain rejection and ALPN gate exercised. Host positives use fixed time; pin is identity, hostname/roots/validity not consulted. updated 2026-12-02 @6d1cfe01: #543 adds host interoperability against Node's bundled OpenSSL 3.5 in both directions (H2).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Items 4 to 6 of this criterion: trusted calendar time (T1), certificate validity, and CA, pin and hostname verification with the wrong-name and wrong-CA negatives natively; pin-only probe evidence stays separate.",
             "evidence": [
               "services/net-tls/README.md",
               "services/net-tls/src/profile.rs",
               "services/net-tls/tests/loopback.rs",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178",
+              "https://github.com/BaryonOS/BaryonOS/pull/543",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/net-tls/tests/loopback.rs"
             ]
           },
           {
@@ -1372,12 +1390,13 @@
             "verification": [
               "host"
             ],
-            "observation": "Wrong pins,impostor keys,missing client cert,wrong suite/ALPN,TLS1.2,unavailable time and RNG denial all pass host negatives; no released plaintext on negative handshake paths.",
-            "remaining": "Execute required native handshakes, malformed/expired certificate cases on actual native TLS principal.",
+            "observation": "Wrong pins,impostor keys,missing client cert,wrong suite/ALPN,TLS1.2,unavailable time and RNG denial all pass host negatives; no released plaintext on negative handshake paths. updated 2026-12-02 @6d1cfe01: #543 adds a classical-only OpenSSL server that receives no fallback (host).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Item 6 of this criterion: every negative handshake on the native TLS principal.",
             "evidence": [
               "services/net-tls/tests/loopback.rs",
               "services/net-tls/tests/profile.rs",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178",
+              "https://github.com/BaryonOS/BaryonOS/pull/543"
             ]
           },
           {
@@ -1387,7 +1406,7 @@
               "host"
             ],
             "observation": "Classical-only server/client refused; library cannot configure missing hybrid group/suite. KeyServiceRandom covers rustls random calls in synthetic host tests; AWS-LC KEM/signing randomness bypasses it as host-only oracle.",
-            "remaining": "Native provider RNG/platform route and fail-closed full-profile handshake absent.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Item 3 of this criterion: native entropy lease and a fail-closed full-profile native handshake; host AWS-LC randomness is a host oracle only.",
             "evidence": [
               "services/net-tls/src/profile.rs",
               "services/net-tls/src/random.rs",
@@ -1400,7 +1419,7 @@
       },
       {
         "id": "N04",
-        "remaining": "Production issuer/permission route; Durable revocation and generation-bound regrant; Delegated helper subgrants.",
+        "remaining": "updated 2026-12-02 @6d1cfe01: (1) native S5: bind the durable grant store to B's native S7 extend-chain anchor on QEMU and swtpm, with cold reopen, torn write, stale replay, lost reply without another extend, cap exhaustion and launch authority (N; waits on B's native S7 interface and evidence); (2) durable revocation across a network-service restart and generation-bound explicit regrant, native (N); (3) production issuer and user permission route per ADR-NET-ISSUER-20261125 replacing manifest-fixed grants (N; UI with U); (4) positive delegated helper with an attenuated subgrant and descendant revocation, native (N); (5) extend the bounded 16-port UDP sweep to all ports or record why the bounded set suffices (N). Decision 5A stays in force until joint native 5B acceptance with B.",
         "requirements": [
           {
             "description": "Per-process and destination permissions enforced natively",
@@ -1409,12 +1428,13 @@
               "native"
             ],
             "observation": "Two actual app principals have kernel-bound ingress and restricted destination grants; wrong destinations/caller requests denied; packet oracle rejects unexpected traffic.",
-            "remaining": "Production issuer/user permission route is absent; current manifest-fixed clients/grants only.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Item 3 of this criterion: the production issuer and user permission route is absent natively; grants remain manifest-fixed.",
             "evidence": [
               "services/network-service/src/lib.rs",
               "sdk/examples/network-service/src/service.rs",
               "docs/verification/n04-successor-20261124/network-service-normal-report.json",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/N04-ISSUER-DELEGATION.md"
             ]
           },
           {
@@ -1423,12 +1443,17 @@
             "verification": [
               "native"
             ],
-            "observation": "Native revoke sends authenticated policy command, aborts live appA TCP and denies five retained-handle operations; peer observes RST and no further unauthorized appA frames; appB unaffected.",
-            "remaining": "Durable revocation across service restart and generation-bound explicit regrant remain absent under existing N04 contract.",
+            "observation": "Native revoke sends authenticated policy command, aborts live appA TCP and denies five retained-handle operations; peer observes RST and no further unauthorized appA frames; appB unaffected. updated 2026-12-02 @6d1cfe01: Host model only: the durable grant store follows B's extend-chain anchor contract (#575) with a two-slot crash-consistent replacement torn at every byte (C143, #584); B's S7 host anchor foundation landed (#649).",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Items 1 and 2 of this criterion: native S5 on swtpm and durable revocation with generation-bound regrant across a service restart.",
             "evidence": [
               "docs/verification/n04-native-revoke-20261105/README.md",
               "docs/verification/n04-successor-20261124/network-service-revoke-report.json",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516",
+              "https://github.com/BaryonOS/BaryonOS/pull/575",
+              "https://github.com/BaryonOS/BaryonOS/pull/584",
+              "https://github.com/BaryonOS/BaryonOS/pull/649",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/net-broker/src/durable.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/COLD-FRESHNESS-ANCHOR.md"
             ]
           },
           {
@@ -1438,12 +1463,13 @@
               "native"
             ],
             "observation": "Unregistered helper sends six well-formed app-endpoint requests; actual sender rejected before decoded/backend/traffic effect; both legitimate clients subsequently succeed. Historical sender-bypass mutant fails raw35.",
-            "remaining": "Positive delegated helper with attenuated subgrant and descendant revocation not implemented; proposal only.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Item 4 of this criterion: the issuer ADR is approved (#543) but the positive delegated helper and descendant revocation are not implemented.",
             "evidence": [
               "docs/verification/n04-helper-20261114/README.md",
               "docs/verification/n04-successor-20261124/network-service-helper-report.json",
               "docs/implementation/N04-ISSUER-DELEGATION.md",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516",
+              "https://github.com/BaryonOS/BaryonOS/pull/543"
             ]
           },
           {
@@ -1453,13 +1479,14 @@
               "native"
             ],
             "observation": "Separate full-sweep successor verifies65535 TCP ports plus16 bounded UDP ports before/after revoke; totals131070 exact RSTs,zero SYN-ACK/UDP replies. Exact-main extension rerun passes raw33; negative peer controls detect synthetic forbidden replies.",
-            "remaining": "Native TCP sweep complete in tested profile; UDP sweep is explicitly bounded16 ports, not exhaustive protocol assurance.",
+            "remaining": "updated 2026-12-02 @6d1cfe01: Item 5 of this criterion. The full TCP sweep stays green after the fixture budget widening (#574); UDP remains bounded to 16 ports.",
             "evidence": [
               "docs/verification/n04-successor-20261124/network-service-port-sweep-report.json",
               "docs/roadmap-pipeline/receipts/N04-T1-successor-20261124.json",
               "tools/network_service_peer.py",
               "tools/test_network_service_peer.py",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
+              "https://github.com/BaryonOS/BaryonOS/pull/574"
             ]
           }
         ]
@@ -1549,7 +1576,7 @@
       },
       {
         "id": "B02",
-        "remaining": "Native metadata coverage; Trusted cold rollback floor/anchor and native replay evidence; Native durable key-state commit path; Remaining tamper cases.",
+        "remaining": "Rechecked 2026-12-02 at main 6d1cfe01. Open items, one checklist box each: (1) native encrypted Name, ObjectMetadata, VolumeManifest and SearchIndex records persisted and cold-reopened on the native storage path; (2) native S7 kernel anchor service (anchor_read/anchor_extend, deferred CRB completion) able to serve storage domain 1 (0x0100B311) under ADR-B02-T3-ANCHOR-20261127; the S7 authority model landed host-only in #649; (3) B02-T3 wiring: key-state and record generations bound to the domain-1 chain, including the relay-mode cold restart (RESTORE plus secret supply) and a native stale-image replay case; (4) the native negative tests required by ADR-B02-T3-ANCHOR-20261127 items 3 and 5: capability escape in both directions, rollback, replay, cross-domain substitution, lost revocation after a crash cut, unsafe re-initialisation and per-domain budget isolation; (5) remaining tamper cases: true multi-chunk/object swaps, the mutating-case kernel against an unmutated image as causal control and a measured cold-plaintext oracle; (6) KEY1 relay residuals: AEAD restore of the committed generation, red cases for the volume-held, rights and handle-count manifest conditions, and a timeout after the volume transaction began; (7) hosted native evidence for items 1-6 stored and sent to the PR guard.",
         "requirements": [
           {
             "description": "Native authenticated content persistence and cold reopen",
@@ -1557,13 +1584,14 @@
             "verification": [
               "native"
             ],
-            "observation": "Existing native-system path seals a128-byte content record, persists ciphertext and120-byte exact key-state blob, then reopens and decrypts on a read-only cold boot with revoked index preserved.",
-            "remaining": "Bounded fixture only; full storage criterion remains incomplete.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged at main. The native-system path seals a 128-byte content record, persists the ciphertext and the 120-byte exact key-state blob, then reopens and decrypts on a read-only cold boot with the revoked index preserved. Since 24 Nov the KEY1 relay profiles also commit the key state to volume object 8 through init before replying (#486, TEST profile).",
+            "remaining": "Bounded fixture only (one content record, one volume identity NOS-SYSTEM-VOL01); the criterion still needs items 1-6 of the B02 list.",
             "evidence": [
               "docs/implementation/B02-SECURE-RECORDS.md",
               "sdk/examples/system/src/app.rs",
               "sdk/examples/system/src/init.rs",
-              "docs/verification/b02-tamper-20261123/system-gate.json"
+              "docs/verification/b02-tamper-20261123/system-gate.json",
+              "https://github.com/BaryonOS/BaryonOS/pull/486"
             ]
           },
           {
@@ -1572,8 +1600,8 @@
             "verification": [
               "source"
             ],
-            "observation": "RecordKind separates Content,Name,ObjectMetadata,VolumeManifest,SearchIndex and native cross-kind refusal exists; current persistence fixture stores Content and exact key state, not full encrypted names/manifests/indexes.",
-            "remaining": "Complete native encrypted metadata integration and corresponding persistence/reopen evidence absent.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged at main. RecordKind separates Content, Name, ObjectMetadata, VolumeManifest and SearchIndex, and native cross-kind refusal exists; the persistence fixture still stores only Content and the exact key state. The O7 joint B+S design of authenticated volume metadata (owner GO, 27 Nov) is not started.",
+            "remaining": "Item 1: native encrypted Name/ObjectMetadata/VolumeManifest/SearchIndex persistence with cold-reopen evidence and per-kind refusal on the native path.",
             "evidence": [
               "services/keyring/src/records.rs",
               "sdk/examples/system/src/app.rs",
@@ -1586,8 +1614,8 @@
             "verification": [
               "native"
             ],
-            "observation": "Nov23 native keystate-byte,record-tag,same-chunk swapped-blocks and withheld-secret cases all raw33 with exact refusal; no successful seal/unseal and no read-only writes. Wrong-case control is red.",
-            "remaining": "True multi-chunk/object swaps not exercised; mutating-case kernel against unmutated image causal control not run. Constant COLD_PLAINTEXT_REPLIES=0 is not itself a measured oracle.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged at main. Nov23 native keystate-byte, record-tag, same-chunk swapped-blocks and withheld-secret cases all raw33 with exact refusal; no successful seal/unseal and no read-only writes. The wrong-case control is red.",
+            "remaining": "Item 5: true multi-chunk/object swaps; the mutating-case kernel against an unmutated image as causal control; a measured cold-plaintext oracle instead of the constant COLD_PLAINTEXT_REPLIES=0.",
             "evidence": [
               "docs/verification/b02-tamper-20261123/README.md",
               "docs/verification/b02-tamper-20261123/runs.json",
@@ -1601,37 +1629,44 @@
             "verification": [
               "host"
             ],
-            "observation": "Generation comparison and live revocation merge exist; cold minimum_generation0 and replay of matching old context are explicitly UNPROTECTED. No native stale-image observation.",
-            "remaining": "Trusted cold generation anchor/floor and native replay/rollback cases absent.",
+            "observation": "updated 2026-12-02 @6d1cfe01: the project owner allocated storage anchor domain 1 (0x0100B311) to B02 in ADR-B02-T3-ANCHOR-20261127 with seven required native negative tests. #649 landed the host-only S7 authority model (non-delegable ANCHOR capability, private completion, single-use mutation fence, four-extend TEST budget per domain). The U13c staged-record route is specified (REL-05 section 10.5). Cold minimum_generation 0 and replay of a matching old context remain unprotected natively; no native stale-image observation.",
+            "remaining": "Items 2-4: native S7 service for domain 1, B02-T3 generation binding with a native stale-image replay case, and the seven ADR native negative tests.",
             "evidence": [
               "services/keyring/src/persistent.rs",
               "services/keyring/tests/secure_records.rs",
               "docs/implementation/B02-SECURE-RECORDS.md",
-              "docs/verification/b02-tamper-20261123/README.md"
+              "docs/verification/b02-tamper-20261123/README.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/DECISIONS.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/implementation/COLD-FRESHNESS-ANCHOR.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/crates/capability-core/src/anchor_completion.rs",
+              "https://github.com/BaryonOS/BaryonOS/pull/649"
             ]
           },
           {
             "description": "Durable key-allocation/revocation ordering on native storage",
             "implementation": "partial",
             "verification": [
-              "host"
+              "host",
+              "native"
             ],
-            "observation": "generate_durable/revoke_durable and dispatch_domain_durable exist; host crash-boundary tests enforce no ciphertext before commit, no false revoke confirmation and no Unknown retry. ADR authorizes TEST init relay.",
-            "remaining": "Native key-state store/relay not wired; current init/app KEYS_READY/PERSISTED ordering can be bypassed by an uncooperative app.",
+            "observation": "updated 2026-12-02 @6d1cfe01: native KEY1 relay landed in TEST profiles (#486, ADR-B02-KEY1-RELAY-20261123): GENERATE and REVOKE reply Ok only after init writes the sealed 120-byte key state to volume object 8 and answers COMMITTED; NOT_COMMITTED maps to NotReady, a timeout latches Degraded, and an app holding the commit SEND is a red case (raw 35, disk unchanged). Local native runs raw 33 at 07a8879f. The plain native-system profile keeps the non-relay path.",
+            "remaining": "Item 6 and the relay part of item 3: cold restart with RESTORE plus secret supply (relay mode refuses EXPORT/RESTORE_PERSISTENT), AEAD restore of the committed generation, red cases for the volume-held, rights and handle-count conditions, and a timeout after the volume transaction began.",
             "evidence": [
               "services/keyring/src/persistent.rs",
               "services/keyring/src/wire.rs",
               "services/keyring/tests/write_ahead.rs",
               "docs/DECISIONS.md",
               "docs/implementation/B02-SECURE-RECORDS.md",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884511/job/138224957782"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884511/job/138224957782",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/verification/b02-key1-relay-20261124/README.md",
+              "https://github.com/BaryonOS/BaryonOS/pull/486"
             ]
           }
         ]
       },
       {
         "id": "B04",
-        "remaining": "Release chain and rotation implementation and evidence. Complete release provenance and independent reproduction. Independent release-profile review.",
+        "remaining": "Rechecked 2026-12-02 at main 6d1cfe01. Open items: (1) release-profile firmware-to-loader-to-image chain and enrolment beyond TEST anchors (production keys and ceremonies need separate owner permission); (2) hosted Secure Boot job wired through the protected-workflow request (docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md, CI owner); (3) end-to-end key rotation, revocation and trust-failure execution under the approved D1-D7 direction (synthetic), with custodian and anchor decisions from the owner; (4) release provenance and reproduction across independent environments; (5) independent review of the complete release-profile chain, rotation and provenance.",
         "requirements": [
           {
             "description": "Verified firmware-to-loader and loader-to-image chain",
@@ -1639,8 +1674,8 @@
             "verification": [
               "native"
             ],
-            "observation": "Five disposable-QEMU TEST cases executed: unsigned,foreign-key and tampered loaders refused with firmware denial; signed loader and kernel-digest fallback pass raw33. Cross-case proof required.",
-            "remaining": "TEST anchors/firmware only; complete release chain/enrolment not established. Hosted integration request remains unwired; ordinary B03 job is not B04 execution.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged at main for the release chain. Five disposable-QEMU TEST cases: unsigned, foreign-key and tampered loaders refused with firmware denial; signed loader and kernel-digest fallback pass raw33. The REL-05 TEST loader now also measures CLOSED into PCR 13 and halts TPM_UNENROLLED (#608); that is B03 trial-boot evidence, not the release chain.",
+            "remaining": "Items 1 and 2: TEST anchors and firmware only; release chain and enrolment not established; the hosted Secure Boot integration request remains unwired.",
             "evidence": [
               "docs/implementation/B04-SECURE-BOOT-TEST-CHAIN.md",
               "tools/run_secure_boot.py",
@@ -1654,8 +1689,8 @@
             "verification": [
               "source"
             ],
-            "observation": "updated 2026-11-27 @ee29246b: The project owner approved D1-D7 for design and bounded synthetic work in #631. Canonical policy and successor validation and the immutable TEST probe exist. The Secure Boot runner excludes PK/KEK/db/dbx updates, rotation and rollback.",
-            "remaining": "End-to-end release-profile key rotation/revocation/trust-failure execution and custodians/anchor decisions not complete.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged since 27 Nov @ee29246b: the project owner approved D1-D7 for design and bounded synthetic work in #631; canonical policy, successor validation and the immutable TEST probe exist. The Secure Boot runner excludes PK/KEK/db/dbx updates, rotation and rollback.",
+            "remaining": "Item 3: end-to-end release-profile key rotation, revocation and trust-failure execution; custodian and anchor decisions.",
             "evidence": [
               "https://github.com/BaryonOS/BaryonOS/blob/ee29246b3d45472aeac8021eff87da8c5101eedb/docs/DECISIONS.md",
               "crates/update-core/src/policy_envelope.rs",
@@ -1669,8 +1704,8 @@
             "verification": [
               "host"
             ],
-            "observation": "updated 2026-11-27 @ae735e2c: #493 resolved the recorded UEFI loader divergence. Two isolated default builds on the same host and checkout path matched the kernel, loader and canonical ESP payload manifest at tested source 0c590f13 (exit 0).",
-            "remaining": "Complete release provenance and reproduction across independent environments remain open. The comparison covered the default profile and the ESP payload manifest.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged since 27 Nov @ae735e2c: #493 resolved the UEFI loader divergence; two isolated default builds on one host and checkout path matched the kernel, loader and canonical ESP payload manifest at 0c590f13 (exit 0).",
+            "remaining": "Item 4: release provenance and reproduction across independent environments and paths; only the default profile and the ESP payload manifest were compared.",
             "evidence": [
               "docs/DEPENDENCIES.md",
               "tools/repro_check.py",
@@ -1684,8 +1719,8 @@
             "verification": [
               "source"
             ],
-            "observation": "Runner and combined integration received AI/code reviews; PR476 landing clarifies preserved source-bound Secure Boot evidence and unexecuted hosted gate.",
-            "remaining": "No recorded independent assessment covering the complete release-profile chain, rotation and provenance.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged at main. Runner and combined integration received AI and code reviews only; AI review is not an independent assessment.",
+            "remaining": "Item 5: a recorded independent assessment of the complete release-profile chain, rotation and provenance.",
             "evidence": [
               "https://github.com/BaryonOS/BaryonOS/pull/476#issuecomment-7117370183",
               "docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md",
@@ -1696,7 +1731,7 @@
       },
       {
         "id": "B05",
-        "remaining": "External expert examination; Blocking-finding disposition/retest; Review-appropriate invariant coverage.",
+        "remaining": "Rechecked 2026-12-02 at main 6d1cfe01; no change since 25 Nov. Owner lever: (1) the project owner commissions an external reviewer for the scope in docs/security-review/B05-REVIEW-SCOPE.md; (2) the external report is recorded; (3) blocking findings are resolved and retested; (4) invariants the reviewer selects are machine-checked within stated bounds. AI review does not count.",
         "requirements": [
           {
             "description": "Kernel/service/DMA/parser/capability examination scope",
@@ -1704,8 +1739,8 @@
             "verification": [
               "host"
             ],
-            "observation": "Seven-boundary scope inventory and path checker exist; checker verifies paths/inventory only.",
-            "remaining": "Inventory is preparation; it does not establish the examination.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged. Seven-boundary scope inventory and path checker exist; the checker verifies paths and inventory only.",
+            "remaining": "Preparation only; item 1 (commissioning) is an owner decision.",
             "evidence": [
               "docs/security-review/B05-REVIEW-SCOPE.md",
               "docs/security-review/scope.json",
@@ -1716,8 +1751,8 @@
             "description": "External experts perform bounded examination",
             "implementation": "missing",
             "verification": [],
-            "observation": "Scope explicitly says no external review commissioned/performed; AI reviews are not human external audit.",
-            "remaining": "External reviewer engagement and report required.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged. No external review is commissioned or performed; AI reviews are not a human external audit.",
+            "remaining": "Items 1 and 2: external reviewer engagement and recorded report.",
             "evidence": [
               "docs/security-review/B05-REVIEW-SCOPE.md",
               "docs/roadmap-pipeline/ledger.json"
@@ -1727,8 +1762,8 @@
             "description": "Blocking external-review findings resolved and retested",
             "implementation": "unknown",
             "verification": [],
-            "observation": "No external report or corresponding final finding disposition exists in the scoped evidence.",
-            "remaining": "Cannot establish absence/resolution of blocking findings before examination and retest.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged. No external report or finding disposition exists.",
+            "remaining": "Item 3: cannot be established before the examination and retest.",
             "evidence": [
               "docs/security-review/B05-REVIEW-SCOPE.md"
             ]
@@ -1739,8 +1774,8 @@
             "verification": [
               "host"
             ],
-            "observation": "Capability enumeration covers19607 nonempty prefixes of7 actions through depth5 with revoke-weakened mutant red; ELF and policy-envelope bounded parser checks and mutation controls added; ring-3 user ABI (copy planning, user ELF parse, return frames; B05-T5) and virtio PCI capability walk (B05-T6) bounded enumerations with exact-edge mutation controls added.",
-            "remaining": "Bounded tests are not unbounded/formal proofs; external review must determine which additional invariants require stronger verification.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged since 25 Nov. Capability enumeration covers 19607 nonempty prefixes of 7 actions through depth 5 with a revoke-weakened mutant red; ELF and policy-envelope bounded parser checks with mutation controls; ring-3 user ABI (B05-T5) and virtio PCI capability walk (B05-T6) bounded enumerations with exact-edge mutation controls.",
+            "remaining": "Item 4: bounded tests are not unbounded or formal proofs; the external review selects which invariants need stronger verification.",
             "evidence": [
               "crates/capability-core/tests/exhaustive_revocation.rs",
               "docs/roadmap-pipeline/receipts/B05-T2.json",
@@ -1757,7 +1792,7 @@
       },
       {
         "id": "B06",
-        "remaining": "Complete applicable LP scenarios; Native local AI/model/download routes; No-telemetry/fallback scenario evidence.",
+        "remaining": "Rechecked 2026-12-02 at main 6d1cfe01. Open items: (1) native evidence for every applicable LP scenario of the 31-row matrix (B with the owner of each row); (2) native whole-scenario egress evidence for no telemetry and no silent cloud or relay fallback (B with N); (3) native local AI on a validated pinned model with an LP scenario proving no inference network authority (L01 runtime and model loader, B for the LP scenario); (4) native downloader, app and model install paths with separated permissions and their negatives (A, L and B); (5) refreshed residual-risk publication once items 1-4 land.",
         "requirements": [
           {
             "description": "Applicable LP scenarios pass natively on independent OS",
@@ -1765,8 +1800,8 @@
             "verification": [
               "native"
             ],
-            "observation": "31-row evidence matrix exists. Current mapping has1 native core denial(LP10) and30 none; LP10 is partial network-handle scenario, not a full31-scenario or even complete LP10 acceptance. LP12 has only update-path evidence.",
-            "remaining": "Complete applicable LP scenarios unproved; structural checker does not establish semantic coverage or authenticity.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged. The 31-row matrix maps 1 partial native core denial (LP10) and 30 rows without native evidence; LP12 has update-path evidence only.",
+            "remaining": "Item 1: complete applicable LP scenarios natively; the structural checker does not establish semantic coverage or authenticity.",
             "evidence": [
               "docs/verification/b06-lp-matrix-20261123/README.md",
               "docs/verification/b06-lp-matrix-20261123/matrix.json",
@@ -1779,8 +1814,8 @@
             "verification": [
               "source"
             ],
-            "observation": "Binding privacy contract forbids telemetry/fallback; LP13 remains no mapped complete-scenario evidence. Existing bounded network packet oracles do not cover all installation/periodic product activity.",
-            "remaining": "Native whole-scenario egress/absence-of-fallback evidence missing.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged. The privacy contract forbids telemetry and fallback; LP13 has no complete scenario evidence, and bounded network packet oracles do not cover installation or periodic product activity.",
+            "remaining": "Item 2: native whole-scenario egress and absence-of-fallback evidence.",
             "evidence": [
               "docs/LOCAL-PRIVACY-CONTRACT.md",
               "docs/verification/b06-lp-matrix-20261123/matrix.json"
@@ -1788,14 +1823,20 @@
           },
           {
             "description": "Local AI executes on independent OS with no inference network authority",
-            "implementation": "missing",
-            "verification": [],
-            "observation": "Matrix and B06-T3 state native model-loader/AI rows remain blocked; host work does not establish native inference.",
-            "remaining": "Native local AI runtime/model validation and corresponding LP scenarios missing.",
+            "implementation": "partial",
+            "verification": [
+              "native"
+            ],
+            "observation": "updated 2026-12-02 @6d1cfe01: a capability-free ring-3 AI job (no IPC endpoint, no network authority) runs a two-layer Qwen2-style decoder fixture on generated BF16 weights natively under the native-ai-job profile (AIJOB:PASS, raw 33, bit-identical to the host oracle; #538, wired into native-system.yml); a no_std BPE tokenizer (#599) and the host-tested sealed artifact model (#633) exist. No pinned real model is loaded or validated natively, and no LP scenario maps this run.",
+            "remaining": "Item 3: native model loader and validation of the pinned model, an inference request path, and an LP scenario showing the inference process holds no network handle.",
             "evidence": [
               "docs/verification/b06-lp-matrix-20261123/README.md",
               "docs/roadmap-pipeline/ledger.json",
-              "docs/LOCAL-PRIVACY-CONTRACT.md"
+              "docs/LOCAL-PRIVACY-CONTRACT.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/experiments/ai/native-job/README.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/kernel/src/m2/m3/ai_job.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/tools/run_ai_job.py",
+              "https://github.com/BaryonOS/BaryonOS/pull/538"
             ]
           },
           {
@@ -1804,8 +1845,8 @@
             "verification": [
               "native"
             ],
-            "observation": "Network app isolation/revocation and signed-update refusal have bounded native evidence. Model/package/update are three distinct paths; only OS update denial is mapped.",
-            "remaining": "Native downloader/app/model integration and all required permission negatives absent.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged for downloads. Network app isolation/revocation and signed-update refusal have bounded native evidence; model, package and update are three distinct paths and only OS update denial is mapped.",
+            "remaining": "Item 4: native downloader, app and model integration with all required permission negatives.",
             "evidence": [
               "docs/verification/b06-lp-matrix-20261123/README.md",
               "docs/verification/n04-successor-20261124/network-service-helper-report.json",
@@ -1818,8 +1859,8 @@
             "verification": [
               "source"
             ],
-            "observation": "Each matrix row records explicit residual scope; native mapping meaning and limitations documented.",
-            "remaining": "None within this scoped requirement.",
+            "observation": "updated 2026-12-02 @6d1cfe01: unchanged. Each matrix row records its residual scope; native mapping meaning and limits are documented.",
+            "remaining": "Item 5: republish once items 1-4 change the residual risks.",
             "evidence": [
               "docs/verification/b06-lp-matrix-20261123/README.md",
               "docs/verification/b06-lp-matrix-20261123/matrix.json"
@@ -1829,7 +1870,7 @@
       },
       {
         "id": "A02",
-        "remaining": "Host package/installer and provenance mechanisms exist, but no native end-to-end package lifecycle/authority enforcement exists.",
+        "remaining": "Updated 2026-12-02 @6d1cfe01 (A-owned row, owner decision 27 Nov 12:50Z; score and status unchanged). Host package/installer/provenance core exists; #650 adds a single-source host fixture of the anchored source-registry snapshot (domain 2 per B). Remaining: (1) durable authenticated multi-source registry with exact intent/candidate binding, precise revoke fencing and install-commit reauthorisation (A, B review); (2) native AppSources freshness-anchor domain and grant after B's S7 sequence (B); (3) one-shot AuthorizedImage launch with immutable bytes (A with K, B review); (4) native installer service and persistent store adapter with install/remove/update QEMU cases (A); (5) native negative tests that installation grants no authority (A); (6) independent verification (verifier other than A).",
         "requirements": [
           {
             "description": "Support multiple selected package sources with provenance checks",
@@ -1837,8 +1878,8 @@
             "verification": [
               "host"
             ],
-            "observation": "SourceRegistry supports explicit sources, generation-checked add/rotate/revoke and dual Ed25519/ML-DSA-65 package verification tied to image/ELF policy.",
-            "remaining": "Durable authenticated source registry, authorized actor and publisher-anchor recovery are not implemented; policy remains an in-memory core.",
+            "observation": "Updated 2026-12-02 @6d1cfe01 (A-owned row, owner decision 27 Nov 12:50Z; score and status unchanged). SourceRegistry supports explicit sources, generation-checked add/rotate/revoke and dual Ed25519/ML-DSA-65 verification. #650 host fixture (sdk/app-management/tests/source_registry_anchor.rs) models snapshot reconstruction, anchor compare-and-extend, lost-reply recovery and pending-revoke closure for one source; B re-reviewed it (#536 issuecomment-7227351536).",
+            "remaining": "Fixture authentication and storage are simulated booleans. Missing: exact authenticated intent/candidate binding for unsubmitted commands, multi-source revoke fencing that keeps unrelated sources active, install-commit reauthorisation, a durable store and the native B-managed anchor domain (#536 issuecomment-7227360867).",
             "evidence": [
               "crates/app-package-core/src/lib.rs",
               "docs/implementation/APP-PACKAGES.md",
@@ -1853,7 +1894,7 @@
               "host"
             ],
             "observation": "Installer composes verifier, immutable artifact transaction, catalogue and journal; A02-T1 source/test hashes match receipt and 38+10 host test evidence.",
-            "remaining": "No persistent native store adapter, installer service, dynamic authenticated app-image loading/launch chain or native recovery execution.",
+            "remaining": "No persistent native store adapter, installer service, one-shot AuthorizedImage launch chain (K preflight review #536 issuecomment-7227735977, B review open) or native install/remove/update/recovery QEMU cases.",
             "evidence": [
               "sdk/app-management/src/installer.rs",
               "sdk/app-management/src/catalog.rs",
@@ -1870,7 +1911,7 @@
               "host"
             ],
             "observation": "Package metadata has no rights declaration; verification returns a loading description without launch authority and installer contract confers no authority.",
-            "remaining": "An actual native installation/launch path and negative enforcement tests are missing, so the complete runtime property cannot be accepted.",
+            "remaining": "Needs the native install/launch path plus negative QEMU tests showing an installed app holds no file, NAS, network or admin capability; until then the property is host-only.",
             "evidence": [
               "crates/app-package-core/src/lib.rs",
               "sdk/app-management/src/installer.rs",
@@ -1882,7 +1923,7 @@
       },
       {
         "id": "A03",
-        "remaining": "Updated 2026-11-27 @2f9df421 (owner decision 27 Nov 12:50Z, A-owned row): a native ring-3 grant broker now enforces per-object grants over volume domain 0 with hostile-helper and exit/fault retirement tests. Still missing: the trusted permission dialog (U, currently a labelled fixture) and an independent verification for acceptance.",
+        "remaining": "Updated 2026-12-02 @6d1cfe01 (A-owned row, owner decision 27 Nov 12:50Z; score and status unchanged). A native ring-3 broker enforces per-object STAT/READ grants on volume domain 0 and retires them on exit/fault (#531, #535, #583, #593, #635). Owner direction 27 Nov: A03 stays fail-closed TEST-only until a trusted session-principal source exists (#536 issuecomment-7227628903, U issuecomment-7227651173). Remaining: (1) session-principal binding specification with K/U/B GO (A); (2) kernel-issued session identity (session_id, user_id, generation) bound to the capability lifecycle, with native negative tests (K); (3) trusted session flow that creates and retires it (U); (4) object-ownership/scope check before any prompt, zero prompts for another user's object (A, B review); (5) trusted permission dialog replacing the kernel-written fixture (A with U; U/B/K design GO on issuecomment-7219926332); (6) broker grants bound to the session principal and retired with it, native cases in hosted CI (A, CI); (7) independent verification (verifier other than A).",
         "requirements": [
           {
             "description": "Native applications use Material objects",
@@ -1907,7 +1948,7 @@
               "native"
             ],
             "observation": "Updated 2026-11-27 @2f9df421: task-grant core binds app/process incarnation/object/revision/rights (host). A native ring-3 broker authorises every request by the kernel-supplied sender PID (T2a #531 aa6d1c70, T2b #535 a004e3dc), is the sole client of a read-only volume domain 0 with STAT/READ only (T2c-1 #583 28e7ee1a, T2c-2 #593 7ee91d92), and retires a client's grants when its reply endpoint reports Revoked after exit or fault (T2c-3 #635 2f9df421, owner option A; capability-core pin #579 95553a22). Each native case gives raw QEMU exit 33.",
-            "remaining": "The trusted permission dialog is a labelled kernel-written fixture until U delivers it; exit detection is polled; only QEMU x86_64 is tested; no independent verification or human audit yet.",
+            "remaining": "The trusted dialog is still a labelled kernel-written fixture; the principal is the kernel PID mapped to a fixed app identity with no session or user binding; exit detection is polled; only QEMU x86_64; no independent verification.",
             "evidence": [
               "https://github.com/BaryonOS/BaryonOS/blob/2f9df4214a7c3fefe7a681c75c62911a7326080d/sdk/examples/task-grant-broker/README.md",
               "https://github.com/BaryonOS/BaryonOS/blob/2f9df4214a7c3fefe7a681c75c62911a7326080d/docs/handoffs/A/T2C-SPEC.md",
@@ -1927,7 +1968,7 @@
               "native"
             ],
             "observation": "Updated 2026-11-27 @9efd5739: natively, a hostile helper using the same client ELF claims the owner's identity in every request, including a forged RETIRE, and every request is denied; the broker uses only the kernel-supplied sender PID. The helper holds endpoint rights only and no volume handle (T2b #535, T2c-2 #593).",
-            "remaining": "Helpers are tested as separate processes only; no extension or plug-in model exists yet; only QEMU x86_64 is tested; no independent verification or human audit.",
+            "remaining": "Helpers are separate processes only; no extension/plug-in model exists; helper denial does not yet cover a second session or user; only QEMU x86_64; no independent verification.",
             "evidence": [
               "https://github.com/BaryonOS/BaryonOS/blob/9efd573989749056306c7e9540b0edcf365c549a/sdk/examples/task-grant-broker/src/client.rs",
               "https://github.com/BaryonOS/BaryonOS/blob/9efd573989749056306c7e9540b0edcf365c549a/kernel/src/m2/m3/task_grant.rs",
@@ -1939,7 +1980,7 @@
       },
       {
         "id": "A04",
-        "remaining": "Document editing is native-proven; internet/media/file-exchange apps and realistic suite-wide task evidence remain incomplete.",
+        "remaining": "Updated 2026-12-02 @6d1cfe01 (A-owned row, owner decision 27 Nov 12:50Z; score and status unchanged). Document editing is native-proven. Remaining: (1) BR0 Chromium/Gecko comparison and engine choice (A with B, N, G; owner GO 27 Nov); (2) native browser or controlled port with a realistic internet task (A, depends on N01-N04); (3) native media app path (image viewer integration, audio after H03) (A, H); (4) native open/save/export portal for file exchange (A with U, S09); (5) realistic task evidence across the minimum app set (U06 participants, owner lever).",
         "requirements": [
           {
             "description": "Internet use through a native application or controlled port",

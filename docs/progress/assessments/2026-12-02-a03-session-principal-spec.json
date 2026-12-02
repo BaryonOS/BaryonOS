@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "claude/a03-session-principal-spec-20261202",
+  "task": "A03 GOLF box 1: specify the kernel-issued session-principal binding for K, U and B review",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Docs-only design proposal; no code, build or test exists for the session identity. A03 remains open and fail-closed TEST-only per the owner direction of 27 Nov."
+}

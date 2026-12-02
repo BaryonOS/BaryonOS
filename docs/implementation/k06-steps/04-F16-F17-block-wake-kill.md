@@ -7,7 +7,7 @@
 > "on `<commit>`" describe that date.
 
 **Date:** 6 November 2026 · **Base:** the head of step 02 (F3/F4) [not yet built]
-**Branch/worktree:** `fix/k06-f16-f17-sched-protocol` in `/home/simon/projects/nieuw-os-k06-f16`
+**Branch/worktree:** `fix/k06-f16-f17-sched-protocol` in `<home>/projects/nieuw-os-k06-f16`
 **Spec:** `K06-SMP.md` §2 (INV-3, INV-5, INV-7), §6.1, §6.3, §6.4; ADR-053 (IPC wait), ADR-074;
 audit findings F16, F17 and F1 (the `on_cpu` protocol from #230 remains the basis).
 
