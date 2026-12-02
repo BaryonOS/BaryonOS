@@ -41,8 +41,8 @@ is an owner candidate (section 5) until the project owner decides it.
 |---|---|---|---|
 | Interaction | frozen | U with R | PROTOCOL.md §7 |
 | Storage: create, edit, save, reopen and hash-check one document | frozen | S with R | PROTOCOL.md §6 |
-| Full storage: fill, refusal, recovery after freeing space | open | S | S1 |
-| Integrity observer: check set and check points, consistency across cold starts | open | S | S2, S3 |
+| Full storage: fill, refusal, recovery after freeing space | open; S answered, integration pending. VM cases exist (M6e Quota/Full; S08 `full` with ENOSPC and cold recovery). Open per S: refusal copy on the final image, reproducible filling of the final image, physical evidence | S | S1, [#530 issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925) |
+| Integrity observer: check set and check points, consistency across cold starts | open; S answered, integration pending. Reference: host-oracle domain digests plus the hash chain (M6E acceptance). Existing cuts are process kills without cache loss; ACPI S5 covers orderly shutdown. Open per S: real power-cut evidence | S | S2, S3, [#530 issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925) |
 | Network action per cycle | open; N answered, integration pending | N | N1, [#530 issuecomment-7351496068](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351496068) |
 | Network failure set and injection, VM-FR and HW-FR | open; N answered, integration pending. Open per N: native TCP reset, user-visible copy (N with U), physical injection (N with H) | N | N2, N3, [#530 issuecomment-7351496068](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351496068) |
 | CPU and IPC pressure on the native window session | open | U | U1, U2 |
@@ -63,6 +63,7 @@ All logs are local. Nothing is logged over a network.
 
 - Cycle length and module order (U2).
 - Repeated external network traffic over the 24-hour run (N1).
+- Integrity check points per cold start and at the end of the run (S2).
 - The failure-injection schedule: which failure, and how often per cycle or per N cycles (N2, S1).
 
 ## 6. Freeze rule
