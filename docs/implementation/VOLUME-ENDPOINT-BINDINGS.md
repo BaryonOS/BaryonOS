@@ -100,9 +100,11 @@ The trusted adapter, never a wire operation, uses these calls:
 
 - `open_create_only(domain) -> Result<u32, Status>`: issues a new
   `CreateOnly` identifier bound to `domain` with an empty created set.
-- `end_binding(id)`: ends a `CreateOnly` binding. It discards every staged
-  upload or install session begun under that identifier (counted like
-  `detach`) and forgets its created set. Ending is idempotent.
+- `end_binding(id) -> usize`: ends a `CreateOnly` binding. It discards every
+  staged upload or install session begun under that identifier (counted like
+  `detach`), forgets its created set and returns the number of sessions it
+  discarded. Ending is idempotent: a repeated call changes nothing and
+  returns 0.
 - `handle_bound(domain, binding, body, disk)` and
   `handle_for_bound(domain, principal, binding, body, disk)`: the existing
   `handle` and `handle_for` with an explicit binding. `handle` and
@@ -144,8 +146,9 @@ For every request the order is:
    (principal 0, `uncertain`, staged-session `Busy`, `Quota`).
 3. For `CreateOnly` only: the create-only session rule (4.2), also before
    those pre-checks and before any session is taken or replaced. For `Full`:
-   the replacement rule of 4.3, before the token pre-check and the install
-   `Busy` check.
+   the replacement rule and the continuation refusal of 4.3, both before the
+   token pre-check and the install `Busy` check, so a `Full` continuation of a
+   create-only session returns `Access`, never `Busy`.
 4. The existing pre-checks of `handle` and `handle_for`, then the
    `uncertain` check and the global `read_only` check.
 5. The per-operation state checks, including the create-only state rules of
@@ -270,16 +273,20 @@ R8 requires them natively.
 
 ## 7. Negative tests (host, R4)
 
-Every test runs on the in-memory `Disk`. Unless stated otherwise, each first
-stages a `Full` session (once legacy, once token-bound), and after each
-refusal checks that the table bytes, the disk write counter and
-`staged(domain)` are unchanged and that a following `Full` COMMIT of that
-session succeeds.
+Every test runs on the in-memory `Disk`. Unless stated otherwise, each class
+refusal and session test first stages a `Full` session (once legacy, once
+token-bound), and after each refusal checks that the table bytes, the disk
+write counter and `staged(domain)` are unchanged and that a following `Full`
+COMMIT of that session succeeds. The occupied-slot BEGIN of N20 and the
+history tests N20f to N20h start without a staged session, because a staged
+`Full` session makes a create-only BEGIN return `Busy` before its state rule
+(4.2); where they check a `Full` session, they stage it after the binding's
+own writes.
 
 | ID | Case | Expected | Killing mutation |
 |---|---|---|---|
 | N19 | ReadOnly sends each mutating operation of the build (BEGIN, APPEND, COMMIT, ABORT, DELETE, RENAME, RESTORE, PURGE, META, COLLECTION, TRANSACT, SHUTDOWN, and with `l2-install` the four INSTALL operations) through `handle_bound` and, where the operation exists there, `handle_for_bound` | `Access` -5; nothing changed; reads still succeed | an operation missing from the refusal (one test per operation); a refusal that runs after `sessions[domain].take()` |
-| N19-C | the binding classifier over every `u16` operation code, in builds with and without `l2-install` | exactly the 4.1 set permitted for ReadOnly; exactly the 4.1 set plus the 4.2 state-ruled set for CreateOnly | a deny-list in place of the allow-list (unreachable through `handle`, because wire validation returns `NoSys` beyond `LAST`) |
+| N19-C | a direct unit test of the binding classifier, not a request through `handle`, over every `u16` operation code, in builds with and without `l2-install` | exactly the 4.1 set permitted for ReadOnly; exactly the 4.1 set plus the 4.2 state-ruled set for CreateOnly | a deny-list in place of the allow-list (unreachable through `handle`, because wire validation returns `NoSys` beyond `LAST`) |
 | N19a | ReadOnly while the service is `uncertain`; ReadOnly BEGIN through `handle_for_bound` while a token-bound session is staged | `Access`, not `Unknown` or `Busy` | binding check after the `uncertain` check or after the `handle_for` pre-checks |
 | N19b | `archive::export` and `archive::export_v2` through ReadOnly | identical archive bytes to a `Full` export | none (positive) |
 | N20 | CreateOnly: BEGIN into a present slot it did not create; DELETE; RENAME; PURGE; RESTORE; TRANSACT; SHUTDOWN | `Access` -5; every existing object keeps its revision; nothing changed | BEGIN permitted on any present slot; the occupied check only at COMMIT (BEGIN stages a session); a missing class refusal (one test per operation) |
@@ -306,8 +313,8 @@ mutation run, 2 December 2026).
 1. This specification; independent AI security reviews 1 to 4 (section 9);
    review 4 approved revision 3.
 2. Host implementation in `services/volume` with the tests of section 7. The
-   existing volume, archive, install and L2 restore host tests stay unchanged
-   and pass.
+   existing volume, archive, install and L2 restore host tests must stay
+   unchanged and pass.
 3. Native mapping and native N19/N20 in R5/R6 (5.1).
 
 A specification is not an implementation, and a host test is not native
