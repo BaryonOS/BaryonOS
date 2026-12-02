@@ -143,6 +143,8 @@ struct Store {
     unlinks: u64,
     read_plan_pages: usize,
     released: u64,
+    /// Holder-owned SEND endpoint for the IPC window-buffer refusal (stage 29).
+    ipc_endpoint: u64,
 }
 static mut STORE: Store = Store {
     registry: match Registry::new(ID) {
@@ -166,6 +168,7 @@ static mut STORE: Store = Store {
     unlinks: 0,
     read_plan_pages: 0,
     released: 0,
+    ipc_endpoint: 0,
 };
 /// Ordered artifact frames; separate from `STORE` so the `artifact_read`
 /// copy callback can read it while the registry is mutably borrowed.
@@ -657,11 +660,12 @@ pub(super) fn detach(pid: u64, address: &mut Paging) {
         );
     }
     require(address.artifact_entry() == 0, b"DETACH_ENTRY");
-    for entry in store().grants.iter_mut() {
+    // One borrow of the store; `grants` and `registry` are disjoint fields.
+    let st = store();
+    for entry in st.grants.iter_mut() {
         if let Some(g) = *entry {
             if g.pid == pid {
-                store()
-                    .registry
+                st.registry
                     .drop_grant(g.binding)
                     .unwrap_or_else(|_| fail(b"DROP_GRANT"));
                 *entry = None;
@@ -1169,10 +1173,18 @@ fn step(s: &mut State) -> bool {
             expect(r, E_FAULT, b"MAP_OUTPUT_IN_WINDOW");
         }
         29 => {
-            let Some(r) = run(s, HOLDER, 0x20, [h, BASE, 320, 0, 0, 0]) else {
+            // A valid SEND endpoint, so the refusal comes from the buffer plan
+            // and not from check_endpoint.
+            if store().pending[HOLDER].is_none() {
+                store().ipc_endpoint = m4::engine()
+                    .create_endpoint(s.processes[HOLDER].pid)
+                    .unwrap_or_else(|_| fail(b"IPC_ENDPOINT"));
+            }
+            let ep = store().ipc_endpoint;
+            let Some(r) = run(s, HOLDER, 0x20, [ep, BASE, 320, 0, 0, 0]) else {
                 return false;
             };
-            require(rax(r) < 0, b"IPC_FROM_WINDOW");
+            expect(r, E_FAULT, b"IPC_FROM_WINDOW");
             pass(b"WINDOW_BUFFERS_REFUSED");
         }
         // Test 16: the map right never implies verify or read.
