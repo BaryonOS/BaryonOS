@@ -7,7 +7,7 @@
 > "on `<commit>`" describe that date.
 
 **Date:** 6 November 2026 · **Base:** the head of step 04 (F16/F17) [not yet built]
-**Branch/worktree:** `fix/k06-f19-f15-icr-quarantine` in `/home/simon/projects/nieuw-os-k06-f19`
+**Branch/worktree:** `fix/k06-f19-f15-icr-quarantine` in `<home>/projects/nieuw-os-k06-f19`
 **Spec:** `K06-SMP.md` §2 (INV-5), §3.3, §4.2 (level 60 ICR), §6.2a, §7.1 step 6; ADR-071, -072;
 audit findings F19 and F15.
 

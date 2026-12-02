@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "0da758994bb696a3f552216e0109f4e5f546b18d",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/guard-privacy-scrub-20261202",
+  "task": "Scrub the PR guard resume pointer of local paths and record the publication privacy pre-check",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Documentation-only change to the guard handoff. It adds no native, physical or human acceptance evidence and accepts no criterion."
+}

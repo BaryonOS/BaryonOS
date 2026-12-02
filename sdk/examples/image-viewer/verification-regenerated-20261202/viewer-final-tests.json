@@ -1,0 +1,14 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "--locked",
+    "--offline",
+    "--manifest-path",
+    "sdk/examples/image-viewer/Cargo.toml"
+  ],
+  "cwd": "/work",
+  "started_unix": 1796207955.2963367,
+  "duration_s": 0.855292558670044,
+  "returncode": 0
+}

@@ -37,16 +37,23 @@ in `docs/progress.json`, the S09 specifications and GitHub.
   --json databaseId,workflowName,status --jq '[.[] | select(.status !=
   "completed" and .workflowName != "Merge hold")]'` must print exactly `[]`;
   any other output, including empty output on an API error, means wait.
-- **Open PRs:** the ADR amendments for catalog v2 V1–V9, DUALDISK O4 (b)
-  and the post-wake remount (branch
-  `claude/s09-adr-catalog-v2-remount-20261127`; its number is in the live
-  handoff). `docs/DECISIONS.md` is lead-owned, so G reviews it before it is
-  enqueued. Copilot review quota is
-  exhausted until 3 December 2026; Codex review quota is exhausted; use an
-  independent subagent review.
+- **Open PRs:** at most one primary S PR; its number, head and state are in
+  the live handoff. S pushes and enqueues its own merge-ready PRs without a
+  guard or owner permission (`ADR-MERGE-QUEUE-AUTONOMY-20261126`,
+  `ADR-GOVERNANCE-AUTONOMY-20261127` item 4); a change to the lead-owned
+  `docs/DECISIONS.md` still follows its own review rule. Copilot review quota
+  is exhausted until 3 December 2026 and Codex review quota is exhausted; use
+  an independent subagent review.
+- **Roadmap sprint (#667):** S works on S09 only. Its remaining items are the
+  `remaining` fields of the S09 `delivery_review` rows in `docs/progress.json`
+  and the `GOLF S09` checklist comment on #667, one box per item with its
+  owner. Every S PR names the box it closes; work that closes no box waits.
+  When the last box closes and the evidence is stored, S sends the criterion
+  ID and evidence links to the PR guard, which performs formal acceptance.
 - **Live handoff:** the newest comment starting with `HANDOFF S` on the
   coordination issue #610; currently
-  https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7219609815
+  https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7229219907 (verify
+  that no newer one exists)
   (task, invariants, write set, branch and HEAD, decisions, commands with
   exit codes, not run, risks, next safe action). This file plus that comment
   are the canonical S state; no chat history, memory or specific tool is
@@ -164,15 +171,14 @@ None outside the ADR branch.
 
 ## Next executable task
 
-1. Land the K5 native fixtures (M6e stage `k5`, 35 stages): CI's D2
-   review of the two workflow pins and an independent security review of
-   the kernel diff.
-2. `RemountRefused` and the post-wake remount code after the ADR amendment;
-   the native PW cases after H's T5d-T, T5e and UNLOCK.
-3. O12 owner-binding design with B and the user/session owner; O1
-   remembered-VERIFY store; catalog v2 implementation after V1–V9 (#569).
-4. R5: destination service binary in the test profile on disk 1 with
-   `DEST:ID:TEST-ONLY` and a scripted dialog.
+The open boxes of the `GOLF S09` checklist on #667, in this order unless a
+dependency forces another: R4 (volume read-only and create-only bindings,
+N19/N20); catalog v2 host completion (mixed-copy rule, DELETE/META/
+RECORD-VERIFY, N-V1 to N-V21, oracle and R3 extended to v2); R5 (destination
+service natively in the test-only disk-1 profile, after CI's hosted R3 run);
+R6; O1 remembered-VERIFY store; O12 owner-binding design with B and U; R7
+with U; R8 review and the owner's activation decision. The post-wake remount
+code and its native PW cases follow H's T5d-T, T5e and UNLOCK.
 
 Merge procedure (owner decision of 26 November 2026, confirmed in the S
 session): S enqueues its own merge-ready PRs in the merge queue without a
