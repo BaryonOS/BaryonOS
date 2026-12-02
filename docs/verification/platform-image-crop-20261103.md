@@ -84,7 +84,7 @@ geen volledige upstream-codeaudit, licentieadvies of runtime-isolatie.
 ## Exacte uitgevoerde controles
 
 Werkdirectory
-`/home/simon/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-image-crop`.
+`<home>/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-image-crop`.
 Rust 1.90.0, bestaande cc-wrapper/sysroot uit random-environment.sh;
 `CARGO_TARGET_DIR="$PWD/target/platform-image-crop-host"`.
 

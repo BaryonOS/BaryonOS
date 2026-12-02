@@ -40,7 +40,7 @@ image-codec-closure en gecontroleerde zune-JPEG-vendorpatch.
 ## Uitgevoerd bewijs
 
 Werkdirectory
-`/home/simon/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-bmp`.
+`<home>/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-bmp`.
 Rust 1.90.0, bestaande `/tmp/nieuw-os-c-toolchain/cc-wrapper` en sysroot;
 `CARGO_TARGET_DIR="$PWD/target/platform-bmp-host"`.
 Geen installatie/download of wijziging aan bestaande lockfiles.
