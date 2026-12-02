@@ -40,15 +40,21 @@ const REPAIR: u64 = 3;
 /// recovers the NAS on the same disk and reconciles through Head.
 const OFFLINE: u64 = 4;
 const RESUME: u64 = 5;
+/// P04 LP-25 revoke window: boot 1 dies after revoke's volume WRITE and before
+/// its history PURGE; boot 2 repairs that image and completes the eviction.
+const REVOKE_INTERRUPT: u64 = 6;
+const REVOKE_REPAIR: u64 = 7;
 // Guest word 216 = 1 only after the fixture kernel observed the NAS exit.
 const NAS_EXITED: u64 = 216;
 // NAS word 208 = 1 only after the repair boot saw `ReopenRequired`, purged the
 // retained history and recovered. Word 40 = 2 marks the fixture interruption.
 const REPAIRED: u64 = 208;
 const INTERRUPTED: u64 = 2;
-/// P04-T1 interrupt stage only: PURGE requests left before the NAS process
-/// dies. Armed to 2 by an Evict on an Active namespace (revoke's PURGE, then
+/// Interrupt stages only: PURGE requests left before the NAS process dies.
+/// P04-T1 arms 2 on an Evict of an Active namespace (revoke's PURGE, then
 /// evict's), so the process exits after evict's WRITE ACK and before its PURGE.
+/// The revoke-window stage arms 1 on the administrator's Revoke of an Active
+/// namespace, so the process exits after revoke's WRITE ACK and before its PURGE.
 static PURGES_BEFORE_EXIT: AtomicUsize = AtomicUsize::new(0);
 
 // SAFETY: This acceptance manifest maps exactly this private 64-KiB RW/NX
@@ -252,7 +258,7 @@ fn volume_storage(first_request: u64) -> VolumeStorage<Rpc> {
 }
 
 fn server(mode: u64) -> ! {
-    let recover = matches!(mode, COLD | REPAIR | RESUME);
+    let recover = matches!(mode, COLD | REPAIR | RESUME | REVOKE_REPAIR);
     let binding =
         LocalBinding::new(support::word(160), support::word(168)).unwrap_or_else(|_| fail(1));
     check(
@@ -271,7 +277,7 @@ fn server(mode: u64) -> ! {
     };
     let storage = volume_storage(1);
     let mut entropy = NativeEntropy(EntropySource::from_handle(handle(48)));
-    let mut service = if mode == REPAIR {
+    let mut service = if matches!(mode, REPAIR | REVOKE_REPAIR) {
         // Explicit startup repair, never an implicit retry: plain recovery
         // must refuse the retained history first. Cleanup validates the
         // current snapshot before purging, so it cannot pick older authority.
@@ -320,6 +326,14 @@ fn server(mode: u64) -> ! {
             if mode == INTERRUPT && bytes[6..8] == (Op::Evict as u16).to_le_bytes() {
                 PURGES_BEFORE_EXIT.store(2, Ordering::Relaxed);
             }
+            // Only the administrator's Revoke: the guest's own Revoke attempt is
+            // denied without a publication and must not arm a later PURGE.
+            if mode == REVOKE_INTERRUPT
+                && matches!(ingress, Ingress::Administrator)
+                && bytes[6..8] == (Op::Revoke as u16).to_le_bytes()
+            {
+                PURGES_BEFORE_EXIT.store(1, Ordering::Relaxed);
+            }
             let now = native::monotonic_ticks().unwrap_or_else(|_| fail(7));
             let context = RequestContext {
                 binding: &binding,
@@ -367,9 +381,16 @@ fn admin(recover: bool) -> ! {
     let mut rpc = Rpc::new(56, 64, 160);
     let invitation = if recover {
         let usage = rpc.call(Frame::new(Op::UsageAt, 1), None);
+        // The repaired revoke-window image is still Revoked with the guest's
+        // 96-byte ciphertext copy; the evict below removes it.
+        let (status, used) = if support::word(112) == REVOKE_REPAIR {
+            (NamespaceStatus::Revoked, 96)
+        } else {
+            (NamespaceStatus::Evicted, 0)
+        };
         check(
-            usage.data[0] == NamespaceStatus::Evicted as u8
-                && usage.data[4..12] == [0; 8]
+            usage.data[0] == status as u8
+                && usage.data[4..12] == [used, 0, 0, 0, 0, 0, 0, 0]
                 && usage.revision == 2,
             30,
         );
@@ -622,10 +643,11 @@ fn guest(recover: bool) -> ! {
     finish()
 }
 
-/// P04-T1 interrupt stage: one guest commits synthetic opaque bytes and
-/// exits; the administrator evicts the Active namespace, whose reply never
-/// comes because the NAS dies before evict's history PURGE.
-fn admin_interrupt() -> ! {
+/// Interrupt stages: one guest commits synthetic opaque bytes and exits. In
+/// P04-T1 the administrator evicts the Active namespace and the NAS dies
+/// before evict's history PURGE; in the revoke-window stage it revokes and the
+/// NAS dies before revoke's history PURGE. The reply never comes.
+fn admin_interrupt(revoke: bool) -> ! {
     let mut rpc = Rpc::new(56, 64, 160);
     let mut create = Frame::new(Op::Invite, 1);
     create.value = 128;
@@ -644,10 +666,10 @@ fn admin_interrupt() -> ! {
             && usage.data[4..12] == [96, 0, 0, 0, 0, 0, 0, 0],
         60,
     );
-    let mut evict = named(Op::Evict, namespace);
-    evict.request = rpc.next;
-    let bytes = evict.encode(false).unwrap_or_else(|_| fail(61));
-    // Publish the waiting marker before Evict: the NAS may exit, and the
+    let mut cut = named(if revoke { Op::Revoke } else { Op::Evict }, namespace);
+    cut.request = rpc.next;
+    let bytes = cut.encode(false).unwrap_or_else(|_| fail(61));
+    // Publish the waiting marker before the request: the NAS may exit, and the
     // kernel check word 40, before this process runs again after the send.
     stack_mark();
     support::put(40, INTERRUPTED);
@@ -871,13 +893,13 @@ fn guest_resume(resume: bool) -> ! {
 pub extern "C" fn nas_main() -> ! {
     native::check_abi().unwrap_or_else(|_| fail(97));
     let mode = support::word(112);
-    if mode > RESUME {
+    if mode > REVOKE_REPAIR {
         fail(98);
     }
-    let recover = matches!(mode, COLD | REPAIR);
+    let recover = matches!(mode, COLD | REPAIR | REVOKE_REPAIR);
     match (support::word(120), mode) {
-        (0, INTERRUPT) => admin_interrupt(),
-        (3, INTERRUPT) => guest_interrupt(),
+        (0, INTERRUPT | REVOKE_INTERRUPT) => admin_interrupt(mode == REVOKE_INTERRUPT),
+        (3, INTERRUPT | REVOKE_INTERRUPT) => guest_interrupt(),
         (0, OFFLINE | RESUME) => admin_resume(mode == RESUME),
         (3, OFFLINE | RESUME) => guest_resume(mode == RESUME),
         (0, _) => admin(recover),
