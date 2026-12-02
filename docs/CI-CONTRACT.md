@@ -1177,6 +1177,11 @@ Status after phase 3; phase 4 adds no new limit beyond "Selection". Limits marke
   qemu-smoke, CodeQL and the acceptance hold are unchanged. `shadow` (above)
   is the separate emergency switch for the enforcement itself.
 
+## Stable obligation references
+
+- ADR-MERGE-HOLD-20261113: `.github/workflows/merge-hold.yml` runs `tools/merge_hold.py` for the SHA-bound merge hold.
+- ADR-CI-SECURITY-ALERTS-20261111: `.github/workflows/security-alerts.yml` runs `tools/security_alerts_summary.py` for the public-safe alert summary.
+
 ## Public-infrastructure isolation (owner decision of 2 December 2026)
 
 Record: #667 issuecomment-7342147227, part 2. Public workflows never reach the project owner's private
