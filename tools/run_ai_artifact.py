@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Run and validate the L01 S1 artifact-window profile (`native-ai-artifact`).
+
+ADR-L01-ARTIFACT-MAP-20261127, design `docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md`
+section 5 (native tests 7-16) and the contract rows 0xA0-0xA3. This runner is the
+single source of the synthetic artifact length and of its reference digest: the
+digest is a host SHA-256 of the public pattern, a TEST STUB the kernel compares
+byte for byte, because no ring-3 verifier hashes yet (S2).
+"""
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+import re
+import shutil
+import struct
+import uuid
+
+from common import ROOT, BUILD, environment, qemu_machine, regular_files_below, save_json, sha256, source_hash, without_acpi_diagnostics
+from build_users import inspect_user
+from run import run_guest
+from run_fpu import FORBIDDEN, check_guest_run, load_json, private_path, publish_json
+
+FEATURE = "native-ai-artifact"
+PAGE = 4096
+PAGES = 3072
+LENGTH = (PAGES - 1) * PAGE + 8
+TABLES = 1 + -(-PAGES // 512)
+BASE = 0x8000_0000
+READ_CHUNK = 65536
+READ_CALLS = -(-LENGTH // READ_CHUNK) + 1
+USER_QUOTA = 2048
+BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
+END = ("AIART:CLEANUP:PASS", "AIART:PASS", "M1:PASS")
+SCOPE = ("Opt-in native-ai-artifact TEST profile (L01 S1): a kernel-filled 3,072-page synthetic artifact "
+         "(no model bytes) sealed, read by a named system verifier through artifact_read, verified against "
+         "a build-time host SHA-256 TEST STUB (no runtime hash, so no integrity claim), and mapped read-only/NX "
+         "at PDPT entry 2 into a named system holder; refusals, faults, unlink on exit/fault, slot reuse and "
+         "frame recovery are checked. Evidence limits: QEMU TCG qemu64, one CPU, 256 MiB; no physical "
+         "hardware, SMP, sleep/wake, performance, real-model or inference claim.")
+
+
+def pattern(i: int) -> int:
+    """Public synthetic content: little-endian word i (mirrors the kernel and the probe)."""
+    return ((i * 0x9E3779B97F4A7C15) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0xA5A5_5A5A_C3C3_3C3C
+
+
+def artifact_bytes(length: int = LENGTH) -> bytes:
+    if length % 8:
+        raise ValueError("Artifact length must be a whole number of words")
+    return struct.pack(f"<{length // 8}Q", *(pattern(i) for i in range(length // 8)))
+
+
+def reference_digest(length: int = LENGTH) -> str:
+    return hashlib.sha256(artifact_bytes(length)).hexdigest()
+
+
+def build_users() -> tuple[dict, dict]:
+    """Shared builder hook: kernel ELF/digest environment and inspected probe report."""
+    from build_users import build_users as build_probe
+    probe = private_path(build_probe("artifact").resolve(), regular=True)
+    digest = reference_digest()
+    report = {"probe_elf": inspect_user(probe), "probe_sha256": sha256(probe),
+              "length": LENGTH, "pages": PAGES, "reference_digest_test_stub": digest}
+    return {"NOS_AI_ARTIFACT_ELF": str(probe), "NOS_AI_ARTIFACT_SHA256": digest}, report
+
+
+def number(value: int) -> str:
+    return f"{value:020d}"
+
+
+def expected_lines(digest: str) -> list[str]:
+    """The exact serial sequence after M2:PASS; '#' marks a checked free number."""
+    def created(generation: int) -> list[str]:
+        return [f"AIART:GENERATION:{number(generation)}", f"AIART:PAGES:{number(PAGES)}",
+                f"AIART:TABLES:{number(TABLES)}", f"AIART:LENGTH:{number(LENGTH)}", "AIART:FILL_SEAL:PASS"]
+
+    def released(generation: int) -> list[str]:
+        return [f"AIART:RELEASED_GENERATION:{number(generation)}", f"AIART:ZERO_PAGES:{number(PAGES)}"]
+
+    def fault(code: int, cr2: int) -> list[str]:
+        return [f"AIART:FAULT:VECTOR:{number(14)}", f"AIART:FAULT:CODE:{number(code)}",
+                f"AIART:FAULT:CR2:{number(cr2)}"]
+
+    link, unlink_exit, unlink_fault = (f"AIART:LINK:LINKS:{number(1)}", f"AIART:UNLINK:CAUSE=EXIT:LINKS:{number(0)}",
+                                       f"AIART:UNLINK:CAUSE=FAULT:LINKS:{number(0)}")
+    return [
+        "AIART:BUDGET_PLUS_ONE:PASS", *created(1), "AIART:APP_GRANT_REFUSED:PASS",
+        "AIART:DUAL_RIGHT_REFUSED:PASS", f"AIART:DIGEST:TEST_STUB:{digest}", "AIART:MANIFEST:PASS",
+        "AIART:MAP_BEFORE_VERIFIED_REFUSED:PASS", "AIART:READ_PLAN_REFUSED_BEFORE_COPY:PASS",
+        "AIART:WINDOW_POINTERS_REFUSED:PASS", f"AIART:READ_PLAN_PAGES:{number(17)}", "AIART:READ_ALL_GEN1:PASS",
+        "AIART:MISMATCH_REJECTED:PASS", *released(1), "AIART:REUSE_WHILE_STALE_REFUSED:PASS",
+        "AIART:REVOKED_HANDLE_REFUSED:PASS", *created(2), "AIART:GENERATION_2_CREATED:PASS",
+        f"AIART:READ_CALLS:{number(READ_CALLS)}", "AIART:READ_ALL_GEN2:PASS", "AIART:VERIFIED:PASS",
+        link, "AIART:HOLDER_PRIVATE_FRAMES:#", f"AIART:SCANNED_WORDS:{number(LENGTH // 8)}",
+        "AIART:MAPPED_PATTERN_AND_ZERO_TAIL:PASS", "AIART:WINDOW_BUFFERS_REFUSED:PASS",
+        "AIART:RIGHTS_DISTINCT:PASS", "AIART:RESERVED_ENOSYS:PASS", *fault(4, BASE), "AIART:PEER_DENIED:PASS",
+        unlink_exit, "AIART:EXIT_WHILE_LINKED:PASS",
+        link, unlink_fault, *fault(7, BASE + 0x123), "AIART:WRITE_FAULTS:PASS",
+        link, unlink_fault, *fault(21, BASE), "AIART:EXEC_FAULTS:PASS",
+        link, f"AIART:UNMAP:LINKS:{number(0)}", *fault(4, BASE + 8), "AIART:UNMAP_FLUSHED:PASS",
+        "AIART:STALE_HANDLE_AFTER_SLOT_REUSE:PASS", *released(2),
+        f"AIART:LIFETIMES:{number(10)}", f"AIART:FAULTS:{number(4)}", f"AIART:UNLINKS:{number(4)}",
+        f"AIART:RELEASES:{number(2)}", "AIART:FREE_FRAMES:#", *END,
+    ]
+
+
+def validate_sequence(stdout: str, digest: str) -> dict:
+    """Strict serial parser: exact order, exact values, nothing extra."""
+    if not isinstance(stdout, str) or len(stdout) > 128 * 1024 or any(word in stdout for word in FORBIDDEN):
+        raise ValueError("Malformed or failed native serial output")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("Malformed reference digest")
+    lines = without_acpi_diagnostics(stdout).splitlines()
+    if lines.count(BOOT[0]) != 1:
+        raise ValueError("Missing or repeated EBS handoff")
+    start = lines.index(BOOT[0])
+    if any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|AIART:)", line) for line in lines[:start]):
+        raise ValueError("Unexpected marker before EBS")
+    observed = lines[start:]
+    expected = list(BOOT) + expected_lines(digest)
+    if len(observed) != len(expected):
+        raise ValueError(f"Expected {len(expected)} native lines after EBS, observed {len(observed)}")
+    free = {}
+    for line, want in zip(observed, expected):
+        if want.endswith(":#"):
+            label = want[:-1]
+            match = re.fullmatch(re.escape(label) + r"([0-9]{20})", line)
+            if not match:
+                raise ValueError(f"Malformed numeric field {label}")
+            free[label] = int(match.group(1))
+        elif line != want:
+            raise ValueError(f"Missing, reordered or unexpected marker (expected {want})")
+    private = free["AIART:HOLDER_PRIVATE_FRAMES:"]
+    frames = free["AIART:FREE_FRAMES:"]
+    if not 0 < private < USER_QUOTA or frames == 0:
+        raise ValueError("Private frames not below USER_QUOTA or no free frames")
+    return {"holder_private_frames": private, "free_frames_after_cleanup": frames,
+            "artifact_bytes": LENGTH, "artifact_pages": PAGES, "read_calls": READ_CALLS}
+
+
+def validate_build(build: Path, frozen: str) -> dict:
+    private_path(build)
+    manifest = load_json(private_path(build / "manifest.json", regular=True))
+    if (manifest.get("kernel_feature") != FEATURE or manifest.get("loader_feature") is not None
+            or manifest.get("source_fingerprint_version") != 3 or manifest.get("source_sha256") != frozen
+            or manifest.get("sdk_runtime") is not False or manifest.get("document_session") is not False):
+        raise ValueError("Build the native-ai-artifact profile on the current source first")
+    probe = private_path(build / "users/artifact_probe.elf", regular=True)
+    report = manifest.get("ai_artifact")
+    digest = reference_digest()
+    if (not isinstance(report, dict) or report.get("probe_sha256") != sha256(probe)
+            or report.get("probe_elf") != inspect_user(probe) or report.get("length") != LENGTH
+            or report.get("pages") != PAGES or report.get("reference_digest_test_stub") != digest):
+        raise ValueError("Unbound, stale or malformed artifact probe build report")
+    kernel_bytes = private_path(build / "esp/kernel.elf", regular=True).read_bytes()
+    if probe.read_bytes() not in kernel_bytes:
+        raise ValueError("Artifact probe bytes are not embedded in the kernel")
+    expected = {"esp/kernel.elf": manifest["kernel"]["sha256"], "esp/EFI/BOOT/BOOTX64.EFI": manifest["loader"]["sha256"]}
+    for name, value in expected.items():
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value) or sha256(private_path(build / name, regular=True)) != value:
+            raise ValueError("Kernel or loader hash mismatch")
+    files = {path.relative_to(build).as_posix() for path in regular_files_below(build / "esp", validate_path=private_path)}
+    if files != set(expected):
+        raise ValueError("Unexpected ESP artifact")
+    return {"manifest": manifest, "expected": expected, "digest": digest, "probe_sha256": report["probe_sha256"]}
+
+
+def run_ai_artifact() -> dict:
+    build = private_path(BUILD).resolve(strict=True)
+    if not build.is_relative_to(ROOT):
+        raise ValueError("NOS_BUILD_DIR must be inside the checkout")
+    result_path = private_path(build / "native-ai-artifact-result.json")
+    # A failure before the guarded block must not leave an earlier passing result behind.
+    result_path.unlink(missing_ok=True)
+    frozen = source_hash()
+    bound = validate_build(build, frozen)
+    qemu = shutil.which("qemu-system-x86_64", path=environment()["PATH"])
+    if qemu is None:
+        raise RuntimeError("Missing QEMU")
+    qemu_hash = sha256(Path(qemu))
+    private_path(build / "run")
+    inputs = private_path(build / ("ai-artifact-inputs-" + uuid.uuid4().hex[:10]))
+    inputs.mkdir()
+    shutil.copyfile(build / "users/artifact_probe.elf", inputs / "artifact_probe.elf")
+    save_json(inputs / "build-manifest.json", bound["manifest"])
+    checks = {"before_launch_source_unchanged": source_hash() == frozen}
+    report = {"schema_version": 1, "scope": SCOPE, "passed": False, "checks": checks,
+              "source_fingerprint_version": 3, "source_sha256": frozen,
+              "reference_digest_test_stub": bound["digest"], "artifact_length": LENGTH,
+              "probe_sha256": bound["probe_sha256"], "qemu_entry_path": qemu, "qemu_entry_sha256": qemu_hash,
+              "inputs_directory": str(inputs)}
+    required = BOOT + ("AIART:MANIFEST:PASS",) + END
+    try:
+        if not all(checks.values()):
+            raise ValueError("Source changed while freezing build inputs")
+        guest = run_guest(FEATURE, timeout=300, required_markers=required, expected_exit=33,
+                          forbidden_markers=FORBIDDEN, expected_kernel_sha256=bound["expected"]["esp/kernel.elf"],
+                          expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"])
+        report["guest"] = guest
+        report["raw_qemu_exit"] = guest.get("raw_qemu_exit")
+        check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, required)
+        checks["guest_exit_command_and_artifacts"] = True
+        report["observed"] = validate_sequence(guest["stdout"], bound["digest"])
+        checks["serial_sequence_strict"] = True
+        checks["after_run_source_unchanged"] = source_hash() == frozen
+        checks["qemu_entry_unchanged"] = sha256(Path(qemu)) == qemu_hash
+        checks["probe_snapshot"] = sha256(inputs / "artifact_probe.elf") == bound["probe_sha256"]
+        checks["build_manifest_snapshot"] = load_json(inputs / "build-manifest.json") == bound["manifest"]
+        validate_build(build, frozen)
+        checks["build_artifacts_unchanged"] = True
+        report["passed"] = all(checks.values())
+    except Exception as error:  # Any failure still publishes a failing report (e.g. TimeoutExpired).
+        report["error"] = f"{type(error).__name__}: {error}"
+    publish_json(result_path, report)
+    return report
+
+
+if __name__ == "__main__":
+    result = run_ai_artifact()
+    print(f"native-ai-artifact passed={result['passed']} raw_qemu_exit={result.get('raw_qemu_exit')} "
+          f"result={BUILD / 'native-ai-artifact-result.json'}" + (f" error={result['error']}" if "error" in result else ""))
+    raise SystemExit(0 if result["passed"] else 1)
