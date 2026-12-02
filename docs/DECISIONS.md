@@ -739,6 +739,50 @@ evidence). The broker, the syscalls and every physical protocol are NOT RUN.
 <!-- adr-slot: spare-1 -->
 
 <!-- adr-slot: spare-2 -->
+## ADR-K-SESSION-PRINCIPAL-20261202 — kernel-issued session principal for A03
+
+**Status:** decided by Specialist K within the kernel mandate, implementing
+the A03 specification `docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md`, which
+K, U and B approved on `3a55f66c` (#536 issuecomment-7342156605, B
+issuecomment-7342156145, U issuecomment-7342244866). It follows the owner
+direction of 27 November 2026 (#536 issuecomment-7227628903). No owner
+decision is reserved here: the Security Floor, D1–D3 and the A03 acceptance
+text are unchanged.
+
+**Decision:**
+- The principal `(session_id, user_id, generation)` of a requester comes only
+  from the kernel record of the sending process. Its key is
+  `index | generation << 32`; key 0 never names a session.
+- `SESSION_ISSUE` (`1 << 18`) and `SESSION_OBSERVE` (`1 << 19`) are
+  manifest-only, non-delegable typed rights. Only kernel bootstrap grants
+  them; a session-bound process can never act with `SESSION_ISSUE`.
+- A process's binding is written once, at registration (inherited from its
+  spawner, or named by the issuer for the session's first process), and is
+  immutable for its lifetime.
+- Delivery is a query (`session_of` by PID, `session_query` by key), not a
+  stamped message word: the ring-3 runtime refuses a received message whose
+  reserved word is nonzero. PIDs are never reused within a boot, so a query
+  can only describe the sender or refuse.
+- Lock and unlock keep the key; every `Locked → Active` advances
+  `unlock_epoch`. Retirement marks the session `Retiring` (every query
+  refuses), ends every bound process, and frees the slot with a new
+  generation only after the last bound process passed `Engine::exit`; a slot
+  whose generation would overflow is retired permanently.
+- When the issuer ends, its sessions freeze (`Locked`, no issuer); only a
+  later kernel-sourced `SESSION_ISSUE` holder may re-adopt or retire them.
+- Syscalls `0xB0`–`0xB4` exist only in the TEST profile
+  `test-session-principal` (single CPU); the SMP retirement path and a
+  product profile need their own change.
+
+**Evidence limits:** host tests and engine mutation controls in
+`crates/capability-core`; one TEST-only native fixture
+(`docs/implementation/A03-SESSION-KERNEL-FIXTURE.md`) with a labelled session
+service. No user authentication, lock-screen security, SMP retirement or
+broker binding (A03 box 7) is demonstrated by this decision.
+
+**Rollback:** revert the commit; no persisted state or ABI outside the TEST
+profile depends on it.
+
 
 <!-- adr-slot: spare-3 -->
 

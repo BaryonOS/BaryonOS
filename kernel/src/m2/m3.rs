@@ -120,7 +120,22 @@ mod qsim_job;
 #[cfg(feature = "native-sdk-app")]
 #[cfg_attr(feature = "native-ipc-wait", path = "m3/wait_fixture.rs")]
 #[cfg_attr(feature = "native-task-grant", path = "m3/task_grant.rs")]
+#[cfg_attr(feature = "test-session-principal", path = "m3/session_fixture.rs")]
 mod sdk_app;
+// A03 session principal syscalls 0xB0-0xB4 (GOLF K-KERNEL K1c), TEST-only for now.
+#[cfg(feature = "test-session-principal")]
+mod session;
+#[cfg(all(
+    feature = "test-session-principal",
+    any(
+        feature = "native-smp-m3",
+        feature = "native-smp-legacy",
+        feature = "native-ipc-wait",
+        feature = "native-task-grant",
+        feature = "native-system"
+    )
+))]
+compile_error!("test-session-principal is a separate single-CPU M4 fixture profile");
 #[cfg(feature = "native-supervisor")]
 #[cfg_attr(feature = "native-system", allow(dead_code))]
 mod supervisor;
@@ -2383,6 +2398,14 @@ fn event(source: *const u64) -> *const u64 {
         if matches!(number, 0x70..=0x72) || cfg!(feature = "test-system-net-link") && number == 0x74
         {
             let (rax, rdx) = network::syscall(state, current, number, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
+        #[cfg(feature = "test-session-principal")]
+        let supervisor_call = supervisor_call || matches!(number, 0xb0..=0xb4);
+        #[cfg(feature = "test-session-principal")]
+        if matches!(number, 0xb0..=0xb4) {
+            let (rax, rdx) = session::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
