@@ -79,17 +79,16 @@ about 17:05Z; N's delta check on this PR confirms it).
 | Link down and up | withdrawal, offline state | re-lease and re-resolution | QMP `set_link` | `--case link`; libslirp uplink mode 12 (#701, draft) |
 | DHCP NAK | lease refused | reacquire | synthetic peer | `--case dhcp` |
 | Device reset | quarantine, no stale TX | service restored | runner case | `run_network_service.py --case device-reset` |
-| TCP reset, loss or backpressure | bounded error, no hang | next request succeeds | open (host tests only) | to be named by N |
-| Revoke of a live network grant | access denied | grant stays denied after reconnect | broker revoke | to be named by N |
+| TCP reset, loss or backpressure | bounded error, no hang | next request succeeds | `tools/test_tcp_system.py --scenario baseline` (reset, refused, blackhole, retransmit) and `--scenario loss-backpressure` | `docs/verification/tcp-loss-backpressure-20261103` |
+| Revoke of a live network grant | access denied | grant stays denied after reconnect | `tools/run_network_service.py --case revoke` (kernel feature `test-net-service-revoke`) | `docs/verification/n04-native-revoke-20261105` |
 
 Integrity checks after each network fault, around every cold start and at shutdown (N):
-the broker handle and socket count is back to baseline (no leak); a revoked grant stays
+the broker handle and socket count is back to baseline (no leak; no verified runner marker exists yet, so this check is still to implement before the freeze); a revoked grant stays
 denied after reconnect; the DHCP lease is re-acquired; no unauthorised frame reaches the
 peer.
 
 Open items, from N:
 
-- Native TCP reset injection. Only host tests exist.
 - The user-visible copy and state for each failure (N with U). The artefacts above prove broker and stack outcomes only.
 - Physical injection on reference hardware (N with H).
 
