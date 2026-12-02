@@ -4,14 +4,14 @@ Implementation of amendment H04-TXDOWN of ADR-H04-LINK-20261119 (#600): a TX com
 
 ## Scope and binding
 
-- Base: `main` `d7743678`. Tested head: `770cc658` (implementation commit `92a29485`, N's review change binding the -27 exemption to `0x71`, and two merges of `main`; source fingerprint v3 `f4d61a812630c5a6…`, identical on every run below). The tree was not changed between the byte-identity builds, the S3 control and the native runs. Earlier sets of runs on `92a29485` over `main` `6d1cfe01` (`d79cff00b67cb95f…`), on `99845aec` (`8d715dc20b0b7a40…`) and on `97b06cbf` (`32e5f399461c6199…`) gave the same results and are superseded. The last merge of `main` brought in `#660` (kernel-core, paging, build.py), which is why the feature-off identity and the native cases were repeated.
+- Base: `main` `e80f4244`. Tested head: `a48cf7af` (implementation commit `92a29485`, N's review change binding the -27 exemption to `0x71`, three merges of `main` and three non-blocking review fixes in the runner and its tests; source fingerprint v3 `2fdb1879b0135e36…`, identical on every run below). The tree was not changed between the byte-identity builds, the S3 control and the native runs. Earlier sets of runs on `92a29485` over `main` `6d1cfe01` (`d79cff00b67cb95f…`), on `99845aec` (`8d715dc20b0b7a40…`) on `97b06cbf` (`32e5f399461c6199…`) and on `770cc658` (`f4d61a812630c5a6…`) gave the same results and are superseded. The last merge of `main` brought in `#660` (kernel-core, paging, build.py), which is why the feature-off identity and the native cases were repeated.
 - Changed (test profiles only, all under `cfg(feature = "test-system-net-link*")`): `kernel/src/m2/m3/network.rs` and `system.rs`, `kernel/Cargo.toml` (features `test-system-net-link-txdown`, `-txdown2`, `-txctl`), `sdk/runtime/src/native.rs` (`NET_TX_EDGE = -27`), `sdk/examples/net-probe/src/main.rs` (modes 3/4/5), `tools/run_net_link.py`, `tools/net_test_peer.py`, `tools/build.py`, `tools/run_system.py`, `tools/tests/test_net_link.py`.
 - Not changed: `.github/**` (hosted wiring is CI's, #494), `DECISIONS.md`, `docs/handoffs/H/CURRENT.md`, the ABI (`abi_info` stays 1.5) and every product API.
 - Review: N reviews the `syscall()` exemption and the `tx_edge_completed <= tx_completed` assertion (#529); N's pre-implementation correction for the control probe (issue #600 comment 7223451657) is implemented as written.
 
 ## Feature-off byte identity (amendment requirement)
 
-Builds with the link features off: `main` `d7743678` and the tested head, both built in the same checkout path (the rustc crate hash depends on the path, so comparisons across directories are not valid) with clean target directories and rustc 1.90.0. `.text` and `.data` are byte-identical; sizes are equal.
+Builds with the link features off: `main` `e80f4244` and the tested head, both built in the same checkout path (the rustc crate hash depends on the path, so comparisons across directories are not valid) with clean target directories and rustc 1.90.0. `.text` and `.data` are byte-identical; sizes are equal.
 
 | Binary | .text bytes | .text SHA-256 | .data bytes | .data SHA-256 |
 |---|---:|---|---:|---|
