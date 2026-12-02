@@ -277,3 +277,4 @@ review; it never resets, cleans or stashes on its own.
 - **Evidence:** this container has QEMU 8.2 with TCG only (no KVM), no physical
   devices and no human participants. Physical-hardware, user-study and
   external-audit clauses stay open regardless of pipeline results.
+- **Redactions:** under the project-owner decision of 2 December 2026, absolute local path prefixes in receipt `command` strings may be replaced with `<home>/`; only the prefix changes and every other byte is kept. Redacted so far: `A03-T1.json`.
