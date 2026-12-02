@@ -2841,6 +2841,32 @@ class CiImpactShadowTests(unittest.TestCase):
         self.assertLess(steps.index(candidate), steps.index(coverage))
         self.assertEqual(steps[1]["with"], {"host-dependencies": "true"})
 
+    def test_s09_destination_cross_check_runs_both_directions_fail_closed(self):
+        """S09 R3: the Rust/oracle differential must never pass vacuously in host-quality."""
+        steps = self.ci["jobs"]["host-quality"]["steps"]
+        step, = [s for s in steps if s.get("name", "").startswith("S09 R3 destination oracle")]
+        root = "${{ github.workspace }}/build/"
+        self.assertEqual(step["env"], {
+            "DEST_ORACLE_OUT": root + "dest-oracle",
+            "DEST_REVERSE_OUT": root + "dest-reverse",
+            "DEST_REVERSE_IN": root + "dest-reverse",
+        })
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("if", step)
+        run = step["run"].splitlines()
+        order = [
+            "--test oracle_images",
+            'test "$forward" -gt 0',
+            "tests.test_volume_destination_disk.RustCrossCheck",
+            "tests.test_volume_destination_disk.ReverseDifferential",
+            'test "$reverse" -gt 0',
+            "--test reverse_differential",
+        ]
+        positions = [next(i for i, line in enumerate(run) if marker in line) for marker in order]
+        self.assertEqual(positions, sorted(positions))
+        names = [s.get("name", "") for s in steps]
+        self.assertLess(names.index("Root Rust host tests"), names.index(step["name"]))
+
     def test_shadow_job_reports_progress_rows_without_gating(self):
         """CI-PROG-1 P1 (owner, 27 Nov 2026): advisory row report, pull_request only, never fails the job."""
         steps = self.ci["jobs"]["ci-impact-shadow"]["steps"]
