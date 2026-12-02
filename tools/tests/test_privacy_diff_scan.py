@@ -91,7 +91,9 @@ class PatternGaps(unittest.TestCase):
             "mac-address": ["wlx" + hexes, "wwx" + hexes],
             "serial-field": ['ENV{ID_' + 'SERIAL_SHORT}=="' + "WD-WCC6Y1234567" + '"',
                              'ENV{ID_' + 'SERIAL}=="' + "WDC_WD10EZEX-00B_WD-WCC6Y1234567" + '"',
-                             'ATTRS{' + 'serial}=="' + "AB12_CD34EF" + '"'],
+                             'ATTRS{' + 'serial}=="' + "AB12_CD34EF" + '"',
+                             "E: ID_" + "SERIAL=" + "WDC_WD10EZEX-08WN4A0_WD-WCC6Y0123456", "E: ID_" + "SERIAL=" + "WD_WX12345678",
+                             "ser" + "ial: " + "AB_CDEF123456", "ser" + "ial = " + "1A.2B3C4D5E6F"],
             "home-path": ["/" + "home/" + "\u00e9" + "ric/x"],
             "windows-user-path": ["C:" + "\\" + "Users" + "\\" + "\u00c9" + "lodie"],
         }

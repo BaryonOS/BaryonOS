@@ -62,7 +62,7 @@ RULES = {
         re.compile(
             r"(?i)(?<![A-Za-z0-9])(?:id_)?(?:serial(?:[_ -]?(?:number|no|short))?|product[_-]?uuid|system[_-]?uuid|"
             r"board[_-]?serial|chassis[_-]?serial)(?![A-Za-z0-9])[\"']?\s*[:=]\s*[\"']?"
-            r"([A-Za-z0-9][A-Za-z0-9-]{5,}+)(?!\s*\()"),
+            r"([A-Za-z0-9][\w.-]{5,}+)(?!\s*\()"),
         re.compile(r"\biSerial\s+\d+\s+([A-Za-z0-9][A-Za-z0-9-]{5,}+)"),  # lsusb -v
         re.compile(r"(?i)\b(?:ATTRS?|ENV)\{(?:serial|ID_SERIAL(?:_SHORT)?)\}\s*==\s*\"([A-Za-z0-9][\w.-]{5,}+)\""),  # udev
     ],
