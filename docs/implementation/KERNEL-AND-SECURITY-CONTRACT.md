@@ -160,6 +160,62 @@ An extend is reported as successful only after the prescribed read-back.
 Sources: [cold-freshness anchor](COLD-FRESHNESS-ANCHOR.md) and
 [K's interface review](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7226874939).
 
+### L01 S1 artifact window (`native-ai-artifact` TEST profile)
+
+ADR-L01-ARTIFACT-MAP-20261127 maps one sealed, verified, read-only and
+non-executable artifact (model weights) into a process at PDPT entry 2. The
+four calls below exist only in the `native-ai-artifact` TEST profile and
+return `-2 ENOSYS` in every other profile, as do the reserved numbers
+`0xA4`–`0xAF` in every profile. The existing ABI version applies. These rows
+specify the planned native dispatch; no profile dispatches them yet. The
+[artifact state machine and registry](../../crates/kernel-core/src/artifact.rs)
+and the [rights](../../crates/capability-core/src/lib.rs) are host-tested.
+
+| No. | Name | Arguments (register order) | Result on success | Right |
+|---|---|---|---|---|
+| `0xA0` | `artifact_map` | handle, output pointer, 16, 0, 0, 0 | 16 bytes `{base: u64, length: u64}` written, RDX=0 | `ARTIFACT_MAP` |
+| `0xA1` | `artifact_verify` | handle, digest pointer, 32, 0, 0, 0 | RDX=0; the artifact is `Verified` | `ARTIFACT_VERIFY` |
+| `0xA2` | `artifact_read` | handle, buffer pointer, length 1–65,536, 0, 0, 0 | RDX=bytes copied, 0 at the end | `ARTIFACT_VERIFY` |
+| `0xA3` | `artifact_unmap` | handle, 0, 0, 0, 0, 0 | RDX=0; PDPT entry 2 is empty | `ARTIFACT_MAP` |
+
+No artifact address, length, offset or digest is accepted from user space:
+the kernel returns base and exact length, keeps the read cursor in the
+artifact state and compares the verifier's digest with the manifest-pinned
+reference. Both rights are manifest-only and non-delegable, never imply each
+other, are never held by one process at the same time (`create` refuses with
+`-5 EACCESS`), and are granted only to named system principals of the boot
+manifest, never through an application manifest.
+
+Validation order: unused arguments and length → right (`-4`, `-5`, `-6` from
+the capability engine) → binding of the handle to the live artifact
+generation → user buffer (the copy rules above; any pointer range reaching
+`0x80000000`, including the artifact window itself, gives `-3 EFAULT`) →
+artifact state → commit. Every refusal leaves the state, read cursor, link
+count, PDPT entry 2 and the caller's buffer unchanged. `artifact_read` checks
+all of up to 17 destination pages before copying a byte.
+
+Artifact-specific codes. K confirmed these numbers and the 16-byte `artifact_map`
+output on 2 December 2026 ([#688 review](https://github.com/BaryonOS/BaryonOS/pull/688#issuecomment-7342587570));
+no other profile assigns them. Because a grant is bound before `Verified`,
+`artifact_map` checks the artifact state again at map time.
+
+| Code | Meaning |
+|---|---|
+| `-10 EREVOKED` | The handle is bound to an earlier artifact generation |
+| `-30 ESTATE` | Wrong artifact state, for example map before `Verified`, read or verify after `Verified` or `Rejected` |
+| `-31 EINCOMPLETE` | `artifact_verify` before the read cursor reached the length |
+| `-32 EMISMATCH` | Digest differs; the artifact is now `Rejected` and never links |
+| `-33 EBUSY` | `artifact_map` while PDPT entry 2 is already linked |
+| `-34 ENOTMAPPED` | `artifact_unmap` without a link |
+
+Link accounting is serial on the single CPU of this profile. Process exit
+and termination unlink a remaining link before the address space is
+destroyed. A new artifact generation is refused while a grant bound to the
+previous generation survives, and generations are never reused. Sources:
+[model mapping design](LOCAL-AI-L01-MODEL-MAPPING.md) sections 4–5,
+[K's interface answers](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7219369139)
+and [B's rights review](https://github.com/BaryonOS/BaryonOS/pull/633#issuecomment-7222078227).
+
 ## 5. Capability and IPC model
 
 ### Handles and rights

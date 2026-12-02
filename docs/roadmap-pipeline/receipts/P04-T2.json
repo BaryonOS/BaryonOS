@@ -15,7 +15,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-gn7_0zje.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/p04-target"
       },
       "sha256": "2a29d37bd787755e21d8c037e4e8ee6f0375d42eb451e26ec6918c106a13efd1"
@@ -36,7 +36,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-q09g_00f.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/p04-target"
       },
       "sha256": "b14bff71ffb8c1575cae77983c810908ec6f71316e80029b1d205c2c2089855c"
@@ -54,7 +54,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-80_8bqt0.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/p04-target"
       },
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -71,7 +71,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-a6q_f_si.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/p04-target"
       },
       "sha256": "015a22f994952e536845fae8372aa55c5cdd0abd5027e453952afdf000f2f7eb"
@@ -92,7 +92,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-at5uyy_z.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/p04-target"
       },
       "sha256": "6db2dbbf0be3f4bfe89a56ef01c3bcbbfee974148173b644710316f473266208"
@@ -110,7 +110,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-4ijyf_5b.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/p04-target"
       },
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -130,7 +130,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-qsdl1t96.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/p04-target"
       },
       "sha256": "7b05a24f9014cf530c3cb684682ca511f73e045783b357f46e4be5e4bf3683ec"
@@ -150,7 +150,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-3xwxhej9.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/p04-target"
       },
       "sha256": "5d8a174d448d59185fd227bcbab9c964e39b10a9c2e28965972cfb0c833dd854"
@@ -170,7 +170,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-y56ujxnd.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/p04-target"
       },
       "sha256": "ccea17206411a7ebe36a01b7f98da865774039d6528a041196a00ac07bad6870"
@@ -186,7 +186,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-nyxk6ya4.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/p04-target"
       },
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
