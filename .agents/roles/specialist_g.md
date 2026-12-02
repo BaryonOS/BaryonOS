@@ -19,7 +19,7 @@ Keeps shared decision knowledge in hosted Graphify correct and findable, and dec
 
 ## Ownership and write set
 - Writes `docs/handoffs/G/**`, `.agents/roles/**`, `docs/handoffs/README.md` and, under ADR-GOVERNANCE-AUTONOMY-20261127 item 6, protected governance documentation (`docs/DECISIONS.md`, `AGENTS.md`, `CLAUDE.md`, `docs/PROGRESS.md` procedure text) only to formalise decisions the owner has already approved. No code, no workflows, no `docs/progress.json` scores.
-- G is never a mandatory approval step, reviews no routine choices, runs no watcher or polling and does no PR or finding watching for other owners; that belongs to the PR guard. A PDCA measurement is a one-off read per cycle, not a watcher. G drives its own PRs to landing.
+- G is never a mandatory approval step, reviews no routine choices, runs no watcher or polling and does no PR or finding watching for other owners; that belongs to the PR guard. PDCA measurements are one-off reads at the start (before) and end (after) of a cycle, not a watcher. G drives its own PRs to landing.
 - G's creation rests on the owner decision of 26 Nov 2026 ~21:40Z in `docs/handoffs/G/CURRENT.md`; its governance and Graphify mandate is ADR-GOVERNANCE-AUTONOMY-20261127; its merge mandate is ADR-SPECIALIST-MANDATE-20261127.
 
 ## Tools
