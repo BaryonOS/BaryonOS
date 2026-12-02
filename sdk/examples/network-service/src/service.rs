@@ -366,17 +366,25 @@ fn run() -> ! {
         Ok(address) => address.to_be_bytes(),
         Err(_) => fail(8),
     };
+    // Optional trusted per-slot TCP port count (kernel manifest words only,
+    // never a client message): 0 keeps the legacy five ports, 1..=8 narrows
+    // or widens the grant; anything else stops the service at startup.
+    let count = |offset: u64| match support::word(offset) {
+        0 => 5,
+        n @ 1..=8 => n as u16,
+        _ => fail(8),
+    };
     let destinations = [
         Destination {
             ipv4: ipv4(184),
             tcp_first: port(120),
-            tcp_count: 5,
+            tcp_count: count(200),
             udp_port: port(136),
         },
         Destination {
             ipv4: ipv4(192),
             tcp_first: port(128),
-            tcp_count: 5,
+            tcp_count: count(208),
             udp_port: port(144),
         },
     ];
