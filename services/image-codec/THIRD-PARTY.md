@@ -60,10 +60,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-## zune-core 0.5.3
+## zune-core 0.5.4
 
-Source: https://static.crates.io/crates/zune-core/zune-core-0.5.3.crate
-SHA-256: `d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b`
+Source: https://static.crates.io/crates/zune-core/zune-core-0.5.4.crate
+SHA-256: `c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18`
 Selected licence: MIT.
 
 MIT License

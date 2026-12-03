@@ -17,11 +17,16 @@ be ``ready`` only while none of the owner decisions that block it is open, and a
 record is accepted only when the accepted records its protocol requires exist
 with the same target, ``source_sha256``, ``source_commit`` and inventory
 SHA-256. Every failure rejects the record (fail closed).
+
+Every file in a record directory must also pass the privacy scan (``--scan``, ``--scan-diff``): it rejects the
+excluded classes of ADR-HW-PRIVACY-ISOLATION-20261202 part B (addresses, identifiers, personal paths, secrets,
+dumps and non-text files) without echoing the matched text. It is a heuristic lint, not proof of absence.
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import codecs
 import datetime
 import fnmatch
 import hashlib
@@ -168,6 +173,215 @@ def _json(path: Path) -> object:
         return json.loads(_read(path, MAX_JSON))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise EvidenceError(f"{path.name} is not valid JSON: {error}") from error
+
+
+# Privacy scan (ADR-HW-PRIVACY-ISOLATION-20261202, part B). A lint over text that is about to be published. It names
+# the file, line and rule of every hit and never echoes the matched text, so a scan log cannot republish what it
+# caught. It is a heuristic and no proof of absence: it backs up default-deny sanitisation (only allowlisted fields
+# are emitted) and owner review; it replaces neither. Values written as <placeholder> are accepted.
+# Bracketed literals such as [~] keep this file from matching its own patterns.
+# Two tiers: "public" rules hold for any public repository text (the owner's binding list: home paths, usernames,
+# hostnames, MAC and IP addresses, serials, keys and credentials); "physical" adds UUIDs, hex dumps and default-deny
+# for non-text files, for physical evidence directories.
+_HEX = r"[0-9A-Fa-f]"
+# A key followed by a concrete identifier-like value; a placeholder (<x>, [x], {x}) or a call such as f(...) is not.
+_VALUE = r"""["']?\s*[:=]\s*["']?(?P<value>[A-Za-z0-9][A-Za-z0-9._@/+-]*+)(?![\w.@/+-]*\()"""
+# Project-defined synthetic identifiers of QEMU runs (never hardware): virtio serials and NIC addresses.
+SYNTHETIC_SERIAL_PREFIX = "NOS-"
+SYNTHETIC_MAC_PREFIXES = ("52:54:00:", "02:00:00:00:00:", "ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00")
+
+
+def _ipv4_allowed(match: re.Match) -> bool:
+    octets = [int(part) for part in match[0].split(".")]
+    inverse = ~int.from_bytes(bytes(octets), "big") & 0xFFFFFFFF
+    # Leading 0 or 255 is only the unspecified address, broadcast or a netmask (contiguous leading ones).
+    return ((octets[0] in (0, 255) and inverse & (inverse + 1) == 0)
+            or octets[0] == 127 or octets[:3] == [10, 0, 2]  # loopback, QEMU user net
+            or octets[:3] in ([192, 0, 2], [198, 51, 100], [203, 0, 113]))  # RFC 5737 documentation ranges
+
+
+def _uuid_allowed(match: re.Match) -> bool:
+    return match[0].lower() in ("00000000-0000-0000-0000-000000000000", "c12a7328-f81f-11d2-ba4b-00a0c93ec93b")
+
+
+def _mac_allowed(match: re.Match) -> bool:
+    return match[0].lower().replace("-", ":").startswith(SYNTHETIC_MAC_PREFIXES)
+
+
+def _serial_allowed(match: re.Match) -> bool:
+    value = match["value"]
+    # A serial number carries a digit; "serial: PASS" is a test result, not an identifier.
+    return value.startswith(SYNTHETIC_SERIAL_PREFIX) or not any(ch.isdigit() for ch in value)
+
+
+_IPV6_HEAD = r"(?:[23][0-9A-Fa-f]{3}|[Ff][CcDd][0-9A-Fa-f]{2}|[Ff][Ee][89ABab][0-9A-Fa-f])"  # global, ULA, link-local
+# (rule, tier, pattern, allowed(match) or None); a line is a hit when some match is not allowed.
+PRIVACY_RULES = (
+    ("mac-address", "public", re.compile(rf"(?<![0-9A-Za-z:-])(?:{_HEX}{{2}}[:-]){{5}}{_HEX}{{2}}(?![0-9A-Za-z:-])"),
+     _mac_allowed),
+    ("ipv4-address", "public",
+     re.compile(r"(?<![\w.-])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w-]|\.\d)"),
+     _ipv4_allowed),
+    ("ipv6-address", "public", re.compile(rf"(?<![\w:.]){_IPV6_HEAD}:(?:(?:{_HEX}{{1,4}}:){{2,6}}{_HEX}{{1,4}}"
+                                          rf"|(?:{_HEX}{{1,4}}:){{0,5}}:{_HEX}{{1,4}}(?::{_HEX}{{1,4}}){{0,5}})"
+                                          r"(?![\w:])"), None),
+    ("home-path", "public", re.compile(r"(?:(?<![\w.])(?:/home|/Users|/run/media|/media)/(?![<{])[^\s/\"'<>]+"
+                                       r"|(?<![\w.])/roo[t]/\S|(?<![\w.])[~]/\S"
+                                       r"|(?i:[A-Z]:\\+Users\\+)(?![<{])[^\s\\\"'<>]+)"), None),
+    ("serial-number", "public",
+     re.compile(r"(?i)\b(?:serial(?:[ _-]?(?:number|no|nr))?|s/n|service[ _-]?tag|asset[ _-]?tag)" + _VALUE),
+     _serial_allowed),
+    ("hostname", "public",
+     re.compile(r"(?i)\b(?:host[ _-]?name|computer[ _-]?name|node[ _-]?name|machine[ _-]?name)" + _VALUE
+                + r"|\b[a-z0-9-]+\.(?:local|lan|localdomain|home\.arpa)\b(?!\()"), None),
+    ("username", "public", re.compile(r"(?i)\b(?:user[ _-]?name|login[ _-]?name|logname)" + _VALUE), None),
+    ("network-credential", "public",
+     re.compile(r"(?i)\b(?:ssid|psk|wpa[ _-]?passphrase|wifi[ _-]?password)" + _VALUE), None),
+    ("tpm-identity", "public",
+     re.compile(r"(?i)\b(?:ek[ _-]?(?:pub|cert|public)|tpm[ _-]?(?:identity|serial|ek))" + _VALUE), None),
+    ("private-key", "public", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"), None),
+    ("credential", "public", re.compile(r"(?i)\b(?:api[ _-]?key|secret|token|passw(?:or)?d|passphrase)"
+                                        r"""["']?\s*[:=]\s*["']?(?![<\[{])[A-Za-z0-9+/_.=-]{12,}"""
+                                        r"|\b(?:gh[pousr]_[A-Za-z0-9]{36,}|AKIA[0-9A-Z]{16}"
+                                        r"|xox[baprs]-[A-Za-z0-9-]{10,})\b"), None),
+    ("uuid", "physical", re.compile(rf"(?<![0-9A-Za-z]){_HEX}{{8}}-{_HEX}{{4}}-{_HEX}{{4}}-{_HEX}{{4}}-{_HEX}{{12}}"
+                                    r"(?![0-9A-Za-z])"), _uuid_allowed),
+    ("binary-dump", "physical", re.compile(rf"(?<![0-9A-Fa-f])[0-9A-Fa-f]{{130,}}(?![0-9A-Fa-f])"
+                                           rf"|^\s*{_HEX}{{6,8}}:?\s+(?:{_HEX}{{2}}\s+){{8,}}"), None),
+)
+PRIVACY_MAX_FILES = 256
+PRIVACY_DIFF_PATHS = ("docs/verification", "docs/drivers")
+
+
+def scan_text(text: str, physical: bool = True) -> list[tuple[int, str]]:
+    """Return (line number, rule) for every line of text that hits a privacy rule; the match is never returned.
+
+    physical=False applies only the public tier."""
+    findings = []
+    for number, line in enumerate(text.splitlines(), 1):
+        for rule, tier, pattern, allowed in PRIVACY_RULES:
+            if (physical or tier == "public") and any(allowed is None or not allowed(match)
+                                                      for match in pattern.finditer(line)):
+                findings.append((number, rule))
+    return findings
+
+
+def _shown(label: str, physical: bool) -> tuple[str, list[str]]:
+    """Return the label to print and the rules the name itself hits; a name that hits a rule is never printed."""
+    found = [rule for _, rule in scan_text(label, physical)]
+    return ("<redacted-name>" if found else label), found
+
+
+def _git_unquote(name: str) -> str:
+    """Undo git's C-style quoting of an odd path name (quotes, backslashes, control and octal escapes)."""
+    if len(name) > 1 and name[0] == name[-1] == '"':
+        return codecs.escape_decode(name[1:-1].encode())[0].decode("utf-8", "replace")
+    return name
+
+
+def scan_bytes(label: str, data: bytes, physical: bool = True) -> list[str]:
+    """Scan one file's bytes and its name. In the physical tier anything that is not UTF-8 text is rejected: a
+    photograph, dump or archive cannot be judged by this scanner, so default-deny applies."""
+    label, found = _shown(label, physical)
+    problems = [f"{label}: file name: {rule}" for rule in found]
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return problems + ([f"{label}: not UTF-8 text (default deny)"] if physical else [])
+    if "\x00" in text:
+        return problems + ([f"{label}: contains NUL bytes (default deny)"] if physical else [])
+    return problems + [f"{label}:{number}: {rule}" for number, rule in scan_text(text, physical)]
+
+
+def scan_files(root: Path, directory: Path, physical: bool = True) -> list[str]:
+    """Scan every file below directory, not following symlinks; returns problems, empty when clean."""
+    relative = directory.relative_to(root).as_posix()
+    top = "<root>" if relative == "." else _shown(relative, physical)[0]
+    _require(directory.is_dir(), f"{top}: not a directory")
+
+    def unreadable(error: OSError) -> None:
+        raise EvidenceError(f"{top}: a directory below it is unreadable")  # OSError text would echo a local path
+
+    problems, count = [], 0
+    def entries():  # lazy, so the file limit stops the walk early; os.walk does not follow symlinked directories
+        for parent, dirs, files in os.walk(directory, onerror=unreadable):
+            dirs.sort()
+            yield from (Path(parent, name) for name in sorted(dirs + files))
+
+    for path in entries():
+        label = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            problems.append(f"{_shown(label, physical)[0]}: symlink or aliased path (default deny)")
+        elif path.is_file():
+            count += 1
+            if count > PRIVACY_MAX_FILES:
+                return problems + [f"{top}: more than {PRIVACY_MAX_FILES} files"]
+            try:
+                data = _read(path, MAX_LOG)
+            except (OSError, EvidenceError):  # their messages carry the unredacted name
+                problems.append(f"{_shown(label, physical)[0]}: unreadable or larger than {MAX_LOG} bytes "
+                                "(default deny)")
+                continue
+            problems.extend(scan_bytes(label, data, physical))
+    return problems
+
+
+def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_PATHS,
+              physical: bool = False) -> list[str]:
+    """Scan the lines and file names added or changed against base (a git revision) below the pathspecs.
+
+    Removed lines are ignored, so a change that only sanitises existing text passes. The public tier applies by
+    default; physical=True adds the physical rules and rejects every changed binary file and non-UTF-8 line.
+    """
+    _require(re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._/~^-]*", base) is not None, f"unsafe revision {base!r}")
+    run = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "diff", "--unified=0", "--no-color",
+                          "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMRT", base,
+                          "--", *pathspecs],
+                         capture_output=True, check=False)
+    _require(run.returncode == 0, f"git diff against {base!r} failed")
+    problems, path, label, number, in_hunk = [], "", "", 0, False
+
+    def destination(name: str) -> None:
+        nonlocal path, label
+        if name != path:  # each file section names its destination once
+            path = name
+            label, found = _shown(name, physical)
+            problems.extend(f"{label}: file name: {rule}" for rule in found)
+
+    # Split on newlines only: str.splitlines() would also break an added line at form feeds and similar.
+    for line in run.stdout.split(b"\n"):
+        try:
+            raw, utf8 = line.decode("utf-8"), True
+        except UnicodeDecodeError:
+            raw, utf8 = line.decode("utf-8", "replace"), False
+        if raw.startswith("diff --git "):
+            in_hunk, path, label = False, "", ""
+            # "a/P b/P": the name is taken from the header, so a rename-only or binary change is named too; a
+            # rename's old name is not scanned (it may be what the change removes), its "rename to" line follows.
+            rest = raw[len("diff --git "):]
+            half = len(rest) // 2
+            if rest[half:half + 1] == " " and rest[:half].replace("a/", "b/", 1) == rest[half + 1:]:
+                destination(_git_unquote(rest[half + 1:])[2:])
+        elif raw.startswith("@@"):
+            in_hunk = True
+            hunk = re.match(r"@@ -\S+ \+(\d+)", raw)
+            number = int(hunk[1]) if hunk else 0
+        elif in_hunk:
+            if raw.startswith("+"):  # inside a hunk "+++" is an added line that begins with "++"
+                if physical and not utf8:
+                    problems.append(f"{label}:{number}: not UTF-8 text (default deny)")
+                elif physical and "\x00" in raw:  # git treats NUL after its 8000-byte probe as text
+                    problems.append(f"{label}:{number}: NUL byte (default deny)")
+                else:
+                    problems.extend(f"{label}:{number}: {rule}" for _, rule in scan_text(raw[1:], physical))
+                number += 1
+        elif raw.startswith(("rename to ", "copy to ")):
+            destination(_git_unquote(raw.split(" to ", 1)[1]))
+        elif raw.startswith(("+++ b/", '+++ "b/')):
+            destination(_git_unquote(raw[4:])[2:])
+        elif raw.startswith("Binary files ") and physical:
+            problems.append(f"{label}: binary file changed (default deny)")
+    return problems
 
 
 def _text_list(value: object, label: str, *, empty: bool = False) -> list[str]:
@@ -685,6 +899,10 @@ def _validate_record(name: str, root: Path, active: frozenset[str]) -> dict:
     _require(is_record_path(path.relative_to(root).as_posix()),
              f"{name}: records must be docs/verification/<dir>/{RECORD_GLOB}")
     data = _read(path, MAX_JSON)
+    # Publication gate: every file in the record directory must pass the privacy scan, before any signature work.
+    leaks = scan_files(root, path.parent)
+    _require(not leaks, f"privacy scan rejected the record directory ({len(leaks)} finding(s)): "
+                        + "; ".join(leaks[:20]))
     principals = load_signers(root)
     _require(bool(principals), f"no allowed signers: {SIGNERS} lists no key; the project owner must add a signing "
              "key (open owner decision OD-HW-SIGNERS), so every physical evidence record is rejected (fail closed)")
@@ -858,9 +1076,31 @@ def check(root: Path = ROOT) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--check", action="store_true", required=True)
-    parser.parse_args()
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true", help="validate the catalogue, signers and every record")
+    mode.add_argument("--scan", nargs="+", metavar="DIR", help="privacy-scan every file below these directories")
+    mode.add_argument("--scan-diff", metavar="BASE",
+                      help="privacy-scan the lines added against BASE below docs/verification and docs/drivers "
+                           "(or --path)")
+    parser.add_argument("--path", action="append", metavar="PATHSPEC", help="pathspec for --scan-diff")
+    parser.add_argument("--physical", action="store_true",
+                        help="--scan-diff: apply the physical tier (UUIDs, dumps, binary files) too")
+    args = parser.parse_args()
     try:
-        print(json.dumps(check(), indent=2))
+        if args.check:
+            print(json.dumps(check(), indent=2))
+        else:
+            if args.scan_diff is not None:
+                found = scan_diff(ROOT, args.scan_diff, tuple(args.path or PRIVACY_DIFF_PATHS), args.physical)
+            else:
+                # Labels are relative to each scanned directory, so a scan log never echoes a local path.
+                for index, directory in enumerate(args.scan, 1):
+                    if not Path(directory).is_dir():
+                        parser.exit(1, f"privacy scan: --scan argument {index} is not a directory\n")
+                found = [item for directory in map(Path, args.scan)
+                         for item in scan_files(directory.resolve(strict=True), directory.resolve(strict=True))]
+            if found:
+                parser.exit(1, f"privacy scan: {len(found)} finding(s)\n" + "\n".join(found) + "\n")
+            print(json.dumps(dict(findings=0, limit="Heuristic lint; no proof of absence and no owner approval.")))
     except (OSError, ValueError, TypeError) as error:
         parser.exit(1, f"hardware evidence: {error}\n")

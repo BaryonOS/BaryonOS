@@ -1,7 +1,7 @@
 # Bronstand en auditbasis
 
 - **Momentopname:** 2 november 2026, Europe/Amsterdam
-- **Auditbranch:** `simonvanieperen-cautious-happiness`
+- **Auditbranch:** `<user>-cautious-happiness`
 - **Audit-HEAD:** `380111b68688c981eec6abb8fab29174a29f5601`
 - **Remote:** `origin/main` wees op dezelfde commit
 - **Werkboom bij aanvang:** schoon
@@ -39,7 +39,7 @@ Open PR's op de momentopname (negen totaal; acht concepten, één niet-concept):
 
 | PR | Branch → base | Head SHA | Base SHA | Status en auditbehandeling |
 |---|---|---|---|---|
-| [#114](https://github.com/simonvanieperen/nieuw-os/pull/114) | `simon/profiles-users-plan` → `main` | `30bb6ea84123ef0d275ed99e96dc5a7b0a966ff9` | `380111b68688c981eec6abb8fab29174a29f5601` | Open, geen concept; ontwerp-/onderzoeksbewijs, niet geïntegreerde implementatie |
+| [#114](https://github.com/simonvanieperen/nieuw-os/pull/114) | `<user>/profiles-users-plan` → `main` | `30bb6ea84123ef0d275ed99e96dc5a7b0a966ff9` | `380111b68688c981eec6abb8fab29174a29f5601` | Open, geen concept; ontwerp-/onderzoeksbewijs, niet geïntegreerde implementatie |
 | [#119](https://github.com/simonvanieperen/nieuw-os/pull/119) | `claude/issue-110-nas-replay` → `main` | `052812b4e8c0e4ad6edcb1a15770a62dac860f8c` | `380111b68688c981eec6abb8fab29174a29f5601` | Open concept; native NAS-replayproef apart van main |
 | [#121](https://github.com/simonvanieperen/nieuw-os/pull/121) | `codex/session-desktop-vm-20261102` → `main` | `b83e4e05b923dc2c0d8b4339fc9509b5752cb384` | `74a34d05ef5591b782a0da9da34e4669910d0722` | Open concept; sessiepreview niet als extra mainfunctie geteld |
 | [#128](https://github.com/simonvanieperen/nieuw-os/pull/128) | `codex/native-workspace-performance-20261102` → `codex/mature-native-session-20261102` | `b42b551cb80aedac2e88147a4ef5047db741e81b` | `1f0dd9c93959e3b1335656da1e548525a288133e` | Open concept; gestapeld desktopwerk |
@@ -53,7 +53,7 @@ Head/base zijn live gecontroleerd via GitHub bij de audit. Deze tabel is een
 momentopname en vervangt geen actuele PR-statuscontrole bij later gebruik.
 Andere bestaande worktrees bevatten daarnaast afzonderlijke werkbranches en
 detached snapshots, waaronder PR-/NAS-/netwerk-/hardwarewerk. De hoofdcheckout
-`/home/simon/projects/nieuw-os` stond op `ad2b981`; deze audit heeft daar geen
+`<home>/projects/nieuw-os` stond op `ad2b981`; deze audit heeft daar geen
 bestanden gelezen of gewijzigd. Verscheidene `/tmp`-worktreeverwijzingen
 waren als `prunable` gemarkeerd. Worktree-metadata is geen bewijs dat een
 branch actueel, geïntegreerd of getest is.
@@ -84,7 +84,7 @@ stilzwijgend naar HEAD herlabeld.
 
 ```text
 git status --short                  # leeg bij start
-git branch --show-current           # simonvanieperen-cautious-happiness
+git branch --show-current           # <user>-cautious-happiness
 git rev-parse HEAD                  # 380111b68688c981eec6abb8fab29174a29f5601
 git ls-remote origin HEAD refs/heads/main
                                     # beide 380111b68688c981eec6abb8fab29174a29f5601

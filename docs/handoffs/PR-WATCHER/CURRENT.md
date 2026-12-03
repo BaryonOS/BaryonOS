@@ -41,6 +41,16 @@ over this file.
    session is idle. Then give the owner the exact chat name, the handoff link
    and the resume prompt. The owner runs `/clear` manually.
 
+## Publication privacy (owner decision of 2 December 2026)
+
+The publication allowlist applies to all public text. The guard's metadata
+pre-check rejects pull-request diffs that add personal usernames, home paths,
+local directory layouts, hostnames, MAC or IP addresses or serial numbers.
+The owner's public GitHub handle on its own is not a finding; inside a home
+path or another confidential value it is (ADR-USERNAME-CLASSIFICATION-20261202).
+Values removed by a scrub diff are expected. History rewrites, force-pushes and
+branch-protection changes need the project owner's explicit permission.
+
 ## Durable locations
 
 | Content | Location |
@@ -51,9 +61,8 @@ over this file.
 | CI handoff | `docs/handoffs/CI/CURRENT.md`, issue #494 |
 
 Volatile watcher state stays local and is never committed: the event cursor and
-deduplication state, the lock, process information and logs under the local
-scratch directory `~/projects/BaryonOS-scratch/pr-watcher/`, including its
-`RESUME.md` working copy.
+deduplication state, the lock, process information and logs in the guard's local
+scratch directory, including its `RESUME.md` working copy.
 
 ## Resume procedure
 

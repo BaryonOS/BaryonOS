@@ -50,12 +50,15 @@ KEYRING_FEATURES = ("native-keyring", *(f"test-keyring-{case}" for case in KEYRI
 UPDATE_FEATURES = ("native-update", "test-update-cut", "native-update-policy-probe")
 NETWORK_SYSTEM_FEATURES = ("native-system-net", "test-system-net-recover")
 # H04-T3 link loss/reconnect test profiles (normal/nostatus share the first build).
-NETWORK_LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm")
+NETWORK_LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm", "test-system-net-link-txdown",
+                         "test-system-net-link-txdown2", "test-system-net-link-txctl")
 TCP_SYSTEM_FEATURES = ("native-system-tcp", "test-system-tcp-recover")
 MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "native-memory-peer", "native-memory-oom")
 WINDOW_FEATURES = ("native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "test-window-session-readonly")
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
-NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume")
+# P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
+NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
+NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES)
 TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied")
 RANDOM_FEATURES = ("native-system-random", "test-system-random-sdk", "test-system-random-unknown", "test-system-random-wrong-caller")
 IMAGE_FEATURES = ("native-system-images",)
@@ -73,7 +76,7 @@ POWER_SYSTEM_FEATURES += LOCK_SYSTEM_FEATURES
 # Every S3 profile builds the S3 TEST init (its LOCK caller); no other profile does.
 # Computed after the LOCK features so the S3 noscrub red control is included.
 S3_SYSTEM_FEATURES = tuple(feature for feature in POWER_SYSTEM_FEATURES if feature.startswith("test-system-s3"))
-NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp")
+NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
 SYSTEM_FEATURES = (*NETWORK_SERVICE_FEATURES, "native-cap-digest-bench", "native-system", "test-system-recover", "native-system-display-input", *NETWORK_SYSTEM_FEATURES, *NETWORK_LINK_FEATURES, *TCP_SYSTEM_FEATURES, *RANDOM_FEATURES, *IMAGE_FEATURES, *SYSTEM_CLOCK_FEATURES)
 SYSTEM_FEATURES += POWER_SYSTEM_FEATURES
 # B02-T4 (ADR-B02-KEY1-RELAY-20261123): the key-state relay cases and the red manifest case.
@@ -120,6 +123,10 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    *KEYRING_FEATURES, *MATERIAAL_FEATURES, *NAS_FEATURES, *UPDATE_FEATURES, *SYSTEM_FEATURES, *MEMORY_FEATURES, "native-fpu", "test-fpu-wait", "framebuffer", "native-display-probe", "native-system-display-input", "native-dispi-probe"]
 # L01 native SSE2 AI job (kept out of the shared list line to avoid merge collisions).
 KERNEL_FEATURES += ["native-ai-job"]
+# A03 K1c session principal TEST fixture (same reason).
+KERNEL_FEATURES += ["test-session-principal"]
+# L01 S1 sealed artifact window (own line, same reason).
+KERNEL_FEATURES += ["native-ai-artifact"]
 
 
 def inspect_elf(path):
@@ -266,7 +273,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     qsim_report = None
     if kernel_feature in NAS_FEATURES:
         from build_nas import build_users as build_nas_users
-        extra_env, qsim_report = build_nas_users()
+        extra_env, qsim_report = build_nas_users(volume_fault=kernel_feature in NAS_VOLUME_FAULT_FEATURES)
     elif kernel_feature in TASK_GRANT_VOLUME_FEATURES:
         from build_task_grant_volume import build_users as build_task_grant_volume_users
         extra_env, qsim_report = build_task_grant_volume_users()
@@ -302,6 +309,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env = {"NOS_FPU_B_ELF": extra_env["NOS_FPU_B_ELF"],
                      "NOS_AI_JOB_ELF": str((output / "ai-job-native.elf").resolve())}
         qsim_report = {"job": job, "canary": canary, "job_elf": inspect_user(output / "ai-job-native.elf")}
+    elif kernel_feature == "native-ai-artifact":
+        from run_ai_artifact import build_users as build_artifact_users
+        extra_env, qsim_report = build_artifact_users()
     elif kernel_feature in ("native-qsim", "native-smp-qsim", "native-smp-m3-soak"):
         output = BUILD / "users/qsim"
         run_logged([sys.executable, "-B", str(ROOT / "experiments/quantum/native/build.py"),
@@ -358,6 +368,18 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env = {
             "NOS_SDK_APP_ELF": str(app.resolve()),
             "NOS_SDK_SERVICE_ELF": str(service.resolve()),
+        }
+    elif kernel_feature == "test-session-principal":
+        # One probe ELF serves all four roles (S, O, A, H); DATA word 0 selects.
+        from build_users import inspect_user
+        app_target = TARGET / "session-probe"
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/session-probe/build.py")],
+                   "build-session-probe", extra_env={"CARGO_TARGET_DIR": str(app_target)})
+        app = app_target / "x86_64-unknown-none/release/session-probe"
+        qsim_report = {"app_sha256": sha256(app), "app_elf": inspect_user(app)}
+        extra_env = {
+            "NOS_SDK_APP_ELF": str(app.resolve()),
+            "NOS_SDK_SERVICE_ELF": str(app.resolve()),
         }
     elif kernel_feature in SYSTEM_FEATURES:
         from build_users import inspect_user
@@ -487,11 +509,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report = {f"{name}_sha256": sha256(path) for name, path in binaries.items()}
         qsim_report.update({f"{name}_elf": inspect_user(path) for name, path in binaries.items()})
         extra_env = {f"NOS_KEYRING_{name.upper()}_ELF": str(path.resolve()) for name, path in binaries.items()}
-    if kernel_feature and any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c")):
+    if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
+                           or kernel_feature == "native-ai-artifact"):
         from build_users import build_users
         extra_env = {**(extra_env or {}), "NOS_USER_ELF": str(build_users("smp-unmap" if kernel_feature in ("native-smp-m3-unmap", "test-smp-m3-no-shootdown") else "large" if kernel_feature == "test-m3-large-image" else "probe").resolve())}
         if (any(m in kernel_feature for m in ("m4", "m5", "m6a", "m6b", "m6c"))
-                or kernel_feature == "native-smp-m3-soak"):
+                or kernel_feature in ("native-smp-m3-soak", "native-ai-artifact")):
             extra_env["NOS_IPC_ELF"] = str(build_users("ipc").resolve())
         if any(m in kernel_feature for m in ("m5", "m6a", "m6b", "m6c")):
             extra_env["NOS_M5_ELF"] = str(build_users("m5").resolve())
@@ -544,12 +567,16 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["fpu"] = qsim_report
         elif kernel_feature == "native-ai-job":
             manifest["ai_job"] = qsim_report
+        elif kernel_feature == "native-ai-artifact":
+            manifest["ai_artifact"] = qsim_report
         elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent"):
             manifest["ipc_wait"] = qsim_report
         elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied"):
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
             manifest["task_grant"] = qsim_report
+        elif kernel_feature == "test-session-principal":
+            manifest["session_principal"] = qsim_report
         elif kernel_feature in VOLUME_FEATURES:
             manifest["volume_docs"] = qsim_report
         elif kernel_feature in SUPERVISOR_FEATURES:

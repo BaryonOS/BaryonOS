@@ -1,0 +1,23 @@
+diff --git a/sdk/examples/window-session/src/main.rs b/sdk/examples/window-session/src/main.rs
+index fa802a69..ff82d0f8 100644
+--- a/sdk/examples/window-session/src/main.rs
++++ b/sdk/examples/window-session/src/main.rs
+@@ -798,6 +798,18 @@ fn run() -> ! {
+                                     let damaged = scene
+                                         .copy_tile(index, rect, pixels, backing)
+                                         .map_err(|_| ())?;
++                                    // DIAG arm W' (R02 repaint attribution): extra copy_tile + render; no extra blit (0x81); one reply.
++                                    let again = core::hint::black_box(
++                                        scene
++                                            .copy_tile(index, rect, core::hint::black_box(pixels), backing)
++                                            .map_err(|_| ())?,
++                                    );
++                                    if again.x < 0 || again.y < 0 || again.width > 32 || again.height > 8 {
++                                        return Err(());
++                                    }
++                                    let mut scratch = [0u32; 256];
++                                    scene.render(again, &mut scratch, backing).map_err(|_| ())?;
++                                    core::hint::black_box(&scratch);
+                                     if scene.switcher_is_open() {
+                                         damage.mark(scene.switcher_preview(index).map_err(|_| ())?);
+                                     }

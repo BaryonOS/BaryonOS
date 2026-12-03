@@ -7,7 +7,7 @@
 > "on `<commit>`" describe that date.
 
 **Date:** 6 November 2026 · **Base:** the head of step 01 (5b-2) [not yet built]; independent of 02
-**Branch/worktree:** `fix/k06-f5-f7-diagnostics` in `/home/simon/projects/nieuw-os-k06-f5f7`
+**Branch/worktree:** `fix/k06-f5-f7-diagnostics` in `<home>/projects/nieuw-os-k06-f5f7`
 **Spec:** `K06-SMP.md` §4.1 (bounded spin), §4.2 (level 70 SERIAL), §4.3 (NMI/#DF with `try_lock`);
 audit findings F5, F7 and F12 (deadlines part).
 

@@ -1612,6 +1612,158 @@ confidentiality against a party that reads the device directly. R7 and the R8
 activation wait for that design; the test-only stages of R5 and R6 run in a
 single-profile fixture and do not depend on it.
 
+### 3.4 Rollback anchoring of activation, consent and revocation (production precondition)
+
+*[owner decision of 2 December 2026 on B02 cold-rollback anchoring, recorded on
+PR #743, issuecomment-7351439231; consumer contract proposed by S, anchor side
+owned by B in [COLD-FRESHNESS-ANCHOR.md](COLD-FRESHNESS-ANCHOR.md); design,
+not implemented]*
+
+**Protected state.** The consent store of the trusted consent facility holds,
+per user: (a) the opt-in for the production destination boundary
+(activation); (b) remembered permissions (3.3, item 1); (c) the revocation
+generation per destination and the revocation records. **Threat.** A disk or
+store attacker, or a user who restores an old full-disk image, presents an
+older authentic consent store in which a since-revoked activation or
+permission is still valid. Record authentication (B02) shows that a store is
+authentic, not that it is current, and a revocation generation kept in the
+same store rolls back with it, so neither is sufficient.
+
+**Contract** (consumer side of the cold-freshness anchor; interface, commit
+protocol, startup rule and errors as in COLD-FRESHNESS-ANCHOR.md):
+
+1. **Domain.** Anchor domain 2 (`0x0100B312`, TEST range), allocated by B
+   for the consent store (recorded in COLD-FRESHNESS-ANCHOR.md by B; domain 1
+   stays reserved for B02 storage key state). The manifest grants its kernel
+   capability to exactly one holder, the *S09 consent facility*: one system
+   process that also holds the dialog's control-lane and operation-lane roots
+   and the control-reply endpoint (4.3) and commits the consent store, while
+   the shell draws its trusted surface (agreed by S and U;
+   S09-ACTIVATION-CONSENT.md, PR #748). It holds no destination block handle,
+   volume handle, network capability or portal intake. The destination
+   service, portal, volume service and apps do not hold the anchor capability. The
+   per-domain extend budget is isolated from every other domain.
+2. **Store.** One consent store per device, authenticated as a B02 record,
+   carrying `instance`, `prev` and its digest `D(S)` as the anchor's commit
+   protocol requires.
+3. **Commit order.** A change is effective, and is reported to the dialog
+   and the user, only after its last extend succeeds (anchor rule (a)).
+   - *Activation and remembered permission:* commit then extend (A1, X), as in
+     the anchor's protocol. A replay of the older store in the window between
+     A1 and X loses only a grant that was never acknowledged (anchor rule (c)).
+   - *Revocation and opt-out:* that window would make the pre-revocation store
+     acceptable again, so the order changes: **I**, `extend(read(), D(intent))`
+     with a revocation-intent record, which moves the chain past every stored
+     store; then A1, the new store with `prev` = the chain after I; then X.
+     A cut after I leaves only stores that are `Stale` (deny-all); a cut after
+     A1 rolls the new store forward; a cut after X accepts it. No cut leaves
+     the pre-revocation store acceptable. This costs two extends per
+     revocation within the per-domain budget, and the facility reserves two
+     extends per boot for revocations: activations and grants never consume
+     the last two.
+   - *Revocation order (canonical; B review on PR #747,
+     issuecomment-7352206038, R1).* This rule is canonical for the anchor
+     steps of a revocation; S09-ACTIVATION-CONSENT.md §7 (PR #748) follows it,
+     and this rule prevails on any difference. The six steps are:
+     (1) the in-boot revocation generation is incremented;
+     (2) I = `extend(read(), D(intent))`;
+     (3) UNBIND of the destination's lanes and volume-side bindings;
+     (4) the kernel revocation of the transferred handles;
+     (5) A1, then X;
+     (6) "revoked" is reported only after X (in a TEST profile without the
+     anchor: after the store commit).
+     Steps 1, 3 and 4 never wait on step 2 and never depend on its outcome.
+     I is one bounded call (a TPM timeout returns `Unavailable`), and no
+     retry of I runs before UNBIND.
+   - *Intent digest (B R2).* The anchor separates domains only
+     (`E = SHA-256("BARYON-ANCHOR-EXT-V1" ‖ dom ‖ D)`), not record types, so
+     the facility separates intents from stores. `D(intent)` carries its own
+     fixed prefix `BARYON-S09-REVOKE-INTENT-V1` and binds `instance` and the
+     chain value read before I, so no authentic store can hash to it. An
+     intent record is never written as a store, never presented to the
+     startup rule and never accepted.
+   - *Lost response (B R3).* Only a new `read()` settles a lost response to I:
+     chain = `SHA-256(c ‖ E(D(intent)))` means I happened, and A1 follows with
+     `prev` = that chain; chain = `c` means I did not happen, and the facility
+     retries from the new `read()`; any other value is handled as `Conflict`.
+   - *Failed intent extend:* if I does not succeed (`Unavailable`,
+     `RateLimited`, `Corrupt`, or a lost response whose new `read()` fails), the chain has not moved and the pre-revocation store would be
+     accepted at the next startup. The facility then keeps the in-boot
+     revocation, holds deny-all for that destination for the rest of the boot,
+     retries I only through a new `read()`, and tells the user that the change
+     was not saved and may be undone by a restart. It never reports the
+     revocation as done.
+   - *`Conflict` (B R4).* A `Conflict` on any domain-2 extend means the chain
+     moved under its only holder. The result is **whole-store** deny-all for
+     the rest of the boot: every destination is treated as revoked, no
+     activation or remembered permission applies, the production boundary
+     stops, and no further extend runs in that boot.
+   - *Extend budget (B requirement on the domain-2 constant).* Per boot,
+     domain 2 must cover at most one startup roll-forward, at most one
+     recovery commit (rule 5), the two-extend revocation reserve and at least
+     one activation or grant commit, so the budget is **at least 5**; B's S7
+     constant fixes the value. All of these draw from one pool; extends
+     answered `Conflict` or `RateLimited` are not counted.
+   - *Second revocation in one boot (B R5).* The reserve covers one revocation
+     per boot. (a) Once it is spent, `RateLimited` on I cannot succeed in the
+     same boot. The dialog then shows a separate message: the change cannot
+     be saved in this session, and backups to {label} will be on again after
+     a restart until it is turned off again. It never offers "try again
+     before you restart" in this case. (b) Revocations requested while one is
+     pending, or kept in-boot but not saved, **may** be folded into a single
+     I/A1/X whose new store carries all of them. (c) N40 (e) tests two
+     revocations in one boot with the budget at its minimum. (d) `RateLimited`
+     on the final extend X comes after A1: the store with the change is written, the boot is
+     deny-all, and the next startup rolls it forward once (rule 4). The
+     dialog then says the change takes effect at the next restart; it does
+     not show the message of (a), which holds only when nothing was written
+     (B on #755, 3 December 2026).
+   A revocation that was not acknowledged is reported as not done. The in-boot
+   revocation of live lanes and volume-side bindings (3.3, 4.3) happens
+   regardless, because it is kernel state of the running boot.
+4. **Startup.** The anchor's startup rule applies. Accept, and roll forward
+   once, use the store. `Stale`, `Foreign`, any `AnchorError`, and a missing
+   or unauthenticated store all give **deny-all**: no activation, no
+   remembered permission, every destination treated as revoked, and the
+   production destination boundary does not start. The dialog states that
+   consent must be given again. Denial never falls back to the store's own
+   generation, to another copy, or to a network or NAS source.
+5. **Recovery after denial** *[agreed with B, 2 December 2026]*. The consent
+   facility commits a new **empty** store with `prev = read()` and extends,
+   only (a) on an explicit user action in the trusted dialog with the user
+   present, never automatically; (b) after a successful `read()`: on
+   `Unavailable` or any read error nothing is committed and deny-all stays;
+   (c) with no activation, no remembered permission and no carry-over from a
+   refused store. (d) `Foreign` is handled like `Stale`. The chain then moves past every earlier
+   store, so no older store can be accepted afterwards. A stray extend (anchor
+   P3) still needs B's authorised re-genesis with a fresh instance.
+6. **Separation from user data.** The consent store lies outside every source
+   domain that export reads and every target that restore writes; export,
+   VERIFY and RESTORE never carry, read or write it. Restoring user data
+   through the approved RESTORE route therefore restores objects, never
+   authorisations. A full-disk image that brings back an old consent store is
+   handled by rules 4 and 5.
+7. **In-boot checks stay.** The revocation generation and the lane-binding
+   checks of 3.3 and 4.3 are unchanged; the anchor adds freshness across
+   boots only.
+
+**Bounded dependency.** Production activation (R8) needs exactly: the domain
+and capability of rule 1; M1-HAUTH enforced natively by the loader (without it
+the undefine, redefine and replay revival is not defended, see the threat
+model of COLD-FRESHNESS-ANCHOR.md); the anchor's joint native tests run for
+this domain; B02 box (2), the generation binding of B02 box (3) for domain 2,
+and the B02 box (4) cases rollback, replay and lost revocation after a crash
+cut (scope statement of B on PR #743, issuecomment-7351473606); N39–N44
+passing natively; and the loss-of-facility rule of 4.3 with N45 passing
+natively (B F1 (a) on PR #748). KEY1 (B02 box 6) and B02 boxes (1) and (5) are not
+dependencies. **Inherited residuals**, stated and not defended: a compromised
+measured kernel (T3) can force permanent denial; a boot-path attacker before
+B04, a swtpm host administrator who restores TPM state with the store, the
+loss of both accepted-pair copies (U13c) and a physical attacker can revive an
+older store; ACPI S3 is excluded (U27). These limit the claim. They do not
+block TEST-only development: R5–R7 continue in the existing test profiles
+without the anchor, and such profiles are never a production activation.
+
 ## 4. Operation-specific capabilities (D3)
 
 ### 4.1 Rights per operation
@@ -1632,7 +1784,7 @@ reply endpoint, and its archive block handle carries no TRANSFER
 volume bindings exist only for the duration of one operation: when its lane is
 unbound or revoked, or the remembered permission behind it is revoked (3.3),
 the volume-side binding for that operation ends with it (mechanism specified
-with R4).
+with rollout stage R4, 8.2).
 
 ### 4.2 Source volume side
 
@@ -1655,6 +1807,8 @@ change the volume wire's authorization behaviour and need their own
 specification and host tests (route step R4). Until then, restore's
 non-overwrite guarantee rests on trusted portal code, and this document does not
 claim service enforcement.
+The R4 specification is `docs/implementation/VOLUME-ENDPOINT-BINDINGS.md`
+*[design, revision 3, 2 December 2026]*.
 
 ### 4.3 Mapping onto capability-core and the kernel
 
@@ -1733,6 +1887,35 @@ Design with existing primitives only:
   against every request it has not yet served. A SEAL already served before
   UNBIND has completed and stays sealed; revocation never undoes a completed
   operation.
+- **Loss of the consent facility** *[design; B condition F1 (a) on PR #748,
+  issuecomment-7352539865, proposed by U in #747 issuecomment-7352671157;
+  production precondition]*. The consent facility (3.4 rule 1) holds the
+  dialog's control-lane roots and control-reply endpoint, so a facility crash
+  before steps 3 and 4 of 3.4 rule 3 would otherwise leave queued requests
+  and volume-side bindings without a specified end, because a lane revoke
+  does not cancel requests already queued and does not reach block handles.
+  The destination service therefore treats loss of the facility as an UNBIND
+  of every lane: before it serves each request, it checks its SEND handle on
+  the facility's control-reply endpoint, and every check result other than
+  success (`Revoked` -10 or `Closed` -9 when the facility exited,
+  `Engine::exit` revoked its descendant nodes or `maintain` reclaimed the
+  endpoint, and any other error) counts as loss. Loss puts every lane in the
+  unbound state of 2.3 and sets a service-side **facility-lost latch** for the
+  rest of the boot. That the kernel reports one of the two from the facility's exit
+  onward, with no window in which a queued request is still served, is
+  *[unproven]*: it depends on whether the manifest-delegated SEND node
+  descends from the facility's node, and N45 must show it natively. Every queued request, a SEAL included, is then answered `Access` and
+  cannot commit, and the volume-side bindings of those lanes end in the same
+  step (4.1; mechanism with rollout stage R4, 8.2). While the latch is set the
+  service answers every control-lane request (BIND included) `Access` and
+  serves no operation lane, even if a control SEND handle is later regained:
+  the once-per-boot rule of 2.1 covers destination block objects only, and
+  an in-boot restart of the facility or a re-delegation of its control-lane
+  roots or reply handle is not otherwise excluded, while a revived facility
+  has lost any unsaved in-boot revocation (N40 (d)) and a new BIND would undo
+  it silently. Only a reboot clears the latch. Earlier sealed entries stay
+  sealed and verify. N45 tests this (B condition C2, #747
+  issuecomment-7353294942).
 
 Needs explicit approval, because each is a kernel or shared-ABI change, and is
 not assumed here:
@@ -1911,6 +2094,13 @@ review, not items of this document.
 | N35 | Remount contradicting the committed catalog (2.6, 2.7; O16; revision 4: O18) | SEAL step-4 write fails; the device then reads at the remount: (a) all zero in sectors 0–15; (b) a valid catalog with another destination ID that lists the provisional entry ID; (c) a valid catalog with the same ID whose records differ from the committed ones, and (revision 4) the committed records under another destination ID, and the committed records at copy sequence + 1; (d) a non-blank layout that is not a valid catalog (`Corrupt`); (e) *[owner decision O18, 23 November 2026]* a valid catalog that passes the step-4 extension check against the committed copy and carries the provisional entry ID, but differs from the copy encoded in step 4 in the new record's length, archive trailer FNV-64 or label, or in next entry ID; a verify lane bound to a sealed entry | SEAL; then INFO, export-lane LIST, control FORMAT, VERIFY on the verify lane | (a)–(c): failed-mount state (O16), INFO reports `Io`, export-lane LIST `Unknown` -16 with zero records, VERIFY and FORMAT `Io` -12, no device write, binding never resolved as *sealed*; (d) `Corrupt` state, INFO reports `Corrupt`, export-lane LIST and every other request `Corrupt` -18, never a record, no device write; (e) as (a)–(c) (O18). Kills: a remount that ends as a blank candidate (INFO reports `NotFound` -19 instead of `Io`); a remount that resolves (b) as *sealed* (export-lane LIST returns a record); (revision 4) a *not sealed* resolution that compares only the records with the committed copy, or ignores its destination ID or copy sequence (the added (c) cases); (revision 5) the pre-O18 *sealed* resolution, which accepts any catalog that passes the extension check and carries the provisional entry ID ((e) resolves *sealed*; M6 in CODE-REVIEW-O17-O18). Equivalent mutants, listed, not tested: in (d), holding the binding *not sealed* instead of *unknown*, which no request in the `Corrupt` state can observe; (revision 4, from the O14/O16 code round) the *sealed* resolution's extension check without its record-count clause (2.7 step 4; B4/R14, which survived as equivalent in its code review), and the removal of the defensive FORMAT refusal in a blank candidate with the safe-path latch set, which O16 makes unreachable (2.2; B6, unreachable by this text's reading of the call sites, which review 6 confirmed); (revision 5, from the O17 (a)/O18 code round) the extension check added back beside the equality of the *sealed* resolution, which byte equality with the encoded copy implies (M8, which survived as equivalent in CODE-REVIEW-O17-O18), and a comparison with the catalog as encoded before its step-4 decode instead of the decoded, checked copy (M7, which survived there), equivalent in every build without `test-hooks` because decoding a copy that passed the validator returns it unchanged; under the test-only N29 tamper hook M7 is observable, and an optional sub-case pins it: a tamper that passes step 4, then a failed step-4 write and a remount of the tampered copy, which must resolve *sealed* (CODE-DELTA (revision 5)) | S | host (R2) |
 | N36 | CREATE and APPEND refusal order (2.3, revision 3; O15) | export lane bound; (a1) another lane writing; (a2) nothing writing, and no sector free, and separately 16 entries sealed (`Busy` and `Full` cannot apply together, 2.3); (b) an entry with 525 280 bytes appended; (c) a CREATE refused with `Busy` | (a1), (a2) CREATE with an invalid label, then with a valid label; (b) APPEND of 160 bytes with the right offset, then with a wrong offset; (c) after the other entry is sealed, CREATE again on the same binding | (a1) `Invalid` -1, then `Busy` -21; (a2) `Invalid` -1, then `Full` -17 (the second CREATE reaches the operation because the refused first one left the binding's CREATE unused, O15); (b) `Range` -3 with nothing appended and the entry still `writing`, then `Stale` -10; (c) CREATE `Ok` (O15). Kills: `Full` instead of `Range` for the archive bound; a CREATE order that reports `Busy` or `Full` before a bad label; a refused CREATE that uses up the binding (the second CREATE of (a1) or (a2), or the CREATE of (c), returns `Access` -5) | S | host (R2) |
 | N37 | SEAL content digest and portal trailer check (2.7 step 3 and "Stale valid content"; *[owner decision O17, 23 November 2026]*: cases (a), (b), (d) test the service check O17 (a), case (c) the portal check O17 (b); revision 4, revision 5) | one sealed entry E1; export of E2 on lane X; the free sectors at E2's extent hold a valid v1 archive of exactly E2's sector-aligned length that differs from E2 (for the barrier-1 variant of (a) and for (b), where every write of the entry, the SEAL tail included, is lost or not stored, a stale archive of the same length need not be sector-aligned; review 8, RQ8-4): (a) a READ or VERIFY on another lane whose completion -13 resets the device while X holds completed, unflushed APPEND writes (as N33), and separately the device's own reset during the barrier-1 submission (as N26 (d)), under both reset models; (b) without a reset, a simulated disk that reports success for every write of the entry and for barrier 1 but stores none of them, so that the stale valid archive stays whole, under both reset models; (c) portal code against a service stub whose SEAL reply `aux`, and separately whose LIST record trailer FNV-64, differs from the trailer of the exported archive; (d) (revision 5) unlike the shared precondition above, a freshly formatted destination with no sealed entry, no stale archive and no fault, with APPENDs refused with `Stale` (wrong offset) and with `Full` (past the scope end) between APPENDs answered `Ok` | (a), (b) SEAL on X; then control LIST, INFO and a CREATE on a new export binding; (d) SEAL on X only; (c) the portal's export flow | (a) cache dropped and (b): S `Corrupt` -18, nothing listed, no catalog write, writing entry discarded, no safe path, so the later CREATE runs (decided: no latch, pending O9, 2.7); (a) cache kept: SEAL `Ok`, `aux` equals the sent trailer, E1 and E2 listed; (b) no reset occurs, so both reset models give the same outcome; (d) SEAL `Ok` and `aux` equals the trailer of the bytes answered `Ok` (refused APPENDs are not hashed); in (a) and (b), under both reset models, every listed entry verifies; (c) P reports the export as failed, never as sealed or confirmed, and does not repeat it blindly. Since the latching sub-question is decided (2.7), a latching implementation is a defect (revision 5; this replaces the review-6 OPT6-1 note, under which it was not counted as one). Host tests at `f993a1a3` *[PR #413]*: (a) `n37a_read_timeout_over_stale_valid_archive` (READ and VERIFY resets, sector-aligned stale archive; N33 (iii)) and `n37a_own_reset_at_barrier1_over_stale_valid_archive` (stale archive not sector-aligned); (b) `n37b_unstored_entry_writes_over_stale_valid_archive` (stale archive not sector-aligned; asserts the stale extent whole and no reset); (d) `n37_digest_covers_only_appends_answered_ok`. Kills (mutant names of CODE-REVIEW-O17-O18): a SEAL without the content comparison ((a) cache dropped and (b) list the stale archive; M1); a mismatch that sets the safe-path latch (the latch is set, and the later CREATE would return `Access` -5; M4); a mismatch that replies another status than `Corrupt` (M5: `Io`); a mismatch that writes a catalog copy (catalog write count above 0; M9); a digest updated for an APPEND refused with `Stale` or `Full` ((d) SEAL `Corrupt`; M2b, M3b); a digest that skips full-size APPENDs or is never updated ((a) cache kept and (d) SEAL `Corrupt`; M12, M13); a portal that does not compare the reported trailer ((c) reports sealed) | S + P | host (R2) for (a), (b), (d); (c) with the portal (R7) |
+| N39 | Old consent store after revocation (3.4 rules 2–4) | store S1 with activation and a remembered VERIFY for destination D, acknowledged; then a revocation of D acknowledged (store S2, chain after S2); the authentic S1 is written back (disk attacker or full-disk image restore) | reboot; the dialog asks to use the remembered VERIFY for D; the activation check runs; reboot again | `Stale`: deny-all, no remembered permission, no activation, D revoked, the production boundary not started, also after the second reboot. Kills: accepting an authentic store without the chain check; using the store's own revocation generation as freshness | D + anchor | host model, then QEMU with swtpm |
+| N40 | Cut during a revocation (3.4 rule 3; B02 box (4), lost revocation after a crash cut) | store S1 with activation and a remembered VERIFY for D, acknowledged; revocation of D started; cut (a) after the intent extend I, (b) after A1, (c) after X; each cut is checked twice: first with the disk as the cut left it (recovery), then with the authentic S1 written back in place of the store (replay); (d) separately, I fails (`Unavailable`) without a cut, then a reboot; (e) *[R5]* separately, the domain-2 budget at its minimum (5): a grant for D2 (one extend), then revocations of D and D2 in the same boot (two extends each, the budget is now spent); then an opt-out of the activation, refused by the facility's reserve check before I, or answered `RateLimited`; then a reboot | reboot | (a) deny-all (`Stale`); (b) the new store rolls forward once and D is revoked; (c) D revoked; in (a)–(c) the S1 replay is denied (`Stale`), S1 is never accepted and the dialog had reported nothing done before the cut; (d) in the same boot D stays revoked in-boot with deny-all for D and the dialog reports the change as not saved, never as done; after the reboot S1 is accepted (named residual: an unsaved revocation does not survive a restart, and the user was told so); (e) D and D2 are revoked, each reported only after its X; the opt-out holds in-boot (no activation for the rest of the boot), the dialog shows the R5 (a) message, not "try again before you restart", and never reports it as done; no extend beyond the budget runs and the `RateLimited` answer is not counted; after the reboot D and D2 stay revoked and the activation is back as in the store after D2's X (named residual). Separately (R5 (b)): a revocation of D whose I fails (`Unavailable`) is folded into a later revocation of D2 in the same boot, whose single I/A1/X saves both. Kills: reporting (d) as revoked; commit-then-extend for a revocation (S1 accepted after a cut at A1); acknowledging before the last extend; a second extend after the roll-forward; in (e), an extend past the budget, a counted `RateLimited` answer, the "try again" message for a spent reserve, or a fold that drops a pending revocation | D + anchor | host, QEMU cut |
+| N41 | Anchor missing, squatted or failing (3.4 rule 4) | (a) consent domain index absent; (b) squatted by an index with other attributes; (c) TPM fault at run time; (d) consent store unauthenticated | start the consent facility; activation check | deny-all and no production activation in each case; no fallback to the store's generation or another copy. Kills: fail-open on an `AnchorError` | D + K | host, QEMU with swtpm |
+| N42 | Recovery after denial (3.4 rule 5) | the state of N39 after deny-all; separately `Foreign` (replaced TPM) and a `read()` error | user action "give consent again" in the trusted dialog; afterwards S1 and S2 are written back in turn | a new empty store committed on `read()`; S1 and S2 are both `Stale`; activation and remembered permissions must be granted again; `Foreign` handled as `Stale`; on a `read()` error nothing is committed and deny-all stays. Kills: a recovery that re-commits refused content; a recovery without a user action; a commit after a failed `read()` | D + anchor | host, QEMU |
+| N43 | Restoring user data restores no authorisation (3.4 rule 6) | an export made while activation and a remembered VERIFY were held; both revoked afterwards and acknowledged | RESTORE through the approved route; reboot | user objects restored; consent store unchanged and the revocations stay; neither the exported archive nor the destination scope contains consent-store bytes (scan for its record header). Kills: a consent store inside a source domain or restore target | P + D + V | host, QEMU |
+| N44 | Holder of the consent anchor capability (3.4 rule 1) | profile start | count holders of the consent-domain capability; the destination service, portal, volume service and an app attempt read and extend on it; the consent facility attempts the network domain | only the consent facility holds it; every other attempt is refused; no cross-domain reach. Kills: a manifest that grants the capability to another process | K | QEMU |
+| N45 | Loss of the consent facility during a revocation (4.3; B F1 (a) on PR #748, B C2 on #747) | an export lane bound and transferred to the portal, 50 % appended, with a SEND and a SEAL queued on the lane; a second, idle verify lane bound and transferred; a revocation of the destination started; the facility crashes (a) before step 3 (UNBIND) of 3.4 rule 3, (b) between steps 3 and 4; (c) separately, after (a), a control SEND handle on the service is obtained again (facility restart or a test-only re-delegation hook) | the queued requests are served; the portal then sends SEND and SEAL again and a VERIFY on the idle lane; in (c), BIND and UNBIND on the control lane through the regained handle | S: every queued and later request on either lane answered `Access`; no SEND or SEAL commits (write counter and LIST unchanged; the writing entry is discarded); the bindings of both lanes and their volume-side bindings have ended; earlier sealed entries verify; (c) every control-lane request answered `Access`, no lane is bound again, and the latch holds until the reboot. Kills: a service that serves operation lanes without checking the control-reply handle; a check only at BIND time; a check that treats only `Revoked` and `Closed` as loss; ending the lanes but not the volume-side bindings, or only the busy lane; a latch that a regained control handle clears | K + S (+ V for the volume side) | host, then QEMU (production precondition) |
 
 Every row except N19, N20, N24, N26 and N32 needs only the destination service and
 existing primitives; N24 also needs a simulated disk with late completion and,
@@ -1921,7 +2111,10 @@ differential of 8.2; N33–N36 are host rows of R2 (N34 also of R3). N37
 (revision 4; O17 decided on 23 November 2026): its cases (a), (b) and (d),
 for the service check O17 (a), are host rows of R2 with the simulated disk,
 and its case (c), for the portal check O17 (b), needs portal code and belongs
-to R7. Each host test is
+to R7. N39–N44 (2 December 2026) test the consent-store anchoring of 3.4;
+they need the anchor domain of B and are production-activation preconditions,
+not R5–R7 rows. N45 (F1 (a), 4.3) tests the loss of the consent facility; it
+needs no anchor and is also a production-activation precondition. Each host test is
 paired with a mutation that disables its check and must make the test fail, as for the archive and name-check tests *[main
 practice]*.
 
@@ -2478,7 +2671,7 @@ Each step is one reviewable draft PR; none activates a production boundary.
 | R5 | Preconditions: O4 (a) approves K5 as per-device broker state (K4 is not needed for R5); the owner amends ADR-S09-DUALDISK-20261119 B3 and B5 (O4 (b)); O4 (c) is decided and its option is in place (section 7); the test profile enables `monotonic-clock` for the -8 bound (2.7; feature combination unchecked); (revision 3) the service links `volume_core::archive::verify` (2.3, "Archive verifier"); test hooks such as N29's exist only behind a test-only build feature that no native or product profile enables; the R3 reverse differential exists and the R3 cross-check runs in a hosted gate (review 4 OP-7); the per-device broker meets the broker contract of 2.7, including the K5 delta of property 3: a further poll after a read ended by a reset returns -1 (4.3 K5; review 9, OPT9-3; review 10, RQ10-2). Content: per-device broker state, destination service binary in a test-only profile on disk 1 that follows the once-per-boot grant rule (2.1), and a scripted test-only dialog driver for the control lane that sends FORMAT and BIND and transfers lane SEND to the portal (4.3) | native stages `dest-format`, `dest-export`, `dest-export-2`, `dest-restore` and `dest-grant-once`, each lane bound by BIND with the destination ID that INFO reports after `dest-format`; N1, N2, N16, N18 counted and rights-probed (the driver's handles, including its control-reply RECV, as the dialog's in 5.1); N27 natively with `DEST:HANDLES=`; N32 natively with `DEST:GRANT:*`; at run time each lane handle transferred to the portal is SEND only (`check_endpoint`); every runner with `-no-reboot`; `dest-restore` is test-only and does not wait for R4; the per-device broker admits no disk-1 request between a disk-1 timeout and the acknowledged reset (2.7 completion fence), and a disk-1 submission is admitted while a disk-0 request is in flight, both shown by native timeout fixtures **Status (24 November 2026):** O4 (a)–(c) decided by the owner (section 8.1); the production archive verifier is linked on the host (PR #505); still open: the hosted run of the R3 cross-check and reverse differential (both exist on the host, PR #509), native K5 timeout fixtures, the `monotonic-clock` test profile and every native destination stage. **K5 step 1 (24 November 2026, PR #509, `04b06de2`):** per-device `Policy`, error, reset flag and deadline, completion buffer and publication time in the volume broker, and the property-3 further-poll rule; independent AI security review K5-REVIEW-1 returned REQUEST_CHANGES with one required finding (S3 quiescence with an absent lane), fixed in `04b06de2`; a later CodeRabbit finding (property 3 after a failed reset) fixed in `1a3924de`; with `1a3924de` the native volume gate passed 32 of 32 stages and the H05 power gate 12 of 12 stages (S3, S3 re-initialisation and held completion included), run locally. Not yet shown natively: a disk-1 request admitted while disk 0 is in flight, and no disk-1 request admitted between a disk-1 timeout and the acknowledged reset; these need a new stage and a pin change by the CI owner (C4, C5). **K5 native fixtures (27 November 2026, branch `claude/s09-k5-fixtures-20261127`, unmerged):** the M6e stage `k5` (kernel profile `test-volume-k5`, labelled test-only holds that only postpone observation and add no device call) shows F1, a disk-1 READ admitted and completed while a disk-0 WRITE is held published, and F2, disk-0 completions while a disk-1 READ is held until its timeout, then a disk-1 submission refused (-8) after the -13 was delivered and before the reset acknowledgement, which the fixture postpones until that refusal (margin 10 of 10 ticks). Run locally under QEMU TCG only (five passing runs, the last within a passing 35-stage M6e gate on merge `6ca2fea9`); not yet hosted. Killing mutants: refusing disk 1 while disk 0 is busy fails F1 (step 962); a guard without the reset and Policy-phase checks fails F2 (step 967); dropping only the reset flag is equivalent, because the Policy is `Resetting` until the acknowledgement. The other R5 preconditions stay open |
 | R6 | UNBIND, revocation and rebinding through the scripted test-only dialog driver of R5 | QEMU levels of N3, N5, N6, N7, N8, N10, N14, N15, N17 and N22 with stages `dest-revoke`, `dest-foreign`, `dest-full`, `dest-replay`, `dest-corrupt`, `dest-scope`, `dest-sender` and `dest-nonarchive`; crash stages `dest-cut-append`, `dest-cut-seal`, `dest-cut-mirror` and `dest-after-cut` (N11, N12) at QEMU level as process kills without cache loss, with the kernel-counted flush count and order asserted at each cut marker (section 7) |
 | R7 | Trusted dialog surface and remembered permission (after O1 and O12; O14, O15 and O17 decided on 23 November 2026) | UI checks per `ui/AGENTS.md`; revocation of a remembered permission revokes live lanes and their volume-side bindings; the portal's trailer comparison of the decided O17 (b), including how it keeps the exported trailer across a reboot (2.7; N37 (c)); every label rendered in an isolated bidirectional context (first-strong isolate) and visibly delimited from trusted text, because 2.3 allows format characters such as U+200E, U+200F and U+061C (review 6 OPT6-2). **Status (revision 5):** not started; PR #413 has no portal, so the O17 (b) check and N37 (c) are open here, not on PR #413 |
-| R8 | After R4 and O11–O13 (O14–O18 decided on 23 November 2026; the O4 items are R5 preconditions): independent security review of the implementation, then an owner activation decision | all matrix rows pass natively where marked QEMU; N19 and N20 pass natively, not only on the host; FORMAT's entropy draw has native evidence (section 7); under O13 (decided on 24 November 2026), both the once-per-boot rule passes N32 and the kernel write latch passes its own native test; the decided O17 (b) portal check is implemented (R7) and N37 (c) passes with the portal, so that activation cannot skip the second check (revision 5, review 7 OPT7-6); review closed. **Status (revision 5):** not started; the activation no longer waits on the O17 or O18 decision, but it requires the R7 implementation of O17 (b) above **Status (24 November 2026):** O11–O13 decided; R8 now also requires the O12 owner-binding design checked against the profile, key and encryption contracts, the O13 kernel write latch with its own native test, and native evidence of the real entropy route (O4 (c)) |
+| R8 | After R4 and O11–O13 (O14–O18 decided on 23 November 2026; the O4 items are R5 preconditions): independent security review of the implementation, then an owner activation decision | all matrix rows pass natively where marked QEMU; N19 and N20 pass natively, not only on the host; FORMAT's entropy draw has native evidence (section 7); under O13 (decided on 24 November 2026), both the once-per-boot rule passes N32 and the kernel write latch passes its own native test; the decided O17 (b) portal check is implemented (R7) and N37 (c) passes with the portal, so that activation cannot skip the second check (revision 5, review 7 OPT7-6); review closed. **Status (revision 5):** not started; the activation no longer waits on the O17 or O18 decision, but it requires the R7 implementation of O17 (b) above **Status (24 November 2026):** O11–O13 decided; R8 now also requires the O12 owner-binding design checked against the profile, key and encryption contracts, the O13 kernel write latch with its own native test, and native evidence of the real entropy route (O4 (c)) **Status (2 December 2026):** owner decision on PR #743 (issuecomment-7351439231): activation also requires the consent-store anchoring of 3.4, with N39–N44 passing natively and its bounded B dependencies; development and TEST-only profiles continue meanwhile |
 
 Until R8, every grant remains test-only and S09 remains open; this document
 changes no score.

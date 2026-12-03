@@ -85,7 +85,7 @@
   },
   "store_before_sha256": "927e13f40f96431f1183aee6a00196971bdb7e021caa583dfdac3f55a75a312f",
   "store_after_sha256": "8fe0d842670692adde7cffd92ebdb4b5398ca40915eb5138c4a8b1344883865d",
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/b04-repro/build/b04sb2/run/secure-boot-kernel-digest-5935cfc8c7",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/b04-repro/build/b04sb2/run/secure-boot-kernel-digest-5935cfc8c7",
   "passed": true,
   "problems": [],
   "evidence": {

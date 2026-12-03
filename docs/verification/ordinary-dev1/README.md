@@ -7,7 +7,7 @@ de aparte detached worktree `build/release-dev1-source`; de gecorrigeerde
 buildisolatie hieronder gebruikt een tweede onveranderde ca45-worktree
 buiten de Cargo-configuratievoorouders. Deze bewijsbranch
 bevat alleen documentatie/gegenereerde tekstrapporten, geen runtimepatch.
-NAS-intake blijft afzonderlijk bewaard op `simon/native-nas-release-intake`
+NAS-intake blijft afzonderlijk bewaard op `<user>/native-nas-release-intake`
 en concept-PR #83; die is niet in deze kandidaat opgenomen.
 
 Bronvingerafdruk v3:
@@ -80,10 +80,10 @@ in `build-freeze.json`, inclusief werkelijk QEMU-ELF
 Vanuit de bevroren source-worktree, met bestaande read-only hosttools:
 
 ```sh
-RELEASE_ROOT=/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake
+RELEASE_ROOT=<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake
 SOURCE="$RELEASE_ROOT/build/release-dev1-source"
-HOST_TOOLS=/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-didactic-spork/.tools/nieuw-os/host-tools
-QEMU_TOOLS=/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu
+HOST_TOOLS=<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-didactic-spork/.tools/nieuw-os/host-tools
+QEMU_TOOLS=<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu
 export CARGO_HOME="$RELEASE_ROOT/.tools/nieuw-os/cargo"
 export RUSTUP_HOME="$RELEASE_ROOT/.tools/nieuw-os/rustup"
 export PATH="$CARGO_HOME/bin:$QEMU_TOOLS/usr/bin:$HOST_TOOLS/usr/bin:$PATH"
@@ -195,7 +195,7 @@ naar de assistent-teamleider; onbereikbaarheid is geen scope-uitbreiding.
 `isolated-build-1/build-freeze.json` vervangt alleen de kandidaat-artifacts,
 niet het mislukte bewijs hierboven. De bron blijft exact ca45/v3bda485.
 Nieuwe detached source:
-`/home/simon/.copilot/session-state/5d1e3eef9eb44e7faae099eda4e9207d/files/dev1-ca45-source`.
+`<home>/.copilot/session-state/5d1e3eef9eb44e7faae099eda4e9207d/files/dev1-ca45-source`.
 Deze locatie erft niet de `.cargo/config.toml` van de oorspronkelijke
 repository. Geen bronpatch, dependency-/lockfilewijziging of toolinstallatie.
 

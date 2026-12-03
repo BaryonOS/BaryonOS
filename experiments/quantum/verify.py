@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Reproduce Q01 checks locally; never install tools or use runtime endpoints."""
+"""Reproduce Q01 checks locally; never install tools or use runtime endpoints.
+
+Only argv[0] is sanitised in the report; the stdout/stderr captures are written
+as produced, so a regeneration for publication must run under the neutral mount
+of ADR-SANITISATION-PROCEDURE-20261202.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -13,6 +18,14 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "verification"
+
+
+def recorded_argv(argv: list[str]) -> list[str]:
+    """Record the tool name only, so reports never carry a local install path."""
+    if not argv:
+        raise ValueError("argv must name a tool")
+    # Split on both separators: Path() on a POSIX host keeps a Windows path whole.
+    return [argv[0].replace("\\", "/").rsplit("/", 1)[-1], *argv[1:]]
 
 
 def main() -> int:
@@ -41,7 +54,7 @@ def main() -> int:
             code, out, err = None, error.stdout or b"", error.stderr or b""
         (OUTPUT / f"{name}.stdout.txt").write_bytes(out)
         (OUTPUT / f"{name}.stderr.txt").write_bytes(err)
-        report["commands"].append({"name": name, "argv": argv, "exit": code, "timeout_seconds": timeout,
+        report["commands"].append({"name": name, "argv": recorded_argv(argv), "exit": code, "timeout_seconds": timeout,
                                    "elapsed_seconds": round(time.monotonic() - start, 6)})
         print(f"{name}: exit {code}")
         return code == 0

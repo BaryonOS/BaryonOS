@@ -204,6 +204,55 @@ open. Record the source commit,
 hashes, exact command, wall-clock duration, and completion count. H03 and
 FR-H02/A06 remain open.
 
+### Ring-3 broker boundary (proposal, no implementation)
+
+The VM-SND-1 proposal assigns the manifest-only, non-delegable AUDIO output
+right to one ring-3 broker. Trusted bootstrap binds the specific client
+process identities, reply routes and permitted stream class. The fixture
+allows one ordinary client and one system assistive client, each with a
+private control and data ingress. Their four ingress endpoints fit the
+existing ownership limit. A client receives IPC access only. Kernel-owned
+device state, bounce buffers and the fence remain governed by §§2–5.
+
+The [IPC proposal](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7227503916)
+specifies an output-only v1 message within the existing 256-byte payload.
+The broker keeps bounded queues, checks sender and stream generation, and
+reports queue delay, device unavailability and underrun. Before UNLOCK only
+the bound system session identity may submit non-personal assistive speech.
+No stream contents are logged or persisted.
+
+The [cancellation contract](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7227535109)
+distinguishes clearing the broker queue from consuming an already-submitted
+period. Flush advances one stream generation, clears its queued samples,
+and refuses older writes. The broker reports whether the target generation
+was submitted, consumed by the device or unobserved. The client may proceed
+with a new announcement or use text or braille without waiting for audible
+confirmation. A ready assistive stream has reserved capacity and is included
+at the next available device period. The proposed one-period submission
+limit and priority order require verification. Audible latency remains a
+physical measurement.
+
+**Implementation blocker.** Ordinary IPC receive reserves slots for
+attached capabilities before dequeue. A full receiver table can leave an
+unusable message at the head, including on a flush queue. The
+[proposed ingress rule](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7227589916)
+binds an immutable no-attachments property to the specific endpoints at
+trusted creation. The send path would reject an attached capability after
+message and endpoint authority validation and before reserving transfer or
+queue resources. Ordinary endpoints retain the existing path.
+[B's conditional security design review](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7227620602)
+and [K's interface review](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7227602220)
+identify the capability engine and kernel manifest adapter as shared
+interfaces. The [project owner approved the narrowing](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7227712309)
+only for the four boot-created fixture endpoints. B and K must each
+give GO on the implementation diff. H owns the broker fixture.
+
+Add negative cases for one and two attachments with a full receiver table,
+unchanged slot and queue counts, later delivery of capless control and data,
+ordinary endpoint transfer, stale generations, broker replacement and
+revocation. These cases supplement the unchanged native WAV/F1/F13/F14/F19
+gate above. The proposal and interface reviews are design evidence.
+
 ## 8. Open decisions (grouped for 14/2/4)
 
 Release response (2ab17599), 30 October 2026, read once at `5223214`;
@@ -214,10 +263,10 @@ approval. Response from 14 remains open.
 
 | # | Decision | Owner | Status |
 | --- | --- | --- | --- |
-| B1 | New manifest-only, non-delegable output right in capability-core (value/name) | release/kernel + security | Agreed in principle as a design proposal (release). Name/bit, issuer, check, revocation, and cleanup still require kernel + security; **no capability has been allocated**. Security: acceptable as a design, without IPC, microphone, or management implications; the actual capability/API change remains a separate REL/kernel claim. |
-| B2 | Syscall numbers and ABI minor (0x73 is occupied by native-clock) | release | **Not approved.** 0x73 is occupied; allocate the ABI only on a confirmed integration source. |
+| B1 | New manifest-only, non-delegable output right in capability-core (value/name) | release/kernel + security | Decided by the project owner on 27 November 2026 (ADR-H-AUDIO-HW-OWNER-20261127): a separate, manifest-only, non-delegable AUDIO output right for the authorised ring-3 audio broker; applications use controlled IPC only, with no DMA, MMIO or device right. The value/name, issuer, check, revocation and cleanup are still to be implemented with B's Security Floor review. |
+| B2 | Syscall numbers and ABI minor (0x73 is occupied by native-clock) | release | Decided by the project owner on 27 November 2026 (ADR-H-AUDIO-HW-OWNER-20261127): K and H choose a demonstrably free syscall number and ABI minor and verify no conflict (0x73 stays native-clock). Block `0xC0`–`0xCF` is reserved for AUDIO (#530); the ABI stays 1.0 until K's coordinated bump; no call is implemented yet. |
 | B3 | Confirm kernel transport (as for M5/network); no user DMA | kernel + security | Security: acceptable only as a labelled **trusted** QEMU kernel transport with a kernel copy and pinned RAM; **not isolation**. Kernel: open. |
-| B4 | Record feature profile and BDF `00:08.0` in the VM-FR manifest | release | `00:08.0` is provisional only for VM-SND-1; it is not reserved in the VM-FR device inventory. |
+| B4 | Record feature profile and BDF `00:08.0` in the VM-FR manifest | release | Decided by the project owner on 27 November 2026 (ADR-H-AUDIO-HW-OWNER-20261127): `00:08.0` is reserved for virtio-snd in the controlled VM-FR profile only, with no conflict in the current inventory; it is not a physical hardware assumption. |
 | B5 | Configure rxq without buffers or disable it; determine QEMU behaviour in a runtime experiment | TL-HW | Open (TL-HW, runtime experiment). |
 | B6 | VM-FR `streams=1` (no input stream) instead of the QEMU default of 2 | release + security | Agreed for bounded output-only VM-SND-1 (release): no RX buffers and no microphone right. Final VM-FR remains subject to integration. Security: acceptable for this fixed QEMU profile, provided native configuration/direction checks reject any profile that is not output-only; no general claim that stream 1 is always output. |
 | B7 | Period/slot size and latency budget (measurable only on hardware) | TL-HW + Materiaal/applications | Open. |

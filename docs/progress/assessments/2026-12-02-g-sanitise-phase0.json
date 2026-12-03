@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "assessment_basis": "parent_commit",
+  "branch": "g/sanitise-phase0-20261202",
+  "task": "Owner sanitisation decision: removal-only in-place sanitisation of local account paths in eight phase0 verification records (phase0-20261117 README and seven English-translation verification.json receipts) with PROVENANCE.md and provenance.json per group",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Eight files lose local account paths (16 home roots replaced by the home placeholder); each group root gains PROVENANCE.md and provenance.json with original and sanitised SHA-256 and blob IDs. No binder lives inside a group; the dated issue274 inventories and the phase0 English integration and PR346 records keep their original values and verify at the base commit. No criterion cites the groups. Documentation only; no criterion accepted."
+}

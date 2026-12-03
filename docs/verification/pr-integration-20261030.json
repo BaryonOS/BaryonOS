@@ -104,7 +104,7 @@
     {
       "pr": 82,
       "head": "b51a8093320e6182afce9b189e89760fc8c99116",
-      "base_branch": "simon/native-artifact-store-contract",
+      "base_branch": "<user>/native-artifact-store-contract",
       "source_url": "https://github.com/simonvanieperen/nieuw-os/pull/82",
       "included": true,
       "disposition": "included at this exact source; later updates require separate review"
@@ -136,7 +136,7 @@
     {
       "pr": 87,
       "head": "6ef733a1a2a361f6002dfcac966bbe41fc9f4ca6",
-      "base_branch": "simonvanieperen-native-tls-port",
+      "base_branch": "<user>-native-tls-port",
       "source_url": "https://github.com/simonvanieperen/nieuw-os/pull/87",
       "included": true,
       "disposition": "included at this exact source; later updates require separate review"
@@ -152,7 +152,7 @@
     {
       "pr": 89,
       "head": "f55f40c525d906b87ab31103a4fa23d2be906d26",
-      "base_branch": "simon/native-ai-root-adapter-20261101",
+      "base_branch": "<user>/native-ai-root-adapter-20261101",
       "source_url": "https://github.com/simonvanieperen/nieuw-os/pull/89",
       "included": true,
       "disposition": "included at this exact source; later updates require separate review"
@@ -160,7 +160,7 @@
     {
       "pr": 90,
       "head": "830cdfec88b8fb29cf86fc57e6a10ae33a2532bc",
-      "base_branch": "simonvanieperen-native-tls-port",
+      "base_branch": "<user>-native-tls-port",
       "source_url": "https://github.com/simonvanieperen/nieuw-os/pull/90",
       "included": true,
       "disposition": "included at this exact source; later updates require separate review"
@@ -168,7 +168,7 @@
     {
       "pr": 91,
       "head": "49b27e3e6a328bf08f465c869a0fe1301e12d83b",
-      "base_branch": "simonvanieperen/h03-virtio-snd-transport-contract",
+      "base_branch": "<user>/h03-virtio-snd-transport-contract",
       "source_url": "https://github.com/simonvanieperen/nieuw-os/pull/91",
       "included": true,
       "disposition": "included at this exact source; later updates require separate review"
@@ -184,7 +184,7 @@
     {
       "pr": 93,
       "head": "cebaa6f706d746cd557fbd157776f42ce4247578",
-      "base_branch": "simonvanieperen-legendary-broccoli",
+      "base_branch": "<user>-legendary-broccoli",
       "source_url": "https://github.com/simonvanieperen/nieuw-os/pull/93",
       "included": false,
       "disposition": "excluded: missing previous-boot native handoff"
@@ -200,7 +200,7 @@
     {
       "pr": 95,
       "head": "dd381632995998cbfb810fc30719fdfbd70920b8",
-      "base_branch": "simonvanieperen-legendary-broccoli",
+      "base_branch": "<user>-legendary-broccoli",
       "source_url": "https://github.com/simonvanieperen/nieuw-os/pull/95",
       "included": true,
       "disposition": "included at this exact source; later updates require separate review"
@@ -352,7 +352,7 @@
   },
   "review_followup_96": {
     "date": "2026-10-30",
-    "integrator": "Claude Code desktop session on Simon's explicit instruction",
+    "integrator": "Claude Code desktop session on the project owner's explicit instruction",
     "base_head": "10bc807f94bbee3eb21403f1521b9ebec41b202a",
     "fixed": [
       {

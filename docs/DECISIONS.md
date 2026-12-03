@@ -1,9 +1,257 @@
 # Design decisions
 
+> From 27 November 2026 new ADRs are separate files in [`decisions/`](decisions/README.md) (ADR-ADR-FILES-20261127). This file is the historical register.
+
 **Project owner:** Simon van Ieperen.
 This document distinguishes the decisions and authority of the project owner
 from those of the executing roles. Source quotations retain their original
 wording and speaker.
+
+## ADR-USERNAME-CLASSIFICATION-20261202 — The public GitHub handle versus confidential local identifiers; canonical repository URLs
+
+**Status:** accepted. It formalises two project-owner decisions of 2 December
+2026, relayed by the PR guard at 12:56:44Z (`date -u`) and recorded in
+[issue 667, comment 7346119685](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7346119685).
+They amend the owner's sanitisation decision (issue 667, comment 7342729293).
+G records them under ADR-GOVERNANCE-AUTONOMY-20261127, item 6; the
+protected-file review stays required. The text of
+ADR-HW-PRIVACY-ISOLATION-20261202 is unchanged; this ADR fixes how the term
+"personal usernames" in its part B, item 3, and in the documents that quote it
+is read. No other privacy, isolation or publication condition is relaxed.
+
+**Decision D — username classification and branch names:**
+
+1. **Permitted.** The project owner's public GitHub handle may appear in
+   commit attribution, GitHub references, historical branch names and public
+   project contributions. On its own it is not data that the sanitisation
+   obligation (condition 1 of the sanitisation decision) covers.
+2. **Confidential.** Local operating-system user names, personal file paths,
+   host names, personal e-mail addresses (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202),
+   hardware identifiers and data about the owner's private infrastructure stay
+   excluded from all public text.
+3. **Combinations.** The public handle combined with confidential data that
+   makes private infrastructure identifiable is not permitted. A home path that
+   contains the handle still counts as a home path.
+4. **Reading of "personal usernames".** In ADR-HW-PRIVACY-ISOLATION-20261202
+   part B, in `docs/handoffs/README.md` and in the PR guard's privacy
+   pre-check, "personal usernames" means local operating-system account names
+   and any other user name that is not the public GitHub handle. A diff that
+   adds only the public handle is not a privacy finding.
+5. **Branches.** Existing branches are not sanitised or renamed only because
+   they contain the public handle. New specialist branches preferably use
+   functional, role- or task-based names without unnecessary personal
+   identifiers.
+6. **Scope.** The classification applies project-wide, including historical
+   evidence, network-related evidence and preventive CI privacy checks.
+   Specialist CI aligns its generic patterns; public workflows still contain
+   no personal literal (ADR-HW-PRIVACY-ISOLATION-20261202, part B, item 5).
+
+**Decision E — repository URLs:**
+
+1. Outdated repository URLs may be replaced, where useful, with the canonical
+   organisation path `https://github.com/BaryonOS/BaryonOS`. This is
+   maintenance, not mandatory privacy sanitisation.
+2. Relevant documentation, configuration and active references are updated;
+   correct historical source references and public commit attribution stay.
+3. Protected historical evidence is not changed only because of the public
+   handle or a still-working old URL.
+4. Each replacement URL is verified to point to the same intended source.
+   Unnecessary changes, hash recomputation, regression runs and token cost are
+   avoided.
+
+**Standing effect:** comparable cases within this classification need no
+further permission.
+
+## ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202 — Personal e-mail addresses are confidential personal data
+
+**Status:** accepted. It formalises the project owner's decision of 2 December
+2026, relayed by the PR guard and recorded without any personal value in
+issue 667 (comment 7344360781). It is permanent and binding for all current and
+future specialists, extends ADR-HW-PRIVACY-ISOLATION-20261202 and adds no new
+layer, label or merge block. No address is named in this record.
+
+**Decision:**
+
+1. **Classification.** Personal e-mail addresses of the project owner and of
+   any contributor are confidential personal data. Values are held only in
+   confidential reports to the owner and never in the repository, issues, pull
+   requests, logs, evidence, prompts or memory notes.
+2. **Commit identity.** Commits use only the owner's verified GitHub noreply
+   address or a documented bot form, as author and as committer. A public
+   `.mailmap` never lists a personal address.
+3. **Current public text.** Addresses are removed from current public files
+   and publications under the approved sanitisation procedure (issue 667,
+   comment 7342729293).
+4. **Scan.** A read-only content scan of Git history, commit metadata,
+   branches, tags, issues, pull-request comments, CI logs, artifacts and
+   releases is authorised for the responsible specialists (CI for logs and
+   artifacts). It runs locally and confidentially, with no public CI job and no
+   external review service. Patterns come from local Git metadata and
+   configuration and are never written into the repository, scripts, workflows
+   or fixtures. Categories: personal addresses, user names and local paths,
+   host names and hardware identifiers, IP and MAC addresses, credentials and
+   tokens, and data about private computers, home network or servers. Findings
+   go to the owner only.
+5. **Severity and route.** B assesses the severity of any exposure and sets
+   the sanitisation route. Nothing is deleted without weighing the evidence
+   chain and acceptance criteria.
+6. **Prevention.** CI implements checks that reject an author or committer
+   address outside the noreply and bot forms without embedding real addresses.
+7. **Account setting.** The GitHub account-level e-mail privacy settings
+   belong to the owner. A specialist may point out a symptom but does not
+   change the setting.
+8. **Reserved to the owner.** History rewrite, force-push, disabling
+   repository protection, and external communication on the owner's behalf,
+   including a request to GitHub support, each need separate owner permission.
+
+**Removal strategy for historical exposure (draft by G, to be completed with
+B's severity assessment):** (a) stop new exposure first: owner-held account
+setting and the CI preventive check; (b) scrub current files; (c) metadata in
+existing commits cannot be removed without a history rewrite, so the options,
+in increasing impact, are to accept and record the residual exposure, to ask
+GitHub support (owner permission) to purge cached views and unreachable
+objects, or to rewrite history (separate owner permission, with branch,
+open-PR, evidence-hash and acceptance consequences assessed first); (d) logs
+and artifacts are expired or removed only after B confirms that no acceptance
+evidence depends on them. B's input: (e) obsolete non-main branches may be deleted with the owner's permission, while purging
+pull-request refs is left to the owner and GitHub support; B advises against
+rewriting main because of the evidence chain (c); the owner decides, and residual
+metadata is recorded and accepted until then; pull-request-time checks cannot
+see squash-merge authors, so the identity check also runs on the merged
+commit (a); and the git identity is set explicitly whenever HOME is isolated
+(f). The strategy becomes binding only through B's assessment and the owner's
+decision on each reserved step.
+
+**Evidence limit:** documentation only; no scan result, exposure finding or
+removal has been executed or verified by this record.
+
+## ADR-GOVERNANCE-AUTONOMY-20261127 — One governance baseline for all agent clients and G's mandate to formalise approved decisions
+
+**Status:** accepted. It formalises two owner decisions of 27 November 2026,
+given directly to Specialist G and received between 13:27Z and 13:36Z
+(`date -u`): "OWNER DECISIONS — GOVERNANCE RECONCILIATION", "OWNER
+DECISION — GOVERNANCE AUTONOMY" and "OWNER DECISION — PERMANENT GOVERNANCE
+AUTONOMY & DEVELOPMENT EFFICIENCY". The last one also approves #622 in
+substance. The exception to separate owner review in
+item 6 is introduced through the existing procedure for protected files: this
+pull request carries the owner's review. Afterwards the exception applies as
+described below.
+
+**Problem:** role contracts, handoffs and client files held contradictory or
+outdated rules: context-rotation thresholds of 60/65/75/80–85 % next to
+70/75/80/85 %, an older instruction to ask the owner before the first push of
+a branch, no recorded writer for the guard's acceptance processing, and a
+Graphify write pause that blocked recording decisions the owner had already
+taken. Each contradiction produced repeated owner questions.
+
+**Decision:**
+
+1. **Responsibility split (confirmed).** Every formally appointed specialist
+   enqueues its own merge-ready pull requests within its own area
+   (ADR-SPECIALIST-MANDATE-20261127). Every criterion owner keeps its own
+   `delivery_review` rows current (ADR-PROGRESS-OWN-ROWS-20261127). The PR
+   guard performs formal criterion acceptance and processes it into the
+   official score after complete independent verification; for that purpose
+   only, it may commit, push and enqueue its own pull requests that change
+   criterion status and score in `docs/progress.json`, the generated views and
+   the matching assessment file, plus its own `docs/handoffs/PR-WATCHER/**`.
+   It still writes no product code and gives no review verdicts. G stays
+   independent in substance and decides routing category C. No new mandatory
+   approval layer.
+2. **One canonical role architecture.** `.agents/roles/*.md` and
+   `docs/handoffs/` are the single canonical source for Claude Code, Codex and
+   GitHub Copilot. Client files under `.claude`, `.codex` and `.github` are
+   adapters without task state. Compatibility work is preparation, not a
+   migration GO.
+3. **Context rotation.** For every specialist the thresholds are 70 % prepare
+   the checkpoint, 75 % choose the rotation moment, 80 % CLEAR_READY with a
+   verified handoff, 85 % hard limit (owner 26 November 2026 about 21:15Z,
+   confirmed 27 November). They replace the values in item 5 of
+   ADR-SPECIALIST-TEAM-20261125. The guard still rotates only at the owner's
+   request.
+4. **No separate approval per push or enqueue.** Within an existing mandate a
+   specialist pushes and enqueues without asking first. Older instructions to
+   ask the owner before a push, the first push of a branch or an enqueue are
+   void. Required checks, the pre-merge open-run check, D1–D3, rulesets and the
+   Security Floor are unchanged.
+5. **Superseded questions.** An owner question that a newer decision answers
+   is recorded as decided and is not asked again after a context rotation.
+   Hosted Graphify is the decision register; no parallel register exists.
+6. **G's governance mandate.** G may, without a second owner approval:
+   process owner decisions already taken into binding documentation; draft,
+   update and integrate ADRs that only formalise approved decisions; bring
+   `AGENTS.md`, `CLAUDE.md`, role contracts and handoff instructions in line
+   with them; correct outdated or contradictory instructions; record existing
+   authority correctly; apply approved governance decisions equally to Claude
+   Code, Codex and GitHub Copilot; and remove administrative inefficiencies
+   within this mandate. This includes protected documentation files, but only
+   when the change demonstrably stays within an approved decision. Every such
+   pull request names the decision it formalises, keeps the review required
+   for protected files by ADR-SPECIALIST-MANDATE-20261127 (outside G's own
+   workstream), and never bypasses a ruleset or technical GitHub protection.
+   G never approves its own review.
+7. **Graphify.** G manages shared decision knowledge and may accept, correct,
+   consolidate and withdraw memories after validating each one individually:
+   origin, correctness, currency, contradictions and scope. Notes keep five
+   classes apart: explicit owner decision, validated decision rule,
+   demonstrable technical fact or lesson, unconfirmed hypothesis, and new
+   policy proposal. Only validated knowledge within the mandate is published;
+   a policy proposal goes to the owner. This replaces the earlier G write
+   pause and the rule that G accepts only 1:1 traceable candidates.
+8. **Escalation to the owner** only for: a fundamental new architecture
+   choice, a material change to a binding contract not yet approved,
+   relaxation of a safety or acceptance condition, a change of product
+   vision, a new financial commitment, an extension of a role's own
+   authority, or a materially unresolved risk. Administrative processing of a
+   decision already taken is not an owner question.
+
+9. **Permanent governance mission (owner, "PERMANENT GOVERNANCE AUTONOMY &
+   DEVELOPMENT EFFICIENCY", 27 November 2026).** G continuously guards and
+   improves the quality, consistency, efficiency and durability of project
+   governance, so that specialists are not blocked by decisions already
+   taken, outdated instructions, context rotation or organisational
+   dependencies. Where possible G measures avoided owner questions, avoided
+   repeated reviews, avoided context loss, time lost to dependencies,
+   recurring contradictions and the effect on PR-to-main lead time. New
+   decision rules need evidence and validated generalisation, and no extra
+   administrative system is introduced without demonstrable net value. This
+   work has no final completion state. It does not widen G's authority
+   beyond items 6 to 8.
+10. **CI performance-engineering mandate (same owner decision).** CI holds
+    the permanent responsibility "CONTINUOUS PR-TO-MAIN OPTIMIZATION — NO
+    FINAL COMPLETION STATE": it continuously minimises the full PR-to-main
+    lead time without loss of quality, safety or reliable verification.
+    Reaching the current P0 targets is not an end point. Historical process
+    inefficiency is not by itself a necessary safety measure; effective
+    quality control, D1–D3, required checks and the Security Floor stay.
+
+11. **Continuous optimisation (owner, "CONTINUOUS BARYONOS OPTIMIZATION",
+    27 November 2026, 13:37Z in the PR guard's log, relayed to CI, G, K and
+    R).** Permanent mandates with no final completion state:
+    - CI minimises PR-to-main lead time.
+    - G minimises organisational delay, repeated owner questions,
+      unnecessary review rounds, conflicting instructions and context loss.
+    - K maximises safe kernel performance, scalability and robustness.
+    - R identifies and measures runtime bottlenecks and maximises real
+      runtime performance and user experience. Kernel changes stay with K.
+    - The PR guard maximises safe integration throughput and tracks real
+      project gain.
+
+    The cycle is measure, analyse, prioritise, implement, verify, integrate,
+    and measure again. Work is chosen by net project value, without duplicate
+    research or overlapping ownership. Existing measurements, infrastructure
+    and Graphify are reused. CI, virtualisation and OS runtime performance
+    are kept separate. No role becomes an approval layer, and necessary
+    checks stay.
+
+**Alternatives considered:** keeping a separate owner review for every
+documentation change (rejected by the owner: it repeats decisions already
+taken); a separate decision register next to Graphify (rejected: it would
+duplicate the register).
+
+**Rollback:** the owner withdraws or narrows item 6 or 7 by a later decision;
+G then stops the affected actions, and documentation already integrated stays
+until a correcting pull request lands.
 
 ## ADR-B02-T3-ANCHOR-20261127 — B02 cold rollback anchor as storage domain 1 of the B anchor service
 
@@ -365,23 +613,805 @@ the date and commit in the row text, and passes `progress.py --check`.
      list. Amendments inside an existing ADR need no slot. This comment and
      unused slots go away with the move to one file per ADR. -->
 
-<!-- adr-slot: 636 -->
+## ADR-PROGRESS-ROW-CHECK-20261127 — Advisory row-level check of the progress register and optional criterion lists in assessments
+
+**Status:** accepted by the project owner on 27 November 2026 at about 13:35 UTC, in the CI chat (#494 issuecomment-7219844497 §7):
+- P1 GO, advisory, in an existing light job;
+- P2 GO;
+- P3 two-week measurement agreed.
+
+The CI specialist proposed it in #494 issuecomment-7219480767, and G routed it (routing C, Q4, 27 November 2026 13:44 UTC). An independent D2 review (separate read-only agent, GO, 27 November 2026) and a CodeRabbit review preceded integration. It changes no required check, ruleset, score, criterion or acceptance result.
+
+**Problem:** owners edit their own `delivery_review` rows (ADR-PROGRESS-OWN-ROWS-20261127). `tools/progress.py --check` never calls git, so several rules were not checked:
+- an unchanged header;
+- guard-only fields;
+- a fresh `updated` marker on an edited row;
+- local evidence that exists at the commit the renderer links to.
+
+Assessment files also could not name criteria, so "only rows of named criteria" was not deterministic.
+
+**Decision:**
+1. `python3 -B tools/progress.py --check-rows --base <sha>` compares the register with a base commit. It reports fixed rule names and criterion IDs only, never row text. The rules:
+   - a guard-only change (`schema_version`, `rubric_version`, `assessment`, `tracks`);
+   - a changed shared `delivery_review` header field;
+   - a changed row without a new valid `updated YYYY-MM-DD @<7-40 hex>` marker anywhere in its text;
+   - an added local evidence path that is missing at the header `source_commit` (reported as unknown when that commit is absent, never as missing);
+   - a changed criterion not named in an assessment file the diff adds;
+   - a removed criterion.
+
+   The mode exits 1 with findings and 0 without. Any internal failure prints `Progress row report skipped (<Type>).` and exits 0. `--check` and `--write` are unchanged.
+2. The mode runs as one step of `ci.yml#ci-impact-shadow` on `pull_request` only, with the merge ref's first parent as base. It writes the job summary and one warning and never fails the job. It is not a required check. Promotion to required needs proven reliability and a D decision.
+3. Assessment files may carry an optional `criteria` list of existing, distinct criterion IDs. Naming a criterion is not proof of ownership or authorisation; the PR guard keeps formal acceptance and the score.
+4. P3: from 27 November to 11 December 2026, CI counts the merge-queue ejections and rebase conflicts caused by the shared count lines in `README.md` and `docs/PROGRESS.md`. Q-C (whether the README keeps the delivery counts) is decided after that measurement.
+
+**Deviations from the proposal:**
+- Rule (c) accepts the marker anywhere in the row text, as ADR-PROGRESS-OWN-ROWS-20261127 words it, not only as a leading prefix.
+- Rule (d) checks the header `source_commit`, which is where `delivery_block` links, rather than the row's cited SHA.
+
+**Source:** branch `ci/progress-check-rows-20261127`. Changed files:
+- `tools/progress.py` (`report_rows`, `row_findings`, `row_markers`, `added_assessment_criteria`);
+- `tools/tests/test_progress.py`;
+- `.github/workflows/ci.yml` (`ci-impact-shadow`);
+- `tests/test_ci_workflows.py`.
+
+**Rollback:** revert the commit. The advisory step disappears, `criteria` fields become invalid again, and `--check` and `--write` behave as before.
 
 <!-- adr-slot: 631 -->
 
-<!-- adr-slot: 629 -->
+## ADR-U-OWNER-20261127 — compact recovery copy, U02 budgets, native accessibility broker and the first U06 study
 
-<!-- adr-slot: 632 -->
+**Status:** accepted. Project owner decisions given directly in the UI-U session on
+27 November 2026 (about 13:27 UTC), recorded by the UI-U specialist. They answer the
+UI-U open owner items (compact failure layout, U02 interaction budgets, U04 screen-reader
+chain) and the open owner questions in
+[U06-USABILITY-PROTOCOL.md §12](implementation/U06-USABILITY-PROTOCOL.md#12-owner-decisions-27-november-2026).
+Rubric, weights, acceptance conditions, D1–D3 and the Security Floor are unchanged.
 
-<!-- adr-slot: 624 -->
+**Compact UI and recovery.** Shorter, content-equivalent status and failure copy is
+approved for compact viewports. All necessary information, available actions and
+recovery routes remain. No relevant document, control or failure state is hidden. Where
+shorter copy is not enough, the screen uses controlled vertical scrolling or an
+accessible responsive layout. Overlap and clipping are not allowed. The compact
+save-progress indicator is restored inside the viewport. The related ignored regression
+tests (SR11 in `ui/native/tests/recovery_matrix.rs`) are enabled once the behaviour is
+correct.
 
-<!-- adr-slot: 634 -->
+**U02 interaction budgets.** UI-U agrees concrete UI latency and frame-pacing budgets
+directly with R under the R02-L1 performance contract. The priorities are fast visible
+feedback, smooth motion, predictable input, HiDPI and responsiveness. Blocking work on
+the UI thread is avoided. The budgets become binding only when R and UI-U record them
+together with their measurement method.
 
-<!-- adr-slot: spare-1 -->
+**U04 native accessibility.** GO for a native accessibility broker: one consistent
+semantic interface and event channel for screen readers, local TTS and future braille.
+- It reuses the existing semantic trees. There is no separate accessibility
+  implementation per application.
+- Privacy and capability isolation are kept. Assistive technology receives only
+  explicitly authorised access, as a capability.
+- Maintained, offline components are preferred. Audio dependencies are agreed with H.
+- Braille is supported in the architecture from the start.
+- All existing accessibility acceptance conditions stay in force, and real human
+  evidence is still required.
+
+**U06 first study.** A first study on the tasks that are natively testable now may start.
+It is not a full U06 acceptance claim. The §6 budgets are accepted, with a SUS target of
+75–80 above the floor of 68. The first round runs as a pilot of about five participants,
+followed by a formal round of 12–16 participants with a targeted accessibility subgroup.
+These are practical sizes, not a claim of statistical representativeness. The procedure
+uses:
+- informed consent, a designated human observer and data minimisation;
+- raw data stored locally outside the repository, kept for at most 90 days after the
+  analysis is complete;
+- a check of the applicable privacy requirements before recruitment;
+- no screen recording unless separately and explicitly consented, and never camera or
+  microphone recording;
+- sessions in Dutch with a validated Dutch SUS;
+- one recorded reference profile, preferably hardware-accelerated (Linux/KVM), with
+  results from different accelerators never mixed;
+- voluntary participation, with no compensation or new costs without separate approval.
+
+The project owner arranges participants and observation. An AI-agent review never
+replaces a human user test.
+
+**Consequences:** the compact failure layout, the save-progress bar and SR11 become a UI-U
+implementation task. UI-U opens the U02 budget agreement with R. The broker needs a design
+(interface, capability, event channel, privacy) before code, reviewed under the Security
+Floor. The U06 protocol is updated (§6 accepted, §12 answered) and the study kit is
+prepared: consent text, privacy procedure, Dutch SUS source and reference profile.
+
+**Review criteria:** no compact frame clips or overlaps a failure or progress element; the
+U02 budgets name a measurement method and a host profile; no application can read another
+application's semantic tree without a granted capability; U06 findings and claims cite
+human sessions only.
+
+## ADR-R02-L1-BUDGETS-20261127 — R02 performance budgets: product targets and profile-bound acceptance
+
+**Status:** accepted. Project-owner decision of 27 November 2026, 13:27 UTC, recorded
+verbatim in #530 issuecomment-7219541052. The owner delegates profile-bound technical
+budgeting to Specialist R, in consultation with U, K and H, provided that the product
+targets below are not silently weakened. Drafted by Specialist R. It closes the
+decision part of R02-L1. It does not accept R02. It changes no FR-R02 text and no P0
+CI performance target; those targets remain fully in force.
+
+**Problem:** FR-R02 (`docs/FULL-TEST-RELEASE.md`) requires endurance, workload, p50,
+p95, energy, memory and latency limits fixed in advance, and these are never relaxed
+afterwards. No such limit existed. The existing R02 evidence consists of local KVM
+host timings on a 0.2 s screendump retry grid
+(`docs/verification/r02-*-2026112*/`). The single-CPU guest clock that applications
+read runs at a nominal 100 Hz (10 ms per tick, `kernel/src/m2/m3.rs`). Neither can
+resolve targets of 50 to 100 ms.
+
+**Decision, tier 1: product targets (project owner; binding on every acceptance
+profile and never relaxed per profile):**
+
+| Area | Target |
+|---|---|
+| First visible feedback on regular local interactions | p50 ≤ 50 ms, p95 ≤ 100 ms, p99 ≤ 200 ms |
+| Completion of regular light interactions without an external I/O dependency | p95 ≤ 250 ms |
+| Graphical output | stable and smooth at no less than 60 Hz as the base profile; no architectural cap at 60 Hz; work towards 120, 144 and 240 Hz on suitable hardware |
+| Frame pacing | matched to the actual refresh rate; missed frames and latency recorded separately |
+| Idle CPU load | at most 1 % of one CPU core on suitable physical reference hardware (target) |
+| Memory | no persistent growth after warm-up during a stable, repeated workload |
+| Behaviour under pressure | no starvation, lost input, data loss or instability |
+| Endurance | 100 cold starts and 24 hours of combined product use (FR-R02, unchanged) |
+
+**Decision, tier 2: profiles.** Physical hardware, KVM, WHPX and TCG are separate
+profiles. QEMU host timings never replace physical input-to-display measurements.
+
+| Profile | Role | What it can evaluate | Timing source |
+|---|---|---|---|
+| Physical reference hardware | acceptance of tier 1 latency, refresh rate, frame pacing, idle CPU and energy | all tier 1 targets | input-to-display with an external or hardware timestamp; method open |
+| KVM (local Linux host) | optimisation A/B and regression guard | relative change, ordering, guest-side intervals once a ≤ 1 ms guest timestamp exists | guest timestamps (open); host phase times on the 0.2 s grid are diagnostic only |
+| WHPX (Windows developer host) | idle and responsiveness regression guard | relative change of QEMU host-process CPU | host-process accounting; not physical idle CPU |
+| TCG (hosted CI) | functional gates and the separate P0 CI targets | pass or fail of native gates; no tier 1 latency judgement | none for tier 1 |
+
+**Rules:**
+
+1. **Freeze before measuring.** Before an acceptance measurement on a profile, its
+   workload, resolution, hardware, measurement method, percentile definition, minimum
+   sample count, and memory and energy budgets are recorded in a dated amendment of
+   this ADR or in a frozen file under a new `docs/verification/r02-*-<date>/`
+   directory. An open cell blocks acceptance on that profile. A frozen budget is never
+   relaxed after a failed measurement.
+2. **VM thresholds are regression guards, not product targets.** A KVM, WHPX or TCG
+   number never substitutes for a tier 1 target. It is set before the measurement
+   that uses it and is never derived from the values a candidate already reaches.
+3. **Metric definitions.** *First visible feedback* is the interval from the input
+   event (physical input, or its delivery to the guest input driver on a VM) to the
+   presentation of the first frame that visibly reflects it. *Completion* is the
+   interval to the presentation of the frame that shows the finished result. The
+   current `last_input_to_verified_app_image_s` is a host-side completion proxy on a
+   0.2 s grid. No first-feedback metric exists yet.
+4. **Percentiles.** Nearest-rank over the pooled per-interaction samples of one
+   profile and one workload. A reported p50 needs at least 10 samples, a p95 at least
+   20, and a p99 at least 100. With fewer samples only the maximum is reported. Five
+   runs of one phase cannot yield a p95 or p99.
+5. **Frame pacing.** Each presented frame is recorded against the display's actual
+   refresh interval. Missed or late frames are counted separately from input latency.
+   A 60 Hz pass does not imply readiness for 120, 144 or 240 Hz.
+6. **Existing evidence.** The KVM medians of 0.37 to 0.70 s for
+   `last_input_to_verified_app_image_s` (`docs/verification/r02-sur1-ipc-wait-20261127/`)
+   indicate a gap to the 250 ms completion target for full-window repaints. They are
+   coarse proxies, not an evaluation. The 99.37 % to 11.67 % WHPX result
+   (`docs/verification/gui-idle-20261102/windows-ab/`) is QEMU host-process CPU and is
+   not comparable with the 1 % physical idle target.
+7. **Work order.** No new general baseline. Optimisations are ranked by the largest
+   evidenced gap against tier 1 that a profile can resolve. Each optimisation is
+   verified by its own A/B run.
+
+**User-interface classes (Specialist U, under ADR-U-OWNER-20261127, #629; proposal
+#530 issuecomment-7219594221, adopted here):** U02 uses the tier 1 targets unchanged.
+U supplies the interaction classes and the measurement points; R owns the measurement
+method and the profile split.
+
+- Regular local feedback: p50 ≤ 50 ms, p95 ≤ 100 ms, p99 ≤ 200 ms.
+- Light interaction completion: p95 ≤ 250 ms.
+- Actions with an external I/O dependency: visible feedback and a progress indication
+  within 250 ms.
+- Frame pacing: at the active refresh rate, with 60 Hz as the base and no 60 Hz cap.
+- HiDPI: the same targets. The UI thread never blocks.
+- Guest measurement points (KVM, WHPX, TCG; diagnostic only):
+  - input acceptance to the first compositor commit with changed tiles (first feedback);
+  - input acceptance to `SHELL_READY` where it applies;
+  - present intervals.
+- Only physical input-to-display measurement is product evidence.
+
+**Open cells, frozen before the corresponding acceptance measurement:**
+
+- physical reference hardware, resolution and refresh rates (H, with the open HW-FR
+  decision);
+- input-to-display method and energy method and budget on physical hardware (H);
+- a guest timestamp source with at least 1 ms resolution (K);
+- a present or scanout timestamp at the compositor, starting with the first commit with
+  changed tiles (U);
+- the final combined workload and the memory budget per profile (R with U).
+
+**Source:** #530 issuecomment-7219541052 (owner text); `docs/FULL-TEST-RELEASE.md`
+(FR-R02); `docs/verification/r02-window-baseline-20261126/`,
+`docs/verification/r02-sur1-ipc-wait-20261127/`,
+`docs/verification/gui-idle-20261102/windows-ab/`; `kernel/src/m2/m3.rs` (100 Hz clock).
+
+**Rollback:** only through a new project-owner decision. Tier 1 cannot be relaxed by
+an executing role.
+
+
+## ADR-L01-ARTIFACT-MAP-20261127 — sealed, verified, read-only model weights mapped by capability
+
+**Status:** accepted by the project owner on 27 November 2026 (answers to Q0–Q6 of
+`docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md`, given in the Specialist L session);
+recorded by Specialist L. Nothing is implemented by this ADR. Interface owners: K (kernel
+paging, process lifecycle, syscall numbers) and B (Security Floor review of the new rights);
+R for later measured performance work.
+
+**Problem:** the pinned Qwen2.5-0.5B-Instruct weights (988,097,824 bytes) cannot reach the
+native ring-3 AI process: `USER_QUOTA` is 8 MiB, the frame pool is 256 MiB, the user window
+is 1 GiB, page tables and mapping records are bounded per process, every user frame has a
+writable kernel identity alias, and no shared memory exists. The design document lists the
+nine limits and three options with sources.
+
+**Decision (owner):**
+1. **Q0 ADR, bounded mechanism.** A bounded, reusable mechanism for *immutable* shared memory
+   is introduced; generic writable shared memory is not.
+2. **Q1 verification in ring 3.** SHA-256 runs in a trusted ring-3 verifier holding a
+   distinct, manifest-only `ARTIFACT_VERIFY` right; no cryptography in the kernel. The kernel
+   enforces rights, object identity, the verification state and the byte comparison with the
+   trusted reference digest. The frames are made immutable (sealed: no writable alias, no DMA
+   target) before verification; the verifier reads the same frames that are later mapped; the
+   verdict is bound to object identity, length, generation and digest; any deviation fails
+   closed. The verifier is part of the trusted base for integrity, because the reference
+   digest is public.
+3. **Q2 dedicated weight pool.** Weight frames come from a logically separate pool built from
+   kernel-validated available physical memory, reusing the existing frame allocator, with no
+   hardcoded physical addresses, separate accounting and a hard quota sized to the artifact.
+   Private process frames, kernel frames and weight frames stay strictly separate. A larger
+   QEMU memory profile is introduced only for the relevant AI tests.
+4. **Q3 ring-3 loader.** Bytes arrive through a ring-3 loader using the existing block
+   service. The boot protocol is not changed; the kernel stays independent of model formats
+   and tensor parsing. Loading is bounded, avoids unnecessary full copies, and ends in seal,
+   verify and read-only mapping.
+5. **Q4 own native profile.** The mechanism gets its own native test profile; `native-ai-job`
+   and the `milestone-m4` profiles keep their current guarantees. Minimum native coverage:
+   correct verification and mapping; a wrong digest; writes to sealed frames; access by an
+   unauthorised process; quota and address-bound overruns; revocation, process exit and frame
+   reclamation; SMP and TLB correctness where applicable.
+6. **Q5 private memory.** The authorised AI process gets a profile-bound private cap of at most
+   64 MiB, enforced by the kernel and not reserved up front; the general `USER_QUOTA` stays
+   8 MiB; shared weights are accounted separately. The 24 MiB f32 KV cache at 1,024 tokens fits;
+   the remaining scratch, stack and image needs must be justified. No silent context truncation
+   or unbounded growth. 64 MiB is an initial phase bound, not a product limit.
+7. **Q6 window.** `0x80000000..0xC0000000` (PDPT entry 2) is approved as the phase-1 read-only
+   window, checked for overlap, alignment, bounds and guard regions. It is not a public ABI
+   constant: the kernel returns base and length, so a larger model can later use a controlled
+   extension of the memory model.
+
+**Invariants kept:** process isolation, capability enforcement (manifest-only, non-delegable,
+PID- and generation-bound), W^X (weights are never writable or executable for users and have no
+writable kernel alias after sealing), fail-closed behaviour, D1–D3 and all existing acceptance
+conditions. L01 stays open until its formal acceptance conditions are met.
+
+**Source:** `docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md` (sections 2–7), pull request
+#624, issue #534.
+
+**Rollback:** the mechanism is feature-gated in its own profile; reverting its commits removes
+it without changing existing profiles.
+
+## ADR-H-AUDIO-HW-OWNER-20261127 — owner decisions on H03 audio (B1, B2, B4) and on physical hardware (OD-HW-*)
+
+**Status:** project-owner decisions of 27 November 2026, given directly to
+Specialist H and recorded by H. They amend the open items of
+ADR-H03-SND-FIXTURE-20261119 and the `owner_decisions` of
+`docs/drivers/hardware-matrix.json`. They give a GO for design,
+implementation and preparation. They accept no criterion, change no
+acceptance condition, rubric or weight, and leave D1–D3 and the Security
+Floor unchanged. H coordinates with K, B, N and S.
+
+**H03-T3b native audio.**
+
+- **B1:** a separate, manifest-only, non-delegable AUDIO output capability,
+  held only by the authorised ring-3 audio broker. Applications reach the
+  broker only through controlled IPC and receive no direct DMA, MMIO or
+  device rights.
+- **B2:** K and H choose a demonstrably free syscall number and matching ABI
+  version themselves, record the choice and verify that no existing number
+  conflicts, including `0x73`.
+  - Choice (H and K, 27 November 2026; survey on #530,
+    issuecomment-7219621427): block `0xC0`–`0xCF` is reserved for the AUDIO
+    output path. No dispatch arm, SDK constant or open PR uses `0xC*`.
+    `0xA0`–`0xAF` belongs to L01 and `0xB0`–`0xBF` to B.
+  - The calls are gated by the AUDIO right and the kernel feature profile,
+    and return ENOSYS where absent. The ABI stays 1.0. K makes one
+    coordinated minor bump once a stable set is frozen. The concrete rows
+    go into the §4 table of `docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md`
+    in the implementation PR.
+- **B4:** `00:08.0` is reserved for virtio-snd in the controlled VM-FR
+  profile only. It is not a physical hardware assumption.
+  - The QEMU runners on `52e4430a` place devices at `0x5`, `0x6`, `0x7` and
+    `0xc`; only `tools/run_virtio_snd.py` uses `08.0`. The auto-placed
+    `qemu-xhci` runs in profiles that are exclusive with the snd profile.
+  - A future VM-FR profile that combines both must place every device
+    explicitly. No other device may claim `00:08.0`.
+- **Scope of the first implementation:**
+  - output only; microphone access needs a separate, explicit owner
+    authorisation later;
+  - the exact PCM/WAV oracle (`drivers/virtio-snd/TRANSPORT.md` §7) is kept;
+  - bounded audio buffers, controlled scheduling, revocation, cleanup and
+    crash recovery are designed in;
+  - latency is optimised without weakening isolation.
+
+**H03-T3b capability attachments (project-owner decision, 27 November 2026).**
+The four trusted boot-created VM-SND-1 ingress endpoints reject messages
+carrying capabilities before enqueue, transfer reservation or queue
+mutation. The restriction belongs to the live endpoint object and ends
+with its lifetime. Its scope is the private control and data endpoints
+for the ordinary fixture client and the system assistive client.
+Ordinary IPC, all other endpoints and message types, application rights
+and the Security Floor retain their existing behaviour.
+
+Negative tests must prove refusal on each of the four endpoints and
+unchanged ordinary IPC elsewhere. The full-receiver case must leave
+resources unchanged and allow subsequent capless control and data
+delivery. Native tests must demonstrate bounded control progress,
+including Flush, when the data queues are saturated. K and B must each
+review and give GO on the implementation diff. This approval narrows the fixture ingress and establishes no
+runtime or acceptance evidence. The decision is
+[recorded on #564](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7227712309).
+
+**Physical hardware (`OD-HW-*`).**
+
+| Decision | Owner answer | Matrix status |
+| --- | --- | --- |
+| OD-HW-TARGETS | Work toward at least two distinct x86-64 reference configurations for full hardware acceptance. Start with one actually available, controlled test machine. Invent no hardware identity and buy nothing without permission. | open: no target identity exists yet, and `tools/hw_matrix.py` refuses a decided entry while the HW-FR target is null |
+| OD-HW-BOOT | Use a separate removable test medium through the one-time firmware boot menu. Never change Secure Boot, firmware keys or permanent boot settings automatically. | decided |
+| OD-HW-DISKS | Prefer physically isolated test storage. Protect every internal user disk against reading, writing and formatting. The owner performs any necessary physical action. | decided |
+| OD-HW-CAPTURE | Use reliable serial capture when available, otherwise a validated screen-based route. | decided |
+| OD-HW-SIGNERS | Only explicitly authorised operators and signing identities. Generate or register no production keys without separate permission. | open: the policy is decided, but no operator or signing identity is named yet |
+| OD-HW-FAMILIES | Priority: USB HID, storage, wired Ethernet, basic graphics output, audio and power management. Wi-Fi, Bluetooth and GPU acceleration remain part of later product development; no acceptance condition is removed. | open: the R03-INSTALL install-target transport is not answered yet |
+| OD-HW-PUBLISH | Publish sanitised hardware data only. Remove MAC addresses, serial numbers and other unique device identifiers from public logs. | decided |
+| OD-HW-INV-ROUTE | Native hardware inventory becomes the primary route once it is reliably demonstrated. An independent Linux inventory serves as the completeness reference. | decided |
+| OD-HW-POWER | Prioritise physical S5, S3 where supported, controlled wake, and safe storage and network recovery. Battery and thermal tests stay profile-dependent. | open: the physical wake source is not chosen yet |
+
+OD-HW-SIGNERS and OD-HW-BOOT are consistent with
+ADR-B04-POLICY-DIRECTION-20261127 (B, draft #631): no production keys,
+ceremonies or physical TPM or boot changes without separate permission.
+
+Physical boot, firmware, disk and signing actions that need the owner are
+presented to the owner concretely and as one bundle. The four entries that
+stay open are answered in part; the open part goes into that bundle.
+
+**Consequences.**
+
+- H03-T3b (ring-3 audio broker, AUDIO right, syscall) is no longer blocked
+  on an owner decision. The syscall block is chosen (B2 above). It still
+  needs a Security Floor review by B of the right's issue, check,
+  non-delegation and revocation paths, and its own native evidence.
+- Every physical protocol stays blocked by `OD-HW-TARGETS` until a real
+  target machine is recorded.
+
+**Alternatives.** The owner's answers record no comparison of options. What
+they exclude: B1 excludes any app-held audio device, DMA, MMIO or IRQ right
+and any delegable AUDIO right; B4 excludes treating `00:08.0` as a physical
+hardware address.
+
+**Evidence status.** None. This record runs no native or hardware test. The
+matrix change is checked only on the host, by `tools/hw_matrix.py --check`
+and `tools/tests/test_hw_matrix.py` (consistency checks, not hardware
+evidence). The broker, the syscalls and every physical protocol are NOT RUN.
+
+**Review triggers.** Revisit this record if any of these occur:
+- a dispatch arm, SDK constant or PR outside the AUDIO path uses `0xC0`–`0xCF`;
+- an app path receives device, DMA, MMIO or IRQ access for audio;
+- the AUDIO right becomes delegable;
+- a device other than virtio-snd claims `00:08.0` in a VM-FR profile;
+- physical work starts while `OD-HW-TARGETS` names no target.
+
+**Sources:**
+- Project owner (Simon van Ieperen), message in the H session, 27 November 2026, recorded by H on issue #564:
+  <https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7219592317>.
+- Specialists H and K, AUDIO syscall survey, 27 November 2026, issue #530:
+  <https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7219621427>.
+- `docs/drivers/hardware-matrix.json`; `drivers/virtio-snd/TRANSPORT.md`
+  (decisions B1, B2 and B4).
+
+**Rollback:** revert the commit. The five matrix entries return to `open`.
+
+<!-- adr-slot: 692 -->
+
+## ADR-N02-INTERNET-EGRESS-20261202 — One native GET to one external destination behind a default-deny egress allowlist
+
+**Status:** accepted. It records two project-owner decisions of 2 December 2026, given
+directly to Specialist N in chat and recorded at 10:13Z and 10:14Z (`date -u`) on
+[#529](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7342171388). It extends
+the owner decision of 24 November 2026 (N02 libslirp with `restrict=off` in a separate,
+non-required job) and the network-namespace decision of 25 November 2026.
+
+**Problem:** N02 requires everyday protocols on real authorized connections. The libslirp job
+reached only a host-loopback HTTP oracle and the runner's resolver. Whether QEMU user
+networking counts as a real connection, and whether the guest may contact an external host,
+were open owner questions. `restrict=off` alone limits nothing on the host side.
+
+**Decision:**
+
+1. QEMU libslirp NAT with a real resolver and a real external internet connection counts as
+   evidence for the software network validation of N02. A physical NIC is not required for it
+   and stays part of H02/H04/M9.
+2. One native HTTP GET to one pre-recorded external destination is authorized, only in a
+   separate, non-required job on an ephemeral GitHub-hosted runner. The destination and the
+   resolver are both `1.1.1.1`: UDP/TCP 53 for DNS and TCP 80 for exactly
+   `GET / HTTP/1.1` with `Host: 1.1.1.1`. The status line is recorded and never followed.
+3. A technically enforced default-deny egress allowlist outside the guest
+   (`tools/n02_internet_netns.sh`) permits only loopback (the previously approved oracle),
+   `1.1.1.1` UDP/TCP 53 and TCP 80. Other destinations, private ranges, metadata endpoints
+   (including `169.254.169.254` and `168.63.129.16`), IPv6, redirects and port forwarding are
+   blocked in the namespace and again on the host forward path.
+4. Inside the guest the grant is narrowed too. App B's only destination is `1.1.1.1` with one
+   TCP port (trusted per-slot manifest word; 0 keeps the legacy five ports). The guest proves
+   that `1.1.1.1:81` is refused before any packet is sent.
+5. The runner refuses the case unless `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT=github-hosted`
+   are set, the namespace resolver is `1.1.1.1` only, one positive DNS probe succeeds and every
+   negative probe fails. It stores the probes, the guest-side pcap (guest and `1.1.1.1` only),
+   the result and only N's own firewall tables. No secrets, variables, credentials or personal
+   data are used. A local run uses a loopback alias of `1.1.1.1` in a private namespace, is
+   labelled as a simulation and is never N02 evidence.
+6. Every other CI job keeps its existing isolation conditions.
+
+**Consequences:** GOLF N02 box 5 can be closed by hosted evidence. Box 7 (interpretation) is
+closed by item 1. Acceptance stays with the PR guard once every N02 item is shown.
+
+**Rollback:** revert the commit. The feature, script and runner case disappear; the 24 and
+25 November decisions remain.
+
+## ADR-HW-PRIVACY-ISOLATION-20261202 — owner levers for physical acceptance and binding privacy, hardware-isolation and evidence-publication conditions
+
+**Status:** accepted. This ADR formalises two project-owner decisions given directly
+to Specialist G on 2 December 2026 and received at about 10:12Z (`date -u`):
+"Owner decisions G2 — #667" and "BINDING OWNER DECISION — PRIVACY, HARDWARE
+ISOLATION & INFRASTRUCTURE SECURITY". The source text is Dutch; the sanitised
+English record is
+<https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342147227>. One
+detail about the owner's personal hardware is withheld from every public text
+under part B. G records these decisions under ADR-GOVERNANCE-AUTONOMY-20261127,
+item 6. The protected-file review stays required.
+
+**Problem:** 19 roadmap points (H02–H06, B05, U06, R01, R02 and the physical
+budget clause of U02) cannot be closed by software alone
+([#667](https://github.com/BaryonOS/BaryonOS/issues/667)). The open
+`OD-HW-*` entries in ADR-H-AUDIO-HW-OWNER-20261127 blocked every physical
+protocol. Physical validation also brings personal hardware, home networks
+and raw evidence near a public repository and public CI.
+
+### Part A — owner levers (decision package G2)
+
+| # | Decision |
+| --- | --- |
+| O1 | Option A if suitable hardware is available, otherwise B. Specialist H identifies a suitable **Intel RC-1** reference configuration, preferably existing, borrowed or refurbished hardware. RC-2 (laptop) is kept for later. No purchase without explicit owner permission. A personal owner machine may serve only as an additional local test configuration under part B: each test needs separate owner permission, and its results, identity and any data from it are never published. |
+| O2 | The project owner is the only operator and signer, with a separate hardware-evidence signing key. No production keys. |
+| O3 | Install transport: USB mass storage. S3 wake source: the physical power button. Battery support stays in H05 scope, so RC-2 is required later. |
+| O4 | Physical measurement includes energy, 100 cold starts and a 24-hour stability run. The input-to-display method must demonstrably reach ≤ 1 ms. A 240 fps camera gives 4.17 ms and does not qualify. A light sensor with timestamped USB HID input is preferred. Install and wipe only on explicitly designated, isolated test storage. No purchase without permission. |
+| O5 | An independent external security review (B05) and a quote request are prepared; free academic and open-source audit options are investigated without lowering independence or quality. Sending a request is external communication on the owner's behalf and needs the owner's approval. No financial commitment without permission. |
+| O6 | Preparation of the U06 pilot (about 5 volunteers), followed by the formal round (12–16 participants) under ADR-U-OWNER-20261127, with consent, privacy and reproducible results. |
+| O7 | Specialist H proposes the Wi-Fi/Bluetooth chipset and the initial Bluetooth and GPU feature set. The proposal weighs firmware licences, maintainability, hardware acceleration, modern gaming, high refresh rates and future AMD, Intel and NVIDIA support. A minimal first implementation must not create a structural architectural limitation. |
+
+Effect on the `OD-HW-*` matrix of ADR-H-AUDIO-HW-OWNER-20261127. That ADR's text is
+unchanged; its matrix status column is superseded as follows:
+
+| Decision | New status |
+| --- | --- |
+| OD-HW-TARGETS | direction decided (Intel RC-1 first, RC-2 laptop later); still open until H names a concrete configuration and the owner approves it. `tools/hw_matrix.py` keeps refusing a decided entry while the HW-FR target is null. |
+| OD-HW-SIGNERS | decided: the project owner is the only operator and signer; a separate hardware-evidence key, never a production key. Registering the key remains an owner action. |
+| OD-HW-FAMILIES | install transport decided: USB mass storage. Wi-Fi, Bluetooth and GPU scope follow H's O7 proposal and owner approval. |
+| OD-HW-POWER | decided: power-button wake; battery and thermal stay in H05 scope. |
+| OD-HW-PUBLISH | tightened by part B: allowlist-only publication after owner approval. |
+
+### Part B — binding privacy, hardware-isolation and infrastructure-security conditions
+
+These conditions bind every current and future specialist, agent, workflow and
+hardware test. They bind with the same force as the Security Floor (ADR-035):
+a privacy choice or a schedule never relaxes them.
+
+1. **Hardware isolation.** The owner's daily personal computer is never
+   designated as RC-1 or RC-2. A separate, dedicated test computer is preferred.
+   The personal computer is used only for local, isolated tests and only after
+   separate owner permission. No agent or test accesses personal disks,
+   partitions, EFI system partitions, TPM keys or user data. No change to BIOS,
+   Secure Boot, a bootloader or an existing operating system happens without
+   explicit owner permission.
+2. **Network and CI isolation.** There are no self-hosted GitHub Actions runners
+   on the owner's personal computer or home server. There are no inbound
+   connections, port forwarding, SSH exposure, tunnels, remote execution or
+   external management interfaces. No public CI workflow connects automatically
+   to private infrastructure. Physical tests run locally on isolated hardware,
+   preferably on a separate network segment. Physical test results are never
+   uploaded automatically.
+3. **Publication allowlist.** Public text, commits, issues, pull requests,
+   artifacts and logs never contain:
+   - serial numbers, hardware UUIDs, MAC or IP addresses, or hostnames;
+   - personal usernames, local or private filesystem paths, or network
+     configurations (repository-relative paths, GitHub links and
+     artifact or run references are permitted and remain required in
+     acceptance reports);
+   - raw hardware inventories, system logs, firmware dumps or memory dumps;
+   - private keys, TPM identities or traceable hardware fingerprints;
+   - identifiable photos, metadata or data of personal equipment.
+
+   Only an explicit allowlist may be published: sanitised, non-personal test
+   results, relevant technical specifications of dedicated test hardware, and
+   verification data signed with a separate project key. Nothing from the
+   owner's personal machine is on the allowlist.
+4. **Evidence pipeline.** For evidence from physical hardware or private
+   infrastructure, the required order is: local isolated execution → private
+   evidence storage → sanitisation → secret and privacy scan → owner approval
+   → signed public evidence. Raw data stays local. Public evidence keeps enough
+   verifiability for an independent audit without exposing private
+   infrastructure. The signing key is one clearly identified hardware-evidence
+   key, held offline by the project owner, never present in CI and used with a
+   maintained signing tool. Hosted CI and QEMU evidence does not need owner
+   approval per commit, but item 3 applies to it in full: it is sanitised and
+   privacy-scanned before publication.
+5. **Execution and review.** Specialist B reviews these privacy and security
+   conditions. Specialist H works out the physical hardware isolation in the
+   hardware-evidence protocols (`docs/drivers/HARDWARE-TARGETS.md`,
+   `docs/drivers/physical-protocols.json`, `tools/hw_matrix.py`). Specialist CI
+   makes the isolation enforceable in the workflows, including a privacy scan
+   of new diffs for excluded data such as home-directory paths. That scan uses
+   generic patterns only; public workflows contain no personal username,
+   hostname or path literal, and any personal denylist stays local. Capture
+   and evidence tools that write absolute local paths are corrected by their
+   owners. Handoffs name
+   the repository, branch, exact HEAD and GitHub links only
+   (`docs/handoffs/README.md`). Earlier publications are checked; findings
+   are reported to the owner confidentially and are not republished.
+   Rewriting or deleting earlier publications, including protected historical
+   evidence and comment edit history, is a materially irreversible step and
+   needs a separate owner decision.
+
+**Authority and limits:** the owner's approval is required again only for
+financial commitments, physical actions, external communication on the owner's
+behalf and materially irreversible decisions. Such a block must not delay other
+executable work. No acceptance condition, evidence level, D1–D3 rule or H1
+(1.05) is relaxed. Roadmap points follow only demonstrable realisation,
+verification and formal acceptance by the PR guard.
+
+**Consequences:** H, R, B, U and CI have the tasks listed above (distribution
+recorded on #667). Physical protocols stay blocked until an approved RC-1
+exists, the evidence pipeline is in place and the owner approves each physical
+action. Until the protocols implement part B, no physical evidence is published.
+
+**Review criteria:** revisit when the owner names a dedicated RC-1, when the
+evidence pipeline is implemented, or when a scan finds a publication that
+violates part B.
+
+**Rollback:** revert the commit. The `OD-HW-*` status returns to ADR-H-AUDIO-HW-OWNER-20261127.
+Part B binds as an owner decision regardless of this record.
 
 <!-- adr-slot: spare-2 -->
+## ADR-K-SESSION-PRINCIPAL-20261202 — kernel-issued session principal for A03
 
-<!-- adr-slot: spare-3 -->
+**Status:** decided by Specialist K within the kernel mandate, implementing
+the A03 specification `docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md`, which
+K, U and B approved on `3a55f66c` (#536 issuecomment-7342156605, B
+issuecomment-7342156145, U issuecomment-7342244866). It follows the owner
+direction of 27 November 2026 (#536 issuecomment-7227628903). No owner
+decision is reserved here: the Security Floor, D1–D3 and the A03 acceptance
+text are unchanged.
+
+**Decision:**
+- The principal `(session_id, user_id, generation)` of a requester comes only
+  from the kernel record of the sending process. Its key is
+  `index | generation << 32`; key 0 never names a session.
+- `SESSION_ISSUE` (`1 << 18`) and `SESSION_OBSERVE` (`1 << 19`) are
+  manifest-only, non-delegable typed rights. Only kernel bootstrap grants
+  them; a session-bound process can never act with `SESSION_ISSUE`.
+- A process's binding is written once, at registration (inherited from its
+  spawner, or named by the issuer for the session's first process), and is
+  immutable for its lifetime.
+- Delivery is a query (`session_of` by PID, `session_query` by key), not a
+  stamped message word: the ring-3 runtime refuses a received message whose
+  reserved word is nonzero. PIDs are never reused within a boot, so a query
+  can only describe the sender or refuse.
+- Lock and unlock keep the key; every `Locked → Active` advances
+  `unlock_epoch`. Retirement marks the session `Retiring` (every query
+  refuses), ends every bound process, and frees the slot with a new
+  generation only after the last bound process passed `Engine::exit`; a slot
+  whose generation would overflow is retired permanently.
+- When the issuer ends, `Engine::exit` retires its live sessions before any
+  reaping, and the kernel ends their bound processes as it ends the issuer's
+  spawned children. Keeping applications across a session-service restart
+  (re-adoption) is not implemented; it is follow-up #697.
+- Syscalls `0xD0`–`0xD4` exist only in the TEST profile
+  `test-session-principal` (single CPU); the SMP retirement path and a
+  product profile need their own change.
+- Number block: `0xD0`–`0xDF` belongs to the A03 session principal;
+  `0xD5`–`0xDF` stay reserved. The first proposal used `0xB0`–`0xB4`, which
+  collides with B's block `0xB0`–`0xBF` (B2 in ADR-H-AUDIO-HW-OWNER-20261127; anchor
+  `0xB0`–`0xB2`). K moved the calls on 2 December 2026 with the B2 method:
+  no dispatch arm, SDK constant or open PR used `0xD*` as a syscall number
+  (the only `0xd0` hits are the LAPIC timer IDT vector, a separate
+  namespace). Semantics, rights and errors are unchanged.
+
+**Evidence limits:** host tests and engine mutation controls in
+`crates/capability-core`; one TEST-only native fixture
+(`docs/implementation/A03-SESSION-KERNEL-FIXTURE.md`) with a labelled session
+service. No user authentication, lock-screen security, SMP retirement or
+broker binding (A03 box 7) is demonstrated by this decision.
+
+**Rollback:** revert the commit; no persisted state or ABI outside the TEST
+profile depends on it.
+
+
+## ADR-SANITISATION-PROCEDURE-20261202 — controlled sanitisation of protected files and historical evidence
+
+**Status:** accepted. This ADR extends ADR-HW-PRIVACY-ISOLATION-20261202, part B.
+It formalises the project owner's decision of 2 December 2026 on sanitising
+protected files and historical evidence, recorded in translated and sanitised
+form in [#667 issuecomment-7342729293](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293),
+and the procedure that Specialist B set under that decision in the #667 comments
+cited below. G records it under ADR-GOVERNANCE-AUTONOMY-20261127, item 6. The
+protected-file review stays required. This record contains no removed value.
+
+**Problem:** published files and historical evidence contained personal data
+that part B of ADR-HW-PRIVACY-ISOLATION-20261202 excludes from public text. Much
+of that evidence is bound by hashes and manifests, and some of it supports
+accepted criteria. A naive edit breaks the evidence chain, presents changed
+bytes as an original, or lets an acceptance lapse silently.
+
+### Owner decision (binding conditions)
+
+Protected files and historical evidence that contain personal data may be
+sanitised in a controlled way, without per-file owner permission. G coordinates
+with B, the owners of the evidence groups, CI and the PR guard. **G and B may
+take future comparable sanitisation decisions independently within these
+conditions.**
+
+1. Remove personal home paths, user names, host names, hardware identifiers and
+   other private data; replace them with standardised, platform-independent
+   placeholders.
+2. B reviews the protected-file changes beforehand under the existing security
+   procedures.
+3. Regenerate evidence from an isolated, sanitised test environment where
+   possible.
+4. Recompute dependent hashes, manifests and signatures through the official
+   evidence pipeline.
+5. Keep verifiable provenance of replacement evidence. Never present modified
+   historical evidence as an unchanged original.
+6. Re-run the relevant verifications and regression tests.
+7. The PR guard independently verifies the integrity and validity of the
+   renewed evidence chain.
+8. Prevent re-publication through PR diffs, logs, artifacts and commit
+   messages, and build structural prevention into new evidence.
+9. Security, quality and acceptance criteria are not lowered. If existing
+   evidence cannot be replaced reliably, the criterion is marked as needing
+   re-verification.
+10. History rewrite, force-push and disabling repository protection stay
+    excluded without separate owner permission.
+
+### Procedure (B, 2 December 2026)
+
+Sources: B's ruling [issuecomment-7342698131](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342698131),
+B's refinement [issuecomment-7342769609](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342769609)
+and B's amendment [issuecomment-7342935040](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342935040).
+**C2 of issuecomment-7342698131 is superseded by issuecomment-7342769609.**
+
+- **Never:** history rewrite, force-push or a branch-protection change without
+  the owner's explicit permission; an in-place edit of signed evidence;
+  re-binding an edited file to an old manifest. Removing a file from HEAD does
+  not remove it from git history; that residual exposure is reported to the
+  owner, never republished.
+- **Classification.** Each evidence group is classified as not hash-bound,
+  hash-bound, signed, or cited by an accepted criterion. CI keeps the inventory;
+  B confirms it. Findings stay out of public text (owner, B and CI's private
+  list).
+- **C1 — unbound file: edit in place.** A file is unbound when it is listed in
+  no `SHA256SUMS` or manifest, the SHA-256 of its current bytes appears nowhere
+  in the tree, it has no signature and no accepted criterion cites it. Its owner
+  replaces only the excluded data with generic placeholders and changes no other
+  byte; JSON stays valid. A dated note goes in the directory README, or in the
+  PR body for JSON.
+- **Hash-bound or signed evidence.** Regeneration is preferred: an unchanged
+  gate run in an isolated environment with neutral checkout, build and home
+  paths and neutral user and host names. If regeneration is not possible, a
+  removal-only sanitised copy is made with the placeholders `<home>/`, `<user>`,
+  `<host>` and `<checkout>/`. A sanitised copy is a removal-only placeholder
+  substitution (`sanitised = R(original)`). Outside the in-place exception
+  below, no file is redacted in place.
+  - A changed copy never reuses the original directory name. It goes in
+    `<original>-regenerated-YYYYMMDD/` or `<original>-sanitised-YYYYMMDD/`, and
+    the originals leave HEAD in the same pull request.
+  - A `PROVENANCE.json` records at least: `kind` (`regenerated` or
+    `sanitised-copy`) with the statement "not the original"; the original
+    directory, last commit, manifest path and manifest SHA-256, and per-file
+    original SHA-256 and git blob IDs. For `regenerated`: gate commands, source
+    commit, tool and toolchain versions, environment class, raw exit codes, new
+    manifest SHA-256 and the per-case verdict compared with the original. For
+    `sanitised-copy`: redaction tool and version, the placeholder classes used
+    (never the replaced values), the replacement count per file, and the
+    property `sanitised = R(original)` for a recorded deterministic redaction
+    function R, which the PR guard verifies by re-running R on the original
+    blob from history.
+  - Recomputed manifests come from the group's official tool, which CI names
+    per group.
+- **In-place exception (B amendment).** A hash-bound group may be sanitised in
+  place when all of the following hold: (a) every binder is inside the group and
+  is recomputed to a fixpoint; (b) no file outside the group records an old
+  hash, checked with full SHA-256 and blob IDs including decompressed-content
+  hashes, except a dated historical record that meets lesson 4; (c) no accepted
+  criterion cites the group, except transitively through such a dated record
+  under lesson 4; (d) `PROVENANCE.md` and `provenance.json` at the group root record
+  the original commit and the old-to-new hash per file, with the statement
+  "sanitised copy, not the original"; (e) the PR guard checks the chain.
+  Otherwise the new-directory route applies.
+- **Signatures.** No evidence bundle in the tree is cryptographically signed
+  today. An owner key action is needed only for future physical-hardware
+  evidence signed with the O2 hardware-evidence key and for any future release
+  or production signature. TEST-key signatures can be regenerated from the
+  public `tools/update-keys/TEST-*` seeds and never count as owner signatures.
+- **C3 — evidence cited by an accepted criterion.** Regeneration is preferred.
+  The evidence stays untouched until CI and B agree the replacement package and
+  the PR guard, after its chain check, re-points the acceptance record to the
+  replacement or to a blob URL pinned at the original commit. If regeneration
+  fails or yields a different verdict, the criterion owner reports it and the
+  PR guard marks the criterion for re-verification. A sanitisation never lets an
+  acceptance lapse and never changes the score silently.
+- **Every sanitisation pull request** names the evidence group, the category of
+  each file and the check used, includes the provenance record and a D3
+  assessment, repeats no removed value in text, fixtures or commit messages,
+  and gets B's confirmation before merge. For B's own evidence groups, B's
+  confirmation is the author's statement, not an independent review; the PR
+  guard's chain check (condition 7) is the independent check.
+
+### Lessons from the first case (#699, `gui-idle-20261102`)
+
+These lessons come from B's reviews and the PR guard's chain check on
+[#699](https://github.com/BaryonOS/BaryonOS/pull/699) and bind later
+sanitisation tools.
+
+1. **Compressed members.** Data inside compressed files is not visible to a
+   byte scan of the archive. A sanitiser decodes each compressed member, applies
+   the same rules, recompresses deterministically with the original header
+   settings, drops a stored file name or comment that carries excluded data,
+   and re-hashes binders of decompressed-content hashes.
+2. **Rerun guard.** A sanitiser refuses to run when its provenance record
+   already exists, so a rerun cannot empty the audit trail.
+3. **Fixpoint re-hash.** Every earlier hash of a file, original or
+   intermediate, maps to its final hash. A self-check before any write fails the
+   run unless every binder entry holds the final hash and no earlier hash
+   remains in the group outside its provenance records.
+4. **Transitive citations.** The search for outside references covers full
+   SHA-256 values and blob IDs, including decompressed-content hashes, and
+   follows citations into accepted criteria. A dated historical record outside
+   the group (an observation, an audit citation or a commit-bound inventory)
+   keeps its original hash and does not block in-place sanitisation when the
+   original stays verifiable at a pinned commit through the group's provenance
+   and `PROVENANCE.md` names the record and its verification route. A live
+   manifest outside the group still blocks it. Re-hashing a dated record would
+   present sanitised bytes as the reported original (condition 5). A later
+   change to such a record goes only through the C3 route of the record's own
+   group. When the record belongs to the evidence chain of an accepted
+   criterion, the PR guard's chain check confirms before landing that the chain
+   resolves through the pinned-commit route; otherwise the criterion owner
+   reports the criterion for re-verification under condition 9 (B correction,
+   #699 issuecomment-7344370938).
+5. **Generic matches.** Pattern hits that are bundle-relative keys or
+   repository names, not a personal account or host, are classified by the
+   owning specialist and B, checked against the environment without printing
+   the value, and left unchanged.
+
+**Authority and limits:** part B of ADR-HW-PRIVACY-ISOLATION-20261202 and the
+authority clause of that ADR are unchanged. History rewrite, force-push,
+branch deletion and repository-protection changes stay owner decisions. No
+acceptance condition, evidence level, D1–D3 rule or H1 is relaxed.
+
+**Consequences:** evidence-group owners sanitise their groups under this
+procedure; CI keeps the inventory and the official recompute commands; B reviews
+every protected-file change; the PR guard verifies each renewed chain. The group
+tracker stays on #667.
+
+**Review criteria:** revisit when the first regenerated (not sanitised) group
+lands, when signed physical evidence exists, or when a chain check finds a
+defect this procedure does not cover.
+
+**Rollback:** revert the commit. The owner decision and B's rulings on #667 stay
+binding as recorded there.
+
 
 <!-- adr-slot: spare-4 -->
 
@@ -1535,6 +2565,14 @@ session's context must rotate were only in issue comments.
    Market potential is a research question, not an assumption. The design
    ambition and product specification remain in `docs/DESIGN-AMBITION.md` and
    `docs/implementation/PRODUCT-SPEC.md`.
+   Owner addition of 2 December 2026: Baryon OS is a full consumer OS meant to
+   become globally available and usable; Europe is the primary strategic
+   audience, without geographic limitation. International usability,
+   accessibility, localisation, hardware compatibility, security, privacy,
+   performance, gaming and daily consumer use remain product drivers. It is not
+   a personal OS for the project owner: the owner's private infrastructure and
+   development hardware never determine product architecture or hardware
+   support.
 7. **Quantum.**
    - From this decision on, post-quantum cryptography is a current obligation.
      It builds on ADR-007, ADR-012, ADR-017 and ADR-028; those decisions alone
@@ -2290,6 +3328,38 @@ PIT ticks; the TSC is used only for saturating diagnostics.
    or capacity change is provoked by the emulator; no physical S3; the
    ticket floor is checked natively on a Policy copy and by a host test
    (docs/verification/h05-s3-blk-reinit-20261125/).
+   Amendment H05-T5c Q2, S side (27 November 2026; project-owner decision
+   given in the S session at about 13:20Z and recorded by S on #564,
+   issuecomment-7219366917): the owner approved these rules for the
+   post-wake remount check of
+   [VOLUME-POST-WAKE-REMOUNT.md](implementation/VOLUME-POST-WAKE-REMOUNT.md);
+   the rest of that specification remains design:
+   - **R1, grant recipient:** the one T5f-1 read-only block grant goes only to
+     the original volume service instance that ran SHUTDOWN before SUSPEND and
+     survived the sleep (same slot and pid, no exit or restart since). A
+     restarted instance never receives it automatically. No other route is
+     designed, so the volume then stays unavailable until the next cold
+     boot. The kernel keeps no copy of the generation or digest that the
+     service reports.
+   - **R2, outcome:** a kernel lane quarantine reaches clients one-to-one as
+     `Quarantined` -24. A remount that differs from the pre-sleep reference,
+     reports `Corrupt` or meets a read error is the separate volume service
+     status `RemountRefused` -26.
+   - **-26:** approved on the condition that the value is still unused when
+     the status is integrated; it stays distinct from -24, from KL2 -25 and
+     from TX_EDGE -27. `RemountRefused` is terminal until a cold reboot: no
+     automatic repair, write or retry.
+   - **Order:** the runtime order of authentication, T5f-1, the remount,
+     UNLOCK and T5f-2 is not fixed here. It follows the owner's B01-LOCK
+     decision O8 (authentication → T5f-1 → UNLOCK → T5f-2), which B will
+     record in ADR-KEYRING-LOCK-20261126; the final order of authentication
+     and remount is agreed by B and H (owner, #564).
+   This amendment builds nothing. The native post-wake cases still need H's
+   T5d-T, T5e and UNLOCK, and T5f-1 also waits for a kernel-checkable
+   authentication signal that does not exist yet. Per H's T5f constraints
+   (#564, issuecomment-7219429976) and O1, the remount runs only in TEST
+   profiles until a product claim is separately allowed. Integrity, not
+   authenticity: FNV-64 is no MAC (B's O7).
 4. **Time.** Sleep time does not advance the tick clock; deadlines therefore
    pause across S3. This is recorded, not hidden.
 
@@ -2781,6 +3851,25 @@ ADR decided nothing about D1–D5; those are decided separately by
 (D1 (b), D2 (a), D3, D4 (a), D5 (a)), which keeps this grant a fixture. S09
 stays open.
 
+**Amendment, 24 November 2026 (project-owner decision O4 (b); recorded by S
+on 27 November 2026).** The owner decided O4 (b) of
+[S09-DESTINATION-SERVICE.md](implementation/S09-DESTINATION-SERVICE.md)
+section 8.1 on 24 November 2026; this records it here. For the R5 route only:
+- B3: the destination service may hold the second virtual disk (device 1)
+  exclusively, with READ, WRITE and FLUSH over the whole device; the volume
+  service still receives nothing on device 1.
+- B5: a scripted, test-only dialog driver for the destination control lane is
+  permitted.
+- B4 and B6 are unchanged: isolated, disposable images only, no product
+  activation and no access to real host disks.
+
+S's assessment, not an owner decision: the catalog v2 decisions of
+27 November 2026 (amendment of ADR-S09-DESTINATION-20261119) need no further
+change to B3 or B5 for the R5 test route. Controlled deletion uses only WRITE
+and FLUSH inside the `deleting` entry's extent and the catalog slots on
+device 1. Configured retention rules (V7) and remembered VERIFY consent (V8)
+belong to the product dialog and are not covered by B5's test dialog.
+
 ## Project-owner decision package of 19 November 2026 — scope and limits
 
 The six ADRs below record one decision package issued by the project owner on
@@ -2824,6 +3913,54 @@ review, negative tests and verified enforcement before activation. The
 existing test-fixture grant in [S09-BACKUP-ARCHIVE.md](implementation/S09-BACKUP-ARCHIVE.md)
 remains a fixture. S09 stays open until its full acceptance passes; Claude S09
 ownership of the implementation is unchanged.
+
+**Amendment, 27 November 2026 (project-owner decisions V1–V9 on the
+destination catalog v2; given in the S session at about 13:20Z, recorded by
+S on #569, issuecomment-7219366565).** The owner answered the nine questions
+of section 9 of [S09-CATALOG-V2.md](implementation/S09-CATALOG-V2.md)
+(revision 1). They refine the O3 (retention and deletion), O5 (backup time)
+and O12 (owner binding) directions of 24 November 2026, recorded in section
+8.1 of [S09-DESTINATION-SERVICE.md](implementation/S09-DESTINATION-SERVICE.md).
+Catalog v1 stays append-only.
+- **V1, one migration:** a single catalog migration to v2 covers backup time,
+  controlled deletion and O12 owner binding; there is no separate v3.
+  Independent parts may proceed meanwhile; the v2 codec waits until the
+  meaning of the owner field is agreed with the B and U tracks.
+- **V2, downgrade:** fail-closed. A v1-only build does not interpret, change or
+  repair a v2 catalog. v2 keeps the v1 magic and is told apart by an explicit
+  version check.
+- **V3, time:** the trusted portal supplies the backup time and its source; the
+  destination service reads no clock. Source 0 is unknown time, including an
+  RTC reading of zero. Source 1 is the unauthenticated system clock. Source 2
+  is only demonstrably synchronised time from a trusted source. No stored or
+  reported value claims trusted time when it is absent. Time stays
+  information and never authority.
+- **V4, erase:** controlled deletion overwrites the entry's data range before
+  the final release, crash-consistent and safely resumable. Only what the
+  storage device can verify is claimed; there is no physical erase
+  guarantee, in particular for SSDs.
+- **V5, proof:** a successful, source-bound VERIFY inside the destination
+  service suffices for retention protection. It is not evidence of a
+  completed restore.
+- **V6, guard:** the destination service itself protects the last verified
+  backup of each owner against policy deletion; the portal alone is not
+  sufficient.
+- **V7, retention rules:** explicitly configured retention rules run through
+  the existing trusted dialog component on the control lane. No new privileged
+  service and no new control right are created.
+- **V8, bound entries:** a DELETE of an entry that is actively bound on any
+  lane returns `Busy`; DELETE revokes no binding implicitly. A remembered
+  VERIFY consent for a deleted entry identity is revoked.
+- **V9, reuse:** CREATE initially reuses only free ranges of at least 1027
+  sectors (one largest archive). Needless fragmentation is avoided, and safer
+  allocation optimisations remain possible later.
+
+This amendment changes no code, capability or acceptance condition. It
+authorises the host implementation route of section 10 of S09-CATALOG-V2.md
+after an independent verification of the design, with the v2 codec held for
+the O12 agreement as stated under V1. The Security Floor, the existing
+acceptance conditions of S09 and the CI decisions D1–D3 are unchanged; S09
+stays open.
 
 ## ADR-B03-B04-TARGET-20261119 — Target architecture for update authenticity and recovery
 
@@ -6399,7 +7536,7 @@ on 6 November 2026 (project owner's instruction, PR #241).
 **Decision:**
 
 - Every workflow job runs on `[self-hosted, Linux, X64, unraid, build]`.
-- Personal machines (`MSIMON-wsl`, Windows host `MSIMON`) execute no PR code.
+- Personal machines (`<personal-wsl-host>`, Windows host `<personal-windows-host>`) execute no PR code.
 - GitHub-hosted runners are not used without explicit permission because of the budget.
 - Artifacts are short-lived (3 days). Evidence of record remains compact in `docs/verification/`.
 - Required checks `host-quality` and `qemu-smoke` (ci.yml) receive no path filter.
@@ -6417,7 +7554,7 @@ on 6 November 2026 (project owner's instruction, PR #241).
 
 - The Unraid runners and their container isolation, sudo rights and mounts
   were not assessed here.
-- The two Tower runners share one physical host. At most two heavy jobs
+- The two self-hosted runners share one physical host. At most two heavy jobs
   therefore run simultaneously, but that host's CPU, RAM and I/O were not measured.
 
 ## ADR-CI-HOSTED-20261108 — GitHub-hosted Ubuntu runners by default

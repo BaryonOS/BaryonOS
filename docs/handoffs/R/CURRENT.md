@@ -15,11 +15,75 @@ Release). It is not a backlog: criteria live in `docs/progress.json` (R01–R03)
   expected head and verification on `main` (`ADR-SPECIALIST-TEAM-20261125`
   item 2, merged with #527). Merge order is coordinated with the PR guard. No
   force-push, admin bypass, direct `main` push or weakened test.
-- **Budgets:** candidate values only. R02-L1 requires a project-owner decision
-  before any numeric budget becomes binding; budgets are never relaxed after a
-  failed measurement.
+- **Budgets:** tier 1 targets are binding since `ADR-R02-L1-BUDGETS-20261127`
+  (project owner). Profile cells are frozen before each measurement and are never
+  relaxed after a failed measurement.
 
-## Current state (27 November 2026, 11:41Z UTC)
+## Roadmap golf checkpoint (2 December 2026)
+
+This section supersedes the state sections below where they conflict. Main is
+`6d1cfe01`; score 43/100. Plan: #667 (one criterion at a time; every PR closes a
+box; formal acceptance only by the PR guard).
+
+- **Active criterion:** U02 with U (wave 1), then R02. R owns U02-3 (frozen KVM
+  protocol, #681) and U02-3b (KVM diagnostic measurement and gap analysis).
+- **Checklists:** GOLF R02 #667 issuecomment-7341984541; GOLF U02
+  issuecomment-7341992417 (U); K's timestamp is GOLF K-KERNEL box K5
+  (issuecomment-7342017252: 1 ms quantum, compositor-only consumer, explicit
+  error instead of a 10 ms fallback).
+- **Finding:** per `ADR-R02-L1-BUDGETS-20261127` only physical input-to-display
+  measurement is product evidence, so U02's budget clause shares the reference-PC
+  owner lever with R02 and H02–H06. Exact needs went to G (#667 owner package).
+- **Open R PRs:** #675 (step 0 rows R01–R03 and this pointer); #681 (U02-3
+  protocol, U review requested); #661 parked as draft, Project Blocked, one
+  valid open P2 thread (title-bar controls on retired windows), native leaf
+  fixture missing.
+- **Abandoned WIP:** detached worktree `r02-leaf-fixture` at `0766cfde`; its diff
+  equals `<scratch>/r02-589-fixture.patch` (SHA-256
+  `3f57573a…c5f`). Rebuild on the then-current head if R02 row 3 resumes.
+- **Next:** land #675 and #681; then the runner repeat mode (protocol section 6)
+  once K5 and U02-2 are scheduled.
+
+## Output-path follow-up (27 November 2026, 20:26Z UTC)
+
+#632 landed as `3009755b`; the landed tree matched the merge of its parent and
+reviewed head. A late Graphify finding identified a relative output-directory
+failure in the diagnostic rerun script. This branch resolves the new directory
+before changing worktrees and adds a stubbed path regression. The original
+reports and hashes are not altered; this does not accept R02.
+
+## Review checkpoint (27 November 2026, 19:44Z UTC; historical)
+
+The following corrects the 15:42Z #530 handoff and supersedes conflicting
+measurement interpretations below. The authoritative live handoff remains
+[#530 issuecomment-7222389965](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7222389965);
+the bundled #632 update carries this checkpoint.
+
+- R02-L1 was decided by the project owner in #530 issuecomment-7219541052.
+  The 13:14:07Z acceptance rule assigns formal acceptance and score increases
+  to the PR guard. The 13:37Z standing mandate covers continuous runtime
+  optimisation. Re-baselining solely after #602 is dropped; candidate-specific
+  measurement remains required. Score 43/100 is unchanged.
+- The diagnostic REPLY share is instrumented only; its uninstrumented value
+  and the compositor attribution are unknown. D3 started with two other QEMU
+  processes and is not an exclusive performance comparison. Five phase proxies
+  are tabulated in the #632 diagnostic README. Local review changes also make
+  absent reports visible and prevent a rerun overwriting original evidence.
+- #642 landed as `c5867e45`. This branch incorporates main `73fa43d9`, moves
+  the R02 ADR to slot 632 and carries the review corrections. Hosted checks,
+  review-thread resolution and the pre-merge check remain required on the
+  pushed head; no enqueue on DIRTY or BLOCKED.
+- K's #602 remains at `bb1f48df`; K's 16:20:56Z #614 checkpoint reports
+  local fix `ef42cb18`, with network and L4 validation in progress. KVM A/C
+  for #602 awaits the final pushed K head and the shared QEMU slot. K-10
+  concerns finer guest timestamps; K-11 concerns IPC message/tile transfer.
+- Next diagnostic: after coordination with K and a clear slot, prepare and
+  pre-register a client-only probe using a separate disposable checkout, with
+  no R changes to kernel-owned source, and verify KVM access before A/B.
+  Local KVM, 10 ms guest ticks and host observation proxies are not hosted,
+  physical or tier 1 acceptance evidence.
+
+## Current state (27 November 2026, 11:41Z UTC; historical baseline)
 
 Live state is the newest comment titled "HANDOFF — Specialist R" on
 [#530](https://github.com/BaryonOS/BaryonOS/issues/530); this section is the
@@ -180,7 +244,7 @@ directory. Request U review (UI/a11y); U does not merge. R updates
 ## Fix in progress (25 Nov 2026, checkpoint 12:30Z)
 
 - Branch `claude/r02-dirty-repaint-20261125` (worktree
-  `~/projects/BaryonOS-worktrees/r-dirty`), head `cceeb461`, not pushed.
+  `<worktrees>/r-dirty`), head `cceeb461`, not pushed.
   Base `3b9a94c5` (identical Materiaal `lib.rs` to `origin/main`).
 - Change: in retained mode the existing sparse scan RETAINs runs of tiles
   whose rendered bytes match the digest cache (render every tile, RETAIN on
@@ -192,7 +256,7 @@ directory. Request U review (UI/a11y); U does not merge. R updates
   separate probe renderer (it overflowed by 99 bytes).
 - Host: suite, clippy, fmt green; `tests/retained_digest.rs` fails on the
   base `lib.rs` (1608 tiles for a one-character edit) and passes on the fix.
-- Local KVM A/B (`~/projects/BaryonOS-scratch/r/ab2/`, head `5cd55d1c`,
+- Local KVM A/B (`<scratch>/ab2/`, head `5cd55d1c`,
   load average 3.3–9.3, host-side latencies on the 0.2 s retry grid):
   10/10 window sessions pass raw 33; duration A 26.55–28.16 s (median 26.83),
   B 21.83–22.99 s (median 22.74). Many phases drop from ~0.85 s to ~0.25 s
@@ -227,7 +291,7 @@ directory. Request U review (UI/a11y); U does not merge. R updates
   injects Shift+F10 then Esc. A never finishes the menu frame before Esc
   supersedes it; B presents the menu and then fell back to a full repaint.
   Must appear as a finding in the PR. Rerun on `a155749c` in
-  `~/projects/BaryonOS-scratch/r/ab3/`.
+  `<scratch>/ab3/`.
 - Side finding (pre-existing on `main`, U's code path): input loss on an idle
   view triggers no repaint, so the InputLost banner appears only on the next
   view change.

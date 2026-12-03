@@ -12,6 +12,75 @@ const LINK: bool = cfg!(feature = "test-net-service-link");
 /// N02-T6: QEMU's libslirp is the router, DHCP server and DNS forwarder; one
 /// lease, no NAK. App A's grant names the libslirp DNS address 192.0.2.3.
 const SLIRP: bool = cfg!(feature = "test-net-service-slirp");
+/// N02 isolated resolver fixtures (TEST only): the harness runs libslirp in a
+/// loopback-only namespace with a scripted resolver. Mode 8: the negative
+/// query is never answered (Timeout). Mode 9: one malformed reply, then a
+/// truncated one (ServerFailure). Mode 10: the first query for the late name
+/// times out and its reply arrives only after the fresh query (fresh answer).
+const SLIRP_TIMEOUT: bool = cfg!(feature = "test-net-service-slirp-timeout");
+const SLIRP_TRUNCATED: bool = cfg!(feature = "test-net-service-slirp-truncated");
+const SLIRP_STALE: bool = cfg!(feature = "test-net-service-slirp-stale");
+/// Mode 11: app B's destination grant is exactly TCP 1.1.1.1:80 (one port),
+/// for one GET to the owner-approved external destination through libslirp.
+const SLIRP_INTERNET: bool = cfg!(feature = "test-net-service-slirp-internet");
+#[cfg(any(
+    all(
+        feature = "test-net-service-slirp-timeout",
+        feature = "test-net-service-slirp-truncated"
+    ),
+    all(
+        feature = "test-net-service-slirp-timeout",
+        feature = "test-net-service-slirp-stale"
+    ),
+    all(
+        feature = "test-net-service-slirp-truncated",
+        feature = "test-net-service-slirp-stale"
+    ),
+    all(
+        feature = "test-net-service-slirp-internet",
+        any(
+            feature = "test-net-service-slirp-timeout",
+            feature = "test-net-service-slirp-truncated",
+            feature = "test-net-service-slirp-stale"
+        )
+    ),
+    all(
+        feature = "test-net-service-link",
+        any(
+            feature = "test-net-service-slirp-timeout",
+            feature = "test-net-service-slirp-truncated",
+            feature = "test-net-service-slirp-stale",
+            feature = "test-net-service-slirp-internet"
+        )
+    ),
+))]
+compile_error!("at most one N02 isolated resolver fixture per build");
+/// Mode 12: one QMP link down/up on the libslirp uplink (N02 box 6).
+const SLIRP_LINK: bool = SLIRP && LINK;
+/// The scripted resolver's answer for the public name in modes 9, 10 and 12.
+const FIXTURE_ADDRESS: u64 = 0x5db8_d822;
+/// The external destination of mode 11 (1.1.1.1) and its only TCP port.
+const INTERNET_PEER: u64 = 0x0101_0101;
+const INTERNET_PORT: u64 = 80;
+/// Client mode at offset 104: 6 DHCP, 7 libslirp control, 8 to 10 the fixtures.
+const MODE: u64 = if SLIRP_TIMEOUT {
+    8
+} else if SLIRP_TRUNCATED {
+    9
+} else if SLIRP_STALE {
+    10
+} else if SLIRP_INTERNET {
+    11
+} else if SLIRP_LINK {
+    12
+} else if SLIRP {
+    7
+} else {
+    6
+};
+/// Mode 10: the only address the fresh query may return (the late reply to
+/// the timed-out query carries 203.0.113.10 and must never be accepted).
+const FRESH_ADDRESS: u64 = 0xcb00_7114;
 const OFFSETS: [u64; 35] = [
     240, 400, 408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496, 504, 512, 520, 528, 536,
     544, 552, 560, 568, 576, 584, 592, 600, 608, 616, 624, 632, 640, 648, 656, 664,
@@ -96,7 +165,7 @@ pub(super) fn manifest(s: &mut State) {
         (104, entropy),
         (112, service),
         (120, 8080),
-        (128, 8090),
+        (128, if SLIRP_INTERNET { INTERNET_PORT } else { 8090 }),
         // App A's UDP grant is DNS to the peer, which the lease names as its
         // DNS server; app B keeps a non-DNS port and must be refused.
         (136, 53),
@@ -105,6 +174,10 @@ pub(super) fn manifest(s: &mut State) {
         (176, 1 + u64::from(LINK)),
         // Per-slot destination; 0 keeps the service default 192.0.2.1.
         (184, if SLIRP { 0xc000_0203 } else { 0 }),
+        (192, if SLIRP_INTERNET { INTERNET_PEER } else { 0 }),
+        // Per-slot TCP port count; 0 keeps the legacy five ports.
+        (200, 0),
+        (208, u64::from(SLIRP_INTERNET)),
     ] {
         put(s, 0, at, value);
     }
@@ -124,9 +197,16 @@ pub(super) fn manifest(s: &mut State) {
             (64, service),
             (72, index as u64),
             (80, app),
-            (88, 8080 + index as u64 * 10),
+            (
+                88,
+                if SLIRP_INTERNET && index == 1 {
+                    INTERNET_PORT
+                } else {
+                    8080 + index as u64 * 10
+                },
+            ),
             (96, if index == 0 { 53 } else { 9001 }),
-            (104, if SLIRP { 7 } else { 6 }),
+            (104, MODE),
         ] {
             put(s, slot, offset, value);
         }
@@ -369,29 +449,49 @@ fn check_slirp(service: &[u64; 35]) {
     // connection (app B), no malformed or dropped frame. Rejected: A =
     // malformed 1 + Access 1 + NotFound 1; B = malformed 1 + Access 1 +
     // refused Resolve 1 + wrong token 1.
+    // Fixture deltas (Timeout and ServerFailure replace NotFound as A's third
+    // rejection): mode 9 counts its malformed reply; mode 10 adds the fresh
+    // query and counts the superseded late reply as malformed, whether it
+    // reaches a closed port or, by chance, the fresh query's port (wrong ID).
+    let (rejected, queries, malformed, dropped) = match MODE {
+        9 => (7, 2, 1, 0),
+        10 => (7, 3, 1, 0),
+        // Mode 11 adds app B's refused open of 1.1.1.1:81 (one-port grant).
+        11 => (8, 2, 0, 0),
+        // Mode 12 adds app A's fresh query after the re-lease.
+        12 => (7, 3, 0, 0),
+        _ => (7, 2, 0, 0),
+    };
     require(
-        service[6] == 7
-            && service[7] == 2
+        service[6] == rejected
+            && service[7] == queries
             && service[8] == 0
             && service[9] == 1
             && service[13] == 3
             && service[14] == 0
-            && service[15] == 0
-            && service[16] == 0
+            && service[15] == malformed
+            && service[16] == dropped
             && service[18] == 0
             && service[19] == 0
             && service[20] == 0,
         b"SLIRP_SERVICE_EVIDENCE",
     );
+    // Mode 12: two libslirp leases of the same address, one withdrawal by
+    // the link drop, one observed down and two ups (initial sample included).
+    let (leases, withdrawals, downs, ups) = if SLIRP_LINK {
+        (2, 1, 1, 2)
+    } else {
+        (1, 0, 0, 0)
+    };
     require(
-        service[21] == 1
-            && service[22] == 0
+        service[21] == leases
+            && service[22] == withdrawals
             && subnet_host(service[23])
             && service[24] == service[23]
             && service[26] > 0
             && service[27] == 0
-            && service[33] == 0
-            && service[34] == 0,
+            && service[33] == downs
+            && service[34] == ups,
         b"SLIRP_LEASE_EVIDENCE",
     );
     require(
@@ -402,9 +502,42 @@ fn check_slirp(service: &[u64; 35]) {
             && (1..=8).contains(&a[34]),
         b"SLIRP_APP_A_EVIDENCE",
     );
-    // App B received exactly RESPONSE_B (77 bytes) and requested one close.
+    // Offsets 632 and 640 (a[30], a[31]) are written by app A only after the
+    // exact fixture status: mode 8 the elapsed ticks of the Timeout, mode 9
+    // ServerFailure (12), mode 10 the elapsed ticks of the first Timeout and
+    // the fresh address. The deadline is 300 ticks; the client budget is 700.
+    let fixture = match MODE {
+        8 => (300..700).contains(&a[30]) && a[31] == 0,
+        9 => a[30] == 12 && a[31] == 0,
+        10 => (300..700).contains(&a[30]) && a[31] == FRESH_ADDRESS,
+        // First answer, then withdrawal (service 592), the app's first Again
+        // (632), the re-lease (616), the fresh answer (640) and its address.
+        12 => {
+            let (withdrawn, rebound) = (service[25], service[28]);
+            a[33] == FIXTURE_ADDRESS
+                && a[32] == FIXTURE_ADDRESS
+                && a[29] != 0
+                && a[29] < withdrawn
+                && withdrawn <= a[30]
+                && a[30] <= rebound
+                && rebound <= a[31]
+        }
+        _ => true,
+    };
+    require(fixture, b"SLIRP_FIXTURE_EVIDENCE");
+    // App B received exactly RESPONSE_B (77 bytes) and requested one close;
+    // in mode 11 one bounded HTTP response from exactly 1.1.1.1:80 whose
+    // status line it parsed (offsets 632 status, 640 peer, 648 port).
+    let exchange = if SLIRP_INTERNET {
+        (13..=4096).contains(&b[8])
+            && (100..=599).contains(&b[30])
+            && b[31] == INTERNET_PEER
+            && b[32] == INTERNET_PORT
+    } else {
+        b[8] == 77
+    };
     require(
-        b[2] == 1 && b[8] == 77 && b[9] == 1 && b[29] == 1 && b[33] == 0 && b[34] == 0,
+        b[2] == 1 && exchange && b[9] == 1 && b[29] == 1 && b[33] == 0 && b[34] == 0,
         b"SLIRP_APP_B_EVIDENCE",
     );
 }

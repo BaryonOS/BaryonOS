@@ -17,7 +17,7 @@
     "seabios_vga_sha256": "c944f5fd404a6553a32e1e0527081d40e6040d3ce1740d39766bff01871e4fde"
   },
   "command": [
-    "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/.tools/nieuw-os/qemu/qemu-system-x86_64",
+    "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/.tools/nieuw-os/qemu/qemu-system-x86_64",
     "-L",
     ".",
     "-machine",
@@ -59,7 +59,7 @@
     "-device",
     "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
   ],
-  "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/windows-qemu/preview-run/materiaal-d04bd89573",
+  "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/windows-qemu/preview-run/materiaal-d04bd89573",
   "started_utc": "2026-10-30T16:21:42.051031+00:00",
   "error": "TimeoutError: Native Materiaal session did not reach all readiness gates",
   "raw_qemu_exit": null,

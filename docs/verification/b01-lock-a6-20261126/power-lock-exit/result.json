@@ -353,8 +353,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-power-lock-exit-7b7806fbfe0f42e591ce5d5ecc1d98db",
-  "volume_directory": "/home/simon/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-image-eadc0a0fd50241d38de4c51adbe44786",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-power-lock-exit-7b7806fbfe0f42e591ce5d5ecc1d98db",
+  "volume_directory": "<home>/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-image-eadc0a0fd50241d38de4c51adbe44786",
   "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "after_sha256": "f5a5399c9aeffaef6285a613b7d36b3ca836b806239d2916dc9180b3cf363e2a",
   "firmware_sha256": {

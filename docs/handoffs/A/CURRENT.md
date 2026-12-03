@@ -7,8 +7,8 @@ paths are optional convenience only.
 
 - **Live state:** the newest comment beginning with `HANDOFF A` on issue #536.
   The current one is https://github.com/BaryonOS/BaryonOS/issues/536#issuecomment-7222141699.
-- **Last updated:** 2026-11-27 (UTC), main bbdbea88 (A03-T2c-3 landed as #635,
-  2f9df421).
+- **Last updated:** 2026-12-02 (UTC), main 6d1cfe01 (see "State 2026-12-02"
+  below; the live HANDOFF comment wins over this file).
 
 ## Resume procedure
 
@@ -113,7 +113,7 @@ in the next own PR.
 |---|---|---|
 | A01 SDK and API | accepted | — |
 | A02 install/update | open | A02-T1 verified (host); A02-T2 unblocked (owner 27 Nov); anchor-domain request R1–R7 and Q-B1–Q-B6 sent to B (#536 issuecomment-7222118861); A02-T3 GO with K and B (owner 27 Nov) |
-| A03 permissions | open | T1 host core verified; T2a #531 aa6d1c70; T2b #535 a004e3dc; T2c-1 #583 28e7ee1a; T2c-3 pin #579 95553a22; T2c-2 #593 7ee91d92; T2c-3 exit/fault retirement #635 2f9df421; trusted dialog: interface draft issuecomment-7219926332, K answered Q4, U (Q1–Q3) and B (Q2, Q5) open |
+| A03 permissions | open | T1 host core verified; T2a #531 aa6d1c70; T2b #535 a004e3dc; T2c-1 #583 28e7ee1a; T2c-3 pin #579 95553a22; T2c-2 #593 7ee91d92; T2c-3 exit/fault retirement #635 2f9df421; trusted dialog: interface draft issuecomment-7219926332 with U, B and K design GO; session-principal binding specification `A03-SESSION-PRINCIPAL-SPEC.md` (GOLF A03 box 1, #667 issuecomment-7341956645) landed as #680 `9c9db341` with K, U and B GO (box 2); dialog-route freeze `A03-DIALOG-ROUTE-SPEC.md` (part of box 6): U and K delta reviews folded in (verdict 2 = explicit user deny; K native-step dependency in §9); U, K and B delta reviews folded in (D20, D21 added) |
 | A04 everyday apps | open | A04-T2 BR0 Chromium/Gecko comparison GO (owner 27 Nov); A04-T3 blocked (H03 audio, S09, P01) |
 
 Score: 43/100, unchanged by A since 25 Nov. Assessments
@@ -208,3 +208,52 @@ Evidence limits:
 4. A04-T2: run the scoped BR0 Chromium/Gecko comparison with B, N and G.
 
 Report any kernel write set on #536 before committing under `kernel/`.
+
+## A02-T2 source-anchor host model (work in progress)
+
+At base `73fa43d9df68045cbf45583e92f4509229255b87`, B answered
+Q-B1–Q-B6 in issuecomment-7226871474. The project owner subsequently extended
+A's write set to `sdk/app-management/**` for the A02-T2 host model. The
+claimed files are recorded in issuecomment-7227073471.
+
+`sdk/app-management/tests/source_registry_anchor.rs` is an executable fixture
+model, not an implementation of source management or authenticated storage.
+It reuses the actual `SourceRegistry` snapshot and anchor chain helpers. Eleven
+host tests cover A1/X crash recovery, uncertain extend, stale/foreign and
+unauthenticated fixtures, budget exhaustion, chain-domain separation, missing
+and invalid stores, source generations, transition fencing and revocation
+tombstones. A pending revocation conservatively closes the entire fixture
+registry. The fixture
+models authentication as a boolean: it does not verify a MAC, bind a real
+kernel actor, perform disk I/O, instantiate a TPM or establish native domain
+allocation. It does not close A02 or establish product recovery/security.
+
+The model is partial: bounded actor authorization, all store failure modes,
+source rotation during install, power-cut behavior and native domain capability
+escape remain unverified. Review by B and the remaining contract tests are
+needed before a source-management adapter or product claim. A03 ownership-source
+question is issuecomment-7227046940; do not assume its answer.
+
+## State 2026-12-02 (Roadmap Golf, #667)
+
+- PR #650 merges main 6d1cfe01 once, which includes CI's impact-catalogue
+  repair (#657). The fixture-nonce repair (611aaf66) passed CodeQL on the
+  previous head a347a7bc. On the merged head, with toolchain 1.100.0:
+  app-management tests 59 pass / 0 fail, clippy and fmt exit 0,
+  serial/soft `x86_64-unknown-none` build exit 0, `ci_impact.py coverage
+  --strict` exit 0 (citation drift warning only), `progress.py --check` exit 0.
+  These are ignored local logs under `build/a02-t2/*-20261202.log`.
+- Golf step 0: #650 also refreshes the A02, A03 and A04 `delivery_review`
+  rows with concrete remaining lists. Score and status are unchanged.
+- The CodeRabbit multi-source revoke thread on #650 is the known open item
+  "multi-source revoke fencing" (#536 issuecomment-7227360867). It is answered
+  and resolved without a push under the review-scope stop.
+- A03 is the Golf wave-1 criterion. The owner direction (#536
+  issuecomment-7227628903) keeps A03 fail-closed TEST-only until a trusted
+  session-principal source exists. A specifies that binding as the next
+  slice, with K (kernel-issued session identity bound to the capability
+  lifecycle), U (the login/lock flow creates and retires it) and B (security
+  GO). The checklist lives on #667 as `GOLF A03`.
+- Next safe action: queue #650 once the exact-head gates are green, then
+  write the A03 session-principal binding specification (docs only) and
+  request K, U and B review.
