@@ -2261,23 +2261,26 @@
       },
       {
         "id": "L01",
-        "remaining": "Useful host/target AI foundations exist, but there is no native inference task or native denial/failure-path acceptance.",
+        "remaining": "updated 2026-12-02 @bc12d35f: Host engine and tokenizer, a native SSE2 ring-3 decoder-fixture job and host-tested artifact primitives exist; there is still no native Qwen inference task, model download/installation path, native network-denial probe or native failure-path acceptance. Checklist: https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7341938459.",
         "requirements": [
           {
             "description": "Agreed core AI tasks execute locally",
             "implementation": "partial",
             "verification": [
-              "host"
+              "host",
+              "native"
             ],
-            "observation": "Verified artifact reader, safetensors parser and f32 dense/ReLU/RMSNorm/SwiGLU numerical building blocks exist. L01-T2/T3 receipts show host tests and scalar target compilation.",
-            "remaining": "No approved complete engine/model/tokenizer route or transformer attention/RoPE/KV graph; no native inference or actual task outputs/quality acceptance.",
+            "observation": "updated 2026-12-02 @bc12d35f: The reference engine (#525: RoPE, KV cache, GQA, BF16 decoder) matches the Candle oracle on the pinned Qwen2.5-0.5B-Instruct on the host, and the no_std byte-level BPE tokenizer (#599) is piece- and id-equal with tokenizers 0.23.2 on 819 committed cases. Natively, the `native-ai-job` profile (#538, hardened in #598) runs a tiny two-layer Qwen2-style decoder fixture with SSE2 in a capability-less ring-3 process under PIT preemption and reproduces the host logits bit for bit (raw QEMU exit 33, AIJOB:PASS, also in the hosted native-system job). This is a numerical fixture, not a task. ADR-L01-ARTIFACT-MAP-20261127 (#624) fixes how the 988 MB weights reach that process; sealed artifact ownership and rights are host-tested (#633, #654) and bounded artifact read and inactive PDPT-2 shared mapping tables landed in #660 (`bc12d35f`).",
+            "remaining": "Mapping S1 activation (native syscalls 0xA0-0xA3, synthetic artifact, negative cases), S2 ring-3 verifier and loader, S3 weight pool and AI memory profile; then native Qwen2.5-0.5B inference of the agreed summarize and clarify tasks with native tokenizer and ChatML template, host-oracle output match and task-quality acceptance (GOLF L01 R2-R5).",
             "evidence": [
               "experiments/ai/model-store-contract/README.md",
               "experiments/ai/model-format/README.md",
               "experiments/ai/reference-forward/src/lib.rs",
-              "experiments/ai/reference-forward/README.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/bc12d35f1ef696d773ae172aaecf155c3a5395da/experiments/ai/reference-forward/README.md",
               "docs/roadmap-pipeline/receipts/L01-T2.json",
-              "docs/roadmap-pipeline/receipts/L01-T3.json"
+              "docs/roadmap-pipeline/receipts/L01-T3.json",
+              "https://github.com/BaryonOS/BaryonOS/blob/bc12d35f1ef696d773ae172aaecf155c3a5395da/experiments/ai/native-job/README.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/bc12d35f1ef696d773ae172aaecf155c3a5395da/docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md"
             ]
           },
           {
@@ -2286,12 +2289,13 @@
             "verification": [
               "host"
             ],
-            "observation": "Reader/parser/numerical work are bounded and fail explicitly; reference forward caps multiply-accumulate work at 1,048,576. Proposed context/KV/VM budgets are documented.",
-            "remaining": "No native complete inference allocation/context/cancellation implementation or measured memory/latency/quality against agreed task budgets.",
+            "observation": "updated 2026-12-02 @bc12d35f: Reference primitives cap work per call and fail explicitly. The native fixture job runs within the 8 MiB USER_QUOTA without capabilities. ADR-L01-ARTIFACT-MAP-20261127 fixes the budget shape for full inference: a separate weight pool with a hard quota sized to the artifact, read-only NX weight mappings, and a kernel-enforced private cap of at most 64 MiB for the authorised AI process.",
+            "remaining": "No native full-model allocation, context/KV limit or cancellation; no measured memory, latency or quality against agreed task budgets (GOLF L01 R4, R6).",
             "evidence": [
               "experiments/ai/reference-forward/src/lib.rs",
               "experiments/ai/model-store-contract/README.md",
-              "docs/implementation/LOCAL-AI-L01-PROPOSAL.md"
+              "docs/implementation/LOCAL-AI-L01-PROPOSAL.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/bc12d35f1ef696d773ae172aaecf155c3a5395da/docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md"
             ]
           },
           {
@@ -2300,8 +2304,8 @@
             "verification": [
               "source"
             ],
-            "observation": "Contracts separate downloader authority from inference and forbid personal-data grants/fallback.",
-            "remaining": "No downloader/model installation integration or native AI-role direct/delegated-helper/subprocess network-denial probe. N04 foundations alone cannot establish an AI process path that is not wired.",
+            "observation": "updated 2026-12-02 @bc12d35f: Contracts separate downloader authority from inference and forbid personal-data grants and fallback. The native fixture process holds no IPC endpoint or network authority, but no denial probe exercises that.",
+            "remaining": "No downloader or model installation integration (GOLF L01 R7) and no native AI-role direct, delegated-helper or subprocess network-denial probe (R8). N04 foundations alone do not establish an AI process path that is not wired.",
             "evidence": [
               "experiments/ai/model-store-contract/README.md",
               "docs/implementation/LOCAL-AI-L01-PROPOSAL.md",
@@ -2314,8 +2318,8 @@
             "verification": [
               "host"
             ],
-            "observation": "Bounded components report explicit errors; product contract and experiment proposal forbid fallback.",
-            "remaining": "No complete native inference request path to test missing model, oversized context/KV, OOM and cancellation with observed zero egress and no false success.",
+            "observation": "updated 2026-12-02 @bc12d35f: Bounded components report explicit errors; the product contract and the L01 proposal forbid fallback. The native fixture job reports a failure marker on any logits mismatch.",
+            "remaining": "No complete native inference request path to test missing model, wrong digest, oversized context/KV, out of memory and cancellation with observed zero egress and no false success (GOLF L01 R9).",
             "evidence": [
               "experiments/ai/reference-forward/src/lib.rs",
               "experiments/ai/model-store-contract/README.md",
