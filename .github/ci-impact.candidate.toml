@@ -752,6 +752,17 @@ timeout_minutes = 40
 input_sets = ["native"]
 evidence = ["native-foundation-evidence"]
 
+[[workflow.job]]
+# L01 S1 (#703): native-ai-artifact TEST profile; the runner owns the serial sequence and exit 33.
+id = "native-ai-artifact"
+class = "rwa"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 30
+input_sets = ["native"]
+evidence = ["native-ai-artifact-evidence"]
+
 [[workflow]]
 path = ".github/workflows/native-hid-input.yml"
 owner = "ci-owner"

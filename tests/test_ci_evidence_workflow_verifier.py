@@ -81,6 +81,7 @@ class WorkflowVerifierTests(unittest.TestCase):
             # H06 adds one HW-INV inventory workflow/preservation invocation.
             # The ci-impact-shadow job adds one plan call in ci.yml.
             # A03-T2c-2 adds one task-grant-volume call in nas-core.yml.
+            # L01 S1 (#703) adds one native-ai-artifact call in native-foundation.yml.
             self.assertEqual(sum(check["name"].startswith(prefix)
                                  for check in report["checks"]), 47)
         self.assertEqual(sum(check["name"].startswith("report-shell:")

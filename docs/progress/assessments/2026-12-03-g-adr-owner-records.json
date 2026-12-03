@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
+  "assessment_basis": "parent_commit",
+  "branch": "g/adr-owner-records-20261203",
+  "task": "Record three owner decisions of 2 December 2026 as ADR files: continuous improvement cycles (#667 c7346765566), the standing open-blocker decisions (#667 c7352792950) and exact-path language exemptions",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance records only (three new files in docs/decisions/); no criterion, implementation or evidence changes."
+}
