@@ -258,8 +258,8 @@ last in DELETE's refusal order, after the bound-lane `Busy`:
 - **Owner notice (U requirement, before R8).** An entry that an
   administrator removed is never shown to its owner as if it never existed.
   The owner's next backup view says that an administrator removed N
-  backups, without names. This needs no wire change. S defines the
-  mechanism before R8 production activation; it does not block this design.
+  backups, without names. This needs no wire change; section 6.2 defines
+  the mechanism.
 - **Honest limit (B, Q2-4).** Origin 3 with an all-zero requester is the
   dialog's claim; the service cannot tell an administrator from a
   compromised dialog. The owner notice is a transparency property towards
@@ -310,6 +310,33 @@ class from the profile registry of this device:
 - Unowned entries are never restorable in a production profile. Activation
   is TEST-only until the B02 cold-rollback anchoring (#743), so no production
   profile has legitimate v1 entries.
+
+### 6.2 Owner notice mechanism *[S decision; user meaning decided by U, Q2]*
+
+The notice is kept by the trusted dialog in the profile registry of this
+device, not by the destination service.
+
+- **Record before DELETE.** Before it sends an origin-3 DELETE for an entry
+  of a profile that is live on this device (the entry appears in that
+  profile's filtered META pass of 6.1), the administrator flow appends a
+  notice record `{destination ID, entry ID}` to that profile's registry
+  record. Entries of the *unowned*, *removed* and *unknown* classes have no
+  live owner here, so no notice is recorded for them.
+- **Count on view.** The owner's next backup view for that destination reads
+  META with the owner's filter. Each notice record whose entry ID is absent
+  counts once towards N; the view shows "an administrator removed N
+  backups", without names, and the owner acknowledges it. Acknowledged and
+  counted records are then removed. A notice record whose entry still exists
+  (the DELETE failed or never ran) is dropped silently, because nothing was
+  removed.
+- **Why record first.** If the device stops after the DELETE commit and
+  before any later step, the notice survives. Recording after the DELETE
+  could lose it; counting on view never reports an entry that still exists.
+- **Not covered.** A notice for a destination that is not attached when the
+  owner looks is counted at the next view with that destination attached.
+  The recovery route of section 8 does not carry notice records. As section
+  6 (Q2-4) states, an administrator who controls the device can also erase
+  the registry, so the notice is a transparency property, not a guarantee.
 
 ## 7. Remembered VERIFY *[S decision within 3.3]*
 
@@ -425,6 +452,7 @@ collide with the N rows of the destination service.
 | N-O12-15 | export lane bound for A; A is removed; the lane then sends SEAL | `Access` -5 because the lane is unbound; no record carries A's ID |
 | N-O12-16 | production build: control-lane LIST without a filter | `Access` -5; no reply data; an unfiltered META is still answered without labels |
 | N-O12-17 | administrator view over unowned, removed, unknown and live entries; a DELETE runs between two META passes | each entry lands in exactly one class or is omitted (live); the changed count or DELETE makes the dialog discard and restart; no class is derived from a field the reply does not carry |
+| N-O12-18 | administrator origin-3 DELETE of 2 of A's entries, one of which fails; a device stop after the DELETE commit; then A's backup view | two notice records exist before the DELETEs; the view reports N = 1; the failed entry's record is dropped without a report; no notice for unowned, removed or unknown entries |
 
 All rows are host-model rows first. Native rows follow the catalog-v2 route
 ([S09-CATALOG-V2.md](S09-CATALOG-V2.md) 10).
