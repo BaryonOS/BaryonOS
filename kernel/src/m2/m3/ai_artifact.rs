@@ -1997,6 +1997,29 @@ fn step(s: &mut State) -> bool {
                 engine_unchanged(|| grant(s, FILLER, Right::Fill)) == Err(()),
                 b"SECOND_FILL_GRANT",
             );
+            // K A1 (#822): no process holds two of MAP, VERIFY and FILL, at
+            // the manifest (`grant`) and in the engine, each refused before
+            // any engine mutation.
+            for (slot, right) in [
+                (FILLER, Right::Map),
+                (FILLER, Right::Verify),
+                (VERIFIER, Right::Fill),
+                (HOLDER, Right::Fill),
+            ] {
+                require(
+                    engine_unchanged(|| grant(s, slot, right)) == Err(()),
+                    b"FILLER_PAIR_GRANT",
+                );
+            }
+            let pid = |slot: usize| s.processes[slot].pid;
+            for refused in [
+                engine_unchanged(|| m4::engine().create_artifact_map(pid(FILLER))),
+                engine_unchanged(|| m4::engine().create_artifact_verify(pid(FILLER))),
+                engine_unchanged(|| m4::engine().create_artifact_fill(pid(VERIFIER))),
+                engine_unchanged(|| m4::engine().create_artifact_fill(pid(HOLDER))),
+            ] {
+                require(refused == Err(Error::Access), b"FILLER_PAIR_ENGINE");
+            }
             let endpoint = m4::engine()
                 .create_endpoint(s.processes[FILLER].pid)
                 .unwrap_or_else(|_| fail(b"FILL_ENDPOINT"));
