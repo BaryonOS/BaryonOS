@@ -1,0 +1,98 @@
+# FR-R02 BASE_n: slot re-binding design (draft for review)
+
+Status: proposal (N, 3 December 2026), not implemented, for review by K (kernel grant point), B (changed trust boundary), and R (24-hour runner, decision (d)). Not implemented. Amends the BASE_n bullet of
+docs/implementation/NET-BROKER-BASELINE-MARKER.md once agreed.
+
+## Facts (code reading at 1f2c454e, not a traced run)
+
+- The kernel binds the service's clients only at boot: `channel()` per app,
+  service words `56+24i`/`+8`/`+16`, app slots 1 and 2 fixed (`network_service.rs`).
+  No path grants a running process a new endpoint pair:
+  - spawn delegates only to a new child;
+  - RECV is not transferable over IPC;
+  - the service refuses received caps;
+  - ring 3 cannot create endpoints.
+- Retire does not close the slot's handles. **Confirmed by a native trace** (temporary, uncommitted diagnostic, `baseline` profile at `1f2c454e`, app B held 300 ticks after app A's exit). The service's handle count stays 6 from app A's exit (tick 466) through app B's whole run. It falls 6 → 0 only at tick 1225–1226, after word 528 = 1, i.e. in teardown.
+  - A client's wire `Retire` (lib.rs `Operation::Retire`) only sets `retired`.
+  - The two handles are closed only when `send(reply)` or `receive(ingress)` fails (service.rs).
+  - After a normal Retire and exit, the ingress endpoint is service-owned and keeps returning `Again`, so the handles stay until teardown.
+  - **Contract correction (separate change, not on #779):** "closes a retired slot's endpoint handles on a later pass than the client's exit" is inaccurate. On the wire-Retire path they are never closed before teardown.
+- Single-cycle latches in the kernel:
+  - `snapshots[slot]` once (`EXIT_SLOT`);
+  - `runtime().baseline` once;
+  - the app-B release once;
+  - `poll` finishes when every snapshot is set.
+
+## Options
+
+| | Design | Verdict |
+|---|---|---|
+| A | Kernel re-grants a fresh endpoint pair to a free service slot at the cycle start; the service picks it up from its own words | **Proposed** |
+| B | Restart the service per cycle (new owner, BASE_n = its first NIC syscall) | Rejected: exit cleans up everything, so a leak that accumulates across cycles in one broker becomes invisible. That cross-cycle leak is what the 24-hour boot must detect |
+| C | Pre-bind a pool of N×2 slots at boot | Rejected: cycle count is unbounded over 24 h; handle capacity; BASE_n would fall by construction instead of staying equal |
+
+## Option A
+
+1. **The kernel closes the slot's handles, ordered after the AFTER sample (K).**
+   - This is not done on wire Retire. The normal client calls `session.retire()` and then exits (client.rs), and AFTER is sampled at that exit with strict equality.
+   - A service-side close on Retire would make AFTER read BASE-2 or BASE depending on scheduling, and would break the `baseline` PASS on #779.
+   - Instead, `observe_exit` closes the two handles the kernel granted for that slot in the service's table, after `network::baseline::after` and before `process_died`.
+   - The service then sees -4/-9/-10 on its next receive or send and takes its existing tolerant retire path (`disabled[slot]`).
+   - This only removes authority, so no service-side change is needed for the close.
+2. **The free-slot condition is kernel truth, not a service claim.**
+   - The kernel remembers the two handle indices it granted per slot.
+   - Because of step 1 a slot is free at the latest from the designated client's exit onward, so a re-grant cannot race an asynchronous close.
+   - The kernel still checks that both indices are unoccupied before granting. A still-occupied slot → `NETSVC:FAIL:BASELINE_REBIND` (exit 0x11, raw 35), with no wait or retry.
+3. **The re-grant point is NOT `cycle::begin`.**
+   - K's agreed text keeps `CYCLE:BEGIN` a serial line whose sample point is not BASE_n, and its commit point lies before `spawn_process_from`.
+   - The grant needs the client process to exist: the app owns the reply endpoint, and its PID goes into the service word.
+   - So the re-grant happens after the cycle-n network client has been created and before it is runnable.
+   - It uses the boot `channel()` sequence with the same rights as at boot and no new right: create_endpoint, derive RECV, bootstrap_delegate SEND.
+   - The kernel writes the new handles and client PID into the slot's service words, then increments a per-slot generation word (new report word, kernel-written).
+   - Open: which harness spawns the cycle-n clients. The fixed-slot manifest (later slots Dead, `image_elf` = None) does not fit `spawn_checked` taking the first Dead slot; R's combined-cycle runner decides this.
+4. **Service intake (N).**
+   - At the loop top the service compares each slot's generation word with its cached value.
+   - On change, it reloads the handles and PID from its own words and resets the owner (`retired=false`, new PID in `Configuration.pids`).
+   - It accepts this only for a disabled slot; a change on a live slot → service fail.
+5. **BASE_n sample:** in the kernel, right after the re-grant and before the client is runnable.
+   - Handles come from `process_usage(service).handles`; sockets from word 672.
+   - Printed as `NETSVC:BASELINE:HANDLES|SOCKETS` after `CYCLE:BEGIN:<n>` and before the cycle's first client marker.
+6. **What BASE_n == BASE_1 still catches.**
+   - The slot's own two handles are equal by construction: they were freed and re-granted.
+   - The check therefore detects service handles outside the slots (for example received caps not closed, or other per-cycle handles) and live sockets that outlast the cycle (word 672).
+   - The runner requires strict equality for every n and fails on a missing BASE_n.
+7. **Kernel latches become per cycle:**
+   - `snapshots[slot]` and the app-B release are reset by the re-grant for that slot only;
+   - `poll` finishes on the last cycle.
+
+## Security invariant (to confirm with K and B)
+
+- No new syscall, capability type, right or IPC tag.
+- The re-grant reuses the boot delegation and gives the service exactly the rights it had at boot, only for a slot the kernel itself observes as empty.
+- The new trust-boundary aspect is that a kernel grant now happens *after* boot into a running process. That needs B's review.
+- Report words stay untrusted data that can only fail a run.
+
+## Slices (after review)
+
+| Slice | Content | Owner / review |
+|---|---|---|
+| 5a | Kernel closes the slot's granted handles after the AFTER sample; native case: AFTER unchanged (6/0 PASS), the service reaches its tolerant retire path | K review |
+| 5b | Kernel re-grant at `cycle::begin`; `BASELINE_REBIND` negative case | K review, B review |
+| 5c | Service generation intake, plus a negative test (change on a live slot) | N |
+| 5d | Two-cycle native profile: BASE_2 == BASE_1, PASS per cycle; leak in cycle 2 → LEAK | K; CI job |
+
+## R's answers ([#749 issuecomment-7385183094](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7385183094))
+
+- Every cycle repeats cycle 1's client set. Both slots, A and B, are re-granted per cycle.
+- One BASE_n is sampled after the last re-grant and before any cycle-n client runs.
+- A (slot 1) stays the declared step-(4) verdict client; B stays diagnostic.
+- K's guest-side cycle path (#802) spawns the cycle-n clients: `CYCLE:BEGIN` commit, then `spawn_process_from`, with the re-grant between create and runnable. The host runner never spawns.
+- **BASE_1 alignment, open:** today BASE_1 is the service's first NIC syscall after ready word 400, with requests word 432 = 0. That is "before the service handled any request", not "before either client runs".
+  - The counts are the same: clients cannot change the service's handle count, and received caps are closed in the same pass. Sockets are 0 before the first request.
+  - The sample point is not identical, though. Whether BASE_1 must move to "after both boot grants, before either client is runnable" is part of the K review.
+
+## Open questions
+
+- K: does the capability engine support a kernel-side close of a handle in another process's table (step 1), and is "after client creation, before runnable" an acceptable re-grant point (step 3)?
+- B/G: does a post-boot kernel grant into a running process need an ADR before any 5b code?
+- B: is a post-boot grant into the designated network owner acceptable under the Security Floor if it is limited to kernel-observed free slots?
