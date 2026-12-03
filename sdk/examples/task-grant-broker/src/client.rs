@@ -4,6 +4,7 @@
 //! A03 broker client. One ELF, two processes: role 1 is the owner app, role 2
 //! is a hostile helper that claims the owner's identity in every request,
 //! including a forged RETIRE and a read after the owner has exited.
+//! Role 3 (A03 slice 1 ask cases only) is the TEST dialog stub, see `dialog`.
 //!
 //! Startup words (kernel bootstrap): 0 role, 16 end-by-fault flag (owner, case
 //! `test-task-grant-fault`), 56 reply receive handle, 64 request send handle,
@@ -17,7 +18,12 @@ compile_error!("task-grant-client is only for the Baryon OS x86_64-unknown-none 
 mod session_probe;
 mod support;
 
-use nieuw_os_sdk_runtime::{native, Handle, ReceiveEndpoint, SendEndpoint};
+use nieuw_os_sdk_runtime::{
+    native, Handle, ReceiveEndpoint, SendEndpoint, WaitCondition, IPC_WAIT_HORIZON_TICKS,
+};
+use nieuw_os_task_grant_broker_example::dialog::{
+    decode_prompt, encode_decision, Decision, SESSION_ACTIVE, VERDICT_ALLOW, VERDICT_DENY,
+};
 use nieuw_os_task_grant_broker_example::{
     decode_reply, encode_request, Request, DATA_MAX, OBJECT_ONE, OBJECT_TWO, OP_CLOSE, OP_READ,
     OP_RETIRE, OP_WRITE, STATUS_GO, STATUS_OK, STATUS_RESUME, TAG,
@@ -25,6 +31,17 @@ use nieuw_os_task_grant_broker_example::{
 
 const OWNER: u64 = 1;
 const HELPER: u64 = 2;
+const DIALOG: u64 = 3;
+/// Dialog words (kernel bootstrap, ask cases): 56 PROMPT receive, 64 DECISION
+/// send, 72 its `SESSION_OBSERVE` handle, 176 broker PID, 184 scripted verdict.
+const DIALOG_OBSERVE: u64 = 72;
+const VERDICT: u64 = 184;
+/// Dialog evidence: 192 prompts answered, 200.. one entry per prompt (first
+/// eight), 272 prompts whose session check failed (answered with deny).
+const PROMPTS: u64 = 192;
+const PROMPT_LOG: u64 = 200;
+const PROMPT_LOG_LEN: u64 = 8;
+const SESSION_MISMATCH: u64 = 272;
 
 struct Client {
     requests: SendEndpoint,
@@ -80,9 +97,81 @@ impl Client {
     }
 }
 
+/// TEST dialog stub, not the U-owned trusted dialog: it shows nothing and
+/// asks no user. It answers every well-formed PROMPT from the broker with the
+/// kernel-scripted verdict, after checking the prompt's requester against its
+/// own session record; a mismatch is answered with deny. It never exits: the
+/// kernel ends it with the broker and the volume service.
+fn dialog() -> Result<(), ()> {
+    let handle = |offset| Handle::from_raw(support::word(offset)).map_err(|_| ());
+    let prompts = ReceiveEndpoint::from_handle(handle(56)?);
+    let decisions = SendEndpoint::from_handle(handle(64)?);
+    let observe = support::word(DIALOG_OBSERVE);
+    let broker = support::word(176);
+    let verdict = support::word(VERDICT);
+    if observe == 0 || broker == 0 || !matches!(verdict, VERDICT_ALLOW | VERDICT_DENY) {
+        return Err(());
+    }
+    loop {
+        support::tick();
+        let message = match native::receive(prompts) {
+            Ok(message) => message,
+            Err(error) if error.is_again() => {
+                // Sleep until a prompt is queued or the wait horizon passes.
+                let now = native::monotonic_ticks().map_err(|_| ())?;
+                native::ipc_wait(
+                    &[WaitCondition::receive(prompts)],
+                    now + IPC_WAIT_HORIZON_TICKS,
+                )
+                .map_err(|_| ())?;
+                continue;
+            }
+            Err(_) => return Err(()),
+        };
+        // Only the broker may prompt; anything else gets no answer.
+        if message.cap_count() != 0 || message.sender() != broker || message.tag() != TAG {
+            let _ = native::close_received_caps(&message);
+            continue;
+        }
+        let Some(prompt) = decode_prompt(message.payload()) else {
+            continue;
+        };
+        let bound = native::session_of(observe, prompt.requester).is_ok_and(|record| {
+            record[0] == prompt.session_key
+                && record[1] == prompt.user
+                && record[2] == SESSION_ACTIVE
+        });
+        if !bound {
+            support::put(SESSION_MISMATCH, support::word(SESSION_MISMATCH) + 1);
+        }
+        let allow = bound && verdict == VERDICT_ALLOW;
+        let decision = Decision {
+            nonce: prompt.nonce,
+            verdict: if allow { VERDICT_ALLOW } else { VERDICT_DENY },
+            rights: if allow { prompt.rights } else { 0 },
+            duration: if allow { prompt.duration } else { 0 },
+        };
+        let answered = support::word(PROMPTS);
+        if answered < PROMPT_LOG_LEN {
+            support::put(
+                PROMPT_LOG + answered * 8,
+                (prompt.requester << 32)
+                    | ((prompt.object & 0xff) << 16)
+                    | ((prompt.rights & 0xff) << 8)
+                    | decision.verdict,
+            );
+        }
+        support::put(PROMPTS, answered + 1);
+        support::send(decisions, TAG, &encode_decision(&decision))?;
+    }
+}
+
 fn run() -> Result<(), ()> {
     native::check_abi().map_err(|_| ())?;
     let role = support::word(0);
+    if role == DIALOG {
+        return dialog();
+    }
     let mut client = Client {
         requests: SendEndpoint::from_handle(Handle::from_raw(support::word(64)).map_err(|_| ())?),
         replies: ReceiveEndpoint::from_handle(Handle::from_raw(support::word(56)).map_err(|_| ())?),
