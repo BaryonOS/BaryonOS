@@ -230,9 +230,13 @@ and [B's rights review](https://github.com/BaryonOS/BaryonOS/pull/633#issuecomme
 ### A03 session principal (`test-session-principal` TEST profile)
 
 ADR-K-SESSION-PRINCIPAL-20261202 gives the A03 session principal the block
-`0xD0`–`0xDF`. The five calls below exist only in the single-CPU
-`test-session-principal` TEST profile and return `-2 ENOSYS` in every other
-profile, as do the reserved numbers `0xD5`–`0xDF` in every profile. These
+`0xD0`–`0xDF`. The five calls below exist in the single-CPU
+`test-session-principal` TEST profile. The single-CPU
+`native-task-grant-volume` profile (A03 slice K, #536) has only the
+observer calls `0xD0` and `0xD1`; its manifest binds the sessions, no process
+there holds `SESSION_ISSUE`, and `0xD2`–`0xD4` return `-2 ENOSYS` before
+argument validation. Every other profile returns `-2 ENOSYS` for all five,
+and every profile does so for the reserved numbers `0xD5`–`0xDF`. These
 are syscall numbers in RAX for `int 0x80`; they are unrelated to the LAPIC
 timer IDT vector `0xd0`. The existing ABI version applies. Every unused
 argument must be 0, else `-1 EINVAL`. The engine checks the right on the

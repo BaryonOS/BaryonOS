@@ -192,13 +192,16 @@ test-sdk-app-denied = ["native-sdk-app"]
 native-task-grant = ["native-sdk-app", "ipc-wait"]
 test-task-grant-denied = ["native-task-grant"]
 # A03 session principal (GOLF K-KERNEL K1c): TEST-only single-CPU fixture with
-# a labelled session-service probe; syscalls 0xD0-0xD4 exist only here.
+# a labelled session-service probe; all five syscalls 0xD0-0xD4 exist only
+# here (native-task-grant-volume has 0xD0/0xD1 only).
 test-session-principal = ["native-sdk-app", "ipc-wait"]
 # A03-T2c-3: the owner ends by a ring-3 #UD; its grants must still be retired.
 test-task-grant-fault = ["native-task-grant"]
 # A03-T2c-2: the task-grant broker as sole client of a read-only volume domain 0.
 native-task-grant-volume = ["native-system", "monotonic-clock", "ipc-wait"]
 test-task-grant-volume-denied = ["native-task-grant-volume"]
+# A03 slice K (#536): ring-3 session probes plus the kernel's own call log.
+test-task-grant-volume-session-observe = ["native-task-grant-volume"]
 # K05 process management: supervisor/worker/client ELFs, spawn/kill/status.
 native-supervisor = ["milestone-m4"]
 test-supervisor-crash = ["native-supervisor"]
