@@ -123,8 +123,13 @@ pub enum Revoked {
     /// restart. Never reported as done.
     NotSaved,
     /// As `NotSaved`, but because this boot's extend budget is spent
-    /// (`RateLimited` or the reserve used up); the dialog says so (B R5).
+    /// (`RateLimited` or the reserve used up) before anything was written;
+    /// the dialog says so (B R5 (a)).
     BudgetSpent,
+    /// `RateLimited` refused the final extend X after A1: the store with the
+    /// change is written and the next startup rolls it forward once, so the
+    /// dialog says it takes effect at the next restart (3.4 R5 (d)).
+    BudgetSpentWritten,
 }
 
 /// B: an extend that fails at kernel step 1 (`Conflict`) or 2
@@ -371,9 +376,9 @@ impl Facility {
             }
             Err(e) => {
                 self.deny(Denial::Anchor(e));
-                // The dialog shows the budget message for a refused X too (B R5).
+                // A refused X is a budget refusal after A1 (3.4 R5 (d)).
                 if e == AnchorError::RateLimited {
-                    Revoked::BudgetSpent
+                    Revoked::BudgetSpentWritten
                 } else {
                     Revoked::NotSaved
                 }

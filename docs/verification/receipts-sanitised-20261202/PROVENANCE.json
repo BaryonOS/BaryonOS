@@ -1,0 +1,321 @@
+{
+  "kind": "sanitised-copy",
+  "procedure": "ADR-SANITISATION-PROCEDURE-20261202, hash-bound evidence, removal-only sanitised-copy route; template PR #740",
+  "base_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "label": "sanitised copy, not the original: changed bytes are placeholders only",
+  "not_the_original": "Sanitised copies. The originals left HEAD in this change; read each with `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:docs/verification/<name>`.",
+  "why_not_regenerated": "The receipts record review and integration runs of PR139-PR142 on 2-3 November 2026 at their recorded heads and hosts. A rerun today would be different evidence, so the redaction route applies.",
+  "hash_bindings": "Each receipt embeds logs, scripts or checkpoint text next to a SHA-256 of that text. The recorded hash values are unchanged in every copy as the dated record of the original content. In 13 bindings the embedded text contains a placeholder, so the recorded hash verifies only against the original blob at the base commit, not against the sanitised text; they are listed per case under internal_bindings_left_as_original_content_hashes. External source_sha256, source_file_sha256, sourceSha256 and cargo_lock_sha256_* values are unchanged.",
+  "redaction": {
+    "tool": "docs/verification/receipts-sanitised-20261202/sanitise_receipts.py",
+    "function": "sanitised = R(original): (1) in pr140-review-evidence.json and pr141-d115-integration.json the whole string value of a PATH key containing /mnt/c/ -> <redacted-PATH-value>; (2) local profile roots (Linux home, WSL /mnt/c/Users, Windows drive Users at any JSON escaping depth) -> <home>, keeping the following separator; (3) -home-<account>- slugs -> -<user>- and ProgramData/<account> -> ProgramData/<user>; (4) in pr142-stack-integration.json the project owner's first name used as a person in Dutch prose -> the formal role text 'De projecteigenaar' / 'de projecteigenaar'. The public GitHub handle is left unchanged.",
+    "placeholder_classes": [
+      "<redacted-PATH-value>",
+      "<home>",
+      "<user>",
+      "role text"
+    ],
+    "account_values": "supplied only through the SANITISE_ACCOUNTS environment variable; never written",
+    "self_checks": "JSON parses with the same shape; only string values change; every 64-hex value unchanged; exact expected replacement count per file and class; no account token left (case-insensitive); refuses to run when any output exists"
+  },
+  "command": "SANITISE_ACCOUNTS=... python3 -I docs/verification/receipts-sanitised-20261202/sanitise_receipts.py 99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "raw_exit": 0,
+  "rerun_raw_exit": 2,
+  "manifest": "none: no SHA256SUMS or manifest lists these files, and neither their SHA-256 nor their blob ID appears elsewhere in the tree at the base commit",
+  "group": "eight PR139-PR142 receipts under docs/verification/",
+  "cases": [
+    {
+      "case": "pr139-artifact-contract-receipt",
+      "changes": "removal-only placeholder substitution; the script's structural self-check found no change outside string values and no change to any 64-hex value",
+      "replacements": {
+        "<redacted-PATH-value>": 0,
+        "<home>": 2,
+        "<user>": 0,
+        "role text": 0
+      },
+      "internal_hash_bindings": [
+        "/checks[0]/raw_log_sha256",
+        "/checks[1]/raw_log_sha256",
+        "/checks[2]/raw_log_sha256"
+      ],
+      "internal_bindings_left_as_original_content_hashes": [
+        "/checks[0]/raw_log_sha256",
+        "/checks[2]/raw_log_sha256"
+      ],
+      "original": {
+        "path": "docs/verification/pr139-artifact-contract-receipt.json",
+        "last_commit": "99d132768fd72276caa4a3b3e9a09f8f1909f0ed",
+        "git_blob": "17cb60a09a4cb517b6fc78e9567116c3b6a3d9bc",
+        "sha256": "04f0289bd8b4c34859ca53ccfbf7961a2f0c20a18c5ff4fafe748f369a2469fa",
+        "bytes": 3667
+      },
+      "sanitised": {
+        "path": "docs/verification/receipts-sanitised-20261202/pr139-artifact-contract-receipt.json",
+        "sha256": "b33d0e2be10a7de3cf6068c9d708c058533faa2c26c716c7999378d33fc852a8",
+        "bytes": 3657
+      }
+    },
+    {
+      "case": "pr139-review-receipts",
+      "changes": "removal-only placeholder substitution; the script's structural self-check found no change outside string values and no change to any 64-hex value",
+      "replacements": {
+        "<redacted-PATH-value>": 0,
+        "<home>": 13,
+        "<user>": 0,
+        "role text": 0
+      },
+      "internal_hash_bindings": [
+        "/checks[0]/log_sha256",
+        "/checks[1]/log_sha256"
+      ],
+      "internal_bindings_left_as_original_content_hashes": [
+        "/checks[1]/log_sha256"
+      ],
+      "original": {
+        "path": "docs/verification/pr139-review-receipts.json",
+        "last_commit": "99d132768fd72276caa4a3b3e9a09f8f1909f0ed",
+        "git_blob": "d8b3018d1c7f28bfc9c38a50ba5ae47918ae997f",
+        "sha256": "f6ce29018f36afc49791fcfe15aa3086fac9cf0232a4c82176b9563068b40fcf",
+        "bytes": 11432
+      },
+      "sanitised": {
+        "path": "docs/verification/receipts-sanitised-20261202/pr139-review-receipts.json",
+        "sha256": "ba7fa6d3e49995e94aed90d68fe0b42f9afdb8c12386ee85eb2261a892c3b76a",
+        "bytes": 11367
+      }
+    },
+    {
+      "case": "pr140-review-evidence",
+      "changes": "removal-only placeholder substitution; the script's structural self-check found no change outside string values and no change to any 64-hex value",
+      "replacements": {
+        "<redacted-PATH-value>": 1,
+        "<home>": 3,
+        "<user>": 0,
+        "role text": 0
+      },
+      "internal_hash_bindings": [
+        "/checks[0]/log_sha256",
+        "/checks[1]/log_sha256",
+        "/checks[2]/log_sha256",
+        "/checks[3]/log_sha256"
+      ],
+      "internal_bindings_left_as_original_content_hashes": [
+        "/checks[0]/log_sha256",
+        "/checks[1]/log_sha256",
+        "/checks[2]/log_sha256"
+      ],
+      "original": {
+        "path": "docs/verification/pr140-review-evidence.json",
+        "last_commit": "d115cc96c19ac4371baed77409a23d1adddffaf0",
+        "git_blob": "a18cf76bbf521a6ec65125098c2f7ec00bdded95",
+        "sha256": "fa49154a033e3e05e0dba7dce05d4b2c37ac2e3cb255d3cbbe196139393a773a",
+        "bytes": 5793
+      },
+      "sanitised": {
+        "path": "docs/verification/receipts-sanitised-20261202/pr140-review-evidence.json",
+        "sha256": "c47a316ebce57f97e44bb570fe68bb982a0822c93fe8de8e35907fc3095c498c",
+        "bytes": 4357
+      }
+    },
+    {
+      "case": "pr141-372-cargo-rerun",
+      "changes": "removal-only placeholder substitution; the script's structural self-check found no change outside string values and no change to any 64-hex value",
+      "replacements": {
+        "<redacted-PATH-value>": 0,
+        "<home>": 5,
+        "<user>": 0,
+        "role text": 0
+      },
+      "internal_hash_bindings": [
+        "/raw_log_sha256"
+      ],
+      "internal_bindings_left_as_original_content_hashes": [
+        "/raw_log_sha256"
+      ],
+      "original": {
+        "path": "docs/verification/pr141-372-cargo-rerun.json",
+        "last_commit": "5c66ec57aaf8eb411a83b8d6e42320ddc379383c",
+        "git_blob": "2cb92ca1929abe7519ea885bcb6be01ece159269",
+        "sha256": "1f63e72fdd4b4674760d775ed9a2b12f3a530a7e84c37478aa2ddaa083af000a",
+        "bytes": 3546
+      },
+      "sanitised": {
+        "path": "docs/verification/receipts-sanitised-20261202/pr141-372-cargo-rerun.json",
+        "sha256": "2f30fc76dc605c3166e4efb024674d2c07121ac1915532d3fccc16b8c5bf7d0c",
+        "bytes": 3521
+      }
+    },
+    {
+      "case": "pr141-browser-review",
+      "changes": "removal-only placeholder substitution; the script's structural self-check found no change outside string values and no change to any 64-hex value",
+      "replacements": {
+        "<redacted-PATH-value>": 0,
+        "<home>": 6,
+        "<user>": 0,
+        "role text": 0
+      },
+      "internal_hash_bindings": [
+        "/result/rawLog/sha256",
+        "/raw_cdp_log_sha256",
+        "/verifier_script_sha256"
+      ],
+      "internal_bindings_left_as_original_content_hashes": [
+        "/verifier_script_sha256"
+      ],
+      "original": {
+        "path": "docs/verification/pr141-browser-review.json",
+        "last_commit": "5c66ec57aaf8eb411a83b8d6e42320ddc379383c",
+        "git_blob": "5a65cecade875d43492701948f225a4f01b226ac",
+        "sha256": "e0c6b3731225bb3ce67de41fd56a545391d3da91cd1281a9c59794b32033b30a",
+        "bytes": 18525
+      },
+      "sanitised": {
+        "path": "docs/verification/receipts-sanitised-20261202/pr141-browser-review.json",
+        "sha256": "6f9e89ada29a6f36318b3ae939b2f26d408dd19b54ad1dfb0c572956d07e8297",
+        "bytes": 18457
+      }
+    },
+    {
+      "case": "pr141-d115-integration",
+      "changes": "removal-only placeholder substitution; the script's structural self-check found no change outside string values and no change to any 64-hex value",
+      "replacements": {
+        "<redacted-PATH-value>": 1,
+        "<home>": 5,
+        "<user>": 0,
+        "role text": 0
+      },
+      "internal_hash_bindings": [
+        "/checks[0]/sha256",
+        "/checks[1]/sha256"
+      ],
+      "internal_bindings_left_as_original_content_hashes": [
+        "/checks[1]/sha256"
+      ],
+      "original": {
+        "path": "docs/verification/pr141-d115-integration.json",
+        "last_commit": "5c66ec57aaf8eb411a83b8d6e42320ddc379383c",
+        "git_blob": "89fce33df47603260476cec267b6206be2f792af",
+        "sha256": "574a6afdc38c12fa7cc38563587de80964b2c9bd88dc6dd9b7a316caf75876ef",
+        "bytes": 9285
+      },
+      "sanitised": {
+        "path": "docs/verification/receipts-sanitised-20261202/pr141-d115-integration.json",
+        "sha256": "af46b64e83fccde660ff6724f86792d87e78ca99052fd1ba77138569f142e8d5",
+        "bytes": 7817
+      }
+    },
+    {
+      "case": "pr142-478-contract-receipt",
+      "changes": "removal-only placeholder substitution; the script's structural self-check found no change outside string values and no change to any 64-hex value",
+      "replacements": {
+        "<redacted-PATH-value>": 0,
+        "<home>": 7,
+        "<user>": 0,
+        "role text": 0
+      },
+      "internal_hash_bindings": [
+        "/checks[0]/raw_log_sha256",
+        "/checks[1]/raw_log_sha256",
+        "/checks[2]/raw_log_sha256",
+        "/checks[3]/raw_log_sha256"
+      ],
+      "internal_bindings_left_as_original_content_hashes": [
+        "/checks[0]/raw_log_sha256",
+        "/checks[1]/raw_log_sha256",
+        "/checks[2]/raw_log_sha256"
+      ],
+      "original": {
+        "path": "docs/verification/pr142-478-contract-receipt.json",
+        "last_commit": "8e0c15d8c71ec4bd4e946e14dbf58bcfe748baa2",
+        "git_blob": "157e50f48b197f5786371b8b4d2fbf88717ac208",
+        "sha256": "da6d67fccf0bcb22759462dff6d42fa101eb3fcd3a593840e2f99a81087382f1",
+        "bytes": 6304
+      },
+      "sanitised": {
+        "path": "docs/verification/receipts-sanitised-20261202/pr142-478-contract-receipt.json",
+        "sha256": "d195528d152378b33ea5defff4d22b61e7ef63cc7ecd72d6bf869347c9efb977",
+        "bytes": 6269
+      }
+    },
+    {
+      "case": "pr142-stack-integration",
+      "changes": "removal-only placeholder substitution; the script's structural self-check found no change outside string values and no change to any 64-hex value",
+      "replacements": {
+        "<redacted-PATH-value>": 0,
+        "<home>": 6,
+        "<user>": 0,
+        "role text": 2
+      },
+      "internal_hash_bindings": [
+        "/retained_historical_checkpoint/sha256"
+      ],
+      "internal_bindings_left_as_original_content_hashes": [
+        "/retained_historical_checkpoint/sha256"
+      ],
+      "original": {
+        "path": "docs/verification/pr142-stack-integration.json",
+        "last_commit": "1f5f249d0dbb211ac5f8cf98aee735f7ad169708",
+        "git_blob": "3387a7d602c52e050bafeb849985f9fff71e7c47",
+        "sha256": "4306d5f653ce68c51bc9c7c04c8ed70b17bd29959ddbd5c0bdf209d1fadbbd24",
+        "bytes": 36506
+      },
+      "sanitised": {
+        "path": "docs/verification/receipts-sanitised-20261202/pr142-stack-integration.json",
+        "sha256": "2a7aa506f3bbf3f11f9cb0d44d5da9d3d404c9b543410585746ad08bf27f8ee1",
+        "bytes": 36502
+      }
+    }
+  ],
+  "binders": [
+    {
+      "path": "docs/history/PROGRESS-updates-through-2026-11-09.md",
+      "git_blob_at_base": "c6e0bbffb4ba1bf98c8be83f7e0311e4efcae3fb",
+      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; links pr139-artifact-contract-receipt, pr139-review-receipts and pr140-review-evidence by path; historical archive, protected"
+    },
+    {
+      "path": "docs/history/PROJECT-STATE-through-2026-11-09.md",
+      "git_blob_at_base": "d6853677e94079b8dbc425263195839d4d6d9c63",
+      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; links pr139-artifact-contract-receipt, pr139-review-receipts and pr140-review-evidence by path; historical archive, protected"
+    },
+    {
+      "path": "docs/verification/retained-document-heads-20261103.json",
+      "git_blob_at_base": "50505ff519fa72a2921d0bc5ac615d28c33414a9",
+      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; retained document text names several of the receipts by path"
+    },
+    {
+      "path": "docs/verification/artifact-store-open-coverage-20261103.json",
+      "git_blob_at_base": "5a122cb287f98a3b4d007ff0d3d4e54971328138",
+      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; names pr140-review-evidence.json in prose"
+    },
+    {
+      "path": "docs/verification/pr141-main99-reconciliation.json",
+      "git_blob_at_base": "86ad5954d6cac8f3e609ccabe1f4ce0870500a1a",
+      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; names pr141-372-cargo-rerun.json as primary rerun receipt"
+    },
+    {
+      "path": "docs/verification/pr141-status-history-9f2e6e2b.json",
+      "git_blob_at_base": "db78141d352e93605de691f6c15d041109499fb6",
+      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; names pr141-372-cargo-rerun.json, pr141-browser-review.json and pr141-d115-integration.json in prose"
+    },
+    {
+      "path": "docs/verification/pr141-persist-review-fixes.json",
+      "git_blob_at_base": "7fb50ebac0915dd0f6c86ff42b8e4a8a46c0fe9d",
+      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; names pr141-browser-review.json in prose"
+    },
+    {
+      "path": "docs/verification/wetenschappelijke-schrijfstijl-20261109.json",
+      "git_blob_at_base": "2f59f666d838a8d48c135ee4089a2280216cc5bd",
+      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; lists docs/verification/pr142-stack-integration.json under preserved_archive_paths; no tool, test or workflow reads that list"
+    }
+  ],
+  "sibling_references": [
+    {
+      "path": "docs/verification/receipts-sanitised-20261202/pr141-d115-integration.json",
+      "names": "the sibling receipt pr141-372-cargo-rerun.json, by file name (2 occurrences)",
+      "status": "the copy keeps the historical reference exactly as written in the original; the original sibling resolves via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:docs/verification/pr141-372-cargo-rerun.json`, and its sanitised copy is docs/verification/receipts-sanitised-20261202/pr141-372-cargo-rerun.json; the reference is not a hash binding and was not rewritten",
+      "source": "B review of #753, issuecomment-7376443077 (non-blocking note)"
+    }
+  ],
+  "residual_exposure": "Removing the originals from HEAD does not remove them from git history.",
+  "criterion_impact": "none: no criterion in docs/progress.json cites these receipts; score unchanged"
+}

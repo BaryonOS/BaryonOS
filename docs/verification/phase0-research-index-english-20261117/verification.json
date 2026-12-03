@@ -30,11 +30,11 @@
   "reports": {
     "P0-274-RESEARCH-INDEX-report.md": {
       "sha256": "09eeb259b1e140f41a54a250e283bf3d298c0ba3315de67c92a0df50c31bdcb4",
-      "raw_archive": "/home/simon/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-RESEARCH-INDEX-report.md"
+      "raw_archive": "<home>/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-RESEARCH-INDEX-report.md"
     },
     "P0-274-RESEARCH-INDEX-independent-review.md": {
       "sha256": "042bcbff8446c97538e6cc375e491063b557f9976ea938e44df7b75422b5691d",
-      "raw_archive": "/home/simon/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-RESEARCH-INDEX-independent-review.md"
+      "raw_archive": "<home>/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-RESEARCH-INDEX-independent-review.md"
     }
   },
   "progress": {

@@ -147,11 +147,13 @@ class LibraryEvidenceTests(unittest.TestCase):
 
         library.walkthrough(key=lambda *chord: keys.append(chord), wait=wait, cold=False, readonly=True)
         self.assertEqual(tuple(phases), library.READONLY_PHASES)
-        self.assertEqual(keys.count(("ctrl", "s")), 1)  # one attempted save, refused by the service
+        self.assertEqual(keys.count(("ctrl", "s")), 2)  # content save and rename-then-save, both refused
+        self.assertEqual(keys.count(("f2",)), 2)  # rename to a new name, then back
         self.assertNotIn(("f10",), keys)  # Runner owns observed clean shutdown.
 
-        def state(errors, dirty, saves=0, probes=3):
-            return {"MATERIAL": [{"ERRORS": errors, "PROBES": probes, "DRAFT_BYTES": 0, "DRAFT_SUM": 0,
+        def state(errors, dirty, saves=0, probes=3, contents=b""):
+            return {"MATERIAL": [{"ERRORS": errors, "PROBES": probes, "DRAFT_BYTES": len(contents),
+                                  "DRAFT_SUM": library.volume_disk.fnv(contents),
                                   "DIRTY": dirty, "SAVE_ACKS": saves}], "CALCULATOR": [{}]}
 
         # A refusal that has not been counted yet is not a checkpoint; a refusal more than expected fails.
@@ -163,8 +165,25 @@ class LibraryEvidenceTests(unittest.TestCase):
             denied(b"", state(1, 0, probes=0))
         saved = predicates["readonly-save-denied"]
         with self.assertRaises(ValueError):
-            saved(b"", state(library.DENIED_ERRORS + 1, 1))
+            saved(b"", state(3, 1))
         self.assertFalse(saved(b"", state(1, 1)))
+        # The rename itself is draft-only: no new refusal yet, but the draft is dirty.
+        original = library.ORIGINAL
+        renamed = predicates["readonly-renamed"]
+        self.assertTrue(renamed(b"", state(2, 1, contents=original)))
+        self.assertFalse(renamed(b"", state(2, 0, contents=original)))
+        with self.assertRaises(ValueError):
+            renamed(b"", state(3, 1, contents=original))
+        # The save after the rename must add exactly one refusal and keep the draft dirty.
+        rename_saved = predicates["readonly-rename-save-denied"]
+        self.assertTrue(rename_saved(b"", state(library.DENIED_ERRORS, 1, contents=original)))
+        self.assertFalse(rename_saved(b"", state(2, 1, contents=original)))
+        self.assertFalse(rename_saved(b"", state(library.DENIED_ERRORS, 0, contents=original)))
+        with self.assertRaises(ValueError):
+            rename_saved(b"", state(library.DENIED_ERRORS + 1, 1, contents=original))
+        restored = predicates["readonly-rename-restored"]
+        self.assertTrue(restored(b"", state(library.DENIED_ERRORS, 0, contents=original)))
+        self.assertFalse(restored(b"", state(library.DENIED_ERRORS, 1, contents=original)))
 
     def test_readonly_oracle_needs_exact_refusals_untouched_counters_and_disk(self):
         serial = b"".join(b"WINDOW:%s:%020d\n" % (name.encode(), value) for name, value in (

@@ -14,6 +14,8 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 spec = importlib.util.spec_from_file_location('artifact_build_inspector', ROOT / 'tools/build_users.py')
+if spec is None or spec.loader is None:
+    raise ImportError('cannot load tools/build_users.py')
 inspector = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inspector)
 DATA, GUARD = 0x40010000, 0x40023000
@@ -61,6 +63,18 @@ class ArtifactProbe(unittest.TestCase):
         mnemonics = {line.split('\t')[2].split()[0] for line in listing.splitlines()
                      if line.count('\t') >= 2 and line.split('\t')[2].strip()}
         self.assertFalse({'syscall', 'sysenter'} & mnemonics)
+
+    def test_probe_holds_no_digest_it_could_submit(self):
+        # R3a: the verifier hashes; neither generation's digest nor a FIPS
+        # known answer is a constant the probe could replay to 0xA1.
+        import run_ai_artifact
+        raw = ELF.read_bytes()
+        known = [*run_ai_artifact.generation_digests(), run_ai_artifact.reference_digest(),
+                 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+                 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad']
+        for digest in known:
+            self.assertNotIn(bytes.fromhex(digest), raw)
+            self.assertNotIn(digest.encode(), raw)
 
     def test_source_keeps_the_kernel_canary(self):
         source = (ROOT / 'userspace/artifact_probe.rs').read_text()
