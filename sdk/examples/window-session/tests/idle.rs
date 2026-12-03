@@ -780,3 +780,101 @@ fn failed_real_blit_and_info_response_do_not_claim_a_completed_frame() {
     assert_eq!(receiver.completed_frame(), None);
     assert!(!receiver.has_pending());
 }
+
+/// Begin, chunks and Commit of one SUR1 version-2 tile; `defer` is Commit's
+/// `arg0` (1 defers the reply).
+fn staged_v2_tile(
+    receiver: &mut TrackedReceiver,
+    request: u64,
+    tile: u64,
+    defer: u32,
+    now: u64,
+) -> CommitReady {
+    let v2 = |header: Header| header.encode_version(sur::BATCH_VERSION).to_vec();
+    let rectangle = geometry().rectangle(tile).unwrap();
+    let mut begin = v2(Header {
+        arg0: rectangle.x,
+        arg1: rectangle.y,
+        ..header(Operation::Begin, request, tile)
+    });
+    begin.extend_from_slice(&rectangle.width.to_le_bytes());
+    begin.extend_from_slice(&rectangle.height.to_le_bytes());
+    begin.extend_from_slice(&(rectangle.bytes() as u32).to_le_bytes());
+    assert!(matches!(
+        receiver.accept(7, now, &begin),
+        Ok(Action::Staged)
+    ));
+    for offset in (0..sur::TILE_BYTES).step_by(sur::CHUNK) {
+        let count = (sur::TILE_BYTES - offset).min(sur::CHUNK);
+        let mut chunk = v2(Header {
+            arg0: offset as u32,
+            arg1: count as u32,
+            ..header(Operation::Chunk, request, tile)
+        });
+        chunk.resize(sur::HEADER + count, 0);
+        assert!(matches!(
+            receiver.accept(7, now, &chunk),
+            Ok(Action::Staged)
+        ));
+    }
+    let commit = v2(Header {
+        arg0: defer,
+        ..header(Operation::Commit, request, tile)
+    });
+    match receiver.accept(7, now, &commit).unwrap() {
+        Action::Commit(token) => token,
+        _ => panic!("complete version-2 tile did not produce a commit token"),
+    }
+}
+
+#[test]
+fn batched_deferred_tile_stays_pending_and_a_retired_v2_receiver_is_never_pending() {
+    // A deferred tile is blitted without a reply; the open batch stays runnable.
+    let mut receiver = TrackedReceiver::new(7, geometry(), 200).unwrap();
+    let token = staged_v2_tile(&mut receiver, 1, 0, 1, 10);
+    let mut blits = 0;
+    let deferred = receiver.commit_batched(token, 11, |_, _| {
+        blits += 1;
+        Ok::<(), ()>(())
+    });
+    assert!(matches!(deferred, Ok(None)));
+    assert_eq!(blits, 1);
+    assert!(receiver.has_pending());
+    // The closing tile gets the batch's one reply and completes the frame.
+    let token = staged_v2_tile(&mut receiver, 2, 1, 0, 12);
+    let reply = receiver
+        .commit_batched(token, 13, |_, _| Ok::<(), ()>(()))
+        .unwrap()
+        .unwrap();
+    assert!(reply.status().is_ok());
+    assert_eq!(reply.pixels() as usize, geometry().assigned.bytes() / 4);
+    assert_eq!(receiver.completed_frame(), Some(1));
+    assert!(!receiver.has_pending());
+    // An expired version-2 tile: one Timeout reply, then the receiver retires
+    // itself and answers nothing for messages the client had already queued.
+    let mut receiver = TrackedReceiver::new(7, geometry(), 200).unwrap();
+    let token = staged_v2_tile(&mut receiver, 1, 0, 1, 10);
+    let reply = receiver
+        .commit_batched(token, 210, |_, _| Ok::<(), ()>(()))
+        .unwrap()
+        .unwrap();
+    assert!(matches!(reply.status(), Err(sur::Error::Timeout)));
+    assert!(!receiver.has_pending());
+    let queued = header(Operation::Commit, 2, 1).encode_version(sur::BATCH_VERSION);
+    assert!(matches!(
+        receiver.accept(7, 211, &queued),
+        Err(sur::Error::Closed)
+    ));
+    assert!(receiver.reject(7, &queued, sur::Error::Closed).is_none());
+    assert!(matches!(receiver.expire(212), Ok(None)));
+    // Staged work on a receiver that closed itself (a rewound clock) is not
+    // runnable either.
+    let mut receiver = TrackedReceiver::new(7, geometry(), 200).unwrap();
+    assert!(matches!(
+        receiver.accept(7, 20, &begin(1, 0)),
+        Ok(Action::Staged)
+    ));
+    assert!(receiver.has_pending());
+    assert!(receiver.accept(7, 19, &begin(2, 0)).is_err());
+    assert!(!receiver.has_pending());
+}
