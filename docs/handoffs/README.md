@@ -193,9 +193,20 @@ review round or merge block, and leave enqueue autonomy unchanged.
   landings and repairs, and repair a queue failure as soon as the guard
   reports it. The background watcher named in that item is superseded by the
   rule above.
-- Enqueue only when `mergeStateStatus` is CLEAN or HAS_HOOKS. On BEHIND, merge
-  `main` in first: `gh pr merge` on a BEHIND or BLOCKED pull request turns on
-  auto-merge instead of enqueueing (observed on #757).
+- Enqueue only when `mergeStateStatus` is CLEAN, HAS_HOOKS or BEHIND. Never run
+  `gh pr merge` on a BEHIND or BLOCKED pull request: it turns on auto-merge
+  instead of enqueueing (observed on #757). Enqueue a BEHIND pull request only
+  with the expected-head GraphQL `enqueuePullRequest` (`expectedHeadOid`). Do
+  not push a `main` merge only because a pull request is BEHIND: the merge
+  queue tests against current `main`, and a new head restarts CI and needs a
+  delta review. Merge `main` in only for a real integration conflict or a
+  changed gate; otherwise run the privacy scan on a local detached merge
+  (project owner, 3 December 2026 12:32Z, relayed by the PR guard).
+  `enqueuePullRequest` never falls back to auto-merge: it refuses with an
+  error when a required check (host-quality, qemu-smoke, merge-hold) is failing
+  or missing on the head, or when the head differs from `expectedHeadOid`
+  (seen on #573). Then repair, or merge `main` in only under the rule above, do
+  a new live check and enqueue again. Never pass `jump`.
 - CI pull requests do not jump the merge queue (project owner, 3 December 2026
   11:31Z,
   [#667 issuecomment-7376817595](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7376817595)).
