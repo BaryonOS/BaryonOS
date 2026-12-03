@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "b5c997ed23ff2398a4039327352d82cdb2910bb6",
+  "assessment_basis": "parent_commit",
+  "branch": "g/username-classification-20261202",
+  "task": "Record the owner's username classification (decision D) and canonical repository URLs (decision E) of #667 in the canon",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance documentation only: ADR-USERNAME-CLASSIFICATION-20261202 and two one-sentence clarifications in the handoff contract and the guard pre-check; no criterion, implementation or evidence changes."
+}

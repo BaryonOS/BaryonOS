@@ -5,6 +5,61 @@ This document distinguishes the decisions and authority of the project owner
 from those of the executing roles. Source quotations retain their original
 wording and speaker.
 
+## ADR-USERNAME-CLASSIFICATION-20261202 — The public GitHub handle versus confidential local identifiers; canonical repository URLs
+
+**Status:** accepted. It formalises two project-owner decisions of 2 December
+2026, relayed by the PR guard at 12:56:44Z (`date -u`) and recorded in
+[issue 667, comment 7346119685](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7346119685).
+They amend the owner's sanitisation decision (issue 667, comment 7342729293).
+G records them under ADR-GOVERNANCE-AUTONOMY-20261127, item 6; the
+protected-file review stays required. The text of
+ADR-HW-PRIVACY-ISOLATION-20261202 is unchanged; this ADR fixes how the term
+"personal usernames" in its part B, item 3, and in the documents that quote it
+is read. No other privacy, isolation or publication condition is relaxed.
+
+**Decision D — username classification and branch names:**
+
+1. **Permitted.** The project owner's public GitHub handle may appear in
+   commit attribution, GitHub references, historical branch names and public
+   project contributions. On its own it is not data that the sanitisation
+   obligation (condition 1 of the sanitisation decision) covers.
+2. **Confidential.** Local operating-system user names, personal file paths,
+   host names, personal e-mail addresses (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202),
+   hardware identifiers and data about the owner's private infrastructure stay
+   excluded from all public text.
+3. **Combinations.** The public handle combined with confidential data that
+   makes private infrastructure identifiable is not permitted. A home path that
+   contains the handle still counts as a home path.
+4. **Reading of "personal usernames".** In ADR-HW-PRIVACY-ISOLATION-20261202
+   part B, in `docs/handoffs/README.md` and in the PR guard's privacy
+   pre-check, "personal usernames" means local operating-system account names
+   and any other user name that is not the public GitHub handle. A diff that
+   adds only the public handle is not a privacy finding.
+5. **Branches.** Existing branches are not sanitised or renamed only because
+   they contain the public handle. New specialist branches preferably use
+   functional, role- or task-based names without unnecessary personal
+   identifiers.
+6. **Scope.** The classification applies project-wide, including historical
+   evidence, network-related evidence and preventive CI privacy checks.
+   Specialist CI aligns its generic patterns; public workflows still contain
+   no personal literal (ADR-HW-PRIVACY-ISOLATION-20261202, part B, item 5).
+
+**Decision E — repository URLs:**
+
+1. Outdated repository URLs may be replaced, where useful, with the canonical
+   organisation path `https://github.com/BaryonOS/BaryonOS`. This is
+   maintenance, not mandatory privacy sanitisation.
+2. Relevant documentation, configuration and active references are updated;
+   correct historical source references and public commit attribution stay.
+3. Protected historical evidence is not changed only because of the public
+   handle or a still-working old URL.
+4. Each replacement URL is verified to point to the same intended source.
+   Unnecessary changes, hash recomputation, regression runs and token cost are
+   avoided.
+
+**Standing effect:** comparable cases within this classification need no
+further permission.
+
 ## ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202 — Personal e-mail addresses are confidential personal data
 
 **Status:** accepted. It formalises the project owner's decision of 2 December
