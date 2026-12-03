@@ -176,7 +176,9 @@ identity.
   existing receive buffers and limits apply.
 - **Snapshot:** `BEGIN(generation, byte_count)`, ordered `CHUNK`s with
   exact offsets, `COMMIT`. The compositor makes the new tree visible only after a
-  complete, validated commit; a newer generation replaces an unfinished one.
+  complete, validated commit; a newer generation replaces an unfinished one. It
+  decodes into scratch memory and swaps the stored tree only after the decode
+  succeeds, so a refused commit leaves the previous tree untouched (N-A2; B, n2).
 - **Delta:** `UPDATE(generation, base_generation)` with changed nodes and removed ids,
   accepted only on top of the committed base; otherwise the compositor requests a full
   snapshot.
@@ -288,6 +290,10 @@ S09 consent dialogs) are drawn by system services, not applications.
   window session enforces this before delivery, so A's dialog logic needs no separate
   AT path: the A03 DECISION is authenticated only by the pinned dialog process and the
   nonce, and its codec has no modality field (A on #812).
+- **No AT set-value on sensitive fields before S3 (B, n1).** Until the S3 provenance
+  rules exist, set-value fails closed on a sensitive field: producers advertise none,
+  and the SEM1 validator refuses `set-value` and `range` on any `sensitive` node, so an
+  untrusted app tree cannot offer them either (#824, K1 and K2).
 - **Trusted-surface cue (B, C2b).** INV-6 stops an app from describing another
   surface, but an app can publish its own tree with role `alert-dialog` and a label
   that copies a consent prompt. The broker therefore marks trusted surfaces with a cue
