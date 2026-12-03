@@ -1,7 +1,7 @@
 # Network broker baseline-count marker (FR-R02 step 4)
 
-Status: draft contract; slice 1 implemented, slices 2 and 3a (runner checks) implemented on the backup branch
-`n/fr-r02-s2-measure-wip` (moved onto #779 once slice 3b's native case runs). Owner: N. Consumer: R's FR-R02
+Status: draft contract; slices 1 to 3 implemented (slices 2 and 3 on the backup branch
+`n/fr-r02-s2-measure-wip`, to be moved onto #779 with slice 3b's CI job). Owner: N. Consumer: R's FR-R02
 preregistration ([#749](https://github.com/BaryonOS/BaryonOS/pull/749), §3.1 and §3.2).
 
 ## Purpose
@@ -83,6 +83,15 @@ normal, revoke, slirp, link, device reset) keep printing AFTER at every client e
 diagnostic lines, with no verdict and no failure on word 528. Their PASS markers are
 unchanged.
 
+**Positive profile (slice 3b).** `test-net-service-baseline` (runner case `baseline`) is the
+normal two-app profile with app A as the designated client. App B starts in mode 13: before
+any traffic it waits (at most 3,000 ticks) until the kernel writes word 112 = 1, which the
+kernel does once, only after it has recorded app A's exit and verdict; if app B were already gone the run fails as `BASELINE_ORDER`. The legacy m2 kernel refuses the profile at compile time. At app A's exit, app B is alive, holds
+no socket and keeps its slot, so the sample must equal BASE unless app A leaks. A boot with
+literally one client cannot pass: that client is the last to exit and meets the teardown.
+App B then runs the unchanged normal workload, so the normal checks still apply; the runner
+also requires app A to exit first.
+
 ## Markers
 
 Per boot, in serial order:
@@ -159,7 +168,7 @@ static image and slot, and may print its PID inside the window (K's offer).
 |---|---|---|
 | 1 | `Service::live_sockets()` and host tests: a leaked socket keeps the count above baseline; close, revoke, connect timeout and retire of a live socket return it to baseline | implemented |
 | 2 | service publishes the count (report word 672) and sets word 528 before its teardown; shared kernel helper in `kernel/src/m2/m3/network.rs` samples BASE_1, prints diagnostic AFTER lines from `network_dhcp.rs` (DHCP, slirp) and `network_service.rs` (link, device reset, revoke), and judges a designated client with `kernel_core::net_baseline::verdict` | implemented on `n/fr-r02-s2-measure-wip`; no in-tree profile designates a client yet |
-| 3 | runner checks in `tools/run_network_dhcp.py` and `tools/run_network_service.py` that accept the diagnostic lines, with unit tests that reject missing, duplicate, out-of-order and unequal markers; a positive native case with one designated step-(4) client | 3a (shared parser `tools/net_baseline.py`, diagnostic pair counts pinned from stored native serial, unit tests) implemented on the backup branch; 3b (positive single-client native case and its CI job) not implemented. In the stored runs the last client to exit never matches BASE, so the designated client must not be the last to exit |
+| 3 | runner checks in `tools/run_network_dhcp.py` and `tools/run_network_service.py` that accept the diagnostic lines, with unit tests that reject missing, duplicate, out-of-order and unequal markers; a positive native case with one designated step-(4) client | 3a (shared parser `tools/net_baseline.py`, diagnostic pair counts pinned from stored native serial, unit tests) implemented on the backup branch; 3b (profile `test-net-service-baseline`, runner case `baseline`) implemented there: local native runs pass (raw 33, three before and three after K's review conditions), and a local red control in which app A exits with one connecting socket fails as `BASELINE_LEAK` (raw 35); its CI job is with CI |
 | 4 | negative native case: a client that leaks one socket must fail with `BASELINE_LEAK` | not implemented |
 
 Coverage note: §3.1 requires the check after every network fault row. Until slices 2 to

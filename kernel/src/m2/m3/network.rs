@@ -546,11 +546,14 @@ pub(super) mod baseline {
     const SOCKETS: u64 = 672;
     /// The service's shutdown word: set before it closes any handle.
     const SHUTDOWN: u64 = 528;
-    /// The cycle's one step-(4) client slot, judged by R's (a)-(e) on #749.
-    /// shortcut: no in-tree profile designates one yet, so every exit stays a
-    /// diagnostic AFTER line; the positive and leaking-client profiles of
-    /// slices 3 and 4 set it.
-    const DESIGNATED: Option<usize> = None;
+    /// The cycle's one step-(4) client slot, judged by R's (a)-(e) on #749:
+    /// app A in the positive baseline profile (app B is held until A exits);
+    /// every other profile keeps diagnostic AFTER lines only.
+    const DESIGNATED: Option<usize> = if cfg!(feature = "test-net-service-baseline") {
+        Some(1)
+    } else {
+        None
+    };
     fn counts(p: &Process) -> Counts {
         Counts {
             handles: m4::engine()

@@ -1084,6 +1084,16 @@ fn run() -> ! {
         }
         check(support::word(112) == 1, 110);
     }
+    if support::word(104) == 13 {
+        // FR-R02 baseline profile: app B starts only after the kernel saw app
+        // A, the designated baseline client, exit.
+        let start = tick();
+        while support::word(112) == 0 {
+            check(tick() - start < 3000, 194);
+            yield_now();
+        }
+        check(support::word(112) == 1, 195);
+    }
     let mut raw = [0; 1514];
     check(
         native::net_receive(NetworkSource::from_handle(send.handle()), &mut raw).is_err(),

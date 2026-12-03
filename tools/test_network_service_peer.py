@@ -314,6 +314,8 @@ def native_serial(case="normal"):
             lines.append(f"NETSVC:{role}_EXIT_TICKS:{exits[role]:020d}")
         if role != "SERVICE" and case != "device-reset":
             lines.extend(["NETSVC:AFTER:HANDLES:00000000000000000006", "NETSVC:AFTER:SOCKETS:00000000000000000000"])
+        if role == "APP_A" and case == "baseline":
+            lines.append("NETSVC:BASELINE:PASS")
     lines.extend(f"SYSTEM:{name}:{value:020d}" for name, value in network.items())
     lines.extend(["NETSVC:ENTROPY_BYTES:00000000000000000008", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
     return "\n".join(lines) + "\n"
@@ -1078,6 +1080,40 @@ class BaselineMarkerChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "count differs"):
             # Two pairs in a device-reset boot would mean the service outlived the reset.
             sequence(native_serial("normal"), "device-reset")
+    def test_designated_client_passes_only_with_an_equal_sample_first(self):
+        good = native_serial("baseline")
+        self.assertEqual(sequence(good, "baseline")["baseline"]["verdict"], "NETSVC:BASELINE:PASS")
+        leak = good.replace(self.PAIR + "NETSVC:BASELINE:PASS\n",
+                            self.PAIR.replace("SOCKETS:00000000000000000000", "SOCKETS:00000000000000000001")
+                            + "NETSVC:BASELINE:PASS\n")
+        mutants = {
+            "no verdict": good.replace("NETSVC:BASELINE:PASS\n", ""),
+            "printed PASS over a leak": leak,
+            "app B exits first": good.replace("NETSVC:APP_A_EXIT_TICKS:00000000000000000030",
+                                              "NETSVC:APP_A_EXIT_TICKS:00000000000000000600"),
+            "verdict after app B": good.replace(self.PAIR + "NETSVC:BASELINE:PASS\n", self.PAIR).replace(
+                "NETSVC:APP_B_EXIT_TICKS:00000000000000000500\n" + self.PAIR,
+                "NETSVC:APP_B_EXIT_TICKS:00000000000000000500\n" + self.PAIR + "NETSVC:BASELINE:PASS\n"),
+            "normal serial": native_serial("normal"),
+        }
+        for name, bad in mutants.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                sequence(bad, "baseline")
+        with self.assertRaisesRegex(ValueError, "diagnostic profile"):
+            sequence(good, "normal")
+
+    def test_baseline_evaluation_uses_the_normal_peer(self):
+        peer = transcript("normal")
+        tx, rx = (peer["counts"][key] for key in ("client_frames", "server_frames"))
+        serial = native_serial("baseline")
+        for key, old, value in (("NETSVC:SERVICE:416", 66, tx), ("NETSVC:SERVICE:424", 65, rx),
+                                ("SYSTEM:NET_TX_SUBMITTED", 66, tx), ("SYSTEM:NET_TX_COMPLETED", 66, tx),
+                                ("SYSTEM:NET_RX_COMPLETED", 65, rx), ("SYSTEM:NET_RX_DELIVERED", 65, rx)):
+            serial = serial.replace(f"{key}:{old:020d}", f"{key}:{value:020d}")
+        report = dict(case="baseline", raw_qemu_exit=33, timed_out=False, kernel_feature="test-net-service-baseline",
+                      qemu_version="QEMU emulator version host-unit-fixture", duration_s=1, timeout_s=90, stdout=serial)
+        self.assertEqual(evaluate(report, peer, case="baseline")["baseline"]["verdict"], "NETSVC:BASELINE:PASS")
+
 
 if __name__ == "__main__":
     unittest.main()

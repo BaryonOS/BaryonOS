@@ -31,7 +31,7 @@ from network_service_peer import (Peer, validate_transcript, REQUESTS, RESPONSES
 FEATURE = "native-net-service"
 FEATURES = {"normal": FEATURE, "client-exit": "test-net-service-client-exit", "revoke": "test-net-service-revoke",
             "device-reset": "test-net-service-device-reset", "exhaustion": "test-net-service-exhaustion",
-            "helper": "test-net-service-helper", "port-sweep": "test-net-service-port-sweep"}
+            "helper": "test-net-service-helper", "baseline": "test-net-service-baseline", "port-sweep": "test-net-service-port-sweep"}
 # Exhaustion must finish before tick 12,000; the other native cases retain
 # their existing inclusive 6,000-tick boundary and 90-second host default.
 EXHAUSTION_TICK_DEADLINE = 12_000
@@ -60,7 +60,11 @@ FORBIDDEN = ("FAIL", "PANIC")
 # service exits on the reset ticket before either app sees dead ingress (2 of 2
 # runs), so no pair. Other cases have no stored run yet; net_baseline's positional
 # rule still binds them.
-AFTER_PAIRS = {"normal": 2, "revoke": 3, "device-reset": 0}
+AFTER_PAIRS = {"normal": 2, "revoke": 3, "device-reset": 0, "baseline": 2}
+# The positive FR-R02 case: app B is held until app A, the designated client, exits.
+DESIGNATED = {"baseline": "APP_A"}
+# The baseline profile runs the normal workload, one app after the other.
+NORMAL = ("normal", "helper", "baseline")
 
 
 
@@ -269,7 +273,7 @@ def sequence(stdout, case="normal"):
     helper_fence = {}
     net_numeric = re.compile(r"SYSTEM:(NET_[A-Z_]+):([0-9]{20})")
     entropy, exit_ticks = None, {}
-    body, baseline = net_baseline.parse(lines[start + len(BOOT) + 1:-3])
+    body, baseline = net_baseline.parse(lines[start + len(BOOT) + 1:-3], DESIGNATED.get(case))
     if case in AFTER_PAIRS and len(baseline["after"]) != AFTER_PAIRS[case]:
         raise ValueError("Diagnostic AFTER pair count differs from the case")
     for line in body:
@@ -339,7 +343,7 @@ def sequence(stdout, case="normal"):
             continue
         raise ValueError("Unknown/reordered native evidence: " + line)
     expected_exits = {"APP_A", "APP_B", "HELPER"} if helper else {"APP_A", "APP_B"}
-    if set(exit_ticks) != expected_exits or case == "client-exit" and exit_ticks["APP_B"] <= exit_ticks["APP_A"]:
+    if set(exit_ticks) != expected_exits or case in ("client-exit", "baseline") and exit_ticks["APP_B"] <= exit_ticks["APP_A"]:
         raise ValueError("Missing actual exit ticks or peer did not survive first app")
     if revoke and (revoke_ticks is None or revoke_ticks >= exit_ticks["APP_A"]):
         raise ValueError("Revocation was not requested while app A was live")
@@ -358,7 +362,7 @@ def sequence(stdout, case="normal"):
     if case == "exhaustion":
         return dict(exhaustion_sequence(found, network, exit_ticks, entropy, exhaustion_ticks), baseline=baseline)
     service = found["SERVICE"]
-    normal = case in ("normal", "helper")
+    normal = case in NORMAL
     owners = 2 if normal else 1
     fixed = {448: owners, 456: owners, 464: 10 if normal else 6,
              472: 3 * sum(map(len, REQUESTS)) if normal else 3 * len(REQUESTS[1]) + revoke * len(REQUESTS[0]),
@@ -432,6 +436,11 @@ def sequence(stdout, case="normal"):
     return result
 
 
+def peer_case(case):
+    """The synthetic peer serves the baseline profile as the normal case."""
+    return "normal" if case == "baseline" else case
+
+
 def validate_build(frozen, case="normal"):
     if case not in FEATURES:
         raise ValueError("Unknown native service build case")
@@ -470,7 +479,7 @@ def evaluate(report, peer, *, case="normal"):
         raw_path = private_path(Path(report["run_directory"]) / name, regular=True)
         if peer.get("raw_path") != str(raw_path):
             raise ValueError("Discard stream is not bound to the actual run directory")
-    replay = validate_transcript(peer, case=case)
+    replay = validate_transcript(peer, case=peer_case(case))
     net = observed["network"]
     counts = replay["counts"]
     if case == "exhaustion":
@@ -495,8 +504,8 @@ def evaluate(report, peer, *, case="normal"):
         undelivered = requests - replies
     if (net["NET_TX_COMPLETED"] != counts["client_frames"]
             or net["NET_RX_DELIVERED"] != counts["server_frames"] - undelivered
-            or counts["udp_requests"] != (2 if case in ("normal", "helper") else 1)
-            or any(counts[name] != (2 if case in ("normal", "helper") else 1) for name in ("udp_corrupt_sent", "udp_wrong_scope_sent", "udp_echo_sent", "udp_overflow_sent"))):
+            or counts["udp_requests"] != (2 if case in NORMAL else 1)
+            or any(counts[name] != (2 if case in NORMAL else 1) for name in ("udp_corrupt_sent", "udp_wrong_scope_sent", "udp_echo_sent", "udp_overflow_sent"))):
         raise ValueError("Actual wire/service/broker counts do not agree")
     return observed
 
@@ -551,7 +560,7 @@ def run_network_service(*, case="normal", timeout=None):
                   qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True, timeout=10).strip())
     raw_name = {"exhaustion": "network-discard.bin", "port-sweep": "network-sweep.jsonl"}.get(case)
     raw_path = private_path(directory / raw_name) if raw_name else None
-    with Peer(timeout=timeout, case=case, raw_path=raw_path) as peer:
+    with Peer(timeout=timeout, case=peer_case(case), raw_path=raw_path) as peer:
         command += network_arguments(peer.port)
         begin = time.monotonic()
         rc, stdout_raw, stderr_raw, timed_out, output_overflow = execute_native(command, env, timeout=timeout)

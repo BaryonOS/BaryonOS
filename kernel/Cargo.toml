@@ -293,6 +293,8 @@ test-net-service-client-exit = ["native-net-service"]
 test-net-service-revoke = ["native-net-service"]
 # N04: an unregistered helper has only test SEND aliases, never an app grant.
 test-net-service-helper = ["native-net-service"]
+# FR-R02: app B is held until app A, the designated baseline client, has exited.
+test-net-service-baseline = ["native-net-service"]
 # N01: actual device-status reset during a published TX, without a new syscall.
 test-net-service-device-reset = ["native-net-service", "virtio-net-driver/test-device-reset"]
 # The idle owner uses the existing bounded wait ABI; other profiles are unchanged.
