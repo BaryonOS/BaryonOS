@@ -5,7 +5,7 @@ backlog: tasks live in GitHub issues, `docs/progress.json` and the roadmap
 ledger. Newer ADRs and live repository evidence take precedence over this file.
 The canonical live state is the latest `HANDOFF UI-U` comment on the open UI-U
 pull request or, when none is open, on the most recently landed UI-U pull
-request (as of 27 November 2026: [#629 resume checkpoint](https://github.com/BaryonOS/BaryonOS/pull/629#issuecomment-7228152411)). This file and GitHub are
+request (as of 2 December 2026: [#702](https://github.com/BaryonOS/BaryonOS/pull/702)). This file and GitHub are
 sufficient to resume; local paths below are optional additions.
 
 ## Resuming
@@ -26,8 +26,9 @@ context; client-specific start prompts are adapters and hold no state.
   ADR-MERGE-DELEGATION-20261123, with strict branch protection, `host-quality`,
   `qemu-smoke`, merge-hold, CodeQL and applicable acceptance holds. No direct
   push to `main`, force-push, admin bypass, auto-merge without a fresh head
-  check, or weakened tests. The merge queue is used under the current owner
-  mandate; the issue controller remains disabled.
+  check, or weakened tests. Own merge-ready PRs are enqueued by U with an
+  expected-head `enqueuePullRequest` after the full preflight
+  (ADR-MERGE-QUEUE-AUTONOMY-20261126); the issue controller remains disabled.
 - **Coordination:** storage with S, drivers with H, permissions with N/B.
   U06 requires real users; AI review does not replace them.
 - **Progress duties (owner, 27 November 2026):** per own PR, UI-U keeps labels,
@@ -54,15 +55,18 @@ context; client-specific start prompts are adapters and hold no state.
 
 | Field | Value |
 |---|---|
-| cycle_id | `UI-U-RESUME-20261127` |
+| cycle_id | `UI-U-GOLF-20261202` |
 | Owner | UI-U specialist |
-| Task | Resume UI-U after #629; coordinate the bounded #589 observation and local fallback |
+| Task | Roadmap Golf (#667): U03 first (native permission refusal part 2, understandable denial), then U02 with R, session-principal flow for A03 |
 | Branch and PR | See the latest `HANDOFF UI-U` comment; do not infer an active source branch from this pointer |
-| Evidence scope | #629 records owner decisions; it does not accept U02–U06. Native, physical and human evidence remain distinct |
-| Next | Review R's concrete #589 compositor slice and K's reporter against their source-bound single-CPU interface; preserve the live-compositor restart hold, then continue the remaining #630 items |
+| Evidence scope | Local KVM native evidence for the read-only refusal gate; hosted run, human trials and acceptance are separate. Nothing here accepts a criterion |
+| Next | Land #684 and #702, then U03-4 (CI), the U03-5 evidence-level decision and the U03-6 acceptance request; then U02-2 with R and A03 box 4 |
 
 ## Previous cycles
 
+- `UI-U-GOLF-20261202` earlier steps: step-0 rows in #676; compact workspace
+  action labels landed as #664 (`64db6a09`); deny copy in #684; native
+  read-only refusal gate in #702.
 - `UI-U-C12-20261127`: owner decisions and U06 protocol recorded in #629,
   merged as `dc29612c`; the landing and resume HANDOFF are on #629.
 - `UI-U-C13-20261127`: compact failure layout, save-progress bar and SR11,
@@ -110,8 +114,9 @@ closure = Closed. No schema or permission changes and no artificial issues.
 - **Compact recovery:** #639 fixed compact status copy and the save-progress
   bar and enabled SR11. Compact workspace button labels at 320x240 remain an
   open #630 item. Human usability evidence is still required.
-- Deny copy (`Service(Access)`) stays generic until U03-T3 part 2 proves a real
-  deny path; its test stays ignored.
+- Deny copy: `Service(Access)` has its own copy since #684, and #702 proves a
+  real refusal natively on the read-only profile (local KVM); the hosted run
+  job is CI's step, and human understanding needs the U06 study.
 - #449 is closed (C7 native run). The `recover` readonly-phase timeout found
   there is fixed by C8 (#523).
 - #559 (Orbitaal `progress.svg`) landed as `c6f954f3`; #568 is closed.
