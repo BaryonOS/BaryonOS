@@ -6,7 +6,7 @@
   "toolchain": "Rust1.91.1 ed61e7d7e installed, Clippy/fmt present, unknown-none target added; global default unchanged",
   "environment": {
     "CARGO_TARGET_DIR": "build/n02-target",
-    "PATH_prefix": "/home/simon/.rustup/toolchains/1.91.1-x86_64-unknown-linux-gnu/bin"
+    "PATH_prefix": "<home>/.rustup/toolchains/1.91.1-x86_64-unknown-linux-gnu/bin"
   },
   "checks": [
     {

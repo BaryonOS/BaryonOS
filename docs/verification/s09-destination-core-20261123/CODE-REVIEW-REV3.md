@@ -1,6 +1,6 @@
 # S09-DEST-REV3-CODE-REVIEW-1: independent review of the revision-3 code delta
 
-**Scope reviewed:** the uncommitted change in `/home/simon/projects/BaryonOS-worktrees/s09-destination-core` on top of HEAD `36ee6dc5`. It touches 14 tracked files (+1115/−277) and adds no untracked files. I judged it against spec revision 3: sections 2.3, 2.5 "Device results", the 2.6 validity list, 2.7 step 4 and the K5 contract, the section 6 preamble with rows N13/N24/N26/N29/N33/N34/N36, and the section 9 L1–L29 and RQ/OP tables. I also cross-read `rev3-author.md` (b) and `rev3-fix.md` D1–D9.
+**Scope reviewed:** the uncommitted change in `<home>/projects/BaryonOS-worktrees/s09-destination-core` on top of HEAD `36ee6dc5`. It touches 14 tracked files (+1115/−277) and adds no untracked files. I judged it against spec revision 3: sections 2.3, 2.5 "Device results", the 2.6 validity list, 2.7 step 4 and the K5 contract, the section 6 preamble with rows N13/N24/N26/N29/N33/N34/N36, and the section 9 L1–L29 and RQ/OP tables. I also cross-read `rev3-author.md` (b) and `rev3-fix.md` D1–D9.
 
 **Verdict: APPROVE, with 0 required findings.** Every in-scope item is implemented as the spec states it. No out-of-scope change was found. Every new rule I mutated made at least one test fail. All gates exit 0.
 
@@ -70,7 +70,7 @@ This is an AI review, not a human audit.
 
 ## Mutation evidence (scratch copy; the worktree was never edited)
 
-I ran the mutants in a copy of the worktree, `/tmp/claude-1000/-home-simon-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev3-review/mut/wt`, using the script `/tmp/claude-1000/-home-simon-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev3-review/mutate.py`. The script restores each file and checks it byte-identically by SHA-256. Every mutant made at least one test fail:
+I ran the mutants in a copy of the worktree, `/tmp/claude-1000/-home-<user>-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev3-review/mut/wt`, using the script `/tmp/claude-1000/-home-<user>-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev3-review/mutate.py`. The script restores each file and checks it byte-identically by SHA-256. Every mutant made at least one test fail:
 - **Catalog validity (C1–C5):** dropping sealing ≥ 2, sealing ≤ copy sequence, sealing ascending, label length ≥ 1, or copy sequence ≥ 1 fails `n34_record_and_copy_validity`, plus `validator_rejects_*` where they apply.
 - **SEAL step 4 (S1):** dropping the sealing-sequence clause fails `n29_prewrite_sealing_sequence_accepted_by_validity_rules`.
 - **APPEND order (S2–S4):** `Range`→`Full`, the scope check moved before `Range`, or `Range` checked before `Stale` each fail `n36_append_past_largest_archive`.
@@ -102,7 +102,7 @@ Mutants I did not run:
 | `DEST_ORACLE_OUT=<fresh scratch dir> cargo +1.100.0 test --locked -p destination-core --test oracle_images` | 0 |
 | `DEST_ORACLE_OUT=<same> python3 -B -m unittest tests.test_volume_destination_disk.RustCrossCheck -v` | 0 (14 images, 6 of them N34, all agree) |
 
-The fresh oracle directory was `/tmp/claude-1000/-home-simon-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev3-review/oracle.Reem`. Logs are under `/tmp/claude-1000/-home-simon-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev3-review/` (g1–g11.log, codes, mutants.log).
+The fresh oracle directory was `/tmp/claude-1000/-home-<user>-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev3-review/oracle.Reem`. Logs are under `/tmp/claude-1000/-home-<user>-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev3-review/` (g1–g11.log, codes, mutants.log).
 
 ## Not checked / limits
 
