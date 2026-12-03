@@ -192,14 +192,21 @@ fn holders_ok(expected: &[u64]) -> bool {
 }
 /// The live session observers: the broker, plus the dialog in ask mode.
 fn observers(s: &State) -> [u64; 2] {
-    [s.processes[BROKER].pid, if ASK { s.processes[DIALOG].pid } else { 0 }]
+    [
+        s.processes[BROKER].pid,
+        if ASK { s.processes[DIALOG].pid } else { 0 },
+    ]
 }
 
 pub(super) fn manifest(s: &mut State) {
     require(
         s.amount == MAX
-            && s.processes[..PROCESSES].iter().all(|p| p.status != Status::Dead)
-            && s.processes[PROCESSES..].iter().all(|p| p.status == Status::Dead),
+            && s.processes[..PROCESSES]
+                .iter()
+                .all(|p| p.status != Status::Dead)
+            && s.processes[PROCESSES..]
+                .iter()
+                .all(|p| p.status == Status::Dead),
         b"MANIFEST_STATE",
     );
     let [broker, owner, volume, helper] =

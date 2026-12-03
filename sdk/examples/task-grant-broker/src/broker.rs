@@ -286,7 +286,12 @@ fn run() -> Result<(), ()> {
     if support::word(80) == 0 {
         // FIXTURE volume for `native-task-grant`; T2c-2 uses the real domain 0.
         #[cfg(feature = "fixture-profile")]
-        return serve(Broker::new(FixtureVolume { epoch }, epoch), owner, helper, None);
+        return serve(
+            Broker::new(FixtureVolume { epoch }, epoch),
+            owner,
+            helper,
+            None,
+        );
         #[cfg(not(feature = "fixture-profile"))]
         return Err(());
     }
