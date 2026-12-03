@@ -175,8 +175,8 @@ across a lock is answered DENY. The broker never observes `Retiring` directly
 `Closed`). The check runs every round for the in-flight, pending and queued
 entries alike (D19), and again, with the same fields, immediately before a
 commit from a dialog decision. The `unlock_epoch` comparison applies to
-pending entries only: for existing grants `unlock_epoch` stays diagnostic and
-the revision 5 U1 resume rule is unchanged.
+uncommitted (in-flight, pending and queued) entries only: for existing grants
+`unlock_epoch` stays diagnostic and the revision 5 U1 resume rule is unchanged.
 
 **Cancellation (every case answers the app DENIED and starts the cool-down):**
 - deadline reached;
@@ -287,7 +287,7 @@ one-in-flight rule (D16), the keepalive limit (D17), the explicit-deny filter
 so that every non-allow value counts (D18), a three-deny threshold lowered to 2
 (D18), the duration check (D20), the verdict classification so that every
 value other than 2 is treated as allow (D21), or the `unlock_epoch` comparison
-for pending entries (D19, lock and unlock between rounds). Revision 5 M2 (owner
+for uncommitted entries (D19, lock and unlock between rounds). Revision 5 M2 (owner
 check after `PROMPT`) and M5 (commit re-check removed) also apply to this route.
 
 **Host tests** in `sdk/examples/task-grant-broker`: codec round trip and every
