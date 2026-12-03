@@ -1219,7 +1219,7 @@ missing parts are an open R2 item (8.2).
 profile must enable it, and this is an R5 precondition. *(3 December 2026)*
 The combination builds without a `compile_error!`: the opt-in feature
 `test-volume-archive-disk-clock` (`test-volume-archive-disk-export` plus
-`monotonic-clock`, ABI 1.6) builds through `tools/build.py`, and the runner case
+`monotonic-clock`; ABI 1.6 by reading `kernel/src/m2/m3.rs`, not shown by a marker) builds through `tools/build.py`, and the runner case
 `archive-disk-clock` passes the `archive-disk-export` flow and checks under it
 (raw exit 33, local QEMU TCG run only; the case is outside the M6e gate plan).
 No ring-3 code calls syscall 3 in that profile yet; that use is first exercised

@@ -1,9 +1,9 @@
 {
   "date": "2026-12-03",
-  "source_commit": "d89a93217fde141d9a80f90d65ce3bb282e76c8f",
-  "assessment_basis": "branch_commit",
+  "source_commit": "ee25b9e68aecaf3d4cd7cb5b1b56a6beb1bc149d",
+  "assessment_basis": "parent_commit",
   "branch": "claude/s09-r5-monotonic-clock-profile",
   "task": "S09 R5 precondition: monotonic-clock test profile on the archive-device fixtures (spec 2.7 \"Time source\", F15)",
   "previous_score": 43,
-  "summary": "43/100 unchanged. The opt-in kernel feature test-volume-archive-disk-clock (test-volume-archive-disk-export plus monotonic-clock, ABI 1.6) builds without a compile_error!, and the runner case archive-disk-clock passed the archive-disk-export flow under it (raw exit 33) after normal, recover and archive-export, in one local QEMU TCG run only; it is outside the M6e gate plan and not hosted. No ring-3 code calls syscall 3 in that profile yet. One R5 precondition is closed on the branch; R5 and the S09 criterion stay open."
+  "summary": "43/100 unchanged. The opt-in kernel feature test-volume-archive-disk-clock (test-volume-archive-disk-export plus monotonic-clock; ABI 1.6 by reading kernel/src/m2/m3.rs, not observed through a marker) builds without a compile_error!, and the runner case archive-disk-clock passes the archive-disk-export flow under it (raw exit 33) after normal, recover and archive-export, in local QEMU TCG runs only; it is outside the M6e gate plan and not hosted. No ring-3 code calls syscall 3 in that profile yet. One R5 precondition is closed on the branch; R5 and the S09 criterion stay open."
 }
