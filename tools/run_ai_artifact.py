@@ -39,10 +39,13 @@ READ_CALLS = -(-LENGTH // READ_CHUNK) + 1
 USER_QUOTA = 2048
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
 END = ("AIART:CLEANUP:PASS", "AIART:PASS", "M1:PASS")
-# R3c 2b (B), load profile only: the never-sealed generation 3 and its refusals.
+# R3c 2b (B, C), load profile only: the never-sealed generation 3 and its refusals, three fill aborts
+# (B F7) and the ring-3 refill of generation 6. Unique load-only markers; `expected_lines` orders them.
 FILLING = ["AIART:FILLING_CREATED:PASS", "AIART:FILL_ARGUMENTS_REFUSED:PASS", "AIART:FILL_SOURCES_REFUSED:PASS",
            "AIART:FILLING_NOT_READABLE:PASS", "AIART:FILL_HANDLE_NOT_DELEGABLE:PASS",
-           "AIART:FILL_HANDLE_FOREIGN_REFUSED:PASS", "AIART:FILLER_SLOT_REUSE_GRANTED:PASS"]
+           "AIART:FILL_HANDLE_FOREIGN_REFUSED:PASS", "AIART:FILL_EXIT_ABORTED:PASS", "AIART:FILL_FAULT_ABORTED:PASS",
+           "AIART:FILL_CLOSE_ABORTED:PASS", "AIART:FILLER_SLOT_REUSE_GRANTED:PASS", "AIART:READ_ALL_REFILLED:PASS",
+           "AIART:RING3_FILLED_VERIFIED_MAPPED:PASS"]
 SCOPE = ("Opt-in native-ai-artifact TEST profile (L01 S1, R3a): a kernel-filled 3,072-page synthetic artifact "
          "(no model bytes) sealed, read by a named system verifier through artifact_read and hashed in ring 3 "
          "with sha2 0.10.9 (force-soft; FIPS 180-4 known answers checked natively); the verifier's own digest "
@@ -51,6 +54,16 @@ SCOPE = ("Opt-in native-ai-artifact TEST profile (L01 S1, R3a): a kernel-filled 
          "at PDPT entry 2 into a named system holder; refusals, faults, unlink on exit/fault, slot reuse and "
          "frame recovery are checked. Evidence limits: QEMU TCG qemu64, one CPU, 256 MiB; no physical "
          "hardware, SMP, sleep/wake, performance, real-model or inference claim.")
+LOAD_SCOPE = ("Opt-in native-ai-artifact-load TEST profile (L01 S1, R3a-R3c): a 3,072-page synthetic artifact "
+              "(no model bytes); generations 1 and 2 come from the kernel test fill and are checked as in the base profile. A named "
+              "system filler holds the single ARTIFACT_FILL grant of generations 3 to 6: malformed, foreign and "
+              "delegated fills are refused on generation 3; generations 3 to 5 are each aborted after one accepted "
+              "chunk by filler exit, fault and handle close, released and zeroed, with no resumed fill; generation "
+              "6 is filled in ring 3 through artifact_write, sealed with artifact_seal, read and hashed by the "
+              "verifier entry relaunched into the filler's slot (sha2 0.10.9, force-soft), verified against the "
+              "build-time host SHA-256 reference and mapped read-only/NX into the holder. Evidence limits: QEMU TCG "
+              "qemu64, one CPU, 256 MiB; no physical hardware, SMP, sleep/wake, performance, real-model or "
+              "inference claim.")
 
 
 def pattern(i: int) -> int:
@@ -104,6 +117,16 @@ def expected_lines(digest: str, flipped: str, load: bool = False) -> list[str]:
         return [f"AIART:FAULT:VECTOR:{number(14)}", f"AIART:FAULT:CODE:{number(code)}",
                 f"AIART:FAULT:CR2:{number(cr2)}"]
 
+    def abort(cause: str) -> str:
+        return f"AIART:FILL_ABORT:CAUSE={cause}:FILLED:{number(64)}"
+
+    def load_tail(digest: str) -> list[str]:
+        """R3c 2b, load only: generation 3 refusals, the F7 aborts (3-5) and the ring-3 refill (6)."""
+        return [*FILLING[:6], abort("EXIT"), *released(3), FILLING[6], abort("FAULT"), *fault(4, BASE),
+                *released(4), FILLING[7], abort("CLOSE"), *released(5), FILLING[8], *created(6), FILLING[9],
+                FILLING[10], "AIART:VERIFIED:PASS", f"AIART:VERIFIER_DIGEST:{digest}", f"AIART:LINK:LINKS:{number(1)}",
+                FILLING[11], f"AIART:UNMAP:LINKS:{number(0)}", *released(6)]
+
     link, unlink_exit, unlink_fault = (f"AIART:LINK:LINKS:{number(1)}", f"AIART:UNLINK:CAUSE=EXIT:LINKS:{number(0)}",
                                        f"AIART:UNLINK:CAUSE=FAULT:LINKS:{number(0)}")
     return [
@@ -124,9 +147,9 @@ def expected_lines(digest: str, flipped: str, load: bool = False) -> list[str]:
         link, f"AIART:UNMAP:LINKS:{number(0)}", *fault(4, BASE + 8), "AIART:UNMAP_FLUSHED:PASS",
         link, f"AIART:UNLINK:CAUSE=CLOSE:LINKS:{number(0)}", *fault(4, BASE),
         "AIART:CLOSE_WHILE_LINKED_UNLINKS:PASS",
-        "AIART:STALE_HANDLE_AFTER_SLOT_REUSE:PASS", *released(2), *(FILLING + released(3) if load else []),
-        f"AIART:LIFETIMES:{number(16 if load else 11)}", f"AIART:FAULTS:{number(5)}", f"AIART:UNLINKS:{number(5)}",
-        f"AIART:RELEASES:{number(3 if load else 2)}", "AIART:FREE_FRAMES:#", *END,
+        "AIART:STALE_HANDLE_AFTER_SLOT_REUSE:PASS", *released(2), *(load_tail(digest) if load else []),
+        f"AIART:LIFETIMES:{number(19 if load else 11)}", f"AIART:FAULTS:{number(6 if load else 5)}",
+        f"AIART:UNLINKS:{number(6 if load else 5)}", f"AIART:RELEASES:{number(6 if load else 2)}", "AIART:FREE_FRAMES:#", *END,
     ]
 
 
@@ -212,7 +235,7 @@ def run_ai_artifact(load: bool = False) -> dict:
     shutil.copyfile(build / "users/artifact_probe.elf", inputs / "artifact_probe.elf")
     save_json(inputs / "build-manifest.json", bound["manifest"])
     checks = {"before_launch_source_unchanged": source_hash() == frozen}
-    report = {"schema_version": 1, "scope": SCOPE, "kernel_feature": feature, "passed": False, "checks": checks,
+    report = {"schema_version": 1, "scope": LOAD_SCOPE if load else SCOPE, "kernel_feature": feature, "passed": False, "checks": checks,
               "source_fingerprint_version": 3, "source_sha256": frozen,
               "reference_digest": bound["digest"], "expected_verifier_digests":
               {"generation_1": bound["flipped"], "generation_2": bound["digest"]}, "artifact_length": LENGTH,

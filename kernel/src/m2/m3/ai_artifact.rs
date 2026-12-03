@@ -10,7 +10,10 @@
 //! The `native-ai-artifact-load` sub-feature adds slot 3, the named system
 //! filler (`ARTIFACT_FILL`), which holds no right before a `Filling`
 //! generation exists.
-//! The kernel fills a deterministic synthetic artifact (no model bytes) and
+//! The kernel fills generations 1 and 2 of a deterministic synthetic artifact
+//! (no model bytes). In the load sub-feature, generations 3 to 5 are aborted
+//! mid-fill (B F7: filler exit, fault and handle close), and the filler writes
+//! generation 6 in ring 3 through `0xA4` and seals it with `0xA5`. The kernel
 //! owns the whole script and verdict; probes only execute one command at a
 //! time and report raw results. The reference digest is a build-time host
 //! SHA-256 of the pattern (the pinned descriptor). The ring-3 verifier hashes
@@ -138,6 +141,8 @@ const COUNTNE: u64 = 0x1006;
 const EXIT: u64 = 0x1007;
 const PATCHECK: u64 = 0x1008;
 const HASH: u64 = 0x1009;
+#[cfg(feature = "native-ai-artifact-load")]
+const FILLALL: u64 = 0x100A;
 
 const E_INVAL: i64 = -1;
 const E_NOSYS: i64 = -2;
@@ -455,16 +460,20 @@ fn sealed_tables(s: &mut State, binding: Binding) {
 fn release(s: &mut State) {
     require(store().link.is_none(), b"RELEASE_LINKED");
     let binding = store().registry.artifact().unwrap().binding();
-    // A `Filling` generation was never sealed: unsealed owners, no tables.
-    let sealed = live_state() != Some(Life::Filling);
+    // A never-sealed generation (`Filling`, or `Released` by a fill abort)
+    // has unsealed owners and no tables; only `sealed_tables` sets them.
+    let sealed = store().tables[0] != 0;
     let tables = if sealed { TABLES } else { 0 };
     let before = s.free_count();
-    store()
-        .registry
-        .artifact_mut()
-        .unwrap()
-        .release()
-        .unwrap_or_else(|_| fail(b"RELEASE"));
+    // B F7: a fill abort already moved it to `Released` in the hook.
+    if live_state() != Some(Life::Released) {
+        store()
+            .registry
+            .artifact_mut()
+            .unwrap()
+            .release()
+            .unwrap_or_else(|_| fail(b"RELEASE"));
+    }
     if sealed {
         paging::free_artifact_tables(s.frames, &store().tables, pages());
     }
@@ -920,7 +929,25 @@ pub(super) fn after_close(s: &mut State, slot: usize) {
             .drop_grant(g.binding)
             .unwrap_or_else(|_| fail(b"CLOSE_DROP_GRANT"));
         store().grants[index] = None;
+        if role(g.right) == Role::Fill {
+            abort_fill(b"AIART:FILL_ABORT:CAUSE=CLOSE:FILLED:");
+        }
     }
+}
+
+/// B F7: the single FILL grant of a `Filling` generation is gone (exit, fault
+/// or close), so the partial fill is abandoned for good. No second FILL grant
+/// exists for this generation, so it can never complete. `Released` now;
+/// `detach` holds no frames, so the next script step frees and zeroes them
+/// through `release`. A generation already sealed is left alone.
+fn abort_fill(label: &[u8]) {
+    if live_state() != Some(Life::Filling) {
+        return;
+    }
+    let artifact = store().registry.artifact_mut().unwrap();
+    let filled = artifact.filled();
+    artifact.release().unwrap_or_else(|_| fail(b"FILL_ABORT"));
+    print_number(label, filled);
 }
 
 /// Called by `cleanup` before `retire_authority` and `Paging::destroy`: a
@@ -952,6 +979,8 @@ pub(super) fn detach(pid: u64, address: &mut Paging) {
         );
     }
     require(address.artifact_entry() == 0, b"DETACH_ENTRY");
+    let fault = store().fault.is_some_and(|f| f.pid == pid);
+    let mut fill = false;
     // One borrow of the store; `grants` and `registry` are disjoint fields.
     let st = store();
     for record in st.launched.iter_mut() {
@@ -966,8 +995,16 @@ pub(super) fn detach(pid: u64, address: &mut Paging) {
                     .drop_grant(g.binding)
                     .unwrap_or_else(|_| fail(b"DROP_GRANT"));
                 *entry = None;
+                fill |= role(g.right) == Role::Fill;
             }
         }
+    }
+    if fill {
+        abort_fill(if fault {
+            b"AIART:FILL_ABORT:CAUSE=FAULT:FILLED:"
+        } else {
+            b"AIART:FILL_ABORT:CAUSE=EXIT:FILLED:"
+        });
     }
 }
 
@@ -1202,6 +1239,77 @@ fn transfer_message(s: &State, at: u64, handle: u64) {
     put(s, FILLER, at + 16, 1 << 32);
     put(s, FILLER, at + 32, handle);
     put(s, FILLER, at + 40, capability_core::ARTIFACT_FILL);
+}
+/// R3c 2b (C): `(slot, number, args, expected rax)` cases in order. True when
+/// all ran.
+#[cfg(feature = "native-ai-artifact-load")]
+fn expect_all(s: &mut State, cases: &[(usize, u64, [u64; 6], i64)], why: &[u8]) -> bool {
+    while let Some(&(slot, number, args, code)) = cases.get(store().case) {
+        let Some(r) = run(s, slot, number, args) else {
+            return false;
+        };
+        expect(r, code, why);
+        store().case += 1;
+    }
+    true
+}
+/// B F7: generation `generation`, `Filling`, with its FILL grant to the live
+/// filler and nothing else.
+#[cfg(feature = "native-ai-artifact-load")]
+fn next_filling(s: &mut State, generation: u32) {
+    let binding = create_filling(s);
+    require(binding.generation == generation, b"NEXT_GENERATION");
+    store().fill.0 = grant(s, FILLER, Right::Fill).unwrap_or_else(|_| fail(b"NEXT_FILL_GRANT"));
+}
+/// One accepted, non-zero 64-byte chunk from the filler's DATA page: the
+/// kernel places known words there, and they must be the generation's first
+/// bytes afterwards, so the later zeroing check is not vacuous.
+#[cfg(feature = "native-ai-artifact-load")]
+fn fill_chunk(s: &mut State, handle: u64, why: &[u8]) -> bool {
+    if store().pending[FILLER].is_none() {
+        for i in 0..8 {
+            put(s, FILLER, MSG + 8 * i, pattern(i));
+        }
+    }
+    let Some(r) = run(s, FILLER, 0xA4, [handle, DATA + MSG, 64, 0, 0, 0]) else {
+        return false;
+    };
+    expect(r, 0, why);
+    let a = store().registry.artifact().unwrap();
+    require(
+        r[1] == 64 && a.state() == Life::Filling && a.filled() == 64 && a.cursor() == 0,
+        why,
+    );
+    let copied = paging::physical_read(pages()[0], |page| {
+        // SAFETY: `Filling` artifact frame read through the RO/NX scratch
+        // alias; aligned words inside one page; IF=0, no writer meanwhile.
+        (0..8).all(|i| unsafe { page.cast::<u64>().add(i).read_volatile() } == pattern(i as u64))
+    });
+    require(copied, why);
+    true
+}
+/// After a fill abort, before the scrub: `Released` by the hook, the chunk
+/// still counted, no link, and `grants` grants left.
+#[cfg(feature = "native-ai-artifact-load")]
+fn aborted(grants: u16, why: &[u8]) {
+    let a = store().registry.artifact().unwrap();
+    require(
+        a.state() == Life::Released
+            && a.filled() == 64
+            && a.links() == 0
+            && store().link.is_none()
+            && store().registry.grants() == grants,
+        why,
+    );
+}
+/// No resumed partial fill: the filler principal, live in its slot, gets no
+/// second FILL grant for the aborted generation, refused before the engine.
+#[cfg(feature = "native-ai-artifact-load")]
+fn no_refill(s: &State, why: &[u8]) {
+    require(
+        engine_unchanged(|| grant(s, FILLER, Right::Fill)) == Err(()),
+        why,
+    );
 }
 fn engine_unchanged<T>(f: impl FnOnce() -> T) -> T {
     let before = m4::engine().stats();
@@ -1867,8 +1975,8 @@ fn step(s: &mut State) -> bool {
         #[cfg(not(feature = "native-ai-artifact-load"))]
         59 => finish(s),
         // R3c 2b (B): generation 3 stays `Filling` with a FILL grant to the
-        // filler. Every process is launched before the reservation, so
-        // nothing is allocated between `create_filling` and a seal.
+        // filler. Allocations after `create_filling` are allowed: the seal's
+        // account is reservation-local (K n1).
         #[cfg(feature = "native-ai-artifact-load")]
         59 => {
             require(
@@ -2007,54 +2115,278 @@ fn step(s: &mut State) -> bool {
             }
             pass(b"FILL_HANDLE_FOREIGN_REFUSED");
         }
-        // Everyone exits; the still `Filling` generation is released in
-        // `finish` through the unsealed path.
+        // B F7, exit: one accepted non-zero chunk, then the filler exits.
         #[cfg(feature = "native-ai-artifact-load")]
-        65 | 67 => {
-            let order = if store().stage == 65 {
-                [FILLER, VERIFIER]
-            } else {
-                [HOLDER, PEER]
-            };
-            while let Some(&slot) = order.get(store().case) {
+        65 => {
+            if !fill_chunk(s, store().fill.0, b"EXIT_CHUNK") {
+                return false;
+            }
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        66 => {
+            if !run_fatal(s, FILLER, EXIT, [0; 6]) {
+                return false;
+            }
+            take_exit(FILLER, b"FILL_EXIT");
+            // The verifier's VERIFY and the holder's MAP grant survive.
+            aborted(2, b"FILL_EXIT_ABORTED");
+            respawn(s, FILLER);
+        }
+        // `Released`, not yet scrubbed: nothing reads or maps it, the earlier
+        // lifetime's FILL handle names nothing, and the relaunched filler
+        // principal gets no second FILL grant (no resumed partial fill).
+        #[cfg(feature = "native-ai-artifact-load")]
+        67 => {
+            let (v, h, f) = (store().handles[0], store().handles[1], store().fill.0);
+            let cases = [
+                (VERIFIER, 0xA2, [v, OUT, 64, 0, 0, 0], E_STATE),
+                (HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0], E_STATE),
+                (
+                    FILLER,
+                    0xA4,
+                    [f, DATA, 64, 0, 0, 0],
+                    Error::BadHandle.code(),
+                ),
+            ];
+            if !expect_all(s, &cases, b"FILL_EXIT_STALE") {
+                return false;
+            }
+            no_refill(s, b"FILL_EXIT_NO_RESUME");
+            release(s);
+        }
+        // Retired: the surviving generation-3 grants are revoked.
+        #[cfg(feature = "native-ai-artifact-load")]
+        68 => {
+            let (v, h) = (store().handles[0], store().handles[1]);
+            let cases = [
+                (VERIFIER, 0xA2, [v, OUT, 64, 0, 0, 0], E_REVOKED),
+                (HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0], E_REVOKED),
+            ];
+            if !expect_all(s, &cases, b"FILL_EXIT_REVOKED") {
+                return false;
+            }
+            pass(b"FILL_EXIT_ABORTED");
+        }
+        // Their exits drop the last generation-3 grants (`create` needs 0).
+        #[cfg(feature = "native-ai-artifact-load")]
+        69 => {
+            while let Some(&slot) = [VERIFIER, HOLDER, PEER].get(store().case) {
                 if !run_fatal(s, slot, EXIT, [0; 6]) {
                     return false;
                 }
                 take_exit(slot, b"FILLING_EXIT");
                 store().case += 1;
             }
+            require(store().registry.grants() == 0, b"FILL_EXIT_GRANTS");
         }
-        // B-2b-1 (#822): the verifier entry relaunched into the filler's old
-        // slot gets its VERIFY grant. The registry refuses MAP/VERIFY only to
-        // this generation's filler principal (K C1); keyed on the slot it
-        // would take this process for the filler and refuse it.
+        // B F7, fault: generation + 1, one accepted chunk, then a #PF.
         #[cfg(feature = "native-ai-artifact-load")]
-        66 => {
-            if store().relaunch.is_none() {
-                let before = store().registry.grants();
-                launch(s, FILLER, VERIFIER);
-                require(
-                    grant(s, FILLER, Right::Verify).is_ok()
-                        && store().registry.grants() == before + 1,
-                    b"FILLER_SLOT_REUSE_GRANT",
-                );
-                store().relaunch = Some(before);
+        70 => {
+            if store().pending[FILLER].is_none() && store().case == 0 {
+                next_filling(s, 4);
+                store().case = 1;
             }
+            if !fill_chunk(s, store().fill.0, b"FAULT_CHUNK") {
+                return false;
+            }
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        71 => {
+            if !run_fatal(s, FILLER, LOAD, [BASE, 0, 0, 0, 0, 0]) {
+                return false;
+            }
+            take_fault(FILLER, 4, BASE, b"FILL_FAULT");
+            s.fault = false;
+            aborted(0, b"FILL_FAULT_ABORTED");
+            respawn(s, FILLER);
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        72 => {
+            let f = store().fill.0;
+            let cases = [(
+                FILLER,
+                0xA4,
+                [f, DATA, 64, 0, 0, 0],
+                Error::BadHandle.code(),
+            )];
+            if !expect_all(s, &cases, b"FILL_FAULT_STALE") {
+                return false;
+            }
+            no_refill(s, b"FILL_FAULT_NO_RESUME");
+            release(s);
+            pass(b"FILL_FAULT_ABORTED");
+        }
+        // B F7, close: generation + 1, one accepted chunk, then the live
+        // filler closes its FILL handle.
+        #[cfg(feature = "native-ai-artifact-load")]
+        73 => {
+            if store().pending[FILLER].is_none() && store().case == 0 {
+                next_filling(s, 5);
+                store().case = 1;
+            }
+            if !fill_chunk(s, store().fill.0, b"CLOSE_CHUNK") {
+                return false;
+            }
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        74 => {
+            let f = store().fill.0;
+            let Some(r) = run(s, FILLER, 0x10, [f, 0, 0, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"FILL_CLOSE");
+            aborted(0, b"FILL_CLOSE_ABORTED");
+        }
+        // The same live process presents its closed handle and gets no second
+        // FILL grant.
+        #[cfg(feature = "native-ai-artifact-load")]
+        75 => {
+            let f = store().fill.0;
+            let cases = [(
+                FILLER,
+                0xA4,
+                [f, DATA, 64, 0, 0, 0],
+                Error::BadHandle.code(),
+            )];
+            if !expect_all(s, &cases, b"FILL_CLOSE_STALE") {
+                return false;
+            }
+            no_refill(s, b"FILL_CLOSE_NO_RESUME");
+            release(s);
+            pass(b"FILL_CLOSE_ABORTED");
+        }
+        // The 2b positive: generation + 1 filled to the end in ring 3, then
+        // sealed by the filler.
+        #[cfg(feature = "native-ai-artifact-load")]
+        76 => {
+            if store().pending[FILLER].is_none() {
+                respawn(s, HOLDER);
+                next_filling(s, 6);
+                store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
+            }
+            let f = store().fill.0;
+            let Some(r) = run(s, FILLER, FILLALL, [f, OUT, READ_CHUNK, LENGTH, 0, 0]) else {
+                return false;
+            };
+            let a = store().registry.artifact().unwrap();
+            require(
+                rax(r) == 0
+                    && r[1] == LENGTH
+                    && r[2] == LENGTH.div_ceil(READ_CHUNK)
+                    && a.state() == Life::Filling
+                    && a.filled() == LENGTH
+                    && a.cursor() == 0,
+                b"RING3_FILL",
+            );
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        77 => {
+            let f = store().fill.0;
+            let Some(r) = run(s, FILLER, 0xA5, [f, 0, 0, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"RING3_SEAL");
+            require(live_state() == Some(Life::Sealed), b"RING3_SEAL_STATE");
+        }
+        // B-2b-1 (#822): the filler exits after its seal, which aborts
+        // nothing; the verifier entry relaunched into the filler's old slot
+        // gets its VERIFY grant. The registry refuses MAP/VERIFY only to this
+        // generation's filler principal (K C1); keyed on the slot it would
+        // take this process for the filler and refuse it.
+        #[cfg(feature = "native-ai-artifact-load")]
+        78 => {
             if !run_fatal(s, FILLER, EXIT, [0; 6]) {
                 return false;
             }
-            take_exit(FILLER, b"FILLER_SLOT_REUSE_EXIT");
+            take_exit(FILLER, b"SEALED_FILLER_EXIT");
             require(
-                store().relaunch.take() == Some(store().registry.grants()),
-                b"FILLER_SLOT_REUSE_CLEARED",
+                live_state() == Some(Life::Sealed) && store().registry.grants() == 1,
+                b"SEALED_FILLER_EXIT_STATE",
             );
+            launch(s, FILLER, VERIFIER);
+            let verify = grant(s, FILLER, Right::Verify);
+            require(
+                verify.is_ok() && store().registry.grants() == 2,
+                b"FILLER_SLOT_REUSE_GRANT",
+            );
+            store().handles[0] = verify.unwrap();
             pass(b"FILLER_SLOT_REUSE_GRANTED");
         }
         #[cfg(feature = "native-ai-artifact-load")]
-        68 => {
+        79 => {
+            let v = store().handles[0];
+            let Some(r) = run(s, FILLER, READALL, [v, OUT, 65536, 0, LENGTH, 0]) else {
+                return false;
+            };
             require(
-                store().registry.grants() == 0 && live_state() == Some(Life::Filling),
-                b"FILLING_EXIT_GRANTS",
+                rax(r) == 0 && r[1] == LENGTH && r[3] == 0 && cursor() == LENGTH,
+                b"READ_ALL_REFILLED",
+            );
+            pass(b"READ_ALL_REFILLED");
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        80 => {
+            let v = store().handles[0];
+            let Some(r) = run(s, FILLER, 0xA1, [v, DATA + DIGEST, 32, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"VERIFY_REFILLED");
+            require(
+                live_state() == Some(Life::Verified),
+                b"REFILLED_VERIFIED_STATE",
+            );
+            print_digest(b"AIART:VERIFIER_DIGEST:", &store().submitted);
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        81 => {
+            let h = store().handles[1];
+            let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"MAP_REFILLED");
+            require(
+                read_word(s.processes[HOLDER].physical(OUT)) == BASE
+                    && read_word(s.processes[HOLDER].physical(OUT + 8)) == LENGTH
+                    && links() == 1,
+                b"MAP_REFILLED_RESULT",
+            );
+            s.audit_process(HOLDER);
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        82 => {
+            let end = BASE + PAGES as u64 * PAGE;
+            let Some(r) = run(s, HOLDER, SCAN, [BASE, LENGTH, end, 0, 0, 0]) else {
+                return false;
+            };
+            require(
+                r[0] == 0 && r[1] == LENGTH / 8 && r[2] == 0,
+                b"SCAN_REFILLED",
+            );
+            pass(b"RING3_FILLED_VERIFIED_MAPPED");
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        83 => {
+            let h = store().handles[1];
+            let Some(r) = run(s, HOLDER, 0xA3, [h, 0, 0, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"UNMAP_REFILLED");
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        84 => {
+            while let Some(&slot) = [FILLER, HOLDER].get(store().case) {
+                if !run_fatal(s, slot, EXIT, [0; 6]) {
+                    return false;
+                }
+                take_exit(slot, b"REFILLED_EXIT");
+                store().case += 1;
+            }
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        85 => {
+            require(
+                store().registry.grants() == 0 && live_state() == Some(Life::Verified),
+                b"REFILLED_EXIT_GRANTS",
             );
             finish(s)
         }
