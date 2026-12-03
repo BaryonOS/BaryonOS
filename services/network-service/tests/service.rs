@@ -1201,3 +1201,43 @@ fn live_socket_count_returns_to_baseline_only_after_every_owner_closes() {
         assert_eq!(s.live_sockets(), baseline);
     });
 }
+
+#[test]
+fn live_socket_count_returns_to_baseline_after_connect_timeout_and_retire() {
+    // A blackholed connect must not false-fail the marker: after the connect
+    // timeout the socket no longer counts as live.
+    service!(s, configuration(), {
+        let open = rpc(
+            &mut s,
+            0,
+            &request(Operation::OpenTcp, 1, 0, 3, PEER, 8080, &[]),
+            0,
+        );
+        assert_eq!(open.status(), Status::Ok);
+        assert_eq!(s.live_sockets(), 1);
+        // The client sees `TimedOut`, never `Closed`; at that same tick the
+        // socket must already count as closed.
+        let mut id = 1;
+        let token = open.header().connection;
+        s.poll(3).unwrap();
+        assert_eq!(
+            tcp_state(&mut s, &mut id, token, 3),
+            ConnectionState::TimedOut as u32
+        );
+        assert_eq!(s.live_sockets(), 0);
+    });
+    // Retire of a still-connecting socket also returns the count to baseline.
+    service!(s, configuration(), {
+        let open = rpc(
+            &mut s,
+            0,
+            &request(Operation::OpenTcp, 1, 0, 300, PEER, 8080, &[]),
+            0,
+        );
+        assert_eq!(open.status(), Status::Ok);
+        assert_eq!(s.live_sockets(), 1);
+        s.retire_slot(0, 1).unwrap();
+        s.poll(2).unwrap();
+        assert_eq!(s.live_sockets(), 0);
+    });
+}

@@ -37,8 +37,10 @@ Both points are kernel-observable events, never the service declaring itself idl
   1). The requests word (432) must still be 0; otherwise the baseline was taken after a
   network action and the run fails (`BASELINE_LATE`).
 - **AFTER:** when the kernel observes the exit of the step-(4) client. The client
-  contract: it closes every connection and observes `Closed` through `State` before it
-  exits, so no settle time (a new number) is needed.
+  contract: it closes every connection and observes a terminal state through `State`
+  (`Closed`, or `TimedOut` for a connect that timed out) before it exits, so no settle
+  time (a new number) is needed. The host tests show that a socket no longer counts as
+  live at the tick on which `State` first reports `TimedOut`.
 
 ## Markers
 
@@ -60,12 +62,14 @@ four values itself; it does not trust the verdict line alone.
 
 | Slice | Content | State |
 |---|---|---|
-| 1 | `Service::live_sockets()` and a host test, including a leaked socket that keeps the count above baseline | implemented |
+| 1 | `Service::live_sockets()` and host tests: a leaked socket keeps the count above baseline; close, revoke, connect timeout and retire of a live socket return it to baseline | implemented |
 | 2 | service publishes the count (append-only report word); shared kernel helper in `kernel/src/m2/m3/network.rs` samples, compares and prints; used by `network_dhcp.rs` (DHCP, slirp) and `network_service.rs` (link, device reset, revoke) | not implemented |
 | 3 | runner checks in `tools/run_network_dhcp.py` and `tools/run_network_service.py`, with unit tests that reject missing, duplicate, out-of-order and unequal markers | not implemented |
 | 4 | negative native case: a client that leaks one socket must fail with `BASELINE_LEAK` | not implemented |
 
 Coverage note: §3.1 requires the check after every network fault row. Until slices 2 to
-4 cover each row, the freeze must not cite this marker for an uncovered row. The
-persistent 24-hour boot reuses the same helper per cycle; that profile belongs to R's
-combined runner.
+4 cover each row, the freeze must not cite this marker for an uncovered row. The sample
+points above cover one cycle per boot (the cold-start series). A per-cycle BASE for the
+persistent 24-hour boot is not specified yet (open question on
+[#749](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7377422980)); that
+profile belongs to R's combined runner.
