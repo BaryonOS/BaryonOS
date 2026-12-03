@@ -109,15 +109,15 @@ class Verdict(unittest.TestCase):
 class Cycle(unittest.TestCase):
     """FR-R02 #749 slice 1: the cycle lines exist exactly in the cycle-memory case."""
 
-    def check(self, lines, error=None, case="cycle-memory"):
-        text = transcript(case, good(case), cycle=lines)
-        if error is None:
-            return rs.evaluate(case, text, 33, False)
+    def evaluate(self, lines, case="cycle-memory"):
+        return rs.evaluate(case, transcript(case, good(case), cycle=lines), 33, False)
+
+    def check(self, lines, error, case="cycle-memory"):
         with self.assertRaisesRegex(ValueError, error):
-            rs.evaluate(case, text, 33, False)
+            self.evaluate(lines, case)
 
     def test_one_cycle_passes_and_reports_its_memory(self):
-        found = self.check(CYCLE)
+        found = self.evaluate(CYCLE)
         self.assertEqual((found["MEM_USED"], found["MEM_PROCESSES"], found["MEM_PROCESS_FRAMES"]),
                          (97, 3, 97))
 
