@@ -101,11 +101,12 @@ before `CYCLE:BEGIN:<n+1>`.
 The runner requires these markers at their serial positions and recomputes the equality
 from the printed values itself; it does not trust the verdict line alone.
 
-## Cycle-start event (proposal, N with K)
+## Cycle-start event (agreed with K)
 
 R's combined-cycle runner has no cycle-start event yet. One event serves both BASE_n and
-K's end-of-cycle memory report (#749 issuecomment-7377802522, item 7). Proposal, for K's
-review:
+K's end-of-cycle memory report (#749 issuecomment-7377802522, item 7). K gave GO on the
+name and format, with call-site conditions
+([#749 issuecomment-7378882901](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7378882901)):
 
 ```
 CYCLE:BEGIN:<20 digits>
@@ -123,10 +124,34 @@ CYCLE:BEGIN:<20 digits>
    on any cycle marker (BASE_n, AFTER, verdict, K's memory lines) that is not between its
    own `CYCLE:BEGIN:<n>` and `CYCLE:BEGIN:<n+1>` (or the end of the boot).
 
-BASE_1 is not moved to `CYCLE:BEGIN:1`: the service may become ready before or after that
-event, and its first NIC syscall after word 400 remains the BASE_1 point, guarded by word
-432. K's memory report keeps its own sample point (after step (4), before any shutdown,
-host kill or injected cut) and uses the same index.
+K's call-site conditions:
+
+- **Commit point:** one feature-gated `cycle::begin(image)` call after every authority and
+  capacity check of the launch and before `spawn_process_from` (on main: in
+  `supervisor::spawn_checked`), so a denied spawn is never counted and the line cannot
+  race the child's first instruction.
+- **Static designation:** the step-(1) image is a compile-time constant of the cycle
+  profile, compared with the image `check_launch` returns; never a ring-3 word or a spawn
+  argument. The step-(4) client slot is designated the same way.
+- **Latch:** `Armed` at boot. A designated launch while `Armed` advances the counter
+  (`checked_add`; overflow fails the run), prints the line and switches to `Begun`. A
+  launch while `Begun` (a crash-recovery restart inside the cycle) prints nothing. The
+  latch re-arms at the kernel-observed exit of the designated step-(4) client; a step-(4)
+  exit while `Armed` prints `CYCLE:ORDER_FAULT`.
+- **Order at the step-(4) exit,** under one kernel lock, before the client's engine record
+  dies: this contract's AFTER pair and verdict, then K's `MEM:CYCLE:<n>` and `MEM:PROC`
+  lines, then the re-arm. The counter belongs to K's `diag-cycle-memory`; this contract
+  only reads it.
+- **Gating:** counter, latch and event compile only under the cycle profile's feature,
+  with a `compile_error!` against product profile features.
+
+K builds the event, latch and memory lines in `diag-cycle-memory` after the A03 K PR.
+BASE_1 stays at the first NIC syscall after word 400, guarded by word 432 == 0, because the
+service may become ready before or after `CYCLE:BEGIN:1`. BASE_n stays open (see BASE_n):
+the cycle-start point alone does not exclude the previous cycle's pending retire closes.
+PIDs strictly increase and are never reused within a boot, while kernel process slots are
+reused; the re-binding design therefore identifies the designated client per cycle by its
+static image and slot, and may print its PID inside the window (K's offer).
 
 ## Slices
 
