@@ -218,6 +218,7 @@ test-task-grant-volume-ks = ["native-task-grant-volume"]
 test-task-grant-volume-ks1 = ["test-task-grant-volume-ks"]
 test-task-grant-volume-ks3 = ["test-task-grant-volume-ks"]
 test-task-grant-volume-ks4 = ["test-task-grant-volume-ks"]
+test-task-grant-volume-ks5 = ["test-task-grant-volume-ks"]
 # K05 process management: supervisor/worker/client ELFs, spawn/kill/status.
 native-supervisor = ["milestone-m4"]
 test-supervisor-crash = ["native-supervisor"]

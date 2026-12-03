@@ -265,7 +265,31 @@ fn issuer_negatives() {
     let _ = native::session_retire(0, 0);
 }
 
-/// KS3: sleeps until the kernel's cue word reaches `step`.
+/// KS5: the helper has neither SESSION_OBSERVE nor a valid observe handle.
+/// A forged generation with handle 0 fails at handle lookup; its own reply
+/// endpoint is a live handle of the wrong object type. Neither tests stale
+/// generation rejection, which requires an authorized observer.
+fn ks5_query_negatives(client: &Client) -> Result<(), ()> {
+    let key = support::word(104);
+    if key == 0 {
+        return Err(());
+    }
+    let kernel_code = |result: Result<[u64; 5], RuntimeError>| match result {
+        Err(RuntimeError::Kernel(code)) => code as u64,
+        _ => 0,
+    };
+    support::put(
+        560,
+        kernel_code(native::session_query(0, key ^ (1u64 << 32))),
+    );
+    support::put(
+        568,
+        kernel_code(native::session_query(client.replies.handle().raw(), key)),
+    );
+    Ok(())
+}
+
+/// KS3/KS4: sleeps until the kernel's cue word reaches `step`.
 fn cue(step: u64) -> Result<(), ()> {
     while support::word(KS_CUE) < step {
         support::tick();
@@ -324,6 +348,18 @@ fn run() -> Result<(), ()> {
                 cue(step)?;
                 client.call(OP_READ, OBJECT_ONE)?;
             }
+            park()
+        }
+        OWNER if ks == 5 => {
+            issuer_negatives();
+            park()
+        }
+        HELPER if ks == 5 => {
+            issuer_negatives();
+            ks5_query_negatives(&client)?;
+            client.call(OP_READ, OBJECT_ONE)?;
+            client.wait(STATUS_GO)?;
+            support::put(576, 1);
             park()
         }
         HELPER if matches!(ks, 1 | 3 | 4) => {

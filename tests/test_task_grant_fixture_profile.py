@@ -63,16 +63,17 @@ class KsProfileTests(unittest.TestCase):
     KS1 = "test-task-grant-volume-ks1"
     KS3 = "test-task-grant-volume-ks3"
     KS4 = "test-task-grant-volume-ks4"
+    KS5 = "test-task-grant-volume-ks5"
 
     def test_ks_is_a_leaf_feature_on_the_volume_profile(self):
         import tomllib
         cargo = tomllib.loads((ROOT / "kernel/Cargo.toml").read_text(encoding="utf-8"))["features"]
         self.assertEqual(cargo["test-task-grant-volume-ks"], ["native-task-grant-volume"])
-        for leaf in (self.KS1, self.KS3, self.KS4):
+        for leaf in (self.KS1, self.KS3, self.KS4, self.KS5):
             self.assertEqual(cargo[leaf], ["test-task-grant-volume-ks"])
         users = sorted(name for name, implied in cargo.items()
                        if any(item.startswith("test-task-grant-volume-ks") for item in implied))
-        self.assertEqual(users, [self.KS1, self.KS3, self.KS4])
+        self.assertEqual(users, [self.KS1, self.KS3, self.KS4, self.KS5])
         m3 = (ROOT / "kernel/src/m2/m3.rs").read_text(encoding="utf-8")
         for guard in ('compile_error!("the KS session-end cases use the non-ask volume profile only")',
                       'compile_error!("choose exactly one KS case")'):
@@ -80,9 +81,9 @@ class KsProfileTests(unittest.TestCase):
 
     def test_build_accepts_one_ks_case_in_no_product_list(self):
         import build
-        self.assertEqual(build.TASK_GRANT_KS_FEATURES, (self.KS1, self.KS3, self.KS4))
+        self.assertEqual(build.TASK_GRANT_KS_FEATURES, (self.KS1, self.KS3, self.KS4, self.KS5))
         self.assertNotIn("test-task-grant-volume-ks", build.KERNEL_FEATURES)
-        for leaf in (self.KS1, self.KS3, self.KS4):
+        for leaf in (self.KS1, self.KS3, self.KS4, self.KS5):
             holders = sorted(name for name, value in vars(build).items()
                              if name.isupper() and isinstance(value, (list, tuple)) and leaf in value)
             self.assertEqual(holders, ["KERNEL_FEATURES", "TASK_GRANT_KS_FEATURES", "TASK_GRANT_VOLUME_FEATURES"])
@@ -102,6 +103,16 @@ class KsProfileTests(unittest.TestCase):
         self.assertIn("TASKGRANT:N8A_SWITCH:PASS", required)
         self.assertIn("TASKGRANT:N8B_RETURN:PASS", required)
         self.assertEqual(case_marker, "TASKGRANT:CASE:VOLUME_KS4:PASS")
+
+    def test_ks5_runner_pins_helper_queries_separately_from_broker(self):
+        import run_task_grant
+        self.assertEqual(run_task_grant.FEATURES["volume-ks5"], self.KS5)
+        required, case_marker = run_task_grant.KS_CASES["volume-ks5"]
+        self.assertIn("TASKGRANT:KS_CALLS:0:2,1,1,1,1:0,0,1,1,1", required)
+        self.assertIn("TASKGRANT:KS_CALLS:3:0,2,1,1,1:0,0,1,1,1", required)
+        self.assertIn("TASKGRANT:KS5_QUERY_NEGATIVES:PASS", required)
+        self.assertIn("TASKGRANT:KS5_FORGED_IDENTITY:PASS", required)
+        self.assertEqual(case_marker, "TASKGRANT:CASE:VOLUME_KS5:PASS")
 
 
 if __name__ == "__main__":

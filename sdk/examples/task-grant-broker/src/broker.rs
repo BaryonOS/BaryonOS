@@ -47,7 +47,8 @@
 //! The broker then also sweeps after each served request. Words: 728 step
 //! flag, 736/744/752 grants retired at use, by the sweep and by
 //! `retire_process`, 760/768 live grants after probe gates 1 and 2 (KS1) or
-//! after steps (a) and (b) (KS3).
+//! after steps (a) and (b) (KS3/KS4). KS5 word 776 records the actual
+//! request's forged claimed actor without granting it authority.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("task-grant-broker is only for the Baryon OS x86_64-unknown-none target");
@@ -97,6 +98,7 @@ const KS_AT_USE: u64 = 736;
 const KS_SWEPT: u64 = 744;
 const KS_GONE: u64 = 752;
 const KS_LIVE: u64 = 760;
+const KS_CLAIM: u64 = 776;
 
 /// A03-T2c-2: volume domain-0 transport over kernel IPC (settings-volume
 /// pattern). Replies count only from the volume service PID; nothing is resent.
@@ -662,6 +664,10 @@ fn serve_one<T: Transport>(
     let Some(request) = request.filter(|_| sender == expected) else {
         return Err(());
     };
+    support::put(KS_CLAIM, request.claimed_actor);
+    if request.claimed_actor != sender {
+        bump(216);
+    }
     let before = broker.live_grants(sender);
     let calls = support::word(VOLUME_CALLS);
     let (status, data, length) = decide(broker, Some(observe), sender, request);
@@ -700,7 +706,7 @@ fn serve_ks<T: Transport>(
     observe: u64,
 ) -> Result<(), ()> {
     let case = support::word(KS_CASE);
-    if !matches!(case, 1 | 3 | 4) {
+    if !matches!(case, 1 | 3 | 4 | 5) {
         return Err(());
     }
     let requests = ReceiveEndpoint::from_handle(endpoint(56)?);
@@ -713,6 +719,15 @@ fn serve_ks<T: Transport>(
     apply_fixture(&mut broker, 96, Some(observe))?;
     if matches!(case, 3 | 4) {
         return lock_unlock(
+            broker,
+            (owner, owner_reply),
+            (helper, helper_reply),
+            observe,
+            requests,
+        );
+    }
+    if case == 5 {
+        return forged_identity(
             broker,
             (owner, owner_reply),
             (helper, helper_reply),
@@ -770,6 +785,35 @@ fn lock_unlock<T: Transport>(
         &mut broker,
         helper,
         helper_reply,
+        &encode_reply(STATUS_GO, &[]),
+    )?;
+    support::put(40, 1);
+    Ok(())
+}
+
+/// KS5: the helper's real sender PID and user-2 session remain authoritative
+/// even though the request claims the owner PID. The owner grant survives.
+fn forged_identity<T: Transport>(
+    mut broker: Broker<T>,
+    owner: (u64, SendEndpoint),
+    helper: (u64, SendEndpoint),
+    observe: u64,
+    requests: ReceiveEndpoint,
+) -> Result<(), ()> {
+    while native::ipc_wait(
+        &[WaitCondition::receive(requests)],
+        native::monotonic_ticks().map_err(|_| ())? + IPC_WAIT_HORIZON_TICKS,
+    )
+    .map_err(|_| ())?
+        == 0
+    {}
+    serve_one(&mut broker, observe, requests, helper, 0)?;
+    support::put(KS_LIVE, broker.live_grants(owner.0));
+    support::put(KS_STEP, 1);
+    deliver(
+        &mut broker,
+        helper.0,
+        helper.1,
         &encode_reply(STATUS_GO, &[]),
     )?;
     support::put(40, 1);

@@ -11,7 +11,9 @@ Case `volume-ks1` (A03 KS, #536) is the sign-out case: a labelled TEST session
 service in slot 5 retires the owner's session; the kernel judges the exact
 per-slot session-call counts, which this runner asserts line by line. Case
 `volume-ks3` is the lock and unlock case on the same TEST service. Case
-`volume-ks4` switches to the peer session and back; both READs are denied."""
+`volume-ks4` switches to the peer session and back; both READs are denied.
+Case `volume-ks5` denies a user-2 helper's forged owner claim before volume
+access, while its two D1 handle negatives remain under the helper slot."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -44,7 +46,8 @@ FEATURES = {"normal": "native-task-grant", "denied": "test-task-grant-denied",
             "volume-ask-timeout": "test-task-grant-volume-ask-timeout",
             "volume-ks1": "test-task-grant-volume-ks1",
             "volume-ks3": "test-task-grant-volume-ks3",
-            "volume-ks4": "test-task-grant-volume-ks4"}
+            "volume-ks4": "test-task-grant-volume-ks4",
+            "volume-ks5": "test-task-grant-volume-ks5"}
 # A03 KS (#536; B I1a-I1d, A c7389340632): exact kernel counts per slot and call
 # 0xD0-0xD4, then the NoSys answers; slot 2 is kernel-injected, slot 4 not run.
 KS_NEGATIVE = "0,0,1,1,1"
@@ -68,9 +71,17 @@ KS4 = (f"TASKGRANT:KS_CALLS:0:3,1,1,1,1:{KS_NEGATIVE}", *KS1[1:4],
        "TASKGRANT:KS_CALLS:5:0,0,0,5,0:0,0,0,0,0", KS1[5],
        "TASKGRANT:N8A_SWITCH:PASS", "TASKGRANT:N8B_RETURN:PASS",
        "TASKGRANT:KS4_SWITCH:PASS", *KS1[7:])
+# KS5: setup 1 + helper session_of 1 + sweep query 1. The helper's two
+# D1 calls fail at handle validation and do not test stale-key rejection.
+KS5 = (f"TASKGRANT:KS_CALLS:0:2,1,1,1,1:{KS_NEGATIVE}", *KS1[1:3],
+       f"TASKGRANT:KS_CALLS:3:0,2,1,1,1:{KS_NEGATIVE}",
+       "TASKGRANT:KS_CALLS:5:0,0,0,0,0:0,0,0,0,0", KS1[5],
+       "TASKGRANT:KS5_QUERY_NEGATIVES:PASS", "TASKGRANT:KS5_FORGED_IDENTITY:PASS",
+       *KS1[7:])
 KS_CASES = {"volume-ks1": (KS1, "TASKGRANT:CASE:VOLUME_KS1:PASS"),
             "volume-ks3": (KS3, "TASKGRANT:CASE:VOLUME_KS3:PASS"),
-            "volume-ks4": (KS4, "TASKGRANT:CASE:VOLUME_KS4:PASS")}
+            "volume-ks4": (KS4, "TASKGRANT:CASE:VOLUME_KS4:PASS"),
+            "volume-ks5": (KS5, "TASKGRANT:CASE:VOLUME_KS5:PASS")}
 # B I5: an issuer exit or fault before the case ends is terminal (raw 35).
 KS_ISSUER_ENDED = "TASKGRANT:FAIL:KS_ISSUER_ENDED"
 # Only the K case may print these; the other volume cases must not.

@@ -1072,7 +1072,9 @@ pub(super) mod ks {
 
     /// A condition 1 (c7389876760): the exact live slots; slot 4 stays dead.
     pub(in super::super) const LIVE: [usize; 5] = [BROKER, OWNER, VOLUME, HELPER, SERVICE];
-    const CASE: u64 = if cfg!(feature = "test-task-grant-volume-ks4") {
+    const CASE: u64 = if cfg!(feature = "test-task-grant-volume-ks5") {
+        5
+    } else if cfg!(feature = "test-task-grant-volume-ks4") {
         4
     } else if cfg!(feature = "test-task-grant-volume-ks3") {
         3
@@ -1088,6 +1090,8 @@ pub(super) mod ks {
     const B_SWEPT: u64 = 744;
     const B_GONE: u64 = 752;
     const B_LIVE: u64 = 760;
+    /// KS5: the claimed actor from the helper's actual received request.
+    const B_CLAIM: u64 = 776;
     /// Owner and helper word: the KS case their scripts follow.
     const C_CASE: u64 = 88;
     /// KS3/KS4 owner word (zeroed at start): the kernel's cue for its next READ.
@@ -1226,6 +1230,11 @@ pub(super) mod ks {
         for slot in [OWNER, HELPER] {
             put(s, slot, C_CASE, CASE);
         }
+        if CASE == 5 {
+            // A session key is an identifier, not authority. The helper uses
+            // it only to probe D1 with absent and wrong-type observe handles.
+            put(s, HELPER, 104, keys[1]);
+        }
         // B I1a-I1c: the unchanged volume ELF cannot call 0xD2-0xD4 itself;
         // the kernel injects them once, here, through the trap's dispatch
         // function with slot 2's live identity.
@@ -1239,6 +1248,9 @@ pub(super) mod ks {
     }
 
     pub(super) fn poll(s: &mut State, done: u64) -> Option<*const u64> {
+        if CASE == 5 {
+            return forged_identity(s, done);
+        }
         if CASE == 4 {
             return switch_sessions(s, done);
         }
@@ -1265,6 +1277,23 @@ pub(super) mod ks {
             return None;
         }
         verdict(s, helper)
+    }
+
+    /// KS5 has no issuer transition: wait for the broker's completed helper
+    /// request and the still-live helper's acknowledgement. Its startup page
+    /// must remain mapped until the kernel has read the syscall evidence.
+    fn forged_identity(s: &mut State, done: u64) -> Option<*const u64> {
+        if done != 1 || word(s, BROKER, B_FIXTURE) != 1 || word(s, BROKER, B_STEP) != 1 {
+            return None;
+        }
+        require(
+            s.processes[HELPER].status != Status::Dead,
+            b"KS5_HELPER_EXIT",
+        );
+        if word(s, HELPER, 576) != 1 {
+            return None;
+        }
+        verdict(s, evidence().clients[1])
     }
 
     /// KS3 conductor (A c7389340632, B's review on #841). Each cue waits for
@@ -1493,7 +1522,7 @@ pub(super) mod ks {
                 // The parked owner ends before its session's issuer.
                 &[BROKER, OWNER, VOLUME, SERVICE],
             )
-        } else {
+        } else if CASE == 4 {
             // KS4: the first denial keeps the grant until the sweep retires
             // it for the changed switch epoch. Returning to K1 cannot revive
             // it; neither READ reaches the volume or prompts a user.
@@ -1541,6 +1570,58 @@ pub(super) mod ks {
                 [0, 0, 0, 5, 0],
                 &[BROKER, OWNER, VOLUME, SERVICE],
             )
+        } else {
+            // KS5: a helper in user 2 claims the owner PID, but the kernel
+            // sender and helper session are authoritative. Owner scope denies
+            // before object/grant lookup, volume access or prompt creation.
+            require(
+                s.processes[OWNER].status != Status::Dead
+                    && session::retire_kills() == 0
+                    && key_o >> 32 == 1
+                    && key_h >> 32 == 1
+                    && e.session_query(broker, observe, key_o)
+                        .map(|r| (r.state, r.switch_epoch))
+                        == Ok((SESSION_ACTIVE, 1))
+                    && e.session_query(broker, observe, key_h)
+                        .map(|r| (r.state, r.switch_epoch))
+                        == Ok((SESSION_ACTIVE, 0)),
+                b"KS5_SESSIONS",
+            );
+            require(
+                word(s, BROKER, B_CLAIM) == owner
+                    && word(s, BROKER, 216) == 1
+                    && word(s, BROKER, 256) == entry(helper_pid, OP_READ, 1, NO)
+                    && word(s, BROKER, 264) == 0
+                    && volume_calls == 0
+                    && word(s, BROKER, 424) == STARTUP_CALLS
+                    && word(s, BROKER, 432) == STARTUP_CALLS
+                    && [144, 192, 200, 224].map(|offset| word(s, BROKER, offset)) == [1, 0, 1, 0],
+                b"KS5_BROKER_LOG",
+            );
+            require(
+                [B_AT_USE, B_SWEPT, B_GONE, B_LIVE, B_LIVE + 8]
+                    .map(|offset| word(s, BROKER, offset))
+                    == [0, 0, 0, 1, 0]
+                    && [192, 200, 208].map(|offset| word(s, OWNER, offset)) == [0, 0, 0]
+                    && s.processes[HELPER].pid == helper_pid
+                    && s.processes[HELPER].status != Status::Dead
+                    && [192, 200, 208, 576].map(|offset| word(s, HELPER, offset)) == [NO, GO, 0, 1],
+                b"KS5_RETIREMENT",
+            );
+            // The helper has no OBSERVE authority. D1 validates its handle
+            // before a forged key, so these prove BadHandle/Type, not stale
+            // generation rejection. Both calls are actual ring-3 syscalls.
+            require(
+                [560, 568].map(|offset| word(s, HELPER, offset))
+                    == [Error::BadHandle.code() as u64, Error::Type.code() as u64],
+                b"KS5_QUERY_NEGATIVES",
+            );
+            (
+                b"TASKGRANT:KS5_QUERY_NEGATIVES:PASS\nTASKGRANT:KS5_FORGED_IDENTITY:PASS\n",
+                [2, 1, 1, 1, 1],
+                [0; 5],
+                &[BROKER, OWNER, VOLUME, HELPER, SERVICE],
+            )
         };
         // B I1 and the pinned totals (KS1 = exactly 4 broker session calls,
         // client-gone first; KS3 = 6: setup 1, (a) 1 + sweep 1, (b) 1 +
@@ -1554,11 +1635,12 @@ pub(super) mod ks {
             )
         };
         let negative = [0, 0, 1, 1, 1];
+        let helper_calls = if CASE == 5 { [0, 2, 1, 1, 1] } else { negative };
         let expected: [([u32; 5], [u32; 5]); 6] = [
             (broker_calls, negative),
             (negative, negative),
             ([0; 5], [0; 5]),
-            (negative, negative),
+            (helper_calls, negative),
             ([0; 5], [0; 5]),
             (service_calls, [0; 5]),
         ];
@@ -1584,9 +1666,9 @@ pub(super) mod ks {
             fail(b"NO_BASELINE");
         };
         let (published, completed, block_idle) = m5::broker_summary();
-        // KS4 denies both READs before the volume; all other current KS
-        // cases serve one READ and must advance the disk counter.
-        let disk_reads_ok = if CASE == 4 {
+        // KS4/KS5 deny every READ before the volume; KS1/KS3 serve one READ
+        // and must advance the disk counter.
+        let disk_reads_ok = if matches!(CASE, 4 | 5) {
             published[0] == startup_reads
         } else {
             published[0] > startup_reads
@@ -1638,7 +1720,8 @@ TASKGRANT:KS_DIALOG_NEGATIVE:NOT_RUN:SLOT4_NEVER_SPAWNED\n",
         serial::write(match CASE {
             1 => b"TASKGRANT:CASE:VOLUME_KS1:PASS\n",
             3 => b"TASKGRANT:CASE:VOLUME_KS3:PASS\n",
-            _ => b"TASKGRANT:CASE:VOLUME_KS4:PASS\n",
+            4 => b"TASKGRANT:CASE:VOLUME_KS4:PASS\n",
+            _ => b"TASKGRANT:CASE:VOLUME_KS5:PASS\n",
         });
         serial::write(b"TASKGRANT:PASS\nM1:PASS\n");
         serial::exit(0x10)
