@@ -6386,6 +6386,13 @@ ID, date, status, context, alternatives, decision, rationale/sources, consequenc
 
 **ADR-019 — Windows development package and read-only virtio ESP.** Rust 1.90.0/MSVC uses the existing Visual Studio 2026/SDK. QEMU 11.1.0 and the matching CODE/VARS pair come from the same recorded Windows package; hashes are recorded in docs/verification/toolchain-provenance.json. This is the permitted development variant, not the byte-identical reference build. The original IDE drive produced `Block node is read-only` before loader execution; the ESP therefore uses `if=virtio,readonly=on`. Every run receives its own ESP/VARS copy, without network or host disk. Actual cold boots and failure trials are recorded in docs/verification/boot-runs.json. Revise for other firmware/platforms; removing the separate tool directory restores the host without a global PATH change.
 
+> Note (3 December 2026, G): the `docs/verification/boot-runs.json` named above was
+> replaced on `main` by a removal-only sanitised copy in pull request #740. Its
+> provenance is `docs/verification/boot-runs-sanitised-20261202/PROVENANCE.json`;
+> the original stays readable as
+> `git show c5eb6529:docs/verification/boot-runs.json`. The decision itself is
+> unchanged.
+
 **ADR-020 — Fixed kernel span 32–48 MiB and BootInfo 1.1.** In the actual OVMF map, the original 2–18 MiB interval overlaps ACPI NVS and BootServicesData. AllocatePages rejected the reservation with EFI_NOT_FOUND; diagnosis in local build/run/smoke-fe68c261dd/result.json. The profile now uses `[0x02000000,0x03000000)`, the same 16 MiB. Loader, parser, linker and fixtures were changed together; the header is still 128 bytes with the same offsets, but explicitly requires ABI 1.1. ABI 1.0 is rejected. No occupied firmware memory is reused. The full acceptance sequence with these values passes. Rollback requires jointly adjusting both binaries/validator/linker and a demonstrably suitable firmware map; never introduce an address fallback alone.
 
 **ADR-021 — Static GOT in .data.** The compiler produces five statically resolved pointers. They are explicitly placed in the existing RW .data output section; no runtime relocation handler or extra segment is added. Build inspection continues to reject dynamic metadata, relocations and unknown allocatable sections. The three ELF load segments and hashes are recorded in docs/verification/boot-manifest.json. M1 checks segment intent; actual W^X enforcement remains M2.
