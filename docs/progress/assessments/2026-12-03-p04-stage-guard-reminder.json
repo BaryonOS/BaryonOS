@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
+  "assessment_basis": "parent_commit",
+  "branch": "p/nas-stage-guard-reminder-20261203",
+  "task": "P04 follow-up requested by K on #783: note beside the NAS stage features in kernel/Cargo.toml that a new stage must join the legacy compile_error guard",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Comment-only change in kernel/Cargo.toml: two lines above the NAS stage features state that a new non-recover stage feature must also be added to the any(...) list of the native-smp-legacy compile_error guard in kernel/src/main.rs. No feature, build profile, runtime behaviour, gate or criterion changes; P04 stays open.",
+  "criteria": ["P04"]
+}

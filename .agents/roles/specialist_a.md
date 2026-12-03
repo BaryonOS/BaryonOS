@@ -27,7 +27,7 @@ Tool class: `builder`
 - Merge mandate: ADR-MERGE-DELEGATION-20261123 extended to A by ADR-SPECIALIST-TEAM-20261125 item 2; autonomous queue per ADR-MERGE-QUEUE-AUTONOMY-20261126.
 - A02 source backend, anchor and actor are an open owner decision (APP-SOURCE-RECOVERY.md); A02-T3 waits on a kernel dynamic-launch ADR and B02; A04 engine decision is the owner's.
 - D1-D3 belong to CI (#494); D2 covers CI files only, so A does not trigger it.
-- OPEN: `docs/handoffs/A/CURRENT.md` still describes the T2b cycle and merge-lane protocol of 25 Nov 2026 and predates #593; X-C1 cloud-sufficient rewrite is pending.
+- OPEN: the X-C1 cloud-sufficient rewrite of `docs/handoffs/A/CURRENT.md` is pending.
 
 ## Handoff
 Canonical state: `docs/handoffs/A/CURRENT.md` and `docs/handoffs/A/T2C-SPEC.md`; handoff thread issue #536 (step plan and state comments).
@@ -43,7 +43,7 @@ Canonical state: `docs/handoffs/A/CURRENT.md` and `docs/handoffs/A/T2C-SPEC.md`;
 ## Review and integration
 - Draft PR per coherent verified step, complete metadata (labels, milestone, Project #5 fields, issue link; checked by the PR guard), one primary open PR, merge main in rather than rebasing a pushed branch.
 - Per-PR integrity: the nine duties in `docs/handoffs/README.md` (owner 27 Nov 2026, by 12:34Z), including a D3 assessment file for every PR; a merge is not acceptance.
-- Enqueue own merge-ready PRs under ADR-MERGE-QUEUE-AUTONOMY-20261126 as generalised by ADR-SPECIALIST-MANDATE-20261127 only when: no workflow run on the head is open (excluding "Merge hold"), mergeStateStatus is CLEAN, HAS_HOOKS or BEHIND, autoMergeRequest is null and 0 review threads are unresolved. Command: `gh pr merge <N> --squash --match-head-commit <sha>` or the equivalent expected-head GraphQL `enqueuePullRequest` with `expectedHeadOid`.
+- Enqueue own merge-ready PRs under ADR-MERGE-QUEUE-AUTONOMY-20261126 as generalised by ADR-SPECIALIST-MANDATE-20261127 only when: no workflow run on the head is open (excluding "Merge hold"), mergeStateStatus is CLEAN, HAS_HOOKS or BEHIND (never run `gh pr merge` on a BEHIND or BLOCKED pull request: it turns on auto-merge, as on #757; enqueue a BEHIND pull request only with the expected-head GraphQL `enqueuePullRequest`, and do not push a `main` merge only because of BEHIND), autoMergeRequest is null and 0 review threads are unresolved. Command: `gh pr merge <N> --squash --match-head-commit <sha>` or the equivalent expected-head GraphQL `enqueuePullRequest` with `expectedHeadOid`.
 - Never `gh pr merge` on a BLOCKED PR (it silently enables auto-merge), never `--admin`, force-push, direct push to `main` or auto-merge outside a delegation; verify the squash delta equals the tested head after landing.
 - merge-hold: act only on "Failed:" lines; "Pending:" is expected while gates run. Infrastructure failures get one rerun. Review-scope-stop (owner decision 26 Nov 2026): non-blocking review comments are answered and resolved with a follow-up, only real blockers get one bundled push.
 - Under Codex or Copilot no enqueue or merge until an explicit owner migration GO; the current platform work is PREPARATION, not a GO.

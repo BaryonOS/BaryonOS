@@ -11,8 +11,7 @@ in `docs/progress.json`, the S09 specifications and GitHub.
   properties.
 - **Mandate:** the project owner's specialist assignment of 24 November 2026
   under `ADR-MERGE-DELEGATION-20261123`: S commits, reviews, repairs and
-  squash-merges its own PRs with the expected-head procedure. One primary
-  open PR at a time. No force-push, admin bypass, direct `main` push or
+  squash-merges its own PRs with the expected-head procedure. No force-push, admin bypass, direct `main` push or
   weakened test.
 - **Working rules:** a new cycle starts on a fresh branch from `origin/main`;
   native evidence is bound to the tested head; a merged slice does not accept
@@ -37,13 +36,16 @@ in `docs/progress.json`, the S09 specifications and GitHub.
   --json databaseId,workflowName,status --jq '[.[] | select(.status !=
   "completed" and .workflowName != "Merge hold")]'` must print exactly `[]`;
   any other output, including empty output on an API error, means wait.
-- **Open PRs:** at most one primary S PR; its number, head and state are in
-  the live handoff. S pushes and enqueues its own merge-ready PRs without a
-  guard or owner permission (`ADR-MERGE-QUEUE-AUTONOMY-20261126`,
-  `ADR-GOVERNANCE-AUTONOMY-20261127` item 4); a change to the lead-owned
-  `docs/DECISIONS.md` still follows its own review rule. Copilot review quota
-  is exhausted until 3 December 2026 and Codex review quota is exhausted; use
-  an independent subagent review.
+- **Open PRs:** their numbers, heads and states are in the live handoff. S
+  pushes its own PRs and enqueues a merge-ready one without a per-PR owner
+  permission (`ADR-MERGE-QUEUE-AUTONOMY-20261126`,
+  `ADR-GOVERNANCE-AUTONOMY-20261127` item 4), but only after the PR guard
+  reports green on the exact head and the pre-enqueue checks under "Merge
+  procedure" pass. Only the PR guard polls GitHub, CI and the merge queue
+  (owner steering of 3 December 2026); S runs no pollers and does one live
+  check right before an enqueue or a repair. A change to the lead-owned
+  `docs/DECISIONS.md` still follows its own review rule. Codex review quota
+  is exhausted; use an independent subagent review.
 - **Roadmap sprint (#667):** S works on S09 only. Its remaining items are the
   `remaining` fields of the S09 `delivery_review` rows in `docs/progress.json`
   and the `GOLF S09` checklist comment on #667, one box per item with its
@@ -181,12 +183,18 @@ with U; R8 review and the owner's activation decision. The post-wake remount
 code and its native PW cases follow H's T5d-T, T5e and UNLOCK.
 
 Merge procedure (owner decision of 26 November 2026, confirmed in the S
-session): S enqueues its own merge-ready PRs in the merge queue without a
-per-PR lane grant (mergeStateStatus `CLEAN`, `autoMergeRequest` null, no
-unresolved thread, open-run check exactly `[]`, then the GraphQL
+session, amended on 2 and 3 December 2026): S enqueues its own merge-ready
+PRs in the merge queue without a per-PR lane grant, after the PR guard's green
+on the exact head. Immediately before the enqueue, one live check requires
+mergeStateStatus `CLEAN`, `autoMergeRequest` null, no unresolved thread and
+the open-run check above printing exactly `[]`. Then
+`python3 -B tools/privacy_diff_scan.py --base "$(git merge-base origin/main
+HEAD)"` must exit 0 on a local detached merge of the head with current
+`origin/main`; that merge is pushed only for a real integration conflict or a
+changed gate, not because the PR is behind. The enqueue itself is the GraphQL
 `enqueuePullRequest` mutation with `expectedHeadOid`; `gh pr merge` on a
-`BLOCKED` PR silently enables auto-merge); the PR guard
-coordinates order and dependencies. Non-blocking review comments on a pushed
+`BLOCKED` PR silently enables auto-merge. The PR guard coordinates order and
+dependencies. Non-blocking review comments on a pushed
 PR are answered, resolved and recorded on the tracking issue, not pushed.
 
 Primary sources for this procedure, checked on 27 November 2026:
