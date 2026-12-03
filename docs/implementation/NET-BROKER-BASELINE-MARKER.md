@@ -1,6 +1,7 @@
 # Network broker baseline-count marker (FR-R02 step 4)
 
-Status: draft contract, slice 1 implemented. Owner: N. Consumer: R's FR-R02
+Status: draft contract; slice 1 implemented, slice 2 implemented on the backup branch
+`n/fr-r02-s2-measure-wip` (not on #779 until the slice 3 runners accept its lines). Owner: N. Consumer: R's FR-R02
 preregistration ([#749](https://github.com/BaryonOS/BaryonOS/pull/749), §3.1 and §3.2).
 
 ## Purpose
@@ -30,46 +31,110 @@ difference fails the cycle. There is no limit value: the comparison is strict eq
 
 ## Sample points
 
-Both points are kernel-observable events, never the service declaring itself idle
-(that would be circular).
+All sample points are kernel-observable events, never the service declaring itself idle
+(that would be circular). R's decision (a) to (e) on
+[#749 issuecomment-7378239496](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7378239496)
+applies.
 
-- **BASE:** when the kernel first observes the service ready (report word 400 equal to
-  1). The requests word (432) must still be 0; otherwise the baseline was taken after a
-  network action and the run fails (`BASELINE_LATE`).
-- **AFTER:** when the kernel observes the exit of the step-(4) client. The client
-  contract: it closes every connection and observes a terminal state through `State`
-  (`Closed`, or `TimedOut` for a connect that timed out) before it exits, so no settle
-  time (a new number) is needed. The host tests show that a socket no longer counts as
-  live at the tick on which `State` first reports `TimedOut`.
+- **BASE (BASE_1):** the network owner's first NIC syscall after its ready word (report
+  word 400 equal to 1). That syscall is the service's first network action and precedes,
+  on the same pass, its first app receive; a timer poll could observe the ready word only
+  after a request was already handled. The requests word (432) must still be 0; otherwise
+  the run fails with `BASELINE_LATE`.
+- **BASE_n, n > 1 (24-hour boot, decision (d)):** sampled at the kernel's cycle-start event
+  of cycle n (proposal below). Word 432 is cumulative and cannot guard BASE_n. The guard is
+  the order of events instead: AFTER_{n-1} precedes `CYCLE:BEGIN:n`, and the step-(4)
+  client of cycle n is spawned only after it. The runner requires BASE_n == BASE_1 for
+  every n, so a leak outside the client window (for example in `process_died` handling)
+  is not absorbed by a per-cycle baseline.
+- **AFTER (decision (a)):** at the exit of the cycle's one designated step-(4) client,
+  before its engine record dies. At that point no other client of the cycle holds a
+  connection. The client contract: it closes every connection and observes a terminal
+  state through `State` (`Closed`, or `TimedOut` for a connect that timed out) before it
+  exits, so no settle time (a new number) is needed; it keeps its service endpoints open
+  until it exits, because the service retires a slot, and closes that slot's endpoint
+  handles, as soon as the endpoints go. The host tests show that a socket no longer counts
+  as live at the tick on which `State` first reports `TimedOut`.
+- **Shutdown word (decision (b)):** the service sets report word 528 to 1 before it closes
+  any handle of its teardown, and then exits. An AFTER sample that sees 528 != 0 fails as
+  `BASELINE_LATE_AFTER` and never passes.
+
+## Verdict
+
+At the designated client's exit the kernel decides, in this order, with the pure function
+`kernel_core::net_baseline::verdict` (host-tested):
+
+1. **Missing (decision (e)):** no BASE, the service is already gone (the device-reset
+   pattern), or an engine record is unreadable: `NETSVC:FAIL:BASELINE_MISSING`. Two
+   unreadable records never compare equal.
+2. **Late:** word 528 != 0: `NETSVC:FAIL:BASELINE_LATE_AFTER`.
+3. **Strict equality (decision (c)):** `process_usage(service).handles` and
+   `live_sockets()` (word 672) at AFTER both equal BASE: `NETSVC:BASELINE:PASS`; any
+   difference, up or down: `NETSVC:FAIL:BASELINE_LEAK`.
+
+Every failure stops the run. A designated client that never exits produces no verdict
+line; the runner fails that cycle as missing, and never skips or passes it.
+
+**Scope.** The verdict applies only to the designated step-(4) client of a cycle profile
+and to slice 4's leaking-client case. The existing multi-client native cases (DHCP,
+normal, revoke, slirp, link, device reset) keep printing AFTER at every client exit as
+diagnostic lines, with no verdict and no failure on word 528. Their PASS markers are
+unchanged.
 
 ## Markers
 
-In serial order, each exactly once:
+Per boot, in serial order:
 
 ```
-NETSVC:BASELINE:HANDLES:<20 digits>
-NETSVC:BASELINE:SOCKETS:<20 digits>
-NETSVC:AFTER:HANDLES:<20 digits>
-NETSVC:AFTER:SOCKETS:<20 digits>
-NETSVC:BASELINE:PASS
+NETSVC:BASELINE:HANDLES:<20 digits>     once, BASE_1
+NETSVC:BASELINE:SOCKETS:<20 digits>     once, BASE_1
+NETSVC:AFTER:HANDLES:<20 digits>        diagnostic: at every client exit while the service lives
+NETSVC:AFTER:SOCKETS:<20 digits>        diagnostic: as above
+NETSVC:BASELINE:PASS                    designated client only, right after its AFTER pair
 ```
 
-On a difference the kernel prints `NETSVC:FAIL:BASELINE_LEAK` and stops. The runner
-requires the five markers at their serial positions and recomputes the equality from the
-four values itself; it does not trust the verdict line alone.
+In a cycle profile, each cycle n contributes `CYCLE:BEGIN:<n>`, then for n > 1 its BASE_n
+pair, then the designated client's AFTER pair and verdict, before `CYCLE:BEGIN:<n+1>`.
+The runner requires these markers at their serial positions and recomputes the equality
+from the printed values itself; it does not trust the verdict line alone.
+
+## Cycle-start event (proposal, N with K)
+
+R's combined-cycle runner has no cycle-start event yet. One event serves both BASE_n and
+K's end-of-cycle memory report (#749 issuecomment-7377802522, item 7). Proposal, for K's
+review:
+
+```
+CYCLE:BEGIN:<20 digits>
+```
+
+1. **Kernel-observed and deterministic.** The kernel prints it from a kernel-held `u64`
+   cycle counter, at the point where it makes the first process of step (1) of that cycle
+   runnable. No host time, runner time or ring-3 word is input to the event or its index.
+2. **Exactly once per cycle, before step (1),** carrying the cycle index. The index starts
+   at 1 and increases by one per cycle; nothing else writes it. Each cold-start boot runs
+   one cycle and prints `CYCLE:BEGIN:00000000000000000001` once.
+3. **No new syscall, capability, right or IPC tag.** It is a serial line in the kernel's
+   existing spawn path. BASE_n reuses the read-only sample of this contract at the same
+   call site.
+4. **Runner checks.** The runner fails on a missing, duplicate or out-of-order index, and
+   on any cycle marker (BASE_n, AFTER, verdict, K's memory lines) that is not between its
+   own `CYCLE:BEGIN:<n>` and `CYCLE:BEGIN:<n+1>` (or the end of the boot).
+
+BASE_1 is not moved to `CYCLE:BEGIN:1`: the service may become ready before or after that
+event, and its first NIC syscall after word 400 remains the BASE_1 point, guarded by word
+432. K's memory report keeps its own sample point (after step (4), before any shutdown,
+host kill or injected cut) and uses the same index.
 
 ## Slices
 
 | Slice | Content | State |
 |---|---|---|
 | 1 | `Service::live_sockets()` and host tests: a leaked socket keeps the count above baseline; close, revoke, connect timeout and retire of a live socket return it to baseline | implemented |
-| 2 | service publishes the count (append-only report word); shared kernel helper in `kernel/src/m2/m3/network.rs` samples, compares and prints; used by `network_dhcp.rs` (DHCP, slirp) and `network_service.rs` (link, device reset, revoke) | not implemented |
-| 3 | runner checks in `tools/run_network_dhcp.py` and `tools/run_network_service.py`, with unit tests that reject missing, duplicate, out-of-order and unequal markers | not implemented |
+| 2 | service publishes the count (report word 672) and sets word 528 before its teardown; shared kernel helper in `kernel/src/m2/m3/network.rs` samples BASE_1, prints diagnostic AFTER lines from `network_dhcp.rs` (DHCP, slirp) and `network_service.rs` (link, device reset, revoke), and judges a designated client with `kernel_core::net_baseline::verdict` | implemented on `n/fr-r02-s2-measure-wip`; no in-tree profile designates a client yet |
+| 3 | runner checks in `tools/run_network_dhcp.py` and `tools/run_network_service.py` that accept the diagnostic lines, with unit tests that reject missing, duplicate, out-of-order and unequal markers; a positive native case with one designated step-(4) client | not implemented |
 | 4 | negative native case: a client that leaks one socket must fail with `BASELINE_LEAK` | not implemented |
 
 Coverage note: §3.1 requires the check after every network fault row. Until slices 2 to
-4 cover each row, the freeze must not cite this marker for an uncovered row. The sample
-points above cover one cycle per boot (the cold-start series). A per-cycle BASE for the
-persistent 24-hour boot is not specified yet (open question on
-[#749](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7377422980)); that
-profile belongs to R's combined runner.
+4 cover each row, the freeze must not cite this marker for an uncovered row. BASE_n for the
+24-hour boot depends on the cycle-start event above, which R's combined runner implements.
