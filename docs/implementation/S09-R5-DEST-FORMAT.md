@@ -58,7 +58,7 @@ test-volume-dest-format = ["test-volume-archive-device", "monotonic-clock"]
 
 | Binary | Source (proposed) | Role | Build feature |
 |---|---|---|---|
-| destination service | new crate `services/destination-native` (`no_std` ring-3 entry around `destination_core::service`); `destination-core` keeps `#![forbid(unsafe_code)]` | the service of 2.1: one control lane, the operation lanes, the disk-1 scope | `test-dest-id`: FORMAT writes a fixed 16-byte ID, holds no `Entropy` handle, and prints `DEST:ID:TEST-ONLY` on every FORMAT evidence line. Off by default; `tools/build.py` enables it only for a `test-volume-dest-*` profile build and refuses it for every other profile (a ring-3 crate cannot see kernel features, so the build tool is the gate, with a host test of that refusal) |
+| destination service | new crate `services/destination-native` (`no_std` ring-3 entry around `destination_core::service`); `destination-core` keeps `#![forbid(unsafe_code)]` | the service of 2.1: one control lane, the operation lanes, the disk-1 scope | `test-dest-id`: FORMAT writes a fixed 16-byte ID, holds no `Entropy` handle, and prints `DEST:ID:TEST-ONLY` as its own line before the FORMAT evidence lines (each numbered line once, as `tools/dest_format_check.py` reads them). Off by default; `tools/build.py` enables it only for a `test-volume-dest-*` profile build and refuses it for every other profile (a ring-3 crate cannot see kernel features, so the build tool is the gate, with a host test of that refusal) |
 | dialog driver | test-only ring-3 app `dest-dialog` | the scripted control-lane client of R5 (4.3) | none: this app is test-only and is never part of a product profile |
 
 `tools/build.py` builds both with their own target directories, like the
@@ -93,7 +93,7 @@ The pass needs every one of these, plus the raw QEMU exit code 33:
 
 | Marker | Expected | Source |
 |---|---|---|
-| `DEST:ID:TEST-ONLY` | present | service, on each FORMAT evidence line |
+| `DEST:ID:TEST-ONLY` | present | service, its own line before the FORMAT evidence |
 | `DEST:CATALOG:SEQ=` | 1 | service report, checked against the oracle |
 | `DEST:ENTRIES=` | 0 | service report, checked against the oracle |
 | `DEST:NEXT_FREE=` | 16 | service report, checked against the oracle |
@@ -154,7 +154,9 @@ M6e gate or only `host-quality`.
 1. K reserves `test-volume-dest-format` (and the `test-volume-dest-*` prefix),
    or proposes another name.
 2. Build `services/destination-native` with `test-dest-id`, with host tests
-   for the feature gate and the label.
+   for the feature gate and the label. **Host part done:** the evidence
+   writer, `TestId` and `tools/build.py` `dest_service_features`, pinned by
+   `tests/test_volume_destination_native.py`; the ring-3 entry follows with step 4.
 3. Build the `dest-dialog` app.
 4. Make the kernel changes: profile, case 34, grants, `DEST:*` counters.
 5. Add the runner case and the `PLAN` entry; run locally under QEMU TCG with

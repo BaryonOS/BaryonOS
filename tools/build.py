@@ -62,6 +62,21 @@ NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-syst
 TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied")
 RANDOM_FEATURES = ("native-system-random", "test-system-random-sdk", "test-system-random-unknown", "test-system-random-wrong-caller")
 IMAGE_FEATURES = ("native-system-images",)
+# S09 R5 (S09-R5-DEST-FORMAT.md section 4): the reserved destination-stage prefix.
+DEST_PROFILE_PREFIX = "test-volume-dest-"
+
+
+def dest_service_features(kernel_feature):
+    """Cargo features of services/destination-native for one kernel profile.
+
+    The fixed test destination ID (`test-dest-id`) exists only for a
+    `test-volume-dest-*` profile build; every other profile is refused, since
+    the ring-3 crate cannot see kernel features itself.
+    """
+    name = kernel_feature or ""
+    if not name.startswith(DEST_PROFILE_PREFIX) or name == DEST_PROFILE_PREFIX:
+        raise SystemExit(f"destination-native test-dest-id refused for profile {kernel_feature!r}")
+    return ("test-dest-id",)
 SYSTEM_CLOCK_FEATURES = ("native-system-clock",)
 POWER_SYSTEM_FEATURES = ("native-system-power", "test-system-power-flush-error", "test-system-power-flush-timeout", "test-system-s3", "test-system-s3-reinit", "test-system-s3-held-completion")
 # H05-T5c: virtio-blk re-init after the wake and its labelled quarantine injections.
