@@ -107,7 +107,7 @@ The pass needs every one of these, plus the raw QEMU exit code 33:
 
 Implemented as `tools/dest_format_check.py` (`check_output`, `check_image`;
 the fixed test ID `DEST-TEST-ONLY\x00\x01`), with host tests in
-`tests/test_dest_format_check.py` covering one good run and each mutation
+`tests/test_volume_dest_format_check.py` covering one good run and each mutation
 below. After the run, `tools/destination_disk.py` parses the disk-1 image with the
 scope (4, 2040) taken from the profile. It requires:
 - a mounted state, sequence 1, 0 records, `next_free` 16 and formatted count 2040;
