@@ -61,15 +61,17 @@ class KsProfileTests(unittest.TestCase):
     volume profile, built as one gated case per build and in no other list."""
 
     KS1 = "test-task-grant-volume-ks1"
+    KS3 = "test-task-grant-volume-ks3"
 
     def test_ks_is_a_leaf_feature_on_the_volume_profile(self):
         import tomllib
         cargo = tomllib.loads((ROOT / "kernel/Cargo.toml").read_text(encoding="utf-8"))["features"]
         self.assertEqual(cargo["test-task-grant-volume-ks"], ["native-task-grant-volume"])
-        self.assertEqual(cargo[self.KS1], ["test-task-grant-volume-ks"])
+        for leaf in (self.KS1, self.KS3):
+            self.assertEqual(cargo[leaf], ["test-task-grant-volume-ks"])
         users = sorted(name for name, implied in cargo.items()
                        if any(item.startswith("test-task-grant-volume-ks") for item in implied))
-        self.assertEqual(users, [self.KS1])
+        self.assertEqual(users, [self.KS1, self.KS3])
         m3 = (ROOT / "kernel/src/m2/m3.rs").read_text(encoding="utf-8")
         for guard in ('compile_error!("the KS session-end cases use the non-ask volume profile only")',
                       'compile_error!("choose exactly one KS case")'):
@@ -77,11 +79,12 @@ class KsProfileTests(unittest.TestCase):
 
     def test_build_accepts_one_ks_case_in_no_product_list(self):
         import build
-        self.assertEqual(build.TASK_GRANT_KS_FEATURES, (self.KS1,))
+        self.assertEqual(build.TASK_GRANT_KS_FEATURES, (self.KS1, self.KS3))
         self.assertNotIn("test-task-grant-volume-ks", build.KERNEL_FEATURES)
-        holders = sorted(name for name, value in vars(build).items()
-                         if name.isupper() and isinstance(value, (list, tuple)) and self.KS1 in value)
-        self.assertEqual(holders, ["KERNEL_FEATURES", "TASK_GRANT_KS_FEATURES", "TASK_GRANT_VOLUME_FEATURES"])
+        for leaf in (self.KS1, self.KS3):
+            holders = sorted(name for name, value in vars(build).items()
+                             if name.isupper() and isinstance(value, (list, tuple)) and leaf in value)
+            self.assertEqual(holders, ["KERNEL_FEATURES", "TASK_GRANT_KS_FEATURES", "TASK_GRANT_VOLUME_FEATURES"])
         self.assertFalse([feature for feature in build.KERNEL_FEATURES if "," in feature])
         import subprocess
         refused = subprocess.run([sys.executable, "-B", str(ROOT / "tools/build.py"), "--kernel-feature",

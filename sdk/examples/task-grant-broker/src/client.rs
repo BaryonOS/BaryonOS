@@ -6,7 +6,8 @@
 //! including a forged RETIRE and a read after the owner has exited.
 //! Role 3 (A03 slice 1 ask cases only) is the TEST dialog stub, see `dialog`.
 //! Role 4 (A03 KS builds only, #536) is the TEST session service, see
-//! `service`; word 88 non-zero selects the KS scripts of the owner and helper.
+//! `service`; word 88 non-zero selects the KS scripts of the owner and helper
+//! (KS3: word 96 is the owner's kernel cue).
 //!
 //! Startup words (kernel bootstrap): 0 role, 16 end-by-fault flag (owner, case
 //! `test-task-grant-fault`), 56 reply receive handle, 64 request send handle,
@@ -27,8 +28,8 @@ use nieuw_os_sdk_runtime::{
     IPC_WAIT_HORIZON_TICKS,
 };
 use nieuw_os_task_grant_broker_example::dialog::{
-    decode_prompt, encode_ask, encode_decision, Decision, OP_ASK, SESSION_ACTIVE, VERDICT_ALLOW,
-    VERDICT_DENY,
+    decode_prompt, encode_ask, encode_decision, Decision, OP_ASK, SESSION_ACTIVE, SESSION_LOCKED,
+    VERDICT_ALLOW, VERDICT_DENY,
 };
 use nieuw_os_task_grant_broker_example::{
     decode_reply, encode_request, Request, DATA_MAX, DURATION_UNTIL_CLOSE, OBJECT_ONE, OBJECT_TWO,
@@ -41,6 +42,10 @@ const DIALOG: u64 = 3;
 const SERVICE: u64 = 4;
 /// KS (#536): the kernel-written case the owner and helper scripts follow.
 const KS_CASE: u64 = 88;
+/// KS3 owner word: the kernel's cue for its next READ.
+const KS_CUE: u64 = 96;
+/// KS service word: the case its cues belong to.
+const SERVICE_CASE: u64 = 128;
 /// Dialog words (kernel bootstrap, ask cases): 56 PROMPT receive, 64 DECISION
 /// send, 72 its `SESSION_OBSERVE` handle, 176 broker PID, 184 scripted verdict
 /// (0: silent, it logs every prompt and never answers; timeout case D3).
@@ -207,9 +212,11 @@ fn dialog() -> Result<(), ()> {
 /// service: it authenticates nobody. It is the single `SESSION_ISSUE` holder
 /// and performs one kernel-cued step at a time; it never exits (B I5).
 /// Words (kernel bootstrap): 56 its issue handle, 64/72 the owner's and
-/// helper's keys, 104/112 the manifest users (I6), 80 the cue. Evidence: 88
-/// the last step done, 96 its kernel code (0 on success), 120 its value.
+/// helper's keys, 104/112 the manifest users (I6), 80 the cue, 128 the case.
+/// Evidence: 88 the last step done, 96 its kernel code (0 on success), 120
+/// its value.
 fn service() -> Result<(), ()> {
+    let case = support::word(SERVICE_CASE);
     let issue = support::word(56);
     let keys = [support::word(64), support::word(72)];
     if issue == 0 || keys.contains(&0) {
@@ -219,9 +226,12 @@ fn service() -> Result<(), ()> {
     loop {
         let cue = support::word(80);
         if cue > done {
-            let result = match cue {
+            let result = match (case, cue) {
                 // KS1: sign-out of the owner's session.
-                1 => native::session_retire(issue, keys[0]),
+                (1, 1) => native::session_retire(issue, keys[0]),
+                // KS3: lock, then unlock, the owner's session.
+                (3, 1) => native::session_set_state(issue, keys[0], SESSION_LOCKED),
+                (3, 2) => native::session_set_state(issue, keys[0], SESSION_ACTIVE),
                 _ => return Err(()),
             };
             let (code, value) = match result {
@@ -247,7 +257,18 @@ fn issuer_negatives() {
     let _ = native::session_retire(0, 0);
 }
 
+/// KS3: sleeps until the kernel's cue word reaches `step`.
+fn cue(step: u64) -> Result<(), ()> {
+    while support::word(KS_CUE) < step {
+        support::tick();
+        let now = native::monotonic_ticks().map_err(|_| ())?;
+        native::ipc_wait(&[], now + 1).map_err(|_| ())?;
+    }
+    Ok(())
+}
+
 /// KS1: the owner never ends itself; the service's retirement reaps it.
+/// KS3: it parks after its two READs; the kernel ends it at teardown.
 fn park() -> ! {
     loop {
         support::tick();
@@ -287,7 +308,17 @@ fn run() -> Result<(), ()> {
             client.call(OP_READ, OBJECT_ONE)?;
             park()
         }
-        HELPER if ks == 1 => {
+        // KS3 (#536): READ (a) on the Locked session, READ (b) after the
+        // unlock, each on the kernel's cue; the kernel judges both statuses.
+        OWNER if ks == 3 => {
+            issuer_negatives();
+            for step in 1..=2 {
+                cue(step)?;
+                client.call(OP_READ, OBJECT_ONE)?;
+            }
+            park()
+        }
+        HELPER if matches!(ks, 1 | 3) => {
             issuer_negatives();
             client.wait(STATUS_GO)?;
         }

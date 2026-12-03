@@ -1068,11 +1068,15 @@ fn probe_evidence(s: &State, owner: u64, helper: u64, n2_out: [u64; 5]) {
 #[cfg(feature = "test-task-grant-volume-ks")]
 pub(super) mod ks {
     use super::*;
-    use capability_core::{Engine, DERIVE, REVOKE, TRANSFER};
+    use capability_core::{Engine, DERIVE, REVOKE, SESSION_LOCKED, TRANSFER};
 
     /// A condition 1 (c7389876760): the exact live slots; slot 4 stays dead.
     pub(in super::super) const LIVE: [usize; 5] = [BROKER, OWNER, VOLUME, HELPER, SERVICE];
-    const CASE: u64 = 1;
+    const CASE: u64 = if cfg!(feature = "test-task-grant-volume-ks3") {
+        3
+    } else {
+        1
+    };
     /// Broker words (K c7389702357 item 7): case selector, step flag, grants
     /// retired at use, by the sweep and by `retire_process`, and the live
     /// grants after probe gates 1 and 2. Gate word 16 stays 0.
@@ -1084,15 +1088,21 @@ pub(super) mod ks {
     const B_LIVE: u64 = 760;
     /// Owner and helper word: the KS case their scripts follow.
     const C_CASE: u64 = 88;
+    /// KS3 owner word (zeroed at start): the kernel's cue for its next READ.
+    const O_CUE: u64 = 96;
     /// Service words (client ELF, role 4): 56 its `SESSION_ISSUE` handle,
     /// 64/72 the owner's and helper's keys, 104/112 the manifest users (I6),
     /// 80 the kernel's cue, 88 the last step done, 96 that step's kernel
-    /// code (two's complement, 0 for success) and 120 its value.
+    /// code (two's complement, 0 for success), 120 its value and 128 the KS
+    /// case its cues belong to.
     const SERVICE_ROLE: u64 = 4;
     const S_CUE: u64 = 80;
     const S_DONE: u64 = 88;
     const S_CODE: u64 = 96;
     const S_VALUE: u64 = 120;
+    const S_CASE: u64 = 128;
+    /// Broker word: fixture decisions applied (the KS setup grant).
+    const B_FIXTURE: u64 = 144;
     const SESSION_CALLS: [u64; 3] = [
         session::SESSION_OPEN,
         session::SESSION_SET_STATE,
@@ -1206,6 +1216,7 @@ pub(super) mod ks {
             (72, keys[1]),
             (104, OWNER_USER),
             (112, HELPER_USER),
+            (S_CASE, CASE),
         ] {
             put(s, SERVICE, offset, value);
         }
@@ -1226,6 +1237,9 @@ pub(super) mod ks {
     }
 
     pub(super) fn poll(s: &mut State, done: u64) -> Option<*const u64> {
+        if CASE == 3 {
+            return lock_unlock(s, done);
+        }
         // KS1 (b), client-gone first (K c7389702357 item 1): once the broker
         // has swept after (a) and the owner holds its reply, cue the service's
         // `session_retire(K1)`. The broker gets no message for (b).
@@ -1248,6 +1262,49 @@ pub(super) mod ks {
         verdict(s, helper)
     }
 
+    /// KS3 conductor (A c7389340632, B's review on #841). Each cue waits for
+    /// the previous step's evidence, so (a) runs only on a Locked K1 and the
+    /// unlock only after the broker has swept with K1 still Locked.
+    fn lock_unlock(s: &mut State, done: u64) -> Option<*const u64> {
+        let [observe, key_o, _] = evidence().session;
+        let broker = s.processes[BROKER].pid;
+        let k1 = || {
+            m4::engine()
+                .session_query(broker, observe, key_o)
+                .map(|r| (r.state, r.unlock_epoch))
+        };
+        // The setup grant needs an Active `session_of`: lock only after it.
+        if word(s, BROKER, B_FIXTURE) == 1 && word(s, SERVICE, S_CUE) == 0 {
+            put(s, SERVICE, S_CUE, 1);
+        }
+        if word(s, SERVICE, S_DONE) == 1 && word(s, OWNER, O_CUE) == 0 {
+            require(
+                [S_CODE, S_VALUE].map(|offset| word(s, SERVICE, offset)) == [0, 0]
+                    && k1() == Ok((SESSION_LOCKED, 0)),
+                b"KS3_LOCK",
+            );
+            put(s, OWNER, O_CUE, 1);
+        }
+        // The broker's step flag follows its sweep and R/L words of (a).
+        if word(s, BROKER, B_STEP) == 1 && word(s, SERVICE, S_CUE) == 1 {
+            put(s, SERVICE, S_CUE, 2);
+        }
+        // `unlock_epoch` 1: exactly one `Locked -> Active`.
+        if word(s, SERVICE, S_DONE) == 2 && word(s, OWNER, O_CUE) == 1 {
+            require(
+                [S_CODE, S_VALUE].map(|offset| word(s, SERVICE, offset)) == [0, 1]
+                    && k1() == Ok((SESSION_ACTIVE, 1)),
+                b"KS3_UNLOCK",
+            );
+            put(s, OWNER, O_CUE, 2);
+        }
+        let helper = evidence().clients[1];
+        if done != 1 || !helper.exited || word(s, OWNER, 200) == 0 {
+            return None;
+        }
+        verdict(s, helper)
+    }
+
     fn line(label: &[u8], counts: [[u32; 5]; 2]) {
         let mut text = [0u8; 20];
         for (index, &value) in counts.iter().flatten().enumerate() {
@@ -1265,51 +1322,121 @@ pub(super) mod ks {
         let [observe, key_o, key_h] = evidence().session;
         let broker = s.processes[BROKER].pid;
         let e = m4::engine();
-        // (b): the service's retirement ended exactly the owner, by reaping.
-        require(
-            word(s, SERVICE, S_CODE) == 0
-                && word(s, SERVICE, S_VALUE) == 1
-                && session::retire_kills() == 1
-                && s.processes[OWNER].status == Status::Dead
-                && !evidence().clients[0].exited,
-            b"KS1_RETIRE",
-        );
-        require(
-            e.session_query(broker, observe, key_o).err() == Some(Error::Revoked)
-                && e.session_query(broker, observe, key_h).map(|r| r.state) == Ok(SESSION_ACTIVE),
-            b"KS1_SESSIONS",
-        );
-        // (a): one served READ, granted from the setup fixture.
         let volume_calls = word(s, BROKER, VOLUME_LOG);
-        require(
-            word(s, BROKER, 256) == entry(owner, OP_READ, 1, OK)
-                && word(s, BROKER, 264) == 0
-                && volume_calls != 0
-                && word(s, BROKER, 424) == STARTUP_CALLS
-                && word(s, BROKER, 432) == STARTUP_CALLS + volume_calls
-                && [144, 192, 200, 224].map(|offset| word(s, BROKER, offset)) == [1, 1, 0, 0],
-            b"KS1_BROKER_LOG",
-        );
-        // SAFETY: See above.
-        let seen = unsafe { ptr::addr_of!(OWNER_SEEN).read() };
-        let content = content_words();
-        require(seen == [OK, content[0], content[1]], b"KS1_OWNER_READ");
-        // A's R/L (c7389340632): (a) 0/1; (b) 1/0 via `retire_process`.
-        require(
-            [B_AT_USE, B_SWEPT, B_GONE, B_LIVE, B_LIVE + 8].map(|offset| word(s, BROKER, offset))
-                == [0, 0, 1, 1, 0]
-                && word(s, BROKER, 448) == Error::Revoked.code() as u64
-                && word(s, BROKER, 456) == owner,
-            b"KS1_RETIREMENT",
-        );
-        require(
-            helper.pid == helper_pid
-                && helper.code == 0
-                && helper.statuses == [GO, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            b"KS1_HELPER",
-        );
-        // B I1 and the pinned total (KS1 = exactly 4 broker session calls,
-        // client-gone first): exact counts per slot, printed for the runner.
+        let (pass, broker_calls, service_calls, alive): (&[u8], _, _, &[usize]) = if CASE == 1 {
+            // (b): the service's retirement ended exactly the owner, by reaping.
+            require(
+                word(s, SERVICE, S_CODE) == 0
+                    && word(s, SERVICE, S_VALUE) == 1
+                    && session::retire_kills() == 1
+                    && s.processes[OWNER].status == Status::Dead
+                    && !evidence().clients[0].exited,
+                b"KS1_RETIRE",
+            );
+            require(
+                e.session_query(broker, observe, key_o).err() == Some(Error::Revoked)
+                    && e.session_query(broker, observe, key_h).map(|r| r.state)
+                        == Ok(SESSION_ACTIVE),
+                b"KS1_SESSIONS",
+            );
+            // (a): one served READ, granted from the setup fixture.
+            require(
+                word(s, BROKER, 256) == entry(owner, OP_READ, 1, OK)
+                    && word(s, BROKER, 264) == 0
+                    && volume_calls != 0
+                    && word(s, BROKER, 424) == STARTUP_CALLS
+                    && word(s, BROKER, 432) == STARTUP_CALLS + volume_calls
+                    && [144, 192, 200, 224].map(|offset| word(s, BROKER, offset)) == [1, 1, 0, 0],
+                b"KS1_BROKER_LOG",
+            );
+            // SAFETY: See above.
+            let seen = unsafe { ptr::addr_of!(OWNER_SEEN).read() };
+            let content = content_words();
+            require(seen == [OK, content[0], content[1]], b"KS1_OWNER_READ");
+            // A's R/L (c7389340632): (a) 0/1; (b) 1/0 via `retire_process`.
+            require(
+                [B_AT_USE, B_SWEPT, B_GONE, B_LIVE, B_LIVE + 8]
+                    .map(|offset| word(s, BROKER, offset))
+                    == [0, 0, 1, 1, 0]
+                    && word(s, BROKER, 448) == Error::Revoked.code() as u64
+                    && word(s, BROKER, 456) == owner,
+                b"KS1_RETIREMENT",
+            );
+            require(
+                helper.pid == helper_pid
+                    && helper.code == 0
+                    && helper.statuses == [GO, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                b"KS1_HELPER",
+            );
+            (
+                b"TASKGRANT:KS1_SIGN_OUT:PASS\n",
+                [2, 2, 1, 1, 1],
+                [0, 0, 0, 0, 1],
+                &[BROKER, VOLUME, SERVICE],
+            )
+        } else {
+            // KS3: K1 ends Active after one lock and one unlock; nothing was
+            // retired or reaped.
+            require(
+                [S_DONE, S_CODE, S_VALUE].map(|offset| word(s, SERVICE, offset)) == [2, 0, 1]
+                    && session::retire_kills() == 0
+                    && s.processes[OWNER].status != Status::Dead
+                    && !evidence().clients[0].exited,
+                b"KS3_SERVICE",
+            );
+            require(
+                e.session_query(broker, observe, key_o)
+                    .map(|r| (r.state, r.unlock_epoch))
+                    == Ok((SESSION_ACTIVE, 1))
+                    && e.session_query(broker, observe, key_h).map(|r| r.state)
+                        == Ok(SESSION_ACTIVE),
+                b"KS3_SESSIONS",
+            );
+            // (a) Locked: denied before any volume call; (b) Active: served.
+            let read = word(s, BROKER, VOLUME_LOG + 8);
+            require(
+                word(s, BROKER, 256) == entry(owner, OP_READ, 1, NO)
+                    && word(s, BROKER, 264) == entry(owner, OP_READ, 1, OK)
+                    && word(s, BROKER, 272) == 0
+                    && volume_calls == 0
+                    && read != 0
+                    && word(s, BROKER, 424) == STARTUP_CALLS
+                    && word(s, BROKER, 432) == STARTUP_CALLS + read
+                    && [144, 192, 200, 224].map(|offset| word(s, BROKER, offset)) == [1, 1, 1, 0],
+                b"KS3_BROKER_LOG",
+            );
+            let content = content_words();
+            require(
+                [192, 200, 208, 320, 328].map(|offset| word(s, OWNER, offset))
+                    == [NO, OK, 0, content[0], content[1]],
+                b"KS3_OWNER_READS",
+            );
+            // A's R/L (c7389340632): (a) 0/1, the sweep keeps the Locked
+            // grant; (b) 0/1. No client-gone was seen.
+            require(
+                [B_AT_USE, B_SWEPT, B_GONE, B_LIVE, B_LIVE + 8, 448, 456]
+                    .map(|offset| word(s, BROKER, offset))
+                    == [0, 0, 0, 1, 1, 0, 0]
+                    && word(s, BROKER, B_STEP) == 2,
+                b"KS3_RETIREMENT",
+            );
+            require(
+                helper.pid == helper_pid
+                    && helper.code == 0
+                    && helper.statuses == [GO, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                b"KS3_HELPER",
+            );
+            (
+                b"TASKGRANT:KS3_LOCK_UNLOCK:PASS\n",
+                [3, 3, 1, 1, 1],
+                [0, 0, 0, 2, 0],
+                // The parked owner ends before its session's issuer.
+                &[BROKER, OWNER, VOLUME, SERVICE],
+            )
+        };
+        // B I1 and the pinned totals (KS1 = exactly 4 broker session calls,
+        // client-gone first; KS3 = 6: setup 1, (a) 1 + sweep 1, (b) 1 +
+        // recheck 1 + sweep 1): exact counts per slot, printed for the runner.
         // SAFETY: See above.
         let (calls, nosys, injected) = unsafe {
             (
@@ -1320,12 +1447,12 @@ pub(super) mod ks {
         };
         let negative = [0, 0, 1, 1, 1];
         let expected: [([u32; 5], [u32; 5]); 6] = [
-            ([2, 2, 1, 1, 1], negative),
+            (broker_calls, negative),
             (negative, negative),
             ([0; 5], [0; 5]),
             (negative, negative),
             ([0; 5], [0; 5]),
-            ([0, 0, 0, 0, 1], [0; 5]),
+            (service_calls, [0; 5]),
         ];
         for (slot, label) in [
             (BROKER, b"TASKGRANT:KS_CALLS:0:" as &[u8]),
@@ -1358,8 +1485,9 @@ pub(super) mod ks {
                 && published[1..] == [0, 0],
             b"BLOCK_READ_ONLY",
         );
+        serial::write(pass);
         serial::write(
-            b"TASKGRANT:KS1_SIGN_OUT:PASS\nTASKGRANT:KS_ISSUER_GATE:PASS\n\
+            b"TASKGRANT:KS_ISSUER_GATE:PASS\n\
 TASKGRANT:KS_ISSUER_HOLDER:PASS\nTASKGRANT:KS_INJECTED_NEGATIVE:PASS\n\
 TASKGRANT:KS_DIALOG_NEGATIVE:NOT_RUN:SLOT4_NEVER_SPAWNED\n",
         );
@@ -1367,7 +1495,7 @@ TASKGRANT:KS_DIALOG_NEGATIVE:NOT_RUN:SLOT4_NEVER_SPAWNED\n",
         // The kernel's own teardown; the issuer is cleared first, so this is
         // not an I5 issuer end.
         set_issuer(0);
-        for slot in [BROKER, VOLUME, SERVICE] {
+        for &slot in alive {
             s.processes[slot].status = Status::Dying;
             s.cleanup(slot);
         }
@@ -1394,9 +1522,13 @@ TASKGRANT:KS_DIALOG_NEGATIVE:NOT_RUN:SLOT4_NEVER_SPAWNED\n",
             s.free_count().checked_add(grown) == Some(s.free_baseline),
             b"FRAME_CLEANUP",
         );
-        serial::write(
-            b"TASKGRANT:CLEANUP:PASS\nTASKGRANT:CASE:VOLUME_KS1:PASS\nTASKGRANT:PASS\nM1:PASS\n",
-        );
+        serial::write(b"TASKGRANT:CLEANUP:PASS\n");
+        serial::write(if CASE == 1 {
+            b"TASKGRANT:CASE:VOLUME_KS1:PASS\n"
+        } else {
+            b"TASKGRANT:CASE:VOLUME_KS3:PASS\n"
+        });
+        serial::write(b"TASKGRANT:PASS\nM1:PASS\n");
         serial::exit(0x10)
     }
 }

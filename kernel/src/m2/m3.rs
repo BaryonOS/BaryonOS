@@ -221,7 +221,15 @@ compile_error!("native-task-grant-volume is a separate four- or five-process sin
 compile_error!("the KS session-end cases use the non-ask volume profile only");
 #[cfg(all(
     feature = "test-task-grant-volume-ks",
-    not(feature = "test-task-grant-volume-ks1")
+    not(any(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks3"
+    ))
+))]
+compile_error!("choose exactly one KS case");
+#[cfg(all(
+    feature = "test-task-grant-volume-ks1",
+    feature = "test-task-grant-volume-ks3"
 ))]
 compile_error!("choose exactly one KS case");
 #[cfg(all(

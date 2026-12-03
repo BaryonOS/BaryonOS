@@ -46,7 +46,8 @@
 //! kernel-written word 720 selects `serve_ks` instead of the fixed script.
 //! The broker then also sweeps after each served request. Words: 728 step
 //! flag, 736/744/752 grants retired at use, by the sweep and by
-//! `retire_process`, 760/768 live grants after probe gates 1 and 2.
+//! `retire_process`, 760/768 live grants after probe gates 1 and 2 (KS1) or
+//! after steps (a) and (b) (KS3).
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("task-grant-broker is only for the Baryon OS x86_64-unknown-none target");
@@ -56,6 +57,7 @@ mod support;
 
 use nieuw_os_sdk_runtime::{
     native, Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
+    IPC_WAIT_HORIZON_TICKS,
 };
 use nieuw_os_task_grant_broker_example::dialog::{
     encode_prompt, Decided, Denials, Dialog, Grant, Session, OP_ASK,
@@ -697,7 +699,8 @@ fn serve_ks<T: Transport>(
     helper: u64,
     observe: u64,
 ) -> Result<(), ()> {
-    if support::word(KS_CASE) != 1 {
+    let case = support::word(KS_CASE);
+    if !matches!(case, 1 | 3) {
         return Err(());
     }
     let requests = ReceiveEndpoint::from_handle(endpoint(56)?);
@@ -708,6 +711,15 @@ fn serve_ks<T: Transport>(
     let _ = native::session_set_state(0, 0, 0);
     let _ = native::session_retire(0, 0);
     apply_fixture(&mut broker, 96, Some(observe))?;
+    if case == 3 {
+        return lock_unlock(
+            broker,
+            (owner, owner_reply),
+            (helper, helper_reply),
+            observe,
+            requests,
+        );
+    }
     serve_one(&mut broker, observe, requests, (owner, owner_reply), 0)?;
     support::put(KS_LIVE, broker.live_grants(owner));
     support::put(KS_STEP, 1);
@@ -720,6 +732,42 @@ fn serve_ks<T: Transport>(
     support::put(KS_GONE, broker.retire_process(owner).map_err(|_| ())?);
     sweep(&mut broker, observe);
     support::put(KS_LIVE + 8, broker.live_grants(owner));
+    deliver(
+        &mut broker,
+        helper,
+        helper_reply,
+        &encode_reply(STATUS_GO, &[]),
+    )?;
+    support::put(40, 1);
+    Ok(())
+}
+
+/// KS3 lock and unlock (A c7389340632, B's review on #841, exactly 6 broker
+/// session calls): the kernel locks K1, then cues the owner's READ (a). The
+/// Locked session gives no `Active` record, so (a) is denied without a
+/// recheck or retirement and the sweep keeps the grant. After the step flag
+/// the kernel unlocks K1 and cues READ (b), which is rechecked and served.
+fn lock_unlock<T: Transport>(
+    mut broker: Broker<T>,
+    owner: (u64, SendEndpoint),
+    (helper, helper_reply): (u64, SendEndpoint),
+    observe: u64,
+    requests: ReceiveEndpoint,
+) -> Result<(), ()> {
+    for step in 0..2 {
+        // Each READ follows a kernel cue that takes ticks, longer than the
+        // spin of `support::receive`: sleep until the request is queued.
+        while native::ipc_wait(
+            &[WaitCondition::receive(requests)],
+            native::monotonic_ticks().map_err(|_| ())? + IPC_WAIT_HORIZON_TICKS,
+        )
+        .map_err(|_| ())?
+            == 0
+        {}
+        serve_one(&mut broker, observe, requests, owner, step)?;
+        support::put(KS_LIVE + step * 8, broker.live_grants(owner.0));
+        support::put(KS_STEP, step + 1);
+    }
     deliver(
         &mut broker,
         helper,

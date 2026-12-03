@@ -9,7 +9,8 @@ Case `volume-session-observe` (A03 slice K, #536) is the `volume` flow plus the
 session probes, judged by the kernel from its own call log.
 Case `volume-ks1` (A03 KS, #536) is the sign-out case: a labelled TEST session
 service in slot 5 retires the owner's session; the kernel judges the exact
-per-slot session-call counts, which this runner asserts line by line."""
+per-slot session-call counts, which this runner asserts line by line. Case
+`volume-ks3` is the lock and unlock case on the same TEST service."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -40,7 +41,8 @@ FEATURES = {"normal": "native-task-grant", "denied": "test-task-grant-denied",
             "volume-ask": "test-task-grant-volume-ask",
             "volume-ask-denied": "test-task-grant-volume-ask-denied",
             "volume-ask-timeout": "test-task-grant-volume-ask-timeout",
-            "volume-ks1": "test-task-grant-volume-ks1"}
+            "volume-ks1": "test-task-grant-volume-ks1",
+            "volume-ks3": "test-task-grant-volume-ks3"}
 # A03 KS (#536; B I1a-I1d, A c7389340632): exact kernel counts per slot and call
 # 0xD0-0xD4, then the NoSys answers; slot 2 is kernel-injected, slot 4 not run.
 KS_NEGATIVE = "0,0,1,1,1"
@@ -53,7 +55,13 @@ KS1 = (f"TASKGRANT:KS_CALLS:0:2,2,1,1,1:{KS_NEGATIVE}",
        "TASKGRANT:KS1_SIGN_OUT:PASS", "TASKGRANT:KS_ISSUER_GATE:PASS",
        "TASKGRANT:KS_ISSUER_HOLDER:PASS", "TASKGRANT:KS_INJECTED_NEGATIVE:PASS",
        "TASKGRANT:KS_DIALOG_NEGATIVE:NOT_RUN:SLOT4_NEVER_SPAWNED")
-KS_CASES = {"volume-ks1": (KS1, "TASKGRANT:CASE:VOLUME_KS1:PASS")}
+# KS3 lock and unlock: exactly 6 broker session calls (A c7389340632) and the
+# service's two 0xD3 calls.
+KS3 = (f"TASKGRANT:KS_CALLS:0:3,3,1,1,1:{KS_NEGATIVE}", *KS1[1:4],
+       "TASKGRANT:KS_CALLS:5:0,0,0,2,0:0,0,0,0,0", KS1[5],
+       "TASKGRANT:KS3_LOCK_UNLOCK:PASS", *KS1[7:])
+KS_CASES = {"volume-ks1": (KS1, "TASKGRANT:CASE:VOLUME_KS1:PASS"),
+            "volume-ks3": (KS3, "TASKGRANT:CASE:VOLUME_KS3:PASS")}
 # B I5: an issuer exit or fault before the case ends is terminal (raw 35).
 KS_ISSUER_ENDED = "TASKGRANT:FAIL:KS_ISSUER_ENDED"
 # Only the K case may print these; the other volume cases must not.
