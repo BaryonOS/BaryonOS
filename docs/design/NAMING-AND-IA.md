@@ -175,3 +175,7 @@ DESKTOP-SHELL §7 stays authoritative and native strings stay unchanged.
 | Berekening | Rekenmachine / Calculator | `sdk/examples/calculator` |
 | Werkruimte (header) | removed; "Werkruimte n" with multiple workspaces | Veld `shell.rs` |
 | Vergelijken en herstellen | Vergelijken en terugzetten | Materiaal revisions |
+
+The place name is revisited, with projects as its organising unit, in
+[FILES-AND-PROJECTS-NAMING.md](FILES-AND-PROJECTS-NAMING.md) (proposal of 3 December
+2026); until the owner decides, the mapping above stands.
