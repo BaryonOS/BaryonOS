@@ -2556,3 +2556,38 @@ fn session_state_is_part_of_the_snapshot_and_digest() {
         assert_eq!(e.state_digest(), e.state_digest_reference());
     });
 }
+
+#[test]
+fn right_holders_and_live_sessions_are_read_only_audits() {
+    run(|e| {
+        let (issue, _observe, _key) = session_fixture(e);
+        let mut pids = [0; MAX_PROCESSES];
+        let digest = e.state_digest();
+        assert_eq!(e.right_holders(SESSION_ISSUE, &mut pids), (1, 1));
+        assert_eq!(pids[0], 1);
+        assert_eq!(e.right_holders(SESSION_OBSERVE, &mut pids), (1, 1));
+        assert_eq!(pids[0], 2);
+        assert_eq!(e.live_sessions(), 1);
+        assert_eq!(e.state_digest(), digest, "the audits change no state");
+        // A closed handle leaves neither a holder nor a live node.
+        e.close(1, issue).unwrap();
+        assert_eq!(e.right_holders(SESSION_ISSUE, &mut pids), (0, 0));
+        // The issuer's exit retires its session; it stays live while the
+        // bound process 3 runs and is free once that one ends.
+        e.exit(1).unwrap();
+        assert_eq!(e.live_sessions(), 1);
+        e.exit(3).unwrap();
+        assert_eq!(e.live_sessions(), 0);
+        e.exit(2).unwrap();
+        assert_eq!(e.right_holders(SESSION_OBSERVE, &mut pids), (0, 0));
+        // A node referenced only by a queued message counts without a holder.
+        e.register(5).unwrap();
+        let root = e.create_endpoint(5).unwrap();
+        let send = e.bootstrap_delegate(5, root, 4, SEND | TRANSFER).unwrap();
+        e.send(4, send, &cap_message(send, SEND)).unwrap();
+        assert_eq!(e.right_holders(SEND, &mut pids), (2, 3));
+        // Process-table order, not PID order.
+        pids[..2].sort_unstable();
+        assert_eq!(pids[..2], [4, 5]);
+    });
+}

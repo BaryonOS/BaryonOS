@@ -158,8 +158,12 @@ mod qsim_job;
 #[cfg_attr(feature = "native-task-grant", path = "m3/task_grant.rs")]
 #[cfg_attr(feature = "test-session-principal", path = "m3/session_fixture.rs")]
 mod sdk_app;
-// A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), TEST-only for now.
-#[cfg(feature = "test-session-principal")]
+// A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), TEST-only for
+// now; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
+#[cfg(any(
+    feature = "test-session-principal",
+    feature = "native-task-grant-volume"
+))]
 mod session;
 #[cfg(all(
     feature = "test-session-principal",
@@ -186,6 +190,21 @@ mod supervisor;
 mod system;
 #[cfg(feature = "native-window-session")]
 mod window_session;
+// The volume manifest owns exactly four process slots and the session bindings.
+// Before this guard such a union failed only at runtime in MANIFEST_STATE.
+#[cfg(all(
+    feature = "native-task-grant-volume",
+    any(
+        feature = "native-system-net",
+        feature = "native-system-random",
+        feature = "native-system-images",
+        feature = "native-system-materiaal",
+        feature = "native-system-nas-probe",
+        feature = "native-window-session",
+        feature = "native-smp-m3"
+    )
+))]
+compile_error!("native-task-grant-volume is a separate four-process single-CPU profile");
 #[cfg(all(
     feature = "native-system-nas-probe",
     any(
@@ -2487,9 +2506,15 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
-        #[cfg(feature = "test-session-principal")]
+        #[cfg(any(
+            feature = "test-session-principal",
+            feature = "native-task-grant-volume"
+        ))]
         let supervisor_call = supervisor_call || matches!(number, 0xd0..=0xd4);
-        #[cfg(feature = "test-session-principal")]
+        #[cfg(any(
+            feature = "test-session-principal",
+            feature = "native-task-grant-volume"
+        ))]
         if matches!(number, 0xd0..=0xd4) {
             let (rax, rdx) = session::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;

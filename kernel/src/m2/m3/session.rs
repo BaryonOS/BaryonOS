@@ -7,6 +7,11 @@
 //! synchronously through the non-SMP termination path (as `reap_orphans`
 //! does), so the engine completes retirement step 3 before `session_retire`
 //! returns. The SMP path (asynchronous step 3) is not built.
+//!
+//! Profiles: `test-session-principal` has all five calls. In
+//! `native-task-grant-volume` (A03 slice K, #536) the manifest binds the
+//! sessions and no process holds `SESSION_ISSUE`, so only `0xD0` and `0xD1`
+//! exist there; `0xD2`–`0xD4` answer `NoSys` before argument validation.
 use super::*;
 use capability_core::{Error, MAX_PROCESSES, PROCESS_KILLED};
 
@@ -20,6 +25,7 @@ const RECORD_BYTES: u64 = 40;
 /// Processes ended by session retirement since boot (diagnostic evidence only).
 static mut RETIRE_KILLS: u64 = 0;
 
+#[cfg_attr(not(feature = "test-session-principal"), allow(dead_code))]
 pub(super) fn retire_kills() -> u64 {
     // SAFETY: Single CPU with IF=0 in the kernel; the only writer is
     // `retire` below under the same serialised syscall path.
@@ -27,13 +33,28 @@ pub(super) fn retire_kills() -> u64 {
 }
 
 pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (i64, u64) {
-    match call(state, slot, number, args) {
+    let mut record = [0u64; 5];
+    let (rax, rdx) = match call(state, slot, number, args, &mut record) {
         Ok(value) => (0, value),
         Err(error) => (error.code(), 0),
-    }
+    };
+    #[cfg(feature = "test-task-grant-volume-session-observe")]
+    probe_log::push(slot, number, [args[0], args[1]], rax, record);
+    (rax, rdx)
 }
 
-fn call(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> Result<u64, Error> {
+/// `record` receives the five record words of a successful `0xD0`/`0xD1`.
+fn call(
+    state: &mut State,
+    slot: usize,
+    number: u64,
+    args: [u64; 6],
+    record: &mut [u64; 5],
+) -> Result<u64, Error> {
+    // B condition 4 (#536): defence in depth on top of the engine check.
+    if cfg!(feature = "native-task-grant-volume") && !matches!(number, SESSION_OF | SESSION_QUERY) {
+        return Err(Error::NoSys);
+    }
     let used = match number {
         SESSION_OF | SESSION_QUERY | SESSION_SET_STATE => 3,
         SESSION_OPEN | SESSION_RETIRE => 2,
@@ -49,22 +70,20 @@ fn call(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> Result<u
             // read; a refused call writes nothing.
             let copy = m4::plan(state, slot, args[2], RECORD_BYTES, true)?;
             let engine = m4::engine();
-            let record = if number == SESSION_OF {
+            let found = if number == SESSION_OF {
                 engine.session_of(pid, args[0], args[1])?
             } else {
                 engine.session_query(pid, args[0], args[1])?
             };
+            *record = [
+                found.key,
+                found.user,
+                u64::from(found.state),
+                u64::from(found.unlock_epoch),
+                u64::from(found.switch_epoch),
+            ];
             let mut bytes = [0u8; 320];
-            for (index, value) in [
-                record.key,
-                record.user,
-                u64::from(record.state),
-                u64::from(record.unlock_epoch),
-                u64::from(record.switch_epoch),
-            ]
-            .into_iter()
-            .enumerate()
-            {
+            for (index, value) in record.iter().enumerate() {
                 bytes[index * 8..index * 8 + 8].copy_from_slice(&value.to_le_bytes());
             }
             m4::write_plan(&copy, &bytes);
@@ -118,5 +137,75 @@ pub(super) fn reap(state: &mut State) {
             // SAFETY: Single CPU, IF=0; see `retire_kills`.
             unsafe { *ptr::addr_of_mut!(RETIRE_KILLS) += 1 };
         }
+    }
+}
+
+/// Manifest-only (`native-task-grant-volume`): gives the process in `slot` a
+/// `SESSION_OBSERVE` handle and writes it to `offset` in its own DATA page.
+/// `MAX_SESSION_OBSERVE_OBJECTS` (2) admits the broker and the A03 dialog.
+#[cfg(feature = "native-task-grant-volume")]
+pub(super) fn grant_observe(state: &mut State, slot: usize, offset: u64) -> Result<u64, Error> {
+    let handle = m4::engine().create_session_observe(state.processes[slot].pid)?;
+    write_word(state.processes[slot].physical(DATA + offset), handle);
+    Ok(handle)
+}
+
+/// Kernel evidence for `volume-session-observe`: the first dispatched session
+/// calls, as the kernel answered them. The verdict never rests on what ring 3
+/// reports about its own calls.
+#[cfg(feature = "test-task-grant-volume-session-observe")]
+pub(super) mod probe_log {
+    use core::ptr;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(in super::super) struct Call {
+        pub slot: usize,
+        pub number: u64,
+        pub args: [u64; 2],
+        pub rax: i64,
+        pub record: [u64; 5],
+    }
+    const EMPTY: Call = Call {
+        slot: usize::MAX,
+        number: 0,
+        args: [0; 2],
+        rax: 0,
+        record: [0; 5],
+    };
+    const CAPACITY: usize = 8;
+    static mut LOG: [Call; CAPACITY] = [EMPTY; CAPACITY];
+    /// Every dispatched call, also those past `CAPACITY`.
+    static mut TOTAL: usize = 0;
+
+    pub(super) fn push(slot: usize, number: u64, args: [u64; 2], rax: i64, record: [u64; 5]) {
+        // SAFETY: Single CPU with IF=0 in the kernel; the only writer is this
+        // function on the serialised syscall path, and readers run in `poll`
+        // on the same CPU, never concurrently.
+        unsafe {
+            let total = *ptr::addr_of!(TOTAL);
+            if let Some(entry) = (*ptr::addr_of_mut!(LOG)).get_mut(total) {
+                *entry = Call {
+                    slot,
+                    number,
+                    args,
+                    rax,
+                    record,
+                };
+            }
+            *ptr::addr_of_mut!(TOTAL) = total.saturating_add(1);
+        }
+    }
+
+    /// The calls one slot made, in order, and the total over all slots.
+    pub(in super::super) fn of(slot: usize) -> ([Call; CAPACITY], usize, usize) {
+        // SAFETY: See `push`; copies out, so no reference outlives the call.
+        let (log, total) = unsafe { (*ptr::addr_of!(LOG), *ptr::addr_of!(TOTAL)) };
+        let mut mine = [EMPTY; CAPACITY];
+        let mut count = 0;
+        for call in log.iter().filter(|call| call.slot == slot) {
+            mine[count] = *call;
+            count += 1;
+        }
+        (mine, count, total)
     }
 }

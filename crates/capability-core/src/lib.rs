@@ -1425,6 +1425,36 @@ impl Engine {
         self.session_observer(pid, observe)?;
         self.session_record(key)
     }
+    /// Read-only audit (A03, B condition 3 on #536): writes the PID of every
+    /// live process with a handle to a live node carrying `right` and returns
+    /// `(holders, nodes)`. `nodes` counts every live node carrying `right`,
+    /// also one referenced only by a queued message. It reads node rights,
+    /// never an object-index range, so appended object types cannot widen it.
+    pub fn right_holders(&self, right: u64, out: &mut [u64; MAX_PROCESSES]) -> (usize, usize) {
+        let mut holders = 0;
+        for p in self.processes.iter().filter(|p| p.live) {
+            if p.slots[1..].iter().any(|s| {
+                self.node_live(s.node) && self.nodes[s.node.index as usize].rights & right != 0
+            }) {
+                out[holders] = p.pid;
+                holders += 1;
+            }
+        }
+        let nodes = self
+            .nodes
+            .iter()
+            .filter(|n| n.live && n.rights & right != 0)
+            .count();
+        (holders, nodes)
+    }
+    /// Read-only audit (A03): sessions that are not free (Active, Locked or
+    /// still Retiring).
+    pub fn live_sessions(&self) -> usize {
+        self.sessions
+            .iter()
+            .filter(|s| s.state != SESSION_FREE)
+            .count()
+    }
     fn check_console_source(
         &self,
         pid: u64,
