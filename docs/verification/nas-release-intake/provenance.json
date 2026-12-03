@@ -1,0 +1,256 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "39d7056e2565104921db3da4971fc6f7fc0e8c4a",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "1219dcd/SHA256SUMS",
+      "original_sha256": "bc14378db2d4f38dcd7ee5ed76ef94f1da1887d178fa3c315062228f93b730f8",
+      "sanitised_sha256": "7b3bd74b46ea6fb71b5067cff7840e800f0eae40e2e111911e76e154ab461bb8",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "1219dcd/gate.json",
+      "original_sha256": "8a63e50664b0f22d9eba813e55c8294ad8a22521b7689709a86e5c137242ea00",
+      "sanitised_sha256": "759a581a82bef7991b1df24bcdc9e02a7d57e65509bb84a0f72bf411c7632b1e",
+      "reason": "paths"
+    },
+    {
+      "path": "1219dcd/native-command.txt",
+      "original_sha256": "1976615e50f8505b5018369101589485f9df016d6c84da2972b481551094c2a0",
+      "sanitised_sha256": "4373b454e82e2e019cbee470911e42421f46e59cf9ddf31445ce8b7e8ebf4308",
+      "reason": "paths"
+    },
+    {
+      "path": "1219dcd/normal/result.json",
+      "original_sha256": "178b272f55815b949b39de28677302d4ee36f72275e2fdf3650f6107fe1e311f",
+      "sanitised_sha256": "5f6a41e317df1695a877a3216af48d1852ffff4bf9f15d39ccd0d39b421c9cf9",
+      "reason": "paths"
+    },
+    {
+      "path": "1219dcd/recover/result.json",
+      "original_sha256": "9cede18bd67b7ae42fff7777ce8742abb475a77190bab7233ee530b7f26746dd",
+      "sanitised_sha256": "ad34940baa43b9b2eda2f9c81963071e565411199376666776414f182440b8db",
+      "reason": "paths"
+    },
+    {
+      "path": "808f539/SHA256SUMS",
+      "original_sha256": "f3a05632696d0aee938b5cacff81441321a649e97f5940b29bab963da7aa383b",
+      "sanitised_sha256": "3170ab17ae98c9f47f650661a043f1c665ca6f9a913b45d2cf50ebe181c894ec",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "808f539/gate.json",
+      "original_sha256": "0b68db147a04ef1e673525e150138f8a6984a5efdbaf07d7277f03bfd11f4c4a",
+      "sanitised_sha256": "ccb8771599f19fa488cbd8674f178239ca566b4232776bc7aea254887f3ff0b7",
+      "reason": "paths"
+    },
+    {
+      "path": "808f539/native-command.log",
+      "original_sha256": "be3082e7b2c512c6da6929ada8f41cb28e0a4666ebde71c19cde8b0a495601d5",
+      "sanitised_sha256": "2ca98c66c3e9a0d4a39db551396f6bb3567834cfef3fc14108d9700d1bf0a85f",
+      "reason": "paths"
+    },
+    {
+      "path": "808f539/normal/result.json",
+      "original_sha256": "236280abcb769ce1400773f9ccd767854adb2cb521da394aecc98092b9a4b3e1",
+      "sanitised_sha256": "e1b7848fd4118e585b95449de2afdc0409db375225a325cb40864b1cbd27a8cb",
+      "reason": "paths"
+    },
+    {
+      "path": "808f539/recover/result.json",
+      "original_sha256": "d58a5649dfcadada343b6ed4eff08fb8766631f37f53611a9353cb139b49b6a4",
+      "sanitised_sha256": "0ae78ecafbb294cf0650ed4f625cc444a093188b2cbf851bb5c03387498238f6",
+      "reason": "paths"
+    },
+    {
+      "path": "README.md",
+      "original_sha256": "2ebcc21819119253fed96701936569990297fd79fc04c35ca257a92866d55b6d",
+      "sanitised_sha256": "4499ac9f95779e5971c05d9a7d4c23bac47706ec1a24222b238ae355874d9ca9",
+      "reason": "paths"
+    },
+    {
+      "path": "default-regression/SHA256SUMS",
+      "original_sha256": "6b27056deda7f2cfb5e3f4b540c0cc33f82c40da18a7e9b0eaef2e0e871f46c6",
+      "sanitised_sha256": "09b7a99aa77d3ea5f2a6643346aae4e950ca6684504df7f734fba416970b2c3d",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "default-regression/gate.json",
+      "original_sha256": "9a77503a5997716934af907f2ac3cff4dc50ec2943a8d6365741ba25d964aac7",
+      "sanitised_sha256": "1ec5f296d0b6159748ad337f6a9965aea144580a5230f3a51a88a8c16ab9e829",
+      "reason": "paths"
+    },
+    {
+      "path": "default-regression/logs/system-host-1.stderr.txt",
+      "original_sha256": "0ac5d554c1ab55dd9829f5eb042429ef684eda48c132e8a501a7f50cdaac5e20",
+      "sanitised_sha256": "67ffcf286a7bcc71d9f6f3b56fa7793c3089070b1ffe051a5b80758f0503218c",
+      "reason": "paths"
+    },
+    {
+      "path": "default-regression/native-command.txt",
+      "original_sha256": "8d7a8c1bde28e3c7ad106bbd73265722c1531eb55f9bda0e93df76397ae3fd22",
+      "sanitised_sha256": "9d3495a70387fe6d3ff3e71ec64190ea1eae9fd71bd8d6fa04cb2c5aefabdae8",
+      "reason": "paths"
+    },
+    {
+      "path": "default-regression/normal/result.json",
+      "original_sha256": "a9535826589a0bd3df6a73b96369954403eb310378df9533777d5a02e5a3d339",
+      "sanitised_sha256": "e1bbcc05b2572d78f886685a95ef921fe2a6e09d20a54c846ca8af20deefc1fe",
+      "reason": "paths"
+    },
+    {
+      "path": "default-regression/recover/result.json",
+      "original_sha256": "67ac248845b39a80967a848f838c8d1c0b65f5a43dd70a475ba2b97fdca4687c",
+      "sanitised_sha256": "e10b6b604e411e294471d18cdd31c3e385eb870af77af0a100f08c1292442f09",
+      "reason": "paths"
+    },
+    {
+      "path": "review-bindings/SHA256SUMS",
+      "original_sha256": "0666042951ede6f07c1a41283a587c9a1a4fb525f42df1c2c00df3d4f1a20a90",
+      "sanitised_sha256": "ce3eb9a2afeabd50878c3dcf2edb355a0e0851e9cb00cfb8056b960a5f3b43e4",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "review-bindings/all-tools.txt",
+      "original_sha256": "3da87d5e9fd7270dc9a37f05111b141162f76e8e55bf743a4fae4f55c1dd44e6",
+      "sanitised_sha256": "f0e738b726e783866368b2f941bdcdca204c8c98ccc260c5d36fa006041da2ca",
+      "reason": "paths"
+    },
+    {
+      "path": "review-bindings/red-confirmed.txt",
+      "original_sha256": "8cfcc8cd9fa5c612e457ea901f7216c6d69eba4bd81a94fc3946303711c9a81d",
+      "sanitised_sha256": "e91adebeb43799213275497a415c1c4d2c04bfd668bcbd8504f5fa9217a53877",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "1219dcd/SHA256SUMS",
+      "binds": "1219dcd/gate.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "8a63e50664b0f22d9eba813e55c8294ad8a22521b7689709a86e5c137242ea00",
+      "new_sha256": "759a581a82bef7991b1df24bcdc9e02a7d57e65509bb84a0f72bf411c7632b1e"
+    },
+    {
+      "binder": "1219dcd/SHA256SUMS",
+      "binds": "1219dcd/native-command.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "1976615e50f8505b5018369101589485f9df016d6c84da2972b481551094c2a0",
+      "new_sha256": "4373b454e82e2e019cbee470911e42421f46e59cf9ddf31445ce8b7e8ebf4308"
+    },
+    {
+      "binder": "1219dcd/SHA256SUMS",
+      "binds": "1219dcd/normal/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "178b272f55815b949b39de28677302d4ee36f72275e2fdf3650f6107fe1e311f",
+      "new_sha256": "5f6a41e317df1695a877a3216af48d1852ffff4bf9f15d39ccd0d39b421c9cf9"
+    },
+    {
+      "binder": "1219dcd/SHA256SUMS",
+      "binds": "1219dcd/recover/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "9cede18bd67b7ae42fff7777ce8742abb475a77190bab7233ee530b7f26746dd",
+      "new_sha256": "ad34940baa43b9b2eda2f9c81963071e565411199376666776414f182440b8db"
+    },
+    {
+      "binder": "808f539/SHA256SUMS",
+      "binds": "808f539/gate.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "0b68db147a04ef1e673525e150138f8a6984a5efdbaf07d7277f03bfd11f4c4a",
+      "new_sha256": "ccb8771599f19fa488cbd8674f178239ca566b4232776bc7aea254887f3ff0b7"
+    },
+    {
+      "binder": "808f539/SHA256SUMS",
+      "binds": "808f539/native-command.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "be3082e7b2c512c6da6929ada8f41cb28e0a4666ebde71c19cde8b0a495601d5",
+      "new_sha256": "2ca98c66c3e9a0d4a39db551396f6bb3567834cfef3fc14108d9700d1bf0a85f"
+    },
+    {
+      "binder": "808f539/SHA256SUMS",
+      "binds": "808f539/normal/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "236280abcb769ce1400773f9ccd767854adb2cb521da394aecc98092b9a4b3e1",
+      "new_sha256": "e1b7848fd4118e585b95449de2afdc0409db375225a325cb40864b1cbd27a8cb"
+    },
+    {
+      "binder": "808f539/SHA256SUMS",
+      "binds": "808f539/recover/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "d58a5649dfcadada343b6ed4eff08fb8766631f37f53611a9353cb139b49b6a4",
+      "new_sha256": "0ae78ecafbb294cf0650ed4f625cc444a093188b2cbf851bb5c03387498238f6"
+    },
+    {
+      "binder": "default-regression/SHA256SUMS",
+      "binds": "default-regression/gate.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "9a77503a5997716934af907f2ac3cff4dc50ec2943a8d6365741ba25d964aac7",
+      "new_sha256": "1ec5f296d0b6159748ad337f6a9965aea144580a5230f3a51a88a8c16ab9e829"
+    },
+    {
+      "binder": "default-regression/SHA256SUMS",
+      "binds": "default-regression/logs/system-host-1.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "0ac5d554c1ab55dd9829f5eb042429ef684eda48c132e8a501a7f50cdaac5e20",
+      "new_sha256": "67ffcf286a7bcc71d9f6f3b56fa7793c3089070b1ffe051a5b80758f0503218c"
+    },
+    {
+      "binder": "default-regression/SHA256SUMS",
+      "binds": "default-regression/native-command.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "8d7a8c1bde28e3c7ad106bbd73265722c1531eb55f9bda0e93df76397ae3fd22",
+      "new_sha256": "9d3495a70387fe6d3ff3e71ec64190ea1eae9fd71bd8d6fa04cb2c5aefabdae8"
+    },
+    {
+      "binder": "default-regression/SHA256SUMS",
+      "binds": "default-regression/normal/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "a9535826589a0bd3df6a73b96369954403eb310378df9533777d5a02e5a3d339",
+      "new_sha256": "e1bbcc05b2572d78f886685a95ef921fe2a6e09d20a54c846ca8af20deefc1fe"
+    },
+    {
+      "binder": "default-regression/SHA256SUMS",
+      "binds": "default-regression/recover/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "67ac248845b39a80967a848f838c8d1c0b65f5a43dd70a475ba2b97fdca4687c",
+      "new_sha256": "e10b6b604e411e294471d18cdd31c3e385eb870af77af0a100f08c1292442f09"
+    },
+    {
+      "binder": "review-bindings/SHA256SUMS",
+      "binds": "review-bindings/all-tools.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "3da87d5e9fd7270dc9a37f05111b141162f76e8e55bf743a4fae4f55c1dd44e6",
+      "new_sha256": "f0e738b726e783866368b2f941bdcdca204c8c98ccc260c5d36fa006041da2ca"
+    },
+    {
+      "binder": "review-bindings/SHA256SUMS",
+      "binds": "review-bindings/red-confirmed.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "8cfcc8cd9fa5c612e457ea901f7216c6d69eba4bd81a94fc3946303711c9a81d",
+      "new_sha256": "e91adebeb43799213275497a415c1c4d2c04bfd668bcbd8504f5fa9217a53877"
+    }
+  ],
+  "tool": {
+    "path": "services/nas/native-probe/verification/sanitise_paths.py",
+    "blob": "6cf51721ef9d5df77608811c3f29ff4e21b77272",
+    "base_tool_blob": "1ea611420602895d76519dddaba3f90485a579c8",
+    "difference": "rule 4 only"
+  }
+}
