@@ -15,7 +15,7 @@ verplaatst naar `0x800` (xECP `0x200` DWORDs), buiten die regio en vóór de
 doorbells op `0x1000`. De productievalidatie is ongewijzigd.
 
 Alle onderstaande commando's zijn uitgevoerd vanuit de geïsoleerde worktree
-met `PATH=/home/simon/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH`,
+met `PATH=<home>/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH`,
 `CC=/tmp/nieuw-os-c-toolchain/bin/cc` en
 `CARGO_TARGET_DIR="$PWD/build/xhci-reviewfix"`.
 
@@ -118,3 +118,31 @@ USB-enumeratie, HID en driverherstel blijven open.
 De centrale `README.md` en `docs/progress.json` zijn niet gewijzigd: de
 integratieopdracht reserveert deze centrale voortgangsbestanden voor hun
 eigenaar. Deze probe-/reviewfix sluit geen bestaand voortgangscriterium.
+
+## Sanitisation note
+
+Sanitisation note (2026-12-03T10:24Z): the local account's home path was replaced in place
+with the placeholder `<home>/` under the C1 route of the owner sanitisation
+decision (#667 issuecomment-7342729293). Rule R: each home-directory prefix of the local
+account becomes `<home>/`; substitutions: 1. No other byte of the prior content
+changed. This note is appended after it; the bytes before the blank line that
+precedes this heading equal R(original).
+
+Original bytes at base commit `53f26b44668067ce802620d42b4fec9bfa5bca9a`: git blob ID `8c090da555ccf888294eae7e5882481506f4a4c9`,
+SHA-256 `d587101748ad21d6c6eda744f6aff377449722f0782efad2c57154dfa7a0b7b8`. The new blob ID and SHA-256 of this file are recorded in
+pull request #770 and its D3 assessment, because a file cannot record its own
+hash.
+
+This file is listed in no `SHA256SUMS` or manifest and no signature or
+accepted criterion cites it. Its original blob ID is named only in five dated
+issue274 inventories, which keep that original blob ID as a statement about
+their own pinned commit; no workflow runs the issue274 checkers:
+
+- `docs/verification/issue274-archive-entrypoints-20261118/coverage.json` (pinned to `221d0322fe4a53070eec72982d8382f4ee1cf47f`)
+- `docs/verification/issue274-combined-language-20261118/coverage.json` (pinned to `2073e4affd8a46a4bd0a1b95bcb06f7c2b0062c2`)
+- `docs/verification/issue274-combined-language-20261118/collector.json` (pinned to `2073e4affd8a46a4bd0a1b95bcb06f7c2b0062c2`)
+- `docs/verification/issue274-hardened-integrity-20261118/output/coverage.json` (pinned to `c99c872d2a93372f1a514495153deaba7517bbd7`)
+- `docs/verification/issue274-language-coverage-20261118/coverage.json` (pinned to `68757cd2a2f313972609f9573f6cc10d45541b85`)
+
+The original bytes verify at base commit `53f26b44668067ce802620d42b4fec9bfa5bca9a` and at each inventory's own
+pin. This is a sanitised file, not the original.

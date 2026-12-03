@@ -11,7 +11,7 @@
   "raw_qemu_exit": 0,
   "timed_out": false,
   "command": [
-    "/home/simon/.copilot/session-state/defc5eed89f145008c39908421516de6/files/qemu-tcp-diagnostic/qemu-system-x86_64",
+    "<home>/.copilot/session-state/defc5eed89f145008c39908421516de6/files/qemu-tcp-diagnostic/qemu-system-x86_64",
     "-machine",
     "pc-q35-10.0",
     "-accel",
@@ -407,8 +407,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/run/system-normal-a06babbb1f89497ab60b59c514d0ac3c",
-  "volume_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/run/system-image-6ad370d9124e4b7996b649cda783c7d9",
+  "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/run/system-normal-a06babbb1f89497ab60b59c514d0ac3c",
+  "volume_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/run/system-image-6ad370d9124e4b7996b649cda783c7d9",
   "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "after_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "firmware_sha256": {
