@@ -4,4 +4,4 @@ BOOT:EBS_OK
 KERNEL:ENTRY
 BOOTINFO:OK
 M1:PASS
-QEMU raw=33; expected=33; timeout=False; expectation_pass=True; /home/simon/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/smoke-c98082ec8a
+QEMU raw=33; expected=33; timeout=False; expectation_pass=True; <home>/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/smoke-c98082ec8a

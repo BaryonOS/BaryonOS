@@ -1,5 +1,5 @@
     Finished `release` profile [optimized] target(s) in 0.01s
-   Compiling os-kernel v0.1.0 (/home/simon/projects/BaryonOS-worktrees/h03-dispi/kernel)
+   Compiling os-kernel v0.1.0 (<home>/projects/BaryonOS-worktrees/h03-dispi/kernel)
 warning: function `hex` is never used
    --> kernel/src/serial.rs:184:8
     |

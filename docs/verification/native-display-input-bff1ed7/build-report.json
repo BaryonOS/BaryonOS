@@ -14,7 +14,7 @@
   "source_sha256": "0e6d5cfe425479cae2da51cf7797bfbb28e2c204b280aea5d82f2042f1b18895",
   "base_commit": "bff1ed76a8ace8617dee040770bcea98bb39fe55",
   "command": [
-    "/mnt/c/Users/simon/AppData/Local/Temp/nieuw-os-display-input-worktree-bff1ed7/.tools/nieuw-os/qemu/qemu-system-x86_64",
+    "<home>/AppData/Local/Temp/nieuw-os-display-input-worktree-bff1ed7/.tools/nieuw-os/qemu/qemu-system-x86_64",
     "-machine",
     "pc-q35-8.2",
     "-accel",
@@ -48,9 +48,9 @@
     "-device",
     "isa-debug-exit,iobase=0xf4,iosize=0x04"
   ],
-  "cwd": "/mnt/c/Users/simon/AppData/Local/Temp/nieuw-os-display-input-worktree-bff1ed7/build/hardware-native-display/run/display-input-5242d19b9d",
-  "run_directory": "/mnt/c/Users/simon/AppData/Local/Temp/nieuw-os-display-input-worktree-bff1ed7/build/hardware-native-display/run/display-input-5242d19b9d",
-  "build_directory": "/mnt/c/Users/simon/AppData/Local/Temp/nieuw-os-display-input-worktree-bff1ed7/build/hardware-native-display",
+  "cwd": "<home>/AppData/Local/Temp/nieuw-os-display-input-worktree-bff1ed7/build/hardware-native-display/run/display-input-5242d19b9d",
+  "run_directory": "<home>/AppData/Local/Temp/nieuw-os-display-input-worktree-bff1ed7/build/hardware-native-display/run/display-input-5242d19b9d",
+  "build_directory": "<home>/AppData/Local/Temp/nieuw-os-display-input-worktree-bff1ed7/build/hardware-native-display",
   "machine": "pc-q35-8.2",
   "qmp_transport": "pipe",
   "profile": "pc-q35-8.2/qemu64/TCG/1CPU/256MiB/VGA/PS2",
@@ -63,7 +63,7 @@
     "height": 600,
     "selection": "existing bounded QueryMode selection; GOP_800_600 on absence; no geometry fallback"
   },
-  "qemu_entry_path": "/mnt/c/Users/simon/AppData/Local/Temp/nieuw-os-display-input-worktree-bff1ed7/.tools/nieuw-os/qemu/qemu-system-x86_64",
+  "qemu_entry_path": "<home>/AppData/Local/Temp/nieuw-os-display-input-worktree-bff1ed7/.tools/nieuw-os/qemu/qemu-system-x86_64",
   "qemu_entry_sha256": "47d57a6072e0bb3bd98f87926eb129eb1736dfe818c67b3b81ef7ce4edd0b3cd",
   "qemu_version": "QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4)\nCopyright (c) 2003-2026 Fabrice Bellard and the QEMU Project developers",
   "firmware_sources": {
