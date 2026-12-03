@@ -259,6 +259,8 @@ test-system-lock-exit = ["test-system-lock"]
 # (not test-system-lock, whose fixture runs on the S5 flow only).
 test-system-s3-lock-noscrub = ["test-system-s3", "native-system-lock"]
 native-system-nas-probe = ["native-system", "monotonic-clock", "ipc-wait"]
+# A new non-recover NAS stage feature must also join the native-smp-legacy
+# compile_error guard's any(...) list at the top of src/main.rs.
 test-system-nas-recover = ["native-system-nas-probe", "test-system-recover"]
 test-system-nas-interrupt = ["native-system-nas-probe"]
 test-system-nas-repair = ["native-system-nas-probe"]
