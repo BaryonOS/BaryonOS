@@ -1084,6 +1084,16 @@ fn run() -> ! {
         }
         check(support::word(112) == 1, 110);
     }
+    if support::word(104) == 13 {
+        // FR-R02 baseline profile: app B starts only after the kernel saw app
+        // A, the designated baseline client, exit.
+        let start = tick();
+        while support::word(112) == 0 {
+            check(tick() - start < 3000, 194);
+            yield_now();
+        }
+        check(support::word(112) == 1, 195);
+    }
     let mut raw = [0; 1514];
     check(
         native::net_receive(NetworkSource::from_handle(send.handle()), &mut raw).is_err(),
@@ -1232,6 +1242,15 @@ fn run() -> ! {
         }
     }
     sweep_hold();
+    if support::word(104) == 14 {
+        // FR-R02 slice 4: app A leaks one connecting socket and exits without
+        // retiring, so the kernel's AFTER sample must exceed BASE.
+        session
+            .open([192, 0, 2, 1], first + 4, 300)
+            .unwrap_or_else(|_| fail(196));
+        support::put(528, 1);
+        native::exit(0)
+    }
     session.retire().unwrap_or_else(|_| fail(46));
     check(session.is_closed(), 47);
     support::put(528, 1);

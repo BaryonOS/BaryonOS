@@ -54,8 +54,8 @@ Proposed slots, still to be bound by the root integrator:
 
 | Slot | Role / image | Only functional grants |
 |---|---|---|
-| 0 | administrator / `nas-probe.elf` | SEND to NAS admin ingress, RECV on own NAS reply, SEND/RECV to guest coordination |
-| 1 | NAS / `nas-probe.elf` | two RECV ingresses, two SEND replies, SEND/RECV to own volume domain, entropy source |
+| 0 | NAS / `nas-probe.elf` | two RECV ingresses, two SEND replies, SEND/RECV to own volume domain, entropy source, `SESSION_OBSERVE` (P04 box 1) |
+| 1 | administrator / `nas-probe.elf` | SEND to NAS admin ingress, RECV on own NAS reply, SEND/RECV to guest coordination |
 | 2 | existing volume service / `nas-volume.elf` | scoped block READ/WRITE/FLUSH (cold READ-only), two own RECV ingresses and fixed SEND replies |
 | 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination |
 
@@ -72,8 +72,10 @@ SEND handles before start. Give administrator/guest no NAS volume, block,
 entropy, launch or network grant. Handles are slot/generation **within one process**; equal numbers
 in different processes are no proof of identity or delegation.
 
-For this probe `LocalBinding` makes a public `NOSPROC1 + PID` principal
-from the actually checked sender. This proves only local
+For the guest, `LocalBinding` makes a public `NOSPROC1 + PID` principal
+from the actually checked sender. Since P04 box 1 the administrator is the
+A03 session principal `NOSUSER1 + user_id` instead (see below); a stored
+`NOSPROC1` principal gives no administrator authority. This proves only local
 process origin, **not** a cryptographic device identity or persistent
 account identity. Manifest PIDs must stably denote the same
 roles in the cold probe; product identity/restart delegation is not derived here.
@@ -96,7 +98,7 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 80 | guest coordination RECV | guest reply SEND | admin coordination RECV |
 | 88 | 0 | volume SEND | 0 |
 | 96 | 0 | volume reply RECV | 0 |
-| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9 | same | same |
+| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9, admin unbound 10, admin locked 11, recover other user 12 | same | same |
 | 208 | 0 | repair: 1 after `finish_cleanup` | 0 |
 | 120 | 0 | 1 | 3 |
 | 160 | NAS PID | admin PID | NAS PID |
@@ -105,6 +107,8 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 184 | 0 | volume PID | 0 |
 | 200 | guest-exit observation | 0 | 0 |
 | 216 | 0 | 0 | offline: NAS-exit observation |
+| 480 | 0 | `SESSION_OBSERVE` handle | 0 |
+| 488 | 0 | administrator `user_id` (fixture 1) | 0 |
 
 In the normal fixture, only kernel `observe_exit(GUEST)` sets admin word 200
 from 0 to 1 and emits `NAS:GUEST_OFFLINE:PASS`. The administrator never writes
@@ -371,6 +375,47 @@ Evidence limit: local QEMU IPC and a controlled NAS exit followed by a second
 boot on the same disk. Not covered: real transport, remote identity, power
 loss, a NAS restart while the client device keeps running, or persistence of
 the client's queue across the guest's own restart.
+
+## Session-bound administrator (P04 box 1)
+
+The NAS no longer trusts the administrator's PID. On every administrator
+ingress it calls `session_of` (0xD0) with its `SESSION_OBSERVE` handle (word
+480) on the kernel-supplied `Received.sender`, never on a payload field. Only
+an `Active` bound session yields a principal `NOSUSER1 + user_id` (8 bytes,
+little-endian; user 0 never); `Locked`, `Revoked`, `Closed` and no session
+(`Type`) are `Denied` and the request gets no reply. The principal acts as
+administrator only if it equals the stored administrator (fixture user 1,
+word 488 at initialization); another user gets a canonical `Denied` reply. Immediately before `SetQuota`, `Revoke` and `Evict`
+commit, the NAS repeats `session_of` and requires the same session key and
+user; a mismatch becomes a canonical `Denied` reply with no storage write.
+`Evict` is two core transactions (the revoke persist, then the eviction
+persist) with one volume IPC between the re-check and its final persist; the
+request linearises at the re-check (B n1 on #815).
+A guest request from a caller that is the stored administrator is `Denied`.
+
+Boot order (K2 option a): the NAS moves to slot 0 and the administrator to
+slot 1, because `register_in_session` registers after its issuer and PIDs
+must rise. The kernel manifest registers the NAS, gives it the bootstrap
+`SESSION_ISSUE` handle, opens a fixture session for user 1, registers the
+administrator in that session, then closes the issue handle before any
+ring-3 instruction (`BadHandle` pin) and grants `SESSION_OBSERVE`. The NAS
+holds no issue right at run time. `NAS:SESSION_BOOTSTRAP:PASS` pins that
+order; `NAS:SESSION_TARGET:PASS` requires at least one `session_of` on the
+administrator and zero NAS session calls on any other target. The whole
+`native-system-nas-probe` profile refuses to build with the legacy kernel.
+
+Refusal stages, each a read-only cold boot of the passing normal image:
+stage 10 registers the administrator without a session (`Type`), stage 11
+locks its session, stage 12 opens the session for user 2. The administrator
+sends one `UsageAt`; the kernel then reaps NAS and administrator and requires
+exactly one NAS session call, `session_of(observe, admin)` with the expected
+result, before `NAS:ADMIN_REFUSED:PASS`. No disk byte changes.
+
+Evidence limit: `user_id` 1 and 2 are FIXTURE values from the kernel
+manifest; this stage proves the binding, not who the user is (no
+authentication claim). Not covered: a native retire stage and a session
+state change during a run (deferred with S2 integration, K4), remote
+guests, and the open B6 item. User 0 is never an administrator.
 
 ## Exact boot-1 token replay — leaf requirement, root binding still open
 

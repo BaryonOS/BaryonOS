@@ -724,3 +724,27 @@ fn gateway_change_flushes_udp_neighbor() {
         datagram(s, 1, 8100, ROUTER_MAC);
     });
 }
+
+#[test]
+fn published_frame_completes_while_the_link_is_still_down() {
+    // H04-TXDOWN (#600): net_poll_tx -27 arrives for a frame the adapter
+    // already submitted, possibly before the up edge. The adapter completes
+    // it like `Ok`; the broker must accept that while the link is down.
+    with_service(|s| {
+        let now = acquire(s, 0, 0x1234, true);
+        assert_eq!(
+            rpc(s, 0, Operation::SendUdp, 1, 0, now).status(),
+            Status::Again
+        );
+        let pending = s.transmission_at(now).unwrap().unwrap().id;
+        let lost = 4100;
+        s.link_down(lost).unwrap();
+        s.complete_transmission_at(pending, lost).unwrap();
+        // Completed, not withheld: nothing is left to discard or complete again.
+        assert_eq!(s.withheld_transmission_at(lost).unwrap(), None);
+        assert!(s.complete_transmission_at(pending, lost).is_err());
+        s.link_up(lost).unwrap();
+        let ready = acquire(s, lost, 0xabcd, false);
+        assert!(s.dhcp_configuration(ready).unwrap().is_some());
+    });
+}

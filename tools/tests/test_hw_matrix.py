@@ -627,7 +627,7 @@ class SignedPhysicalSupportTests(MatrixCase):
     def test_install_record_cannot_promote_unexercised_storage_rows(self):
         self.use("R03-INSTALL")
         lines = self.fixture.serial_lines()
-        target = lines.index("INSTALL:TARGET:1")
+        target = lines.index("INSTALL:TARGET:USB-MSC:0000:00:14.0")
         _, nvme = self.row("HW-FR", "nvme")
         _, ahci = self.row("HW-FR", "ahci")
         nvme["driver_path"] = ahci["driver_path"] = self.file("drivers/storage/src/lib.rs")

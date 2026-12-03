@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "6296e0b8adea2638b4f26bbfd88a43ddd776c4c4",
+  "assessment_basis": "parent_commit",
+  "branch": "n/n03-b1-provider",
+  "task": "Port the optional N03 B1 Rustls provider library (codex/n03-b1-provider-20261127) onto main for B security review of the X25519MLKEM768 hybrid key share.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The B1 provider uses released and pinned primitives, one SDK RANDOM lease, a fixed TLS 1.3 suite and group, and an externally resolved identity. Host KAT and target library checks only. Native TLS, Key-Service-backed key custody, trusted time and N03 acceptance remain open; B security review of the hybrid share is required before merge."
+}

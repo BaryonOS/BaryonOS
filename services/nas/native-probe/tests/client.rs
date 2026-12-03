@@ -2,7 +2,8 @@
 use nieuw_os_nas_client::{Client, Remote, State};
 use nieuw_os_nas_core::{Entropy, Error, Service, Storage, Workspace, SNAPSHOT_BYTES};
 use nieuw_os_nas_probe::{
-    dispatch, Delivery, Frame, Ingress, LocalBinding, NaspRemote, Op, RequestContext, SIZE,
+    dispatch, user_principal, Delivery, Frame, Ingress, LocalBinding, NaspRemote, Op,
+    RequestContext, SIZE,
 };
 
 #[derive(Default)]
@@ -21,6 +22,12 @@ impl Storage for Memory {
         Ok(())
     }
 }
+/// FIXTURE: sender 11 is bound to an Active A03 session of user 1.
+const ADMIN_USER: u64 = 1;
+fn admin_session(pid: u64) -> Option<[u64; 5]> {
+    (pid == 11).then_some([1 << 32 | 1, ADMIN_USER, 1, 0, 0])
+}
+
 struct Random(u8);
 impl Entropy for Random {
     fn fill(&mut self, out: &mut [u8; 32]) -> Result<(), Error> {
@@ -53,6 +60,7 @@ fn request(
         sender,
         now: 100,
         recover: false,
+        session: &admin_session,
     };
     dispatch(service, &context, bytes, &mut Random(50))
         .map(|(reply, _)| reply)
@@ -85,7 +93,7 @@ fn offline_edit_survives_a_nas_restart_and_reconciles_through_head() {
     let mut work = Box::new(Workspace::new());
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(ADMIN),
+        user_principal(ADMIN_USER).unwrap(),
         &mut Random(10),
         &mut work,
     )
@@ -132,7 +140,7 @@ fn a_lost_commit_reply_is_unknown_then_observed_without_replay() {
     let mut work = Box::new(Workspace::new());
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(ADMIN),
+        user_principal(ADMIN_USER).unwrap(),
         &mut Random(10),
         &mut work,
     )
@@ -189,7 +197,7 @@ fn oversize_payloads_and_mismatched_replies_fail_closed() {
     let mut work = Box::new(Workspace::new());
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(ADMIN),
+        user_principal(ADMIN_USER).unwrap(),
         &mut Random(10),
         &mut work,
     )
@@ -226,7 +234,7 @@ fn a_late_reply_after_a_timeout_is_dropped_without_resending() {
     let mut work = Box::new(Workspace::new());
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(ADMIN),
+        user_principal(ADMIN_USER).unwrap(),
         &mut Random(10),
         &mut work,
     )
@@ -273,7 +281,7 @@ fn an_older_valid_reply_without_an_earlier_unknown_is_not_dropped() {
     let mut work = Box::new(Workspace::new());
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(ADMIN),
+        user_principal(ADMIN_USER).unwrap(),
         &mut Random(10),
         &mut work,
     )
