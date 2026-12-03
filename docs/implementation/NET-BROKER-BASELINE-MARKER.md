@@ -44,19 +44,26 @@ applies.
 - **BASE_n, n > 1 (24-hour boot, decision (d)): open.** The current service binds exactly
   two app slots at boot, retires a slot for good once its client's endpoints go, and exits
   when both slots are retired, so one boot cannot serve a second cycle's clients. It also
-  closes a retired slot's endpoint handles on a later pass than the client's exit, so a
-  sample at the next cycle's start would read BASE_1 or BASE_1 minus two depending on
-  scheduling. BASE_n therefore needs a slot re-binding design first (N), with a sample point
-  after the previous cycle's retire has completed; the runner then requires
+  keeps a retired slot's two endpoint handles until its own teardown: a wire `Retire` only
+  marks the slot, and the service closes the handles only when a send or receive on them
+  fails. After a normal `Retire` and exit, the service-owned ingress endpoint keeps
+  returning `Again`, so no failure occurs. A native trace (temporary diagnostic patch, not committed, `baseline`
+  profile at `1f2c454e`, app B held 300 ticks) showed the service's handle count at 6 from
+  app A's exit through app B's whole run, falling to 0 only after word 528 was set.
+  BASE_n therefore needs a slot re-binding design first (N), in which the previous
+  cycle's slot handles are closed at a kernel-ordered point, with a sample point
+  after that close; the runner then requires
   BASE_n == BASE_1 for every n. Until then the marker covers the cold-start series only.
 - **AFTER (decision (a)):** at the exit of the cycle's one designated step-(4) client,
   before its engine record dies. At that point no other client of the cycle holds a
   connection. The client contract: it closes every connection and observes a terminal
   state through `State` (`Closed`, or `TimedOut` for a connect that timed out) before it
   exits, so no settle time (a new number) is needed; it keeps its service endpoints open
-  until it exits, because the service retires a slot, and closes that slot's endpoint
-  handles, as soon as the endpoints go. The host tests show that a socket no longer counts
-  as live at the tick on which `State` first reports `TimedOut`.
+  until it exits: if a client endpoint goes earlier, the service closes that slot's two
+  handles only when a later send to the slot's reply endpoint, or a receive, fails, at a
+  pass that depends on scheduling, so the AFTER sample could count either handle set. The
+  host tests show that a socket no longer counts as live at the tick on which `State`
+  first reports `TimedOut`.
 - **Shutdown word (decision (b)):** the service sets report word 528 to 1 before it closes
   any handle of its teardown, and then exits. An AFTER sample that sees 528 != 0 fails as
   `BASELINE_LATE_AFTER` and never passes.
