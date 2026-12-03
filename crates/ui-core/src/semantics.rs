@@ -86,8 +86,9 @@ pub enum Error {
     Selection,
     Position,
     Level,
-    /// INV-7: a sensitive node carries a value or selection, a secure field
-    /// lacks the sensitive state, or has-content is set on a non-sensitive node.
+    /// INV-7: a sensitive node carries a value, selection or range, or
+    /// advertises set-value; a secure field lacks the sensitive state; or
+    /// has-content is set on a non-sensitive node.
     Sensitive,
     Focus,
     /// Assembler: generation 0.
@@ -366,6 +367,10 @@ pub fn validate(nodes: &[Node], surface: (u32, u32)) -> Result<(), Error> {
         if sensitive {
             ensure(node.value.is_none(), Error::Sensitive)?;
             ensure(node.selection.is_none(), Error::Sensitive)?;
+            // A range would expose a length; set-value has no provenance rules
+            // until S3 (B on #824, K1 and K2), so both fail closed.
+            ensure(node.range.is_none(), Error::Sensitive)?;
+            ensure(!node.actions.contains(Actions::SET_VALUE), Error::Sensitive)?;
         }
         ensure(
             node.role != Role::SecureTextField || sensitive,

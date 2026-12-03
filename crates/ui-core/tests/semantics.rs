@@ -422,6 +422,27 @@ fn sensitive_selection_refused() {
 }
 
 #[test]
+fn sensitive_range_refused() {
+    let mut n = node(2, 1, Role::TextField);
+    n.states = States::SENSITIVE;
+    n.range = Some((7, 0, 64));
+    refused(&[node(1, 0, Role::Window), n], Error::Sensitive);
+}
+
+#[test]
+fn sensitive_set_value_refused() {
+    let mut n = node(2, 1, Role::SecureTextField);
+    n.states = States::SENSITIVE | States::ENABLED;
+    n.actions = Actions::SET_VALUE;
+    refused(&[node(1, 0, Role::Window), n], Error::Sensitive);
+    n.actions = Actions::ACTIVATE;
+    assert!(enc(&[node(1, 0, Role::Window), n]).is_ok());
+    let mut plain = node(2, 1, Role::TextField);
+    plain.actions = Actions::SET_VALUE;
+    assert!(enc(&[node(1, 0, Role::Window), plain]).is_ok());
+}
+
+#[test]
 fn secure_field_without_sensitive_state_refused() {
     let mut n = node(2, 1, Role::SecureTextField);
     n.value = Some("hunter2");
@@ -632,23 +653,124 @@ fn decode_is_total_and_canonical(bytes: &[u8]) {
     }
 }
 
+/// Random but plausible nodes written by the unvalidated `raw` writer, so most
+/// inputs get past the fixed fields and reach the per-node and tree rules (B on
+/// #824, K3: purely random bytes stop at the first node's states field).
+fn plausible(rng: &mut Rng) -> Vec<u8> {
+    const TEXT: [&str; 6] = ["", "x", "Opslaan", "é", "hunter2", "naam met spaties"];
+    let pick = |rng: &mut Rng| TEXT[rng.below(TEXT.len())];
+    let small = |rng: &mut Rng| rng.below(6) as u32;
+    let maybe = |rng: &mut Rng| rng.below(3) == 0;
+    let count = 1 + rng.below(4);
+    let mut nodes = Vec::with_capacity(count);
+    for index in 0..count {
+        let mut n = Node {
+            id: if rng.below(10) == 0 {
+                0
+            } else {
+                1 + small(rng)
+            },
+            parent: if index == 0 && rng.below(8) != 0 {
+                0
+            } else {
+                small(rng)
+            },
+            role: Role::from_u8(1 + rng.below(37) as u8).unwrap(),
+            states: States::from_bits(if rng.below(2) == 0 {
+                0
+            } else {
+                rng.next() as u32 & ((1 << 15) - 1)
+            })
+            .unwrap(),
+            actions: Actions::from_bits(rng.next() as u8 & 0x7F).unwrap(),
+            live: Live::from_u8(rng.below(3) as u8).unwrap(),
+            label: pick(rng),
+            bounds: Rect {
+                x: rng.below(900) as u32,
+                y: rng.below(700) as u32,
+                width: rng.below(400) as u32,
+                height: rng.below(400) as u32,
+            },
+            ..Node::default()
+        };
+        if maybe(rng) {
+            n.description = Some(pick(rng));
+        }
+        if maybe(rng) {
+            n.value = Some(pick(rng));
+        }
+        if maybe(rng) {
+            n.selection = Some((small(rng), small(rng)));
+        }
+        if maybe(rng) {
+            let v = |rng: &mut Rng| rng.below(10) as i64 - 3;
+            n.range = Some((v(rng), v(rng), v(rng)));
+        }
+        if maybe(rng) {
+            n.labelled_by = Some(small(rng));
+        }
+        if maybe(rng) {
+            n.described_by = Some(small(rng));
+        }
+        if maybe(rng) {
+            n.controls = Some(small(rng));
+        }
+        if maybe(rng) {
+            n.level = Some(rng.below(11) as u8);
+        }
+        if maybe(rng) {
+            n.position = Some((small(rng), small(rng)));
+        }
+        nodes.push(n);
+    }
+    raw(&nodes)
+}
+
 /// B's Q8 condition on #812: the decoder is total on arbitrary bytes (no panic, no
 /// allocation, nothing applied on refusal). Decode writes only into the caller's
-/// slice, whose contents are discarded on error.
+/// slice, whose contents are discarded on error. Purely random bytes cover the
+/// header and first fields; plausible nodes, raw or with one corrupted byte,
+/// cover the rest, and the test checks that they do. `Focus` needs two otherwise
+/// valid focused nodes, which random input rarely builds; `two_focused_nodes_refused`
+/// covers it.
 #[test]
 fn decoder_is_total_on_random_bytes() {
     let mut rng = Rng(0x5E31_C0DE_D00D_F00D);
-    for _ in 0..20_000 {
+    for _ in 0..5_000 {
         let length = rng.below(2_048);
         let bytes: Vec<u8> = (0..length).map(|_| rng.next() as u8).collect();
         decode_is_total_and_canonical(&bytes);
-        // A small node count makes the random body reach the per-node fields.
-        if length >= 2 {
-            let mut small = bytes.clone();
-            small[0] = rng.below(4) as u8;
-            small[1] = 0;
-            decode_is_total_and_canonical(&small);
+    }
+    let mut accepted = 0;
+    let mut seen = Vec::new();
+    for round in 0..20_000 {
+        let mut bytes = plausible(&mut rng);
+        if round % 4 == 0 {
+            let at = rng.below(bytes.len());
+            bytes[at] = rng.next() as u8;
         }
+        decode_is_total_and_canonical(&bytes);
+        match dec(&bytes) {
+            Ok(_) => accepted += 1,
+            Err(error) if !seen.contains(&error) => seen.push(error),
+            Err(_) => {}
+        }
+    }
+    assert!(accepted >= 100, "only {accepted} plausible inputs accepted");
+    for deep in [
+        Error::Id,
+        Error::DuplicateId,
+        Error::Root,
+        Error::Parent,
+        Error::Relation,
+        Error::Bounds,
+        Error::Range,
+        Error::Selection,
+        Error::Position,
+        Error::Level,
+        Error::Sensitive,
+    ] {
+        assert!(seen.contains(&deep), "random inputs never reached {deep:?}");
     }
 }
 
@@ -679,28 +801,93 @@ fn decoder_is_total_on_mutated_valid_snapshots() {
     }
 }
 
+/// Random call sequences, half of them steered to the next valid call, so that
+/// begin, chunk and commit all succeed often (B on #824, K3). Every accepted
+/// commit returns exactly the bytes sent for that generation, and a refused
+/// call never disturbs a transfer that the next valid call continues.
 #[test]
 fn assembler_is_total_on_random_call_sequences() {
     let mut rng = Rng(0x0DD5_EED5_1234_5678);
     let mut buffer = vec![0u8; 256];
+    let (mut chunks, mut commits) = (0, 0);
     for _ in 0..2_000 {
         let mut assembler = Assembler::new(&mut buffer);
-        for _ in 0..32 {
-            let generation = rng.below(4) as u64;
+        // Test-side view of the transfer the assembler should be holding.
+        let mut newest = 0u64;
+        let mut active: Option<(u64, usize)> = None;
+        let mut sent: Vec<u8> = Vec::new();
+        for _ in 0..48 {
+            let steer = rng.below(2) == 0;
             match rng.below(3) {
                 0 => {
-                    let _ = assembler.begin(generation, rng.below(400) as u32);
+                    let (generation, length) = if steer {
+                        (newest + 1 + rng.below(2) as u64, 1 + rng.below(256))
+                    } else {
+                        (rng.below(6) as u64, rng.below(400))
+                    };
+                    if assembler.begin(generation, length as u32).is_ok() {
+                        assert!(generation > newest && (1..=256).contains(&length));
+                        newest = generation;
+                        active = Some((generation, length));
+                        sent.clear();
+                    }
                 }
                 1 => {
-                    let data: Vec<u8> = (0..rng.below(64)).map(|_| rng.next() as u8).collect();
-                    let _ = assembler.chunk(generation, rng.below(300) as u32, &data);
+                    let (generation, offset, size) = match (steer, active) {
+                        (true, Some((g, length))) => {
+                            (g, sent.len(), (length - sent.len()).min(CHUNK))
+                        }
+                        _ => (rng.below(6) as u64, rng.below(300), rng.below(64)),
+                    };
+                    let data: Vec<u8> = (0..size).map(|_| rng.next() as u8).collect();
+                    if assembler.chunk(generation, offset as u32, &data).is_ok() {
+                        let (g, length) = active.expect("chunk accepted without a transfer");
+                        assert_eq!((generation, offset), (g, sent.len()));
+                        assert!(sent.len() + data.len() <= length);
+                        sent.extend(&data);
+                        chunks += 1;
+                    }
                 }
                 _ => {
+                    let generation = match (steer, active) {
+                        (true, Some((g, _))) => g,
+                        _ => rng.below(6) as u64,
+                    };
                     if let Ok(body) = assembler.commit(generation) {
-                        assert!(body.len() <= 256);
+                        let (g, length) = active.take().expect("commit without a transfer");
+                        assert_eq!((generation, body.len()), (g, length));
+                        assert_eq!(body, &sent[..]);
+                        commits += 1;
                     }
                 }
             }
         }
+    }
+    assert!(
+        chunks >= 1_000 && commits >= 200,
+        "{chunks} chunks, {commits} commits"
+    );
+}
+
+/// Every prefix of a realistic snapshot is refused as truncated.
+#[test]
+fn every_truncation_of_a_realistic_snapshot_refused() {
+    let base = enc(&realistic()).unwrap();
+    for cut in 0..base.len() {
+        assert_eq!(dec(&base[..cut]), Err(Error::Truncated), "cut {cut}");
+    }
+}
+
+/// Every byte of a realistic snapshot set to every value: total and canonical.
+#[test]
+fn every_byte_of_a_realistic_snapshot_every_value() {
+    let base = enc(&realistic()).unwrap();
+    let mut bytes = base.clone();
+    for at in 0..base.len() {
+        for value in 0..=u8::MAX {
+            bytes[at] = value;
+            decode_is_total_and_canonical(&bytes);
+        }
+        bytes[at] = base[at];
     }
 }
