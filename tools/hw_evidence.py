@@ -338,11 +338,12 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
     """
     _require(re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._/~^-]*", base) is not None, f"unsafe revision {base!r}")
     run = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "diff", "--unified=0", "--no-color",
-                          "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMRT", base,
+                          "--no-ext-diff", "--no-textconv", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/",
+                          "--diff-filter=ACMRT", base,
                           "--", *pathspecs],
                          capture_output=True, check=False)
     _require(run.returncode == 0, f"git diff against {base!r} failed")
-    problems, path, label, number, in_hunk = [], "", "", 0, False
+    problems, path, label, number, in_hunk, source = [], "", "", 0, False, ""
 
     def destination(name: str) -> None:
         nonlocal path, label
@@ -358,7 +359,7 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
         except UnicodeDecodeError:
             raw, utf8 = line.decode("utf-8", "replace"), False
         if raw.startswith("diff --git "):
-            in_hunk, path, label = False, "", ""
+            in_hunk, path, label, source = False, "", "", ""
             # "a/P b/P": the name is taken from the header, so a rename-only or binary change is named too; a
             # rename's old name is not scanned (it may be what the change removes), its "rename to" line follows.
             rest = raw[len("diff --git "):]
@@ -378,6 +379,8 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
                 else:
                     problems.extend(f"{label}:{number}: {rule}" for _, rule in scan_text(raw[1:], physical))
                 number += 1
+        elif raw.startswith(("rename from ", "copy from ")):  # the base blob of a renamed or copied file
+            source = _git_unquote(raw.split(" from ", 1)[1])
         elif raw.startswith(("rename to ", "copy to ")):
             destination(_git_unquote(raw.split(" to ", 1)[1]))
         elif raw.startswith(("+++ b/", '+++ "b/')):
@@ -385,29 +388,41 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
         elif raw.startswith("Binary files ") and physical:
             problems.append(f"{label}: binary file changed (default deny)")
         elif raw.startswith("Binary files "):
-            problems.extend(f"{label}:{number}: {rule}" for number, rule in _binary_added(root, base, path))
+            problems.extend(f"{label}:{number}: {rule}" for number, rule in _binary_added(root, base, path, source))
     return problems
 
 
-def _blob_lines(data: bytes, errors: str = "replace") -> list[str]:
+# Leading bytes of compressed and image formats (gzip, zip, xz, zstd, PNG, JPEG; WebP is checked separately).
+BINARY_SIGNATURES = (b"\x1f\x8b", b"PK\x03\x04", b"PK\x05\x06", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd",
+                     b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")
+
+
+def _binary_format(data: bytes) -> bool:
+    return data.startswith(BINARY_SIGNATURES) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+
+
+def _blob_lines(data: bytes) -> list[str]:
     """Lines of a blob with NUL bytes dropped, so UTF-16 text of ASCII characters still reads as text."""
-    return data.replace(b"\x00", b"").decode("utf-8", errors).splitlines()
+    return data.replace(b"\x00", b"").decode("utf-8", "replace").splitlines()
 
 
-def _binary_added(root: Path, base: str, path: str) -> list[tuple[int, str]]:
-    """Public-tier (line, rule) hits in the lines the working-tree file adds against its blob at base.
+def _binary_added(root: Path, base: str, path: str, source: str = "") -> list[tuple[int, str]]:
+    """Public-tier (line, rule) hits in the lines the working-tree file adds against its base blob.
 
-    Content that is not text even without NUL bytes (an archive, an image) is skipped: compressed bytes match the
-    public rules by chance (a sanitised .json.gz did), and tools/privacy_diff_scan.py checks those bytes in CI."""
+    The base blob is read at source (the "rename from" or "copy from" path) when the file was renamed or copied.
+    A file that starts with a compressed or image signature is skipped: such bytes match the public rules by chance
+    (a sanitised .json.gz did), and tools/privacy_diff_scan.py checks them in CI. Any other content is scanned with
+    invalid UTF-8 replaced, so one stray byte cannot hide an added line (fail closed: it may over-report)."""
     target = root / path
     try:
         _require(path != "", "binary change without a file name")
-        new = _blob_lines(os.readlink(target).encode() if target.is_symlink() else target.read_bytes(), "strict")
+        data = os.readlink(target).encode() if target.is_symlink() else target.read_bytes()
     except OSError:  # its message would echo a local path
         raise EvidenceError("a changed binary file is unreadable (fail closed)") from None
-    except UnicodeDecodeError:
+    if _binary_format(data):
         return []
-    old = subprocess.run(["git", "-C", str(root), "cat-file", "blob", f"{base}:{path}"], capture_output=True)
+    new = _blob_lines(data)
+    old = subprocess.run(["git", "-C", str(root), "cat-file", "blob", f"{base}:{source or path}"], capture_output=True)
     old_lines = _blob_lines(old.stdout) if old.returncode == 0 else []
     added = [index for tag, _, _, start, end in difflib.SequenceMatcher(None, old_lines, new, autojunk=False)
              .get_opcodes() if tag in ("insert", "replace") for index in range(start, end)]
