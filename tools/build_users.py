@@ -10,6 +10,14 @@ import struct
 from common import ROOT, BUILD, run_logged, save_json, sha256
 
 
+def path_remaps(env):
+    """B04 option 1: map the checkout and CARGO_HOME to the canonical roots so no host path reaches an ELF."""
+    # Cargo passes registry paths under CARGO_HOME as given (absolute, unresolved); rustc applies the
+    # last matching prefix, so CARGO_HOME stays last in case it lies inside the checkout.
+    cargo_home = Path(env.get("CARGO_HOME") or Path(env.get("HOME") or Path.home()) / ".cargo").absolute()
+    return [f"--remap-path-prefix={ROOT}=/nieuw-os", f"--remap-path-prefix={cargo_home}=/cargo-home"]
+
+
 SDK_DEPENDENCY_ID = "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
 
 

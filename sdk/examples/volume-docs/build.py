@@ -10,6 +10,7 @@ EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment
+from build_users import path_remaps
 
 def main() -> int:
     environment = toolchain_environment()
@@ -24,7 +25,7 @@ def main() -> int:
              "-C", "no-redzone=yes", "-C", "linker=rust-lld",
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000"]
-    flags.append(f"--remap-path-prefix={ROOT}=/nieuw-os")
+    flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-volume-docs"))
     # opt-level "s": with the S09 L2 operations (volume-core default feature
