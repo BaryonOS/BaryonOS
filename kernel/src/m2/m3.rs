@@ -268,6 +268,22 @@ compile_error!("native-keyring is a separate opt-in M4 profile");
     )
 ))]
 compile_error!("native-supervisor is a separate opt-in M4 profile");
+// FR-R02 diagnostic cycle events (#749), TEST-only. Slice 1 designates its
+// images only in the single-CPU K05 supervisor case; on SMP a frame release
+// after a kill can still be pending at the sample point.
+#[cfg(feature = "diag-cycle-memory")]
+mod cycle;
+#[cfg(all(
+    feature = "diag-cycle-memory",
+    any(
+        not(feature = "native-supervisor"),
+        feature = "native-system",
+        feature = "native-smp-m3"
+    )
+))]
+compile_error!(
+    "diag-cycle-memory designates cycle images only in the single-CPU native-supervisor case"
+);
 #[cfg(all(
     feature = "native-qsim",
     any(

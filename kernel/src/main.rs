@@ -15,6 +15,9 @@ mod m2;
 #[cfg(feature = "native-smp-legacy")]
 #[path = "m2_legacy/mod.rs"]
 mod m2;
+// m2_legacy never compiles m2/m3.rs: the FR-R02 cycle events would be absent.
+#[cfg(all(feature = "native-smp-legacy", feature = "diag-cycle-memory"))]
+compile_error!("diag-cycle-memory exists only in the current m2 kernel");
 // The legacy keyring has no B01-T2 cases; it would silently run another case.
 #[cfg(all(
     feature = "native-smp-legacy",
