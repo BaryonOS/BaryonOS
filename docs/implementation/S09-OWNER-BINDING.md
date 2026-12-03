@@ -294,7 +294,7 @@ collide with the N rows of the destination service.
 | N-O12-8 | v1 service: BIND `length` 32, LIST `length` 16 | `Invalid` -1 at check 2 |
 | N-O12-9 | dialog acting for session A passes session B's `user_id` | the owner ID of A is bound, or the request is refused; B's ID is never bound (dialog and session-service model) |
 | N-O12-10 | requesting session Locked, Suspended or signed out | no owner ID; no BIND is issued; no all-zero fallback outside the test profile |
-| N-O12-11 | administrator view over unowned, removed and unknown entries | each shows its class copy and only DELETE; no label or document name appears for any class |
+| N-O12-11 | administrator view over unowned, removed and unknown entries | each shows its class copy and only DELETE; only the *unknown* DELETE confirmation carries the recovery-key warning; no label or document name appears for any class |
 
 All rows are host-model rows first. Native rows follow the catalog-v2 route
 ([S09-CATALOG-V2.md](S09-CATALOG-V2.md) 10).
