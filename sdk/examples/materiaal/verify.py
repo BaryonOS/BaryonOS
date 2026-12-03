@@ -12,7 +12,8 @@ import sys
 EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from common import BUILD, run_logged
+from common import BUILD, environment, run_logged
+from build_users import path_remaps
 
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -70,7 +71,8 @@ def main() -> int:
         ("native-clippy", ["cargo", "clippy", "--offline", "--locked", "--manifest-path", manifest, "--features", "native", "--bin", "materiaal-app", "--target", "x86_64-unknown-none", "--", "-D", "warnings"]),
         ("native-elf", [sys.executable, "-B", str(EXAMPLE / "build.py")]),
     ]:
-        flags = "\x1f".join(["-C", "no-redzone=yes", "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2"])
+        flags = "\x1f".join(["-C", "no-redzone=yes", "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2",
+                            *path_remaps(environment())])
         selected = {**extra, "CARGO_ENCODED_RUSTFLAGS": flags} if name == "native-clippy" else extra
         run_logged(args, f"materiaal-app/{name}", extra_env=selected if name != "native-elf" else None)
         logs.append(name)

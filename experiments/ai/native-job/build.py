@@ -17,9 +17,12 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from build_users import path_remaps  # noqa: E402
 TARGET = "x86_64-unknown-linux-gnu"
 
 SSE = set("""addps addss andnps andps cmpps cmpss comiss cvtpi2ps cvtps2pi cvtsi2ss cvtss2si
@@ -197,7 +200,7 @@ def main() -> None:
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join([
         "-C", "code-model=small", "-C", "relocation-model=static", "-C", "no-redzone=yes",
         "-C", "linker=rust-lld", "-C", f"link-arg=-T{HERE / 'linker.ld'}", "-C", "link-arg=--no-pie",
-        "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
+        "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000", *path_remaps(env),
     ])
     host_env = dict(env)
     host_env.pop("CARGO_ENCODED_RUSTFLAGS")

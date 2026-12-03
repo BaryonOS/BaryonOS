@@ -14,7 +14,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
-from build_users import inspect_user  # noqa: E402
+from build_users import inspect_user, path_remaps  # noqa: E402
 
 def load_native_builder():
     path = HERE.parent / "build.py"
@@ -67,6 +67,7 @@ def main() -> int:
         "-C", "no-redzone=yes", "-C", "linker=rust-lld",
         "-C", f"link-arg=-T{HERE / 'linker.ld'}", "-C", "link-arg=--no-pie",
         "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
+        *path_remaps(env),
     ])
 
     def run(command: list[str], name: str) -> str:

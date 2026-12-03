@@ -205,6 +205,10 @@ def ensure_lockfile():
 
 
 def build(loader_feature=None, kernel_feature=None, label="normal", image_version=None):
+    # B04: either variable makes Cargo ignore the --config rustflags below, which drops the host-path remaps.
+    ambient = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in os.environ]
+    if ambient:
+        raise SystemExit(f"Unset {' and '.join(ambient)}: it replaces the kernel and loader rustflags, including the B04 path remaps")
     ensure_lockfile()
     # Refuse a build whose source differs between the first compile and the manifest.
     # shortcut: equal start and end fingerprints miss an edit reverted mid-build;
