@@ -99,7 +99,7 @@
       "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
       "qemu": "QEMU 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)",
       "ovmf": "ovmf 2024.02-2ubuntu0.10 (OVMF_CODE_4M.fd, OVMF_VARS_4M.fd)",
-      "runner_image": "ubuntu-24.04 20261111.635 (runner 2.338.2)"
+      "runner_image": "ubuntu-24.04 20261129.29.1 (runner 2.338.2)"
     }
   },
   "results": {
@@ -137,7 +137,7 @@
       "Exact environment and assertions: .github/workflows/ci.yml job qemu-smoke, step 'A03 session principal - native fixture', at 26f932fa"
     ],
     "bit_reproducible": "unverified",
-    "note": "Reproducible builds (CI-3) are still open. A rebuild is not expected to give the recorded kernel, loader or app hashes; a re-run is compared on the results: raw exit 33, the six markers once each in the recorded order, none of SESSION:FAIL:, PANIC or M3:FAIL:, and artifact_binding_passed true."
+    "note": "Reproducible builds (CI-3) are still open. A rebuild is not expected to give the recorded kernel, loader or app hashes; a re-run is compared on the results: raw exit 33, M2:PASS present, SESSION:MANIFEST:PASS, SESSION:RETIRE:KILLED=1 and SESSION:PRINCIPAL:PASS once each and in that order (as the runner enforces; SESSION:CLEANUP:PASS and M1:PASS are observed, not enforced), none of SESSION:FAIL:, PANIC or M3:FAIL:, and artifact_binding_passed true."
   },
   "retention": {
     "artifacts_expire_at": "2026-12-06T19:11:02Z",
