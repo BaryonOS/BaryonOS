@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Run and validate the L01 S1 artifact-window profile (`native-ai-artifact`).
 
+`--load` runs the R3c sub-feature `native-ai-artifact-load` instead: the same sequence plus
+the ring-3 fill syscalls 0xA4/0xA5, which the base profile keeps reserved (-2).
+
 ADR-L01-ARTIFACT-MAP-20261127, design `docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md`
 section 5 (native tests 7-16) and the contract rows 0xA0-0xA3. This runner is the
 single source of the synthetic artifact length and of its reference digest (a host
@@ -24,6 +27,7 @@ from run import run_guest
 from run_fpu import FORBIDDEN, check_guest_run, load_json, private_path, publish_json
 
 FEATURE = "native-ai-artifact"
+LOAD_FEATURE = "native-ai-artifact-load"
 PAGE = 4096
 PAGES = 3072
 LENGTH = (PAGES - 1) * PAGE + 8
@@ -83,7 +87,7 @@ def number(value: int) -> str:
     return f"{value:020d}"
 
 
-def expected_lines(digest: str, flipped: str) -> list[str]:
+def expected_lines(digest: str, flipped: str, load: bool = False) -> list[str]:
     """The exact serial sequence after M2:PASS; '#' marks a checked free number."""
     def created(generation: int) -> list[str]:
         return [f"AIART:GENERATION:{number(generation)}", f"AIART:PAGES:{number(PAGES)}",
@@ -108,7 +112,8 @@ def expected_lines(digest: str, flipped: str) -> list[str]:
         f"AIART:READ_CALLS:{number(READ_CALLS)}", "AIART:READ_ALL_GEN2:PASS", "AIART:VERIFIED:PASS",
         f"AIART:VERIFIER_DIGEST:{digest}", link, "AIART:HOLDER_PRIVATE_FRAMES:#", f"AIART:SCANNED_WORDS:{number(LENGTH // 8)}",
         "AIART:MAPPED_PATTERN_AND_ZERO_TAIL:PASS", "AIART:WINDOW_BUFFERS_REFUSED:PASS",
-        "AIART:RIGHTS_DISTINCT:PASS", "AIART:RESERVED_ENOSYS:PASS", *fault(4, BASE), "AIART:PEER_DENIED:PASS",
+        "AIART:RIGHTS_DISTINCT:PASS", *(["AIART:FILL_REFUSED_WITHOUT_RIGHT:PASS"] if load else []),
+        "AIART:RESERVED_ENOSYS:PASS", *fault(4, BASE), "AIART:PEER_DENIED:PASS",
         unlink_exit, "AIART:EXIT_WHILE_LINKED:PASS",
         link, unlink_fault, *fault(7, BASE + 0x123), "AIART:WRITE_FAULTS:PASS",
         link, unlink_fault, *fault(21, BASE), "AIART:EXEC_FAULTS:PASS",
@@ -121,7 +126,7 @@ def expected_lines(digest: str, flipped: str) -> list[str]:
     ]
 
 
-def validate_sequence(stdout: str, digest: str, flipped: str) -> dict:
+def validate_sequence(stdout: str, digest: str, flipped: str, load: bool = False) -> dict:
     """Strict serial parser: exact order, exact values, nothing extra."""
     if not isinstance(stdout, str) or len(stdout) > 128 * 1024 or any(word in stdout for word in FORBIDDEN):
         raise ValueError("Malformed or failed native serial output")
@@ -134,7 +139,7 @@ def validate_sequence(stdout: str, digest: str, flipped: str) -> dict:
     if any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|AIART:)", line) for line in lines[:start]):
         raise ValueError("Unexpected marker before EBS")
     observed = lines[start:]
-    expected = list(BOOT) + expected_lines(digest, flipped)
+    expected = list(BOOT) + expected_lines(digest, flipped, load)
     if len(observed) != len(expected):
         raise ValueError(f"Expected {len(expected)} native lines after EBS, observed {len(observed)}")
     free = {}
@@ -155,13 +160,13 @@ def validate_sequence(stdout: str, digest: str, flipped: str) -> dict:
             "artifact_bytes": LENGTH, "artifact_pages": PAGES, "read_calls": READ_CALLS}
 
 
-def validate_build(build: Path, frozen: str) -> dict:
+def validate_build(build: Path, frozen: str, feature: str = FEATURE) -> dict:
     private_path(build)
     manifest = load_json(private_path(build / "manifest.json", regular=True))
-    if (manifest.get("kernel_feature") != FEATURE or manifest.get("loader_feature") is not None
+    if (manifest.get("kernel_feature") != feature or manifest.get("loader_feature") is not None
             or manifest.get("source_fingerprint_version") != 3 or manifest.get("source_sha256") != frozen
             or manifest.get("sdk_runtime") is not False or manifest.get("document_session") is not False):
-        raise ValueError("Build the native-ai-artifact profile on the current source first")
+        raise ValueError(f"Build the {feature} profile on the current source first")
     probe = private_path(build / "users/artifact_probe.elf", regular=True)
     report = manifest.get("ai_artifact")
     flipped, digest = generation_digests()
@@ -183,15 +188,16 @@ def validate_build(build: Path, frozen: str) -> dict:
             "probe_sha256": report["probe_sha256"]}
 
 
-def run_ai_artifact() -> dict:
+def run_ai_artifact(load: bool = False) -> dict:
+    feature = LOAD_FEATURE if load else FEATURE
     build = private_path(BUILD).resolve(strict=True)
     if not build.is_relative_to(ROOT):
         raise ValueError("NOS_BUILD_DIR must be inside the checkout")
-    result_path = private_path(build / "native-ai-artifact-result.json")
+    result_path = private_path(build / f"{feature}-result.json")
     # A failure before the guarded block must not leave an earlier passing result behind.
     result_path.unlink(missing_ok=True)
     frozen = source_hash()
-    bound = validate_build(build, frozen)
+    bound = validate_build(build, frozen, feature)
     qemu = shutil.which("qemu-system-x86_64", path=environment()["PATH"])
     if qemu is None:
         raise RuntimeError("Missing QEMU")
@@ -202,7 +208,7 @@ def run_ai_artifact() -> dict:
     shutil.copyfile(build / "users/artifact_probe.elf", inputs / "artifact_probe.elf")
     save_json(inputs / "build-manifest.json", bound["manifest"])
     checks = {"before_launch_source_unchanged": source_hash() == frozen}
-    report = {"schema_version": 1, "scope": SCOPE, "passed": False, "checks": checks,
+    report = {"schema_version": 1, "scope": SCOPE, "kernel_feature": feature, "passed": False, "checks": checks,
               "source_fingerprint_version": 3, "source_sha256": frozen,
               "reference_digest": bound["digest"], "expected_verifier_digests":
               {"generation_1": bound["flipped"], "generation_2": bound["digest"]}, "artifact_length": LENGTH,
@@ -212,20 +218,20 @@ def run_ai_artifact() -> dict:
     try:
         if not all(checks.values()):
             raise ValueError("Source changed while freezing build inputs")
-        guest = run_guest(FEATURE, timeout=300, required_markers=required, expected_exit=33,
+        guest = run_guest(feature, timeout=300, required_markers=required, expected_exit=33,
                           forbidden_markers=FORBIDDEN, expected_kernel_sha256=bound["expected"]["esp/kernel.elf"],
                           expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"])
         report["guest"] = guest
         report["raw_qemu_exit"] = guest.get("raw_qemu_exit")
         check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, required)
         checks["guest_exit_command_and_artifacts"] = True
-        report["observed"] = validate_sequence(guest["stdout"], bound["digest"], bound["flipped"])
+        report["observed"] = validate_sequence(guest["stdout"], bound["digest"], bound["flipped"], load)
         checks["serial_sequence_strict"] = True
         checks["after_run_source_unchanged"] = source_hash() == frozen
         checks["qemu_entry_unchanged"] = sha256(Path(qemu)) == qemu_hash
         checks["probe_snapshot"] = sha256(inputs / "artifact_probe.elf") == bound["probe_sha256"]
         checks["build_manifest_snapshot"] = load_json(inputs / "build-manifest.json") == bound["manifest"]
-        validate_build(build, frozen)
+        validate_build(build, frozen, feature)
         checks["build_artifacts_unchanged"] = True
         report["passed"] = all(checks.values())
     except Exception as error:  # Any failure still publishes a failing report (e.g. TimeoutExpired).
@@ -235,7 +241,12 @@ def run_ai_artifact() -> dict:
 
 
 if __name__ == "__main__":
-    result = run_ai_artifact()
-    print(f"native-ai-artifact passed={result['passed']} raw_qemu_exit={result.get('raw_qemu_exit')} "
-          f"result={BUILD / 'native-ai-artifact-result.json'}" + (f" error={result['error']}" if "error" in result else ""))
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--load", action="store_true", help=f"run the {LOAD_FEATURE} sub-feature")
+    load = parser.parse_args().load
+    result = run_ai_artifact(load)
+    feature = LOAD_FEATURE if load else FEATURE
+    print(f"{feature} passed={result['passed']} raw_qemu_exit={result.get('raw_qemu_exit')} "
+          f"result={BUILD / f'{feature}-result.json'}" + (f" error={result['error']}" if "error" in result else ""))
     raise SystemExit(0 if result["passed"] else 1)

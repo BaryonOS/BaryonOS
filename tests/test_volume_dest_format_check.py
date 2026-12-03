@@ -1,0 +1,98 @@
+"""Host tests of the S09 R5 dest-format pass rule: one good run and each
+killing mutation of S09-R5-DEST-FORMAT.md section 7 must fail it."""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import destination_disk as dd  # noqa: E402
+import dest_format_check as fc  # noqa: E402
+
+S = dd.SECTOR
+LO = fc.SCOPE_FIRST * S
+GOOD_OUTPUT = "\n".join(["boot", "DEST:ID:TEST-ONLY", "DEST:CATALOG:SEQ=1", "DEST:ENTRIES=0",
+                         "DEST:NEXT_FREE=16", "DEST:DENIALS=0", "DEST:CASE:dest-format:PASS"])
+
+
+def blank() -> bytes:
+    # A non-zero pattern, so a stray write of zeros is also seen.
+    return bytes((i * 31 + 7) & 0xFF for i in range(fc.DISK_SECTORS * S))
+
+
+def formatted(ident: bytes = fc.TEST_ID, sequence: int = 1, first: int = fc.SCOPE_FIRST,
+              copy_b: bool = True) -> bytearray:
+    image = bytearray(blank())
+    copy = dd.encode_copy(ident, sequence, 1, dd.DATA_START, fc.SCOPE_SECTORS, [])
+    at = first * S
+    image[at:at + dd.COPY] = copy
+    if copy_b:
+        image[at + dd.COPY:at + 2 * dd.COPY] = copy
+    image[at + 2 * dd.COPY:at + dd.AREA] = bytes(dd.AREA - 2 * dd.COPY)
+    return image
+
+
+class Image(unittest.TestCase):
+    def test_good_format_passes(self):
+        self.assertEqual(fc.check_image(blank(), formatted()), [])
+
+    def test_copy_a_only_fails(self):
+        self.assertTrue(fc.check_image(blank(), formatted(copy_b=False)))
+
+    def test_write_into_reserved_sector_8_fails(self):
+        image = formatted()
+        image[LO + 8 * S] = 1
+        self.assertIn("reserved scope sectors 8-15 not zero", fc.check_image(blank(), image))
+
+    def test_write_past_the_catalog_area_fails(self):
+        image = formatted()
+        image[LO + 16 * S] ^= 0xFF
+        self.assertIn("scope sectors from 16 changed", fc.check_image(blank(), image))
+
+    def test_canary_change_fails(self):
+        for offset in (0, (fc.SCOPE_FIRST + fc.SCOPE_SECTORS) * S):
+            image = formatted()
+            image[offset] ^= 0xFF
+            self.assertIn("canary sectors outside the scope changed", fc.check_image(blank(), image))
+
+    def test_scope_from_sector_0_fails(self):
+        self.assertTrue(fc.check_image(blank(), formatted(first=0)))
+
+    def test_non_test_id_fails(self):
+        problems = fc.check_image(blank(), formatted(ident=b"product-random-1"))
+        self.assertTrue(any("destination_id" in p for p in problems))
+
+    def test_sequence_2_fails(self):
+        self.assertTrue(any("sequence" in p for p in fc.check_image(blank(), formatted(sequence=2))))
+
+    def test_unformatted_disk_fails(self):
+        self.assertTrue(fc.check_image(blank(), blank()))
+
+    def test_size_mismatch_fails(self):
+        self.assertTrue(fc.check_image(blank(), bytes(formatted())[:-S]))
+
+
+class Output(unittest.TestCase):
+    def test_good_output_passes(self):
+        self.assertEqual(fc.check_output(GOOD_OUTPUT, 33), [])
+
+    def test_exit_other_than_33_fails(self):
+        self.assertTrue(fc.check_output(GOOD_OUTPUT, 1))
+
+    def test_each_missing_line_fails(self):
+        lines = GOOD_OUTPUT.splitlines()
+        for index in range(1, len(lines)):
+            text = "\n".join(lines[:index] + lines[index + 1:])
+            self.assertTrue(fc.check_output(text, 33), lines[index])
+
+    def test_wrong_value_fails(self):
+        self.assertTrue(fc.check_output(GOOD_OUTPUT.replace("SEQ=1", "SEQ=2"), 33))
+
+    def test_duplicate_line_refused(self):
+        with self.assertRaises(ValueError):
+            fc.check_output(GOOD_OUTPUT + "\nDEST:ENTRIES=0", 33)
+
+
+if __name__ == "__main__":
+    unittest.main()

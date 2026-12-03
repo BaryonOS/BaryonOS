@@ -1,0 +1,93 @@
+"""Host-side pass rule of the S09 R5 `dest-format` stage (S09-R5-DEST-FORMAT.md 6-7).
+
+Judges the stage's serial output and the disk-1 image before and after the run,
+independently of the Rust service: the image goes through the
+`destination_disk` oracle's mount rule, and the bytes outside the two catalog
+copies are compared with the blank input. Kernel-counted lines (`DEST:IO:*`,
+`DEST:HANDLES=`) are not judged here; their exact values come with the kernel
+profile (note section 5) and join this rule then.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import destination_disk as dd  # noqa: E402
+
+# Deterministic test destination ID (O4 (c) option (b)). The service's
+# test-dest-id feature writes these 16 bytes; this copy is deliberately
+# independent of the Rust source.
+TEST_ID = b"DEST-TEST-ONLY\x00\x01"
+assert len(TEST_ID) == dd.ID
+# Disk-1 scope of the profile (note section 5): canaries on both sides.
+SCOPE_FIRST, SCOPE_SECTORS, DISK_SECTORS = 4, 2040, 2048
+EXPECTED = {"DEST:CATALOG:SEQ=": 1, "DEST:ENTRIES=": 0, "DEST:NEXT_FREE=": dd.DATA_START, "DEST:DENIALS=": 0}
+FLAGS = ("DEST:ID:TEST-ONLY", "DEST:CASE:dest-format:PASS")
+
+
+def markers(stdout: str) -> tuple[dict[str, int], set[str]]:
+    """Numbered `DEST:` lines and bare flag lines; a repeated numbered line is refused."""
+    numbers, flags = {}, set()
+    for line in stdout.splitlines():
+        line = line.strip()
+        match = re.fullmatch(r"(DEST:[A-Z_:]+=)([0-9]+)", line)
+        if match:
+            if match.group(1) in numbers:
+                raise ValueError(f"duplicate evidence {match.group(1)}")
+            numbers[match.group(1)] = int(match.group(2))
+        elif line in FLAGS:
+            flags.add(line)
+    return numbers, flags
+
+
+def check_output(stdout: str, exit_code: int) -> list[str]:
+    failures = [] if exit_code == 33 else [f"raw exit {exit_code}, not 33"]
+    numbers, flags = markers(stdout)
+    failures += [f"{key} is {numbers.get(key)}, expected {want}"
+                 for key, want in EXPECTED.items() if numbers.get(key) != want]
+    failures += [f"missing {flag}" for flag in FLAGS if flag not in flags]
+    return failures
+
+
+def check_image(before: bytes, after: bytes) -> list[str]:
+    S = dd.SECTOR
+    if len(before) != DISK_SECTORS * S or len(after) != len(before):
+        return [f"image size {len(after)} / {len(before)}, expected {DISK_SECTORS * S}"]
+    lo, hi = SCOPE_FIRST * S, (SCOPE_FIRST + SCOPE_SECTORS) * S
+    failures = []
+    if after[:lo] != before[:lo] or after[hi:] != before[hi:]:
+        failures.append("canary sectors outside the scope changed")
+    scope = after[lo:hi]
+    result = dd.mount(scope[:dd.AREA], SCOPE_SECTORS)
+    if result["state"] != "mounted":
+        return failures + [f"mount state {result['state']}, expected mounted"]
+    catalog = result["catalog"]
+    want = {"sequence": 1, "entries": [], "next_free": dd.DATA_START, "next_entry_id": 1,
+            "formatted_sectors": SCOPE_SECTORS, "destination_id": TEST_ID.hex()}
+    failures += [f"catalog {key} is {catalog.get(key)!r}, expected {value!r}"
+                 for key, value in want.items() if catalog.get(key) != value]
+    if scope[:dd.COPY] != scope[dd.COPY:2 * dd.COPY]:
+        failures.append("catalog copies A and B differ")
+    if not dd._zero(scope[2 * dd.COPY:dd.AREA]):
+        failures.append("reserved scope sectors 8-15 not zero")
+    if scope[dd.AREA:] != before[lo + dd.AREA:hi]:
+        failures.append("scope sectors from 16 changed")
+    return failures
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("before", type=Path)
+    parser.add_argument("after", type=Path)
+    parser.add_argument("serial", type=Path)
+    parser.add_argument("exit_code", type=int)
+    args = parser.parse_args()
+    problems = (check_output(args.serial.read_text(errors="replace"), args.exit_code)
+                + check_image(args.before.read_bytes(), args.after.read_bytes()))
+    for problem in problems:
+        print(f"FAIL {problem}")
+    print("DEST:CASE:dest-format:HOST-CHECK:" + ("FAIL" if problems else "PASS"))
+    sys.exit(1 if problems else 0)

@@ -11,9 +11,17 @@
 //! A03-T2c-3: the broker probes each client-owned reply endpoint and retires
 //! on Revoked or Closed. Domain 1 of the volume names the helper's PID with its send
 //! handle closed (the `nas.rs` pattern), so no process can reach it.
+//! A03 slice K (#536, spec issuecomment-7378277262): in every volume case the
+//! broker opens one session for the owner and one for the helper, closes its
+//! `SESSION_ISSUE` handle before any ring-3 instruction and receives a
+//! `SESSION_OBSERVE` handle at word 480. `test-task-grant-volume-session-observe`
+//! adds the ring-3 probes and judges them from the kernel's own call log.
 //! This module replaces `system` via a path attribute in m3.rs.
 use super::*;
-use capability_core::{BlockScope, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, RECV, SEND};
+use capability_core::{
+    BlockScope, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, MAX_PROCESSES, RECV, SEND,
+    SESSION_ACTIVE, SESSION_ISSUE, SESSION_OBSERVE,
+};
 
 const BROKER: usize = 0;
 const OWNER: usize = 1;
@@ -21,6 +29,21 @@ const VOLUME: usize = 2;
 const HELPER: usize = 3;
 const TIMEOUT_TICKS: u64 = 20_000;
 const DENIED: bool = cfg!(feature = "test-task-grant-volume-denied");
+const OBSERVE_CASE: bool = cfg!(feature = "test-task-grant-volume-session-observe");
+/// Users of the two bootstrap sessions (spec §2).
+const OWNER_USER: u64 = 1;
+const HELPER_USER: u64 = 2;
+/// Broker word of its `SESSION_OBSERVE` handle, in every volume case.
+const OBSERVE_WORD: u64 = 480;
+/// K case only, written by the kernel before start (layout agreed with A on
+/// #536): broker 16 is the probe gate (1 run, 2 N3 acknowledged), broker 24
+/// the probe's raw N3 code, helper 24 the planted forged handle and helper
+/// 272..=304 the sentinel-filled N2 output buffer.
+const PROBE_GATE: u64 = 16;
+const N3_CODE: u64 = 24;
+const FORGED: u64 = 24;
+const N2_OUT: u64 = 272;
+const SENTINEL: u64 = 0x5e55_10b5_e7ed_0000;
 
 // Wire values shared with sdk/examples/task-grant-broker/src/lib.rs.
 const OP_READ: u64 = 1;
@@ -45,6 +68,8 @@ struct ClientEvidence {
     code: u64,
     statuses: [u64; 10],
     content: [u64; 2],
+    /// Words 272..=304, the N2 output buffer (zero outside the K case).
+    n2_out: [u64; 5],
 }
 const NONE: ClientEvidence = ClientEvidence {
     exited: false,
@@ -52,6 +77,7 @@ const NONE: ClientEvidence = ClientEvidence {
     code: 0,
     statuses: [0; 10],
     content: [0; 2],
+    n2_out: [0; 5],
 };
 struct Evidence {
     clients: [ClientEvidence; 2],
@@ -60,11 +86,14 @@ struct Evidence {
     /// its STATs.
     baseline: Option<(u64, u64, u64)>,
     kernel_tables: usize,
+    /// The broker's observe handle and the owner's and helper's session keys.
+    session: [u64; 3],
 }
 static mut EVIDENCE: Evidence = Evidence {
     clients: [NONE; 2],
     baseline: None,
     kernel_tables: 0,
+    session: [0; 3],
 };
 
 fn evidence() -> &'static mut Evidence {
@@ -119,6 +148,17 @@ const fn content_words() -> [u64; 2] {
     words
 }
 
+/// B condition 3 (#536): no process and no queued message holds
+/// `SESSION_ISSUE`, and `broker` alone holds `SESSION_OBSERVE` (`None` once
+/// it has ended).
+fn holders_ok(broker: Option<u64>) -> bool {
+    let e = m4::engine();
+    let mut pids = [0u64; MAX_PROCESSES];
+    let issue = e.right_holders(SESSION_ISSUE, &mut pids);
+    let (holders, nodes) = e.right_holders(SESSION_OBSERVE, &mut pids);
+    issue == (0, 0) && nodes == holders && pids[..holders] == *broker.as_slice()
+}
+
 pub(super) fn manifest(s: &mut State) {
     require(
         s.amount == MAX
@@ -129,9 +169,30 @@ pub(super) fn manifest(s: &mut State) {
     let [broker, owner, volume, helper] =
         [BROKER, OWNER, VOLUME, HELPER].map(|i| s.processes[i].pid);
     let e = m4::engine();
-    for pid in [broker, owner, volume, helper] {
-        e.register(pid).unwrap_or_else(|_| fail(b"REGISTER"));
-    }
+    // Spec §2, B conditions 1, 2 and 4: BROKER is the only bootstrap issuer
+    // and closes SESSION_ISSUE before any ring-3 instruction. Registration
+    // keeps the rising PID order broker < owner < volume < helper.
+    e.register(broker).unwrap_or_else(|_| fail(b"REGISTER"));
+    let issue = e
+        .create_session_issue(broker)
+        .unwrap_or_else(|_| fail(b"SESSION_ISSUE"));
+    let [key_o, key_h] = [OWNER_USER, HELPER_USER].map(|user| {
+        e.session_open(broker, issue, user)
+            .unwrap_or_else(|_| fail(b"SESSION_OPEN"))
+    });
+    e.register_in_session(owner, broker, issue, key_o)
+        .unwrap_or_else(|_| fail(b"REGISTER"));
+    e.register(volume).unwrap_or_else(|_| fail(b"REGISTER"));
+    e.register_in_session(helper, broker, issue, key_h)
+        .unwrap_or_else(|_| fail(b"REGISTER"));
+    e.close(broker, issue)
+        .unwrap_or_else(|_| fail(b"SESSION_ISSUE_CLOSE"));
+    // Both session slots are Active: a still-live handle would answer Quota,
+    // so only BadHandle proves the closure.
+    require(
+        e.session_open(broker, issue, OWNER_USER) == Err(Error::BadHandle),
+        b"SESSION_ISSUE_CLOSED",
+    );
 
     // One request endpoint owned by the broker; both clients may only send.
     let root = e
@@ -270,6 +331,32 @@ pub(super) fn manifest(s: &mut State) {
     ] {
         put(s, VOLUME, offset, value);
     }
+    // After the 96..640 zeroing above, and strictly after the closure (B
+    // condition 1): BROKER never holds both session rights at once.
+    let observe = session::grant_observe(s, BROKER, OBSERVE_WORD)
+        .unwrap_or_else(|_| fail(b"SESSION_OBSERVE"));
+    let e = m4::engine();
+    let record = |pid| {
+        e.session_of(broker, observe, pid)
+            .map(|r| (r.key, r.user, r.state, r.unlock_epoch, r.switch_epoch))
+    };
+    require(
+        record(owner) == Ok((key_o, OWNER_USER, SESSION_ACTIVE, 0, 1))
+            && record(helper) == Ok((key_h, HELPER_USER, SESSION_ACTIVE, 0, 0))
+            && record(volume) == Err(Error::Type)
+            // B condition 5: the planted value aliases no live helper slot,
+            // which pins N2's code to BadHandle.
+            && e.session_of(helper, observe, owner) == Err(Error::BadHandle)
+            && holders_ok(Some(broker)),
+        b"SESSION_BOOTSTRAP",
+    );
+    if OBSERVE_CASE {
+        put(s, BROKER, PROBE_GATE, 1);
+        put(s, HELPER, FORGED, observe);
+        for index in 0..5 {
+            put(s, HELPER, N2_OUT + index * 8, SENTINEL);
+        }
+    }
     let releasable: usize = s.processes[..4]
         .iter()
         .map(|p| {
@@ -285,8 +372,12 @@ pub(super) fn manifest(s: &mut State) {
         clients: [NONE; 2],
         baseline: None,
         kernel_tables: s.kernel.owned_table_count(),
+        session: [observe, key_o, key_h],
     };
     serial::write(b"TASKGRANT:VOLUME_READ_ONLY:PASS\nTASKGRANT:NO_VOLUME_HANDLE:PASS\n");
+    if OBSERVE_CASE {
+        serial::write(b"TASKGRANT:SESSION_BOOTSTRAP:PASS\n");
+    }
     serial::write(b"TASKGRANT:MANIFEST:PASS\n");
 }
 
@@ -312,6 +403,7 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
         code: s.last_event.code,
         statuses,
         content: [word(s, slot, 320), word(s, slot, 328)],
+        n2_out: [272, 280, 288, 296, 304].map(|offset| word(s, slot, offset)),
     };
     // A03-T2c-3: no lifecycle notice; the broker learns of the owner's end
     // only from its reply endpoint's revocation, which runs after this hook.
@@ -333,6 +425,10 @@ fn entry(pid: u64, op: u64, object: u64, status: u64) -> u64 {
 pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     m5::broker_tick(s);
     require(!s.unexpected && !s.fault, b"UNEXPECTED_EVENT");
+    require(
+        holders_ok(Some(s.processes[BROKER].pid)),
+        b"SESSION_HOLDERS",
+    );
     if s.ticks >= TIMEOUT_TICKS {
         for slot in 0..4 {
             print_number(b"TASKGRANT:TIMEOUT_WORD40:", word(s, slot, 40));
@@ -345,6 +441,23 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     if done > 1 {
         print_number(b"TASKGRANT:BROKER_ERROR:", done);
         fail(b"BROKER_ERROR");
+    }
+    // N3 (B condition 6): the probe reported its refused send. While it
+    // waits, the kernel checks that nothing reached the owner and that the
+    // broker's own handle still resolves, then acknowledges.
+    if OBSERVE_CASE && word(s, BROKER, N3_CODE) != 0 && word(s, BROKER, PROBE_GATE) == 1 {
+        let e = m4::engine();
+        let broker = s.processes[BROKER].pid;
+        require(
+            word(s, BROKER, N3_CODE) == Error::Invalid.code() as u64
+                && e.process_usage(s.processes[OWNER].pid)
+                    .map(|usage| (usage.handles, usage.queued_messages))
+                    == Ok((2, 0))
+                // An unbound target answers Type only through a valid handle.
+                && e.session_of(broker, evidence().session[0], broker) == Err(Error::Type),
+            b"SESSION_N3",
+        );
+        put(s, BROKER, PROBE_GATE, 2);
     }
     // The broker STATs first and serves no request before this snapshot.
     if word(s, BROKER, BROKER_READY) == 1 && evidence().baseline.is_none() {
@@ -450,6 +563,14 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         owner_evidence.content == content && helper_evidence.content == [0, 0],
         b"CONTENT",
     );
+    #[cfg(feature = "test-task-grant-volume-session-observe")]
+    probe_evidence(s, owner, helper, helper_evidence.n2_out);
+    // A refused N2 writes nothing; outside the K case nothing is planted.
+    require(
+        owner_evidence.n2_out == [0; 5]
+            && helper_evidence.n2_out == [if OBSERVE_CASE { SENTINEL } else { 0 }; 5],
+        b"SESSION_N2",
+    );
 
     // Volume-side evidence beyond the broker's own claims: the volume's
     // counters (ring 3) and the kernel block broker's own read count.
@@ -515,9 +636,15 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
             && stats.endpoints == 0
             && stats.queued_messages == 0
             && stats.block_objects == 0
-            && m4::engine().check_invariants(),
+            && m4::engine().check_invariants()
+            && m4::engine().session_orphans(&mut [0; MAX_PROCESSES]) == 0
+            && m4::engine().live_sessions() == 0
+            && holders_ok(None),
         b"ENGINE_CLEANUP",
     );
+    if OBSERVE_CASE {
+        serial::write(b"TASKGRANT:SESSION_ISSUE_ABSENT:PASS\n");
+    }
     let grown = s
         .kernel
         .owned_table_count()
@@ -530,9 +657,82 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
     serial::write(b"TASKGRANT:CLEANUP:PASS\n");
     serial::write(if DENIED {
         b"TASKGRANT:CASE:VOLUME_DENIED:PASS\n"
+    } else if OBSERVE_CASE {
+        b"TASKGRANT:CASE:VOLUME_SESSION_OBSERVE:PASS\n"
     } else {
         b"TASKGRANT:CASE:VOLUME:PASS\n"
     });
     serial::write(b"TASKGRANT:PASS\nM1:PASS\n");
     serial::exit(0x10)
+}
+
+/// Spec §3: the probes' session calls exactly as the kernel answered them, per
+/// slot and in order (P1-P5 in the broker, N2 in the helper), and the N3
+/// acknowledgement. Nothing here trusts a value ring 3 reported about itself.
+#[cfg(feature = "test-task-grant-volume-session-observe")]
+fn probe_evidence(s: &State, owner: u64, helper: u64, n2_out: [u64; 5]) {
+    use session::probe_log::{of, Call};
+    let [observe, key_o, key_h] = evidence().session;
+    let volume = s.processes[VOLUME].pid;
+    let active = u64::from(SESSION_ACTIVE);
+    let owner_record = [key_o, OWNER_USER, active, 0, 1];
+    let helper_record = [key_h, HELPER_USER, active, 0, 0];
+    let call = |slot, number, args, result: Result<[u64; 5], Error>| Call {
+        slot,
+        number,
+        args,
+        rax: result.map_or_else(Error::code, |_| 0),
+        record: result.unwrap_or([0; 5]),
+    };
+    let broker_calls = [
+        call(
+            BROKER,
+            session::SESSION_OF,
+            [observe, owner],
+            Ok(owner_record),
+        ),
+        call(
+            BROKER,
+            session::SESSION_OF,
+            [observe, helper],
+            Ok(helper_record),
+        ),
+        call(
+            BROKER,
+            session::SESSION_QUERY,
+            [observe, key_h],
+            Ok(helper_record),
+        ),
+        call(
+            BROKER,
+            session::SESSION_OF,
+            [observe, volume],
+            Err(Error::Type),
+        ),
+        call(BROKER, session::SESSION_OPEN, [0, 0], Err(Error::NoSys)),
+    ];
+    let n2 = call(
+        HELPER,
+        session::SESSION_OF,
+        [observe, owner],
+        Err(Error::BadHandle),
+    );
+    let (broker_log, broker_count, total) = of(BROKER);
+    let (helper_log, helper_count, _) = of(HELPER);
+    require(
+        total == 6 && broker_count == 5 && broker_log[..5] == broker_calls,
+        b"SESSION_OF",
+    );
+    require(
+        helper_count == 1 && helper_log[0] == n2 && n2_out == [SENTINEL; 5],
+        b"SESSION_N2",
+    );
+    require(
+        word(s, BROKER, PROBE_GATE) == 2
+            && word(s, BROKER, N3_CODE) == Error::Invalid.code() as u64,
+        b"SESSION_N3",
+    );
+    serial::write(
+        b"TASKGRANT:SESSION_OF:PASS\nTASKGRANT:SESSION_N2:PASS\nTASKGRANT:SESSION_N3:PASS\n",
+    );
 }

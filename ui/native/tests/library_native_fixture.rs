@@ -404,6 +404,9 @@ fn native_readonly_refusal_oracles() {
             text(&mut ui, &mut seq, "Reisnotities");
             plain(&mut ui, &mut seq, PhysicalKey::Enter);
             assert!(!ui.document().is_dirty());
+            assert_eq!(ui.view().title, b"Reisnotities");
+            // Nothing is left to save, so the status must not ask for a save.
+            assert_eq!(ui.view().status, Status::Opened);
             snapshot(&ui, "readonly-rename-restored", directory.as_deref());
             assert_eq!(rejected(), 3);
             assert_eq!(host.borrow_mut().service.counters.commits, 0);
