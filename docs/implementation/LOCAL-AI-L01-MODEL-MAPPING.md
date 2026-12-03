@@ -357,7 +357,10 @@ ADR-L01-ARTIFACT-MAP-20261127. They follow B's Security Floor ruling F1–F8
   `ARTIFACT_VERIFY` and `ARTIFACT_FILL`, enforced when the right is created.
   Within one artifact generation the filler also never later receives MAP or
   VERIFY, even after its FILL handle was closed: `Registry::grant` refuses the
-  recorded filler PID (K C1).
+  recorded filler principal (K C1). The registry is keyed on the manifest
+  principal slot, never the PID, so a filler restarted under a new PID stays
+  refused. A manifest that gives one principal two of the three rights is
+  refused at load (`kernel_core::artifact::check_manifest`, B C-R3c).
   `artifact_verify` trusts the reported digest only because no verifier can
   also fill: FILL with VERIFY would allow arbitrary bytes under the reference
   digest, and FILL with MAP would let the consumer write its own weights.
