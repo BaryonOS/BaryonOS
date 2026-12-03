@@ -42,6 +42,9 @@ compile_error!("the FR-R02 baseline profile exists only in the current m2 kernel
     )
 ))]
 compile_error!("NAS stages other than recover exist only in the current m2 kernel");
+// m2_legacy never compiles m2/m3.rs, so this guard must live at the crate root.
+#[cfg(all(feature = "native-smp-legacy", feature = "test-session-principal"))]
+compile_error!("test-session-principal exists only in the current m2 kernel");
 // The B01-T2 fixtures change shared broker paths; keep them out of the system profile.
 #[cfg(all(
     feature = "native-system",
