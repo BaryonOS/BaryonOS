@@ -39,6 +39,12 @@ const OBSERVE_CASE: bool = cfg!(feature = "test-task-grant-volume-session-observ
 /// Both ask cases; `test-task-grant-volume-ask-denied` implies it.
 const ASK: bool = cfg!(feature = "test-task-grant-volume-ask");
 const ASK_DENIED: bool = cfg!(feature = "test-task-grant-volume-ask-denied");
+/// D3: the stub never answers; the broker's deadline denies.
+const ASK_TIMEOUT: bool = cfg!(feature = "test-task-grant-volume-ask-timeout");
+/// Broker word 512, written only in the D3 profile: a TEST deadline of 300
+/// ticks (about 3 s), never the 12 000-tick product value (spec section 6).
+const TEST_DEADLINE_WORD: u64 = 512;
+const TEST_DEADLINE: u64 = 300;
 const PROCESSES: usize = if ASK { 5 } else { 4 };
 /// Users of the two bootstrap sessions (spec §2).
 const OWNER_USER: u64 = 1;
@@ -397,8 +403,18 @@ pub(super) fn manifest(s: &mut State) {
         ] {
             put(s, BROKER, offset, value);
         }
+        if ASK_TIMEOUT {
+            put(s, BROKER, TEST_DEADLINE_WORD, TEST_DEADLINE);
+        }
         // TEST dialog stub script: allow every prompt, or deny every prompt.
-        let verdict = if ASK_DENIED { 2 } else { 1 };
+        // 0 is the silent stub of the timeout case.
+        let verdict = if ASK_TIMEOUT {
+            0
+        } else if ASK_DENIED {
+            2
+        } else {
+            1
+        };
         for (offset, value) in [
             (0, DIALOG_ROLE),
             (56, prompt_recv),
@@ -551,7 +567,15 @@ fn entry(pid: u64, op: u64, object: u64, status: u64) -> u64 {
 /// and denied; the second falls inside the cool-down and is denied with zero
 /// prompts.
 fn ask_evidence(s: &State, owner: ClientEvidence) {
-    let (status, verdict, second) = if ASK_DENIED { (NO, 2, 0) } else { (OK, 1, 1) };
+    // Explicit deny and timeout both start the cool-down: the second ask is
+    // denied with zero prompts. Only the timeout's prompt log records no verdict.
+    let (status, verdict, second) = if ASK_TIMEOUT {
+        (NO, 0, 0)
+    } else if ASK_DENIED {
+        (NO, 2, 0)
+    } else {
+        (OK, 1, 1)
+    };
     let asked = |prompted: u64| entry(owner.pid, OP_ASK, 1, status) | (prompted << 8);
     let prompt = (owner.pid << 32) | (1 << 16) | (RIGHT_READ << 8) | verdict;
     let prompts = 1 + second;
@@ -648,7 +672,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     let owner = owner_evidence.pid;
     let helper = helper_evidence.pid;
     // The dialog's deny leaves the owner exactly where no fixture grant does.
-    let denied = DENIED || ASK_DENIED;
+    let denied = DENIED || ASK_DENIED || ASK_TIMEOUT;
     let granted = if denied { NO } else { OK };
     // The broker's own decision log, in serving order (see task_grant.rs).
     let expected = [
@@ -796,6 +820,10 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
     if ASK {
         serial::write(b"TASKGRANT:ASK_ROUTE:PASS\n");
     }
+    if ASK_TIMEOUT {
+        // Labelled TEST value, not the product deadline (spec section 6).
+        print_number(b"TASKGRANT:ASK_TEST_DEADLINE_TICKS:", TEST_DEADLINE);
+    }
     serial::write(b"TASKGRANT:DENIED_NO_VOLUME_REQUEST:PASS\n");
 
     for &slot in [BROKER, VOLUME, DIALOG].iter().take(PROCESSES - 2) {
@@ -829,7 +857,9 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
         b"FRAME_CLEANUP",
     );
     serial::write(b"TASKGRANT:CLEANUP:PASS\n");
-    serial::write(if ASK_DENIED {
+    serial::write(if ASK_TIMEOUT {
+        b"TASKGRANT:CASE:VOLUME_ASK_TIMEOUT:PASS\n"
+    } else if ASK_DENIED {
         b"TASKGRANT:CASE:VOLUME_ASK_DENIED:PASS\n"
     } else if ASK {
         b"TASKGRANT:CASE:VOLUME_ASK:PASS\n"

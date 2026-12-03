@@ -206,6 +206,9 @@ test-task-grant-volume-session-observe = ["native-task-grant-volume"]
 # every PROMPT with allow (ask) or deny (ask-denied); no bootstrap grant words.
 test-task-grant-volume-ask = ["native-task-grant-volume"]
 test-task-grant-volume-ask-denied = ["test-task-grant-volume-ask"]
+# D3 timeout: the stub stays silent; broker word 512 is a TEST-only shortened
+# deadline (it can only shorten the 12 000-tick product value).
+test-task-grant-volume-ask-timeout = ["test-task-grant-volume-ask"]
 # K05 process management: supervisor/worker/client ELFs, spawn/kill/status.
 native-supervisor = ["milestone-m4"]
 test-supervisor-crash = ["native-supervisor"]
