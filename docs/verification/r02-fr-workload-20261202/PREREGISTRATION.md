@@ -122,7 +122,7 @@ before the freeze.
   inside step (4), before the cycle ends. A cold start must not stand in for, or hide, a
   missed recovery or a leak; after a cold start the same checks are repeated under §3.1.
   Fault injections (sections 3.1 and 3.3) follow the seeded schedule, which is still
-  open.
+  open (section 3.4).
 - **Cold starts and the 24-hour run (K,
   [#749 issuecomment-7375336408](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7375336408)).** These are separate parts,
   as in PROTOCOL.md §6. In the cold-start series, each start runs one cycle and then goes
@@ -185,6 +185,44 @@ before the freeze. S answered R's questions (a) and (b) of
   timeouts, `corrupt`) need a runtime fault-injection hook on the combined image, which
   does not exist (open, S). Until then they stay their own gates (`storage-resilience.yml`)
   and are cited as evidence, not run as per-cycle injections.
+
+### 3.4 A seeded host kill inside a cycle (proposal for N, S and U, not frozen)
+
+Section 3.3 (S, answer (b)) lets a seeded host kill land at an arbitrary point of a
+cycle in the cold-start series. Only the memory report is defined for that case
+(section 4). R proposes the rules below. Each needs the named specialist's GO before
+the freeze, and none introduces a number.
+
+- **Recording.** A killed cycle is recorded with the step it was in and the kill offset
+  from the cycle start. Every step completed before the kill is evaluated as usual. The
+  following start counts toward the 100 cold starts like any other (section 3.3, S3).
+- **Network step (N).** Section 3.2 requires the step-(4) recovery and baseline checks
+  to complete inside step (4) and does not let a cold start stand in for them. A kill
+  inside step (4) would break that rule. Options:
+  - (N-a) The seeded kill offset never falls inside step (4). A kill after step (4) and
+    its checks is the ordinary going-down mode of section 3.3 (S3).
+  - (N-b) A kill may land inside step (4). The step's recovery and baseline checks are
+    then recorded as not observed, never as passed; the section 3.1 checks after the
+    following cold start must pass; and every fault row of section 3.1 needs at least
+    one cycle in the run in which step (4) completes.
+
+  R proposes (N-a); N decides.
+- **Storage check of a killed cycle (S).** The killed cycle has no end-of-cycle hash. The
+  host oracle runs over the stopped image before the following cold start, as in section
+  3.3 (S2). Proposed expected digest set when a save was in flight at the kill: if the
+  guest reported the save as successful on the serial log before the kill, the oracle
+  finds the saved generation; otherwise it finds either the last generation before that
+  save or the saved generation, and nothing else. The M6e recovery chain applies as
+  after an injected cut.
+- **Window-session defect rules (U).** Rules 1 to 3 of section 3.2 and the PROTOCOL.md
+  §6 lost-input rule apply to events before the kill. The rig stops injecting input at
+  the kill. A process that the kill ends is not a crash under rule 3. A wait or reaction
+  window that is still open at the kill is recorded as cut short by the kill, not as a
+  defect and not as lost input. Rule 4 is checked by the storage oracle above.
+- **Seeded schedule (open).** One seed per run, recorded in the freeze commit. For each
+  of the 100 starts the seed draws the going-down mode (ACPI S5 or host kill) and, for a
+  kill, the offset within the permitted kill window. The S5-to-kill mix and the window
+  are frozen with the cycle length after the calibration cycle (section 3.2).
 
 ## 4. Observer and records
 
