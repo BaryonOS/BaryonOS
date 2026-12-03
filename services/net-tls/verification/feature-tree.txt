@@ -1,10 +1,10 @@
-nieuw-os-net-tls v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/services/net-tls)
+nieuw-os-net-tls v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/services/net-tls)
 ├── zeroize v1.9.1
 ├── nieuw-os-keyring-random-client feature "default"
-│   └── nieuw-os-keyring-random-client v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/sdk/keyring-random-client)
+│   └── nieuw-os-keyring-random-client v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/sdk/keyring-random-client)
 │       ├── zeroize v1.9.1
 │       └── nieuw-os-sdk-runtime feature "default"
-│           └── nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/sdk/runtime)
+│           └── nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/sdk/runtime)
 ├── nieuw-os-sdk-runtime feature "default" (*)
 ├── rustls feature "custom-provider"
 │   └── rustls v0.23.46

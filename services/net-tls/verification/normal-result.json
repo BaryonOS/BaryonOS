@@ -407,8 +407,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/run/system-normal-5920922123404e1dbd92eb4819fdd2cd",
-  "volume_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/run/system-image-f3aecac80dc0418da3713e5949e582e7",
+  "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/run/system-normal-5920922123404e1dbd92eb4819fdd2cd",
+  "volume_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/run/system-image-f3aecac80dc0418da3713e5949e582e7",
   "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "after_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "firmware_sha256": {

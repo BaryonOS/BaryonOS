@@ -1,0 +1,185 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "770e91122bb2fa47ce4438ec4153a978ee09d9cf",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "f958e5ee1fcf2b0aeab5e568de69338715c39d59f0bec446bb1c15be37803fe9",
+      "sanitised_sha256": "53c8d5497e302a3469caf02bd2b953abca62bd04c94cd9c6cec164402a075ca4",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "build-freeze.json",
+      "original_sha256": "d1705a1ac3e72b329d5892f2fe46e61ef6a416141a3136abd58f57a081a6b49a",
+      "sanitised_sha256": "a289cbe2e2af64263417f1696e4714df756e8e34ae13d18cf43b8aa6fcc4d6d4",
+      "reason": "paths"
+    },
+    {
+      "path": "isolated-build-1/build-command-records.json",
+      "original_sha256": "8a1e536a4939397836ee1b3c2bac853ada77a372cf88d834b74e7424cd646119",
+      "sanitised_sha256": "e3dafbbc2ab2f336b604d8b432841043d40129e7417dcdf55ce9a0d3d049d793",
+      "reason": "paths"
+    },
+    {
+      "path": "isolated-build-1/build-freeze.json",
+      "original_sha256": "5906b3930751d5918e42c4abf4b09bca97d48c32f3b7bca75c7e5abc2bbf0b89",
+      "sanitised_sha256": "8075fd7e7dec4962f61246b54ec26e74b845b4e1abc555d62743af6218ee7a92",
+      "reason": "paths"
+    },
+    {
+      "path": "isolated-build-1/logs/cache-path-rejected.txt",
+      "original_sha256": "a6d0f1d131cdb4b6bf24599f4f189a9e2a6f1b1fe24f49a868497343533aa970",
+      "sanitised_sha256": "d342248476e83666547d39e2515815b2e20f6b0bdbeab6d14cefa9d294edc62b",
+      "reason": "paths"
+    },
+    {
+      "path": "isolated-build-1/logs/ordinary-build.txt",
+      "original_sha256": "f457af5bb20293214abc6b5a6b296833f6d5db5a7683855f7a5aab76c2b29648",
+      "sanitised_sha256": "8c4a62618d36891660dc596edc7a2ca75e785494a66ff007340357788eb35d94",
+      "reason": "paths"
+    },
+    {
+      "path": "isolated-build-1/logs/reference-build.txt",
+      "original_sha256": "0c367e61442471729b81575b9b7f693193dd01d4df8d301c759049978109a7b6",
+      "sanitised_sha256": "5f265a75863ac4d31f0246ede4fd3a703f74825b4277939f4b65aa5b2a016060",
+      "reason": "paths"
+    },
+    {
+      "path": "isolated-build-1/preflight.json",
+      "original_sha256": "ffca44edc43438827315429a6705d97d748a2d8369fd348cdf6cb92c2ff3cb3a",
+      "sanitised_sha256": "73690a0125eebe640e682868fc106aa7cccdcb41be063ff145c5428aba1d893c",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/ordinary-build.txt",
+      "original_sha256": "eea7f5cec5f8b89408db2efc7e64ec7c553ef522e5ad7f5a093dc598fd6aca0d",
+      "sanitised_sha256": "9344122ac94555f959625a1608968ee3e215138e0b51b9d4700d40b7e5e3cf3f",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/reference-build-missing-cache.txt",
+      "original_sha256": "3302da7aff1ac3d5a2efbc663321f155b979888e66c964b3efa51ee4e3e16e66",
+      "sanitised_sha256": "aba585acc249cb21bd7e5cf20cb509c0f6b70b69ec84c0a6bd905321e845ba28",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/reference-build.txt",
+      "original_sha256": "22add1f18cfbb00a4577872d233ab3919dfd00f10f937a51690baf3694aebae9",
+      "sanitised_sha256": "571f416385042e0b6e494894887e5d5a4ce7ca088ea549d0098f610861f79737",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/reference-run.txt",
+      "original_sha256": "2aad2f2c5f47ed5c09656514f21612d72157c51fc464a1ee45ecd000fffa23c3",
+      "sanitised_sha256": "e22751bf00a1cd62c71259fd8736fb6ce09b4e22318ef45a5c5d352f260a2477",
+      "reason": "paths"
+    },
+    {
+      "path": "preflight.json",
+      "original_sha256": "a41dc61637568f96c6839597015e117bf4990cfb1d3f8796b307e2029c39bfe2",
+      "sanitised_sha256": "4a8cb495f518126e1f4e33de939cd2c573dff64ccb34f5cd858a4ec67a675e9e",
+      "reason": "paths"
+    },
+    {
+      "path": "reference-ac4f038e86/result.json",
+      "original_sha256": "b71f148863072fc8c54fbf83ed4a62a182cffd367d25f323104b74f039e89372",
+      "sanitised_sha256": "4c8a5f51a126302a01f3161220ff14d28346a21577c4011dd06f5d10f2afe24f",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "build-freeze.json",
+      "entries": 1,
+      "old_sha256": "d1705a1ac3e72b329d5892f2fe46e61ef6a416141a3136abd58f57a081a6b49a",
+      "new_sha256": "a289cbe2e2af64263417f1696e4714df756e8e34ae13d18cf43b8aa6fcc4d6d4"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "isolated-build-1/build-command-records.json",
+      "entries": 1,
+      "old_sha256": "8a1e536a4939397836ee1b3c2bac853ada77a372cf88d834b74e7424cd646119",
+      "new_sha256": "e3dafbbc2ab2f336b604d8b432841043d40129e7417dcdf55ce9a0d3d049d793"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "isolated-build-1/build-freeze.json",
+      "entries": 1,
+      "old_sha256": "5906b3930751d5918e42c4abf4b09bca97d48c32f3b7bca75c7e5abc2bbf0b89",
+      "new_sha256": "8075fd7e7dec4962f61246b54ec26e74b845b4e1abc555d62743af6218ee7a92"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "isolated-build-1/logs/cache-path-rejected.txt",
+      "entries": 1,
+      "old_sha256": "a6d0f1d131cdb4b6bf24599f4f189a9e2a6f1b1fe24f49a868497343533aa970",
+      "new_sha256": "d342248476e83666547d39e2515815b2e20f6b0bdbeab6d14cefa9d294edc62b"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "isolated-build-1/logs/ordinary-build.txt",
+      "entries": 1,
+      "old_sha256": "f457af5bb20293214abc6b5a6b296833f6d5db5a7683855f7a5aab76c2b29648",
+      "new_sha256": "8c4a62618d36891660dc596edc7a2ca75e785494a66ff007340357788eb35d94"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "isolated-build-1/logs/reference-build.txt",
+      "entries": 1,
+      "old_sha256": "0c367e61442471729b81575b9b7f693193dd01d4df8d301c759049978109a7b6",
+      "new_sha256": "5f265a75863ac4d31f0246ede4fd3a703f74825b4277939f4b65aa5b2a016060"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "isolated-build-1/preflight.json",
+      "entries": 1,
+      "old_sha256": "ffca44edc43438827315429a6705d97d748a2d8369fd348cdf6cb92c2ff3cb3a",
+      "new_sha256": "73690a0125eebe640e682868fc106aa7cccdcb41be063ff145c5428aba1d893c"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/ordinary-build.txt",
+      "entries": 1,
+      "old_sha256": "eea7f5cec5f8b89408db2efc7e64ec7c553ef522e5ad7f5a093dc598fd6aca0d",
+      "new_sha256": "9344122ac94555f959625a1608968ee3e215138e0b51b9d4700d40b7e5e3cf3f"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/reference-build-missing-cache.txt",
+      "entries": 1,
+      "old_sha256": "3302da7aff1ac3d5a2efbc663321f155b979888e66c964b3efa51ee4e3e16e66",
+      "new_sha256": "aba585acc249cb21bd7e5cf20cb509c0f6b70b69ec84c0a6bd905321e845ba28"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/reference-build.txt",
+      "entries": 1,
+      "old_sha256": "22add1f18cfbb00a4577872d233ab3919dfd00f10f937a51690baf3694aebae9",
+      "new_sha256": "571f416385042e0b6e494894887e5d5a4ce7ca088ea549d0098f610861f79737"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/reference-run.txt",
+      "entries": 1,
+      "old_sha256": "2aad2f2c5f47ed5c09656514f21612d72157c51fc464a1ee45ecd000fffa23c3",
+      "new_sha256": "e22751bf00a1cd62c71259fd8736fb6ce09b4e22318ef45a5c5d352f260a2477"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "preflight.json",
+      "entries": 1,
+      "old_sha256": "a41dc61637568f96c6839597015e117bf4990cfb1d3f8796b307e2029c39bfe2",
+      "new_sha256": "4a8cb495f518126e1f4e33de939cd2c573dff64ccb34f5cd858a4ec67a675e9e"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "reference-ac4f038e86/result.json",
+      "entries": 1,
+      "old_sha256": "b71f148863072fc8c54fbf83ed4a62a182cffd367d25f323104b74f039e89372",
+      "new_sha256": "4c8a5f51a126302a01f3161220ff14d28346a21577c4011dd06f5d10f2afe24f"
+    }
+  ]
+}
