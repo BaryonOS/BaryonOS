@@ -17,7 +17,7 @@ collecties leeg en alle grensmarkeringen intact.
 De schone ZIP en een reeds uitgepakte kopie staan lokaal:
 
 ```text
-C:\Users\simon\Downloads\NieuwOS-testversie-eabc27b-20261030\
+<home>\Downloads\NieuwOS-testversie-eabc27b-20261030\
   NieuwOS-Windows-Interactive-1.zip
   NieuwOS\Start-NieuwOS.ps1
   TESTBEWIJS.txt
@@ -26,7 +26,7 @@ C:\Users\simon\Downloads\NieuwOS-testversie-eabc27b-20261030\
 Open Windows PowerShell en voer uit:
 
 ```powershell
-& "C:\Users\simon\Downloads\NieuwOS-testversie-eabc27b-20261030\NieuwOS\Start-NieuwOS.ps1"
+& "<home>\Downloads\NieuwOS-testversie-eabc27b-20261030\NieuwOS\Start-NieuwOS.ps1"
 ```
 
 `C:\Program Files\qemu\qemu-system-x86_64.exe` wordt automatisch gevonden.
@@ -59,7 +59,7 @@ hash; de productiepackager/launcher/README zijn niet aangepast.
 
 ## Bron- en artifactbinding
 
-Geïntegreerde eigen branch `simon/windows-qemu-test-version`, checkpoint
+Geïntegreerde eigen branch `<user>/windows-qemu-test-version`, checkpoint
 `c532ba88fbf0f53b960e9dbf77421cee29d97096`; exacte native codebron
 `eabc27ba879fd3b5960863ae8eede800c5045a57`, v3:
 
@@ -70,7 +70,7 @@ loader 7e55ab0fe6c232380f52dc5be1334b41388b70d80e0ebe2b0072de7e12373a09
 ```
 
 De integrator leverde alleen-lezen
-`.../simonvanieperen-studious-sniffle/build/native-test-version/interactive-current`.
+`.../<user>-studious-sniffle/build/native-test-version/interactive-current`.
 Voor en na kopiëren zijn alle ESP-, manifest-, buildreport- en zeven
 app-ELF-bestanden gehasht; de eigen kopie onder
 `build/windows-interactive-1/build` is vervolgens met de bestaande
@@ -135,10 +135,10 @@ eveneens daadwerkelijk uitgevoerd, exit 0; hun uitkomsten zijn hierboven
 en in de JSON-records vastgelegd.
 
 ```sh
-git fetch origin simon/native-test-version
+git fetch origin <user>/native-test-version
 git merge --ff-only c532ba88fbf0f53b960e9dbf77421cee29d97096
 
-FIRMWARE=/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu/usr/share
+FIRMWARE=<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu/usr/share
 python3 -B tools/package_windows_qemu.py \
   --build-dir "$PWD/build/windows-interactive-1/build" \
   --output "$PWD/build/windows-interactive-1/NieuwOS-Windows-Interactive-1-pinned.zip" \
@@ -150,7 +150,7 @@ python3 -B tools/package_windows_qemu.py \
   --seabios-license "$FIRMWARE/doc/seabios/copyright" \
   --ovmf-version 2025.11-3ubuntu7.3 --seabios-version 1.17.0-1ubuntu1
 
-BUNDLE='/mnt/c/Users/simon/AppData/Local/Temp/Nieuw OS Interactive 1 7444ffab9ac749d59cd191c53c2dcb2f/bundle'
+BUNDLE='<home>/AppData/Local/Temp/Nieuw OS Interactive 1 7444ffab9ac749d59cd191c53c2dcb2f/bundle'
 python3 -B docs/verification/windows-qemu-interactive-1/windows_qmp_adapter.py \
   --bundle "$BUNDLE" \
   --reference "$PWD/build/windows-interactive-1/reference" \
@@ -187,7 +187,7 @@ De afzonderlijke PowerShell-aanroepen vanaf WSL:
 
 ```sh
 /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile \
-  -File 'C:\Users\simon\AppData\Local\Temp\Nieuw OS Interactive 1 7444ffab9ac749d59cd191c53c2dcb2f\bundle\Start-NieuwOS.ps1' -CheckOnly
+  -File '<home>\AppData\Local\Temp\Nieuw OS Interactive 1 7444ffab9ac749d59cd191c53c2dcb2f\bundle\Start-NieuwOS.ps1' -CheckOnly
 ```
 
 Na kopiëren/`Expand-Archive` in de nieuwe Downloads-map is daar eveneens

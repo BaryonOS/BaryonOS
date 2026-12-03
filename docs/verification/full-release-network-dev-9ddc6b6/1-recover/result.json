@@ -407,8 +407,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/network-dev/run/system-recover-fbdccf3627154658bcccdf8f33fd94c3",
-  "volume_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/network-dev/run/system-image-f4ec2569498649288ac8eb3fed008790",
+  "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/network-dev/run/system-recover-fbdccf3627154658bcccdf8f33fd94c3",
+  "volume_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/network-dev/run/system-image-f4ec2569498649288ac8eb3fed008790",
   "before_sha256": "6f6268c11f1ceba867e7c00f71faeabd2b3100b00a4e044c6e7a24efe275aab2",
   "after_sha256": "6f6268c11f1ceba867e7c00f71faeabd2b3100b00a4e044c6e7a24efe275aab2",
   "firmware_sha256": {

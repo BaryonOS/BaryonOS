@@ -1,7 +1,7 @@
 # L0-specificatie — K06 stap 5b-2: KERNEL-lock om de M3-entry en scratchslot per CPU (ADR-075)
 
 **Datum:** 6 november 2026 · **Basis:** `7ffdacfa` (`fix/k06-f8-swapgs`, PR #231, top van de K06-stack)
-**Branch/worktree:** `feat/k06-5b2-kernel-lock` in `/home/simon/projects/nieuw-os-k06-5b2`
+**Branch/worktree:** `feat/k06-5b2-kernel-lock` in `<home>/projects/nieuw-os-k06-5b2`
 **Spec:** `docs/implementation/K06-SMP.md` §2 (INV-2, INV-6), §4.2, §5 (herziening ADR-024), §8;
 ADR-024, -053, -060, -074; auditbevinding F20.
 

@@ -38,7 +38,7 @@ Ran 17 tests
 python3 -B -m unittest discover -s tests -p 'test_tcp_*.py'
 Ran 17 tests
 
-PATH=/home/simon/.cargo/bin:$PATH rustfmt --edition 2021 --check sdk/examples/tcp-probe/src/main.rs
+PATH=<home>/.cargo/bin:$PATH rustfmt --edition 2021 --check sdk/examples/tcp-probe/src/main.rs
 git diff --check
 ```
 
@@ -55,7 +55,7 @@ exit 0; normal and recovery passed; QEMU raw exit 33 for each
 The native invocations used:
 
 ```text
-PATH=/home/simon/.cargo/bin:/tmp/sm-oom-qemu-root/usr/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
+PATH=<home>/.cargo/bin:/tmp/sm-oom-qemu-root/usr/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
 CC=/tmp/nieuw-os-c-toolchain/bin/cc
 LD_LIBRARY_PATH=/tmp/sm-oom-qemu-root/usr/lib/x86_64-linux-gnu
 OS_OVMF_CODE=/tmp/sm-oom-qemu-root/usr/share/OVMF/OVMF_CODE_4M.fd

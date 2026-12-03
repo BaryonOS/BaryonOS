@@ -653,7 +653,7 @@ struct EventRecord {
 /// Only reached while holding `lock::KERNEL` (K-1, K-4).
 static mut STATE: MaybeUninit<State> = MaybeUninit::uninit();
 #[cfg(feature = "native-smp-m3-soak")]
-static mut SOAK_IPC_READY: bool = false;
+static SOAK_IPC_READY: AtomicBool = AtomicBool::new(false);
 /// The `KERNEL` guard of the section in progress. A slot instead of a local,
 /// because `complete_round` resumes user mode from deep inside `m3_event`
 /// without unwinding it. Only the holder touches it, so KERNEL makes it exclusive.
@@ -666,7 +666,7 @@ static mut CPU_CURRENT: [usize; smp::MAX_CPUS] = [MAX; smp::MAX_CPUS];
 /// Set once `m3_go` released the APs (shortcut: no spawn after that point,
 /// because a spawn would then need kernel-half rounds; K05 on SMP adds it).
 #[cfg(feature = "native-smp-m3")]
-static mut M3_LIVE: bool = false;
+static M3_LIVE: AtomicBool = AtomicBool::new(false);
 #[cfg(feature = "native-smp-m3")]
 fn cpu() -> usize {
     smp::cpu_index()
@@ -986,7 +986,7 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
             smp::m3_go(m3_ap_timer as *const () as u64);
             #[cfg(feature = "native-smp-m3-load")]
             ptr::addr_of_mut!((*state).load_started_ms).write(smp::m3_time_ms());
-            ptr::addr_of_mut!(M3_LIVE).write(true);
+            M3_LIVE.store(true, Ordering::Release);
         }
         #[cfg(feature = "native-cap-digest-bench")]
         cap_bench::run(m4::engine());
@@ -1110,9 +1110,7 @@ impl State {
             smp_ipc_manifest(self);
         }
         #[cfg(feature = "native-smp-m3-soak")]
-        unsafe {
-            SOAK_IPC_READY = false;
-        }
+        SOAK_IPC_READY.store(false, Ordering::Release);
         if cfg!(feature = "test-m3-large-image") {
             serial::write(b"M3:LARGE_IMAGE:PASS\n");
         }
@@ -1342,7 +1340,7 @@ impl State {
         {
             // Publish every new shared kernel alias before making the task
             // dispatchable. Boot construction precedes the M3 go barrier.
-            if unsafe { ptr::addr_of!(M3_LIVE).read() } {
+            if M3_LIVE.load(Ordering::Acquire) {
                 kernel_round();
             }
             assert!(!ON_CPU[slot].load(Ordering::Acquire));
@@ -1468,13 +1466,14 @@ impl State {
                 return Some(next);
             }
         }
+        // Not an atomic read-modify-write: KERNEL serialises this check-then-store
+        // through `state: &mut State`; the atomic only publishes the flag.
         #[cfg(feature = "native-smp-m3-soak")]
-        if m4::soak_done() && unsafe { !SOAK_IPC_READY } {
+        if m4::soak_done() && !SOAK_IPC_READY.load(Ordering::Acquire) {
             smp_ipc_manifest(state);
             write_word(state.processes[8].physical(DATA), 20);
             write_word(state.processes[9].physical(DATA), 20);
-            // SAFETY: KERNEL/IF=0 serializes setup and every observer.
-            unsafe { SOAK_IPC_READY = true };
+            SOAK_IPC_READY.store(true, Ordering::Release);
         }
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         if let Some(next) = supervisor::poll(state) {
@@ -3392,7 +3391,7 @@ fn smp_ipc_manifest(state: &mut State) {
 #[cfg(feature = "native-smp-m3-ipc")]
 fn smp_ipc_done(state: &State) -> bool {
     #[cfg(feature = "native-smp-m3-soak")]
-    if unsafe { !SOAK_IPC_READY } {
+    if !SOAK_IPC_READY.load(Ordering::Acquire) {
         return false;
     }
     // Engine mutations are audited at the completed syscall/cleanup/bootstrap

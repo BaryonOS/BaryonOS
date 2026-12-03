@@ -25,10 +25,13 @@ PHASES = ("library-empty", "library-named-draft", "library-saved",
 # refused by the volume service. Frames come from the host controller over the
 # same service in read-only mode (ui/native/tests/library_native_fixture.rs).
 READONLY_PHASES = ("readonly-list", "readonly-opened", "readonly-organize-denied",
-                   "readonly-edited", "readonly-save-denied", "readonly-restored")
+                   "readonly-edited", "readonly-save-denied", "readonly-restored",
+                   "readonly-renamed", "readonly-rename-save-denied", "readonly-rename-restored")
 READONLY_FEATURE = "test-window-session-readonly"
 WRITABLE_FEATURE = "native-window-session-probe"
-DENIED_ERRORS = 2  # one refused organize and one refused save, each one controller error
+# One refused organize, one refused content save and one refused rename-then-save,
+# each one controller error and one service rejection (a rename alone is draft-only).
+DENIED_ERRORS = 3
 
 
 def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
@@ -74,10 +77,18 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
         key("esc"); key("ctrl", "a"); text("x")
         checkpoint("readonly-edited", contents=b"x", dirty=1, saves=0, errors=1)
         key("ctrl", "s")
-        checkpoint("readonly-save-denied", contents=b"x", dirty=1, saves=0, errors=DENIED_ERRORS)
+        checkpoint("readonly-save-denied", contents=b"x", dirty=1, saves=0, errors=2)
         # The native app refuses to quit with a dirty draft, so abandon the edit.
         key("ctrl", "a"); text(ORIGINAL.decode("ascii"))
-        checkpoint("readonly-restored", contents=ORIGINAL, dirty=0, saves=0, errors=DENIED_ERRORS)
+        checkpoint("readonly-restored", contents=ORIGINAL, dirty=0, saves=0, errors=2)
+        # Rename then save: the new name stays in the draft until the save, which
+        # the service refuses; renaming back makes the draft clean again.
+        key("f2"); text("Vakantie"); key("ret")
+        checkpoint("readonly-renamed", contents=ORIGINAL, dirty=1, saves=0, errors=2)
+        key("ctrl", "s")
+        checkpoint("readonly-rename-save-denied", contents=ORIGINAL, dirty=1, saves=0, errors=DENIED_ERRORS)
+        key("f2"); text(TITLE); key("ret")
+        checkpoint("readonly-rename-restored", contents=ORIGINAL, dirty=0, saves=0, errors=DENIED_ERRORS)
         return
     if cold:
         checkpoint("library-cold-list", dirty=0, saves=0)

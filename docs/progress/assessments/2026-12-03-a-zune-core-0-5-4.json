@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "c6de178b62910ccf4ca695e98434c572f173e287",
+  "assessment_basis": "parent_commit",
+  "branch": "dependabot/cargo/sdk/examples/image-crop/cargo-eac8541651",
+  "task": "Image-codec maintenance (G category C assignment to A, #784): bump the zune-core pin from 0.5.3 to 0.5.4 and refresh its provenance in the dependency ledger, THIRD-PARTY notice and NATIVE-IMAGES pin table",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Dependency pin update with corrected provenance. zune-core 0.5.4 makes the SIMD option getters require use_unsafe (AND instead of OR); the codec sets set_use_unsafe(false), and the SIMD branches that read these getters are compiled out (zune-png without sse, vendored zune-jpeg without x86/neon), so decoding stays scalar. No new capability, native evidence or acceptance."
+}

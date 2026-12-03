@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "05c282d3baf6cc6c59963bfcfa1f668ba5283e79",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/k-sanitise-batch-2a-20261203",
+  "task": "K sanitisation batch 2a: removal-only, in-place sanitisation of local account paths in six evidence groups not cited by an accepted criterion (rtc-native, full-release-native-wait-b02, ps2 and rtc driver verification, sm-smp, k06 branch-PR archive), under B's pre-review GO with conditions (#667 issuecomment-7375355275)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Seventy files in six evidence groups lose local account paths (67 files) or carry re-hashed SHA-256 entries (three binders); rtc-native also loses two local checkout tails through the committed tool R′, and the k06 README gains a dated byte-identity note. Each group gains PROVENANCE.md and provenance.json; outside dated records (pr325 evidence, b02 integration evidence, issue274 inventories) and k06 disposition.json stay unchanged and are named with verification routes. No criterion in docs/progress.json cites these groups; no criterion is accepted or reopened and no regeneration was used."
+}
