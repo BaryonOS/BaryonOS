@@ -47,13 +47,13 @@ jobs:
       - name: Checkout fixed non-C3 control
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: c5867e4584b4012c5db0f704a6d4e6ae1d9e4257
+          ref: e265fc6f2e204f5da1ebf4049fca0dabdd6395f6
           path: control
           persist-credentials: false
       - name: Checkout fixed C3 candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 560758fb6e34b0c215587fd5503dea0a49ee710d
+          ref: ab80087342485694c62fe8938ac8ed42aa2b1104
           path: candidate
           persist-credentials: false
       - name: Pinned Python

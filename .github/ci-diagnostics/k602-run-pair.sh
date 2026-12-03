@@ -18,8 +18,8 @@ b_tree=$(realpath "$4")
 [[ "$a_tree" != "$b_tree" && -z ${NOS_QEMU_ACCEL:-} ]]
 declare -A trees=([A]="$a_tree" [B]="$b_tree")
 declare -A sources=(
-  [A]=c5867e4584b4012c5db0f704a6d4e6ae1d9e4257
-  [B]=560758fb6e34b0c215587fd5503dea0a49ee710d
+  [A]=e265fc6f2e204f5da1ebf4049fca0dabdd6395f6
+  [B]=ab80087342485694c62fe8938ac8ed42aa2b1104
 )
 for arm in A B; do
   [[ $(git -C "${trees[$arm]}" rev-parse HEAD) == "${sources[$arm]}" ]]
