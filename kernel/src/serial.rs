@@ -93,7 +93,10 @@ impl Line {
         self
     }
 
-    #[cfg(all(feature = "native-smp", not(feature = "native-smp-legacy")))]
+    #[cfg(any(
+        all(feature = "native-smp", not(feature = "native-smp-legacy")),
+        feature = "diag-cycle-memory"
+    ))]
     pub fn decimal(&mut self, mut value: u64) -> &mut Self {
         let mut digits = [0u8; 20];
         let mut index = digits.len();
