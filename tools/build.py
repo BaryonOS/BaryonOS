@@ -71,6 +71,16 @@ RANDOM_FEATURES = ("native-system-random", "test-system-random-sdk", "test-syste
 IMAGE_FEATURES = ("native-system-images",)
 # S09 R5 (S09-R5-DEST-FORMAT.md section 4): the reserved destination-stage prefix.
 DEST_PROFILE_PREFIX = "test-volume-dest-"
+DEST_NEGATIVE_FEATURES = frozenset(("test-volume-dest-format-red",
+                                    "test-volume-dest-format-revoke",
+                                    "test-volume-dest-format-closed"))
+
+
+def validate_dest_negative_profile(kernel_feature):
+    """Keep the red and check-1a negative boots separate at the build entry."""
+    parts = tuple(part.strip() for part in (kernel_feature or "").split(","))
+    if DEST_NEGATIVE_FEATURES.intersection(parts) and len(parts) != 1:
+        raise ValueError("dest-format red, revoke and closed require a single-feature build")
 
 
 def dest_service_features(kernel_feature):
@@ -247,6 +257,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     ambient = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in os.environ]
     if ambient:
         raise SystemExit(f"Unset {' and '.join(ambient)}: it replaces the kernel and loader rustflags, including the B04 path remaps")
+    validate_dest_negative_profile(kernel_feature)
     ensure_lockfile()
     # Refuse a build whose source differs between the first compile and the manifest.
     # shortcut: equal start and end fingerprints miss an edit reverted mid-build;

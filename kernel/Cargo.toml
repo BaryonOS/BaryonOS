@@ -509,6 +509,9 @@ test-volume-k5 = ["test-volume-archive-device"]
 test-volume-dest-format = ["test-volume-archive-device", "monotonic-clock", "ipc-wait"]
 # RED control (K reservation, GOLF-2): bypasses D1 only; its stage must fail with raw exit 35.
 test-volume-dest-format-red = ["test-volume-dest-format"]
+# S09 R5 check-1a native negatives (K reservation): separate TEST-only boots.
+test-volume-dest-format-revoke = ["test-volume-dest-format"]
+test-volume-dest-format-closed = ["test-volume-dest-format"]
 # S09 phase 3 L2 export/restore on the device-1 archive disk (cases 25-28).
 test-volume-l2-export = ["test-volume-archive-device"]
 test-volume-l2-restore = ["test-volume-archive-device"]

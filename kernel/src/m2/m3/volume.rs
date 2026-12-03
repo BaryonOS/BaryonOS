@@ -1063,6 +1063,13 @@ mod dest_test {
 ))]
 compile_error!("test-volume-dest-format is a separate boot");
 
+#[cfg(any(
+    all(feature = "test-volume-dest-format-red", feature = "test-volume-dest-format-revoke"),
+    all(feature = "test-volume-dest-format-red", feature = "test-volume-dest-format-closed"),
+    all(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed"),
+))]
+compile_error!("dest-format red, revoke and closed are separate TEST boots");
+
 #[cfg(all(
     feature = "test-volume-k5",
     any(

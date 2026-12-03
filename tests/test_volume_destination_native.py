@@ -19,6 +19,21 @@ def rust_test_id() -> bytes:
 
 
 class DestServiceFeatureGate(unittest.TestCase):
+    def test_dest_negative_profiles_are_single_feature_builds(self):
+        negative = ("test-volume-dest-format-red", "test-volume-dest-format-revoke",
+                    "test-volume-dest-format-closed")
+        for profile in negative:
+            build.validate_dest_negative_profile(profile)
+            with self.subTest(profile=profile), self.assertRaisesRegex(
+                    ValueError, "single-feature build"):
+                build.validate_dest_negative_profile(profile + ",test-volume-k5")
+        for left in negative:
+            for right in negative:
+                if left != right:
+                    with self.subTest(left=left, right=right), self.assertRaisesRegex(
+                            ValueError, "single-feature build"):
+                        build.validate_dest_negative_profile(left + "," + right)
+
     def test_dest_profiles_get_the_fixed_id(self):
         for profile in ("test-volume-dest-format", "test-volume-dest-export-2"):
             self.assertEqual(build.dest_service_features(profile), ("test-dest-id",))
