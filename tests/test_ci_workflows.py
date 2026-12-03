@@ -2221,6 +2221,20 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                               preserve["with"]["path"])
 
 
+class SessionPrincipalGateTests(unittest.TestCase):
+    """A03 session principal (K, #687): the native fixture builds its own profile in qemu-smoke and keeps evidence."""
+
+    def test_session_principal_fixture_runs_in_qemu_smoke(self):
+        job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]["qemu-smoke"]
+        preserve, = [step for step in job["steps"] if step.get("uses") == "./.github/actions/preserve-evidence"]
+        step, = [step for step in job["steps"] if "run_session_principal.py --case normal\n" in step.get("run", "")]
+        self.assertEqual(step["run"].count('NOS_BUILD_DIR="$PWD/build/ci-session-principal-normal"'), 2)
+        self.assertLess(step["run"].index("tools/build.py --kernel-feature test-session-principal\n"),
+                        step["run"].index("tools/run_session_principal.py --case normal\n"))
+        self.assertNotIn("continue-on-error", step)
+        self.assertIn("build/ci-session-principal-normal/session-principal-normal.json", preserve["with"]["path"])
+
+
 WINDOW_WORKFLOW = ".github/workflows/native-window-session.yml"
 KVM_TWIN_JOB = "native-window-session-kvm"
 # Every report assertion of the native window gates (CI-EVIDENCE, U02-U06),
