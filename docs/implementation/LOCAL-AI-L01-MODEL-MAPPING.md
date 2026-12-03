@@ -273,8 +273,9 @@ artifact object, issued by the manifest, without DERIVE or TRANSFER, bound to PI
 and generation. A second right `ARTIFACT_VERIFY` has the same properties and
 names the same object. Syscall numbers were assigned by K in the `0xA0` block
 (#534 issuecomment-7219369139), and K assigned `0xA3` to `artifact_unmap`
-(#534 issuecomment-7220081163); `0xA4–0xAF` stay reserved for later artifact
-calls, and outside the `native-ai-artifact` profile every `0xA*` number returns
+(#534 issuecomment-7220081163). `0xA4` (`artifact_write`) and `0xA5`
+(`artifact_seal`) belong to the ring-3 fill path of section 4.5, and
+`0xA6–0xAF` stay reserved for later artifact calls. Outside the `native-ai-artifact` profile every `0xA*` number returns
 `-2` (ENOSYS) as contract §4 requires. The shape is:
 
 ```text
@@ -333,6 +334,41 @@ Option A is independent of the source. Candidates: a ring-3 loader using the
 scoped block broker (`kernel/src/m2/m3/volume.rs:1-6`) with 512-byte sector reads
 (L8), or a new boot-protocol module field (boot ABI change). Filling uses the
 same seal/verify rule. Throughput is unmeasured. Owner decision (Q3).
+
+**Ring-3 fill path (R3, 3 December 2026).** Q3 selects the ring-3 loader. Its
+right and calls are recorded in the implementation addendum of
+ADR-L01-ARTIFACT-MAP-20261127. They follow B's Security Floor ruling F1–F8
+(#534 issuecomment-7376500012) and K's kernel conditions
+(#534 issuecomment-7376628858). Contract §4 holds the `0xA4`/`0xA5` rows.
+
+- **Right.** A third manifest-only, non-delegable right `ARTIFACT_FILL`
+  (capability bit `1 << 18`), bound to PID, process generation and
+  `(id, generation)`. It counts in `Registry::grants`. One fill grant exists
+  per artifact generation, only in `Empty` or `Filling`, and is never issued
+  again for that generation.
+- **Exclusion.** One process holds at most one of `ARTIFACT_MAP`,
+  `ARTIFACT_VERIFY` and `ARTIFACT_FILL`, enforced when the right is created.
+  `artifact_verify` trusts the reported digest only because no verifier can
+  also fill: FILL with VERIFY would allow arbitrary bytes under the reference
+  digest, and FILL with MAP would let the consumer write its own weights.
+- **Calls.** `0xA4 artifact_write(handle, src, len)` writes 1–64 KiB at a
+  kernel-held fill counter, only in `Filling`, from the filler's own user pages
+  below `0x80000000`. It does not clamp and never writes partially.
+  `0xA5 artifact_seal(handle)` is explicit and needs the counter to equal the
+  length. The fill counter is separate from the verifier's read cursor.
+- **Failure.** A filler that exits mid-fill leaves the object to be released
+  and zeroed. A retry starts a new generation, and a partial fill is never
+  resumed.
+- **Source and DMA.** The loader reads through the scoped block broker into
+  its private buffer (`BLOCK_READ` only, the artifact's LBA extent on a
+  disposable read-only image device). The kernel copies from that buffer.
+  Weight frames are never a DMA target.
+- **Item 4 of the R3 plan.** "Through the existing block service" (Q3) means
+  a direct ring-3 client of the kernel's scoped block broker, as the M5 ring-3
+  block service is. B raised no objection; K keeps the broker profile-local
+  behind the sub-feature `native-ai-artifact-load`.
+- **Status.** The host policy is implemented and host-tested (R3b). Native
+  dispatch and the loader follow in R3c.
 
 ### 4.6 Out of scope
 

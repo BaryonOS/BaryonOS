@@ -4,13 +4,16 @@
 //! `Empty → Filling → Sealed → Verified → Released`, with the failure path
 //! `Sealed → Rejected → Released`. Nothing links before `Verified`: the ring-3
 //! verifier reads the sealed bytes through a bounded kernel copy-out and never
-//! maps the artifact. Rights checks (`ARTIFACT_MAP`, `ARTIFACT_VERIFY`) stay in
+//! maps the artifact. In `Filling` the single filler writes through a bounded,
+//! kernel-held fill counter that is separate from the verifier's read cursor
+//! (implementation addendum of 2026-12-03, ring-3 fill path). Rights checks
+//! (`ARTIFACT_MAP`, `ARTIFACT_VERIFY`, `ARTIFACT_FILL`) stay in
 //! `capability-core`; this type holds only state, binding and counters and
 //! never touches memory.
 use crate::{Error, Frames, ARTIFACT_QUOTA, PAGE};
 
-/// Upper bound on the bytes one `artifact_read` call may copy (contract §3:
-/// no unbounded work in a syscall).
+/// Upper bound on the bytes one `artifact_read` or `artifact_write` call may
+/// copy (contract §3: no unbounded work in a syscall).
 pub const READ_CHUNK: u64 = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +40,9 @@ pub enum ArtifactError {
     Busy,
     /// The caller's copy into user memory failed; no progress was recorded.
     Fault,
+    /// A write length is 0, above [`READ_CHUNK`] or ends past the artifact
+    /// length; nothing was copied.
+    Invalid,
     Frames(Error),
 }
 
@@ -64,7 +70,11 @@ pub struct Artifact {
     /// Pinned public reference digest from the manifest descriptor.
     reference: [u8; 32],
     state: State,
+    /// Verifier read position; stays 0 until `Sealed` (B F4).
     cursor: u64,
+    /// Bytes written in `Filling`; never shared with `cursor` (K, B F4), so
+    /// a complete fill can never stand in for a complete verifier read.
+    filled: u64,
     links: u16,
 }
 
@@ -82,6 +92,7 @@ impl Artifact {
             reference,
             state: State::Empty,
             cursor: 0,
+            filled: 0,
             links: 0,
         })
     }
@@ -96,6 +107,9 @@ impl Artifact {
     }
     pub const fn cursor(&self) -> u64 {
         self.cursor
+    }
+    pub const fn filled(&self) -> u64 {
+        self.filled
     }
     /// Frames the artifact occupies; bytes after `length` in the last page are zero.
     pub const fn pages(&self) -> usize {
@@ -122,12 +136,44 @@ impl Artifact {
         Ok(())
     }
 
-    /// `Filling → Sealed`: every frame of this artifact loses its writable
-    /// alias for good. Refused, with nothing changed, while a writable alias
-    /// exists or when the frame count is not exactly [`Artifact::pages`].
+    /// Bounded sequential fill (`artifact_write`, `0xA4`): `copy` receives
+    /// `(offset, len)` at the kernel-held fill counter and must copy exactly
+    /// those bytes from the filler's private buffer into the reserved frames;
+    /// the counter advances only when it succeeds. There is no caller offset.
+    /// Only in `Filling` and only for this exact binding. `len` must be
+    /// `1..=READ_CHUNK` and end within the length, else `Invalid` with nothing
+    /// copied: no clamping and no partial write (B F3/F5, K).
+    pub fn write<E>(
+        &mut self,
+        binding: Binding,
+        len: u64,
+        copy: impl FnOnce(u64, u64) -> Result<(), E>,
+    ) -> Result<u64, ArtifactError> {
+        self.expect(binding, State::Filling)?;
+        if len == 0 || len > READ_CHUNK {
+            return Err(ArtifactError::Invalid);
+        }
+        let end = self
+            .filled
+            .checked_add(len)
+            .filter(|&end| end <= self.binding.length)
+            .ok_or(ArtifactError::Invalid)?;
+        copy(self.filled, len).map_err(|_| ArtifactError::Fault)?;
+        self.filled = end;
+        Ok(len)
+    }
+
+    /// `Filling → Sealed` (`artifact_seal`, `0xA5`; never automatic): every
+    /// frame of this artifact loses its writable alias for good. Refused,
+    /// with nothing changed, with `Incomplete` until every byte was written,
+    /// and while a writable alias exists or when the frame count is not
+    /// exactly [`Artifact::pages`].
     pub fn seal<const N: usize>(&mut self, frames: &mut Frames<N>) -> Result<(), ArtifactError> {
         if self.state != State::Filling {
             return Err(ArtifactError::State);
+        }
+        if self.filled != self.binding.length {
+            return Err(ArtifactError::Incomplete);
         }
         frames
             .seal_artifact(self.binding.id, self.binding.generation, self.pages())
@@ -225,6 +271,10 @@ pub struct Registry {
     generation: u32,
     live: Option<Artifact>,
     grants: u16,
+    /// The live generation's single `ARTIFACT_FILL` grant was issued; never
+    /// cleared before the next `create` (B F3/F7: no second filler and no
+    /// resumed partial fill).
+    filler: bool,
 }
 
 impl Registry {
@@ -237,6 +287,7 @@ impl Registry {
             generation: 0,
             live: None,
             grants: 0,
+            filler: false,
         })
     }
     pub const fn generation(&self) -> u32 {
@@ -275,6 +326,7 @@ impl Registry {
         let artifact = Artifact::new(binding, reference)?;
         self.generation = generation;
         self.live = Some(artifact);
+        self.filler = false;
         Ok(binding)
     }
 
@@ -287,6 +339,21 @@ impl Registry {
         }
         let binding = artifact.binding();
         self.grants = self.grants.checked_add(1).ok_or(ArtifactError::Busy)?;
+        Ok(binding)
+    }
+
+    /// Bind the single `ARTIFACT_FILL` grant of the live generation, only
+    /// while it is `Empty` or `Filling` and at most once per generation, also
+    /// after that grant was dropped. It counts in `grants` like any grant, so
+    /// a surviving filler also blocks the next generation (B F1/F3/F7).
+    pub fn grant_fill(&mut self) -> Result<Binding, ArtifactError> {
+        let artifact = self.live.as_ref().ok_or(ArtifactError::State)?;
+        if self.filler || !matches!(artifact.state(), State::Empty | State::Filling) {
+            return Err(ArtifactError::State);
+        }
+        let binding = artifact.binding();
+        self.grants = self.grants.checked_add(1).ok_or(ArtifactError::Busy)?;
+        self.filler = true;
         Ok(binding)
     }
 
@@ -359,7 +426,16 @@ mod tests {
         let mut pages = vec![0; a.pages()];
         f.allocate_many(owner(false), &mut pages, |_| {}).unwrap();
         a.begin_fill().unwrap();
+        fill_all(&mut a);
         (a, pages)
+    }
+    /// Write every byte through the bounded fill path, as the filler does.
+    fn fill_all(a: &mut Artifact) {
+        let b = a.binding();
+        while a.filled() < b.length {
+            let len = READ_CHUNK.min(b.length - a.filled());
+            a.write(b, len, |_, _| Ok::<(), ()>(())).unwrap();
+        }
     }
     fn read_all(a: &mut Artifact) -> u64 {
         let mut total = 0;
@@ -436,6 +512,7 @@ mod tests {
         let mut short = vec![0; a.pages() - 1];
         f.allocate_many(owner(false), &mut short, |_| {}).unwrap();
         a.begin_fill().unwrap();
+        fill_all(&mut a);
         assert_eq!(a.seal(&mut f), Err(ArtifactError::Frames(Error::Range)));
         assert!(short.iter().all(|&pa| f.owner(pa) == Ok(owner(false))));
     }
@@ -456,6 +533,7 @@ mod tests {
         let mut old_pages = vec![0; stale.pages()];
         f.allocate_many(old_owner, &mut old_pages, |_| {}).unwrap();
         stale.begin_fill().unwrap();
+        fill_all(&mut stale);
         let mut premature = [0; 1];
         assert_eq!(
             f.allocate_many(owner(false), &mut premature, |_| {}),
@@ -536,6 +614,7 @@ mod tests {
         let ok = |_: u64, _: u64| Ok::<(), ()>(());
         assert_eq!(a.read(big, 1, ok), Err(ArtifactError::State));
         a.begin_fill().unwrap();
+        fill_all(&mut a);
         a.seal(&mut f).unwrap();
         assert_eq!(a.read(BIND, 1, ok), Err(ArtifactError::Stale));
         assert_eq!(
@@ -682,6 +761,7 @@ mod tests {
         f.allocate_many(owner, &mut pages, |_| {}).unwrap();
         let a = r.artifact_mut().unwrap();
         a.begin_fill().unwrap();
+        fill_all(a);
         a.seal(f).unwrap();
         (b, pages)
     }
@@ -798,6 +878,149 @@ mod tests {
         }
         r.retire(f).unwrap();
         assert!(r.artifact().is_none());
+    }
+
+    // R3b (B F3/F5, K): the fill path writes only in `Filling`, for this
+    // exact binding, at the kernel-held counter, in bounded chunks, and never
+    // partially; seal waits for the last byte and is never automatic.
+    #[test]
+    fn write_is_bounded_sequential_and_only_in_filling() {
+        let mut f = pool();
+        let mut a = Artifact::new(BIND, REF).unwrap();
+        let mut pages = vec![0; a.pages()];
+        f.allocate_many(owner(false), &mut pages, |_| {}).unwrap();
+        let never = |_: u64, _: u64| -> Result<(), ()> { panic!("copied") };
+        assert_eq!(a.write(BIND, 1, never), Err(ArtifactError::State));
+        a.begin_fill().unwrap();
+        let stale = Binding {
+            generation: BIND.generation + 1,
+            ..BIND
+        };
+        assert_eq!(a.write(stale, 1, never), Err(ArtifactError::Stale));
+        assert_eq!(a.write(BIND, 0, never), Err(ArtifactError::Invalid));
+        assert_eq!(
+            a.write(BIND, READ_CHUNK + 1, never),
+            Err(ArtifactError::Invalid)
+        );
+        assert_eq!(a.write(BIND, 1, |_, _| Err(())), Err(ArtifactError::Fault));
+        assert_eq!(a.filled(), 0);
+        let mut seen = Vec::new();
+        assert_eq!(
+            a.write(BIND, 100, |o, l| {
+                seen.push((o, l));
+                Ok::<(), ()>(())
+            }),
+            Ok(100)
+        );
+        // No caller offset: the next chunk starts where the counter stands.
+        a.write(BIND, 28, |o, l| {
+            seen.push((o, l));
+            Ok::<(), ()>(())
+        })
+        .unwrap();
+        assert_eq!(seen, [(0, 100), (100, 28)]);
+        // Past the length: refused whole, nothing copied, counter unchanged.
+        let rest = BIND.length - a.filled();
+        assert_eq!(a.write(BIND, rest + 1, never), Err(ArtifactError::Invalid));
+        assert_eq!(a.filled(), 128);
+        assert_eq!(a.seal(&mut f), Err(ArtifactError::Incomplete));
+        assert_eq!(a.state(), State::Filling);
+        assert!(pages.iter().all(|&pa| f.owner(pa) == Ok(owner(false))));
+        fill_all(&mut a);
+        assert_eq!(a.filled(), BIND.length);
+        assert_eq!(a.state(), State::Filling);
+        assert_eq!(a.write(BIND, 1, never), Err(ArtifactError::Invalid));
+        a.seal(&mut f).unwrap();
+        assert_eq!(a.write(BIND, 1, never), Err(ArtifactError::State));
+        read_all(&mut a);
+        a.verify(BIND, &REF).unwrap();
+        assert_eq!(a.write(BIND, 1, never), Err(ArtifactError::State));
+        // The failure path and release refuse writes as well.
+        let mut g = pool();
+        let (mut rejected, _) = filled(&mut g);
+        rejected.seal(&mut g).unwrap();
+        read_all(&mut rejected);
+        assert_eq!(
+            rejected.verify(BIND, &[0; 32]),
+            Err(ArtifactError::Mismatch)
+        );
+        assert_eq!(rejected.write(BIND, 1, never), Err(ArtifactError::State));
+        rejected.release().unwrap();
+        assert_eq!(rejected.write(BIND, 1, never), Err(ArtifactError::State));
+    }
+
+    // R3b (B F4, K): the fill counter is not the verifier's read cursor. A
+    // complete fill and seal leave `cursor() == 0`, and `verify` before any
+    // read is `Incomplete`.
+    #[test]
+    fn fill_counter_is_separate_from_the_verifier_cursor() {
+        let mut f = pool();
+        let (mut a, _) = filled(&mut f);
+        assert_eq!(a.filled(), BIND.length);
+        assert_eq!(a.cursor(), 0);
+        a.seal(&mut f).unwrap();
+        assert_eq!(a.cursor(), 0);
+        assert_eq!(a.verify(BIND, &REF), Err(ArtifactError::Incomplete));
+        assert_eq!(a.state(), State::Sealed);
+        assert_eq!(read_all(&mut a), BIND.length);
+        a.verify(BIND, &REF).unwrap();
+    }
+
+    // R3b (B F1/F3/F7): one FILL grant per generation, only before seal; it
+    // counts as a grant, is never issued twice (also after it was dropped),
+    // and a partial fill is never resumed: release, then a new generation.
+    #[test]
+    fn registry_issues_one_fill_grant_per_generation_and_never_resumes() {
+        let mut f = pool();
+        let mut r = Registry::new(ID).unwrap();
+        assert_eq!(r.grant_fill(), Err(ArtifactError::State));
+        let b = r.create(LEN, REF).unwrap();
+        let fill = r.grant_fill().unwrap();
+        assert_eq!(fill, b);
+        assert_eq!(r.grants(), 1);
+        assert_eq!(r.grant_fill(), Err(ArtifactError::State));
+        let owner = Owner::Artifact {
+            id: b.id,
+            generation: b.generation,
+            sealed: false,
+        };
+        let mut pages = vec![0; r.artifact().unwrap().pages()];
+        f.allocate_many(owner, &mut pages, |_| {}).unwrap();
+        let a = r.artifact_mut().unwrap();
+        a.begin_fill().unwrap();
+        a.write(b, 9, |_, _| Ok::<(), ()>(())).unwrap();
+        // The filler exits mid-fill: its grant goes, and no second filler,
+        // the same or another process, may take over this generation.
+        r.drop_grant(fill).unwrap();
+        assert_eq!(r.grant_fill(), Err(ArtifactError::State));
+        assert_eq!(r.grants(), 0);
+        let a = r.artifact_mut().unwrap();
+        a.release().unwrap();
+        assert_eq!(
+            a.write(b, 1, |_, _| Ok::<(), ()>(())),
+            Err(ArtifactError::State)
+        );
+        assert_eq!(a.seal(&mut f), Err(ArtifactError::State));
+        assert_eq!(r.grant_fill(), Err(ArtifactError::State));
+        for &pa in &pages {
+            f.free(pa, owner, |_| {}).unwrap();
+        }
+        r.retire(&*f).unwrap();
+        // A retry is a new, empty generation with its own single filler.
+        let next = r.create(LEN, REF).unwrap();
+        assert_eq!(next.generation, b.generation + 1);
+        assert_eq!(r.artifact().unwrap().filled(), 0);
+        let again = r.grant_fill().unwrap();
+        // A surviving FILL grant blocks the generation after this one.
+        r.artifact_mut().unwrap().release().unwrap();
+        r.retire(&*f).unwrap();
+        assert_eq!(r.create(LEN, REF), Err(ArtifactError::Stale));
+        r.drop_grant(again).unwrap();
+        // Sealed, verified or rejected objects never get a filler.
+        let b = r.create(LEN, REF).unwrap();
+        let (_, pages) = sealed_in(&mut r, &mut f);
+        assert_eq!(r.grant_fill(), Err(ArtifactError::State));
+        release_and_free(&mut r, &mut f, b, &pages);
     }
 
     // Generation exhaustion is a permanent refusal, never a wrap to 0 or 1.

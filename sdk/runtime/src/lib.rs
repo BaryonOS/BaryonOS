@@ -283,7 +283,10 @@ impl Rights {
     pub const ARTIFACT_VERIFY: Self = Self(65536);
     /// One manifest-bound cold-freshness domain. This bit grants no authority.
     pub const ANCHOR: Self = Self(1 << 17);
-    pub const KNOWN_MASK: u64 = 262143;
+    /// L01: fill one artifact generation and seal it; manifest-only, never
+    /// held with `ARTIFACT_MAP` or `ARTIFACT_VERIFY` by one process.
+    pub const ARTIFACT_FILL: Self = Self(1 << 18);
+    pub const KNOWN_MASK: u64 = 524287;
 
     pub const fn from_bits(bits: u64) -> Result<Self, Error> {
         if bits & !Self::KNOWN_MASK != 0 {

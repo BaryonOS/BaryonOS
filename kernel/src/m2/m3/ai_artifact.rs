@@ -18,7 +18,7 @@
 //! synthetic artifact proves the mechanism, not model integrity.
 use super::*;
 use capability_core::Error;
-use kernel_core::artifact::{ArtifactError, Binding, Registry, State as Life};
+use kernel_core::artifact::{ArtifactError, Binding, Registry, State as Life, READ_CHUNK};
 use kernel_core::{ARTIFACT_QUOTA, USER_QUOTA};
 
 const ID: u16 = 1;
@@ -241,6 +241,7 @@ fn artifact_error(e: ArtifactError) -> i64 {
         ArtifactError::Mismatch => E_MISMATCH,
         ArtifactError::Busy => E_BUSY,
         ArtifactError::Fault => E_FAULT,
+        ArtifactError::Invalid => E_INVAL,
         ArtifactError::Frames(_) => E_STATE,
     }
 }
@@ -272,19 +273,34 @@ fn create(s: &mut State) -> Binding {
     artifact
         .begin_fill()
         .unwrap_or_else(|_| fail(b"BEGIN_FILL"));
-    for (index, &pa) in pages().iter().enumerate() {
-        paging::physical(pa, |page| {
-            for slot in 0..512u64 {
-                let w = index as u64 * 512 + slot;
-                let mut value = if w * 8 < LENGTH { pattern(w) } else { 0 };
-                if binding.generation == 1 && w == FLIP_WORD {
-                    value ^= 1;
+    // The kernel test fill goes through the same bounded fill counter as the
+    // ring-3 filler (R3b, K): `seal` refuses until every byte was written.
+    // Chunks are page-aligned multiples of `READ_CHUNK`, so each page is
+    // written exactly once; the zeroed tail past `LENGTH` stays zero.
+    while artifact.filled() < LENGTH {
+        let len = (LENGTH - artifact.filled()).min(READ_CHUNK);
+        artifact
+            .write(binding, len, |offset, len| {
+                let first = offset / PAGE;
+                let last = (offset + len).div_ceil(PAGE);
+                for index in first..last {
+                    paging::physical(pages()[index as usize], |page| {
+                        for slot in 0..512u64 {
+                            let w = index * 512 + slot;
+                            let mut value = if w * 8 < LENGTH { pattern(w) } else { 0 };
+                            if binding.generation == 1 && w == FLIP_WORD {
+                                value ^= 1;
+                            }
+                            // SAFETY: Exclusively owned artifact frame in
+                            // `Filling`, never identity-mapped or user-visible
+                            // yet; aligned in-page word.
+                            unsafe { page.cast::<u64>().add(slot as usize).write_volatile(value) };
+                        }
+                    });
                 }
-                // SAFETY: Exclusively owned artifact frame in `Filling`, never
-                // identity-mapped or user-visible yet; aligned in-page word.
-                unsafe { page.cast::<u64>().add(slot as usize).write_volatile(value) };
-            }
-        });
+                Ok::<(), ()>(())
+            })
+            .unwrap_or_else(|_| fail(b"FILL"));
     }
     // An exhausted budget refuses one more page of this generation.
     let mut extra = [0u64; 1];

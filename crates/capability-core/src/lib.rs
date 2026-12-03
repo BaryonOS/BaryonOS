@@ -58,6 +58,12 @@ pub const ARTIFACT_VERIFY: u64 = 65536;
 pub const ARTIFACT_VERIFY_RIGHTS: u64 = ARTIFACT_VERIFY;
 /// Cold-freshness operations on one manifest-bound domain.
 pub const ANCHOR: u64 = 1 << 17;
+/// L01 R3b (ADR-L01-ARTIFACT-MAP-20261127, implementation addendum of
+/// 2026-12-03): fill one artifact generation in `Filling` and seal it.
+/// Manifest-only, non-delegable; never held together with `ARTIFACT_MAP`
+/// or `ARTIFACT_VERIFY` by one process.
+pub const ARTIFACT_FILL: u64 = 1 << 18;
+pub const ARTIFACT_FILL_RIGHTS: u64 = ARTIFACT_FILL;
 
 pub const KNOWN_RIGHTS: u64 = ALL_RIGHTS
     | BLOCK_RIGHTS
@@ -70,6 +76,7 @@ pub const KNOWN_RIGHTS: u64 = ALL_RIGHTS
     | POWER_RIGHTS
     | ARTIFACT_MAP_RIGHTS
     | ARTIFACT_VERIFY_RIGHTS
+    | ARTIFACT_FILL_RIGHTS
     | ANCHOR;
 pub const MAX_LAUNCH_OBJECTS: usize = 8;
 pub const MAX_PROCESS_OBJECTS: usize = MAX_PROCESSES;
@@ -87,9 +94,11 @@ const INPUT_BASE: usize = DISPLAY_BASE + MAX_DISPLAY_OBJECTS;
 const POWER_BASE: usize = INPUT_BASE + MAX_INPUT_OBJECTS;
 pub const MAX_ARTIFACT_MAP_OBJECTS: usize = 1;
 pub const MAX_ARTIFACT_VERIFY_OBJECTS: usize = 1;
+pub const MAX_ARTIFACT_FILL_OBJECTS: usize = 1;
 const ARTIFACT_MAP_BASE: usize = POWER_BASE + MAX_POWER_OBJECTS;
 const ARTIFACT_VERIFY_BASE: usize = ARTIFACT_MAP_BASE + MAX_ARTIFACT_MAP_OBJECTS;
-const ANCHOR_BASE: usize = ARTIFACT_VERIFY_BASE + MAX_ARTIFACT_VERIFY_OBJECTS;
+const ARTIFACT_FILL_BASE: usize = ARTIFACT_VERIFY_BASE + MAX_ARTIFACT_VERIFY_OBJECTS;
+const ANCHOR_BASE: usize = ARTIFACT_FILL_BASE + MAX_ARTIFACT_FILL_OBJECTS;
 pub const MAX_ANCHOR_DOMAINS: usize = 8;
 const OBJECT_COUNT: usize = ANCHOR_BASE + MAX_ANCHOR_DOMAINS;
 /// Lifecycle state of a spawned child as reported through `OBSERVE`.
@@ -657,6 +666,8 @@ pub struct Stats {
     pub retired_artifact_map_objects: usize,
     pub artifact_verify_objects: usize,
     pub retired_artifact_verify_objects: usize,
+    pub artifact_fill_objects: usize,
+    pub retired_artifact_fill_objects: usize,
     pub anchor_objects: usize,
     pub retired_anchor_objects: usize,
     pub state_digest: u64,
@@ -684,6 +695,7 @@ pub struct ProcessUsage {
     pub power_objects: usize,
     pub artifact_map_objects: usize,
     pub artifact_verify_objects: usize,
+    pub artifact_fill_objects: usize,
     pub anchor_objects: usize,
     pub available_handle_slots: usize,
     pub remaining_owned_endpoint_quota: usize,
@@ -704,6 +716,7 @@ pub struct Engine {
     power: [EntropyObject; MAX_POWER_OBJECTS],
     artifact_map: [EntropyObject; MAX_ARTIFACT_MAP_OBJECTS],
     artifact_verify: [EntropyObject; MAX_ARTIFACT_VERIFY_OBJECTS],
+    artifact_fill: [EntropyObject; MAX_ARTIFACT_FILL_OBJECTS],
     anchors: [EntropyObject; MAX_ANCHOR_DOMAINS],
     last_pid: u64,
 }
@@ -803,6 +816,7 @@ impl Engine {
             power,
             artifact_map,
             artifact_verify,
+            artifact_fill,
             anchors,
             last_pid,
         } = self;
@@ -820,6 +834,7 @@ impl Engine {
         out.power.copy_from_slice(power);
         out.artifact_map.copy_from_slice(artifact_map);
         out.artifact_verify.copy_from_slice(artifact_verify);
+        out.artifact_fill.copy_from_slice(artifact_fill);
         out.anchors.copy_from_slice(anchors);
         out.last_pid = *last_pid;
     }
@@ -839,6 +854,7 @@ impl Engine {
             power: [EntropyObject::EMPTY; MAX_POWER_OBJECTS],
             artifact_map: [EntropyObject::EMPTY; MAX_ARTIFACT_MAP_OBJECTS],
             artifact_verify: [EntropyObject::EMPTY; MAX_ARTIFACT_VERIFY_OBJECTS],
+            artifact_fill: [EntropyObject::EMPTY; MAX_ARTIFACT_FILL_OBJECTS],
             anchors: [EntropyObject::EMPTY; MAX_ANCHOR_DOMAINS],
             last_pid: 0,
         }
@@ -951,6 +967,9 @@ impl Engine {
     pub fn create_artifact_verify(&mut self, owner: u64) -> Result<u64, Error> {
         self.create_console_source(owner, ARTIFACT_VERIFY)
     }
+    pub fn create_artifact_fill(&mut self, owner: u64) -> Result<u64, Error> {
+        self.create_console_source(owner, ARTIFACT_FILL)
+    }
     /// Manifest-only: one live, non-delegable object per domain.
     /// Only kernel bootstrap may select which domains receive a grant.
     pub fn create_anchor(&mut self, owner: u64, domain: u8) -> Result<u64, Error> {
@@ -984,20 +1003,34 @@ impl Engine {
         Ok(self.attach(process, slot, self.node_id(node)))
     }
     fn create_console_source(&mut self, owner: u64, rights: u64) -> Result<u64, Error> {
-        if ![DISPLAY, INPUT, POWER, ARTIFACT_MAP, ARTIFACT_VERIFY].contains(&rights) {
+        if ![
+            DISPLAY,
+            INPUT,
+            POWER,
+            ARTIFACT_MAP,
+            ARTIFACT_VERIFY,
+            ARTIFACT_FILL,
+        ]
+        .contains(&rights)
+        {
             return Err(Error::Invalid);
         }
         let p = self.process(owner)?;
-        // L01 separation (B review of #633, condition 1): one process never
-        // holds both artifact rights, so a mapping holder cannot verify and
-        // the verifier never maps. Refused before any slot, node or object
-        // state changes, also when capacity for the requested right is free.
-        let other = match rights {
-            ARTIFACT_MAP => Some(&self.artifact_verify),
-            ARTIFACT_VERIFY => Some(&self.artifact_map),
-            _ => None,
-        };
-        if other.is_some_and(|objects| objects.iter().any(|e| e.live && e.owner == owner)) {
+        // L01 separation (B review of #633, condition 1; B F2 of the R3
+        // ruling): one process holds at most one of MAP, VERIFY and FILL. A
+        // mapping holder cannot verify, the verifier never maps, and a filler
+        // can neither verify its own bytes nor map them. Refused before any
+        // slot, node or object state changes, also when capacity is free.
+        let artifact = [
+            (ARTIFACT_MAP, self.artifact_map.as_slice()),
+            (ARTIFACT_VERIFY, self.artifact_verify.as_slice()),
+            (ARTIFACT_FILL, self.artifact_fill.as_slice()),
+        ];
+        if artifact.iter().any(|&(right, _)| right == rights)
+            && artifact.iter().any(|&(right, objects)| {
+                right != rights && objects.iter().any(|e| e.live && e.owner == owner)
+            })
+        {
             return Err(Error::Access);
         }
         let slot = self.slots(p, 1)?[0];
@@ -1008,6 +1041,7 @@ impl Engine {
             POWER => (self.power.as_mut_slice(), POWER_BASE),
             ARTIFACT_MAP => (self.artifact_map.as_mut_slice(), ARTIFACT_MAP_BASE),
             ARTIFACT_VERIFY => (self.artifact_verify.as_mut_slice(), ARTIFACT_VERIFY_BASE),
+            ARTIFACT_FILL => (self.artifact_fill.as_mut_slice(), ARTIFACT_FILL_BASE),
             _ => unreachable!("console-source selector was validated"),
         };
         let object = objects
@@ -1058,9 +1092,12 @@ impl Engine {
         self.check_console_source(
             pid,
             handle,
-            ARTIFACT_VERIFY_BASE..ANCHOR_BASE,
+            ARTIFACT_VERIFY_BASE..ARTIFACT_FILL_BASE,
             ARTIFACT_VERIFY,
         )
+    }
+    pub fn check_artifact_fill(&self, pid: u64, handle: u64) -> Result<u64, Error> {
+        self.check_console_source(pid, handle, ARTIFACT_FILL_BASE..ANCHOR_BASE, ARTIFACT_FILL)
     }
     /// Returns the manifest-bound domain and the object-generation key.
     pub fn check_anchor(&self, pid: u64, handle: u64) -> Result<(u8, u64), Error> {
@@ -1784,6 +1821,7 @@ impl Engine {
             .chain(self.power.iter_mut())
             .chain(self.artifact_map.iter_mut())
             .chain(self.artifact_verify.iter_mut())
+            .chain(self.artifact_fill.iter_mut())
             .chain(self.anchors.iter_mut())
         {
             if e.live && e.owner == pid {
@@ -1918,8 +1956,11 @@ impl Engine {
         } else if i < ARTIFACT_VERIFY_BASE {
             let n = self.artifact_map[i - ARTIFACT_MAP_BASE];
             n.live && n.generation == id.generation
-        } else if i < ANCHOR_BASE {
+        } else if i < ARTIFACT_FILL_BASE {
             let n = self.artifact_verify[i - ARTIFACT_VERIFY_BASE];
+            n.live && n.generation == id.generation
+        } else if i < ANCHOR_BASE {
+            let n = self.artifact_fill[i - ARTIFACT_FILL_BASE];
             n.live && n.generation == id.generation
         } else if i < OBJECT_COUNT {
             let n = self.anchors[i - ANCHOR_BASE];
@@ -1950,8 +1991,10 @@ impl Engine {
             self.power[i - POWER_BASE].open
         } else if i < ARTIFACT_VERIFY_BASE {
             self.artifact_map[i - ARTIFACT_MAP_BASE].open
-        } else if i < ANCHOR_BASE {
+        } else if i < ARTIFACT_FILL_BASE {
             self.artifact_verify[i - ARTIFACT_VERIFY_BASE].open
+        } else if i < ANCHOR_BASE {
+            self.artifact_fill[i - ARTIFACT_FILL_BASE].open
         } else {
             self.anchors[i - ANCHOR_BASE].open
         }
@@ -1978,8 +2021,10 @@ impl Engine {
             POWER_RIGHTS
         } else if i < ARTIFACT_VERIFY_BASE {
             ARTIFACT_MAP_RIGHTS
-        } else if i < ANCHOR_BASE {
+        } else if i < ARTIFACT_FILL_BASE {
             ARTIFACT_VERIFY_RIGHTS
+        } else if i < ANCHOR_BASE {
+            ARTIFACT_FILL_RIGHTS
         } else {
             ANCHOR
         }
@@ -2006,8 +2051,10 @@ impl Engine {
             &mut self.power[i - POWER_BASE].nodes
         } else if i < ARTIFACT_VERIFY_BASE {
             &mut self.artifact_map[i - ARTIFACT_MAP_BASE].nodes
-        } else if i < ANCHOR_BASE {
+        } else if i < ARTIFACT_FILL_BASE {
             &mut self.artifact_verify[i - ARTIFACT_VERIFY_BASE].nodes
+        } else if i < ANCHOR_BASE {
+            &mut self.artifact_fill[i - ARTIFACT_FILL_BASE].nodes
         } else {
             &mut self.anchors[i - ANCHOR_BASE].nodes
         }
@@ -2194,6 +2241,7 @@ impl Engine {
             .chain(self.power.iter_mut())
             .chain(self.artifact_map.iter_mut())
             .chain(self.artifact_verify.iter_mut())
+            .chain(self.artifact_fill.iter_mut())
             .chain(self.anchors.iter_mut())
         {
             if e.live && e.nodes == 0 {
@@ -2251,6 +2299,8 @@ impl Engine {
             retired_artifact_map_objects: 0,
             artifact_verify_objects: 0,
             retired_artifact_verify_objects: 0,
+            artifact_fill_objects: 0,
+            retired_artifact_fill_objects: 0,
             anchor_objects: 0,
             retired_anchor_objects: 0,
             state_digest: self.state_digest(),
@@ -2327,6 +2377,10 @@ impl Engine {
         for e in &self.artifact_verify {
             s.artifact_verify_objects += usize::from(e.live);
             s.retired_artifact_verify_objects += usize::from(e.retired);
+        }
+        for e in &self.artifact_fill {
+            s.artifact_fill_objects += usize::from(e.live);
+            s.retired_artifact_fill_objects += usize::from(e.retired);
         }
         for e in &self.anchors {
             s.anchor_objects += usize::from(e.live);
@@ -2434,6 +2488,11 @@ impl Engine {
             .count();
         usage.artifact_verify_objects = self
             .artifact_verify
+            .iter()
+            .filter(|object| object.live && object.owner == pid)
+            .count();
+        usage.artifact_fill_objects = self
+            .artifact_fill
             .iter()
             .filter(|object| object.live && object.owner == pid)
             .count();
@@ -2559,6 +2618,7 @@ impl Engine {
             .chain(self.power.iter())
             .chain(self.artifact_map.iter())
             .chain(self.artifact_verify.iter())
+            .chain(self.artifact_fill.iter())
             .chain(self.anchors.iter())
         {
             for x in [
@@ -2687,6 +2747,7 @@ impl Engine {
             .chain(self.power.iter())
             .chain(self.artifact_map.iter())
             .chain(self.artifact_verify.iter())
+            .chain(self.artifact_fill.iter())
             .chain(self.anchors.iter())
         {
             for x in [
@@ -2821,6 +2882,7 @@ impl Engine {
             .chain(self.power.iter())
             .chain(self.artifact_map.iter())
             .chain(self.artifact_verify.iter())
+            .chain(self.artifact_fill.iter())
             .chain(self.anchors.iter())
         {
             for x in [
@@ -2949,6 +3011,7 @@ impl Engine {
             .chain(self.power.iter())
             .chain(self.artifact_map.iter())
             .chain(self.artifact_verify.iter())
+            .chain(self.artifact_fill.iter())
             .chain(self.anchors.iter())
         {
             for x in [
@@ -3177,6 +3240,7 @@ impl Engine {
             (POWER_BASE, self.power.as_slice()),
             (ARTIFACT_MAP_BASE, self.artifact_map.as_slice()),
             (ARTIFACT_VERIFY_BASE, self.artifact_verify.as_slice()),
+            (ARTIFACT_FILL_BASE, self.artifact_fill.as_slice()),
             (ANCHOR_BASE, self.anchors.as_slice()),
         ] {
             for (i, e) in device.iter().enumerate() {
@@ -3933,7 +3997,7 @@ mod digest_differential {
                 }
             }
             let snapshot = e.clone();
-            for set in 0..21 {
+            for set in 0..22 {
                 e = snapshot.clone();
                 match set {
                     0 => e.processes[15].slots[255].generation = u32::MAX,
@@ -3957,7 +4021,8 @@ mod digest_differential {
                     18 => e.power[0].owner = u64::MAX,
                     // L01 artifact rights (B review nit on #688).
                     19 => e.artifact_map[0].owner = u64::MAX,
-                    _ => e.artifact_verify[0].live = true,
+                    20 => e.artifact_verify[0].live = true,
+                    _ => e.artifact_fill[0].owner = u64::MAX,
                 };
                 same(&e);
                 assert_ne!(e.state_digest(), baseline);
