@@ -64,17 +64,49 @@ pub const fn encode_ask(rights: u64, duration: u64) -> u64 {
     rights | (duration << 8)
 }
 
+/// `state` word of a kernel session record that is `Active` (session
+/// principal revision 5, 4.1: `Free` 0, `Active` 1, `Locked` 2, `Retiring` 3).
+pub const SESSION_ACTIVE: u64 = 1;
+
 /// Kernel session record of one requester, as `session_query` reports it for
-/// an `Active` session. Any other result is `None` at the call sites.
+/// an `Active` session. Any other result is `None` at the call sites. Fields
+/// follow the wire order of `from_record`, without the state word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Session {
     pub key: u64,
     pub user: u64,
-    pub switch_epoch: u64,
     pub unlock_epoch: u64,
+    pub switch_epoch: u64,
 }
 
 impl Session {
+    /// Decodes the five words of `session_of` / `session_query` in wire order
+    /// `[key, user_id, state, unlock_epoch, switch_epoch]` (revision 5, 4.3).
+    /// `None` unless the state is `Active`, the key is bound (nonzero) and
+    /// the user is nonzero.
+    pub const fn from_record(record: [u64; 5]) -> Option<Self> {
+        let [key, user, state, unlock_epoch, switch_epoch] = record;
+        if state != SESSION_ACTIVE || key == 0 || user == 0 {
+            return None;
+        }
+        Some(Self {
+            key,
+            user,
+            unlock_epoch,
+            switch_epoch,
+        })
+    }
+
+    /// Revision 5 U1 resume rule for existing grants and data replies: the
+    /// same key, user and `switch_epoch`. `unlock_epoch` is diagnostic here, so
+    /// a same-user lock and unlock resumes. Pending entries compare the whole
+    /// record instead (dialog spec section 5, D19).
+    pub fn resumes(self, current: Session) -> bool {
+        self.key == current.key
+            && self.user == current.user
+            && self.switch_epoch == current.switch_epoch
+    }
+
     /// The principal whose end lifts the session-wide refusal (section 6).
     fn principal(self) -> (u64, u64) {
         (self.key, self.user)
@@ -194,6 +226,12 @@ const fn duration_rank(code: u64) -> Option<u8> {
     }
 }
 
+/// Section 5 step 3: `RIGHT_EXPORT`, zero rights or an unknown duration code
+/// is DENIED with zero prompts.
+pub(crate) const fn ask_refused(rights: u64, duration: u64) -> bool {
+    rights == 0 || rights & RIGHT_EXPORT != 0 || duration_rank(duration).is_none()
+}
+
 /// The allow validator of section 5: non-empty, a subset of the request,
 /// never `RIGHT_EXPORT` (checked on its own, even where the subset check would
 /// also refuse it: B Q2, D10), and a known duration no longer than requested.
@@ -263,6 +301,9 @@ struct Cooldown {
     until: u64,
     explicit: u8,
     principal: (u64, u64),
+    /// The requester exited (`requester_gone`). PIDs are never reused within
+    /// a boot, so its counts protect nothing once the cool-down is over.
+    exited: bool,
 }
 
 pub struct Dialog {
@@ -281,15 +322,16 @@ pub struct Dialog {
 }
 
 impl Dialog {
-    /// `pin` must come from kernel bootstrap words, never from IPC. Pin 0
-    /// leaves the route closed: every `ask` is denied.
+    /// `pin` must come from kernel bootstrap words, never from IPC. Pin 0, or
+    /// a boot epoch too wide for the nonce's high bits (it would be truncated
+    /// silently), leaves the route closed: every `ask` is denied.
     pub fn new(epoch: u64, pin: u64) -> Self {
         Self {
             pin,
             epoch,
             counter: 0,
             seq: 0,
-            gone: pin == 0,
+            gone: pin == 0 || epoch >> (u64::BITS - COUNTER_BITS) != 0,
             in_flight: None,
             pending: [None; PENDING],
             cooldowns: [None; COOLDOWNS],
@@ -297,9 +339,11 @@ impl Dialog {
         }
     }
 
-    /// Section 5 steps 3, 5, 6 and 7 for a requester whose session (steps 1–2),
-    /// owner scope and covering-grant check (step 4) the caller has already
-    /// decided. `requester` is the kernel-supplied sender PID.
+    /// Section 5 steps 3, 5, 6 and 7. The caller decides steps 1–2 (session)
+    /// and the owner scope first, then step 3 (`ask_refused`), then step 4
+    /// (covering grant), in the spec order; `Broker::ask_in_session` does.
+    /// Step 3 is repeated here so no caller can reach a prompt without it.
+    /// `requester` is the kernel-supplied sender PID.
     pub fn ask(
         &mut self,
         requester: u64,
@@ -312,7 +356,7 @@ impl Dialog {
         let Some((rights, duration)) = decode_ask(ask) else {
             return Asked::BadRequest;
         };
-        if rights == 0 || rights & RIGHT_EXPORT != 0 || duration_rank(duration).is_none() {
+        if ask_refused(rights, duration) {
             return Asked::Denied;
         }
         if self.gone
@@ -383,6 +427,21 @@ impl Dialog {
         if let Some(entry) = self.in_flight.and_then(|i| self.pending[i].as_mut()) {
             entry.deadline = Some(now.saturating_add(DEADLINE_TICKS));
         }
+    }
+
+    /// The `PROMPT` send failed with an error other than Revoked or Closed
+    /// (those go to `dialog_closed`): the unsent in-flight entry would
+    /// otherwise stay in flight with no deadline and block every later
+    /// prompt. It is denied (fail closed) and cools down without counting.
+    /// Returns the requester to answer DENIED.
+    pub fn send_failed(&mut self, now: u64) -> Option<u64> {
+        let slot = self.in_flight?;
+        if self.pending[slot]?.deadline.is_some() {
+            return None;
+        }
+        let entry = self.finish(slot)?;
+        self.cool(&entry, false, now);
+        Some(entry.requester)
     }
 
     /// The prompted entry addressed by `nonce`, if it is live and unexpired.
@@ -499,11 +558,19 @@ impl Dialog {
     }
 
     /// The requester's reply endpoint reported Revoked or Closed: its entry is
-    /// dropped, so a late decision is refused as stale.
-    pub fn requester_gone(&mut self, pid: u64) {
+    /// dropped, so a late decision is refused as stale, and its cool-down
+    /// starts without counting (section 5: every cancellation cools down).
+    /// Every record of `pid` becomes reclaimable once its cool-down is over.
+    pub fn requester_gone(&mut self, pid: u64, now: u64) {
         for slot in 0..PENDING {
-            if self.pending[slot].is_some_and(|e| e.requester == pid) {
+            if let Some(entry) = self.pending[slot].filter(|e| e.requester == pid) {
                 self.finish(slot);
+                self.cool(&entry, false, now);
+            }
+        }
+        for c in self.cooldowns.iter_mut().flatten() {
+            if c.requester == pid {
+                c.exited = true;
             }
         }
     }
@@ -541,8 +608,11 @@ impl Dialog {
     }
 
     /// Finds or frees a record for the pair. A record is reusable only when
-    /// its cool-down is over, it holds no session-wide refusal and no pending
-    /// entry has reserved it.
+    /// its cool-down is over, no pending entry has reserved it, and it holds
+    /// no explicit deny of a live requester: reuse never resets a live pair's
+    /// count, and a record with a session-wide refusal is reclaimed once its
+    /// requester has exited (a dead PID never asks again). A full table
+    /// denies (fail closed).
     fn reserve(&mut self, requester: u64, object: u64, now: u64) -> bool {
         if self.record(requester, object).is_some() {
             return true;
@@ -552,7 +622,7 @@ impl Dialog {
             None => true,
             Some(c) => {
                 now >= c.until
-                    && c.explicit < EXPLICIT_DENY_LIMIT
+                    && (c.explicit == 0 || c.exited)
                     && !pending
                         .iter()
                         .flatten()
@@ -568,6 +638,7 @@ impl Dialog {
             until: 0,
             explicit: 0,
             principal: (0, 0),
+            exited: false,
         });
         true
     }
@@ -602,11 +673,12 @@ mod tests {
     const OTHER: u64 = 4;
     const OBJ: u64 = 1;
     const REV: u64 = 1;
+    /// Distinct epochs, so a decode that swaps them is caught (R1).
     const S: Session = Session {
         key: 0x11,
         user: 7,
-        switch_epoch: 1,
         unlock_epoch: 1,
+        switch_epoch: 5,
     };
     const READ_UC: u64 = encode_ask(RIGHT_READ, DURATION_UNTIL_CLOSE);
 
@@ -1050,9 +1122,131 @@ mod tests {
     fn requester_exit_makes_a_late_decision_stale() {
         // D8.
         let (mut d, nonce) = prompted(READ_UC);
-        d.requester_gone(APP);
+        d.requester_gone(APP, 1);
         assert_eq!(d.pending(), 0);
         assert_eq!(allow(&mut d, nonce, RIGHT_READ, 1, 1), Decided::Refused);
+        // B note: the cancellation starts the cool-down, uncounted.
+        let c = d.cooldowns[d.record(APP, OBJ).unwrap()].unwrap();
+        assert_eq!((c.until, c.explicit), (1 + COOLDOWN_TICKS, 0));
+    }
+
+    #[test]
+    fn session_record_decodes_in_wire_order() {
+        // [key, user, state, unlock_epoch, switch_epoch]; S's epochs differ,
+        // so swapping them fails this equality.
+        let record = [
+            S.key,
+            S.user,
+            SESSION_ACTIVE,
+            S.unlock_epoch,
+            S.switch_epoch,
+        ];
+        assert_eq!(Session::from_record(record), Some(S));
+        let swapped = [
+            S.key,
+            S.user,
+            SESSION_ACTIVE,
+            S.switch_epoch,
+            S.unlock_epoch,
+        ];
+        assert_ne!(Session::from_record(swapped), Some(S));
+        assert_ne!(S.unlock_epoch, S.switch_epoch);
+    }
+
+    #[test]
+    fn session_record_other_than_active_or_unbound_is_none() {
+        for state in [0, 2, 3, 4, u64::MAX] {
+            let record = [S.key, S.user, state, S.unlock_epoch, S.switch_epoch];
+            assert_eq!(Session::from_record(record), None);
+        }
+        assert_eq!(
+            Session::from_record([0, S.user, SESSION_ACTIVE, 1, 5]),
+            None
+        );
+        assert_eq!(Session::from_record([S.key, 0, SESSION_ACTIVE, 1, 5]), None);
+    }
+
+    #[test]
+    fn resume_ignores_unlock_epoch_only() {
+        // U1: same key, user and switch_epoch resume after lock and unlock.
+        assert!(S.resumes(Session {
+            unlock_epoch: 2,
+            ..S
+        }));
+        for changed in [
+            Session { key: 0x12, ..S },
+            Session { user: 8, ..S },
+            Session {
+                switch_epoch: 6,
+                ..S
+            },
+        ] {
+            assert!(!S.resumes(changed));
+        }
+    }
+
+    #[test]
+    fn unsent_prompt_is_denied_and_unblocks_the_queue() {
+        // B note: a send failure other than Revoked/Closed fails closed.
+        let mut d = Dialog::new(1, PIN);
+        d.ask(APP, OBJ, REV, READ_UC, S, 0);
+        d.ask(OTHER, OBJ, REV, READ_UC, S, 0);
+        let nonce = d.next_prompt().unwrap().nonce;
+        assert_eq!(d.send_failed(3), Some(APP));
+        assert_eq!(allow(&mut d, nonce, RIGHT_READ, 1, 3), Decided::Refused);
+        let c = d.cooldowns[d.record(APP, OBJ).unwrap()].unwrap();
+        assert_eq!((c.until, c.explicit), (3 + COOLDOWN_TICKS, 0));
+        // The queue moves on; a sent prompt is not cancelled by this path.
+        assert_eq!(d.next_prompt().unwrap().requester, OTHER);
+        d.sent(3);
+        assert_eq!(d.send_failed(4), None);
+        assert_eq!(d.pending(), 1);
+        assert_eq!(Dialog::new(1, PIN).send_failed(0), None);
+    }
+
+    #[test]
+    fn epoch_wider_than_the_nonce_field_closes_the_route() {
+        // B note: `epoch << COUNTER_BITS` must not truncate silently.
+        let widest = (1u64 << (u64::BITS - COUNTER_BITS)) - 1;
+        assert_eq!(
+            Dialog::new(widest, PIN).ask(APP, OBJ, REV, READ_UC, S, 0),
+            Asked::Queued
+        );
+        for epoch in [widest + 1, u64::MAX] {
+            let mut d = Dialog::new(epoch, PIN);
+            assert_eq!(d.ask(APP, OBJ, REV, READ_UC, S, 0), Asked::Denied);
+            assert_eq!(d.next_prompt(), None);
+        }
+    }
+
+    #[test]
+    fn counted_records_are_kept_while_live_and_reclaimed_after_exit() {
+        // B note: records with counts are never reused for a live requester
+        // (no count reset), and a refused pair's record is reclaimed once its
+        // requester has exited.
+        let mut d = Dialog::new(1, PIN);
+        for (i, record) in d.cooldowns.iter_mut().enumerate() {
+            *record = Some(Cooldown {
+                requester: 100 + i as u64,
+                object: OBJ,
+                until: 0,
+                explicit: if i == 0 { 1 } else { EXPLICIT_DENY_LIMIT },
+                principal: S.principal(),
+                exited: false,
+            });
+        }
+        assert_eq!(d.ask(APP, OBJ, REV, READ_UC, S, 1), Asked::Denied);
+        assert_eq!(d.pending(), 0);
+        // The pair with one counted deny keeps its count while it lives.
+        assert_eq!(d.ask(100, OBJ, REV, READ_UC, S, 1), Asked::Queued);
+        assert_eq!(d.cooldowns[0].unwrap().explicit, 1);
+        // An exited requester's refusal record is reclaimed (its cool-down,
+        // until 0, is over).
+        d.requester_gone(101, 1);
+        assert_eq!(d.ask(APP, OBJ, REV, READ_UC, S, 2), Asked::Queued);
+        assert_eq!(d.record(101, OBJ), None);
+        let c = d.cooldowns[d.record(APP, OBJ).unwrap()].unwrap();
+        assert_eq!((c.explicit, c.exited), (0, false));
     }
 
     #[test]

@@ -56,6 +56,21 @@ the fixture above remains the only grant source until the native step (after
 K's session-principal change) adds the endpoints, the dialog stub and the
 section 8 native cases.
 
+Host preparation for native slice 1 (still not wired): `Session::from_record`
+decodes the kernel session record in wire order (`key, user, state,
+unlock_epoch, switch_epoch`; only `Active` decodes). `decode_request` accepts
+`OP_ASK`, which `handle` always denies. `Broker::ask_in_session` applies the
+section 5 order (session, owner scope, ask word, export or invalid ask,
+covering grant, then the pending table), so an owner mismatch makes zero
+prompts. A reply that carries OK or data is re-checked against the session
+with the same key, user and `switch_epoch` (`unlock_epoch` is not compared,
+U1 resume rule); a pending entry still compares the whole record (D19). A
+dialog decision is committed only through `trusted_grant_in_session`, which
+re-checks owner scope, the registered revision and the absence of
+`RIGHT_EXPORT`. The unscoped `trusted_grant` and `handle` remain public for
+the native fixture path until the native bin moves to the session paths.
+`STATUS_DENIED_NO_SESSION` (6) is host-only until the native wire assigns it.
+
 ## Exit notification (A03-T2c-3, owner option A)
 
 Each client owns the RECV side of its reply endpoint; the broker holds only a
