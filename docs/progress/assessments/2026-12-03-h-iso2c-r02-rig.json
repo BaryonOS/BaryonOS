@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "edf24de437a0b8386b02bb2f2544b2fb9ca41915",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/h-iso2c-r02-rig",
+  "task": "Register the R02 physical protocol and define the rig object of hardware-evidence record schema 2 (ADR-HW-PRIVACY-ISOLATION-20261202 part B; R02 PROTOCOL.md sections 8 and 9), slice ISO-2c",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Tooling and registry only: R02-PERF v1 is registered as blocked with the section 9 blocking reasons, and a record of a protocol that names a rig must carry a closed rig object (method directory, firmware hash and source commit, HID-only interfaces, USB speed and polling interval, logging route, placements, arming and calibration constants, SHA-256-bound sanitised results files). No criterion, implementation state or evidence changes; no physical protocol is ready."
+}
