@@ -3,7 +3,7 @@
 ## Toewijzing
 
 Taak door teamleider werkqueue definitief toegewezen in `queueb58925f9ce1a9a4d045ba0753f007e7d070be7c2`.
-Branch `simon/nas-exact-replay-probe`, basis de bevroren probe
+Branch `<user>/nas-exact-replay-probe`, basis de bevroren probe
 `ce52dd6165ba7af3bdcd1533308b556d1927443d`.
 Toegestane files: `services/nas/native-probe/src/main.rs`,
 `CONTRACT.md`, `tests/**`, `verification/replay/**`. Release houdt alle
@@ -102,7 +102,7 @@ P01–P04-acceptatie.
 
 ## Leaf-gates op de replaybranch
 
-Uitgevoerd op de kandidaatbron in branch `simon/nas-exact-replay-probe`,
+Uitgevoerd op de kandidaatbron in branch `<user>/nas-exact-replay-probe`,
 basis `ce52dd6165ba7af3bdcd1533308b556d1927443d`, met Rust 1.90.0. Elke
 onderstaande gerichte gate eindigde met exit 0:
 
@@ -131,7 +131,7 @@ inspecteerde beide ELF's; report `build-report.json` was gemarkeerd
 | `nas-volume.elf` | 97.976 | `251a1caf4e1e3f6879856e62b9fee0372a1fb6c4fa0e62f3f85d12e46c450989` |
 
 Volledige gate-uitvoer staat in `leaf-gates.log`, SHA-256
-`f29099425cc894ee82155e18340ea80386482ffdc0acecceb9cfda5eedf550c0`.
+`74757885034a1b501b4459040a84b857162e523ef56ea082d748fff098bec6f6`.
 Een eerste verkennende unittest-selectie voor `test_disk_oracle.py` eindigde
 met exit 5 omdat deze leaf geen tests met die naam bevat; er is daarom geen
 disk-oracletest geclaimd. **Niet uitgevoerd:** QEMU/native exact-replay-run,
