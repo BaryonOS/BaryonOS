@@ -196,7 +196,7 @@ python3 -B -c 'import sys,unittest; sys.path[:0]=["tests","tools"]; import test_
 ```
 
 Logs onder
-`/home/simon/.copilot/session-state/d7a153299dbd45d7ab72b2596483b441/files/`:
+`<home>/.copilot/session-state/d7a153299dbd45d7ab72b2596483b441/files/`:
 `pr62-windows-policy-before.log` (reproductie vóór herstel, exit 1),
 `pr62-platform-policy-normal.log` en `pr62-platform-policy-windows.log`.
 De voorafgaande reproductie gebruikte dezelfde policy-patch, maar draaide
