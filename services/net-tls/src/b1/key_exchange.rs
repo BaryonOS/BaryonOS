@@ -271,6 +271,26 @@ mod tests {
             Err(Error::PeerMisbehaved(PeerMisbehaved::InvalidKeyShare))
         ));
 
+        // Trailing bytes after the X25519 point are refused before any draw.
+        let drawn = DRAWS.lengths.lock().unwrap().len();
+        let mut long = oracle.start().unwrap().pub_key().to_vec();
+        long.push(0);
+        assert_eq!(long.len(), 1217);
+        assert!(matches!(
+            group.start_and_complete(&long),
+            Err(Error::PeerMisbehaved(PeerMisbehaved::InvalidKeyShare))
+        ));
+        assert_eq!(DRAWS.lengths.lock().unwrap().len(), drawn);
+
+        let client = group.start().unwrap();
+        let mut long = oracle.start_and_complete(client.pub_key()).unwrap().pub_key;
+        long.push(0);
+        assert_eq!(long.len(), 1121);
+        assert!(matches!(
+            client.complete(&long),
+            Err(Error::PeerMisbehaved(PeerMisbehaved::InvalidKeyShare))
+        ));
+
         let next_failure = DRAWS.lengths.lock().unwrap().len() + 2;
         DRAWS.fail_at.store(next_failure, Ordering::Relaxed);
         assert!(matches!(group.start(), Err(Error::FailedToGetRandomBytes)));
