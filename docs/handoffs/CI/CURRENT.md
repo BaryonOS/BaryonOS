@@ -55,6 +55,11 @@ handoff rules and per-PR integrity duties are in `docs/handoffs/README.md`.
   organisation setting or runner group; use `--admin`, auto-merge or a force
   push; run `gh pr merge` on a BEHIND or BLOCKED pull request (it silently
   enables auto-merge, as on #757). Owner-reserved changes need the owner's explicit yes at that moment.
+- **Time budgets (#795, ADR-DOMAINS-COLLABORATION-20261203):** keep execution
+  time, runner pickup, CI lead time, queue wait and configured timeouts apart.
+  Job and harness limits, including pickup and preparation, must fit the
+  monitoring chain. Never raise an outer limit automatically, and never cut
+  acceptance coverage to fit a budget.
 - **Merge on applicable checks:** required checks plus the gates that apply to
   the change. Batch pushes. Do not wait for native suites the change does not
   affect. Update a branch by merging `main` in; never rebase a pushed branch.
