@@ -81,7 +81,6 @@ compile_error!("native-fpu is a separate M3 acceptance profile");
         feature = "native-qsim",
         feature = "native-qsim-job",
         feature = "native-memory",
-        feature = "process-memory",
         feature = "ipc-wait",
         feature = "native-smp",
         feature = "native-smp-m3",
@@ -2572,6 +2571,8 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(feature = "process-memory")]
         if number == 4 {
             let (status, base) = heap::syscall(state, current, args);
+            #[cfg(feature = "native-ai-job")]
+            ai_job::observe_heap(current, args[0], status, base);
             state.processes[current].context[14] = status as u64;
             state.processes[current].context[12] = base;
         }
