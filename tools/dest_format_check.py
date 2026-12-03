@@ -34,9 +34,11 @@ KERNEL = {"DEST:IO:READS=": (SCOPE_SECTORS + 16) * 4, "DEST:IO:WRITES=": 8, "DES
           "DEST:HANDLES:SERVICE:CONTROL=": 2, "DEST:HANDLES:SERVICE:REPLY=": 1,
           "DEST:HANDLES:DRIVER:CONTROL=": 1, "DEST:HANDLES:DRIVER:REPLY=": 2,
           "DEST:HANDLES:SERVICE:COUNT=": 3, "DEST:HANDLES:DRIVER:COUNT=": 2,
-          "DEST:HANDLES:ESCAPE_PROBES=": 14, "DEST:FORMATTED=": SCOPE_SECTORS,
-          "DEST:DIALOG:FORMATTED=": SCOPE_SECTORS, "DEST:DIALOG:ENTRIES=": 0,
-          "DEST:DIALOG:NEXT_FREE=": dd.DATA_START}
+          "DEST:HANDLES:ESCAPE_PROBES=": 14}
+# Ring-3 values the kernel prints under its own labels (D4, B R2 on #840): the
+# service's and the dialog's report words, not kernel counts.
+REPORTED = {"DEST:FORMATTED=": SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": SCOPE_SECTORS,
+            "DEST:DIALOG:ENTRIES=": 0, "DEST:DIALOG:NEXT_FREE=": dd.DATA_START}
 
 
 def markers(stdout: str) -> tuple[dict[str, int], set[str]]:
@@ -63,10 +65,18 @@ def check_output(stdout: str, exit_code: int) -> list[str]:
     return failures
 
 
-def check_kernel(stdout: str) -> list[str]:
+def _compare(stdout: str, expected: dict[str, int]) -> list[str]:
     numbers, _ = markers(stdout)
     return [f"{key} is {numbers.get(key)}, expected {want}"
-            for key, want in KERNEL.items() if numbers.get(key) != want]
+            for key, want in expected.items() if numbers.get(key) != want]
+
+
+def check_kernel(stdout: str) -> list[str]:
+    return _compare(stdout, KERNEL)
+
+
+def check_reported(stdout: str) -> list[str]:
+    return _compare(stdout, REPORTED)
 
 
 def check_image(before: bytes, after: bytes) -> list[str]:
@@ -104,7 +114,8 @@ if __name__ == "__main__":
     parser.add_argument("serial", type=Path)
     parser.add_argument("exit_code", type=int)
     args = parser.parse_args()
-    problems = (check_output(args.serial.read_text(errors="replace"), args.exit_code)
+    serial = args.serial.read_text(errors="replace")
+    problems = (check_output(serial, args.exit_code) + check_kernel(serial) + check_reported(serial)
                 + check_image(args.before.read_bytes(), args.after.read_bytes()))
     for problem in problems:
         print(f"FAIL {problem}")

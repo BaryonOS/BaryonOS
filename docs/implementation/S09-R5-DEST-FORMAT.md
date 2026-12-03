@@ -145,7 +145,12 @@ scope (4, 2040) taken from the profile. It requires:
   Measured on the first native run: READS 8224 = (2040 + 16) × 4 broker reads
   of 128 bytes, ORDER `0xF0123F4567F`. A red control with D1 bypassed (the
   relative sector used as absolute) ends with raw exit 35 and
-  `VOLUME:FAIL:APP_RESULT`, because the broker refuses sectors outside the scope.
+  `VOLUME:FAIL:APP_RESULT`. No broker refuses the bypass (B R1 on #840): the dest
+  object skips `auth.sector` and the lane checks only device capacity, so INFO's
+  catalog read of relative 0 reaches the canary at disk-1 sector 0 and the dialog
+  stops at step 0 with `DIALOG_FAILURE` 32, before FORMAT writes. `dest_scope::absolute`
+  is therefore the only kernel scope layer for the dest object; the R5 product
+  profile adds a second one.
 - `tools/test_volume.py`: a `PLAN` entry `("dest-format", None)`. It needs a
   fresh disk 0 only so the boot reaches the service.
 - The M6e stage count rises by one. The workstream moves its own stage-count
@@ -192,8 +197,9 @@ M6e gate or only `host-quality`.
    The hosted red control is the M6e stage `dest-format-red` (kernel feature
    `test-volume-dest-format-red`, reserved by K). It bypasses only D1, the
    relative sector used as absolute. `run_volume.check_red` accepts the stage
-   only with raw exit 35, `VOLUME:FAIL:APP_RESULT`, no pass marker and disk 1
-   unchanged, and the gate summary marks it `red_control`. A raw 33 there
+   only with raw exit 35, `VOLUME:DEST:DIALOG_FAILURE` 32 with `VOLUME:APP_STEP` 0
+   and `VOLUME:FAIL:APP_RESULT` (the pinned lines of `RED`, so a failure for
+   another reason is refused), no pass marker and disk 1 unchanged, and the gate summary marks it `red_control`. A raw 33 there
    fails. The M6e plan is now 37 runs.
    Open, for the next code steps:
    - an R5 product profile, and the native N19/N20 stages (R5/R6 mapping of

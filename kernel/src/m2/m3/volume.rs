@@ -936,8 +936,10 @@ mod dest_test {
 
     /// D1: a request on the dest object maps only through `dest_scope::absolute`.
     pub(super) fn sector(key: u64, relative: u64) -> Option<Result<u64, i64>> {
-        // RED control only: the relative sector used as absolute, so the
-        // broker's scope check must refuse it and the stage must fail.
+        // RED control only: the relative sector used as absolute. No broker
+        // refuses this (the dest object skips auth.sector and the lane checks
+        // only device capacity), so INFO's catalog read of relative 0 reaches
+        // the canary at absolute sector 0 and the dialog fails at step 0 (B R1).
         #[cfg(feature = "test-volume-dest-format-red")]
         return (key == KEY.load(Relaxed)).then_some(Ok(relative));
         #[cfg(not(feature = "test-volume-dest-format-red"))]

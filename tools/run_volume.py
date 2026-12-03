@@ -82,7 +82,11 @@ FRESH = ("normal", "cut-data", "cut-table", "cut-txn", "corrupt", "foreign", "in
          "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red")
 # Red controls (K reservation, GOLF-2): the stage passes only when the guest
 # fails as specified; a raw exit 33 there is a failure.
-RED = {"dest-format-red": "VOLUME:FAIL:APP_RESULT"}
+# dest-format-red (B R1 on #840): the D1 bypass lets INFO read the canary at
+# disk-1 absolute sector 0, so the dialog's first reply is not NotFound:
+# DIALOG_FAILURE 32 (Status at step 0), before FORMAT writes anything.
+RED = {"dest-format-red": ("VOLUME:DEST:DIALOG_FAILURE:00000000000000000032",
+                           "VOLUME:APP_STEP:00000000000000000000", "VOLUME:FAIL:APP_RESULT")}
 ALLOWED_PARENTS = frozenset({
     ("recover", "normal"), ("recover-cut", "cut-data"),
     ("recover-cut", "cut-table"), ("recover-cut", "cut-txn"),
@@ -544,6 +548,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
                 oracle["volume"] = volume_disk.analyse(image.read_bytes())
             elif case == "dest-format":
                 failures = (dest_format_check.check_output(out, rc) + dest_format_check.check_kernel(out)
+                            + dest_format_check.check_reported(out)
                             + dest_format_check.check_image(disk1, archive_image.read_bytes()))
                 if failures:
                     raise ValueError("; ".join(failures))
@@ -640,16 +645,19 @@ def check_latch_0x44(stdout: str, evidence: dict[str, int], disk1_before: bytes,
 
 
 def check_red(case: str, rc: int, timed_out: bool, out: str, disk1_before: bytes, disk1_after: bytes) -> dict:
-    """A red control passes only when the guest fails as specified (raw exit 35
-    and its failure marker, no pass marker) and the broker left disk 1 untouched."""
+    """A red control passes only when the guest fails exactly as specified: raw
+    exit 35, every pinned failure line of RED (so a failure for another reason
+    is refused), no pass marker, and disk 1 unchanged because the dialog stops
+    before FORMAT writes."""
     lines = out.splitlines()
     if rc != 35 or timed_out:
         raise ValueError(f"red control: raw exit {rc}, timeout {timed_out}, expected 35")
-    if RED[case] not in lines or "DEST:CASE:dest-format:PASS" in lines or "VOLUME:PASS" in lines:
-        raise ValueError(f"red control: expected {RED[case]} and no pass marker")
+    missing = [line for line in RED[case] if line not in lines]
+    if missing or "DEST:CASE:dest-format:PASS" in lines or "VOLUME:PASS" in lines:
+        raise ValueError(f"red control: missing {missing} or a pass marker present")
     if disk1_after != disk1_before:
-        raise ValueError("red control: disk 1 changed although the broker refuses the bypass")
-    return {"red": RED[case]}
+        raise ValueError("red control: disk 1 changed although the dialog stops before FORMAT")
+    return {"red": list(RED[case])}
 
 
 def check_k5(evidence: dict[str, int], disk1_before: bytes, disk1_after: bytes) -> dict:
