@@ -29,6 +29,7 @@ const SWEEP_FRAMES: u64 = 65_535 + SWEEP_UDP;
 /// Ticks after a sweep's last probe arrived before the next phase may start.
 const SWEEP_SETTLE: u64 = 50;
 const HELPER: bool = cfg!(feature = "test-net-service-helper");
+const BASELINE: bool = cfg!(feature = "test-net-service-baseline");
 const DEVICE_RESET: bool = cfg!(feature = "test-net-service-device-reset");
 const EXHAUSTION: bool = cfg!(feature = "test-net-service-exhaustion");
 // Full 12,768-pair workload: CI QEMU 8.2 reached 10,867 pairs by tick 6,000.
@@ -49,6 +50,8 @@ struct Evidence {
     sweep_post_released: u64,
     #[cfg(feature = "test-net-service-device-reset")]
     reset_armed: bool,
+    #[cfg(feature = "test-net-service-baseline")]
+    baseline_released: bool,
 }
 static mut EVIDENCE: Evidence = Evidence {
     snapshots: [None; 4],
@@ -63,6 +66,8 @@ static mut EVIDENCE: Evidence = Evidence {
     sweep_post_released: 0,
     #[cfg(feature = "test-net-service-device-reset")]
     reset_armed: false,
+    #[cfg(feature = "test-net-service-baseline")]
+    baseline_released: false,
 };
 fn evidence() -> &'static mut Evidence {
     // SAFETY: KERNEL held, IF=0; no borrow survives a scheduling point or cleanup.
@@ -114,11 +119,12 @@ fn channel(
 }
 pub(super) fn manifest(s: &mut State) {
     require(
-        !(HELPER
+        !((HELPER || BASELINE)
             && (REVOKE
                 || DEVICE_RESET
                 || EXHAUSTION
                 || cfg!(feature = "test-net-service-client-exit")))
+            && !(HELPER && BASELINE)
             && s.amount == MAX
             && s.processes[..PROCESSES]
                 .iter()
@@ -223,6 +229,10 @@ pub(super) fn manifest(s: &mut State) {
                 104,
                 if HELPER {
                     5
+                } else if BASELINE && index != 0 {
+                    13
+                } else if cfg!(feature = "test-net-service-baseline-leak") {
+                    14
                 } else if EXHAUSTION {
                     4
                 } else if DEVICE_RESET {
@@ -316,6 +326,9 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     }
     // This records status for runtime-spawned children. The bootstrap
     // processes deliberately have no Process object, so `false` is expected.
+    if slot != 0 {
+        network::baseline::after(s, 0, slot);
+    }
     m4::engine().process_died(s.processes[slot].pid, PROCESS_EXITED, 0);
 }
 fn print_field(label: &[u8], at: u64, value: u64) {
@@ -359,6 +372,18 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
                 put(s, slot, 112, 1);
             }
         }
+    }
+    // FR-R02 baseline: app B may start only after app A's exit (and so its
+    // verdict), so the designated client's AFTER sample sees an idle peer
+    // slot. A synchronization signal only, written once.
+    #[cfg(feature = "test-net-service-baseline")]
+    if !evidence().baseline_released && evidence().snapshots[1].is_some() {
+        require(
+            evidence().snapshots[2].is_none() && s.processes[2].status != Status::Dead,
+            b"BASELINE_ORDER",
+        );
+        evidence().baseline_released = true;
+        put(s, 2, 112, 1);
     }
     // The second owner may allocate only after the first owner has received
     // the real Exhausted reply. Neither this signal nor the observer alters

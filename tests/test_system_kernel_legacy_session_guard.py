@@ -1,8 +1,10 @@
 """K1c follow-up: the legacy m2 kernel (native-smp-legacy) never compiles
 kernel/src/m2/m3.rs, so a guard there cannot reject test-session-principal on
 that kernel. The crate-root guard in kernel/src/main.rs must fire instead.
-Both builds fail without the NOS_*_ELF inputs, so the tests assert the guard
-message, not the exit code. Native check only; it never boots anything."""
+The same holds for native-task-grant-volume, which also compiles the session
+module (A03 slice K, #536). Both builds fail without the NOS_*_ELF inputs, so
+the tests assert the guard message, not the exit code. Native check only; it
+never boots anything."""
 from __future__ import annotations
 
 import os
@@ -13,6 +15,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 GUARD = "test-session-principal exists only in the current m2 kernel"
+VOLUME_GUARD = "native-task-grant-volume exists only in the current m2 kernel"
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is unavailable on this host")
@@ -33,6 +36,15 @@ class LegacySessionGuardTests(unittest.TestCase):
     def test_the_guard_is_specific_to_the_legacy_kernel(self):
         result = self.check("test-session-principal")
         self.assertNotIn(GUARD, result.stderr)
+
+    def test_volume_profile_on_the_legacy_kernel_hits_the_guard(self):
+        result = self.check("native-task-grant-volume,native-smp-legacy")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(VOLUME_GUARD, result.stderr)
+
+    def test_the_volume_guard_is_specific_to_the_legacy_kernel(self):
+        result = self.check("native-task-grant-volume")
+        self.assertNotIn(VOLUME_GUARD, result.stderr)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "49518af319f166716f74d0b4f08af7e47456e623",
+  "assessment_basis": "parent_commit",
+  "branch": "fix-ui-rename-back-status",
+  "task": "UI-U U03 (#667, #630 follow-up 2 of the #788 review): truthful status after renaming back to the saved name",
+  "previous_score": 43,
+  "criteria": [
+    "U03"
+  ],
+  "summary": "43/100 unchanged. Renaming a document back to its saved name left a clean draft while the status still asked for a save ('Naam gewijzigd. Bewaar om de wijziging vast te leggen.'); under the read-only grant that save would be refused again. The controller now keeps the Renamed status only while the draft is dirty and otherwise applies the ordinary edit status (Document geopend). The read-only fixture asserts the restored title and status after the rename-back step, and a writable contract test pins the clean and the content-dirty case. This improves the understandable-permissions copy of U03 but is not acceptance: the hosted run (U03-4), the evidence-level decision (U03-5) and any human trial remain."
+}

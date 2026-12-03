@@ -4,7 +4,9 @@
 Cases `volume`/`volume-denied` (A03-T2c-2) run the broker as sole client of a
 read-only volume domain 0 over a fresh `seeded-read` image attached writable;
 the image must be byte-identical to a fresh seed afterwards. Case `fault`
-(A03-T2c-3) ends the owner by a ring-3 #UD; its grants must still be retired."""
+(A03-T2c-3) ends the owner by a ring-3 #UD; its grants must still be retired.
+Case `volume-session-observe` (A03 slice K, #536) is the `volume` flow plus the
+session probes, judged by the kernel from its own call log."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -30,7 +32,17 @@ VOLUME_NORMAL = ("TASKGRANT:VOLUME_READ_OK:PASS", "TASKGRANT:OWNER_READ:PASS",
                  "TASKGRANT:EXIT_RETIRES:PASS")
 FEATURES = {"normal": "native-task-grant", "denied": "test-task-grant-denied",
             "fault": "test-task-grant-fault",
-            "volume": "native-task-grant-volume", "volume-denied": "test-task-grant-volume-denied"}
+            "volume": "native-task-grant-volume", "volume-denied": "test-task-grant-volume-denied",
+            "volume-session-observe": "test-task-grant-volume-session-observe"}
+# Only the K case may print these; the other volume cases must not.
+PROBE = ("TASKGRANT:SESSION_BOOTSTRAP:PASS", "TASKGRANT:SESSION_OF:PASS",
+         "TASKGRANT:SESSION_N2:PASS", "TASKGRANT:SESSION_N3:PASS",
+         "TASKGRANT:SESSION_ISSUE_ABSENT:PASS")
+# Explicit per volume case: the outcome markers and the case marker.
+VOLUME_CASES = {"volume": (VOLUME_NORMAL, "TASKGRANT:CASE:VOLUME:PASS"),
+                "volume-denied": (DENIED, "TASKGRANT:CASE:VOLUME_DENIED:PASS"),
+                "volume-session-observe": (VOLUME_NORMAL,
+                                           "TASKGRANT:CASE:VOLUME_SESSION_OBSERVE:PASS")}
 NUMERIC = re.compile(r"TASKGRANT:[A-Z0-9_]+:[0-9]{20}")
 VOLUME_NUMBERS = frozenset(f"TASKGRANT:{label}:" for label in (
     "VOLUME_STARTUP_READ_SECTORS", "VOLUME_READ_SECTORS", "VOLUME_CALLS", "VOLUME_REJECTED",
@@ -50,6 +62,7 @@ def main() -> int:
     args = parser.parse_args()
     feature = FEATURES[args.case]
     volume = args.case.startswith("volume")
+    probe = args.case == "volume-session-observe"
     frozen = source_hash()
     report = {
         "schema_version": 1,
@@ -66,11 +79,11 @@ def main() -> int:
     if manifest.get("kernel_feature") != feature or manifest.get("source_sha256") != frozen:
         raise ValueError("build the selected current task-grant profile first")
     if volume:
-        cases = VOLUME_NORMAL if args.case == "volume" else DENIED
-        case_marker = "TASKGRANT:CASE:VOLUME:PASS" if args.case == "volume" else "TASKGRANT:CASE:VOLUME_DENIED:PASS"
-        required = (BOOT + VOLUME_START + ("TASKGRANT:MANIFEST:PASS",) + cases
-                    + ("TASKGRANT:DENIED_NO_VOLUME_REQUEST:PASS", "TASKGRANT:CLEANUP:PASS", case_marker)
-                    + END[1:])
+        cases, case_marker = VOLUME_CASES[args.case]
+        required = (BOOT + VOLUME_START + PROBE[:1 if probe else 0] + ("TASKGRANT:MANIFEST:PASS",)
+                    + (PROBE[1:4] if probe else ()) + cases
+                    + ("TASKGRANT:DENIED_NO_VOLUME_REQUEST:PASS",) + (PROBE[4:] if probe else ())
+                    + ("TASKGRANT:CLEANUP:PASS", case_marker) + END[1:])
     else:
         expected_cases = {"normal": NORMAL, "denied": DENIED,
                           "fault": NORMAL + ("TASKGRANT:FAULT_RETIRES:PASS",)}[args.case]
@@ -101,6 +114,8 @@ def main() -> int:
                     raise ValueError(f"duplicate numeric evidence: {label}")
                 numbers[label] = number(line, label)
         structural = tuple(line for line in tail if not NUMERIC.fullmatch(line))
+        if not probe and set(PROBE) & set(structural):
+            raise ValueError("session probe markers outside volume-session-observe")
         if set(numbers) != (VOLUME_NUMBERS if volume else {OWNER, HELPER}):
             raise ValueError("unexpected numeric evidence labels")
         if structural != required:

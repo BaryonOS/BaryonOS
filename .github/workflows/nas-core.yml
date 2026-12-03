@@ -227,6 +227,18 @@ jobs:
           NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-denied" \
           CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-denied" \
           python3 -B tools/run_task_grant.py --case volume-denied
+      - name: A03 task-grant broker - volume session observe
+        shell: bash
+        run: |
+          rm -rf build/ci-task-grant-volume-session-observe target/ci-task-grant-volume-session-observe
+          NOS_BUILD_DIR="$PWD/build/ci-task-grant-volume-session-observe" \
+          NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-session-observe" \
+          CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-session-observe" \
+          python3 -B tools/build.py --kernel-feature test-task-grant-volume-session-observe
+          NOS_BUILD_DIR="$PWD/build/ci-task-grant-volume-session-observe" \
+          NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-session-observe" \
+          CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-session-observe" \
+          python3 -B tools/run_task_grant.py --case volume-session-observe
       - name: Preserve tracked source integrity
         run: |
           git diff --exit-code
@@ -257,3 +269,11 @@ jobs:
             build/ci-task-grant-volume-denied/run/native-task-grant-volume-denied-*/result.json
             build/ci-task-grant-volume-denied/run/native-task-grant-volume-denied-*/serial.txt
             build/ci-task-grant-volume-denied/run/native-task-grant-volume-denied-*/stderr.txt
+            build/ci-task-grant-volume-session-observe/manifest.json
+            build/ci-task-grant-volume-session-observe/native-task-grant-volume-session-observe.json
+            build/ci-task-grant-volume-session-observe/logs/*.json
+            build/ci-task-grant-volume-session-observe/logs/*.stdout.txt
+            build/ci-task-grant-volume-session-observe/logs/*.stderr.txt
+            build/ci-task-grant-volume-session-observe/run/native-task-grant-volume-session-observe-*/result.json
+            build/ci-task-grant-volume-session-observe/run/native-task-grant-volume-session-observe-*/serial.txt
+            build/ci-task-grant-volume-session-observe/run/native-task-grant-volume-session-observe-*/stderr.txt

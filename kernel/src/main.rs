@@ -15,6 +15,9 @@ mod m2;
 #[cfg(feature = "native-smp-legacy")]
 #[path = "m2_legacy/mod.rs"]
 mod m2;
+// m2_legacy never compiles m2/m3.rs: the FR-R02 cycle events would be absent.
+#[cfg(all(feature = "native-smp-legacy", feature = "diag-cycle-memory"))]
+compile_error!("diag-cycle-memory exists only in the current m2 kernel");
 // The legacy keyring has no B01-T2 cases; it would silently run another case.
 #[cfg(all(
     feature = "native-smp-legacy",
@@ -24,6 +27,9 @@ mod m2;
     )
 ))]
 compile_error!("B01-T2 keyring cases exist only in the current m2 kernel");
+// The legacy network service has no designated FR-R02 client; it would silently run the normal case.
+#[cfg(all(feature = "native-smp-legacy", feature = "test-net-service-baseline"))]
+compile_error!("the FR-R02 baseline profile exists only in the current m2 kernel");
 // The legacy NAS module handles only the recover stage; any other stage would run plain.
 #[cfg(all(
     feature = "native-smp-legacy",
@@ -42,6 +48,9 @@ compile_error!("NAS stages other than recover exist only in the current m2 kerne
 // m2_legacy never compiles m2/m3.rs, so this guard must live at the crate root.
 #[cfg(all(feature = "native-smp-legacy", feature = "test-session-principal"))]
 compile_error!("test-session-principal exists only in the current m2 kernel");
+// Same reason: the volume profile's session calls live only in m2/m3.rs.
+#[cfg(all(feature = "native-smp-legacy", feature = "native-task-grant-volume"))]
+compile_error!("native-task-grant-volume exists only in the current m2 kernel");
 // The B01-T2 fixtures change shared broker paths; keep them out of the system profile.
 #[cfg(all(
     feature = "native-system",

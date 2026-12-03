@@ -17,6 +17,7 @@ pub fn physical_page_fits(address: u64, width: u8) -> bool {
             .is_some_and(|end| end <= 1u64 << width)
 }
 pub mod artifact;
+pub mod cycle;
 pub mod device_execution;
 pub mod user;
 
@@ -72,6 +73,7 @@ pub enum Error {
     Permission,
 }
 pub mod keylock;
+pub mod net_baseline;
 pub mod pressure;
 pub mod smp;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
