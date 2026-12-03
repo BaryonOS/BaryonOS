@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "0693f174e4582181c6cf729f6963fac6957481f9",
+  "assessment_basis": "parent_commit",
+  "branch": "s/s09-r5-dest-format-design",
+  "task": "S09 R5 step 1: design note for the native dest-format stage (profile proposal for K, binaries, grants, markers, oracle check, CI job spec); R5 status line refreshed",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Design text only; nothing implemented and no native evidence. No criterion is accepted or reopened."
+}
