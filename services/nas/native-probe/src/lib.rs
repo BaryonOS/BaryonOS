@@ -287,6 +287,45 @@ impl LocalBinding {
     }
 }
 
+/// `session_of` state word of an `Active` A03 session.
+const SESSION_ACTIVE: u64 = 1;
+
+/// The administrator principal of `user_id`: `NOSUSER1` plus the user, LE.
+/// User 0 is never an administrator. `initialize` takes the user from the
+/// manifest-bound FIXTURE path, never from whichever process calls first.
+pub fn user_principal(user_id: u64) -> Result<Principal, Error> {
+    if user_id == 0 {
+        return Err(Error::Denied);
+    }
+    let mut bytes = [0; 32];
+    bytes[..8].copy_from_slice(b"NOSUSER1");
+    bytes[8..16].copy_from_slice(&user_id.to_le_bytes());
+    Ok(Principal(bytes))
+}
+
+/// Administrator identity from an A03 `session_of` record `[key, user_id,
+/// state, unlock_epoch, switch_epoch]` of the kernel-supplied sender (P04 box
+/// 1). Only a bound, `Active` session counts. The principal names the user,
+/// never the per-boot session key, so it survives a NAS restart or reboot.
+pub fn session_admin(record: &[u64; 5]) -> Result<Principal, Error> {
+    let [key, user_id, state, ..] = *record;
+    if key == 0 || state != SESSION_ACTIVE {
+        return Err(Error::Denied);
+    }
+    user_principal(user_id)
+}
+
+/// Re-check right before a committing admin reply (SetQuota, Revoke, Evict):
+/// still `Active` with the same key and user as at ingress of this request. A
+/// same-user lock and unlock in between stays acceptable; the epochs are ignored.
+pub fn session_recheck(ingress: &[u64; 5], now: &[u64; 5]) -> Result<Principal, Error> {
+    let principal = session_admin(now)?;
+    if now[0] != ingress[0] || now[1] != ingress[1] {
+        return Err(Error::Denied);
+    }
+    Ok(principal)
+}
+
 /// A malformed envelope or wrong actual sender returns an explicit error
 /// without touching authority. Ordinary operation errors are canonical replies.
 pub fn dispatch<S: Storage>(
