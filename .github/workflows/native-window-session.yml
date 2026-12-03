@@ -344,7 +344,7 @@ jobs:
           report = json.loads(path.read_text())
           assert report["passed"] is True and report["library_gate"] is True
           assert report["library_cold"] is False and report["native_gate"] is False
-          assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 10
+          assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 11
           output = Path(os.environ["CI_EVIDENCE_DIR"])
           (output / "library-write-report.json").write_bytes(path.read_bytes())
           (output / "library-parent.txt").write_text(report["run_directory"] + "\n")
