@@ -41,7 +41,7 @@ Geen misleidende claim dat CSV-quoting formule-injectie oplost.
 ## Uitgevoerde controles
 
 Werkdirectory
-`/home/simon/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-csv`.
+`<home>/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-csv`.
 Rust 1.90.0, bestaande geisoleerde
 `/tmp/nieuw-os-c-toolchain/cc-wrapper` met bijbehorende bestaande sysrootpaden;
 `CARGO_TARGET_DIR="$PWD/target/platform-csv-host"`.

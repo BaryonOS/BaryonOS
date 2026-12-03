@@ -1,0 +1,1412 @@
+//! L01 S1 native activation of the sealed artifact window
+//! (ADR-L01-ARTIFACT-MAP-20261127; design
+//! `docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md` sections 4-6; contract
+//! `KERNEL-AND-SECURITY-CONTRACT.md` "L01 S1 artifact window").
+//!
+//! Single CPU, IF=0 under `lock::KERNEL`. Three slots run the same
+//! command-interpreter probe: slot 0 is the named system verifier
+//! (`ARTIFACT_VERIFY`), slot 1 the named system holder (`ARTIFACT_MAP`) and
+//! slot 2 an application principal that never receives an artifact right.
+//! The kernel fills a deterministic synthetic artifact (no model bytes) and
+//! owns the whole script and verdict; probes only execute one command at a
+//! time and report raw results. The reference digest is a build-time host
+//! SHA-256 of the pattern, a TEST STUB until S2 adds the ring-3 verifier that
+//! hashes: this profile proves rights, state machine, ordering, mapping,
+//! faults and recovery, never integrity.
+use super::*;
+use capability_core::Error;
+use kernel_core::artifact::{ArtifactError, Binding, Registry, State as Life};
+use kernel_core::{ARTIFACT_QUOTA, USER_QUOTA};
+
+const ID: u16 = 1;
+const PAGES: usize = ARTIFACT_QUOTA;
+/// 3,071 full pages plus 8 bytes: the last page has a 4,088-byte zero tail.
+const LENGTH: u64 = (PAGES as u64 - 1) * PAGE + 8;
+const TABLES: usize = 1 + PAGES.div_ceil(512);
+const _: () = assert!(LENGTH.div_ceil(PAGE) == PAGES as u64 && LENGTH % 8 == 0);
+const _: () = assert!(PAGES > USER_QUOTA, "the artifact must exceed USER_QUOTA");
+const BASE: u64 = paging::ARTIFACT_BASE;
+const TIMEOUT_TICKS: u64 = 12_000;
+
+const VERIFIER: usize = 0;
+const HOLDER: usize = 1;
+const PEER: usize = 2;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Class {
+    System,
+    App,
+}
+/// Named boot principals. Rights go only to `System` entries; an `App`
+/// entry is refused before any capability-engine call (B condition 2).
+const PRINCIPALS: [(&[u8], Class); 3] = [
+    (b"l01-verifier", Class::System),
+    (b"l01-holder", Class::System),
+    (b"l01-peer", Class::App),
+];
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Right {
+    Map,
+    Verify,
+}
+
+// Probe command page (DATA). +0..+31 keep their M3 meaning (+16 pattern).
+const CMD_SEQ: u64 = 32;
+const CMD_NUMBER: u64 = 40;
+const CMD_ARGS: u64 = 48;
+const DONE_SEQ: u64 = 96;
+const RESULT: u64 = 104;
+const DIGEST_GOOD: u64 = 0x200;
+const DIGEST_BAD: u64 = 0x220;
+const OUT: u64 = 0x4001_1000;
+// Probe-only commands (>= 0x1000); everything below is a raw `int 0x80`.
+const WRITE8: u64 = 0x1000;
+const EXEC: u64 = 0x1001;
+const LOAD: u64 = 0x1002;
+const SCAN: u64 = 0x1003;
+const READALL: u64 = 0x1004;
+const FILL: u64 = 0x1005;
+const COUNTNE: u64 = 0x1006;
+const EXIT: u64 = 0x1007;
+const PATCHECK: u64 = 0x1008;
+
+const E_INVAL: i64 = -1;
+const E_NOSYS: i64 = -2;
+const E_FAULT: i64 = -3;
+const E_REVOKED: i64 = -10;
+const E_STATE: i64 = -30;
+const E_INCOMPLETE: i64 = -31;
+const E_MISMATCH: i64 = -32;
+const E_BUSY: i64 = -33;
+const E_NOTMAPPED: i64 = -34;
+
+/// Build-time host SHA-256 of the pattern bytes (`tools/run_ai_artifact.py`).
+const REFERENCE: [u8; 32] = hex32(env!("NOS_AI_ARTIFACT_SHA256").as_bytes());
+const fn hex32(text: &[u8]) -> [u8; 32] {
+    assert!(text.len() == 64, "NOS_AI_ARTIFACT_SHA256 is 64 hex digits");
+    let mut out = [0u8; 32];
+    let mut i = 0;
+    while i < 32 {
+        out[i] = nibble(text[2 * i]) << 4 | nibble(text[2 * i + 1]);
+        i += 1;
+    }
+    out
+}
+const fn nibble(c: u8) -> u8 {
+    match c {
+        b'0'..=b'9' => c - b'0',
+        b'a'..=b'f' => c - b'a' + 10,
+        _ => panic!("lowercase hex digest expected"),
+    }
+}
+/// Deterministic synthetic content: little-endian word `i` of the artifact.
+const fn pattern(i: u64) -> u64 {
+    i.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xA5A5_5A5A_C3C3_3C3C
+}
+
+#[derive(Clone, Copy)]
+struct Grant {
+    pid: u64,
+    right: Right,
+    /// The engine handle and its object key (`index | generation << 32`):
+    /// a grant answers only for exactly this capability object.
+    handle: u64,
+    key: u64,
+    binding: Binding,
+}
+#[derive(Clone, Copy)]
+struct Fault {
+    slot: usize,
+    pid: u64,
+    vector: u64,
+    code: u64,
+    rip: u64,
+    cr2: u64,
+}
+struct Store {
+    registry: Registry,
+    grants: [Option<Grant>; 4],
+    /// The one process linked to PDPT entry 2, with its binding.
+    link: Option<(u64, Binding)>,
+    tables: [u64; TABLES],
+    stage: u32,
+    pending: [Option<u64>; 3],
+    seq: u64,
+    exits: [Option<(u64, u64)>; 3],
+    fault: Option<Fault>,
+    free0: usize,
+    kernel_tables0: usize,
+    handles: [u64; 2],
+    /// A previous holder lifetime's handle value, presented after slot reuse.
+    stale_handle: u64,
+    lifetimes: u64,
+    faults: u64,
+    unlinks: u64,
+    read_plan_pages: usize,
+    released: u64,
+    /// Holder-owned SEND endpoint for the IPC window-buffer refusal (stage 29).
+    ipc_endpoint: u64,
+}
+static mut STORE: Store = Store {
+    registry: match Registry::new(ID) {
+        Ok(r) => r,
+        Err(_) => panic!("artifact id"),
+    },
+    grants: [None; 4],
+    link: None,
+    tables: [0; TABLES],
+    stage: 0,
+    pending: [None; 3],
+    seq: 0,
+    exits: [None; 3],
+    fault: None,
+    free0: 0,
+    kernel_tables0: 0,
+    handles: [0; 2],
+    stale_handle: 0,
+    lifetimes: 0,
+    faults: 0,
+    unlinks: 0,
+    read_plan_pages: 0,
+    released: 0,
+    ipc_endpoint: 0,
+};
+/// Ordered artifact frames; separate from `STORE` so the `artifact_read`
+/// copy callback can read it while the registry is mutably borrowed.
+static mut FRAMES_OF: [u64; PAGES] = [0; PAGES];
+/// Budget + 1 probe output (design test 12); never holds a reservation.
+static mut OVER: [u64; PAGES + 1] = [0; PAGES + 1];
+/// Kernel bounce page for `artifact_read`: both scratch helpers use the one
+/// per-CPU slot and cannot nest, so source and destination take turns.
+static mut BOUNCE: [u8; PAGE as usize] = [0; PAGE as usize];
+
+fn store() -> &'static mut Store {
+    // SAFETY: Only reached under lock::KERNEL with IF=0 on the single CPU of
+    // this profile (compile_error in m3.rs excludes SMP); no reference
+    // survives a hook call, and no hook re-enters another.
+    unsafe { &mut *ptr::addr_of_mut!(STORE) }
+}
+fn pages() -> &'static mut [u64; PAGES] {
+    // SAFETY: Same serialized single-CPU KERNEL lifetime as `store`; this
+    // array is distinct storage and is never aliased by another reference.
+    unsafe { &mut *ptr::addr_of_mut!(FRAMES_OF) }
+}
+fn fail(why: &[u8]) -> ! {
+    serial::write(b"AIART:FAIL:");
+    serial::write(why);
+    serial::write(b"\n");
+    serial::exit(0x11)
+}
+fn require(ok: bool, why: &[u8]) {
+    if !ok {
+        fail(why);
+    }
+}
+fn pass(marker: &[u8]) {
+    serial::write(b"AIART:");
+    serial::write(marker);
+    serial::write(b":PASS\n");
+}
+fn put(s: &State, slot: usize, offset: u64, value: u64) {
+    write_word(s.processes[slot].physical(DATA + offset), value);
+}
+fn word(s: &State, slot: usize, offset: u64) -> u64 {
+    read_word(s.processes[slot].physical(DATA + offset))
+}
+fn error(e: Error) -> i64 {
+    e.code()
+}
+fn artifact_error(e: ArtifactError) -> i64 {
+    match e {
+        ArtifactError::Stale => E_REVOKED,
+        ArtifactError::State => E_STATE,
+        ArtifactError::Incomplete => E_INCOMPLETE,
+        ArtifactError::Mismatch => E_MISMATCH,
+        ArtifactError::Busy => E_BUSY,
+        ArtifactError::Fault => E_FAULT,
+        ArtifactError::Frames(_) => E_STATE,
+    }
+}
+fn live_state() -> Option<Life> {
+    store().registry.artifact().map(|a| a.state())
+}
+fn sealed_owner(binding: Binding, sealed: bool) -> Owner {
+    Owner::Artifact {
+        id: binding.id,
+        generation: binding.generation,
+        sealed,
+    }
+}
+
+// ---- artifact lifecycle (kernel side) ----
+
+/// Create, reserve, fill, seal and build the shared tables of the next
+/// generation. Nothing is linked; the verifier reads before anything maps.
+fn create(s: &mut State) -> Binding {
+    let binding = store()
+        .registry
+        .create(LENGTH, REFERENCE)
+        .unwrap_or_else(|_| fail(b"CREATE"));
+    let before = s.free_count();
+    s.frames
+        .allocate_many(sealed_owner(binding, false), pages(), paging::zero_dynamic)
+        .unwrap_or_else(|_| fail(b"RESERVE"));
+    let artifact = store().registry.artifact_mut().unwrap();
+    artifact
+        .begin_fill()
+        .unwrap_or_else(|_| fail(b"BEGIN_FILL"));
+    for (index, &pa) in pages().iter().enumerate() {
+        paging::physical(pa, |page| {
+            for slot in 0..512u64 {
+                let w = index as u64 * 512 + slot;
+                let value = if w * 8 < LENGTH { pattern(w) } else { 0 };
+                // SAFETY: Exclusively owned artifact frame in `Filling`, never
+                // identity-mapped or user-visible yet; aligned in-page word.
+                unsafe { page.cast::<u64>().add(slot as usize).write_volatile(value) };
+            }
+        });
+    }
+    // An exhausted budget refuses one more page of this generation.
+    let mut extra = [0u64; 1];
+    require(
+        s.frames.allocate_many(
+            sealed_owner(binding, false),
+            &mut extra,
+            paging::zero_dynamic,
+        ) == Err(kernel_core::Error::Quota),
+        b"BUDGET_FULL",
+    );
+    let artifact = store().registry.artifact_mut().unwrap();
+    artifact.seal(s.frames).unwrap_or_else(|_| fail(b"SEAL"));
+    let (pd, count) = paging::build_artifact_tables(
+        s.frames,
+        binding.id,
+        binding.generation,
+        pages(),
+        &mut store().tables,
+    )
+    .unwrap_or_else(|_| fail(b"TABLES"));
+    require(count == TABLES && pd == store().tables[0], b"TABLE_COUNT");
+    paging::audit_artifact_tables(
+        s.frames,
+        binding.id,
+        binding.generation,
+        &store().tables,
+        pages(),
+    );
+    require(
+        before - s.free_count() == PAGES + TABLES,
+        b"RESERVE_ACCOUNT",
+    );
+    print_number(b"AIART:GENERATION:", u64::from(binding.generation));
+    print_number(b"AIART:PAGES:", PAGES as u64);
+    print_number(b"AIART:TABLES:", TABLES as u64);
+    print_number(b"AIART:LENGTH:", LENGTH);
+    pass(b"FILL_SEAL");
+    binding
+}
+
+/// Release with zero links, free tables and frames through the zeroing
+/// path, prove every frame zero, then retire the generation.
+fn release(s: &mut State) {
+    require(store().link.is_none(), b"RELEASE_LINKED");
+    let binding = store().registry.artifact().unwrap().binding();
+    let before = s.free_count();
+    store()
+        .registry
+        .artifact_mut()
+        .unwrap()
+        .release()
+        .unwrap_or_else(|_| fail(b"RELEASE"));
+    paging::free_artifact_tables(s.frames, &store().tables, pages());
+    for &pa in pages().iter() {
+        s.frames
+            .free(pa, sealed_owner(binding, true), paging::zero_dynamic)
+            .unwrap_or_else(|_| fail(b"FREE_FRAME"));
+    }
+    let mut zero = 0u64;
+    for &pa in pages().iter() {
+        let clean = paging::physical_read(pa, |page| {
+            // SAFETY: Freed frame read through the RO/NX scratch alias only;
+            // aligned words inside one page; nothing can map it meanwhile.
+            (0..512).all(|i| unsafe { page.cast::<u64>().add(i).read_volatile() } == 0)
+        });
+        zero += u64::from(clean);
+    }
+    require(zero == PAGES as u64, b"ZERO_PAGES");
+    require(
+        s.free_count() - before == PAGES + TABLES,
+        b"RELEASE_ACCOUNT",
+    );
+    store()
+        .registry
+        .retire(s.frames)
+        .unwrap_or_else(|_| fail(b"RETIRE"));
+    store().tables = [0; TABLES];
+    store().released += 1;
+    print_number(b"AIART:RELEASED_GENERATION:", u64::from(binding.generation));
+    print_number(b"AIART:ZERO_PAGES:", zero);
+}
+
+// ---- principals and grants ----
+
+fn register(s: &State, slot: usize) {
+    m4::engine()
+        .register(s.processes[slot].pid)
+        .unwrap_or_else(|_| fail(b"REGISTER"));
+    store().lifetimes += 1;
+}
+/// Manifest grant: only a named `System` principal, never an `App` one.
+fn grant(s: &State, slot: usize, right: Right) -> Result<u64, ()> {
+    if PRINCIPALS[slot].1 != Class::System {
+        return Err(());
+    }
+    let pid = s.processes[slot].pid;
+    let engine = m4::engine();
+    let handle = match right {
+        Right::Map => engine.create_artifact_map(pid),
+        Right::Verify => engine.create_artifact_verify(pid),
+    }
+    .unwrap_or_else(|_| fail(b"GRANT_ENGINE"));
+    let key = match right {
+        Right::Map => engine.check_artifact_map(pid, handle),
+        Right::Verify => engine.check_artifact_verify(pid, handle),
+    }
+    .unwrap_or_else(|_| fail(b"GRANT_KEY"));
+    let binding = store()
+        .registry
+        .grant()
+        .unwrap_or_else(|_| fail(b"GRANT_REGISTRY"));
+    let free = store()
+        .grants
+        .iter_mut()
+        .find(|g| g.is_none())
+        .unwrap_or_else(|| fail(b"GRANT_TABLE"));
+    *free = Some(Grant {
+        pid,
+        right,
+        handle,
+        key,
+        binding,
+    });
+    Ok(handle)
+}
+fn grant_of(pid: u64, right: Right) -> Option<Grant> {
+    store()
+        .grants
+        .iter()
+        .flatten()
+        .find(|g| g.pid == pid && g.right == right)
+        .copied()
+}
+
+// ---- syscalls 0xA0-0xAF ----
+
+/// Rights through the capability engine, then the handle's binding to the
+/// live generation. Returns the binding; nothing changes on refusal.
+fn authorize(pid: u64, handle: u64, right: Right) -> Result<Binding, i64> {
+    let engine = m4::engine();
+    let key = match right {
+        Right::Map => engine.check_artifact_map(pid, handle),
+        Right::Verify => engine.check_artifact_verify(pid, handle),
+    }
+    .map_err(error)?;
+    let grant = grant_of(pid, right)
+        .filter(|g| g.key == key)
+        .ok_or(E_REVOKED)?;
+    match store().registry.artifact() {
+        Some(a) if a.binding() == grant.binding => Ok(grant.binding),
+        _ => Err(E_REVOKED),
+    }
+}
+
+pub(super) fn syscall(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> (i64, u64) {
+    let result = match number {
+        0xA0 => map(s, slot, a),
+        0xA1 => verify(s, slot, a),
+        0xA2 => read(s, slot, a),
+        0xA3 => unmap(s, slot, a),
+        _ => Err(E_NOSYS),
+    };
+    match result {
+        Ok(rdx) => (0, rdx),
+        Err(code) => (code, 0),
+    }
+}
+
+fn map(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
+    if a[2] != 16 || a[3..].iter().any(|x| *x != 0) {
+        return Err(E_INVAL);
+    }
+    let pid = s.processes[slot].pid;
+    let binding = authorize(pid, a[0], Right::Map)?;
+    let plan = m4::plan(s, slot, a[1], 16, true).map_err(error)?;
+    if live_state() != Some(Life::Verified) {
+        return Err(E_STATE);
+    }
+    let paging = s.processes[slot].paging.as_mut().unwrap();
+    if paging.artifact_entry() != 0 || store().link.is_some() {
+        return Err(E_BUSY);
+    }
+    let length = store()
+        .registry
+        .artifact_mut()
+        .unwrap()
+        .link(binding)
+        .map_err(artifact_error)?;
+    require(paging.link_artifact(store().tables[0]), b"LINK");
+    store().link = Some((pid, binding));
+    let mut bytes = [0u8; 320];
+    bytes[..8].copy_from_slice(&BASE.to_le_bytes());
+    bytes[8..16].copy_from_slice(&length.to_le_bytes());
+    m4::write_plan(&plan, &bytes);
+    print_number(
+        b"AIART:LINK:LINKS:",
+        u64::from(store().registry.artifact().unwrap().links()),
+    );
+    Ok(0)
+}
+
+fn verify(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
+    if a[2] != 32 || a[3..].iter().any(|x| *x != 0) {
+        return Err(E_INVAL);
+    }
+    let pid = s.processes[slot].pid;
+    let binding = authorize(pid, a[0], Right::Verify)?;
+    let plan = m4::plan(s, slot, a[1], 32, false).map_err(error)?;
+    let bytes = m4::read_plan(&plan);
+    let mut digest = [0u8; 32];
+    digest.copy_from_slice(&bytes[..32]);
+    store()
+        .registry
+        .artifact_mut()
+        .unwrap()
+        .verify(binding, &digest)
+        .map_err(artifact_error)?;
+    pass(b"VERIFIED");
+    Ok(0)
+}
+
+fn read(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
+    let length = a[2];
+    if !(1..=kernel_core::user::ARTIFACT_READ_MAX).contains(&length)
+        || a[3..].iter().any(|x| *x != 0)
+    {
+        return Err(E_INVAL);
+    }
+    let pid = s.processes[slot].pid;
+    let binding = authorize(pid, a[0], Right::Verify)?;
+    let p = &s.processes[slot];
+    let frames = &*s.frames;
+    let plan = user::artifact_read_plan(a[1], length, pid, |va| {
+        let (physical, writable, _, user) = p.paging.as_ref()?.permissions(va)?;
+        let page = physical & !(PAGE - 1);
+        let Owner::User(owner, _) = frames.owner(page).ok()? else {
+            return None;
+        };
+        Some(user::PageAccess {
+            physical: page,
+            owner,
+            user,
+            writable,
+        })
+    })
+    .map_err(|_| E_FAULT)?;
+    store().read_plan_pages = plan.count;
+    store()
+        .registry
+        .artifact_mut()
+        .unwrap()
+        .read(binding, length, |offset, n| copy_out(&plan, offset, n))
+        .map_err(artifact_error)
+}
+
+/// Copy artifact bytes `[offset, offset + n)` into the prevalidated caller
+/// pages of `plan` (n never exceeds the planned length). Infallible after
+/// the plan: every destination page was checked user/owned/writable first.
+fn copy_out(plan: &user::ArtifactReadPlan, offset: u64, n: u64) -> Result<(), ()> {
+    // SAFETY: Same serialized single-CPU lifetime as `store`; the bounce page
+    // is used only inside this call and never aliased.
+    let bounce = unsafe { &mut *ptr::addr_of_mut!(BOUNCE) };
+    let mut source = offset;
+    let mut left = n as usize;
+    for chunk in &plan.chunks[..plan.count] {
+        if left == 0 {
+            break;
+        }
+        let take = chunk.length.min(left);
+        let mut filled = 0;
+        while filled < take {
+            let index = (source / PAGE) as usize;
+            let within = (source % PAGE) as usize;
+            let part = (PAGE as usize - within).min(take - filled);
+            paging::physical_read(pages()[index], |page| {
+                for i in 0..part {
+                    // SAFETY: Sealed artifact frame through the RO/NX scratch
+                    // alias; byte inside the page; no writer exists.
+                    bounce[filled + i] = unsafe { page.add(within + i).read_volatile() };
+                }
+            });
+            filled += part;
+            source += part as u64;
+        }
+        paging::physical(chunk.physical, |dest| {
+            for (i, byte) in bounce[..take].iter().enumerate() {
+                // SAFETY: Planned caller-owned writable page and in-page range;
+                // IF=0, one thread, no shared memory or DMA for this frame.
+                unsafe { dest.add(chunk.offset + i).write_volatile(*byte) };
+            }
+        });
+        left -= take;
+    }
+    Ok(())
+}
+
+fn unmap(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
+    if a[1..].iter().any(|x| *x != 0) {
+        return Err(E_INVAL);
+    }
+    let pid = s.processes[slot].pid;
+    let binding = authorize(pid, a[0], Right::Map)?;
+    let paging = s.processes[slot].paging.as_mut().unwrap();
+    if paging.artifact_entry() == 0 {
+        return Err(E_NOTMAPPED);
+    }
+    store()
+        .registry
+        .artifact_mut()
+        .unwrap()
+        .unlink(binding)
+        .map_err(artifact_error)?;
+    require(paging.unlink_artifact(), b"UNLINK");
+    require(store().link.map(|l| l.0) == Some(pid), b"UNLINK_OWNER");
+    store().link = None;
+    store().unlinks += 1;
+    print_number(
+        b"AIART:UNMAP:LINKS:",
+        u64::from(store().registry.artifact().unwrap().links()),
+    );
+    Ok(0)
+}
+
+// ---- lifecycle hooks from m3 ----
+
+/// After `cap_close`/`cap_revoke` (K review of #703): a grant whose handle no
+/// longer names its object is dropped, and a link it held is unlinked first,
+/// so a closed `ARTIFACT_MAP` handle never leaves the window mapped.
+pub(super) fn after_close(s: &mut State, slot: usize) {
+    let pid = s.processes[slot].pid;
+    for index in 0..store().grants.len() {
+        let Some(g) = store().grants[index] else {
+            continue;
+        };
+        if g.pid != pid {
+            continue;
+        }
+        let engine = m4::engine();
+        let live = match g.right {
+            Right::Map => engine.check_artifact_map(pid, g.handle),
+            Right::Verify => engine.check_artifact_verify(pid, g.handle),
+        };
+        if live == Ok(g.key) {
+            continue;
+        }
+        if g.right == Right::Map && store().link.map(|l| l.0) == Some(pid) {
+            let paging = s.processes[slot].paging.as_mut().unwrap();
+            require(paging.unlink_artifact(), b"CLOSE_UNLINK");
+            store()
+                .registry
+                .artifact_mut()
+                .unwrap()
+                .unlink(g.binding)
+                .unwrap_or_else(|_| fail(b"CLOSE_COUNT"));
+            store().link = None;
+            store().unlinks += 1;
+            print_number(b"AIART:UNLINK:CAUSE=CLOSE:LINKS:", u64::from(links()));
+        }
+        store()
+            .registry
+            .drop_grant(g.binding)
+            .unwrap_or_else(|_| fail(b"CLOSE_DROP_GRANT"));
+        store().grants[index] = None;
+    }
+}
+
+/// Called by `cleanup` before `retire_authority` and `Paging::destroy`: a
+/// remaining link is unlinked (entry cleared, count decremented) and every
+/// artifact grant of the PID is dropped, so no stale binding survives it.
+pub(super) fn detach(pid: u64, address: &mut Paging) {
+    if address.artifact_entry() != 0 {
+        let Some((owner, binding)) = store().link else {
+            fail(b"DETACH_UNRECORDED_LINK");
+        };
+        require(owner == pid, b"DETACH_OWNER");
+        require(address.unlink_artifact(), b"DETACH_UNLINK");
+        store()
+            .registry
+            .artifact_mut()
+            .unwrap()
+            .unlink(binding)
+            .unwrap_or_else(|_| fail(b"DETACH_COUNT"));
+        store().link = None;
+        store().unlinks += 1;
+        let cause = if store().fault.is_some_and(|f| f.pid == pid) {
+            &b"AIART:UNLINK:CAUSE=FAULT:LINKS:"[..]
+        } else {
+            &b"AIART:UNLINK:CAUSE=EXIT:LINKS:"[..]
+        };
+        print_number(
+            cause,
+            u64::from(store().registry.artifact().unwrap().links()),
+        );
+    }
+    require(address.artifact_entry() == 0, b"DETACH_ENTRY");
+    // One borrow of the store; `grants` and `registry` are disjoint fields.
+    let st = store();
+    for entry in st.grants.iter_mut() {
+        if let Some(g) = *entry {
+            if g.pid == pid {
+                st.registry
+                    .drop_grant(g.binding)
+                    .unwrap_or_else(|_| fail(b"DROP_GRANT"));
+                *entry = None;
+            }
+        }
+    }
+}
+
+/// `audit_process` extension: PDPT entry 2 is zero, or exactly the shared
+/// directory linked for this PID while the artifact is `Verified`.
+pub(super) fn audit_window(pid: u64, tables: &Paging) {
+    let entry = tables.artifact_entry();
+    if entry == 0 {
+        return;
+    }
+    assert_eq!(entry & paging::DIRTY, 0);
+    assert_eq!(
+        entry & !paging::ACCESSED,
+        store().tables[0] | paging::ARTIFACT_LINK_FLAGS
+    );
+    assert_eq!(store().link.map(|l| l.0), Some(pid));
+    assert_eq!(live_state(), Some(Life::Verified));
+    assert!(grant_of(pid, Right::Map).is_some());
+}
+
+pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
+    store().exits[slot] = Some((s.processes[slot].pid, s.last_event.code));
+}
+
+pub(super) fn observe_fault(s: &mut State, slot: usize, _context: &[u64; 22], _counter: u64) {
+    require(store().fault.is_none(), b"SECOND_FAULT");
+    store().fault = Some(Fault {
+        slot,
+        pid: s.processes[slot].pid,
+        vector: s.last_event.vector,
+        code: s.last_event.code,
+        rip: s.last_event.rip,
+        cr2: s.last_event.cr2,
+    });
+    store().faults += 1;
+}
+
+// ---- probe commands ----
+
+/// Issue `number(args)` to `slot` once, then return its five result words
+/// when the probe has executed it. `None` while it is still pending.
+fn run(s: &mut State, slot: usize, number: u64, args: [u64; 6]) -> Option<[u64; 5]> {
+    let st = store();
+    match st.pending[slot] {
+        None => {
+            require(s.processes[slot].status != Status::Dead, b"COMMAND_TO_DEAD");
+            st.seq += 1;
+            put(s, slot, CMD_NUMBER, number);
+            for (i, value) in args.iter().enumerate() {
+                put(s, slot, CMD_ARGS + 8 * i as u64, *value);
+            }
+            put(s, slot, CMD_SEQ, st.seq);
+            st.pending[slot] = Some(st.seq);
+            None
+        }
+        Some(seq) => {
+            if s.processes[slot].status == Status::Dead {
+                fail(b"PROBE_DIED");
+            }
+            if word(s, slot, DONE_SEQ) != seq {
+                return None;
+            }
+            st.pending[slot] = None;
+            let mut r = [0u64; 5];
+            for (i, value) in r.iter_mut().enumerate() {
+                *value = word(s, slot, RESULT + 8 * i as u64);
+            }
+            Some(r)
+        }
+    }
+}
+/// A command whose only acceptable outcome is the death of `slot`.
+fn run_fatal(s: &mut State, slot: usize, number: u64, args: [u64; 6]) -> bool {
+    let st = store();
+    match st.pending[slot] {
+        None => {
+            let _ = run(s, slot, number, args);
+            false
+        }
+        Some(_) => {
+            if s.processes[slot].status != Status::Dead {
+                return false;
+            }
+            st.pending[slot] = None;
+            true
+        }
+    }
+}
+fn rax(r: [u64; 5]) -> i64 {
+    r[0] as i64
+}
+fn expect(r: [u64; 5], code: i64, why: &[u8]) {
+    if rax(r) != code {
+        print_number(b"AIART:UNEXPECTED_RAX_NEG:", rax(r).unsigned_abs());
+        fail(why);
+    }
+}
+fn take_fault(slot: usize, code: u64, cr2: u64, why: &[u8]) {
+    let Some(f) = store().fault.take() else {
+        fail(why);
+    };
+    require(
+        f.slot == slot && f.vector == 14 && f.code == code && f.cr2 == cr2,
+        why,
+    );
+    if code & 16 != 0 {
+        require(f.rip == cr2, why);
+    }
+    print_number(b"AIART:FAULT:VECTOR:", f.vector);
+    print_number(b"AIART:FAULT:CODE:", f.code);
+    print_number(b"AIART:FAULT:CR2:", f.cr2);
+}
+fn take_exit(slot: usize, why: &[u8]) {
+    let Some((_, code)) = store().exits[slot].take() else {
+        fail(why);
+    };
+    require(code == 0, why);
+}
+fn respawn(s: &mut State, slot: usize) {
+    require(s.processes[slot].status == Status::Dead, b"RESPAWN_LIVE");
+    s.fault = false;
+    s.exited = false;
+    s.spawn_process(slot);
+    register(s, slot);
+    write_digests(s, slot);
+}
+fn write_digests(s: &State, slot: usize) {
+    for (i, chunk) in REFERENCE.chunks(8).enumerate() {
+        let mut word = [0u8; 8];
+        word.copy_from_slice(chunk);
+        let good = u64::from_le_bytes(word);
+        put(s, slot, DIGEST_GOOD + 8 * i as u64, good);
+        // One flipped bit in the first byte only.
+        let bad = if i == 0 { good ^ 1 } else { good };
+        put(s, slot, DIGEST_BAD + 8 * i as u64, bad);
+    }
+}
+fn entry2(s: &State, slot: usize) -> u64 {
+    s.processes[slot].paging.as_ref().unwrap().artifact_entry()
+}
+fn cursor() -> u64 {
+    store().registry.artifact().map_or(u64::MAX, |a| a.cursor())
+}
+fn links() -> u16 {
+    store().registry.artifact().map_or(0, |a| a.links())
+}
+fn engine_unchanged<T>(f: impl FnOnce() -> T) -> T {
+    let before = m4::engine().stats();
+    let value = f();
+    require(m4::engine().stats() == before, b"ENGINE_CHANGED");
+    value
+}
+
+// ---- manifest ----
+
+pub(super) fn manifest(s: &mut State) {
+    require(
+        s.amount == 3 && !s.fault && !s.exited && !s.unexpected,
+        b"MANIFEST_STATE",
+    );
+    require(
+        s.processes[..3].iter().all(|p| p.status != Status::Dead),
+        b"MANIFEST_PROCESSES",
+    );
+    // Frame baseline before the artifact exists: free frames plus every
+    // frame the three live processes can still release.
+    let releasable: usize = s.processes[..3]
+        .iter()
+        .map(|p| p.count + p.kernel_frames.len() + p.paging.as_ref().unwrap().owned_table_count())
+        .sum();
+    store().free0 = s.free_count() + releasable;
+    store().kernel_tables0 = s.kernel.owned_table_count();
+    for slot in 0..3 {
+        register(s, slot);
+        write_digests(s, slot);
+    }
+    // Design test 12: budget + 1 fails closed with no frame taken.
+    let before = s.free_count();
+    // SAFETY: Same serialized single-CPU KERNEL lifetime as `store`.
+    let over = unsafe { &mut *ptr::addr_of_mut!(OVER) };
+    let probe = Binding {
+        id: ID,
+        generation: 1,
+        length: LENGTH,
+    };
+    require(
+        s.frames
+            .allocate_many(sealed_owner(probe, false), over, paging::zero_dynamic)
+            == Err(kernel_core::Error::Quota)
+            && s.free_count() == before,
+        b"BUDGET_PLUS_ONE",
+    );
+    pass(b"BUDGET_PLUS_ONE");
+    let binding = create(s);
+    require(binding.generation == 1, b"FIRST_GENERATION");
+    // B condition 2: an application principal never receives either right,
+    // and the refusal happens before the capability engine is touched.
+    for right in [Right::Map, Right::Verify] {
+        require(
+            engine_unchanged(|| grant(s, PEER, right)) == Err(()),
+            b"APP_GRANT",
+        );
+    }
+    pass(b"APP_GRANT_REFUSED");
+    store().handles[0] = grant(s, VERIFIER, Right::Verify).unwrap();
+    // B condition 1 natively: the verifier cannot also obtain ARTIFACT_MAP.
+    let verifier = s.processes[VERIFIER].pid;
+    require(
+        engine_unchanged(|| m4::engine().create_artifact_map(verifier)) == Err(Error::Access),
+        b"DUAL_RIGHT",
+    );
+    pass(b"DUAL_RIGHT_REFUSED");
+    store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
+    require(store().registry.grants() == 2, b"GRANT_COUNT");
+    for slot in 0..3 {
+        require(entry2(s, slot) == 0, b"MANIFEST_ENTRY2");
+    }
+    s.audit();
+    serial::write(b"AIART:DIGEST:TEST_STUB:");
+    for byte in REFERENCE {
+        let hex = b"0123456789abcdef";
+        serial::write(&[hex[usize::from(byte >> 4)], hex[usize::from(byte & 15)]]);
+    }
+    serial::write(b"\n");
+    pass(b"MANIFEST");
+}
+
+// ---- script ----
+
+pub(super) fn poll(s: &mut State) {
+    require(
+        s.ticks < TIMEOUT_TICKS && !s.unexpected,
+        b"TIMEOUT_OR_UNEXPECTED",
+    );
+    if s.fault {
+        require(store().fault.is_some(), b"UNOBSERVED_FAULT");
+    }
+    loop {
+        if !step(s) {
+            return;
+        }
+        store().stage += 1;
+    }
+}
+
+/// One script stage; true when it completed. Every stage names the design §5
+/// test it covers.
+fn step(s: &mut State) -> bool {
+    let v = store().handles[0];
+    let h = store().handles[1];
+    match store().stage {
+        // Test 3: a map before `Verified` is refused; PDPT entry 2 stays 0.
+        0 => {
+            let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_STATE, b"MAP_BEFORE_VERIFIED");
+            require(entry2(s, HOLDER) == 0 && links() == 0, b"MAP_BEFORE_ENTRY");
+            pass(b"MAP_BEFORE_VERIFIED_REFUSED");
+        }
+        // Test 15: 64 KiB + 1 is refused before any copy.
+        1 => {
+            let Some(r) = run(s, VERIFIER, 0xA2, [v, OUT, 65537, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_INVAL, b"READ_TOO_LONG");
+            require(cursor() == 0, b"READ_TOO_LONG_CURSOR");
+        }
+        2 => {
+            let Some(_) = run(s, VERIFIER, FILL, [0x4001_3001, 65535, 0xEE, 0, 0, 0]) else {
+                return false;
+            };
+        }
+        // Test 15: an unaligned 64 KiB destination whose 17th page is the
+        // read-only guard page is refused before any byte is copied.
+        3 => {
+            let Some(r) = run(s, VERIFIER, 0xA2, [v, 0x4001_3001, 65536, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_FAULT, b"READ_BAD_LAST_PAGE");
+            require(cursor() == 0, b"READ_BAD_LAST_PAGE_CURSOR");
+        }
+        4 => {
+            let Some(r) = run(s, VERIFIER, COUNTNE, [0x4001_3001, 65535, 0xEE, 0, 0, 0]) else {
+                return false;
+            };
+            require(r[0] == 0, b"READ_BAD_LAST_PAGE_WROTE");
+            pass(b"READ_PLAN_REFUSED_BEFORE_COPY");
+        }
+        // Test 15 (I2a): the artifact window itself is never a destination.
+        5 => {
+            let Some(r) = run(s, VERIFIER, 0xA2, [v, BASE, 4096, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_FAULT, b"READ_INTO_WINDOW");
+        }
+        6 => {
+            let Some(r) = run(s, VERIFIER, 0xA1, [v, BASE, 32, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_FAULT, b"VERIFY_FROM_WINDOW");
+            require(cursor() == 0, b"WINDOW_CURSOR");
+            pass(b"WINDOW_POINTERS_REFUSED");
+        }
+        // Test 3: verify before the cursor reaches the length.
+        7 => {
+            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST_GOOD, 32, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_INCOMPLETE, b"VERIFY_INCOMPLETE");
+            require(live_state() == Some(Life::Sealed), b"INCOMPLETE_STATE");
+        }
+        // Test 15: an unaligned 64 KiB read spanning 17 pages succeeds.
+        8 => {
+            let Some(r) = run(s, VERIFIER, 0xA2, [v, 0x4001_2001, 65536, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"READ_UNALIGNED");
+            require(
+                r[1] == 65536 && store().read_plan_pages == 17 && cursor() == 65536,
+                b"READ_UNALIGNED_PLAN",
+            );
+            print_number(b"AIART:READ_PLAN_PAGES:", 17);
+        }
+        9 => {
+            let Some(r) = run(s, VERIFIER, PATCHECK, [0x4001_2001, 65536, 0, LENGTH, 0, 0]) else {
+                return false;
+            };
+            require(r[0] == 0, b"READ_UNALIGNED_BYTES");
+        }
+        10 => {
+            let Some(r) = run(s, VERIFIER, READALL, [v, OUT, 65536, 65536, LENGTH, 0]) else {
+                return false;
+            };
+            require(
+                rax(r) == 0 && r[1] == LENGTH - 65536 && r[3] == 0 && cursor() == LENGTH,
+                b"READ_REST",
+            );
+            pass(b"READ_ALL_GEN1");
+        }
+        // Test 10: a one-bit digest difference rejects for good.
+        11 => {
+            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST_BAD, 32, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_MISMATCH, b"VERIFY_MISMATCH");
+            require(live_state() == Some(Life::Rejected), b"REJECTED");
+        }
+        12 => {
+            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST_GOOD, 32, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_STATE, b"VERIFY_AFTER_REJECT");
+        }
+        13 => {
+            let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_STATE, b"MAP_REJECTED");
+            require(entry2(s, HOLDER) == 0, b"MAP_REJECTED_ENTRY");
+            pass(b"MISMATCH_REJECTED");
+        }
+        14 => {
+            if !run_fatal(s, VERIFIER, EXIT, [0; 6]) {
+                return false;
+            }
+            take_exit(VERIFIER, b"VERIFIER_EXIT");
+        }
+        // Tests 5/13 (artifact part): release with zero links frees and
+        // zeroes every frame; the next generation is refused while the
+        // holder's generation-1 grant survives (K condition).
+        15 => {
+            release(s);
+            require(store().registry.grants() == 1, b"STALE_GRANT_COUNT");
+            require(
+                store().registry.create(LENGTH, REFERENCE) == Err(ArtifactError::Stale),
+                b"CREATE_WHILE_STALE",
+            );
+            pass(b"REUSE_WHILE_STALE_REFUSED");
+        }
+        16 => {
+            let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_REVOKED, b"MAP_STALE_GENERATION");
+        }
+        // Test 9: a closed (revoked) handle maps nothing.
+        17 => {
+            let Some(r) = run(s, HOLDER, 0x10, [h, 0, 0, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"CLOSE_HANDLE");
+        }
+        18 => {
+            let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, Error::BadHandle.code(), b"MAP_CLOSED_HANDLE");
+            require(entry2(s, HOLDER) == 0, b"MAP_CLOSED_ENTRY");
+            pass(b"REVOKED_HANDLE_REFUSED");
+        }
+        19 => {
+            if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
+                return false;
+            }
+            take_exit(HOLDER, b"HOLDER_EXIT");
+            require(store().registry.grants() == 0, b"GRANTS_AFTER_EXIT");
+        }
+        20 => {
+            let binding = create(s);
+            require(binding.generation == 2, b"SECOND_GENERATION");
+            respawn(s, VERIFIER);
+            store().handles[0] = grant(s, VERIFIER, Right::Verify).unwrap();
+            respawn(s, HOLDER);
+            store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
+            pass(b"GENERATION_2_CREATED");
+        }
+        21 => {
+            let Some(r) = run(s, VERIFIER, READALL, [v, OUT, 65536, 0, LENGTH, 0]) else {
+                return false;
+            };
+            require(
+                rax(r) == 0 && r[1] == LENGTH && r[3] == 0 && cursor() == LENGTH,
+                b"READ_ALL_GEN2",
+            );
+            print_number(b"AIART:READ_CALLS:", r[2]);
+            pass(b"READ_ALL_GEN2");
+        }
+        22 => {
+            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST_GOOD, 32, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"VERIFY");
+            require(live_state() == Some(Life::Verified), b"VERIFIED_STATE");
+        }
+        23 => {
+            let Some(r) = run(s, VERIFIER, 0xA2, [v, OUT, 64, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_STATE, b"READ_AFTER_VERIFIED");
+            require(entry2(s, VERIFIER) == 0, b"VERIFIER_NEVER_MAPS");
+        }
+        24 => {
+            if !run_fatal(s, VERIFIER, EXIT, [0; 6]) {
+                return false;
+            }
+            take_exit(VERIFIER, b"VERIFIER_EXIT_2");
+        }
+        // Test 14: a 12 MiB artifact (above USER_QUOTA) maps read-only.
+        25 => {
+            let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"MAP");
+            let base = read_word(s.processes[HOLDER].physical(OUT));
+            let length = read_word(s.processes[HOLDER].physical(OUT + 8));
+            require(
+                base == BASE && length == LENGTH && links() == 1,
+                b"MAP_RESULT",
+            );
+            require(
+                entry2(s, HOLDER) & !paging::ACCESSED
+                    == store().tables[0] | paging::ARTIFACT_LINK_FLAGS,
+                b"MAP_ENTRY",
+            );
+            s.audit_process(HOLDER);
+            paging::audit_artifact_tables(s.frames, ID, 2, &store().tables, pages());
+            require(s.processes[HOLDER].count < USER_QUOTA, b"QUOTA_CHARGED");
+            print_number(
+                b"AIART:HOLDER_PRIVATE_FRAMES:",
+                s.processes[HOLDER].count as u64,
+            );
+        }
+        26 => {
+            let end = BASE + PAGES as u64 * PAGE;
+            let Some(r) = run(s, HOLDER, SCAN, [BASE, LENGTH, end, 0, 0, 0]) else {
+                return false;
+            };
+            require(r[0] == 0 && r[1] == LENGTH / 8 && r[2] == 0, b"SCAN");
+            // After real use the hardware has set Accessed bits; both audits
+            // must still hold (K review of #703).
+            s.audit_process(HOLDER);
+            paging::audit_artifact_tables(s.frames, ID, 2, &store().tables, pages());
+            print_number(b"AIART:SCANNED_WORDS:", r[1]);
+            pass(b"MAPPED_PATTERN_AND_ZERO_TAIL");
+        }
+        // Test 16: a second link is refused.
+        27 => {
+            let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_BUSY, b"SECOND_LINK");
+            require(links() == 1, b"SECOND_LINK_COUNT");
+        }
+        // Test 15: the window is never a kernel copy destination or source.
+        28 => {
+            let Some(r) = run(s, HOLDER, 0xA0, [h, BASE, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_FAULT, b"MAP_OUTPUT_IN_WINDOW");
+        }
+        29 => {
+            // A valid SEND endpoint, so the refusal comes from the buffer plan
+            // and not from check_endpoint.
+            if store().pending[HOLDER].is_none() {
+                store().ipc_endpoint = m4::engine()
+                    .create_endpoint(s.processes[HOLDER].pid)
+                    .unwrap_or_else(|_| fail(b"IPC_ENDPOINT"));
+            }
+            let ep = store().ipc_endpoint;
+            let Some(r) = run(s, HOLDER, 0x20, [ep, BASE, 320, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_FAULT, b"IPC_FROM_WINDOW");
+            pass(b"WINDOW_BUFFERS_REFUSED");
+        }
+        // Test 16: the map right never implies verify or read.
+        30 => {
+            let Some(r) = run(s, HOLDER, 0xA1, [h, DATA + DIGEST_GOOD, 32, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, Error::Type.code(), b"HOLDER_VERIFY");
+        }
+        31 => {
+            let Some(r) = run(s, HOLDER, 0xA2, [h, OUT, 64, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, Error::Type.code(), b"HOLDER_READ");
+            require(live_state() == Some(Life::Verified), b"HOLDER_STATE");
+            pass(b"RIGHTS_DISTINCT");
+        }
+        32 => {
+            let Some(r) = run(s, HOLDER, 0xA4, [0; 6]) else {
+                return false;
+            };
+            expect(r, E_NOSYS, b"RESERVED_A4");
+        }
+        33 => {
+            let Some(r) = run(s, HOLDER, 0xAF, [0; 6]) else {
+                return false;
+            };
+            expect(r, E_NOSYS, b"RESERVED_AF");
+            pass(b"RESERVED_ENOSYS");
+        }
+        // Test 9/11: the application peer holds nothing and sees nothing.
+        34 => {
+            let Some(r) = run(s, PEER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, Error::BadHandle.code(), b"PEER_MAP");
+        }
+        35 => {
+            let Some(r) = run(s, PEER, 0xA2, [h, OUT, 64, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, Error::BadHandle.code(), b"PEER_READ");
+        }
+        36 => {
+            let Some(r) = run(
+                s,
+                PEER,
+                0x11,
+                [h, capability_core::ARTIFACT_MAP, 0, 0, 0, 0],
+            ) else {
+                return false;
+            };
+            expect(r, Error::BadHandle.code(), b"PEER_DERIVE");
+            require(entry2(s, PEER) == 0, b"PEER_ENTRY2");
+            s.audit_process(PEER);
+        }
+        37 => {
+            if !run_fatal(s, PEER, LOAD, [BASE, 0, 0, 0, 0, 0]) {
+                return false;
+            }
+            take_fault(PEER, 4, BASE, b"PEER_FAULT");
+            pass(b"PEER_DENIED");
+            respawn(s, PEER);
+        }
+        // Test 13: the holder exits while linked; exit unlinks first.
+        38 => {
+            if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
+                return false;
+            }
+            take_exit(HOLDER, b"LINKED_EXIT");
+            require(links() == 0 && store().link.is_none(), b"LINKED_EXIT_COUNT");
+            pass(b"EXIT_WHILE_LINKED");
+            respawn(s, HOLDER);
+            store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
+        }
+        // Test 7: a user write to the mapping faults (#PF P|W|U = 7).
+        39 | 42 | 45 => {
+            let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"REMAP");
+            require(links() == 1, b"REMAP_COUNT");
+        }
+        40 => {
+            if !run_fatal(s, HOLDER, WRITE8, [BASE + 0x123, 0, 0, 0, 0, 0]) {
+                return false;
+            }
+            take_fault(HOLDER, 7, BASE + 0x123, b"WRITE_FAULT");
+            require(links() == 0, b"WRITE_FAULT_UNLINK");
+            pass(b"WRITE_FAULTS");
+        }
+        41 | 44 => {
+            respawn(s, HOLDER);
+            store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
+        }
+        // Test 8: an instruction fetch from the mapping faults (P|U|I = 21).
+        43 => {
+            if !run_fatal(s, HOLDER, EXEC, [BASE, 0, 0, 0, 0, 0]) {
+                return false;
+            }
+            take_fault(HOLDER, 21, BASE, b"EXEC_FAULT");
+            require(links() == 0, b"EXEC_FAULT_UNLINK");
+            pass(b"EXEC_FAULTS");
+        }
+        // Test 16: after unmap the translation is gone (TLB flushed).
+        46 => {
+            let Some(r) = run(s, HOLDER, LOAD, [BASE + 8, 0, 0, 0, 0, 0]) else {
+                return false;
+            };
+            require(rax(r) == 0 && r[1] == pattern(1), b"LOAD_MAPPED");
+        }
+        47 => {
+            let Some(r) = run(s, HOLDER, 0xA3, [h, 0, 0, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"UNMAP");
+            require(links() == 0 && entry2(s, HOLDER) == 0, b"UNMAP_STATE");
+        }
+        48 => {
+            let Some(r) = run(s, HOLDER, 0xA3, [h, 0, 0, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, E_NOTMAPPED, b"UNMAP_TWICE");
+        }
+        49 => {
+            if !run_fatal(s, HOLDER, LOAD, [BASE + 8, 0, 0, 0, 0, 0]) {
+                return false;
+            }
+            take_fault(HOLDER, 4, BASE + 8, b"AFTER_UNMAP_FAULT");
+            pass(b"UNMAP_FLUSHED");
+            store().stale_handle = h;
+            respawn(s, HOLDER);
+            store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
+        }
+        // K review of #703: closing the map handle while linked unlinks it.
+        50 => {
+            let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"MAP_BEFORE_CLOSE");
+            require(links() == 1, b"MAP_BEFORE_CLOSE_COUNT");
+        }
+        51 => {
+            let Some(r) = run(s, HOLDER, 0x10, [h, 0, 0, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, 0, b"CLOSE_LINKED_HANDLE");
+            require(
+                links() == 0
+                    && store().link.is_none()
+                    && entry2(s, HOLDER) == 0
+                    && grant_of(s.processes[HOLDER].pid, Right::Map).is_none(),
+                b"CLOSE_LEFT_LINK",
+            );
+        }
+        52 => {
+            if !run_fatal(s, HOLDER, LOAD, [BASE, 0, 0, 0, 0, 0]) {
+                return false;
+            }
+            take_fault(HOLDER, 4, BASE, b"AFTER_CLOSE_FAULT");
+            pass(b"CLOSE_WHILE_LINKED_UNLINKS");
+            // Test 9: a fresh lifetime in the same slot, without a grant,
+            // presenting an earlier lifetime's handle value.
+            respawn(s, HOLDER);
+        }
+        53 => {
+            let stale = store().stale_handle;
+            let Some(r) = run(s, HOLDER, 0xA0, [stale, OUT, 16, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, Error::BadHandle.code(), b"STALE_AFTER_REUSE");
+            require(entry2(s, HOLDER) == 0, b"STALE_ENTRY2");
+            pass(b"STALE_HANDLE_AFTER_SLOT_REUSE");
+        }
+        54 => {
+            if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
+                return false;
+            }
+            take_exit(HOLDER, b"FINAL_HOLDER_EXIT");
+        }
+        55 => {
+            if !run_fatal(s, PEER, EXIT, [0; 6]) {
+                return false;
+            }
+            take_exit(PEER, b"FINAL_PEER_EXIT");
+            finish(s);
+        }
+        _ => fail(b"STAGE"),
+    }
+    true
+}
+
+fn finish(s: &mut State) -> ! {
+    require(
+        s.processes[..3].iter().all(|p| p.status == Status::Dead),
+        b"FINAL_PROCESSES",
+    );
+    require(links() == 0 && store().link.is_none(), b"FINAL_LINKS");
+    require(store().registry.grants() == 0, b"FINAL_GRANTS");
+    release(s);
+    let stats = m4::engine().stats();
+    require(
+        stats.processes == 0
+            && stats.handles == 0
+            && stats.nodes == 0
+            && stats.artifact_map_objects == 0
+            && stats.artifact_verify_objects == 0
+            && m4::engine().check_invariants(),
+        b"FINAL_ENGINE",
+    );
+    // Kernel tables a respawn adds are never freed (m3 setup); everything
+    // else every lifetime and both generations used is back.
+    let kernel_tables = s.kernel.owned_table_count();
+    require(
+        s.free_count() + (kernel_tables - store().kernel_tables0) == store().free0,
+        b"FRAME_RECOVERY",
+    );
+    print_number(b"AIART:LIFETIMES:", store().lifetimes);
+    print_number(b"AIART:FAULTS:", store().faults);
+    print_number(b"AIART:UNLINKS:", store().unlinks);
+    print_number(b"AIART:RELEASES:", store().released);
+    print_number(b"AIART:FREE_FRAMES:", s.free_count() as u64);
+    serial::write(b"AIART:CLEANUP:PASS\nAIART:PASS\nM1:PASS\n");
+    serial::exit(0x10)
+}

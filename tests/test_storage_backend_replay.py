@@ -16,7 +16,7 @@ spec = importlib.util.spec_from_file_location("storage_replay", ROOT / "tools/st
 replay = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(replay)
 spec = importlib.util.spec_from_file_location(
-    "storage_evidence", ROOT / "docs/verification/native-storage-backend-gate/verify_evidence.py"
+    "storage_evidence", ROOT / "docs/verification/native-storage-backend-gate-sanitised-20261202/verify_evidence.py"
 )
 evidence = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(evidence)
