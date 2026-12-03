@@ -52,6 +52,8 @@ const PRINCIPALS: [(&[u8], Class); 3] = [
 enum Right {
     Map,
     Verify,
+    /// `0xA4`/`0xA5` exist only in the load sub-feature (K, contract §L01).
+    #[cfg(feature = "native-ai-artifact-load")]
     Fill,
 }
 /// The artifact rights of the manifest, keyed on the `PRINCIPALS` slot (the
@@ -63,6 +65,7 @@ const fn role(right: Right) -> Role {
     match right {
         Right::Map => Role::Map,
         Right::Verify => Role::Verify,
+        #[cfg(feature = "native-ai-artifact-load")]
         Right::Fill => Role::Fill,
     }
 }
@@ -331,6 +334,17 @@ fn create_filling(s: &mut State) -> Binding {
     s.frames
         .allocate_many(sealed_owner(binding, false), pages(), paging::zero_dynamic)
         .unwrap_or_else(|_| fail(b"RESERVE"));
+    // An exhausted budget refuses one more page of this generation
+    // (before the seal, while the reservation is still `Filling`).
+    let mut extra = [0u64; 1];
+    require(
+        s.frames.allocate_many(
+            sealed_owner(binding, false),
+            &mut extra,
+            paging::zero_dynamic,
+        ) == Err(kernel_core::Error::Quota),
+        b"BUDGET_FULL",
+    );
     store()
         .registry
         .artifact_mut()
@@ -343,16 +357,6 @@ fn create_filling(s: &mut State) -> Binding {
 /// After `seal`: the shared read-only tables of `binding`, audited, and the
 /// exact frame account of the reservation.
 fn sealed_tables(s: &mut State, binding: Binding) {
-    // An exhausted budget refuses one more page of this generation.
-    let mut extra = [0u64; 1];
-    require(
-        s.frames.allocate_many(
-            sealed_owner(binding, false),
-            &mut extra,
-            paging::zero_dynamic,
-        ) == Err(kernel_core::Error::Quota),
-        b"BUDGET_FULL",
-    );
     let (pd, count) = paging::build_artifact_tables(
         s.frames,
         binding.id,
@@ -443,6 +447,7 @@ fn grant(s: &State, slot: usize, right: Right) -> Result<u64, ()> {
     let handle = match right {
         Right::Map => engine.create_artifact_map(pid),
         Right::Verify => engine.create_artifact_verify(pid),
+        #[cfg(feature = "native-ai-artifact-load")]
         Right::Fill => engine.create_artifact_fill(pid),
     }
     .unwrap_or_else(|_| fail(b"GRANT_ENGINE"));
@@ -450,6 +455,7 @@ fn grant(s: &State, slot: usize, right: Right) -> Result<u64, ()> {
     // The registry is keyed on the manifest principal (slot), never the PID.
     let registry = &mut store().registry;
     let binding = match right {
+        #[cfg(feature = "native-ai-artifact-load")]
         Right::Fill => registry.grant_fill(slot as u64),
         _ => registry.grant(slot as u64),
     }
@@ -486,6 +492,7 @@ fn check(pid: u64, handle: u64, right: Right) -> Result<u64, Error> {
     match right {
         Right::Map => engine.check_artifact_map(pid, handle),
         Right::Verify => engine.check_artifact_verify(pid, handle),
+        #[cfg(feature = "native-ai-artifact-load")]
         Right::Fill => engine.check_artifact_fill(pid, handle),
     }
 }
@@ -509,7 +516,9 @@ pub(super) fn syscall(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> (
         0xA1 => verify(s, slot, a),
         0xA2 => read(s, slot, a),
         0xA3 => unmap(s, slot, a),
+        #[cfg(feature = "native-ai-artifact-load")]
         0xA4 => fill_write(s, slot, a),
+        #[cfg(feature = "native-ai-artifact-load")]
         0xA5 => fill_seal(s, slot, a),
         _ => Err(E_NOSYS),
     };
@@ -651,6 +660,7 @@ fn copy_out(plan: &user::ArtifactReadPlan, offset: u64, n: u64) -> Result<(), ()
 /// `0xA4 artifact_write(handle, src, len)`: FILL right first, then the
 /// arguments (`a[3..6] == 0`), then the whole source plan before any byte is
 /// copied at the kernel-held fill counter. No clamping, no partial write.
+#[cfg(feature = "native-ai-artifact-load")]
 fn fill_write(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
     let pid = s.processes[slot].pid;
     let binding = authorize(pid, a[0], Right::Fill)?;
@@ -686,6 +696,7 @@ fn fill_write(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
 
 /// Copy `n` bytes from the prevalidated filler pages of `plan` into the
 /// `Filling` frames at `[offset, offset + n)`. Infallible after the plan.
+#[cfg(feature = "native-ai-artifact-load")]
 fn copy_in(plan: &user::ArtifactReadPlan, offset: u64, n: u64) -> Result<(), ()> {
     // SAFETY: Same serialized single-CPU lifetime as `store`; the bounce page
     // is used only inside this call and never aliased.
@@ -727,6 +738,7 @@ fn copy_in(plan: &user::ArtifactReadPlan, offset: u64, n: u64) -> Result<(), ()>
 /// `0xA5 artifact_seal(handle)`: FILL right first, then `a[1..6] == 0`, then
 /// `Artifact::seal` (`Incomplete` until every byte was written), and only
 /// then the shared read-only tables. Never automatic.
+#[cfg(feature = "native-ai-artifact-load")]
 fn fill_seal(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
     let binding = authorize(s.processes[slot].pid, a[0], Right::Fill)?;
     if a[1..].iter().any(|x| *x != 0) {
@@ -783,11 +795,7 @@ pub(super) fn after_close(s: &mut State, slot: usize) {
         if g.pid != pid {
             continue;
         }
-        let engine = m4::engine();
-        let live = match g.right {
-            Right::Map => engine.check_artifact_map(pid, g.handle),
-            Right::Verify => engine.check_artifact_verify(pid, g.handle),
-        };
+        let live = check(pid, g.handle, g.right);
         if live == Ok(g.key) {
             continue;
         }
@@ -1422,12 +1430,24 @@ fn step(s: &mut State) -> bool {
         // R3c (B condition 6): without ARTIFACT_FILL, `artifact_write` and
         // `artifact_seal` refuse with the engine's code before any registry
         // access, also with a well-formed source; nothing changes.
+        // The base profile keeps 0xA4-0xAF at -2 (K, contract §L01): the same
+        // two stages probe 0xA4/0xA5 as reserved, with no marker of their own.
+        #[cfg(not(feature = "native-ai-artifact-load"))]
+        34 | 35 => {
+            let number = if store().stage == 34 { 0xA4 } else { 0xA5 };
+            let Some(r) = run(s, HOLDER, number, [0; 6]) else {
+                return false;
+            };
+            expect(r, E_NOSYS, b"RESERVED_A4_A5");
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
         34 => {
             let Some(r) = run(s, HOLDER, 0xA4, [h, DATA, 64, 0, 0, 0]) else {
                 return false;
             };
             expect(r, Error::Type.code(), b"HOLDER_WRITE");
         }
+        #[cfg(feature = "native-ai-artifact-load")]
         35 => {
             let Some(r) = run(s, HOLDER, 0xA5, [h, 0, 0, 0, 0, 0]) else {
                 return false;
