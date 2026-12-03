@@ -207,7 +207,9 @@ semantic event to the first audible sample (U's client requirement on #564,
 issuecomment-7219663903). Proposed allocation, to be frozen per profile under
 ADR-R02-L1-BUDGETS-20261127 rule 1 before any measurement: compositor event ≤ 5 ms,
 broker formatting ≤ 5 ms, TTS first PCM frame ≤ 30 ms, audio broker buffer ≤ 30 ms, and
-a 30 ms reserve for scheduling, codec and DAC output latency (H on #812). The audio
+a 30 ms reserve for scheduling, the device-queue-to-DMA-read interval (typically one to
+two device periods) and codec and DAC output latency, each a separate item R freezes per
+profile (H on #812). The audio
 broker buffer delay is measured from the audio broker's acceptance of the stream's
 first PCM frame to that frame's submission to the device queue; the audio broker
 reports it so the split is measurable. Only a physical input-to-audible measurement
