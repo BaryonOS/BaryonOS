@@ -62,9 +62,24 @@ MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-syste
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
 NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user")
-TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe")
+TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout")
 RANDOM_FEATURES = ("native-system-random", "test-system-random-sdk", "test-system-random-unknown", "test-system-random-wrong-caller")
 IMAGE_FEATURES = ("native-system-images",)
+# S09 R5 (S09-R5-DEST-FORMAT.md section 4): the reserved destination-stage prefix.
+DEST_PROFILE_PREFIX = "test-volume-dest-"
+
+
+def dest_service_features(kernel_feature):
+    """Cargo features of services/destination-native for one kernel profile.
+
+    The fixed test destination ID (`test-dest-id`) exists only for a
+    `test-volume-dest-*` profile build; every other profile is refused, since
+    the ring-3 crate cannot see kernel features itself.
+    """
+    name = kernel_feature or ""
+    if not name.startswith(DEST_PROFILE_PREFIX) or name == DEST_PROFILE_PREFIX:
+        raise SystemExit(f"destination-native test-dest-id refused for profile {kernel_feature!r}")
+    return ("test-dest-id",)
 SYSTEM_CLOCK_FEATURES = ("native-system-clock",)
 POWER_SYSTEM_FEATURES = ("native-system-power", "test-system-power-flush-error", "test-system-power-flush-timeout", "test-system-s3", "test-system-s3-reinit", "test-system-s3-held-completion")
 # H05-T5c: virtio-blk re-init after the wake and its labelled quarantine injections.
@@ -366,7 +381,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
         from build_users import inspect_user
         app_target = TARGET / "sdk-task-grant"
-        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/task-grant-broker/build.py")],
+        # Only this profile's broker gets the unscoped FIXTURE paths (A03 Q4).
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/task-grant-broker/build.py"),
+                    "--fixture-profile"],
                    "build-task-grant-example", extra_env={"CARGO_TARGET_DIR": str(app_target)})
         app = app_target / "x86_64-unknown-none/release/task-grant-client"
         service = app_target / "x86_64-unknown-none/release/task-grant-broker"

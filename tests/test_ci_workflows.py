@@ -2283,7 +2283,7 @@ WINDOW_STEP_ASSERTS = {
     "library-write.txt": {
         'assert report["passed"] is True and report["library_gate"] is True',
         'assert report["library_cold"] is False and report["native_gate"] is False',
-        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 10',
+        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 11',
     },
     "--library-cold-parent": {
         'assert report["passed"] is True and report["library_gate"] is True',
@@ -2461,13 +2461,13 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 
     def test_assertion_moved_between_steps_is_rejected(self):
         """Swapping the library write and cold phase counts must fail."""
-        ten = 'len(report["phases"]) == 10'
+        write = 'len(report["phases"]) == 11'
         four = 'len(report["phases"]) == 4'
-        self.assertEqual((self.text.count(ten), self.text.count(four)), (1, 1))
-        swapped = self.text.replace(ten, "@@TEN@@").replace(four, ten).replace("@@TEN@@", four)
+        self.assertEqual((self.text.count(write), self.text.count(four)), (1, 1))
+        swapped = self.text.replace(write, "@@WRITE@@").replace(four, write).replace("@@WRITE@@", four)
         jobs = yaml.load(swapped, Loader=UniqueKeyLoader)["jobs"]
         problems = window_step_problems(jobs)
-        self.assertIn("library-write.txt: assert report[\"raw_qemu_exit\"] == 33 and " + ten, problems)
+        self.assertIn("library-write.txt: assert report[\"raw_qemu_exit\"] == 33 and " + write, problems)
         self.assertIn("--library-cold-parent: assert report[\"raw_qemu_exit\"] == 33 and " + four, problems)
 
     def test_harness_flag_sets_are_unchanged(self):

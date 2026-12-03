@@ -86,3 +86,13 @@ risk is a larger rework batch after U06. U06 stays open until that study runs.
 
 **Rollback:** a newer owner decision that restores per-criterion user studies.
 Reverting this file alone does not withdraw the owner decision.
+
+**Amendment, 3 December 2026 — human research is the last product step.** The
+project owner's directive of about 17:22Z, relayed by the PR guard session at
+17:24Z, makes item 2 explicit: human user research is always the last product
+step. It follows the technical proofs, the independent security review, the
+physical proofs and integration. Participants then use one complete release
+candidate for coherent tasks, from installation and migration through
+professional work, sharing and recovery. There are no research rounds per
+program. 100% is reached only after this last proof passes. This amendment
+records the decision only; it changes no points, weights or criterion text.

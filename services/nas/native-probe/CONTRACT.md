@@ -388,6 +388,9 @@ administrator only if it equals the stored administrator (fixture user 1,
 word 488 at initialization); another user gets a canonical `Denied` reply. Immediately before `SetQuota`, `Revoke` and `Evict`
 commit, the NAS repeats `session_of` and requires the same session key and
 user; a mismatch becomes a canonical `Denied` reply with no storage write.
+`Evict` is two core transactions (the revoke persist, then the eviction
+persist) with one volume IPC between the re-check and its final persist; the
+request linearises at the re-check (B n1 on #815).
 A guest request from a caller that is the stored administrator is `Denied`.
 
 Boot order (K2 option a): the NAS moves to slot 0 and the administrator to

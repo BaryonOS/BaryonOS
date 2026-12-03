@@ -81,7 +81,6 @@ compile_error!("native-fpu is a separate M3 acceptance profile");
         feature = "native-qsim",
         feature = "native-qsim-job",
         feature = "native-memory",
-        feature = "process-memory",
         feature = "ipc-wait",
         feature = "native-smp",
         feature = "native-smp-m3",
@@ -191,7 +190,8 @@ mod supervisor;
 mod system;
 #[cfg(feature = "native-window-session")]
 mod window_session;
-// The volume manifest owns exactly four process slots and the session bindings.
+// The volume manifest owns exactly four process slots (five with the A03 dialog)
+// and the session bindings.
 // Before this guard such a union failed only at runtime in MANIFEST_STATE.
 #[cfg(all(
     feature = "native-task-grant-volume",
@@ -205,7 +205,7 @@ mod window_session;
         feature = "native-smp-m3"
     )
 ))]
-compile_error!("native-task-grant-volume is a separate four-process single-CPU profile");
+compile_error!("native-task-grant-volume is a separate four- or five-process single-CPU profile");
 #[cfg(all(
     feature = "native-system-nas-probe",
     any(
@@ -891,6 +891,9 @@ fn process_elf(slot: usize) -> &'static [u8] {
         4 => RANDOM_PROBE_ELF,
         #[cfg(feature = "native-system-images")]
         4 => IMAGE_PROBE_ELF,
+        // A03 slice 1: the task-grant client ELF as the role-3 TEST dialog stub.
+        #[cfg(feature = "test-task-grant-volume-ask")]
+        4 => KEYRING_SERVICE_ELF,
         _ => panic!("system workers are launched by init"),
     }
 }
@@ -1101,7 +1104,8 @@ impl State {
         } else if cfg!(any(
             feature = "native-system-net",
             feature = "native-system-random",
-            feature = "native-system-images"
+            feature = "native-system-images",
+            feature = "test-task-grant-volume-ask"
         )) {
             5
         } else if cfg!(feature = "native-system") {
@@ -2572,6 +2576,8 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(feature = "process-memory")]
         if number == 4 {
             let (status, base) = heap::syscall(state, current, args);
+            #[cfg(feature = "native-ai-job")]
+            ai_job::observe_heap(current, args[0], status, base);
             state.processes[current].context[14] = status as u64;
             state.processes[current].context[12] = base;
         }

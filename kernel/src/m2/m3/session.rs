@@ -42,7 +42,14 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
         feature = "test-task-grant-volume-session-observe",
         feature = "native-system-nas-probe"
     ))]
-    probe_log::push(slot, number, [args[0], args[1]], rax, record);
+    {
+        let args = [args[0], args[1]];
+        #[cfg(feature = "test-task-grant-volume-session-observe")]
+        let serve = super::system::serve_call(state, slot, number, args, rax, record);
+        #[cfg(not(feature = "test-task-grant-volume-session-observe"))]
+        let serve = false;
+        probe_log::push(slot, number, args, rax, record, serve);
+    }
     (rax, rdx)
 }
 
@@ -150,7 +157,8 @@ pub(super) fn reap(state: &mut State) {
 
 /// Manifest-only (`native-task-grant-volume`, `native-system-nas-probe`): gives
 /// the process in `slot` a `SESSION_OBSERVE` handle and writes it to `offset`
-/// in its own DATA page. Each profile grants exactly one holder.
+/// in its own DATA page. The NAS probe grants one holder; the task-grant ask
+/// profiles grant two (BROKER and DIALOG).
 #[cfg(any(
     feature = "native-task-grant-volume",
     feature = "native-system-nas-probe"
@@ -160,6 +168,16 @@ pub(super) fn grant_observe(state: &mut State, slot: usize, offset: u64) -> Resu
     write_word(state.processes[slot].physical(DATA + offset), handle);
     Ok(handle)
 }
+
+// The probe log's `static mut` SAFETY rests on one CPU (K note 2 on #815).
+#[cfg(all(
+    feature = "native-smp",
+    any(
+        feature = "test-task-grant-volume-session-observe",
+        feature = "native-system-nas-probe"
+    )
+))]
+compile_error!("probe_log assumes a single CPU and excludes native-smp");
 
 /// Kernel evidence for `volume-session-observe`: the first dispatched session
 /// calls, as the kernel answered them. The verdict never rests on what ring 3
@@ -190,6 +208,9 @@ pub(super) mod probe_log {
     static mut LOG: [Call; CAPACITY] = [EMPTY; CAPACITY];
     /// Every dispatched call, also those past `CAPACITY`.
     static mut TOTAL: usize = 0;
+    /// A03 slice 1 (#536, issuecomment-7384209504): dispatched calls the case
+    /// classified as the broker's `serve` session calls with the exact record.
+    static mut SERVE_OK: usize = 0;
     /// P04 box 1 (B5): once the manifest names the one permitted query target,
     /// every call that is not `session_of` on that target, also past
     /// `CAPACITY`. Zero target: nothing is counted.
@@ -208,7 +229,14 @@ pub(super) mod probe_log {
         unsafe { *ptr::addr_of!(FOREIGN) }
     }
 
-    pub(super) fn push(slot: usize, number: u64, args: [u64; 2], rax: i64, record: [u64; 5]) {
+    pub(super) fn push(
+        slot: usize,
+        number: u64,
+        args: [u64; 2],
+        rax: i64,
+        record: [u64; 5],
+        serve: bool,
+    ) {
         // SAFETY: Single CPU with IF=0 in the kernel; the only writer is this
         // function on the serialised syscall path, and readers run in `poll`
         // on the same CPU, never concurrently.
@@ -224,11 +252,24 @@ pub(super) mod probe_log {
                 };
             }
             *ptr::addr_of_mut!(TOTAL) = total.saturating_add(1);
+            if serve {
+                let serve_ok = *ptr::addr_of!(SERVE_OK);
+                *ptr::addr_of_mut!(SERVE_OK) = serve_ok.saturating_add(1);
+            }
             let target = *ptr::addr_of!(TARGET);
             if target != 0 && (number != super::SESSION_OF || args[1] != target) {
                 *ptr::addr_of_mut!(FOREIGN) = (*ptr::addr_of!(FOREIGN)).saturating_add(1);
             }
         }
+    }
+
+    #[cfg_attr(
+        not(feature = "test-task-grant-volume-session-observe"),
+        allow(dead_code)
+    )]
+    pub(in super::super) fn serve_ok() -> usize {
+        // SAFETY: See `push`; a plain copy.
+        unsafe { *ptr::addr_of!(SERVE_OK) }
     }
 
     /// The calls one slot made, in order, and the total over all slots.

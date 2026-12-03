@@ -182,7 +182,7 @@ test-fpu-wait = ["native-fpu", "ipc-wait"]
 native-qsim = ["milestone-m3"]
 native-qsim-job = ["milestone-m4"]
 # L01: one ring-3 SSE2 AI job plus the fpu-b canary; single CPU, no sleep/wake.
-native-ai-job = ["fpu-context", "monotonic-clock"]
+native-ai-job = ["fpu-context", "monotonic-clock", "process-memory"]
 native-sdk-app = ["milestone-m4"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
@@ -204,6 +204,13 @@ native-task-grant-volume = ["native-system", "monotonic-clock", "ipc-wait"]
 test-task-grant-volume-denied = ["native-task-grant-volume"]
 # A03 slice K (#536): ring-3 session probes plus the kernel's own call log.
 test-task-grant-volume-session-observe = ["native-task-grant-volume"]
+# A03 slice 1 (#536): a fifth process, the role-3 TEST dialog stub, answers
+# every PROMPT with allow (ask) or deny (ask-denied); no bootstrap grant words.
+test-task-grant-volume-ask = ["native-task-grant-volume"]
+test-task-grant-volume-ask-denied = ["test-task-grant-volume-ask"]
+# D3 timeout: the stub stays silent; broker word 512 is a TEST-only shortened
+# deadline (it can only shorten the 12 000-tick product value).
+test-task-grant-volume-ask-timeout = ["test-task-grant-volume-ask"]
 # K05 process management: supervisor/worker/client ELFs, spawn/kill/status.
 native-supervisor = ["milestone-m4"]
 test-supervisor-crash = ["native-supervisor"]
