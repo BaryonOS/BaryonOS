@@ -31,15 +31,31 @@ in `docs/PROGRESS.md` also leaves open which criteria require a user study.
    interim criterion is assessed on native evidence and the documented copy
    rules, not on a user study.
 4. **Criterion amendment (rubric version 2).** Points and weights are unchanged.
-   - **U03:** "understandable" is met by native N and V evidence; the
-     remaining-acceptance text records this. The acceptance text is unchanged.
-   - **U04:** the participant accessibility task tests move to the final human
-     evaluation (U06). Native keyboard-only, screen-reader chain, scaling/zoom,
+   The PR guard writes these acceptance texts (U's wording) into the `tracks`
+   section of `docs/progress.json`; this ADR is their source.
+   - **U03:** "Users open, edit, rename, and organize real native documents;
+     permissions, history, and location remain understandable and correct.
+     'Understandable' is met by native (N) and verification (V) evidence:
+     specific denial copy, a visible permission and read-only state, correct
+     history and location, and refusals that leave stored data unchanged. Human
+     understanding is measured once in the final evaluation (U06)."
+   - **U04:** "Keyboard-only use, screen reader support, scaling/zoom, contrast,
+     and reduced motion work in the native chain, each shown by native evidence.
+     User task tests with assistive technology are recorded in the final
+     evaluation (U06)." Native keyboard-only, screen-reader chain, scaling/zoom,
      contrast and reduced-motion evidence stay fully required.
-   - **U05:** the human acceptance of the recovery copy moves to the final human
-     evaluation (U06). "Understandable" is assessed under item 3.
-   - **U06:** the acceptance text is unchanged. U06 is the final human
-     evaluation; its precondition is item 2.
+   - **U05:** "Native system settings, local search, account/session
+     management, and understandable error/recovery paths work consistently.
+     'Understandable' is met by native and verification evidence; human
+     acceptance of the error and recovery copy is part of the final evaluation
+     (U06)."
+   - **U06:** "Precondition: a complete working test OS exists as one coherent
+     product (the final image that FR-R01 exercises). Representative users then
+     complete agreed core tasks, including the assistive-technology tasks (from
+     U04), the understanding of permissions, history and location (from U03)
+     and the error and recovery copy (from U05); friction, errors, and visual
+     inconsistencies are measured and resolved within product budgets." U06 is
+     the final human evaluation.
    - **`docs/FULL-TEST-RELEASE.md`:** FR-U05 keeps evidence levels N, V, A and
      H (A is a human audit, not a user study); its real user tasks move to the
      final evaluation (U06/FR-R01).
