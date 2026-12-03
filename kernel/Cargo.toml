@@ -209,6 +209,10 @@ test-supervisor-denied = ["native-supervisor"]
 test-supervisor-parent-exit = ["native-supervisor"]
 test-supervisor-quota = ["native-supervisor"]
 test-supervisor-wait = ["native-supervisor", "ipc-wait"]
+# FR-R02 cycle events and end-of-cycle memory lines (#749); diagnostic only,
+# never part of a product profile. Slice 1: the single-CPU K05 normal flow.
+diag-cycle-memory = []
+test-supervisor-cycle-memory = ["native-supervisor", "diag-cycle-memory"]
 # K06 5d-2 §4: the six K05 cases on SMP, admitted only through this explicit profile.
 native-smp-supervisor = ["native-smp-m3", "native-supervisor"]
 test-smp-supervisor-crash = ["native-smp-supervisor", "test-supervisor-crash"]
@@ -262,6 +266,8 @@ test-system-lock-exit = ["test-system-lock"]
 # (not test-system-lock, whose fixture runs on the S5 flow only).
 test-system-s3-lock-noscrub = ["test-system-s3", "native-system-lock"]
 native-system-nas-probe = ["native-system", "monotonic-clock", "ipc-wait"]
+# A new non-recover NAS stage feature must also join the native-smp-legacy
+# compile_error guard's any(...) list at the top of src/main.rs.
 test-system-nas-recover = ["native-system-nas-probe", "test-system-recover"]
 test-system-nas-interrupt = ["native-system-nas-probe"]
 test-system-nas-repair = ["native-system-nas-probe"]
@@ -302,6 +308,10 @@ test-net-service-client-exit = ["native-net-service"]
 test-net-service-revoke = ["native-net-service"]
 # N04: an unregistered helper has only test SEND aliases, never an app grant.
 test-net-service-helper = ["native-net-service"]
+# FR-R02: app B is held until app A, the designated baseline client, has exited.
+test-net-service-baseline = ["native-net-service"]
+# FR-R02 slice 4: app A leaks one connecting socket; the run must stop with BASELINE_LEAK.
+test-net-service-baseline-leak = ["test-net-service-baseline"]
 # N01: actual device-status reset during a published TX, without a new syscall.
 test-net-service-device-reset = ["native-net-service", "virtio-net-driver/test-device-reset"]
 # The idle owner uses the existing bounded wait ABI; other profiles are unchanged.

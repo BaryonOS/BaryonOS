@@ -67,6 +67,12 @@ pub const SESSION_ISSUE: u64 = 1 << 18;
 /// broker, later the dialog service, and the NAS service for its administrator
 /// ingress only (P04).
 pub const SESSION_OBSERVE: u64 = 1 << 19;
+/// L01 R3b (ADR-L01-ARTIFACT-MAP-20261127, implementation addendum of
+/// 2026-12-03): fill one artifact generation in `Filling` and seal it.
+/// Manifest-only, non-delegable; never held together with `ARTIFACT_MAP`
+/// or `ARTIFACT_VERIFY` by one process. Bit allocated by K on #777.
+pub const ARTIFACT_FILL: u64 = 1 << 20;
+pub const ARTIFACT_FILL_RIGHTS: u64 = ARTIFACT_FILL;
 
 pub const KNOWN_RIGHTS: u64 = ALL_RIGHTS
     | BLOCK_RIGHTS
@@ -81,7 +87,8 @@ pub const KNOWN_RIGHTS: u64 = ALL_RIGHTS
     | ARTIFACT_VERIFY_RIGHTS
     | ANCHOR
     | SESSION_ISSUE
-    | SESSION_OBSERVE;
+    | SESSION_OBSERVE
+    | ARTIFACT_FILL_RIGHTS;
 pub const MAX_LAUNCH_OBJECTS: usize = 8;
 pub const MAX_PROCESS_OBJECTS: usize = MAX_PROCESSES;
 pub const MAX_ENTROPY_OBJECTS: usize = 4;
@@ -106,7 +113,10 @@ pub const MAX_SESSION_ISSUE_OBJECTS: usize = 1;
 pub const MAX_SESSION_OBSERVE_OBJECTS: usize = 2;
 const SESSION_ISSUE_BASE: usize = ANCHOR_BASE + MAX_ANCHOR_DOMAINS;
 const SESSION_OBSERVE_BASE: usize = SESSION_ISSUE_BASE + MAX_SESSION_ISSUE_OBJECTS;
-const OBJECT_COUNT: usize = SESSION_OBSERVE_BASE + MAX_SESSION_OBSERVE_OBJECTS;
+// Append-only (K allocation on #777): earlier bases never move.
+pub const MAX_ARTIFACT_FILL_OBJECTS: usize = 1;
+const ARTIFACT_FILL_BASE: usize = SESSION_OBSERVE_BASE + MAX_SESSION_OBSERVE_OBJECTS;
+const OBJECT_COUNT: usize = ARTIFACT_FILL_BASE + MAX_ARTIFACT_FILL_OBJECTS;
 /// A03 first version: one active and one locked session (PROFILES-AND-USERS).
 pub const MAX_SESSION_OBJECTS: usize = 2;
 /// Session states reported by `session_of`/`session_query`. `FREE` and
@@ -724,6 +734,8 @@ pub struct Stats {
     pub retired_artifact_map_objects: usize,
     pub artifact_verify_objects: usize,
     pub retired_artifact_verify_objects: usize,
+    pub artifact_fill_objects: usize,
+    pub retired_artifact_fill_objects: usize,
     pub anchor_objects: usize,
     pub retired_anchor_objects: usize,
     pub state_digest: u64,
@@ -751,6 +763,7 @@ pub struct ProcessUsage {
     pub power_objects: usize,
     pub artifact_map_objects: usize,
     pub artifact_verify_objects: usize,
+    pub artifact_fill_objects: usize,
     pub anchor_objects: usize,
     pub available_handle_slots: usize,
     pub remaining_owned_endpoint_quota: usize,
@@ -774,6 +787,7 @@ pub struct Engine {
     anchors: [EntropyObject; MAX_ANCHOR_DOMAINS],
     session_issue: [EntropyObject; MAX_SESSION_ISSUE_OBJECTS],
     session_observe: [EntropyObject; MAX_SESSION_OBSERVE_OBJECTS],
+    artifact_fill: [EntropyObject; MAX_ARTIFACT_FILL_OBJECTS],
     sessions: [Session; MAX_SESSION_OBJECTS],
     last_pid: u64,
 }
@@ -876,6 +890,7 @@ impl Engine {
             anchors,
             session_issue,
             session_observe,
+            artifact_fill,
             sessions,
             last_pid,
         } = self;
@@ -896,6 +911,7 @@ impl Engine {
         out.anchors.copy_from_slice(anchors);
         out.session_issue.copy_from_slice(session_issue);
         out.session_observe.copy_from_slice(session_observe);
+        out.artifact_fill.copy_from_slice(artifact_fill);
         out.sessions.copy_from_slice(sessions);
         out.last_pid = *last_pid;
     }
@@ -918,6 +934,7 @@ impl Engine {
             anchors: [EntropyObject::EMPTY; MAX_ANCHOR_DOMAINS],
             session_issue: [EntropyObject::EMPTY; MAX_SESSION_ISSUE_OBJECTS],
             session_observe: [EntropyObject::EMPTY; MAX_SESSION_OBSERVE_OBJECTS],
+            artifact_fill: [EntropyObject::EMPTY; MAX_ARTIFACT_FILL_OBJECTS],
             sessions: [Session::EMPTY; MAX_SESSION_OBJECTS],
             last_pid: 0,
         }
@@ -1030,6 +1047,9 @@ impl Engine {
     pub fn create_artifact_verify(&mut self, owner: u64) -> Result<u64, Error> {
         self.create_console_source(owner, ARTIFACT_VERIFY)
     }
+    pub fn create_artifact_fill(&mut self, owner: u64) -> Result<u64, Error> {
+        self.create_console_source(owner, ARTIFACT_FILL)
+    }
     /// Manifest-only: one live, non-delegable object per domain.
     /// Only kernel bootstrap may select which domains receive a grant.
     pub fn create_anchor(&mut self, owner: u64, domain: u8) -> Result<u64, Error> {
@@ -1071,22 +1091,28 @@ impl Engine {
             ARTIFACT_VERIFY,
             SESSION_ISSUE,
             SESSION_OBSERVE,
+            ARTIFACT_FILL,
         ]
         .contains(&rights)
         {
             return Err(Error::Invalid);
         }
         let p = self.process(owner)?;
-        // L01 separation (B review of #633, condition 1): one process never
-        // holds both artifact rights, so a mapping holder cannot verify and
-        // the verifier never maps. Refused before any slot, node or object
-        // state changes, also when capacity for the requested right is free.
-        let other = match rights {
-            ARTIFACT_MAP => Some(&self.artifact_verify),
-            ARTIFACT_VERIFY => Some(&self.artifact_map),
-            _ => None,
-        };
-        if other.is_some_and(|objects| objects.iter().any(|e| e.live && e.owner == owner)) {
+        // L01 separation (B review of #633, condition 1; B F2 of the R3
+        // ruling): one process holds at most one of MAP, VERIFY and FILL. A
+        // mapping holder cannot verify, the verifier never maps, and a filler
+        // can neither verify its own bytes nor map them. Refused before any
+        // slot, node or object state changes, also when capacity is free.
+        let artifact = [
+            (ARTIFACT_MAP, self.artifact_map.as_slice()),
+            (ARTIFACT_VERIFY, self.artifact_verify.as_slice()),
+            (ARTIFACT_FILL, self.artifact_fill.as_slice()),
+        ];
+        if artifact.iter().any(|&(right, _)| right == rights)
+            && artifact.iter().any(|&(right, objects)| {
+                right != rights && objects.iter().any(|e| e.live && e.owner == owner)
+            })
+        {
             return Err(Error::Access);
         }
         let slot = self.slots(p, 1)?[0];
@@ -1099,6 +1125,7 @@ impl Engine {
             ARTIFACT_VERIFY => (self.artifact_verify.as_mut_slice(), ARTIFACT_VERIFY_BASE),
             SESSION_ISSUE => (self.session_issue.as_mut_slice(), SESSION_ISSUE_BASE),
             SESSION_OBSERVE => (self.session_observe.as_mut_slice(), SESSION_OBSERVE_BASE),
+            ARTIFACT_FILL => (self.artifact_fill.as_mut_slice(), ARTIFACT_FILL_BASE),
             _ => unreachable!("console-source selector was validated"),
         };
         let object = objects
@@ -1153,6 +1180,9 @@ impl Engine {
             ARTIFACT_VERIFY,
         )
     }
+    pub fn check_artifact_fill(&self, pid: u64, handle: u64) -> Result<u64, Error> {
+        self.check_console_source(pid, handle, ARTIFACT_FILL_BASE..OBJECT_COUNT, ARTIFACT_FILL)
+    }
     /// Returns the manifest-bound domain and the object-generation key.
     pub fn check_anchor(&self, pid: u64, handle: u64) -> Result<(u8, u64), Error> {
         let key =
@@ -1190,7 +1220,7 @@ impl Engine {
         self.check_console_source(
             pid,
             handle,
-            SESSION_OBSERVE_BASE..OBJECT_COUNT,
+            SESSION_OBSERVE_BASE..ARTIFACT_FILL_BASE,
             SESSION_OBSERVE,
         )
         .map(|_| ())
@@ -2168,6 +2198,7 @@ impl Engine {
             .chain(self.anchors.iter_mut())
             .chain(self.session_issue.iter_mut())
             .chain(self.session_observe.iter_mut())
+            .chain(self.artifact_fill.iter_mut())
         {
             if e.live && e.owner == pid {
                 e.open = false;
@@ -2310,8 +2341,11 @@ impl Engine {
         } else if i < SESSION_OBSERVE_BASE {
             let n = self.session_issue[i - SESSION_ISSUE_BASE];
             n.live && n.generation == id.generation
-        } else if i < OBJECT_COUNT {
+        } else if i < ARTIFACT_FILL_BASE {
             let n = self.session_observe[i - SESSION_OBSERVE_BASE];
+            n.live && n.generation == id.generation
+        } else if i < OBJECT_COUNT {
+            let n = self.artifact_fill[i - ARTIFACT_FILL_BASE];
             n.live && n.generation == id.generation
         } else {
             false
@@ -2345,8 +2379,10 @@ impl Engine {
             self.anchors[i - ANCHOR_BASE].open
         } else if i < SESSION_OBSERVE_BASE {
             self.session_issue[i - SESSION_ISSUE_BASE].open
-        } else {
+        } else if i < ARTIFACT_FILL_BASE {
             self.session_observe[i - SESSION_OBSERVE_BASE].open
+        } else {
+            self.artifact_fill[i - ARTIFACT_FILL_BASE].open
         }
     }
     fn allowed_rights(&self, id: Id) -> u64 {
@@ -2377,8 +2413,10 @@ impl Engine {
             ANCHOR
         } else if i < SESSION_OBSERVE_BASE {
             SESSION_ISSUE
-        } else {
+        } else if i < ARTIFACT_FILL_BASE {
             SESSION_OBSERVE
+        } else {
+            ARTIFACT_FILL_RIGHTS
         }
     }
     fn object_refs(&mut self, id: Id) -> &mut u32 {
@@ -2409,8 +2447,10 @@ impl Engine {
             &mut self.anchors[i - ANCHOR_BASE].nodes
         } else if i < SESSION_OBSERVE_BASE {
             &mut self.session_issue[i - SESSION_ISSUE_BASE].nodes
-        } else {
+        } else if i < ARTIFACT_FILL_BASE {
             &mut self.session_observe[i - SESSION_OBSERVE_BASE].nodes
+        } else {
+            &mut self.artifact_fill[i - ARTIFACT_FILL_BASE].nodes
         }
     }
     fn attach(&mut self, p: usize, s: usize, node: Id) -> u64 {
@@ -2598,6 +2638,7 @@ impl Engine {
             .chain(self.anchors.iter_mut())
             .chain(self.session_issue.iter_mut())
             .chain(self.session_observe.iter_mut())
+            .chain(self.artifact_fill.iter_mut())
         {
             if e.live && e.nodes == 0 {
                 let (generation, retired) = advance(e.generation);
@@ -2654,6 +2695,8 @@ impl Engine {
             retired_artifact_map_objects: 0,
             artifact_verify_objects: 0,
             retired_artifact_verify_objects: 0,
+            artifact_fill_objects: 0,
+            retired_artifact_fill_objects: 0,
             anchor_objects: 0,
             retired_anchor_objects: 0,
             state_digest: self.state_digest(),
@@ -2730,6 +2773,10 @@ impl Engine {
         for e in &self.artifact_verify {
             s.artifact_verify_objects += usize::from(e.live);
             s.retired_artifact_verify_objects += usize::from(e.retired);
+        }
+        for e in &self.artifact_fill {
+            s.artifact_fill_objects += usize::from(e.live);
+            s.retired_artifact_fill_objects += usize::from(e.retired);
         }
         for e in &self.anchors {
             s.anchor_objects += usize::from(e.live);
@@ -2837,6 +2884,11 @@ impl Engine {
             .count();
         usage.artifact_verify_objects = self
             .artifact_verify
+            .iter()
+            .filter(|object| object.live && object.owner == pid)
+            .count();
+        usage.artifact_fill_objects = self
+            .artifact_fill
             .iter()
             .filter(|object| object.live && object.owner == pid)
             .count();
@@ -2965,6 +3017,7 @@ impl Engine {
             .chain(self.anchors.iter())
             .chain(self.session_issue.iter())
             .chain(self.session_observe.iter())
+            .chain(self.artifact_fill.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -3112,6 +3165,7 @@ impl Engine {
             .chain(self.anchors.iter())
             .chain(self.session_issue.iter())
             .chain(self.session_observe.iter())
+            .chain(self.artifact_fill.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -3265,6 +3319,7 @@ impl Engine {
             .chain(self.anchors.iter())
             .chain(self.session_issue.iter())
             .chain(self.session_observe.iter())
+            .chain(self.artifact_fill.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -3412,6 +3467,7 @@ impl Engine {
             .chain(self.anchors.iter())
             .chain(self.session_issue.iter())
             .chain(self.session_observe.iter())
+            .chain(self.artifact_fill.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -3659,6 +3715,7 @@ impl Engine {
             (ANCHOR_BASE, self.anchors.as_slice()),
             (SESSION_ISSUE_BASE, self.session_issue.as_slice()),
             (SESSION_OBSERVE_BASE, self.session_observe.as_slice()),
+            (ARTIFACT_FILL_BASE, self.artifact_fill.as_slice()),
         ] {
             for (i, e) in device.iter().enumerate() {
                 if e.generation == 0
@@ -4459,7 +4516,7 @@ mod digest_differential {
                 }
             }
             let snapshot = e.clone();
-            for set in 0..21 {
+            for set in 0..22 {
                 e = snapshot.clone();
                 match set {
                     0 => e.processes[15].slots[255].generation = u32::MAX,
@@ -4483,7 +4540,8 @@ mod digest_differential {
                     18 => e.power[0].owner = u64::MAX,
                     // L01 artifact rights (B review nit on #688).
                     19 => e.artifact_map[0].owner = u64::MAX,
-                    _ => e.artifact_verify[0].live = true,
+                    20 => e.artifact_verify[0].live = true,
+                    _ => e.artifact_fill[0].owner = u64::MAX,
                 };
                 same(&e);
                 assert_ne!(e.state_digest(), baseline);

@@ -15,6 +15,9 @@ mod m2;
 #[cfg(feature = "native-smp-legacy")]
 #[path = "m2_legacy/mod.rs"]
 mod m2;
+// m2_legacy never compiles m2/m3.rs: the FR-R02 cycle events would be absent.
+#[cfg(all(feature = "native-smp-legacy", feature = "diag-cycle-memory"))]
+compile_error!("diag-cycle-memory exists only in the current m2 kernel");
 // The legacy keyring has no B01-T2 cases; it would silently run another case.
 #[cfg(all(
     feature = "native-smp-legacy",
@@ -24,6 +27,9 @@ mod m2;
     )
 ))]
 compile_error!("B01-T2 keyring cases exist only in the current m2 kernel");
+// The legacy network service has no designated FR-R02 client; it would silently run the normal case.
+#[cfg(all(feature = "native-smp-legacy", feature = "test-net-service-baseline"))]
+compile_error!("the FR-R02 baseline profile exists only in the current m2 kernel");
 // P04 box 1 (K, #667 c7384111209): every NAS stage admits its administrator
 // through the A03 session calls, which live only in m2/m3.rs.
 #[cfg(all(feature = "native-smp-legacy", feature = "native-system-nas-probe"))]

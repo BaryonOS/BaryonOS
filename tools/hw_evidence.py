@@ -4,19 +4,25 @@ A record is ``docs/verification/<new-directory>/hw-evidence*.json`` with a
 detached OpenSSH signature ``<record>.sig`` over its exact bytes. The record
 binds a protocol id and version from ``docs/drivers/physical-protocols.json``,
 the HW-FR target from ``docs/drivers/hardware-matrix.json``, the image, source,
-inventory and serial-log hashes, the Secure Boot state, the operator and signer
-and one confirmation per forbidden action. Signatures are checked only by the
-standard ``ssh-keygen -Y verify`` tool; this module implements no cryptography.
-The inventory must agree with the run's own serial log: its PCI functions with
-the ``HWINV:PCI`` lines and count, its DMAR observation with the
-``HWINV:ACPI:DMAR`` line and the kernel's ACPI discovery marker, its CPUID vendor with the single
-``HWINV:CPUID`` line and its Secure Boot state with the single ``HWINV:SECUREBOOT`` line (``1`` enabled,
-``0`` disabled, ``ABSENT`` unknown). An unknown inventory state forbids every record that binds that
-inventory from claiming ``enabled``. A protocol may
+sanitised inventory and transcript hashes, the hashes of the raw inventory and
+serial log they were derived from (the raw files stay private), the Secure Boot
+state, the project-owner role and signer and one confirmation per forbidden
+action. Signatures are checked only by the standard ``ssh-keygen -Y verify``
+tool; this module implements no cryptography.
+
+Only sanitised files are published (``--sanitise``, ADR-HW-PRIVACY-ISOLATION-20261202 part B). Sanitisation
+first checks that the raw inventory agrees with the raw serial log: its PCI functions with the ``HWINV:PCI``
+lines and count, its DMAR observation with the ``HWINV:ACPI:DMAR`` line and the kernel's ACPI discovery marker,
+its CPUID vendor with the single ``HWINV:CPUID`` line and its Secure Boot state with the single
+``HWINV:SECUREBOOT`` line (``1`` enabled, ``0`` disabled, ``ABSENT`` unknown). It then emits default-deny: the
+inventory without PCI addresses and revisions, and a transcript of protocol markers only (failure markers without
+their content, wildcard tails only in a fixed token grammar, everything else dropped). The validator repeats the
+checks on the sanitised pair and requires the transcript to be its own sanitisation. An unknown inventory state
+forbids every record that binds that inventory from claiming ``enabled``. A protocol may
 be ``ready`` only while none of the owner decisions that block it is open, and a
 record is accepted only when the accepted records its protocol requires exist
-with the same target, ``source_sha256``, ``source_commit`` and inventory
-SHA-256. Every failure rejects the record (fail closed).
+with the same target, ``source_sha256``, ``source_commit``, raw inventory
+SHA-256 and sanitised inventory SHA-256. Every failure rejects the record (fail closed).
 
 Every file in a record directory must also pass the privacy scan (``--scan``, ``--scan-diff``): it rejects the
 excluded classes of ADR-HW-PRIVACY-ISOLATION-20261202 part B (addresses, identifiers, personal paths, secrets,
@@ -28,6 +34,7 @@ import argparse
 import base64
 import codecs
 import datetime
+import difflib
 import fnmatch
 import hashlib
 import json
@@ -85,12 +92,21 @@ MAX_DRHD = 64
 BASELINE_FORBIDDEN = ("no-firmware-flash", "no-firmware-settings-save", "no-bootorder-change",
                       "removable-media-only", "no-internal-disk-access", "no-secure-boot-key-change",
                       "no-personal-data")
+RECORD_SCHEMA = 2
 RECORD_KEYS = ("schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256",
-               "source_commit", "inventory", "serial_log", "secure_boot", "operator", "signer", "date",
-               "safety_confirmations", "steps", "dma_posture", "passed", "notes")
+               "source_commit", "inventory", "transcript", "raw_inventory_sha256", "raw_serial_log_sha256",
+               "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed",
+               "notes", "rig")
+# A role, never a name: the signer principal identifies the key holder (ADR-HW-PRIVACY-ISOLATION-20261202).
+OPERATOR = "project-owner"
+SANITISED_SCHEMA = 3
+SANITISED_KIND = "baryonos-hw-inventory-sanitised"
+SANITISED_PCI_FIELDS = ("vendor", "device", "class", "subclass", "prog_if")
+# Inventory summary markers kept in every protocol's transcript (the validator cross-checks them everywhere).
+SUMMARY_MARKERS = ("HWINV:CPUID:*", "HWINV:SECUREBOOT=*", "HWINV:ACPI:DMAR=*", "HWINV:PCI:COUNT=*")
 TOP_KEYS = {"schema", "namespace", "allowed_signers", "scope", "signing", "forbidden_action_catalogue",
             "baseline_forbidden_actions", "record_fields", "inventory_format", "hwinv_marker_format",
-            "protocols"}
+            "sanitisation", "protocols"}
 PROTOCOL_KEYS = {"id", "version", "criterion", "fr_rows", "title", "profile", "devices", "image", "status",
                  "blocking_reasons", "markers_implemented", "preconditions", "prerequisites", "steps",
                  "required_markers", "failure_markers", "device_markers", "forbidden_actions", "recovery_route",
@@ -118,13 +134,34 @@ HWINV_PCI_LINE = re.compile(r"HWINV:PCI:([0-9a-f]{4}:[0-9a-f]{2}:[0-1][0-9a-f]\.
                             r"([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2})")
 HWINV_PCI_COUNT = re.compile(r"HWINV:PCI:COUNT=(0|[1-9][0-9]{0,3})")
 KERNEL_DMAR = re.compile(r"ACPI:(?:UNAVAILABLE:NO_DMAR(?:_UNITS)?|DISCOVERY:MCFG_DMAR)")
-HWINV_CPUID = re.compile(r"HWINV:CPUID:VENDOR=([ -~]{12}):HYPERVISOR=([01])")
+CPUID_VENDOR = re.compile(r"[ -~]{12}")
+HWINV_CPUID = re.compile(rf"HWINV:CPUID:VENDOR=({CPUID_VENDOR.pattern}):HYPERVISOR=([01])")
+# CPUID leaf 0 vendor IDs of x86-64 processors. The inventory is published, so default deny: an unlisted vendor
+# string is rejected even when no HWINV:CPUID line binds it, and a new vendor needs an entry here first.
+CPUID_VENDORS = frozenset({"GenuineIntel", "AuthenticAMD", "HygonGenuine", "CentaurHauls", "  Shanghai  "})
 HWINV_SECUREBOOT = re.compile(r"HWINV:SECUREBOOT=(0|1|ABSENT)")
 # Inventory secure_boot value each HWINV:SECUREBOOT observation requires; an absent variable is unknown, not disabled.
 SECUREBOOT_STATES = {"1": "enabled", "0": "disabled", "ABSENT": "unknown"}
 # The START marker reports the playback duration that sets the completion deadline (H03-AV step S7).
 HDA_START = re.compile(r"HDA:PLAYBACK:START:MS=([1-9][0-9]{0,5})")
 INSTALL_TARGET = "INSTALL:TARGET:"
+_PCI_BDF = r"[0-9a-f]{4}:[0-9a-f]{2}:[01][0-9a-f]\.[0-7]"
+_PM1 = r"0x[0-9a-f]{4}:SLP_TYP=[0-7]:SCI_EN=[01]"
+# Full-line grammar of every non-failure wildcard marker: a transcript keeps a wildcard line only when it matches,
+# and a catalogue wildcard marker without a grammar is rejected. Emitted today: HWINV (kernel/src/m2/hw_inventory.rs),
+# G0:FRAMEBUFFER (kernel/src/graphics.rs), POWER:S5:PM1A (kernel/src/m2/power.rs), HDA:PLAYBACK:START. The
+# POWER:S3, HDA:CODEC (codec vendor and device id) and INSTALL:TARGET forms are the contract for emitters that do
+# not exist yet; their protocols stay blocked until markers_implemented.
+LINE_GRAMMARS = {
+    "HWINV:CPUID:*": HWINV_CPUID, "HWINV:SECUREBOOT=*": HWINV_SECUREBOOT, HWINV_DMAR_MARKER: HWINV_DMAR,
+    HWINV_PCI_COUNT_MARKER: HWINV_PCI_COUNT, "HDA:PLAYBACK:START:*": HDA_START,
+    "G0:FRAMEBUFFER:*": re.compile(r"G0:FRAMEBUFFER:[1-9][0-9]{0,4}:[1-9][0-9]{0,4}:[1-9][0-9]{0,5}:[0-9]{1,2}"),
+    "POWER:S5:PM1A=*": re.compile(rf"POWER:S5:PM1A={_PM1}"), "POWER:S3:PM1A=*": re.compile(rf"POWER:S3:PM1A={_PM1}"),
+    "HDA:CODEC:*": re.compile(r"HDA:CODEC:[0-9a-f]{4}:[0-9a-f]{4}"),
+    "INSTALL:TARGET:*": re.compile(rf"INSTALL:TARGET:(?:USB-MSC|NVME|AHCI):{_PCI_BDF}"),
+    "INSTALL:TARGET:NVME:*": re.compile(rf"INSTALL:TARGET:NVME:{_PCI_BDF}"),
+    "INSTALL:TARGET:AHCI:*": re.compile(rf"INSTALL:TARGET:AHCI:{_PCI_BDF}"),
+}
 # Point sizes of uncompressed SEC1 points (RFC 5656 section 3.1).
 EC_POINT_SIZES = {"nistp256": 65, "nistp384": 97, "nistp521": 133}
 MAX_JSON, MAX_LOG, MAX_SIG, MAX_SIGNERS = 1 << 20, 4 << 20, 64 << 10, 64 << 10
@@ -323,6 +360,8 @@ def scan_files(root: Path, directory: Path, physical: bool = True) -> list[str]:
                                 "(default deny)")
                 continue
             problems.extend(scan_bytes(label, data, physical))
+        elif not path.is_dir():  # FIFO, socket or device: never opened, as reading a FIFO can block
+            problems.append(f"{_shown(label, physical)[0]}: special file (default deny)")
     return problems
 
 
@@ -332,10 +371,12 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
 
     Removed lines are ignored, so a change that only sanitises existing text passes. The public tier applies by
     default; physical=True adds the physical rules and rejects every changed binary file and non-UTF-8 line.
+    Text conversion is off, and in the public tier a file git shows as binary (real binary content or a "-diff"
+    attribute) is scanned blob by blob, so an attribute or diff driver cannot hide added text.
     """
     _require(re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._/~^-]*", base) is not None, f"unsafe revision {base!r}")
     run = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "diff", "--unified=0", "--no-color",
-                          "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMRT", base,
+                          "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMRT", base,
                           "--", *pathspecs],
                          capture_output=True, check=False)
     _require(run.returncode == 0, f"git diff against {base!r} failed")
@@ -381,7 +422,34 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
             destination(_git_unquote(raw[4:])[2:])
         elif raw.startswith("Binary files ") and physical:
             problems.append(f"{label}: binary file changed (default deny)")
+        elif raw.startswith("Binary files "):
+            problems.extend(f"{label}:{number}: {rule}" for number, rule in _binary_added(root, base, path))
     return problems
+
+
+def _blob_lines(data: bytes, errors: str = "replace") -> list[str]:
+    """Lines of a blob with NUL bytes dropped, so UTF-16 text of ASCII characters still reads as text."""
+    return data.replace(b"\x00", b"").decode("utf-8", errors).splitlines()
+
+
+def _binary_added(root: Path, base: str, path: str) -> list[tuple[int, str]]:
+    """Public-tier (line, rule) hits in the lines the working-tree file adds against its blob at base.
+
+    Content that is not text even without NUL bytes (an archive, an image) is skipped: compressed bytes match the
+    public rules by chance (a sanitised .json.gz did), and tools/privacy_diff_scan.py checks those bytes in CI."""
+    target = root / path
+    try:
+        _require(path != "", "binary change without a file name")
+        new = _blob_lines(os.readlink(target).encode() if target.is_symlink() else target.read_bytes(), "strict")
+    except OSError:  # its message would echo a local path
+        raise EvidenceError("a changed binary file is unreadable (fail closed)") from None
+    except UnicodeDecodeError:
+        return []
+    old = subprocess.run(["git", "-C", str(root), "cat-file", "blob", f"{base}:{path}"], capture_output=True)
+    old_lines = _blob_lines(old.stdout) if old.returncode == 0 else []
+    added = [index for tag, _, _, start, end in difflib.SequenceMatcher(None, old_lines, new, autojunk=False)
+             .get_opcodes() if tag in ("insert", "replace") for index in range(start, end)]
+    return [(index + 1, rule) for index in added for _, rule in scan_text(new[index], physical=False)]
 
 
 def _text_list(value: object, label: str, *, empty: bool = False) -> list[str]:
@@ -480,10 +548,13 @@ def load_protocols(root: Path = ROOT) -> dict[str, dict]:
     root = root.resolve(strict=True)
     doc = _json(repo_file(root, PROTOCOLS.as_posix()))
     _require(isinstance(doc, dict) and set(doc) == TOP_KEYS, "protocol catalogue has unknown or missing keys")
-    _require(type(doc["schema"]) is int and doc["schema"] == 1, "unknown protocol catalogue schema")
+    _require(type(doc["schema"]) is int and doc["schema"] == 2, "unknown protocol catalogue schema")
     _require(doc["namespace"] == NAMESPACE and doc["allowed_signers"] == SIGNERS.as_posix(),
              "protocol catalogue namespace or signer file differs from the validator")
     _require(doc["record_fields"] == list(RECORD_KEYS), "record_fields differ from the validator's record schema")
+    _require(isinstance(doc["sanitisation"], dict) and doc["sanitisation"]
+             and all(isinstance(v, str) and v.strip() for v in doc["sanitisation"].values()),
+             "sanitisation must describe the transform as text")
     catalogue = doc["forbidden_action_catalogue"]
     _require(isinstance(catalogue, dict) and all(isinstance(v, str) and v.strip() for v in catalogue.values()),
              "invalid forbidden-action catalogue")
@@ -563,6 +634,9 @@ def load_protocols(root: Path = ROOT) -> dict[str, dict]:
                              f"{ident}: device marker {marker!r} ({device}) overlaps {other!r} ({owner}); "
                              "markers are shared between devices")
                 claimed.append((device, marker))
+        wildcards = [m for m in [*protocol["required_markers"], *(m for ms in device_markers.values() for m in ms)]
+                     if m.endswith("*") and m not in LINE_GRAMMARS]
+        _require(not wildcards, f"{ident}: wildcard marker(s) {', '.join(wildcards)} have no sanitisation grammar")
         forbidden = _text_list(protocol["forbidden_actions"], f"{ident} forbidden_actions")
         _require(len(set(forbidden)) == len(forbidden) and set(forbidden) <= set(catalogue)
                  and set(BASELINE_FORBIDDEN) <= set(forbidden), f"{ident}: forbidden actions omit the baseline")
@@ -714,20 +788,31 @@ def _sha256_ref(root: Path, record_dir: Path, value: object, label: str) -> byte
     return data
 
 
-def _inventory(data: bytes) -> dict:
+def _pci_key(function: object) -> str:
+    return json.dumps(function, sort_keys=True)
+
+
+def _inventory(data: bytes, sanitised: bool = False) -> dict:
+    """Parse a raw (schema 2) or sanitised (schema 3) inventory; both share every check they have in common."""
     try:
         inventory = json.loads(data)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise EvidenceError(f"inventory is not valid JSON: {error}") from error
-    _require(isinstance(inventory, dict)
-             and set(inventory) == {"schema", "kind", "cpuid", "secure_boot", "acpi", "pci"}
-             and type(inventory["schema"]) is int and inventory["schema"] == 2
-             and inventory["kind"] == "baryonos-hw-inventory",
+        # The decoder's own message can quote raw input bytes.
+        raise EvidenceError(f"inventory is not valid JSON ({type(error).__name__})") from error
+    keys, schema, kind, fields = ({"schema", "kind", "cpuid", "secure_boot", "acpi", "pci"}, 2,
+                                  "baryonos-hw-inventory", PCI_FIELDS)
+    if sanitised:
+        keys, schema, kind, fields = keys | {"pci_count"}, SANITISED_SCHEMA, SANITISED_KIND, SANITISED_PCI_FIELDS
+    _require(isinstance(inventory, dict) and set(inventory) == keys
+             and type(inventory["schema"]) is int and inventory["schema"] == schema and inventory["kind"] == kind,
              "inventory has an unknown format")
     cpuid = inventory["cpuid"]
     _require(isinstance(cpuid, dict) and set(cpuid) == {"vendor", "hypervisor_bit"}
              and isinstance(cpuid["vendor"], str) and type(cpuid["hypervisor_bit"]) is bool,
              "inventory lacks the CPUID vendor and hypervisor bit")
+    # Never echo the vendor: it may be raw text that must not leave the private input.
+    _require(CPUID_VENDOR.fullmatch(cpuid["vendor"]) is not None and cpuid["vendor"] in CPUID_VENDORS,
+             "inventory CPUID vendor is not a listed 12-character x86-64 CPUID vendor ID")
     _require(not cpuid["hypervisor_bit"], "virtual capture: inventory records the CPUID hypervisor bit")
     _require(_member(inventory["secure_boot"], {"enabled", "disabled", "unknown"}),
              "inventory Secure Boot state invalid")
@@ -740,17 +825,34 @@ def _inventory(data: bytes) -> dict:
     pci = inventory["pci"]
     _require(isinstance(pci, list) and 0 < len(pci) <= 1024, "inventory lists no PCI functions")
     for function in pci:
-        _require(isinstance(function, dict) and set(function) == {"address", "vendor", "device", "class",
-                                                                  "subclass", "prog_if", "revision"}
-                 and isinstance(function["address"], str) and PCI_ADDRESS.fullmatch(function["address"])
+        _require(isinstance(function, dict) and set(function) == set(fields)
+                 and (sanitised or (isinstance(function["address"], str) and PCI_ADDRESS.fullmatch(function["address"])))
                  and all(isinstance(function[k], str) and HEX4.fullmatch(function[k]) for k in ("vendor", "device"))
                  and all(isinstance(function[k], str) and HEX2.fullmatch(function[k])
-                         for k in ("class", "subclass", "prog_if", "revision")), "invalid inventory PCI function")
+                         for k in fields if k not in ("address", "vendor", "device")), "invalid inventory PCI function")
         vendor = function["vendor"]
         _require(vendor not in HYPERVISOR_PCI_VENDORS,
                  f"virtual capture: PCI vendor {vendor} ({HYPERVISOR_PCI_VENDORS.get(vendor)}) is not physical")
-    _require(len({function["address"] for function in pci}) == len(pci), "inventory lists a PCI address twice")
+    if sanitised:
+        _require(type(inventory["pci_count"]) is int and inventory["pci_count"] == len(pci),
+                 "inventory pci_count differs from its PCI functions")
+        _require(pci == sorted(pci, key=_pci_key), "sanitised inventory PCI functions are not in canonical order")
+    else:
+        _require(len({function["address"] for function in pci}) == len(pci), "inventory lists a PCI address twice")
     return inventory
+
+
+def sanitise_inventory(inventory: dict) -> dict:
+    """The publishable form of a raw inventory: PCI addresses and revisions dropped, functions in canonical order.
+
+    Values are copied as they are, so a malformed input stays malformed for the validator to reject."""
+    pci = inventory.get("pci")
+    if isinstance(pci, list):
+        pci = sorted(({k: f.get(k) for k in SANITISED_PCI_FIELDS} if isinstance(f, dict) else f for f in pci),
+                     key=_pci_key)
+    return dict(schema=SANITISED_SCHEMA, kind=SANITISED_KIND, cpuid=inventory.get("cpuid"),
+                secure_boot=inventory.get("secure_boot"), acpi=inventory.get("acpi"),
+                pci_count=len(pci) if isinstance(pci, list) else None, pci=pci)
 
 
 def _matches(marker: str, line: str) -> bool:
@@ -774,7 +876,8 @@ def pci_log_problem(lines: list[str], pci: list[dict], *, required: bool) -> str
 
     When the log names HWINV:PCI anywhere, or the protocol requires HWINV:PCI:COUNT (HW-INV), the log must list
     every inventory PCI function exactly once as an HWINV:PCI line and nothing else, and carry exactly one
-    HWINV:PCI:COUNT equal to their number.
+    HWINV:PCI:COUNT equal to their number. Messages carry no line content or PCI address: they reach the
+    sanitiser's command line, and the sanitiser drops addresses.
     """
     listed, counts = [], []
     for line in lines:
@@ -785,7 +888,7 @@ def pci_log_problem(lines: list[str], pci: list[dict], *, required: bool) -> str
         elif (function := HWINV_PCI_LINE.fullmatch(line)) is not None:
             listed.append(function.groups())
         else:
-            return f"malformed HWINV:PCI line {line!r}"
+            return "malformed HWINV:PCI line"
     if not (required or listed or counts):
         return None
     if len(counts) != 1:
@@ -793,11 +896,10 @@ def pci_log_problem(lines: list[str], pci: list[dict], *, required: bool) -> str
     if len(set(listed)) != len(listed):
         return "serial log lists a PCI function twice"
     inventory = {tuple(function[key] for key in PCI_FIELDS) for function in pci}
-    missing, extra = sorted(inventory - set(listed)), sorted(set(listed) - inventory)
+    missing, extra = len(inventory - set(listed)), len(set(listed) - inventory)
     if missing or extra:
-        return ("HWINV:PCI lines differ from inventory.pci (absent from the log: "
-                f"{', '.join(f[0] for f in missing) or 'none'}; absent from the inventory: "
-                f"{', '.join(f[0] for f in extra) or 'none'})")
+        return (f"HWINV:PCI lines differ from inventory.pci ({missing} function(s) absent from the log; "
+                f"{extra} absent from the inventory)")
     if counts[0] != len(listed):
         return f"HWINV:PCI:COUNT={counts[0]} differs from the {len(listed)} listed PCI functions"
     return None
@@ -833,6 +935,145 @@ def outcome(protocol: dict, lines: list[str], steps: list[dict]) -> str | None:
     return None
 
 
+def _log_consistency(protocol: dict, inventory: dict, lines: list[str], *, raw: bool) -> None:
+    """Cross-check a serial log (raw) or transcript (sanitised) against its inventory of the same form.
+
+    Record-dependent checks (the record's own Secure Boot claim) stay in the validator."""
+    for line in lines:
+        _require(not (line.startswith("HWINV:CPUID:") and "HYPERVISOR=1" in line),
+                 "virtual capture: serial log records the CPUID hypervisor bit")
+        vendor = HWINV_PCI.match(line)
+        _require(vendor is None or vendor.group(1).lower() not in HYPERVISOR_PCI_VENDORS,
+                 f"virtual capture: serial log lists PCI vendor {vendor and vendor.group(1)}")
+    cpuid_lines = [line for line in lines if line.startswith("HWINV:CPUID:")]
+    _require(len(cpuid_lines) <= 1, "serial log repeats the HWINV:CPUID observation")
+    for line in cpuid_lines:
+        cpuid = HWINV_CPUID.fullmatch(line)
+        _require(cpuid is not None, "malformed HWINV:CPUID marker")
+        _require(cpuid[1] == inventory["cpuid"]["vendor"], "serial log CPUID vendor contradicts the inventory")
+    secure_lines = [line for line in lines if line.startswith("HWINV:SECUREBOOT")]
+    _require(len(secure_lines) <= 1, "serial log repeats the HWINV:SECUREBOOT observation")
+    for line in secure_lines:
+        secure = HWINV_SECUREBOOT.fullmatch(line)
+        _require(secure is not None, "malformed HWINV:SECUREBOOT marker")
+        _require(inventory["secure_boot"] == SECUREBOOT_STATES[secure[1]],
+                 f"serial log Secure Boot observation {secure[1]} contradicts the inventory "
+                 f"(secure_boot={inventory['secure_boot']})")
+    start_lines = [line for line in lines if line.startswith("HDA:PLAYBACK:START")]
+    _require(len(start_lines) <= 1, "serial log repeats HDA:PLAYBACK:START")
+    for line in start_lines:
+        _require(HDA_START.fullmatch(line) is not None,
+                 "malformed HDA:PLAYBACK:START marker; expected HDA:PLAYBACK:START:MS=<n>")
+    # One install target per run: a later target line (for example during recovery) cannot rebind the claim.
+    _require(sum(INSTALL_TARGET in line for line in lines) <= 1, "serial log repeats INSTALL:TARGET")
+    dmar_lines = [line for line in lines if line.startswith("HWINV:ACPI:DMAR=")]
+    _require(len(dmar_lines) <= 1, "serial log repeats the HWINV:ACPI:DMAR observation")
+    for line in dmar_lines:
+        dmar = HWINV_DMAR.fullmatch(line)
+        _require(dmar is not None and int(dmar[2]) <= MAX_DRHD, "malformed DMAR marker")
+        _require((dmar[1].lower(), int(dmar[2])) == (inventory["acpi"]["dmar"], inventory["acpi"]["drhd_units"]),
+                 "serial log DMAR observation contradicts the inventory")
+    acpi = inventory["acpi"]
+    for line in lines:
+        for found in KERNEL_DMAR.finditer(line):
+            state, low, high = KERNEL_DMAR_STATES[found[0]]
+            _require(acpi["dmar"] == state and low <= acpi["drhd_units"] <= (MAX_DRHD if high is None else high),
+                     f"kernel ACPI marker {found[0]} in the serial log contradicts the inventory "
+                     f"(acpi.dmar={acpi['dmar']}, drhd_units={acpi['drhd_units']})")
+    required = HWINV_PCI_COUNT_MARKER in protocol["required_markers"]
+    if raw:
+        pci_problem = pci_log_problem(lines, inventory["pci"], required=required)
+        _require(pci_problem is None, f"inventory not bound to the serial log: {pci_problem}")
+    else:
+        pci_lines = [line for line in lines if "HWINV:PCI:" in line.upper()]
+        _require(all(HWINV_PCI_COUNT.fullmatch(line) for line in pci_lines),
+                 "sanitised transcript carries an HWINV:PCI line other than the count")
+        _require(not (required or pci_lines)
+                 or [int(HWINV_PCI_COUNT.fullmatch(line)[1]) for line in pci_lines] == [inventory["pci_count"]],
+                 "transcript must carry exactly one HWINV:PCI:COUNT equal to the inventory pci_count")
+    if any(marker.endswith(CONTAINED_SUFFIX) for marker in protocol["required_markers"]):
+        _require(acpi["dmar"] == "present" and acpi["drhd_units"] >= 1,
+                 f"{protocol['id']} needs an inventory with an ACPI DMAR table and at least one DRHD unit")
+    for device in protocol["devices"]:
+        wanted = DEVICE_PCI_CLASS.get(device)
+        if wanted is not None:
+            _require(any((f["class"], f["subclass"], f["prog_if"]) == wanted for f in inventory["pci"]),
+                     f"inventory lists no {device} PCI function (class {'/'.join(wanted)})")
+
+
+def sanitise_lines(protocol: dict, lines: list[str]) -> list[str]:
+    """Default-deny transcript of a serial log: only protocol markers survive, the rest is dropped.
+
+    Each boot-marker occurrence becomes one bare marker; a failure-marker line becomes the marker without its
+    content; kernel ACPI discovery tokens are kept as tokens; an exact marker line is kept; a wildcard marker line
+    is kept only when it matches its LINE_GRAMMARS entry and is refused (EvidenceError) otherwise. The result is a
+    fixed point: sanitising it again changes nothing.
+    """
+    markers = [*protocol["required_markers"], *(m for ms in protocol["device_markers"].values() for m in ms),
+               *SUMMARY_MARKERS]
+    kept = []
+    for number, raw in enumerate(lines, 1):
+        line = raw.strip()
+        if BOOT_MARKER in line:
+            kept += [BOOT_MARKER] * line.count(BOOT_MARKER)
+            continue
+        failure = next((m for m in protocol["failure_markers"] if _matches(m, line)), None)
+        if failure is not None:
+            kept.append(failure.removesuffix("*"))
+            continue
+        if tokens := KERNEL_DMAR.findall(line):
+            kept += tokens
+            continue
+        hits = [m for m in markers if line and _matches(m, line)]
+        if any(not m.endswith("*") or (m in LINE_GRAMMARS and LINE_GRAMMARS[m].fullmatch(line)) for m in hits):
+            kept.append(line)
+        elif hits:
+            # Name the marker and line number only: the refused content may be exactly what must not be published.
+            raise EvidenceError(f"serial line {number}: {hits[0]} content is outside its sanitisation grammar; refused")
+    return kept
+
+
+def encode_transcript(lines: list[str]) -> bytes:
+    return "".join(line + "\n" for line in lines).encode("ascii")
+
+
+def _all_pass(protocol: dict) -> list[dict]:
+    return [dict(id=step["id"], result="pass") for step in protocol["steps"]]
+
+
+def sanitise(protocol_id: str, raw_inventory: bytes, raw_log: bytes, root: Path = ROOT) -> dict:
+    """Turn a private raw inventory and serial log into the publishable inventory and transcript.
+
+    The raw pair must agree first; sanitisation must not change the run's outcome or any device's marker
+    presence, its result must pass the same checks in sanitised form and the privacy scan, or nothing is returned.
+    """
+    protocols = load_protocols(root)
+    _require(protocol_id in protocols, f"unknown protocol {protocol_id!r}")
+    protocol = protocols[protocol_id]
+    _require(len(raw_inventory) <= MAX_JSON and len(raw_log) <= MAX_LOG, "raw input too large")
+    inventory = _inventory(raw_inventory)
+    lines = [line.strip() for line in raw_log.decode("utf-8", "replace").splitlines()]
+    _log_consistency(protocol, inventory, lines, raw=True)
+    clean = sanitise_inventory(inventory)
+    inventory_bytes = (json.dumps(clean, indent=2) + "\n").encode("ascii")
+    transcript_lines = sanitise_lines(protocol, lines)
+    transcript = encode_transcript(transcript_lines)
+    _log_consistency(protocol, _inventory(inventory_bytes, sanitised=True), transcript_lines, raw=False)
+    _require(sanitise_lines(protocol, transcript_lines) == transcript_lines, "sanitisation is not a fixed point")
+    steps = _all_pass(protocol)
+    _require((outcome(protocol, lines, steps) is None) == (outcome(protocol, transcript_lines, steps) is None),
+             "sanitisation would change the run's outcome; refused")
+    for device, listed in protocol["device_markers"].items():
+        _require(all(any(_matches(m, line) for line in lines) for m in listed)
+                 == all(any(_matches(m, line) for line in transcript_lines) for m in listed),
+                 f"sanitisation would change the transport markers of device {device}; refused")
+    leaks = scan_bytes("inventory.json", inventory_bytes) + scan_bytes("transcript.log", transcript)
+    _require(not leaks, "privacy scan rejected the sanitised output: " + "; ".join(leaks))
+    return dict(inventory=inventory_bytes, transcript=transcript,
+                raw_inventory_sha256=hashlib.sha256(raw_inventory).hexdigest(),
+                raw_serial_log_sha256=hashlib.sha256(raw_log).hexdigest())
+
+
 def is_record_path(name: str) -> bool:
     parts = PurePosixPath(name).parts
     return len(parts) >= 4 and parts[:2] == EVIDENCE and fnmatch.fnmatchcase(parts[-1], RECORD_GLOB)
@@ -854,6 +1095,10 @@ def _record_protocol(path: Path) -> object:
 
 def _require_prerequisites(root: Path, name: str, summary: dict, active: frozenset[str]) -> None:
     """Require an accepted, passing prerequisite record with the same target, source hash, commit and inventory.
+
+    The raw inventory hash is only asserted by the record; the sanitised inventory hash is verified against its
+    file, and sanitisation is deterministic, so both must match. raw_serial_log_sha256 is likewise only asserted
+    by the signer: nothing checks it against a file, and prerequisites do not bind it.
 
     Every candidate is fully validated (signature, protocol status, owner decisions and its own prerequisites);
     a candidate that fails validation never counts.
@@ -878,11 +1123,12 @@ def _require_prerequisites(root: Path, name: str, summary: dict, active: frozens
                 continue
             found = (other["protocol"] == required and other["passed"] is True
                      and all(other[key] == summary[key]
-                             for key in ("target", "source_sha256", "source_commit", "inventory_sha256")))
+                             for key in ("target", "source_sha256", "source_commit", "raw_inventory_sha256",
+                                     "inventory_sha256")))
             if found:
                 break
         _require(found, f"precondition unmet: no accepted, passing {required} record with the same target, "
-                        "source_sha256, source_commit and inventory SHA-256")
+                        "source_sha256, source_commit, raw inventory SHA-256 and sanitised inventory SHA-256")
 
 
 def validate_record(name: str | Path, root: Path = ROOT) -> dict:
@@ -894,10 +1140,11 @@ def validate_record(name: str | Path, root: Path = ROOT) -> dict:
 
 
 def _validate_record(name: str, root: Path, active: frozenset[str]) -> dict:
-    _require(is_record_path(name), f"{name}: records must be docs/verification/<dir>/{RECORD_GLOB}")
+    shown = _shown(name, True)[0]  # a record path that hits a privacy rule is never echoed
+    _require(is_record_path(name), f"{shown}: records must be docs/verification/<dir>/{RECORD_GLOB}")
     path = repo_file(root, name)
     _require(is_record_path(path.relative_to(root).as_posix()),
-             f"{name}: records must be docs/verification/<dir>/{RECORD_GLOB}")
+             f"{shown}: records must be docs/verification/<dir>/{RECORD_GLOB}")
     data = _read(path, MAX_JSON)
     # Publication gate: every file in the record directory must pass the privacy scan, before any signature work.
     leaks = scan_files(root, path.parent)
@@ -917,7 +1164,7 @@ def _validate_record(name: str, root: Path, active: frozenset[str]) -> dict:
     verify_signature(root, path, data, signer)
 
     _require(set(record) == set(RECORD_KEYS), "record has unknown or missing fields")
-    _require(type(record["schema"]) is int and record["schema"] == 1 and record["kind"] == NAMESPACE,
+    _require(type(record["schema"]) is int and record["schema"] == RECORD_SCHEMA and record["kind"] == NAMESPACE,
              "unknown record schema or kind")
     protocols = load_protocols(root)
     reference = record["protocol"]
@@ -945,16 +1192,29 @@ def _validate_record(name: str, root: Path, active: frozenset[str]) -> dict:
              "source_sha256 must be a lowercase SHA-256")
     _require(isinstance(record["source_commit"], str) and HEX40.fullmatch(record["source_commit"]),
              "source_commit must be a full lowercase commit id")
-    inventory = _inventory(_sha256_ref(root, path.parent, record["inventory"], "inventory"))
-    log = _sha256_ref(root, path.parent, record["serial_log"], "serial log").decode("utf-8", "replace")
-    lines = [line.strip() for line in log.splitlines()]
+    inventory = _inventory(_sha256_ref(root, path.parent, record["inventory"], "inventory"), sanitised=True)
+    transcript = _sha256_ref(root, path.parent, record["transcript"], "transcript")
+    try:
+        lines = transcript.decode("ascii").splitlines()
+    except UnicodeDecodeError as error:
+        raise EvidenceError("transcript is not ASCII, so it is not sanitised") from error
+    # Default deny: the directory holds exactly one record, its signature, its two files and an optional README.
+    allowed = {path.name, path.name + ".sig", "README.md", PurePosixPath(record["inventory"]["path"]).name,
+               PurePosixPath(record["transcript"]["path"]).name}
+    # An allowed name counts only as a regular file: a directory under it would admit unsanitised nested files.
+    extra = sorted(entry.name for entry in path.parent.iterdir()
+                   if entry.name not in allowed or entry.is_symlink() or not entry.is_file())
+    _require(not extra, f"record directory holds entries outside the record (default deny): {', '.join(extra)}")
+    for key in ("raw_inventory_sha256", "raw_serial_log_sha256"):
+        _require(isinstance(record[key], str) and HEX64.fullmatch(record[key]) is not None,
+                 f"{key} must be a lowercase SHA-256")
+    _require(record["rig"] is None, "rig must be null until the rig registration (ISO-2c, R02) defines it")
     _require(_member(record["secure_boot"], {"enabled", "disabled"}), "secure_boot must be enabled or disabled")
     # An unknown inventory state cannot support an enabled claim in any record, whatever its own log shows.
     _require(inventory["secure_boot"] == record["secure_boot"]
              or (inventory["secure_boot"] == "unknown" and record["secure_boot"] == "disabled"),
              "Secure Boot state differs between record and inventory")
-    _require(isinstance(record["operator"], str) and 0 < len(record["operator"].strip()) <= 128
-             and record["operator"].isprintable(), "operator identity missing")
+    _require(record["operator"] == OPERATOR, f"operator must be the role {OPERATOR!r}, never a name")
     date = record["date"]
     _require(isinstance(date, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", date), "date must be YYYY-MM-DD")
     try:
@@ -979,61 +1239,14 @@ def _validate_record(name: str, root: Path, active: frozenset[str]) -> dict:
     _require(type(record["passed"]) is bool, "passed must be boolean")
     _require(isinstance(record["notes"], str) and len(record["notes"]) <= 4000, "notes must be text")
     for line in lines:
-        _require(not (line.startswith("HWINV:CPUID:") and "HYPERVISOR=1" in line),
-                 "virtual capture: serial log records the CPUID hypervisor bit")
-        vendor = HWINV_PCI.match(line)
-        _require(vendor is None or vendor.group(1).lower() not in HYPERVISOR_PCI_VENDORS,
-                 f"virtual capture: serial log lists PCI vendor {vendor and vendor.group(1)}")
-    cpuid_lines = [line for line in lines if line.startswith("HWINV:CPUID:")]
-    _require(len(cpuid_lines) <= 1, "serial log repeats the HWINV:CPUID observation")
-    for line in cpuid_lines:
-        cpuid = HWINV_CPUID.fullmatch(line)
-        _require(cpuid is not None, f"malformed HWINV:CPUID marker {line!r}")
-        _require(cpuid[1] == inventory["cpuid"]["vendor"],
-                 f"serial log CPUID vendor {cpuid[1]!r} contradicts the inventory")
-    secure_lines = [line for line in lines if line.startswith("HWINV:SECUREBOOT")]
-    _require(len(secure_lines) <= 1, "serial log repeats the HWINV:SECUREBOOT observation")
-    for line in secure_lines:
         secure = HWINV_SECUREBOOT.fullmatch(line)
-        _require(secure is not None, f"malformed HWINV:SECUREBOOT marker {line!r}")
         # Firmware without the SecureBoot variable cannot have enforced it, whatever the operator recorded.
-        _require(secure[1] != "ABSENT" or record["secure_boot"] != "enabled",
+        _require(secure is None or secure[1] != "ABSENT" or record["secure_boot"] != "enabled",
                  "serial log Secure Boot observation ABSENT contradicts the record (secure_boot=enabled)")
-        _require(inventory["secure_boot"] == SECUREBOOT_STATES[secure[1]],
-                 f"serial log Secure Boot observation {secure[1]} contradicts the inventory "
-                 f"(secure_boot={inventory['secure_boot']})")
-    start_lines = [line for line in lines if line.startswith("HDA:PLAYBACK:START")]
-    _require(len(start_lines) <= 1, "serial log repeats HDA:PLAYBACK:START")
-    for line in start_lines:
-        _require(HDA_START.fullmatch(line) is not None,
-                 f"malformed HDA:PLAYBACK:START marker {line!r}; expected HDA:PLAYBACK:START:MS=<n>")
-    # One install target per run: a later target line (for example during recovery) cannot rebind the claim.
-    _require(sum(INSTALL_TARGET in line for line in lines) <= 1, "serial log repeats INSTALL:TARGET")
-    dmar_lines = [line for line in lines if line.startswith("HWINV:ACPI:DMAR=")]
-    _require(len(dmar_lines) <= 1, "serial log repeats the HWINV:ACPI:DMAR observation")
-    for line in dmar_lines:
-        dmar = HWINV_DMAR.fullmatch(line)
-        _require(dmar is not None and int(dmar[2]) <= MAX_DRHD, f"malformed DMAR marker {line!r}")
-        _require((dmar[1].lower(), int(dmar[2])) == (inventory["acpi"]["dmar"], inventory["acpi"]["drhd_units"]),
-                 "serial log DMAR observation contradicts the inventory")
-    acpi = inventory["acpi"]
-    for line in lines:
-        for found in KERNEL_DMAR.finditer(line):
-            state, low, high = KERNEL_DMAR_STATES[found[0]]
-            _require(acpi["dmar"] == state and low <= acpi["drhd_units"] <= (MAX_DRHD if high is None else high),
-                     f"kernel ACPI marker {found[0]} in the serial log contradicts the inventory "
-                     f"(acpi.dmar={acpi['dmar']}, drhd_units={acpi['drhd_units']})")
-    pci_problem = pci_log_problem(lines, inventory["pci"],
-                                  required=HWINV_PCI_COUNT_MARKER in protocol["required_markers"])
-    _require(pci_problem is None, f"inventory not bound to the serial log: {pci_problem}")
-    if contained:
-        _require(inventory["acpi"]["dmar"] == "present" and inventory["acpi"]["drhd_units"] >= 1,
-                 f"{protocol['id']} needs an inventory with an ACPI DMAR table and at least one DRHD unit")
-    for device in protocol["devices"]:
-        wanted = DEVICE_PCI_CLASS.get(device)
-        if wanted is not None:
-            _require(any((f["class"], f["subclass"], f["prog_if"]) == wanted for f in inventory["pci"]),
-                     f"inventory lists no {device} PCI function (class {'/'.join(wanted)})")
+    _log_consistency(protocol, inventory, lines, raw=False)
+    # After the specific checks, so a malformed line is reported as such; a refused line raises here too.
+    _require(transcript == encode_transcript(sanitise_lines(protocol, lines)),
+             "transcript is not sanitised: it differs from its own sanitisation (publish only --sanitise output)")
     failure = outcome(protocol, lines, steps)
     _require(not (record["passed"] and failure), f"failed run relabelled as passed: {failure}")
     # Also for failed runs: a record never names a device whose own transport markers are absent.
@@ -1044,7 +1257,8 @@ def _validate_record(name: str, root: Path, active: frozenset[str]) -> dict:
     summary = dict(path=name, protocol=protocol["id"], version=protocol["version"], profile=record["profile"],
                    target=record["target"], devices=list(devices), passed=record["passed"],
                    dma_posture=record["dma_posture"], signer=signer, source_sha256=record["source_sha256"],
-                   source_commit=record["source_commit"], inventory_sha256=record["inventory"]["sha256"])
+                   source_commit=record["source_commit"], raw_inventory_sha256=record["raw_inventory_sha256"],
+                   inventory_sha256=record["inventory"]["sha256"])
     _require_prerequisites(root, name, summary, active)
     return summary
 
@@ -1060,7 +1274,13 @@ def check(root: Path = ROOT) -> dict:
         try:
             accepted.append(validate_record(name, root))
         except (EvidenceError, OSError) as error:
-            errors.append(f"{name}: {error}")
+            # Neither the record path nor an OSError text (an absolute local path) may republish what the scan
+            # redacts: a record directory named after a MAC address must not leak through --check.
+            label, found = _shown(name, True)
+            text = (error.strerror or "unreadable") if isinstance(error, OSError) else str(error)
+            for part in (name, PurePosixPath(name).parent.as_posix()) if found else ():
+                text = text.replace(part, "<redacted-name>")
+            errors.append(f"{label}: {text}")
     if errors:
         raise EvidenceError("rejected physical evidence: " + "; ".join(errors))
     return dict(
@@ -1074,6 +1294,39 @@ def check(root: Path = ROOT) -> dict:
         limit="Signature, binding and plausibility checks only; no physical acceptance without owner-signed runs.")
 
 
+def sanitise_files(protocol_id: str, raw_inventory: Path, raw_log: Path, out: Path, root: Path = ROOT) -> dict:
+    """Sanitise private raw files into out/inventory.json and out/transcript.log; never overwrites a file.
+
+    Raw inputs must lie outside the repository, so a raw log is never staged next to published evidence. Errors
+    name no path (an OSError keeps only its reason)."""
+    sources = []
+    for raw, limit in ((raw_inventory, MAX_JSON), (raw_log, MAX_LOG)):
+        try:
+            resolved = raw.resolve(strict=True)
+            _require(not resolved.is_relative_to(root.resolve()), "raw input must stay outside the repository")
+            # One byte over the limit is enough for sanitise() to refuse it; _read would name the file.
+            with resolved.open("rb") as stream:
+                sources.append(stream.read(limit + 1))
+        except OSError as error:
+            raise EvidenceError(f"cannot read raw input: {error.strerror or type(error).__name__}") from error
+    # No sanitise() message carries raw-derived text: only markers, line numbers, counts, and values from closed
+    # sets or that the sanitised output publishes anyway.
+    result = sanitise(protocol_id, *sources, root=root)
+    written = {}
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        for name, key in (("inventory.json", "inventory"), ("transcript.log", "transcript")):
+            with (out / name).open("xb") as stream:
+                stream.write(result[key])
+            written[f"{key}_sha256"] = hashlib.sha256(result[key]).hexdigest()
+    except OSError as error:
+        raise EvidenceError(f"cannot write sanitised output: {error.strerror or type(error).__name__}") from error
+    return dict(protocol=protocol_id, files=["inventory.json", "transcript.log"], **written,
+                raw_inventory_sha256=result["raw_inventory_sha256"],
+                raw_serial_log_sha256=result["raw_serial_log_sha256"],
+                limit="Sanitised and privacy-scanned; owner review and signature still required before publication.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -1082,6 +1335,11 @@ if __name__ == "__main__":
     mode.add_argument("--scan-diff", metavar="BASE",
                       help="privacy-scan the lines added against BASE below docs/verification and docs/drivers "
                            "(or --path)")
+    mode.add_argument("--sanitise", metavar="PROTOCOL",
+                      help="sanitise --raw-inventory and --raw-log (outside the repository) into --out")
+    parser.add_argument("--raw-inventory", type=Path, help="--sanitise: private raw inventory (schema 2)")
+    parser.add_argument("--raw-log", type=Path, help="--sanitise: private raw serial log")
+    parser.add_argument("--out", type=Path, help="--sanitise: directory for inventory.json and transcript.log")
     parser.add_argument("--path", action="append", metavar="PATHSPEC", help="pathspec for --scan-diff")
     parser.add_argument("--physical", action="store_true",
                         help="--scan-diff: apply the physical tier (UUIDs, dumps, binary files) too")
@@ -1089,6 +1347,10 @@ if __name__ == "__main__":
     try:
         if args.check:
             print(json.dumps(check(), indent=2))
+        elif args.sanitise is not None:
+            if None in (args.raw_inventory, args.raw_log, args.out):
+                parser.error("--sanitise needs --raw-inventory, --raw-log and --out")
+            print(json.dumps(sanitise_files(args.sanitise, args.raw_inventory, args.raw_log, args.out), indent=2))
         else:
             if args.scan_diff is not None:
                 found = scan_diff(ROOT, args.scan_diff, tuple(args.path or PRIVACY_DIFF_PATHS), args.physical)

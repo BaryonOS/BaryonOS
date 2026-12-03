@@ -9,8 +9,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import run_supervisor as rs  # noqa: E402
 
 
-def transcript(case: str, values: dict[str, int], extra: str = "") -> str:
+ONE = f"{1:020d}"
+CYCLE = [f"CYCLE:BEGIN:{ONE}", f"MEM:CYCLE:{ONE}:FREE=903:BASE=1000:USED=97",
+         f"MEM:PROC:{ONE}:0:ROLE=4294967295:COMMITTED=30:KERNEL=4:TABLES=5",
+         f"MEM:PROC:{ONE}:1:ROLE=1:COMMITTED=20:KERNEL=4:TABLES=5",
+         f"MEM:PROC:{ONE}:3:ROLE=0:COMMITTED=20:KERNEL=4:TABLES=5"]
+
+
+def transcript(case: str, values: dict[str, int], extra: str = "", cycle=None) -> str:
     lines = list(rs.BOOT) + ["SUPERVISOR:MANIFEST:PASS", "SUPERVISOR:READY"]
+    lines += (CYCLE if case == "cycle-memory" else []) if cycle is None else cycle
     lines += [f"SUPERVISOR:{key}:{value:020d}" for key, value in values.items()]
     lines += [f"SUPERVISOR:CASE:{rs.CASE_MARKER[case]}:PASS", "SUPERVISOR:RESOURCES:PASS",
               "SUPERVISOR:PASS", "M1:PASS"]
@@ -96,6 +104,44 @@ class Verdict(unittest.TestCase):
         values["WAIT_IDLE_IRQS"] = values["TICKS"] + 1
         with self.assertRaisesRegex(ValueError, "IRQ count"):
             rs.evaluate("wait", transcript("wait", values), 33, False)
+
+
+class Cycle(unittest.TestCase):
+    """FR-R02 #749 slice 1: the cycle lines exist exactly in the cycle-memory case."""
+
+    def evaluate(self, lines, case="cycle-memory"):
+        return rs.evaluate(case, transcript(case, good(case), cycle=lines), 33, False)
+
+    def check(self, lines, error, case="cycle-memory"):
+        with self.assertRaisesRegex(ValueError, error):
+            self.evaluate(lines, case)
+
+    def test_one_cycle_passes_and_reports_its_memory(self):
+        found = self.evaluate(CYCLE)
+        self.assertEqual((found["MEM_USED"], found["MEM_PROCESSES"], found["MEM_PROCESS_FRAMES"]),
+                         (97, 3, 97))
+
+    def test_order_fault_restart_and_stray_lines_reject(self):
+        self.check(CYCLE + ["CYCLE:ORDER_FAULT"], "cycle sequence")
+        self.check(CYCLE[:1] + CYCLE, "cycle sequence")  # a restart printed a second BEGIN
+        self.check(CYCLE[:2], "cycle sequence")
+        self.check([], "cycle sequence")
+        self.check(CYCLE, "outside the cycle-memory", case="normal")
+        self.check(["CYCLE:ORDER_FAULT"], "outside the cycle-memory", case="crash")
+
+    def test_memory_lines_are_checked(self):
+        self.check([CYCLE[0], CYCLE[1].replace("USED=97", "USED=96"), *CYCLE[2:]], "USED")
+        leak = CYCLE[1].replace("FREE=903", "FREE=902").replace("USED=97", "USED=98")
+        self.check([CYCLE[0], leak, *CYCLE[2:]], "live processes")
+        self.check(CYCLE[:2] + [CYCLE[3], CYCLE[2], CYCLE[4]], "slots")
+        self.check(CYCLE[:4] + [CYCLE[4].replace("ROLE=0", "ROLE=1")], "roles")
+        self.check(CYCLE[:4] + [CYCLE[4].replace(ONE, f"{2:020d}")], "cycle sequence")
+        self.check(CYCLE + [CYCLE[4].replace(":3:", ":4:")], "roles")
+
+    def test_cycle_memory_has_no_smp_profile(self):
+        self.assertNotIn("cycle-memory", rs.SMP_FEATURE)
+        with self.assertRaises(ValueError):
+            rs.run_supervisor("cycle-memory", smp=True)
 
 
 if __name__ == "__main__":

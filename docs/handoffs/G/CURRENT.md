@@ -30,6 +30,13 @@ register. Newer ADRs and live GitHub state take precedence over this file.
     decides.
   - **C:** G decides.
   - **D:** reserved items or a material risk go to the project owner.
+- **Domains and collaboration (owner, 3 December 2026, about 15:15Z,
+  ADR-DOMAINS-COLLABORATION-20261203):** G settles organisational boundaries
+  and category C, and decides the maintenance owner of a component when it is
+  unclear. G is not a general approver of routine work. Owner questions
+  outside every mandate go as one short decision package (facts, sources,
+  hard constraints, consequences, one preferred route), never as a choice
+  menu.
 - **Governance and Graphify mandate (owner, 27 November 2026, recorded as
   ADR-GOVERNANCE-AUTONOMY-20261127):** G formalises owner decisions already
   taken in binding documentation, including protected governance files,
