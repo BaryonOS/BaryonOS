@@ -50,6 +50,14 @@ pub struct Binding {
 
 /// Deliberately neither `Clone` nor `Copy`: a duplicate would carry its own
 /// link counter and could be released while the original still has links.
+/// Only [`Registry::create`] constructs one, so a caller holding
+/// `artifact_mut` cannot swap in a fresh object for the same binding:
+///
+/// ```compile_fail
+/// use kernel_core::artifact::{Artifact, Binding};
+/// let binding = Binding { id: 1, generation: 1, length: 4096 };
+/// let _ = Artifact::new(binding, [0; 32]);
+/// ```
 #[derive(Debug, PartialEq, Eq)]
 pub struct Artifact {
     binding: Binding,
@@ -62,7 +70,7 @@ pub struct Artifact {
 
 impl Artifact {
     /// A new, empty artifact. The length must be nonzero and fit [`ARTIFACT_QUOTA`].
-    pub fn new(binding: Binding, reference: [u8; 32]) -> Result<Self, ArtifactError> {
+    pub(crate) fn new(binding: Binding, reference: [u8; 32]) -> Result<Self, ArtifactError> {
         if binding.id == 0
             || binding.length == 0
             || binding.length.div_ceil(PAGE) > ARTIFACT_QUOTA as u64

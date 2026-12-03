@@ -48,7 +48,7 @@ en de werkelijke uitvoer in een nieuwe receipt worden bewaard; dit is geen
 achteraf geclaimde controle van de oorspronkelijke run.
 
 Werkdirectory
-`/home/simon/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-sheet`.
+`<home>/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-sheet`.
 Rust 1.90.0, bestaande `/tmp/nieuw-os-c-toolchain/cc-wrapper` met sysroot;
 `CARGO_TARGET_DIR="$PWD/target/platform-sheet-host"`.
 Geen installatie/download.
