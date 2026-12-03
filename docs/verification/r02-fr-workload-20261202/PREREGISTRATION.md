@@ -130,6 +130,9 @@ before the freeze.
   apply there. The 24-hour run is one uninterrupted boot: its cycles end without a cold
   start, so that the memory rule of PROTOCOL.md §5 applies within that boot. A crash or
   restart in the 24-hour run is recorded as an event and is never a planned step.
+  Recording it does not change its outcome: under section 3.2 a window-session crash that
+  the existing crash-recovery path does not recover still fails that cycle (U,
+  [#749 issuecomment-7375374060](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7375374060)).
 - **Cycle length (U2).** No number is set here. The length of the pressure phase and of
   the whole cycle comes from one measured calibration cycle on the VM-FR profile and is
   then frozen under section 6. The calibration cycle is a measurement, not a section 6
@@ -140,8 +143,9 @@ before the freeze.
 
 Source: S's answer on #530 ([issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925), pointers at main `341b732f`).
 R proposes the following under the owner decision of 17:01Z (item 1). It needs S's GO
-before the freeze. S's answers to R's questions (a) and (b) in
-[#530 issuecomment-7352860933](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7352860933) are still open and are not assumed here.
+before the freeze. S answered R's questions (a) and (b) of
+[#530 issuecomment-7352860933](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7352860933) in
+[#530 issuecomment-7376052690](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7376052690) (pointers at main `53f26b44`); both answers are used below.
 
 - **Full storage (S1), VM-FR.** A fixed-size disposable volume image per run, as the M6e
   fixtures use (`docs/implementation/M6E-SCALABLE-VOLUME.md`), filled by the frozen
@@ -152,19 +156,32 @@ before the freeze. S's answers to R's questions (a) and (b) in
   after space is freed on the final image, the user-visible refusal copy (S with U) and a
   reproducible fill of the final image, which does not exist yet.
 - **Integrity check points (S2).** The document hash check at the end of every cycle
-  (frozen storage module). The host-oracle digest set compared with the digests the guest
-  reports (M6e method, `docs/verification/M6E-ACCEPTANCE.md`) after every cold start and
-  at the end of the run. The M6e recovery chain (each recovery step's before-hash equals
-  the previous step's after-hash) after every injected cut. Open: an in-OS read-only
-  verify of a user volume as an extra check point (question (a)).
+  (frozen storage module). After every cold start and at the end of the run, with the
+  guest stopped, the host oracle runs over the image and its digest set is compared with
+  the digests the guest reports (M6e method, `docs/verification/M6E-ACCEPTANCE.md`); the
+  guest's cold read-only recover result is recorded with it. On a real workload the
+  oracle's expected digest set comes from the frozen storage module's document hash. The
+  M6e recovery chain (each recovery step's before-hash equals the previous step's
+  after-hash) after every injected cut. An in-OS read-only verify of a user volume on the
+  final image does not exist (cold recover and verify exist only in test kernel profiles);
+  it is an open S item, may be added later as an extra check point and is not assumed
+  here (answer (a)).
 - **Going down between cold starts (S3).** Either an orderly shutdown through ACPI S5
   (gate "Native ACPI S5 poweroff (H05 step)") or a host kill of the live guest under
   `cache=writeback`. On VM-FR such a cut claims only "process kill without cache loss";
   it makes no power-cut or physical-disk claim. The mix over the 100 cold starts follows
   the seeded schedule (open). Real power-cut evidence belongs to HW-FR and does not exist
   yet.
-- **Seeded storage fault injections (S1).** Which existing S gate cases can run as seeded
-  per-cycle injections is open (question (b)).
+- **Seeded storage fault injections (S1, answer (b)).** Usable now: a host kill of the
+  live guest at a seeded time (the mechanism behind `cut-data`, `cut-table` and
+  `cut-txn`), with the S3 claim boundary. On the combined image it lands at an arbitrary
+  point, not at the test profiles' marker-precise cut points. A host kill ends the boot,
+  so it is used only in the cold-start series; the 24-hour run stays one boot (see
+  section 3.2). Full storage is reached by filling (S1), not by the `test-m6c-full`
+  kernel feature. The S08 device-error cases (`write-error`, `flush-error`, the three
+  timeouts, `corrupt`) need a runtime fault-injection hook on the combined image, which
+  does not exist (open, S). Until then they stay their own gates (`storage-resilience.yml`)
+  and are cited as evidence, not run as per-cycle injections.
 
 ## 4. Observer and records
 
