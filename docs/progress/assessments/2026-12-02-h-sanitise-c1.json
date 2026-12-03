@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "d62fb850c6d68fac771dcc463b7b8656d8ca1525",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/h-sanitise-unbound-c1",
+  "task": "H sanitisation, C1 route: in-place placeholder redaction of ten unbound H evidence files (#667 issuecomment-7342729293)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Ten unbound H evidence files in three groups (h05-s3-noscrub-20261127, h06-hwinv-image-20261124, h06-serial-timeout-20261124) lost a local account home path in run_directory and volume_directory fields, replaced in place with a placeholder; each group README records the change. No evidence result, hash binder or acceptance record changed. The 28 hash-bound H files follow the protected route in a separate pull request. No criterion is accepted or reopened."
+}

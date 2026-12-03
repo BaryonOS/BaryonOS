@@ -6,8 +6,8 @@
    Compiling cfg-if v1.0.5
    Compiling managed v0.8.0
    Compiling hash32 v0.3.1
-   Compiling nieuw-os-net-stack v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/net-broker-worktree/services/net-stack)
-   Compiling nieuw-os-net-broker v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/net-broker-worktree/services/net-broker)
+   Compiling nieuw-os-net-stack v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/net-broker-worktree/services/net-stack)
+   Compiling nieuw-os-net-broker v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/net-broker-worktree/services/net-broker)
     Finished `release` profile [optimized] target(s) in 1.55s
 real 1.55
 user 1.73

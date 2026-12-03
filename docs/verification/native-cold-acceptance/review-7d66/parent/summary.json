@@ -18,7 +18,7 @@
     "seabios_vga_sha256": "c944f5fd404a6553a32e1e0527081d40e6040d3ce1740d39766bff01871e4fde"
   },
   "command": [
-    "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu/qemu-system-x86_64",
+    "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu/qemu-system-x86_64",
     "-L",
     ".",
     "-machine",
@@ -60,10 +60,10 @@
     "-device",
     "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
   ],
-  "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-cold-acceptance/review-parent/preview-run/materiaal-88844885f4",
+  "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-cold-acceptance/review-parent/preview-run/materiaal-88844885f4",
   "started_utc": "2026-10-30T17:40:03.311955+00:00",
   "interactive_reference": {
-    "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-cold-acceptance/review-reference/run/materiaal-normal-3cd55ccf2e",
+    "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-cold-acceptance/review-reference/run/materiaal-normal-3cd55ccf2e",
     "report_sha256": "c3e96478291b954c2fd8cfb37af7ec5d0825094c28fd9acb0d04951d1186b334",
     "source_sha256": "949ce3abc8df4af3ed4cc29fd41e10ee0621e4f270ddf4ac2aafb3bacba9a901",
     "apps": [
@@ -530,8 +530,8 @@
   "archived_qmp_trace": {
     "entry_count": 1062,
     "canonical_sha256": "5bbba4c3dd01e61450add9c77e07f2d2a77ea74e3eedde0e761f7c15b533a124",
-    "original_report": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-cold-acceptance/review-parent/preview-run/materiaal-88844885f4/result.json"
+    "original_report": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-cold-acceptance/review-parent/preview-run/materiaal-88844885f4/result.json"
   },
   "original_report_sha256": "b44fabd0dd3e04859b860fcb2a7ee990a721de7e7f6b07f825835812e93a98a9",
-  "original_report_path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-cold-acceptance/review-parent/preview-run/materiaal-88844885f4/result.json"
+  "original_report_path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-cold-acceptance/review-parent/preview-run/materiaal-88844885f4/result.json"
 }

@@ -1,6 +1,6 @@
 # Review S09-DEST-O14-O16-REVIEW-1: O14/O16 change on top of 282e74c0
 
-This is an AI review, not a human audit. I reviewed the uncommitted `git diff HEAD` in `/home/simon/projects/BaryonOS-worktrees/s09-destination-core` against spec 2.2 (check-7 table), 2.3, 2.6, 2.7, section 6 (N34, N35) and 8.1/9. I did not edit the worktree. All mutants ran in a scratch copy, which I restored and diffed against the worktree each time.
+This is an AI review, not a human audit. I reviewed the uncommitted `git diff HEAD` in `<home>/projects/BaryonOS-worktrees/s09-destination-core` against spec 2.2 (check-7 table), 2.3, 2.6, 2.7, section 6 (N34, N35) and 8.1/9. I did not edit the worktree. All mutants ran in a scratch copy, which I restored and diffed against the worktree each time.
 
 ## Verdict: REQUEST_CHANGES (1 required)
 
@@ -111,8 +111,8 @@ The implementation matches the decided rules, and every gate passes. One new O16
 - Side effect: one ad-hoc Python run refreshed the gitignored `tools/__pycache__/volume_disk.cpython-314.pyc` in the worktree. No tracked file changed (`git status --short` shows the same 8 modified files).
 
 Scratch paths:
-- Mutation copy and runner: `/tmp/claude-1000/-home-simon-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev-t6RO` (`mutate.py`).
-- Oracle images: `/tmp/claude-1000/-home-simon-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/oracle-usQZ`.
+- Mutation copy and runner: `/tmp/claude-1000/-home-<user>-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev-t6RO` (`mutate.py`).
+- Oracle images: `/tmp/claude-1000/-home-<user>-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/oracle-usQZ`.
 
 ---
 

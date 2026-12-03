@@ -9,7 +9,7 @@ maakt die historische tests niet opnieuw uitgevoerd.
 
 ## Actuele stacked PR-checkpoint
 
-De huidige PR-branch is `simon/nas-resume-client-stack`, gestapeld op de
+De huidige PR-branch is `<user>/nas-resume-client-stack`, gestapeld op de
 actuele NAS-core/probe-branch `simonvanieperen-legendary-broccoli` en diens
 head `a9cf10970889ef10b4fc67df47316b7fc66fa2f2`. Alleen de nieuwe
 `native-client` crate en de vierde `nas-core.yml` matrixentry vormen de PR-diff;
@@ -61,7 +61,7 @@ gedocumenteerd.
 
 Laatste geteste broncheckpoint:
 `26c88292b9e4775f51598488037dee78ed70bd51`, remote bevestigd op
-`simon/nas-resume-client`; runtime nog exact
+`<user>/nas-resume-client`; runtime nog exact
 `733da709383ce314cde63dea950125fe859f8c2a`.
 Eigen worktree: `target/nas-client-work` onder de oorspronkelijke
 `simonvanieperen-legendary-broccoli`-worktree. Oorspronkelijke sessiebranch
@@ -102,7 +102,7 @@ Bij onbereikbare coördinatie niet herhaald toestemming vragen: deze exacte
 hervatgrens bewaren en geen actief schrijfgebied overnemen.
 
 Basis `86a9600e4f1366dbd2d9e95f50477ea353fa6dfa`
-(oracle-leaf, runtime ce52). Werkbranch `simon/nas-resume-client`.
+(oracle-leaf, runtime ce52). Werkbranch `<user>/nas-resume-client`.
 Exclusieve managerclaim: nieuwe `services/nas/native-client/**` en vierde
 matrixentry in `.github/workflows/nas-core.yml`; vooraf aan build afgestemd.
 Geen centrale status/queue/score-, SDK-, crypto-, transport- of rootwrites.
@@ -223,7 +223,7 @@ PR-basis en exact-head CI worden niet met oude groene #71-jobs vervangen.
 Progressassessment aan TL: **34 -> 34, NAS 0/5 -> 0/5**; geen native punten.
 Open gedeelde interfaces en bewijsgrenzen staan in de bovenliggende README.
 
-Hervatten: open de aparte concept-PR op `simon/nas-resume-client` volgens
+Hervatten: open de aparte concept-PR op `<user>/nas-resume-client` volgens
 bijgevoegde body, kies met lifecycle de inhoudsbehoudende integratiebasis en
 controleer vier echte CI-jobs op die nieuwe head. Voor de native keten zijn
 de door NET/Security bevestigde ontbrekende interfaces eerst noodzakelijk.

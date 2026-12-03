@@ -117,7 +117,7 @@ The structured output follows verbatim. Before revision 1 was written, a separat
 
 ## Commands
 
-- git -C /home/simon/projects/BaryonOS-worktrees/s09-destination-service status --short; git log --oneline -1; git rev-parse origin/main; git diff --stat -- docs/implementation/S09-DESTINATION-SERVICE.md
+- git -C <home>/projects/BaryonOS-worktrees/s09-destination-service status --short; git log --oneline -1; git rev-parse origin/main; git diff --stat -- docs/implementation/S09-DESTINATION-SERVICE.md
 - Read docs/implementation/S09-DESTINATION-SERVICE.md (working tree, full) and docs/verification/s09-destination-service-20261123/SPEC-REVIEW-1.md
 - git show HEAD:docs/implementation/S09-DESTINATION-SERVICE.md (revision 0, grep for header rows, N13, N24, fence, PCI slot, R5, sender_pid)
 - git show 035b44e5:crates/capability-core/src/lib.rs (rights constants, Error codes, check_delegation, create_block_device(_with_rights), check_block, check_endpoint, bootstrap_delegate, send, receive, maintain)
