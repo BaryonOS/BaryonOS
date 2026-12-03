@@ -30,6 +30,8 @@ fn fail(code: u64) -> ! {
 fn handle(offset: u64) -> Handle {
     Handle::from_raw(support::word(offset)).unwrap_or_else(|_| fail(2))
 }
+/// Report word: TX completions the kernel classified across a link edge (-27).
+const TX_EDGE_COMPLETED: u64 = 680;
 fn bump(offset: u64) {
     support::put(offset, support::word(offset).saturating_add(1))
 }
@@ -129,6 +131,18 @@ impl Bridge {
                         .unwrap_or_else(|_| fail(11));
                     self.pending = None;
                     bump(416)
+                }
+                // H04-TXDOWN (#600, ADR-H04-LINK amendment, mapping 3): the
+                // device completed the frame across a link edge. A completion
+                // without a length, never a refusal and never Unknown (that
+                // would quarantine on every link flap).
+                Err(nieuw_os_sdk_runtime::Error::Kernel(native::NET_TX_EDGE)) => {
+                    service
+                        .complete_transmission_at(p.id, tick)
+                        .unwrap_or_else(|_| fail(11));
+                    self.pending = None;
+                    bump(416);
+                    bump(TX_EDGE_COMPLETED)
                 }
                 Err(e) if e.is_again() => {}
                 Err(_) => fail(12),
