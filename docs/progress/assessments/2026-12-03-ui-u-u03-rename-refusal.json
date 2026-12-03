@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "af43d3cb29d87e231e8bf21d2397e14295eeab91",
+  "assessment_basis": "parent_commit",
+  "branch": "ui-u03-readonly-rename-refusal",
+  "task": "UI-U GOLF U03-1 (#667): native rename-then-save refusal under the read-only grant",
+  "previous_score": 43,
+  "criteria": [
+    "U03"
+  ],
+  "summary": "43/100 unchanged. The read-only walkthrough now renames the opened document (F2), which changes only the draft, tries to save the renamed draft and renames it back. The host fixture pins the service count per step (rename 0, each refused save 1), and the native oracle requires exactly three REJECTED requests, zero COMMITS, UNKNOWN and UNCERTAIN, zero block writes and flushes, and a stopped disk byte-identical to the parent. Local KVM chain at the merge commit af43d3cb (after #702 landed as b774f619): passed, raw QEMU exit 33, nine phases matched host images; the cold reopen of the parent image passed. This closes the rename item of GOLF U03-1 at local-KVM level only. The hosted run job (U03-4) remains; no human trial has run. Evidence: docs/verification/u03-rename-refusal-20261203/record.json."
+}
