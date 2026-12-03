@@ -1,0 +1,2085 @@
+{
+  "kind": "sanitised-copy",
+  "statement": "sanitised copy, not the original",
+  "original_directory": "docs/verification/native-storage-backend-gate",
+  "original_last_commit": "69809c2cb53dfb3bd77abe5352892810fba6e82d",
+  "manifests": [
+    {
+      "path": "archive-manifest.json",
+      "original_sha256": "a717b8638a96e97feec714f22fa2379be952d6dc046bf55561060fd9edb6e849",
+      "new_sha256": "493836db62f80ccc9e48cfac7247d61e57073892d7bd263bd8a2475cdc39dfca"
+    },
+    {
+      "path": "archive-manifest.json.historical.txt",
+      "original_sha256": "caab7e6c610f1b5c9b9c67f1c2ed398dd5550c458fd28c454985ae3d8512d562",
+      "new_sha256": "d8724f14bfcab1dfefe89a5385c53e28abe339193c25d0101a235f0204ca5fd0"
+    },
+    {
+      "path": "btrfs/sha256-manifest.json.historical.txt",
+      "original_sha256": "35407bd008b56041afaa98015134fdba8fe2d945a41422a202b072e4f8b08c34",
+      "new_sha256": "e1745280c8079fbef5ab9d93b265c3c10e14ea05ef8681048870fa44a38f5a74"
+    },
+    {
+      "path": "btrfs/metadata/sha256-manifest.json.historical.txt",
+      "original_sha256": "be3c1ebee6ee1c03274175de17018eb4cdb57d14ebbaa56e6ce37f0f9aad24e5",
+      "new_sha256": "c8c61ccbffd343bd8d149058e9379fed80769b64ce56eec94aec5e97507e0fa5"
+    },
+    {
+      "path": "openzfs/artifact-sha256.json",
+      "original_sha256": "e74f3246508f236e758dcea504fb3ba6e249e7576da2f710072f9fde8431ce0c",
+      "new_sha256": "6256a0e7d83a05f84efe6c7253344c658a420ee4fd3153bbd0b0064fd22b4bdb"
+    },
+    {
+      "path": "replay-source-manifest.json",
+      "original_sha256": "e724614fd32bf7fb836d6d3394f490147463d476c39d3ff07cddca6d672b155c",
+      "new_sha256": "ee4112fa6abaf6cfddd99d4198803aaa5b4e3bdc3ccd1172fe397aee1fd67bd3"
+    },
+    {
+      "path": "verify_evidence.py",
+      "original_sha256": "79827d6e3cd0fe9c62ade15475ac7b7025301c5ecc59be0e5239a234ea9487a2",
+      "new_sha256": "289f58f37a813313ad28fca962ff8ddd562d62c7879ab96c379a4cd56adaf2ae"
+    }
+  ],
+  "redaction": {
+    "tool": "sanitise_group.py",
+    "tool_sha256": "a42d36a3ce1b98fbd855600deebefc36af96f1a1ec58ddbc4315c5cb4bf9c7f4",
+    "helper": "redact_c1.py",
+    "helper_sha256": "8aea88c198ef809c1243c0392930e6d951c2ead185f739328c2dc49d28f901f0",
+    "property": "sanitised = R(original)",
+    "rules": [
+      "/home/<account>/ -> <home>/",
+      "word-bounded account name -> <user>",
+      "word-bounded host name (this host and the nodename in btrfs/logs/uname.stdout.txt) -> <host>"
+    ],
+    "placeholder_classes": [
+      "<host>",
+      "<user>"
+    ],
+    "placeholder_totals": {
+      "<user>": 638,
+      "<host>": 2
+    },
+    "rebinding": "Every in-group hash of a changed file is replaced by its final hash (fixpoint); openzfs/artifact-sha256.json `bytes` fields of changed files are recomputed. For 'redacted' files sanitised = R(original) holds byte for byte; for 'rebound' and 'redacted+rebound' files sanitised = rebind(R(original)) with the old-to-new map below.",
+    "verifier_constants": "verify_evidence.py: only the two BTRFS_MANIFESTS SHA-256 literals are rebound.",
+    "compressed_members": "none (group holds only .json, .md, .py, .txt and .gitattributes)",
+    "local_payload_mode": "--evidence-root mode compares against original local payload bytes; rebound manifest hashes no longer match unredacted local copies of redacted files.",
+    "post_copy_rebinding": "After the copy, replay-source-manifest.json (kind current-replay-source) was rebound to the current replay sources: tools/storage_backend_replay.py changed only by its evidence-directory pointer in this PR; tests/test_storage_backend_replay.py had already changed on main in dce783f6 (14 Nov 2026), so its entry was stale before this copy. Both old-to-new pairs are in old_to_new_sha256; the manifest stays rebind(R(original))."
+  },
+  "old_to_new_sha256": {
+    "d08628fc33b8e0c95685679d574a291fda42c9da5e41aa38f20a244940c042ad": "64638c16e5860fa30cc7b1e4018b1a50296f1ce20dec4ff6ff9d70d2521480b1",
+    "a717b8638a96e97feec714f22fa2379be952d6dc046bf55561060fd9edb6e849": "493836db62f80ccc9e48cfac7247d61e57073892d7bd263bd8a2475cdc39dfca",
+    "caab7e6c610f1b5c9b9c67f1c2ed398dd5550c458fd28c454985ae3d8512d562": "d8724f14bfcab1dfefe89a5385c53e28abe339193c25d0101a235f0204ca5fd0",
+    "559c60eb9f24b84f1674108e2a622fe83caa23e6772ea46d88f25ea3c3fd58e2": "2c3dde2fea91bcdcf2cbc769a9eeba8afb62a628533e30d7aec873f78c46a659",
+    "2f55f8d84c9cc10a622f6999fe5793f7056a8fc9b29bd01769c07e8ce590dcb2": "0f4b567da740358c5e1b2ecc5254885eb42fc56d178153246b069b11a0113b00",
+    "9c418780b33d9345d58dd97675641d2d47448a2a02f9932cc735509bd12b5b33": "4a89365ebc94f7c682c42b7ff6fc44db8693e5b44c9a1db030a2f77f9e71ae4e",
+    "5364d8fab091da5f8b699f8337d26c2307afc2838373475bc852093f45e9b63a": "7271daa59142b71bafac366d64c1c4aedbe69147190a92da7b9e0c5510623a20",
+    "8bae86a1ed3d2a4b192185da7974672f4616dad6bbba49ea8ad01b29ee3ef3e5": "f0e2c0390d9c9f42e6fef71cfba6d42466fa471464bc1f704672fe69fcf0223d",
+    "32cc0fc5d6765c3c37f2db291bf5f9e808cc017e37c896487b66cb9ff9e077a8": "5de437466d7f6c5f4384887f6b6fc2194562233c4c7209dc18862c4c96435055",
+    "be3c1ebee6ee1c03274175de17018eb4cdb57d14ebbaa56e6ce37f0f9aad24e5": "c8c61ccbffd343bd8d149058e9379fed80769b64ce56eec94aec5e97507e0fa5",
+    "68a0d98a6d0d00609f3188e0c294b8aa35a40c2b0acffb99cd2dda3fa8769f1f": "4acbf6227951fe48f4336d0560221d82e538e2cc468f57c144ab6fdba135515f",
+    "77c8984f58994b5653564f03278eef648587806c6170e03b52456774801d8265": "167dae7688593197fb2e48bb4572ae4be82735f9dd44a170c40855255a7a2fc1",
+    "f689648d7b279b3325fcd7f62af4bafd6dbb3d47ad770224a11666fa7216a2ae": "a8e52b784cc376f29cc13a159244e2c05c3a32800a19c9cd2a840128be053586",
+    "35407bd008b56041afaa98015134fdba8fe2d945a41422a202b072e4f8b08c34": "e1745280c8079fbef5ab9d93b265c3c10e14ea05ef8681048870fa44a38f5a74",
+    "29536dc933d47d7f13237a5f084bd023a12831578fa10f40f4330d8ddfde8163": "ede7994b9e5ac697281ad5309aa7722492d49ef7478b2c8a6f6d65180fe55177",
+    "aefefcacd50c8ae34e13230b46d1c4a69afe817dfab6c0790bba06c5499e7cec": "1dcbc6225515e4b9b719ca8146348a8f79e7905cb032231de1d66a33c968fc2f",
+    "b0c3270df53b9771168720c96e4b6b088236268c26cc6d2c7d1c8879409ffddd": "7e9d0febf3c7b50bb27b298d53c5b4952fb6becd3d46aa99a4e2305854bf0a49",
+    "c998375bf858b3b5d6d70d9dde1bca72648a0292858a279158f65466fd6ed8ef": "8c3455ee51b392e3b391e99845eee40583f84f6a882a598dc1577b8ecfae686c",
+    "eedf5c81bcbd54141a8db266543093d7d18baab4ca9651adf81b4643ed5703d9": "cfc79f462818e67cfa3c1baabb9263d33c926154dc37b8ff3ee01ee1c9f3d2ea",
+    "288787eb58bc38642f35358987ed35e572619905590f102ca4fb677e0ff9e652": "d4a8cbe5f584bad6323f3979b141fb3e315de98fe39ee966d7b79f98e0ba8f01",
+    "cb928a2a7eb3dbbbb4b9b333a6eadd45bef4c9a1390565853080c25e03f5a0fd": "6fbf80747d329ab463b8b40d93ba269de2f1c5d17008d5b13e902cb38832ff02",
+    "33bee4c676041269b1661fefc98cd3eda608b3fb2b0ac6627941f151b54b4727": "a090b163aee684db0a8d71be622c7717fce57c18c369ace72a799148d03a0031",
+    "e96b07d30a65e05bf79f5b0a65cad2dd9088a69ddcdf71f72149e10ea5cdf47f": "af22e69262f1d964ce33ac0d99ad430503d7205a0ddb4feee0ced66ad0124ab2",
+    "88920ce3977fa2b835673b719315e829df458282d7d54ed1231d228ec96daa63": "c8fc19d22300a74d8673e028572789038c03739c390832f76e8dbc0759ec78da",
+    "95d4c9840bd5f40d095dfca661b4f41900f7dda4979e7a94bf6b2e6cf2f79a1c": "b716be7cf9e6521feba13dc3b666bf24f28a3673af86ff53d027e85aae960a2e",
+    "374b67ff73f5182a6fa8a31948a82015adce6b4497b478ef2f91004990ee641f": "fe7ee7549cda8a0b2bbfee131d7ce0350b560db5e805a5b9920420d7548f1fc1",
+    "27e49f2ced38178261173c902a9728ba8a21db72cc7e343309e50e6c67f6c3b0": "99f8a3eb71138ec8af170991f8c07de0329409c8f2db0b812c24f2b269a3e6ac",
+    "7eb3a25858279b4411e052f0a859f954ff6d2a65d6de49c3718b3a58cf5c17d5": "d4ec7b3b9ca97498b9cdc3153a00c5f452e3210ac4443679a40113e3d2e653e1",
+    "0aa091cb0e68d18ee8b493eb19f0a7d96ef766047b9b793a86f8ff21b1d52efb": "6148fa11b12247aeef2bfb219846197dc095d294ed6ee68328495cc4ad28d7c6",
+    "cfc9bc9b34821350dec0f89456311f3982df20d38e2d84d0a2cbf0d418870aec": "5d4a821e2585e9bee6c33b9170669149a87ec1055bbb54ca1236ba54a44edece",
+    "9201f08b5b1c72a9a63f37db21947d19b3e00b95d48af1b2dc0be65a9e35c322": "de494cb98f5251f172468e00bd3b1f1afdfa57cc6808573bff9d79f237f851a4",
+    "ffe9fa76b4e41772e375a87be168876ac293ae55e6e9eda3631f5219444c85ee": "49d9a4e52465f03dffab7c56d115ef18aca687cab4b5c7074f8fa31885100143",
+    "1e77ca2254fbd689e838216a191cf460b8a5adb10ab90738614e747ff082c471": "9311235e4b0995906d6f4636b0bbb01027dc812b761ba6edaf27f1caa9c737ce",
+    "17939d475e93b9bbd2945a5629d959b7ac3a3ab4db7635a19ef2c98089f1ba75": "8773700750af9742c9276150e2ecb8f05d73a663f7b64a07c32341ccae8d42a2",
+    "3028313c3a8c4488171d69a2bab0c7cccb29e02d5e8ef01d3f9e129959a24c0a": "c2dd682f86833391c7aa3afd2ada131b048ea2c4c11a0dee9bcf3004d488d1ee",
+    "31e839d6fcd309709f595136f2da1d4ee283bb2983a693e32bda93cd5acabd61": "b2a28b57cdc9daab6d83a978be978102b26f82820ebd57b267cea2cec588237b",
+    "6633b7093979bc2f9c2ff0872698c580e26b99deba91147e58116c5268f386a7": "822eb1738ad206612a2f134c6f54e6816882c2d4e1a43b83776789de631e2fbb",
+    "7b76e01e5fe154c0b55586e35ac7529fd91865d22355372cf81b02356adbb065": "e01519ffb2f2570473711c0b96e293671230ea9b6eaa724d92bfb7a36a5d8f8b",
+    "f0c2ac598a254951ac20ff2f64b867c086ac961490d7a2a0ab60b870c9b1282d": "bbd9617f498ab1480959b19bfdd84cc9e4e7731cae19039833e5290b775b33d7",
+    "e74f3246508f236e758dcea504fb3ba6e249e7576da2f710072f9fde8431ce0c": "6256a0e7d83a05f84efe6c7253344c658a420ee4fd3153bbd0b0064fd22b4bdb",
+    "ee8861a8c25470448ca4fe60598586a02ce884831a4564a2efedff2a3d64698e": "3364439a2af91079e36b4443344ae0b1fdb0d2a126b04bc0311aba7697dace12",
+    "d4ee4ca5e64ed5aa00221b158952d2211ee2bc55d179810d6b571a2cf42c2f43": "14e38aca1ba5cac6e78935ffaf297548fe6060ca39aeeb18989c602f8a7c1ef3",
+    "e8dfc1004a42ae712951ef498fa64d56a2f10abdd0d85c0d7a783f7144538026": "e4ab2505279a9a0091936b835daccce13149999bdfd6563d0db9d8d1acf97efa",
+    "e724614fd32bf7fb836d6d3394f490147463d476c39d3ff07cddca6d672b155c": "ee4112fa6abaf6cfddd99d4198803aaa5b4e3bdc3ccd1172fe397aee1fd67bd3",
+    "d98c099935fe9a16ad0a2691ac6f9890f8aba62d2a8f7051c0124c54eb0340bd": "723ac809afcbc5233136952ead3aea5438c62b564f0d9e307cf3112917850b66",
+    "79827d6e3cd0fe9c62ade15475ac7b7025301c5ecc59be0e5239a234ea9487a2": "289f58f37a813313ad28fca962ff8ddd562d62c7879ab96c379a4cd56adaf2ae",
+    "3cb82a4ac393c6c53b30a1e285ac2a5bb8ef662465c64082b1f1aaf875cd01f1": "4381dc359e23a8d445fe93715920e3b4932c5a695ce59560a711275452430402",
+    "c3cb6892f13ed11b683cd5e0a88645160f1f5730260859ffec796051c2e11fe3": "6bc9645c695e6fecab723dadb7352d255d90f62891845c98868f92e552ce9dec"
+  },
+  "files": [
+    {
+      "path": ".gitattributes",
+      "class": "unchanged",
+      "original_sha256": "b7300c2720b69e40399f720314cd74217ebf1418cd8b5fb5fd1b70358ca2e59f",
+      "original_blob": "535eef18df978c0992519870e8a77070ac193024",
+      "new_sha256": "b7300c2720b69e40399f720314cd74217ebf1418cd8b5fb5fd1b70358ca2e59f",
+      "replacements": {}
+    },
+    {
+      "path": "COMMANDS.md",
+      "class": "unchanged",
+      "original_sha256": "e016e2025a72a4db0483823d737501890e044abc83ac366cedf66683fce4730a",
+      "original_blob": "b9437dc01e1dfc8e602bff47e7aece4fa28f858c",
+      "new_sha256": "e016e2025a72a4db0483823d737501890e044abc83ac366cedf66683fce4730a",
+      "replacements": {}
+    },
+    {
+      "path": "PRIMARY-SOURCES.md",
+      "class": "unchanged",
+      "original_sha256": "dae3a388c82995542e6d6487e39a8d6041bb503dc6d670f515daee7777aa6578",
+      "original_blob": "5b8145cbe956545233956aa07fb57c56cf60d6f9",
+      "new_sha256": "dae3a388c82995542e6d6487e39a8d6041bb503dc6d670f515daee7777aa6578",
+      "replacements": {}
+    },
+    {
+      "path": "README.md",
+      "class": "redacted",
+      "original_sha256": "d08628fc33b8e0c95685679d574a291fda42c9da5e41aa38f20a244940c042ad",
+      "original_blob": "a7fa4c090577a52ebff6b068ce0119a195c1c78b",
+      "new_sha256": "64638c16e5860fa30cc7b1e4018b1a50296f1ce20dec4ff6ff9d70d2521480b1",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "archive-manifest.json",
+      "class": "redacted+rebound",
+      "original_sha256": "a717b8638a96e97feec714f22fa2379be952d6dc046bf55561060fd9edb6e849",
+      "original_blob": "6e394daf7bfaa9350e9cc437b0b232ea64fbdef6",
+      "new_sha256": "493836db62f80ccc9e48cfac7247d61e57073892d7bd263bd8a2475cdc39dfca",
+      "replacements": {
+        "<user>": 207
+      }
+    },
+    {
+      "path": "archive-manifest.json.historical.txt",
+      "class": "redacted+rebound",
+      "original_sha256": "caab7e6c610f1b5c9b9c67f1c2ed398dd5550c458fd28c454985ae3d8512d562",
+      "original_blob": "34e65918cbfadeacb66633929ca20c4917a95cf2",
+      "new_sha256": "d8724f14bfcab1dfefe89a5385c53e28abe339193c25d0101a235f0204ca5fd0",
+      "replacements": {
+        "<user>": 207
+      }
+    },
+    {
+      "path": "btrfs/README.md",
+      "class": "unchanged",
+      "original_sha256": "6b90803c79c293be1804b8e99ec57ce5456904e967b14ddd8c5fb9c4ec7e6f82",
+      "original_blob": "31e4e784847e2900425416338366e49538e9cf21",
+      "new_sha256": "6b90803c79c293be1804b8e99ec57ce5456904e967b14ddd8c5fb9c4ec7e6f82",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/README.md.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "cfe4381c2183b8f612a2dace85ee5aea258db20e1376e8db11651fd3b933e1b8",
+      "original_blob": "17b993044083d872412069e2441b36ead6edbcdf",
+      "new_sha256": "cfe4381c2183b8f612a2dace85ee5aea258db20e1376e8db11651fd3b933e1b8",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/commands.json",
+      "class": "redacted",
+      "original_sha256": "559c60eb9f24b84f1674108e2a622fe83caa23e6772ea46d88f25ea3c3fd58e2",
+      "original_blob": "e8211c2c1370603c1a7fcbe02a169d1765a96d77",
+      "new_sha256": "2c3dde2fea91bcdcf2cbc769a9eeba8afb62a628533e30d7aec873f78c46a659",
+      "replacements": {
+        "<user>": 64
+      }
+    },
+    {
+      "path": "btrfs/evidence.json",
+      "class": "redacted",
+      "original_sha256": "2f55f8d84c9cc10a622f6999fe5793f7056a8fc9b29bd01769c07e8ce590dcb2",
+      "original_blob": "f6d7b276563ab6b92b51b8f4a9f23d2e2e2d52eb",
+      "new_sha256": "0f4b567da740358c5e1b2ecc5254885eb42fc56d178153246b069b11a0113b00",
+      "replacements": {
+        "<user>": 2
+      }
+    },
+    {
+      "path": "btrfs/expected-corpus.json",
+      "class": "unchanged",
+      "original_sha256": "cb708cf895e1e6020e2768a8489c2643d951f9d04933dbef79162ffb0474df63",
+      "original_blob": "6a7f095e8a19501ca17e3cb9008db66d2d047e0f",
+      "new_sha256": "cb708cf895e1e6020e2768a8489c2643d951f9d04933dbef79162ffb0474df63",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/experiment.py.historical.txt",
+      "class": "redacted",
+      "original_sha256": "9c418780b33d9345d58dd97675641d2d47448a2a02f9932cc735509bd12b5b33",
+      "original_blob": "24991df3257629ab0e5350dc5c25cec54321ebc0",
+      "new_sha256": "4a89365ebc94f7c682c42b7ff6fc44db8693e5b44c9a1db030a2f77f9e71ae4e",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "btrfs/faults.py.historical.txt",
+      "class": "redacted",
+      "original_sha256": "5364d8fab091da5f8b699f8337d26c2307afc2838373475bc852093f45e9b63a",
+      "original_blob": "8597dac78edfb720ed0a00c45acd9c90e684e2f0",
+      "new_sha256": "7271daa59142b71bafac366d64c1c4aedbe69147190a92da7b9e0c5510623a20",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "btrfs/finalize.py.historical.txt",
+      "class": "redacted",
+      "original_sha256": "8bae86a1ed3d2a4b192185da7974672f4616dad6bbba49ea8ad01b29ee3ef3e5",
+      "original_blob": "122edad72a66ce79a7acb825ae97814d31f6919a",
+      "new_sha256": "f0e2c0390d9c9f42e6fef71cfba6d42466fa471464bc1f704672fe69fcf0223d",
+      "replacements": {
+        "<user>": 2
+      }
+    },
+    {
+      "path": "btrfs/logs/baseline-check.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "9fff66e529e81f60e9636d36d40e168436ccb5641069a3198593f9f723412d95",
+      "original_blob": "87f4ad863d3684524cbd81ed9ca617022f0bf79f",
+      "new_sha256": "9fff66e529e81f60e9636d36d40e168436ccb5641069a3198593f9f723412d95",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/baseline-check.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "baccfd5693a6c4012eff333d4ace57d0ef1a9e9b964fff41a5fb7b22c2244031",
+      "original_blob": "a466d2fa127bc032e7325aa0f144810d9b980766",
+      "new_sha256": "baccfd5693a6c4012eff333d4ace57d0ef1a9e9b964fff41a5fb7b22c2244031",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/baseline-dump-chunk.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/baseline-dump-chunk.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "732644b636553d185fdb819f7f7e50694c4335b1f8bf160ed35c7917c73dbcff",
+      "original_blob": "11da19aee09f6a2e0f5a1833ed933e0d2750297d",
+      "new_sha256": "732644b636553d185fdb819f7f7e50694c4335b1f8bf160ed35c7917c73dbcff",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/baseline-dump-fs.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/baseline-dump-fs.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "ae69e31312e59e5108c0c659f8389de7934fd4b675cc524f9d5038d39ad5b197",
+      "original_blob": "34995a7ea52f76917f450550f3e29cc940f927c0",
+      "new_sha256": "ae69e31312e59e5108c0c659f8389de7934fd4b675cc524f9d5038d39ad5b197",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/baseline-dump-super.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/baseline-dump-super.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "3888ca4d99f4ded78b4256a2078813b1af1f2bf8428d3563466506aaf9c4b66d",
+      "original_blob": "1e2873ee3bc9336211853fb7d92a42500c6549d9",
+      "new_sha256": "3888ca4d99f4ded78b4256a2078813b1af1f2bf8428d3563466506aaf9c4b66d",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/baseline-precreated-restore.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/baseline-precreated-restore.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/baseline-restore.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "d638b3ab3f84f9268c680b320ab3d65bb291e91ba62b6c68c26bdaacfae7e27c",
+      "original_blob": "8b15d4db251599468d121d9d7f76600a4d548ded",
+      "new_sha256": "d638b3ab3f84f9268c680b320ab3d65bb291e91ba62b6c68c26bdaacfae7e27c",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/baseline-restore.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/btrfs-version.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/btrfs-version.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "5873a411fcaf731264c4e38553d76ec4cd45f7dc436bfbcf194dda93b991aab7",
+      "original_blob": "414b72c8b4e2fc88c9eac3f663a09ebaa5a3e71a",
+      "new_sha256": "5873a411fcaf731264c4e38553d76ec4cd45f7dc436bfbcf194dda93b991aab7",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/check-help.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/check-help.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "a5973f1cc190a6552b34b97b40059e34da167a6570a6946419dc2cbc50970a2c",
+      "original_blob": "7683b39f4a830411cd6a8ccb6dd8e82f4565529d",
+      "new_sha256": "a5973f1cc190a6552b34b97b40059e34da167a6570a6946419dc2cbc50970a2c",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/dependency-installed-versions.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/dependency-installed-versions.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "8ecd09f98e489e3e4966e0f6bc0a3956813bad4c6f28b664e87ce2ec0ac6b35a",
+      "original_blob": "86f6a528fe0ecf07adbf1c341df7c8e8a057ed24",
+      "new_sha256": "8ecd09f98e489e3e4966e0f6bc0a3956813bad4c6f28b664e87ce2ec0ac6b35a",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/download.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "edda30e643eece0bdc48cca82d34b5b19ea9ae4f7bd97a7c76626ba7ba4b9045",
+      "original_blob": "7e778b368bd0b7eb5be92be432f88294d17b3c45",
+      "new_sha256": "edda30e643eece0bdc48cca82d34b5b19ea9ae4f7bd97a7c76626ba7ba4b9045",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/download.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "e5081051a76f9f93c40067632cbb70abef3faef0d587f8f82e52542dac9b8209",
+      "original_blob": "988e24ab689365362a4acf62b4d36b0bd43e0f01",
+      "new_sha256": "e5081051a76f9f93c40067632cbb70abef3faef0d587f8f82e52542dac9b8209",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/dump-tree-help.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/dump-tree-help.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "5fc79bd8a4e520f26f422aa06bf487d1dd2a25ae221d94e03fc29708b43d7e44",
+      "original_blob": "b893c3f2ce96e46918d5071398bf50f3fc35b8cf",
+      "new_sha256": "5fc79bd8a4e520f26f422aa06bf487d1dd2a25ae221d94e03fc29708b43d7e44",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/extract.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/extract.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/ldd-btrfs.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/ldd-btrfs.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "4f75c25f5a852aa739e87bde771deab7b2c2279f65e80c0c78db3497556775e9",
+      "original_blob": "23bd4ed91af64c6b64c1ca0a523e62715444df8b",
+      "new_sha256": "4f75c25f5a852aa739e87bde771deab7b2c2279f65e80c0c78db3497556775e9",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/ldd-mkfs.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/ldd-mkfs.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "8ec500d7d475484a480aacbea3ffd86d1294180f95f333ba7f7a4e867258d4bc",
+      "original_blob": "6a746e5840b11f0761afe45470ca34b9e83f197d",
+      "new_sha256": "8ec500d7d475484a480aacbea3ffd86d1294180f95f333ba7f7a4e867258d4bc",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/mkfs-baseline.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/mkfs-baseline.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "aeb5416ae80d28e990169da3e295f7e5125b17da84d6b066d7adc872c74d6396",
+      "original_blob": "2442041d33a7b96ab34fdb4068bf3cc27f04f3e3",
+      "new_sha256": "aeb5416ae80d28e990169da3e295f7e5125b17da84d6b066d7adc872c74d6396",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/mkfs-help.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "5214c0f6c6a8a35440c1feb024f7c873ad951f0462c2bcc78a824764c83958d2",
+      "original_blob": "88ba9cd885582348f91e8eb16c5bef4084f421ee",
+      "new_sha256": "5214c0f6c6a8a35440c1feb024f7c873ad951f0462c2bcc78a824764c83958d2",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/mkfs-help.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/mkfs-version.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/mkfs-version.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "3ad84396d445abafc61c6b4d1037f7e7986e1fc1234a7e990a7e54967ad11c2f",
+      "original_blob": "763840ddb7723c65e188ee268b12abca7e2417b1",
+      "new_sha256": "3ad84396d445abafc61c6b4d1037f7e7986e1fc1234a7e990a7e54967ad11c2f",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/os-release.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/os-release.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "cf72627ff81aef345d0a9f3807eb80f1035e0f80fe2932d12d94efc02fd68104",
+      "original_blob": "10d02aa411034e6a658edd6a1191e415ab2eb5b8",
+      "new_sha256": "cf72627ff81aef345d0a9f3807eb80f1035e0f80fe2932d12d94efc02fd68104",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/package-dependencies.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/package-dependencies.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "b378e7c98c0db248082f224d3d6f67f06075a8216d3fe4e4cbf63fbb96616963",
+      "original_blob": "88b6f5a005ccc2ad32a028e6f0ef8615ed9d8c37",
+      "new_sha256": "b378e7c98c0db248082f224d3d6f67f06075a8216d3fe4e4cbf63fbb96616963",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/package-fields.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/package-fields.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "0029f6b5bc29dc3f780d093e92f8f16416687c5c9e7cd5f9bcce6def33a9a688",
+      "original_blob": "e16ce32f78c1d1765d1b6d641ba4984d73f5b50c",
+      "new_sha256": "0029f6b5bc29dc3f780d093e92f8f16416687c5c9e7cd5f9bcce6def33a9a688",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/package-metadata.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/package-metadata.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "39b345f7127637e82e3b2be39d2c1b23303f0d1f6339b0c0c854b38b80d1212c",
+      "original_blob": "d4b5841f563b8f408d5a7d25f35edbb7c7fa45a8",
+      "new_sha256": "39b345f7127637e82e3b2be39d2c1b23303f0d1f6339b0c0c854b38b80d1212c",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/package-policy.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/package-policy.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "9a3a88699673aec00a7bb343f81248408215a86046f3ece7fa8ed8666d4eef26",
+      "original_blob": "4161095580fde767b9d7aef4847604e254512cbb",
+      "new_sha256": "9a3a88699673aec00a7bb343f81248408215a86046f3ece7fa8ed8666d4eef26",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/payload-bitflip-check.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "6fda540df262d5196891733ce62a1035bfc5b085c6ac32cbaac96edee0069896",
+      "original_blob": "4c3719e6298e2b89be5742db3c12cb701200726c",
+      "new_sha256": "6fda540df262d5196891733ce62a1035bfc5b085c6ac32cbaac96edee0069896",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/payload-bitflip-check.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "38f79b1e84c3b5818a11729185d5af7f3cef8ea61ebbfb5d096e933a076b3b5f",
+      "original_blob": "6fc1c01de48a22df8ec7c537a7cddbf66507132f",
+      "new_sha256": "38f79b1e84c3b5818a11729185d5af7f3cef8ea61ebbfb5d096e933a076b3b5f",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/payload-bitflip-restore.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/payload-bitflip-restore.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/primary-superblock-check-super1.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "9fff66e529e81f60e9636d36d40e168436ccb5641069a3198593f9f723412d95",
+      "original_blob": "87f4ad863d3684524cbd81ed9ca617022f0bf79f",
+      "new_sha256": "9fff66e529e81f60e9636d36d40e168436ccb5641069a3198593f9f723412d95",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/primary-superblock-check-super1.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "b9aedcb72d7db886c31cb55ee6dd744e2b2b11fd8fb789772c8263e7b012bce4",
+      "original_blob": "d57450aee6d2a3a98c9e2e18debbc3aad89e40d4",
+      "new_sha256": "b9aedcb72d7db886c31cb55ee6dd744e2b2b11fd8fb789772c8263e7b012bce4",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/primary-superblock-check.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e12866430f5c759568365bf74150b81ed0812de8040db1aef54939b376cfb32f",
+      "original_blob": "ffac359bb8277fed7fecb693ab78e5d628c2219f",
+      "new_sha256": "e12866430f5c759568365bf74150b81ed0812de8040db1aef54939b376cfb32f",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/primary-superblock-check.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "437607fdeffde126e8d700a2f93b3b1df72102aaf21b0d10986e0c1b31eb84ee",
+      "original_blob": "615c0e36e9be5fa1c89c4ea73cdd2e2fab98b05f",
+      "new_sha256": "437607fdeffde126e8d700a2f93b3b1df72102aaf21b0d10986e0c1b31eb84ee",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/primary-superblock-restore.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "f25bdc605bc337fe7eeca3daff920503a5e8b01b897a24ef89a1835f246e50b8",
+      "original_blob": "6e78f6721a07e707c1520fce149a483dad2c2f6f",
+      "new_sha256": "f25bdc605bc337fe7eeca3daff920503a5e8b01b897a24ef89a1835f246e50b8",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/primary-superblock-restore.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/primary-superblock-super1-restore.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/primary-superblock-super1-restore.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/restore-help.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/restore-help.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "77a4dbc7b22a7f505a464b6cce6884e676fc4ea8aa5380ce757ce2c3adb01868",
+      "original_blob": "33b101d689b2fe67b5975fee113fae119d1a485a",
+      "new_sha256": "77a4dbc7b22a7f505a464b6cce6884e676fc4ea8aa5380ce757ce2c3adb01868",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/truncated-check.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "13affc85beb54e4075026e42558c7037dfe97dc911fd2ccc3376d8688bc159d7",
+      "original_blob": "2ff34255a4d2c58444af68e4e4e99752402ca357",
+      "new_sha256": "13affc85beb54e4075026e42558c7037dfe97dc911fd2ccc3376d8688bc159d7",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/truncated-check.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "437607fdeffde126e8d700a2f93b3b1df72102aaf21b0d10986e0c1b31eb84ee",
+      "original_blob": "615c0e36e9be5fa1c89c4ea73cdd2e2fab98b05f",
+      "new_sha256": "437607fdeffde126e8d700a2f93b3b1df72102aaf21b0d10986e0c1b31eb84ee",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/truncated-restore.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "9279ebb8ab9c0d0ed73a0ba283fd55f1827d13c44236b4fc3eb058c5cd33945f",
+      "original_blob": "08ae0b164082e50dffc19abcf537a1cabfc1f288",
+      "new_sha256": "9279ebb8ab9c0d0ed73a0ba283fd55f1827d13c44236b4fc3eb058c5cd33945f",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/truncated-restore.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/uname.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/logs/uname.stdout.txt",
+      "class": "redacted",
+      "original_sha256": "32cc0fc5d6765c3c37f2db291bf5f9e808cc017e37c896487b66cb9ff9e077a8",
+      "original_blob": "f0012e2953ee4ccd22c96f9947b83d4becfe91a3",
+      "new_sha256": "5de437466d7f6c5f4384887f6b6fc2194562233c4c7209dc18862c4c96435055",
+      "replacements": {
+        "<host>": 1
+      }
+    },
+    {
+      "path": "btrfs/metadata/README.md",
+      "class": "unchanged",
+      "original_sha256": "aa5bf7229236c8ef44008f90bb3eb4d46c50f572ca7560b4c0289522dc7847d7",
+      "original_blob": "0d58fc492b5a3091aaa5687cfc381c9024c89588",
+      "new_sha256": "aa5bf7229236c8ef44008f90bb3eb4d46c50f572ca7560b4c0289522dc7847d7",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/README.md.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "377264dabbc6a4d229f4b0cb96bcc5b97e608decfb02499debe83be909cdf71f",
+      "original_blob": "22a093cc31cfe32f869da787dd6183e813ecdce4",
+      "new_sha256": "377264dabbc6a4d229f4b0cb96bcc5b97e608decfb02499debe83be909cdf71f",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/commands.json",
+      "class": "unchanged",
+      "original_sha256": "8d9da7f91e76c3a6827d13b069a6f461d1a8bb4932389c69c2c0d122681d9c4a",
+      "original_blob": "d83916a0d840ad6558ab04658fa1d23440398837",
+      "new_sha256": "8d9da7f91e76c3a6827d13b069a6f461d1a8bb4932389c69c2c0d122681d9c4a",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/logs/check.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "9fff66e529e81f60e9636d36d40e168436ccb5641069a3198593f9f723412d95",
+      "original_blob": "87f4ad863d3684524cbd81ed9ca617022f0bf79f",
+      "new_sha256": "9fff66e529e81f60e9636d36d40e168436ccb5641069a3198593f9f723412d95",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/logs/check.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "7ab3177d9f1269f8cf074feb1248a8d6cc96a1a881a1627594e363bec3aa9dcf",
+      "original_blob": "f3cc4fa7e4b80dc79fd96e45270a07ca8bc3cab1",
+      "new_sha256": "7ab3177d9f1269f8cf074feb1248a8d6cc96a1a881a1627594e363bec3aa9dcf",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/logs/dump-fs.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/logs/dump-fs.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "29ddf53dae2d37b5a0eee34c4a9d342ec3d9635c536bc690d232c5eb910e3857",
+      "original_blob": "1e9eb14bb810155d01f227e41deb4a87a15e7c5e",
+      "new_sha256": "29ddf53dae2d37b5a0eee34c4a9d342ec3d9635c536bc690d232c5eb910e3857",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/logs/mkfs.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/logs/mkfs.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "15df8eb6d33b54f4de032cace52257df1f93aaaa930b548e280f0680f9fb8f62",
+      "original_blob": "c93f40288701cf527245d20d3e7a85ebb7e5f95b",
+      "new_sha256": "15df8eb6d33b54f4de032cace52257df1f93aaaa930b548e280f0680f9fb8f62",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/logs/restore.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/logs/restore.stdout.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/logs/review-initial-failure.txt",
+      "class": "unchanged",
+      "original_sha256": "25c8463e838d197ad50fb3987a6de020cab1ff317216ea9bc49f017dcd077c5b",
+      "original_blob": "4dd10851119fdf43431deeca2d3ef237a072c69c",
+      "new_sha256": "25c8463e838d197ad50fb3987a6de020cab1ff317216ea9bc49f017dcd077c5b",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/metadata-evidence.json",
+      "class": "unchanged",
+      "original_sha256": "fd8bcf700b329e2ed073d65cb0d32617ab0f4e5bd20f1b069f7398cbede5b189",
+      "original_blob": "c9d8c76eb9a23faf65b37fb132828cc1ef9f3b56",
+      "new_sha256": "fd8bcf700b329e2ed073d65cb0d32617ab0f4e5bd20f1b069f7398cbede5b189",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/restored-metadata.json",
+      "class": "unchanged",
+      "original_sha256": "917c2261b87c4306ec22b763493101197d6b854715dcaccd5791d1473e4a3768",
+      "original_blob": "3b942ac793b3a21253386d0ce98ffe1309d5759f",
+      "new_sha256": "917c2261b87c4306ec22b763493101197d6b854715dcaccd5791d1473e4a3768",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/seed-metadata.json",
+      "class": "unchanged",
+      "original_sha256": "07bb42b5f82f21c90072114e6bebd76566814f7059b4c3471db8e8b7008ca1a4",
+      "original_blob": "36ca83a35299ec20b550ae9460c16f508abb7d89",
+      "new_sha256": "07bb42b5f82f21c90072114e6bebd76566814f7059b4c3471db8e8b7008ca1a4",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata/sha256-manifest.json.historical.txt",
+      "class": "rebound",
+      "original_sha256": "be3c1ebee6ee1c03274175de17018eb4cdb57d14ebbaa56e6ce37f0f9aad24e5",
+      "original_blob": "0782eb9e63b05db4ed1420707fe3037269876432",
+      "new_sha256": "c8c61ccbffd343bd8d149058e9379fed80769b64ce56eec94aec5e97507e0fa5",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/metadata_probe.py.historical.txt",
+      "class": "redacted",
+      "original_sha256": "68a0d98a6d0d00609f3188e0c294b8aa35a40c2b0acffb99cd2dda3fa8769f1f",
+      "original_blob": "85c35881abd9b3678bad16229a3ea805476657f8",
+      "new_sha256": "4acbf6227951fe48f4336d0560221d82e538e2cc468f57c144ab6fdba135515f",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "btrfs/metadata_review.py.historical.txt",
+      "class": "redacted",
+      "original_sha256": "77c8984f58994b5653564f03278eef648587806c6170e03b52456774801d8265",
+      "original_blob": "73b570e48c84ef95415283a4c39400428956a9a3",
+      "new_sha256": "167dae7688593197fb2e48bb4572ae4be82735f9dd44a170c40855255a7a2fc1",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "btrfs/probe.py.historical.txt",
+      "class": "redacted",
+      "original_sha256": "f689648d7b279b3325fcd7f62af4bafd6dbb3d47ad770224a11666fa7216a2ae",
+      "original_blob": "87cdbacde0bde0316731951b625d050e3bde9dfa",
+      "new_sha256": "a8e52b784cc376f29cc13a159244e2c05c3a32800a19c9cd2a840128be053586",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "btrfs/sha256-manifest.json.historical.txt",
+      "class": "rebound",
+      "original_sha256": "35407bd008b56041afaa98015134fdba8fe2d945a41422a202b072e4f8b08c34",
+      "original_blob": "f51436f21fb42656e9434b68384c8ff3cb2177b3",
+      "new_sha256": "e1745280c8079fbef5ab9d93b265c3c10e14ea05ef8681048870fa44a38f5a74",
+      "replacements": {}
+    },
+    {
+      "path": "btrfs/toolchain.json",
+      "class": "unchanged",
+      "original_sha256": "5ac5cbea8207e713652a5918945fe5a02a6736ce2d03a314a77729a44824256e",
+      "original_blob": "97e65dc5d29bc5e00a9fb495acc0eef24e6f79b3",
+      "new_sha256": "5ac5cbea8207e713652a5918945fe5a02a6736ce2d03a314a77729a44824256e",
+      "replacements": {}
+    },
+    {
+      "path": "native-current-source-scan.json",
+      "class": "unchanged",
+      "original_sha256": "d5c628b0c3d49280efd88a0f4f056f791e6d52853c36abeab1187822a3b11257",
+      "original_blob": "2889e4d7db98553d4f24abeaf35fef0308b51b79",
+      "new_sha256": "d5c628b0c3d49280efd88a0f4f056f791e6d52853c36abeab1187822a3b11257",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/N1-result.json",
+      "class": "redacted",
+      "original_sha256": "29536dc933d47d7f13237a5f084bd023a12831578fa10f40f4330d8ddfde8163",
+      "original_blob": "4925a69f1accb4acfc2d92a8f43a5ca692e7d35b",
+      "new_sha256": "ede7994b9e5ac697281ad5309aa7722492d49ef7478b2c8a6f6d65180fe55177",
+      "replacements": {
+        "<user>": 20
+      }
+    },
+    {
+      "path": "native-current/README.md",
+      "class": "unchanged",
+      "original_sha256": "25da93cb2f2ba2194f20012215ffacb66fd8ed803d234e84540d10df58933222",
+      "original_blob": "0e197a5511ff346a0ada9eaa504871254f000183",
+      "new_sha256": "25da93cb2f2ba2194f20012215ffacb66fd8ed803d234e84540d10df58933222",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/README.md.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "960f4276a9f3d6d0903d16c2f96e596fccd7fe7df17b914d7371ac50f88caa6e",
+      "original_blob": "87fbd67243697c36b2a243b31c8c20007fdece49",
+      "new_sha256": "960f4276a9f3d6d0903d16c2f96e596fccd7fe7df17b914d7371ac50f88caa6e",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/builds/native-volume/build-invocation.json",
+      "class": "redacted",
+      "original_sha256": "aefefcacd50c8ae34e13230b46d1c4a69afe817dfab6c0790bba06c5499e7cec",
+      "original_blob": "77decdc8cc6ac2bc0e78778b282429fe67125e0c",
+      "new_sha256": "1dcbc6225515e4b9b719ca8146348a8f79e7905cb032231de1d66a33c968fc2f",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native-current/builds/native-volume/build.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/builds/native-volume/build.stdout.txt",
+      "class": "redacted",
+      "original_sha256": "b0c3270df53b9771168720c96e4b6b088236268c26cc6d2c7d1c8879409ffddd",
+      "original_blob": "339b1f559476bf2b2059b47a8157eb282ada3b26",
+      "new_sha256": "7e9d0febf3c7b50bb27b298d53c5b4952fb6becd3d46aa99a4e2305854bf0a49",
+      "replacements": {
+        "<user>": 16
+      }
+    },
+    {
+      "path": "native-current/builds/native-volume/manifest.json",
+      "class": "unchanged",
+      "original_sha256": "7ff689c1c11ee655b19ba90dc7eef02d645e4c32b4ad32c03f9babd6dac4fa45",
+      "original_blob": "d5e806daefd3b0028ed69f27ec71c1e58b5698c2",
+      "new_sha256": "7ff689c1c11ee655b19ba90dc7eef02d645e4c32b4ad32c03f9babd6dac4fa45",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/builds/test-volume-recover/build-invocation.json",
+      "class": "redacted",
+      "original_sha256": "c998375bf858b3b5d6d70d9dde1bca72648a0292858a279158f65466fd6ed8ef",
+      "original_blob": "384cdcf27747751d1a5dfce15d1a5b415892b80c",
+      "new_sha256": "8c3455ee51b392e3b391e99845eee40583f84f6a882a598dc1577b8ecfae686c",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native-current/builds/test-volume-recover/build.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/builds/test-volume-recover/build.stdout.txt",
+      "class": "redacted",
+      "original_sha256": "eedf5c81bcbd54141a8db266543093d7d18baab4ca9651adf81b4643ed5703d9",
+      "original_blob": "c56a05f6613b2a51c869e6160b939cfc15fa918c",
+      "new_sha256": "cfc79f462818e67cfa3c1baabb9263d33c926154dc37b8ff3ee01ee1c9f3d2ea",
+      "replacements": {
+        "<user>": 3
+      }
+    },
+    {
+      "path": "native-current/builds/test-volume-recover/manifest.json",
+      "class": "unchanged",
+      "original_sha256": "6ee1791c7818cbbe8b185fc1ce3fa37fc3027a6703a3086e143c9617c919685a",
+      "original_blob": "cfa1ccd98fda3a674f65dbd40af0ddef7da3c5cf",
+      "new_sha256": "6ee1791c7818cbbe8b185fc1ce3fa37fc3027a6703a3086e143c9617c919685a",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/native_probe.py.historical.txt",
+      "class": "redacted",
+      "original_sha256": "288787eb58bc38642f35358987ed35e572619905590f102ca4fb677e0ff9e652",
+      "original_blob": "c70318c5415de501f37e22e74f2a3ae52558bcf2",
+      "new_sha256": "d4a8cbe5f584bad6323f3979b141fb3e315de98fe39ee966d7b79f98e0ba8f01",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "native-current/runs/btrfs-readonly/result.json",
+      "class": "redacted",
+      "original_sha256": "cb928a2a7eb3dbbbb4b9b333a6eadd45bef4c9a1390565853080c25e03f5a0fd",
+      "original_blob": "3b14b5e6cf7f064ccc7c57c40099bcc46838f812",
+      "new_sha256": "6fbf80747d329ab463b8b40d93ba269de2f1c5d17008d5b13e902cb38832ff02",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native-current/runs/btrfs-readonly/serial.txt",
+      "class": "unchanged",
+      "original_sha256": "30d86ff924c775d458229bd8b6e0122f7247b0771879b6bd86459345b58e5e04",
+      "original_blob": "c8cfeb4261b3120bcb4b2ce2fb35072dde5eceae",
+      "new_sha256": "30d86ff924c775d458229bd8b6e0122f7247b0771879b6bd86459345b58e5e04",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/runs/btrfs-readonly/stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/runs/control-normal/result.json",
+      "class": "redacted",
+      "original_sha256": "33bee4c676041269b1661fefc98cd3eda608b3fb2b0ac6627941f151b54b4727",
+      "original_blob": "a62173149a6530a441202238f4ea0a82a43eff51",
+      "new_sha256": "a090b163aee684db0a8d71be622c7717fce57c18c369ace72a799148d03a0031",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native-current/runs/control-normal/serial.txt",
+      "class": "unchanged",
+      "original_sha256": "11f51ecd05ca3fcd063d97fc4683a1e4cf1b61c6ea3d87a98101e4db0a5c9319",
+      "original_blob": "485f560cd06c45d0fb2c7f2e9706461ba9112777",
+      "new_sha256": "11f51ecd05ca3fcd063d97fc4683a1e4cf1b61c6ea3d87a98101e4db0a5c9319",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/runs/control-normal/stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/runs/control-recover/result.json",
+      "class": "redacted",
+      "original_sha256": "e96b07d30a65e05bf79f5b0a65cad2dd9088a69ddcdf71f72149e10ea5cdf47f",
+      "original_blob": "56d73dca0b280d8e8d6cd020b3f3a0203fbf5a13",
+      "new_sha256": "af22e69262f1d964ce33ac0d99ad430503d7205a0ddb4feee0ced66ad0124ab2",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native-current/runs/control-recover/serial.txt",
+      "class": "unchanged",
+      "original_sha256": "459b32eb34f4f3f7dd6225c6a346e05c00b412adf312cfa8f42b62b3673dabb7",
+      "original_blob": "9b2fdc8a28041c918442fed21eb1430678053155",
+      "new_sha256": "459b32eb34f4f3f7dd6225c6a346e05c00b412adf312cfa8f42b62b3673dabb7",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/runs/control-recover/stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/runs/openzfs-leaf-readonly/result.json",
+      "class": "redacted",
+      "original_sha256": "88920ce3977fa2b835673b719315e829df458282d7d54ed1231d228ec96daa63",
+      "original_blob": "7f2733ac0e404b99401b2fc270d502678087aa70",
+      "new_sha256": "c8fc19d22300a74d8673e028572789038c03739c390832f76e8dbc0759ec78da",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native-current/runs/openzfs-leaf-readonly/serial.txt",
+      "class": "unchanged",
+      "original_sha256": "8a42c0029ae46f277bd03e75ddb09f2cfedca878d25feef19bf19be6a2dec8ef",
+      "original_blob": "e3fadf9e796c06ba47db7fbe74de8674c9e66f92",
+      "new_sha256": "8a42c0029ae46f277bd03e75ddb09f2cfedca878d25feef19bf19be6a2dec8ef",
+      "replacements": {}
+    },
+    {
+      "path": "native-current/runs/openzfs-leaf-readonly/stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "native/N1-result.json",
+      "class": "redacted",
+      "original_sha256": "95d4c9840bd5f40d095dfca661b4f41900f7dda4979e7a94bf6b2e6cf2f79a1c",
+      "original_blob": "8ffa896f089a5da4249b2b623f106ef66ea742ed",
+      "new_sha256": "b716be7cf9e6521feba13dc3b666bf24f28a3673af86ff53d027e85aae960a2e",
+      "replacements": {
+        "<user>": 20
+      }
+    },
+    {
+      "path": "native/README.md",
+      "class": "unchanged",
+      "original_sha256": "84a79b954049785e1370b75e4dc23e807261fc1a63038ab52f4fa643c57221fc",
+      "original_blob": "88bb59a14005a4367f08abf8c94540f1499f61e3",
+      "new_sha256": "84a79b954049785e1370b75e4dc23e807261fc1a63038ab52f4fa643c57221fc",
+      "replacements": {}
+    },
+    {
+      "path": "native/README.md.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "fa811d1fcb578d148b1743b065c11a3b89fac5a27bebfc26b0efc924c1d884fe",
+      "original_blob": "296b20cedc479a6ba2d2889ea8ac36b1c9e25aad",
+      "new_sha256": "fa811d1fcb578d148b1743b065c11a3b89fac5a27bebfc26b0efc924c1d884fe",
+      "replacements": {}
+    },
+    {
+      "path": "native/builds/native-volume/build-invocation.json",
+      "class": "redacted",
+      "original_sha256": "374b67ff73f5182a6fa8a31948a82015adce6b4497b478ef2f91004990ee641f",
+      "original_blob": "4b949fae2f3fce93dc528039910dc7f7bbaa1736",
+      "new_sha256": "fe7ee7549cda8a0b2bbfee131d7ce0350b560db5e805a5b9920420d7548f1fc1",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native/builds/native-volume/build.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "native/builds/native-volume/build.stdout.txt",
+      "class": "redacted",
+      "original_sha256": "27e49f2ced38178261173c902a9728ba8a21db72cc7e343309e50e6c67f6c3b0",
+      "original_blob": "ac312f03a84597a219ce9b4b2ea7d2cbb54ec27a",
+      "new_sha256": "99f8a3eb71138ec8af170991f8c07de0329409c8f2db0b812c24f2b269a3e6ac",
+      "replacements": {
+        "<user>": 16
+      }
+    },
+    {
+      "path": "native/builds/native-volume/manifest.json",
+      "class": "unchanged",
+      "original_sha256": "e6e3ae97be4832104f8af4663bfcdbc06d4999ded613ca8f1444f149998b60d6",
+      "original_blob": "807ccaffaf877042a729e4da19a63f58273e21a8",
+      "new_sha256": "e6e3ae97be4832104f8af4663bfcdbc06d4999ded613ca8f1444f149998b60d6",
+      "replacements": {}
+    },
+    {
+      "path": "native/builds/test-volume-recover/build-invocation.json",
+      "class": "redacted",
+      "original_sha256": "7eb3a25858279b4411e052f0a859f954ff6d2a65d6de49c3718b3a58cf5c17d5",
+      "original_blob": "260b8b915c9f5301879472bd9ad8d2d111482670",
+      "new_sha256": "d4ec7b3b9ca97498b9cdc3153a00c5f452e3210ac4443679a40113e3d2e653e1",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native/builds/test-volume-recover/build.stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "native/builds/test-volume-recover/build.stdout.txt",
+      "class": "redacted",
+      "original_sha256": "0aa091cb0e68d18ee8b493eb19f0a7d96ef766047b9b793a86f8ff21b1d52efb",
+      "original_blob": "9f94fca37d70bff7a44f1f8625de09a1eee13f59",
+      "new_sha256": "6148fa11b12247aeef2bfb219846197dc095d294ed6ee68328495cc4ad28d7c6",
+      "replacements": {
+        "<user>": 3
+      }
+    },
+    {
+      "path": "native/builds/test-volume-recover/manifest.json",
+      "class": "unchanged",
+      "original_sha256": "1336ad428d2be81f5dddac800f7bba651980c4927e34e4c099bdcc667f94199b",
+      "original_blob": "d1cca2db7588fb98bc15758248ad3c4bce24a659",
+      "new_sha256": "1336ad428d2be81f5dddac800f7bba651980c4927e34e4c099bdcc667f94199b",
+      "replacements": {}
+    },
+    {
+      "path": "native/native_probe.py.historical.txt",
+      "class": "redacted",
+      "original_sha256": "cfc9bc9b34821350dec0f89456311f3982df20d38e2d84d0a2cbf0d418870aec",
+      "original_blob": "3954dfe66451c3de4edbaf6590f817ffd6f8b254",
+      "new_sha256": "5d4a821e2585e9bee6c33b9170669149a87ec1055bbb54ca1236ba54a44edece",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "native/runs/btrfs-readonly/result.json",
+      "class": "redacted",
+      "original_sha256": "9201f08b5b1c72a9a63f37db21947d19b3e00b95d48af1b2dc0be65a9e35c322",
+      "original_blob": "25fd7cf09e1b2e455f3f30631d338cf97a837310",
+      "new_sha256": "de494cb98f5251f172468e00bd3b1f1afdfa57cc6808573bff9d79f237f851a4",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native/runs/btrfs-readonly/serial.txt",
+      "class": "unchanged",
+      "original_sha256": "30d86ff924c775d458229bd8b6e0122f7247b0771879b6bd86459345b58e5e04",
+      "original_blob": "c8cfeb4261b3120bcb4b2ce2fb35072dde5eceae",
+      "new_sha256": "30d86ff924c775d458229bd8b6e0122f7247b0771879b6bd86459345b58e5e04",
+      "replacements": {}
+    },
+    {
+      "path": "native/runs/btrfs-readonly/stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "native/runs/control-normal/result.json",
+      "class": "redacted",
+      "original_sha256": "ffe9fa76b4e41772e375a87be168876ac293ae55e6e9eda3631f5219444c85ee",
+      "original_blob": "5727c51a528fac51489fc828f3a58a0d51fc43d3",
+      "new_sha256": "49d9a4e52465f03dffab7c56d115ef18aca687cab4b5c7074f8fa31885100143",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native/runs/control-normal/serial.txt",
+      "class": "unchanged",
+      "original_sha256": "1eaca6f7266774785148708e9f40841d7a40c1960785a872c0c4c63dadc69383",
+      "original_blob": "37248399d28ac47d8d82ac831e87ff0fc1ddf8c8",
+      "new_sha256": "1eaca6f7266774785148708e9f40841d7a40c1960785a872c0c4c63dadc69383",
+      "replacements": {}
+    },
+    {
+      "path": "native/runs/control-normal/stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "native/runs/control-recover/result.json",
+      "class": "redacted",
+      "original_sha256": "1e77ca2254fbd689e838216a191cf460b8a5adb10ab90738614e747ff082c471",
+      "original_blob": "44558e01bdac0d9fd83b722dd38da3e4c632ffca",
+      "new_sha256": "9311235e4b0995906d6f4636b0bbb01027dc812b761ba6edaf27f1caa9c737ce",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native/runs/control-recover/serial.txt",
+      "class": "unchanged",
+      "original_sha256": "0b593c48406949e2b364d44416f3821e3e5b9efde97b8546f202388d5a6aa17d",
+      "original_blob": "7e70db3ef26fff1c08c06c118175d88c616ab087",
+      "new_sha256": "0b593c48406949e2b364d44416f3821e3e5b9efde97b8546f202388d5a6aa17d",
+      "replacements": {}
+    },
+    {
+      "path": "native/runs/control-recover/stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "native/runs/openzfs-leaf-readonly/result.json",
+      "class": "redacted",
+      "original_sha256": "17939d475e93b9bbd2945a5629d959b7ac3a3ab4db7635a19ef2c98089f1ba75",
+      "original_blob": "1aa1bb8d38d503f61b9c23859cec0708fd6ae2fe",
+      "new_sha256": "8773700750af9742c9276150e2ecb8f05d73a663f7b64a07c32341ccae8d42a2",
+      "replacements": {
+        "<user>": 5
+      }
+    },
+    {
+      "path": "native/runs/openzfs-leaf-readonly/serial.txt",
+      "class": "unchanged",
+      "original_sha256": "8a42c0029ae46f277bd03e75ddb09f2cfedca878d25feef19bf19be6a2dec8ef",
+      "original_blob": "e3fadf9e796c06ba47db7fbe74de8674c9e66f92",
+      "new_sha256": "8a42c0029ae46f277bd03e75ddb09f2cfedca878d25feef19bf19be6a2dec8ef",
+      "replacements": {}
+    },
+    {
+      "path": "native/runs/openzfs-leaf-readonly/stderr.txt",
+      "class": "unchanged",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/01-acquire.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "3f320091402fd7478aecb84f5cd238b81c8fa2598440374aa1fdac042c275ae0",
+      "original_blob": "110344a70edf10b4b652b1f52a84dc8a678cd201",
+      "new_sha256": "3f320091402fd7478aecb84f5cd238b81c8fa2598440374aa1fdac042c275ae0",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/02-preflight.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "c9e3babae990af4f37b02707f90851606ed663fef805f6876666a71e80220859",
+      "original_blob": "74593a6860825a37844b8c27c97dd8fe9c66aae5",
+      "new_sha256": "c9e3babae990af4f37b02707f90851606ed663fef805f6876666a71e80220859",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/03-create-initial-help-mismatch.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "25102cb932bdfb79dcf6502df299863bad3104ebd961c9965f68c57f577c1ff8",
+      "original_blob": "8562c616876167559a300c6641070a08428d4526",
+      "new_sha256": "25102cb932bdfb79dcf6502df299863bad3104ebd961c9965f68c57f577c1ff8",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/03-create-invalid-dedup.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "2e5ef10e4f00a986a7bc73182286b0a23d6779b8186b529f1aa881d3803a2fa3",
+      "original_blob": "78d569d8130345fbd24922434ee4c2d04ff525d8",
+      "new_sha256": "2e5ef10e4f00a986a7bc73182286b0a23d6779b8186b529f1aa881d3803a2fa3",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/03-create-low-as.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "032dc28e9164a5add425609dcfbe83eadbb60e2ca185ac0785743aaea3b579cb",
+      "original_blob": "36983d4f99c87a7dd75c24a088d32ca77f40026f",
+      "new_sha256": "032dc28e9164a5add425609dcfbe83eadbb60e2ca185ac0785743aaea3b579cb",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/03-create-unsupported-tunable.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "5932711a644643dfe04d252644311758eceaf08cfc9fc65675884cbe5eb060ab",
+      "original_blob": "7ca7478bce45d5c15b67972df8d48873002a9218",
+      "new_sha256": "5932711a644643dfe04d252644311758eceaf08cfc9fc65675884cbe5eb060ab",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/03-create.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "499c8567472e0865d0d8aeffaac2b6fa86ddf3c2e52219112c69b11b453ba2ef",
+      "original_blob": "8547fcda5ae37885152236dd2fea6341f7f0b92c",
+      "new_sha256": "499c8567472e0865d0d8aeffaac2b6fa86ddf3c2e52219112c69b11b453ba2ef",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/04-baseline-freshcheck.sh.historical.txt",
+      "class": "redacted",
+      "original_sha256": "3028313c3a8c4488171d69a2bab0c7cccb29e02d5e8ef01d3f9e129959a24c0a",
+      "original_blob": "59860d57300654a7ee409df3cea3962a0e28f13f",
+      "new_sha256": "c2dd682f86833391c7aa3afd2ada131b048ea2c4c11a0dee9bcf3004d488d1ee",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "openzfs/05-reuse-kill.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "b22ccfc8a71a892b89971431a27a2ec96aa301a5814f07997dcf8c270cc4ebad",
+      "original_blob": "ffd1bd9b64ca4c2c801f074ebf853686491d672b",
+      "new_sha256": "b22ccfc8a71a892b89971431a27a2ec96aa301a5814f07997dcf8c270cc4ebad",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/06-labels.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "48e007da181aeca2f93d31330053594711cc6d44c55f58c7b78ca28c312e10f7",
+      "original_blob": "5c9c5c5e9ceb041870759ffe0d9e110fcb72c983",
+      "new_sha256": "48e007da181aeca2f93d31330053594711cc6d44c55f58c7b78ca28c312e10f7",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/07-crash-create.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "f6004f404faa3b78d7bba9d1b0cd4e90ead5b5a41fa015a728f68e7e0d615295",
+      "original_blob": "9ee386822232d4aece6af46ab003e4e99c6a17c6",
+      "new_sha256": "f6004f404faa3b78d7bba9d1b0cd4e90ead5b5a41fa015a728f68e7e0d615295",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/08-backup-stream.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "63e05564d6f9e378b3f1aa2773a2a778f739c24bec5de3173a0e9554df499347",
+      "original_blob": "ca407a549497887cc9f5b827983194e512f8e004",
+      "new_sha256": "63e05564d6f9e378b3f1aa2773a2a778f739c24bec5de3173a0e9554df499347",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/09-crash-freshcheck-blocks.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "a8eb7f323215cfac6d5ca3ccdcf95c09007c07d8fc771fac3ab78c169f9fe0c8",
+      "original_blob": "14faf8a975428cb3656a33139b739f37ffceaede",
+      "new_sha256": "a8eb7f323215cfac6d5ca3ccdcf95c09007c07d8fc771fac3ab78c169f9fe0c8",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/10-blockpointers.sh.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "fbcbf00adfe5ab8521e95416737c7829bf9b866905dd09e1c1de6228c0725967",
+      "original_blob": "a445e07f3987a7f0b1ad13b9cb34f334320da0de",
+      "new_sha256": "fbcbf00adfe5ab8521e95416737c7829bf9b866905dd09e1c1de6228c0725967",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/11-package-evidence.sh.historical.txt",
+      "class": "redacted",
+      "original_sha256": "31e839d6fcd309709f595136f2da1d4ee283bb2983a693e32bda93cd5acabd61",
+      "original_blob": "adf23019c0e8505fee7ac62ef67242babb84f7be",
+      "new_sha256": "b2a28b57cdc9daab6d83a978be978102b26f82820ebd57b267cea2cec588237b",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "openzfs/12-write-evidence.py.historical.txt",
+      "class": "redacted",
+      "original_sha256": "6633b7093979bc2f9c2ff0872698c580e26b99deba91147e58116c5268f386a7",
+      "original_blob": "32b780aebe9358353e6039a8322aa98ca50b4330",
+      "new_sha256": "822eb1738ad206612a2f134c6f54e6816882c2d4e1a43b83776789de631e2fbb",
+      "replacements": {
+        "<user>": 2
+      }
+    },
+    {
+      "path": "openzfs/13-hash-artifacts.py.historical.txt",
+      "class": "redacted",
+      "original_sha256": "7b76e01e5fe154c0b55586e35ac7529fd91865d22355372cf81b02356adbb065",
+      "original_blob": "c9c11c3bd865c5635db9a1691af402ba513ac050",
+      "new_sha256": "e01519ffb2f2570473711c0b96e293671230ea9b6eaa724d92bfb7a36a5d8f8b",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "openzfs/COMMANDS.md",
+      "class": "unchanged",
+      "original_sha256": "3bdc87c31eac8b44904fc8ccb1a2b316afe224fce9826ed635dc2fdf4192a49d",
+      "original_blob": "f988980819ae18356e6ab467a8a5cb982774bc24",
+      "new_sha256": "3bdc87c31eac8b44904fc8ccb1a2b316afe224fce9826ed635dc2fdf4192a49d",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/COMMANDS.md.historical.txt",
+      "class": "redacted",
+      "original_sha256": "f0c2ac598a254951ac20ff2f64b867c086ac961490d7a2a0ab60b870c9b1282d",
+      "original_blob": "456f66e6e9dd98766b2f76770aba20e69eb0e66d",
+      "new_sha256": "bbd9617f498ab1480959b19bfdd84cc9e4e7731cae19039833e5290b775b33d7",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "openzfs/README.md",
+      "class": "unchanged",
+      "original_sha256": "9a3d62067af5a16b557351091842fe570445813f85225ef985fdfa50d06e1804",
+      "original_blob": "d74a577016d428a9a2ef90cd5a06fe7f732b5d58",
+      "new_sha256": "9a3d62067af5a16b557351091842fe570445813f85225ef985fdfa50d06e1804",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/README.md.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "a1a40fa5c66da97818868431be03a932f6222e9ffe485edb82422185bee7ba29",
+      "original_blob": "2c3009f4f059dc037b59dfb123d5a8db7b033066",
+      "new_sha256": "a1a40fa5c66da97818868431be03a932f6222e9ffe485edb82422185bee7ba29",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/artifact-sha256.json",
+      "class": "rebound",
+      "original_sha256": "e74f3246508f236e758dcea504fb3ba6e249e7576da2f710072f9fde8431ce0c",
+      "original_blob": "f6ccf53b9f208fbfed348a78981f03f65ae33815",
+      "new_sha256": "6256a0e7d83a05f84efe6c7253344c658a420ee4fd3153bbd0b0064fd22b4bdb",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/evidence.json",
+      "class": "redacted",
+      "original_sha256": "ee8861a8c25470448ca4fe60598586a02ce884831a4564a2efedff2a3d64698e",
+      "original_blob": "b85d6d8b81db9405ab693cadf61b5741297893ff",
+      "new_sha256": "3364439a2af91079e36b4443344ae0b1fdb0d2a126b04bc0311aba7697dace12",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "openzfs/logs/backup-stream-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "e726b440cc164001999e718b51780d80314709efe06e7857282377be9111127b",
+      "original_blob": "405e2afe8e26c0f1f1c1b56fa35510b423f54547",
+      "new_sha256": "e726b440cc164001999e718b51780d80314709efe06e7857282377be9111127b",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/backup-stream.txt",
+      "class": "unchanged",
+      "original_sha256": "41549d6296c367bcfaf306783b76a183b972582d8c0b552b9bbe565e3203ef78",
+      "original_blob": "41d649ce51a67713d36c394a032cb85b09013b6c",
+      "new_sha256": "41549d6296c367bcfaf306783b76a183b972582d8c0b552b9bbe565e3203ef78",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/baseline-allblocks-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "original_blob": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+      "new_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/baseline-allblocks.txt",
+      "class": "unchanged",
+      "original_sha256": "ab50e937bf07eedb3dbd70bffe43a4300d4b07ff25fa4abc5aeb520cf174bad4",
+      "original_blob": "8e389a8a6d40eb7b0c9a200df9dcef9ce1b09c70",
+      "new_sha256": "ab50e937bf07eedb3dbd70bffe43a4300d4b07ff25fa4abc5aeb520cf174bad4",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/baseline-blockpointers-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "original_blob": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+      "new_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/baseline-blockpointers.txt",
+      "class": "unchanged",
+      "original_sha256": "8d1bf4cc4fb63fc196a6bb552df2461fce48b9090b0cdfe71483a6aa88629e0f",
+      "original_blob": "1872935de90b0a1b7e179fa513a87f86174bd808",
+      "new_sha256": "8d1bf4cc4fb63fc196a6bb552df2461fce48b9090b0cdfe71483a6aa88629e0f",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/baseline-labels.txt",
+      "class": "redacted",
+      "original_sha256": "d4ee4ca5e64ed5aa00221b158952d2211ee2bc55d179810d6b571a2cf42c2f43",
+      "original_blob": "87ff4e36dbab4a41923a21c12447e70ba19c8bab",
+      "new_sha256": "14e38aca1ba5cac6e78935ffaf297548fe6060ca39aeeb18989c602f8a7c1ef3",
+      "replacements": {
+        "<host>": 1
+      }
+    },
+    {
+      "path": "openzfs/logs/baseline-sha256.txt",
+      "class": "unchanged",
+      "original_sha256": "64aa00256b340a23a62bcc632e4dad5a86f6b1848e0e1af207c382c70005a1d1",
+      "original_blob": "74dc2cdc0c451b6a2efb034199ac630310186869",
+      "new_sha256": "64aa00256b340a23a62bcc632e4dad5a86f6b1848e0e1af207c382c70005a1d1",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/crash-create-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "original_blob": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+      "new_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/crash-create-time.txt",
+      "class": "unchanged",
+      "original_sha256": "d422e4e2f3b326603a127ccd20694e3b044ea0dd2970f1229ff9ac6d1fd50e6d",
+      "original_blob": "d8efeb6b305f462cc690012912ace289c7edc492",
+      "new_sha256": "d422e4e2f3b326603a127ccd20694e3b044ea0dd2970f1229ff9ac6d1fd50e6d",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/crash-create.txt",
+      "class": "unchanged",
+      "original_sha256": "c3580c89cf943d54859407f02422ef47ce64c2852764112099fa95c5727f24a6",
+      "original_blob": "d75300920986f364a162b745aa4da840ab431c71",
+      "new_sha256": "c3580c89cf943d54859407f02422ef47ce64c2852764112099fa95c5727f24a6",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/crash-fresh-zdb-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "original_blob": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+      "new_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/crash-fresh-zdb-time.txt",
+      "class": "unchanged",
+      "original_sha256": "d262be5bc85ee26ce6a9dfc1c7a11668ee8648fe4adeded354eaf0ee3a546ad5",
+      "original_blob": "c73184f8a273a9d8f5b9214e4dbf321d3251d1c0",
+      "new_sha256": "d262be5bc85ee26ce6a9dfc1c7a11668ee8648fe4adeded354eaf0ee3a546ad5",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/crash-fresh-zdb.txt",
+      "class": "unchanged",
+      "original_sha256": "2ecfe2ac690c24d1275fd1a5b484053e47100597fc3820702e12fa603091f93d",
+      "original_blob": "6561f5003d6dcf45a55ead322d72a7f623836410",
+      "new_sha256": "2ecfe2ac690c24d1275fd1a5b484053e47100597fc3820702e12fa603091f93d",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-bounded-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "original_blob": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+      "new_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-bounded-time.txt",
+      "class": "unchanged",
+      "original_sha256": "481a82cf2d62b3c889c317c20a8c8246727dee1349e5834b940e7c7388eda46e",
+      "original_blob": "daa6c2ace7a335efc8a47e38f917216bcc6ec836",
+      "new_sha256": "481a82cf2d62b3c889c317c20a8c8246727dee1349e5834b940e7c7388eda46e",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-bounded.txt",
+      "class": "unchanged",
+      "original_sha256": "1f687d999ad3b168d092708cab386fa65b71373c69fca45901f7b915681a665f",
+      "original_blob": "cf7788b89ba128ea8909965cfc8c5991be723012",
+      "new_sha256": "1f687d999ad3b168d092708cab386fa65b71373c69fca45901f7b915681a665f",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "original_blob": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+      "new_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-final-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "original_blob": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+      "new_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-final-time.txt",
+      "class": "unchanged",
+      "original_sha256": "a358d3b4932b218d701054f44df9caea341fa2fcb1df1a5e0867593082689039",
+      "original_blob": "c32f057655e609f96e07cc62270e113cde1d4ab1",
+      "new_sha256": "a358d3b4932b218d701054f44df9caea341fa2fcb1df1a5e0867593082689039",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-final.txt",
+      "class": "unchanged",
+      "original_sha256": "8e66539d1cad11df1d3ed106942ac3ae3bf4074933a946fc4e5bdf5d6ca9fb09",
+      "original_blob": "0d6ed7f7532cdff8cec094fb571fac4dae9bdbea",
+      "new_sha256": "8e66539d1cad11df1d3ed106942ac3ae3bf4074933a946fc4e5bdf5d6ca9fb09",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-retry-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "original_blob": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+      "new_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-retry-time.txt",
+      "class": "unchanged",
+      "original_sha256": "d13bc30ff7c88c077b516e5a05100197fd9b4d0a3a4d3d5d79d13d9e5a156278",
+      "original_blob": "1fadda00bd1c4f4d04cd05f5c580e448b62afd1d",
+      "new_sha256": "d13bc30ff7c88c077b516e5a05100197fd9b4d0a3a4d3d5d79d13d9e5a156278",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-retry.txt",
+      "class": "unchanged",
+      "original_sha256": "ebbbbbcac72476a4cd6b7e1615237b7371257b6aba4e2aaeb669fb6477561665",
+      "original_blob": "034c80abe112b298a95eee369e50240e3ef47d4b",
+      "new_sha256": "ebbbbbcac72476a4cd6b7e1615237b7371257b6aba4e2aaeb669fb6477561665",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-run-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2",
+      "original_blob": "00750edc07d6415dcc07ae0351e9397b0222b7ba",
+      "new_sha256": "1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-run-time.txt",
+      "class": "unchanged",
+      "original_sha256": "97a5fb9d22c9505dcfec51820544beddc71f921dfaddd3d6fa0f6c7123eb61d1",
+      "original_blob": "4a4fe2e98da8323658840221117543aa4e06afb2",
+      "new_sha256": "97a5fb9d22c9505dcfec51820544beddc71f921dfaddd3d6fa0f6c7123eb61d1",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-run.txt",
+      "class": "unchanged",
+      "original_sha256": "d60a5025846e4d3e4a95f8987c26ef67865f86ae30ab7b95065057ce707aa7f4",
+      "original_blob": "87da73166126baa2f117ebf1aaff137af9910a3f",
+      "new_sha256": "d60a5025846e4d3e4a95f8987c26ef67865f86ae30ab7b95065057ce707aa7f4",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create-time.txt",
+      "class": "unchanged",
+      "original_sha256": "60998e96ddf5dc439fb06aae5138d9a7860836ceb6b5afa5c936682c72f128ee",
+      "original_blob": "898f78fe4ff15c64daff32ddc0141df1725ba479",
+      "new_sha256": "60998e96ddf5dc439fb06aae5138d9a7860836ceb6b5afa5c936682c72f128ee",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/create.txt",
+      "class": "unchanged",
+      "original_sha256": "0b59b1a5be982da6ccfc7bdb872bc7315954d3f627f1200b4b6b35ba3054c7c1",
+      "original_blob": "3a95ca02332029061bf5b0b74f842d56bbd58068",
+      "new_sha256": "0b59b1a5be982da6ccfc7bdb872bc7315954d3f627f1200b4b6b35ba3054c7c1",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/download.txt",
+      "class": "unchanged",
+      "original_sha256": "4f5bb58527f025265d0a779f926f56cbb6fd402ab66d833b30e88d363ffa0f8f",
+      "original_blob": "6143e29db80ea086de51192b278c88942c861500",
+      "new_sha256": "4f5bb58527f025265d0a779f926f56cbb6fd402ab66d833b30e88d363ffa0f8f",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/ds0-objects-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "e726b440cc164001999e718b51780d80314709efe06e7857282377be9111127b",
+      "original_blob": "405e2afe8e26c0f1f1c1b56fa35510b423f54547",
+      "new_sha256": "e726b440cc164001999e718b51780d80314709efe06e7857282377be9111127b",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/ds0-objects.txt",
+      "class": "unchanged",
+      "original_sha256": "7ee4d8e80a13d863023f8530443c4cd4b09c71abbd5cc5846d8b9020f61c78c5",
+      "original_blob": "a6ce9449f70e63ab4bc18b5e31bc0807cf7d4766",
+      "new_sha256": "7ee4d8e80a13d863023f8530443c4cd4b09c71abbd5cc5846d8b9020f61c78c5",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/executed-binary-sha256.txt",
+      "class": "unchanged",
+      "original_sha256": "1233b1bccc221a1f00ab58da0e0967b171f45596059ce808fc1abb87cb7ca081",
+      "original_blob": "37d134a6ca6eb608b7ee0b72c3430f41c468166f",
+      "new_sha256": "1233b1bccc221a1f00ab58da0e0967b171f45596059ce808fc1abb87cb7ca081",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/final-images-sha256.txt",
+      "class": "unchanged",
+      "original_sha256": "94eded02ff28f1d32299d4f894ff1fe75fd627159f77eba30705b77585cf2b80",
+      "original_blob": "e70eb495a1b4a35160b2e7b44be311fda827d0bc",
+      "new_sha256": "94eded02ff28f1d32299d4f894ff1fe75fd627159f77eba30705b77585cf2b80",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/fresh-zdb-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "original_blob": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+      "new_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/fresh-zdb-time.txt",
+      "class": "unchanged",
+      "original_sha256": "f68092c4592780e8de86891a5c3e58b90f790646f22d44fb7649a3d486f27a0a",
+      "original_blob": "6a98a1577b00f1bd4e367ae5f8993e9b00aa9d80",
+      "new_sha256": "f68092c4592780e8de86891a5c3e58b90f790646f22d44fb7649a3d486f27a0a",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/fresh-zdb.txt",
+      "class": "unchanged",
+      "original_sha256": "f2427a3748d0140efe5cde9b055fd40cf6ea5017b9826574e2cfd61a8abfbef8",
+      "original_blob": "d09667c84d2a3165dd0fb2c8403bd16a883f6bde",
+      "new_sha256": "f2427a3748d0140efe5cde9b055fd40cf6ea5017b9826574e2cfd61a8abfbef8",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/package-metadata.txt",
+      "class": "unchanged",
+      "original_sha256": "e5c6472155eb7e1b842bb501baa9fa8878bc689a76e1a84e7069955ca801f2f0",
+      "original_blob": "cdffc096a2da76c7e2659e09a6608a0d952ad634",
+      "new_sha256": "e5c6472155eb7e1b842bb501baa9fa8878bc689a76e1a84e7069955ca801f2f0",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/package-sha256.txt",
+      "class": "unchanged",
+      "original_sha256": "0db32132d35bc289085f4ea8ddd09089b21d69035777ee81e1632fedee170c68",
+      "original_blob": "f87966b0569f15fb6b172e0ec5328fe66a57a1fb",
+      "new_sha256": "0db32132d35bc289085f4ea8ddd09089b21d69035777ee81e1632fedee170c68",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/reuse-kill-exit.txt",
+      "class": "unchanged",
+      "original_sha256": "1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2",
+      "original_blob": "00750edc07d6415dcc07ae0351e9397b0222b7ba",
+      "new_sha256": "1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/reuse-kill-time.txt",
+      "class": "unchanged",
+      "original_sha256": "968d1970edbf9d8d82e918254fc1c03b91c4bad1af26cb4a61f56f17bd499289",
+      "original_blob": "bee2d1a5f0f30bf7e9b378fc88af63b5fa53bb92",
+      "new_sha256": "968d1970edbf9d8d82e918254fc1c03b91c4bad1af26cb4a61f56f17bd499289",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/reuse-kill.txt",
+      "class": "unchanged",
+      "original_sha256": "039fb931b5c75e4f11a776337620ae6543792b8cdbd2aa92cbbf86f18248de34",
+      "original_blob": "e59fcaa9855b0fa660e42db3c9830495b123d8db",
+      "new_sha256": "039fb931b5c75e4f11a776337620ae6543792b8cdbd2aa92cbbf86f18248de34",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/windows-copy-sha256.txt",
+      "class": "redacted",
+      "original_sha256": "e8dfc1004a42ae712951ef498fa64d56a2f10abdd0d85c0d7a783f7144538026",
+      "original_blob": "df8f88a8eea1ce79e39bda2b5daad5549a9d01a4",
+      "new_sha256": "e4ab2505279a9a0091936b835daccce13149999bdfd6563d0db9d8d1acf97efa",
+      "replacements": {
+        "<user>": 2
+      }
+    },
+    {
+      "path": "openzfs/logs/zdb-help.txt",
+      "class": "unchanged",
+      "original_sha256": "220f60b10587ed8f404884ba4be8d59944ec043c15ea3d43bd47f1d879e43793",
+      "original_blob": "81c55bd050310f0038de2f5bdb591af30e622452",
+      "new_sha256": "220f60b10587ed8f404884ba4be8d59944ec043c15ea3d43bd47f1d879e43793",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/zdb-ldd.txt",
+      "class": "unchanged",
+      "original_sha256": "656570b0f621341d27cf26c8db3c3df553984efb8d5393320991610fb0836fdb",
+      "original_blob": "b583a49ea9d2e96a4a6b0fd121e586827d14c31b",
+      "new_sha256": "656570b0f621341d27cf26c8db3c3df553984efb8d5393320991610fb0836fdb",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/ztest-help.txt",
+      "class": "unchanged",
+      "original_sha256": "a8ea2fa005c06853cb325d954f7fd4a3599ba573e9667d12d1a7ac15c3d76a55",
+      "original_blob": "a93cd8aa0202c96079e08fab21b96c47171095ad",
+      "new_sha256": "a8ea2fa005c06853cb325d954f7fd4a3599ba573e9667d12d1a7ac15c3d76a55",
+      "replacements": {}
+    },
+    {
+      "path": "openzfs/logs/ztest-ldd.txt",
+      "class": "unchanged",
+      "original_sha256": "46c1f3d2d1e7647086b5e78577388843e05c560a8bbaa94cb9360d9e3a9949e7",
+      "original_blob": "817b8c8f2ec4c95deb1e1c9d9035b8abb385804f",
+      "new_sha256": "46c1f3d2d1e7647086b5e78577388843e05c560a8bbaa94cb9360d9e3a9949e7",
+      "replacements": {}
+    },
+    {
+      "path": "replay-source-manifest.json",
+      "class": "rebound",
+      "original_sha256": "e724614fd32bf7fb836d6d3394f490147463d476c39d3ff07cddca6d672b155c",
+      "original_blob": "b16576efcfa609d289667e3928fbd496445ca436",
+      "new_sha256": "ee4112fa6abaf6cfddd99d4198803aaa5b4e3bdc3ccd1172fe397aee1fd67bd3",
+      "replacements": {}
+    },
+    {
+      "path": "task-contract.json",
+      "class": "redacted",
+      "original_sha256": "d98c099935fe9a16ad0a2691ac6f9890f8aba62d2a8f7051c0124c54eb0340bd",
+      "original_blob": "960ffa9f95da72c07377557349e2d86e49c16572",
+      "new_sha256": "723ac809afcbc5233136952ead3aea5438c62b564f0d9e307cf3112917850b66",
+      "replacements": {
+        "<user>": 1
+      }
+    },
+    {
+      "path": "verification.json",
+      "class": "unchanged",
+      "original_sha256": "8ff699d75686b38fbadd0ff64faa4c76e47e1b58c54a9f7d52c3359a3c425212",
+      "original_blob": "bb026f41bc99fe667a516759f6d67892a7ad2b8b",
+      "new_sha256": "8ff699d75686b38fbadd0ff64faa4c76e47e1b58c54a9f7d52c3359a3c425212",
+      "replacements": {}
+    },
+    {
+      "path": "verification.json.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "3192407802d80ac940fe15694c53363e8cd0393b3990a9e060522ce98ac40189",
+      "original_blob": "55cbe4e15fd13797ba9161a36ec8c2fb678aef07",
+      "new_sha256": "3192407802d80ac940fe15694c53363e8cd0393b3990a9e060522ce98ac40189",
+      "replacements": {}
+    },
+    {
+      "path": "verify_evidence.py",
+      "class": "rebound",
+      "original_sha256": "79827d6e3cd0fe9c62ade15475ac7b7025301c5ecc59be0e5239a234ea9487a2",
+      "original_blob": "3a53467d18176ad3b2d41a84e601bfd3c590c077",
+      "new_sha256": "289f58f37a813313ad28fca962ff8ddd562d62c7879ab96c379a4cd56adaf2ae",
+      "replacements": {}
+    },
+    {
+      "path": "verify_evidence.py.historical.txt",
+      "class": "unchanged",
+      "original_sha256": "bdd5d84fce52d9d38fd1bd2a7e5ed248cd38842581151ec14b539202d2ca1acc",
+      "original_blob": "0a61ea15fd69edb6f2dbf7dc8813ee0c6db94309",
+      "new_sha256": "bdd5d84fce52d9d38fd1bd2a7e5ed248cd38842581151ec14b539202d2ca1acc",
+      "replacements": {}
+    }
+  ],
+  "outside_records": {
+    "verification_route": "git rev-parse 69809c2cb53dfb3bd77abe5352892810fba6e82d:<original_directory>/<path> and compare with files[].original_blob; git show 69809c2cb53dfb3bd77abe5352892810fba6e82d:<original_directory>/<path> | sha256sum for original_sha256",
+    "records": [
+      {
+        "path": "docs/verification/code-quality-20261114.json",
+        "binding": "sha256",
+        "group_files": [
+          "verify_evidence.py"
+        ],
+        "classification": "DATED",
+        "reason": "dated code-quality observation bound to its source_commit; no live consumer"
+      },
+      {
+        "path": "docs/verification/pr114-doc-integration.json",
+        "binding": "sha256",
+        "group_files": [
+          "archive-manifest.json.historical.txt"
+        ],
+        "classification": "DATED",
+        "reason": "dated PR #114 integration observation; no live consumer"
+      },
+      {
+        "path": "docs/verification/pr114-followup-review-fixes.json",
+        "binding": "sha256",
+        "group_files": [
+          "README.md",
+          "btrfs/metadata/sha256-manifest.json.historical.txt",
+          "btrfs/sha256-manifest.json.historical.txt",
+          "verify_evidence.py"
+        ],
+        "classification": "DATED",
+        "reason": "dated PR #114 review-fix observation; no live consumer"
+      },
+      {
+        "path": "docs/verification/pr131-pr132-retention.json",
+        "binding": "sha256+blob",
+        "group_files": [
+          "btrfs/*.py.historical.txt (6)",
+          "native*/native_probe.py.historical.txt (2)",
+          "openzfs/*.historical.txt (4)"
+        ],
+        "classification": "DATED",
+        "reason": "dated retention audit bound to verified_main; no live consumer"
+      },
+      {
+        "path": "docs/verification/issue274-archive-entrypoints-20261118/coverage.json",
+        "binding": "blob",
+        "group_files": [
+          "README.md"
+        ],
+        "classification": "DATED",
+        "reason": "commit-bound inventory (source_parent_commit); no live consumer"
+      },
+      {
+        "path": "docs/verification/issue274-combined-language-20261118/coverage.json",
+        "binding": "blob",
+        "group_files": [
+          "README.md"
+        ],
+        "classification": "DATED",
+        "reason": "commit-bound inventory (source_parent_commit); its check.py already fails on main, not a gate"
+      },
+      {
+        "path": "docs/verification/issue274-combined-language-20261118/collector.json",
+        "binding": "blob",
+        "group_files": [
+          "README.md"
+        ],
+        "classification": "DATED",
+        "reason": "commit-bound collector output (source_head); no live consumer"
+      },
+      {
+        "path": "docs/verification/issue274-hardened-integrity-20261118/output/coverage.json",
+        "binding": "blob",
+        "group_files": [
+          "README.md"
+        ],
+        "classification": "DATED",
+        "reason": "commit-bound inventory (source_commit); no live consumer"
+      },
+      {
+        "path": "docs/verification/issue274-language-coverage-20261118/coverage.json",
+        "binding": "blob",
+        "group_files": [
+          "README.md"
+        ],
+        "classification": "DATED",
+        "reason": "commit-bound inventory (source_parent_commit); its check.py already fails on main; the only test uses synthetic fixtures"
+      }
+    ]
+  }
+}
