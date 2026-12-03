@@ -3,8 +3,10 @@
   "source_commit": "d0cc88223a43503e51ce66cd35b5e48d93b312c3",
   "assessment_basis": "parent_commit",
   "branch": "k/ks-session-lifecycle-cases",
-  "task": "A03 KS1 (#536, B I1-I8 c7390334175 and I1a-I4c c7390645991): TEST profile test-task-grant-volume-ks1 places a labelled TEST session service in slot 5 as the only SESSION_ISSUE holder (no TRANSFER/DERIVE, per-bit mask); 0xD2-0xD4 are gated to that boot-placed process with per-slot NoSys counts and kernel-injected volume-slot negatives; an issuer exit or fault is terminal (raw 35); sign-out retires the owner's session and the broker retires the grant through retire_process with exactly 4 broker session calls; one gated build feature with a host test",
+  "task": "A03 KS1 (#536, B I1-I8 c7390334175 and I1a-I4c c7390645991): TEST profile test-task-grant-volume-ks1 places a labelled TEST session service in slot 5 as the only SESSION_ISSUE holder (no TRANSFER/DERIVE, per-bit mask); 0xD2-0xD4 are gated to that boot-placed process with per-slot NoSys counts and kernel-injected volume-slot negatives; an issuer exit or fault is terminal (raw 35); sign-out retires the owner's session and the broker retires the grant through retire_process with exactly 4 broker session calls; KS3 locks then unlocks the owner's session (denied without retirement, then served; exactly 6 broker session calls); one gated build feature per case with a host test",
   "previous_score": 46,
-  "summary": "46/100 unchanged. QEMU TEST-profile evidence for one A03 session-end case (KS1) with a TEST issuer, not the product session service; KS2, KS6 and KS7 are NOT RUN; A03 stays open; no criterion is accepted by this change.",
-  "criteria": ["A03"]
+  "summary": "46/100 unchanged. QEMU TEST-profile evidence for two A03 session-end cases (KS1, KS3) with a TEST issuer, not the product session service; KS2, KS6 and KS7 are NOT RUN; A03 stays open; no criterion is accepted by this change.",
+  "criteria": [
+    "A03"
+  ]
 }
