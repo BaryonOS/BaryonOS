@@ -44,7 +44,9 @@ VOLUME_FEATURES = ("native-volume", *(f"test-volume-{case}" for case in VOLUME_C
 SUPERVISOR_CASES = ("crash", "denied", "parent-exit", "quota", "wait")
 SUPERVISOR_FEATURES = ("native-supervisor", *(f"test-supervisor-{case}" for case in SUPERVISOR_CASES),
                        # K06 5d-2 §4: the same six cases on SMP through an explicit profile.
-                       "native-smp-supervisor", *(f"test-smp-supervisor-{case}" for case in SUPERVISOR_CASES))
+                       "native-smp-supervisor", *(f"test-smp-supervisor-{case}" for case in SUPERVISOR_CASES),
+                       # FR-R02 #749 slice 1: single CPU only.
+                       "test-supervisor-cycle-memory")
 KEYRING_CASES = ("no-device", "stuck", "timeout", "restart", "requester-crash", "no-reset-ack")
 KEYRING_FEATURES = ("native-keyring", *(f"test-keyring-{case}" for case in KEYRING_CASES))
 UPDATE_FEATURES = ("native-update", "test-update-cut", "native-update-policy-probe")

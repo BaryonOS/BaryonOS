@@ -309,8 +309,10 @@ class InteractiveInputTests(unittest.TestCase):
                              list(preview.probe.PHASES["normal"]))
             self.assertEqual(result["pixel_masks"], [])
             self.assertEqual(control.trace[0]["request"]["execute"], "screendump")
-            self.assertNotIn("f12", json.dumps(control.trace))
-            self.assertNotIn("quit", json.dumps(control.trace))
+            # Structured checks: the random temporary directory in screendump
+            # filenames can contain "f12" or "quit" as substrings.
+            self.assertNotIn("f12", sent_qcodes(control.trace))
+            self.assertNotIn("quit", [item["request"]["execute"] for item in control.trace])
 
     def test_missing_reference_stage_is_rejected_before_hardware_input(self):
         frames = reference_frames()
