@@ -116,6 +116,9 @@ A2-44, which discloses nothing.
    accessible names carry "Stand van {tijd}".
 5. Text never depends on colour alone. Status is always a word.
 6. Layouts allow 35 % text expansion and never truncate the title, A2-02 or a status.
+7. The screen discards its last complete set at LOCK, on a session switch and when
+   the administrator session ends (B on #831, n1). After UNLOCK it starts empty
+   with A2-41 and shows rows only after a new complete read.
 
 ## 7. After box 6 (not part of box 2)
 
