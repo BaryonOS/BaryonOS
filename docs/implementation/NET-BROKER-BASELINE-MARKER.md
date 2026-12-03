@@ -41,12 +41,14 @@ applies.
   on the same pass, its first app receive; a timer poll could observe the ready word only
   after a request was already handled. The requests word (432) must still be 0; otherwise
   the run fails with `BASELINE_LATE`.
-- **BASE_n, n > 1 (24-hour boot, decision (d)):** sampled at the kernel's cycle-start event
-  of cycle n (proposal below). Word 432 is cumulative and cannot guard BASE_n. The guard is
-  the order of events instead: AFTER_{n-1} precedes `CYCLE:BEGIN:n`, and the step-(4)
-  client of cycle n is spawned only after it. The runner requires BASE_n == BASE_1 for
-  every n, so a leak outside the client window (for example in `process_died` handling)
-  is not absorbed by a per-cycle baseline.
+- **BASE_n, n > 1 (24-hour boot, decision (d)): open.** The current service binds exactly
+  two app slots at boot, retires a slot for good once its client's endpoints go, and exits
+  when both slots are retired, so one boot cannot serve a second cycle's clients. It also
+  closes a retired slot's endpoint handles on a later pass than the client's exit, so a
+  sample at the next cycle's start would read BASE_1 or BASE_1 minus two depending on
+  scheduling. BASE_n therefore needs a slot re-binding design first (N), with a sample point
+  after the previous cycle's retire has completed; the runner then requires
+  BASE_n == BASE_1 for every n. Until then the marker covers the cold-start series only.
 - **AFTER (decision (a)):** at the exit of the cycle's one designated step-(4) client,
   before its engine record dies. At that point no other client of the cycle holds a
   connection. The client contract: it closes every connection and observes a terminal
@@ -93,8 +95,9 @@ NETSVC:AFTER:SOCKETS:<20 digits>        diagnostic: as above
 NETSVC:BASELINE:PASS                    designated client only, right after its AFTER pair
 ```
 
-In a cycle profile, each cycle n contributes `CYCLE:BEGIN:<n>`, then for n > 1 its BASE_n
-pair, then the designated client's AFTER pair and verdict, before `CYCLE:BEGIN:<n+1>`.
+In a cycle profile, each cycle n contributes `CYCLE:BEGIN:<n>`, then (once BASE_n is
+designed) its BASE_n pair, then the designated client's AFTER pair and exactly one verdict,
+before `CYCLE:BEGIN:<n+1>`.
 The runner requires these markers at their serial positions and recomputes the equality
 from the printed values itself; it does not trust the verdict line alone.
 
@@ -115,8 +118,7 @@ CYCLE:BEGIN:<20 digits>
    at 1 and increases by one per cycle; nothing else writes it. Each cold-start boot runs
    one cycle and prints `CYCLE:BEGIN:00000000000000000001` once.
 3. **No new syscall, capability, right or IPC tag.** It is a serial line in the kernel's
-   existing spawn path. BASE_n reuses the read-only sample of this contract at the same
-   call site.
+   existing spawn path. Its sample point is not BASE_n (see BASE_n above).
 4. **Runner checks.** The runner fails on a missing, duplicate or out-of-order index, and
    on any cycle marker (BASE_n, AFTER, verdict, K's memory lines) that is not between its
    own `CYCLE:BEGIN:<n>` and `CYCLE:BEGIN:<n+1>` (or the end of the boot).
@@ -137,4 +139,4 @@ host kill or injected cut) and uses the same index.
 
 Coverage note: §3.1 requires the check after every network fault row. Until slices 2 to
 4 cover each row, the freeze must not cite this marker for an uncovered row. BASE_n for the
-24-hour boot depends on the cycle-start event above, which R's combined runner implements.
+24-hour boot is open (slot re-binding design, see BASE_n).
