@@ -2,13 +2,13 @@
   "schema_version": 1,
   "rubric_version": 1,
   "assessment": {
-    "date": "2026-11-25",
-    "source_commit": "017934d70af11746cb29e64caafc8abad417b14a",
+    "date": "2026-12-03",
+    "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
     "assessment_basis": "reviewed_main_commit",
-    "branch": "claude/s09-o13-latch-20261125",
-    "task": "S09 O13: specify the kernel write latch (trigger, scope, interface, native test N38)",
+    "branch": "guard/n02-acceptance-20261203",
+    "task": "PR guard: formal acceptance of N02 (configuration and everyday internet)",
     "previous_score": 43,
-    "summary": "43/100, unchanged: the S09 destination specification now fixes the O13 kernel write latch that the owner decided on 24 November 2026 (latch table per destination range in virtio-core; kernel trigger on a WRITE or FLUSH that the per-device Policy marks Unknown; service syscall 0x44 for triggers only the service sees; latched WRITE refused with -5 before any device access; READ and FLUSH kept; native test N38). Two independent AI reviews and one verifier checked it; a specification is not an implementation, so S09 stays open: no latch code, native destination stage, native K5 fixture, O12 owner-binding design, hosted R3 run or human audit exists yet. Main 017934d7 (UI-U #520, 43/100 unchanged) is merged into the branch; source commit is main 017934d7."
+    "summary": "46/100, +3: N02 accepted. Boxes 1-7 were verified independently on main 1264487b: native DNS timeout, truncated/malformed and stale-reply refusals (#662), Resolve denial without a UDP/53 grant, native HTTP GET to the authorized destination 1.1.1.1:80 with status 301 (#692, #724; merge_group run 47124791779, report sha256 4b05c066...dfa094), link down/up on the libslirp uplink (#701), and the owner decision of 2 Dec that libslirp NAT counts as a real authorized connection (ADR-N02-INTERNET-EGRESS-20261202). Hosted QEMU evidence only; physical NIC, IPv6 and DNS over TCP are out of scope; no human audit."
   },
   "tracks": [
     {
@@ -352,9 +352,12 @@
           "id": "N02",
           "title": "Configuration and everyday internet",
           "points": 3,
-          "status": "open",
+          "status": "accepted",
           "acceptance": "Address configuration, name resolution, routes, network transitions, and required internet protocols work on real authorized connections.",
-          "evidence": []
+          "evidence": [
+            "docs/verification/n02-acceptance-20261203/N02-ACCEPTANCE.md",
+            "docs/DECISIONS.md"
+          ]
         },
         {
           "id": "N03",
@@ -1268,7 +1271,7 @@
       },
       {
         "id": "N02",
-        "remaining": "updated 2026-12-02 @6d1cfe01: (1) native DNS timeout case, #662 Draft, waits on K's TEST-only mode-8 release after #602 H1 (N with K); (2) native truncated and malformed DNS replies refused through a protocol-conforming test resolver (N); (3) native stale response: a late reply to a timed-out or superseded query is never accepted (N); (4) shown natively, no work left: app B, holding no UDP/53 grant, gets Access on Resolve in the dhcp, link, route and slirp cases, raw 33 on main push run 46076326000 at 0276a05a, code-identical to 6d1cfe01; (5) native HTTP to an authorized internet destination through the libslirp restrict=off job, bound in the pcap (N, destination scope needs an owner decision under GR-09); (6) link down/up transition on the libslirp uplink with re-lease and re-resolution (N); (7) interpretation of real authorized connection: libslirp NAT through the runner network, or a physical NIC and operator network on the H02/H04 reference PC (owner decision; physical case H with N).",
+        "remaining": "updated 2026-12-03 @1264487b: None within the unchanged N02 criterion; accepted by the PR guard on hosted native evidence (boxes 1-7, docs/verification/n02-acceptance-20261203/N02-ACCEPTANCE.md). A physical NIC on an operator network stays in H02/H04/M9 scope; DNS over TCP and IPv6 are not claimed.",
         "requirements": [
           {
             "description": "Address configuration",
@@ -1277,7 +1280,7 @@
               "native"
             ],
             "observation": "DHCP DISCOVER/OFFER/SELECT/ACK applies lease through same transport; NAK withdraws and fresh lease acquired. Host expiry/no-default-DNS cases exist; three native extension cases pass exact main. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: QEMU's independent DHCP server leases the guest address (one ACK bound to the pcap).",
-            "remaining": "updated 2026-12-02 @6d1cfe01: DHCP against an independent server is shown only through QEMU libslirp (#485); DHCP on a physical or operator network depends on item 7 of this criterion. No other address-configuration gap is known.",
+            "remaining": "updated 2026-12-03 @1264487b: None within this scoped requirement; DHCP against an independent server is shown through libslirp, which counts as a real authorized connection (owner decision 2 Dec, item 1). Physical/operator networks stay in H02/H04 scope.",
             "evidence": [
               "services/net-config/src/automatic.rs",
               "services/network-service/tests/dhcp_config.rs",
@@ -1295,7 +1298,7 @@
               "native"
             ],
             "observation": "Lease-supplied A resolver with bounded TTL/negative cache/epoch invalidation; native A,NXDOMAIN,wrong-ID/wrong-port refusals and re-resolution after changed lease demonstrated. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: example.com resolved through the CI runner's real resolver; answer bound to the guest's own query ID/port in the pcap. N02-T6 NXDOMAIN slice (PR #502, merged as 734820d6; hosted native-network-slirp job https://github.com/BaryonOS/BaryonOS/actions/runs/45495318624/job/138804547805 on tested head f31b9062): the reserved name missing.invalid returns NotFound in-guest and exactly one rcode-3 response without addresses, bound to its own query and name, appears on the wire; NXDOMAIN versus empty NOERROR is distinguished only by the pcap. The answer comes from the host-configured resolver via libslirp. updated 2026-12-02 @6d1cfe01: #506 pins the real systemd-resolved stub reply shape (NXDOMAIN, no SOA) as NotFound and never cached. A Draft branch (#662, not on main) adds an isolated libslirp DNS timeout fixture; native mode 8 NOT RUN.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: Native timeout (#662, K mode 8), truncated or malformed reply and stale late reply cases are not run natively; host code rejects a TC=1 reply without a TCP retry. Resolve denial without a UDP/53 grant is shown natively (main push run 46076326000).",
+            "remaining": "updated 2026-12-03 @1264487b: None within this scoped requirement: native timeout, truncated/malformed and stale-reply refusals pass (#662, native-network-slirp-faults raw 33); DNS over TCP is not implemented.",
             "evidence": [
               "services/net-protocol/src/resolver.rs",
               "services/network-service/tests/dns_resolve.rs",
@@ -1306,7 +1309,9 @@
               "https://github.com/BaryonOS/BaryonOS/pull/506",
               "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/services/network-service/tests/dns_resolve.rs",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/46076326000/job/140765008005",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/46076326000/job/140765008102"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/46076326000/job/140765008102",
+              "https://github.com/BaryonOS/BaryonOS/pull/662",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/47124791779/job/144318794485"
             ]
           },
           {
@@ -1316,13 +1321,15 @@
               "native"
             ],
             "observation": "Native off-link case uses DHCP router/default route and router MAC, with real guest packets verified by controlled peer. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case: libslirp is router and DNS forwarder; HTTP to the router alias reaches a host-loopback oracle.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: libslirp forwards guest HTTP to a host-loopback oracle (#485); forwarding to an internet destination (item 5) and a physical router (item 7) are not exercised.",
+            "remaining": "updated 2026-12-03 @1264487b: None within this scoped requirement: native HTTP forwarded to the authorized internet destination 1.1.1.1:80 (#692, #724, native-network-internet raw 33).",
             "evidence": [
               "tools/run_network_dhcp.py",
               "docs/verification/n04-successor-20261124/network-dhcp-route-report.json",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
-              "https://github.com/BaryonOS/BaryonOS/pull/485"
+              "https://github.com/BaryonOS/BaryonOS/pull/485",
+              "https://github.com/BaryonOS/BaryonOS/pull/724",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/47124791779/job/144318794495"
             ]
           },
           {
@@ -1332,21 +1339,23 @@
               "native"
             ],
             "observation": "Actual QMP link down/up changes virtio-net STATUS; old configuration withdrawn, fresh lease and DNS acquired; transmit window checked unchanged while down.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: Only one QMP link cycle on the synthetic peer; no transition on the libslirp uplink (item 6) or on a real connection (item 7).",
+            "remaining": "updated 2026-12-03 @1264487b: None within this scoped requirement: link down/up on the libslirp uplink with re-lease and re-resolution (#701, slirp-link raw 33).",
             "evidence": [
               "sdk/examples/network-service/src/service.rs",
               "docs/verification/n04-successor-20261124/network-dhcp-link-report.json",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243776",
+              "https://github.com/BaryonOS/BaryonOS/pull/701",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/47133574504/job/144350217328"
             ]
           },
           {
             "description": "Required protocols operate on real authorized connections",
-            "implementation": "partial",
+            "implementation": "implemented",
             "verification": [
               "native"
             ],
             "observation": "Native IPv4/ARP/TCP/UDP/DHCP/DNS and HTTP fixture traffic execute; current reports explicitly scope synthetic localhost Ethernet. Later than the 2eb1c63 snapshot, PR #485 (N02-T6) hosted libslirp case adds DHCP, real-resolver DNS and HTTP through QEMU user networking (restrict=off, owner decision 24 Nov 2026, non-required job).",
-            "remaining": "updated 2026-12-02 @6d1cfe01: Items 1 to 3 and 5 of this criterion: DNS timeout, truncation and stale-response cases and internet HTTP are unproven natively; item 7 decides whether libslirp NAT counts as a real authorized connection.",
+            "remaining": "updated 2026-12-03 @1264487b: None within this scoped requirement: DHCP, DNS and one HTTP GET (status 301) over libslirp NAT to the internet, which the owner decision of 2 Dec item 1 counts as a real authorized connection.",
             "evidence": [
               "docs/verification/n04-successor-20261124/README.md",
               "docs/verification/n04-successor-20261124/network-dhcp-route-report.json",
@@ -1354,7 +1363,9 @@
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884633/job/138225243516",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
               "https://github.com/BaryonOS/BaryonOS/pull/485",
-              "https://github.com/BaryonOS/BaryonOS/pull/502"
+              "https://github.com/BaryonOS/BaryonOS/pull/502",
+              "docs/verification/n02-acceptance-20261203/N02-ACCEPTANCE.md",
+              "docs/DECISIONS.md"
             ]
           }
         ]
