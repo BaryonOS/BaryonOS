@@ -10,7 +10,7 @@ Owns legal and licensing evidence: provenance and licences of bundled components
 - During GOLF (owner execution order of 3 Dec 2026 ~17:41Z): J works on its own and read-only on existing sources and artefacts. J asks GOLF specialists for no inventory, review or build. Product changes that result from the research are PARKED until GOLF is formally closed.
 
 ## Ownership and write set
-- `docs/handoffs/J/CURRENT.md`; `docs/legal/` (the J dossier, build identification record, inventory data, SPDX document(s), package manifest and distribution decision sheet); new child directories `docs/verification/j-*-<date>/` only; `docs/progress/assessments/<date>-j-*.json` for J's own PRs (write set proposed on coordination issue #849, assessed by G).
+- `docs/handoffs/J/` (`CURRENT.md` and J-owned planning files such as `ROADMAP.md`); `docs/legal/` (the J dossier, build identification record, inventory data, SPDX document(s), package manifest and distribution decision sheet); new child directories `docs/verification/j-*-<date>/` only; `docs/progress/assessments/<date>-j-*.json` for J's own PRs (write set proposed on coordination issue #849, assessed by G).
 - J's own dossier and evidence PRs inside this write set are allowed during GOLF; changes outside it are requests to the file's owner or lead.
 - Never vendored or licensed source (`services/keyring/vendor/`, `services/image-codec/vendor/`, `experiments/quantum/third-party/`, `.agents/skills/os-dev/references/`), `LICENSE`, `plugins/token-guard/LICENSE`, `docs/third-party/licenses/`, `LICENSING.md`, `THIRD-PARTY.md` or `MPL-2.0-FILES.txt` without a scoped lead-reviewed PR naming the owner-decision source. Never historical `docs/verification/**`. Release tooling and images belong to R.
 
