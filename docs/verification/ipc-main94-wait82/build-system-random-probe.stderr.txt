@@ -1,14 +1,14 @@
    Compiling zeroize v1.9.1
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/sdk/runtime)
-   Compiling nieuw-os-keyring-random-client v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/sdk/keyring-random-client)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/sdk/runtime)
+   Compiling nieuw-os-keyring-random-client v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/sdk/keyring-random-client)
 error[E0080]: evaluation panicked: assertion failed: !core::mem::needs_drop::<Received>()
-   --> /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/sdk/keyring-random-client/src/lib.rs:350:13
+   --> <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/sdk/keyring-random-client/src/lib.rs:350:13
     |
 350 |     const { assert!(!core::mem::needs_drop::<Received>()) };
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `wipe_received::{constant#1}` failed here
 
 note: erroneous constant encountered
-   --> /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/sdk/keyring-random-client/src/lib.rs:350:5
+   --> <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/sdk/keyring-random-client/src/lib.rs:350:5
     |
 350 |     const { assert!(!core::mem::needs_drop::<Received>()) };
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
