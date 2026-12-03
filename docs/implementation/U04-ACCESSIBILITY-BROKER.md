@@ -73,7 +73,8 @@ These hold before any interface detail and are the review target.
   fields publish role and state; never their value, characters, length or echo. A
   `secure-text-field` must carry the `sensitive` state, otherwise the tree is refused.
   The length-free `has-content` state tells AT that a sensitive field holds input;
-  it is refused on a node without `sensitive`.
+  it is refused on a node without `sensitive`. A sensitive field advertises no
+  `set-value` to AT until the S3 provenance rules exist (fail closed, B on #812).
 - **INV-8 No network, no persistence, no logs.** The broker, TTS and braille
   components hold no network capability, write no tree or spoken text to storage, and
   emit no content into the system journal. Counters and error classes without content

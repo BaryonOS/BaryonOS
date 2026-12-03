@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "517f6604b15a979051a647783609abff1de33606",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/u04-s2-sem1-producers",
+  "task": "UI-U U04 slice S2 (part): SEM1 producers for files and projects in BaryonOS (ui/native) and the trusted window-session shell, plus the SEM1 action path in the Materiaal example (design #812)",
+  "previous_score": 43,
+  "criteria": [
+    "U04"
+  ],
+  "summary": "43/100 unchanged. ui/native/src/sem1.rs maps the existing semantic tree to validated SEM1 nodes with stable ids; the desktop password field is a secure-text-field with sensitive and the new length-free has-content state, and advertises no AT set-value (fail closed until S3 provenance). The window-session shell producer describes header, dock, frames and shell pages with no actions; it refuses the tree for overlays it does not model and emits no window frames on blocking pages. The Materiaal example accepts SEM1 actions only through the existing generation-checked revalidation (N-A4). ui-core gains the has-content state bit and its validator rule. Host evidence at 517f6604 on 1.100.0: ui-core, ui/native, the materiaal and window-session examples test, clippy -D warnings and fmt exit 0, plus root fmt (semantics 36, sem1_producer 6, semantic_actions 6, sem1_shell 5 tests). Not done: the host model of the compositor tree store and event derivation and the N-A9 flood test, the native channel (S3), any screen-reader output and native evidence, so U04 stays open."
+}
