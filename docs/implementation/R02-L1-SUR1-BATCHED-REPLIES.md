@@ -4,8 +4,11 @@
 accepted. GOLF R02 stays at 2/16 and the score at 43/100. This is the first deliverable
 under U's GO for question (b)
 ([#530 issuecomment-7377714754](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7377714754)),
-with R as the single writer and U as the reviewer. B reviews the field table in §5 before
-any implementation PR is opened (U's addition E). The implementation, the preregistration
+with R as the single writer and U as the reviewer. U gave GO on the design
+([#530 issuecomment-7378787384](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7378787384)).
+B reviewed the field table in §5 (U's addition E) and gave GO with seven binding conditions
+([#789 issuecomment-7378966220](https://github.com/BaryonOS/BaryonOS/pull/789#issuecomment-7378966220)). They are written into §4.1, §4.3, §5, §7 D and §8. B reviews the trust-boundary
+rows again at the implementation PR's exact head. The implementation, the preregistration
 and the run follow in separate PRs (§10).
 
 ## 1. Why L1, and the bounds
@@ -126,12 +129,25 @@ The values below were read at `origin/main` `39d7056e`.
   receivers. The legacy desktop compositor keeps `Receiver::new` and accepts version 1
   only. Its code does not change.
 - **Version fixed per epoch.** `Info` stays version 1 in both directions and is unchanged,
-  including the value 1 at Info-reply bytes 76..80. The receiver fixes the epoch's version
-  at the first accepted `Begin`, `SolidBegin` or `Retain`. Every later message with the
-  other version is `Malformed`. A version-2 message to a receiver that is not batch-capable
-  is `Malformed`, exactly as an unknown version is today: `Header::decode` refuses it and
-  no reply is built. The calculator, the image viewer and the isolation probe keep version
-  1, so their exchanges stay byte-identical.
+  including the value 1 at Info-reply bytes 76..80. A batch-capable receiver fixes the
+  epoch's version at the first accepted `Begin`, `SolidBegin` or `Retain`. A message that
+  is refused for its peer, epoch, replay or position never fixes it. Each version case has
+  one outcome (B's condition 2):
+  - **Undecodable version.** Anything except 1 at a receiver that is not batch-capable,
+    and anything except 1 or 2 at a batch-capable one, is refused without a reply, as an
+    unknown version is today: `Header::decode` refuses it and `reject` returns `None`.
+  - **Version-2 epoch.** A version-1 message from the peer in the current epoch gets a
+    `Malformed` reply in version 2, and the receiver retires.
+  - **Version-1 epoch at a batch-capable receiver** (the calculator's receiver in the
+    window-session compositor). A version-2 message is refused without a reply, and the
+    receiver stays open. This keeps today's behaviour, even for a non-conforming version-1
+    client.
+  - **Reply versions.** Every positive, `reject`, `expire` and `commit_with` reply of a
+    version-2 epoch carries version 2 at bytes 4..6. An error reply built before the version
+    is fixed carries the rejected message's version. The `Info` reply stays 1.
+
+  The calculator, the image viewer and the isolation probe keep version 1, so their
+  exchanges stay byte-identical.
 
 ### 4.2 Client rules (version 2)
 
@@ -168,6 +184,14 @@ The values below were read at `origin/main` `39d7056e`.
   today's `Commit`. On success the receiver adds the tile's pixel count to a batch total
   and increments a deferred-tile counter, and no reply is produced. The adapter sends
   nothing for it and keeps the pending-reply slot empty.
+- **Deferred checks before the blit** (B's condition 4):
+  - The checks on `arg0` run in `accept`, before `Action::Commit` issues the `CommitReady`
+    token: over 1, a version-1 epoch, the frame's last tile, and the cap. A refused deferred
+    `Commit` therefore never reaches the blit callback.
+  - The deferred flag is set from the validated header at `accept` and travels in the
+    token. `commit_with` does not derive it again.
+  - The counter and the total grow only after the blit callback returned `Ok`, with checked
+    arithmetic. Both reset on close and on every retire.
 - **Closing commit.** A `Commit` with `arg0 = 0` and a non-zero deferred counter produces
   one positive reply. Its header names the closing tile (request, epoch, frame, tile) and
   its pixel field (bytes 44..48) carries the batch total. Both counters then reset. With a
@@ -177,12 +201,21 @@ The values below were read at `origin/main` `39d7056e`.
   - `Info` or `Retain` is `Busy`;
   - a deferred `Commit` on the frame's last tile is `Grid`;
   - a deferred `Commit` that would exceed the cap is `Length`;
-  - `Commit.arg0 > 1` is `Malformed`;
-  - a version-1 `Commit` with `arg0 != 0` stays `Malformed`, as today.
-- **First failure retires the receiver.** Any error reply of a version-2 epoch — from
-  `accept` through `reject`, from `expire` or from `commit_with` — is built exactly as today
-  for the message or tile that failed, and the receiver then retires (`Receiver::retire`:
-  closed, retained backing invalidated, staging cleared). Later traffic of that epoch gets
+- **`arg0` outside the batch rules:**
+  - in a version-2 epoch, `Commit.arg0 > 1` gets a receiver-side `Malformed` reply, and the
+    receiver retires. This is B's preferred path: it fails as fast as `Grid` and `Length`.
+  - a version-1 `Commit` with `arg0 != 0` stays undecodable with no reply, as today.
+- **The first error reply retires the receiver** (B's condition 6). When `reject`,
+  `expire` or `commit_with` builds an error reply for the configured peer in the current
+  version-2 epoch, that reply is built exactly as today for the message or tile that
+  failed, and the receiver then retires (`Receiver::retire`: closed, retained backing
+  invalidated, staging cleared). The existing retire paths in `clock()` stay.
+- **An `accept` error without a reply never retires.** This covers a stale epoch, a
+  replay, a non-peer sender and an undecodable message, which leave a version-2 receiver
+  open. After an early failure the client can still send up to three trailing tiles of the
+  old epoch. If they are still queued when the new epoch's receiver starts, they must not
+  retire it, or a rebind loop would follow.
+- **After a retire.** Later traffic of that epoch gets
   `Closed` from `accept`, and `reject` returns no reply, which is the existing suppression
   path. This gives I3. It changes nothing a conforming client can observe, because today's
   client already closes on every error and recovery always uses a fresh epoch.
@@ -197,11 +230,11 @@ to any message.
 
 | Field | Message | Direction | Today | Version 2 | Validation |
 |---|---|---|---|---|---|
-| `version`, bytes 4..6 | all (`Info` excepted) | client → compositor | must be 1 | 1 or 2 | Batch-capable receiver: the first accepted `Begin`/`SolidBegin`/`Retain` fixes the epoch's version; any other version afterwards is `Malformed`. Not batch-capable: anything except 1 is `Malformed`. `Info` stays 1. |
-| `version`, bytes 4..6 | all replies | compositor → client | must be 1 | the epoch's version; `Info` reply 1 | `Reply::decode` requires the session's version. A mismatch is a protocol error and closes the session. |
-| `arg0`, bytes 40..44 | `Commit` | client → compositor | must be 0 | 0 = close the batch and reply; 1 = defer the reply | Over 1: `Malformed`. 1 in a version-1 epoch: `Malformed`. 1 on the frame's last tile: `Grid`. 1 beyond the cap: `Length`. 1 is counted only after the tile's blit succeeded. |
+| `version`, bytes 4..6 | all (`Info` excepted) | client → compositor | must be 1 | 1 or 2 | Batch-capable receiver: the first accepted `Begin`/`SolidBegin`/`Retain` fixes the epoch's version. In a version-2 epoch a version-1 message gets a `Malformed` reply and retires the receiver. In a version-1 epoch a version-2 message is refused without a reply. Not batch-capable: anything except 1 is refused without a reply (undecodable, as today). `Info` stays 1 (§4.1). |
+| `version`, bytes 4..6 | all replies | compositor → client | must be 1 | the epoch's version; `Info` reply 1 | `Reply::decode` requires the session's version (1 for `Info`). A mismatch is a protocol error and closes the session. |
+| `arg0`, bytes 40..44 | `Commit` | client → compositor | must be 0 | 0 = close the batch and reply; 1 = defer the reply | Over 1 in a version-2 epoch: `Malformed` reply, then retire. Not 0 in a version-1 epoch: undecodable, no reply, as today. 1 on the frame's last tile: `Grid`. 1 beyond the cap: `Length`. All of these are decided in `accept`, before the blit (§4.3). 1 is counted only after the tile's blit succeeded. |
 | pixels, bytes 44..48 | positive `Commit` reply | compositor → client | the tile's pixels | the batch's total pixels when it closes a batch | The client compares it with the sum of its own tile pixel counts; a mismatch is a protocol error and closes the session. Error replies keep 0, as today. |
-| request, frame, tile, bytes 8..40 | `Commit` reply | compositor → client | the one tile in flight | a positive reply names the closing tile; an error reply names the tile that failed | The client accepts an error reply only if its header matches one of the at most `BATCH_MAX_TILES` headers of its open batch, and a positive reply only for the closing tile. Any other header is a protocol error. This is a changed binding rule, not a new field. |
+| request, frame, tile, bytes 8..40 | `Commit` reply | compositor → client | the one tile in flight | a positive reply names the closing tile; an error reply names the tile that failed | The reply to a batch must carry `Commit \| REPLY`, the session's version, the session's epoch and the batch's frame. Status 0: `(request, tile)` equals the closing tile's, and the pixel field equals the batch total. Status not 0: `(request, tile)` equals that of a tile of this batch that was already sent, and the pixel field and body are zero. Exactly one reply is consumed per batch; any other reply is `Error::Protocol` and confirms no tile. `Retain` and `Info` replies keep today's exact-header binding. This is a changed binding rule, not a new field (B's condition 3). |
 
 Every bound is a compile-time constant: `BATCH_MAX_TILES` = 4 tiles, and at most
 4 × 256 = 1024 pixels in the batch total. The receiver adds a version byte, a
@@ -327,10 +360,11 @@ before the closing tile.
 - A client that stops **inside a tile** leaves a stage. It expires at `begin + 200` through
   the existing `expire()` call in every pass and yields today's `Timeout` reply for that
   tile. The version-2 receiver then retires, and the open batch is dropped with it.
-- Whenever a version-2 receiver retires, through `accept`, `reject`, `expire` or
-  `commit_with`, `TrackedReceiver` clears `staged` and `frame_started`. `has_pending` is
-  then false and the compositor can idle, as after today's `Timeout` or error commit.
-  Today an `accept` error leaves both flags unchanged, because today's receiver stays open.
+- Whenever a version-2 receiver retires, after an error reply from `reject`, `expire` or
+  `commit_with` or through `clock()`, `TrackedReceiver` clears `staged` and
+  `frame_started`. `has_pending` is then false and the compositor can idle, as after
+  today's `Timeout` or error commit. An `accept` error without a reply leaves the receiver
+  open and both flags unchanged, as today (§4.3).
 - A client that **crashes** goes through the existing retire and rebind path. The next
   epoch gets a new receiver with empty batch state, so the next frame starts clean.
 - A client that stops **between tiles** of an open batch, while still alive, leaves only
@@ -359,16 +393,20 @@ changed client-supplied values are the header version and `Commit.arg0`, so B's 
 | B1 | B | Batched session with a transport that accepts every send, never replies and advances its clock during the sends: the wait uses D = `batch_start + 150`, not a deadline taken after the closing `Commit`, and ends with `Interrupted { delivery: Enqueued }` after one final receive, with no earlier error. | `ui/surface-protocol/src/client.rs` (with the existing silent-transport tests) |
 | B2 | B | Same, but the transport returns `EAGAIN` after N sends while its clock advances: `Interrupted` once the clock reaches D, before the poll budget is used up and before any reply. | `ui/surface-protocol/src/client.rs` |
 | B2a | B | The clock passes D between two tiles of a batch while no send returns `EAGAIN`: the result is `Interrupted { delivery: Enqueued }`, and no later tile's `Begin` or `SolidBegin` is sent (the transport's send count stops at the earlier tile's `Commit`). | `ui/surface-protocol/src/client.rs` |
+| B2b | B | The `published` flag is batch-scoped (B's condition 5):<br>• `EAGAIN` from the batch's very first send until D gives `Interrupted { delivery: NotEnqueued }`.<br>• A kernel send error on tile 2's `Begin`, after tile 1 was sent, gives `Enqueued`. | `ui/surface-protocol/src/client.rs` |
 | B3 | B | Native s1 and s2 window-session runs with batching, including the library, read-only and cold legs: no spurious Delivery error (`raw_qemu_exit` 33, `passed=true`), frame hashes unchanged from version 1, and the maximum batch duration is recorded. This repeats #589's acceptance. | `native-window-session.yml` |
 | B4 | B | Transport without deadlines (`reply_deadline` returns `None`): `enable_batched` returns `Configuration` and the session stays per-tile. | `ui/surface-protocol/src/client.rs` |
 | B5 | B | Materiaal in a batched session with a surface that never answers: the existing InputLost outcome, as in the version-1 case. | `sdk/examples/materiaal/tests/chain.rs`, next to `silent_surface_reply_deadline` |
 | C1 | C | Native window-session runs with batching, over the same legs as B3: the existing keyboard and pointer checks pass unchanged while Materiaal repaints densely. No host model of the compositor pass exists today, so the pass-level property (I6) rests on the unchanged loop code, C1 and C2; the implementation PR adds no such model. | `native-window-session.yml` |
 | C2 | C | Measurement: secondary outcome above its MDD blocks the change (§10). | preregistration |
-| D1 | D | Receiver refusals: `arg0 = 2` `Malformed`; deferred `Commit` on the frame's last tile `Grid`; a deferred `Commit` while three tiles are already deferred `Length`; `Retain` and `Info` in an open batch `Busy`; `Begin` of a later frame in an open batch `Grid`. | `ui/surface-protocol/tests/protocol.rs` |
+| D1 | D | Receiver refusals:<br>• `arg0 = 2` in a version-2 epoch: a `Malformed` reply, then retire.<br>• `arg0 != 0` in a version-1 epoch: no reply.<br>• Deferred `Commit` on the frame's last tile: `Grid`.<br>• A deferred `Commit` while three tiles are already deferred: `Length`.<br>• `Retain` and `Info` in an open batch: `Busy`.<br>• `Begin` of a later frame in an open batch: `Grid`.<br>For every refused deferred `Commit`, the blit callback count is unchanged. | `ui/surface-protocol/tests/protocol.rs` |
 | D2 | D | Client stops inside a tile of a batch: `expire` at `begin + 200` yields `Timeout` for that tile, the receiver is retired and `TrackedReceiver::has_pending` is false. | `ui/surface-protocol/tests/protocol.rs`, `sdk/examples/window-session/tests/idle.rs` |
-| D3 | D | Version: version 3 `Malformed`; version 2 to a non-batch-capable receiver `Malformed` with no reply; version 1 after the epoch was fixed at 2, and the reverse, `Malformed`; `enable_batched` after the first paint `Configuration`. | `ui/surface-protocol/tests/protocol.rs`, `ui/surface-protocol/tests/client.rs` |
-| D4 | D | Version-2 receiver retired by an `accept` error inside an open batch: `TrackedReceiver::has_pending` is false and `completed_frame` is `None`. | `sdk/examples/window-session/tests/idle.rs` |
-| E1 | E | Every row of §5 has a test that feeds the out-of-range value and expects the stated refusal (covered by D1, D3 and A2), and B reviews the field table. | review + the tests above |
+| D3 | D | Version cases:<br>• Version 3 to a batch-capable receiver, and version 2 to a receiver that is not batch-capable: no reply (`reject` returns `None`), and the receiver stays open.<br>• Version 1 in a version-2 epoch: a `Malformed` reply in version 2, then retire.<br>• Version 2 in a version-1 epoch at a batch-capable receiver: no reply, and the receiver stays open.<br>• A message refused for its peer, epoch, replay or position does not fix the version.<br>• `enable_batched` after the first paint: `Configuration`.<br>The legacy adapter tests in `sdk/examples/compositor/tests/adapter.rs` pass unmodified. | `ui/surface-protocol/tests/protocol.rs`, `ui/surface-protocol/tests/client.rs` |
+| D4 | D | Version-2 receiver retired after an `accept` error that produced a reply (through `reject`) inside an open batch: `TrackedReceiver::has_pending` is false and `completed_frame` is `None`. | `sdk/examples/window-session/tests/idle.rs` |
+| D5 | D | After a rebind, old-epoch batch messages that reach the new version-2 receiver produce no reply, leave it open, do not fix its version and do not change `has_pending`. | `ui/surface-protocol/tests/protocol.rs`, `sdk/examples/window-session/tests/idle.rs` |
+| D6 | D | In a version-2 epoch every reply builder (positive, `reject`, `expire`, `commit_with`) writes version 2 at bytes 4..6. An error reply built before the version is fixed carries the rejected message's version. | `ui/surface-protocol/tests/protocol.rs` |
+| E1 | E | Every row of §5 has a test that feeds the out-of-range value and expects the stated outcome: on the receiver D1, D3, D6 and A2; on the client E2, B2a and B2b. B reviews the trust-boundary rows at the implementation PR's exact head. | review + the tests above |
+| E2 | E | Client binding (B's condition 3). Each case asserts that the session is closed and that `committed_tiles`, `frame` and `next_tile` are unchanged:<br>• (a) a positive reply that names a tile which does not close the batch;<br>• (b) an error reply that names a request outside the batch, such as the previous batch's closing request or a request beyond the last one sent;<br>• (c) a positive closing reply with a pixel total off by ±1;<br>• (d) a version-1 reply in a version-2 session, and the reverse;<br>• (e) a reply with the right request and tile but the wrong frame or epoch. | `ui/surface-protocol/tests/client.rs` |
 
 All existing version-1 tests stay unchanged and must pass unmodified. They include the
 calculator, image-viewer and legacy compositor adapter tests.
@@ -415,8 +453,10 @@ calculator, image-viewer and legacy compositor adapter tests.
      spurious Delivery errors, and batching engaged in the "after" arm: the number of
      replies per dense frame is at most the frame's tile count divided by four, rounded up,
      plus its `Retain` transactions.
-   - **Reported only.** The `EAGAIN` count and the maximum batch duration from
-     `batch_start` to the reply (§7 B).
+   - **Reported only.**
+     - The `EAGAIN` count of Materiaal and of the calculator. A batching Materiaal can fill
+       the shared ingress queue, so this is B's note N1.
+     - The maximum batch duration from `batch_start` to the reply (§7 B).
 4. Run and results PR. A result is a diagnostic until U02 is measured on the physical
    profile (ADR-R02-L1-BUDGETS-20261127). L2 (K) follows L1. K is not asked to act now.
 
@@ -435,7 +475,10 @@ calculator, image-viewer and legacy compositor adapter tests.
     - The retirement mask is written only in the `flush_reply` failure path, not on a
       receiver-internal retire. The endpoint stays open until the existing rebind or crash
       path. Later traffic of that epoch is drained and gets no reply.
-- **For B:** review §5, and the changed binding rule for error replies in particular.
+- **For B:** GO on §5 at `22981fb4` with seven binding conditions ([#789 issuecomment-7378966220](https://github.com/BaryonOS/BaryonOS/pull/789#issuecomment-7378966220)), written into
+  §4.1, §4.3, §5, §7 D and §8. B's note N2 (opt-in without discovery: a mismatched
+  compositor yields a visible Delivery error at D) is accepted as designed. B reviews the
+  trust-boundary rows again at the implementation PR's exact head.
 - **Not covered:**
   - The legacy desktop profile does not batch.
   - Retained `Retain` runs are not batched together with blits.
