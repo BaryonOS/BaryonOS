@@ -46,6 +46,11 @@ fn known_rights_do_not_allow_unknown_permission_bits() {
     assert_eq!(Rights::INPUT.bits(), capability_core::INPUT);
     assert_eq!(Rights::POWER.bits(), capability_core::POWER);
     assert_eq!(Rights::ANCHOR.bits(), capability_core::ANCHOR);
+    assert_eq!(Rights::SESSION_ISSUE.bits(), capability_core::SESSION_ISSUE);
+    assert_eq!(
+        Rights::SESSION_OBSERVE.bits(),
+        capability_core::SESSION_OBSERVE
+    );
 }
 
 #[test]
