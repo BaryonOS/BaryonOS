@@ -319,8 +319,9 @@ fn ask<T: Transport>(
                         Decided::Grant(grant, decided) => {
                             // Same whole record as decided, immediately before
                             // the commit (spec section 5; B n1 on #841).
-                            let committed = session(observe, grant.requester) == Some(decided)
-                                && broker.trusted_grant_in_session(decided, &grant).is_ok();
+                            let committed = broker
+                                .commit_decided(decided, session(observe, grant.requester), &grant)
+                                .is_ok();
                             let status = if committed { STATUS_OK } else { STATUS_DENIED };
                             return Ok((status, true));
                         }
