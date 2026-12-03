@@ -70,8 +70,9 @@ These hold before any interface detail and are the review target.
   bound to its own surface. Node ids are opaque within that surface; a tree cannot
   name, overlay or describe another surface or the system border.
 - **INV-7 Secrets never enter the tree.** Password, PIN, recovery-key and similar
-  fields publish role and state plus a length-free "has content" flag; never their
-  value, characters or echo.
+  fields publish role and state; never their value, characters, length or echo. A
+  `secure-text-field` must carry the `sensitive` state, otherwise the tree is refused.
+  A length-free "has content" state bit is deferred to slice S2 (TODO).
 - **INV-8 No network, no persistence, no logs.** The broker, TTS and braille
   components hold no network capability, write no tree or spoken text to storage, and
   emit no content into the system journal. Counters and error classes without content
@@ -128,8 +129,8 @@ The SEM1 node generalises `SemanticNode`:
 | `label` | UTF-8, ≤ 256 bytes | accessible name |
 | `description` | UTF-8, ≤ 256 bytes, optional | |
 | `value` | UTF-8, ≤ 1024 bytes, optional | omitted when `sensitive` (INV-7) |
-| `bounds` | surface-local rectangle | clamped to the assigned surface by the compositor |
-| `selection` | (u32, u32), optional | character offsets into `value` |
+| `bounds` | surface-local rectangle | must lie inside the surface; a rectangle outside it or one that overflows is refused, never clamped |
+| `selection` | (u32, u32), optional | byte offsets into `value`, on UTF-8 character boundaries; refused without a value |
 | `range` | (current, min, max), optional | replaces `progress` |
 | `live` | off / polite / assertive | for status messages |
 | `relations` | labelled-by, described-by, controls: ids in the same surface | dangling ids refused |
@@ -167,7 +168,7 @@ identity.
 - **Messages:** 48-byte header (tag, version, opcode, request id, surface epoch,
   controller generation, two u32 arguments) and at most 208 body bytes, as SUR1, so
   existing receive buffers and limits apply.
-- **Snapshot:** `BEGIN(generation, node_count, byte_count)`, ordered `CHUNK`s with
+- **Snapshot:** `BEGIN(generation, byte_count)`, ordered `CHUNK`s with
   exact offsets, `COMMIT`. The compositor makes the new tree visible only after a
   complete, validated commit; a newer generation replaces an unfinished one.
 - **Delta:** `UPDATE(generation, base_generation)` with changed nodes and removed ids,
@@ -205,9 +206,15 @@ blocking for the application or the compositor's frame loop.
 **Latency.** Screen-reader speech uses the R02-L1 feedback class: p95 ≤ 100 ms from the
 semantic event to the first audible sample (U's client requirement on #564,
 issuecomment-7219663903). Proposed allocation, to be frozen per profile under
-ADR-R02-L1-BUDGETS-20261127 rule 1 before any measurement: compositor event ≤ 10 ms,
-broker formatting ≤ 10 ms, TTS first audio ≤ 40 ms, audio broker buffer ≤ 40 ms. The
-audio broker reports its buffer delay so the split is measurable.
+ADR-R02-L1-BUDGETS-20261127 rule 1 before any measurement: compositor event ≤ 5 ms,
+broker formatting ≤ 5 ms, TTS first PCM frame ≤ 30 ms, audio broker buffer ≤ 30 ms, and
+a 30 ms reserve for scheduling, the device-queue-to-DMA-read interval (typically one to
+two device periods) and codec and DAC output latency, each a separate item R freezes per
+profile (H on #812). The audio
+broker buffer delay is measured from the audio broker's acceptance of the stream's
+first PCM frame to that frame's submission to the device queue; the audio broker
+reports it so the split is measurable. Only a physical input-to-audible measurement
+is product evidence.
 
 ## 8. Capabilities and authority
 
@@ -218,9 +225,16 @@ audio broker reports its buffer delay so the split is measurable.
 | `ASSIST-READ` | first-party broker image named in the root manifest | the session view and events for one session epoch | other sessions, pre-login data after UNLOCK, secret values, pixel access |
 | `ASSIST-ACT` | same | `ACT` requests for advertised actions on current-generation nodes | raw key, pointer or text injection; actions on trusted surfaces outside 8.3 |
 
-Both are manifest-only and non-delegable (INV-3). K decides whether they are a new
-capability object kind or a scoped view of the session object; that choice is an open
-question for K and B (section 13), not fixed here.
+Both are manifest-only and non-delegable (INV-3). K's answer to Q1 (#812,
+issuecomment-7384423311), pending B's co-decision and an ADR:
+- two new capability objects, one per right, each with its own right bit, on the
+  manifest-only, non-delegable console-source pattern; not rights on the session
+  object, because the session is a kernel record rather than a handle-held object and
+  widening its observe right would give disclosure power to its existing holders;
+- session scope comes from binding the broker process to its session and checking on
+  every use that the session is Active with unchanged unlock and switch epochs;
+- for `ACT`, the compositor verifies the sender through a read-only kernel query.
+No kernel code is written before the ADR.
 
 ### 8.2 User control
 
@@ -279,14 +293,23 @@ trusted surfaces, revocation, and the Security Floor; it needs an owner decision
 - TTS runs on-device without network capability (matrix row 29;
   LOCAL-PRIVACY-CONTRACT.md).
 - Audio only through H's audio broker (ADR-H-AUDIO-HW-OWNER-20261127 B1); requirements
-  as stated on #564: interrupt and flush, an assistive-speech class that is never
-  starved and can duck other streams, availability on lock and sign-in screens, one
-  PCM format resampled by the audio broker, visible underrun reporting.
+  as stated on #564 and confirmed by H on #812 (issuecomment-7384361511) with these
+  conditions:
+  - the assistive-speech stream class is an authority: only the broker's own client or
+    the pre-login client may open it, at most one per session; applications are
+    refused;
+  - flush is per stream and stops output within one device period;
+  - before UNLOCK only the assistive client and system sounds play;
+  - no content logging, only per-client counters;
+  - one format, S16LE mono at one fixed rate (16 kHz or 22.05 kHz), chosen together
+    with the engine (Q7);
+  - the class is never starved and can duck other streams; underruns are reported
+    visibly.
 - **Engine selection criteria (open question, no pick):** Dutch and English voices of
   acceptable intelligibility as a hard requirement; licence compatible with
   LICENSING.md and MPL-2.0-FILES.txt; maintained upstream; buildable `no_std` or
   portable to the SDK runtime without an OS dependency; bounded memory; first audio
-  within the 40 ms allocation on the reference profile; dependency review of
+  within the 30 ms allocation on the reference profile; output at the rate fixed with H; dependency review of
   provenance and build scripts as for `services/image-codec/vendor/`. Candidate
   engines are listed and checked against primary sources in a separate research note
   before any choice.
@@ -298,9 +321,11 @@ trusted surfaces, revocation, and the Security Floor; it needs an owner decision
   keys map back to the node and a caret offset or `activate`; panning keys move the
   window. Speech and braille share the same presentation, so braille is not a
   downstream adapter of speech.
-- **Device:** above H's HID driver (H02); USB HID braille displays first, serial
-  later. The device-facing part holds only the HID interface it is granted, no
-  `ASSIST` right.
+- **Device:** USB HID braille displays first, above H's HID driver (H02); USB serial and
+  RS-232 displays later (many USB displays are USB serial, not HID). H02 implements
+  only the HID boot protocol today, so report-protocol HID with a bounded descriptor
+  parser is new H02 work (H on #812). The device-facing part holds only the interface
+  it is granted per device, no `ASSIST` right.
 - **Tables (open question):** Dutch and English, uncontracted and 8-dot computer braille
   first, contracted later. Same licence and dependency criteria as 10.1.
 - **Braille-only operation** of setup and sign-in is an acceptance condition (matrix
@@ -361,14 +386,14 @@ follows from this design.
 
 | # | For | Question |
 |---|---|---|
-| Q1 | K, B | `ASSIST-READ`/`ASSIST-ACT` as a new capability object kind or as scoped rights on the session object? |
+| Q1 | K, B | `ASSIST-READ`/`ASSIST-ACT` as a new capability object kind or as scoped rights on the session object? **K on #812: two new objects with session binding and an epoch check per use (8.1); B co-decides.** |
 | Q2 | B | Is the trusted-surface rule in 8.3 sufficient for consent dialogs, or must an AT-taken decision be distinguishable to the dialog? |
 | Q3 | B | Confirm the broker's buffers belong to the OQ1 "UI and session plaintext" share, and the deadline that applies. |
-| Q4 | H | Confirm the #564 client requirements (interrupt/flush, assistive class, pre-UNLOCK availability, no content logging) as the audio broker interface. |
-| Q5 | H | HID interface grant for braille displays above H02; serial later. |
+| Q4 | H | Audio broker interface. **Answered by H on #812 (issuecomment-7384361511): confirmed with five conditions (10.1); latency split revised (7).** |
+| Q5 | H | Braille device grant. **Answered by H on #812: per-interface grant without `ASSIST` accepted; report-protocol HID is new H02 work; USB serial and RS-232 later (10.2).** |
 | Q6 | A | Announcement behaviour for the A03 dialog states. **Answered by A on #812: GO; assertive announcements, KEEPALIVE reachable through the broker path, prompt fields only (8.3).** |
 | Q7 | U (research) | TTS engine and braille table candidates against 10.1/10.2 criteria, with primary-source licence and language checks. |
-| Q8 | B | May slice S1 (authority-free, host-only) proceed before this design is accepted? |
+| Q8 | B | May slice S1 (authority-free, host-only) proceed before this design is accepted? *B, 3 December 2026: in principle not a B gate; formal confirmation in B's review.* |
 
 ## 14. What this document does not claim
 
