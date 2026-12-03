@@ -1,6 +1,6 @@
 {
   "date": "2026-12-02",
-  "source_commit": "a45e82e565a5e241180513e6cb74ac75274d2c64",
+  "source_commit": "c672beff353f22fcbca848303bf8988f665db372",
   "assessment_basis": "parent_commit",
   "branch": "ci/u03-readonly-hosted-gate-20261202",
   "task": "CI GOLF U03-4 (#667): hosted read-only refusal leg in native-window-session.yml, after #702 and #788",
