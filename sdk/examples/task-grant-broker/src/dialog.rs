@@ -928,6 +928,9 @@ mod tests {
             panic!("allow must decide a grant");
         };
         d.commit_failed(&grant, 1);
+        // B n-a on #854: the cool-down starts, and the explicit count stays 0.
+        let c = d.cooldowns[d.record(APP, OBJ).unwrap()].unwrap();
+        assert_eq!((c.until, c.explicit), (1 + COOLDOWN_TICKS, 0));
         assert_eq!(d.ask(APP, OBJ, REV, READ_UC, S, 2), Asked::Denied);
         assert_ne!(
             d.ask(APP, OBJ, REV, READ_UC, S, 1 + COOLDOWN_TICKS),
