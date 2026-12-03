@@ -172,6 +172,8 @@ struct Store {
     /// Test 13, entry != slot: the registry grant count before the holder
     /// entry was relaunched into the peer slot, while that process lives.
     relaunch: Option<u16>,
+    /// Next case of a multi-call stage; reset when a stage completes.
+    case: usize,
     /// The one process linked to PDPT entry 2, with its binding.
     link: Option<(u64, Binding)>,
     tables: [u64; TABLES],
@@ -205,6 +207,7 @@ static mut STORE: Store = Store {
     grants: [None; 4],
     launched: [None; 3],
     relaunch: None,
+    case: 0,
     link: None,
     tables: [0; TABLES],
     stage: 0,
@@ -1066,6 +1069,44 @@ fn cursor() -> u64 {
 fn links() -> u16 {
     store().registry.artifact().map_or(0, |a| a.links())
 }
+/// R3c 2b (A): every call must be refused with the engine's `Type` code,
+/// i.e. the right is checked before any argument. True when all ran.
+#[cfg(feature = "native-ai-artifact-load")]
+fn refuse_all(s: &mut State, slot: usize, cases: &[(u64, [u64; 6])], why: &[u8]) -> bool {
+    while let Some(&(number, args)) = cases.get(store().case) {
+        let Some(r) = run(s, slot, number, args) else {
+            return false;
+        };
+        expect(r, Error::Type.code(), why);
+        store().case += 1;
+    }
+    true
+}
+/// Arguments that are malformed for `artifact_write`/`artifact_seal` and
+/// would fail EINVAL or EFAULT if the right were checked after them.
+#[cfg(feature = "native-ai-artifact-load")]
+fn fill_cases(handle: u64) -> [(u64, [u64; 6]); 9] {
+    let max = kernel_core::user::ARTIFACT_READ_MAX;
+    [
+        (0xA4, [handle, DATA, 64, 0, 0, 0]),
+        (0xA4, [handle, DATA, 0, 0, 0, 0]),
+        (0xA4, [handle, DATA, max + 1, 0, 0, 0]),
+        (0xA4, [handle, DATA, 64, 1, 0, 0]),
+        (0xA4, [handle, 0, 64, 0, 0, 0]),
+        (0xA4, [handle, BASE, 64, 0, 0, 0]),
+        (0xA5, [handle, 0, 0, 0, 0, 0]),
+        (0xA5, [handle, 1, 0, 0, 0, 0]),
+        (0xA5, [handle, 0, 0, 0, 0, u64::MAX]),
+    ]
+}
+#[cfg(feature = "native-ai-artifact-load")]
+fn fill_refused_state() {
+    let a = store().registry.artifact().unwrap();
+    require(
+        a.state() == Life::Verified && a.filled() == LENGTH && a.cursor() == LENGTH,
+        b"FILL_REFUSAL_STATE",
+    );
+}
 fn engine_unchanged<T>(f: impl FnOnce() -> T) -> T {
     let before = m4::engine().stats();
     let value = f();
@@ -1169,6 +1210,7 @@ pub(super) fn poll(s: &mut State) {
             return;
         }
         store().stage += 1;
+        store().case = 0;
     }
 }
 
@@ -1403,6 +1445,15 @@ fn step(s: &mut State) -> bool {
             require(entry2(s, VERIFIER) == 0, b"VERIFIER_NEVER_MAPS");
         }
         26 => {
+            // R3c 2b (A): the VERIFY handle gets no fill or seal, whatever
+            // the arguments.
+            #[cfg(feature = "native-ai-artifact-load")]
+            {
+                if !refuse_all(s, VERIFIER, &fill_cases(v), b"VERIFIER_FILL") {
+                    return false;
+                }
+                fill_refused_state();
+            }
             if !run_fatal(s, VERIFIER, EXIT, [0; 6]) {
                 return false;
             }
@@ -1504,24 +1555,20 @@ fn step(s: &mut State) -> bool {
             };
             expect(r, E_NOSYS, b"RESERVED_A4_A5");
         }
+        // R3c 2b (A): also with malformed arguments, the MAP handle gets
+        // the engine's code, never EINVAL or EFAULT.
         #[cfg(feature = "native-ai-artifact-load")]
         34 => {
-            let Some(r) = run(s, HOLDER, 0xA4, [h, DATA, 64, 0, 0, 0]) else {
+            if !refuse_all(s, HOLDER, &fill_cases(h)[..6], b"HOLDER_WRITE") {
                 return false;
-            };
-            expect(r, Error::Type.code(), b"HOLDER_WRITE");
+            }
         }
         #[cfg(feature = "native-ai-artifact-load")]
         35 => {
-            let Some(r) = run(s, HOLDER, 0xA5, [h, 0, 0, 0, 0, 0]) else {
+            if !refuse_all(s, HOLDER, &fill_cases(h)[6..], b"HOLDER_SEAL") {
                 return false;
-            };
-            expect(r, Error::Type.code(), b"HOLDER_SEAL");
-            let a = store().registry.artifact().unwrap();
-            require(
-                a.state() == Life::Verified && a.filled() == LENGTH && a.cursor() == LENGTH,
-                b"FILL_REFUSAL_STATE",
-            );
+            }
+            fill_refused_state();
             pass(b"FILL_REFUSED_WITHOUT_RIGHT");
         }
         36 => {
