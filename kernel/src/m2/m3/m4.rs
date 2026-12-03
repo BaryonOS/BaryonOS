@@ -474,7 +474,7 @@ pub fn process_exit(pid: u64) {
 mod acceptance {
     use super::*;
     #[cfg(feature = "native-smp-m3-soak")]
-    static mut SOAK_DONE: bool = false;
+    static SOAK_DONE: AtomicBool = AtomicBool::new(false);
     pub fn observe_exit(state: &mut State, slot: usize, _counter: u64) {
         let expected = case() == 8 && state.round == 1 && slot == 0 && state.last_event.code == 0;
         state.unexpected |= !expected;
@@ -580,9 +580,9 @@ mod acceptance {
         // SAFETY: No active syscall; test evidence has one service-stack owner.
         unsafe {
             ptr::addr_of_mut!(EVIDENCE).write(EMPTY_EVIDENCE);
-            #[cfg(feature = "native-smp-m3-soak")]
-            ptr::addr_of_mut!(SOAK_DONE).write(false);
         }
+        #[cfg(feature = "native-smp-m3-soak")]
+        SOAK_DONE.store(false, Ordering::Release);
         if state.round == 0 {
             // SAFETY: One test manifest at a time, IF=0; reset only before first round.
             unsafe {
@@ -637,7 +637,7 @@ mod acceptance {
     }
     pub fn poll(state: &mut State) -> Option<*const u64> {
         #[cfg(feature = "native-smp-m3-soak")]
-        if unsafe { SOAK_DONE } {
+        if SOAK_DONE.load(Ordering::Acquire) {
             return None;
         }
         for p in &state.processes[..state.amount] {
@@ -702,8 +702,8 @@ mod acceptance {
             }
             assert_eq!(engine().stats().processes, 0);
             serial::write(b"M4:CLEANUP:PASS\nSMP:SOAK:K07:M4:PASS:CPUS=4\n");
-            // SAFETY: KERNEL/IF=0 is the sole observer of this fixture flag.
-            unsafe { SOAK_DONE = true };
+            // Set once; KERNEL serialises it through `state: &mut State`.
+            SOAK_DONE.store(true, Ordering::Release);
             return None;
         }
         #[cfg(not(feature = "native-smp-m3-soak"))]
@@ -722,8 +722,7 @@ mod acceptance {
     }
     #[cfg(feature = "native-smp-m3-soak")]
     pub fn soak_done() -> bool {
-        // SAFETY: called only from the KERNEL-serialized progress path.
-        unsafe { SOAK_DONE }
+        SOAK_DONE.load(Ordering::Acquire)
     }
     fn cleanup_all(state: &mut State) {
         for slot in 0..state.amount {
