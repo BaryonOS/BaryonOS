@@ -233,18 +233,19 @@ def malformed(query: bytes) -> bytes:
 
 
 class ScriptedResolver(threading.Thread):
-    """Modes 9 and 10: the only resolver libslirp may reach in the namespace.
+    """Modes 9, 10 and 12: the only resolver libslirp may reach in the namespace.
 
     NAME gets FIXTURE_ADDRESS. Mode 9: NEGATIVE gets one malformed reply, then
     one truncated reply (TC set, no records). Mode 10: the first LATE query is
     held; when the second arrives, the late reply to the first (STALE_ADDRESS)
-    is sent, then after a pause the fresh answer (FRESH_ADDRESS).
+    is sent, then after a pause the fresh answer (FRESH_ADDRESS). Mode 12:
+    NEGATIVE gets NXDOMAIN; NAME is answered on each lease.
     """
 
     def __init__(self, mode: int, deadline: float):
         super().__init__(daemon=True)
-        if mode not in (9, 10):
-            raise ValueError("The scripted resolver serves modes 9 and 10 only")
+        if mode not in (9, 10, 12):
+            raise ValueError("The scripted resolver serves modes 9, 10 and 12 only")
         self.mode, self.deadline = mode, deadline
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.socket.bind((ISOLATED_RESOLVER, 53))
@@ -269,6 +270,8 @@ class ScriptedResolver(threading.Thread):
                     raise ValueError("Unexpected extra DNS query")
                 if name == NAME:
                     self._send("positive", reply(query, addresses=(FIXTURE_ADDRESS,)), peer)
+                elif self.mode == 12 and name == NEGATIVE:
+                    self._send("negative", reply(query, flags=0x8183), peer)
                 elif self.mode == 9 and name == NEGATIVE:
                     self._send("malformed", malformed(query), peer)
                     time.sleep(0.2)

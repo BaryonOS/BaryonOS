@@ -76,7 +76,7 @@ POWER_SYSTEM_FEATURES += LOCK_SYSTEM_FEATURES
 # Every S3 profile builds the S3 TEST init (its LOCK caller); no other profile does.
 # Computed after the LOCK features so the S3 noscrub red control is included.
 S3_SYSTEM_FEATURES = tuple(feature for feature in POWER_SYSTEM_FEATURES if feature.startswith("test-system-s3"))
-NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet")
+NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
 SYSTEM_FEATURES = (*NETWORK_SERVICE_FEATURES, "native-cap-digest-bench", "native-system", "test-system-recover", "native-system-display-input", *NETWORK_SYSTEM_FEATURES, *NETWORK_LINK_FEATURES, *TCP_SYSTEM_FEATURES, *RANDOM_FEATURES, *IMAGE_FEATURES, *SYSTEM_CLOCK_FEATURES)
 SYSTEM_FEATURES += POWER_SYSTEM_FEATURES
 # B02-T4 (ADR-B02-KEY1-RELAY-20261123): the key-state relay cases and the red manifest case.
@@ -123,6 +123,8 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    *KEYRING_FEATURES, *MATERIAAL_FEATURES, *NAS_FEATURES, *UPDATE_FEATURES, *SYSTEM_FEATURES, *MEMORY_FEATURES, "native-fpu", "test-fpu-wait", "framebuffer", "native-display-probe", "native-system-display-input", "native-dispi-probe"]
 # L01 native SSE2 AI job (kept out of the shared list line to avoid merge collisions).
 KERNEL_FEATURES += ["native-ai-job"]
+# A03 K1c session principal TEST fixture (same reason).
+KERNEL_FEATURES += ["test-session-principal"]
 # L01 S1 sealed artifact window (own line, same reason).
 KERNEL_FEATURES += ["native-ai-artifact"]
 
@@ -367,6 +369,18 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_SDK_APP_ELF": str(app.resolve()),
             "NOS_SDK_SERVICE_ELF": str(service.resolve()),
         }
+    elif kernel_feature == "test-session-principal":
+        # One probe ELF serves all four roles (S, O, A, H); DATA word 0 selects.
+        from build_users import inspect_user
+        app_target = TARGET / "session-probe"
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/session-probe/build.py")],
+                   "build-session-probe", extra_env={"CARGO_TARGET_DIR": str(app_target)})
+        app = app_target / "x86_64-unknown-none/release/session-probe"
+        qsim_report = {"app_sha256": sha256(app), "app_elf": inspect_user(app)}
+        extra_env = {
+            "NOS_SDK_APP_ELF": str(app.resolve()),
+            "NOS_SDK_SERVICE_ELF": str(app.resolve()),
+        }
     elif kernel_feature in SYSTEM_FEATURES:
         from build_users import inspect_user
         binaries = {}
@@ -561,6 +575,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
             manifest["task_grant"] = qsim_report
+        elif kernel_feature == "test-session-principal":
+            manifest["session_principal"] = qsim_report
         elif kernel_feature in VOLUME_FEATURES:
             manifest["volume_docs"] = qsim_report
         elif kernel_feature in SUPERVISOR_FEATURES:

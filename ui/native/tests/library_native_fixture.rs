@@ -1,16 +1,20 @@
 //! Source-bound host app-body oracles, never native or durable-disk evidence.
 #[allow(dead_code)]
 mod common;
-use common::{controller, Host, Port, INPUT_EPOCH};
-use nieuw_os_document_session::{volume::Buffers, EditMode};
+use common::{controller, Host, Port, EPOCH, INPUT_EPOCH};
+use nieuw_os_document_session::{
+    volume::{Buffers, Error as StorageError},
+    EditMode,
+};
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
-    controller::{Controller, Focus, InputEnvelope},
+    controller::{Controller, Error, Focus, InputEnvelope, Status},
     render::Frame,
     Scale, Viewport, TILE_HEIGHT, TILE_PIXELS, TILE_WIDTH,
 };
 use std::{io::Write, path::Path};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+use volume_core::{service::Service, Status as VolumeStatus};
 
 const ORIGINAL: &str = "een week aan de kust\n\nwe reizen met de trein en fietsen door de duinen\nhet huisje ligt vlak bij zee";
 const EDITED: &str = "een week aan de kust\n\nwe vertrekken op zaterdag en nemen de fiets mee\nhet huisje ligt vlak bij zee";
@@ -42,6 +46,34 @@ fn key(
         })
         .unwrap();
     }
+}
+/// Like `key`, for a key whose service call is expected to be refused: the
+/// refusal is the point of the read-only oracles, so the error is returned.
+fn refused(
+    ui: &mut Controller<'_, Port>,
+    sequence: &mut u64,
+    physical: PhysicalKey,
+    control: bool,
+) -> Result<(), Error> {
+    let mut outcome = Ok(());
+    for action in [KeyAction::Press, KeyAction::Release] {
+        *sequence += 1;
+        let result = ui.deliver(InputEnvelope {
+            epoch: INPUT_EPOCH,
+            sequence: *sequence,
+            generation: 1,
+            event: Event::Key(KeyboardEvent {
+                key: physical,
+                action,
+                modifiers: KeyboardModifiers {
+                    left_control: control,
+                    ..KeyboardModifiers::default()
+                },
+            }),
+        });
+        outcome = outcome.and(result.map(|_| ()));
+    }
+    outcome
 }
 fn plain(ui: &mut Controller<'_, Port>, sequence: &mut u64, physical: PhysicalKey) {
     key(ui, sequence, physical, false, false, false);
@@ -231,6 +263,122 @@ fn native_library_walkthrough_and_cold_controller_oracles() {
                 key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
                 snapshot(&ui, "library-cold-history", directory.as_deref());
             }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+/// U03-T3 part 2: the native read-only profile boots the library image with a
+/// read-only volume service. These host oracles run the same real service in
+/// read-only mode over a disk written by the writable walkthrough, so every
+/// refusal below is a real `Service(Access)`, not a hand-built status.
+#[test]
+fn native_readonly_refusal_oracles() {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(|| {
+            let directory =
+                std::env::var_os("OS_WINDOW_FIXTURE_DIRECTORY").map(std::path::PathBuf::from);
+            let (width, height, scale) = (880, 510, Scale::Percent100);
+            let host = Host::new();
+            let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+            let viewport = Viewport::new(width, height, scale, 1).unwrap();
+            {
+                // The writable library walkthrough that produced the parent disk.
+                let mut ui = controller(
+                    &host,
+                    EditMode::ReadWrite,
+                    Buffers {
+                        draft: &mut draft,
+                        original: &mut original,
+                        staging: &mut staging,
+                    },
+                );
+                ui.resize(viewport).unwrap();
+                ui.set_compositor_cursor(true).unwrap();
+                ui.refresh().unwrap();
+                let mut seq = 0;
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                plain(&mut ui, &mut seq, PhysicalKey::F2);
+                text(&mut ui, &mut seq, "Reisnotities");
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                text(&mut ui, &mut seq, ORIGINAL);
+                save(&mut ui, &mut seq);
+                ctrl(&mut ui, &mut seq, PhysicalKey::G);
+                text(&mut ui, &mut seq, "Reis");
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                ctrl(&mut ui, &mut seq, PhysicalKey::A);
+                text(&mut ui, &mut seq, EDITED);
+                save(&mut ui, &mut seq);
+                key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
+                plain(&mut ui, &mut seq, PhysicalKey::Tab);
+                plain(&mut ui, &mut seq, PhysicalKey::Tab);
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                assert_eq!(ui.view().contents, Some(ORIGINAL));
+            }
+            let disk_before = {
+                let mut h = host.borrow_mut();
+                let bytes = h.bytes(0);
+                assert_eq!(bytes, ORIGINAL.as_bytes());
+                let h = &mut *h;
+                h.service = Service::recover(EPOCH, true, &mut h.disk).unwrap();
+                bytes
+            };
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut draft,
+                    original: &mut original,
+                    staging: &mut staging,
+                },
+            );
+            ui.resize(viewport).unwrap();
+            ui.set_compositor_cursor(true).unwrap();
+            ui.refresh().unwrap();
+            let mut seq = 0;
+            let access = || Error::Storage(StorageError::Service(VolumeStatus::Access));
+            let denied = Status::Failed(access());
+            snapshot(&ui, "readonly-list", directory.as_deref());
+            ctrl(&mut ui, &mut seq, PhysicalKey::F);
+            text(&mut ui, &mut seq, "reis");
+            plain(&mut ui, &mut seq, PhysicalKey::Enter);
+            assert_eq!(ui.view().contents, Some(ORIGINAL));
+            assert_eq!(ui.view().status, Status::Opened);
+            snapshot(&ui, "readonly-opened", directory.as_deref());
+            // Organize into a new collection: the service refuses the write.
+            ctrl(&mut ui, &mut seq, PhysicalKey::G);
+            text(&mut ui, &mut seq, "Werk");
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::Enter, false),
+                Err(access())
+            );
+            assert_eq!(ui.view().status, denied);
+            snapshot(&ui, "readonly-organize-denied", directory.as_deref());
+            plain(&mut ui, &mut seq, PhysicalKey::Escape);
+            assert_eq!(ui.view().status, denied);
+            // A draft can still be typed; saving it is refused at BEGIN.
+            ctrl(&mut ui, &mut seq, PhysicalKey::A);
+            text(&mut ui, &mut seq, "x");
+            assert_eq!(ui.view().contents, Some("x"));
+            assert_eq!(ui.view().status, Status::Dirty);
+            snapshot(&ui, "readonly-edited", directory.as_deref());
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::S, true),
+                Err(access())
+            );
+            assert_eq!(ui.view().status, denied);
+            assert!(!ui.document().is_saving() && ui.document().is_dirty());
+            snapshot(&ui, "readonly-save-denied", directory.as_deref());
+            // Abandon the edit by typing the original text back: the draft is
+            // clean again, which the native app requires before it will quit.
+            ctrl(&mut ui, &mut seq, PhysicalKey::A);
+            text(&mut ui, &mut seq, ORIGINAL);
+            assert_eq!(ui.view().contents, Some(ORIGINAL));
+            assert!(!ui.document().is_dirty());
+            snapshot(&ui, "readonly-restored", directory.as_deref());
+            assert_eq!(host.borrow_mut().bytes(0), disk_before);
         })
         .unwrap()
         .join()

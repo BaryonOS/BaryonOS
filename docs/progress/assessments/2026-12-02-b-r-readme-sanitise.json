@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8",
+  "assessment_basis": "parent_commit",
+  "branch": "b/r-readme-sanitise-20261202",
+  "task": "Sanitisation assignment (#667 issuecomment-7347632249): land Specialist R's three sanitised documents (ordinary-dev1/README.md, native-cold-acceptance/README.md, product-test-20/REVIEW-0818.md) in place under ADR-SANITISATION-PROCEDURE-20261202 lesson 4, without rebinding the dated issue274 records",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Documentation-only privacy sanitisation of historical evidence: local home paths and the local account prefix become placeholders; B re-ran the rules byte for byte. No code, test, binder or criterion evidence changes; no criterion is affected."
+}

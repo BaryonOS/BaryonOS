@@ -12,7 +12,7 @@ Alle native resultaten hieronder blijven
 historisch op hun oorspronkelijke codebron/v3 staan.
 
 Codebron `420fac5783fdf86ed6d6464a8f1498190fdf78ef`,
-branch `simon/native-cold-acceptance`.
+branch `<user>/native-cold-acceptance`.
 V3 `f6d4ca781ac058b7c6eba1d7b1bf49314e07e45828158e28a0afde07b74b2304`.
 Geen writes aan de bevroren PR #66-head c096 of bestaande preview/probe,
 kernel, SDK, workflows, centrale status of voortgang.
