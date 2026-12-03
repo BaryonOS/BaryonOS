@@ -588,18 +588,34 @@ fn native_readonly_mode_oracles() {
                 refused(&mut ui, &mut seq, PhysicalKey::X, false),
                 Err(expected)
             );
+            assert_eq!(host.borrow().sends, before);
+            assert_eq!(host.borrow().service.counters.rejected, rejected);
+            assert!(!ui.document().is_dirty() && !ui.document().is_saving());
+            snapshot(&ui, "readonly-mode-typing-refused", directory.as_deref());
             assert_eq!(
                 refused(&mut ui, &mut seq, PhysicalKey::S, true),
                 Err(expected)
             );
+            assert_eq!(host.borrow().sends, before);
+            assert_eq!(host.borrow().service.counters.rejected, rejected);
+            assert!(!ui.document().is_dirty() && !ui.document().is_saving());
+            snapshot(&ui, "readonly-mode-save-refused", directory.as_deref());
             assert_eq!(
                 refused(&mut ui, &mut seq, PhysicalKey::F2, false),
                 Err(Error::InvalidInput)
             );
+            assert_eq!(host.borrow().sends, before);
+            assert_eq!(host.borrow().service.counters.rejected, rejected);
+            assert!(!ui.document().is_dirty() && !ui.document().is_saving());
+            snapshot(&ui, "readonly-mode-rename-refused", directory.as_deref());
             assert_eq!(
                 refused(&mut ui, &mut seq, PhysicalKey::G, true),
                 Err(Error::InvalidInput)
             );
+            assert_eq!(host.borrow().sends, before);
+            assert_eq!(host.borrow().service.counters.rejected, rejected);
+            assert!(!ui.document().is_dirty() && !ui.document().is_saving());
+            snapshot(&ui, "readonly-mode-organize-refused", directory.as_deref());
             assert_eq!(ui.view().contents, Some(ORIGINAL));
             assert!(!ui.document().is_dirty() && !ui.document().is_saving());
             assert_eq!(host.borrow().sends, before);
