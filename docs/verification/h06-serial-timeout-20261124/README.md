@@ -75,3 +75,16 @@ afterwards. Each one fails the fixture for the intended reason.
   `exit(0x11)` specifically (independent review, minor 1).
 - Not run: hosted `native-hw-inventory` on the `pc-q35-8.2` pin (runs on the
   PR), any physical PC, and local `actionlint`.
+
+## Sanitisation note
+
+Sanitisation note (2026-12-02T14:53Z): the local account's home path in the `run_directory`
+and `volume_directory` fields was replaced in place with the placeholder `<home>/`
+under the C1 route of the owner sanitisation decision
+(#667 issuecomment-7342729293). No other byte changed. These files are not
+hash-bound: they are listed in no `SHA256SUMS` or manifest, the SHA-256 and git
+blob ID of their prior bytes appear nowhere in the tree, and no signature or
+accepted criterion cites them. The prior bytes stay verifiable at commit
+`d62fb850c6d68fac771dcc463b7b8656d8ca1525`. These are sanitised files, not the originals.
+
+Changed files: `hwinv-fail-result.json`, `m2-fault-result.json`, `missing-kernel-result.json`, `panic-result.json`, `serial-timeout-result.json`.

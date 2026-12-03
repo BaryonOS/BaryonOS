@@ -7,5 +7,5 @@
    Compiling managed v0.8.0
    Compiling cfg-if v1.0.5
    Compiling hash32 v0.3.1
-   Compiling nieuw-os-net-stack v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/native-net-config-worktree/services/net-stack)
+   Compiling nieuw-os-net-stack v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/native-net-config-worktree/services/net-stack)
     Finished `release` profile [optimized] target(s) in 1.66s

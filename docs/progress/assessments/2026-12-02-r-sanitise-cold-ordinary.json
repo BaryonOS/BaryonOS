@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "770e91122bb2fa47ce4438ec4153a978ee09d9cf",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/r-sanitise-cold-ordinary-20261202",
+  "task": "Sanitisation assignment (#667 issuecomment-7347632249): removal-only sanitisation of local account paths in R's groups native-cold-acceptance and ordinary-dev1 (in place, in-group re-hash, PROVENANCE) and C1 in place for two unbound product-test-20 files",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Nineteen hash-bound files lose local account paths (six native-cold-acceptance summaries, thirteen ordinary-dev1 records and logs); three in-group binders (two reports.json, SHA256SUMS) were re-hashed (19 entries); each group carries PROVENANCE.md and provenance.json. Two unbound product-test-20 files are sanitised in place under C1 with file names unchanged. ordinary-dev1/README.md and product-test-20/REVIEW-0818.md are delivered to B for its issue274 rebind and are not changed here. No accepted criterion cites these groups; no gate evidence of any criterion changes and no regeneration was possible."
+}

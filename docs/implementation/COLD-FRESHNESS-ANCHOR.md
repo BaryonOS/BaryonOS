@@ -49,7 +49,8 @@ reachable only through a kernel capability for that domain:
 |---|---|---|---|
 | `AnchorDomain::Network` | 0 | `0x0100B310` | N04 policy process only |
 | reserved (storage) | 1 | `0x0100B311` | none until a separate decision |
-| reserved | 2–7 | `0x0100B310 + d` | none |
+| consent store (S09) *[allocated 2 December 2026; not exposed yet]* | 2 | `0x0100B312` | S09 consent facility only: exactly one manifest-granted holder |
+| reserved | 3–7 | `0x0100B310 + d` | none |
 
 `0x0100B318`–`0x0100B31F` are unused. The update domain does **not** use this
 interface: it keeps its own PCR 13-bound records `TRIAL`, `CONFIRM`, `FLOOR`
@@ -58,6 +59,11 @@ No handle overlaps; the whole range `0x0100B300`–`0x0100B31F` is a TEST
 candidate against the TCG handle registry *[unverified, U9]*. The kernel
 exposes only `AnchorDomain::Network` in this step; a capability for one
 domain reaches no other domain's index and no other TPM command (condition 3).
+Domain 2 is allocated to the S09 consent store, under the project owner's
+decision of 2 December 2026 on PR #743 (issuecomment-7351439231). Its
+consumer contract is S09-DESTINATION-SERVICE.md section 3.4 (PR #747) and
+its holder rule is test N44. The kernel does not expose domain 2 until a B02
+box (2) slice adds it with its own native tests.
 
 ## Backend (TEST profile)
 
@@ -199,7 +205,12 @@ None of them is ever an acceptance; N04 maps each to a denial (fail closed).
 **Write budget (condition 6).** Every commit costs exactly one NV write. The
 kernel enforces a fixed per-domain budget of extends per boot (TEST value
 fixed in S7 and recorded as a constant); N04 batches grant changes into one
-store commit per acknowledgement.
+store commit per acknowledgement. Domain 2 *[requirement; B ruling on PR
+#747, issuecomment-7352206038]*: per boot, the budget covers at most one
+startup roll-forward, at most one recovery commit, the two-extend revocation
+reserve of S09-DESTINATION-SERVICE.md section 3.4 rule 3, and at least one
+activation or grant commit, so it is at least 5. The value is fixed with the
+constant in S7.
 
 ## Commit protocol — commit then extend
 

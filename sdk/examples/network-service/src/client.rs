@@ -707,6 +707,33 @@ fn revoked(session: &mut Session<NativeTransport>) -> ! {
     support::put(528, 1);
     native::exit(0)
 }
+/// Mode 12, app A: the cached answer serves Resolve until the link drop
+/// withdraws the lease (Again, tick at 632); after the libslirp re-lease a
+/// fresh query answers (tick at 640, address at 648). No answer may come from
+/// the old lease's cache once the epoch changed.
+fn slirp_link(session: &mut Session<NativeTransport>, budget: u64) {
+    let start = tick();
+    let mut out = [[0; 4]; MAX_RESOLVED];
+    loop {
+        check(tick() - start < budget, 190);
+        match session.resolve(SLIRP_NAME, &mut out) {
+            Ok(n) if (1..=MAX_RESOLVED).contains(&n) => yield_now(),
+            Err(Error::Service(Status::Again)) => break,
+            _ => fail(191),
+        }
+    }
+    support::put(632, tick());
+    let address = loop {
+        check(tick() - start < budget, 192);
+        match session.resolve(SLIRP_NAME, &mut out) {
+            Ok(n) if (1..=MAX_RESOLVED).contains(&n) => break out[0],
+            Err(Error::Service(Status::Again)) => yield_now(),
+            _ => fail(193),
+        }
+    };
+    support::put(640, tick());
+    support::put(648, u64::from(u32::from_be_bytes(address)));
+}
 /// Mode 11, app B: one GET to 1.1.1.1:80 under its one-port grant. Reads the
 /// whole bounded response until the peer closes, parses only the status line
 /// and records status (632), peer (640), port (648) and length (456).
@@ -996,6 +1023,9 @@ fn slirp(session: &mut Session<NativeTransport>, slot: usize, first: u16, mode: 
                 resolve(session, SLIRP_MISSING, wait) == Err(Error::Service(Status::NotFound)),
                 163,
             );
+            if mode == 12 {
+                slirp_link(session, wait);
+            }
         }
     } else {
         check(
@@ -1079,7 +1109,7 @@ fn run() -> ! {
         dhcp(&mut session, slot, first)
     }
     let mode = support::word(104);
-    if matches!(mode, 7..=11) {
+    if matches!(mode, 7..=12) {
         slirp(&mut session, slot, first, mode)
     }
     if support::word(104) == 2 {

@@ -969,6 +969,59 @@ violates part B.
 Part B binds as an owner decision regardless of this record.
 
 <!-- adr-slot: spare-2 -->
+## ADR-K-SESSION-PRINCIPAL-20261202 — kernel-issued session principal for A03
+
+**Status:** decided by Specialist K within the kernel mandate, implementing
+the A03 specification `docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md`, which
+K, U and B approved on `3a55f66c` (#536 issuecomment-7342156605, B
+issuecomment-7342156145, U issuecomment-7342244866). It follows the owner
+direction of 27 November 2026 (#536 issuecomment-7227628903). No owner
+decision is reserved here: the Security Floor, D1–D3 and the A03 acceptance
+text are unchanged.
+
+**Decision:**
+- The principal `(session_id, user_id, generation)` of a requester comes only
+  from the kernel record of the sending process. Its key is
+  `index | generation << 32`; key 0 never names a session.
+- `SESSION_ISSUE` (`1 << 18`) and `SESSION_OBSERVE` (`1 << 19`) are
+  manifest-only, non-delegable typed rights. Only kernel bootstrap grants
+  them; a session-bound process can never act with `SESSION_ISSUE`.
+- A process's binding is written once, at registration (inherited from its
+  spawner, or named by the issuer for the session's first process), and is
+  immutable for its lifetime.
+- Delivery is a query (`session_of` by PID, `session_query` by key), not a
+  stamped message word: the ring-3 runtime refuses a received message whose
+  reserved word is nonzero. PIDs are never reused within a boot, so a query
+  can only describe the sender or refuse.
+- Lock and unlock keep the key; every `Locked → Active` advances
+  `unlock_epoch`. Retirement marks the session `Retiring` (every query
+  refuses), ends every bound process, and frees the slot with a new
+  generation only after the last bound process passed `Engine::exit`; a slot
+  whose generation would overflow is retired permanently.
+- When the issuer ends, `Engine::exit` retires its live sessions before any
+  reaping, and the kernel ends their bound processes as it ends the issuer's
+  spawned children. Keeping applications across a session-service restart
+  (re-adoption) is not implemented; it is follow-up #697.
+- Syscalls `0xD0`–`0xD4` exist only in the TEST profile
+  `test-session-principal` (single CPU); the SMP retirement path and a
+  product profile need their own change.
+- Number block: `0xD0`–`0xDF` belongs to the A03 session principal;
+  `0xD5`–`0xDF` stay reserved. The first proposal used `0xB0`–`0xB4`, which
+  collides with B's block `0xB0`–`0xBF` (B2 in ADR-H-AUDIO-HW-OWNER-20261127; anchor
+  `0xB0`–`0xB2`). K moved the calls on 2 December 2026 with the B2 method:
+  no dispatch arm, SDK constant or open PR used `0xD*` as a syscall number
+  (the only `0xd0` hits are the LAPIC timer IDT vector, a separate
+  namespace). Semantics, rights and errors are unchanged.
+
+**Evidence limits:** host tests and engine mutation controls in
+`crates/capability-core`; one TEST-only native fixture
+(`docs/implementation/A03-SESSION-KERNEL-FIXTURE.md`) with a labelled session
+service. No user authentication, lock-screen security, SMP retirement or
+broker binding (A03 box 7) is demonstrated by this decision.
+
+**Rollback:** revert the commit; no persisted state or ABI outside the TEST
+profile depends on it.
+
 
 ## ADR-SANITISATION-PROCEDURE-20261202 — controlled sanitisation of protected files and historical evidence
 

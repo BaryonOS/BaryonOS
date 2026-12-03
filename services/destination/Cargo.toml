@@ -15,10 +15,16 @@ test-hooks = []
 # `volume_core::archive::verify`. The native service enables it; the core
 # alone does not depend on `volume-core`.
 volume-verifier = ["dep:volume-core"]
+# HOST MODEL of the S09 consent facility's rollback anchoring (spec 3.4,
+# PR #747). A different process from the destination service: no native
+# build enables it (N44). Only this crate's own tests turn it on.
+consent-anchor = []
 
 [dependencies]
 volume-core = { path = "../volume", default-features = false, optional = true }
 
 [dev-dependencies]
 capability-core = { path = "../../crates/capability-core" }
-destination-core = { path = ".", features = ["test-hooks", "volume-verifier"] }
+# The test anchor reuses the chain arithmetic of the anchor contract.
+update-core = { path = "../../crates/update-core" }
+destination-core = { path = ".", features = ["test-hooks", "volume-verifier", "consent-anchor"] }

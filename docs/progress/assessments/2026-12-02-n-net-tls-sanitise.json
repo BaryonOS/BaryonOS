@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "770e91122bb2fa47ce4438ec4153a978ee09d9cf",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sanitise-net-tls-verification",
+  "task": "Owner sanitisation decision: removal-only sanitisation of local account paths in services/net-tls/verification with PROVENANCE (route of B's pre-review GO with conditions; guard assignment #667 issuecomment-7347632249)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Nineteen host, gate and QEMU logs of the October 2026 net-tls gates in services/net-tls/verification lose local account paths, and the 19 dependent entries in SHA256SUMS and ci-only/SHA256SUMS are re-hashed. A PROVENANCE record lists original and sanitised hashes; no file outside the group cites an original hash or blob id. No criterion in docs/progress.json cites the group; no criterion is accepted, no gate evidence of an accepted criterion changes, and no regeneration was used."
+}
