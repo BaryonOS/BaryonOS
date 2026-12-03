@@ -6,7 +6,7 @@ in-place exception of ADR-SANITISATION-PROCEDURE-20261202, following K's batch 2
 (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7354051356), B's pre-review GO with conditions (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7375355275)
 and the guard's sanitisation assignment (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7347632249). The original bytes remain
 in the repository history at base commit `14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8`; the group is byte-identical on `main`
-from that commit through `05c282d3baf6cc6c59963bfcfa1f668ba5283e79`, the parent of this change.
+from that commit through `05c282d3baf6cc6c59963bfcfa1f668ba5283e79`, the commit this branch was cut from.
 
 ## Classification
 

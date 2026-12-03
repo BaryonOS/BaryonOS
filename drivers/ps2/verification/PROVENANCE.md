@@ -6,14 +6,14 @@ in-place exception of ADR-SANITISATION-PROCEDURE-20261202, following K's batch 2
 (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7354051356), B's pre-review GO with conditions (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7375355275)
 and the guard's sanitisation assignment (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7347632249). The original bytes remain
 in the repository history at base commit `14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8`; the group is byte-identical on `main`
-from that commit through `05c282d3baf6cc6c59963bfcfa1f668ba5283e79`, the parent of this change.
+from that commit through `05c282d3baf6cc6c59963bfcfa1f668ba5283e79`, the commit this branch was cut from.
 
 ## Classification
 
 - Not bound inside the group. `SHA256SUMS` binds source files and other verification files, none of them
   changed here; check it from the repository root with `sha256sum -c drivers/ps2/verification/SHA256SUMS`. Two of its
-  entries (`drivers/ps2/src/lib.rs` and `drivers/ps2/tests/controller.rs`) already fail at the base commit because the sources changed later; they
-  are unchanged here.
+  entries (`drivers/ps2/src/lib.rs` and `drivers/ps2/tests/controller.rs`) already fail at the base commit: the manifest dates from 30 October 2026 (`6d3bbf0a`) and those files
+  changed later (`c7a61d11`); they are unchanged here.
 - References outside the group: five issue274 inventories dated 18 November 2026 (`coverage.json` and `collector.json` under `docs/verification/issue274-*-20261118/`) record the git blob ID of each changed file at their own commits. They are
   dated historical records under lesson 4 of the ADR and keep the original values. Verification route:
   `git rev-parse 14b7a2f1:drivers/ps2/verification/<file>` equals the blob ID recorded there (table below). A search of

@@ -6,7 +6,7 @@ in-place exception of ADR-SANITISATION-PROCEDURE-20261202, following K's batch 2
 (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7354051356), B's pre-review GO with conditions (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7375355275)
 and the guard's sanitisation assignment (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7347632249). The original bytes remain
 in the repository history at base commit `14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8`; the group is byte-identical on `main`
-from that commit through `05c282d3baf6cc6c59963bfcfa1f668ba5283e79`, the parent of this change.
+from that commit through `05c282d3baf6cc6c59963bfcfa1f668ba5283e79`, the commit this branch was cut from.
 
 ## Classification
 
@@ -33,11 +33,11 @@ from that commit through `05c282d3baf6cc6c59963bfcfa1f668ba5283e79`, the parent 
 - Dependent SHA-256 values: every value equal to an earlier hash (original or intermediate) of a changed file was replaced by its final hash, repeated until stable; a self-check before any write fails the run unless every binder entry holds the final hash and no earlier hash remains. No other byte changed.
 - Not changed, by decision: the public GitHub user name on its own in GitHub URLs. Under the project-owner decision of 2 December 2026 (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7346119685) and B's answer Q4 the bare public handle is not a finding; no home path, account name or host name remains beside it.
 - `README.md` is not sanitised. On 3 December 2026 line 30 received only a dated note: the byte identity it
-  states holds for the originals at `14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8`, not for the eleven sanitised copies.
+  states holds for the originals at `14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8`, not for the eleven changed copies.
   No other line changed. Its original bytes (SHA-256
   `fa200b874aa4766ff8ce44eff75fb310b433677d0ba9d5dc74fd5accd0f7db8b`, git blob `a2bcf086ae986ba3c1d0e4b9192acdb0a5de56eb`)
   remain verifiable at the base commit; the new bytes have SHA-256
-  `6f4175e48986de5d9ac03b05cc99d88eb593780cbd921a71d82b08ef524d5426` and git blob `2f0edf6ebb0d7dcf0969570fdc68b2d4bf6ad9d5`.
+  `850634b451b80d11239156cd7e51bd6f63fce097a6e494bef7a82a193437fb26` and git blob `7d7a5d398b06130135ac28073550222d555567f4`.
 - `docs/PROJECT-STATE.md` (lead-owned) also calls this archive byte-identical; it is not changed here.
 
 ## Tool

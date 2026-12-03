@@ -27,7 +27,7 @@
 | `superseded-tools/` | `tools/auto-loop.sh` as in #229/#246 and as in #227 | added files |
 | `disposition.json` | per pull request and per changed file: where its content is now | generated |
 
-Every copied file is byte-identical to the pull request blob; `disposition.json` records the git blob ids. Note (3 December 2026): this byte identity holds for the originals at commit `14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8`, not for the eleven sanitised copies in this directory, in which local account paths were replaced by placeholders; [PROVENANCE.md](PROVENANCE.md) lists them with their old and new blob ids.
+Every copied file is byte-identical to the pull request blob; `disposition.json` records the git blob ids. Note (3 December 2026): this byte identity holds for the originals at commit `14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8`, not for the eleven changed copies in this directory (ten with local account paths replaced by placeholders and one re-hashed manifest); [PROVENANCE.md](PROVENANCE.md) lists them with their old and new blob ids.
 Each patch applied to its merge base reproduces the pull request's documentation exactly. Two evidence
 manifests (`verification/k06-5d2a-ring3-smp/SHA256SUMS`, `verification/k06-5d2b-fpu/SHA256SUMS`) list
 repository-root paths of the time (`docs/verification/...`); the other manifests are relative to their directory.
