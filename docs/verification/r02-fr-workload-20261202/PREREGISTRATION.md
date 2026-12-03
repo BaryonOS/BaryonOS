@@ -83,7 +83,7 @@ about 17:05Z; N's delta check on this PR confirms it).
 | Revoke of a live network grant | access denied | grant stays denied after reconnect | `tools/run_network_service.py --case revoke` (kernel feature `test-net-service-revoke`) | `docs/verification/n04-native-revoke-20261105` |
 
 Integrity checks after each network fault, around every cold start and at shutdown (N):
-the broker handle and socket count is back to baseline (no leak; no verified runner marker exists yet, so this check is still to implement before the freeze); a revoked grant stays
+the broker handle and socket count is back to baseline (no leak; marker contract `docs/implementation/NET-BROKER-BASELINE-MARKER.md` in N's draft [#779](https://github.com/BaryonOS/BaryonOS/pull/779): slice 1, the count source and host test, is done; slices 2 to 4, the native service word, runner checks and negative native leak case, are not implemented. The contract covers one cycle per boot; a per-cycle baseline for the 24-hour boot is open. The freeze cites the marker for a §3.1 fault row, or for the 24-hour run, only after the slice that covers it has landed); a revoked grant stays
 denied after reconnect; the DHCP lease is re-acquired; no unauthorised frame reaches the
 peer.
 
@@ -137,7 +137,10 @@ before the freeze.
   the whole cycle comes from one measured calibration cycle on the VM-FR profile and is
   then frozen under section 6. The calibration cycle is a measurement, not a section 6
   rehearsal run: it accepts nothing and does not count toward the 100 cold starts or the
-  24 hours.
+  24 hours. A provisional per-module timing from existing gate artefacts, labelled
+  "per-module, separate boots; not a cycle length; freezes nothing", is planning input
+  only ([#749 issuecomment-7377665973](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7377665973), U's limits in
+  [#530 issuecomment-7376480471](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7376480471)).
 
 ### 3.3 Full storage, integrity check points and shutdown (proposal from S's input, not frozen)
 
