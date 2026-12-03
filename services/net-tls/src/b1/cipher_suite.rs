@@ -62,6 +62,15 @@ impl hash::Context for Transcript {
     }
 }
 
+// Fail compilation if the selected HMAC/SHA-384 drop chain loses its wiping
+// (patched hmac plus sha2/zeroize); deep compression copies are out of scope.
+const _: fn() = || {
+    fn require<T: zeroize::ZeroizeOnDrop>() {}
+    require::<Sha384>();
+    require::<hmac::block_api::HmacCore<Sha384>>();
+    require::<Hmac<Sha384>>();
+};
+
 struct HmacSha384;
 struct MacKey(Hmac<Sha384>);
 

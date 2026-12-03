@@ -47,10 +47,17 @@ SHA-2, AES and POLYVAL. Host-only signing and peer fixtures still use AWS-LC.
 | --- | --- | --- | --- | --- |
 | aes-gcm 0.11.1 | 2026-08-21 | Apache-2.0 OR MIT | 1.85 | [RustCrypto/AEADs](https://github.com/RustCrypto/AEADs/tree/2eff6ccb137850202ad581afb6e947f302ccbbcf) |
 | ed25519-dalek 3.0.0 | 2026-07-06 | BSD-3-Clause | 1.85 | [dalek-cryptography](https://github.com/dalek-cryptography/curve25519-dalek/tree/07bef73ff85998a206cd2cea7f2605c801d0d1c9/ed25519-dalek) |
-| hmac 0.13.0 | 2026-03-29 | MIT OR Apache-2.0 | 1.85 | [RustCrypto/MACs](https://github.com/RustCrypto/MACs/tree/0236c8eb50098dd7f277a71ab89caaeb1e7314df) |
+| hmac 0.13.0 (project memory-hygiene variant, [`services/keyring/vendor/hmac-0.13.0`](../keyring/vendor/README.md)) | 2026-03-29 | MIT OR Apache-2.0 | 1.85 | [RustCrypto/MACs](https://github.com/RustCrypto/MACs/tree/0236c8eb50098dd7f277a71ab89caaeb1e7314df) |
 | ml-kem 0.3.4 | 2026-10-31 | Apache-2.0 OR MIT | 1.87 | [RustCrypto/KEMs](https://github.com/RustCrypto/KEMs/tree/6855b16a6cca9fc1c3eaea76776a7cd50ad67846/ml-kem) |
 | sha2 0.11.2 | 2026-11-25 | MIT OR Apache-2.0 | 1.88 | [RustCrypto/hashes](https://github.com/RustCrypto/hashes/tree/3ae6b7f0d93643ae33be3cd342556a847f9c8e15) |
 | x25519-dalek 3.0.0 | 2026-07-06 | BSD-3-Clause | 1.85 | [dalek-cryptography](https://github.com/dalek-cryptography/curve25519-dalek/tree/07bef73ff85998a206cd2cea7f2605c801d0d1c9/x25519-dalek) |
+
+HMAC uses the project's patched copy of upstream 0.13.0 (path dependency, same
+algorithm). The patch erases the normalized key block and the ipad/opad buffer
+that upstream `new_from_slice` leaves on the stack. A compile-time
+`ZeroizeOnDrop` bound on `Sha384`, `HmacCore<Sha384>` and `Hmac<Sha384>` fails
+the build if that wiping chain, or `sha2/zeroize`, is lost. Deep compression
+temporaries and compiler copies stay out of scope, as stated in that README.
 
 Use the profile from the crate directory. The host suite requires the existing
 Node/OpenSSL test peer (OpenSSL 3.5 or later).
