@@ -1242,6 +1242,15 @@ fn run() -> ! {
         }
     }
     sweep_hold();
+    if support::word(104) == 14 {
+        // FR-R02 slice 4: app A leaks one connecting socket and exits without
+        // retiring, so the kernel's AFTER sample must exceed BASE.
+        session
+            .open([192, 0, 2, 1], first + 4, 300)
+            .unwrap_or_else(|_| fail(196));
+        support::put(528, 1);
+        native::exit(0)
+    }
     session.retire().unwrap_or_else(|_| fail(46));
     check(session.is_closed(), 47);
     support::put(528, 1);

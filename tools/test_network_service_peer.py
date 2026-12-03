@@ -20,7 +20,7 @@ from network_service_peer import (ACK, FIN, PSH, RST, SYN, CLIENT_IP, CLIENT_MAC
                                   framed, validate_transcript, SWEEP_PEERS, SWEEP_PORTS, UDP_PROBE_PORTS,
                                   MAX_SWEEP_FRAMES)
 from run_network_service import (BOOT, HELPER_FENCE, HELPER_ROLES, OFFSETS, REVOKE_ROLES, ROLES, ROOT, evaluate, execute_native,
-                                 native_limits, record_streams, sequence)
+                                 leak_sequence, native_limits, record_streams, sequence)
 
 
 def client_ip(payload, protocol=6):
@@ -1113,6 +1113,55 @@ class BaselineMarkerChecks(unittest.TestCase):
         report = dict(case="baseline", raw_qemu_exit=33, timed_out=False, kernel_feature="test-net-service-baseline",
                       qemu_version="QEMU emulator version host-unit-fixture", duration_s=1, timeout_s=90, stdout=serial)
         self.assertEqual(evaluate(report, peer, case="baseline")["baseline"]["verdict"], "NETSVC:BASELINE:PASS")
+
+
+class BaselineLeakChecks(unittest.TestCase):
+    """FR-R02 slice 4: a leaking designated client must stop the boot with BASELINE_LEAK."""
+
+    @staticmethod
+    def serial(sockets=1, verdict="NETSVC:FAIL:BASELINE_LEAK", handles=6):
+        app = dict.fromkeys(OFFSETS, 0)
+        app.update({400: 1, 528: 1})
+        return "\n".join([*BOOT, "NETSVC:MANIFEST:PASS", "NETSVC:BASELINE:HANDLES:00000000000000000006",
+                          "NETSVC:BASELINE:SOCKETS:00000000000000000000",
+                          *(f"NETSVC:APP_A:{offset}:{value:020d}" for offset, value in app.items()),
+                          "NETSVC:APP_A_EXIT_TICKS:00000000000000000466",
+                          f"NETSVC:AFTER:HANDLES:{handles:020d}", f"NETSVC:AFTER:SOCKETS:{sockets:020d}",
+                          verdict]) + "\n"
+
+    def report(self, stdout, raw=35):
+        return dict(case="baseline-leak", raw_qemu_exit=raw, timed_out=False,
+                    kernel_feature="test-net-service-baseline-leak",
+                    qemu_version="QEMU emulator version host-unit-fixture", duration_s=1, timeout_s=90, stdout=stdout)
+
+    def test_only_the_injected_leak_is_accepted(self):
+        observed = leak_sequence(self.serial())
+        self.assertEqual(observed["baseline"]["verdict"], "NETSVC:FAIL:BASELINE_LEAK")
+        mutants = {
+            "equal counts printed as a leak": self.serial(sockets=0),
+            "two leaked sockets": self.serial(sockets=2),
+            "handle count changed": self.serial(handles=5),
+            "PASS over a leak": self.serial(verdict="NETSVC:BASELINE:PASS"),
+            "late sample": self.serial(verdict="NETSVC:FAIL:BASELINE_LATE_AFTER"),
+            "missing verdict": self.serial().replace("NETSVC:FAIL:BASELINE_LEAK\n", ""),
+            "output after the verdict": self.serial() + "NETSVC:APP_B_EXIT_TICKS:00000000000000000900\n",
+            "app B ran": self.serial().replace("NETSVC:MANIFEST:PASS\n", "NETSVC:MANIFEST:PASS\nNETSVC:APP_B:00000000000000000240:00000000000000000000\n"),
+            "missing snapshot word": self.serial().replace("NETSVC:APP_A:528:00000000000000000001\n", ""),
+            "panic": self.serial() + "PANIC\n",
+        }
+        for name, bad in mutants.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                leak_sequence(bad)
+
+    def test_evaluation_requires_the_kernel_stop_and_a_known_peer_state(self):
+        peer = {"connected": True, "error": "ProtocolError: unexpected local TCP port"}
+        self.assertEqual(evaluate(self.report(self.serial()), peer, case="baseline-leak")["exit_tick"], 466)
+        self.assertEqual(evaluate(self.report(self.serial()), dict(peer, error=None), case="baseline-leak")["exit_tick"], 466)
+        for name, report, bad_peer in (("clean exit", self.report(self.serial(), raw=33), peer),
+                                       ("other peer error", self.report(self.serial()), dict(peer, error="ProtocolError: x")),
+                                       ("no link", self.report(self.serial()), dict(peer, connected=False))):
+            with self.subTest(name), self.assertRaises(ValueError):
+                evaluate(report, bad_peer, case="baseline-leak")
 
 
 if __name__ == "__main__":

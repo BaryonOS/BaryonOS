@@ -31,7 +31,8 @@ from network_service_peer import (Peer, validate_transcript, REQUESTS, RESPONSES
 FEATURE = "native-net-service"
 FEATURES = {"normal": FEATURE, "client-exit": "test-net-service-client-exit", "revoke": "test-net-service-revoke",
             "device-reset": "test-net-service-device-reset", "exhaustion": "test-net-service-exhaustion",
-            "helper": "test-net-service-helper", "baseline": "test-net-service-baseline", "port-sweep": "test-net-service-port-sweep"}
+            "helper": "test-net-service-helper", "baseline": "test-net-service-baseline",
+            "baseline-leak": "test-net-service-baseline-leak", "port-sweep": "test-net-service-port-sweep"}
 # Exhaustion must finish before tick 12,000; the other native cases retain
 # their existing inclusive 6,000-tick boundary and 90-second host default.
 EXHAUSTION_TICK_DEADLINE = 12_000
@@ -438,7 +439,49 @@ def sequence(stdout, case="normal"):
 
 def peer_case(case):
     """The synthetic peer serves the baseline profile as the normal case."""
-    return "normal" if case == "baseline" else case
+    return "normal" if case in ("baseline", "baseline-leak") else case
+
+
+# FR-R02 slice 4: the leak's SYN may reach the peer before the kernel stops the boot.
+LEAK_PEER_ERRORS = (None, "ProtocolError: unexpected local TCP port")
+
+
+def leak_sequence(stdout):
+    """Slice 4: the boot must stop at app A's exit with exactly the injected leak.
+
+    After the manifest only BASE, app A's complete snapshot and exit tick, its
+    AFTER pair and NETSVC:FAIL:BASELINE_LEAK may appear; app B never ran. The
+    AFTER pair must show BASE's handles and exactly one more live socket.
+    """
+    if not isinstance(stdout, str) or len(stdout) > 128 * 1024 or "PANIC" in stdout:
+        raise ValueError("Failed/oversized actual native serial")
+    lines = without_acpi_diagnostics(stdout).splitlines()
+    if lines.count(BOOT[0]) != 1:
+        raise ValueError("Missing/duplicate actual EBS marker")
+    start = lines.index(BOOT[0])
+    if (any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|NETSVC:)", line) for line in lines[:start])
+            or tuple(lines[start:start + len(BOOT)]) != BOOT or lines[start + len(BOOT)] != "NETSVC:MANIFEST:PASS"):
+        raise ValueError("Native boot or manifest order differs")
+    body = lines[start + len(BOOT) + 1:]
+    if [line for line in body if "FAIL" in line] != [net_baseline.LEAK] or body[-1] != net_baseline.LEAK:
+        raise ValueError("Leak case did not stop with exactly BASELINE_LEAK")
+    rest, baseline = net_baseline.parse(body, "APP_A", net_baseline.LEAK)
+    snapshot = {}
+    for line in rest[:-1]:
+        match = re.fullmatch(r"NETSVC:APP_A:([0-9]+):([0-9]{20})", line)
+        if not match or int(match.group(1)) in snapshot:
+            raise ValueError("Unexpected evidence before the leaking client's exit: " + line)
+        snapshot[int(match.group(1))] = int(match.group(2))
+    exit_tick = re.fullmatch(r"NETSVC:APP_A_EXIT_TICKS:([0-9]{20})", rest[-1]) if rest else None
+    if tuple(snapshot) != OFFSETS or exit_tick is None:
+        raise ValueError("Leaking client snapshot or exit tick missing")
+    if snapshot[240] != 0 or snapshot[400] != 1 or snapshot[528] != 1:
+        raise ValueError("Leaking client did not initialize or exit cleanly")
+    after, base = baseline["after"], baseline["base"]
+    if (len(after) != 1 or after[0]["handles"] != base["handles"]
+            or after[0]["sockets"] != base["sockets"] + 1):
+        raise ValueError("AFTER does not show exactly the one injected leaked socket")
+    return dict(baseline=baseline, exit_tick=integer(int(exit_tick.group(1)), 1, 6000))
 
 
 def validate_build(frozen, case="normal"):
@@ -464,12 +507,18 @@ def validate_build(frozen, case="normal"):
 def evaluate(report, peer, *, case="normal"):
     if case not in FEATURES or report.get("case") != case:
         raise ValueError("Native service case binding changed")
-    if (type(report.get("raw_qemu_exit")) is not int or report["raw_qemu_exit"] != 33
+    # The leaking client must stop the boot through the kernel's 0x11 exit.
+    expected_exit = 35 if case == "baseline-leak" else 33
+    if (type(report.get("raw_qemu_exit")) is not int or report["raw_qemu_exit"] != expected_exit
             or report.get("timed_out") is not False or report.get("kernel_feature") != FEATURES[case]
             or not isinstance(report.get("qemu_version"), str) or not report["qemu_version"].startswith("QEMU emulator version ")
             or type(report.get("duration_s")) not in (int, float) or not math.isfinite(report["duration_s"])
             or not 0 <= report["duration_s"] <= report["timeout_s"] + 5):
         raise ValueError("Native QEMU exit/lifetime/profile evidence failed")
+    if case == "baseline-leak":
+        if peer.get("connected") is not True or peer.get("error") not in LEAK_PEER_ERRORS:
+            raise ValueError("Leak case peer evidence differs")
+        return leak_sequence(report["stdout"])
     observed = sequence(report["stdout"], case)
     if (peer.get("passed") is not True or peer.get("connected") is not True
             or peer.get("error") is not None or peer.get("rejected_frame") is not None):

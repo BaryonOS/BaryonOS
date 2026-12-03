@@ -39,12 +39,14 @@ def exit_role(line):
     return match and (match.group(1) or match.group(2))
 
 
-def parse(body, designated=None):
+def parse(body, designated=None, expect=PASS):
     """Validate and remove the baseline lines from body.
 
     body: the serial lines between NETSVC:MANIFEST:PASS and the clean ending.
     designated: None (diagnostic mode: no verdict line may appear) or the
     exit role (APP_A, APP_B, HELPER, POLICY) whose verdict the run judges.
+    expect: the verdict the designated run must end with (PASS, or LEAK for the
+    slice 4 leaking client).
     Returns (rest, baseline): rest is body without baseline lines, in order;
     baseline is {"base": {...}, "after": [{"follows", "handles", "sockets"}],
     "verdict": None or the verdict line}. Raises ValueError otherwise.
@@ -106,12 +108,12 @@ def parse(body, designated=None):
         raise ValueError("Missing BASE pair")
     baseline = {"base": base, "after": after, "verdict": verdict}
     if designated is not None:
-        judge(baseline, designated)
+        judge(baseline, designated, expect)
     return rest, baseline
 
 
-def judge(baseline, designated):
-    """Recompute the designated verdict; only an agreeing PASS returns."""
+def judge(baseline, designated, expect=PASS):
+    """Recompute the designated verdict; only an agreeing expected verdict returns."""
     if baseline["verdict"] is None:
         raise ValueError("Designated client produced no baseline verdict")
     sample = [a for a in baseline["after"] if a["follows"] == designated]
@@ -124,5 +126,5 @@ def judge(baseline, designated):
     printed = baseline["verdict"]
     if printed != expected and not (printed == LATE_AFTER and expected != MISSING):
         raise ValueError(f"Printed baseline verdict {printed} disagrees with recomputed {expected}")
-    if printed != PASS:
+    if printed != expect:
         raise ValueError("Designated baseline verdict failed: " + printed)

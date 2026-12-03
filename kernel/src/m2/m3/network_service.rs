@@ -231,6 +231,8 @@ pub(super) fn manifest(s: &mut State) {
                     5
                 } else if BASELINE && index != 0 {
                     13
+                } else if cfg!(feature = "test-net-service-baseline-leak") {
+                    14
                 } else if EXHAUSTION {
                     4
                 } else if DEVICE_RESET {
