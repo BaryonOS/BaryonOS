@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 import fnmatch
 import hashlib
 import html
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -35,8 +36,14 @@ MAX_CONSOLE_BYTES = 256 * 1024
 MAX_PREVIEW_BYTES = 16 * 1024
 TEXT_SUFFIXES = {".json", ".txt", ".log", ".md", ".sha256", ".xml", ".csv"}
 # Explicitly listed packet captures (N02 slirp jobs): stored and hashed, never decoded or previewed.
-BINARY_SUFFIXES = {".pcap"}
+# Only this exact basename is kept, and only after the fail-closed address allowlist below (B, #816).
+BINARY_NAMES = {"slirp.pcap"}
 MAX_BINARY_BYTES = 256 * 1024
+# Mirrors tools/network_slirp_oracle.py (NET, GUEST_MAC, INTERNET_PEER); a test keeps them equal.
+PCAP_NET = ipaddress.ip_network("192.0.2.0/24")
+PCAP_GUEST_MAC = bytes.fromhex("020000000007")
+PCAP_EXTERNAL = frozenset({ipaddress.ip_address("1.1.1.1")})
+PCAP_DHCP_REFUSED_OPTIONS = {12: "host name", 15: "domain name", 119: "domain search"}
 STATUSES = {"success", "failure", "cancelled", "skipped", "unknown"}
 ALREADY_FAILED = {"failure", "cancelled"}
 SENSITIVE_NAME = re.compile(
@@ -57,6 +64,100 @@ SENSITIVE_CONTENT = re.compile(
 
 class EvidenceError(RuntimeError):
     """A collector/configuration failure, never a synthetic passing test."""
+
+
+def _pcap_mac_allowed(mac: bytes, *, arp_target: bool = False) -> bool:
+    """Fixture guest MAC, libslirp's 52:55:* addresses, broadcast; all-zero only as an ARP request target."""
+    return (mac == PCAP_GUEST_MAC or mac[:2] == b"\x52\x55" or mac == b"\xff" * 6
+            or (arp_target and mac == bytes(6)))
+
+
+def _pcap_ipv4_allowed(raw: bytes) -> bool:
+    """Emulated subnet, 0.0.0.0, limited broadcast and the listed external hosts only."""
+    address = ipaddress.IPv4Address(raw)
+    return (address in PCAP_NET or address in PCAP_EXTERNAL
+            or address in (ipaddress.IPv4Address("0.0.0.0"), ipaddress.IPv4Address("255.255.255.255")))
+
+
+def _pcap_dhcp_refusal(payload: bytes) -> str | None:
+    """Check BOOTP addresses, chaddr and options of one DHCP message."""
+    if len(payload) < 240 or payload[236:240] != b"\x63\x82\x53\x63":
+        return "pcap-dhcp-malformed"
+    if not all(_pcap_ipv4_allowed(payload[offset:offset + 4]) for offset in (12, 16, 20, 24)):
+        return "pcap-address-not-allowed"
+    if payload[2] != 6 or not _pcap_mac_allowed(payload[28:34]):
+        return "pcap-mac-not-allowed"
+    offset = 240
+    while offset < len(payload):
+        code = payload[offset]
+        if code == 255:
+            return None
+        if code == 0:
+            offset += 1
+            continue
+        if offset + 1 >= len(payload) or offset + 2 + payload[offset + 1] > len(payload):
+            return "pcap-dhcp-malformed"
+        if code in PCAP_DHCP_REFUSED_OPTIONS:
+            return f"pcap-dhcp-option-{code}"
+        offset += 2 + payload[offset + 1]
+    return "pcap-dhcp-malformed"
+
+
+def _pcap_frame_refusal(frame: bytes) -> str | None:
+    """Return why one Ethernet frame may not be published, or None when every address is allowed."""
+    if len(frame) < 14:
+        return "pcap-frame-malformed"
+    if not (_pcap_mac_allowed(frame[0:6]) and _pcap_mac_allowed(frame[6:12])):
+        return "pcap-mac-not-allowed"
+    ethertype, body = int.from_bytes(frame[12:14], "big"), frame[14:]
+    if ethertype == 0x0806:
+        if len(body) < 28 or body[0:6] != b"\x00\x01\x08\x00\x06\x04":
+            return "pcap-arp-malformed"
+        if not (_pcap_mac_allowed(body[8:14]) and _pcap_mac_allowed(body[18:24], arp_target=True)):
+            return "pcap-mac-not-allowed"
+        if not (_pcap_ipv4_allowed(body[14:18]) and _pcap_ipv4_allowed(body[24:28])):
+            return "pcap-address-not-allowed"
+        return None
+    if ethertype != 0x0800:
+        return "pcap-ethertype-not-allowed"
+    header = (body[0] & 0x0F) * 4 if body else 0
+    if len(body) < 20 or body[0] >> 4 != 4 or header < 20 or len(body) < header:
+        return "pcap-ipv4-malformed"
+    if not (_pcap_ipv4_allowed(body[12:16]) and _pcap_ipv4_allowed(body[16:20])):
+        return "pcap-address-not-allowed"
+    first_fragment = int.from_bytes(body[6:8], "big") & 0x1FFF == 0
+    if body[9] == 17 and first_fragment:
+        udp = body[header:]
+        if len(udp) < 8:
+            return "pcap-ipv4-malformed"
+        if {int.from_bytes(udp[0:2], "big"), int.from_bytes(udp[2:4], "big")} & {67, 68}:
+            return _pcap_dhcp_refusal(udp[8:])
+    return None
+
+
+def _pcap_refusal(data: bytes) -> str | None:
+    """Fail closed: a capture is published only when it parses fully and every frame passes."""
+    if len(data) < 24:
+        return "pcap-malformed"
+    magic = data[:4]
+    order = {b"\xd4\xc3\xb2\xa1": "little", b"\x4d\x3c\xb2\xa1": "little",
+             b"\xa1\xb2\xc3\xd4": "big", b"\xa1\xb2\x3c\x4d": "big"}.get(magic)
+    if order is None:
+        return "pcap-malformed"
+    if int.from_bytes(data[20:24], order) != 1:
+        return "pcap-linktype-not-ethernet"
+    offset = 24
+    while offset < len(data):
+        if offset + 16 > len(data):
+            return "pcap-malformed"
+        length = int.from_bytes(data[offset + 8:offset + 12], order)
+        if offset + 16 + length > len(data):
+            return "pcap-malformed"
+        reason = _pcap_frame_refusal(data[offset + 16:offset + 16 + length])
+        if reason:
+            return reason
+        offset += 16 + length
+    return None
 
 
 def _prefix_bytes(value: str, limit: int) -> str:
@@ -414,9 +515,9 @@ def collect(
             selection.omit(path, "changed-to-non-regular-file", size)
         elif len(relative.encode("utf-8")) > MAX_PATH_BYTES:
             selection.omit(path, "path-length-limit", size)
-        elif Path(relative).suffix.lower() not in TEXT_SUFFIXES | BINARY_SUFFIXES:
+        elif Path(relative).suffix.lower() not in TEXT_SUFFIXES and Path(relative).name not in BINARY_NAMES:
             selection.omit(path, "not-compact-report-type", size)
-        elif size > (limit := MAX_BINARY_BYTES if Path(relative).suffix.lower() in BINARY_SUFFIXES else max_file_bytes):
+        elif size > (limit := MAX_BINARY_BYTES if Path(relative).name in BINARY_NAMES else max_file_bytes):
             selection.omit(path, "per-file-byte-limit", size)
         elif len(retained) >= MAX_FILES - 1:
             selection.omit(path, "file-count-limit", size)
@@ -430,7 +531,10 @@ def collect(
             if total + len(data) > MAX_TOTAL_BYTES - MAX_FILE_BYTES:
                 selection.omit(path, "grew-over-total-byte-limit", len(data))
                 continue
-            binary = Path(relative).suffix.lower() in BINARY_SUFFIXES
+            binary = Path(relative).name in BINARY_NAMES
+            if binary and (refusal := _pcap_refusal(data)):
+                selection.omit(path, refusal, len(data))
+                continue
             try:
                 content = data.decode("latin-1" if binary else "utf-8")
             except UnicodeDecodeError:
