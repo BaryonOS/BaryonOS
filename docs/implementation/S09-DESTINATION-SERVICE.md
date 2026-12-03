@@ -1712,7 +1712,12 @@ protocol, startup rule and errors as in COLD-FRESHNESS-ANCHOR.md):
      before you restart" in this case. (b) Revocations requested while one is
      pending, or kept in-boot but not saved, **may** be folded into a single
      I/A1/X whose new store carries all of them. (c) N40 (e) tests two
-     revocations in one boot with the budget at its minimum.
+     revocations in one boot with the budget at its minimum. (d) `RateLimited`
+     on the final extend X comes after A1: the store with the change is written, the boot is
+     deny-all, and the next startup rolls it forward once (rule 4). The
+     dialog then says the change takes effect at the next restart; it does
+     not show the message of (a), which holds only when nothing was written
+     (B on #755, 3 December 2026).
    A revocation that was not acknowledged is reported as not done. The in-boot
    revocation of live lanes and volume-side bindings (3.3, 4.3) happens
    regardless, because it is kernel state of the running boot.
