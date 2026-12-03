@@ -18,7 +18,9 @@
 //! synthetic artifact proves the mechanism, not model integrity.
 use super::*;
 use capability_core::Error;
-use kernel_core::artifact::{ArtifactError, Binding, Registry, State as Life, READ_CHUNK};
+use kernel_core::artifact::{
+    check_manifest, ArtifactError, Binding, Registry, Role, State as Life, READ_CHUNK,
+};
 use kernel_core::{ARTIFACT_QUOTA, USER_QUOTA};
 
 const ID: u16 = 1;
@@ -50,6 +52,17 @@ const PRINCIPALS: [(&[u8], Class); 3] = [
 enum Right {
     Map,
     Verify,
+}
+/// The artifact rights of the manifest, keyed on the `PRINCIPALS` slot (the
+/// principal, never the PID). Checked at manifest load (B C-R3c) and the only
+/// source of a grant.
+const ARTIFACT_MANIFEST: [(u64, Role); 2] =
+    [(VERIFIER as u64, Role::Verify), (HOLDER as u64, Role::Map)];
+const fn role(right: Right) -> Role {
+    match right {
+        Right::Map => Role::Map,
+        Right::Verify => Role::Verify,
+    }
 }
 
 // Probe command page (DATA). +0..+31 keep their M3 meaning (+16 pattern).
@@ -241,7 +254,7 @@ fn artifact_error(e: ArtifactError) -> i64 {
         ArtifactError::Mismatch => E_MISMATCH,
         ArtifactError::Busy => E_BUSY,
         ArtifactError::Fault => E_FAULT,
-        ArtifactError::Invalid => E_INVAL,
+        ArtifactError::Invalid | ArtifactError::Exclusive => E_INVAL,
         ArtifactError::Frames(_) => E_STATE,
     }
 }
@@ -392,9 +405,12 @@ fn register(s: &State, slot: usize) {
         .unwrap_or_else(|_| fail(b"REGISTER"));
     store().lifetimes += 1;
 }
-/// Manifest grant: only a named `System` principal, never an `App` one.
+/// Manifest grant: only a named `System` principal, never an `App` one, and
+/// only the one right the manifest gives that principal.
 fn grant(s: &State, slot: usize, right: Right) -> Result<u64, ()> {
-    if PRINCIPALS[slot].1 != Class::System {
+    if PRINCIPALS[slot].1 != Class::System
+        || !ARTIFACT_MANIFEST.contains(&(slot as u64, role(right)))
+    {
         return Err(());
     }
     let pid = s.processes[slot].pid;
@@ -411,7 +427,7 @@ fn grant(s: &State, slot: usize, right: Right) -> Result<u64, ()> {
     .unwrap_or_else(|_| fail(b"GRANT_KEY"));
     let binding = store()
         .registry
-        .grant(pid)
+        .grant(slot as u64)
         .unwrap_or_else(|_| fail(b"GRANT_REGISTRY"));
     let free = store()
         .grants
@@ -885,6 +901,11 @@ pub(super) fn manifest(s: &mut State) {
         .sum();
     store().free0 = s.free_count() + releasable;
     store().kernel_tables0 = s.kernel.owned_table_count();
+    // B C-R3c: no principal holds two of MAP, VERIFY and FILL.
+    require(
+        check_manifest(&ARTIFACT_MANIFEST).is_ok(),
+        b"MANIFEST_EXCLUSIVE",
+    );
     for slot in 0..3 {
         register(s, slot);
     }
