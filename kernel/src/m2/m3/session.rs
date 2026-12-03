@@ -252,7 +252,10 @@ pub(super) mod probe_log {
         }
     }
 
-    #[cfg_attr(not(feature = "test-task-grant-volume-session-observe"), allow(dead_code))]
+    #[cfg_attr(
+        not(feature = "test-task-grant-volume-session-observe"),
+        allow(dead_code)
+    )]
     pub(in super::super) fn serve_ok() -> usize {
         // SAFETY: See `push`; a plain copy.
         unsafe { *ptr::addr_of!(SERVE_OK) }
