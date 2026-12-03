@@ -757,10 +757,11 @@ class RepositoryStateTests(unittest.TestCase):
         self.assertIsNone(hw_evidence.pci_log_problem(["M1:PASS"], inventory["pci"], required=False))
         for label, log, reason in (
                 ("no lines", ["M1:PASS"], "0 HWINV:PCI:COUNT"),
-                ("missing function", functions[1:] + ["HWINV:PCI:COUNT=2"], "absent from the log: 0000:00:00.0;"),
+                ("missing function", functions[1:] + ["HWINV:PCI:COUNT=2"],
+                 r"\(1 function\(s\) absent from the log; 0 absent"),
                 ("missing count", functions, "0 HWINV:PCI:COUNT"),
                 ("two counts", lines + [count], "2 HWINV:PCI:COUNT"),
-                ("extra log entry", bigger, "absent from the log: none; absent from the inventory: 0000:00:1f.3"),
+                ("extra log entry", bigger, r"\(0 function\(s\) absent from the log; 1 absent"),
                 ("count too high", functions + ["HWINV:PCI:COUNT=3"], "COUNT=3 differs from the 2"),
                 ("count too low", functions + ["HWINV:PCI:COUNT=1"], "COUNT=1 differs from the 2"),
                 ("duplicate line", [functions[0], *lines], "twice"),
@@ -774,7 +775,7 @@ class RepositoryStateTests(unittest.TestCase):
         larger = inventory["pci"] + [extra]
         for required in (True, False):
             self.assertRegex(hw_evidence.pci_log_problem(lines, larger, required=required) or "",
-                             "absent from the log: 0000:00:1f.3;")
+                             r"\(1 function\(s\) absent from the log; 0 absent")
 
     def test_preconditions_state_the_full_prerequisite_binding(self):
         """Catalogue text matches the validator: target, source_sha256, source_commit and both inventory hashes."""
@@ -1211,6 +1212,52 @@ class SanitiseTests(unittest.TestCase):
         with self.assertRaisesRegex(hw_evidence.EvidenceError, "change the run's outcome"):
             raw_sanitise(self.root, "HW-INV", physical_inventory(), ["BOOT:EBS_OK" + "-x"] + lines[1:])
 
+    def test_raw_check_messages_carry_no_raw_text(self):
+        """Both quote kinds defeat repr-based scrubbing, so no raw-check message may quote its line at all."""
+        lines = self.fixture.serial_lines()
+        tail = "ab'cd" + '"efgh' + "'"  # synthetic raw tail with both quote kinds
+        for prefix, reason in (("HWINV:CPUID:VENDOR=", "malformed HWINV:CPUID"),
+                               ("HWINV:SECUREBOOT=", "malformed HWINV:SECUREBOOT"),
+                               ("HWINV:ACPI:DMAR=", "malformed DMAR"),
+                               ("HDA:PLAYBACK:START", "malformed HDA:PLAYBACK:START"),
+                               ("HWINV:PCI:", "malformed HWINV:PCI")):
+            kept = [line for line in lines if not line.startswith(prefix.rstrip("="))]
+            with self.subTest(prefix=prefix):
+                with self.assertRaises(hw_evidence.EvidenceError) as caught:
+                    raw_sanitise(self.root, "HW-INV", physical_inventory(), kept[:1] + [prefix + tail] + kept[1:])
+                self.assertIn(reason, str(caught.exception))
+                for fragment in ("cd", "efgh", "\\'"):
+                    self.assertNotIn(fragment, str(caught.exception))
+        # Neither a PCI address only the log lists nor one only the inventory lists is named.
+        extra = "HWINV:PCI:0000:07:00.0:8086:15f3:02:00:00:03"
+        first = "HWINV:PCI:0000:00:00.0"
+        for case, raw in (("log only", lines[:-1] + [extra, lines[-1]]),
+                          ("inventory only", [line for line in lines if not line.startswith(first)])):
+            with self.subTest(case=case):
+                with self.assertRaisesRegex(hw_evidence.EvidenceError, "differ") as caught:
+                    raw_sanitise(self.root, "HW-INV", physical_inventory(), raw)
+                self.assertNotRegex(str(caught.exception), r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
+
+    def test_cpuid_vendor_is_a_listed_vendor_id_in_both_forms(self):
+        """Default deny: the published inventory carries only a listed CPUID vendor ID, with or without a log line."""
+        lines = [line for line in self.fixture.serial_lines() if not line.startswith("HWINV:CPUID:")]
+        for vendor in ("Synthetic12c", "GenuineIntel ", "Intel", ""):
+            inventory = physical_inventory(cpuid=dict(vendor=vendor, hypervisor_bit=False))
+            with self.subTest(vendor=vendor):
+                with self.assertRaisesRegex(hw_evidence.EvidenceError, "CPUID vendor") as caught:
+                    raw_sanitise(self.root, "HW-INV", inventory, lines)
+                if vendor:
+                    self.assertNotIn(vendor.strip(), str(caught.exception))
+                sanitised = hw_evidence.sanitise_inventory(hw_evidence._inventory(
+                    json.dumps(physical_inventory()).encode())) | {"cpuid": inventory["cpuid"]}
+                with self.assertRaisesRegex(hw_evidence.EvidenceError, "CPUID vendor"):
+                    hw_evidence._inventory(json.dumps(sanitised).encode(), sanitised=True)
+        self.assertTrue(all(len(vendor) == 12 for vendor in hw_evidence.CPUID_VENDORS))
+        for vendor in sorted(hw_evidence.CPUID_VENDORS):
+            with self.subTest(listed=vendor):
+                hw_evidence._inventory(json.dumps(physical_inventory(cpuid=dict(vendor=vendor,
+                                                                                  hypervisor_bit=False))).encode())
+
     def test_catalogue_wildcard_without_grammar_is_rejected(self):
         self.fixture.get("H04-NET")["required_markers"].append("NET:PEER:ADDRESS=*")
         self.fixture.write_protocols()
@@ -1233,14 +1280,15 @@ class SanitiseTests(unittest.TestCase):
             self.assertEqual(again.returncode, 1)
             self.assertNotIn(temp, again.stderr)
             # A raw-check failure names the problem without quoting the raw line.
-            bad_vendor = "Ab" + "Cd" + "Ef" + "Gh"  # synthetic malformed CPUID vendor, not a secret
+            bad_vendor = "ab'cd" + '"efgh' + "'"  # synthetic malformed CPUID vendor with both quote kinds, not a secret
             lines = [line.replace("GenuineIntel", bad_vendor) for line in self.fixture.serial_lines()]
             (private / "serial.log").write_text("\n".join(lines) + "\n")
             failed = subprocess.run(command[:-1] + [str(private / "out2")], capture_output=True, text=True,
                                     check=False)
             self.assertEqual(failed.returncode, 1)
-            self.assertIn("malformed HWINV:CPUID marker <redacted>", failed.stderr)
-            self.assertNotIn(bad_vendor, failed.stderr)
+            self.assertIn("malformed HWINV:CPUID marker\n", failed.stderr)
+            for fragment in ("cd", "efgh"):
+                self.assertNotIn(fragment, failed.stderr)
             with self.assertRaisesRegex(hw_evidence.EvidenceError, "outside the repository"):
                 hw_evidence.sanitise_files("HW-INV", hw_evidence.ROOT / hw_evidence.PROTOCOLS,
                                            hw_evidence.ROOT / hw_evidence.PROTOCOLS, private / "never")
@@ -1392,12 +1440,14 @@ class ProtocolEvidenceTests(unittest.TestCase):
         def fail_step(record):
             record["steps"][3]["result"] = "fail"
         for label, changes, reason in (
-                ("missing line", dict(lines=lines[:first] + lines[first + 1:]), "absent from the log: 0000:00:00.0;"),
+                ("missing line", dict(lines=lines[:first] + lines[first + 1:]),
+                 r"\(1 function\(s\) absent from the log; 0 absent"),
                 ("no listing", dict(lines=lines[:first] + lines[count + 1:], passed=False, mutate=fail_step),
                  "0 HWINV:PCI:COUNT"),
-                ("extra inventory entry", dict(inventory=bigger, lines=lines), "absent from the log: 0000:00:1f.3;"),
+                ("extra inventory entry", dict(inventory=bigger, lines=lines),
+                 r"\(1 function\(s\) absent from the log; 0 absent"),
                 ("extra log line", dict(lines=self.fixture.serial_lines(inventory=bigger)),
-                 "absent from the log: none; absent from the inventory: 0000:00:1f.3"),
+                 r"\(0 function\(s\) absent from the log; 1 absent"),
                 ("count mismatch", dict(lines=lines[:count] + ["HWINV:PCI:COUNT=3"] + lines[count + 1:]),
                  "COUNT=3 differs"),
                 ("duplicate line", dict(lines=lines[:first + 1] + lines[first:]), "twice"),
