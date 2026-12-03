@@ -204,7 +204,14 @@ texts of S and U applied verbatim. None introduces a number.
   inside step (4) would break that rule. N chose option (N-a): the seeded kill offset
   never falls inside step (4). A kill after step (4) and its checks is the ordinary
   going-down mode of section 3.3 (S3). Every step-(4) recovery and baseline check is
-  therefore observed in every cycle.
+  therefore observed in full in every cycle that reaches step (4). A kill in steps (1)
+  to (3) ends the cycle before step (4) runs: that cycle has no step-(4) action, fault or
+  check, and records them as not reached, never as passed or failed. So that this does
+  not thin out the network fault coverage, the seeded schedule assigns a section 3.1
+  fault only to a cycle that reaches step (4), or otherwise ensures that every fault row
+  of section 3.1 is observed in cycles that reach step (4). Which of the two applies is
+  frozen with the seeded schedule (N,
+  [#749 issuecomment-7376930363](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7376930363)).
 - **Storage check of a killed cycle (S).** The killed cycle has no end-of-cycle hash. The
   host oracle runs over the stopped image before the following cold start, as in section
   3.3 (S2). Proposed expected digest set when a save was in flight at the kill: if the
