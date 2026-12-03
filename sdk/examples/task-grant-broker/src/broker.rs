@@ -316,10 +316,11 @@ fn ask<T: Transport>(
                         Decided::Refused => {}
                         Decided::Denied(pid) if pid == sender => return Ok((STATUS_DENIED, true)),
                         Decided::Denied(_) => {}
-                        Decided::Grant(grant) => {
-                            let committed = session(observe, grant.requester).is_some_and(|s| {
-                                broker.trusted_grant_in_session(s, &grant).is_ok()
-                            });
+                        Decided::Grant(grant, decided) => {
+                            // Same whole record as decided, immediately before
+                            // the commit (spec section 5; B n1 on #841).
+                            let committed = session(observe, grant.requester) == Some(decided)
+                                && broker.trusted_grant_in_session(decided, &grant).is_ok();
                             let status = if committed { STATUS_OK } else { STATUS_DENIED };
                             return Ok((status, true));
                         }

@@ -1561,6 +1561,24 @@ mod tests {
     }
 
     #[test]
+    fn stale_covering_grant_never_answers_an_ask() {
+        // B n3 on #841: a grant from before a switch must not cover an ask in
+        // the same key after it; the ask path retires it before step 4.
+        let (mut broker, s) = bound_broker();
+        let mut d = Dialog::new(1, DIALOG_PIN);
+        let switched = Session {
+            switch_epoch: s.switch_epoch + 1,
+            ..s
+        };
+        let ask_read = request(OP_ASK, OBJECT_ONE, ASK_READ);
+        let answer = broker.ask_in_session(&mut d, OWNER, Some(switched), ask_read, 0, || {
+            Some(switched)
+        });
+        assert_ne!(answer, Some(STATUS_OK));
+        assert_eq!(broker.live_grants(OWNER), 0);
+    }
+
+    #[test]
     fn lock_denies_without_retiring_and_unlock_resumes() {
         let (mut broker, s) = bound_broker();
         // Locked: `session_of` yields no Active record (KS3).
@@ -1719,10 +1737,13 @@ mod tests {
             duration: DURATION_UNTIL_CLOSE,
         });
         let commit = |g: &Grant| broker.commit_ok(s.user, g);
-        let Decided::Grant(grant) = d.decide(DIALOG_PIN, &decision, 1, |_| Some(s), commit) else {
+        let Decided::Grant(grant, decided) =
+            d.decide(DIALOG_PIN, &decision, 1, |_| Some(s), commit)
+        else {
             panic!("allow did not decide a grant");
         };
-        assert_eq!(broker.trusted_grant_in_session(s, &grant), Ok(()));
+        assert_eq!(decided, s);
+        assert_eq!(broker.trusted_grant_in_session(decided, &grant), Ok(()));
         assert_eq!(
             ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, ASK_READ),
             Some(STATUS_OK)

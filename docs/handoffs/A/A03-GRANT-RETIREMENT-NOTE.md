@@ -36,18 +36,23 @@ interface. Kernel facts were confirmed by K against `origin/main` `b1cdcb335812`
 A grant records `(pid, key, user, switch_epoch, object, revision, rights)`;
 `unlock_epoch` at grant time is kept for diagnostics only (U1, unchanged).
 
-1. **At use (lazy).** Before a grant is honoured, `session_query(observe, key)`:
-   - `Err(Revoked)` or any other error: deny and retire the grant.
-   - `Ok` with a different `switch_epoch` (or, as defence in depth only, a different
-     user): deny and retire the grant.
-   - `Ok` with state `Locked`: deny, do not retire. A same-user lock and unlock
-     resumes the grant (U1, revision 5; reviewed by K, U and B).
-   - `Ok`, `Active`, equal key, user and `switch_epoch`: honour, subject to the
-     revision 4 commit re-check before the reply.
+1. **At use (lazy).** Every request is decided on `session_of(observe, sender)`,
+   which yields a record only for an `Active` session:
+   - No `Active` record (`Locked`, `Retiring`, `Revoked` or any error): deny, do not
+     retire. `session_of` cannot tell `Locked` from a dead session, and retiring here
+     would break U1. A same-user lock and unlock resumes the grant (U1, revision 5;
+     reviewed by K, U and B).
+   - `Active` with a different key, user or `switch_epoch` than a grant of the sender
+     records: retire those grants, then decide the request without them.
+   - `Active`, equal key, user and `switch_epoch`: honour, subject to the revision 4
+     commit re-check (`session_query` of the key) immediately before the reply.
 2. **Sweep.** On each `SESSION_OBSERVE` poll the broker queries the key of every live
-   grant and retires those whose result is `Revoked` or carries a changed
-   `switch_epoch`. The sweep bounds how long a dead grant occupies a table entry; it is
-   not needed for safety, which rests on the check at use.
+   grant with `session_query` and retires those whose result is `Revoked`, any error,
+   `Retiring`, or a record with a changed user or `switch_epoch`; `Locked` with equal
+   fields is kept. Grants of a dead session are also retired when the broker learns
+   that the holder process ended (`retire_process`). Safety rests on the check at use,
+   which never honours a grant outside its `Active` session; the sweep and
+   `retire_process` bound how long a dead grant occupies a table entry.
 3. **Boot scope.** Grants live only in broker memory and are never persisted, so they
    end with the boot. Any future persistence must bind a boot nonce and re-validate
    through `session_query`. A broker restart within one boot starts with an empty table.

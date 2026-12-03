@@ -286,8 +286,11 @@ pub enum Decided {
     Refused,
     /// Answer `requester` DENIED; the cool-down has started.
     Denied(u64),
-    /// Commit through `trusted_grant`, then answer `STATUS_OK`.
-    Grant(Grant),
+    /// Commit through `trusted_grant_in_session`, then answer `STATUS_OK`.
+    /// The session is the one the dialog decided in (`entry.session`); the
+    /// caller commits only if the requester's fresh record still equals it
+    /// (spec section 5, B n1 on #841) and binds the grant to exactly it.
+    Grant(Grant, Session),
 }
 
 /// Requesters to answer DENIED, in table order.
@@ -521,7 +524,7 @@ impl Dialog {
             && current(entry.requester) == Some(entry.session)
             && commit_ok(&grant)
         {
-            return Decided::Grant(grant);
+            return Decided::Grant(grant, entry.session);
         }
         self.cool(&entry, verdict == Verdict::ExplicitDeny, now);
         Decided::Denied(entry.requester)
@@ -892,13 +895,16 @@ mod tests {
         let out = allow(&mut d, nonce, RIGHT_READ, DURATION_UNTIL_CLOSE, 1);
         assert_eq!(
             out,
-            Decided::Grant(Grant {
-                requester: APP,
-                object: OBJ,
-                revision: REV,
-                rights: RIGHT_READ,
-                duration: DURATION_UNTIL_CLOSE,
-            })
+            Decided::Grant(
+                Grant {
+                    requester: APP,
+                    object: OBJ,
+                    revision: REV,
+                    rights: RIGHT_READ,
+                    duration: DURATION_UNTIL_CLOSE,
+                },
+                S
+            )
         );
         assert_eq!(d.pending(), 0);
     }
@@ -912,7 +918,7 @@ mod tests {
         assert_eq!(d.refused, 1);
         assert!(matches!(
             allow(&mut d, nonce, RIGHT_READ, 1, 1),
-            Decided::Grant(_)
+            Decided::Grant(_, _)
         ));
         // D5/D6: the nonce was consumed.
         assert_eq!(allow(&mut d, nonce, RIGHT_READ, 1, 2), Decided::Refused);
@@ -1130,7 +1136,7 @@ mod tests {
         );
         assert!(matches!(
             allow(&mut d, first.nonce, RIGHT_READ, 1, 1),
-            Decided::Grant(_)
+            Decided::Grant(_, _)
         ));
         let second = d.next_prompt().unwrap();
         assert_eq!(second.requester, OTHER);

@@ -157,7 +157,8 @@ pub(super) fn reap(state: &mut State) {
 
 /// Manifest-only (`native-task-grant-volume`, `native-system-nas-probe`): gives
 /// the process in `slot` a `SESSION_OBSERVE` handle and writes it to `offset`
-/// in its own DATA page. Each profile grants exactly one holder.
+/// in its own DATA page. The NAS probe grants one holder; the task-grant ask
+/// profiles grant two (BROKER and DIALOG).
 #[cfg(any(
     feature = "native-task-grant-volume",
     feature = "native-system-nas-probe"
