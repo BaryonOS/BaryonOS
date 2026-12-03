@@ -1233,6 +1233,8 @@ impl<'a> Frame<'a> {
                     bounds: bounds.physical(self.view.viewport.scale()),
                     enabled: true,
                     focused: desktop.focus() == target,
+                    masked: (target == crate::desktop::Target::Password)
+                        .then(|| desktop.password_len() > 0),
                     actions: SemanticActions {
                         activate: !matches!(
                             target,
@@ -1323,6 +1325,7 @@ impl<'a> Frame<'a> {
                     },
                     focused: focus == Some(self.view.focus),
                     enabled,
+                    masked: None,
                     actions: SemanticActions {
                         activate: enabled && matches!(role, Role::Button | Role::ListItem),
                         set_value: enabled
@@ -1867,6 +1870,9 @@ pub struct SemanticNode<'a> {
     pub read_only: bool,
     pub selection: Option<(usize, usize)>,
     pub progress: Option<(usize, usize)>,
+    /// Masked input such as a password: `Some(has content)`. Its value never
+    /// enters any tree; assistive output learns only whether it is empty.
+    pub masked: Option<bool>,
 }
 impl SemanticNode<'_> {
     pub const EMPTY: Self = Self {
@@ -1890,6 +1896,7 @@ impl SemanticNode<'_> {
         read_only: false,
         selection: None,
         progress: None,
+        masked: None,
     };
 }
 
