@@ -96,8 +96,9 @@ The values below were read at `origin/main` `39d7056e`.
   compositor keeps its per-pass input poll and its bound of 16 ingress messages per pass.
   Materiaal keeps one input pass per `step_interactive` call and at most four tile
   transactions per call.
-- **I7 (#589).** The client's Delivery error still comes first under a stalled compositor,
-  with the same 50-tick margin (§7 B).
+- **I7 (#589).** The client's Delivery error still comes first under a stalled compositor.
+  The client's batch deadline is anchored before the batch's first `Begin`, so the ordering
+  needs only today's pass-skew bound, for any cap (§7 B).
 - **I8 (fail closed on version).** A version outside the receiver's accepted set, or a
   version that differs from the one fixed for the epoch, is refused. It is never guessed or
   upgraded.
@@ -110,8 +111,12 @@ The values below were read at `origin/main` `39d7056e`.
   1 today. Version 2 differs from version 1 only by the rules in §4.2 and §4.3.
 - **Client opt-in.** A new `Session::enable_batched()` mirrors `enable_retained()`. It is
   allowed only after the authenticated `Info` and before the first paint (`frame == 0`,
-  `next_tile == 0`). Materiaal calls it only in the window-session profile (bootstrap word
-  656 == 1), at the same place where it already calls `enable_retained()`.
+  `next_tile == 0`). It fails with `Configuration` when the transport has no deadline
+  (`reply_deadline` returns `None`, that is, no ABI 1.10 wait), so batching never runs
+  without the batch deadline (§7 B). Materiaal calls it only in the window-session profile
+  (bootstrap word 656 == 1), at the same place where it already calls `enable_retained()`,
+  and repeats it in `rebind_presentation` next to the existing `enable_retained()` repeat,
+  because every rebind creates a new session.
 - **Receiver opt-in.** Only the window-session compositor constructs batch-capable
   receivers. The legacy desktop compositor keeps `Receiver::new` and accepts version 1
   only. Its code does not change.
@@ -129,6 +134,9 @@ The values below were read at `origin/main` `39d7056e`.
   tiles) within one frame. Every tile except the last is sent with `Commit.arg0 = 1`
   ("defer the reply"). The last is sent with `Commit.arg0 = 0`, today's value, which
   closes the batch and asks for its reply. The client then waits once (§7 B).
+- Before it sends the batch's first `Begin` or `SolidBegin`, the client reads one absolute
+  batch deadline D. Every `EAGAIN` retry of every message of the batch and the reply wait
+  use D. No deadline is taken after the closing `Commit` (§7 B).
 - The client fixes batch membership before it sends the first tile. Materiaal renders and
   hashes up to `BATCH_MAX_TILES` consecutive changed tiles into a bounded local buffer, and
   only then sends them. Collection stops at:
@@ -174,11 +182,13 @@ The values below were read at `origin/main` `39d7056e`.
   path. This gives I3. It changes nothing a conforming client can observe, because today's
   client already closes on every error and recovery always uses a fresh epoch.
 - **Deadlines.** Version 1 is unchanged, and so is each tile's stage deadline
-  (`begin + 200`). The open batch gets no deadline of its own (§7 D).
+  (`begin + 200`). The receiver gives the open batch no deadline of its own (§7 D); the
+  client's batch deadline is described in §7 B.
 
 ## 5. Field table (U's addition E; B review required)
 
-Only one client-supplied field changes. No field is added to any message.
+Two client-supplied values change: the header version and `Commit.arg0`. No field is added
+to any message.
 
 | Field | Message | Direction | Today | Version 2 | Validation |
 |---|---|---|---|---|---|
@@ -209,8 +219,10 @@ before the closing tile.
   `EAGAIN` count (`send_calls - sent_messages`) as a diagnostic.
 - **Replies.** One reply per batch keeps the existing invariant of at most one outstanding
   reply per app. Neither the pending-reply slot nor the 16-slot reply queue can overflow.
-- **Margin.** The cap does not enter the #589 margin, because the margin depends only on
-  the closing tile (§7 B).
+- **Margin.** The cap does not enter the #589 ordering, because the client's batch
+  deadline is anchored before the batch's first `Begin` (§7 B). The cap enters liveness
+  instead: the whole batch must complete within 150 ticks of that anchor. The
+  implementation run records the batch duration.
 - **Resulting value.** `BATCH_MAX_TILES` = 4. With about 1000 client blits per full frame
   (#778), a dense frame drops from about 1000 reply waits to about 250. Whether that
   reduces `DIAG_F_WALL` is the question the measurement answers (§10). The cap does not
@@ -233,36 +245,54 @@ before the closing tile.
   ("successfully acknowledged surface work") and is conservative.
 
 **B. #589 ordering under batching (condition (a) restated).**
-- *Definitions*:
-  - `wait_start`: the client's monotonic tick read by `reply_deadline` when
-    `receive_reply` starts, after the closing `Commit` has been sent. The client deadline
-    is `wait_start + 150`, once per batch.
-  - `begin`: per tile, unchanged. It is the compositor pass time at which that tile's
-    `Begin` or `SolidBegin` was accepted, and the stage expires at `begin + 200`.
-  - `start`: the compositor pass time at which the batch reply is created, which is when
-    the closing `Commit` is processed. The reply is dropped as undeliverable at
-    `now - start > 200`.
-- *Which compiled deadline can fire during the wait.*
-  - The receiver stages one tile at a time and accepts the closing tile's `Begin` only
-    after every earlier tile of the batch is committed or has failed. While the client
-    waits, the only stage that can exist is the closing tile's.
-  - Deferred tiles hold neither a stage nor a reply.
-  - Condition (a) therefore reduces to today's form with `begin` = the closing tile's
-    `begin`: the client's Delivery error comes first while the closing tile's Begin-to-wait
-    gap (one tile's sends) and the pass skew both stay below 50 ticks. The 150/200/200
-    windows are unchanged.
-- *What changes*: `EAGAIN` becomes more frequent (§6), and an `EAGAIN` inside the closing
-  tile's sends lengthens that gap. The implementation PR therefore records the maximum
-  closing-tile gap in its native runs. Zero spurious Delivery errors is a validity
-  condition of the measurement (§10).
+- *Why a deadline after the closing `Commit` is not enough.* The receiver stages one tile
+  at a time, but under a slow or stalled compositor an earlier tile of the batch can still
+  be staged while the client sends later tiles or already waits. That stage expires at its
+  own `begin + 200`. A client deadline taken only after the closing `Commit` can lie later
+  than that, and the client would then see the earlier tile's `Timeout` reply before its
+  own Delivery error.
+- *One batch deadline.*
+  - `batch_start`: the client's monotonic tick, read through the existing
+    `reply_deadline` before the batch's first `Begin` or `SolidBegin` is sent. The batch
+    deadline is D = `batch_start + 150` (`REPLY_DEADLINE_TICKS`), once per batch.
+  - During sends, every `EAGAIN` retry reads the clock with `reply_deadline(0)`, an
+    existing call with no new system call, and fails with `Interrupted` once the clock
+    reaches D. The `delivery` value is the one today's `send` reports. The poll budget stays
+    the second bound.
+  - The reply wait uses `wait_receive(receive, D)`, followed by one final receive as today.
+  - Batching requires the ABI 1.10 deadline (§4.1).
+- *Compositor times* (unchanged): `begin_i` is the pass time at which tile i's `Begin` or
+  `SolidBegin` was accepted, and its stage expires at `begin_i + 200`. `start` is the pass
+  time at which the batch reply is created, and the reply is dropped as undeliverable at
+  `now - start > 200`.
+- *Ordering.* Every message of the batch is sent after `batch_start`. A pass reads its time
+  before it drains, so `begin_i ≥ batch_start - skew` and `start ≥ batch_start - skew`,
+  where `skew` is today's pass skew. Hence, for every tile i,
+  D = `batch_start + 150` ≤ `begin_i + 150 + skew` < `begin_i + 200` while `skew` < 50, and
+  likewise D < `start + 200`. The client's Delivery error comes first for any cap, under
+  the pass-skew bound alone. Today's per-tile form also needs a Begin-to-wait gap below 50
+  ticks; the batch form does not, because D is anchored before the first `Begin`. The
+  150/200/200 values are unchanged. Only the client's anchor moves, from the start of each
+  wait to the start of each batch.
+- *Cost: liveness.* The whole batch, at most 28 messages and one reply, must complete
+  within 150 ticks of `batch_start`, where today each tile gets 150 ticks from its own wait.
+  A live compositor that is slower than that ends the session with a Delivery error that
+  today's protocol would not raise. Therefore:
+  - the implementation PR records the maximum batch duration, from `batch_start` to the
+    reply, in its native runs;
+  - zero spurious Delivery errors is a validity condition of B3 and of the measurement
+    (§10);
+  - if the batch duration approaches 150 ticks, the cap is lowered through a new design
+    note. The deadline is not raised.
 - *Stalled compositor*:
-  - If the batch fits in the queue, the client waits until `wait_start + 150` and fails
-    with `Interrupted { delivery: Enqueued }` after one final receive.
-  - If the queue fills, the client fails earlier through the `send` budget with
-    `Interrupted`.
-  - In both cases the client's Delivery error is first. The compositor has produced no
-    reply, and any stage it holds expires at `begin + 200`, after the client's deadline.
-  - InputLost follows the existing Materiaal path unchanged.
+  - If the batch fits in the queue, the client waits until D and fails with
+    `Interrupted { delivery: Enqueued }` after one final receive.
+  - If the queue fills, the send loop yields on `EAGAIN` and fails with `Interrupted` at D,
+    or earlier when the poll budget runs out.
+  - In both cases the client's Delivery error is first: no reply exists before the
+    closing `Commit` is processed, and every stage the compositor holds expires at
+    `begin_i + 200` > D.
+  - InputLost follows the existing Materiaal path unchanged (B5).
 
 **C. Input during a batch.**
 - On the compositor, I6 holds by construction. A batch is a sequence of ordinary messages
@@ -279,21 +309,27 @@ before the closing tile.
 - A client that stops **inside a tile** leaves a stage. It expires at `begin + 200` through
   the existing `expire()` call in every pass and yields today's `Timeout` reply for that
   tile. The version-2 receiver then retires, and the open batch is dropped with it.
+- Whenever a version-2 receiver retires, through `accept`, `reject`, `expire` or
+  `commit_with`, `TrackedReceiver` clears `staged` and `frame_started`. `has_pending` is
+  then false and the compositor can idle, as after today's `Timeout` or error commit.
+  Today an `accept` error leaves both flags unchanged, because today's receiver stays open.
 - A client that **crashes** goes through the existing retire and rebind path. The next
   epoch gets a new receiver with empty batch state, so the next frame starts clean.
 - A client that stops **between tiles** of an open batch, while still alive, leaves only
   the two bounded counters. This is today's partial-frame state: `has_pending` stays true
   until the frame completes, exactly as for a client that stops between per-tile
-  transactions today. No new deadline is added. A batch deadline would end a slow but live
-  client that today's protocol keeps, which bound 3 excludes.
+  transactions today. No receiver-side deadline is added for the open batch. One would end
+  a slow but live client that today's protocol keeps, which bound 3 excludes. The client's
+  batch deadline (§7 B) bounds only the client's own wait and ends only the client's own
+  session.
 
   R asks U to confirm this choice. A conforming client never leaves a batch open across
   `step_interactive` calls (§4.2).
 - An unknown or mismatched version is refused (I8, §4.1).
 
 **E. Trust boundary.** §5 lists every changed field with its direction and validation. The
-only changed client-supplied value is `Commit.arg0`, so B's review of §5 is a precondition
-for the implementation PR.
+changed client-supplied values are the header version and `Commit.arg0`, so B's review of
+§5 is a precondition for the implementation PR.
 
 ## 8. Negative tests (at least one per addition)
 
@@ -302,13 +338,16 @@ for the implementation PR.
 | A1 | A | A batch of three where the transport answers tile 2 with an error reply (`Pixels`) naming tile 2: the result is `Error::Service { error: Pixels, .. }`, the session is closed, and `committed_tiles`, `frame` and `next_tile` are unchanged for all three tiles. | `ui/surface-protocol/tests/client.rs` |
 | A2 | A | Receiver: tile 2 of a batch fails validation; the error reply names tile 2; a later valid tile 3 gets no reply and the blit callback count stays 1. | `ui/surface-protocol/tests/protocol.rs` |
 | A3 | A | Materiaal, batched `step_interactive` with the middle tile rejected: no digest-cache entry is written for the batch; after the rebind the tile is repainted; the presented frame equals that of a version-1 run with the same rejection. | `sdk/examples/materiaal/tests/retained_digest.rs` |
-| B1 | B | Batched session with a transport that accepts every send and never replies: `Interrupted { delivery: Enqueued }` at `wait_start + 150` after one final receive, and no earlier error. | `ui/surface-protocol/src/client.rs` (with the existing silent-transport tests) |
-| B2 | B | Same, but the transport returns `EAGAIN` after N sends: `Interrupted` through the send budget, before any reply. | `ui/surface-protocol/src/client.rs` |
-| B3 | B | Native s1 and s2 window-session runs with batching: no spurious Delivery error (`raw_qemu_exit` 33, `passed=true`). This repeats #589's acceptance. | `native-window-session.yml` |
+| B1 | B | Batched session with a transport that accepts every send, never replies and advances its clock during the sends: the wait uses D = `batch_start + 150`, not a deadline taken after the closing `Commit`, and ends with `Interrupted { delivery: Enqueued }` after one final receive, with no earlier error. | `ui/surface-protocol/src/client.rs` (with the existing silent-transport tests) |
+| B2 | B | Same, but the transport returns `EAGAIN` after N sends while its clock advances: `Interrupted` once the clock reaches D, before the poll budget is used up and before any reply. | `ui/surface-protocol/src/client.rs` |
+| B3 | B | Native s1 and s2 window-session runs with batching: no spurious Delivery error (`raw_qemu_exit` 33, `passed=true`), and the maximum batch duration is recorded. This repeats #589's acceptance. | `native-window-session.yml` |
+| B4 | B | Transport without deadlines (`reply_deadline` returns `None`): `enable_batched` returns `Configuration` and the session stays per-tile. | `ui/surface-protocol/src/client.rs` |
+| B5 | B | Materiaal in a batched session with a surface that never answers: the existing InputLost outcome, as in the version-1 case. | `sdk/examples/materiaal/tests/chain.rs`, next to `silent_surface_reply_deadline` |
 | C1 | C | Native window-session runs with batching: the existing keyboard and pointer checks pass unchanged while Materiaal repaints densely. No host model of the compositor pass exists today, so the pass-level property (I6) rests on the unchanged loop code, C1 and C2; the implementation PR adds no such model. | `native-window-session.yml` |
 | C2 | C | Measurement: secondary outcome above its MDD blocks the change (§10). | preregistration |
 | D1 | D | Receiver refusals: `arg0 = 2` `Malformed`; deferred `Commit` on the frame's last tile `Grid`; a deferred `Commit` while three tiles are already deferred `Length`; `Retain` and `Info` in an open batch `Busy`; `Begin` of a later frame in an open batch `Grid`. | `ui/surface-protocol/tests/protocol.rs` |
 | D2 | D | Client stops inside a tile of a batch: `expire` at `begin + 200` yields `Timeout` for that tile, the receiver is retired and `TrackedReceiver::has_pending` is false. | `ui/surface-protocol/tests/protocol.rs`, `sdk/examples/window-session/tests/idle.rs` |
+| D4 | D | Version-2 receiver retired by an `accept` error inside an open batch: `TrackedReceiver::has_pending` is false and `completed_frame` is `None`. | `sdk/examples/window-session/tests/idle.rs` |
 | D3 | D | Version: version 3 `Malformed`; version 2 to a non-batch-capable receiver `Malformed` with no reply; version 1 after the epoch was fixed at 2, and the reverse, `Malformed`; `enable_batched` after the first paint `Configuration`. | `ui/surface-protocol/tests/protocol.rs`, `ui/surface-protocol/tests/client.rs` |
 | E1 | E | Every row of §5 has a test that feeds the out-of-range value and expects the stated refusal (covered by D1, D3 and A2), and B reviews the field table. | review + the tests above |
 
@@ -323,9 +362,9 @@ calculator, image-viewer and legacy compositor adapter tests.
     binding.
   - `ui/surface-protocol/tests/{protocol,client}.rs`.
   - `sdk/examples/window-session/src/{surface,main}.rs`: batch-capable receivers; no reply
-    for a deferred commit.
+    for a deferred commit; `TrackedReceiver` clears its pending flags on every retire.
   - `sdk/examples/materiaal/src/{lib,main}.rs`: batch collector in `step_interactive`;
-    opt-in under word 656.
+    opt-in under word 656 and again in `rebind_presentation`.
   - Materiaal and window-session tests.
 - **Unchanged:** `sdk/examples/compositor` (legacy desktop, version 1),
   `sdk/examples/calculator`, `sdk/examples/image-viewer`,
@@ -350,21 +389,34 @@ calculator, image-viewer and legacy compositor adapter tests.
      editor and reopened phases, MDD 0.03 s.
    - **Validity.** Raw exit 33 and every functional check passed in every run, and zero
      spurious Delivery errors.
-   - **Reported only.** The `EAGAIN` count and the maximum closing-tile gap (§7 B).
+   - **Reported only.** The `EAGAIN` count and the maximum batch duration from
+     `batch_start` to the reply (§7 B).
 4. Run and results PR. A result is a diagnostic until U02 is measured on the physical
    profile (ADR-R02-L1-BUDGETS-20261127). L2 (K) follows L1. K is not asked to act now.
 
 ## 11. Limits and open points
 
-- **For U:** confirm the no-new-deadline choice for a live client that stops between tiles
-  (§7 D).
+- **For U:**
+  - Confirm the no-new-deadline choice on the receiver for a live client that stops
+    between tiles (§7 D).
+  - Confirm that bound 3 holds when the client's 150-tick deadline is anchored at the
+    batch start instead of at each wait start (§7 B). The values 150/200/200 are unchanged.
+  - Consumers of a retired version-2 receiver whose leaf is still live:
+    - `finish_unlock` reads `completed_frame`, which is `None` for a closed receiver: the
+      same as today's partial frame, so unlock waits for the rebind as today.
+    - `has_pending` becomes false, because `TrackedReceiver` clears its flags on every
+      retire (§7 D), so the compositor can idle.
+    - The retirement mask is written only in the `flush_reply` failure path, not on a
+      receiver-internal retire. The endpoint stays open until the existing rebind or crash
+      path. Later traffic of that epoch is drained and gets no reply.
 - **For B:** review §5, and the changed binding rule for error replies in particular.
 - **Not covered:**
   - The legacy desktop profile does not batch.
   - Retained `Retain` runs are not batched together with blits.
   - No change to the kernel, the scheduler (L2) or compositor per-tile work (L4).
-- **Assumption to re-measure:** the closing tile's Begin-to-wait gap stays below 50 ticks
-  with more frequent `EAGAIN` (§7 B). It is checked natively in B3 and reported in the
-  measurement; it is not assumed proven.
+- **Assumption to re-measure:** every batch completes within 150 ticks of its
+  `batch_start` on the measured profile (§7 B, liveness). It is checked natively in B3 and
+  reported in the measurement; it is not assumed proven. The ordering itself needs only
+  today's pass-skew bound.
 
 Refs #667, #774, #778, #589, #530
