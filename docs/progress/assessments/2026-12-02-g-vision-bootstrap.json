@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "d85ebf8bc05bf6602839429f30a15cbd766a863f",
+  "assessment_basis": "parent_commit",
+  "branch": "g/vision-bootstrap-20261202",
+  "task": "Record the owner-approved product vision in ADR-SPECIALIST-TEAM-20261125 item 6, read instructions from origin/main, name ECC and CodeRabbit",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance text only: no criterion, implementation or evidence changes."
+}

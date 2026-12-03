@@ -355,8 +355,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-power-lock-d09d1988fa67481b8816d06195289f44",
-  "volume_directory": "/home/simon/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-image-9881eb969c7044dd96bd7d3fef7ad82f",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-power-lock-d09d1988fa67481b8816d06195289f44",
+  "volume_directory": "<home>/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-image-9881eb969c7044dd96bd7d3fef7ad82f",
   "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "after_sha256": "6354eb5f92ecc2707508e7f722849eb9477100750e315a6d4cae191a3683f065",
   "firmware_sha256": {

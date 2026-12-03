@@ -2,13 +2,13 @@
    Compiling version_check v0.9.5
    Compiling cmov v0.5.4
    Compiling cfg-if v1.0.5
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/sdk/runtime)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/sdk/runtime)
    Compiling subtle v2.6.1
    Compiling cpufeatures v0.2.17
    Compiling cpufeatures v0.3.1
    Compiling opaque-debug v0.3.1
    Compiling rand_core v0.10.1
-   Compiling nieuw-os-keyring-random-client v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/sdk/keyring-random-client)
+   Compiling nieuw-os-keyring-random-client v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/sdk/keyring-random-client)
    Compiling chacha20 v0.10.2
    Compiling ctutils v0.4.7
    Compiling generic-array v0.14.7
@@ -24,10 +24,10 @@
    Compiling chacha20 v0.9.1
    Compiling chacha20poly1305 v0.10.1
    Compiling digest v0.11.3
-   Compiling hmac v0.13.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/services/keyring/vendor/hmac-0.13.0)
+   Compiling hmac v0.13.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/services/keyring/vendor/hmac-0.13.0)
    Compiling sha2 v0.11.1
-   Compiling hkdf v0.13.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/services/keyring/vendor/hkdf-0.13.0)
-   Compiling keyring-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/services/keyring)
+   Compiling hkdf v0.13.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/services/keyring/vendor/hkdf-0.13.0)
+   Compiling keyring-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/services/keyring)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.87s
      Running unittests src/lib.rs (target/security-ipc/debug/deps/nieuw_os_keyring_random_client-d7d7990876d3e37f)
 
