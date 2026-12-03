@@ -82,7 +82,7 @@ class NasBuildTests(unittest.TestCase):
         import build
         self.assertEqual(build.NAS_VOLUME_FAULT_FEATURES,
                          ("test-system-nas-fault-purge", "test-system-nas-fault-commit"))
-        self.assertTrue(set(build.NAS_VOLUME_FAULT_FEATURES) < set(build.NAS_FEATURES))
+        self.assertLess(set(build.NAS_VOLUME_FAULT_FEATURES), set(build.NAS_FEATURES))
         self.assertNotIn("native-system-nas-probe", build.NAS_VOLUME_FAULT_FEATURES)
 
     def test_a_feature_set_other_than_the_requested_one_is_rejected(self):
