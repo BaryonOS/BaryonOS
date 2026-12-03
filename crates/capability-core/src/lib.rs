@@ -63,7 +63,9 @@ pub const ANCHOR: u64 = 1 << 17;
 /// non-delegable, one holder (the trusted session service).
 pub const SESSION_ISSUE: u64 = 1 << 18;
 /// A03: read the kernel record of a sender's session. Manifest-only and
-/// non-delegable (task-grant broker, later the dialog service).
+/// non-delegable. Holders are exactly those A03 spec 4.2 names: the task-grant
+/// broker, later the dialog service, and the NAS service for its administrator
+/// ingress only (P04).
 pub const SESSION_OBSERVE: u64 = 1 << 19;
 /// L01 R3b (ADR-L01-ARTIFACT-MAP-20261127, implementation addendum of
 /// 2026-12-03): fill one artifact generation in `Filling` and seal it.
@@ -1195,7 +1197,8 @@ impl Engine {
     pub fn create_session_issue(&mut self, owner: u64) -> Result<u64, Error> {
         self.create_console_source(owner, SESSION_ISSUE)
     }
-    /// Manifest-only: only kernel bootstrap gives a trusted broker this.
+    /// Manifest-only: only kernel bootstrap gives this to one of the holders
+    /// that `SESSION_OBSERVE` names (A03 spec 4.2).
     pub fn create_session_observe(&mut self, owner: u64) -> Result<u64, Error> {
         self.create_console_source(owner, SESSION_OBSERVE)
     }

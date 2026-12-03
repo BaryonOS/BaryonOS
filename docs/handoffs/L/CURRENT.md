@@ -18,7 +18,15 @@ GitHub alone; a local session needs nothing beyond them.
   extended to L (ADR-SPECIALIST-TEAM-20261125, #527). Since 26 November L
   enqueues its own merge-ready pull requests in the merge queue; "BaryonOS - PR
   Bewaker" coordinates and verifies landings. Never `--admin`, never auto-merge;
-  CI pull requests go first.
+  CI pull requests do not jump the queue (#667 issuecomment-7376817595, which
+  supersedes the earlier CI-first order).
+- Shared allocations (capability bits, syscall numbers): before assigning one,
+  compare `main` with the open reservations in pull requests and issues; K
+  assigns kernel bits and codes.
+- Owner directive, 3 December 2026 (relayed by the PR guard): A owns the logical
+  artifact-read contract and its SDK compatibility; L keeps the AI/model-store
+  consumer and the mapping/fill implementation. L involves A only when a change
+  alters the contract meaning or the SDK interface.
 - Pre-enqueue checks: `mergeStateStatus` CLEAN, `autoMergeRequest` null, no
   unresolved review threads, no queued or in-progress run on the head; check
   `autoMergeRequest` again after enqueueing. A red `merge-hold` that reports only
@@ -55,11 +63,11 @@ GitHub alone; a local session needs nothing beyond them.
 | Field | Value |
 |---|---|
 | cycle_id | `L-20261202-golf-l01` |
-| Landed since 27 November | #624 mapping ADR (`6874c110`); #633 sealed artifact model and rights (`538eaa05`); #654 artifact generation binding (`893e1fe6`); #581 serde_json bump (`7561b381`); #660 bounded artifact read and inactive shared mapping tables (`bc12d35f`) |
-| Open | #688 S1 host policy (GOLF L01 R2a: dual-right refusal, artifact registry, contract rows `0xA0`–`0xA3`); this step-0 refresh of the L01 `delivery_review` rows |
+| Landed since 27 November | #624 mapping ADR (`6874c110`); #633 sealed artifact model and rights (`538eaa05`); #654 artifact generation binding (`893e1fe6`); #581 serde_json bump (`7561b381`); #660 bounded artifact read and inactive shared mapping tables (`bc12d35f`); #688 S1 host policy (`5f396525`, R2a); #703 S1 native activation (`1a8c9728`, R2b); #693 rows refresh (`c6de178b`, R0); #758 R9 slice 1 (`54c92a17`); #775 ring-3 SHA-256 verifier (`e5e45b9e`, R3a) |
+| Open | #785 R9 slice 2 (cancel-wait bound); #777 R3b `ARTIFACT_FILL` right and fill policy; this rows refresh |
 | Checklist | GOLF L01 on #667 ([issuecomment-7341938459](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7341938459)), boxes R0–R10; every L pull request names the box it closes |
 | Tracking | issue #534 (L01); tested heads, hosted runs and D3 assessments are recorded in each pull request |
-| Coordination | K owns and reviews kernel files and the artifact syscall codes; B gives GO on the security conditions (condition 1 done on #688; condition 2, system principals only with a native third-party-manifest refusal, is due in R2b before any kernel grant path) |
+| Coordination | K owns and reviews kernel files, capability bits and the artifact syscall codes; B gives GO on the security conditions (B's conditions 6 and 7 from the #777 GO bind R3c); A decides the artifact-read contract and SDK interface |
 | Score | 43/100; L01 open; L02 accepted |
 
 ## Resuming
@@ -83,13 +91,12 @@ through `NOS_TOKENIZER_SWEEP`); without them only the committed fixtures run.
 The single next safe action is stated in the latest `HANDOFF L` comment; the
 longer-term order follows the GOLF L01 checklist:
 
-1. R2a: land #688 after K's review of the registry and the artifact codes.
-2. R2b: S1 native activation in profile `native-ai-artifact` (syscalls
-   `0xA0`–`0xA3`, kernel-filled synthetic artifact, verifier/holder/peer
-   principals, design §5 tests 7–16, runner `tools/run_ai_artifact.py`); K
-   reviews kernel, paging and audit hunks, B gives GO on the grant path, and
-   the CI owner adds the hosted step.
-3. R3 S2 ring-3 verifier and loader; R4 S3 weight pool and private cap; R5
+1. R3b: land #777 (`ARTIFACT_FILL`, bit `1 << 20`).
+2. R3c: ring-3 loader through the block service with dispatch of `0xA4`/`0xA5`,
+   refusal without the right, binding only from the FILL grant and a
+   derive/transfer test on a FILL handle; the CI owner adds the hosted
+   `native-ai-artifact` step.
+3. R4 S3 weight pool and private cap; R5
    native Qwen inference of the agreed tasks; R6 measured bounds; R7 separate
    model download; R8 native network denial; R9 native failure paths; R10
    independent verification and evidence to the PR guard.

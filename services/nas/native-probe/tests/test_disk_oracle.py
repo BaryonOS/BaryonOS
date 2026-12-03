@@ -20,7 +20,7 @@ def snapshot():
     raw[:8] = b"NOSNAS01"
     struct.pack_into("<H", raw, 8, 1)
     struct.pack_into("<Q", raw, 16, 11)
-    raw[24:56] = b"NOSPROC1" + (11).to_bytes(8, "little") + bytes(16)
+    raw[24:56] = b"NOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
     raw[64:96] = bytes([0xA7]) * 32
     raw[96] = 4
     struct.pack_into("<Q", raw, 104, 2)
@@ -114,7 +114,7 @@ def resume_snapshot(revision, content, core, *, status=2, epoch=1, quota=128, gu
     raw[:8] = b"NOSNAS01"
     struct.pack_into("<H", raw, 8, 1)
     struct.pack_into("<Q", raw, 16, core)
-    raw[24:56] = b"NOSPROC1" + (11).to_bytes(8, "little") + bytes(16)
+    raw[24:56] = b"NOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
     raw[64:96] = NAMESPACE
     raw[96] = status
     struct.pack_into("<Q", raw, 104, epoch)

@@ -186,6 +186,8 @@ native-ai-job = ["fpu-context", "monotonic-clock"]
 native-sdk-app = ["milestone-m4"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
+# L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
+native-ai-artifact-load = ["native-ai-artifact"]
 test-sdk-app-denied = ["native-sdk-app"]
 # A03 grant broker; reuses the sdk-app dispatch with a three-process manifest.
 # ipc-wait: the broker probes client reply endpoints (A03-T2c-3, owner option A).
@@ -285,6 +287,12 @@ test-system-nas-revoke-repair = ["native-system-nas-probe"]
 # P04 box 5, TEST-only: the volume service answers revoke's PURGE or COMMIT Io.
 test-system-nas-fault-purge = ["native-system-nas-probe"]
 test-system-nas-fault-commit = ["native-system-nas-probe"]
+# P04 box 1, TEST-only refusal stages (STAGE 10, 11, 12): unbound admin,
+# Locked admin session, and a cold boot as another FIXTURE user. Like the
+# recover stage, each boots a read-only device (test-system-recover).
+test-system-nas-admin-unbound = ["native-system-nas-probe", "test-system-recover"]
+test-system-nas-admin-locked = ["native-system-nas-probe", "test-system-recover"]
+test-system-nas-recover-other-user = ["native-system-nas-probe", "test-system-recover"]
 # Real NIC integration; the base joint profile never probes or maps a NIC.
 native-system-net = ["native-system", "dep:virtio-net-driver"]
 test-system-net-recover = ["native-system-net", "test-system-recover"]

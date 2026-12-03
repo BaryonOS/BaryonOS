@@ -10,6 +10,7 @@ EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment
+from build_users import path_remaps
 
 def command(argv: list[str]) -> list[str]:
     """The cargo command. `--fixture-profile` (the `native-task-grant` broker
@@ -30,6 +31,7 @@ def main() -> int:
              "-C", "no-redzone=yes", "-C", "linker=rust-lld",
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000"]
+    flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-task-grant-broker"))
     print(json.dumps({"command": run, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)

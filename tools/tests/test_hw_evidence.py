@@ -329,7 +329,7 @@ class RepositoryStateTests(unittest.TestCase):
         """The live catalogue must agree with its recorded decisions and, until a recorded owner decision changes
         the live state, every protocol stays blocked (pinned below)."""
         summary = hw_evidence.check()
-        self.assertEqual(summary["protocols"], 7)
+        self.assertEqual(summary["protocols"], len(hw_evidence.PROTOCOL_IDS))
         # Live-state pins: change them only together with the recorded owner decision that readies a protocol.
         self.assertEqual(summary["ready"], [])
         protocols = hw_evidence.load_protocols()
@@ -635,7 +635,8 @@ class RepositoryStateTests(unittest.TestCase):
                     hw_evidence.EvidenceError, f"H05-S5: ready while owner decision.*{re.escape(reason)}"):
                 hw_evidence.load_protocols(self.root)
         # A protocol that is not ready takes no owner-decision check: the committed state loads unchanged.
-        self.assertEqual(sorted(p["status"] for p in hw_evidence.load_protocols().values()), ["blocked"] * 7)
+        self.assertEqual(sorted(p["status"] for p in hw_evidence.load_protocols().values()),
+                         ["blocked"] * len(hw_evidence.PROTOCOL_IDS))
 
     def test_outcome_rejects_unexpected_restarts(self):
         protocols = hw_evidence.load_protocols()
@@ -1211,6 +1212,76 @@ class SanitiseTests(unittest.TestCase):
         self.assertEqual(hw_evidence.sanitise_lines(r03, ["INSTALL:TARGET:NVME:0000:01:00.0"]),
                          ["INSTALL:TARGET:NVME:0000:01:00.0"])
 
+    def test_no_refusal_or_output_carries_a_raw_canary(self):
+        """N2 (#773): a synthetic canary in every raw position must never reach a message or the sanitised output.
+
+        Positions: each inventory key level and leaf value, malformed and non-UTF-8 bytes, a tail on each serial
+        line and on each marker family, plus grammar-shaped values that reach the contradiction checks. A refusal
+        may name markers, line numbers, counts and closed-set values only (#716 C1)."""
+        canary = "Qz7xKw9vJm"
+        needles = [canary[index:index + 6] for index in range(len(canary) - 5)]
+        base_inventory, base_lines = physical_inventory(), self.fixture.serial_lines()
+
+        def leaf_paths(node, path=()):
+            items = node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ()
+            if not items and not isinstance(node, (dict, list)):
+                yield path
+            for key, value in items:
+                yield from leaf_paths(value, path + (key,))
+
+        def changed(path, value):
+            inventory = copy.deepcopy(base_inventory)
+            node = inventory
+            for key in path[:-1]:
+                node = node[key]
+            node[path[-1]] = value
+            return inventory
+
+        def encoded(lines):
+            return "\n".join(lines).encode() + b"\n"
+
+        raw = json.dumps(base_inventory).encode()
+        cases = [(bad, encoded(base_lines)) for bad in (b'{"' + canary.encode() + b'":', b"\xff" + canary.encode(),
+                                                         canary.encode())]
+        cases.append((raw, b"\xff" + canary.encode() + b"\n" + encoded(base_lines)))
+        for path in leaf_paths(base_inventory):
+            cases.append((json.dumps(changed(path, canary)).encode(), encoded(base_lines)))
+        for path in [()] + [path[:-1] for path in leaf_paths(base_inventory) if len(path) > 1]:
+            inventory = copy.deepcopy(base_inventory)
+            node = inventory
+            for key in path:
+                node = node[key]
+            node[canary] = "x"
+            cases.append((json.dumps(inventory).encode(), encoded(base_lines)))
+        # Grammar-shaped values: a listed-length CPUID vendor, a PCI address and a PCI vendor absent from the log.
+        for path, value in ((("cpuid", "vendor"), "Qz7xKw9vJmT4"), (("pci", 0, "address"), "0000:7a:1f.3"),
+                            (("pci", 0, "vendor"), "9bdf")):
+            cases.append((json.dumps(changed(path, value)).encode(), encoded(base_lines)))
+            needles.append(value)
+        prefixes = {line.split(":", 1)[0] + ":" for line in base_lines} | {
+            "HWINV:CPUID:", "HWINV:CPUID:VENDOR=", "HWINV:SECUREBOOT=", "HWINV:ACPI:DMAR=", "HWINV:PCI:",
+            "HWINV:PCI:COUNT=", "HDA:PLAYBACK:START:MS=", hw_evidence.INSTALL_TARGET}
+        for index, line in enumerate(base_lines):
+            for tail in (canary, ":" + canary, " " + canary):
+                cases.append((raw, encoded(base_lines[:index] + [line + tail] + base_lines[index + 1:])))
+        for prefix in sorted(prefixes):
+            cases.append((raw, encoded(base_lines + [prefix + canary])))
+        self.assertGreater(len(cases), 60)
+        for number, (inventory, log) in enumerate(cases):
+            with self.subTest(case=number):
+                try:
+                    result = hw_evidence.sanitise("HW-INV", inventory, log, self.root)
+                except hw_evidence.EvidenceError as error:
+                    text = str(error)
+                else:
+                    text = (result["inventory"] + result["transcript"]).decode()
+                self.assertFalse([needle for needle in needles if needle in text], text)
+        # The file wrapper names no raw path either.
+        with self.assertRaises(hw_evidence.EvidenceError) as caught:
+            missing = Path(tempfile.gettempdir()) / canary
+            hw_evidence.sanitise_files("HW-INV", missing, missing, self.root / "out", self.root)
+        self.assertFalse([needle for needle in needles if needle in str(caught.exception)])
+
     def test_sanitisation_cannot_change_the_outcome(self):
         lines = self.fixture.serial_lines()
         # The only boot marker carries trailing bytes: the raw run fails, a bare marker would pass.
@@ -1323,6 +1394,52 @@ class ProtocolEvidenceTests(unittest.TestCase):
     def rejects(self, name: str, reason: str):
         with self.assertRaisesRegex(hw_evidence.EvidenceError, reason):
             hw_evidence.validate_record(name, self.root)
+
+    def test_r02_record_requires_a_valid_rig_object(self):
+        self.use("R02-PERF")
+        (self.root / "docs/verification/r02-physical-protocol-20261202").mkdir(parents=True)
+        directory = RECORD.rsplit("/", 1)[0]
+        results = self.fixture.write(f"{directory}/results.json", b'{"samples": []}\n')
+
+        def rig(**changes):
+            value = dict(kind="input-to-display", method="r02-physical-protocol-20261202",
+                         firmware_sha256="4" * 64, firmware_source_commit="5" * 40,
+                         usb_interfaces=["hid-keyboard", "hid-mouse"], usb_speed="full", poll_interval_us=1000,
+                         logging="microsd", placements=["P1", "P2"], armed_after_desktop_marker=True,
+                         calibration_passed=True, results=[results])
+            value.update(changes)
+            return value
+
+        self.assertTrue(hw_evidence.validate_record(self.signed(rig=rig()), self.root)["passed"])
+        self.assertTrue(hw_evidence.validate_record(self.signed(rig=rig(usb_speed="high", poll_interval_us=125)),
+                                                    self.root)["passed"])
+        for value, reason in [
+                (None, "unknown or missing keys"),
+                (rig(display_serial="X"), "unknown or missing keys"),
+                (rig(kind="other"), "rig kind"),
+                (rig(method="r02-physical-protocol-20261201"), "rig method"),
+                (rig(method="r02-physical-protocol-amendment-20270101"), "rig method"),  # no such directory
+                (rig(method="../r02-physical-protocol-20261202"), "rig method"),
+                (rig(firmware_sha256="4" * 63), "firmware_sha256"),
+                (rig(firmware_source_commit="5" * 12), "firmware_source_commit"),
+                (rig(usb_interfaces=["hid-keyboard", "hid-mouse", "cdc-serial"]), "usb_interfaces"),
+                (rig(usb_speed="super"), "usb_speed"),
+                (rig(poll_interval_us=1500), "poll_interval_us"),
+                (rig(usb_speed="high", poll_interval_us=100), "poll_interval_us"),
+                (rig(poll_interval_us=True), "poll_interval_us"),
+                (rig(logging="network"), "rig logging"),
+                (rig(placements=["P1", "P1"]), "placements"),
+                (rig(placements=["p1 left"]), "placements"),
+                (rig(armed_after_desktop_marker=False), "arming after the desktop marker"),
+                (rig(calibration_passed=False), "passed calibration"),
+                (rig(results=[]), "at least one"),
+                (rig(results=[dict(results, sha256="0" * 64)]), "SHA-256 mismatch"),
+                (rig(results=[results, results]), "name a file twice")]:
+            with self.subTest(reason=reason, value=value):
+                self.rejects(self.signed(rig=value), reason)
+        # Only bound results files are allowed next to the record (default deny).
+        self.fixture.write(f"{directory}/samples-raw.log", b"t0=1 t1=2\n")
+        self.rejects(self.signed(rig=rig()), "outside the record")
 
     def test_s3_requires_hw_inv_and_s5(self):
         self.use("H05-S3")
