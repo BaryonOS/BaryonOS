@@ -495,6 +495,9 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
                   parent_case=parent, volume_directory=str(volume_dir), before_sha256=before, after_sha256=after,
                   archive_before_sha256=archive_before, archive_after_sha256=archive_after,
                   archive_flip=archive_flip, run_directory=str(run_dir), kernel_sha256=manifest["kernel"]["sha256"],
+                  loader_sha256=manifest["loader"]["sha256"],
+                  ring3_sha256={key: value for key, value in (manifest.get("volume_docs") or {}).items()
+                                if key.endswith("_sha256")},
                   volume_docs=manifest.get("volume_docs"), stdout=out, stderr=err, passed=False)
     try:
         expected = expected_markers(case)

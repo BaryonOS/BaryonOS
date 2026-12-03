@@ -185,3 +185,15 @@ M6e gate or only `host-quality`.
    raw exit 33 and the oracle check.
 6. Open a draft PR with the pin moves; B reviews the Security Floor parts (the
    test-ID feature gate, the grants).
+7. Landing record (R's five-field check for GOLF-2). Done in the step-4 PR:
+   each M6e stage records `kernel_feature`, the kernel, loader and ring-3
+   ELF SHA-256 values, and the gate summary carries `source_commit` next to
+   `source_sha256`. M6e runs on `merge_group`, which binds the queue commit.
+   Open, for the next code steps:
+   - a hosted red control: a reserved red profile (D1 bypassed) whose stage
+     must end with raw exit 35, so the red result is not only a local claim;
+   - an R5 product profile, and the native N19/N20 stages (R5/R6 mapping of
+     VOLUME-ENDPOINT-BINDINGS.md 5.1);
+   - R5 native, R6 and R8 evidence with a committed record under a new
+     `docs/verification/` child directory. Artifact and image retention stays
+     with CI.

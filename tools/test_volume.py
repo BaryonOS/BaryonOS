@@ -87,8 +87,10 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
 def main() -> int:
     frozen = source_hash()
     tests = test_inputs()
+    # Bind the content hash to a git commit (CI: the checked-out PR or queue SHA).
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     summary = {"schema_version": 1, "source_fingerprint_version": 3, "source_sha256": frozen,
-               "test_inputs": tests, "status": "running", "passed": False, "host": [], "stages": []}
+               "source_commit": commit or None, "test_inputs": tests, "status": "running", "passed": False, "host": [], "stages": []}
     path = BUILD / "volume-gate.json"
     save_json(path, summary)
     for command in HOST:
@@ -113,6 +115,10 @@ def main() -> int:
         report, volume = run_volume(case, volumes.get(parent))
         volumes[case] = volume
         summary["stages"].append({"case": case, "parent": parent, "passed": report["passed"],
+                                  "kernel_feature": report["kernel_feature"],
+                                  "kernel_sha256": report["kernel_sha256"],
+                                  "loader_sha256": report["loader_sha256"],
+                                  "ring3_sha256": report["ring3_sha256"],
                                   "run_directory": report["run_directory"],
                                   "volume_identity": report["volume_identity"],
                                   "before_sha256": report["before_sha256"],
