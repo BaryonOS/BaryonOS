@@ -37,7 +37,9 @@ VOLUME_L2_CASES = ("l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-resto
 # U05-N1 settings app replaces volume-app in these cases (tools/run_settings.py).
 VOLUME_SETTINGS_CASES = ("settings", "settings-recover")
 # S09 R5 destination stages on the device-1 disk (docs/implementation/S09-R5-DEST-FORMAT.md).
-VOLUME_DEST_CASES = ("dest-format",)
+# RED_* stages are red controls: they must fail (raw exit 35) and never count as green.
+VOLUME_DEST_RED_CASES = ("dest-format-red",)
+VOLUME_DEST_CASES = ("dest-format", *VOLUME_DEST_RED_CASES)
 VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",

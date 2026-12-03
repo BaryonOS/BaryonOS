@@ -479,6 +479,8 @@ test-volume-k5 = ["test-volume-archive-device"]
 # destination service, slot 2 the test-only dest-dialog, on a blank disk-1
 # scope; case 34; never with k5 or the N38 profiles.
 test-volume-dest-format = ["test-volume-archive-device", "monotonic-clock"]
+# RED control (K reservation, GOLF-2): bypasses D1 only; its stage must fail with raw exit 35.
+test-volume-dest-format-red = ["test-volume-dest-format"]
 # S09 phase 3 L2 export/restore on the device-1 archive disk (cases 25-28).
 test-volume-l2-export = ["test-volume-archive-device"]
 test-volume-l2-restore = ["test-volume-archive-device"]

@@ -59,7 +59,7 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
                "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify",
                "install", "install-recover", "install-cut",
                "l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut",
-               "o13-latch", "o13-latch-0x44", "k5", "dest-format")}}
+               "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red")}}
 CUT_MARKER = {"cut-data": "VOLUME:CUT:DATA", "cut-table": "VOLUME:CUT:TABLE", "cut-txn": "VOLUME:CUT:TXN",
               "archive-disk-cut": "VOLUME:CUT:ARCHIVE", "install-cut": "VOLUME:CUT:INSTALL",
               "l2-restore-cut": "VOLUME:CUT:L2_RESTORE"}
@@ -79,7 +79,10 @@ READ_ONLY = ("recover", "recover-cut", "corrupt", "foreign", "install-recover", 
 # Cases that always start from a fresh image; every other case needs the image
 # its allowed parent left.
 FRESH = ("normal", "cut-data", "cut-table", "cut-txn", "corrupt", "foreign", "install", "install-cut",
-         "o13-latch", "o13-latch-0x44", "k5", "dest-format")
+         "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red")
+# Red controls (K reservation, GOLF-2): the stage passes only when the guest
+# fails as specified; a raw exit 33 there is a failure.
+RED = {"dest-format-red": "VOLUME:FAIL:APP_RESULT"}
 ALLOWED_PARENTS = frozenset({
     ("recover", "normal"), ("recover-cut", "cut-data"),
     ("recover-cut", "cut-table"), ("recover-cut", "cut-txn"),
@@ -421,7 +424,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         # Disk 0 is the fresh image above; disk 1 a fresh disk of canaries.
         disk1 = disk1_image(DISK1_SECTORS)
         (volume_dir / "archive.img").write_bytes(disk1)
-    elif case == "dest-format":
+    elif case in ("dest-format", "dest-format-red"):
         # Disk 1: canaries around the blank destination scope FORMAT requires.
         blank = bytearray(disk1_image(dest_format_check.DISK_SECTORS))
         lo = dest_format_check.SCOPE_FIRST * SECTOR
@@ -500,55 +503,59 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
                                 if key.endswith("_sha256")},
                   volume_docs=manifest.get("volume_docs"), stdout=out, stderr=err, passed=False)
     try:
-        expected = expected_markers(case)
-        if controlled(out) != list(expected):
-            raise ValueError(f"marker sequence mismatch: {controlled(out)}")
-        if any(marker in line for line in out.splitlines() for marker in FAILURES):
-            raise ValueError("failure marker present")
-        if case in CUT_MARKER:
-            if not (killed and running and not timed_out):
-                raise ValueError("cut was not followed by a real host kill of a live guest")
-        elif rc != 33 or timed_out:
-            raise ValueError(f"raw exit {rc}, timeout {timed_out}")
-        if case in READ_ONLY and after != before:
-            raise ValueError("read-only case changed the image")
-        evidence = numbers(out)
-        oracle = None
-        if case in DISK_CASES:
-            oracle = check_disk(case, before_bytes, image.read_bytes(),
-                                disk1, archive_image.read_bytes() if archive_image else None,
-                                evidence, archive_reference)
-        elif case in ("corrupt", "foreign"):
-            try:
-                volume_disk.analyse(image.read_bytes())
-                raise ValueError(f"oracle accepted the {case} fixture")
-            except ValueError as error:
-                if "accepted" in str(error):
-                    raise
-                oracle = {"refused": str(error)}
-        elif case in INSTALL_CASES or (case, parent) == ("recover-cut", "install-cut"):
-            oracle = analyse_v3(image.read_bytes())
-            check_install(case, oracle, evidence)
-        elif case == "o13-latch":
-            oracle = check_latch(out, evidence, disk1, archive_image.read_bytes())
-            oracle["volume"] = volume_disk.analyse(image.read_bytes())
-        elif case == "o13-latch-0x44":
-            oracle = check_latch_0x44(out, evidence, disk1, archive_image.read_bytes())
-            oracle["volume"] = volume_disk.analyse(image.read_bytes())
-        elif case == "dest-format":
-            failures = (dest_format_check.check_output(out, rc) + dest_format_check.check_kernel(out)
-                        + dest_format_check.check_image(disk1, archive_image.read_bytes()))
-            if failures:
-                raise ValueError("; ".join(failures))
-            oracle = {"dest": dest_format_check.markers(out)[0], "volume": volume_disk.analyse(image.read_bytes())}
-        elif case == "k5":
-            oracle = check_k5(evidence, disk1, archive_image.read_bytes())
-            oracle["volume"] = volume_disk.analyse(image.read_bytes())
-        elif case.startswith("archive-"):
-            oracle = check_archive(case, before_bytes, image.read_bytes(), evidence, archive_reference)
+        if case in RED:
+            evidence, oracle = numbers(out), check_red(case, rc, timed_out, out, disk1, archive_image.read_bytes())
+            report["red_control"] = True
         else:
-            oracle = volume_disk.analyse(image.read_bytes())
-            check_state(case, oracle, evidence, parent)
+            expected = expected_markers(case)
+            if controlled(out) != list(expected):
+                raise ValueError(f"marker sequence mismatch: {controlled(out)}")
+            if any(marker in line for line in out.splitlines() for marker in FAILURES):
+                raise ValueError("failure marker present")
+            if case in CUT_MARKER:
+                if not (killed and running and not timed_out):
+                    raise ValueError("cut was not followed by a real host kill of a live guest")
+            elif rc != 33 or timed_out:
+                raise ValueError(f"raw exit {rc}, timeout {timed_out}")
+            if case in READ_ONLY and after != before:
+                raise ValueError("read-only case changed the image")
+            evidence = numbers(out)
+            oracle = None
+            if case in DISK_CASES:
+                oracle = check_disk(case, before_bytes, image.read_bytes(),
+                                    disk1, archive_image.read_bytes() if archive_image else None,
+                                    evidence, archive_reference)
+            elif case in ("corrupt", "foreign"):
+                try:
+                    volume_disk.analyse(image.read_bytes())
+                    raise ValueError(f"oracle accepted the {case} fixture")
+                except ValueError as error:
+                    if "accepted" in str(error):
+                        raise
+                    oracle = {"refused": str(error)}
+            elif case in INSTALL_CASES or (case, parent) == ("recover-cut", "install-cut"):
+                oracle = analyse_v3(image.read_bytes())
+                check_install(case, oracle, evidence)
+            elif case == "o13-latch":
+                oracle = check_latch(out, evidence, disk1, archive_image.read_bytes())
+                oracle["volume"] = volume_disk.analyse(image.read_bytes())
+            elif case == "o13-latch-0x44":
+                oracle = check_latch_0x44(out, evidence, disk1, archive_image.read_bytes())
+                oracle["volume"] = volume_disk.analyse(image.read_bytes())
+            elif case == "dest-format":
+                failures = (dest_format_check.check_output(out, rc) + dest_format_check.check_kernel(out)
+                            + dest_format_check.check_image(disk1, archive_image.read_bytes()))
+                if failures:
+                    raise ValueError("; ".join(failures))
+                oracle = {"dest": dest_format_check.markers(out)[0], "volume": volume_disk.analyse(image.read_bytes())}
+            elif case == "k5":
+                oracle = check_k5(evidence, disk1, archive_image.read_bytes())
+                oracle["volume"] = volume_disk.analyse(image.read_bytes())
+            elif case.startswith("archive-"):
+                oracle = check_archive(case, before_bytes, image.read_bytes(), evidence, archive_reference)
+            else:
+                oracle = volume_disk.analyse(image.read_bytes())
+                check_state(case, oracle, evidence, parent)
         report.update(evidence=evidence, oracle=oracle, passed=source_hash() == frozen)
         if not report["passed"]:
             raise ValueError("source changed during run")
@@ -630,6 +637,19 @@ def check_latch_0x44(stdout: str, evidence: dict[str, int], disk1_before: bytes,
     if changed != [3, 12] or LATCH_REFUSED in disk1_after:
         raise ValueError(f"device 1 changed outside the admitted WRITEs: sectors {changed[:8]}")
     return {"events": expected, "latch": {label: evidence[label] for label in LATCH44_EVIDENCE}}
+
+
+def check_red(case: str, rc: int, timed_out: bool, out: str, disk1_before: bytes, disk1_after: bytes) -> dict:
+    """A red control passes only when the guest fails as specified (raw exit 35
+    and its failure marker, no pass marker) and the broker left disk 1 untouched."""
+    lines = out.splitlines()
+    if rc != 35 or timed_out:
+        raise ValueError(f"red control: raw exit {rc}, timeout {timed_out}, expected 35")
+    if RED[case] not in lines or "DEST:CASE:dest-format:PASS" in lines or "VOLUME:PASS" in lines:
+        raise ValueError(f"red control: expected {RED[case]} and no pass marker")
+    if disk1_after != disk1_before:
+        raise ValueError("red control: disk 1 changed although the broker refuses the bypass")
+    return {"red": RED[case]}
 
 
 def check_k5(evidence: dict[str, int], disk1_before: bytes, disk1_after: bytes) -> dict:

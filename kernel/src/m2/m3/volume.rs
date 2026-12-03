@@ -936,6 +936,11 @@ mod dest_test {
 
     /// D1: a request on the dest object maps only through `dest_scope::absolute`.
     pub(super) fn sector(key: u64, relative: u64) -> Option<Result<u64, i64>> {
+        // RED control only: the relative sector used as absolute, so the
+        // broker's scope check must refuse it and the stage must fail.
+        #[cfg(feature = "test-volume-dest-format-red")]
+        return (key == KEY.load(Relaxed)).then_some(Ok(relative));
+        #[cfg(not(feature = "test-volume-dest-format-red"))]
         (key == KEY.load(Relaxed)).then(|| dest_scope::absolute(relative, 1).ok_or(-5))
     }
 

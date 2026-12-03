@@ -81,7 +81,9 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         ("l2-used", "l2-restore"), ("l2-restore-cut", "l2-export"), ("recover-l2-cut", "l2-restore-cut"),
         ("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
         # S09 R5 step 4: FORMAT of the disk-1 destination scope (S09-R5-DEST-FORMAT.md).
-        ("dest-format", None)]
+        ("dest-format", None),
+        # Red control (K reservation): D1 bypassed; must end with raw 35, never green.
+        ("dest-format-red", None)]
 
 
 def main() -> int:
@@ -116,6 +118,7 @@ def main() -> int:
         volumes[case] = volume
         summary["stages"].append({"case": case, "parent": parent, "passed": report["passed"],
                                   "kernel_feature": report["kernel_feature"],
+                                  "red_control": report.get("red_control", False),
                                   "kernel_sha256": report["kernel_sha256"],
                                   "loader_sha256": report["loader_sha256"],
                                   "ring3_sha256": report["ring3_sha256"],

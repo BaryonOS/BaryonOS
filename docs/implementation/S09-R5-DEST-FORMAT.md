@@ -189,9 +189,13 @@ M6e gate or only `host-quality`.
    each M6e stage records `kernel_feature`, the kernel, loader and ring-3
    ELF SHA-256 values, and the gate summary carries `source_commit` next to
    `source_sha256`. M6e runs on `merge_group`, which binds the queue commit.
+   The hosted red control is the M6e stage `dest-format-red` (kernel feature
+   `test-volume-dest-format-red`, reserved by K). It bypasses only D1, the
+   relative sector used as absolute. `run_volume.check_red` accepts the stage
+   only with raw exit 35, `VOLUME:FAIL:APP_RESULT`, no pass marker and disk 1
+   unchanged, and the gate summary marks it `red_control`. A raw 33 there
+   fails. The M6e plan is now 37 runs.
    Open, for the next code steps:
-   - a hosted red control: a reserved red profile (D1 bypassed) whose stage
-     must end with raw exit 35, so the red result is not only a local claim;
    - an R5 product profile, and the native N19/N20 stages (R5/R6 mapping of
      VOLUME-ENDPOINT-BINDINGS.md 5.1);
    - R5 native, R6 and R8 evidence with a committed record under a new

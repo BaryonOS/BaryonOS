@@ -120,5 +120,29 @@ class KernelEvidence(unittest.TestCase):
         self.assertTrue(fc.check_kernel(self.GOOD.replace(good, swapped)))
 
 
+class RedControl(unittest.TestCase):
+    """The dest-format-red stage passes only as red (K reservation, GOLF-2)."""
+
+    def setUp(self):
+        import run_volume
+        self.rv = run_volume
+        self.out = "boot\nVOLUME:MANIFEST:PASS\nVOLUME:FAIL:APP_RESULT"
+
+    def test_specified_failure_passes_as_red(self):
+        self.assertEqual(self.rv.check_red("dest-format-red", 35, False, self.out, b"d", b"d"),
+                         {"red": "VOLUME:FAIL:APP_RESULT"})
+        self.assertIn("dest-format-red", self.rv.FRESH)
+        self.assertEqual(self.rv.FEATURE["dest-format-red"], "test-volume-dest-format-red")
+
+    def test_green_or_other_failure_is_refused(self):
+        green = self.out.replace("VOLUME:FAIL:APP_RESULT", "DEST:CASE:dest-format:PASS\nVOLUME:PASS")
+        for rc, out, after in ((33, self.out, b"d"), (35, green, b"d"), (35, self.out, b"x"),
+                               (35, self.out.replace("APP_RESULT", "OTHER"), b"d")):
+            with self.subTest(rc=rc, after=after), self.assertRaises(ValueError):
+                self.rv.check_red("dest-format-red", rc, False, out, b"d", after)
+        with self.assertRaises(ValueError):
+            self.rv.check_red("dest-format-red", 35, True, self.out, b"d", b"d")
+
+
 if __name__ == "__main__":
     unittest.main()
