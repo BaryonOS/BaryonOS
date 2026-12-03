@@ -44,8 +44,21 @@ const SLIRP_INTERNET: bool = cfg!(feature = "test-net-service-slirp-internet");
             feature = "test-net-service-slirp-stale"
         )
     ),
+    all(
+        feature = "test-net-service-link",
+        any(
+            feature = "test-net-service-slirp-timeout",
+            feature = "test-net-service-slirp-truncated",
+            feature = "test-net-service-slirp-stale",
+            feature = "test-net-service-slirp-internet"
+        )
+    ),
 ))]
 compile_error!("at most one N02 isolated resolver fixture per build");
+/// Mode 12: one QMP link down/up on the libslirp uplink (N02 box 6).
+const SLIRP_LINK: bool = SLIRP && LINK;
+/// The scripted resolver's answer for the public name in modes 9, 10 and 12.
+const FIXTURE_ADDRESS: u64 = 0x5db8_d822;
 /// The external destination of mode 11 (1.1.1.1) and its only TCP port.
 const INTERNET_PEER: u64 = 0x0101_0101;
 const INTERNET_PORT: u64 = 80;
@@ -58,6 +71,8 @@ const MODE: u64 = if SLIRP_TIMEOUT {
     10
 } else if SLIRP_INTERNET {
     11
+} else if SLIRP_LINK {
+    12
 } else if SLIRP {
     7
 } else {
@@ -446,6 +461,8 @@ fn check_slirp(service: &[u64; 35]) {
         10 => (7, 3, 1, 0),
         // Mode 11 adds app B's refused open of 1.1.1.1:81 (one-port grant).
         11 => (8, 2, 0, 0),
+        // Mode 12 adds app A's fresh query after the re-lease.
+        12 => (7, 3, 0, 0),
         _ => (7, 2, 0, 0),
     };
     require(
@@ -462,15 +479,22 @@ fn check_slirp(service: &[u64; 35]) {
             && service[20] == 0,
         b"SLIRP_SERVICE_EVIDENCE",
     );
+    // Mode 12: two libslirp leases of the same address, one withdrawal by
+    // the link drop, one observed down and two ups (initial sample included).
+    let (leases, withdrawals, downs, ups) = if SLIRP_LINK {
+        (2, 1, 1, 2)
+    } else {
+        (1, 0, 0, 0)
+    };
     require(
-        service[21] == 1
-            && service[22] == 0
+        service[21] == leases
+            && service[22] == withdrawals
             && subnet_host(service[23])
             && service[24] == service[23]
             && service[26] > 0
             && service[27] == 0
-            && service[33] == 0
-            && service[34] == 0,
+            && service[33] == downs
+            && service[34] == ups,
         b"SLIRP_LEASE_EVIDENCE",
     );
     require(
@@ -489,6 +513,18 @@ fn check_slirp(service: &[u64; 35]) {
         8 => (300..700).contains(&a[30]) && a[31] == 0,
         9 => a[30] == 12 && a[31] == 0,
         10 => (300..700).contains(&a[30]) && a[31] == FRESH_ADDRESS,
+        // First answer, then withdrawal (service 592), the app's first Again
+        // (632), the re-lease (616), the fresh answer (640) and its address.
+        12 => {
+            let (withdrawn, rebound) = (service[25], service[28]);
+            a[33] == FIXTURE_ADDRESS
+                && a[32] == FIXTURE_ADDRESS
+                && a[29] != 0
+                && a[29] < withdrawn
+                && withdrawn <= a[30]
+                && a[30] <= rebound
+                && rebound <= a[31]
+        }
         _ => true,
     };
     require(fixture, b"SLIRP_FIXTURE_EVIDENCE");
