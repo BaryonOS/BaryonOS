@@ -52,6 +52,53 @@ def sdk_dependency_artifact(stdout, build):
     return library
 
 
+CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index#"
+# Root Cargo.lock closure of sha2 0.10.9 (force-soft, as crates/update-core) for
+# x86_64-unknown-none; generic-array's build script runs version_check on the host.
+SHA2_CLOSURE = ("sha2@0.10.9", "digest@0.10.7", "block-buffer@0.10.4", "crypto-common@0.1.7",
+                "generic-array@0.14.7", "typenum@1.20.1", "cpufeatures@0.2.17", "cfg-if@1.0.5")
+SHA2_HOST_ONLY = ("version_check@0.9.5",)
+
+
+def sha2_dependency_command(root, build):
+    """The artifact verifier's SHA-256: the root lockfile's sha2 0.10.9, no network."""
+    return ["cargo", "+1.100.0", "rustc", "--locked", "--offline", "--release",
+            "--manifest-path", str(root / "Cargo.toml"), "-p", "sha2@0.10.9", "--lib",
+            "--target", "x86_64-unknown-none", "--target-dir", str(build / "sha2-dependency-target"),
+            "--message-format=json", "--", "-C", "panic=abort", "-C", "opt-level=2",
+            "-C", "code-model=small", "-C", "relocation-model=static", "-C", "no-redzone=yes"]
+
+
+def sha2_dependency_artifacts(stdout, build):
+    """Exactly the locked closure's target rlibs from this Cargo invocation, sha2 force-soft only."""
+    messages = [json.loads(line) for line in stdout.splitlines() if line.strip()]
+    if not any(item.get("reason") == "build-finished" and item.get("success") is True for item in messages):
+        raise ValueError("Locked sha2 build did not finish")
+    release = build / "sha2-dependency-target/x86_64-unknown-none/release"
+    found = {}
+    for item in messages:
+        if item.get("reason") != "compiler-artifact":
+            continue
+        package = str(item.get("package_id", ""))
+        name = package.removeprefix(CRATES_IO)
+        if name == package or (name not in SHA2_CLOSURE and name not in SHA2_HOST_ONLY):
+            raise ValueError(f"Unexpected sha2 dependency {package}")
+        if name == "sha2@0.10.9" and item.get("features") != ["force-soft"]:
+            raise ValueError("sha2 must build with exactly the force-soft feature")
+        libraries = [Path(path) for path in item.get("filenames", []) if path.endswith(".rlib")]
+        if name in SHA2_HOST_ONLY or not libraries:
+            continue  # host build-script dependency or a build-script unit
+        if len(libraries) != 1 or name in found:
+            raise ValueError(f"Missing or ambiguous rlib for {name}")
+        library = libraries[0]
+        if ".." in library.parts or not library.is_relative_to(release) or library.is_symlink() or not library.is_file():
+            raise ValueError(f"{name} artifact escaped the isolated target")
+        found[name] = library
+    if set(found) != set(SHA2_CLOSURE):
+        raise ValueError("Incomplete locked sha2 closure")
+    return found
+
+
 def inspect_user(path):
     data = path.read_bytes()
     if len(data) < 64 or data[:7] != b"\x7fELF\x02\x01\x01":
@@ -136,6 +183,22 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
                     "-o", str(runtime)], "build-sdk-runtime")
         args += ["--cfg=nos_sdk_runtime", "--extern", f"nieuw_os_sdk_runtime={runtime}",
                  "-L", f"dependency={BUILD / 'users'}"]
+    if kind == "artifact":
+        result = run_logged(sha2_dependency_command(ROOT, BUILD), "build-artifact-sha2")
+        selected = sha2_dependency_artifacts(result.stdout, BUILD)
+        sha2_dir = BUILD / "users/artifact-sha2"
+        shutil.rmtree(sha2_dir, ignore_errors=True)
+        sha2_dir.mkdir()
+        sha2_libraries = {}
+        for name, library in selected.items():
+            shutil.copyfile(library, sha2_dir / library.name)
+            if sha256(library) != sha256(sha2_dir / library.name):
+                raise ValueError("sha2 dependency changed while copying")
+            sha2_libraries[name] = sha2_dir / library.name
+        # The default full RELRO makes calls to memcpy/memset go through a .got that
+        # the exactly-one-page DATA segment has no room for; direct calls need none.
+        args += ["-C", "relro-level=off", "--extern", f"sha2={sha2_libraries['sha2@0.10.9']}",
+                 "-L", f"dependency={sha2_dir}"]
     libraries = {}
     if document_session:
         libraries["nieuw_os_sdk_runtime"] = runtime
@@ -172,6 +235,10 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
                 "linker_sha256": sha256(linker), **inspect_user(output)}
     if kind == "m6b":
         manifest["short_poll_test_fixture"] = short_poll
+    if kind == "artifact":
+        manifest["sha2_dependency"] = {"lockfile": "Cargo.lock", "lockfile_sha256": sha256(ROOT / "Cargo.lock"),
+                                       "features": ["force-soft"],
+                                       "rlib_sha256": {name: sha256(path) for name, path in sorted(sha2_libraries.items())}}
     if kind == "m5":
         modules = ("userspace/m5_probe.rs", "userspace/m5_runtime.rs",
                    "services/block/src/wire.rs", "services/block/src/user_service.rs")

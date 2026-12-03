@@ -24,6 +24,21 @@ mod m2;
     )
 ))]
 compile_error!("B01-T2 keyring cases exist only in the current m2 kernel");
+// The legacy NAS module handles only the recover stage; any other stage would run plain.
+#[cfg(all(
+    feature = "native-smp-legacy",
+    any(
+        feature = "test-system-nas-interrupt",
+        feature = "test-system-nas-repair",
+        feature = "test-system-nas-offline",
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-revoke-repair",
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-fault-commit"
+    )
+))]
+compile_error!("NAS stages other than recover exist only in the current m2 kernel");
 // The B01-T2 fixtures change shared broker paths; keep them out of the system profile.
 #[cfg(all(
     feature = "native-system",

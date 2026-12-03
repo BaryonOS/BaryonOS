@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "d7743678dce5d2be27fe08c36e66a8f9a22508b5",
+  "assessment_basis": "parent_commit",
+  "branch": "g/pr-responsibility-20261202",
+  "task": "One PR-lifecycle responsibility rule and the post-clear reading rule in the role contract, handoffs README and AGENTS.md",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance wording only; no criterion, implementation or evidence changes."
+}

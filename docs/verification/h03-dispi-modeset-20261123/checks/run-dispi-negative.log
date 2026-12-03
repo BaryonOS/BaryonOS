@@ -12,4 +12,4 @@ DISPI:GOP_BASE:0000000080000000
 DISPI:GOP_BYTES:0000000000384000
 DISPI:REFUSED:DEVICE
 M1:FAIL:DISPI_REFUSED
-DISPI negative raw=35; passed=True; /home/simon/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/dispi-negative-049a32924b
+DISPI negative raw=35; passed=True; <home>/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/dispi-negative-049a32924b

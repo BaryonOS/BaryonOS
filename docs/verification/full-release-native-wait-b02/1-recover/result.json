@@ -11,7 +11,7 @@
   "raw_qemu_exit": 33,
   "timed_out": false,
   "command": [
-    "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu/qemu-system-x86_64",
+    "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu/qemu-system-x86_64",
     "-machine",
     "pc-q35-8.2",
     "-accel",
@@ -353,8 +353,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-test-version/b02-system/run/system-recover-d0d9a2411ff245ee84575489dee549c0",
-  "volume_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-test-version/b02-system/run/system-image-1dc1eb8c26c04cb68bd99fea1d3e54d9",
+  "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-test-version/b02-system/run/system-recover-d0d9a2411ff245ee84575489dee549c0",
+  "volume_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-test-version/b02-system/run/system-image-1dc1eb8c26c04cb68bd99fea1d3e54d9",
   "before_sha256": "577bd3a10e7fd0514babe38812089171d74c0c23e5366c08283dcea5e499025f",
   "after_sha256": "577bd3a10e7fd0514babe38812089171d74c0c23e5366c08283dcea5e499025f",
   "firmware_sha256": {

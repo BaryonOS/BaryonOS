@@ -26,8 +26,8 @@
         "test_system_*.py"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-test-version/b02-system/logs/system-host-0.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-test-version/b02-system/logs/system-host-0.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-test-version/b02-system/logs/system-host-0.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-test-version/b02-system/logs/system-host-0.stderr.txt"
     },
     {
       "command": [
@@ -41,15 +41,15 @@
         "nieuw-os-sdk-runtime"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-test-version/b02-system/logs/system-host-1.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-test-version/b02-system/logs/system-host-1.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-test-version/b02-system/logs/system-host-1.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-test-version/b02-system/logs/system-host-1.stderr.txt"
     }
   ],
   "stages": [
     {
       "case": "normal",
       "passed": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-test-version/b02-system/run/system-normal-4bc49306eb034cf9a928b6ed7ca481c8",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-test-version/b02-system/run/system-normal-4bc49306eb034cf9a928b6ed7ca481c8",
       "raw_qemu_exit": 33,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "577bd3a10e7fd0514babe38812089171d74c0c23e5366c08283dcea5e499025f",
@@ -58,7 +58,7 @@
     {
       "case": "recover",
       "passed": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-test-version/b02-system/run/system-recover-d0d9a2411ff245ee84575489dee549c0",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-test-version/b02-system/run/system-recover-d0d9a2411ff245ee84575489dee549c0",
       "raw_qemu_exit": 33,
       "before_sha256": "577bd3a10e7fd0514babe38812089171d74c0c23e5366c08283dcea5e499025f",
       "after_sha256": "577bd3a10e7fd0514babe38812089171d74c0c23e5366c08283dcea5e499025f",
@@ -66,5 +66,5 @@
     }
   ],
   "final_kernel_sha256": "f98dfe10040b1ff73bc7528bf674122c5f8bb93aca78dadbf1add357955bac45",
-  "final_manifest": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-test-version/b02-system/manifest.json"
+  "final_manifest": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-test-version/b02-system/manifest.json"
 }

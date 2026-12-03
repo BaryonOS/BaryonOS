@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "7c384b3bf6b682d25dcd2dc75ee46a3a595c9655",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-r3a-ring3-verifier-20261203",
+  "task": "GOLF L01 R3a: in native-ai-artifact the ring-3 verifier computes SHA-256 (sha2 0.10.9 force-soft, root Cargo.lock) over the bytes it reads through artifact_read and submits its own digest with 0xA1; FIPS 180-4 known answers run natively; generation 1 carries one flipped bit and is rejected by the verifier's own hash; the runner recomputes both generation digests on the host",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. L01 stays open: the ring-3 verifier now hashes the synthetic artifact itself (QEMU TCG only, verifier trusted per design 4.4 V2), but there is no block-service loader, weight pool, Qwen inference, model download, network-denial or failure-path acceptance."
+}

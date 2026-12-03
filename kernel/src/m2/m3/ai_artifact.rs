@@ -10,9 +10,12 @@
 //! The kernel fills a deterministic synthetic artifact (no model bytes) and
 //! owns the whole script and verdict; probes only execute one command at a
 //! time and report raw results. The reference digest is a build-time host
-//! SHA-256 of the pattern, a TEST STUB until S2 adds the ring-3 verifier that
-//! hashes: this profile proves rights, state machine, ordering, mapping,
-//! faults and recovery, never integrity.
+//! SHA-256 of the pattern (the pinned descriptor). The ring-3 verifier hashes
+//! the bytes it reads through `artifact_read` itself (sha2 0.10.9) and submits
+//! its own digest; the kernel never writes a digest into a probe. Generation 1
+//! carries one flipped bit, so its rejection comes from that hash. The
+//! verifier is in the trusted computing base (design section 4.4, V2); a
+//! synthetic artifact proves the mechanism, not model integrity.
 use super::*;
 use capability_core::Error;
 use kernel_core::artifact::{ArtifactError, Binding, Registry, State as Life};
@@ -55,8 +58,10 @@ const CMD_NUMBER: u64 = 40;
 const CMD_ARGS: u64 = 48;
 const DONE_SEQ: u64 = 96;
 const RESULT: u64 = 104;
-const DIGEST_GOOD: u64 = 0x200;
-const DIGEST_BAD: u64 = 0x220;
+/// The verifier probe's own digest (written by `READALL`, never by the kernel).
+const DIGEST: u64 = 0x200;
+/// Known-answer input bytes the kernel places in the verifier's DATA page.
+const KAT_INPUT: u64 = 0x300;
 const OUT: u64 = 0x4001_1000;
 // Probe-only commands (>= 0x1000); everything below is a raw `int 0x80`.
 const WRITE8: u64 = 0x1000;
@@ -68,6 +73,7 @@ const FILL: u64 = 0x1005;
 const COUNTNE: u64 = 0x1006;
 const EXIT: u64 = 0x1007;
 const PATCHECK: u64 = 0x1008;
+const HASH: u64 = 0x1009;
 
 const E_INVAL: i64 = -1;
 const E_NOSYS: i64 = -2;
@@ -91,6 +97,15 @@ const fn hex32(text: &[u8]) -> [u8; 32] {
     }
     out
 }
+/// FIPS 180-4 SHA-256 known answers: "" and "abc".
+const KAT_EMPTY: [u8; 32] =
+    hex32(b"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+const KAT_ABC: [u8; 32] =
+    hex32(b"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+/// Generation 1 differs from the pattern in bit 0 of its last word (byte
+/// `LENGTH - 8`, past the first 64 KiB read); `tools/run_ai_artifact.py`
+/// mirrors it.
+const FLIP_WORD: u64 = LENGTH / 8 - 1;
 const fn nibble(c: u8) -> u8 {
     match c {
         b'0'..=b'9' => c - b'0',
@@ -143,8 +158,10 @@ struct Store {
     unlinks: u64,
     read_plan_pages: usize,
     released: u64,
-    /// Holder-owned SEND endpoint for the IPC window-buffer refusal (stage 29).
+    /// Holder-owned SEND endpoint for the IPC window-buffer refusal (stage 31).
     ipc_endpoint: u64,
+    /// The 32 bytes the last `artifact_verify` call received.
+    submitted: [u8; 32],
 }
 static mut STORE: Store = Store {
     registry: match Registry::new(ID) {
@@ -169,6 +186,7 @@ static mut STORE: Store = Store {
     read_plan_pages: 0,
     released: 0,
     ipc_endpoint: 0,
+    submitted: [0; 32],
 };
 /// Ordered artifact frames; separate from `STORE` so the `artifact_read`
 /// copy callback can read it while the registry is mutably borrowed.
@@ -258,7 +276,10 @@ fn create(s: &mut State) -> Binding {
         paging::physical(pa, |page| {
             for slot in 0..512u64 {
                 let w = index as u64 * 512 + slot;
-                let value = if w * 8 < LENGTH { pattern(w) } else { 0 };
+                let mut value = if w * 8 < LENGTH { pattern(w) } else { 0 };
+                if binding.generation == 1 && w == FLIP_WORD {
+                    value ^= 1;
+                }
                 // SAFETY: Exclusively owned artifact frame in `Filling`, never
                 // identity-mapped or user-visible yet; aligned in-page word.
                 unsafe { page.cast::<u64>().add(slot as usize).write_volatile(value) };
@@ -476,6 +497,7 @@ fn verify(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
     let bytes = m4::read_plan(&plan);
     let mut digest = [0u8; 32];
     digest.copy_from_slice(&bytes[..32]);
+    store().submitted = digest;
     store()
         .registry
         .artifact_mut()
@@ -795,18 +817,22 @@ fn respawn(s: &mut State, slot: usize) {
     s.exited = false;
     s.spawn_process(slot);
     register(s, slot);
-    write_digests(s, slot);
 }
-fn write_digests(s: &State, slot: usize) {
-    for (i, chunk) in REFERENCE.chunks(8).enumerate() {
-        let mut word = [0u8; 8];
-        word.copy_from_slice(chunk);
-        let good = u64::from_le_bytes(word);
-        put(s, slot, DIGEST_GOOD + 8 * i as u64, good);
-        // One flipped bit in the first byte only.
-        let bad = if i == 0 { good ^ 1 } else { good };
-        put(s, slot, DIGEST_BAD + 8 * i as u64, bad);
+fn print_digest(prefix: &[u8], digest: &[u8; 32]) {
+    serial::write(prefix);
+    for byte in digest {
+        let hex = b"0123456789abcdef";
+        serial::write(&[hex[usize::from(byte >> 4)], hex[usize::from(byte & 15)]]);
     }
+    serial::write(b"\n");
+}
+/// The probe's `HASH` result words as the 32 digest bytes.
+fn digest_of(r: [u64; 5]) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    for (chunk, word) in out.chunks_exact_mut(8).zip(&r[1..]) {
+        chunk.copy_from_slice(&word.to_le_bytes());
+    }
+    out
 }
 fn entry2(s: &State, slot: usize) -> u64 {
     s.processes[slot].paging.as_ref().unwrap().artifact_entry()
@@ -845,7 +871,6 @@ pub(super) fn manifest(s: &mut State) {
     store().kernel_tables0 = s.kernel.owned_table_count();
     for slot in 0..3 {
         register(s, slot);
-        write_digests(s, slot);
     }
     // Design test 12: budget + 1 fails closed with no frame taken.
     let before = s.free_count();
@@ -889,12 +914,7 @@ pub(super) fn manifest(s: &mut State) {
         require(entry2(s, slot) == 0, b"MANIFEST_ENTRY2");
     }
     s.audit();
-    serial::write(b"AIART:DIGEST:TEST_STUB:");
-    for byte in REFERENCE {
-        let hex = b"0123456789abcdef";
-        serial::write(&[hex[usize::from(byte >> 4)], hex[usize::from(byte & 15)]]);
-    }
-    serial::write(b"\n");
+    print_digest(b"AIART:DIGEST:REFERENCE:", &REFERENCE);
     pass(b"MANIFEST");
 }
 
@@ -922,8 +942,31 @@ fn step(s: &mut State) -> bool {
     let v = store().handles[0];
     let h = store().handles[1];
     match store().stage {
-        // Test 3: a map before `Verified` is refused; PDPT entry 2 stays 0.
+        // FIPS 180-4 known answers for the verifier's own SHA-256 path: the
+        // probe hashes, the kernel alone holds the expected digests.
         0 => {
+            let Some(r) = run(s, VERIFIER, HASH, [DATA + KAT_INPUT, 0, 0, 0, 0, 0]) else {
+                return false;
+            };
+            require(rax(r) == 0 && digest_of(r) == KAT_EMPTY, b"KAT_EMPTY");
+        }
+        1 => {
+            if store().pending[VERIFIER].is_none() {
+                put(
+                    s,
+                    VERIFIER,
+                    KAT_INPUT,
+                    u64::from_le_bytes(*b"abc\0\0\0\0\0"),
+                );
+            }
+            let Some(r) = run(s, VERIFIER, HASH, [DATA + KAT_INPUT, 3, 0, 0, 0, 0]) else {
+                return false;
+            };
+            require(rax(r) == 0 && digest_of(r) == KAT_ABC, b"KAT_ABC");
+            pass(b"KAT");
+        }
+        // Test 3: a map before `Verified` is refused; PDPT entry 2 stays 0.
+        2 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
@@ -932,28 +975,28 @@ fn step(s: &mut State) -> bool {
             pass(b"MAP_BEFORE_VERIFIED_REFUSED");
         }
         // Test 15: 64 KiB + 1 is refused before any copy.
-        1 => {
+        3 => {
             let Some(r) = run(s, VERIFIER, 0xA2, [v, OUT, 65537, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_INVAL, b"READ_TOO_LONG");
             require(cursor() == 0, b"READ_TOO_LONG_CURSOR");
         }
-        2 => {
+        4 => {
             let Some(_) = run(s, VERIFIER, FILL, [0x4001_3001, 65535, 0xEE, 0, 0, 0]) else {
                 return false;
             };
         }
         // Test 15: an unaligned 64 KiB destination whose 17th page is the
         // read-only guard page is refused before any byte is copied.
-        3 => {
+        5 => {
             let Some(r) = run(s, VERIFIER, 0xA2, [v, 0x4001_3001, 65536, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_FAULT, b"READ_BAD_LAST_PAGE");
             require(cursor() == 0, b"READ_BAD_LAST_PAGE_CURSOR");
         }
-        4 => {
+        6 => {
             let Some(r) = run(s, VERIFIER, COUNTNE, [0x4001_3001, 65535, 0xEE, 0, 0, 0]) else {
                 return false;
             };
@@ -961,13 +1004,13 @@ fn step(s: &mut State) -> bool {
             pass(b"READ_PLAN_REFUSED_BEFORE_COPY");
         }
         // Test 15 (I2a): the artifact window itself is never a destination.
-        5 => {
+        7 => {
             let Some(r) = run(s, VERIFIER, 0xA2, [v, BASE, 4096, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_FAULT, b"READ_INTO_WINDOW");
         }
-        6 => {
+        8 => {
             let Some(r) = run(s, VERIFIER, 0xA1, [v, BASE, 32, 0, 0, 0]) else {
                 return false;
             };
@@ -976,15 +1019,15 @@ fn step(s: &mut State) -> bool {
             pass(b"WINDOW_POINTERS_REFUSED");
         }
         // Test 3: verify before the cursor reaches the length.
-        7 => {
-            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST_GOOD, 32, 0, 0, 0]) else {
+        9 => {
+            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST, 32, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_INCOMPLETE, b"VERIFY_INCOMPLETE");
             require(live_state() == Some(Life::Sealed), b"INCOMPLETE_STATE");
         }
         // Test 15: an unaligned 64 KiB read spanning 17 pages succeeds.
-        8 => {
+        10 => {
             let Some(r) = run(s, VERIFIER, 0xA2, [v, 0x4001_2001, 65536, 0, 0, 0]) else {
                 return false;
             };
@@ -995,37 +1038,46 @@ fn step(s: &mut State) -> bool {
             );
             print_number(b"AIART:READ_PLAN_PAGES:", 17);
         }
-        9 => {
+        11 => {
             let Some(r) = run(s, VERIFIER, PATCHECK, [0x4001_2001, 65536, 0, LENGTH, 0, 0]) else {
                 return false;
             };
             require(r[0] == 0, b"READ_UNALIGNED_BYTES");
         }
-        10 => {
-            let Some(r) = run(s, VERIFIER, READALL, [v, OUT, 65536, 65536, LENGTH, 0]) else {
+        12 => {
+            // The verifier hashes the first 64 KiB still at 0x4001_2001, then
+            // the rest; exactly one byte differs from the pattern (FLIP_WORD).
+            let Some(r) = run(
+                s,
+                VERIFIER,
+                READALL,
+                [v, OUT, 65536, 65536, LENGTH, 0x4001_2001],
+            ) else {
                 return false;
             };
             require(
-                rax(r) == 0 && r[1] == LENGTH - 65536 && r[3] == 0 && cursor() == LENGTH,
+                rax(r) == 0 && r[1] == LENGTH - 65536 && r[3] == 1 && cursor() == LENGTH,
                 b"READ_REST",
             );
             pass(b"READ_ALL_GEN1");
         }
-        // Test 10: a one-bit digest difference rejects for good.
-        11 => {
-            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST_BAD, 32, 0, 0, 0]) else {
+        // Test 10: the verifier's own hash of the one-bit-flipped content
+        // differs from the reference and rejects for good.
+        13 => {
+            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST, 32, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_MISMATCH, b"VERIFY_MISMATCH");
             require(live_state() == Some(Life::Rejected), b"REJECTED");
+            print_digest(b"AIART:VERIFIER_DIGEST:", &store().submitted);
         }
-        12 => {
-            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST_GOOD, 32, 0, 0, 0]) else {
+        14 => {
+            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST, 32, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_STATE, b"VERIFY_AFTER_REJECT");
         }
-        13 => {
+        15 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
@@ -1033,7 +1085,7 @@ fn step(s: &mut State) -> bool {
             require(entry2(s, HOLDER) == 0, b"MAP_REJECTED_ENTRY");
             pass(b"MISMATCH_REJECTED");
         }
-        14 => {
+        16 => {
             if !run_fatal(s, VERIFIER, EXIT, [0; 6]) {
                 return false;
             }
@@ -1042,7 +1094,7 @@ fn step(s: &mut State) -> bool {
         // Tests 5/13 (artifact part): release with zero links frees and
         // zeroes every frame; the next generation is refused while the
         // holder's generation-1 grant survives (K condition).
-        15 => {
+        17 => {
             release(s);
             require(store().registry.grants() == 1, b"STALE_GRANT_COUNT");
             require(
@@ -1051,20 +1103,20 @@ fn step(s: &mut State) -> bool {
             );
             pass(b"REUSE_WHILE_STALE_REFUSED");
         }
-        16 => {
+        18 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_REVOKED, b"MAP_STALE_GENERATION");
         }
         // Test 9: a closed (revoked) handle maps nothing.
-        17 => {
+        19 => {
             let Some(r) = run(s, HOLDER, 0x10, [h, 0, 0, 0, 0, 0]) else {
                 return false;
             };
             expect(r, 0, b"CLOSE_HANDLE");
         }
-        18 => {
+        20 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
@@ -1072,14 +1124,14 @@ fn step(s: &mut State) -> bool {
             require(entry2(s, HOLDER) == 0, b"MAP_CLOSED_ENTRY");
             pass(b"REVOKED_HANDLE_REFUSED");
         }
-        19 => {
+        21 => {
             if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
                 return false;
             }
             take_exit(HOLDER, b"HOLDER_EXIT");
             require(store().registry.grants() == 0, b"GRANTS_AFTER_EXIT");
         }
-        20 => {
+        22 => {
             let binding = create(s);
             require(binding.generation == 2, b"SECOND_GENERATION");
             respawn(s, VERIFIER);
@@ -1088,7 +1140,7 @@ fn step(s: &mut State) -> bool {
             store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
             pass(b"GENERATION_2_CREATED");
         }
-        21 => {
+        23 => {
             let Some(r) = run(s, VERIFIER, READALL, [v, OUT, 65536, 0, LENGTH, 0]) else {
                 return false;
             };
@@ -1099,28 +1151,29 @@ fn step(s: &mut State) -> bool {
             print_number(b"AIART:READ_CALLS:", r[2]);
             pass(b"READ_ALL_GEN2");
         }
-        22 => {
-            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST_GOOD, 32, 0, 0, 0]) else {
+        24 => {
+            let Some(r) = run(s, VERIFIER, 0xA1, [v, DATA + DIGEST, 32, 0, 0, 0]) else {
                 return false;
             };
             expect(r, 0, b"VERIFY");
             require(live_state() == Some(Life::Verified), b"VERIFIED_STATE");
+            print_digest(b"AIART:VERIFIER_DIGEST:", &store().submitted);
         }
-        23 => {
+        25 => {
             let Some(r) = run(s, VERIFIER, 0xA2, [v, OUT, 64, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_STATE, b"READ_AFTER_VERIFIED");
             require(entry2(s, VERIFIER) == 0, b"VERIFIER_NEVER_MAPS");
         }
-        24 => {
+        26 => {
             if !run_fatal(s, VERIFIER, EXIT, [0; 6]) {
                 return false;
             }
             take_exit(VERIFIER, b"VERIFIER_EXIT_2");
         }
         // Test 14: a 12 MiB artifact (above USER_QUOTA) maps read-only.
-        25 => {
+        27 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
@@ -1144,7 +1197,7 @@ fn step(s: &mut State) -> bool {
                 s.processes[HOLDER].count as u64,
             );
         }
-        26 => {
+        28 => {
             let end = BASE + PAGES as u64 * PAGE;
             let Some(r) = run(s, HOLDER, SCAN, [BASE, LENGTH, end, 0, 0, 0]) else {
                 return false;
@@ -1158,7 +1211,7 @@ fn step(s: &mut State) -> bool {
             pass(b"MAPPED_PATTERN_AND_ZERO_TAIL");
         }
         // Test 16: a second link is refused.
-        27 => {
+        29 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
@@ -1166,13 +1219,13 @@ fn step(s: &mut State) -> bool {
             require(links() == 1, b"SECOND_LINK_COUNT");
         }
         // Test 15: the window is never a kernel copy destination or source.
-        28 => {
+        30 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, BASE, 16, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_FAULT, b"MAP_OUTPUT_IN_WINDOW");
         }
-        29 => {
+        31 => {
             // A valid SEND endpoint, so the refusal comes from the buffer plan
             // and not from check_endpoint.
             if store().pending[HOLDER].is_none() {
@@ -1188,13 +1241,13 @@ fn step(s: &mut State) -> bool {
             pass(b"WINDOW_BUFFERS_REFUSED");
         }
         // Test 16: the map right never implies verify or read.
-        30 => {
-            let Some(r) = run(s, HOLDER, 0xA1, [h, DATA + DIGEST_GOOD, 32, 0, 0, 0]) else {
+        32 => {
+            let Some(r) = run(s, HOLDER, 0xA1, [h, DATA + DIGEST, 32, 0, 0, 0]) else {
                 return false;
             };
             expect(r, Error::Type.code(), b"HOLDER_VERIFY");
         }
-        31 => {
+        33 => {
             let Some(r) = run(s, HOLDER, 0xA2, [h, OUT, 64, 0, 0, 0]) else {
                 return false;
             };
@@ -1202,13 +1255,13 @@ fn step(s: &mut State) -> bool {
             require(live_state() == Some(Life::Verified), b"HOLDER_STATE");
             pass(b"RIGHTS_DISTINCT");
         }
-        32 => {
+        34 => {
             let Some(r) = run(s, HOLDER, 0xA4, [0; 6]) else {
                 return false;
             };
             expect(r, E_NOSYS, b"RESERVED_A4");
         }
-        33 => {
+        35 => {
             let Some(r) = run(s, HOLDER, 0xAF, [0; 6]) else {
                 return false;
             };
@@ -1216,19 +1269,19 @@ fn step(s: &mut State) -> bool {
             pass(b"RESERVED_ENOSYS");
         }
         // Test 9/11: the application peer holds nothing and sees nothing.
-        34 => {
+        36 => {
             let Some(r) = run(s, PEER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
             expect(r, Error::BadHandle.code(), b"PEER_MAP");
         }
-        35 => {
+        37 => {
             let Some(r) = run(s, PEER, 0xA2, [h, OUT, 64, 0, 0, 0]) else {
                 return false;
             };
             expect(r, Error::BadHandle.code(), b"PEER_READ");
         }
-        36 => {
+        38 => {
             let Some(r) = run(
                 s,
                 PEER,
@@ -1241,7 +1294,7 @@ fn step(s: &mut State) -> bool {
             require(entry2(s, PEER) == 0, b"PEER_ENTRY2");
             s.audit_process(PEER);
         }
-        37 => {
+        39 => {
             if !run_fatal(s, PEER, LOAD, [BASE, 0, 0, 0, 0, 0]) {
                 return false;
             }
@@ -1250,7 +1303,7 @@ fn step(s: &mut State) -> bool {
             respawn(s, PEER);
         }
         // Test 13: the holder exits while linked; exit unlinks first.
-        38 => {
+        40 => {
             if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
                 return false;
             }
@@ -1261,14 +1314,14 @@ fn step(s: &mut State) -> bool {
             store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
         }
         // Test 7: a user write to the mapping faults (#PF P|W|U = 7).
-        39 | 42 | 45 => {
+        41 | 44 | 47 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
             expect(r, 0, b"REMAP");
             require(links() == 1, b"REMAP_COUNT");
         }
-        40 => {
+        42 => {
             if !run_fatal(s, HOLDER, WRITE8, [BASE + 0x123, 0, 0, 0, 0, 0]) {
                 return false;
             }
@@ -1276,12 +1329,12 @@ fn step(s: &mut State) -> bool {
             require(links() == 0, b"WRITE_FAULT_UNLINK");
             pass(b"WRITE_FAULTS");
         }
-        41 | 44 => {
+        43 | 46 => {
             respawn(s, HOLDER);
             store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
         }
         // Test 8: an instruction fetch from the mapping faults (P|U|I = 21).
-        43 => {
+        45 => {
             if !run_fatal(s, HOLDER, EXEC, [BASE, 0, 0, 0, 0, 0]) {
                 return false;
             }
@@ -1290,26 +1343,26 @@ fn step(s: &mut State) -> bool {
             pass(b"EXEC_FAULTS");
         }
         // Test 16: after unmap the translation is gone (TLB flushed).
-        46 => {
+        48 => {
             let Some(r) = run(s, HOLDER, LOAD, [BASE + 8, 0, 0, 0, 0, 0]) else {
                 return false;
             };
             require(rax(r) == 0 && r[1] == pattern(1), b"LOAD_MAPPED");
         }
-        47 => {
+        49 => {
             let Some(r) = run(s, HOLDER, 0xA3, [h, 0, 0, 0, 0, 0]) else {
                 return false;
             };
             expect(r, 0, b"UNMAP");
             require(links() == 0 && entry2(s, HOLDER) == 0, b"UNMAP_STATE");
         }
-        48 => {
+        50 => {
             let Some(r) = run(s, HOLDER, 0xA3, [h, 0, 0, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_NOTMAPPED, b"UNMAP_TWICE");
         }
-        49 => {
+        51 => {
             if !run_fatal(s, HOLDER, LOAD, [BASE + 8, 0, 0, 0, 0, 0]) {
                 return false;
             }
@@ -1320,14 +1373,14 @@ fn step(s: &mut State) -> bool {
             store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
         }
         // K review of #703: closing the map handle while linked unlinks it.
-        50 => {
+        52 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
             expect(r, 0, b"MAP_BEFORE_CLOSE");
             require(links() == 1, b"MAP_BEFORE_CLOSE_COUNT");
         }
-        51 => {
+        53 => {
             let Some(r) = run(s, HOLDER, 0x10, [h, 0, 0, 0, 0, 0]) else {
                 return false;
             };
@@ -1340,7 +1393,7 @@ fn step(s: &mut State) -> bool {
                 b"CLOSE_LEFT_LINK",
             );
         }
-        52 => {
+        54 => {
             if !run_fatal(s, HOLDER, LOAD, [BASE, 0, 0, 0, 0, 0]) {
                 return false;
             }
@@ -1350,7 +1403,7 @@ fn step(s: &mut State) -> bool {
             // presenting an earlier lifetime's handle value.
             respawn(s, HOLDER);
         }
-        53 => {
+        55 => {
             let stale = store().stale_handle;
             let Some(r) = run(s, HOLDER, 0xA0, [stale, OUT, 16, 0, 0, 0]) else {
                 return false;
@@ -1359,13 +1412,13 @@ fn step(s: &mut State) -> bool {
             require(entry2(s, HOLDER) == 0, b"STALE_ENTRY2");
             pass(b"STALE_HANDLE_AFTER_SLOT_REUSE");
         }
-        54 => {
+        56 => {
             if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
                 return false;
             }
             take_exit(HOLDER, b"FINAL_HOLDER_EXIT");
         }
-        55 => {
+        57 => {
             if !run_fatal(s, PEER, EXIT, [0; 6]) {
                 return false;
             }

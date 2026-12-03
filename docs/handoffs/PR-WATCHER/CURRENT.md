@@ -46,6 +46,8 @@ over this file.
 The publication allowlist applies to all public text. The guard's metadata
 pre-check rejects pull-request diffs that add personal usernames, home paths,
 local directory layouts, hostnames, MAC or IP addresses or serial numbers.
+The owner's public GitHub handle on its own is not a finding; inside a home
+path or another confidential value it is (ADR-USERNAME-CLASSIFICATION-20261202).
 Values removed by a scrub diff are expected. History rewrites, force-pushes and
 branch-protection changes need the project owner's explicit permission.
 

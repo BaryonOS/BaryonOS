@@ -77,14 +77,14 @@
     "first_push": "Rejected non-fast-forward; no force push",
     "strategy": "Normal merge preserving both parents and exact integrator queue blob",
     "queue_blob": "b54f17507a9e8b536a97c87837ab7fa88fc81325",
-    "validation_command": "python3 -B /home/simon/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/verify-integrated-management.py",
+    "validation_command": "python3 -B <home>/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/verify-integrated-management.py",
     "validation_scope": "Rubric/runtime equal main9a67; queue exact integrator blob; NET70 and both new PR65 bodies/assessments preserved; complete integrator historical section and cold report unchanged"
   },
   "commands": [
     {"command": "python3 -B tools/progress.py --write", "exit": 0, "wall_seconds": 0.031},
     {"command": "python3 -B tools/progress.py --check", "exit": 0, "wall_seconds": 0.033},
     {"command": "git diff --check", "exit": 0, "wall_seconds": 0.010},
-    {"command": "python3 -B /home/simon/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/verify-management-handoff.py", "exit": 0, "assertions_wall_seconds": 0.028}
+    {"command": "python3 -B <home>/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/verify-management-handoff.py", "exit": 0, "assertions_wall_seconds": 0.028}
   ],
   "assertions": [
     "Rubric, weights, criteria and accepted evidence unchanged from source basis",
@@ -94,7 +94,7 @@
     "Runtime unchanged from main94",
     "24 unique actual app role IDs"
   ],
-  "log": "/home/simon/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/teamleader-management-validation.log",
+  "log": "<home>/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/teamleader-management-validation.log",
   "not_run_by_manager": ["Rust tests or builds", "QEMU or Windows guest", "Physical hardware", "Human audit"],
   "limitations": [
     "Management handoff is not native product acceptance",
