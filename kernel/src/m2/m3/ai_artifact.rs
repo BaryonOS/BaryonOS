@@ -7,6 +7,9 @@
 //! command-interpreter probe: slot 0 is the named system verifier
 //! (`ARTIFACT_VERIFY`), slot 1 the named system holder (`ARTIFACT_MAP`) and
 //! slot 2 an application principal that never receives an artifact right.
+//! The `native-ai-artifact-load` sub-feature adds slot 3, the named system
+//! filler (`ARTIFACT_FILL`), which holds no right before a `Filling`
+//! generation exists.
 //! The kernel fills a deterministic synthetic artifact (no model bytes) and
 //! owns the whole script and verdict; probes only execute one command at a
 //! time and report raw results. The reference digest is a build-time host
@@ -36,6 +39,14 @@ const TIMEOUT_TICKS: u64 = 12_000;
 const VERIFIER: usize = 0;
 const HOLDER: usize = 1;
 const PEER: usize = 2;
+#[cfg(feature = "native-ai-artifact-load")]
+const FILLER: usize = 3;
+/// Slots and manifest entries; `m3.rs` spawns exactly this many.
+pub(super) const SLOTS: usize = if cfg!(feature = "native-ai-artifact-load") {
+    4
+} else {
+    3
+};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Class {
     System,
@@ -43,10 +54,18 @@ enum Class {
 }
 /// Named boot principals. Rights go only to `System` entries; an `App`
 /// entry is refused before any capability-engine call (B condition 2).
-const PRINCIPALS: [(&[u8], Class); 3] = [
+#[cfg(not(feature = "native-ai-artifact-load"))]
+const PRINCIPALS: [(&[u8], Class); SLOTS] = [
     (b"l01-verifier", Class::System),
     (b"l01-holder", Class::System),
     (b"l01-peer", Class::App),
+];
+#[cfg(feature = "native-ai-artifact-load")]
+const PRINCIPALS: [(&[u8], Class); SLOTS] = [
+    (b"l01-verifier", Class::System),
+    (b"l01-holder", Class::System),
+    (b"l01-peer", Class::App),
+    (b"l01-filler", Class::System),
 ];
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Right {
@@ -59,14 +78,28 @@ enum Right {
 /// Manifest principal ids: the kernel's name for a manifest entry, recorded at
 /// launch and stable across PID and slot (B, R3c wiring condition). Disjoint
 /// from every slot index, so a slot used as a key can never match.
-const PRINCIPAL_ID: [u64; 3] = [0x4C01_0001, 0x4C01_0002, 0x4C01_0003];
-const _: () = assert!(PRINCIPAL_ID[0] > 0xFF && PRINCIPAL_ID[1] > 0xFF && PRINCIPAL_ID[2] > 0xFF);
+const PRINCIPAL_ID: [u64; 4] = [0x4C01_0001, 0x4C01_0002, 0x4C01_0003, 0x4C01_0004];
+const _: () = {
+    let mut i = 0;
+    while i < PRINCIPAL_ID.len() {
+        assert!(PRINCIPAL_ID[i] > 0xFF);
+        i += 1;
+    }
+};
 /// The artifact rights of the manifest, keyed on the principal id (never the
-/// PID or the slot). Checked at manifest load (B C-R3c) and the only source
-/// of a grant.
+/// PID or the slot). Checked at manifest load (B C-R3c: one entry per
+/// principal, so no principal holds two of MAP, VERIFY and FILL) and the only
+/// source of a grant. One FILL grant per generation is the registry's rule.
+#[cfg(not(feature = "native-ai-artifact-load"))]
 const ARTIFACT_MANIFEST: [(u64, Role); 2] = [
     (PRINCIPAL_ID[VERIFIER], Role::Verify),
     (PRINCIPAL_ID[HOLDER], Role::Map),
+];
+#[cfg(feature = "native-ai-artifact-load")]
+const ARTIFACT_MANIFEST: [(u64, Role); 3] = [
+    (PRINCIPAL_ID[VERIFIER], Role::Verify),
+    (PRINCIPAL_ID[HOLDER], Role::Map),
+    (PRINCIPAL_ID[FILLER], Role::Fill),
 ];
 const fn role(right: Right) -> Role {
     match right {
@@ -168,7 +201,7 @@ struct Store {
     /// Launch record: `(pid, manifest entry)` of every live process, written
     /// when the kernel launches an entry and cleared when that PID is torn
     /// down. The only source of a process's principal (never its slot).
-    launched: [Option<(u64, usize)>; 3],
+    launched: [Option<(u64, usize)>; SLOTS],
     /// Test 13, entry != slot: the registry grant count before the holder
     /// entry was relaunched into the peer slot, while that process lives.
     relaunch: Option<u16>,
@@ -178,9 +211,9 @@ struct Store {
     link: Option<(u64, Binding)>,
     tables: [u64; TABLES],
     stage: u32,
-    pending: [Option<u64>; 3],
+    pending: [Option<u64>; SLOTS],
     seq: u64,
-    exits: [Option<(u64, u64)>; 3],
+    exits: [Option<(u64, u64)>; SLOTS],
     fault: Option<Fault>,
     free0: usize,
     kernel_tables0: usize,
@@ -205,15 +238,15 @@ static mut STORE: Store = Store {
         Err(_) => panic!("artifact id"),
     },
     grants: [None; 4],
-    launched: [None; 3],
+    launched: [None; SLOTS],
     relaunch: None,
     case: 0,
     link: None,
     tables: [0; TABLES],
     stage: 0,
-    pending: [None; 3],
+    pending: [None; SLOTS],
     seq: 0,
-    exits: [None; 3],
+    exits: [None; SLOTS],
     fault: None,
     free0: 0,
     kernel_tables0: 0,
@@ -1118,16 +1151,18 @@ fn engine_unchanged<T>(f: impl FnOnce() -> T) -> T {
 
 pub(super) fn manifest(s: &mut State) {
     require(
-        s.amount == 3 && !s.fault && !s.exited && !s.unexpected,
+        s.amount == SLOTS && !s.fault && !s.exited && !s.unexpected,
         b"MANIFEST_STATE",
     );
     require(
-        s.processes[..3].iter().all(|p| p.status != Status::Dead),
+        s.processes[..SLOTS]
+            .iter()
+            .all(|p| p.status != Status::Dead),
         b"MANIFEST_PROCESSES",
     );
     // Frame baseline before the artifact exists: free frames plus every
-    // frame the three live processes can still release.
-    let releasable: usize = s.processes[..3]
+    // frame the live processes can still release.
+    let releasable: usize = s.processes[..SLOTS]
         .iter()
         .map(|p| p.count + p.kernel_frames.len() + p.paging.as_ref().unwrap().owned_table_count())
         .sum();
@@ -1138,7 +1173,7 @@ pub(super) fn manifest(s: &mut State) {
         check_manifest(&ARTIFACT_MANIFEST).is_ok(),
         b"MANIFEST_EXCLUSIVE",
     );
-    for slot in 0..3 {
+    for slot in 0..SLOTS {
         register(s, slot, slot);
     }
     // Design test 12: budget + 1 fails closed with no frame taken.
@@ -1187,7 +1222,7 @@ pub(super) fn manifest(s: &mut State) {
     pass(b"DUAL_RIGHT_REFUSED");
     store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
     require(store().registry.grants() == 2, b"GRANT_COUNT");
-    for slot in 0..3 {
+    for slot in 0..SLOTS {
         require(entry2(s, slot) == 0, b"MANIFEST_ENTRY2");
     }
     s.audit();
@@ -1766,7 +1801,18 @@ fn step(s: &mut State) -> bool {
             take_exit(HOLDER, b"FINAL_HOLDER_EXIT");
         }
         // The peer slot has been empty since test 13 (see stage 41).
+        #[cfg(not(feature = "native-ai-artifact-load"))]
         59 => finish(s),
+        // The filler has held nothing: no generation was `Filling` yet.
+        #[cfg(feature = "native-ai-artifact-load")]
+        59 => {
+            if !run_fatal(s, FILLER, EXIT, [0; 6]) {
+                return false;
+            }
+            take_exit(FILLER, b"FILLER_EXIT");
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        60 => finish(s),
         _ => fail(b"STAGE"),
     }
     true
@@ -1774,7 +1820,9 @@ fn step(s: &mut State) -> bool {
 
 fn finish(s: &mut State) -> ! {
     require(
-        s.processes[..3].iter().all(|p| p.status == Status::Dead),
+        s.processes[..SLOTS]
+            .iter()
+            .all(|p| p.status == Status::Dead),
         b"FINAL_PROCESSES",
     );
     require(links() == 0 && store().link.is_none(), b"FINAL_LINKS");
@@ -1787,6 +1835,7 @@ fn finish(s: &mut State) -> ! {
             && stats.nodes == 0
             && stats.artifact_map_objects == 0
             && stats.artifact_verify_objects == 0
+            && stats.artifact_fill_objects == 0
             && m4::engine().check_invariants(),
         b"FINAL_ENGINE",
     );
