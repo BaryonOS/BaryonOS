@@ -4,7 +4,7 @@
 
 use destination_core::{
     device::{Broker, Request},
-    service::{Env, Meta, Service, Source, Summary, Verifier},
+    service::{Env, Facility, Meta, Service, Source, Summary, Verifier},
     wire::{self, SIZE},
     Status, SECTOR,
 };
@@ -52,6 +52,14 @@ impl Broker for RamDisk {
     }
 }
 
+/// Check 1a: the consent facility stays live for the whole dialog.
+struct LiveFacility;
+impl Facility for LiveFacility {
+    fn probe(&mut self) -> Result<(), i32> {
+        Ok(())
+    }
+}
+
 struct NoVerifier;
 impl Verifier for NoVerifier {
     fn verify(&mut self, _: &mut dyn Source) -> Result<Summary, Status> {
@@ -84,6 +92,7 @@ fn run(
             broker: &mut *disk,
             verifier: &mut NoVerifier,
             entropy: &mut TestId,
+            facility: &mut LiveFacility,
         };
         let mut reply = service
             .handle(meta, &request, &mut env)
@@ -143,6 +152,7 @@ fn script_requests_stop_after_the_last_step_and_refuse_extra_replies() {
             broker: &mut disk,
             verifier: &mut NoVerifier,
             entropy: &mut TestId,
+            facility: &mut LiveFacility,
         };
         last = service.handle(meta, &request, &mut env).reply.unwrap();
         script.reply(&last).unwrap();
