@@ -203,6 +203,7 @@ def safe_serial_evidence(serial: str) -> str:
         "NAS:CASE:OFFLINE:PASS", "NAS:CASE:RESUME:PASS", "NAS:REVOKE_INTERRUPTED:PASS",
         "NAS:CASE:REVOKE_INTERRUPT:PASS", "NAS:CASE:REVOKE_REPAIR:PASS",
         "NAS:VOLUME_FAULT:PASS", "NAS:CASE:FAULT_PURGE:PASS", "NAS:CASE:FAULT_COMMIT:PASS",
+        "NAS:SESSION_BOOTSTRAP:PASS", "NAS:SESSION_TARGET:PASS",
     }
     failures = {
         "REPLAY_INPUT_ZERO", "REPLAY_INPUT", "REPLAY_INPUT_IN_NORMAL",
@@ -210,6 +211,9 @@ def safe_serial_evidence(serial: str) -> str:
         "PROCESS_FAULT", "UNEXPECTED_EVENT", "TIMEOUT", "NAS_READY", "OFFLINE_FLAG",
         "INTERRUPT_RESULT", "ADMIN_EXITED", "ADMIN_NOT_WAITING", "REPAIR_STATE",
         "NAS_EXIT_FLAG", "VOLUME_FAULT_RESULT",
+        "SESSION_PID_ORDER", "SESSION_ISSUE", "SESSION_OPEN", "SESSION_BIND", "SESSION_LOCK", "SESSION_ISSUE_CLOSE",
+        "SESSION_ISSUE_CLOSED", "SESSION_OBSERVE", "SESSION_BOOTSTRAP", "SESSION_TARGET",
+        "ENGINE_CLEANUP",
     }
     number = re.compile(
         r"NAS:(?:ADMIN_PID|GUEST_PID|ROLE_SLOT|RPC_OK|RPC_ERRORS|RIGHTS_DENIED|"
@@ -283,13 +287,18 @@ def evaluate(case, serial, raw_exit, timed_out):
               "revoke_repair": ("NAS:MANIFEST:PASS",),
               "fault_purge": ("NAS:MANIFEST:PASS", "NAS:VOLUME_FAULT:PASS"),
               "fault_commit": ("NAS:MANIFEST:PASS", "NAS:VOLUME_FAULT:PASS")}[STAGE_OF.get(case, case)]
-    expected = (*BOOT, *middle, "NAS:BROKERS:PASS", "NAS:CLEANUP:PASS",
+    # P04 box 1: the session bootstrap closes the manifest; the kernel's own
+    # session call log is judged right after the brokers (B5).
+    middle = tuple(marker for line in middle for marker in (
+        ("NAS:SESSION_BOOTSTRAP:PASS", line) if line == "NAS:MANIFEST:PASS" else (line,)))
+    expected = (*BOOT, *middle, "NAS:BROKERS:PASS", "NAS:SESSION_TARGET:PASS", "NAS:CLEANUP:PASS",
                 f"NAS:CASE:{STAGE_OF.get(case, case).upper()}:PASS", "M1:PASS")
     controlled = [line for line in serial.splitlines()
                   if line in BOOT or line == "M1:PASS"
                   or line.startswith(("NAS:MANIFEST:", "NAS:BROKERS:", "NAS:CLEANUP:", "NAS:CASE:",
                                       "NAS:REPLAY_", "NAS:GUEST_OFFLINE:", "NAS:PURGE_",
-                                      "NAS:NAS_OFFLINE:", "NAS:REVOKE_", "NAS:VOLUME_"))]
+                                      "NAS:NAS_OFFLINE:", "NAS:REVOKE_", "NAS:VOLUME_",
+                                      "NAS:SESSION_"))]
     if controlled != list(expected):
         raise ValueError("NAS marker sequence differs")
     numbers = []
@@ -306,7 +315,8 @@ def evaluate(case, serial, raw_exit, timed_out):
         raise ValueError("Invalid actual caller identities")
     counts = COUNTS[case]
     roles = []
-    for index, (slot, (ok, errors)) in enumerate(zip((0, 1, 3), counts)):
+    # Administrator, NAS and guest; the NAS is slot 0 since P04 box 1.
+    for index, (slot, (ok, errors)) in enumerate(zip((1, 0, 3), counts)):
         group = numbers[2 + index * 5:7 + index * 5]
         if [name for name, _ in group] != [
                 "ROLE_SLOT", "RPC_OK", "RPC_ERRORS", "RIGHTS_DENIED", "STACK_TOUCHED"]:

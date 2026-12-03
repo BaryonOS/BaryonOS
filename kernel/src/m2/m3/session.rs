@@ -38,7 +38,10 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
         Ok(value) => (0, value),
         Err(error) => (error.code(), 0),
     };
-    #[cfg(feature = "test-task-grant-volume-session-observe")]
+    #[cfg(any(
+        feature = "test-task-grant-volume-session-observe",
+        feature = "native-system-nas-probe"
+    ))]
     probe_log::push(slot, number, [args[0], args[1]], rax, record);
     (rax, rdx)
 }
@@ -52,7 +55,12 @@ fn call(
     record: &mut [u64; 5],
 ) -> Result<u64, Error> {
     // B condition 4 (#536): defence in depth on top of the engine check.
-    if cfg!(feature = "native-task-grant-volume") && !matches!(number, SESSION_OF | SESSION_QUERY) {
+    // P04 box 1: the NAS profile has the same two calls (K1).
+    if cfg!(any(
+        feature = "native-task-grant-volume",
+        feature = "native-system-nas-probe"
+    )) && !matches!(number, SESSION_OF | SESSION_QUERY)
+    {
         return Err(Error::NoSys);
     }
     let used = match number {
@@ -140,10 +148,13 @@ pub(super) fn reap(state: &mut State) {
     }
 }
 
-/// Manifest-only (`native-task-grant-volume`): gives the process in `slot` a
-/// `SESSION_OBSERVE` handle and writes it to `offset` in its own DATA page.
-/// `MAX_SESSION_OBSERVE_OBJECTS` (2) admits the broker and the A03 dialog.
-#[cfg(feature = "native-task-grant-volume")]
+/// Manifest-only (`native-task-grant-volume`, `native-system-nas-probe`): gives
+/// the process in `slot` a `SESSION_OBSERVE` handle and writes it to `offset`
+/// in its own DATA page. Each profile grants exactly one holder.
+#[cfg(any(
+    feature = "native-task-grant-volume",
+    feature = "native-system-nas-probe"
+))]
 pub(super) fn grant_observe(state: &mut State, slot: usize, offset: u64) -> Result<u64, Error> {
     let handle = m4::engine().create_session_observe(state.processes[slot].pid)?;
     write_word(state.processes[slot].physical(DATA + offset), handle);
@@ -153,7 +164,10 @@ pub(super) fn grant_observe(state: &mut State, slot: usize, offset: u64) -> Resu
 /// Kernel evidence for `volume-session-observe`: the first dispatched session
 /// calls, as the kernel answered them. The verdict never rests on what ring 3
 /// reports about its own calls.
-#[cfg(feature = "test-task-grant-volume-session-observe")]
+#[cfg(any(
+    feature = "test-task-grant-volume-session-observe",
+    feature = "native-system-nas-probe"
+))]
 pub(super) mod probe_log {
     use core::ptr;
 
@@ -176,6 +190,23 @@ pub(super) mod probe_log {
     static mut LOG: [Call; CAPACITY] = [EMPTY; CAPACITY];
     /// Every dispatched call, also those past `CAPACITY`.
     static mut TOTAL: usize = 0;
+    /// P04 box 1 (B5): once the manifest names the one permitted query target,
+    /// every call that is not `session_of` on that target, also past
+    /// `CAPACITY`. Zero target: nothing is counted.
+    static mut TARGET: u64 = 0;
+    static mut FOREIGN: usize = 0;
+
+    #[cfg_attr(not(feature = "native-system-nas-probe"), allow(dead_code))]
+    pub(in super::super) fn watch(target: u64) {
+        // SAFETY: See `push`; the manifest runs before any ring-3 instruction.
+        unsafe { *ptr::addr_of_mut!(TARGET) = target }
+    }
+
+    #[cfg_attr(not(feature = "native-system-nas-probe"), allow(dead_code))]
+    pub(in super::super) fn foreign() -> usize {
+        // SAFETY: See `push`.
+        unsafe { *ptr::addr_of!(FOREIGN) }
+    }
 
     pub(super) fn push(slot: usize, number: u64, args: [u64; 2], rax: i64, record: [u64; 5]) {
         // SAFETY: Single CPU with IF=0 in the kernel; the only writer is this
@@ -193,6 +224,10 @@ pub(super) mod probe_log {
                 };
             }
             *ptr::addr_of_mut!(TOTAL) = total.saturating_add(1);
+            let target = *ptr::addr_of!(TARGET);
+            if target != 0 && (number != super::SESSION_OF || args[1] != target) {
+                *ptr::addr_of_mut!(FOREIGN) = (*ptr::addr_of!(FOREIGN)).saturating_add(1);
+            }
         }
     }
 

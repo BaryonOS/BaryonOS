@@ -53,14 +53,14 @@ FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
 def transcript(case):
     case = STAGE.get(case, case)
     numbers = [("ADMIN_PID", 1), ("GUEST_PID", 4)]
-    for slot, (ok, errors) in zip((0, 1, 3), COUNTS[case]):
+    for slot, (ok, errors) in zip((1, 0, 3), COUNTS[case]):
         numbers.extend([("ROLE_SLOT", slot), ("RPC_OK", ok), ("RPC_ERRORS", errors),
                         ("RIGHTS_DENIED", int(slot == 3)), ("STACK_TOUCHED", 4096)])
     numbers.extend([("ENTROPY_BYTES", 256), ("DISK_READS", 1),
                     ("DISK_WRITES", int(case != "recover")),
                     ("DISK_FLUSHES", int(case != "recover"))])
-    head = (["NAS:REPLAY_INPUT:PASS", "NAS:MANIFEST:PASS"] if case == "recover"
-            else ["NAS:MANIFEST:PASS"])
+    head = ["NAS:REPLAY_INPUT:PASS"] if case == "recover" else []
+    head += ["NAS:SESSION_BOOTSTRAP:PASS", "NAS:MANIFEST:PASS"]
     export = {"normal": ["NAS:REPLAY_EXPORT:PASS", "NAS:GUEST_OFFLINE:PASS"],
               "interrupt": ["NAS:PURGE_INTERRUPTED:PASS"],
               "offline": ["NAS:NAS_OFFLINE:PASS"],
@@ -69,7 +69,8 @@ def transcript(case):
               "fault_commit": ["NAS:VOLUME_FAULT:PASS"]}.get(case, [])
     return "\n".join([*runner.BOOT, *head,
                       *[f"NAS:{name}:{value:020d}" for name, value in numbers],
-                      *export, "NAS:BROKERS:PASS", "NAS:CLEANUP:PASS",
+                      *export, "NAS:BROKERS:PASS", "NAS:SESSION_TARGET:PASS",
+                      "NAS:CLEANUP:PASS",
                       f"NAS:CASE:{case.upper()}:PASS", "M1:PASS"]) + "\n"
 
 
