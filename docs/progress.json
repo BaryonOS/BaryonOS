@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rubric_version": 1,
+  "rubric_version": 2,
   "assessment": {
     "date": "2026-11-25",
     "source_commit": "017934d70af11746cb29e64caafc8abad417b14a",
@@ -302,7 +302,7 @@
           "title": "Material from open to save",
           "points": 3,
           "status": "open",
-          "acceptance": "Users open, edit, rename, and organize real native documents; permissions, history, and location remain understandable and correct.",
+          "acceptance": "Users open, edit, rename, and organize real native documents; permissions, history, and location remain understandable and correct. 'Understandable' is met by native (N) and verification (V) evidence: specific denial copy, a visible permission and read-only state, correct history and location, and refusals that leave stored data unchanged. Human understanding is measured once in the final evaluation (U06).",
           "evidence": []
         },
         {
@@ -310,7 +310,7 @@
           "title": "Native accessibility",
           "points": 3,
           "status": "open",
-          "acceptance": "Keyboard-only use, screen reader support, scaling/zoom, contrast, and reduced motion work in the native chain; user task tests are recorded.",
+          "acceptance": "Keyboard-only use, screen reader support, scaling/zoom, contrast, and reduced motion work in the native chain, each shown by native evidence. User task tests with assistive technology are recorded in the final evaluation (U06).",
           "evidence": []
         },
         {
@@ -318,7 +318,7 @@
           "title": "Settings, search, and recovery",
           "points": 2,
           "status": "open",
-          "acceptance": "Native system settings, local search, account/session management, and understandable error/recovery paths work consistently.",
+          "acceptance": "Native system settings, local search, account/session management, and understandable error/recovery paths work consistently. 'Understandable' is met by native and verification evidence; human acceptance of the error and recovery copy is part of the final evaluation (U06).",
           "evidence": []
         },
         {
@@ -326,7 +326,7 @@
           "title": "Polish validated with users",
           "points": 1,
           "status": "open",
-          "acceptance": "Representative users complete agreed core tasks; friction, errors, and visual inconsistencies are measured and resolved within product budgets.",
+          "acceptance": "Precondition: a complete working test OS exists as one coherent product (the final image that FR-R01 exercises). Representative users then complete agreed core tasks, including the assistive-technology tasks (from U04), the understanding of permissions, history and location (from U03) and the error and recovery copy (from U05); friction, errors, and visual inconsistencies are measured and resolved within product budgets.",
           "evidence": []
         }
       ]
