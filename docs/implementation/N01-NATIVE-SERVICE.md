@@ -137,6 +137,30 @@ after reopen, malformed reserved bytes before SDK startup and a rejected
 raw NIC call with an IPC handle. That final rejection grants no hardware
 capability.
 
+## Static UDP listener coverage
+
+The N04 port-sweep profile uses the static two-owner manifest. Its native
+peer checks all 65,535 TCP destination ports and probes 16 UDP destination
+ports at both quiescent points, including local ports 45000 and 45001. The
+kernel gates phase release on arrivals and the service's malformed-frame
+counter.
+The peer rejects any UDP response to its unsolicited port-53000 probes. The
+[native sweep receipt](../verification/n04-successor-20261124/README.md)
+records the observed limits.
+
+The static service handles IPv4 UDP before the TCP stack. Delivery requires
+the exact guest MAC and IPv4 address, the owner's granted peer address
+and UDP source port, the corresponding fixed local port and a live owner
+with an unrevoked grant. The host test
+`static_udp_ingress_only_delivers_to_bound_ports_before_and_after_revoke`
+feeds valid datagrams to all 65,535 UDP destination ports from each of the
+two granted source ports and from the native peer's unrelated port 53000.
+It checks delivery, rejection and discard counters for each datagram and
+verifies the two receive endpoints in each phase. This covers the remaining
+destination ports through the same static service ingress code. Native wire
+coverage remains the 16 selected UDP ports. DNS, DHCP and hardware require
+their own evidence.
+
 ## Observation and building
 
 Service words: 400 ready, 408 loop, 416 actual TX completions, 424 RX frames,

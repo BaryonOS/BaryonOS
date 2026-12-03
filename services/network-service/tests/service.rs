@@ -193,6 +193,10 @@ fn whitelist_close_timeout_and_retire_do_not_grant_authority() {
     });
 }
 fn datagram(slot: usize, source_port: u16, data: &[u8]) -> Vec<u8> {
+    datagram_to(45000 + slot as u16, source_port, data)
+}
+
+fn datagram_to(destination_port: u16, source_port: u16, data: &[u8]) -> Vec<u8> {
     let mut frame = [0; 1514];
     let n = build_udp_ipv4(
         UdpIpv4Tx {
@@ -201,7 +205,7 @@ fn datagram(slot: usize, source_port: u16, data: &[u8]) -> Vec<u8> {
             source_ipv4: PEER,
             destination_ipv4: LOCAL,
             source_port,
-            destination_port: 45000 + slot as u16,
+            destination_port,
             identification: 1,
             ttl: 64,
             mtu: 1500,
@@ -242,6 +246,54 @@ fn udp_corruption_scope_and_full_slot_preserve_first_datagram() {
         assert_eq!(c.udp_received, 2);
     });
 }
+#[test]
+fn static_udp_ingress_only_delivers_to_bound_ports_before_and_after_revoke() {
+    service!(s, configuration(), {
+        for (request_id, revoked) in [(1, false), (2, true)] {
+            if revoked {
+                s.revoke(0, 0).unwrap();
+            }
+            for source_port in [9000u16, 9001, 53000] {
+                let payload = source_port.to_be_bytes();
+                for destination_port in 1..=u16::MAX {
+                    let before = s.counters();
+                    s.ingress(&datagram_to(destination_port, source_port, &payload), 0)
+                        .unwrap();
+                    let after = s.counters();
+                    let (deliveries, denials, unmatched) = match (source_port, destination_port) {
+                        (9000, 45000) if revoked => (0, 1, 0),
+                        (9000, 45000) | (9001, 45001) => (1, 0, 0),
+                        _ => (0, 0, 1),
+                    };
+                    assert_eq!(
+                        (
+                            after.udp_received - before.udp_received,
+                            after.rejected - before.rejected,
+                            after.malformed_frames - before.malformed_frames,
+                            after.dropped_datagrams - before.dropped_datagrams,
+                        ),
+                        (deliveries, denials, unmatched, 0),
+                        "UDP {source_port} -> {destination_port}, revoked={revoked}",
+                    );
+                }
+            }
+
+            let read = request(Operation::ReceiveUdp, request_id, 0, 0, [0; 4], 0, &[]);
+            let owner_a = rpc(&mut s, 0, &read, 0);
+            if revoked {
+                assert_eq!(owner_a.status(), Status::Access);
+                assert!(owner_a.data().is_empty());
+            } else {
+                assert_eq!(owner_a.status(), Status::Ok);
+                assert_eq!(owner_a.data(), 9000u16.to_be_bytes());
+            }
+            let owner_b = rpc(&mut s, 1, &read, 0);
+            assert_eq!(owner_b.status(), Status::Ok);
+            assert_eq!(owner_b.data(), 9001u16.to_be_bytes());
+        }
+    });
+}
+
 #[test]
 fn subnet_broadcast_and_network_destination_are_rejected() {
     for last in [0, 255] {

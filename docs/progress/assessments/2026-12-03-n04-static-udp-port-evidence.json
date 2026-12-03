@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "88e921163ee5c79af63ff9289729d4e23127c0d8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/n04-static-udp-port-evidence-20261203",
+  "task": "Verify all UDP destination ports in the static service before and after a grant revocation and document the existing native sweep's scope.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The network-service host suite, formatting and Clippy passed. The added test checks 65,535 ports for each of three source ports in both phases. Native wire evidence remains 16 UDP ports per phase and a full TCP sweep. N04 acceptance, native S5 and its B-owned S7 prerequisite remain open."
+}
