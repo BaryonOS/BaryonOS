@@ -1,6 +1,6 @@
 {
   "date": "2026-12-03",
-  "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
+  "source_commit": "8421e633b1b4f06e92bcc651b89617f8529d8388",
   "assessment_basis": "parent_commit",
   "branch": "s/sanitise-workspace-token-20261203",
   "task": "Sanitisation: replace the private workspace token in two historical evidence files (B's C1 note on #766), with the receipts provenance binder updated",

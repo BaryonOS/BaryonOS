@@ -288,7 +288,8 @@
     {
       "path": "docs/verification/retained-document-heads-20261103.json",
       "git_blob_at_base": "50505ff519fa72a2921d0bc5ac615d28c33414a9",
-      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; retained document text names several of the receipts by path"
+      "status": "dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; retained document text names several of the receipts by path",
+      "note_2026_12_03": "C1 edit of 2026-12-03: the private workspace token is replaced in 13 utf8 fields. The sha256 and git_blob values in the file stay hashes of the original content; the original is at the parent commit 8421e633b1b4f06e92bcc651b89617f8529d8388. git_blob_at_base is unchanged."
     },
     {
       "path": "docs/verification/artifact-store-open-coverage-20261103.json",
