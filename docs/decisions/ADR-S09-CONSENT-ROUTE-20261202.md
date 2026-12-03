@@ -42,8 +42,8 @@ A03 dialog route (PR #717) is frozen.
    specification, section 5). Contracts name `session_query` by its name in
    K's kernel contract, never by a syscall number. The A03 session calls sit at
    `0xD0`–`0xD4` (K's #687); B's block stays `0xB0`–`0xBF`, with
-   `anchor_read`/`anchor_extend` at `0xB0`/`0xB1` and `0xB2` reserved for the
-   anchor. K, A and B confirm this on #687 after it lands; no per-specialist
+   `anchor_read`/`anchor_extend` at `0xB0`/`0xB1`, `anchor_instance` at `0xB2`,
+   and `0xB3`–`0xBF` reserved. K, A and B confirm this on #687 after it lands; no per-specialist
    renumbering.
 5. **Activation record.** Activation is a persisted, integrity-protected,
    profile-bound record with a monotonic generation. It fails closed and grants
@@ -64,7 +64,7 @@ A03 dialog route (PR #717) is frozen.
      and its acceptance tests in the existing specification. S09 does not
      depend on all other B02 work; a dependency on full B02 acceptance needs an
      explicit justification by B.
-   - **No revival of revoked consent.** It is demonstrated that restoring an
+   - **No revival of revoked consent.** It must be demonstrated that restoring an
      older disk or storage state never makes a revoked activation or consent
      valid again, including after a restart. A generation number that rolls
      back with the disk does not suffice. With missing, invalid or
