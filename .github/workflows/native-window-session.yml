@@ -202,8 +202,8 @@ jobs:
             scale: 1
             probe_feature: native-window-session-probe
             proof: native-window-library-write-proof
-            # 3 x 1800 s harness (write, cold, read-only) + 15 min + 5 min for the read-only profile build
-            timeout: 110
+            # 3 x 900 s harness (write, cold, read-only) + 15 min + 5 min for the read-only profile build; owner cap 75 min (#719)
+            timeout: 75
           - leg: switcher-scale1
             mode: switcher
             scale: 1
@@ -333,7 +333,7 @@ jobs:
         if: ${{ matrix.mode == 'library' }}
         run: |
           python3 -B -u tools/run_window_session.py \
-            --library --timeout 1800 \
+            --library --timeout 900 \
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/library-write.txt"
@@ -355,7 +355,7 @@ jobs:
         run: |
           read -r library_parent < "$CI_EVIDENCE_DIR/library-parent.txt"
           python3 -B -u tools/run_window_session.py \
-            --library --library-cold-parent "$library_parent" --timeout 1800 \
+            --library --library-cold-parent "$library_parent" --timeout 900 \
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/library-cold.txt"
@@ -385,7 +385,7 @@ jobs:
             2>&1 | tee "$CI_EVIDENCE_DIR/library-readonly-build.txt"
           read -r library_parent < "$CI_EVIDENCE_DIR/library-parent.txt"
           python3 -B -u tools/run_window_session.py \
-            --readonly --readonly-parent "$library_parent" --timeout 1800 \
+            --readonly --readonly-parent "$library_parent" --timeout 900 \
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/library-readonly.txt"
@@ -399,9 +399,9 @@ jobs:
           cold = json.loads((output / "library-cold-report.json").read_text())
           assert report["passed"] is True and report["readonly_gate"] is True
           assert report["library_gate"] is False and report["native_gate"] is False
-          assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 6
+          assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 9
           assert report["kernel_feature"] == "test-window-session-readonly"
-          assert report["readonly_oracle"]["counters"]["WINDOW:VOLUME:REJECTED"] == 2
+          assert report["readonly_oracle"]["counters"]["WINDOW:VOLUME:REJECTED"] == 3
           assert report["readonly_parent"]["volume_sha256"] == write["volume_sha256"]
           assert report["volume_sha256"] == report["readonly_oracle"]["disk_sha256"] == write["volume_sha256"]
           assert cold["volume_sha256"] == write["volume_sha256"]
@@ -575,6 +575,9 @@ jobs:
             build/window-session-ci/${{ matrix.leg }}/run/window-*/result.json
             build/window-session-ci/${{ matrix.leg }}/run/window-*/serial.txt
             build/window-session-ci/${{ matrix.leg }}/run/window-*/stderr.txt
+            build/window-session-ci/${{ matrix.leg }}-readonly/run/window-*/result.json
+            build/window-session-ci/${{ matrix.leg }}-readonly/run/window-*/serial.txt
+            build/window-session-ci/${{ matrix.leg }}-readonly/run/window-*/stderr.txt
             build/window-session-ci/${{ matrix.leg }}/run/window-*/volume.img
             build/window-session-ci/${{ matrix.leg }}/run/window-*/*.ppm
             build/window-session-ci/${{ matrix.leg }}/window-fixture-*/fixture.json

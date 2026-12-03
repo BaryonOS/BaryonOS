@@ -2293,9 +2293,9 @@ WINDOW_STEP_ASSERTS = {
     "--readonly-parent": {
         'assert report["passed"] is True and report["readonly_gate"] is True',
         'assert report["library_gate"] is False and report["native_gate"] is False',
-        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 6',
+        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 9',
         'assert report["kernel_feature"] == "test-window-session-readonly"',
-        'assert report["readonly_oracle"]["counters"]["WINDOW:VOLUME:REJECTED"] == 2',
+        'assert report["readonly_oracle"]["counters"]["WINDOW:VOLUME:REJECTED"] == 3',
         'assert report["readonly_parent"]["volume_sha256"] == write["volume_sha256"]',
         'assert report["volume_sha256"] == report["readonly_oracle"]["disk_sha256"] == write["volume_sha256"]',
         'assert cold["volume_sha256"] == write["volume_sha256"]',
@@ -2363,7 +2363,7 @@ WINDOW_INVOCATIONS = {
 WINDOW_LEGS = {
     "native-scale1": ("native", "1", "native-window-session-probe", "native-window-scale-1-proof", 1800),
     "native-scale2": ("native", "2", "native-window-session-hidpi-probe", "native-window-scale-2-proof", 2700),
-    "library": ("library", "1", "native-window-session-probe", "native-window-library-write-proof", 3 * 1800),
+    "library": ("library", "1", "native-window-session-probe", "native-window-library-write-proof", 3 * 900),
     "switcher-scale1": ("switcher", "1", "native-window-session-probe", "native-window-switcher-scale1-proof", 1800),
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
 }
@@ -2592,7 +2592,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertLess(steps.index(write), steps.index(cold))
         for step in (write, cold):
             self.assertEqual(step["if"], "${{ matrix.mode == 'library' }}")
-            self.assertIn("--timeout 1800", step["run"])
+            self.assertIn("--timeout 900", step["run"])
             self.assertNotIn("env", step)
         self.assertIn('(output / "library-parent.txt").write_text(report["run_directory"] + "\\n")', write["run"])
         self.assertIn('read -r library_parent < "$CI_EVIDENCE_DIR/library-parent.txt"', cold["run"])
@@ -2606,7 +2606,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         readonly = self.step("native-window-session", "--readonly-parent")
         self.assertEqual(steps.index(readonly), steps.index(cold) + 1)
         self.assertEqual(readonly["if"], "${{ matrix.mode == 'library' }}")
-        self.assertIn("--timeout 1800", readonly["run"])
+        self.assertIn("--timeout 900", readonly["run"])
         self.assertIn("--kernel-feature test-window-session-readonly", readonly["run"])
         self.assertIn('read -r library_parent < "$CI_EVIDENCE_DIR/library-parent.txt"', readonly["run"])
         self.assertTrue(readonly["env"]["NOS_BUILD_DIR"].endswith("/build/window-session-ci/library-readonly"))
