@@ -25,7 +25,8 @@ pub struct Report {
 /// Why the script stopped: the step (0-2) and what went wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
-    /// The reply is not for this step's request (operation or request ID).
+    /// The reply is not for this step's request (wire version, operation,
+    /// request ID or epoch).
     Echo(u8),
     /// The reply status differs from the step's expected status.
     Status(u8, i32),
@@ -82,7 +83,11 @@ impl Script {
             return Err(Failure::Done);
         };
         let h = wire::header(body);
-        if h.operation != operation || h.request_id != step as u64 + 1 || h.epoch != 0 {
+        if u16::from_le_bytes([body[0], body[1]]) != wire::VERSION
+            || h.operation != operation
+            || h.request_id != step as u64 + 1
+            || h.epoch != 0
+        {
             return Err(Failure::Echo(step));
         }
         if h.status != expected as i32 {
