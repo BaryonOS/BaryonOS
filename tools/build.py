@@ -129,6 +129,8 @@ KERNEL_FEATURES += ["native-ai-job"]
 KERNEL_FEATURES += ["test-session-principal"]
 # L01 S1 sealed artifact window (own line, same reason).
 KERNEL_FEATURES += ["native-ai-artifact"]
+# B02 box 2 slice 1: REL-05 S7 anchor_read over the CRB fixture (own line, same reason).
+KERNEL_FEATURES += ["native-tpm-s7-anchor"]
 
 
 def inspect_elf(path):
@@ -332,7 +334,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if not qsim_report.get("passed") or sha256(output / "qsim-job-native.elf") != qsim_report["binary_sha256"]:
             raise ValueError("Native qsim job executable failed its artifact gate")
         extra_env = {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}
-    elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent"):
+    elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent", "native-tpm-s7-anchor"):
         from build_users import inspect_user
         app_target = TARGET / "ipc-wait-app"
         run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/ipc-wait-probe/build.py")],
@@ -571,7 +573,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["ai_job"] = qsim_report
         elif kernel_feature == "native-ai-artifact":
             manifest["ai_artifact"] = qsim_report
-        elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent"):
+        elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent", "native-tpm-s7-anchor"):
             manifest["ipc_wait"] = qsim_report
         elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied"):
             manifest["sdk_app"] = qsim_report
