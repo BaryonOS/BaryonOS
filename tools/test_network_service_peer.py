@@ -244,6 +244,8 @@ def native_serial(case="normal"):
                         480: 2 * len(RESPONSES[1]), 488: 2, 512: 4, 520: 1, 536: 1})
     if case == "helper":
         service[440] = 28
+    if case == "baseline":
+        service[536] = 1  # FR-R02 5a: the kernel closed app A's slot handles
     if case == "revoke":
         service.update({440: 19, 448: 1, 456: 1, 464: 6, 472: 3 * len(REQUESTS[1]) + len(REQUESTS[0]),
                         480: 2 * len(RESPONSES[1]), 488: 3, 512: 4, 520: 1, 544: 1, 552: 10})
@@ -313,7 +315,8 @@ def native_serial(case="normal"):
         if role in exits:
             lines.append(f"NETSVC:{role}_EXIT_TICKS:{exits[role]:020d}")
         if role != "SERVICE" and case != "device-reset":
-            lines.extend(["NETSVC:AFTER:HANDLES:00000000000000000006", "NETSVC:AFTER:SOCKETS:00000000000000000000"])
+            handles = 2 if case == "baseline" and role == "APP_B" else 6  # observed 1-2: teardown overlap
+            lines.extend([f"NETSVC:AFTER:HANDLES:{handles:020d}", "NETSVC:AFTER:SOCKETS:00000000000000000000"])
         if role == "APP_A" and case == "baseline":
             lines.append("NETSVC:BASELINE:PASS")
     lines.extend(f"SYSTEM:{name}:{value:020d}" for name, value in network.items())
@@ -1083,6 +1086,9 @@ class BaselineMarkerChecks(unittest.TestCase):
     def test_designated_client_passes_only_with_an_equal_sample_first(self):
         good = native_serial("baseline")
         self.assertEqual(sequence(good, "baseline")["baseline"]["verdict"], "NETSVC:BASELINE:PASS")
+        # FR-R02 5a: after app A's PASS the kernel closed its slot's two service handles.
+        pair_b = self.PAIR.replace("HANDLES:00000000000000000006", "HANDLES:00000000000000000002")
+        self.assertIn("NETSVC:APP_B_EXIT_TICKS:00000000000000000500\n" + pair_b, good)
         leak = good.replace(self.PAIR + "NETSVC:BASELINE:PASS\n",
                             self.PAIR.replace("SOCKETS:00000000000000000000", "SOCKETS:00000000000000000001")
                             + "NETSVC:BASELINE:PASS\n")
@@ -1092,9 +1098,11 @@ class BaselineMarkerChecks(unittest.TestCase):
             "app B exits first": good.replace("NETSVC:APP_A_EXIT_TICKS:00000000000000000030",
                                               "NETSVC:APP_A_EXIT_TICKS:00000000000000000600"),
             "verdict after app B": good.replace(self.PAIR + "NETSVC:BASELINE:PASS\n", self.PAIR).replace(
-                "NETSVC:APP_B_EXIT_TICKS:00000000000000000500\n" + self.PAIR,
-                "NETSVC:APP_B_EXIT_TICKS:00000000000000000500\n" + self.PAIR + "NETSVC:BASELINE:PASS\n"),
+                "NETSVC:APP_B_EXIT_TICKS:00000000000000000500\n" + pair_b,
+                "NETSVC:APP_B_EXIT_TICKS:00000000000000000500\n" + pair_b + "NETSVC:BASELINE:PASS\n"),
             "normal serial": native_serial("normal"),
+            "slot handles not closed (service 536 = 0)": good.replace(
+                "NETSVC:SERVICE:536:00000000000000000001", "NETSVC:SERVICE:536:00000000000000000000"),
         }
         for name, bad in mutants.items():
             with self.subTest(name), self.assertRaises(ValueError):

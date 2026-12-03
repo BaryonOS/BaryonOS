@@ -549,11 +549,12 @@ pub(super) mod baseline {
     /// The cycle's one step-(4) client slot, judged by R's (a)-(e) on #749:
     /// app A in the positive baseline profile (app B is held until A exits);
     /// every other profile keeps diagnostic AFTER lines only.
-    const DESIGNATED: Option<usize> = if cfg!(feature = "test-net-service-baseline") {
-        Some(1)
-    } else {
-        None
-    };
+    pub(in super::super) const DESIGNATED: Option<usize> =
+        if cfg!(feature = "test-net-service-baseline") {
+            Some(1)
+        } else {
+            None
+        };
     fn counts(p: &Process) -> Counts {
         Counts {
             handles: m4::engine()
