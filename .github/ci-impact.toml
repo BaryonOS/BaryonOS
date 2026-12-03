@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 30
+revision = 31
 
 [policy]
 mode = "select"
@@ -743,7 +743,7 @@ needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = 30
 input_sets = ["native"]
-evidence = ["native-ai-artifact-evidence"]
+evidence = ["native-ai-artifact-evidence", "native-ai-artifact-load-evidence"]
 
 [[workflow]]
 path = ".github/workflows/native-hid-input.yml"
