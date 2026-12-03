@@ -614,6 +614,9 @@ fn run() -> ! {
             support::put(at, value)
         }
         if service.clean() && pending.iter().all(Option::is_none) && bridge.pending.is_none() {
+            // Shutdown starts here, before any handle closes: an FR-R02 AFTER
+            // sample that sees 528 == 0 cannot overlap the teardown.
+            support::put(528, 1);
             for h in [source.handle(), entropy.handle()] {
                 native::close(h).unwrap_or_else(|_| fail(26));
             }
@@ -627,7 +630,6 @@ fn run() -> ! {
             if let Some((h, _)) = control {
                 native::close(h.handle()).unwrap_or_else(|_| fail(27));
             }
-            support::put(528, 1);
             native::exit(0)
         }
         native::yield_now().unwrap_or_else(|_| fail(28));

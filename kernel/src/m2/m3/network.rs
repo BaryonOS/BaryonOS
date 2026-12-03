@@ -48,9 +48,9 @@ struct Runtime {
     fault: ResetFault,
     #[cfg(feature = "test-system-net-link")]
     link: link::Link,
-    /// FR-R02 BASE already sampled (see `baseline`).
+    /// FR-R02 BASE, once sampled (see `baseline`).
     #[cfg(feature = "native-net-service")]
-    baseline: bool,
+    baseline: Option<kernel_core::net_baseline::Counts>,
 }
 static mut RUNTIME: Runtime = Runtime {
     device: None,
@@ -89,7 +89,7 @@ static mut RUNTIME: Runtime = Runtime {
     #[cfg(feature = "test-system-net-link")]
     link: link::Link::NEW,
     #[cfg(feature = "native-net-service")]
-    baseline: false,
+    baseline: None,
 };
 fn runtime() -> &'static mut Runtime {
     // SAFETY: KERNEL held, IF=0, permanent service stack. No borrow survives
@@ -534,19 +534,37 @@ pub(super) fn finished() -> bool {
         }
 }
 /// FR-R02 broker baseline counts (docs/implementation/NET-BROKER-BASELINE-MARKER.md),
-/// slice 2 measurement half: sample and print, no verdict yet. Read-only: no
-/// path leads back into broker, grant or engine state; serial output only.
+/// slice 2: sample, print and, for a designated step-(4) client, judge.
+/// Read-only: no path leads back into broker, grant or engine state; serial
+/// output only.
 #[cfg(feature = "native-net-service")]
 pub(super) mod baseline {
     use super::*;
+    use kernel_core::net_baseline::{verdict, Counts, Verdict};
     /// The service's `Service::live_sockets()` report word: untrusted data
     /// that may only fail a run. The handle count is kernel truth.
     const SOCKETS: u64 = 672;
-    fn print(handles: &[u8], sockets: &[u8], p: &Process) {
-        let usage = m4::engine().process_usage(p.pid);
-        // An unreadable engine record prints u64::MAX, never a plausible count.
-        print_number(handles, usage.map_or(u64::MAX, |u| u.handles as u64));
-        print_number(sockets, read_word(p.physical(DATA + SOCKETS)));
+    /// The service's shutdown word: set before it closes any handle.
+    const SHUTDOWN: u64 = 528;
+    /// The cycle's one step-(4) client slot, judged by R's (a)-(e) on #749.
+    /// shortcut: no in-tree profile designates one yet, so every exit stays a
+    /// diagnostic AFTER line; the positive and leaking-client profiles of
+    /// slices 3 and 4 set it.
+    const DESIGNATED: Option<usize> = None;
+    fn counts(p: &Process) -> Counts {
+        Counts {
+            handles: m4::engine()
+                .process_usage(p.pid)
+                .ok()
+                .map(|u| u.handles as u64),
+            sockets: read_word(p.physical(DATA + SOCKETS)),
+        }
+    }
+    fn print(handles: &[u8], sockets: &[u8], c: Counts) {
+        // An unreadable engine record prints u64::MAX, never a plausible count;
+        // the verdict treats it as missing.
+        print_number(handles, c.handles.unwrap_or(u64::MAX));
+        print_number(sockets, c.sockets);
     }
     /// BASE: the network owner's first NIC syscall after its ready word (400).
     /// That call is its first network action and precedes, on the same pass,
@@ -554,26 +572,46 @@ pub(super) mod baseline {
     /// a request was already handled.
     pub(super) fn base(s: &State, slot: usize) {
         let p = &s.processes[slot];
-        if runtime().baseline
+        if runtime().baseline.is_some()
             || runtime().owner.map(|(pid, _, _)| pid) != Some(p.pid)
             || read_word(p.physical(DATA + 400)) != 1
         {
             return;
         }
-        runtime().baseline = true;
+        let base = counts(p);
+        runtime().baseline = Some(base);
         // A handled app request (432) means a network action preceded BASE.
         if read_word(p.physical(DATA + 432)) != 0 {
             serial::write(b"NETSVC:FAIL:BASELINE_LATE\n");
             serial::exit(0x11)
         }
-        print(b"NETSVC:BASELINE:HANDLES:", b"NETSVC:BASELINE:SOCKETS:", p);
+        print(
+            b"NETSVC:BASELINE:HANDLES:",
+            b"NETSVC:BASELINE:SOCKETS:",
+            base,
+        );
     }
-    /// AFTER: at a client's exit, before its engine record dies. Skipped
-    /// without BASE or once the service is gone (page and record released).
-    pub(in super::super) fn after(s: &State, service: usize) {
+    /// AFTER: at a client's exit, before its engine record dies. Without BASE
+    /// or once the service is gone (page and record released) there is no
+    /// sample: a diagnostic exit prints nothing, the designated client fails.
+    pub(in super::super) fn after(s: &State, service: usize, client: usize) {
         let p = &s.processes[service];
-        if runtime().baseline && p.status != Status::Dead {
-            print(b"NETSVC:AFTER:HANDLES:", b"NETSVC:AFTER:SOCKETS:", p);
+        let live = runtime().baseline.is_some() && p.status != Status::Dead;
+        let after = live.then(|| counts(p));
+        if let Some(c) = after {
+            print(b"NETSVC:AFTER:HANDLES:", b"NETSVC:AFTER:SOCKETS:", c);
+        }
+        if DESIGNATED == Some(client) {
+            let shutdown = if live {
+                read_word(p.physical(DATA + SHUTDOWN))
+            } else {
+                0
+            };
+            let v = verdict(runtime().baseline, after, shutdown);
+            serial::write(v.marker());
+            if v != Verdict::Pass {
+                serial::exit(0x11)
+            }
         }
     }
 }

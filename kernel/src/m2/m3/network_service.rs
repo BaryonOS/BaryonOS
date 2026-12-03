@@ -317,7 +317,7 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     // This records status for runtime-spawned children. The bootstrap
     // processes deliberately have no Process object, so `false` is expected.
     if slot != 0 {
-        network::baseline::after(s, 0);
+        network::baseline::after(s, 0, slot);
     }
     m4::engine().process_died(s.processes[slot].pid, PROCESS_EXITED, 0);
 }

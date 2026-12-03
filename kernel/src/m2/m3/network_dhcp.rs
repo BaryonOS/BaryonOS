@@ -265,7 +265,7 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
         print_number(b"NETSVC:APP_B_EXIT_TICKS:", s.ticks);
     }
     if slot != 0 {
-        network::baseline::after(s, 0);
+        network::baseline::after(s, 0, slot);
     }
     m4::engine().process_died(s.processes[slot].pid, PROCESS_EXITED, 0);
 }
