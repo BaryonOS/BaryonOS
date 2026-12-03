@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "f00c182d25f1b106c98d19ac797201ca5f47715e",
+  "assessment_basis": "parent_commit",
+  "branch": "s/r5-dest-dialog",
+  "task": "S09 R5 step 3 (host part): the test-only dest-dialog script in destination-native behind test-dest-id, rehearsed against the real destination core on a RAM disk",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Host library and host tests only; no ring-3 binary, no kernel change and no native evidence. No criterion is accepted or reopened."
+}

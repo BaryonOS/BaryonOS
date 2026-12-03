@@ -157,7 +157,12 @@ M6e gate or only `host-quality`.
    for the feature gate and the label. **Host part done:** the evidence
    writer, `TestId` and `tools/build.py` `dest_service_features`, pinned by
    `tests/test_volume_destination_native.py`; the ring-3 entry follows with step 4.
-3. Build the `dest-dialog` app.
+3. Build the `dest-dialog` app. **Host part done:** `destination_native::dialog`
+   (only with `test-dest-id`, B's D3) scripts INFO, FORMAT, INFO and checks
+   every reply; `services/destination-native/tests/dialog.rs` runs it against
+   the real core on a RAM disk, including the boot FLUSH plus FORMAT's write
+   and flush order and five reply mutations. INFO carries no catalog
+   sequence, so sequence 1 rests on the service evidence and the oracle.
 4. Make the kernel changes: profile, case 34, grants, `DEST:*` counters.
 5. Add the runner case and the `PLAN` entry; run locally under QEMU TCG with
    raw exit 33 and the oracle check.
