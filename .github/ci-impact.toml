@@ -1160,6 +1160,18 @@ variant = [
 ]
 
 [[workflow.job]]
+# PDCA cycle 2 (#494): advisory KVM twin of native-scale2; TCG stays acceptance; non-required.
+id = "native-window-session-kvm"
+name = "native-window-session-kvm (native-scale2)"
+class = "advisory"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 60
+input_sets = ["native"]
+evidence = ["native-window-session-native-scale2-kvm-evidence"]
+
+[[workflow.job]]
 id = "readonly-compile"
 class = "rwa"
 activation = "automatic"

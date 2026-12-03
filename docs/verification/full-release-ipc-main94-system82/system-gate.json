@@ -26,8 +26,8 @@
         "test_system_*.py"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/logs/system-host-0.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/logs/system-host-0.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/logs/system-host-0.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/logs/system-host-0.stderr.txt"
     },
     {
       "command": [
@@ -41,15 +41,15 @@
         "nieuw-os-sdk-runtime"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/logs/system-host-1.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/logs/system-host-1.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/logs/system-host-1.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/logs/system-host-1.stderr.txt"
     }
   ],
   "stages": [
     {
       "case": "normal",
       "passed": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/run/system-normal-dab132eca9fe420d9e5f15c5e4fcefe1",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/run/system-normal-dab132eca9fe420d9e5f15c5e4fcefe1",
       "raw_qemu_exit": 33,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "7937d3619bf55d4930515cc24a4edb48ab10d0408a0ac81929b34435cfad4890",
@@ -58,7 +58,7 @@
     {
       "case": "recover",
       "passed": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/run/system-recover-0ebbde817fe240719d6af19d6a3015c8",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/run/system-recover-0ebbde817fe240719d6af19d6a3015c8",
       "raw_qemu_exit": 33,
       "before_sha256": "7937d3619bf55d4930515cc24a4edb48ab10d0408a0ac81929b34435cfad4890",
       "after_sha256": "7937d3619bf55d4930515cc24a4edb48ab10d0408a0ac81929b34435cfad4890",
@@ -66,5 +66,5 @@
     }
   ],
   "final_kernel_sha256": "b7c7c98e5b37a4a7d12f6c1a2fe5699b623566d3e0e3d47508f3f6f5852f8ca0",
-  "final_manifest": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/manifest.json"
+  "final_manifest": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/manifest.json"
 }
