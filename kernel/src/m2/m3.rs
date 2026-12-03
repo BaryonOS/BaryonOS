@@ -190,7 +190,8 @@ mod supervisor;
 mod system;
 #[cfg(feature = "native-window-session")]
 mod window_session;
-// The volume manifest owns exactly four process slots and the session bindings.
+// The volume manifest owns exactly four process slots (five with the A03 dialog)
+// and the session bindings.
 // Before this guard such a union failed only at runtime in MANIFEST_STATE.
 #[cfg(all(
     feature = "native-task-grant-volume",
@@ -204,7 +205,7 @@ mod window_session;
         feature = "native-smp-m3"
     )
 ))]
-compile_error!("native-task-grant-volume is a separate four-process single-CPU profile");
+compile_error!("native-task-grant-volume is a separate four- or five-process single-CPU profile");
 #[cfg(all(
     feature = "native-system-nas-probe",
     any(
@@ -890,6 +891,9 @@ fn process_elf(slot: usize) -> &'static [u8] {
         4 => RANDOM_PROBE_ELF,
         #[cfg(feature = "native-system-images")]
         4 => IMAGE_PROBE_ELF,
+        // A03 slice 1: the task-grant client ELF as the role-3 TEST dialog stub.
+        #[cfg(feature = "test-task-grant-volume-ask")]
+        4 => KEYRING_SERVICE_ELF,
         _ => panic!("system workers are launched by init"),
     }
 }
@@ -1100,7 +1104,8 @@ impl State {
         } else if cfg!(any(
             feature = "native-system-net",
             feature = "native-system-random",
-            feature = "native-system-images"
+            feature = "native-system-images",
+            feature = "test-task-grant-volume-ask"
         )) {
             5
         } else if cfg!(feature = "native-system") {

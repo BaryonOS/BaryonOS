@@ -20,8 +20,6 @@ const FORGED: u64 = 24;
 const N2_OUT: u64 = 272;
 /// Broker: its `SESSION_OBSERVE` handle.
 const OBSERVE: u64 = 480;
-/// Virtual address of the startup words (support.rs).
-const STARTUP: u64 = 0x4001_0000;
 
 // A's condition (c): clear of the scheduler counter (8) and the kernel startup
 // words (32 and up), and for the helper of the reply statuses 192..272 and the
@@ -87,7 +85,7 @@ pub fn helper() {
     // No Rust reference to those words exists; support.rs reads them volatile.
     unsafe {
         asm!("int 0x80", inout("rax") 0xd0u64 => _, in("rdi") forged, in("rsi") owner,
-             inout("rdx") STARTUP + N2_OUT => _, in("r10") 0u64, in("r8") 0u64,
+             inout("rdx") support::STARTUP + N2_OUT => _, in("r10") 0u64, in("r8") 0u64,
              in("r9") 0u64, options(nostack));
     }
 }
