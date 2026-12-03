@@ -70,8 +70,9 @@ These hold before any interface detail and are the review target.
   bound to its own surface. Node ids are opaque within that surface; a tree cannot
   name, overlay or describe another surface or the system border.
 - **INV-7 Secrets never enter the tree.** Password, PIN, recovery-key and similar
-  fields publish role and state plus a length-free "has content" flag; never their
-  value, characters or echo.
+  fields publish role and state; never their value, characters, length or echo. A
+  `secure-text-field` must carry the `sensitive` state, otherwise the tree is refused.
+  A length-free "has content" state bit is deferred to slice S2 (TODO).
 - **INV-8 No network, no persistence, no logs.** The broker, TTS and braille
   components hold no network capability, write no tree or spoken text to storage, and
   emit no content into the system journal. Counters and error classes without content
@@ -128,8 +129,8 @@ The SEM1 node generalises `SemanticNode`:
 | `label` | UTF-8, ≤ 256 bytes | accessible name |
 | `description` | UTF-8, ≤ 256 bytes, optional | |
 | `value` | UTF-8, ≤ 1024 bytes, optional | omitted when `sensitive` (INV-7) |
-| `bounds` | surface-local rectangle | clamped to the assigned surface by the compositor |
-| `selection` | (u32, u32), optional | character offsets into `value` |
+| `bounds` | surface-local rectangle | must lie inside the surface; a rectangle outside it or one that overflows is refused, never clamped |
+| `selection` | (u32, u32), optional | byte offsets into `value`, on UTF-8 character boundaries; refused without a value |
 | `range` | (current, min, max), optional | replaces `progress` |
 | `live` | off / polite / assertive | for status messages |
 | `relations` | labelled-by, described-by, controls: ids in the same surface | dangling ids refused |
@@ -167,7 +168,7 @@ identity.
 - **Messages:** 48-byte header (tag, version, opcode, request id, surface epoch,
   controller generation, two u32 arguments) and at most 208 body bytes, as SUR1, so
   existing receive buffers and limits apply.
-- **Snapshot:** `BEGIN(generation, node_count, byte_count)`, ordered `CHUNK`s with
+- **Snapshot:** `BEGIN(generation, byte_count)`, ordered `CHUNK`s with
   exact offsets, `COMMIT`. The compositor makes the new tree visible only after a
   complete, validated commit; a newer generation replaces an unfinished one.
 - **Delta:** `UPDATE(generation, base_generation)` with changed nodes and removed ids,
