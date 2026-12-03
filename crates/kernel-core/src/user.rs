@@ -238,6 +238,19 @@ pub fn artifact_read_plan(
 ) -> Result<ArtifactReadPlan, Error> {
     bounded_copy_plan(pointer, length, ARTIFACT_READ_MAX, pid, true, lookup)
 }
+/// Source range for one L01 `artifact_write` call (R3b, K; at most 64 KiB):
+/// the filler's own user pages only, never a guard page, the artifact window
+/// (`>= 0x80000000`) or kernel memory. Every page is looked up and checked
+/// before the plan exists, so a refused range copies no byte. A read-only
+/// source page is allowed: the kernel only reads from it.
+pub fn artifact_write_plan(
+    pointer: u64,
+    length: u64,
+    pid: u64,
+    lookup: impl FnMut(u64) -> Option<PageAccess>,
+) -> Result<ArtifactReadPlan, Error> {
+    bounded_copy_plan(pointer, length, ARTIFACT_READ_MAX, pid, false, lookup)
+}
 /// Exact sector input. This does not widen the 320-byte IPC/output contract.
 pub fn sector_input_plan(
     pointer: u64,
@@ -366,6 +379,53 @@ mod tests {
         assert!(artifact_read_plan(0x7fff_ffff, 2, 7, good).is_err());
         assert!(copy_plan(start, 512, 7, true, good).is_err());
         assert!(sector_input_plan(start, 7, good).is_ok());
+    }
+    // R3b (B F5, K): the fill source is validated whole before any copy; a
+    // guard page, a foreign page, a kernel page, the artifact window or an
+    // out-of-bound length refuses the call.
+    #[test]
+    fn artifact_write_plan_accepts_only_the_fillers_own_user_pages() {
+        let start = 0x4001_0001;
+        let page = |owner: u64, user: bool| PageAccess {
+            physical: 0x20_0000,
+            owner,
+            user,
+            writable: false,
+        };
+        let plan =
+            artifact_write_plan(start, ARTIFACT_READ_MAX, 7, |_| Some(page(7, true))).unwrap();
+        assert_eq!(plan.count, 17);
+        // The last of 17 pages is a guard page, foreign or kernel-only: the
+        // whole range is refused after every page was looked up.
+        for last in [None, Some(page(8, true)), Some(page(7, false))] {
+            let mut visited = 0;
+            assert_eq!(
+                artifact_write_plan(start, ARTIFACT_READ_MAX, 7, |_| {
+                    visited += 1;
+                    if visited == 17 {
+                        last
+                    } else {
+                        Some(page(7, true))
+                    }
+                }),
+                Err(Error::Permission)
+            );
+            assert_eq!(visited, 17);
+        }
+        let good = |_| Some(page(7, true));
+        for (pointer, length) in [
+            (start, 0),
+            (start, ARTIFACT_READ_MAX + 1),
+            (0x7fff_ffff, 2),
+            (0x8000_0000, 8),
+            (0x3fff_ffff, 2),
+            (u64::MAX, 1),
+        ] {
+            assert_eq!(
+                artifact_write_plan(pointer, length, 7, good),
+                Err(Error::Range)
+            );
+        }
     }
     #[test]
     fn sector_input_validates_second_page_owner_and_preserves_ipc_limit() {
