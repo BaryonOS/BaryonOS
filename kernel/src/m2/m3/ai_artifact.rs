@@ -411,7 +411,7 @@ fn grant(s: &State, slot: usize, right: Right) -> Result<u64, ()> {
     .unwrap_or_else(|_| fail(b"GRANT_KEY"));
     let binding = store()
         .registry
-        .grant()
+        .grant(pid)
         .unwrap_or_else(|_| fail(b"GRANT_REGISTRY"));
     let free = store()
         .grants

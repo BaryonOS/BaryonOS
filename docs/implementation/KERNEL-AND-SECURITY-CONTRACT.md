@@ -194,7 +194,9 @@ to `artifact_verify`; the kernel compares it with the reference digest pinned
 in the boot manifest, which never comes from user space. The artifact rights
 (`ARTIFACT_MAP`, `ARTIFACT_VERIFY` and, for the fill path, `ARTIFACT_FILL`) are
 manifest-only and non-delegable, never imply each other, are pairwise never held
-by one process at the same time (`create` refuses with `-5 EACCESS`), and are
+by one process at the same time (`create` refuses with `-5 EACCESS`), are never
+granted as MAP or VERIFY to the process that held one generation's FILL right
+within that generation (the artifact registry refuses it), and are
 granted only to named system principals of the boot manifest, never through an
 application manifest.
 

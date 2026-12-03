@@ -259,9 +259,10 @@ impl Artifact {
 ///
 /// Generations start at 1, increase by one per `create` and never wrap: after
 /// `u32::MAX` the id is permanently exhausted. A *grant* is a kernel-recorded
-/// rights handle (`ARTIFACT_MAP` or `ARTIFACT_VERIFY`) bound to the current
+/// rights handle (`ARTIFACT_MAP`, `ARTIFACT_VERIFY` or `ARTIFACT_FILL`) bound to the current
 /// generation; the kernel drops it when the handle is closed or its process
-/// exits. A new generation is refused while any grant of the previous one
+/// exits. The single `ARTIFACT_FILL` grant is recorded with its process, which
+/// never gets a MAP or VERIFY grant within that generation (K C1). A new generation is refused while any grant of the previous one
 /// survives or while the previous object is not retired, so a stale handle
 /// can never name a newer artifact.
 #[derive(Debug, PartialEq, Eq)]
@@ -271,10 +272,12 @@ pub struct Registry {
     generation: u32,
     live: Option<Artifact>,
     grants: u16,
-    /// The live generation's single `ARTIFACT_FILL` grant was issued; never
+    /// PID of the live generation's single `ARTIFACT_FILL` grant; never
     /// cleared before the next `create` (B F3/F7: no second filler and no
-    /// resumed partial fill).
-    filler: bool,
+    /// resumed partial fill; K C1: that process never maps or verifies it).
+    /// shortcut: keyed on PID, which the kernel never reuses; a principal
+    /// restarted under a new PID within one generation is an R3c question.
+    filler: Option<u64>,
 }
 
 impl Registry {
@@ -287,7 +290,7 @@ impl Registry {
             generation: 0,
             live: None,
             grants: 0,
-            filler: false,
+            filler: None,
         })
     }
     pub const fn generation(&self) -> u32 {
@@ -326,15 +329,18 @@ impl Registry {
         let artifact = Artifact::new(binding, reference)?;
         self.generation = generation;
         self.live = Some(artifact);
-        self.filler = false;
+        self.filler = None;
         Ok(binding)
     }
 
-    /// Bind one rights grant to the live generation. Refused for a missing,
-    /// `Rejected` or `Released` object and on counter overflow.
-    pub fn grant(&mut self) -> Result<Binding, ArtifactError> {
+    /// Bind one MAP or VERIFY grant of process `pid` to the live generation.
+    /// Refused for a missing, `Rejected` or `Released` object, for the
+    /// process that held this generation's FILL grant (also after it was
+    /// dropped, K C1) and on counter overflow.
+    pub fn grant(&mut self, pid: u64) -> Result<Binding, ArtifactError> {
         let artifact = self.live.as_ref().ok_or(ArtifactError::State)?;
-        if matches!(artifact.state(), State::Rejected | State::Released) {
+        if self.filler == Some(pid) || matches!(artifact.state(), State::Rejected | State::Released)
+        {
             return Err(ArtifactError::State);
         }
         let binding = artifact.binding();
@@ -346,14 +352,14 @@ impl Registry {
     /// while it is `Empty` or `Filling` and at most once per generation, also
     /// after that grant was dropped. It counts in `grants` like any grant, so
     /// a surviving filler also blocks the next generation (B F1/F3/F7).
-    pub fn grant_fill(&mut self) -> Result<Binding, ArtifactError> {
+    pub fn grant_fill(&mut self, pid: u64) -> Result<Binding, ArtifactError> {
         let artifact = self.live.as_ref().ok_or(ArtifactError::State)?;
-        if self.filler || !matches!(artifact.state(), State::Empty | State::Filling) {
+        if self.filler.is_some() || !matches!(artifact.state(), State::Empty | State::Filling) {
             return Err(ArtifactError::State);
         }
         let binding = artifact.binding();
         self.grants = self.grants.checked_add(1).ok_or(ArtifactError::Busy)?;
-        self.filler = true;
+        self.filler = Some(pid);
         Ok(binding)
     }
 
@@ -401,6 +407,7 @@ mod tests {
 
     const N: usize = 8192;
     const ID: u16 = 7;
+    const PID: u64 = 11;
     const REF: [u8; 32] = [0x5a; 32];
     const BIND: Binding = Binding {
         id: ID,
@@ -789,7 +796,7 @@ mod tests {
         let mut f = pool();
         let mut r = Registry::new(ID).unwrap();
         assert!(r.artifact().is_none());
-        assert_eq!(r.grant(), Err(ArtifactError::State));
+        assert_eq!(r.grant(PID), Err(ArtifactError::State));
         // A length that does not fit the budget creates nothing.
         let too_long = (ARTIFACT_QUOTA as u64 + 1) * PAGE;
         assert_eq!(
@@ -819,8 +826,8 @@ mod tests {
         let mut f = pool();
         let mut r = Registry::new(ID).unwrap();
         r.create(LEN, REF).unwrap();
-        let verify = r.grant().unwrap();
-        let map = r.grant().unwrap();
+        let verify = r.grant(PID).unwrap();
+        let map = r.grant(PID).unwrap();
         assert_eq!(verify, map);
         assert_eq!(r.grants(), 2);
         let (b, pages) = sealed_in(&mut r, &mut f);
@@ -836,7 +843,7 @@ mod tests {
         let next = r.create(LEN, REF).unwrap();
         assert_eq!(next.generation, 2);
         assert_ne!(next, map);
-        let grant = r.grant().unwrap();
+        let grant = r.grant(PID).unwrap();
         assert_eq!(r.drop_grant(map), Err(ArtifactError::Stale));
         let other_id = Binding {
             id: ID + 1,
@@ -855,14 +862,14 @@ mod tests {
         let mut f = pool();
         let mut r = Registry::new(ID).unwrap();
         let b = r.create(LEN, REF).unwrap();
-        let grant = r.grant().unwrap();
+        let grant = r.grant(PID).unwrap();
         let (_, pages) = sealed_in(&mut r, &mut f);
         let a = r.artifact_mut().unwrap();
         while a.read(b, u64::MAX, |_, _| Ok::<(), ()>(())).unwrap() != 0 {}
         assert_eq!(a.verify(b, &[0; 32]), Err(ArtifactError::Mismatch));
-        assert_eq!(r.grant(), Err(ArtifactError::State));
+        assert_eq!(r.grant(PID), Err(ArtifactError::State));
         r.artifact_mut().unwrap().release().unwrap();
-        assert_eq!(r.grant(), Err(ArtifactError::State));
+        assert_eq!(r.grant(PID), Err(ArtifactError::State));
         assert_eq!(r.grants(), 1);
         r.drop_grant(grant).unwrap();
         release_and_free_released(&mut r, &mut f, b, &pages);
@@ -973,12 +980,12 @@ mod tests {
     fn registry_issues_one_fill_grant_per_generation_and_never_resumes() {
         let mut f = pool();
         let mut r = Registry::new(ID).unwrap();
-        assert_eq!(r.grant_fill(), Err(ArtifactError::State));
+        assert_eq!(r.grant_fill(PID), Err(ArtifactError::State));
         let b = r.create(LEN, REF).unwrap();
-        let fill = r.grant_fill().unwrap();
+        let fill = r.grant_fill(PID).unwrap();
         assert_eq!(fill, b);
         assert_eq!(r.grants(), 1);
-        assert_eq!(r.grant_fill(), Err(ArtifactError::State));
+        assert_eq!(r.grant_fill(PID), Err(ArtifactError::State));
         let owner = Owner::Artifact {
             id: b.id,
             generation: b.generation,
@@ -992,7 +999,7 @@ mod tests {
         // The filler exits mid-fill: its grant goes, and no second filler,
         // the same or another process, may take over this generation.
         r.drop_grant(fill).unwrap();
-        assert_eq!(r.grant_fill(), Err(ArtifactError::State));
+        assert_eq!(r.grant_fill(PID), Err(ArtifactError::State));
         assert_eq!(r.grants(), 0);
         let a = r.artifact_mut().unwrap();
         a.release().unwrap();
@@ -1001,7 +1008,7 @@ mod tests {
             Err(ArtifactError::State)
         );
         assert_eq!(a.seal(&mut f), Err(ArtifactError::State));
-        assert_eq!(r.grant_fill(), Err(ArtifactError::State));
+        assert_eq!(r.grant_fill(PID), Err(ArtifactError::State));
         for &pa in &pages {
             f.free(pa, owner, |_| {}).unwrap();
         }
@@ -1010,7 +1017,7 @@ mod tests {
         let next = r.create(LEN, REF).unwrap();
         assert_eq!(next.generation, b.generation + 1);
         assert_eq!(r.artifact().unwrap().filled(), 0);
-        let again = r.grant_fill().unwrap();
+        let again = r.grant_fill(PID).unwrap();
         // A surviving FILL grant blocks the generation after this one.
         r.artifact_mut().unwrap().release().unwrap();
         r.retire(&*f).unwrap();
@@ -1019,8 +1026,34 @@ mod tests {
         // Sealed, verified or rejected objects never get a filler.
         let b = r.create(LEN, REF).unwrap();
         let (_, pages) = sealed_in(&mut r, &mut f);
-        assert_eq!(r.grant_fill(), Err(ArtifactError::State));
+        assert_eq!(r.grant_fill(PID), Err(ArtifactError::State));
         release_and_free(&mut r, &mut f, b, &pages);
+    }
+
+    // K C1: the process that held a generation's FILL grant never gets a MAP
+    // or VERIFY grant within that generation, also after its FILL handle was
+    // dropped and after seal; another process may, and the next generation
+    // starts clean.
+    #[test]
+    fn registry_never_grants_map_or_verify_to_the_generations_filler() {
+        const OTHER: u64 = PID + 1;
+        let mut f = pool();
+        let mut r = Registry::new(ID).unwrap();
+        let b = r.create(LEN, REF).unwrap();
+        let fill = r.grant_fill(PID).unwrap();
+        assert_eq!(r.grant(PID), Err(ArtifactError::State));
+        assert_eq!(r.grants(), 1);
+        r.drop_grant(fill).unwrap();
+        assert_eq!(r.grant(PID), Err(ArtifactError::State));
+        let (_, pages) = sealed_in(&mut r, &mut f);
+        assert_eq!(r.grant(PID), Err(ArtifactError::State));
+        assert_eq!(r.grants(), 0);
+        let verify = r.grant(OTHER).unwrap();
+        assert_eq!(verify, b);
+        r.drop_grant(verify).unwrap();
+        release_and_free(&mut r, &mut f, b, &pages);
+        let next = r.create(LEN, REF).unwrap();
+        assert_eq!(r.grant(PID), Ok(next));
     }
 
     // Generation exhaustion is a permanent refusal, never a wrap to 0 or 1.

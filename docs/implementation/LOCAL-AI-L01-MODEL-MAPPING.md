@@ -355,6 +355,9 @@ ADR-L01-ARTIFACT-MAP-20261127. They follow B's Security Floor ruling F1–F8
   again for that generation.
 - **Exclusion.** One process holds at most one of `ARTIFACT_MAP`,
   `ARTIFACT_VERIFY` and `ARTIFACT_FILL`, enforced when the right is created.
+  Within one artifact generation the filler also never later receives MAP or
+  VERIFY, even after its FILL handle was closed: `Registry::grant` refuses the
+  recorded filler PID (K C1).
   `artifact_verify` trusts the reported digest only because no verifier can
   also fill: FILL with VERIFY would allow arbitrary bytes under the reference
   digest, and FILL with MAP would let the consumer write its own weights.

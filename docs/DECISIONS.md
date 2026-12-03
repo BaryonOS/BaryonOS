@@ -695,8 +695,11 @@ owner, an amendment proper, is needed only if a condition of B (F1–F8) or K ca
   Contract §4 holds the rows.
 - **Invariant: pairwise exclusion.** One principal never holds two of `ARTIFACT_MAP`,
   `ARTIFACT_VERIFY` and `ARTIFACT_FILL`; the capability engine refuses the second right when it
-  is created. Q1's trust in the verifier's reported digest holds only while no verifier can
-  also fill. This is load-bearing for integrity, not a convention (B F2).
+  is created. Within one artifact generation, the process that held `ARTIFACT_FILL` also never
+  later receives `ARTIFACT_MAP` or `ARTIFACT_VERIFY`, even after its FILL handle was closed; the
+  artifact registry records the filler and refuses that grant (K C1, #777). Q1's trust in the
+  verifier's reported digest holds only while no verifier can also fill. This is load-bearing
+  for integrity, not a convention (B F2).
 - **Invariant: separate fill counter.** Writes advance a kernel-held fill counter that is
   never the verifier's read cursor. Seal requires the fill counter to equal the length.
   `artifact_verify` still requires a complete verifier read after seal, so a complete fill
