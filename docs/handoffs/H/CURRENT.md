@@ -96,8 +96,9 @@ fixture bootstrap in a new cfg-gated kernel file, subject to K and B review.
 The dispatch and three-process roster write set is being confirmed on
 [#564](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7393329436).
 A03 box 9 independent verification remains gated by #844 landing and the
-hosted box 8 steps. The latest H handoff on #564 records the owner execution
-order and the parked items.
+hosted box 8 steps. The owner lifted the temporary GOLF-only order on
+3 December 2026 ([decision](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7393417099));
+H may continue its assigned work from the latest handoff.
 
 ### Invariants and reserved values
 
@@ -216,18 +217,17 @@ order and the parked items.
 
 ## Next executable task
 
-1. Follow the project owner's current GOLF order. For A03 box 9, wait for
-   #844 and the hosted box 8 cases, then independently verify A's exact-SHA
-   case manifest under the plan on #564 (issuecomment-7387080486). Record
-   the source SHA, image hashes, profile, raw exits and evidence limits.
-2. H03-T3b row 2 has its engine dependency after #832 and remains
-   parked under the current GOLF order. Confirm the narrow `m3.rs` dispatch
+1. H03-T3b row 2 has its engine dependency after #832. Confirm the narrow `m3.rs` dispatch
    and three-process roster ownership with K and B before editing. Create
    only the four broker-owned, boot-created capless ingresses and ordinary
    reply endpoints;
    then add the broker and native negative cases in separate reviewable
    slices. The owner-approved attachment refusal and ordinary IPC control
    remain binding.
+2. For A03 box 9, wait for #844 and the hosted box 8 cases, then
+   independently verify A's exact-SHA case manifest under the plan on #564
+   (issuecomment-7387080486). Record the source SHA, image hashes, profile,
+   raw exits and evidence limits.
 3. Continue H02-T6, G-16 USB MSC, H05 T5e/T5f and physical H02–H06 only
    when the relevant owner decisions, dependent interfaces and execution
    order permit them. Preserve the Security Floor and D1–D3.
