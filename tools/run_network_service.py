@@ -21,6 +21,7 @@ import uuid
 from common import (ROOT, BUILD, environment, firmware, qemu_machine, sha256,
                     source_hash, without_acpi_diagnostics)
 from build_users import inspect_user
+import net_baseline
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, network_arguments
 from network_service_peer import (Peer, validate_transcript, REQUESTS, RESPONSES, RESET_PROBE,
@@ -30,7 +31,8 @@ from network_service_peer import (Peer, validate_transcript, REQUESTS, RESPONSES
 FEATURE = "native-net-service"
 FEATURES = {"normal": FEATURE, "client-exit": "test-net-service-client-exit", "revoke": "test-net-service-revoke",
             "device-reset": "test-net-service-device-reset", "exhaustion": "test-net-service-exhaustion",
-            "helper": "test-net-service-helper", "port-sweep": "test-net-service-port-sweep"}
+            "helper": "test-net-service-helper", "baseline": "test-net-service-baseline",
+            "baseline-leak": "test-net-service-baseline-leak", "port-sweep": "test-net-service-port-sweep"}
 # Exhaustion must finish before tick 12,000; the other native cases retain
 # their existing inclusive 6,000-tick boundary and 90-second host default.
 EXHAUSTION_TICK_DEADLINE = 12_000
@@ -54,6 +56,16 @@ HELPER_ROLES = ROLES + ("HELPER",)
 HELPER_FENCE = (432, 440, 448, 456, 464, 472, 480, 488, 496, 544)
 REQUIRED = BOOT + ("NETSVC:MANIFEST:PASS", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS")
 FORBIDDEN = ("FAIL", "PANIC")
+# FR-R02 diagnostic AFTER pairs, pinned from stored slice-2 serial: one per client
+# exit while the service lives (revoke: POLICY, APP_A, APP_B). Device reset: the
+# service exits on the reset ticket before either app sees dead ingress (2 of 2
+# runs), so no pair. Other cases have no stored run yet; net_baseline's positional
+# rule still binds them.
+AFTER_PAIRS = {"normal": 2, "revoke": 3, "device-reset": 0, "baseline": 2}
+# The positive FR-R02 case: app B is held until app A, the designated client, exits.
+DESIGNATED = {"baseline": "APP_A"}
+# The baseline profile runs the normal workload, one app after the other.
+NORMAL = ("normal", "helper", "baseline")
 
 
 
@@ -262,7 +274,10 @@ def sequence(stdout, case="normal"):
     helper_fence = {}
     net_numeric = re.compile(r"SYSTEM:(NET_[A-Z_]+):([0-9]{20})")
     entropy, exit_ticks = None, {}
-    for line in lines[start + len(BOOT) + 1:-3]:
+    body, baseline = net_baseline.parse(lines[start + len(BOOT) + 1:-3], DESIGNATED.get(case))
+    if case in AFTER_PAIRS and len(baseline["after"]) != AFTER_PAIRS[case]:
+        raise ValueError("Diagnostic AFTER pair count differs from the case")
+    for line in body:
         tick_match = re.fullmatch(r"NETSVC:(APP_A|APP_B|HELPER)_EXIT_TICKS:([0-9]{20})", line)
         if tick_match:
             name, value = tick_match.groups()
@@ -329,7 +344,7 @@ def sequence(stdout, case="normal"):
             continue
         raise ValueError("Unknown/reordered native evidence: " + line)
     expected_exits = {"APP_A", "APP_B", "HELPER"} if helper else {"APP_A", "APP_B"}
-    if set(exit_ticks) != expected_exits or case == "client-exit" and exit_ticks["APP_B"] <= exit_ticks["APP_A"]:
+    if set(exit_ticks) != expected_exits or case in ("client-exit", "baseline") and exit_ticks["APP_B"] <= exit_ticks["APP_A"]:
         raise ValueError("Missing actual exit ticks or peer did not survive first app")
     if revoke and (revoke_ticks is None or revoke_ticks >= exit_ticks["APP_A"]):
         raise ValueError("Revocation was not requested while app A was live")
@@ -341,14 +356,14 @@ def sequence(stdout, case="normal"):
     if any(set(values) != set(OFFSETS) for values in found.values()):
         raise ValueError("Incomplete native process snapshot")
     if case == "device-reset":
-        return reset_sequence(found, network, exit_ticks, entropy)
+        return dict(reset_sequence(found, network, exit_ticks, entropy), baseline=baseline)
     for role, values in found.items():
         if values[240] != 0 or values[400] != 1 or values[528] != 1:
             raise ValueError("Process failed or did not initialize/cleanly finish: " + role)
     if case == "exhaustion":
-        return exhaustion_sequence(found, network, exit_ticks, entropy, exhaustion_ticks)
+        return dict(exhaustion_sequence(found, network, exit_ticks, entropy, exhaustion_ticks), baseline=baseline)
     service = found["SERVICE"]
-    normal = case in ("normal", "helper")
+    normal = case in NORMAL
     owners = 2 if normal else 1
     fixed = {448: owners, 456: owners, 464: 10 if normal else 6,
              472: 3 * sum(map(len, REQUESTS)) if normal else 3 * len(REQUESTS[1]) + revoke * len(REQUESTS[0]),
@@ -414,12 +429,59 @@ def sequence(stdout, case="normal"):
     bound = MAX_SWEEP_FRAMES if sweep else MAX_FRAMES
     integer(service[416], 1, bound)
     integer(service[424], 1, bound)
-    result = {"processes": {r: {str(k): v for k, v in values.items()} for r, values in found.items()}, "network": network, "entropy_bytes": entropy, "exit_ticks": exit_ticks, "revoke_ticks": revoke_ticks}
+    result = {"processes": {r: {str(k): v for k, v in values.items()} for r, values in found.items()}, "network": network, "entropy_bytes": entropy, "exit_ticks": exit_ticks, "revoke_ticks": revoke_ticks, "baseline": baseline}
     if sweep:
         result.update(sweep_ticks=sweep_ticks)
     if helper:
         result.update(helper_release_tick=helper_ticks, helper_fence={str(k): v for k, v in helper_fence.items()})
     return result
+
+
+def peer_case(case):
+    """The synthetic peer serves the baseline profile as the normal case."""
+    return "normal" if case in ("baseline", "baseline-leak") else case
+
+
+# FR-R02 slice 4: the leak's SYN may reach the peer before the kernel stops the boot.
+LEAK_PEER_ERRORS = (None, "ProtocolError: unexpected local TCP port")
+
+
+def leak_sequence(stdout):
+    """Slice 4: the boot must stop at app A's exit with exactly the injected leak.
+
+    After the manifest only BASE, app A's complete snapshot and exit tick, its
+    AFTER pair and NETSVC:FAIL:BASELINE_LEAK may appear; app B never ran. The
+    AFTER pair must show BASE's handles and exactly one more live socket.
+    """
+    if not isinstance(stdout, str) or len(stdout) > 128 * 1024 or "PANIC" in stdout:
+        raise ValueError("Failed/oversized actual native serial")
+    lines = without_acpi_diagnostics(stdout).splitlines()
+    if lines.count(BOOT[0]) != 1:
+        raise ValueError("Missing/duplicate actual EBS marker")
+    start = lines.index(BOOT[0])
+    if (any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|NETSVC:)", line) for line in lines[:start])
+            or tuple(lines[start:start + len(BOOT)]) != BOOT or lines[start + len(BOOT)] != "NETSVC:MANIFEST:PASS"):
+        raise ValueError("Native boot or manifest order differs")
+    body = lines[start + len(BOOT) + 1:]
+    if [line for line in body if "FAIL" in line] != [net_baseline.LEAK] or body[-1] != net_baseline.LEAK:
+        raise ValueError("Leak case did not stop with exactly BASELINE_LEAK")
+    rest, baseline = net_baseline.parse(body, "APP_A", net_baseline.LEAK)
+    snapshot = {}
+    for line in rest[:-1]:
+        match = re.fullmatch(r"NETSVC:APP_A:([0-9]+):([0-9]{20})", line)
+        if not match or int(match.group(1)) in snapshot:
+            raise ValueError("Unexpected evidence before the leaking client's exit: " + line)
+        snapshot[int(match.group(1))] = int(match.group(2))
+    exit_tick = re.fullmatch(r"NETSVC:APP_A_EXIT_TICKS:([0-9]{20})", rest[-1]) if rest else None
+    if tuple(snapshot) != OFFSETS or exit_tick is None:
+        raise ValueError("Leaking client snapshot or exit tick missing")
+    if snapshot[240] != 0 or snapshot[400] != 1 or snapshot[528] != 1:
+        raise ValueError("Leaking client did not initialize or exit cleanly")
+    after, base = baseline["after"], baseline["base"]
+    if (len(after) != 1 or after[0]["handles"] != base["handles"]
+            or after[0]["sockets"] != base["sockets"] + 1):
+        raise ValueError("AFTER does not show exactly the one injected leaked socket")
+    return dict(baseline=baseline, exit_tick=integer(int(exit_tick.group(1)), 1, 6000))
 
 
 def validate_build(frozen, case="normal"):
@@ -445,12 +507,18 @@ def validate_build(frozen, case="normal"):
 def evaluate(report, peer, *, case="normal"):
     if case not in FEATURES or report.get("case") != case:
         raise ValueError("Native service case binding changed")
-    if (type(report.get("raw_qemu_exit")) is not int or report["raw_qemu_exit"] != 33
+    # The leaking client must stop the boot through the kernel's 0x11 exit.
+    expected_exit = 35 if case == "baseline-leak" else 33
+    if (type(report.get("raw_qemu_exit")) is not int or report["raw_qemu_exit"] != expected_exit
             or report.get("timed_out") is not False or report.get("kernel_feature") != FEATURES[case]
             or not isinstance(report.get("qemu_version"), str) or not report["qemu_version"].startswith("QEMU emulator version ")
             or type(report.get("duration_s")) not in (int, float) or not math.isfinite(report["duration_s"])
             or not 0 <= report["duration_s"] <= report["timeout_s"] + 5):
         raise ValueError("Native QEMU exit/lifetime/profile evidence failed")
+    if case == "baseline-leak":
+        if peer.get("connected") is not True or peer.get("error") not in LEAK_PEER_ERRORS:
+            raise ValueError("Leak case peer evidence differs")
+        return leak_sequence(report["stdout"])
     observed = sequence(report["stdout"], case)
     if (peer.get("passed") is not True or peer.get("connected") is not True
             or peer.get("error") is not None or peer.get("rejected_frame") is not None):
@@ -460,7 +528,7 @@ def evaluate(report, peer, *, case="normal"):
         raw_path = private_path(Path(report["run_directory"]) / name, regular=True)
         if peer.get("raw_path") != str(raw_path):
             raise ValueError("Discard stream is not bound to the actual run directory")
-    replay = validate_transcript(peer, case=case)
+    replay = validate_transcript(peer, case=peer_case(case))
     net = observed["network"]
     counts = replay["counts"]
     if case == "exhaustion":
@@ -485,8 +553,8 @@ def evaluate(report, peer, *, case="normal"):
         undelivered = requests - replies
     if (net["NET_TX_COMPLETED"] != counts["client_frames"]
             or net["NET_RX_DELIVERED"] != counts["server_frames"] - undelivered
-            or counts["udp_requests"] != (2 if case in ("normal", "helper") else 1)
-            or any(counts[name] != (2 if case in ("normal", "helper") else 1) for name in ("udp_corrupt_sent", "udp_wrong_scope_sent", "udp_echo_sent", "udp_overflow_sent"))):
+            or counts["udp_requests"] != (2 if case in NORMAL else 1)
+            or any(counts[name] != (2 if case in NORMAL else 1) for name in ("udp_corrupt_sent", "udp_wrong_scope_sent", "udp_echo_sent", "udp_overflow_sent"))):
         raise ValueError("Actual wire/service/broker counts do not agree")
     return observed
 
@@ -541,7 +609,7 @@ def run_network_service(*, case="normal", timeout=None):
                   qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True, timeout=10).strip())
     raw_name = {"exhaustion": "network-discard.bin", "port-sweep": "network-sweep.jsonl"}.get(case)
     raw_path = private_path(directory / raw_name) if raw_name else None
-    with Peer(timeout=timeout, case=case, raw_path=raw_path) as peer:
+    with Peer(timeout=timeout, case=peer_case(case), raw_path=raw_path) as peer:
         command += network_arguments(peer.port)
         begin = time.monotonic()
         rc, stdout_raw, stderr_raw, timed_out, output_overflow = execute_native(command, env, timeout=timeout)

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "8fdc7d1f5a03ddd52107adff9dcb684936d678bf",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/k-a03-session-observe-20261203",
+  "task": "A03 slice K (#536): native-task-grant-volume binds owner and helper to manifest-opened sessions, gives the broker a SESSION_OBSERVE handle and exposes only 0xD0/0xD1 (0xD2-0xD4 NoSys); kernel-judged ring-3 probes P1-P5, N2 and N3 in the new test-task-grant-volume-session-observe case; read-only capability-core audits right_holders and live_sessions",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. QEMU TEST-profile evidence for one A03 slice; A03 stays open until its remaining slices and native acceptance land; no criterion is accepted by this change."
+}
