@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "341b732f25fbb0bd1754da089cde7c0f49ed6d51",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/s09-b02-anchor-contract-20261202",
+  "task": "S09: record the consent-store cold-rollback anchor contract and negative tests N39-N44 (owner decision on PR #743, issuecomment-7351439231)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Specification only: S09-DESTINATION-SERVICE.md section 3.4 states the consumer contract of the B-owned cold-freshness anchor for activation, consent and revocation, and section 6 adds N39-N44 as production-activation preconditions. Nothing is implemented or tested; domain 2 is allocated by B, whose COLD-FRESHNESS-ANCHOR.md PR is pending."
+}

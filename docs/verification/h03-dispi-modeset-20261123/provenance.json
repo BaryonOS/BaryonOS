@@ -1,0 +1,207 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "pattern": "docs/verification/gui-idle-20261102/sanitise_paths.py (#699)",
+  "base_commit": "14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "fcb8f55fece76999451fc6abbaf3f4e9ded8b5b1ec793eec88a8724ba48d8470",
+      "sanitised_sha256": "e5b40fa33789a712c3291ecfc566391c738854982ec21069d9a60f1ecb2f7501",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "checks/build-default.log",
+      "original_sha256": "d279aba455d14ae9111abdbc386d9785a3ee7e4bb215bb7b2af723f8945de040",
+      "sanitised_sha256": "2ffc3475bcdf0d1f43274b3bbaddc0a1864933725a2813cb2e7674d7225eccc8",
+      "reason": "paths"
+    },
+    {
+      "path": "checks/build-dispi.log",
+      "original_sha256": "c3748931f8520f9148e3cfa69a75917d83b19e4340f48764178635fb8e789e1a",
+      "sanitised_sha256": "045b67c0a41d68b4436661cf727713cbaf54b2c7820b7afa22bf613a9c734737",
+      "reason": "paths"
+    },
+    {
+      "path": "checks/build-display-probe.log",
+      "original_sha256": "b19bc0f6d63105ef9346dc6a2d3f680f1fef8bae4032f689cb1fd99e4240f28c",
+      "sanitised_sha256": "ae7804871ceb0b8f8804b595526c6c10451d3103fced5d86d9952bb000808b86",
+      "reason": "paths"
+    },
+    {
+      "path": "checks/build-graphics-g0.log",
+      "original_sha256": "a43a4f4db371f2d2f873948918c1b4f1eb41bfefd059f422e6738f8e1b675efd",
+      "sanitised_sha256": "c7d1eea4d0ba4faa40c9228dd359ed2e1ddbe5976e193346ce75428694316d91",
+      "reason": "paths"
+    },
+    {
+      "path": "checks/host-test_qsim_harness.log",
+      "original_sha256": "c489f25fdcf7fc8413fe14b7699fb27142f4bd03a5ef501f973e4f8278427942",
+      "sanitised_sha256": "1c5208cbfdd8a70962110265544e8550ba5a843d8afb077155dccd7bfb942a04",
+      "reason": "paths"
+    },
+    {
+      "path": "checks/run-dispi-negative.log",
+      "original_sha256": "e4948ccd55c84bb779940bec0bf1912532e1b3a1185d4e28a9ae889448b42101",
+      "sanitised_sha256": "b3e308be6196e2521acc363da4459b64d104be667ac97d491a22ce4eaff2d83e",
+      "reason": "paths"
+    },
+    {
+      "path": "checks/run-dispi-positive.log",
+      "original_sha256": "9dfaea9849cd6a7c090239b84337c274df7bd7675b74737637be36d186413c31",
+      "sanitised_sha256": "10f9e0a4b30e8e2aabcea31f2d91e8494cde622fa1629c3c3312e4c258c49989",
+      "reason": "paths"
+    },
+    {
+      "path": "checks/run-display-probe.log",
+      "original_sha256": "49f5b9270dd1604a038d709625863d1912d496967872ab4154330c5f66758eff",
+      "sanitised_sha256": "619bf7d34277888a029bf763f68b2f3a1178f6c5f396cf2df50f702aea27800d",
+      "reason": "paths"
+    },
+    {
+      "path": "checks/run-graphics-g0.log",
+      "original_sha256": "6599075331563083fa9f1aad79c7044afcbd3cebccbd96d8f374af172f691e25",
+      "sanitised_sha256": "54bc77c3cf9ccd6f6b52ca2857bffd55d2e878486ed0da495cbdf380ddb1c135",
+      "reason": "paths"
+    },
+    {
+      "path": "checks/smoke.log",
+      "original_sha256": "2cb283555b49bb1ad57f001a0d56ef048f9fef8999ed628aa07a23b5fb676665",
+      "sanitised_sha256": "cf5bcc562f04fc7fd33832596046b8eade0727a1f6b1e0844cae5569c92bd03c",
+      "reason": "paths"
+    },
+    {
+      "path": "negative/result.json",
+      "original_sha256": "bddde929b0a51d3c842d135e4621a694c557310336d0e7052aee3b662543a999",
+      "sanitised_sha256": "d98f2095d9b4e235b1fbf2e86375984966d9f42667c8531c0858e5f013bf3414",
+      "reason": "paths"
+    },
+    {
+      "path": "positive/qmp-trace.json",
+      "original_sha256": "aea5da32eacb7a361d2533bafa7beedb9f82bc8055df1b76e06dbc5775693b16",
+      "sanitised_sha256": "8cd3926d001b117abbd7cddf53ff82c53db59e972c960d8d81fa380e5c1b9779",
+      "reason": "paths"
+    },
+    {
+      "path": "positive/result.json",
+      "original_sha256": "28c8fb9c9ec435797761b71eccd46a14a0fd568c5722fdb4d047c3fad7de7e6c",
+      "sanitised_sha256": "317551e59bfa1050289c938d74e22cdcd291b31945367fc0993ce48b088ca162",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "checks/build-default.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "d279aba455d14ae9111abdbc386d9785a3ee7e4bb215bb7b2af723f8945de040",
+      "new_sha256": "2ffc3475bcdf0d1f43274b3bbaddc0a1864933725a2813cb2e7674d7225eccc8"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "checks/build-dispi.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "c3748931f8520f9148e3cfa69a75917d83b19e4340f48764178635fb8e789e1a",
+      "new_sha256": "045b67c0a41d68b4436661cf727713cbaf54b2c7820b7afa22bf613a9c734737"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "checks/build-display-probe.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "b19bc0f6d63105ef9346dc6a2d3f680f1fef8bae4032f689cb1fd99e4240f28c",
+      "new_sha256": "ae7804871ceb0b8f8804b595526c6c10451d3103fced5d86d9952bb000808b86"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "checks/build-graphics-g0.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "a43a4f4db371f2d2f873948918c1b4f1eb41bfefd059f422e6738f8e1b675efd",
+      "new_sha256": "c7d1eea4d0ba4faa40c9228dd359ed2e1ddbe5976e193346ce75428694316d91"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "checks/host-test_qsim_harness.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "c489f25fdcf7fc8413fe14b7699fb27142f4bd03a5ef501f973e4f8278427942",
+      "new_sha256": "1c5208cbfdd8a70962110265544e8550ba5a843d8afb077155dccd7bfb942a04"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "checks/run-dispi-negative.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "e4948ccd55c84bb779940bec0bf1912532e1b3a1185d4e28a9ae889448b42101",
+      "new_sha256": "b3e308be6196e2521acc363da4459b64d104be667ac97d491a22ce4eaff2d83e"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "checks/run-dispi-positive.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "9dfaea9849cd6a7c090239b84337c274df7bd7675b74737637be36d186413c31",
+      "new_sha256": "10f9e0a4b30e8e2aabcea31f2d91e8494cde622fa1629c3c3312e4c258c49989"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "checks/run-display-probe.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "49f5b9270dd1604a038d709625863d1912d496967872ab4154330c5f66758eff",
+      "new_sha256": "619bf7d34277888a029bf763f68b2f3a1178f6c5f396cf2df50f702aea27800d"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "checks/run-graphics-g0.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "6599075331563083fa9f1aad79c7044afcbd3cebccbd96d8f374af172f691e25",
+      "new_sha256": "54bc77c3cf9ccd6f6b52ca2857bffd55d2e878486ed0da495cbdf380ddb1c135"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "checks/smoke.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "2cb283555b49bb1ad57f001a0d56ef048f9fef8999ed628aa07a23b5fb676665",
+      "new_sha256": "cf5bcc562f04fc7fd33832596046b8eade0727a1f6b1e0844cae5569c92bd03c"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "negative/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "bddde929b0a51d3c842d135e4621a694c557310336d0e7052aee3b662543a999",
+      "new_sha256": "d98f2095d9b4e235b1fbf2e86375984966d9f42667c8531c0858e5f013bf3414"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "positive/qmp-trace.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "aea5da32eacb7a361d2533bafa7beedb9f82bc8055df1b76e06dbc5775693b16",
+      "new_sha256": "8cd3926d001b117abbd7cddf53ff82c53db59e972c960d8d81fa380e5c1b9779"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "positive/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "28c8fb9c9ec435797761b71eccd46a14a0fd568c5722fdb4d047c3fad7de7e6c",
+      "new_sha256": "317551e59bfa1050289c938d74e22cdcd291b31945367fc0993ce48b088ca162"
+    },
+    {
+      "binder": "positive/result.json",
+      "binds": "positive/qmp-trace.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "aea5da32eacb7a361d2533bafa7beedb9f82bc8055df1b76e06dbc5775693b16",
+      "new_sha256": "8cd3926d001b117abbd7cddf53ff82c53db59e972c960d8d81fa380e5c1b9779"
+    }
+  ]
+}
