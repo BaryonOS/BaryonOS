@@ -28,8 +28,9 @@ const CONTEXT_REFUSED: u64 = 400;
 const CANCELLED: u64 = 408;
 const MEMORY_REFUSED: u64 = 416;
 const MEMORY_GROWN: u64 = 424;
-/// `HEAP` plus the 16 initial heap pages: the first page heap growth grants.
-const GROWN_BASE: u64 = 0x6000_0000 + 16 * 4096;
+/// The first page heap growth grants: `HEAP` plus the 16 initial heap pages
+/// (`heap::INITIAL_PAGES`, and the `heap_pages = 16` set at spawn).
+const GROWN_BASE: u64 = super::HEAP + 16 * kernel_core::PAGE;
 /// The job's over-quota request: `USER_QUOTA` pages on top of the initial heap.
 const QUOTA_PAGES: u64 = kernel_core::USER_QUOTA as u64;
 const WORDS: usize = 32;
