@@ -5,6 +5,5 @@
   "branch": "p/nas-target-ignore-20261203",
   "task": "P maintenance: ignore the Cargo target directories of the four separate NAS workspaces",
   "previous_score": 43,
-  "summary": "43/100 unchanged. One .gitignore line /services/nas/*/target/ covers native-client, native-core, native-probe and native-volume, which each have their own Cargo workspace; before it, git add on a NAS crate directory staged build artifacts. No source, gate or criterion changes.",
-  "criteria": []
+  "summary": "43/100 unchanged. One .gitignore line /services/nas/*/target/ covers native-client, native-core, native-probe and native-volume, which each have their own Cargo workspace; before it, git add on a NAS crate directory staged build artifacts. No criterion cites these paths; no source, gate, criterion or score changes."
 }
