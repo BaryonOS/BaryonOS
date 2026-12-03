@@ -16,6 +16,7 @@ verdict and the exact hashes.
 | `tar -xOf <tar> <exact SeaBIOS member> > <deb>` | Exit 0 for each tar | Extracts only the two named packages |
 | `dpkg-deb -c <deb>` and `dpkg-deb -x <deb> <empty-directory>` | Exit 0 for each package | Package entry list and copyright file; no general dependency inventory |
 | Search tar member names for `base-files`, GPL/LGPL text and `COPYING` | Exit 1 for both `rg` searches (no matching member) | Search of tar entry names only; SeaBIOS `.deb` contents checked separately |
+| `python3 -B scan_deb_license_texts.py qemu-apt-noble.tar qemu-apt-resolute.tar` | Exit 0; 89 + 113 `.deb` files parsed, no named common-licence file or full GNU text candidate | Scans package documentation for a GPL/LGPL heading and end marker; unusual placement or different text format remains possible |
 | `curl -L -I` for six SeaBIOS source URLs | Exit 0; HTTP 200 for all six | Availability at the recorded time only |
 | `curl -fLsS` for the six source files, then `sha256sum` | Exit 0; all six match their release `SOURCES.txt` records | Source bytes and version mapping, not a build reproduction |
 | Read both `.dsc` version and SHA-256 fields | Exit 0; both list the downloaded orig and Debian tar hashes | Source package self-consistency |

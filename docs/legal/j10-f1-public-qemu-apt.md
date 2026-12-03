@@ -42,7 +42,12 @@ The embedded `copyright` files are byte-identical and name LGPL-3 for the
 firmware source; they point to the standard Debian system licence location.
 Neither SeaBIOS `.deb` includes the full GPL-3.0 or LGPL-3.0 text. Neither tar
 has a standalone GPL/LGPL text or a `base-files` package containing the
-standard Debian licence files. These are `j-observed` findings from downloaded
+standard Debian licence files. A scan of all 202 `.deb` payloads found no
+named common-licence file or documentation file containing both a GNU GPL/LGPL
+heading and the end-of-terms marker (zero parse failures). The scan is
+[reproducible](../verification/j-f1-2026-12-03/scan_deb_license_texts.py),
+but it cannot exclude an unusual licence copy stored outside package
+documentation. These are `j-observed` findings from downloaded
 release bytes; the release metadata and description are `upstream` GitHub
 records.
 
