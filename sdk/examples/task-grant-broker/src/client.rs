@@ -36,7 +36,8 @@ const OWNER: u64 = 1;
 const HELPER: u64 = 2;
 const DIALOG: u64 = 3;
 /// Dialog words (kernel bootstrap, ask cases): 56 PROMPT receive, 64 DECISION
-/// send, 72 its `SESSION_OBSERVE` handle, 176 broker PID, 184 scripted verdict.
+/// send, 72 its `SESSION_OBSERVE` handle, 176 broker PID, 184 scripted verdict
+/// (0: silent, it logs every prompt and never answers; timeout case D3).
 const DIALOG_OBSERVE: u64 = 72;
 const VERDICT: u64 = 184;
 /// Dialog evidence: 192 prompts answered, 200.. one entry per prompt (first
@@ -136,7 +137,7 @@ fn dialog() -> Result<(), ()> {
     let observe = support::word(DIALOG_OBSERVE);
     let broker = support::word(176);
     let verdict = support::word(VERDICT);
-    if observe == 0 || broker == 0 || !matches!(verdict, VERDICT_ALLOW | VERDICT_DENY) {
+    if observe == 0 || broker == 0 || !matches!(verdict, 0 | VERDICT_ALLOW | VERDICT_DENY) {
         return Err(());
     }
     loop {
@@ -185,11 +186,14 @@ fn dialog() -> Result<(), ()> {
                 (prompt.requester << 32)
                     | ((prompt.object & 0xff) << 16)
                     | ((prompt.rights & 0xff) << 8)
-                    | decision.verdict,
+                    // Silent (0): no verdict was sent.
+                    | if verdict == 0 { 0 } else { decision.verdict },
             );
         }
         support::put(PROMPTS, answered + 1);
-        support::send(decisions, TAG, &encode_decision(&decision))?;
+        if verdict != 0 {
+            support::send(decisions, TAG, &encode_decision(&decision))?;
+        }
     }
 }
 

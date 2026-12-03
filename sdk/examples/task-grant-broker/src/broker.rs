@@ -40,7 +40,8 @@
 //! requests go through `ask_in_session` and the dialog route, outside the
 //! fixed script: they are not counted in 256.. or 520..; 640 ask count, 648..
 //! one entry per ask (sender, op, object, prompted flag at bit 8, status),
-//! 624 dialog messages refused.
+//! 624 dialog messages refused; 512 a TEST-only shortened prompt deadline
+//! (timeout case; it can only shorten the product value).
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("task-grant-broker is only for the Baryon OS x86_64-unknown-none target");
@@ -78,6 +79,8 @@ const OBSERVE: u64 = 480;
 const DIALOG_PID: u64 = 488;
 const PROMPT_SEND: u64 = 496;
 const DECISION_RECV: u64 = 504;
+/// TEST timeout case only: a shortened prompt deadline (0: the product value).
+const TEST_DEADLINE: u64 = 512;
 const DIALOG_REFUSED: u64 = 624;
 const ASK_LOG: u64 = 640;
 
@@ -238,7 +241,7 @@ impl Route {
             return Ok(None);
         }
         Ok(Some(Self {
-            dialog: Dialog::new(epoch, pin),
+            dialog: Dialog::new(epoch, pin).with_test_deadline(support::word(TEST_DEADLINE)),
             prompts: SendEndpoint::from_handle(endpoint(PROMPT_SEND)?),
             decisions: ReceiveEndpoint::from_handle(endpoint(DECISION_RECV)?),
         }))

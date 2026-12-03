@@ -319,6 +319,8 @@ pub struct Dialog {
     cooldowns: [Option<Cooldown>; COOLDOWNS],
     /// Messages refused by a wire, sender, nonce or keepalive check.
     pub refused: u64,
+    /// `DEADLINE_TICKS` unless shortened by `with_test_deadline`.
+    deadline_ticks: u64,
 }
 
 impl Dialog {
@@ -336,7 +338,19 @@ impl Dialog {
             pending: [None; PENDING],
             cooldowns: [None; COOLDOWNS],
             refused: 0,
+            deadline_ticks: DEADLINE_TICKS,
         }
+    }
+
+    /// TEST profiles only (spec section 6, "TEST timing"): a deadline from a
+    /// kernel-written word, so a hosted TCG run of the timeout case stays
+    /// bounded. It can only shorten the product value; 0 keeps it. Evidence
+    /// that uses it labels the value as TEST, never as the product deadline.
+    pub fn with_test_deadline(mut self, ticks: u64) -> Self {
+        if ticks != 0 {
+            self.deadline_ticks = ticks.min(DEADLINE_TICKS);
+        }
+        self
     }
 
     /// Section 5 steps 3, 5, 6 and 7. The caller decides steps 1–2 (session)
@@ -425,7 +439,7 @@ impl Dialog {
     /// The `PROMPT` send succeeded: its deadline starts now.
     pub fn sent(&mut self, now: u64) {
         if let Some(entry) = self.in_flight.and_then(|i| self.pending[i].as_mut()) {
-            entry.deadline = Some(now.saturating_add(DEADLINE_TICKS));
+            entry.deadline = Some(now.saturating_add(self.deadline_ticks));
         }
     }
 
@@ -514,7 +528,7 @@ impl Dialog {
                     && current(entry.requester) == Some(entry.session) =>
             {
                 entry.keepalives += 1;
-                entry.deadline = Some(now.saturating_add(DEADLINE_TICKS));
+                entry.deadline = Some(now.saturating_add(self.deadline_ticks));
                 true
             }
             _ => {
@@ -1045,6 +1059,26 @@ mod tests {
         assert_eq!(d.tick(end - 1, active), [None; PENDING]);
         assert_eq!(d.tick(end, active)[0], Some(APP));
         assert_eq!(allow(&mut d, nonce, RIGHT_READ, 1, end), Decided::Refused);
+    }
+
+    #[test]
+    fn test_deadline_only_shortens_and_denies_at_its_end() {
+        for (ticks, expected) in [(0, DEADLINE_TICKS), (300, 300), (u64::MAX, DEADLINE_TICKS)] {
+            let mut d = Dialog::new(1, PIN).with_test_deadline(ticks);
+            assert_eq!(d.ask(APP, OBJ, REV, READ_UC, S, 0), Asked::Queued);
+            let nonce = d.next_prompt().expect("prompt").nonce;
+            d.sent(0);
+            assert_eq!(d.deadline(), Some(expected));
+            // A keepalive extends by the same (shortened) period only.
+            assert!(d.keepalive(PIN, &encode_keepalive(nonce), 1, active));
+            assert_eq!(d.deadline(), Some(1 + expected));
+            assert_eq!(d.tick(expected, active), [None; PENDING]);
+            assert_eq!(d.tick(1 + expected, active)[0], Some(APP));
+            assert_eq!(
+                allow(&mut d, nonce, RIGHT_READ, 1, 1 + expected),
+                Decided::Refused
+            );
+        }
     }
 
     #[test]
