@@ -8,9 +8,11 @@
 //!
 //! Startup words (kernel bootstrap): 0 role, 16 end-by-fault flag (owner, case
 //! `test-task-grant-fault`), 56 reply receive handle, 64 request send handle,
-//! 176 broker PID, 184 owner PID (the claimed actor).
+//! 176 broker PID, 184 owner PID (the claimed actor); 80 ask flag (owner, ask
+//! cases only: `OP_ASK` for READ until close where the fixture grants were).
 //! Local diagnostics: 192.. one reply status per step, 320/328 the bytes of
-//! the last successful read. The kernel checks them against the broker log.
+//! the last successful read, 344.. one status per `OP_ASK` (outside the step
+//! words). The kernel checks them against the broker log.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("task-grant-client is only for the Baryon OS x86_64-unknown-none target");
@@ -22,11 +24,12 @@ use nieuw_os_sdk_runtime::{
     native, Handle, ReceiveEndpoint, SendEndpoint, WaitCondition, IPC_WAIT_HORIZON_TICKS,
 };
 use nieuw_os_task_grant_broker_example::dialog::{
-    decode_prompt, encode_decision, Decision, SESSION_ACTIVE, VERDICT_ALLOW, VERDICT_DENY,
+    decode_prompt, encode_ask, encode_decision, Decision, OP_ASK, SESSION_ACTIVE, VERDICT_ALLOW,
+    VERDICT_DENY,
 };
 use nieuw_os_task_grant_broker_example::{
-    decode_reply, encode_request, Request, DATA_MAX, OBJECT_ONE, OBJECT_TWO, OP_CLOSE, OP_READ,
-    OP_RETIRE, OP_WRITE, STATUS_GO, STATUS_OK, STATUS_RESUME, TAG,
+    decode_reply, encode_request, Request, DATA_MAX, DURATION_UNTIL_CLOSE, OBJECT_ONE, OBJECT_TWO,
+    OP_CLOSE, OP_READ, OP_RETIRE, OP_WRITE, RIGHT_READ, STATUS_GO, STATUS_OK, STATUS_RESUME, TAG,
 };
 
 const OWNER: u64 = 1;
@@ -42,6 +45,9 @@ const PROMPTS: u64 = 192;
 const PROMPT_LOG: u64 = 200;
 const PROMPT_LOG_LEN: u64 = 8;
 const SESSION_MISMATCH: u64 = 272;
+/// Owner words (ask cases): the ask flag and the `OP_ASK` statuses.
+const ASK_FLAG: u64 = 80;
+const ASK_STATUS: u64 = 344;
 
 struct Client {
     requests: SendEndpoint,
@@ -49,6 +55,7 @@ struct Client {
     broker: u64,
     claimed_actor: u64,
     step: u64,
+    asks: u64,
 }
 
 // The reply copy below splits the data into two 8-byte words.
@@ -86,6 +93,26 @@ impl Client {
         };
         support::send(self.requests, TAG, &encode_request(request))?;
         self.reply()
+    }
+
+    /// `OP_ASK` for READ until close on object 1. Its status goes to the ask
+    /// words, not the step words (those stop at 264; 272.. is N2 evidence).
+    fn ask(&mut self) -> Result<(), ()> {
+        let request = Request {
+            op: OP_ASK,
+            object: OBJECT_ONE,
+            claimed_actor: encode_ask(RIGHT_READ, DURATION_UNTIL_CLOSE),
+        };
+        support::send(self.requests, TAG, &encode_request(request))?;
+        let message = support::receive(self.replies)?;
+        if message.cap_count() != 0 || message.sender() != self.broker || message.tag() != TAG {
+            let _ = native::close_received_caps(&message);
+            return Err(());
+        }
+        let (status, _, _) = decode_reply(message.payload()).ok_or(())?;
+        support::put(ASK_STATUS + self.asks * 8, status);
+        self.asks += 1;
+        Ok(())
     }
 
     fn wait(&mut self, signal: u64) -> Result<(), ()> {
@@ -178,6 +205,7 @@ fn run() -> Result<(), ()> {
         broker: support::word(176),
         claimed_actor: support::word(184),
         step: 0,
+        asks: 0,
     };
     if client.broker == 0 || client.claimed_actor == 0 {
         return Err(());
@@ -186,6 +214,10 @@ fn run() -> Result<(), ()> {
     // the broker's own log for the selected profile.
     match role {
         OWNER => {
+            let asks = support::word(ASK_FLAG) == 1;
+            if asks {
+                client.ask()?;
+            }
             client.call(OP_READ, OBJECT_ONE)?;
             client.call(OP_WRITE, OBJECT_ONE)?;
             client.call(OP_READ, OBJECT_TWO)?;
@@ -193,7 +225,10 @@ fn run() -> Result<(), ()> {
             client.call(OP_READ, OBJECT_ONE)?;
             client.call(OP_CLOSE, OBJECT_ONE)?;
             client.call(OP_READ, OBJECT_ONE)?;
-            // Second fixture grant, then a read after the helper's forged
+            if asks {
+                client.ask()?;
+            }
+            // Second fixture grant (or ask), then a read after the helper's forged
             // RETIRE; ending afterwards closes this process's reply endpoint,
             // which is how the broker learns of the exit (owner option A).
             client.call(OP_READ, OBJECT_ONE)?;

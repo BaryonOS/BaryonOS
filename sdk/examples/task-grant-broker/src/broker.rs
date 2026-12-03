@@ -35,6 +35,12 @@
 //! is decided by `handle_in_session` on the sender's kernel session record,
 //! and the FIXTURE grant words commit through `trusted_grant_in_session`. The
 //! unscoped fixture mode (word 80 zero) exists only under `fixture-profile`.
+//! A03 slice 1 ask cases (word 488 non-zero): 488 dialog PID, 496 `PROMPT`
+//! send handle, 504 `DECISION` receive handle (all kernel-written). `OP_ASK`
+//! requests go through `ask_in_session` and the dialog route, outside the
+//! fixed script: they are not counted in 256.. or 520..; 640 ask count, 648..
+//! one entry per ask (sender, op, object, prompted flag at bit 8, status),
+//! 624 dialog messages refused.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("task-grant-broker is only for the Baryon OS x86_64-unknown-none target");
@@ -45,7 +51,9 @@ mod support;
 use nieuw_os_sdk_runtime::{
     native, Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
 };
-use nieuw_os_task_grant_broker_example::dialog::{Grant, Session};
+use nieuw_os_task_grant_broker_example::dialog::{
+    encode_prompt, Decided, Denials, Dialog, Grant, Session, OP_ASK,
+};
 #[cfg(feature = "fixture-profile")]
 use nieuw_os_task_grant_broker_example::FixtureVolume;
 use nieuw_os_task_grant_broker_example::{
@@ -66,6 +74,12 @@ const LIMIT: usize = 400_000;
 /// Kernel-written: the domain owner's user ID and the `SESSION_OBSERVE` handle.
 const OWNER_USER: u64 = 472;
 const OBSERVE: u64 = 480;
+/// Kernel-written in the ask cases only (0 elsewhere: the route stays closed).
+const DIALOG_PID: u64 = 488;
+const PROMPT_SEND: u64 = 496;
+const DECISION_RECV: u64 = 504;
+const DIALOG_REFUSED: u64 = 624;
+const ASK_LOG: u64 = 640;
 
 /// A03-T2c-2: volume domain-0 transport over kernel IPC (settings-volume
 /// pattern). Replies count only from the volume service PID; nothing is resent.
@@ -209,6 +223,138 @@ fn decide<T: Transport>(
     }
 }
 
+/// The dialog route of one broker incarnation: the state machine and the two
+/// kernel-written endpoints. `None` unless the kernel wrote a dialog PID.
+struct Route {
+    dialog: Dialog,
+    prompts: SendEndpoint,
+    decisions: ReceiveEndpoint,
+}
+
+impl Route {
+    fn from_startup(epoch: u64) -> Result<Option<Self>, ()> {
+        let pin = support::word(DIALOG_PID);
+        if pin == 0 {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            dialog: Dialog::new(epoch, pin),
+            prompts: SendEndpoint::from_handle(endpoint(PROMPT_SEND)?),
+            decisions: ReceiveEndpoint::from_handle(endpoint(DECISION_RECV)?),
+        }))
+    }
+}
+
+/// `OP_ASK` (dialog spec section 5). Steps 1–4 and 5–7 answer at once with
+/// zero prompts; a queued entry is driven here until it is decided, denied
+/// or cancelled. Returns the status and whether the entry was queued.
+/// shortcut: one ask is pumped inline while the request endpoint is not read,
+/// so the native slice covers one requester at a time; D15/D16 (a second
+/// requester queued behind a prompt) need the request and DECISION waits
+/// merged into one loop.
+fn ask<T: Transport>(
+    broker: &mut Broker<T>,
+    route: &mut Route,
+    observe: u64,
+    sender: u64,
+    request: Request,
+) -> Result<(u64, bool), ()> {
+    let now = native::monotonic_ticks().map_err(|_| ())?;
+    let current = session(observe, sender);
+    let immediate = broker.ask_in_session(&mut route.dialog, sender, current, request, now, || {
+        let key = current?.key;
+        native::session_query(observe, key)
+            .ok()
+            .and_then(Session::from_record)
+    });
+    if let Some(status) = immediate {
+        return Ok((status, false));
+    }
+    let records = |pid| session(observe, pid);
+    let denied = |denials: Denials| denials.contains(&Some(sender));
+    for _ in 0..100_000 {
+        support::tick();
+        let now = native::monotonic_ticks().map_err(|_| ())?;
+        if let Some(prompt) = route.dialog.next_prompt() {
+            let message = Outgoing::new(TAG, &encode_prompt(&prompt)).map_err(|_| ())?;
+            match native::send(route.prompts, &message) {
+                Ok(()) => route.dialog.sent(now),
+                Err(error) => {
+                    let gone = code(error).and_then(client_gone) == Some(true);
+                    let denials = if gone {
+                        route.dialog.dialog_closed(now)
+                    } else {
+                        let mut one: Denials = Default::default();
+                        one[0] = route.dialog.send_failed(now);
+                        one
+                    };
+                    if denied(denials) {
+                        return Ok((STATUS_DENIED, true));
+                    }
+                }
+            }
+        }
+        match native::receive(route.decisions) {
+            Ok(message) => {
+                if message.cap_count() != 0 || message.tag() != TAG {
+                    let _ = native::close_received_caps(&message);
+                    route.dialog.refused += 1;
+                } else {
+                    // Owner scope on a freshly queried session, immediately
+                    // before the commit (spec section 5; B on #723).
+                    let user = |pid| session(observe, pid).map(|s| s.user);
+                    match route.dialog.decide(
+                        message.sender(),
+                        message.payload(),
+                        now,
+                        records,
+                        |grant| user(grant.requester).is_some_and(|u| broker.commit_ok(u, grant)),
+                    ) {
+                        Decided::Refused => {}
+                        Decided::Denied(pid) if pid == sender => return Ok((STATUS_DENIED, true)),
+                        Decided::Denied(_) => {}
+                        Decided::Grant(grant) => {
+                            let committed = user(grant.requester).is_some_and(|u| {
+                                broker.trusted_grant_in_session(u, &grant).is_ok()
+                            });
+                            let status = if committed { STATUS_OK } else { STATUS_DENIED };
+                            return Ok((status, true));
+                        }
+                    }
+                }
+            }
+            Err(error) if error.is_again() => {}
+            Err(error) => {
+                // The dialog's DECISION side is gone: every entry is denied.
+                if code(error).and_then(client_gone) != Some(true) {
+                    return Err(());
+                }
+                if denied(route.dialog.dialog_closed(now)) {
+                    return Ok((STATUS_DENIED, true));
+                }
+            }
+        }
+        if denied(route.dialog.tick(now, records)) {
+            return Ok((STATUS_DENIED, true));
+        }
+        // Sleep until a DECISION arrives, the prompt deadline or one PIT tick.
+        let until = route
+            .dialog
+            .deadline()
+            .map_or(now + 1, |d| d.min(now + 100));
+        // A revoked DECISION endpoint is handled by the next round's receive.
+        if let Err(error) = native::ipc_wait(
+            &[WaitCondition::receive(route.decisions)],
+            until.max(now + 1),
+        ) {
+            if code(error).and_then(client_gone) != Some(true) {
+                return Err(());
+            }
+        }
+    }
+    Err(())
+}
+
 /// Kernel error code of a failed runtime call, if it is one.
 fn code(error: RuntimeError) -> Option<i64> {
     match error {
@@ -335,6 +481,7 @@ fn serve<T: Transport>(
     let owner_reply = SendEndpoint::from_handle(endpoint(64)?);
     let helper_reply = SendEndpoint::from_handle(endpoint(72)?);
     apply_fixture(&mut broker, 96, observe)?;
+    let mut route = Route::from_startup(support::word(32))?;
 
     let mut served = 0u64;
     while served < REQUESTS {
@@ -356,6 +503,29 @@ fn serve<T: Transport>(
             let _ = native::close_received_caps(&message);
             None
         };
+        // Ask cases: OP_ASK is answered on the dialog route, outside the
+        // fixed script (not served, not in the decision or volume logs).
+        if let (Some(request), Some(route), Some(observe)) = (request, route.as_mut(), observe) {
+            if request.op == OP_ASK {
+                let (status, prompted) = ask(&mut broker, route, observe, sender, request)?;
+                let asks = support::word(ASK_LOG);
+                // Eight entries fit below the startup page end; later asks only count.
+                if asks < 8 {
+                    support::put(
+                        ASK_LOG + 8 + asks * 8,
+                        (sender << 32)
+                            | (OP_ASK << 24)
+                            | ((request.object & 0xff) << 16)
+                            | (u64::from(prompted) << 8)
+                            | status,
+                    );
+                }
+                support::put(ASK_LOG, asks + 1);
+                support::put(DIALOG_REFUSED, route.dialog.refused);
+                deliver(&mut broker, sender, reply, &encode_reply(status, &[]))?;
+                continue;
+            }
+        }
         let (status, data, length, op, object) = match request {
             Some(request) => {
                 if request.claimed_actor != sender {
