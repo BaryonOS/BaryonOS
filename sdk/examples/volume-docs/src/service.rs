@@ -11,6 +11,80 @@ compile_error!("volume-service is only for the Nieuw OS x86_64-unknown-none targ
 mod disk;
 mod support;
 
+/// TEST-only volume-service fault for the NAS fault stages (P04 box 5). The
+/// `test-volume-fault` feature exists only on `services/nas/native-probe`;
+/// the normal NAS, S09 and volume-docs builds compile the empty variant,
+/// which never reads startup word 112.
+#[cfg(feature = "test-volume-fault")]
+mod fault {
+    use crate::support;
+    use volume_core::{wire, Status};
+
+    /// Startup word 112: 0 disarmed, 1 the first PURGE, 2 the first COMMIT.
+    pub struct Arm {
+        operation: Option<u16>,
+        attempts: u64,
+    }
+
+    impl Arm {
+        pub fn read() -> Self {
+            let operation = match support::word(112) {
+                0 => None,
+                1 => Some(wire::PURGE),
+                2 => Some(wire::COMMIT),
+                _ => crate::startup_error(Status::Invalid),
+            };
+            Self {
+                operation,
+                attempts: 0,
+            }
+        }
+
+        /// Word 200 counts every armed-operation request on the first
+        /// ingress, so the kernel can see a retry. Only the first is answered
+        /// `Io`, before any device or store access; later ones run normally.
+        pub fn fire(
+            &mut self,
+            domain: usize,
+            token_bound: bool,
+            body: &[u8; wire::SIZE],
+            epoch: u64,
+        ) -> Option<[u8; wire::SIZE]> {
+            let header = wire::header(body);
+            if domain != 0 || token_bound || self.operation != Some(header.operation) {
+                return None;
+            }
+            self.attempts += 1;
+            support::put(200, self.attempts);
+            (self.attempts == 1).then(|| wire::error_reply(&header, epoch, Status::Io, 0))
+        }
+    }
+}
+
+#[cfg(not(feature = "test-volume-fault"))]
+mod fault {
+    use volume_core::wire;
+
+    pub struct Arm;
+
+    impl Arm {
+        pub fn read() -> Self {
+            Self
+        }
+
+        #[inline(always)]
+        pub fn fire(
+            &mut self,
+            _: usize,
+            _: bool,
+            _: &[u8; wire::SIZE],
+            _: u64,
+        ) -> Option<[u8; wire::SIZE]> {
+            None
+        }
+    }
+}
+
 use disk::{status, tick, NativeDisk, POLL_LIMIT};
 use nieuw_os_sdk_runtime::{
     native, supports_ipc_wait, BlockDevice, Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
@@ -107,6 +181,7 @@ pub extern "C" fn _start() -> ! {
     if epoch == 0 || clients.contains(&0) || clients[0] == clients[1] {
         startup_error(Status::Invalid);
     }
+    let fault = fault::Arm::read();
     let mut disk = NativeDisk { device };
     // Borrow the service inside the Result: moving it out keeps a second
     // ~20 KiB copy in this frame for the whole life of the process.
@@ -125,6 +200,7 @@ pub extern "C" fn _start() -> ! {
             conditions,
             replies,
             clients,
+            fault,
         },
     )
 }
@@ -136,6 +212,7 @@ struct ServeContext {
     conditions: [WaitCondition; 2],
     replies: [SendEndpoint; 2],
     clients: [u64; 2],
+    fault: fault::Arm,
 }
 
 // The serving loop gets its own frame, separate from recovery's temporaries
@@ -149,6 +226,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
         conditions,
         replies,
         clients,
+        mut fault,
     } = context;
     evidence(service);
     support::put(232, 0);
@@ -199,6 +277,8 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 } else {
                     error
                 }
+            } else if let Some(injected) = fault.fire(domain, token_bound, &body, epoch) {
+                injected
             } else if token_bound {
                 // Sender is kernel-delivered envelope metadata, already
                 // matched to this ingress's authorized client above.
