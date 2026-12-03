@@ -422,6 +422,13 @@ pub fn net_receive(source: NetworkSource, out: &mut [u8]) -> Result<usize, Error
 /// means the device itself is unusable, and from Again (-8).
 pub const NET_LINK_DOWN: i64 = -23;
 
+/// Test-profile TX result (kernel feature `test-system-net-link`, H04-TXDOWN):
+/// returned only by `net_poll_tx` (0x71) when the kernel observed a link edge
+/// between publication and collection. The device completed the descriptor,
+/// but the frame may or may not have left it. It is a completion, not a
+/// refusal, and carries no length: never read it as a length-0 success.
+pub const NET_TX_EDGE: i64 = -27;
+
 /// H04-T3 test profile only (syscall 0x74): the kernel-owned `(epoch, up)` of
 /// the NIC link for the NetworkSource owner. Read-only; it returns no device
 /// registers, MAC or rights. Kernels without the profile return NoSys; a
@@ -515,4 +522,51 @@ pub fn power_off(power: Handle) -> Error {
 /// other profiles answer ENOSYS (-2).
 pub fn suspend(power: Handle) -> Result<(), Error> {
     zero_return(call(0x91, [power.raw(), 0, 0, 0, 0, 0]))
+}
+
+// A03 session principal, `test-session-principal` profile only
+// (docs/implementation/A03-SESSION-KERNEL-FIXTURE.md), not a published ABI.
+// Handles are passed as raw values so refusal tests can present forged ones;
+// a raw value never grants session authority. Older profiles answer ENOSYS (-2).
+
+/// The 40-byte record `[key, user_id, state, unlock_epoch, switch_epoch]` of
+/// the session `pid` is bound to, read with a `SESSION_OBSERVE` handle. A
+/// refused call writes nothing.
+pub fn session_of(observe: u64, pid: u64) -> Result<[u64; 5], Error> {
+    session_record(0xD0, observe, pid)
+}
+
+/// The record `[key, user_id, state, unlock_epoch, switch_epoch]` of a live
+/// session `key`.
+pub fn session_query(observe: u64, key: u64) -> Result<[u64; 5], Error> {
+    session_record(0xD1, observe, key)
+}
+
+fn session_record(number: u64, observe: u64, selector: u64) -> Result<[u64; 5], Error> {
+    // Five little-endian words (40 bytes), the native layout of `[u64; 5]`.
+    let mut out = [0u64; 5];
+    zero_return(call(
+        number,
+        [observe, selector, out.as_mut_ptr() as u64, 0, 0, 0],
+    ))?;
+    Ok(out)
+}
+
+/// Open a session for `user` with a `SESSION_ISSUE` handle; returns its key.
+pub fn session_open(issue: u64, user: u64) -> Result<u64, Error> {
+    match call(0xD2, [issue, user, 0, 0, 0, 0])? {
+        // Key 0 is never issued; treat it as a kernel ABI violation.
+        0 => Err(Error::InvalidReturn),
+        key => Ok(key),
+    }
+}
+
+/// Move `key` to `state` (1 Active, 2 Locked); returns the unlock epoch.
+pub fn session_set_state(issue: u64, key: u64, state: u64) -> Result<u64, Error> {
+    call(0xD3, [issue, key, state, 0, 0, 0])
+}
+
+/// Retire `key`; returns the number of bound processes the kernel ended.
+pub fn session_retire(issue: u64, key: u64) -> Result<u64, Error> {
+    call(0xD4, [issue, key, 0, 0, 0, 0])
 }

@@ -1,0 +1,373 @@
+# Volume endpoint bindings: read-only and create-only (S09 route step R4, design specification)
+
+**Status: design specification, revision 3 (2 December 2026).** Nothing in
+this file is implemented. It specifies route step R4 of
+`docs/implementation/S09-DESTINATION-SERVICE.md` (8.2): the per-endpoint
+read-only binding used by an export portal and the create-only binding used by
+a restore portal (4.1, 4.2 of that specification). R4 is accepted by the host
+tests N19 and N20 named there plus the extra cases of section 7 below; the
+existing volume and archive host tests stay unchanged. S09 stays open; no
+criterion changes on this text. Tracking: the `GOLF S09` checklist on issue
+#667, box "R4". Revisions 1 to 3 apply the independent reviews of
+revisions 0 to 2 (section 9).
+
+Evidence labels: *[main]* is code on `main` at `6d1cfe01`; *[design]* is this
+proposal; *[open]* needs a later decision or step.
+
+## 1. Problem
+
+The volume service authorizes a request by its domain only. The domain comes
+from the kernel-bound ingress endpoint the request arrived on, never from the
+body *[main: `Service::handle`, `services/volume/src/service.rs`; adapter
+`sdk/examples/volume-docs/src/service.rs`]*. Apart from SHUTDOWN, which the
+native adapter accepts only from the domain the kernel names *[main: adapter,
+`service.rs:185-190`]*, every endpoint of a domain can perform every operation
+on that domain: BEGIN/APPEND/COMMIT, DELETE, RENAME, RESTORE, PURGE, META,
+COLLECTION, TRANSACT and the `l2-install` operations. Two narrower facts exist
+today:
+
+- The fixture export makes the whole service read-only for one boot
+  (`service_read_only()` in `kernel/src/m2/m3/volume.rs`, `Service::read_only`)
+  *[main, fixture only]*. This blocks the owner's own writes during the export.
+- The install path already refuses a target slot that was ever used and a
+  collection whose revision is not 0 *[main: `install_begin`,
+  `install_collection`]*. For BEGIN/COMMIT, however, restore's non-overwrite
+  rule lives in `archive::restore` and `archive::restore_native`, library
+  code linked into the portal *[main]*. A portal that is compromised or wrong
+  can overwrite, delete or rename the user's objects through its endpoint.
+
+Least privilege for a backup portal requires that the volume service itself
+enforces these limits per endpoint.
+
+## 2. Invariants (security first)
+
+- **I1 Authority source.** The binding of a request is derived only from the
+  trusted adapter's knowledge of the ingress the request arrived on, exactly
+  like the domain. No body field, request ID, token or object number selects
+  or widens a binding.
+- **I2 Read-only.** A request on a read-only binding performs no state change,
+  no session change and no device write. Every mutating operation is refused
+  with `Access` (-5) before any table, session, cache or disk state is
+  consulted.
+- **I3 Create-only.** A request on a create-only binding never changes or
+  removes an object or collection that the binding did not create during its
+  own lifetime, and never removes a history version that it did not write
+  itself. Once any other endpoint changes a slot, the binding loses every
+  right on that slot. Live content of the domain keeps its revision,
+  name, content, metadata and history; a tombstoned slot keeps the deleted
+  versions it held.
+- **I4 No escalation by sessions.** A staged upload or install begun on one
+  binding is continued or committed only through the same binding. A
+  create-only binding never replaces, continues or ends a session it did not
+  begin. A create-only session ends by: `end_binding`; `detach` of its
+  principal (token-bound path); a `Full` BEGIN that replaces it (4.3);
+  SHUTDOWN; a device-error abort; or a `Stale` COMMIT, each as the existing
+  code ends a session.
+- **I5 Fail closed.** An operation code that wire validation accepts but the
+  binding classifier does not list is refused with `Access`; codes beyond
+  `wire::LAST` stay `NoSys` from wire validation *[main: `wire.rs`]*. A
+  `CreateOnly` identifier that was never issued, has ended, or names another
+  domain than the request's `domain` is refused with `Access`. The global
+  `read_only` flag and the `uncertain` state keep their current behaviour and
+  are never weakened by a binding.
+- **I6 No information beyond today.** A refusal reveals no more than a `Full`
+  endpoint of the same domain receives for the same request today, with one
+  stated exception: a create-only `Busy` on BEGIN, INSTALL_BEGIN or
+  INSTALL_COLLECTION reveals that some session is staged on the domain (the
+  install operations already reveal this today *[main]*). A read-only binding
+  learns nothing about sessions.
+- **I7 Security Floor.** Bindings narrow existing authority only. They create
+  no new capability, kernel right, endpoint or device access.
+
+## 3. Binding model
+
+### 3.1 Values
+
+```text
+Binding = Full | ReadOnly | CreateOnly(id)      // id: u32, nonzero
+```
+
+`Full` is today's behaviour and remains the value for every existing caller.
+A `CreateOnly` identifier is issued by the service and never reused within one
+service instance (a monotonic counter; `open_create_only` refuses with `Busy`
+(-8) when it would wrap). Identifiers live only within one service instance:
+the adapter treats every binding as ended when `Service::recover` starts a new
+instance. A `ReadOnly` binding holds no state.
+
+### 3.2 Service interface *[design]*
+
+The trusted adapter, never a wire operation, uses these calls:
+
+- `open_create_only(domain) -> Result<u32, Status>`: issues a new
+  `CreateOnly` identifier bound to `domain` with an empty created set.
+- `end_binding(id) -> usize`: ends a `CreateOnly` binding. It discards every
+  staged upload or install session begun under that identifier (counted like
+  `detach`), forgets its created set and returns the number of sessions it
+  discarded. Ending is idempotent: a repeated call changes nothing and
+  returns 0.
+- `handle_bound(domain, binding, body, disk)` and
+  `handle_for_bound(domain, principal, binding, body, disk)`: the existing
+  `handle` and `handle_for` with an explicit binding. `handle` and
+  `handle_for` keep their signatures and call the bound forms with `Full`.
+
+Per live `CreateOnly` identifier the service keeps its domain and, per object
+slot of that domain (`PER_DOMAIN`), two bits and one revision:
+
+- `created`: set by every COMMIT or INSTALL_COMMIT of this binding to the
+  slot; it permits META on the slot.
+- `fresh`: assigned, not accumulated, by every COMMIT of this binding to the
+  slot: true when that COMMIT's expected revision was 0 (a never-used slot) or
+  `fresh` was already true and the expected revision equalled `last`;
+  otherwise false. INSTALL_COMMIT sets it. It permits a further BEGIN on the
+  slot while it is present, together with the `last` check below.
+- `last`: the entry revision that the binding's own last COMMIT,
+  INSTALL_COMMIT or META on the slot produced. BEGIN on any slot with
+  `created` set, present or not, and META additionally require
+  `entry.revision == last`, so any mutation of the
+  slot by another endpoint ends the binding's rights on it (I3).
+
+A tombstoned slot therefore admits exactly one COMMIT per binding (I3). No
+collection state is kept, because a create-only binding may only create
+absent collections (4.2). The number of simultaneously live `CreateOnly`
+bindings is bounded by a constant of 2 in total (both may name the same
+domain); `open_create_only` beyond it returns `Busy`. `end_binding` returns the
+number of sessions it discarded, like `detach`.
+
+### 3.3 Order of checks
+
+For every request the order is:
+
+1. Wire validation (`wire::validate_request`, or `upload::validate_request`
+   on the token-bound path), unchanged.
+2. The binding check: the operation class of section 4 and, for
+   `CreateOnly`, the identifier rule of I5. This uses no table, session,
+   cache or disk state. It runs before the token pre-check of `handle`
+   (`Busy` for a token-bound session) and before every check of `handle_for`
+   (principal 0, `uncertain`, staged-session `Busy`, `Quota`).
+3. For `CreateOnly` only: the create-only session rule (4.2), also before
+   those pre-checks and before any session is taken or replaced. For `Full`:
+   the replacement rule and the continuation refusal of 4.3, both before the
+   token pre-check and the install `Busy` check, so a `Full` continuation of a
+   create-only session returns `Access`, never `Busy`.
+4. The existing pre-checks of `handle` and `handle_for`, then the
+   `uncertain` check and the global `read_only` check.
+5. The per-operation state checks, including the create-only state rules of
+   4.2.
+
+## 4. Rules per binding
+
+### 4.1 ReadOnly
+
+Permitted: STAT, READ, LIST, COLLECTION_STAT, DOMAIN_STAT, VERSION_STAT and
+PROVENANCE_STAT; this is the exact non-mutating set of `handle_inner`
+*[main]*. Every other operation that wire validation accepts, including
+SHUTDOWN and the `l2-install` operations, is refused with `Access`. The check
+is an allow-list over operation codes, so a code added later is refused until
+it is classified (I5).
+
+### 4.2 CreateOnly(id)
+
+Refused by class with `Access`: DELETE, RENAME, RESTORE, PURGE, TRANSACT (its
+sub-operations META, DELETE and PURGE are not checked individually), SHUTDOWN,
+and every code the classifier does not list.
+
+Permitted reads: the ReadOnly set of 4.1.
+
+**Session rule.** BEGIN (legacy and token-bound), INSTALL_BEGIN and
+INSTALL_COLLECTION: if the domain has a staged session that was not begun
+under this `id`, the request is refused with `Busy` before the session is
+taken; a create-only request never replaces a session. APPEND, COMMIT, ABORT,
+INSTALL_APPEND and INSTALL_COMMIT: if no session is staged, or the staged
+session was not begun under this `id`, the request is refused with `Access`
+and any session is unchanged; this hides whether another session is staged
+(I6).
+
+Permitted with a state rule (refusal status `Access`, no state change, no
+session change, no device write):
+
+| Operation | Rule |
+|---|---|
+| BEGIN (legacy and token-bound) | if the slot's `created` bit is set: `entry.revision == last`, and, when the slot is present, `fresh`. If `created` is not set: the slot is not present (never used or tombstoned). The session records `id` |
+| APPEND, ABORT | the session rule above |
+| COMMIT | the session rule, and the BEGIN rule still holds; on success `created` is set, `fresh` is assigned as in 3.2, and `last` is the new revision |
+| META | the slot's `created` bit is set, the object is present and `entry.revision == last`; on success `last` is the new revision |
+| COLLECTION | creation only: the collection is not present and the request names it (`name_length` > 0). Rename and removal are refused |
+| INSTALL_BEGIN | the existing never-used rule (`revision == 0`) holds *[main]*; the session records `id` |
+| INSTALL_APPEND, INSTALL_COMMIT | the session rule; INSTALL_COMMIT sets `created`, `fresh` and `last` |
+| INSTALL_COLLECTION | the existing rule that the collection's revision is 0 *[main]* |
+
+Under the CAS rule of `commit` *[main]* a slot that becomes present between
+BEGIN and COMMIT already fails with `Stale`, because every mutation raises the
+revision. The COMMIT re-check of the BEGIN rule is defence in depth; a mutant
+that drops it is equivalent under the current CAS and is listed in section 7.
+
+A first COMMIT into a tombstoned slot keeps the deleted versions as history of
+the new object *[main: `commit` pushes history only for a present slot;
+`delete` keeps the content restorable]*. Because such a slot gets `created` but
+not `fresh`, no second COMMIT of the binding can push that history out (I3).
+
+### 4.3 Full
+
+A `Full` request keeps today's behaviour, with these rules for a session that
+a `CreateOnly` binding began on the same domain:
+
+- A `Full` BEGIN, legacy or token-bound, replaces any upload or install
+  session begun under a `CreateOnly` binding, counted as aborted, before the
+  `handle` token pre-check, the `handle_for` staged-session check and the
+  install `Busy` check (3.3 step 3). Today a legacy BEGIN replaces only a
+  legacy upload session *[main]*; this extension applies to create-only
+  sessions only, so that a portal cannot block the owner's endpoint.
+- A `Full` APPEND, COMMIT, ABORT, INSTALL_APPEND or INSTALL_COMMIT on it is
+  refused with `Access`; the session is unchanged. `Full` INSTALL_BEGIN and INSTALL_COLLECTION keep
+  their existing `Busy` rule for any staged session.
+- The replacement runs before the `handle_for` principal, `uncertain`,
+  `read_only` and `Quota` checks, so a `Full` BEGIN that those checks then
+  refuse has still ended the create-only session. This is intended: the
+  owner holds the authority, and nothing durable is lost, because staged
+  chunks are reserved only while their session lives *[main: `reserved`]*.
+
+## 5. Callers and lifetime
+
+- **Export portal:** `ReadOnly`. `archive::export` uses LIST,
+  COLLECTION_STAT, STAT and READ; `archive::export_v2` uses DOMAIN_STAT,
+  COLLECTION_STAT, STAT, READ (with a version selector) and PROVENANCE_STAT
+  *[main]*. Both are expected to run unchanged on a read-only binding. The
+  fixture's whole-service `read_only` stays until the native mapping of 5.1
+  exists.
+- **Restore portal:** `CreateOnly(id)`. `archive::restore` writes one version
+  per slot into not-present slots (never used or tombstoned), creates absent
+  collections and sets META on the objects it wrote; `archive::restore_native`
+  replays up to `HISTORY + 1` versions per slot into a never-used domain, then
+  creates collections and sets META on its own objects;
+  `archive::restore_native_l2` uses the `l2-install` operations (including
+  ABORT of its own install) on never-used slots and collections with revision
+  0 *[main]*. All three are expected to run unchanged on a create-only
+  binding, with one stated difference: where a `Full` restore replaces a
+  staged legacy upload of the domain, a create-only restore receives `Busy`
+  (4.2). Section 7 makes this a required positive test.
+- **Lifetime:** a binding lives at most as long as the destination lane of the
+  operation it serves. When that lane is unbound or revoked, or the remembered
+  permission behind it is revoked (destination specification 3.3), the
+  adapter calls `end_binding`. A new service instance ends every binding
+  (3.1).
+
+### 5.1 Native mapping *[open, R5/R6]*
+
+This revision specifies the service behaviour and its host tests only. How the
+native adapter learns the binding of an ingress (a separate kernel-bound
+ingress endpoint per portal operation, created in the test-only R5 profile)
+and how the end of a destination lane reaches `end_binding` are R5/R6 work, to
+be agreed with K for any kernel profile change. No kernel ABI change is
+proposed here. Until that mapping exists, N19 and N20 are host evidence only;
+R8 requires them natively.
+
+## 6. Residual risks (accepted, not I3 violations)
+
+- A create-only binding can use free slots of its domain and the domain quota
+  (`QUOTA`) until it ends.
+- META may attach a binding's object to an existing user collection, which
+  the user then cannot remove while it is in use *[main: `collection` returns
+  `Busy` for a collection in use]*. The user removes or moves the restored
+  object first.
+- A create-only `Busy` reveals that a session is staged on the domain (I6).
+
+## 7. Negative tests (host, R4)
+
+Every test runs on the in-memory `Disk`. Unless stated otherwise, each class
+refusal and session test first stages a `Full` session (once legacy, once
+token-bound), and after each refusal checks that the table bytes, the disk
+write counter and `staged(domain)` are unchanged and that a following `Full`
+COMMIT of that session succeeds. The occupied-slot BEGIN of N20 and the
+history tests N20f to N20h start without a staged session, because a staged
+`Full` session makes a create-only BEGIN return `Busy` before its state rule
+(4.2); where they check a `Full` session, they stage it after the binding's
+own writes.
+
+| ID | Case | Expected | Killing mutation |
+|---|---|---|---|
+| N19 | ReadOnly sends each mutating operation of the build (BEGIN, APPEND, COMMIT, ABORT, DELETE, RENAME, RESTORE, PURGE, META, COLLECTION, TRANSACT, SHUTDOWN, and with `l2-install` the four INSTALL operations) through `handle_bound` and, where the operation exists there, `handle_for_bound` | `Access` -5; nothing changed; reads still succeed | an operation missing from the refusal (one test per operation); a refusal that runs after `sessions[domain].take()` |
+| N19-C | a direct unit test of the binding classifier, not a request through `handle`, over every `u16` operation code, in builds with and without `l2-install` | exactly the 4.1 set permitted for ReadOnly; exactly the 4.1 set plus the 4.2 state-ruled set for CreateOnly | a deny-list in place of the allow-list (unreachable through `handle`, because wire validation returns `NoSys` beyond `LAST`) |
+| N19a | ReadOnly while the service is `uncertain`; ReadOnly BEGIN through `handle_for_bound` while a token-bound session is staged | `Access`, not `Unknown` or `Busy` | binding check after the `uncertain` check or after the `handle_for` pre-checks |
+| N19b | `archive::export` and `archive::export_v2` through ReadOnly | identical archive bytes to a `Full` export | none (positive) |
+| N20 | CreateOnly: BEGIN into a present slot it did not create; DELETE; RENAME; PURGE; RESTORE; TRANSACT; SHUTDOWN | `Access` -5; every existing object keeps its revision; nothing changed | BEGIN permitted on any present slot; the occupied check only at COMMIT (BEGIN stages a session); a missing class refusal (one test per operation) |
+| N20a | CreateOnly META on an object it did not create; COLLECTION rename or removal (also of a collection it created); COLLECTION creation of a present collection | `Access`; nothing changed | META permitted on any present object; COLLECTION permitted when present |
+| N20b | APPEND, COMMIT and ABORT on a CreateOnly session (legacy, token-bound and install) through another CreateOnly identifier and through `Full`, each through `handle_bound` and `handle_for_bound`; CreateOnly APPEND, COMMIT and ABORT with no session staged | `Access`; any session unchanged | continuation not tied to `id`; session rule after the `handle` token pre-check (`Busy`); `Invalid` when no session is staged |
+| N20b2 | CreateOnly BEGIN, INSTALL_BEGIN and INSTALL_COLLECTION while a `Full` session is staged | `Busy`; the `Full` session unchanged | a create-only BEGIN that replaces the session |
+| N20b3 | `Full` legacy BEGIN and `Full` token-bound BEGIN while a CreateOnly legacy, token-bound or install session is staged | the CreateOnly session ends, counted as aborted; the `Full` BEGIN proceeds | a `Full` BEGIN blocked by a create-only session (`Busy`) |
+| N20c | `end_binding` with a staged session, then a request with that `id`; a never-issued `id`; an `id` issued for the other domain | session discarded and counted; each request `Access` | ending without discarding; identifier reuse after `end_binding`; no domain check |
+| N20d | `archive::restore`, `archive::restore_native` and `archive::restore_native_l2` (with `l2-install`) through CreateOnly into a fresh domain, and `archive::restore` into a domain with occupied and tombstoned slots (without a staged `Full` session) | results and reports identical to a `Full` restore; conflicts reported, not overwritten | none (positive) |
+| N20e | `open_create_only` beyond the bound; identifier counter at its maximum | `Busy`; no binding issued | wrap to a used identifier |
+| N20f | CreateOnly commits once into a tombstoned slot that holds deleted versions, then BEGIN or COMMIT twice more on that slot | first commit succeeds and keeps the deleted versions as history; later BEGINs `Access`; history unchanged | one bit for both `created` and `fresh` |
+| N20g | after a `Full` COMMIT, RENAME or META on a slot the binding restored, the binding's BEGIN and META on that slot | `Access`; the owner's version stays current and in history, its metadata unchanged | no `last` check |
+| N20h | the binding creates a slot from revision 0; the owner commits a version and then DELETEs the slot; the binding BEGINs on the tombstone | `Access`; the owner's version stays in history | the not-present branch applied to a slot the binding has touched |
+
+Equivalent mutants, listed, not tested: dropping the COMMIT re-check of the
+BEGIN rule (4.2); `fresh` accumulated instead of assigned (3.2), because with
+the `last` check every later COMMIT of the binding on a touched slot has
+expected revision `last` and a first COMMIT starts from `fresh` false, so
+assignment and accumulation always agree (found by the host implementation's
+mutation run, 2 December 2026).
+
+## 8. Route
+
+1. This specification; independent AI security reviews 1 to 4 (section 9);
+   review 4 approved revision 3.
+2. Host implementation in `services/volume` with the tests of section 7. The
+   existing volume, archive, install and L2 restore host tests must stay
+   unchanged and pass.
+3. Native mapping and native N19/N20 in R5/R6 (5.1).
+
+A specification is not an implementation, and a host test is not native
+evidence.
+
+## 9. Review record
+
+**Review 1 (2 December 2026, revision 0, independent AI security review, not a
+human audit):** REQUEST_CHANGES, 2 required, 4 should-fix, 3 optional. All
+findings were checked against the code and applied in revision 1.
+
+| Finding | Class | Disposition |
+|---|---|---|
+| R4-REV-1 | required | Applied: `created` and `fresh` bits (3.2); BEGIN on a present slot needs `fresh` (4.2); I3 covers tombstone history; N20f |
+| R4-REV-2 | required | Applied: create-only session rule before `take()` (4.2); `Full` BEGIN or ABORT ends a create-only session (4.3); I4 lists every end; N20b2, N20b3; N20d states the `Busy` difference (5) |
+| R4-REV-3 | should-fix | Applied: binding check before the `handle` and `handle_for` pre-checks (3.3); I6 reworded; N19a extended |
+| R4-REV-4 | should-fix | Applied: I5 states `NoSys` beyond `LAST`; classifier test N19-C over every `u16` in both feature builds |
+| R4-REV-5 | should-fix | Applied: identifier domain and issuance check (I5); N20c |
+| R4-REV-6 | should-fix | Applied: tests stage `Full` sessions first and check `staged(domain)` (7); N20b through both entry points |
+| R4-REV-7 | optional | Applied: collection bits removed (3.2) |
+| R4-REV-8 | optional | Applied: SHUTDOWN adapter restriction and install never-used rules (1); INSTALL_COLLECTION revision 0 (4.2, 5); "expected to run unchanged" (5) |
+| R4-REV-9 | optional | Applied: residual risks (6); identifiers per service instance (3.1, 5) |
+
+Confirmed by review 1: the 4.1 allow-list equals the non-mutating set of
+`handle_inner`; the callers need only the permitted operations; the COMMIT
+re-check mutant is equivalent.
+
+**Review 2 (2 December 2026, revision 1, delta review by the same independent
+AI reviewer, not a human audit):** REQUEST_CHANGES, 1 required, 3
+should-fix. It confirmed R4-REV-1 and R4-REV-3 to R4-REV-9 resolved and all
+three restore callers working under the rules. All findings were checked
+against the code and applied in revision 2.
+
+| Finding | Class | Disposition |
+|---|---|---|
+| R4-REV2-1 | required | Applied: per-slot `last` revision; BEGIN on a present slot and META require `entry.revision == last` (3.2, 4.2); I3 reworded; N20g |
+| R4-REV2-2 | should-fix | Applied (first option): a `Full` BEGIN, legacy or token-bound, replaces any create-only upload or install session before the pre-checks (3.3, 4.3); `Full` ABORT no longer claimed to end it; N20b3 extended |
+| R4-REV2-3 | should-fix | Applied (second option): the create-only session rule runs before the `handle` token pre-check (3.3 step 3), so N20b expects `Access` throughout |
+| R4-REV2-4 | should-fix | Applied: `Access` also when no session is staged (4.2); case added to N20b |
+
+**Review 3 (2 December 2026, revision 2, delta review by the same independent
+AI reviewer, not a human audit):** REQUEST_CHANGES, 1 required, 1 optional.
+It confirmed R4-REV2-2 to R4-REV2-4 resolved, found that replacing a
+create-only install session leaves no inconsistent state, and found that
+`last` keeps all three restore callers working. Both findings were checked
+against the code and applied in revision 3.
+
+| Finding | Class | Disposition |
+|---|---|---|
+| R4-REV3-1 | required | Applied, stricter than proposed: `fresh` is assigned per COMMIT (3.2), and BEGIN on any slot the binding has touched requires `entry.revision == last`, also when the slot is not present (4.2); N20h |
+| R4-REV3-opt | optional | Applied: 4.3 states that the `Full` replacement precedes the `handle_for` and global checks |
+
+**Review 4 (2 December 2026, revision 3, delta check by the same independent
+AI reviewer, not a human audit):** APPROVE. R4-REV3-1 resolved, no new hole,
+all three restore callers work under the rules. Its optional wording finding
+(the 3.2 `fresh` and `last` bullets) is applied in the final text of revision 3.

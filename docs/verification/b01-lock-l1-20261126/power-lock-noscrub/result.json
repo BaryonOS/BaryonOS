@@ -353,8 +353,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-power-lock-noscrub-2d36174597204d77936a35b4d67d127f",
-  "volume_directory": "/home/simon/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-image-6a58f24d3c6244b89c643dd2d37d0654",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-power-lock-noscrub-2d36174597204d77936a35b4d67d127f",
+  "volume_directory": "<home>/projects/BaryonOS-worktrees/b01-lock-l1/build/run/system-image-6a58f24d3c6244b89c643dd2d37d0654",
   "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "after_sha256": "bfa01246817a9c852ad61c84fc856817bd98ee19220578fe5c387930afbd5967",
   "firmware_sha256": {

@@ -1,0 +1,37 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "pattern": "docs/verification/gui-idle-20261102/sanitise_paths.py (#699)",
+  "base_commit": "14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "4116a9fdf53ff3d581bc0992176521fec7b813119adec57032dd99abc0a00a1e",
+      "sanitised_sha256": "ca4875417c7a3b88d6e27c0a769332b55426da223fb835685cd81639f3da4bcf",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "build-report.json",
+      "original_sha256": "f61c0528ce63f50c0ae4a3a053a0f0557866336f6c8adc14e6709779d5592bec",
+      "sanitised_sha256": "d46939f1a98da7448b1ad845a8ee802589d969902bdac0c7390154f68cb3b73f",
+      "reason": "paths"
+    },
+    {
+      "path": "native-result.json",
+      "original_sha256": "f61c0528ce63f50c0ae4a3a053a0f0557866336f6c8adc14e6709779d5592bec",
+      "sanitised_sha256": "d46939f1a98da7448b1ad845a8ee802589d969902bdac0c7390154f68cb3b73f",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "native-result.json",
+      "hash_of": "file",
+      "entries": 2,
+      "old_sha256": "f61c0528ce63f50c0ae4a3a053a0f0557866336f6c8adc14e6709779d5592bec",
+      "new_sha256": "d46939f1a98da7448b1ad845a8ee802589d969902bdac0c7390154f68cb3b73f"
+    }
+  ]
+}

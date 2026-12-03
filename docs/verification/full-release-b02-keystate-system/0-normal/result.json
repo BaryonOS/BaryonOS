@@ -11,7 +11,7 @@
   "raw_qemu_exit": 33,
   "timed_out": false,
   "command": [
-    "/home/simon/projects/nieuw-os-b02/.tools/nieuw-os/qemu/qemu-system-x86_64",
+    "<home>/projects/nieuw-os-b02/.tools/nieuw-os/qemu/qemu-system-x86_64",
     "-machine",
     "pc-q35-8.2",
     "-accel",
@@ -353,8 +353,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/projects/nieuw-os-b02/build/b02-system/run/system-normal-8174276ddb8f43e7b35b0dcdadc6382d",
-  "volume_directory": "/home/simon/projects/nieuw-os-b02/build/b02-system/run/system-image-a2b3b4b2037147ecb04127416ea42273",
+  "run_directory": "<home>/projects/nieuw-os-b02/build/b02-system/run/system-normal-8174276ddb8f43e7b35b0dcdadc6382d",
+  "volume_directory": "<home>/projects/nieuw-os-b02/build/b02-system/run/system-image-a2b3b4b2037147ecb04127416ea42273",
   "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "after_sha256": "742539dd80c7dd76e6f8494156d2606231e315d656a534a897cc43549f997192",
   "firmware_sha256": {

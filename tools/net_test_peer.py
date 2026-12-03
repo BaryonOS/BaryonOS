@@ -23,6 +23,7 @@ DNS_IP = bytes((192, 0, 2, 53))
 ANSWER_IP = bytes((198, 51, 100, 42))
 DNS_NAME = "native.nieuw.test"
 TIMEOUT_NAME = "timeout.nieuw.test"
+TXPROBE_PREFIX = b"nieuw-os-link/tx:"
 
 
 class ProtocolError(ValueError):
@@ -192,11 +193,19 @@ class PeerMachine:
     `predown` accepts one more echo after the base schedule (its reply is meant
     to stay undelivered across a link loss); `reconnect` additionally accepts
     one fresh ARP request and then one more echo after that pre-down echo.
+
+    H04-TXDOWN `txprobe=<count>` (off by default, exclusive with the others):
+    exactly `count` UDP frames to 192.0.2.1:9000 with payload prefix
+    `nieuw-os-link/tx:` are counted and never answered, so no reply can race
+    the link edge of a held TX.
     """
 
-    def __init__(self, *, predown: bool = False, reconnect: bool = False):
+    def __init__(self, *, predown: bool = False, reconnect: bool = False, txprobe: int = 0):
         if type(predown) is not bool or type(reconnect) is not bool or (reconnect and not predown):
             raise ValueError("reconnect schedule requires the pre-down echo")
+        if type(txprobe) is not int or not 0 <= txprobe <= 2 or (txprobe and predown):
+            raise ValueError("the TX probe schedule is 0..2 frames and replaces the link schedule")
+        self.txprobe = txprobe
         self.counts = dict(accepted_frames=0, arp_requests=0, arp_bad_sender_sent=0,
                            arp_wrong_target_sent=0, arp_valid_sent=0,
                            udp_echo_requests=0, udp_echo_replies=0, dns_requests=0,
@@ -211,6 +220,8 @@ class PeerMachine:
             self.counts.update(arp_reconnect_sent=0, udp_reconnect_replies=0)
             self.arp_events += ("arp_reconnect_sent",)
             self.echo_events += ("udp_reconnect_replies",)
+        if txprobe:
+            self.counts["udp_txprobe_frames"] = 0
         self.events: list[dict] = []
 
     def handle(self, frame: bytes) -> list[bytes]:
@@ -226,6 +237,8 @@ class PeerMachine:
                     frame[22:28] != CLIENT_MAC or frame[28:32] != CLIENT_IP or
                     frame[32:38] != b"\0" * 6 or frame[38:42] != PEER_IP):
                 raise ProtocolError("invalid ARP fixture request")
+            if self.txprobe:
+                raise ProtocolError("the TX probe schedule has no ARP exchange")
             sequence = self.counts["arp_requests"]
             if sequence >= len(self.arp_events):
                 raise ProtocolError("unexpected extra ARP request")
@@ -239,7 +252,15 @@ class PeerMachine:
             packet = parse_udp(frame)
             if packet["source_ip"] != CLIENT_IP or packet["target_mac"] != PEER_MAC:
                 raise ProtocolError("unexpected UDP client/next-hop")
-            if packet["target_ip"] == PEER_IP and packet["target_port"] == 9000:
+            if (self.txprobe and packet["target_ip"] == PEER_IP and packet["target_port"] == 9000
+                    and packet["payload"].startswith(TXPROBE_PREFIX)):
+                if self.counts["udp_txprobe_frames"] >= self.txprobe:
+                    raise ProtocolError("extra TX probe frame")
+                event = "udp_txprobe_frames"
+                details = dict(payload_sha256=hashlib.sha256(packet["payload"]).hexdigest())
+            elif self.txprobe:
+                raise ProtocolError("the TX probe schedule accepts only its own frames")
+            elif packet["target_ip"] == PEER_IP and packet["target_port"] == 9000:
                 sequence = self.counts["udp_echo_requests"]
                 if sequence >= len(self.echo_events) or not packet["payload"]:
                     raise ProtocolError("invalid/extra echo")
@@ -285,11 +306,12 @@ class PeerMachine:
 class EthernetPeer:
     """One localhost QEMU connection; bounded framing, bytes and lifetime."""
 
-    def __init__(self, timeout: float = 180, *, predown: bool = False, reconnect: bool = False):
+    def __init__(self, timeout: float = 180, *, predown: bool = False, reconnect: bool = False,
+                 txprobe: int = 0):
         if not 0 < timeout <= 180:
             raise ValueError("peer lifetime outside bound")
         self.timeout = timeout
-        self.machine = PeerMachine(predown=predown, reconnect=reconnect)
+        self.machine = PeerMachine(predown=predown, reconnect=reconnect, txprobe=txprobe)
         self.error: str | None = None
         self.rejected_frame: dict | None = None
         self.connected = False

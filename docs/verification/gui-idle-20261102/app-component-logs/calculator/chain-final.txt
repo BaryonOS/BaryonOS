@@ -1,4 +1,4 @@
-   Compiling nieuw-os-calculator v0.1.0 (/home/simon/.codex-local-os-tests/window-idle-b1b292a/sdk/examples/calculator)
+   Compiling nieuw-os-calculator v0.1.0 (<home>/.codex-local-os-tests/window-idle-b1b292a/sdk/examples/calculator)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.39s
      Running tests/chain.rs (target/agent-apps/calculator/debug/deps/chain-cf62ce90b3bee188)
 

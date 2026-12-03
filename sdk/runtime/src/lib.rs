@@ -283,7 +283,12 @@ impl Rights {
     pub const ARTIFACT_VERIFY: Self = Self(65536);
     /// One manifest-bound cold-freshness domain. This bit grants no authority.
     pub const ANCHOR: Self = Self(1 << 17);
-    pub const KNOWN_MASK: u64 = 262143;
+    /// A03: open, lock, unlock and retire sessions; manifest-only, session
+    /// service only, never delegable.
+    pub const SESSION_ISSUE: Self = Self(1 << 18);
+    /// A03: read a sender's kernel session record; manifest-only, never delegable.
+    pub const SESSION_OBSERVE: Self = Self(1 << 19);
+    pub const KNOWN_MASK: u64 = (1 << 20) - 1;
 
     pub const fn from_bits(bits: u64) -> Result<Self, Error> {
         if bits & !Self::KNOWN_MASK != 0 {

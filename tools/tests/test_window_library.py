@@ -219,8 +219,8 @@ class LibraryEvidenceTests(unittest.TestCase):
             directory.mkdir(parents=True)
             volume = directory / "volume.img"
             volume.write_bytes(bytes(library.volume_disk.IMAGE_SECTORS * library.volume_disk.SECTOR))
-            serial = directory / "serial.txt"
-            serial.write_bytes(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n")
+            serial_log = directory / "serial.txt"
+            serial_log.write_bytes(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n")
             report = dict(passed=True, library_gate=True, library_requested=True,
                           library_cold=False, native_gate=False, raw_qemu_exit=33, smoke_only=False,
                           qemu_sha256="f" * 64, qemu_implementation={"sha256": "a" * 64},
@@ -228,7 +228,7 @@ class LibraryEvidenceTests(unittest.TestCase):
                           source_fingerprint_version=3, source_sha256="b" * 64,
                           manifest={"source_sha256": "b" * 64, "kernel_feature": library.WRITABLE_FEATURE},
                           run_directory=str(directory), volume_sha256=sha256(volume),
-                          serial_sha256=sha256(serial), disk_oracle=decoded(), phases={})
+                          serial_sha256=sha256(serial_log), disk_oracle=decoded(), phases={})
             for phase in library.PHASES[:10]:
                 frame = directory / (phase + ".ppm")
                 frame.write_bytes(b"controlled frame")

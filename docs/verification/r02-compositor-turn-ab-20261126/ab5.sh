@@ -1,9 +1,11 @@
 #!/bin/bash
+# Local paths generalised on 2 December 2026 (project-owner privacy decision); behaviour is otherwise unchanged.
+for v in R02_SCRATCH R02_WORKTREES; do [[ ${!v:-} == /* && ${!v} != *[[:space:]]* ]] || { echo "$v must be an absolute path without whitespace" >&2; exit 2; }; done
 # R02 (2) A/B: A = main ffea3883 (r-turn-a), B = once-per-turn clock (r-turn).
 # Five interleaved window sessions per side plus Materiaal normal/recover/keyboard on B.
 set -uo pipefail
-O=$HOME/projects/BaryonOS-scratch/r/ab5; mkdir -p $O; : > $O/meta.txt
-A=$HOME/projects/BaryonOS-worktrees/r-turn-a; B=$HOME/projects/BaryonOS-worktrees/r-turn
+O=${R02_SCRATCH:?set R02_SCRATCH}/ab5; mkdir -p $O; : > $O/meta.txt
+A=${R02_WORKTREES:?set R02_WORKTREES}/r-turn-a; B=${R02_WORKTREES:?set R02_WORKTREES}/r-turn
 export NOS_QEMU_ACCEL=kvm CARGO_NET_OFFLINE=true OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
 VGA=/usr/share/seabios/vgabios-stdvga.bin BIOS=/usr/share/seabios/bios-256k.bin
 log(){ echo "$(date -u +%H:%M:%SZ) $*" >> $O/meta.txt; }

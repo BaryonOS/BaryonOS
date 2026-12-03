@@ -1,0 +1,100 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "770e91122bb2fa47ce4438ec4153a978ee09d9cf",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "cold/summary.json",
+      "original_sha256": "7eeaeda80f2d3f8e1d4ef31865991002ad2af97330b3f2a787564984fd211385",
+      "sanitised_sha256": "9474548426d1405068b32f71bc50820026a375a957d10e6bb14139bdbda95fc7",
+      "reason": "paths"
+    },
+    {
+      "path": "parent/summary.json",
+      "original_sha256": "fc481b961f74339e4cbcdca39563a43a6032c933a1a7488ac18e3a42e3f78b05",
+      "sanitised_sha256": "52490fdfcc38aabfce15d830134dac4fa455ec6ed972b91411146b0d86ade364",
+      "reason": "paths"
+    },
+    {
+      "path": "reference/summary.json",
+      "original_sha256": "8fa183196e53edd55ae546623dcbf57b308ed9222bf253887889a4b6cd46f7df",
+      "sanitised_sha256": "44be4a9ade6d08d876904225055625df4b6216b82ed17309509b95343f7607b6",
+      "reason": "paths"
+    },
+    {
+      "path": "reports.json",
+      "original_sha256": "fba5c1d96a393fed3ca4cb133d8901d891da0945062976a16821ac3f5ca98978",
+      "sanitised_sha256": "9751839acd1f1561a559a0c8d88196b9e80a1163a07a35ecb12c4da139217263",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "review-7d66/cold/summary.json",
+      "original_sha256": "ca30eb81d7f9eb196d86baf6704807018655c7fcdc81ddb927af1c26cbdc769a",
+      "sanitised_sha256": "a3859851b85a0c9eca9de76ecd512e61528ab49911232019f1efca2f1117fd40",
+      "reason": "paths"
+    },
+    {
+      "path": "review-7d66/parent/summary.json",
+      "original_sha256": "9e755cec8b5776f5ee61ce1c785867cfc3a3216a84dbb832abc40f2bb2ae090d",
+      "sanitised_sha256": "a84952e1896391c2b3301cd623abb4cbb0d831048de5b6f9b9b3260cec904996",
+      "reason": "paths"
+    },
+    {
+      "path": "review-7d66/reference/summary.json",
+      "original_sha256": "82419cd87fc3446bffe42f1abb02bf9f4d0c13ea0a2f9562c0fdcba6e4478f85",
+      "sanitised_sha256": "d44c4dc4d8555cdba5abb3b442641451ecc29ff1d0c63d5e9ce2cf7a4656a5ad",
+      "reason": "paths"
+    },
+    {
+      "path": "review-7d66/reports.json",
+      "original_sha256": "42cbb1d891fb1f2ecd3d7d37f7dd95866b013b05ecb186701efa5297d9da590f",
+      "sanitised_sha256": "3a3881e1f3b1cbcc45d35942220d3dcd8e0d6c412537e41f1708259cddba67e1",
+      "reason": "re-hashed binder"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "reports.json",
+      "binds": "cold/summary.json",
+      "entries": 1,
+      "old_sha256": "7eeaeda80f2d3f8e1d4ef31865991002ad2af97330b3f2a787564984fd211385",
+      "new_sha256": "9474548426d1405068b32f71bc50820026a375a957d10e6bb14139bdbda95fc7"
+    },
+    {
+      "binder": "reports.json",
+      "binds": "parent/summary.json",
+      "entries": 1,
+      "old_sha256": "fc481b961f74339e4cbcdca39563a43a6032c933a1a7488ac18e3a42e3f78b05",
+      "new_sha256": "52490fdfcc38aabfce15d830134dac4fa455ec6ed972b91411146b0d86ade364"
+    },
+    {
+      "binder": "reports.json",
+      "binds": "reference/summary.json",
+      "entries": 1,
+      "old_sha256": "8fa183196e53edd55ae546623dcbf57b308ed9222bf253887889a4b6cd46f7df",
+      "new_sha256": "44be4a9ade6d08d876904225055625df4b6216b82ed17309509b95343f7607b6"
+    },
+    {
+      "binder": "review-7d66/reports.json",
+      "binds": "review-7d66/cold/summary.json",
+      "entries": 1,
+      "old_sha256": "ca30eb81d7f9eb196d86baf6704807018655c7fcdc81ddb927af1c26cbdc769a",
+      "new_sha256": "a3859851b85a0c9eca9de76ecd512e61528ab49911232019f1efca2f1117fd40"
+    },
+    {
+      "binder": "review-7d66/reports.json",
+      "binds": "review-7d66/parent/summary.json",
+      "entries": 1,
+      "old_sha256": "9e755cec8b5776f5ee61ce1c785867cfc3a3216a84dbb832abc40f2bb2ae090d",
+      "new_sha256": "a84952e1896391c2b3301cd623abb4cbb0d831048de5b6f9b9b3260cec904996"
+    },
+    {
+      "binder": "review-7d66/reports.json",
+      "binds": "review-7d66/reference/summary.json",
+      "entries": 1,
+      "old_sha256": "82419cd87fc3446bffe42f1abb02bf9f4d0c13ea0a2f9562c0fdcba6e4478f85",
+      "new_sha256": "d44c4dc4d8555cdba5abb3b442641451ecc29ff1d0c63d5e9ce2cf7a4656a5ad"
+    }
+  ]
+}
