@@ -42,8 +42,12 @@ struct Tpm {
     /// The extend that brings `extends` to this value lands, but its response
     /// is lost.
     lose_on: Option<u32>,
-    /// Reads fail after the next extend (an unsettled response).
-    read_dies_after_extend: bool,
+    /// The extend with this number (counting landed extends from 1) fails
+    /// before the TPM write, like `fail_next`.
+    fail_at: Option<(u32, AnchorError)>,
+    /// The extend with this number lands, then every read fails (an
+    /// unsettled response).
+    read_dies_on: Option<u32>,
     cut: Cut,
 }
 
@@ -62,7 +66,11 @@ impl Anchor for Tpm {
             return Err(AnchorError::RateLimited);
         }
         self.budget -= 1;
-        if let Some(e) = self.fail_next.take() {
+        let numbered = match self.fail_at {
+            Some((n, e)) if n == self.extends + 1 => self.fail_at.take().map(|_| e),
+            _ => None,
+        };
+        if let Some(e) = self.fail_next.take().or(numbered) {
             if let Some(x) = self.foreign_move.take() {
                 self.chain = x;
             }
@@ -73,7 +81,7 @@ impl Anchor for Tpm {
         }
         self.chain = chain_after(DOMAIN, expected, data);
         self.extends += 1;
-        if std::mem::take(&mut self.read_dies_after_extend) {
+        if self.read_dies_on == Some(self.extends) {
             self.unavailable = true;
             return Err(AnchorError::Unavailable);
         }
@@ -96,6 +104,8 @@ impl Anchor for Tpm {
 struct Disk {
     store: Option<Store>,
     writes: u32,
+    /// The next write reaches the disk but reports failure (B N1).
+    persist_but_fail: bool,
     cut: Cut,
 }
 
@@ -120,7 +130,7 @@ impl Records for Disk {
         }
         self.store = Some(*s);
         self.writes += 1;
-        true
+        !std::mem::take(&mut self.persist_but_fail)
     }
     fn digest(&self, s: &Store) -> Digest {
         let head = chain_step(&TAG_STORE, &s.instance);
@@ -154,12 +164,14 @@ impl World {
                 fail_next: None,
                 foreign_move: None,
                 lose_on: None,
-                read_dies_after_extend: false,
+                fail_at: None,
+                read_dies_on: None,
                 cut: cut.clone(),
             },
             disk: Disk {
                 store: None,
                 writes: 0,
+                persist_but_fail: false,
                 cut,
             },
         }
@@ -272,17 +284,18 @@ fn n40_cut_during_revocation() {
     }
 }
 
-/// A lost X response is not reported as done; the restart accepts the
-/// revoked store.
+/// #808 table, X row "settled, chain after X": a lost X response that landed
+/// is settled by a new `read()` (B R3 applied to X) and is Done, with no
+/// deny-all and no second extend.
 #[test]
-fn n40_lost_final_response_is_not_reported_as_done() {
+fn n40_lost_final_response_that_landed_is_settled_as_done() {
     let (mut w, mut f, _) = s1();
     w.tpm.lose_on = Some(w.tpm.extends + 2);
-    assert_eq!(
-        w.revoke(&mut f, Revocation::Destination(D)),
-        Revoked::NotSaved
-    );
-    assert!(denied_all(&f));
+    let before = w.tpm.extends;
+    assert_eq!(w.revoke(&mut f, Revocation::Destination(D)), Revoked::Done);
+    assert_eq!(w.tpm.extends, before + 2, "exactly I and X");
+    assert_eq!(f.denial(), None);
+    assert!(f.activated() && !f.remembered(D));
     let g = w.boot();
     assert_eq!(g.denial(), None);
     assert!(g.activated() && !g.remembered(D));
@@ -362,10 +375,10 @@ fn lost_intent_response_is_settled_by_read_not_by_a_second_extend() {
 #[test]
 fn unsettled_intent_is_not_saved_and_writes_nothing() {
     let (mut w, mut f, s1) = s1();
-    w.tpm.read_dies_after_extend = true;
+    w.tpm.read_dies_on = Some(w.tpm.extends + 1);
     assert_eq!(
         w.revoke(&mut f, Revocation::Destination(D)),
-        Revoked::NotSaved
+        Revoked::NotSavedUnsettled
     );
     assert!(!f.remembered(D));
     assert_eq!(w.disk.store, Some(s1));
@@ -380,7 +393,7 @@ fn conflict_on_any_extend_gives_deny_all_without_further_extends() {
     w.tpm.fail_next = Some(AnchorError::Conflict);
     assert_eq!(
         w.revoke(&mut f, Revocation::Destination(D)),
-        Revoked::NotSaved
+        Revoked::Conflict
     );
     assert!(denied_all(&f));
 
@@ -401,7 +414,10 @@ fn conflict_on_any_extend_gives_deny_all_without_further_extends() {
 fn opt_out_follows_the_revocation_order() {
     let (mut w, mut f, s1) = s1();
     w.cut_after(1);
-    assert_eq!(w.revoke(&mut f, Revocation::Activation), Revoked::NotSaved);
+    assert_eq!(
+        w.revoke(&mut f, Revocation::Activation),
+        Revoked::Incomplete
+    );
     assert!(!f.activated());
     w.disk.store = Some(s1);
     assert!(denied_all(&w.boot()));
@@ -569,7 +585,7 @@ fn foreign_chain_move_during_a_failed_intent_is_deny_all() {
     let writes_before = w.disk.writes;
     assert_eq!(
         w.revoke(&mut f, Revocation::Destination(D)),
-        Revoked::NotSaved
+        Revoked::Conflict
     );
     assert_eq!(f.denial(), Some(Denial::Anchor(AnchorError::Conflict)));
     assert!(denied_all(&f));
@@ -599,7 +615,7 @@ fn rate_limited_final_extend_reports_budget_spent() {
     w.tpm.budget = 1;
     assert_eq!(
         w.revoke(&mut f, Revocation::Destination(D)),
-        Revoked::BudgetSpentWritten
+        Revoked::Written
     );
     assert!(denied_all(&f));
     w.tpm.budget = u32::MAX;
@@ -637,4 +653,104 @@ fn roll_forward_and_recovery_spend_the_same_pool() {
     let mut f = w.boot();
     assert_eq!(w.recover(&mut f, true), Ok(()));
     grants_then_revoke(&mut w, &mut f);
+}
+
+/// #808 table, "before I" rows: `RateLimited` on I is BudgetSpent (one outcome
+/// with the reserve path); a failing `read()` before I is NotSaved with no
+/// extend. Both leave the old store acceptable at the next startup.
+#[test]
+fn outcome_before_intent() {
+    let (mut w, mut f, old) = s1();
+    w.tpm.budget = 0;
+    assert_eq!(
+        w.revoke(&mut f, Revocation::Destination(D)),
+        Revoked::BudgetSpent
+    );
+    assert!(!f.remembered(D) && f.denial().is_none());
+    assert_eq!(w.disk.store, Some(old));
+    assert!(w.boot().remembered(D), "next startup accepts the old store");
+
+    let (mut w, mut f, old) = s1();
+    w.tpm.unavailable = true;
+    let extends = w.tpm.extends;
+    assert_eq!(
+        w.revoke(&mut f, Revocation::Destination(D)),
+        Revoked::NotSaved
+    );
+    assert_eq!(w.tpm.extends, extends, "no extend was issued");
+    assert_eq!(w.disk.store, Some(old));
+    assert!(w.boot().remembered(D));
+}
+
+/// #808 table, A1 row: I landed and the store write failed. Incomplete is
+/// deny-all for this destination only in this boot; the next startup denies
+/// everything, unless the write reached the disk anyway (B N1), in which case
+/// it rolls the new store forward.
+#[test]
+fn outcome_incomplete_when_the_store_write_fails() {
+    let (mut w, mut f, _) = s1();
+    assert_eq!(w.grant(&mut f, Grant::Destination(D + 1)), Ok(()));
+    let s = w.disk.store;
+    w.cut_after(1); // I lands; A1 is cut
+    assert_eq!(
+        w.revoke(&mut f, Revocation::Destination(D)),
+        Revoked::Incomplete
+    );
+    assert_eq!(w.disk.store, s, "nothing written");
+    assert_eq!(f.denial(), None, "not whole-store");
+    assert!(f.activated() && f.remembered(D + 1) && !f.remembered(D));
+    assert_eq!(w.grant(&mut f, Grant::Activation), Err(Fail::Pending));
+    assert!(denied_all(&w.boot()), "chain at I matches no store");
+
+    let (mut w, mut f, _) = s1();
+    w.disk.persist_but_fail = true;
+    assert_eq!(
+        w.revoke(&mut f, Revocation::Destination(D)),
+        Revoked::Incomplete
+    );
+    let g = w.boot();
+    assert_eq!(g.denial(), None, "the persisted store rolls forward");
+    assert!(g.activated() && !g.remembered(D));
+}
+
+/// #808 table, X rows: a failed X settled by a new `read()` (never a second
+/// extend). `p` is Written; a failing read is Written, unsettled; both are
+/// deny-all now and roll forward once at the next startup. A `Conflict`, or a
+/// foreign value on the read, is Conflict and the restart denies everything.
+#[test]
+fn outcome_of_a_failed_final_extend() {
+    for (read_dies, outcome) in [(false, Revoked::Written), (true, Revoked::WrittenUnsettled)] {
+        let (mut w, mut f, _) = s1();
+        if read_dies {
+            w.cut_after(2); // I and A1 land; X and every read after it fail
+        } else {
+            w.tpm.fail_at = Some((w.tpm.extends + 2, AnchorError::Unavailable));
+        }
+        let extends = w.tpm.extends;
+        assert_eq!(w.revoke(&mut f, Revocation::Destination(D)), outcome);
+        assert_eq!(w.tpm.extends, extends + 1, "X did not land, no retry");
+        assert!(denied_all(&f));
+        let g = w.boot();
+        assert_eq!(g.denial(), None, "{outcome:?} rolls forward");
+        assert!(g.activated() && !g.remembered(D));
+        assert_eq!(w.boot().denial(), None, "once");
+    }
+
+    for foreign in [None, Some([0x77; 32])] {
+        let (mut w, mut f, _) = s1();
+        let x = w.tpm.extends + 2;
+        let e = if foreign.is_some() {
+            AnchorError::Unavailable
+        } else {
+            AnchorError::Conflict
+        };
+        w.tpm.fail_at = Some((x, e));
+        w.tpm.foreign_move = foreign;
+        assert_eq!(
+            w.revoke(&mut f, Revocation::Destination(D)),
+            Revoked::Conflict
+        );
+        assert_eq!(f.denial(), Some(Denial::Anchor(AnchorError::Conflict)));
+        assert!(denied_all(&f));
+    }
 }

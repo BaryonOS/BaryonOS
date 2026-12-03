@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "5e3b7407269ee6220e530f92794cdb6d381ab3a0",
+  "assessment_basis": "parent_commit",
+  "branch": "s/s09-consent-anchor-outcomes",
+  "task": "S09 spec 3.4 rule 3: host model of the dialog outcome per failure class of a revocation (the #808 table), issue #610",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Host model only (feature consent-anchor, never enabled by a native build): Revoked now has one variant per #808 copy row (Done, Written, WrittenUnsettled, NotSaved, NotSavedUnsettled, BudgetSpent, Incomplete, Conflict). A failed final extend X is settled by a new read() like I (B R3), never by a second extend; an observed Conflict on I or X, or a foreign value on a settling read, returns Conflict with whole-store deny-all; a failed store write after I is Incomplete with deny-all for that destination only, as the #808 row states (previously whole-store). 25 host tests, one per table row. N39-N44 still need native evidence (swtpm/QEMU) and B's domain-2 anchor; nothing is accepted."
+}
