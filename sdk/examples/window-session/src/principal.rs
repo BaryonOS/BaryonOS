@@ -69,6 +69,9 @@ struct Held {
     key: u64,
     user: AccountId,
     active: bool,
+    /// A replacement asked to retire it and the kernel refused; it is never
+    /// unlocked again, only retried (A a1 on #844).
+    retiring: bool,
 }
 
 pub struct Principal<K: SessionCalls> {
@@ -100,6 +103,12 @@ impl<K: SessionCalls> Principal<K> {
     /// locked session is unlocked with its key unchanged (U1); another user
     /// first locks the active session, then gets a session of their own.
     fn bind(&mut self, user: AccountId) -> Result<u64, Error> {
+        // A pending replacement completes before any sign-in, or none happens.
+        for index in 0..SLOTS {
+            if self.held[index].is_some_and(|held| held.retiring) {
+                self.retire_at(index)?;
+            }
+        }
         if let Some(index) = self.find(|held| held.user == user) {
             let held = self.held[index].ok_or(Error::NoSession)?;
             if held.active {
@@ -124,6 +133,7 @@ impl<K: SessionCalls> Principal<K> {
             key,
             user,
             active: true,
+            retiring: false,
         });
         Ok(key)
     }
@@ -146,7 +156,8 @@ impl<K: SessionCalls> Principal<K> {
         }
     }
 
-    /// Sign-out: retire the active session. The caller has already cut input
+    /// Sign-out: retire the active session. A locked session is retired by
+    /// its own user's sign-out or by a replacement (`retire_all`). The caller has already cut input
     /// and answered pending prompts (spec 4.6 order); it shows sign-in after.
     pub fn sign_out(&mut self) -> Result<u64, Error> {
         let index = self.find(|held| held.active).ok_or(Error::NoSession)?;
@@ -180,7 +191,13 @@ impl<K: SessionCalls> Principal<K> {
                 self.held[index] = None;
                 Ok(0)
             }
-            Err(refusal) => Err(Error::Kernel(refusal)),
+            Err(refusal) => {
+                self.held[index] = Some(Held {
+                    retiring: true,
+                    ..held
+                });
+                Err(Error::Kernel(refusal))
+            }
         }
     }
 

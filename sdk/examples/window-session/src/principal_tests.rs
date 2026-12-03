@@ -200,6 +200,31 @@ fn switch_user_locks_the_first_and_a_third_user_retires_nobody() {
 }
 
 #[test]
+fn switching_back_locks_the_other_user_and_unlocks_the_held_key() {
+    let (mut flow, mut b) = (SessionFlow::new(), broker());
+    sign_in(&mut flow, &mut b, 7);
+    flow.lock().unwrap();
+    flow.unlock().unwrap();
+    flow.cancel().unwrap();
+    sign_in(&mut flow, &mut b, 8);
+    let (first, second) = (1 << 32, 1 | 1 << 32);
+    flow.lock().unwrap();
+    flow.unlock().unwrap();
+    flow.cancel().unwrap();
+    let before = model(&b).log.len();
+    assert_eq!(sign_in(&mut flow, &mut b, 7), Phase::Desktop);
+    assert_eq!(b.principal.active(), Some((first, user(7))));
+    assert_eq!(
+        model(&b).log[before..],
+        [
+            Call::SetState(second, LOCKED),
+            Call::SetState(first, ACTIVE)
+        ]
+    );
+    assert_eq!(model(&b).slots.map(|slot| slot.state), [ACTIVE, LOCKED]);
+}
+
+#[test]
 fn sign_out_retires_and_the_next_sign_in_gets_a_new_generation() {
     let (mut flow, mut b) = (SessionFlow::new(), broker());
     sign_in(&mut flow, &mut b, 7);
@@ -260,6 +285,8 @@ fn forged_or_unauthenticated_identity_never_reaches_the_kernel() {
     b.auth.grant = false;
     assert_ne!(sign_in(&mut flow, &mut b, 7), Phase::Desktop);
     assert!(model(&b).log.is_empty());
+    // With authentication granting, the remaining refusals must come from the flow.
+    b.auth.grant = true;
     // A reply for a request this flow did not make is stale.
     let mut other = SessionFlow::new();
     other.select_account(Account::LocalUser(user(8))).unwrap();
@@ -295,6 +322,15 @@ fn replacement_retires_every_held_key_and_keeps_a_failed_one() {
         Err(Error::Kernel(Refusal::Other(-5)))
     );
     assert!(b.principal.active().is_some(), "a failed retire stays held");
+    // The same user signing in again must not resume a key marked for
+    // retirement: the retry still fails, so the sign-in is refused.
+    flow.lock().unwrap();
+    flow.unlock().unwrap();
+    let before = model(&b).log.len();
+    assert_eq!(sign_in(&mut flow, &mut b, 8), Phase::CredentialEntry);
+    assert!(!model(&b).log[before..]
+        .iter()
+        .any(|call| matches!(call, Call::SetState(_, ACTIVE) | Call::Open(_))));
     b.principal.kernel.retire_error = None;
     assert_eq!(b.principal.retire_all(), Ok(()));
     assert_eq!(b.principal.active(), None);
