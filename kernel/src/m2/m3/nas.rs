@@ -303,12 +303,15 @@ struct Evidence {
     repaired: u64,
     /// The NAS's observe handle and the administrator's session key.
     session: [u64; 2],
+    /// Set only at the end of `refusal`; a refusal case PASS requires it.
+    refused: bool,
 }
 static mut EVIDENCE: Evidence = Evidence {
     roles: [None; 4],
     kernel_tables: 0,
     repaired: 0,
     session: [0; 2],
+    refused: false,
 };
 fn evidence() -> &'static mut Evidence {
     // SAFETY: KERNEL held, interrupts disabled; borrow ends before scheduling.
@@ -797,6 +800,8 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"FRAME_CLEANUP",
     );
     serial::write(b"NAS:CLEANUP:PASS\n");
+    // K note 1 on #815: a refusal case passes only after its verdict ran.
+    require(!REFUSAL || evidence().refused, b"REFUSAL_UNRUN");
     serial::write(if RECOVER {
         b"NAS:CASE:RECOVER:PASS\n"
     } else if INTERRUPT {
@@ -863,4 +868,5 @@ fn refusal(s: &mut State) {
         b"SESSION_REFUSAL",
     );
     serial::write(b"NAS:ADMIN_REFUSED:PASS\n");
+    evidence().refused = true;
 }
