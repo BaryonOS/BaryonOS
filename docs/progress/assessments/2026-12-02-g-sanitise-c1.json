@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "341b732f25fbb0bd1754da089cde7c0f49ed6d51",
+  "assessment_basis": "parent_commit",
+  "branch": "g/sanitise-c1-20261202",
+  "task": "C1 in-place sanitisation of G's 8 unbound evidence files and 2 branch-prefix rows under ADR-SANITISATION-PROCEDURE-20261202; 8 receipts with internal hash bindings moved to the protected route",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Placeholder substitution in unbound historical records only; no criterion, implementation or hash-bound evidence changes."
+}

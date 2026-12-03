@@ -269,6 +269,9 @@ test-system-nas-offline = ["native-system-nas-probe"]
 test-system-nas-resume = ["native-system-nas-probe"]
 test-system-nas-revoke-interrupt = ["native-system-nas-probe"]
 test-system-nas-revoke-repair = ["native-system-nas-probe"]
+# P04 box 5, TEST-only: the volume service answers revoke's PURGE or COMMIT Io.
+test-system-nas-fault-purge = ["native-system-nas-probe"]
+test-system-nas-fault-commit = ["native-system-nas-probe"]
 # Real NIC integration; the base joint profile never probes or maps a NIC.
 native-system-net = ["native-system", "dep:virtio-net-driver"]
 test-system-net-recover = ["native-system-net", "test-system-recover"]
