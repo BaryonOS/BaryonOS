@@ -39,7 +39,7 @@ Geen nieuwe registrydependency of unsafe.
 ## Uitgevoerd bewijs
 
 Werkdirectory
-`/home/simon/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-presentation`.
+`<home>/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-presentation`.
 Rust 1.90.0, bestaande `/tmp/nieuw-os-c-toolchain/cc-wrapper` en sysroot;
 `CARGO_TARGET_DIR="$PWD/target/platform-presentation-host"`.
 Geen installatie/download.

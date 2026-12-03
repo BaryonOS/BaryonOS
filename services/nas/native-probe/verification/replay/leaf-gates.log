@@ -80,17 +80,17 @@ test_wrong_role_stage_incomplete_or_wrong_digest_fail_closed (test_replay_handof
 Ran 9 tests in 0.005s
 
 OK
-   Compiling catalog-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/services/catalog)
-   Compiling nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/services/nas/native-core)
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/sdk/runtime)
-   Compiling volume-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/services/volume)
-   Compiling nieuw-os-nas-volume v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/services/nas/native-volume)
-   Compiling nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/services/nas/native-probe)
+   Compiling catalog-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/services/catalog)
+   Compiling nieuw-os-nas-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/services/nas/native-core)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/sdk/runtime)
+   Compiling volume-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/services/volume)
+   Compiling nieuw-os-nas-volume v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/services/nas/native-volume)
+   Compiling nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.97s
-   Compiling catalog-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/services/catalog)
-   Compiling nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/services/nas/native-core)
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/sdk/runtime)
-   Compiling volume-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/services/volume)
-   Compiling nieuw-os-nas-volume v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/services/nas/native-volume)
-   Compiling nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-replay-work/services/nas/native-probe)
+   Compiling catalog-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/services/catalog)
+   Compiling nieuw-os-nas-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/services/nas/native-core)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/sdk/runtime)
+   Compiling volume-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/services/volume)
+   Compiling nieuw-os-nas-volume v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/services/nas/native-volume)
+   Compiling nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-replay-work/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.74s

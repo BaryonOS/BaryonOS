@@ -1,0 +1,4 @@
+   Compiling qsim-core-cdf-regression-before v0.0.0 (/work/experiments/quantum/target/regression-before)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running unittests src/lib.rs (experiments/quantum/target/regression-before/target/debug/build/qsim-core-cdf-regression-before/fa04991f6c797386/out/qsim_core_cdf_regression_before-fa04991f6c797386)
+error: test failed, to rerun pass `--lib`
