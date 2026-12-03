@@ -16,7 +16,7 @@ The percentage is **not** elapsed development time, a security score, a probabil
 
 Evidence levels remain separate. Host tests and prototypes can support a design or implementation claim, but they do not replace a required native QEMU run, physical-hardware test, user study, or independent review.
 
-A user study is required only where a criterion still requires one; under ADR-USER-RESEARCH-END-20261203 that is U06 alone, the single human evaluation near the end of the roadmap. Interim criteria are assessed on code, native and hosted tests and other technical evidence.
+A user study is required only where a criterion still requires one; under ADR-USER-RESEARCH-END-20261203 that is U06 alone, the single human evaluation near the end of the roadmap. Interim criteria are assessed on code, native and hosted tests and other technical evidence. This changes only the timing of user research: required physical-hardware tests (level H) and independent human reviews and audits (level A), such as B05, stay required exactly as their criteria state.
 
 A criterion is either **Accepted** or **Open**. Partial implementation does not receive partial points. A regression can return an accepted criterion to Open.
 

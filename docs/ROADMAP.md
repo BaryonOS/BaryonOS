@@ -73,6 +73,20 @@ GitHub Milestones should mirror the result-oriented phases **M6 through M11** wh
 
 Historical M0–M5 work may be represented as closed milestones if that improves repository navigation, but it should not be recreated as a second status history.
 
+## Deferred beyond the current 100-point roadmap
+
+Recorded by ADR-RELEASE-SCOPE-20261203. Deferred means postponed, not rejected; none of these items carries points in the current 100-point roadmap, and 100% on that roadmap does not claim them.
+
+| Function | Later direction |
+|---|---|
+| SMB network shares | SMB3 client with high priority for later consumer releases: common NAS systems, Windows network drives, home networks. |
+| 802.1X | Education and business networks, including eduroam. |
+| VPN and proxy | VPN for privacy, security and the European positioning; investigate common proven protocols such as WireGuard. |
+| Remote control and wider screen sharing | Extend UC03 window sharing to multiple windows and full screen; remote control later. |
+| Gaming beyond UC06 | External games, modern GPUs and hardware acceleration, high refresh rates, 4K/8K, gaming APIs, DRM and anti-cheat, where technically and legally feasible. |
+| Bluetooth beyond the FR-H03 devices | Keyboards, mice, controllers, headphones and headsets first. |
+| Managed deployment, developer profile, other architectures | Separate profiles and tracks (support boundaries C1–C4). |
+
 ## Evidence boundaries
 
 - Host tests are not native-runtime evidence.
