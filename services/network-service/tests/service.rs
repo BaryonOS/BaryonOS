@@ -1158,3 +1158,46 @@ fn revocation_edge_cases_are_idempotent_and_grant_nothing() {
         assert_eq!((s.retired_mask(), s.revoked_mask()), (1, 1));
     });
 }
+#[test]
+fn live_socket_count_returns_to_baseline_only_after_every_owner_closes() {
+    service!(s, configuration(), {
+        let baseline = s.live_sockets();
+        assert_eq!(baseline, 0);
+        // Rejected opens never create a socket.
+        let denied = request(Operation::OpenTcp, 1, 0, 300, PEER, 8090, &[]);
+        assert_eq!(rpc(&mut s, 0, &denied, 0).status(), Status::Access);
+        assert_eq!(s.live_sockets(), baseline);
+        let a = rpc(
+            &mut s,
+            0,
+            &request(Operation::OpenTcp, 2, 0, 300, PEER, 8080, &[]),
+            0,
+        );
+        assert_eq!(a.status(), Status::Ok);
+        let b = rpc(
+            &mut s,
+            1,
+            &request(Operation::OpenTcp, 3, 0, 300, PEER, 8090, &[]),
+            0,
+        );
+        assert_eq!(b.status(), Status::Ok);
+        assert_eq!(s.live_sockets(), 2);
+        // A leak: owner 0 closes, owner 1 never does. The count must differ.
+        let close = |token| request(Operation::CloseTcp, 4, token, 0, [0; 4], 0, &[]);
+        assert_eq!(
+            rpc(&mut s, 0, &close(a.header().connection), 1).status(),
+            Status::Ok
+        );
+        s.poll(2).unwrap();
+        assert_eq!(s.live_sockets(), 1);
+        assert_ne!(s.live_sockets(), baseline);
+        // Revoke aborts the remaining socket; the count is back to baseline.
+        s.revoke(1, 3).unwrap();
+        s.poll(4).unwrap();
+        assert_eq!(s.live_sockets(), baseline);
+        // Retire after the count settled keeps it there and grants nothing.
+        s.retire_all(5).unwrap();
+        s.poll(6).unwrap();
+        assert_eq!(s.live_sockets(), baseline);
+    });
+}
