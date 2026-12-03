@@ -305,14 +305,7 @@ impl<T: Transport> Broker<T> {
         session_user: u64,
         grant: &Grant,
     ) -> Result<(), Error> {
-        let current = Object {
-            id: grant.object,
-            revision: grant.revision,
-        };
-        if !self.owner.admits(session_user)
-            || self.object(grant.object) != Some(current)
-            || grant.rights & RIGHT_EXPORT != 0
-        {
+        if !self.commit_ok(session_user, grant) {
             return Err(Error::Denied);
         }
         self.trusted_grant(
@@ -322,6 +315,18 @@ impl<T: Transport> Broker<T> {
             grant.rights,
             grant.duration,
         )
+    }
+
+    /// The re-check of `trusted_grant_in_session`, also for `Dialog::decide`'s
+    /// `commit_ok`, so that a failure there denies and cools down (D12).
+    pub fn commit_ok(&self, session_user: u64, grant: &Grant) -> bool {
+        let current = Object {
+            id: grant.object,
+            revision: grant.revision,
+        };
+        self.owner.admits(session_user)
+            && self.object(grant.object) == Some(current)
+            && grant.rights & RIGHT_EXPORT == 0
     }
 
     /// D13: whether live grants of `sender` on the currently registered
@@ -1246,6 +1251,12 @@ mod tests {
                 DURATION_UNTIL_CLOSE,
             )
             .unwrap();
+        // covers() itself never covers export, unknown bits or an unknown object.
+        assert!(broker.covers(OWNER, OBJECT_ONE, RIGHT_READ));
+        for rights in [RIGHT_EXPORT, RIGHT_READ | RIGHT_EXPORT, RIGHT_READ | 8] {
+            assert!(!broker.covers(OWNER, OBJECT_ONE, rights));
+        }
+        assert!(!broker.covers(OWNER, 99, RIGHT_READ));
         let mut d = Dialog::new(1, DIALOG_PIN);
         for rights in [RIGHT_EXPORT, RIGHT_READ | RIGHT_EXPORT] {
             let word = dialog::encode_ask(rights, DURATION_UNTIL_CLOSE);
@@ -1432,6 +1443,67 @@ mod tests {
     }
 
     #[test]
+    fn dialog_denials_reach_the_app_as_denied() {
+        // D15 and a closed route (pin 0) through ask_in_session.
+        let mut broker = owned_granted(USER_A);
+        let read_write = dialog::encode_ask(RIGHT_READ | RIGHT_WRITE, DURATION_UNTIL_CLOSE);
+        let mut d = Dialog::new(1, DIALOG_PIN);
+        assert_eq!(
+            ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, read_write),
+            None
+        );
+        assert_eq!(
+            ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, read_write),
+            Some(STATUS_DENIED)
+        );
+        assert_eq!(d.pending(), 1);
+        let mut closed = Dialog::new(1, 0);
+        assert_eq!(
+            ask(
+                &mut broker,
+                &mut closed,
+                Some(USER_A),
+                OBJECT_ONE,
+                read_write
+            ),
+            Some(STATUS_DENIED)
+        );
+        assert_eq!(closed.pending(), 0);
+    }
+
+    #[test]
+    fn failed_commit_recheck_in_decide_denies_and_cools() {
+        // D12 with the broker predicate: a revision moved after the prompt.
+        let broker = setup_owned(CONTENT, DomainOwner::from_startup_word(USER_A)).0;
+        let s = session(USER_A);
+        let mut d = Dialog::new(1, DIALOG_PIN);
+        assert_eq!(
+            d.ask(OWNER, OBJECT_ONE, REVISION + 1, ASK_READ, s, 0),
+            Asked::Queued
+        );
+        let nonce = d.next_prompt().unwrap().nonce;
+        d.sent(0);
+        let decision = dialog::encode_decision(&dialog::Decision {
+            nonce,
+            verdict: dialog::VERDICT_ALLOW,
+            rights: RIGHT_READ,
+            duration: DURATION_UNTIL_CLOSE,
+        });
+        let commit = |g: &Grant| broker.commit_ok(s.user, g);
+        assert_eq!(
+            d.decide(DIALOG_PIN, &decision, 1, |_| Some(s), commit),
+            Decided::Denied(OWNER)
+        );
+        // The pair cooled down: an immediate re-ask makes no prompt.
+        assert_eq!(
+            d.ask(OWNER, OBJECT_ONE, REVISION, ASK_READ, s, 2),
+            Asked::Denied
+        );
+        assert!(!broker.commit_ok(USER_B, &dialog_grant(REVISION, RIGHT_READ)));
+        assert!(broker.commit_ok(USER_A, &dialog_grant(REVISION, RIGHT_READ)));
+    }
+
+    #[test]
     fn dialog_allow_commits_then_covers() {
         // D1 then D13 on the host: ask, prompt, allow, commit, covered ask.
         let mut broker = setup_owned(CONTENT, DomainOwner::from_startup_word(USER_A)).0;
@@ -1450,8 +1522,8 @@ mod tests {
             rights: RIGHT_READ,
             duration: DURATION_UNTIL_CLOSE,
         });
-        let Decided::Grant(grant) = d.decide(DIALOG_PIN, &decision, 1, |_| Some(s), |_| true)
-        else {
+        let commit = |g: &Grant| broker.commit_ok(s.user, g);
+        let Decided::Grant(grant) = d.decide(DIALOG_PIN, &decision, 1, |_| Some(s), commit) else {
             panic!("allow did not decide a grant");
         };
         assert_eq!(broker.trusted_grant_in_session(s.user, &grant), Ok(()));
