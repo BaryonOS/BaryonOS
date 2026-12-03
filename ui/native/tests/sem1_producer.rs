@@ -187,16 +187,14 @@ fn reassemble(body: &[u8], generation: u64) -> Vec<u8> {
     asm.commit(generation).unwrap().to_vec()
 }
 
-fn role(role: Role, id: SemanticId) -> sem::Role {
+fn role(role: Role, masked: bool) -> sem::Role {
     match role {
         Role::Window => sem::Role::Window,
         Role::Heading => sem::Role::Heading,
         Role::List => sem::Role::List,
         Role::Button => sem::Role::Button,
         Role::ListItem => sem::Role::ListItem,
-        Role::TextEditor if id == SemanticId::Desktop(Target::Password) => {
-            sem::Role::SecureTextField
-        }
+        Role::TextEditor if masked => sem::Role::SecureTextField,
         Role::TextEditor => sem::Role::TextEditor,
         Role::Status => sem::Role::Status,
         Role::Dialog => sem::Role::Dialog,
@@ -216,7 +214,12 @@ fn check(name: &str, state: View<'_>) -> Vec<u8> {
     for (node, src) in nodes[..count].iter().zip(&source[..count]) {
         assert_eq!(node.id, sem1::id(src.id), "{name}");
         assert_eq!(node.parent, src.parent.map_or(0, sem1::id), "{name}");
-        assert_eq!(node.role, role(src.role, src.id), "{name} {:?}", src.id);
+        assert_eq!(
+            node.role,
+            role(src.role, src.masked.is_some()),
+            "{name} {:?}",
+            src.id
+        );
         assert_eq!(node.label, src.label, "{name}");
         assert_eq!(node.states.contains(States::FOCUSED), src.focused, "{name}");
         assert_eq!(node.states.contains(States::ENABLED), src.enabled, "{name}");
@@ -230,7 +233,7 @@ fn check(name: &str, state: View<'_>) -> Vec<u8> {
             assert_eq!(node.value, src.value, "{name} {:?}", src.id);
             assert_eq!(
                 node.actions.contains(Actions::SET_VALUE),
-                src.actions.set_value && src.id != SemanticId::Desktop(Target::Password),
+                src.actions.set_value && src.masked.is_none(),
                 "{name} {:?}",
                 src.id
             );
@@ -384,7 +387,10 @@ fn password_is_a_sensitive_field_whose_length_never_reaches_the_snapshot() {
             let source = scratch[..count]
                 .iter()
                 .find(|n| n.id == SemanticId::Desktop(Target::Password));
-            assert!(source.unwrap().actions.set_value);
+            let source = source.unwrap();
+            // Secure because the node is masked, not because of its id (B, #829 n1).
+            assert_eq!(source.masked, Some(!secret.is_empty()));
+            assert!(source.actions.set_value);
             assert!(!node.actions.contains(Actions::SET_VALUE));
             let body = check("password", state);
             if secret.len() > 8 {

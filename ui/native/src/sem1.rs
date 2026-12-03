@@ -18,7 +18,6 @@
 //! - Every produced tree passes the SEM1 validator; nothing is clamped to pass.
 use crate::{
     controller::View,
-    desktop::Target,
     render::{Error as RenderError, Frame, Role, SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
 };
 use ui_core::semantics::{self as sem, Actions, Live, States, MAX_VALUE};
@@ -100,8 +99,9 @@ fn window(text: &str, caret: usize) -> (usize, usize) {
     (start, floor_boundary(text, start + MAX_VALUE))
 }
 
-fn convert<'a>(node: &SemanticNode<'a>, view: &View<'a>) -> Result<sem::Node<'a>, sem::Error> {
-    let secure = node.id == SemanticId::Desktop(Target::Password);
+fn convert<'a>(node: &SemanticNode<'a>) -> Result<sem::Node<'a>, sem::Error> {
+    // A property of the node, not one fixed id (B on #829, n1).
+    let secure = node.masked.is_some();
     let role = match node.role {
         Role::Window => sem::Role::Window,
         Role::Heading => sem::Role::Heading,
@@ -119,10 +119,7 @@ fn convert<'a>(node: &SemanticNode<'a>, view: &View<'a>) -> Result<sem::Node<'a>
         (node.enabled, States::ENABLED),
         (node.read_only, States::READ_ONLY),
         (secure, States::SENSITIVE),
-        (
-            secure && view.desktop.is_some_and(|d| d.password_len() > 0),
-            States::HAS_CONTENT,
-        ),
+        (node.masked == Some(true), States::HAS_CONTENT),
     ] {
         if set {
             states = states | state;
@@ -197,7 +194,7 @@ pub fn nodes<'a>(
         .get_mut(..count)
         .ok_or(Error::Semantics(sem::Error::Capacity))?;
     for (slot, node) in out.iter_mut().zip(&scratch[..count]) {
-        *slot = convert(node, &view).map_err(Error::Semantics)?;
+        *slot = convert(node).map_err(Error::Semantics)?;
     }
     sem::validate(out, surface(&view)).map_err(Error::Semantics)?;
     Ok(count)
