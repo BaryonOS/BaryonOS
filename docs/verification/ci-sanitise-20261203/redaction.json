@@ -1,0 +1,166 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "assignment": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7347632249",
+  "route": "C1 in place: https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7349586059, pre-review https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7375806165",
+  "rule": {
+    "path": "docs/verification/ci-sanitise-20261203/sanitise_paths.py",
+    "git_blob": "f51cc55d2596776838b033deec87fde5a6d8a229",
+    "based_on": "R' git blob 6cf51721 (services/nas/native-probe/verification/sanitise_paths.py)",
+    "order": "R1 Linux home -> <home>; R2 Windows profile -> <home>; R3 GitHub user in a slash path segment -> <user>; R4 account as branch-name prefix -> <user>; X1 WSL UNC home -> <home>; X2 /mnt/<drive>/Users home -> <home>; X3 GitHub user in a backslash path segment -> <user>",
+    "application": "The rule list was loaded from the committed blob and applied once per file to the base bytes; the tool was not run inside the target directories."
+  },
+  "base_commit": "39d7056e2565104921db3da4971fc6f7fc0e8c4a",
+  "kind": "in-place redaction (C1), not a copy",
+  "total_substitutions": 39,
+  "residual": "No local account name or local home path remains; the generic CI runner home in host-test-linker-preflight/README.md is out of scope.",
+  "files": [
+    {
+      "path": "docs/verification/host-test-linker-preflight/README.md",
+      "original_git_blob": "9c9eba9d3c4a9796c0e352bcdd9b7ad6d877b41a",
+      "original_sha256": "63cc2bb4a2bd68c8fa808b6d3f2c1a795efa08e61af158ee6009e037d765b68e",
+      "sanitised_git_blob": "a9de73c6190763aa88571035630f292a91db0b96",
+      "sanitised_sha256": "6d269fca05531c01b6c6319081a9ff45017b3d6585e14b05b7fca2dece8d0b94",
+      "counts": {
+        "R1": 1,
+        "R2": 0,
+        "R3": 0,
+        "R4": 0,
+        "X1": 0,
+        "X2": 0,
+        "X3": 0
+      },
+      "issue274": "The five issue274 snapshot lists name the pre-sanitisation git blob under protected_exclusions[].blob only; the entry is verifiable at each list's pinned source commit."
+    },
+    {
+      "path": "docs/verification/native-test-version/windows-bundle-review.md",
+      "original_git_blob": "cef53c1a4434653afacdeedd1396272ea329202d",
+      "original_sha256": "5e0acc6c4eeb7fbc84147d53a7c112ef54035e526842d8cba070ab6691b9284a",
+      "sanitised_git_blob": "0156a64ef6ee56c3f90b78473882961f56a6319e",
+      "sanitised_sha256": "69eb6ff65610de9ebd4281e8b8c3d6c4711e5864b1cfef9bc4e9a96d1cd74ae2",
+      "counts": {
+        "R1": 1,
+        "R2": 0,
+        "R3": 0,
+        "R4": 0,
+        "X1": 1,
+        "X2": 0,
+        "X3": 1
+      },
+      "issue274": "The five issue274 snapshot lists name the pre-sanitisation git blob under protected_exclusions[].blob only; the entry is verifiable at each list's pinned source commit."
+    },
+    {
+      "path": "docs/verification/windows-qemu-interactive-1/README.md",
+      "original_git_blob": "aa2332f16196f34f696d2c7760dd1a77daa35d5a",
+      "original_sha256": "da41ef7402ec4dd47635ad87724b3fb8e9233fe4bb1dd79f5f23012962e8d6eb",
+      "sanitised_git_blob": "cd50a8d1c8b568d5a600224c410d3129b8794408",
+      "sanitised_sha256": "d8a0f6910ec925dc21246d7ba97901d0c326a351c117c424bb9a25e38955674b",
+      "counts": {
+        "R1": 1,
+        "R2": 3,
+        "R3": 2,
+        "R4": 2,
+        "X1": 0,
+        "X2": 1,
+        "X3": 0
+      },
+      "issue274": "The five issue274 snapshot lists name the pre-sanitisation git blob under protected_exclusions[].blob only; the entry is verifiable at each list's pinned source commit.",
+      "style_record": "docs/verification/wetenschappelijke-schrijfstijl-20261109.json edited_files[54].sha256 names the pre-sanitisation SHA-256 (the output of #265, f24cac3b); verify with `git show <base_commit>:<path> | sha256sum`, not with its source_commit. Its base_git_blob names the blob at 1d5bc01e. The record is left unchanged."
+    },
+    {
+      "path": "docs/verification/windows-qemu-interactive-1/build-binding.json",
+      "original_git_blob": "d71b5d82836cfccfc4fcf43b8781e1b6e674e21b",
+      "original_sha256": "cf02e5af47645323ea3d2a9afffe6a0a448fba85430ef421ad36851a22dba6d4",
+      "sanitised_git_blob": "7bdf8c6fe1b303a2923ecba1be6d00c5537e17e9",
+      "sanitised_sha256": "9c9a649e66021f547d3e951a3243d5e1000f54374f7739d939da8424231c2681",
+      "counts": {
+        "R1": 2,
+        "R2": 0,
+        "R3": 2,
+        "R4": 0,
+        "X1": 0,
+        "X2": 0,
+        "X3": 0
+      }
+    },
+    {
+      "path": "docs/verification/windows-qemu-interactive-1/package.json",
+      "original_git_blob": "3271df67883052b92a422bcaba6d14da45758f0e",
+      "original_sha256": "e8d56f8ff955b66dcbad021bf8d4cadc893f9823845fa5e7937599b0004edf5d",
+      "sanitised_git_blob": "ce5ec751a7a372b7d3ee24142be4aeaab366b1f4",
+      "sanitised_sha256": "2c04af21f17bd546b72439a43c5e6bb5cfc1b0c32f0a9909911b67c6802c0c33",
+      "counts": {
+        "R1": 1,
+        "R2": 2,
+        "R3": 1,
+        "R4": 0,
+        "X1": 0,
+        "X2": 1,
+        "X3": 0
+      }
+    },
+    {
+      "path": "docs/verification/windows-qemu-interactive-1/windows-result-summary.json",
+      "original_git_blob": "ef3558ff07dabd63e2c7a55859ce27fd485c5b24",
+      "original_sha256": "1e66a471bc8ff73912fd933e18c6ff1e01b7f9bcc95b0011ce94cf02755e4047",
+      "sanitised_git_blob": "b12ad1b2eeca0e674b5cf18f1bb078c03caf509e",
+      "sanitised_sha256": "65f001cb0fd6f6380dc48ba9a7b29bdc6449f1416e0539edfb12a55e0788200b",
+      "counts": {
+        "R1": 2,
+        "R2": 1,
+        "R3": 2,
+        "R4": 0,
+        "X1": 0,
+        "X2": 0,
+        "X3": 0
+      }
+    },
+    {
+      "path": "docs/verification/windows-qemu-interactive-1/delivery.txt",
+      "original_git_blob": "5b4d89563ae80ac54cb94ac0f6729902c858bf08",
+      "original_sha256": "365d88feecaca0936f6614e172191b6746801196d97d24146cca9a4980320888",
+      "sanitised_git_blob": "4d8768b9522307b3826b822081ef79b0c8d3967c",
+      "sanitised_sha256": "c8fdf0ad450cd102387c41f0803bd8c7b769c9c927320493ab305f878b12842f",
+      "counts": {
+        "R1": 0,
+        "R2": 2,
+        "R3": 0,
+        "R4": 0,
+        "X1": 0,
+        "X2": 0,
+        "X3": 0
+      }
+    },
+    {
+      "path": "docs/verification/windows-qemu-preview/failed-result.json",
+      "original_git_blob": "40f80d759d25b95659c22b26a43112ba20e4471f",
+      "original_sha256": "50d105fd7abf49404576e9bca11b1fe077fba09ba71e49eb2576ad58eb4a655b",
+      "sanitised_git_blob": "9e83e05d9b43c768dbc8de8e1c9c2822346ed1a6",
+      "sanitised_sha256": "686942ce4abbe25e2dff7aaeb960ec40eb365777279ee9c2e5fab59b290d1a84",
+      "counts": {
+        "R1": 2,
+        "R2": 0,
+        "R3": 2,
+        "R4": 0,
+        "X1": 0,
+        "X2": 0,
+        "X3": 0
+      }
+    },
+    {
+      "path": "docs/verification/windows-qemu-preview/passed-result.json",
+      "original_git_blob": "34ea106ff0aa812f4e531d408820de6849960887",
+      "original_sha256": "485804beb8780759663dc6f6cfd87cdd5a13884acec43050d66bcc3d04dbb461",
+      "sanitised_git_blob": "262564083370d3eb1ced151708576703419504e1",
+      "sanitised_sha256": "fb820cb20738627706089a3f9957b7c8c2e4ed0c65ab1986abc63b46d2f17761",
+      "counts": {
+        "R1": 3,
+        "R2": 0,
+        "R3": 3,
+        "R4": 0,
+        "X1": 0,
+        "X2": 0,
+        "X3": 0
+      }
+    }
+  ]
+}
