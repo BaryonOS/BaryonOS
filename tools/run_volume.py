@@ -368,7 +368,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
     code, variables = firmware()
-    run_dir = BUILD / "run" / f"volume-{case}-{uuid.uuid4().hex[:10]}"
+    run_dir = BUILD / "run" / f"volume-{profile}-{uuid.uuid4().hex[:10]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(BUILD / "esp", run_dir / "esp")
     shutil.copy2(variables, run_dir / "OVMF_VARS.fd")
@@ -541,7 +541,8 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     save_json(run_dir / "result.json", report)
-    save_json(volume_dir / "last-stage.json", dict(case=case, passed=report["passed"],
+    # The profile, not its flow: a FLOW image is never the parent of a gate stage.
+    save_json(volume_dir / "last-stage.json", dict(case=profile, passed=report["passed"],
               run_directory=str(run_dir), after_sha256=after, archive_after_sha256=archive_after,
               source_sha256=frozen))
     print(f"M6e {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")

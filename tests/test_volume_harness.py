@@ -63,6 +63,7 @@ class VolumeStageTables(unittest.TestCase):
             self.assertIn(flow, cases)
             self.assertNotIn(profile, cases)
             self.assertIn(profile, build.VOLUME_ARCHIVE_CASES)
+            self.assertFalse(any(profile in pair for pair in rv.ALLOWED_PARENTS))
 
 
 if __name__ == "__main__":
