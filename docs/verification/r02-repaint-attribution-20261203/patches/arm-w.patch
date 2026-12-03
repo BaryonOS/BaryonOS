@@ -1,0 +1,30 @@
+diff --git a/sdk/examples/window-session/src/main.rs b/sdk/examples/window-session/src/main.rs
+index fa802a69..359ae4c0 100644
+--- a/sdk/examples/window-session/src/main.rs
++++ b/sdk/examples/window-session/src/main.rs
+@@ -795,13 +795,18 @@ fn run() -> ! {
+                         Ok(Action::Commit(token)) => {
+                             let result = surfaces[index]
+                                 .commit_with(token, now, |rect, pixels| {
+-                                    let damaged = scene
+-                                        .copy_tile(index, rect, pixels, backing)
+-                                        .map_err(|_| ())?;
+-                                    if scene.switcher_is_open() {
+-                                        damage.mark(scene.switcher_preview(index).map_err(|_| ())?);
+-                                    }
+-                                    present(&scene, backing, &mut display, damaged)
++                                    // DIAG arm W (R02 repaint attribution): identical tile work twice; one reply.
++                                    let mut work = || -> Result<(), ()> {
++                                        let damaged = scene
++                                            .copy_tile(index, rect, pixels, backing)
++                                            .map_err(|_| ())?;
++                                        if scene.switcher_is_open() {
++                                            damage.mark(scene.switcher_preview(index).map_err(|_| ())?);
++                                        }
++                                        present(&scene, backing, &mut display, damaged)
++                                    };
++                                    work()?;
++                                    work()
+                                 })
+                                 .unwrap_or_else(|_| fail(30));
+                             if result.status().is_ok() {
