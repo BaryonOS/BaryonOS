@@ -5,7 +5,7 @@ acceptance text to the evidence that covers it, so the PR guard can decide on fo
 acceptance. It adds no new run and copies no hashes: the hosted facts (landed commit,
 run and job IDs, image, artifact and disk hashes, raw exits) are in CI's receipt
 [`docs/verification/golf-receipts-20261203/golf-1-u03.json`](../golf-receipts-20261203/golf-1-u03.json),
-added by #845 (draft, head `dfcef4e5` at the time of writing; R verifies it). This pack
+added by #845 (head `dfcef4e5`, R GO at 19:34 UTC, not yet merged). This pack
 does not accept U03 and does not change the score.
 
 ## Hosted run referenced
@@ -43,7 +43,7 @@ ADR-USER-RESEARCH-END-20261203 (#817, `cb05c013`, box U03-5).
 | Organize | `library-organized` (document moved into a collection), still in that collection after `library-cold-list` and `library-cold-search` | H |
 | Permissions correct | Read-only grant: the volume service refuses organize, content save and rename-then-save (`REJECTED=3`, `COMMITS=0`, `UNKNOWN=0`, `UNCERTAIN=0`) | H |
 | Specific denial copy | `readonly-organize-denied`, `readonly-save-denied`, `readonly-rename-save-denied` match host images that carry the deny copy of #684; `sr07_deny_has_specific_copy` (`ui/native/tests/recovery_matrix.rs`) also checks that the deny copy differs from the read-only mode copy, at 100 % and 200 % | H; T |
-| Visible permission and read-only state | `readonly-list`, `readonly-opened`, `readonly-edited` match host images rendered in read-only mode; `read_only_text_editor_reports_read_only_and_offers_no_value_action` (`ui/native/tests/accessibility_semantics.rs`) checks the semantic read-only state | H; T |
+| Visible permission and read-only state | Host only. In the hosted read-only leg the app runs in `EditMode::ReadWrite` against a read-only service, so the read-only state is shown only after a refusal, through the deny copy (rows above). The visible read-only mode (`EditMode::ReadOnly`, chosen by Materiaal from `config.read_only`) is checked by `read_only_text_editor_reports_read_only_and_offers_no_value_action` (`ui/native/tests/accessibility_semantics.rs`). See the stated limit below. | T |
 | History correct and understandable | `library-history`, `library-restored`, `library-cold-history`; History reading order fixed by #483 (`history_dialog_semantic_order_is_reading_order`) | H; T |
 | Location correct and understandable | `library-organized`, `library-search`, `library-cold-list`, `library-cold-search` (collection and search survive a cold reopen) | H |
 | Refusals leave stored data unchanged | Read-only leg: block `WRITES=0` and `FLUSHES=0`; the stopped read-only disk, the parent disk and the write leg's disk have the same hash, the first two computed independently by the workflow (receipt `hashes.images`, `results.cases`) | H |
@@ -68,7 +68,10 @@ ADR-USER-RESEARCH-END-20261203 (#817, `cb05c013`, box U03-5).
   new document with persistence across a cold reopen, and the rename-then-save path up
   to the service under the read-only grant; the committed rename of an existing object
   is covered by the volume service host test only.
-- The receipt is in an unmerged draft (#845). If its head changes, the reference above
+- **Visible read-only state before an action:** no native phase shows the document
+  in read-only mode before a refused action; the hosted leg tests service-side
+  refusal with a writable client, and the read-only mode is covered by a host test.
+- The receipt is in an unmerged pull request (#845). If its head changes, the reference above
   follows the merged file.
 - The negative control ran locally (KVM), not hosted.
 
