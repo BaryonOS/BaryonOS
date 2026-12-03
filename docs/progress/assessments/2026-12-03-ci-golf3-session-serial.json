@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "ab65f06a617f9b0c46a22dc06c2e1107faea70b8",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/golf3-session-serial-20261203",
+  "task": "CI GOLF-3 evidence (#667): keep the session-principal serial and stderr output in the qemu-smoke evidence",
+  "previous_score": 43,
+  "criteria": [
+    "A03"
+  ],
+  "summary": "43/100 unchanged. The qemu-smoke step for the test-session-principal normal case preserved only result.json of its run directory, while tools/run.py run_guest also writes serial.txt and stderr.txt there; the GOLF definition of done needs the native output at the tested SHA. The two files are added to the existing qemu-smoke-evidence path list, so there is no new preservation call and no catalogue change. Local checks: actionlint 0, tests/test_ci_* OK, ci_impact coverage --strict 0, progress.py --check 0. Not established: a hosted qemu-smoke run that retains the files; A03 acceptance is unchanged."
+}
