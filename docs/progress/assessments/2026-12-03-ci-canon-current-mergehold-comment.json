@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/canon-current-and-mergehold-comment-20261203",
+  "task": "CI canon hygiene (#494): stale queue-priority and enqueue lines in docs/handoffs/CI/CURRENT.md, and the merge-hold timeout comment",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Documentation and a workflow comment only. docs/handoffs/CI/CURRENT.md no longer says that CI pull requests go first (superseded by #667 issuecomment-7376817595); the enqueue pre-check now matches the #791 wording: BEHIND is enqueued only with GraphQL enqueuePullRequest and expectedHeadOid, never with gh pr merge (#757), without jump, and main is merged in only for a real conflict or changed gate. The merge-hold.yml comment names the ruleset's 120-minute merge-queue check response timeout instead of the planned 100 minutes. No job structure, timeout, gate or criterion changed."
+}

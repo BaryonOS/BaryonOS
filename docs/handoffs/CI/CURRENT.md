@@ -18,8 +18,8 @@ handoff rules and per-PR integrity duties are in `docs/handoffs/README.md`.
   ADR-MERGE-DELEGATION-20261123 and ADR-PROGRESS-ASSESSMENTS-20261125 (D1–D3).
   - CI squash-merges its regular CI pull requests itself (owner, 25 November
     2026 16:55 UTC) and enqueues its own merge-ready pull requests without a
-    lane grant (ADR-MERGE-QUEUE-AUTONOMY-20261126). CI pull requests go first
-    (owner, 26 November 2026).
+    lane grant (ADR-MERGE-QUEUE-AUTONOMY-20261126). CI pull requests do not
+    jump the queue (owner, 3 December 2026, #667 issuecomment-7376817595).
   - Under D2, for `.github/**`, `tools/merge_hold.py` and `tools/ci_impact.py`,
     an independent AI review is enough. It must come from a separate agent
     without write access, after the bot findings are resolved.
@@ -53,15 +53,18 @@ handoff rules and per-PR integrity duties are in `docs/handoffs/README.md`.
   the queue.
 - **Never:** bypass protections, weaken gates or tests, or change a ruleset,
   organisation setting or runner group; use `--admin`, auto-merge or a force
-  push; run `gh pr merge` on a BLOCKED pull request (it silently enables
-  auto-merge). Owner-reserved changes need the owner's explicit yes at that moment.
+  push; run `gh pr merge` on a BEHIND or BLOCKED pull request (it silently
+  enables auto-merge, as on #757). Owner-reserved changes need the owner's explicit yes at that moment.
 - **Merge on applicable checks:** required checks plus the gates that apply to
   the change. Batch pushes. Do not wait for native suites the change does not
   affect. Update a branch by merging `main` in; never rebase a pushed branch.
 - **Enqueue pre-check:** no queued or in-progress run on the head except
   merge-hold; `mergeStateStatus` CLEAN, HAS_HOOKS or BEHIND; `autoMergeRequest`
   null; zero unresolved review threads. Then GraphQL `enqueuePullRequest` with
-  `expectedHeadOid`.
+  `expectedHeadOid` and without `jump`; a BEHIND pull request is enqueued only
+  this way. Merge `main` in only for a real conflict or a changed gate, not
+  because of BEHIND alone. The mutation refuses when a required check fails or
+  the head moved; it never falls back to auto-merge.
 - **Pull request metadata:** label `maintenance`, Project #5 fields CI/CD and
   Maintenance, `Refs #494`, no milestone (CI exemption), the template's
   verification table, and a D3 assessment file per pull request (the per-PR
