@@ -120,10 +120,7 @@ impl AuthBroker for Fixture {
 type Broker = PrincipalBroker<Fixture, Model>;
 
 fn broker() -> Broker {
-    PrincipalBroker {
-        auth: Fixture { grant: true },
-        principal: Principal::new(Model::new()),
-    }
+    PrincipalBroker::new(Fixture { grant: true }, Principal::new(Model::new()))
 }
 
 fn user(id: u64) -> AccountId {
@@ -134,12 +131,19 @@ fn ticket() -> BrokerTicket {
     BrokerTicket::from_broker([7; 32]).unwrap()
 }
 
+/// Synthetic test-only credential; the fixture authenticator ignores its bytes.
+fn enter(flow: &mut SessionFlow) {
+    for byte in b"synthetic-only" {
+        flow.push_password_byte(*byte).unwrap();
+    }
+}
+
 /// Authenticate `id` through the flow; returns the phase reached.
 fn sign_in(flow: &mut SessionFlow, broker: &mut Broker, id: u64) -> Phase {
     if flow.phase() != Phase::CredentialEntry {
         flow.select_account(Account::LocalUser(user(id))).unwrap();
     }
-    flow.push_password_byte(b'x').unwrap();
+    enter(flow);
     let request = flow.submit(broker).unwrap();
     flow.apply_reply(BrokerReply::granted(request, ticket()))
         .unwrap();
@@ -290,10 +294,10 @@ fn forged_or_unauthenticated_identity_never_reaches_the_kernel() {
     // A reply for a request this flow did not make is stale.
     let mut other = SessionFlow::new();
     other.select_account(Account::LocalUser(user(8))).unwrap();
-    other.push_password_byte(b'x').unwrap();
+    enter(&mut other);
     let foreign = other.submit(&mut b).unwrap();
     flow.select_account(Account::LocalUser(user(7))).unwrap();
-    flow.push_password_byte(b'x').unwrap();
+    enter(&mut flow);
     flow.submit(&mut b).unwrap();
     assert!(flow
         .apply_reply(BrokerReply::granted(foreign, ticket()))

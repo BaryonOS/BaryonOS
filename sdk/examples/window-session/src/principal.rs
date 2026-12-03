@@ -230,9 +230,15 @@ impl<K: SessionCalls> Principal<K> {
 
 /// Wraps the authentication broker: a granted activation completes only when
 /// the kernel session is bound, so the desktop never opens without one.
+/// Both fields stay private: direct access to `auth` could activate without `bind`.
 pub struct PrincipalBroker<B: AuthBroker, K: SessionCalls> {
-    pub auth: B,
-    pub principal: Principal<K>,
+    auth: B,
+    principal: Principal<K>,
+}
+impl<B: AuthBroker, K: SessionCalls> PrincipalBroker<B, K> {
+    pub const fn new(auth: B, principal: Principal<K>) -> Self {
+        Self { auth, principal }
+    }
 }
 impl<B: AuthBroker, K: SessionCalls> AuthBroker for PrincipalBroker<B, K> {
     fn method_available(&self, account: AccountId, method: AuthMethod) -> bool {
