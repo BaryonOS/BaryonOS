@@ -834,6 +834,18 @@ class SignedEvidenceTests(unittest.TestCase):
         message = str(caught.exception)
         self.assertIn("<redacted-name>: privacy scan rejected the record directory", message)
         self.assertNotIn(mac, message)
+        # A symlinked record is rejected by repo_file before the scan, with the record path in the error text.
+        linked = self.root / "docs" / "verification" / f"{mac}_link"
+        linked.mkdir()
+        try:
+            (linked / unsigned.name).symlink_to(unsigned)
+        except OSError as error:
+            self.skipTest(f"symlinks unavailable: {error}")
+        with self.assertRaises(hw_evidence.EvidenceError) as caught:
+            hw_evidence.check(self.root)
+        message = str(caught.exception)
+        self.assertIn("<redacted-name>: <redacted-name> is a symlink or aliased path", message)
+        self.assertNotIn(mac, message)
 
     def test_signature_rules(self):
         self.rejects(self.fixture.record(), "unsigned")
