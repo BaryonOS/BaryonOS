@@ -378,6 +378,35 @@ fn native_readonly_refusal_oracles() {
             assert_eq!(ui.view().contents, Some(ORIGINAL));
             assert!(!ui.document().is_dirty());
             snapshot(&ui, "readonly-restored", directory.as_deref());
+            let rejected = || host.borrow_mut().service.counters.rejected;
+            // The refused organize and content save.
+            assert_eq!(rejected(), 2);
+            // Rename then save: the rename only changes the draft, so the service
+            // first sees it at the save, which it refuses like a content save.
+            plain(&mut ui, &mut seq, PhysicalKey::F2);
+            text(&mut ui, &mut seq, "Vakantie");
+            plain(&mut ui, &mut seq, PhysicalKey::Enter);
+            assert_eq!(ui.view().status, Status::Renamed);
+            assert!(ui.document().is_dirty());
+            // A rename alone never reaches the service.
+            assert_eq!(rejected(), 2);
+            snapshot(&ui, "readonly-renamed", directory.as_deref());
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::S, true),
+                Err(access())
+            );
+            assert_eq!(ui.view().status, denied);
+            assert!(!ui.document().is_saving() && ui.document().is_dirty());
+            assert_eq!(rejected(), 3);
+            snapshot(&ui, "readonly-rename-save-denied", directory.as_deref());
+            // Rename back so the draft is clean and the native app can quit.
+            plain(&mut ui, &mut seq, PhysicalKey::F2);
+            text(&mut ui, &mut seq, "Reisnotities");
+            plain(&mut ui, &mut seq, PhysicalKey::Enter);
+            assert!(!ui.document().is_dirty());
+            snapshot(&ui, "readonly-rename-restored", directory.as_deref());
+            assert_eq!(rejected(), 3);
+            assert_eq!(host.borrow_mut().service.counters.commits, 0);
             assert_eq!(host.borrow_mut().bytes(0), disk_before);
         })
         .unwrap()
