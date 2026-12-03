@@ -16,8 +16,8 @@ from run_fpu import check_guest_run, load_json, private_path, publish_json
 FEATURE = "native-ai-job"
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
 END = ("AIJOB:CONTEXT_ISOLATION:PASS", "AIJOB:CLEANUP:PASS", "AIJOB:PASS", "M1:PASS")
-# R9: before its timed loop every job lifetime reports two refused requests.
-REFUSALS = ("REFUSED:CONTEXT_LIMIT", "CANCELLED")
+# R9: before its timed loop every job lifetime reports three refused requests.
+REFUSALS = ("REFUSED:CONTEXT_LIMIT", "CANCELLED", "REFUSED:MEMORY_QUOTA")
 # run_guest matches these in serial order.
 REQUIRED = (BOOT + ("AIJOB:MANIFEST:PASS",) + tuple(f"AIJOB:RUN1:{r}" for r in REFUSALS)
             + ("AIJOB:SURVIVOR:PASS", "AIJOB:SLOT_REUSE:PASS") + tuple(f"AIJOB:RUN2:{r}" for r in REFUSALS) + END)
@@ -39,7 +39,9 @@ SCOPE = ("Opt-in native-ai-job profile: one capability-free ring-3 SSE2 AI job (
          "sleep/wake claim, no XSAVE/AVX, no physical-CPU or real-time performance claim; MACs/s are "
          "TCG guest PIT-tick figures only. Each run first refuses an over-context request and a request "
          "cancelled mid-decode by an observer-written signal word (R9 slice 1); this is a test signal, not a "
-         "product cancellation API.")
+         "product cancellation API. Each run also asks kernel heap growth for more pages than the process quota "
+         "and is refused (-7) before any frame is allocated, then is granted one page (R9 slice 3); system-wide "
+         "frame exhaustion (-16) is not exercised.")
 
 
 def parse_number(line: str, label: str) -> int:

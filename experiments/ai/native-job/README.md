@@ -23,6 +23,17 @@ numeric-profile mismatch.
 - Provenance: the build report records a SHA-256 of this directory and of
   `reference-forward`. The runner recomputes it before launch and after the run,
   because the kernel source fingerprint does not cover these trees.
+- Memory quota (L01 R9, slice 3): working memory comes only from kernel heap
+  growth (syscall 4, enabled in this profile by `process-memory`). Each job lifetime
+  asks for `USER_QUOTA` (2048) more pages. The kernel refuses this with -7 before
+  allocating any frame, so no decoding starts and nothing is published. The job
+  then asks for one page, which the kernel grants at the first address after the
+  16 initial heap pages; the job checks that the page reads zero and accepts a write.
+  The observer gets each syscall 4 result from the kernel dispatch, not from the job.
+  It requires one refusal followed by one grant per lifetime, `heap_pages == 17` at
+  exit, and full frame recovery. In this profile the ABI info word is now 7; the
+  `fpu-b` canary accepts 7 as well as 6 and 10. System-wide frame exhaustion (-16)
+  is not exercised.
 - `mem*` and `rust_eh_personality` are supplied in `src/main.rs`, because the
   target's precompiled `core` expects them from libc.
 - Failure paths (L01 R9, slice 1): before its timed loop each job lifetime sends two

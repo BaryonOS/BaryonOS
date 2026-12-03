@@ -182,7 +182,7 @@ test-fpu-wait = ["native-fpu", "ipc-wait"]
 native-qsim = ["milestone-m3"]
 native-qsim-job = ["milestone-m4"]
 # L01: one ring-3 SSE2 AI job plus the fpu-b canary; single CPU, no sleep/wake.
-native-ai-job = ["fpu-context", "monotonic-clock"]
+native-ai-job = ["fpu-context", "monotonic-clock", "process-memory"]
 native-sdk-app = ["milestone-m4"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
