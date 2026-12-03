@@ -7,7 +7,7 @@
   "artifact_source_fingerprint_version": 3,
   "artifact_source_sha256": "a1998a126a3a1ccc18523925a422912d934c14bab865b3d7df346862a2c251a6",
   "zip": {
-    "windows_path": "C:\\Users\\simon\\Downloads\\NieuwOS-testversie-eabc27b-20261030\\NieuwOS-Windows-Interactive-1.zip",
+    "windows_path": "<home>\\Downloads\\NieuwOS-testversie-eabc27b-20261030\\NieuwOS-Windows-Interactive-1.zip",
     "size_bytes": 2296965,
     "sha256": "b42be826377afb58f96c8178aa972128abad18ef7f9b4872e102a9e4a7e9ea57",
     "expected_sha256_match": true,
@@ -16,7 +16,7 @@
     "all_member_paths_relative_without_parent_traversal": true
   },
   "extracted_bundle": {
-    "windows_path": "C:\\Users\\simon\\Downloads\\NieuwOS-testversie-eabc27b-20261030\\NieuwOS",
+    "windows_path": "<home>\\Downloads\\NieuwOS-testversie-eabc27b-20261030\\NieuwOS",
     "all_12_files_equal_zip_bytes": true,
     "state_directory_present": false,
     "launcher_sha256": "a75f23615f789290702d2af6f8effcb6cc3747eedefc06fdac4be12895120b7a",
