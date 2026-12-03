@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "f165162773fe36c47fd2b651ba01916c74845c1f",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/u04-sem1-codec",
+  "task": "UI-U U04 slice S1: SEM1 semantic node model, canonical codec and chunk assembler in crates/ui-core (design #812)",
+  "previous_score": 43,
+  "criteria": [
+    "U04"
+  ],
+  "summary": "43/100 unchanged. crates/ui-core/src/semantics.rs adds the SEM1 node model, a canonical snapshot codec whose encoder and decoder share one validator, and a bounded chunk assembler (no_std, no alloc, no unsafe, no new dependencies; untrusted lengths are checked before reads; MAX_NODES 512). Host evidence at f1651627: 35 semantics tests (including deterministic decoder and assembler totality tests on random and mutated input, B's Q8 condition on #812), ui-core test, clippy -D warnings and fmt exit 0 on 1.100.0; 49 of 49 mutants caught at 15e4e179. The ui-core consumers pass unchanged: services/input-core, ui/native, sdk/input-client and the calculator, window-session and image-viewer examples (test and clippy, 1.90.0), the materiaal example (1.100.0, the CI toolchain), and the kernel build plus tools/run.py --smoke (M1:PASS, raw QEMU exit 33, local). No consumer uses the module yet. This is a host codec only: no broker, transport binding (S3), producers (S2), screen-reader chain or native task flow exists, so U04 stays open. Under ADR-USER-RESEARCH-END-20261203, user task tests belong to the final evaluation (U06)."
+}
