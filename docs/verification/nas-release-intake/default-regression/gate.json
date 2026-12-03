@@ -26,8 +26,8 @@
         "test_system_*.py"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-default-regression/logs/system-host-0.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-default-regression/logs/system-host-0.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-default-regression/logs/system-host-0.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-default-regression/logs/system-host-0.stderr.txt"
     },
     {
       "command": [
@@ -41,15 +41,15 @@
         "nieuw-os-sdk-runtime"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-default-regression/logs/system-host-1.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-default-regression/logs/system-host-1.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-default-regression/logs/system-host-1.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-default-regression/logs/system-host-1.stderr.txt"
     }
   ],
   "stages": [
     {
       "case": "normal",
       "passed": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-default-regression/run/system-normal-39dd85f6767944f2b9b3bc81962fc680",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-default-regression/run/system-normal-39dd85f6767944f2b9b3bc81962fc680",
       "raw_qemu_exit": 33,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "d284671fca969ba29d43629fa3e9b311139280a80304639b4950154548ccfe6b",
@@ -58,7 +58,7 @@
     {
       "case": "recover",
       "passed": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-default-regression/run/system-recover-ce28c60212554d40a7af3065231f08bd",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-default-regression/run/system-recover-ce28c60212554d40a7af3065231f08bd",
       "raw_qemu_exit": 33,
       "before_sha256": "d284671fca969ba29d43629fa3e9b311139280a80304639b4950154548ccfe6b",
       "after_sha256": "d284671fca969ba29d43629fa3e9b311139280a80304639b4950154548ccfe6b",
@@ -66,5 +66,5 @@
     }
   ],
   "final_kernel_sha256": "6a5fc8418579d94e545e37bb01a74ebac13ad3c50a0171fe15e699c48dcabdf0",
-  "final_manifest": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-default-regression/manifest.json"
+  "final_manifest": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-default-regression/manifest.json"
 }

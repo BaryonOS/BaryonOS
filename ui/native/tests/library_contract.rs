@@ -162,6 +162,47 @@ fn a_held_confirm_button_cannot_cross_into_a_different_workspace_dialog() {
 }
 
 #[test]
+fn renaming_back_to_the_saved_name_does_not_ask_for_a_save() {
+    run(|| {
+        let host = Host::new();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        saved(&mut ui, "Original");
+        let saved_title = ui.view().title.to_vec();
+        let before = mutations(&host.borrow());
+        let rename = |ui: &mut Controller<'_, Port>, name: &[u8]| {
+            ui.begin_rename().unwrap();
+            ui.set_form_value(core::str::from_utf8(name).unwrap())
+                .unwrap();
+            ui.confirm_form().unwrap();
+        };
+        rename(&mut ui, b"Reis");
+        assert!(ui.document().is_dirty());
+        assert_eq!(ui.view().status, Status::Renamed);
+        rename(&mut ui, &saved_title);
+        assert!(!ui.document().is_dirty());
+        assert_eq!(ui.view().title, &saved_title[..]);
+        assert_eq!(ui.view().status, Status::Opened);
+        // Unsaved content keeps the save request even when the name is back.
+        ui.insert("!").unwrap();
+        rename(&mut ui, b"Reis");
+        rename(&mut ui, &saved_title);
+        assert!(ui.document().is_dirty());
+        assert_eq!(ui.view().status, Status::Renamed);
+        // A rename only changes the draft; nothing reached the service.
+        assert_eq!(mutations(&host.borrow()), before);
+    });
+}
+
+#[test]
 fn collection_success_followed_by_stale_object_failure_is_truthful_and_nonreplaying() {
     run(|| {
         let host = Host::new();

@@ -731,7 +731,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.document
                     .rename_draft(&self.workspace.form[..self.workspace.form_len])
                     .map_err(|e| self.failed(Error::Storage(e)))?;
-                self.status = Status::Renamed;
+                // Renaming back to the saved name leaves nothing to save.
+                if self.document.is_dirty() {
+                    self.status = Status::Renamed;
+                } else {
+                    self.update_edit_status();
+                }
             }
             Screen::Organize => {
                 let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;

@@ -308,6 +308,14 @@
       "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; lists docs/verification/pr142-stack-integration.json under preserved_archive_paths; no tool, test or workflow reads that list"
     }
   ],
+  "sibling_references": [
+    {
+      "path": "docs/verification/receipts-sanitised-20261202/pr141-d115-integration.json",
+      "names": "the sibling receipt pr141-372-cargo-rerun.json, by file name (2 occurrences)",
+      "status": "the copy keeps the historical reference exactly as written in the original; the original sibling resolves via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:docs/verification/pr141-372-cargo-rerun.json`, and its sanitised copy is docs/verification/receipts-sanitised-20261202/pr141-372-cargo-rerun.json; the reference is not a hash binding and was not rewritten",
+      "source": "B review of #753, issuecomment-7376443077 (non-blocking note)"
+    }
+  ],
   "residual_exposure": "Removing the originals from HEAD does not remove them from git history.",
   "criterion_impact": "none: no criterion in docs/progress.json cites these receipts; score unchanged"
 }

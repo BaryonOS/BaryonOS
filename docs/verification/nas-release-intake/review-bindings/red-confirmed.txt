@@ -15,7 +15,7 @@ test_missing_duplicated_or_changed_role_assertions_rejected (test_nas_runner.Nas
 FAIL: test_artifact_mutation_after_launch_cannot_pass (test_nas_runner.NasLifecycleTests.test_artifact_mutation_after_launch_cannot_pass) (relative='esp/kernel.elf')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/tests/test_nas_runner.py", line 133, in test_artifact_mutation_after_launch_cannot_pass
+  File "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/tests/test_nas_runner.py", line 133, in test_artifact_mutation_after_launch_cannot_pass
     self.assertIs(self.run_silently()["passed"], False)
     ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: True is not False
@@ -24,7 +24,7 @@ AssertionError: True is not False
 FAIL: test_artifact_mutation_after_launch_cannot_pass (test_nas_runner.NasLifecycleTests.test_artifact_mutation_after_launch_cannot_pass) (relative='esp/EFI/BOOT/BOOTX64.EFI')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/tests/test_nas_runner.py", line 133, in test_artifact_mutation_after_launch_cannot_pass
+  File "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/tests/test_nas_runner.py", line 133, in test_artifact_mutation_after_launch_cannot_pass
     self.assertIs(self.run_silently()["passed"], False)
     ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: True is not False
@@ -33,7 +33,7 @@ AssertionError: True is not False
 FAIL: test_artifact_mutation_after_launch_cannot_pass (test_nas_runner.NasLifecycleTests.test_artifact_mutation_after_launch_cannot_pass) (relative='OVMF_CODE.fd')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/tests/test_nas_runner.py", line 133, in test_artifact_mutation_after_launch_cannot_pass
+  File "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/tests/test_nas_runner.py", line 133, in test_artifact_mutation_after_launch_cannot_pass
     self.assertIs(self.run_silently()["passed"], False)
     ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: True is not False
@@ -42,7 +42,7 @@ AssertionError: True is not False
 FAIL: test_platform_drift_is_rejected_before_cold_launch (test_nas_runner.NasLifecycleTests.test_platform_drift_is_rejected_before_cold_launch) (change='firmware')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/tests/test_nas_runner.py", line 148, in test_platform_drift_is_rejected_before_cold_launch
+  File "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/tests/test_nas_runner.py", line 148, in test_platform_drift_is_rejected_before_cold_launch
     with self.assertRaisesRegex(ValueError, "platform"):
          ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised
@@ -51,7 +51,7 @@ AssertionError: ValueError not raised
 FAIL: test_platform_drift_is_rejected_before_cold_launch (test_nas_runner.NasLifecycleTests.test_platform_drift_is_rejected_before_cold_launch) (change='qemu')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/tests/test_nas_runner.py", line 148, in test_platform_drift_is_rejected_before_cold_launch
+  File "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/tests/test_nas_runner.py", line 148, in test_platform_drift_is_rejected_before_cold_launch
     with self.assertRaisesRegex(ValueError, "platform"):
          ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised
@@ -60,7 +60,7 @@ AssertionError: ValueError not raised
 FAIL: test_platform_drift_is_rejected_before_cold_launch (test_nas_runner.NasLifecycleTests.test_platform_drift_is_rejected_before_cold_launch) (change='machine')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/tests/test_nas_runner.py", line 148, in test_platform_drift_is_rejected_before_cold_launch
+  File "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/tests/test_nas_runner.py", line 148, in test_platform_drift_is_rejected_before_cold_launch
     with self.assertRaisesRegex(ValueError, "platform"):
          ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised

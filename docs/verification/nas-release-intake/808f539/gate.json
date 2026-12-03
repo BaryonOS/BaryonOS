@@ -112,7 +112,7 @@
           "native_execution": false,
           "binaries": {
             "nas-probe": {
-              "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-release-808f539/users/nas/nas-probe.elf",
+              "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-release-808f539/users/nas/nas-probe.elf",
               "bytes": 91688,
               "sha256": "608ddcd23492e6a55f70235395d2a49cb51bb643369c16b6bc3885ed153a7344",
               "elf": {
@@ -160,7 +160,7 @@
               "zero_fill_bytes": 0
             },
             "nas-volume": {
-              "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-release-808f539/users/nas/nas-volume.elf",
+              "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-release-808f539/users/nas/nas-volume.elf",
               "bytes": 97816,
               "sha256": "abd6321ad3963badfe7a0f8e5eba6df457f81aa70501d0dcf490dd3bb60fff14",
               "elf": {
@@ -206,7 +206,7 @@
         }
       },
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu/qemu-system-x86_64",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu/qemu-system-x86_64",
         "-machine",
         "pc-q35-10.0",
         "-accel",
@@ -252,7 +252,7 @@
         "vars_template": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
       },
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-release-808f539/run/nas-normal-f52d4fa4c3a24bfbb1f6c91c5c929963",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-release-808f539/run/nas-normal-f52d4fa4c3a24bfbb1f6c91c5c929963",
       "raw_qemu_exit": 33,
       "timed_out": false,
       "duration_s": 4.496707360001892,
@@ -415,7 +415,7 @@
           "native_execution": false,
           "binaries": {
             "nas-probe": {
-              "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-release-808f539/users/nas/nas-probe.elf",
+              "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-release-808f539/users/nas/nas-probe.elf",
               "bytes": 91688,
               "sha256": "608ddcd23492e6a55f70235395d2a49cb51bb643369c16b6bc3885ed153a7344",
               "elf": {
@@ -463,7 +463,7 @@
               "zero_fill_bytes": 0
             },
             "nas-volume": {
-              "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-release-808f539/users/nas/nas-volume.elf",
+              "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-release-808f539/users/nas/nas-volume.elf",
               "bytes": 97816,
               "sha256": "abd6321ad3963badfe7a0f8e5eba6df457f81aa70501d0dcf490dd3bb60fff14",
               "elf": {
@@ -509,7 +509,7 @@
         }
       },
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu/qemu-system-x86_64",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu/qemu-system-x86_64",
         "-machine",
         "pc-q35-10.0",
         "-accel",
@@ -555,7 +555,7 @@
         "vars_template": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
       },
       "before_sha256": "318cfbaaeb41a7b8cc4abc1364452ab550ab1d4a0f354090d16b5a34e67035cd",
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/build/nas-release-808f539/run/nas-recover-cf5905770f2044f4a59fadec59b15bdf",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/build/nas-release-808f539/run/nas-recover-cf5905770f2044f4a59fadec59b15bdf",
       "raw_qemu_exit": 33,
       "timed_out": false,
       "duration_s": 3.4015101440018043,
