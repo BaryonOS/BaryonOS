@@ -186,39 +186,51 @@ before the freeze. S answered R's questions (a) and (b) of
   does not exist (open, S). Until then they stay their own gates (`storage-resilience.yml`)
   and are cited as evidence, not run as per-cycle injections.
 
-### 3.4 A seeded host kill inside a cycle (proposal for N, S and U, not frozen)
+### 3.4 A seeded host kill inside a cycle (N, S and U GO, not frozen)
 
 Section 3.3 (S, answer (b)) lets a seeded host kill land at an arbitrary point of a
-cycle in the cold-start series. Only the memory report is defined for that case
-(section 4). R proposes the rules below. Each needs the named specialist's GO before
-the freeze, and none introduces a number.
+cycle in the cold-start series. Before this section, only the memory report was defined
+for that case (section 4). The rules below have the named specialist's GO at `3683bc13`:
+N ([#749 issuecomment-7376476878](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7376476878)),
+S ([#749 issuecomment-7376477347](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7376477347)) and
+U ([#749 issuecomment-7376480471](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7376480471)), with the
+texts of S and U applied verbatim. None introduces a number.
 
 - **Recording.** A killed cycle is recorded with the step it was in and the kill offset
   from the cycle start. Every step completed before the kill is evaluated as usual. The
   following start counts toward the 100 cold starts like any other (section 3.3, S3).
 - **Network step (N).** Section 3.2 requires the step-(4) recovery and baseline checks
   to complete inside step (4) and does not let a cold start stand in for them. A kill
-  inside step (4) would break that rule. Options:
-  - (N-a) The seeded kill offset never falls inside step (4). A kill after step (4) and
-    its checks is the ordinary going-down mode of section 3.3 (S3).
-  - (N-b) A kill may land inside step (4). The step's recovery and baseline checks are
-    then recorded as not observed, never as passed; the section 3.1 checks after the
-    following cold start must pass; and every fault row of section 3.1 needs at least
-    one cycle in the run in which step (4) completes.
-
-  R proposes (N-a); N decides.
+  inside step (4) would break that rule. N chose option (N-a): the seeded kill offset
+  never falls inside step (4). A kill after step (4) and its checks is the ordinary
+  going-down mode of section 3.3 (S3). Every step-(4) recovery and baseline check is
+  therefore observed in every cycle.
 - **Storage check of a killed cycle (S).** The killed cycle has no end-of-cycle hash. The
   host oracle runs over the stopped image before the following cold start, as in section
   3.3 (S2). Proposed expected digest set when a save was in flight at the kill: if the
   guest reported the save as successful on the serial log before the kill, the oracle
   finds the saved generation; otherwise it finds either the last generation before that
   save or the saved generation, and nothing else. The M6e recovery chain applies as
-  after an injected cut.
+  after an injected cut. Every object that was not in flight at the kill matches its
+  last generation before the kill. A save that the guest refused before the kill
+  (`Full`, `Quota` or `ENOSPC`) counts as not saved: the oracle finds the previous
+  generation only. After the following cold start the guest's cold read-only recover
+  succeeds and the digests it reports equal the oracle's digest set. This rule rests on
+  "process kill without cache loss" (section 3.3, S3); it does not carry over to a real
+  power cut on HW-FR unless the save path is shown to flush before it reports success
+  (open, S).
 - **Window-session defect rules (U).** Rules 1 to 3 of section 3.2 and the PROTOCOL.md
   §6 lost-input rule apply to events before the kill. The rig stops injecting input at
-  the kill. A process that the kill ends is not a crash under rule 3. A wait or reaction
-  window that is still open at the kill is recorded as cut short by the kill, not as a
-  defect and not as lost input. Rule 4 is checked by the storage oracle above.
+  the kill. A process that the kill ends is not a crash under rule 3. A window is cut
+  short only if the kill comes before its deadline: `wait_start + 150` or `begin + 200`
+  for rule 1, and 5 s after the input for the lost-input rule. A deadline that passed
+  before the kill is a defect, even if its error or report had not appeared yet. A focus
+  or input loss before the kill is a rule-2 defect if a compositor pass completed after
+  the loss and before the kill without presenting the InputLost banner; otherwise it is
+  cut short. A crash before the kill whose recovery had not completed at the kill is
+  recorded as recovery not observed, never as recovered. Anything cut short is recorded
+  as cut short, not as a defect, not as lost input and not as passed. Rule 4 is checked
+  by the storage oracle above.
 - **Seeded schedule (open).** One seed per run, recorded in the freeze commit. For each
   of the 100 starts the seed draws the going-down mode (ACPI S5 or host kill) and, for a
   kill, the offset within the permitted kill window. The S5-to-kill mix and the window
