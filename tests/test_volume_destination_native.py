@@ -41,6 +41,18 @@ class DestServiceFeatureGate(unittest.TestCase):
         self.assertIn('#[cfg(feature = "test-dest-id")]\npub mod dialog;', lib)
 
 
+    def test_no_other_manifest_names_the_fixed_id_feature(self):
+        # B's G1 on #823: Cargo feature unification must not be able to switch
+        # test-dest-id on through a dependent; only build.py enables it.
+        own = ROOT / "services/destination-native/Cargo.toml"
+        manifests = [p for p in ROOT.rglob("Cargo.toml")
+                     if not {"target", "build", ".git"} & set(p.relative_to(ROOT).parts)]
+        self.assertIn(own, manifests)
+        offenders = [str(p.relative_to(ROOT)) for p in manifests
+                     if p != own and "test-dest-id" in p.read_text()]
+        self.assertEqual(offenders, [])
+
+
 class DestEvidenceContract(unittest.TestCase):
     def test_rust_fixed_id_equals_the_oracle_id(self):
         self.assertEqual(rust_test_id(), dest_format_check.TEST_ID)
