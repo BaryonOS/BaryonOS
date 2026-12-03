@@ -30,11 +30,11 @@
   "reports": {
     "P0-274-MODULES-report.md": {
       "sha256": "f01e428bef89afc0211550a15d839bfcc9f3eda4a663229c904f369761809664",
-      "raw_archive": "/home/simon/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-MODULES-report.md"
+      "raw_archive": "<home>/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-MODULES-report.md"
     },
     "P0-274-MODULES-independent-review.md": {
       "sha256": "d9ff152b8968cf278cbafd6b1bb2d00ee03e19d2aa69df5d82759c5a1fea28c1",
-      "raw_archive": "/home/simon/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-MODULES-independent-review.md"
+      "raw_archive": "<home>/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-MODULES-independent-review.md"
     }
   },
   "not_run": [

@@ -1,7 +1,7 @@
 # L0-specificatie — K06 F19/F15: ICR-lock en quarantainebeleid bij gehouden locks
 
 **Datum:** 6 november 2026 · **Basis:** de head van stap 04 (F16/F17) [nog niet gebouwd]
-**Branch/worktree:** `fix/k06-f19-f15-icr-quarantine` in `/home/simon/projects/nieuw-os-k06-f19`
+**Branch/worktree:** `fix/k06-f19-f15-icr-quarantine` in `<home>/projects/nieuw-os-k06-f19`
 **Spec:** `K06-SMP.md` §2 (INV-5), §3.3, §4.2 (niveau 60 ICR), §6.2a, §7.1 stap 6; ADR-071, -072;
 auditbevindingen F19 en F15.
 

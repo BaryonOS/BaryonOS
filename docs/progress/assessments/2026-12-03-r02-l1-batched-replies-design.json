@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "b774f61917c470cd93eba7e4a21fdd21ef07fd37",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/r02-l1-batched-replies-design-20261203",
+  "task": "GOLF R02 lever L1 (#667): design document for batched SUR1 commit replies under U's GO for question (b) with additions A-E (#530 issuecomment-7377714754), after the repaint-attribution result selected L1 (#774, #778)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Design document only: nothing is implemented, measured, frozen or accepted, and GOLF R02 stays at 2/16. U reviews the design and B reviews the field table before any implementation PR."
+}

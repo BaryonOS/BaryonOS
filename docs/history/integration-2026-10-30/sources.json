@@ -497,6 +497,69 @@
       "reason": "Compact actueel checkpoint met directe primaire DEV1 failure/freeze links; geen nieuwe guestclaim",
       "dev1_document_commit": "557b85e26372cf3809c0760d40b430ec5ef7cc6b",
       "dev1_implementation_commit": "ca45a7dabe6a040921de03bdc2fad3e5045a75ba"
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/main-9a6703d3/docs/PROJECT-STATE.md",
+      "reason": "sanitised copy, not the original (ADR-SANITISATION-PROCEDURE-20261202)",
+      "sanitised_sha256": "5f267d76c06f72993a45d3e0d1c058a6dd14ef2591be8455b3f077a4cf07af2e",
+      "sanitised_git_blob": "3fc82c587b22041096eeafd4c7be126cb23b234d",
+      "sanitised_bytes": 222373
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr65-current-7960e98a/docs/PROJECT-STATE.md",
+      "reason": "sanitised copy, not the original (ADR-SANITISATION-PROCEDURE-20261202)",
+      "sanitised_sha256": "9bff9b570a3d430f9e8bcb207caeeabf2ef0074dcfd536cd87243611a7bc511d",
+      "sanitised_git_blob": "c9b5c16238141931ddb2a9166b8bcf7052de77aa",
+      "sanitised_bytes": 224077
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr65-main748-0e441a93/docs/PROJECT-STATE.md",
+      "reason": "sanitised copy, not the original (ADR-SANITISATION-PROCEDURE-20261202)",
+      "sanitised_sha256": "9a4f13f8231290d87f30371e92bdcaacc48eeebbe2e9a1af8b7151fea02b75a6",
+      "sanitised_git_blob": "f041daa80c9d02562915daab08b2ef2518e5c77a",
+      "sanitised_bytes": 172893
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr65-main94-ec591dd8/docs/PROJECT-STATE.md",
+      "reason": "sanitised copy, not the original (ADR-SANITISATION-PROCEDURE-20261202)",
+      "sanitised_sha256": "110901143287ee8fcc369130b37717bfe23c616228c2ae613932fc46d02c0677",
+      "sanitised_git_blob": "dbff5c59d9c833ce1d47801b1efc0aeb1a974a9b",
+      "sanitised_bytes": 215244
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr73-dce3b05a/docs/PROJECT-STATE.md",
+      "reason": "sanitised copy, not the original (ADR-SANITISATION-PROCEDURE-20261202)",
+      "sanitised_sha256": "f8bea78db3f9d375deccf1b4352d0d1fe4274a42a2cd6543b070a044173f0724",
+      "sanitised_git_blob": "087af33fc899f3d338c8b76a4135fc41179a0827",
+      "sanitised_bytes": 158746
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr75-c26f57b6/docs/PROJECT-STATE.md",
+      "reason": "sanitised copy, not the original (ADR-SANITISATION-PROCEDURE-20261202)",
+      "sanitised_sha256": "f85fcc0779e4bf0fd74e3fd911ac3edf1b174a23f69b1cd74363d94542debbe7",
+      "sanitised_git_blob": "b167cf3467484275024485020fcbbf1ba780b304",
+      "sanitised_bytes": 270057
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr75-c26f57b6/docs/verification/teamleader-delivery-20261030.json",
+      "reason": "sanitised copy, not the original (ADR-SANITISATION-PROCEDURE-20261202)",
+      "sanitised_sha256": "9109047f769f7d8cc8adebfa3ad39ea79a7ccdf98ddd4c6c3374d17e17710a97",
+      "sanitised_git_blob": "c36795c28869775d969e09295274e727f6a7a5dd",
+      "sanitised_bytes": 2526
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr75-c26f57b6/docs/verification/teamleader-management-20261030.json",
+      "reason": "sanitised copy, not the original (ADR-SANITISATION-PROCEDURE-20261202)",
+      "sanitised_sha256": "248337ddeeefb5aa0fdb3b4c25ec2bc1cd4c54b3495035cdca758c402cec4c0a",
+      "sanitised_git_blob": "f4383ee1aead167c3f16a0a24ad45540d8d84b2f",
+      "sanitised_bytes": 6008
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr79-e79e3b17/docs/PROJECT-STATE.md",
+      "reason": "sanitised copy, not the original (ADR-SANITISATION-PROCEDURE-20261202)",
+      "sanitised_sha256": "a6fb5d9d8a6f917389c6ad9ffd580db38da7245e97a5b7ec24a2f13feb801ad9",
+      "sanitised_git_blob": "3323c28c9da0f2623595d14cb239db5129496916",
+      "sanitised_bytes": 156219
     }
   ]
 }
