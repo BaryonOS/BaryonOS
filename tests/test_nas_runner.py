@@ -347,7 +347,8 @@ class NasRunnerTests(unittest.TestCase):
                  "NAS:NAS_OFFLINE:PASS", "NAS:CASE:OFFLINE:PASS", "NAS:CASE:RESUME:PASS",
                  "NAS:FAIL:NAS_EXIT_FLAG",
                  "NAS:FAIL:INTERRUPT_RESULT", "NAS:FAIL:REPAIR_STATE",
-                 "NAS:FAIL:ADMIN_NOT_WAITING", "NAS:FAIL:ADMIN_EXITED"]
+                 "NAS:FAIL:ADMIN_NOT_WAITING", "NAS:FAIL:ADMIN_EXITED",
+                 "NAS:FAIL:REFUSAL_UNRUN"]
         self.assertEqual(runner.safe_serial_evidence("\n".join(lines) + "\n"), "\n".join(lines) + "\n")
 
 
