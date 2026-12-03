@@ -11,7 +11,7 @@ import uuid
 
 from common import (ROOT, BUILD, TARGET, environment, qemu_machine, regular_files_below, run_logged, save_json,
                     sha256, source_hash, without_acpi_diagnostics)
-from build_users import inspect_user
+from build_users import inspect_user, path_remaps
 from run import run_guest
 
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
@@ -92,6 +92,7 @@ def build_users() -> tuple[dict, dict]:
     linker = ROOT / "sdk/examples/fpu/linker.ld"
     flags = ("-C code-model=small -C relocation-model=static -C no-redzone=yes "
              f"-C link-arg=-T{linker} -C link-arg=--no-pie -C link-arg=--build-id=none -C link-arg=-zmax-page-size=0x1000")
+    flags += " " + " ".join(path_remaps(environment()))
     run_logged(["cargo", "+1.100.0", "build", "--offline", "--locked", "--release", "--target", "x86_64-unknown-none",
                 "--manifest-path", str(ROOT / "sdk/examples/fpu/Cargo.toml"), "--features", "native", "--bins"],
                "build-fpu-users", extra_env={"CARGO_TARGET_DIR": str(TARGET / "fpu"), "RUSTFLAGS": flags})
