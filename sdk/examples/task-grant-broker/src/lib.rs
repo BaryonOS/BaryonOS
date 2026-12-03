@@ -250,7 +250,22 @@ impl<T: Transport> Broker<T> {
 
     /// FIXTURE: stands in for the trusted permission dialog (U-owned, not
     /// built). Only the trusted bootstrap may call this, never a request.
+    /// Public only for host tests and the `fixture-profile` build of the
+    /// `native-task-grant` broker; the volume broker commits through
+    /// `trusted_grant_in_session`.
+    #[cfg(any(test, feature = "fixture-profile"))]
     pub fn trusted_grant(
+        &mut self,
+        pid: u64,
+        object: u64,
+        revision: u64,
+        rights: u64,
+        duration: u64,
+    ) -> Result<(), Error> {
+        self.grant_unscoped(pid, object, revision, rights, duration)
+    }
+
+    fn grant_unscoped(
         &mut self,
         pid: u64,
         object: u64,
@@ -308,7 +323,7 @@ impl<T: Transport> Broker<T> {
         if !self.commit_ok(session_user, grant) {
             return Err(Error::Denied);
         }
-        self.trusted_grant(
+        self.grant_unscoped(
             grant.requester,
             grant.object,
             grant.revision,
@@ -496,9 +511,8 @@ impl<T: Transport> Broker<T> {
     /// any object or grant lookup, prompt or transport call. An OK reply is
     /// sent only if `recheck` (`session_query` of the key, taken immediately
     /// before the reply) still `resumes` the session: same key, user and
-    /// `switch_epoch`; `unlock_epoch` is not compared (U1). Not enforced
-    /// natively yet: the native bin still calls `handle` until the kernel
-    /// writes the owner word and session records exist.
+    /// `switch_epoch`; `unlock_epoch` is not compared (U1). The native volume
+    /// broker serves every request here, with the owner from kernel word 472.
     pub fn handle_in_session(
         &mut self,
         sender: u64,
@@ -510,7 +524,7 @@ impl<T: Transport> Broker<T> {
         let Some(session) = session.filter(|s| self.owner.admits(s.user)) else {
             return DENIED;
         };
-        let reply = self.handle(sender, request);
+        let reply = self.decide(sender, request);
         if reply.0 == STATUS_OK && !recheck().is_some_and(|now| session.resumes(now)) {
             return DENIED;
         }
@@ -568,13 +582,17 @@ impl<T: Transport> Broker<T> {
         }
     }
 
-    /// Decides one request. `sender` must be the kernel-supplied sender PID.
-    /// Returns the reply status, data and data length (as `decode_reply`).
-    /// `OP_ASK` is always DENIED here. Still public because the native bin
-    /// (`broker.rs`, outside this host step) calls it; B's condition that it
-    /// must not remain a public bypass is met only when that bin moves to the
-    /// session paths.
+    /// Decides one request without session or owner scope. `sender` must be
+    /// the kernel-supplied sender PID. Returns the reply status, data and data
+    /// length (as `decode_reply`). `OP_ASK` is always DENIED here. B's
+    /// condition (no public bypass): public only for host tests and the
+    /// `fixture-profile` build of the `native-task-grant` broker.
+    #[cfg(any(test, feature = "fixture-profile"))]
     pub fn handle(&mut self, sender: u64, request: Request) -> (u64, [u8; DATA_MAX], usize) {
+        self.decide(sender, request)
+    }
+
+    fn decide(&mut self, sender: u64, request: Request) -> (u64, [u8; DATA_MAX], usize) {
         const DENIED: (u64, [u8; DATA_MAX], usize) = (STATUS_DENIED, [0; DATA_MAX], 0);
         const OK: (u64, [u8; DATA_MAX], usize) = (STATUS_OK, [0; DATA_MAX], 0);
         let actor = actor(sender);

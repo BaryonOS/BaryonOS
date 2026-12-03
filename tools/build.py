@@ -359,7 +359,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
         from build_users import inspect_user
         app_target = TARGET / "sdk-task-grant"
-        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/task-grant-broker/build.py")],
+        # Only this profile's broker gets the unscoped FIXTURE paths (A03 Q4).
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/task-grant-broker/build.py"),
+                    "--fixture-profile"],
                    "build-task-grant-example", extra_env={"CARGO_TARGET_DIR": str(app_target)})
         app = app_target / "x86_64-unknown-none/release/task-grant-client"
         service = app_target / "x86_64-unknown-none/release/task-grant-broker"

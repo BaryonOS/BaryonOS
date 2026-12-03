@@ -67,8 +67,12 @@ with the same key, user and `switch_epoch` (`unlock_epoch` is not compared,
 U1 resume rule); a pending entry still compares the whole record (D19). A
 dialog decision is committed only through `trusted_grant_in_session`, which
 re-checks owner scope, the registered revision and the absence of
-`RIGHT_EXPORT`. The unscoped `trusted_grant` and `handle` remain public for
-the native fixture path until the native bin moves to the session paths.
+`RIGHT_EXPORT`. The unscoped `trusted_grant` and `handle` exist only in host
+tests and under the Cargo feature `fixture-profile`, which `tools/build.py`
+sets for the `native-task-grant` broker alone. The volume broker (all
+`native-task-grant-volume` profiles) is built without it, so it serves every
+request through `handle_in_session` with the owner from kernel word 472, and
+commits the bootstrap grant words through `trusted_grant_in_session`.
 `STATUS_DENIED_NO_SESSION` (6) is host-only until the native wire assigns it.
 
 ## Exit notification (A03-T2c-3, owner option A)

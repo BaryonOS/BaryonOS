@@ -30,6 +30,11 @@
 //! broker waits for the kernel to set 416; 424 volume calls during startup,
 //! 432 volume calls in total, 520.. volume calls caused by each served request.
 //! Both modes take the boot epoch from word 32 (the volume service reads the same word).
+//! A03 slice 1: in volume mode word 472 is the domain owner's user ID and 480
+//! the broker's `SESSION_OBSERVE` handle (both kernel-written). Every request
+//! is decided by `handle_in_session` on the sender's kernel session record,
+//! and the FIXTURE grant words commit through `trusted_grant_in_session`. The
+//! unscoped fixture mode (word 80 zero) exists only under `fixture-profile`.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("task-grant-broker is only for the Baryon OS x86_64-unknown-none target");
@@ -40,9 +45,12 @@ mod support;
 use nieuw_os_sdk_runtime::{
     native, Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
 };
+use nieuw_os_task_grant_broker_example::dialog::{Grant, Session};
+#[cfg(feature = "fixture-profile")]
+use nieuw_os_task_grant_broker_example::FixtureVolume;
 use nieuw_os_task_grant_broker_example::{
-    client_gone, decode_request, encode_reply, Broker, FixtureVolume, DATA_MAX, OP_CLOSE, OP_READ,
-    STATUS_BAD_REQUEST, STATUS_DENIED, STATUS_GO, STATUS_OK, STATUS_RESUME, TAG,
+    client_gone, decode_request, encode_reply, Broker, DomainOwner, Request, DATA_MAX, OP_CLOSE,
+    OP_READ, STATUS_BAD_REQUEST, STATUS_DENIED, STATUS_GO, STATUS_OK, STATUS_RESUME, TAG,
 };
 use volume_core::{client::Transport, wire, Status};
 
@@ -55,6 +63,9 @@ const LIVE_PROBES: u64 = 464;
 const VOLUME_CALLS: u64 = 432;
 const VOLUME_LOG: u64 = 520;
 const LIMIT: usize = 400_000;
+/// Kernel-written: the domain owner's user ID and the `SESSION_OBSERVE` handle.
+const OWNER_USER: u64 = 472;
+const OBSERVE: u64 = 480;
 
 /// A03-T2c-2: volume domain-0 transport over kernel IPC (settings-volume
 /// pattern). Replies count only from the volume service PID; nothing is resent.
@@ -122,23 +133,80 @@ fn endpoint(offset: u64) -> Result<Handle, ()> {
     Handle::from_raw(support::word(offset)).map_err(|_| ())
 }
 
+/// The sender's kernel session record, `None` unless `Active`.
+fn session(observe: u64, pid: u64) -> Option<Session> {
+    native::session_of(observe, pid)
+        .ok()
+        .and_then(Session::from_record)
+}
+
 /// FIXTURE standing in for the trusted dialog: a kernel-written decision of
-/// (present, PID, object, revision, rights, duration) words at `base`.
-fn apply_fixture<T: Transport>(broker: &mut Broker<T>, base: u64) -> Result<(), ()> {
+/// (present, PID, object, revision, rights, duration) words at `base`. With
+/// an observe handle it commits like a dialog decision: owner scope on the
+/// requester's `Active` session, the registered revision and no export.
+fn apply_fixture<T: Transport>(
+    broker: &mut Broker<T>,
+    base: u64,
+    observe: Option<u64>,
+) -> Result<(), ()> {
     if support::word(base) != 1 {
         return Ok(());
     }
-    broker
-        .trusted_grant(
-            support::word(base + 8),
-            support::word(base + 16),
-            support::word(base + 24),
-            support::word(base + 32),
-            support::word(base + 40),
-        )
-        .map_err(|_| ())?;
+    let grant = Grant {
+        requester: support::word(base + 8),
+        object: support::word(base + 16),
+        revision: support::word(base + 24),
+        rights: support::word(base + 32),
+        duration: support::word(base + 40),
+    };
+    match observe {
+        Some(observe) => {
+            let user = session(observe, grant.requester).ok_or(())?.user;
+            broker
+                .trusted_grant_in_session(user, &grant)
+                .map_err(|_| ())?;
+        }
+        #[cfg(feature = "fixture-profile")]
+        None => broker
+            .trusted_grant(
+                grant.requester,
+                grant.object,
+                grant.revision,
+                grant.rights,
+                grant.duration,
+            )
+            .map_err(|_| ())?,
+        #[cfg(not(feature = "fixture-profile"))]
+        None => return Err(()),
+    }
     bump(144);
     Ok(())
+}
+
+/// One request: on the sender's session path when an observe handle exists,
+/// otherwise (only under `fixture-profile`) unscoped. An OK is re-checked
+/// against `session_query` of the same key immediately before the reply.
+fn decide<T: Transport>(
+    broker: &mut Broker<T>,
+    observe: Option<u64>,
+    sender: u64,
+    request: Request,
+) -> (u64, [u8; DATA_MAX], usize) {
+    match observe {
+        Some(observe) => {
+            let current = session(observe, sender);
+            broker.handle_in_session(sender, current, request, || {
+                let key = current?.key;
+                native::session_query(observe, key)
+                    .ok()
+                    .and_then(Session::from_record)
+            })
+        }
+        #[cfg(feature = "fixture-profile")]
+        None => broker.handle(sender, request),
+        #[cfg(not(feature = "fixture-profile"))]
+        None => (STATUS_DENIED, [0; DATA_MAX], 0),
+    }
 }
 
 /// Kernel error code of a failed runtime call, if it is one.
@@ -217,7 +285,14 @@ fn run() -> Result<(), ()> {
     let epoch = support::word(32);
     if support::word(80) == 0 {
         // FIXTURE volume for `native-task-grant`; T2c-2 uses the real domain 0.
-        return serve(Broker::new(FixtureVolume { epoch }, epoch), owner, helper);
+        #[cfg(feature = "fixture-profile")]
+        return serve(Broker::new(FixtureVolume { epoch }, epoch), owner, helper, None);
+        #[cfg(not(feature = "fixture-profile"))]
+        return Err(());
+    }
+    let observe = support::word(OBSERVE);
+    if observe == 0 {
+        return Err(());
     }
     let service = support::word(408);
     if service == 0 {
@@ -228,14 +303,16 @@ fn run() -> Result<(), ()> {
         receive: ReceiveEndpoint::from_handle(endpoint(88)?),
         service,
     };
-    let broker = Broker::new(volume, epoch);
+    // Copied once from the kernel-written word; no request can change it.
+    let owner_user = DomainOwner::from_startup_word(support::word(OWNER_USER));
+    let broker = Broker::with_owner(volume, epoch, owner_user);
     support::put(424, support::word(VOLUME_CALLS));
     support::put(48, 1);
     // The kernel snapshots the volume's own counters before any request.
     for _ in 0..100_000 {
         if support::word(416) == 1 {
             session_probe::broker()?;
-            return serve(broker, owner, helper);
+            return serve(broker, owner, helper, Some(observe));
         }
         support::tick();
         native::yield_now().map_err(|_| ())?;
@@ -243,11 +320,16 @@ fn run() -> Result<(), ()> {
     Err(())
 }
 
-fn serve<T: Transport>(mut broker: Broker<T>, owner: u64, helper: u64) -> Result<(), ()> {
+fn serve<T: Transport>(
+    mut broker: Broker<T>,
+    owner: u64,
+    helper: u64,
+    observe: Option<u64>,
+) -> Result<(), ()> {
     let requests = ReceiveEndpoint::from_handle(endpoint(56)?);
     let owner_reply = SendEndpoint::from_handle(endpoint(64)?);
     let helper_reply = SendEndpoint::from_handle(endpoint(72)?);
-    apply_fixture(&mut broker, 96)?;
+    apply_fixture(&mut broker, 96, observe)?;
 
     let mut served = 0u64;
     while served < REQUESTS {
@@ -275,7 +357,7 @@ fn serve<T: Transport>(mut broker: Broker<T>, owner: u64, helper: u64) -> Result
                     bump(216);
                 }
                 let calls = support::word(VOLUME_CALLS);
-                let (status, data, length) = broker.handle(sender, request);
+                let (status, data, length) = decide(&mut broker, observe, sender, request);
                 support::put(VOLUME_LOG + served * 8, support::word(VOLUME_CALLS) - calls);
                 (status, data, length, request.op, request.object & 0xff)
             }
@@ -313,7 +395,7 @@ fn serve<T: Transport>(mut broker: Broker<T>, owner: u64, helper: u64) -> Result
                 owner_reply,
                 &encode_reply(STATUS_RESUME, &[]),
             )?,
-            8 => apply_fixture(&mut broker, 360)?,
+            8 => apply_fixture(&mut broker, 360, observe)?,
             10 => {
                 // After the helper's forged RETIRE: the owner's grant must survive.
                 support::put(160, broker.live_grants(owner));
