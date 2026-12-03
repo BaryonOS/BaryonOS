@@ -82,8 +82,9 @@ class WorkflowVerifierTests(unittest.TestCase):
             # The ci-impact-shadow job adds one plan call in ci.yml.
             # A03-T2c-2 adds one task-grant-volume call in nas-core.yml.
             # L01 S1 (#703) adds one native-ai-artifact call in native-foundation.yml.
+            # H04-TXDOWN (#600) adds one net-link-txdown call in native-system.yml.
             self.assertEqual(sum(check["name"].startswith(prefix)
-                                 for check in report["checks"]), 47)
+                                 for check in report["checks"]), 48)
         self.assertEqual(sum(check["name"].startswith("report-shell:")
                              for check in report["checks"]), 28)
         self.assertEqual(sum(check["name"].startswith("package-check:")
