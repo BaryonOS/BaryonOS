@@ -74,7 +74,7 @@ POWER_SYSTEM_FEATURES += LOCK_SYSTEM_FEATURES
 # Every S3 profile builds the S3 TEST init (its LOCK caller); no other profile does.
 # Computed after the LOCK features so the S3 noscrub red control is included.
 S3_SYSTEM_FEATURES = tuple(feature for feature in POWER_SYSTEM_FEATURES if feature.startswith("test-system-s3"))
-NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale")
+NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet")
 SYSTEM_FEATURES = (*NETWORK_SERVICE_FEATURES, "native-cap-digest-bench", "native-system", "test-system-recover", "native-system-display-input", *NETWORK_SYSTEM_FEATURES, *NETWORK_LINK_FEATURES, *TCP_SYSTEM_FEATURES, *RANDOM_FEATURES, *IMAGE_FEATURES, *SYSTEM_CLOCK_FEATURES)
 SYSTEM_FEATURES += POWER_SYSTEM_FEATURES
 # B02-T4 (ADR-B02-KEY1-RELAY-20261123): the key-state relay cases and the red manifest case.
@@ -307,6 +307,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env = {"NOS_FPU_B_ELF": extra_env["NOS_FPU_B_ELF"],
                      "NOS_AI_JOB_ELF": str((output / "ai-job-native.elf").resolve())}
         qsim_report = {"job": job, "canary": canary, "job_elf": inspect_user(output / "ai-job-native.elf")}
+    elif kernel_feature == "native-ai-artifact":
+        from run_ai_artifact import build_users as build_artifact_users
+        extra_env, qsim_report = build_artifact_users()
     elif kernel_feature in ("native-qsim", "native-smp-qsim", "native-smp-m3-soak"):
         output = BUILD / "users/qsim"
         run_logged([sys.executable, "-B", str(ROOT / "experiments/quantum/native/build.py"),
@@ -562,6 +565,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["fpu"] = qsim_report
         elif kernel_feature == "native-ai-job":
             manifest["ai_job"] = qsim_report
+        elif kernel_feature == "native-ai-artifact":
+            manifest["ai_artifact"] = qsim_report
         elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent"):
             manifest["ipc_wait"] = qsim_report
         elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied"):
