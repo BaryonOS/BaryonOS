@@ -371,7 +371,12 @@ impl Facility {
             }
             Err(e) => {
                 self.deny(Denial::Anchor(e));
-                Revoked::NotSaved
+                // The dialog shows the budget message for a refused X too (B R5).
+                if e == AnchorError::RateLimited {
+                    Revoked::BudgetSpent
+                } else {
+                    Revoked::NotSaved
+                }
             }
         }
     }

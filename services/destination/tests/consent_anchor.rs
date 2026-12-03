@@ -582,6 +582,25 @@ fn foreign_chain_move_during_a_failed_intent_is_deny_all() {
     assert_eq!(w.tpm.extends, extends, "no extend after the Conflict");
 }
 
+/// B R5, Codex P2 on #755: the TPM refuses the final extend X with
+/// `RateLimited` (`TPM_RC_NV_RATE`) while local budget remains. The dialog
+/// gets the budget outcome, the boot is deny-all, and the next startup rolls
+/// the written store forward once.
+#[test]
+fn rate_limited_final_extend_reports_budget_spent() {
+    let (mut w, mut f, _) = s1();
+    w.tpm.budget = 1;
+    assert_eq!(
+        w.revoke(&mut f, Revocation::Destination(D)),
+        Revoked::BudgetSpent
+    );
+    assert!(denied_all(&f));
+    w.tpm.budget = u32::MAX;
+    let g = w.boot();
+    assert_eq!(g.denial(), None);
+    assert!(g.activated() && !g.remembered(D));
+}
+
 /// B N2: the startup roll-forward and recovery draw from the one pool, so
 /// fewer grants fit afterwards and the revocation reserve still holds.
 #[test]
