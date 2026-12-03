@@ -1,0 +1,320 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "07443c79371eb2d5b028a43840e84167c8e88114",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "976469b05f89363297ab8422c74cb27f3d036a2e683ccf8ce510a81def14e1a8",
+      "sanitised_sha256": "dac40845a889180eb79e48476abeec9e56ccd954f3ebdba09818e2f84a014ca3",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-keyring.log",
+      "original_sha256": "62290cb864b58fd9dc487cb01a0c6be5cb79dabcd05e4d310de1e100dbd06be3",
+      "sanitised_sha256": "59fc451c06ef6b392f28f3476523955d3e1a1fa33e42f8c2745088ed95c7a2cb",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-random-raw-build.log",
+      "original_sha256": "88efefadd9b309b485ec6b277be4137dcdf46b42445594e2233f4658bc5a16f7",
+      "sanitised_sha256": "f8efb058ebb40e4605914e6224658c9110478050558c5945b8e86c491d5cdae6",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-random-raw.log",
+      "original_sha256": "a64ee952e93940232f2a3bca4b4438a954724320584381e67d7da0f26f0d1a0d",
+      "sanitised_sha256": "99f547936bae43afcf50e34ccbec980c78c8ee7a1c6c1bfdbb166384c41f3a51",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-random-sdk-build.log",
+      "original_sha256": "ddfafa6ce75e20dc364c7ed90687a67234901ff76712d3af6b410b72bb12b0f6",
+      "sanitised_sha256": "cf379435f2e109e51c2b1ce5aaeeb8332c26371b79f1c18b66c9be52c1d849b1",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-random-sdk.log",
+      "original_sha256": "7e1f8d3485136de1d96ba19f19f4860585aad69d49e3b95189bf57c5ce5e9706",
+      "sanitised_sha256": "b83c356e9eb6285709d39fb65567e67c5d94026ed51af783b2537fedbffb301a",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-random-unknown-build.log",
+      "original_sha256": "eb5d0977b1e28d901701cc637a22f26a3b9380514b0b907030ba6322a084cb43",
+      "sanitised_sha256": "c4a7bc0eacf08eec019b5ee291eb4d3a7d04e28200ed76440d637081b851cc2b",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-random-unknown.log",
+      "original_sha256": "4f1f2e49a4cc0a0b3b44b3d1232fe16eee871b6e531665d68bff3aa2347e67d0",
+      "sanitised_sha256": "56d3157d6005c37a76f256faaad3b160f6f9534d16abe1a7e23ae11cde61c97a",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-random-wrong-caller-build.log",
+      "original_sha256": "59c878f822dcbc789207f3fe90d627a405ef560033f5b7f3acb4afc1b225318c",
+      "sanitised_sha256": "fc16a9e1690dbae7df5465bbbbf58a05737f7b69b855b3070a9662df8fcc322d",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-random-wrong-caller.log",
+      "original_sha256": "0e7f97c28fcb7bf9247c2bcd959cf1f2fc05b6b4e3539859022ac6cce5d9f938",
+      "sanitised_sha256": "726dab9ee23038cdfee8a810a513ab1be320ce9d2888bd52a0e36112a95d2366",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-release-destructor.log",
+      "original_sha256": "49c5d04c95e1320749255200f94ad8407a8c3bc028559d05eb3f4f1402043006",
+      "sanitised_sha256": "5387156881acb3bf0c75355a67eb0701589f1045b1e78addd9243d461a93f76c",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-system.log",
+      "original_sha256": "339e63269acc604dafbca66f9923a604785321014402830d8bc33d5ffbe51c54",
+      "sanitised_sha256": "6bf743d4492a2e65f1e0ed99840efd051ebc9840dd385524f3d5fdca68af741d",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-ipc-drop-wait.log",
+      "original_sha256": "31db9fafa86ed8cfa4cfcb9731c4ba1fd692f9f62c02fefd528ecb9ecd3b9224",
+      "sanitised_sha256": "551515cc36029d6366a4c9f5bc1e5e100acf2bb1280265354ec427ae1b9231fa",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-security-ipc-random-drop-clippy.log",
+      "original_sha256": "a13e9c0cf802e92f1570492ebbaf57ec9ec4901fb84c5e9be09e102c306e5e4c",
+      "sanitised_sha256": "1e162fb5bd109e29caf31fa329bc5cadd7a429812effd16852408aaaee6bc17f",
+      "reason": "paths"
+    },
+    {
+      "path": "logs/nieuw-os-security-ipc-random-drop-host.log",
+      "original_sha256": "c8a67385946705271157bc9ab2bb1ece33754438bc629090149766fae14b1473",
+      "sanitised_sha256": "f284d7d327ccf260c97a86ba7194608e87e12e752f0dfcce19d0fa954721d267",
+      "reason": "paths"
+    },
+    {
+      "path": "raw/report.json",
+      "original_sha256": "91b6e866b1ac78b5e2ff66c8994f10b2e663c0ea12078da6ce9309ce19873f00",
+      "sanitised_sha256": "c59781fb61dcb05b08d3986e18b047f1a01609a5c77082cbabf7f7d211ab57e4",
+      "reason": "paths"
+    },
+    {
+      "path": "raw/result.json",
+      "original_sha256": "91b6e866b1ac78b5e2ff66c8994f10b2e663c0ea12078da6ce9309ce19873f00",
+      "sanitised_sha256": "c59781fb61dcb05b08d3986e18b047f1a01609a5c77082cbabf7f7d211ab57e4",
+      "reason": "paths"
+    },
+    {
+      "path": "sdk/report.json",
+      "original_sha256": "407c8799b8ba837e7fe658458b874a0f4161203bfb1fee12990defaed15ce446",
+      "sanitised_sha256": "93135f02a32b7fd8b60155dad02c7beae42b677491565cb8402e0dab2f3cdb09",
+      "reason": "paths"
+    },
+    {
+      "path": "sdk/result.json",
+      "original_sha256": "407c8799b8ba837e7fe658458b874a0f4161203bfb1fee12990defaed15ce446",
+      "sanitised_sha256": "93135f02a32b7fd8b60155dad02c7beae42b677491565cb8402e0dab2f3cdb09",
+      "reason": "paths"
+    },
+    {
+      "path": "unknown/report.json",
+      "original_sha256": "bfdebd776588dfbff209cda5813b07c54d147a7be39e8dc54f4c06119ae234cc",
+      "sanitised_sha256": "a29135a7aba2a87ac49cbfb3605255b1133d78750d1d6ed7883f832b3d7bc3ec",
+      "reason": "paths"
+    },
+    {
+      "path": "unknown/result.json",
+      "original_sha256": "bfdebd776588dfbff209cda5813b07c54d147a7be39e8dc54f4c06119ae234cc",
+      "sanitised_sha256": "a29135a7aba2a87ac49cbfb3605255b1133d78750d1d6ed7883f832b3d7bc3ec",
+      "reason": "paths"
+    },
+    {
+      "path": "wait/report.json",
+      "original_sha256": "dc9bfefaf8f7396a03d2baa766f3cfbe3624a41df1decc88cfce3abe595c1e43",
+      "sanitised_sha256": "df52e657cebaa4d30225ca00750765ed22521c2e87702557e9be84bc0592eb3e",
+      "reason": "paths"
+    },
+    {
+      "path": "wait/result.json",
+      "original_sha256": "3a19377374e2dfb502abb6f9b8c0be3566d83181c023ba1ecee633a86794c5d5",
+      "sanitised_sha256": "d61fbb3f497973bd7a867aae3be23e62564bea1028e940cf47e82588d1dea718",
+      "reason": "paths"
+    },
+    {
+      "path": "wrong-caller/report.json",
+      "original_sha256": "78b7ea0b8de36eefbe1cc419dcdf7ab99dcb07218c90421f1dbab20bd91a9d20",
+      "sanitised_sha256": "a09ce9492836adcc2624b47c7bf3da14f589550815404d62e0961f3bc2f2f8f4",
+      "reason": "paths"
+    },
+    {
+      "path": "wrong-caller/result.json",
+      "original_sha256": "78b7ea0b8de36eefbe1cc419dcdf7ab99dcb07218c90421f1dbab20bd91a9d20",
+      "sanitised_sha256": "a09ce9492836adcc2624b47c7bf3da14f589550815404d62e0961f3bc2f2f8f4",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-keyring.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "62290cb864b58fd9dc487cb01a0c6be5cb79dabcd05e4d310de1e100dbd06be3",
+      "new_sha256": "59fc451c06ef6b392f28f3476523955d3e1a1fa33e42f8c2745088ed95c7a2cb"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-random-raw-build.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "88efefadd9b309b485ec6b277be4137dcdf46b42445594e2233f4658bc5a16f7",
+      "new_sha256": "f8efb058ebb40e4605914e6224658c9110478050558c5945b8e86c491d5cdae6"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-random-raw.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "a64ee952e93940232f2a3bca4b4438a954724320584381e67d7da0f26f0d1a0d",
+      "new_sha256": "99f547936bae43afcf50e34ccbec980c78c8ee7a1c6c1bfdbb166384c41f3a51"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-random-sdk-build.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "ddfafa6ce75e20dc364c7ed90687a67234901ff76712d3af6b410b72bb12b0f6",
+      "new_sha256": "cf379435f2e109e51c2b1ce5aaeeb8332c26371b79f1c18b66c9be52c1d849b1"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-random-sdk.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "7e1f8d3485136de1d96ba19f19f4860585aad69d49e3b95189bf57c5ce5e9706",
+      "new_sha256": "b83c356e9eb6285709d39fb65567e67c5d94026ed51af783b2537fedbffb301a"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-random-unknown-build.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "eb5d0977b1e28d901701cc637a22f26a3b9380514b0b907030ba6322a084cb43",
+      "new_sha256": "c4a7bc0eacf08eec019b5ee291eb4d3a7d04e28200ed76440d637081b851cc2b"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-random-unknown.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "4f1f2e49a4cc0a0b3b44b3d1232fe16eee871b6e531665d68bff3aa2347e67d0",
+      "new_sha256": "56d3157d6005c37a76f256faaad3b160f6f9534d16abe1a7e23ae11cde61c97a"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-random-wrong-caller-build.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "59c878f822dcbc789207f3fe90d627a405ef560033f5b7f3acb4afc1b225318c",
+      "new_sha256": "fc16a9e1690dbae7df5465bbbbf58a05737f7b69b855b3070a9662df8fcc322d"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-random-wrong-caller.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "0e7f97c28fcb7bf9247c2bcd959cf1f2fc05b6b4e3539859022ac6cce5d9f938",
+      "new_sha256": "726dab9ee23038cdfee8a810a513ab1be320ce9d2888bd52a0e36112a95d2366"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-release-destructor.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "49c5d04c95e1320749255200f94ad8407a8c3bc028559d05eb3f4f1402043006",
+      "new_sha256": "5387156881acb3bf0c75355a67eb0701589f1045b1e78addd9243d461a93f76c"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-system.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "339e63269acc604dafbca66f9923a604785321014402830d8bc33d5ffbe51c54",
+      "new_sha256": "6bf743d4492a2e65f1e0ed99840efd051ebc9840dd385524f3d5fdca68af741d"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-ipc-drop-wait.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "31db9fafa86ed8cfa4cfcb9731c4ba1fd692f9f62c02fefd528ecb9ecd3b9224",
+      "new_sha256": "551515cc36029d6366a4c9f5bc1e5e100acf2bb1280265354ec427ae1b9231fa"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-security-ipc-random-drop-clippy.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "a13e9c0cf802e92f1570492ebbaf57ec9ec4901fb84c5e9be09e102c306e5e4c",
+      "new_sha256": "1e162fb5bd109e29caf31fa329bc5cadd7a429812effd16852408aaaee6bc17f"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "logs/nieuw-os-security-ipc-random-drop-host.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "c8a67385946705271157bc9ab2bb1ece33754438bc629090149766fae14b1473",
+      "new_sha256": "f284d7d327ccf260c97a86ba7194608e87e12e752f0dfcce19d0fa954721d267"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "raw/result.json",
+      "hash_of": "file",
+      "entries": 2,
+      "old_sha256": "91b6e866b1ac78b5e2ff66c8994f10b2e663c0ea12078da6ce9309ce19873f00",
+      "new_sha256": "c59781fb61dcb05b08d3986e18b047f1a01609a5c77082cbabf7f7d211ab57e4"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "sdk/result.json",
+      "hash_of": "file",
+      "entries": 2,
+      "old_sha256": "407c8799b8ba837e7fe658458b874a0f4161203bfb1fee12990defaed15ce446",
+      "new_sha256": "93135f02a32b7fd8b60155dad02c7beae42b677491565cb8402e0dab2f3cdb09"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "unknown/result.json",
+      "hash_of": "file",
+      "entries": 2,
+      "old_sha256": "bfdebd776588dfbff209cda5813b07c54d147a7be39e8dc54f4c06119ae234cc",
+      "new_sha256": "a29135a7aba2a87ac49cbfb3605255b1133d78750d1d6ed7883f832b3d7bc3ec"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "wait/report.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "dc9bfefaf8f7396a03d2baa766f3cfbe3624a41df1decc88cfce3abe595c1e43",
+      "new_sha256": "df52e657cebaa4d30225ca00750765ed22521c2e87702557e9be84bc0592eb3e"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "wait/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "3a19377374e2dfb502abb6f9b8c0be3566d83181c023ba1ecee633a86794c5d5",
+      "new_sha256": "d61fbb3f497973bd7a867aae3be23e62564bea1028e940cf47e82588d1dea718"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "wrong-caller/result.json",
+      "hash_of": "file",
+      "entries": 2,
+      "old_sha256": "78b7ea0b8de36eefbe1cc419dcdf7ab99dcb07218c90421f1dbab20bd91a9d20",
+      "new_sha256": "a09ce9492836adcc2624b47c7bf3da14f589550815404d62e0961f3bc2f2f8f4"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/sdk/runtime)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/sdk/runtime)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
      Running unittests src/lib.rs (sdk/target/debug/deps/nieuw_os_sdk_runtime-e9b3616bc26c4732)
      Running tests/message.rs (sdk/target/debug/deps/message-877465ebd1f55621)
