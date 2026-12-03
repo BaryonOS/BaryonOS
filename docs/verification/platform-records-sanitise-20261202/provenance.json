@@ -1,0 +1,94 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "cd1cea254351dd056cc452fddbe93632e4d8a674",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "docs/verification/platform-csv-table-20261103.md",
+      "original_sha256": "2b407b29461d7cc9cb020983afb38806d8d5c555179e262c36ecedb529235874",
+      "sanitised_sha256": "d890272644373e31429a71aa0310eb1ce61c7c43c0a0348a61c1a89d8eee0ca8",
+      "reason": "paths",
+      "original_blob": "6701598c75042d40ac99a6b0572640ea23b241ae",
+      "sanitised_blob": "6ec3ec9096dc7718aa2d78ede60c5411fb0ba570"
+    },
+    {
+      "path": "docs/verification/platform-docx-export-20261103.md",
+      "original_sha256": "3e7c02b4f210e1ce6ff03d4109ee3bd72c656a4ff6842973c4e7a3bf311fedef",
+      "sanitised_sha256": "362189f2605310bca0648abc03e0e575da0368458991d3cbfc5690a825d0f2f0",
+      "reason": "paths",
+      "original_blob": "54b66a0d167dc435775c9964e4fa6ff05173dd93",
+      "sanitised_blob": "160a86315db9d3eddf1934545079ba58fe48567d"
+    },
+    {
+      "path": "docs/verification/platform-docx-import-20261103.md",
+      "original_sha256": "94eeb70e074391f4d6cdddd71e3aaddf98292c40323887fa09b48ac602599357",
+      "sanitised_sha256": "acb59a016f6a5374cda7ece3ada3a0da80e0d5613412b37f50ec11aa48840384",
+      "reason": "paths",
+      "original_blob": "c2bb70a65cf68370d58fbdcaf882d84a2477dd0e",
+      "sanitised_blob": "07784055dbf1414c83908f986fab99f0794e9923"
+    },
+    {
+      "path": "docs/verification/platform-image-crop-20261103.md",
+      "original_sha256": "f94030ee1685a428c9df7b281949e07f3c8d2df775608eed1fbb3c2d77eb3047",
+      "sanitised_sha256": "6518526376441ad9772743c8193c16d9950a4eb06bf89f84fc7b74150b996f21",
+      "reason": "paths",
+      "original_blob": "091dc3e52f59f2bb4d9c529297c97bfb81bf0bbc",
+      "sanitised_blob": "4f3255063ef0e245cabeb878b44b9d2e19544714"
+    },
+    {
+      "path": "docs/verification/platform-image-export-20261103.md",
+      "original_sha256": "c9bf79897688b214680f0a5c6ac09e3b6d7a26a19989141b8542c1a016bf3d63",
+      "sanitised_sha256": "52f6a25dd5a9324d07c1e47bcc6183da074369ad9f20a80e2f40c8049d1e84ee",
+      "reason": "paths",
+      "original_blob": "c6c5ee3a58df8daec5f6c8f12becc3dfa05860fd",
+      "sanitised_blob": "4050a5c25f33c62c5389275a1085a665c2eca3e5"
+    },
+    {
+      "path": "docs/verification/platform-m7-exif-viewer-20261103.md",
+      "original_sha256": "5fb0d59288d13d67645595297b8abb9eda95300a3f7c6875c96c03ac63f91674",
+      "sanitised_sha256": "b3d7cc068fed1d975f8a61e5cace5b3310785f8d4dd3e832809944736b7dfe3b",
+      "reason": "paths",
+      "original_blob": "77b143cf8f8b1645cdf751fd61261b337b3e9600",
+      "sanitised_blob": "adbac12def27e9c1d71b06f3472795b864599a7e"
+    },
+    {
+      "path": "docs/verification/platform-presentation-preview-20261103.md",
+      "original_sha256": "32cc0fa3a77c72d7b1097752a020aaabcb4508404b78f5b09f001dd2f1d6a75d",
+      "sanitised_sha256": "7c089e10bc7134865aa5f682b37fb711d76f611d5fb5737afbece3739117b32e",
+      "reason": "paths",
+      "original_blob": "7de1df16706b64d775f8d813a76c66ea760caef5",
+      "sanitised_blob": "22fdbeb7f25f78a7c1fefa5673836a6b416d6767"
+    },
+    {
+      "path": "docs/verification/platform-spreadsheet-recalc-20261103.md",
+      "original_sha256": "66e1e73f7ab74746e80e9c8eb223aab73304bebb13647043464eb16ee5ea8924",
+      "sanitised_sha256": "5319b57c039609d1ee28115a1bbfe980cf0e1c8dda76314803ae48c36bed55c4",
+      "reason": "paths",
+      "original_blob": "e01c974c3e295ddc30dcf16e5820b684435e547c",
+      "sanitised_blob": "719ec10315b1b3e9d72231c3049dc42b105e503b"
+    },
+    {
+      "path": "docs/verification/platform-wav-clip-20261103.md",
+      "original_sha256": "a82306d77622fd982591337f45d78edac5affa36d10a66906f80916113891ba5",
+      "sanitised_sha256": "28f00e1438ba6b0232021471a088cab2c7cf96bd76634916f0d7e1146ea06bf7",
+      "reason": "paths",
+      "original_blob": "939919b18255277d4c98ee7252bbfa2223fd0257",
+      "sanitised_blob": "2cf5e678b05e2c53ea9ba8724aa69a0bc22b6e09"
+    }
+  ],
+  "binder_entries": [],
+  "tool": {
+    "path": "docs/verification/platform-records-sanitise-20261202/sanitise_paths.py",
+    "blob": "1ea611420602895d76519dddaba3f90485a579c8",
+    "reviewed_on": "https://github.com/BaryonOS/BaryonOS/pull/699"
+  },
+  "run": "the nine top-level records were copied next to a byte-identical copy of the tool in a disposable directory, the tool was run once there, and the outputs were copied back over the originals in place",
+  "commit_bound_inventories": [
+    "docs/verification/issue274-language-coverage-20261118/coverage.json",
+    "docs/verification/issue274-combined-language-20261118/collector.json",
+    "docs/verification/issue274-combined-language-20261118/coverage.json",
+    "docs/verification/issue274-hardened-integrity-20261118/output/coverage.json",
+    "docs/verification/issue274-archive-entrypoints-20261118/coverage.json"
+  ]
+}

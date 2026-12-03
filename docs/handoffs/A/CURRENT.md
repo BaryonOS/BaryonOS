@@ -113,7 +113,7 @@ in the next own PR.
 |---|---|---|
 | A01 SDK and API | accepted | — |
 | A02 install/update | open | A02-T1 verified (host); A02-T2 unblocked (owner 27 Nov); anchor-domain request R1–R7 and Q-B1–Q-B6 sent to B (#536 issuecomment-7222118861); A02-T3 GO with K and B (owner 27 Nov) |
-| A03 permissions | open | T1 host core verified; T2a #531 aa6d1c70; T2b #535 a004e3dc; T2c-1 #583 28e7ee1a; T2c-3 pin #579 95553a22; T2c-2 #593 7ee91d92; T2c-3 exit/fault retirement #635 2f9df421; trusted dialog: interface draft issuecomment-7219926332 with U, B and K design GO; session-principal binding specification `A03-SESSION-PRINCIPAL-SPEC.md` (GOLF A03 box 1, #667 issuecomment-7341956645) awaits K, U and B review |
+| A03 permissions | open | T1 host core verified; T2a #531 aa6d1c70; T2b #535 a004e3dc; T2c-1 #583 28e7ee1a; T2c-3 pin #579 95553a22; T2c-2 #593 7ee91d92; T2c-3 exit/fault retirement #635 2f9df421; trusted dialog: interface draft issuecomment-7219926332 with U, B and K design GO; session-principal binding specification `A03-SESSION-PRINCIPAL-SPEC.md` (GOLF A03 box 1, #667 issuecomment-7341956645) landed as #680 `9c9db341` with K, U and B GO (box 2); dialog-route freeze `A03-DIALOG-ROUTE-SPEC.md` (part of box 6): U and K delta reviews folded in (verdict 2 = explicit user deny; K native-step dependency in §9); U, K and B delta reviews folded in (D20, D21 added) |
 | A04 everyday apps | open | A04-T2 BR0 Chromium/Gecko comparison GO (owner 27 Nov); A04-T3 blocked (H03 audio, S09, P01) |
 
 Score: 43/100, unchanged by A since 25 Nov. Assessments

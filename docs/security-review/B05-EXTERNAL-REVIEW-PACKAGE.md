@@ -9,6 +9,12 @@ acceptance, a claim of security or a commitment.
 Baseline: main `6d1cfe01` (2 December 2026). The reviewer pins the commit
 reviewed in the report.
 
+**Combined package (owner decision S09-R8, 2 December 2026).** This brief is
+part A. Part B covers S09 backup, recovery and data export in
+[S09-REVIEW-SCOPE.md](S09-REVIEW-SCOPE.md). The parts have separate scopes,
+baselines and conclusions. Either part can be quoted and reviewed alone, and
+part A is not delayed for part B.
+
 ## 1. System in one page
 
 Baryon OS is an independent operating-system research project. It does not
