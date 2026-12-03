@@ -7,13 +7,18 @@ that introduced this file. The original bytes remain in the repository history a
 
 ## Classification
 
-- Hash-bound inside the group: `SHA256SUMS` records the SHA-256 of files here.
+- Hash-bound inside the group: `SHA256SUMS` records the SHA-256 of files here. `raw/report.json`,
+  `sdk/report.json`, `unknown/report.json` and `wrong-caller/report.json` are byte-identical to the
+  `result.json` beside them; `SHA256SUMS` lists each on its own line under that shared digest, which is
+  why the binder table below counts two entries in each of those `result.json` rows. Verification route
+  for the sanitised copies: `sha256sum -c SHA256SUMS` in this directory; for the originals:
+  `git show 07443c79371eb2d5b028a43840e84167c8e88114:docs/verification/ipc-drop-random/<file> | sha256sum`
+  equals `original_sha256` in the table below.
 - Not signed. Not cited in `docs/progress.json`, directly or through an accepted criterion's chain.
 - References outside the group (search of `main` for the full original SHA-256 and git blob id of every
   changed file). None is changed here; each keeps citing the original, which stays verifiable at the
   commit above through the table below:
   - `docs/verification/pr68-74-batch/source-manifest.json` is a commit-bound inventory: it records the git blob ids of the four changed `logs/*-build.log` files of this group as they were at its own source commits, so it describes those commits, not the current files. Verification route: `git rev-parse 07443c79371eb2d5b028a43840e84167c8e88114:docs/verification/ipc-drop-random/logs/<file>` equals the blob id recorded there.
-  - Four changed files are bound by no file in this group: `raw/report.json`, `sdk/report.json`, `unknown/report.json` and `wrong-caller/report.json`. They are commit-bound only. Verification route: `git show 07443c79371eb2d5b028a43840e84167c8e88114:docs/verification/ipc-drop-random/<file> | sha256sum` equals `original_sha256` in the table below.
 - Identical-byte copies elsewhere (the 104-byte QEMU `stderr.txt` hashed in several shared summaries) are unchanged here and are independent copies, not binders.
 - Regeneration was not used: every run is bound to its October 2026 source fingerprint (`source_sha256`), so a rerun on a later tree would be new evidence, not a replacement, and no criterion depends on a rerun verdict.
 

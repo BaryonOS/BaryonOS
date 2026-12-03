@@ -19,6 +19,8 @@ use nieuw_os_task_grant_core::{Actor, Duration, Error, Grants, Handle, Object, O
 use volume_core::client::{Client, Transport};
 use volume_core::{wire, Status};
 
+pub mod dialog;
+
 /// Message tag of every broker request and reply ("A3TG").
 pub const TAG: u64 = 0x4133_5447;
 /// Request: operation, object id, claimed actor PID (three little-endian u64).

@@ -3,9 +3,11 @@
 
 ADR-L01-ARTIFACT-MAP-20261127, design `docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md`
 section 5 (native tests 7-16) and the contract rows 0xA0-0xA3. This runner is the
-single source of the synthetic artifact length and of its reference digest: the
-digest is a host SHA-256 of the public pattern, a TEST STUB the kernel compares
-byte for byte, because no ring-3 verifier hashes yet (S2).
+single source of the synthetic artifact length and of its reference digest (a host
+SHA-256 of the public pattern, the pinned descriptor the kernel compares byte for
+byte). The ring-3 verifier hashes what it reads itself (GOLF L01 R3a); the runner
+recomputes both generations' digests from the exact bytes the kernel fills and
+requires the verifier's reported digests to equal them.
 """
 from __future__ import annotations
 
@@ -26,15 +28,18 @@ PAGE = 4096
 PAGES = 3072
 LENGTH = (PAGES - 1) * PAGE + 8
 TABLES = 1 + -(-PAGES // 512)
+FLIP_WORD = LENGTH // 8 - 1  # generation 1: bit 0 of this word flipped (kernel FLIP_WORD)
 BASE = 0x8000_0000
 READ_CHUNK = 65536
 READ_CALLS = -(-LENGTH // READ_CHUNK) + 1
 USER_QUOTA = 2048
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
 END = ("AIART:CLEANUP:PASS", "AIART:PASS", "M1:PASS")
-SCOPE = ("Opt-in native-ai-artifact TEST profile (L01 S1): a kernel-filled 3,072-page synthetic artifact "
-         "(no model bytes) sealed, read by a named system verifier through artifact_read, verified against "
-         "a build-time host SHA-256 TEST STUB (no runtime hash, so no integrity claim), and mapped read-only/NX "
+SCOPE = ("Opt-in native-ai-artifact TEST profile (L01 S1, R3a): a kernel-filled 3,072-page synthetic artifact "
+         "(no model bytes) sealed, read by a named system verifier through artifact_read and hashed in ring 3 "
+         "with sha2 0.10.9 (force-soft; FIPS 180-4 known answers checked natively); the verifier's own digest "
+         "is compared with a build-time host SHA-256 reference (generation 1 carries one flipped bit and is "
+         "rejected, generation 2 verifies; the verifier is trusted, design 4.4 V2), and mapped read-only/NX "
          "at PDPT entry 2 into a named system holder; refusals, faults, unlink on exit/fault, slot reuse and "
          "frame recovery are checked. Evidence limits: QEMU TCG qemu64, one CPU, 256 MiB; no physical "
          "hardware, SMP, sleep/wake, performance, real-model or inference claim.")
@@ -45,14 +50,23 @@ def pattern(i: int) -> int:
     return ((i * 0x9E3779B97F4A7C15) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0xA5A5_5A5A_C3C3_3C3C
 
 
-def artifact_bytes(length: int = LENGTH) -> bytes:
+def artifact_bytes(length: int = LENGTH, flip_word: int | None = None) -> bytes:
     if length % 8:
         raise ValueError("Artifact length must be a whole number of words")
-    return struct.pack(f"<{length // 8}Q", *(pattern(i) for i in range(length // 8)))
+    return struct.pack(f"<{length // 8}Q", *(pattern(i) ^ (i == flip_word) for i in range(length // 8)))
 
 
 def reference_digest(length: int = LENGTH) -> str:
     return hashlib.sha256(artifact_bytes(length)).hexdigest()
+
+
+def generation_digests() -> tuple[str, str]:
+    """Host SHA-256 of the exact bytes the kernel fills: (generation 1, generation 2)."""
+    first = hashlib.sha256(artifact_bytes(flip_word=FLIP_WORD)).hexdigest()
+    second = hashlib.sha256(artifact_bytes()).hexdigest()
+    if second != reference_digest() or first == second:
+        raise ValueError("Generation digests must be reference (2) and differ (1)")
+    return first, second
 
 
 def build_users() -> tuple[dict, dict]:
@@ -61,7 +75,7 @@ def build_users() -> tuple[dict, dict]:
     probe = private_path(build_probe("artifact").resolve(), regular=True)
     digest = reference_digest()
     report = {"probe_elf": inspect_user(probe), "probe_sha256": sha256(probe),
-              "length": LENGTH, "pages": PAGES, "reference_digest_test_stub": digest}
+              "length": LENGTH, "pages": PAGES, "reference_digest": digest}
     return {"NOS_AI_ARTIFACT_ELF": str(probe), "NOS_AI_ARTIFACT_SHA256": digest}, report
 
 
@@ -69,7 +83,7 @@ def number(value: int) -> str:
     return f"{value:020d}"
 
 
-def expected_lines(digest: str) -> list[str]:
+def expected_lines(digest: str, flipped: str) -> list[str]:
     """The exact serial sequence after M2:PASS; '#' marks a checked free number."""
     def created(generation: int) -> list[str]:
         return [f"AIART:GENERATION:{number(generation)}", f"AIART:PAGES:{number(PAGES)}",
@@ -86,13 +100,13 @@ def expected_lines(digest: str) -> list[str]:
                                        f"AIART:UNLINK:CAUSE=FAULT:LINKS:{number(0)}")
     return [
         "AIART:BUDGET_PLUS_ONE:PASS", *created(1), "AIART:APP_GRANT_REFUSED:PASS",
-        "AIART:DUAL_RIGHT_REFUSED:PASS", f"AIART:DIGEST:TEST_STUB:{digest}", "AIART:MANIFEST:PASS",
-        "AIART:MAP_BEFORE_VERIFIED_REFUSED:PASS", "AIART:READ_PLAN_REFUSED_BEFORE_COPY:PASS",
+        "AIART:DUAL_RIGHT_REFUSED:PASS", f"AIART:DIGEST:REFERENCE:{digest}", "AIART:MANIFEST:PASS",
+        "AIART:KAT:PASS", "AIART:MAP_BEFORE_VERIFIED_REFUSED:PASS", "AIART:READ_PLAN_REFUSED_BEFORE_COPY:PASS",
         "AIART:WINDOW_POINTERS_REFUSED:PASS", f"AIART:READ_PLAN_PAGES:{number(17)}", "AIART:READ_ALL_GEN1:PASS",
-        "AIART:MISMATCH_REJECTED:PASS", *released(1), "AIART:REUSE_WHILE_STALE_REFUSED:PASS",
+        f"AIART:VERIFIER_DIGEST:{flipped}", "AIART:MISMATCH_REJECTED:PASS", *released(1), "AIART:REUSE_WHILE_STALE_REFUSED:PASS",
         "AIART:REVOKED_HANDLE_REFUSED:PASS", *created(2), "AIART:GENERATION_2_CREATED:PASS",
         f"AIART:READ_CALLS:{number(READ_CALLS)}", "AIART:READ_ALL_GEN2:PASS", "AIART:VERIFIED:PASS",
-        link, "AIART:HOLDER_PRIVATE_FRAMES:#", f"AIART:SCANNED_WORDS:{number(LENGTH // 8)}",
+        f"AIART:VERIFIER_DIGEST:{digest}", link, "AIART:HOLDER_PRIVATE_FRAMES:#", f"AIART:SCANNED_WORDS:{number(LENGTH // 8)}",
         "AIART:MAPPED_PATTERN_AND_ZERO_TAIL:PASS", "AIART:WINDOW_BUFFERS_REFUSED:PASS",
         "AIART:RIGHTS_DISTINCT:PASS", "AIART:RESERVED_ENOSYS:PASS", *fault(4, BASE), "AIART:PEER_DENIED:PASS",
         unlink_exit, "AIART:EXIT_WHILE_LINKED:PASS",
@@ -107,12 +121,12 @@ def expected_lines(digest: str) -> list[str]:
     ]
 
 
-def validate_sequence(stdout: str, digest: str) -> dict:
+def validate_sequence(stdout: str, digest: str, flipped: str) -> dict:
     """Strict serial parser: exact order, exact values, nothing extra."""
     if not isinstance(stdout, str) or len(stdout) > 128 * 1024 or any(word in stdout for word in FORBIDDEN):
         raise ValueError("Malformed or failed native serial output")
-    if not re.fullmatch(r"[0-9a-f]{64}", digest):
-        raise ValueError("Malformed reference digest")
+    if not all(re.fullmatch(r"[0-9a-f]{64}", value) for value in (digest, flipped)) or flipped == digest:
+        raise ValueError("Malformed reference or generation 1 digest")
     lines = without_acpi_diagnostics(stdout).splitlines()
     if lines.count(BOOT[0]) != 1:
         raise ValueError("Missing or repeated EBS handoff")
@@ -120,7 +134,7 @@ def validate_sequence(stdout: str, digest: str) -> dict:
     if any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|AIART:)", line) for line in lines[:start]):
         raise ValueError("Unexpected marker before EBS")
     observed = lines[start:]
-    expected = list(BOOT) + expected_lines(digest)
+    expected = list(BOOT) + expected_lines(digest, flipped)
     if len(observed) != len(expected):
         raise ValueError(f"Expected {len(expected)} native lines after EBS, observed {len(observed)}")
     free = {}
@@ -150,10 +164,10 @@ def validate_build(build: Path, frozen: str) -> dict:
         raise ValueError("Build the native-ai-artifact profile on the current source first")
     probe = private_path(build / "users/artifact_probe.elf", regular=True)
     report = manifest.get("ai_artifact")
-    digest = reference_digest()
+    flipped, digest = generation_digests()
     if (not isinstance(report, dict) or report.get("probe_sha256") != sha256(probe)
             or report.get("probe_elf") != inspect_user(probe) or report.get("length") != LENGTH
-            or report.get("pages") != PAGES or report.get("reference_digest_test_stub") != digest):
+            or report.get("pages") != PAGES or report.get("reference_digest") != digest):
         raise ValueError("Unbound, stale or malformed artifact probe build report")
     kernel_bytes = private_path(build / "esp/kernel.elf", regular=True).read_bytes()
     if probe.read_bytes() not in kernel_bytes:
@@ -165,7 +179,8 @@ def validate_build(build: Path, frozen: str) -> dict:
     files = {path.relative_to(build).as_posix() for path in regular_files_below(build / "esp", validate_path=private_path)}
     if files != set(expected):
         raise ValueError("Unexpected ESP artifact")
-    return {"manifest": manifest, "expected": expected, "digest": digest, "probe_sha256": report["probe_sha256"]}
+    return {"manifest": manifest, "expected": expected, "digest": digest, "flipped": flipped,
+            "probe_sha256": report["probe_sha256"]}
 
 
 def run_ai_artifact() -> dict:
@@ -189,7 +204,8 @@ def run_ai_artifact() -> dict:
     checks = {"before_launch_source_unchanged": source_hash() == frozen}
     report = {"schema_version": 1, "scope": SCOPE, "passed": False, "checks": checks,
               "source_fingerprint_version": 3, "source_sha256": frozen,
-              "reference_digest_test_stub": bound["digest"], "artifact_length": LENGTH,
+              "reference_digest": bound["digest"], "expected_verifier_digests":
+              {"generation_1": bound["flipped"], "generation_2": bound["digest"]}, "artifact_length": LENGTH,
               "probe_sha256": bound["probe_sha256"], "qemu_entry_path": qemu, "qemu_entry_sha256": qemu_hash,
               "inputs_directory": str(inputs)}
     required = BOOT + ("AIART:MANIFEST:PASS",) + END
@@ -203,7 +219,7 @@ def run_ai_artifact() -> dict:
         report["raw_qemu_exit"] = guest.get("raw_qemu_exit")
         check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, required)
         checks["guest_exit_command_and_artifacts"] = True
-        report["observed"] = validate_sequence(guest["stdout"], bound["digest"])
+        report["observed"] = validate_sequence(guest["stdout"], bound["digest"], bound["flipped"])
         checks["serial_sequence_strict"] = True
         checks["after_run_source_unchanged"] = source_hash() == frozen
         checks["qemu_entry_unchanged"] = sha256(Path(qemu)) == qemu_hash

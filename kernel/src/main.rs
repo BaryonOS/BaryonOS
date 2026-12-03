@@ -24,15 +24,21 @@ mod m2;
     )
 ))]
 compile_error!("B01-T2 keyring cases exist only in the current m2 kernel");
-// The legacy NAS module ignores the P04 box 5 fault stages; it would run a plain stage.
+// The legacy NAS module handles only the recover stage; any other stage would run plain.
 #[cfg(all(
     feature = "native-smp-legacy",
     any(
+        feature = "test-system-nas-interrupt",
+        feature = "test-system-nas-repair",
+        feature = "test-system-nas-offline",
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-revoke-repair",
         feature = "test-system-nas-fault-purge",
         feature = "test-system-nas-fault-commit"
     )
 ))]
-compile_error!("NAS volume-fault stages exist only in the current m2 kernel");
+compile_error!("NAS stages other than recover exist only in the current m2 kernel");
 // m2_legacy never compiles m2/m3.rs, so this guard must live at the crate root.
 #[cfg(all(feature = "native-smp-legacy", feature = "test-session-principal"))]
 compile_error!("test-session-principal exists only in the current m2 kernel");

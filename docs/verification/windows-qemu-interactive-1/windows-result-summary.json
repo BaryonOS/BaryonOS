@@ -56,7 +56,7 @@
     "-qmp",
     "stdio"
   ],
-  "cwd": "C:\\Users\\simon\\AppData\\Local\\Temp\\Nieuw OS Interactive 1 7444ffab9ac749d59cd191c53c2dcb2f\\bundle",
+  "cwd": "<home>\\AppData\\Local\\Temp\\Nieuw OS Interactive 1 7444ffab9ac749d59cd191c53c2dcb2f\\bundle",
   "launcher_sha256": "a75f23615f789290702d2af6f8effcb6cc3747eedefc06fdac4be12895120b7a",
   "adapter_sha256": "469c59a66bcd7ab9f7014b4c352a8f98507ce35b56c1b012f5f2125d29290688",
   "bundle_manifest_sha256": "cc498a26c4d1ab4c6fdf177d2b7ba682c4cdbc70600c59d8a7c3a150aa13e6e4",
@@ -173,9 +173,9 @@
   "serial_sha256": "9933b8abe1eef1aedc0b87eeb57e417ee3765e6675939111b62c45a96c4a0308",
   "duration_s": 102.44451465600105,
   "qmp_trace_sha256": "2256b71e9ae61f371c23a25038fe23afe640f003de601acac28b0c71e7a7c650",
-  "original_report_path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/windows-interactive-1/windows-run-2/result.json",
+  "original_report_path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/windows-interactive-1/windows-run-2/result.json",
   "original_report_sha256": "5ca206edfbe4dd30729e83007a3589d7dcf9558708fc5640c5a517c747bf3651",
-  "qmp_trace_path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/windows-interactive-1/windows-run-2/qmp-trace.json",
+  "qmp_trace_path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/windows-interactive-1/windows-run-2/qmp-trace.json",
   "artifacts": {
     "volume.after.img": {
       "sha256": "246c8f9773533796718a729389c26d6103f45f04e7a83b4d06503e17c6d4e07e",
