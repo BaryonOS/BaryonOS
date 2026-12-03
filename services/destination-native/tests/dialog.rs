@@ -167,20 +167,28 @@ fn a_formatted_scope_fails_step_zero() {
 #[test]
 fn every_reply_mutation_is_refused() {
     let id_byte = 64; // first data byte
-    let cases: [(u8, usize, Failure); 5] = [
-        (0, 2, Failure::Echo(0)),        // operation
-        (1, 8, Failure::Echo(1)),        // request ID
-        (1, id_byte, Failure::Value(1)), // FORMAT returned another ID
-        (2, 52, Failure::Value(2)),      // count: one entry
-        (2, 56, Failure::Value(2)),      // aux: next_free moved
+                      // Each case flips bit 0 of the listed bytes, killing one check of Script::reply.
+    let cases: [(u8, &[usize], Failure); 9] = [
+        (0, &[2], Failure::Echo(0)),        // operation
+        (0, &[16], Failure::Echo(0)),       // epoch
+        (1, &[8], Failure::Echo(1)),        // request ID
+        (1, &[id_byte], Failure::Value(1)), // FORMAT returned another ID
+        (2, &[40], Failure::Value(2)),      // INFO data length 49, not 48
+        (2, &[id_byte], Failure::Value(2)), // INFO reports another ID
+        (2, &[52], Failure::Value(2)),      // count: one entry
+        (2, &[56], Failure::Value(2)),      // aux: next_free moved
+        // formatted 2041 with aux 2025: next_free stays 16, only the scope check fails.
+        (2, &[id_byte + 16, 56], Failure::Value(2)),
     ];
-    for (at_step, offset, want) in cases {
+    for (at_step, offsets, want) in cases {
         let mut disk = blank();
         let (report, _) = run(&mut disk, |step, body| {
             if step == at_step {
-                body[offset] ^= 1;
+                for &offset in offsets {
+                    body[offset] ^= 1;
+                }
             }
         });
-        assert_eq!(report, Err(want), "step {at_step} offset {offset}");
+        assert_eq!(report, Err(want), "step {at_step} offsets {offsets:?}");
     }
 }
