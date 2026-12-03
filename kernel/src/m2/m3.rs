@@ -162,7 +162,8 @@ mod sdk_app;
 // now; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
 #[cfg(any(
     feature = "test-session-principal",
-    feature = "native-task-grant-volume"
+    feature = "native-task-grant-volume",
+    feature = "native-system-nas-probe"
 ))]
 mod session;
 #[cfg(all(
@@ -2508,12 +2509,14 @@ fn event(source: *const u64) -> *const u64 {
         }
         #[cfg(any(
             feature = "test-session-principal",
-            feature = "native-task-grant-volume"
+            feature = "native-task-grant-volume",
+            feature = "native-system-nas-probe"
         ))]
         let supervisor_call = supervisor_call || matches!(number, 0xd0..=0xd4);
         #[cfg(any(
             feature = "test-session-principal",
-            feature = "native-task-grant-volume"
+            feature = "native-task-grant-volume",
+            feature = "native-system-nas-probe"
         ))]
         if matches!(number, 0xd0..=0xd4) {
             let (rax, rdx) = session::syscall(state, current, number, args);
