@@ -40,6 +40,18 @@ class DestServiceFeatureGate(unittest.TestCase):
         lib = (CRATE / "src/lib.rs").read_text(encoding="utf-8")
         self.assertIn('#[cfg(feature = "test-dest-id")]\npub mod dialog;', lib)
 
+    def test_dest_dialog_elf_reaches_only_a_dest_kernel(self):
+        # B's D3 on #821: the same gate as test-dest-id, in both env sources.
+        elf = {"NOS_DEST_DIALOG_ELF": "dialog.elf"}
+        for profile in ("test-volume-dest-format", "test-volume-dest-export-2"):
+            build.refuse_dest_dialog(profile, elf, {})
+            build.refuse_dest_dialog(profile, None, elf)
+        for profile in (None, "", "native-volume", "test-volume-archive-device",
+                        "test-volume-dest-", "xtest-volume-dest-format"):
+            for extra, environ in ((elf, {}), (None, elf)):
+                with self.subTest(profile=profile, inherited=not extra), self.assertRaises(SystemExit):
+                    build.refuse_dest_dialog(profile, extra, environ)
+            build.refuse_dest_dialog(profile, {"NOS_DEST_SERVICE_ELF": "x"}, {})
 
     def test_no_other_manifest_names_the_fixed_id_feature(self):
         # B's G1 on #823: Cargo feature unification must not be able to switch

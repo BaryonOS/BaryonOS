@@ -73,10 +73,25 @@ def dest_service_features(kernel_feature):
     `test-volume-dest-*` profile build; every other profile is refused, since
     the ring-3 crate cannot see kernel features itself.
     """
-    name = kernel_feature or ""
-    if not name.startswith(DEST_PROFILE_PREFIX) or name == DEST_PROFILE_PREFIX:
+    if not dest_profile(kernel_feature):
         raise SystemExit(f"destination-native test-dest-id refused for profile {kernel_feature!r}")
     return ("test-dest-id",)
+
+
+def dest_profile(kernel_feature):
+    name = kernel_feature or ""
+    return name.startswith(DEST_PROFILE_PREFIX) and name != DEST_PROFILE_PREFIX
+
+
+def refuse_dest_dialog(kernel_feature, extra_env, environ):
+    """B's D3: the test-only dest-dialog ELF reaches only a `test-volume-dest-*` kernel.
+
+    Checked in both the builder's own env and the inherited environment, since
+    the kernel build sees their union.
+    """
+    if not dest_profile(kernel_feature) and any(
+            "NOS_DEST_DIALOG_ELF" in env for env in (extra_env or {}, environ)):
+        raise SystemExit(f"NOS_DEST_DIALOG_ELF refused for profile {kernel_feature!r}")
 SYSTEM_CLOCK_FEATURES = ("native-system-clock",)
 POWER_SYSTEM_FEATURES = ("native-system-power", "test-system-power-flush-error", "test-system-power-flush-timeout", "test-system-s3", "test-system-s3-reinit", "test-system-s3-held-completion")
 # H05-T5c: virtio-blk re-init after the wake and its labelled quarantine injections.
@@ -541,6 +556,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if "m6c" in kernel_feature:
             extra_env["NOS_M6C_ELF"] = str(build_users("m6c", sdk_runtime=use_sdk,
                 document_session=use_document_session).resolve())
+    refuse_dest_dialog(kernel_feature, extra_env, os.environ)
     for package, target, feature in (("os-loader", "x86_64-unknown-uefi", loader_feature), ("os-kernel", "x86_64-unknown-none", kernel_feature)):
         args = ["cargo", "+1.100.0", "build", "--locked", "--release", "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:

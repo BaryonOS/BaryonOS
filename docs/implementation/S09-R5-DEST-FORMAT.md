@@ -68,16 +68,27 @@ portal app (`build.py` lines 448–464), and passes `NOS_DEST_SERVICE_ELF` and
 **Dialog script for `dest-format`:**
 1. INFO: expect `NotFound` -19 (blank candidate, 2.6).
 2. FORMAT: expect `Ok`.
-3. INFO: expect `Ok`, with sequence 1, 0 entries and `next_free` 16.
-4. Print the reported values, then exit.
+3. INFO: expect `Ok`, with 0 entries, `next_free` 16 (formatted minus free
+   sectors) and formatted count 2040. INFO carries no catalog sequence, so
+   sequence 1 is checked through the disk oracle (section 7) and the
+   service's kernel-formatted `DEST:CATALOG:SEQ=` word, not through INFO.
+4. Exit. A failed reply latches the script (B's T2): no later step runs.
 
 The driver sends no BIND in this stage.
 
 ## 5. Kernel grants and counters
 
 - **Destination service:** BLOCK READ, WRITE and FLUSH on the disk-1 scope,
-  plus RECV on the control lane. It holds no `Entropy` handle.
-- **Dialog driver:** SEND on the control lane and RECV on its reply endpoint.
+  RECV on the control lane, and SEND on the driver's reply endpoint (B's
+  design GO c7386559783, SG1–SG4: no DERIVE, no TRANSFER, built only on the
+  `test-volume-dest-format` manifest path). It holds no `Entropy` handle.
+- **Dialog driver:** SEND on the control lane and RECV on its own reply
+  endpoint, nothing else. Both endpoints carry data-only messages: a reply
+  with an attached handle is refused (SG4).
+- **Masks.** `DEST:HANDLES:*` prints the rights mask of every dest handle:
+  the service's block READ|WRITE|FLUSH, control RECV and reply SEND; the
+  driver's control SEND and reply RECV; and a handle count per process,
+  proven with `stats`/`process_usage` after the originals are closed (SG2).
 - **Scope.** Disk-1 sectors 4..2044 (2040 sectors), so 2.6's formatted count
   is 2040. Sectors 0–3 and 2044–2047 are canaries that the runner checks are
   unchanged. This mirrors device 0's `FIRST_SECTOR` 4.
@@ -110,6 +121,7 @@ the fixed test ID `DEST-TEST-ONLY\x00\x01`), with host tests in
 `tests/test_volume_dest_format_check.py` covering one good run and each mutation
 below. After the run, `tools/destination_disk.py` parses the disk-1 image with the
 scope (4, 2040) taken from the profile. It requires:
+- an all-zero input scope (2.6), so a reused or pre-formatted image fails;
 - a mounted state, sequence 1, 0 records, `next_free` 16 and formatted count 2040;
 - copies A and B byte-identical, and the destination ID equal to the fixed test ID;
 - scope sectors 8–15 all zero;
