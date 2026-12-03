@@ -1129,7 +1129,14 @@ class SignedEvidenceTests(unittest.TestCase):
             with self.subTest(extra=extra):
                 self.rejects(name, f"entries outside the record.*{extra}")
             (self.root / RECORD_DIR / extra).unlink()
-        (self.root / RECORD_DIR / "README.md").write_text("Sanitised HW-FR record.\n")
+        # An allowed name must be a regular file: a README.md directory would admit unsanitised nested files.
+        readme = self.root / RECORD_DIR / "README.md"
+        readme.mkdir()
+        (readme / "raw.log").write_text("console text\n")
+        self.rejects(name, "entries outside the record.*README.md")
+        (readme / "raw.log").unlink()
+        readme.rmdir()
+        readme.write_text("Sanitised HW-FR record.\n")
         hw_evidence.validate_record(name, self.root)
 
     def test_prerequisite_binds_the_verified_sanitised_inventory(self):

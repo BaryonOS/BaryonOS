@@ -1171,7 +1171,9 @@ def _validate_record(name: str, root: Path, active: frozenset[str]) -> dict:
     # Default deny: the directory holds exactly one record, its signature, its two files and an optional README.
     allowed = {path.name, path.name + ".sig", "README.md", PurePosixPath(record["inventory"]["path"]).name,
                PurePosixPath(record["transcript"]["path"]).name}
-    extra = sorted(entry.name for entry in path.parent.iterdir() if entry.name not in allowed)
+    # An allowed name counts only as a regular file: a directory under it would admit unsanitised nested files.
+    extra = sorted(entry.name for entry in path.parent.iterdir()
+                   if entry.name not in allowed or entry.is_symlink() or not entry.is_file())
     _require(not extra, f"record directory holds entries outside the record (default deny): {', '.join(extra)}")
     for key in ("raw_inventory_sha256", "raw_serial_log_sha256"):
         _require(isinstance(record[key], str) and HEX64.fullmatch(record[key]) is not None,
