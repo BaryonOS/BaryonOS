@@ -654,8 +654,10 @@ mod tests {
 
     #[test]
     fn codec_round_trips_and_refuses_wrong_length_tag_and_kind() {
+        // A nonce issued by the dialog's own generator, not a literal.
+        let (_, nonce) = prompted(READ_UC);
         let p = Prompt {
-            nonce: 5,
+            nonce,
             requester: APP,
             session_key: S.key,
             user: S.user,
@@ -667,14 +669,14 @@ mod tests {
         let bytes = encode_prompt(&p);
         assert_eq!(decode_prompt(&bytes), Some(p));
         let dec = Decision {
-            nonce: 5,
+            nonce,
             verdict: 1,
             rights: 1,
             duration: 1,
         };
         let db = encode_decision(&dec);
         assert_eq!(decode_decision(&db), Some(dec));
-        assert_eq!(decode_keepalive(&encode_keepalive(5)), Some(5));
+        assert_eq!(decode_keepalive(&encode_keepalive(nonce)), Some(nonce));
         // Wrong length, tag or kind.
         assert_eq!(decode_decision(&db[..40]), None);
         assert_eq!(decode_prompt(&bytes[..64]), None);
@@ -812,7 +814,17 @@ mod tests {
         ));
         // D5/D6: the nonce was consumed.
         assert_eq!(allow(&mut d, nonce, RIGHT_READ, 1, 2), Decided::Refused);
-        assert_eq!(allow(&mut d, 0, RIGHT_READ, 1, 2), Decided::Refused);
+        // The nonce of a queued, never-prompted entry (0) addresses nothing.
+        assert_eq!(d.ask(OTHER, OBJ, REV, READ_UC, S, 2), Asked::Queued);
+        let queued = d
+            .pending
+            .iter()
+            .flatten()
+            .find(|e| e.requester == OTHER)
+            .unwrap()
+            .nonce;
+        assert_eq!(queued, 0);
+        assert_eq!(allow(&mut d, queued, RIGHT_READ, 1, 2), Decided::Refused);
         assert_eq!(d.refused, 3);
     }
 
