@@ -322,6 +322,9 @@ fn ask<T: Transport>(
                             let committed = broker
                                 .commit_decided(decided, session(observe, grant.requester), &grant)
                                 .is_ok();
+                            if !committed {
+                                route.dialog.commit_failed(&grant, now);
+                            }
                             let status = if committed { STATUS_OK } else { STATUS_DENIED };
                             return Ok((status, true));
                         }
