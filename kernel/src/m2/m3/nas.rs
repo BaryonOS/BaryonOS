@@ -184,6 +184,9 @@ const INTERRUPTED: u64 = 2;
 /// answered `Unknown`, then the administrator's Shutdown `ReopenRequired`.
 const FAULTED_EXIT: u64 = 4;
 const FAULTED: u64 = 3;
+/// Refusal stages: administrator word 40 once its request is out (10, 11)
+/// or its `Denied` reply checked (12). It then waits to be reaped.
+const REFUSED: u64 = 4;
 const WORDS: [u64; 8] = [40, 240, 400, 408, 416, 424, 448, 192];
 
 /// Exact boot-1 token replay (#110): private test handoff, never a product
@@ -298,11 +301,14 @@ struct Evidence {
     roles: [Option<[u64; 8]>; 4],
     kernel_tables: usize,
     repaired: u64,
+    /// The NAS's observe handle and the administrator's session key.
+    session: [u64; 2],
 }
 static mut EVIDENCE: Evidence = Evidence {
     roles: [None; 4],
     kernel_tables: 0,
     repaired: 0,
+    session: [0; 2],
 };
 fn evidence() -> &'static mut Evidence {
     // SAFETY: KERNEL held, interrupts disabled; borrow ends before scheduling.
@@ -545,6 +551,7 @@ pub(super) fn manifest(s: &mut State) {
     );
     // B5: from here every NAS session call must be session_of on the admin.
     session::probe_log::watch(admin);
+    evidence().session = [observe, key];
     serial::write(b"NAS:SESSION_BOOTSTRAP:PASS\n");
     require(e.check_invariants(), b"MANIFEST_ENGINE");
     let releasable: usize = s.processes[..4]
@@ -657,6 +664,14 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         s.processes[ADMIN].status = Status::Dying;
         s.cleanup(ADMIN);
     }
+    if REFUSAL
+        && evidence().roles[GUEST].is_some()
+        && evidence().roles[ADMIN].is_none()
+        && word(s, ADMIN, 40) == REFUSED
+        && word(s, NAS, if OTHER_USER { 408 } else { 416 }) != 0
+    {
+        refusal(s);
+    }
     if [ADMIN, NAS, GUEST]
         .iter()
         .any(|slot| evidence().roles[*slot].is_none())
@@ -672,6 +687,11 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         // Admin: UsageAt; Revoke Unknown, Usage and Shutdown ReopenRequired.
         // Guest: two Denied rights probes before the fault.
         [(1, 3), (1, 5), (0, 2)]
+    } else if REFUSAL {
+        // One UsageAt: no reply for an unbound or Locked administrator, a
+        // canonical Denied reply for an Active session of another user.
+        let other = u64::from(OTHER_USER);
+        [(0, other), (0, other), (0, 0)]
     } else if CRASH {
         // Revoke interrupt: the same requests, the revoke is never answered.
         [(2, 0), (6, 2), (4, 2)]
@@ -693,7 +713,13 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
             words[1] == 0
                 && words[2] == ok
                 && words[3] == errors
-                && words[4] == u64::from(slot == GUEST)
+                && words[4]
+                    == if REFUSAL {
+                        // Only the NAS's ingress refusal, never a guest probe.
+                        u64::from(slot == NAS && !OTHER_USER)
+                    } else {
+                        u64::from(slot == GUEST)
+                    }
                 && words[5] == 0
                 && (1..=65536).contains(&words[6]),
             b"ROLE_EVIDENCE",
@@ -719,7 +745,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"BROKER_STATE",
     );
     require(
-        if RECOVER {
+        if RECOVER || REFUSAL {
             published[1..] == [0, 0]
         } else {
             published[1] > 0 && published[2] > 0
@@ -789,9 +815,52 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"NAS:CASE:FAULT_PURGE:PASS\n"
     } else if FAULT_COMMIT {
         b"NAS:CASE:FAULT_COMMIT:PASS\n"
+    } else if ADMIN_UNBOUND {
+        b"NAS:CASE:ADMIN_UNBOUND:PASS\n"
+    } else if ADMIN_LOCKED {
+        b"NAS:CASE:ADMIN_LOCKED:PASS\n"
+    } else if OTHER_USER {
+        b"NAS:CASE:RECOVER_OTHER_USER:PASS\n"
     } else {
         b"NAS:CASE:NORMAL:PASS\n"
     });
     serial::write(b"M1:PASS\n");
     serial::exit(0x10)
+}
+/// P04 box 1 refusal verdict (K3, K5, B5). The NAS and the waiting
+/// administrator are reaped like the crash stages' administrator; the PASS
+/// rests on the kernel's own record of the NAS's one session call, never on
+/// what ring 3 reports about it. The read-only disk pins the unchanged state.
+fn refusal(s: &mut State) {
+    let admin = s.processes[ADMIN].pid;
+    for slot in [NAS, ADMIN] {
+        require(evidence().roles[slot].is_none(), b"REFUSAL_EXITED");
+        evidence().roles[slot] = Some(WORDS.map(|offset| word(s, slot, offset)));
+        s.processes[slot].status = Status::Dying;
+        s.cleanup(slot);
+    }
+    let [observe, key] = evidence().session;
+    let (log, count, total) = session::probe_log::of(NAS);
+    let call = log[0];
+    let (rax, head) = if ADMIN_UNBOUND {
+        (Error::Type.code(), [0; 3])
+    } else {
+        let state = if ADMIN_LOCKED {
+            SESSION_LOCKED
+        } else {
+            SESSION_ACTIVE
+        };
+        (0, [key, SESSION_USER, u64::from(state)])
+    };
+    require(
+        total == 1
+            && count == 1
+            && call.number == session::SESSION_OF
+            && call.args == [observe, admin]
+            && call.rax == rax
+            && call.record[..3] == head
+            && session::probe_log::foreign() == 0,
+        b"SESSION_REFUSAL",
+    );
+    serial::write(b"NAS:ADMIN_REFUSED:PASS\n");
 }

@@ -44,7 +44,11 @@ COUNTS = {"normal": [(16, 1), (27, 7), (11, 6)], "recover": [(4, 0), (4, 5), (0,
           "interrupt": [(2, 0), (6, 2), (4, 2)], "repair": [(4, 0), (4, 3), (0, 3)],
           "offline": [(3, 0), (8, 2), (5, 2)], "resume": [(3, 0), (15, 2), (12, 2)],
           "revoke_interrupt": [(2, 0), (6, 2), (4, 2)], "revoke_repair": [(4, 0), (4, 3), (0, 3)],
-          "fault_purge": [(1, 3), (1, 5), (0, 2)], "fault_commit": [(1, 3), (1, 5), (0, 2)]}
+          "fault_purge": [(1, 3), (1, 5), (0, 2)], "fault_commit": [(1, 3), (1, 5), (0, 2)],
+          "admin_unbound": [(0, 0), (0, 0), (0, 0)], "admin_locked": [(0, 0), (0, 0), (0, 0)],
+          "recover_other_user": [(0, 1), (0, 1), (0, 0)]}
+REFUSAL = ("admin_unbound", "admin_locked", "recover_other_user")
+READ_ONLY = ("recover", *REFUSAL)
 # Cold boots after a volume fault reuse an existing stage's kernel build.
 STAGE = {"fault_purge_repair": "revoke_repair", "fault_commit_resume": "resume"}
 FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
@@ -54,11 +58,13 @@ def transcript(case):
     case = STAGE.get(case, case)
     numbers = [("ADMIN_PID", 1), ("GUEST_PID", 4)]
     for slot, (ok, errors) in zip((1, 0, 3), COUNTS[case]):
+        denied = (slot == 0 and case in ("admin_unbound", "admin_locked")) if case in REFUSAL \
+            else slot == 3
         numbers.extend([("ROLE_SLOT", slot), ("RPC_OK", ok), ("RPC_ERRORS", errors),
-                        ("RIGHTS_DENIED", int(slot == 3)), ("STACK_TOUCHED", 4096)])
+                        ("RIGHTS_DENIED", int(denied)), ("STACK_TOUCHED", 4096)])
     numbers.extend([("ENTROPY_BYTES", 256), ("DISK_READS", 1),
-                    ("DISK_WRITES", int(case != "recover")),
-                    ("DISK_FLUSHES", int(case != "recover"))])
+                    ("DISK_WRITES", int(case not in READ_ONLY)),
+                    ("DISK_FLUSHES", int(case not in READ_ONLY))])
     head = ["NAS:REPLAY_INPUT:PASS"] if case == "recover" else []
     head += ["NAS:SESSION_BOOTSTRAP:PASS", "NAS:MANIFEST:PASS"]
     export = {"normal": ["NAS:REPLAY_EXPORT:PASS", "NAS:GUEST_OFFLINE:PASS"],
@@ -66,7 +72,8 @@ def transcript(case):
               "offline": ["NAS:NAS_OFFLINE:PASS"],
               "revoke_interrupt": ["NAS:REVOKE_INTERRUPTED:PASS"],
               "fault_purge": ["NAS:VOLUME_FAULT:PASS"],
-              "fault_commit": ["NAS:VOLUME_FAULT:PASS"]}.get(case, [])
+              "fault_commit": ["NAS:VOLUME_FAULT:PASS"],
+              **{refusal: ["NAS:ADMIN_REFUSED:PASS"] for refusal in REFUSAL}}.get(case, [])
     return "\n".join([*runner.BOOT, *head,
                       *[f"NAS:{name}:{value:020d}" for name, value in numbers],
                       *export, "NAS:BROKERS:PASS", "NAS:SESSION_TARGET:PASS",
@@ -102,6 +109,21 @@ class NasRunnerTests(unittest.TestCase):
         for case in runner.FEATURES:
             result = runner.evaluate(case, transcript(case), 33, False)
             self.assertEqual((result["admin_pid"], result["guest_pid"]), (1, 4))
+
+    def test_refusal_stages_need_the_kernel_verdict_and_a_read_only_disk(self):
+        for case in REFUSAL:
+            serial = transcript(case)
+            for bad in (serial.replace("NAS:ADMIN_REFUSED:PASS\n", ""),
+                        serial.replace("NAS:DISK_WRITES:00000000000000000000",
+                                       "NAS:DISK_WRITES:00000000000000000001"),
+                        # The NAS answered instead of refusing at ingress.
+                        serial.replace("NAS:RIGHTS_DENIED:00000000000000000001",
+                                       "NAS:RIGHTS_DENIED:00000000000000000000")):
+                with self.subTest(case=case):
+                    if bad == serial:
+                        continue
+                    with self.assertRaises(ValueError):
+                        runner.evaluate(case, bad, 33, False)
 
     def test_bad_exit_timeout_and_late_failure_rejected(self):
         serial = transcript("normal")
@@ -197,11 +219,13 @@ class NasRunnerTests(unittest.TestCase):
                          {"recover": "normal", "repair": "interrupt", "resume": "offline",
                           "revoke_repair": "revoke_interrupt", "fault_purge": "offline",
                           "fault_purge_repair": "fault_purge", "fault_commit": "offline",
-                          "fault_commit_resume": "fault_commit"})
+                          "fault_commit_resume": "fault_commit", "admin_unbound": "normal",
+                          "admin_locked": "normal", "recover_other_user": "normal"})
         self.assertEqual(list(runner.FEATURES),
                          ["normal", "recover", "interrupt", "repair", "offline", "resume",
                           "revoke_interrupt", "revoke_repair", "fault_purge",
-                          "fault_purge_repair", "fault_commit", "fault_commit_resume"])
+                          "fault_purge_repair", "fault_commit", "fault_commit_resume",
+                          "admin_unbound", "admin_locked", "recover_other_user"])
         self.assertEqual(runner.FEATURES["fault_purge"], "test-system-nas-fault-purge")
         self.assertEqual(runner.FEATURES["fault_commit"], "test-system-nas-fault-commit")
         self.assertEqual(runner.FEATURES["fault_purge_repair"], "test-system-nas-revoke-repair")

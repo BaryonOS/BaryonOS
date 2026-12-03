@@ -53,6 +53,13 @@ const REVOKE_REPAIR: u64 = 7;
 /// answers revoke's history PURGE (8) or snapshot COMMIT (9) with `Io`.
 const FAULT_PURGE: u64 = 8;
 const FAULT_COMMIT: u64 = 9;
+/// P04 box 1, on the normal image, read-only: the administrator is unbound
+/// (10), `Locked` (11) or an `Active` session of another FIXTURE user (12).
+const ADMIN_UNBOUND: u64 = 10;
+const ADMIN_LOCKED: u64 = 11;
+const OTHER_USER: u64 = 12;
+/// Refusal stages: administrator word 40 while it waits to be reaped.
+const REFUSED: u64 = 4;
 /// Word 40 = 3 and exit 4: the fixture exit of a NAS that saw the injected
 /// `Io` and is poisoned. Never 0 (success), 1 (step failure) or 2/3.
 const FAULTED: u64 = 3;
@@ -294,7 +301,14 @@ fn volume_storage(first_request: u64) -> VolumeStorage<Rpc> {
 fn server(mode: u64) -> ! {
     let recover = matches!(
         mode,
-        COLD | REPAIR | RESUME | REVOKE_REPAIR | FAULT_PURGE | FAULT_COMMIT
+        COLD | REPAIR
+            | RESUME
+            | REVOKE_REPAIR
+            | FAULT_PURGE
+            | FAULT_COMMIT
+            | ADMIN_UNBOUND
+            | ADMIN_LOCKED
+            | OTHER_USER
     );
     FAULT_OPERATION.store(
         match mode {
@@ -349,6 +363,8 @@ fn server(mode: u64) -> ! {
     }
     .unwrap_or_else(|_| fail(4));
     support::put(192, 1);
+    // A refusal stage reaps this process, so record the stack depth now too.
+    stack_mark();
     let observe = support::word(OBSERVE);
     // The kernel record of the kernel-supplied sender; any refusal is `None`.
     let session = |sender| native::session_of(observe, sender).ok();
@@ -837,6 +853,31 @@ fn guest_fault() -> ! {
     finish()
 }
 
+/// P04 box 1: one administrator request on the recovered store. Unbound or
+/// `Locked`, the NAS refuses at ingress and never replies; as another user,
+/// the core answers `Denied`. The kernel judges from its own session call log
+/// and reaps this process; it never reaches the bounded failure below.
+fn admin_refused(other_user: bool) -> ! {
+    let mut rpc = Rpc::new(56, 64, 160);
+    stack_mark();
+    if other_user {
+        rpc.call(Frame::new(Op::UsageAt, 1), Some(NasError::Denied));
+        support::put(40, REFUSED);
+    } else {
+        let mut request = Frame::new(Op::UsageAt, 1);
+        request.request = rpc.next;
+        let bytes = request.encode(false).unwrap_or_else(|_| fail(130));
+        // Publish the waiting marker first: the kernel may judge as soon as
+        // the NAS has refused, before this process runs again.
+        support::put(40, REFUSED);
+        send(rpc.send, TAG, &bytes).unwrap_or_else(|_| fail(131));
+    }
+    for _ in 0..LIMIT {
+        native::yield_now().unwrap_or_else(|_| fail(132));
+    }
+    fail(133)
+}
+
 /// Synthetic opaque bytes, not E2EE proof: revision 1 (boot 1), the edit
 /// queued while the NAS is down, and a stale edit from an older base.
 fn synthetic<const N: usize>(mul: usize, add: usize) -> [u8; N] {
@@ -1004,7 +1045,7 @@ fn guest_resume(resume: bool) -> ! {
 pub extern "C" fn nas_main() -> ! {
     native::check_abi().unwrap_or_else(|_| fail(97));
     let mode = support::word(112);
-    if mode > FAULT_COMMIT {
+    if mode > OTHER_USER {
         fail(98);
     }
     let recover = matches!(mode, COLD | REPAIR | REVOKE_REPAIR);
@@ -1014,6 +1055,9 @@ pub extern "C" fn nas_main() -> ! {
         (0, OFFLINE | RESUME) => admin_resume(mode == RESUME),
         (3, OFFLINE | RESUME) => guest_resume(mode == RESUME),
         (0, FAULT_PURGE | FAULT_COMMIT) => admin_fault(),
+        (0, ADMIN_UNBOUND | ADMIN_LOCKED | OTHER_USER) => admin_refused(mode == OTHER_USER),
+        // The guest has no part in the administrator refusal.
+        (3, ADMIN_UNBOUND | ADMIN_LOCKED | OTHER_USER) => finish(),
         (3, FAULT_PURGE | FAULT_COMMIT) => guest_fault(),
         (0, _) => admin(recover),
         (1, _) => server(mode),
