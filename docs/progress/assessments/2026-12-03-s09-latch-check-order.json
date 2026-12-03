@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/s09-spec-b-nits-2-3",
+  "task": "S09: place the facility-lost latch in the 2.2 check order (check 1a) and observe N45 (c) through state (B nits 2 and 3 on #747, issue #610)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Specification only: docs/implementation/S09-DESTINATION-SERVICE.md defines check 1a (facility probe and latch) after check 1 and before check 2, its high-water and state effects, qualifies the 4.3 latch text, adds the check-1a pairs to N28 and makes N45 (c) a state observation. The latch is not implemented in the host model; N28 check-1a rows and N45 stay open."
+}

@@ -43,7 +43,31 @@ pub enum ArtifactError {
     /// A write length is 0, above [`READ_CHUNK`] or ends past the artifact
     /// length; nothing was copied.
     Invalid,
+    /// A manifest names one principal more than once: no principal holds
+    /// two of `ARTIFACT_MAP`, `ARTIFACT_VERIFY` and `ARTIFACT_FILL` (B F2/C-R3c).
+    Exclusive,
     Frames(Error),
+}
+
+/// The one artifact right a manifest entry gives its principal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Map,
+    Verify,
+    Fill,
+}
+
+/// Manifest-load check (B C-R3c): refuse a manifest that names any principal
+/// in more than one `(principal, role)` entry, so no principal is ever given
+/// two of MAP, VERIFY and FILL. A repeated identical entry is refused too:
+/// each principal holds at most one artifact grant per generation.
+pub fn check_manifest(entries: &[(u64, Role)]) -> Result<(), ArtifactError> {
+    for (i, (principal, _)) in entries.iter().enumerate() {
+        if entries[i + 1..].iter().any(|(other, _)| other == principal) {
+            return Err(ArtifactError::Exclusive);
+        }
+    }
+    Ok(())
 }
 
 /// What a verdict, a read or a link is bound to.
@@ -261,8 +285,9 @@ impl Artifact {
 /// `u32::MAX` the id is permanently exhausted. A *grant* is a kernel-recorded
 /// rights handle (`ARTIFACT_MAP`, `ARTIFACT_VERIFY` or `ARTIFACT_FILL`) bound to the current
 /// generation; the kernel drops it when the handle is closed or its process
-/// exits. The single `ARTIFACT_FILL` grant is recorded with its process, which
-/// never gets a MAP or VERIFY grant within that generation (K C1). A new generation is refused while any grant of the previous one
+/// exits. The single `ARTIFACT_FILL` grant is recorded with its manifest
+/// principal, which never gets a MAP or VERIFY grant within that generation,
+/// also when it runs again under a new PID (K C1, B C-R3c). A new generation is refused while any grant of the previous one
 /// survives or while the previous object is not retired, so a stale handle
 /// can never name a newer artifact.
 #[derive(Debug, PartialEq, Eq)]
@@ -272,11 +297,11 @@ pub struct Registry {
     generation: u32,
     live: Option<Artifact>,
     grants: u16,
-    /// PID of the live generation's single `ARTIFACT_FILL` grant; never
-    /// cleared before the next `create` (B F3/F7: no second filler and no
-    /// resumed partial fill; K C1: that process never maps or verifies it).
-    /// shortcut: keyed on PID, which the kernel never reuses; a principal
-    /// restarted under a new PID within one generation is an R3c question.
+    /// Manifest principal of the live generation's single `ARTIFACT_FILL`
+    /// grant; never cleared before the next `create` (B F3/F7: no second
+    /// filler and no resumed partial fill; K C1: that principal never maps or
+    /// verifies it). Keyed on the principal, not the PID, so a restart under
+    /// a new PID changes nothing (B C-R3c).
     filler: Option<u64>,
 }
 
@@ -333,13 +358,14 @@ impl Registry {
         Ok(binding)
     }
 
-    /// Bind one MAP or VERIFY grant of process `pid` to the live generation.
-    /// Refused for a missing, `Rejected` or `Released` object, for the
-    /// process that held this generation's FILL grant (also after it was
-    /// dropped, K C1) and on counter overflow.
-    pub fn grant(&mut self, pid: u64) -> Result<Binding, ArtifactError> {
+    /// Bind one MAP or VERIFY grant of manifest `principal` to the live
+    /// generation. Refused for a missing, `Rejected` or `Released` object,
+    /// for the principal that held this generation's FILL grant (also after
+    /// it was dropped or under a new PID, K C1) and on counter overflow.
+    pub fn grant(&mut self, principal: u64) -> Result<Binding, ArtifactError> {
         let artifact = self.live.as_ref().ok_or(ArtifactError::State)?;
-        if self.filler == Some(pid) || matches!(artifact.state(), State::Rejected | State::Released)
+        if self.filler == Some(principal)
+            || matches!(artifact.state(), State::Rejected | State::Released)
         {
             return Err(ArtifactError::State);
         }
@@ -352,14 +378,14 @@ impl Registry {
     /// while it is `Empty` or `Filling` and at most once per generation, also
     /// after that grant was dropped. It counts in `grants` like any grant, so
     /// a surviving filler also blocks the next generation (B F1/F3/F7).
-    pub fn grant_fill(&mut self, pid: u64) -> Result<Binding, ArtifactError> {
+    pub fn grant_fill(&mut self, principal: u64) -> Result<Binding, ArtifactError> {
         let artifact = self.live.as_ref().ok_or(ArtifactError::State)?;
         if self.filler.is_some() || !matches!(artifact.state(), State::Empty | State::Filling) {
             return Err(ArtifactError::State);
         }
         let binding = artifact.binding();
         self.grants = self.grants.checked_add(1).ok_or(ArtifactError::Busy)?;
-        self.filler = Some(pid);
+        self.filler = Some(principal);
         Ok(binding)
     }
 
@@ -1054,6 +1080,47 @@ mod tests {
         release_and_free(&mut r, &mut f, b, &pages);
         let next = r.create(LEN, REF).unwrap();
         assert_eq!(r.grant(PID), Ok(next));
+    }
+
+    // K (R3c): the registry is keyed on the manifest principal, so the
+    // filler principal restarted under a new PID is still refused MAP,
+    // VERIFY and a second FILL; the PID never reaches the registry.
+    #[test]
+    fn registry_refuses_the_filler_principal_under_a_new_pid() {
+        const FILLER: u64 = 3;
+        const OTHER: u64 = 0;
+        let mut r = Registry::new(ID).unwrap();
+        let b = r.create(LEN, REF).unwrap();
+        let fill = r.grant_fill(FILLER).unwrap();
+        // The filler process exits; its principal starts again (new PID).
+        r.drop_grant(fill).unwrap();
+        for _ in 0..2 {
+            assert_eq!(r.grant(FILLER), Err(ArtifactError::State));
+            assert_eq!(r.grant_fill(FILLER), Err(ArtifactError::State));
+            assert_eq!(r.grants(), 0);
+        }
+        assert_eq!(r.grant(OTHER), Ok(b));
+    }
+
+    // B F2/C-R3c: a manifest giving one principal two or three of MAP,
+    // VERIFY and FILL is refused at load; distinct principals pass.
+    #[test]
+    fn manifest_refuses_one_principal_with_two_artifact_rights() {
+        use Role::{Fill, Map, Verify};
+        assert_eq!(check_manifest(&[]), Ok(()));
+        assert_eq!(check_manifest(&[(0, Verify), (1, Map), (3, Fill)]), Ok(()));
+        for pair in [[Map, Verify], [Map, Fill], [Verify, Fill]] {
+            for [a, b] in [pair, [pair[1], pair[0]]] {
+                let manifest = [(0, Verify), (7, a), (1, Map), (7, b)];
+                assert_eq!(check_manifest(&manifest), Err(ArtifactError::Exclusive));
+            }
+        }
+        let all = [(7, Map), (7, Verify), (7, Fill)];
+        assert_eq!(check_manifest(&all), Err(ArtifactError::Exclusive));
+        assert_eq!(
+            check_manifest(&[(7, Fill), (7, Fill)]),
+            Err(ArtifactError::Exclusive)
+        );
     }
 
     // Generation exhaustion is a permanent refusal, never a wrap to 0 or 1.

@@ -1281,6 +1281,14 @@ sanitisation tools.
    repository names, not a personal account or host, are classified by the
    owning specialist and B, checked against the environment without printing
    the value, and left unchanged.
+6. **Minimal change (3 December 2026).** A sanitisation replaces only tokens
+   classified as private under ADR-USERNAME-CLASSIFICATION-20261202 and part B
+   of ADR-HW-PRIVACY-ISOLATION-20261202. Public data, such as the project
+   owner's name as stated in the root `AGENTS.md` and public authorship
+   citations, stays unchanged. An extra mapping in an earlier pull request is
+   not a precedent. Source: B's classification C1 on #766
+   ([issuecomment-7383143157](https://github.com/BaryonOS/BaryonOS/pull/766#issuecomment-7383143157)),
+   recorded by G.
 
 **Authority and limits:** part B of ADR-HW-PRIVACY-ISOLATION-20261202 and the
 authority clause of that ADR are unchanged. History rewrite, force-push,
@@ -1657,6 +1665,28 @@ queue down and conflicts with the delegated merge mandate.
 
 **Consequence:** only real exceptions and substantive owner decisions reach the
 project owner; regular integration within the mandate is autonomous.
+
+**Amendment, 3 December 2026 — merge-queue build parallelism.** Recorded by G;
+the sources are CI's records on #494.
+- `max_entries_to_build` of ruleset 25967588 went from 3 to 4 on
+  2 December 2026 at 13:40:36Z
+  ([#494 issuecomment-7347268132](https://github.com/BaryonOS/BaryonOS/issues/494#issuecomment-7347268132)),
+  under the owner decision relayed by the PR guard in
+  [issuecomment-7347101415](https://github.com/BaryonOS/BaryonOS/issues/494#issuecomment-7347101415).
+- It went from 4 to 6 on 3 December 2026 at 16:27Z
+  ([#494 issuecomment-7384966239](https://github.com/BaryonOS/BaryonOS/issues/494#issuecomment-7384966239)).
+  The project owner approved this directly in the CI chat at about 16:25Z, in
+  answer to a CI question relayed by the PR guard. The readback is GraphQL
+  `maximumEntriesToBuild` = 6, and every other merge-queue parameter is
+  unchanged.
+- Conditions:
+  - The cap is 6; any higher value needs explicit owner approval.
+  - CI reverts to 4 on its own authority if runner pickup p95 exceeds 5 minutes
+    or the ejection cost clearly rises.
+  - CI reports pickup p95, queue wait p50/p90 and ejections on #494 after one
+    day, within its REST call cap.
+  - The other merge-queue settings, the required checks and the security gates
+    stay unchanged.
 
 ## ADR-KEYRING-LOCK-20261126 — Key erasure before S3 by kernel teardown of the Key Service instance
 
@@ -6385,6 +6415,13 @@ ID, date, status, context, alternatives, decision, rationale/sources, consequenc
 ## Implementation decisions — 27 October 2026
 
 **ADR-019 — Windows development package and read-only virtio ESP.** Rust 1.90.0/MSVC uses the existing Visual Studio 2026/SDK. QEMU 11.1.0 and the matching CODE/VARS pair come from the same recorded Windows package; hashes are recorded in docs/verification/toolchain-provenance.json. This is the permitted development variant, not the byte-identical reference build. The original IDE drive produced `Block node is read-only` before loader execution; the ESP therefore uses `if=virtio,readonly=on`. Every run receives its own ESP/VARS copy, without network or host disk. Actual cold boots and failure trials are recorded in docs/verification/boot-runs.json. Revise for other firmware/platforms; removing the separate tool directory restores the host without a global PATH change.
+
+> Note (3 December 2026, G): the `docs/verification/boot-runs.json` named above was
+> replaced on `main` by a removal-only sanitised copy in pull request #740. Its
+> provenance is `docs/verification/boot-runs-sanitised-20261202/PROVENANCE.json`;
+> the original stays readable as
+> `git show c5eb6529:docs/verification/boot-runs.json`. The decision itself is
+> unchanged.
 
 **ADR-020 — Fixed kernel span 32–48 MiB and BootInfo 1.1.** In the actual OVMF map, the original 2–18 MiB interval overlaps ACPI NVS and BootServicesData. AllocatePages rejected the reservation with EFI_NOT_FOUND; diagnosis in local build/run/smoke-fe68c261dd/result.json. The profile now uses `[0x02000000,0x03000000)`, the same 16 MiB. Loader, parser, linker and fixtures were changed together; the header is still 128 bytes with the same offsets, but explicitly requires ABI 1.1. ABI 1.0 is rejected. No occupied firmware memory is reused. The full acceptance sequence with these values passes. Rollback requires jointly adjusting both binaries/validator/linker and a demonstrably suitable firmware map; never introduce an address fallback alone.
 

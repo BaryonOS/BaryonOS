@@ -63,7 +63,9 @@ pub const ANCHOR: u64 = 1 << 17;
 /// non-delegable, one holder (the trusted session service).
 pub const SESSION_ISSUE: u64 = 1 << 18;
 /// A03: read the kernel record of a sender's session. Manifest-only and
-/// non-delegable (task-grant broker, later the dialog service).
+/// non-delegable. Holders are exactly those A03 spec 4.2 names: the task-grant
+/// broker, later the dialog service, and the NAS service for its administrator
+/// ingress only (P04).
 pub const SESSION_OBSERVE: u64 = 1 << 19;
 /// L01 R3b (ADR-L01-ARTIFACT-MAP-20261127, implementation addendum of
 /// 2026-12-03): fill one artifact generation in `Filling` and seal it.
@@ -1200,7 +1202,8 @@ impl Engine {
     pub fn create_session_issue(&mut self, owner: u64) -> Result<u64, Error> {
         self.create_console_source(owner, SESSION_ISSUE)
     }
-    /// Manifest-only: only kernel bootstrap gives a trusted broker this.
+    /// Manifest-only: only kernel bootstrap gives this to one of the holders
+    /// that `SESSION_OBSERVE` names (A03 spec 4.2).
     pub fn create_session_observe(&mut self, owner: u64) -> Result<u64, Error> {
         self.create_console_source(owner, SESSION_OBSERVE)
     }
@@ -1429,6 +1432,36 @@ impl Engine {
     pub fn session_query(&self, pid: u64, observe: u64, key: u64) -> Result<SessionRecord, Error> {
         self.session_observer(pid, observe)?;
         self.session_record(key)
+    }
+    /// Read-only audit (A03, B condition 3 on #536): writes the PID of every
+    /// live process with a handle to a live node carrying `right` and returns
+    /// `(holders, nodes)`. `nodes` counts every live node carrying `right`,
+    /// also one referenced only by a queued message. It reads node rights,
+    /// never an object-index range, so appended object types cannot widen it.
+    pub fn right_holders(&self, right: u64, out: &mut [u64; MAX_PROCESSES]) -> (usize, usize) {
+        let mut holders = 0;
+        for p in self.processes.iter().filter(|p| p.live) {
+            if p.slots[1..].iter().any(|s| {
+                self.node_live(s.node) && self.nodes[s.node.index as usize].rights & right != 0
+            }) {
+                out[holders] = p.pid;
+                holders += 1;
+            }
+        }
+        let nodes = self
+            .nodes
+            .iter()
+            .filter(|n| n.live && n.rights & right != 0)
+            .count();
+        (holders, nodes)
+    }
+    /// Read-only audit (A03): sessions that are not free (Active, Locked or
+    /// still Retiring).
+    pub fn live_sessions(&self) -> usize {
+        self.sessions
+            .iter()
+            .filter(|s| s.state != SESSION_FREE)
+            .count()
     }
     fn check_console_source(
         &self,

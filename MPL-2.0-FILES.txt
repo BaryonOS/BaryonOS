@@ -754,6 +754,7 @@ tools/m6c_disk.py
 tools/m6c_faults.py
 tools/materiaal_cold.py
 tools/mutate_volume.py
+tools/net_baseline.py
 tools/net_test_peer.py
 tools/network_dhcp_peer.py
 tools/network_service_peer.py
@@ -837,6 +838,7 @@ tools/tests/test_materiaal_host_count.py
 tools/tests/test_materiaal_host_scenarios.py
 tools/tests/test_materiaal_preview.py
 tools/tests/test_materiaal_probe.py
+tools/tests/test_net_baseline.py
 tools/tests/test_network_dhcp_peer.py
 tools/tests/test_package_windows_qemu.py
 tools/tests/test_random.py

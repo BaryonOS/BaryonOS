@@ -165,9 +165,10 @@ Sources: [cold-freshness anchor](COLD-FRESHNESS-ANCHOR.md) and
 ADR-L01-ARTIFACT-MAP-20261127 maps one sealed, verified, read-only and
 non-executable artifact (model weights) into a process at PDPT entry 2. The
 four calls below exist only in the `native-ai-artifact` TEST profile and
-return `-2 ENOSYS` in every other profile. `0xA4` and `0xA5` are planned for
-the ring-3 fill path (subsection below) and return `-2` until that dispatch
-exists; `0xA6`–`0xAF` stay reserved and return `-2` in every profile. The existing ABI version applies. The
+return `-2 ENOSYS` in every other profile. `0xA4` and `0xA5` belong to
+the ring-3 fill path (subsection below); only the `native-ai-artifact-load`
+TEST sub-profile dispatches them, and they return `-2` everywhere else,
+including in `native-ai-artifact` alone; `0xA6`–`0xAF` stay reserved and return `-2` in every profile. The existing ABI version applies. The
 `native-ai-artifact` profile dispatches them
 ([`ai_artifact.rs`](../../kernel/src/m2/m3/ai_artifact.rs), runner
 `tools/run_ai_artifact.py`) over a kernel-filled synthetic artifact. The reference
@@ -235,16 +236,20 @@ previous generation survives, and generations are never reused. Sources:
 [K's interface answers](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7219369139)
 and [B's rights review](https://github.com/BaryonOS/BaryonOS/pull/633#issuecomment-7222078227).
 
-#### L01 R3 ring-3 fill path (planned dispatch)
+#### L01 R3 ring-3 fill path (`native-ai-artifact-load` TEST dispatch)
 
 Status: the policy below is implemented and host-tested in
 [`kernel-core`](../../crates/kernel-core/src/artifact.rs) (fill counter,
 `write`, seal precondition, single fill grant per generation,
 `artifact_write_plan`) and
 [`capability-core`](../../crates/capability-core/src/lib.rs) (`ARTIFACT_FILL`,
-bit `1 << 20`, allocated by K on #777, pairwise exclusion). No profile dispatches `0xA4` or `0xA5`
-yet. Native dispatch is planned behind the sub-feature
-`native-ai-artifact-load` of the artifact profile (R3c); the
+bit `1 << 20`, allocated by K on #777, pairwise exclusion). Since R3c slice 2a (#822), the TEST
+sub-feature `native-ai-artifact-load` dispatches `0xA4` and `0xA5`
+(`fill_write`, `fill_seal` in [`ai_artifact.rs`](../../kernel/src/m2/m3/ai_artifact.rs)):
+the `ARTIFACT_FILL` check first, then the argument words, then the whole
+source plan. The manifest grants no `ARTIFACT_FILL` yet, so the native
+evidence covers the refusal without the right (`Type`, artifact unchanged);
+the ring-3 filler and the loader path follow in slice 2b. The
 `native-ai-artifact` profile alone keeps returning `-2` for `0xA4`–`0xAF`.
 In `native-ai-artifact` the kernel test fill already goes through the same
 bounded fill counter. Decision: implementation addendum of 3 December 2026
@@ -286,12 +291,19 @@ Sources: [B's ruling F1–F8](https://github.com/BaryonOS/BaryonOS/issues/534#is
 [K's conditions](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376628858)
 and [G's addendum ruling](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376660770).
 
-### A03 session principal (`test-session-principal` TEST profile)
+### A03 session principal (`test-session-principal` and `native-task-grant-volume` profiles)
 
 ADR-K-SESSION-PRINCIPAL-20261202 gives the A03 session principal the block
-`0xD0`–`0xDF`. The five calls below exist only in the single-CPU
-`test-session-principal` TEST profile and return `-2 ENOSYS` in every other
-profile, as do the reserved numbers `0xD5`–`0xDF` in every profile. These
+`0xD0`–`0xDF`. The five calls below exist in the single-CPU
+`test-session-principal` TEST profile. The single-CPU
+`native-task-grant-volume` profile (A03 slice K, #536) has only the
+observer calls `0xD0` and `0xD1`; its manifest binds the sessions, no process
+there holds `SESSION_ISSUE`, and `0xD2`–`0xD4` return `-2 ENOSYS` before
+argument validation. That profile is a QEMU acceptance fixture for the
+observer path, not a product issuer model: the boot manifest, not a
+process, opens and binds the sessions. Every other profile returns
+`-2 ENOSYS` for all five, and every profile does so for the reserved
+numbers `0xD5`–`0xDF`. These
 are syscall numbers in RAX for `int 0x80`; they are unrelated to the LAPIC
 timer IDT vector `0xd0`. The existing ABI version applies. Every unused
 argument must be 0, else `-1 EINVAL`. The engine checks the right on the

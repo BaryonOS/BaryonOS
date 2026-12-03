@@ -151,7 +151,15 @@ fn actual_core_volume_outcome_matches_independent_python_probe_oracle() {
         bytes[8..16].copy_from_slice(&pid.to_le_bytes());
         Principal(bytes)
     };
-    let (admin, guest) = (principal(11), principal(12));
+    // P04 box 1: the administrator is the A03 session principal of FIXTURE
+    // user 1, as the native probe stores it; the guest keeps its PID binding.
+    let admin = {
+        let mut bytes = [0; 32];
+        bytes[..8].copy_from_slice(b"NOSUSER1");
+        bytes[8..16].copy_from_slice(&1u64.to_le_bytes());
+        Principal(bytes)
+    };
+    let guest = principal(12);
     let local = Local::fresh();
     let mut work = Box::new(Workspace::new());
     let mut entropy = TestEntropy(20);
@@ -281,7 +289,15 @@ fn interrupted_evict_purge_matches_native_oracle_before_and_after_repair() {
         bytes[8..16].copy_from_slice(&pid.to_le_bytes());
         Principal(bytes)
     };
-    let (admin, guest) = (principal(11), principal(12));
+    // P04 box 1: the administrator is the A03 session principal of FIXTURE
+    // user 1, as the native probe stores it; the guest keeps its PID binding.
+    let admin = {
+        let mut bytes = [0; 32];
+        bytes[..8].copy_from_slice(b"NOSUSER1");
+        bytes[8..16].copy_from_slice(&1u64.to_le_bytes());
+        Principal(bytes)
+    };
+    let guest = principal(12);
     let local = Local::fresh();
     let mut work = Box::new(Workspace::new());
     let mut entropy = TestEntropy(20);

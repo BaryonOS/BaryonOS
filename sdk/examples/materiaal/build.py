@@ -10,6 +10,7 @@ EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment
+from build_users import path_remaps
 
 def main() -> int:
     environment = toolchain_environment()
@@ -18,7 +19,7 @@ def main() -> int:
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2",
-             f"--remap-path-prefix={ROOT}=/nieuw-os"]
+             *path_remaps(environment)]
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-materiaal"))
     command = ["cargo", "+1.100.0", "build", "--offline", "--locked", "--release",

@@ -1004,7 +1004,7 @@ class WorkflowContractTests(unittest.TestCase):
                 observed[tokens[-1]] = tokens[0]
         self.assertEqual(observed, {
             case: f"NOS_BUILD_DIR=$GITHUB_WORKSPACE/build/n01-ci-{case}"
-            for case in ("normal", "client-exit", "revoke", "helper", "device-reset", "exhaustion")
+            for case in ("normal", "client-exit", "revoke", "helper", "device-reset", "exhaustion", "baseline", "baseline-leak")
         })
         preserve, = [step for step in service["steps"]
                      if step.get("uses") == "./.github/actions/preserve-evidence"]
@@ -2196,7 +2196,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 }, set(workflow["on"][event]["paths"]))
 
     def test_task_grant_volume_cases_run_in_their_own_gate(self):
-        """A03-T2c-2: both volume cases run isolated in one rwa nas-core job, never in ci.yml."""
+        """A03-T2c-2 and slice K: the three volume cases run isolated in one rwa nas-core job, never in ci.yml."""
         job = self.workflows[".github/workflows/nas-core.yml"]["jobs"]["task-grant-volume"]
         self.assertEqual(job["name"], "task-grant-volume")
         self.assertEqual(job["timeout-minutes"], "20")
@@ -2206,7 +2206,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             self.assertNotIn(key, job)
         runs = "\n".join(step.get("run", "") for step in job["steps"])
         for feature, case in (("native-task-grant-volume", "volume"),
-                              ("test-task-grant-volume-denied", "volume-denied")):
+                              ("test-task-grant-volume-denied", "volume-denied"),
+                              ("test-task-grant-volume-session-observe", "volume-session-observe")):
             with self.subTest(case=case):
                 step, = [step for step in job["steps"] if f"--case {case}\n" in step.get("run", "")]
                 build_dir = f'NOS_BUILD_DIR="$PWD/build/ci-task-grant-{case}"'
