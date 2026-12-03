@@ -3,7 +3,7 @@
 ## Contract en bron
 
 Basis `78ff7c03b015ad16fe665ae7df9fe239d078e08d` (main), eigen worktree
-`/home/simon/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-next`,
+`<home>/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-next`,
 branch `platform/terminal-next-20261103`.
 
 Doel: bestaande JPEG-decode en EXIF-orientatie verbinden met de bestaande
@@ -101,7 +101,7 @@ de volledige codecheckpointbron gebonden, niet aan de latere documenthead.
 Gebruikte bestaande omgeving:
 
 ```sh
-export PATH=/tmp/nieuw-os-c-toolchain/bin:/home/simon/.cargo/bin:/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu:$PATH
+export PATH=/tmp/nieuw-os-c-toolchain/bin:<home>/.cargo/bin:<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu:$PATH
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=/tmp/nieuw-os-c-toolchain/cc-wrapper
 export COMPILER_PATH=/tmp/nieuw-os-c-toolchain/root/usr/libexec/gcc/x86_64-linux-gnu/15
 export LIBRARY_PATH=/tmp/nieuw-os-c-toolchain/root/usr/lib/x86_64-linux-gnu:/tmp/nieuw-os-c-toolchain/root/usr/lib/gcc/x86_64-linux-gnu/15

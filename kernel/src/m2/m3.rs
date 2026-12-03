@@ -99,6 +99,42 @@ compile_error!("native-fpu is a separate M3 acceptance profile");
 compile_error!("native-ai-job is a separate single-CPU M3 acceptance profile");
 #[cfg(feature = "native-ai-job")]
 mod ai_job;
+// L01 S1 (ADR-L01-ARTIFACT-MAP-20261127): one CPU, M4 capability engine, its
+// own three-process fixture; no other M4 acceptance or device profile.
+#[cfg(all(
+    feature = "native-ai-artifact",
+    any(
+        feature = "native-ai-job",
+        feature = "native-fpu",
+        feature = "native-qsim",
+        feature = "native-qsim-job",
+        feature = "native-memory",
+        feature = "process-memory",
+        feature = "ipc-wait",
+        feature = "native-smp",
+        feature = "native-smp-m3",
+        feature = "framebuffer",
+        feature = "display-input",
+        feature = "milestone-m5",
+        feature = "native-sdk-app",
+        feature = "native-supervisor",
+        feature = "native-keyring",
+        feature = "native-system",
+        feature = "native-update",
+        feature = "native-volume",
+        feature = "native-display-probe",
+        feature = "native-acpi-s3",
+        feature = "acpi-s3-core",
+        feature = "native-acpi-s5",
+        feature = "native-system-power",
+        feature = "native-tpm-crb",
+        feature = "native-cap-digest-bench",
+        feature = "native-smp-m3-ipc"
+    )
+))]
+compile_error!("native-ai-artifact is a separate single-CPU M4 acceptance profile");
+#[cfg(feature = "native-ai-artifact")]
+mod ai_artifact;
 #[cfg(feature = "native-cap-digest-bench")]
 mod cap_bench;
 #[cfg(all(
@@ -312,6 +348,7 @@ const KEYRING_APP_ELF: &[u8] = include_bytes!(env!("NOS_KEYRING_APP_ELF"));
     not(feature = "milestone-m5"),
     not(feature = "native-qsim-job"),
     not(feature = "native-sdk-app"),
+    not(feature = "native-ai-artifact"),
     not(feature = "native-supervisor"),
     not(feature = "native-keyring"),
     not(feature = "native-display-probe"),
@@ -734,6 +771,13 @@ fn process_elf(slot: usize) -> &'static [u8] {
         _ => panic!("AI job acceptance has two processes"),
     }
 }
+#[cfg(feature = "native-ai-artifact")]
+fn process_elf(slot: usize) -> &'static [u8] {
+    match slot {
+        0..=2 => include_bytes!(env!("NOS_AI_ARTIFACT_ELF")),
+        _ => panic!("artifact acceptance has three processes"),
+    }
+}
 #[cfg(feature = "native-sdk-app")]
 fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
@@ -817,6 +861,7 @@ fn process_elf(slot: usize) -> &'static [u8] {
     feature = "native-memory",
     feature = "native-fpu",
     feature = "native-ai-job",
+    feature = "native-ai-artifact",
     feature = "native-sdk-app",
     feature = "native-volume",
     feature = "native-update",
@@ -1024,6 +1069,7 @@ impl State {
             || cfg!(feature = "native-qsim")
             || cfg!(feature = "native-qsim-job")
             || cfg!(feature = "native-sdk-app")
+            || cfg!(feature = "native-ai-artifact")
             || cfg!(feature = "native-supervisor")
             || cfg!(feature = "native-keyring")
         {
@@ -1060,6 +1106,7 @@ impl State {
             not(feature = "milestone-m5"),
             not(feature = "native-qsim-job"),
             not(feature = "native-sdk-app"),
+            not(feature = "native-ai-artifact"),
             not(feature = "native-supervisor"),
             not(feature = "native-keyring"),
             not(feature = "native-display-probe"),
@@ -1071,6 +1118,8 @@ impl State {
         }
         #[cfg(feature = "native-sdk-app")]
         sdk_app::manifest(self);
+        #[cfg(feature = "native-ai-artifact")]
+        ai_artifact::manifest(self);
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         supervisor::manifest(self);
         #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
@@ -1367,6 +1416,9 @@ impl State {
         // their writable startup words are data, never a kernel invariant.
         #[cfg(not(feature = "native-window-session"))]
         assert_eq!(read_word(p.physical(DATA + 16)), p.pattern);
+        // L01: PDPT entry 2 is empty or exactly the verified artifact link.
+        #[cfg(feature = "native-ai-artifact")]
+        ai_artifact::audit_window(p.pid, tables);
     }
     fn audit(&self) {
         for i in 0..self.amount {
@@ -1389,6 +1441,7 @@ impl State {
             not(feature = "milestone-m5"),
             not(feature = "native-qsim-job"),
             not(feature = "native-sdk-app"),
+            not(feature = "native-ai-artifact"),
             not(feature = "native-supervisor"),
             not(feature = "native-keyring"),
             not(feature = "native-display-probe"),
@@ -1435,6 +1488,8 @@ impl State {
         if let Some(next) = sdk_app::poll(state) {
             return Some(next);
         }
+        #[cfg(feature = "native-ai-artifact")]
+        ai_artifact::poll(state);
         #[cfg(any(feature = "native-qsim", feature = "native-smp-m3-soak"))]
         if let Some(next) = qsim::poll(state) {
             return Some(next);
@@ -1605,6 +1660,7 @@ impl State {
                     if !cfg!(feature = "native-qsim")
                         && !cfg!(feature = "native-qsim-job")
                         && !cfg!(feature = "native-sdk-app")
+                        && !cfg!(feature = "native-ai-artifact")
                         && !cfg!(feature = "native-fpu")
                         && !cfg!(feature = "native-ai-job")
                         && !cfg!(feature = "native-memory")
@@ -1755,6 +1811,10 @@ impl State {
         let mut address = p.paging.take().unwrap();
         #[cfg(feature = "fpu-context")]
         fpu::clear(slot);
+        // L01: exit and termination unlink a remaining artifact link and drop
+        // the PID's artifact grant before authority and tables go away.
+        #[cfg(feature = "native-ai-artifact")]
+        ai_artifact::detach(p.pid, &mut address);
         retire_authority(slot, p.pid);
         let free_before = self.free_count();
         let released = p.count + p.kernel_frames.len() + address.owned_table_count();
@@ -1933,6 +1993,11 @@ impl State {
             sdk_app::observe_exit(self, slot, counter);
             return;
         }
+        #[cfg(feature = "native-ai-artifact")]
+        {
+            ai_artifact::observe_exit(self, slot, counter);
+            return;
+        }
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         {
             supervisor::observe_exit(self, slot, counter);
@@ -1959,6 +2024,7 @@ impl State {
             not(feature = "milestone-m5"),
             not(feature = "native-qsim-job"),
             not(feature = "native-sdk-app"),
+            not(feature = "native-ai-artifact"),
             not(feature = "native-supervisor"),
             not(feature = "native-keyring"),
             not(feature = "native-display-probe"),
@@ -2043,6 +2109,11 @@ impl State {
             sdk_app::observe_fault(self, slot, context, counter);
             return;
         }
+        #[cfg(feature = "native-ai-artifact")]
+        {
+            ai_artifact::observe_fault(self, slot, context, counter);
+            return;
+        }
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         {
             supervisor::observe_fault(self, slot, context, counter);
@@ -2069,6 +2140,7 @@ impl State {
             not(feature = "milestone-m5"),
             not(feature = "native-qsim-job"),
             not(feature = "native-sdk-app"),
+            not(feature = "native-ai-artifact"),
             not(feature = "native-supervisor"),
             not(feature = "native-keyring"),
             not(feature = "native-display-probe"),
@@ -2386,6 +2458,15 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
+        // L01: the whole 0xA0-0xAF block is profile-owned; 0xA4-0xAF are -2.
+        #[cfg(feature = "native-ai-artifact")]
+        let supervisor_call = supervisor_call || matches!(number, 0xA0..=0xAF);
+        #[cfg(feature = "native-ai-artifact")]
+        if matches!(number, 0xA0..=0xAF) {
+            let (rax, rdx) = ai_artifact::syscall(state, current, number, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
         #[cfg(feature = "ipc-wait")]
         let supervisor_call = supervisor_call || number == 0x22;
         #[cfg(feature = "ipc-wait")]
@@ -2406,6 +2487,10 @@ fn event(source: *const u64) -> *const u64 {
             let (rax, rdx) = m4::syscall(state, current, number, args);
             #[cfg(feature = "milestone-m6b")]
             m5::ipc_result(current, number, rax);
+            #[cfg(feature = "native-ai-artifact")]
+            if matches!(number, 0x10 | 0x12) {
+                ai_artifact::after_close(state, current);
+            }
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
