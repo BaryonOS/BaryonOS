@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "4e745a5708298a9b58eefb9091fc3b7c7cc74140",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/s09-r4-bindings-host-20261202",
+  "task": "S09 route step R4: host implementation of the volume read-only and create-only endpoint bindings with tests N19/N20",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. volume-core enforces per-endpoint ReadOnly and CreateOnly bindings per VOLUME-ENDPOINT-BINDINGS.md revision 3 with host tests N19-N20h and a mutation run; the 35-stage native M6e gate still passes on the changed service. Host evidence only: the native binding mapping and native N19/N20 (R5/R6/R8) and S09 acceptance remain open."
+}

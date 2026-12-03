@@ -108,6 +108,7 @@ Graphify is not available to the cloud agent (OAuth).
 
 ## Local additions (optional)
 
-- A local session may keep a dated handoff file and the downloaded model files
-  in an untracked scratch directory outside the repository; their location is
-  recorded in the local session only, never in the repository.
+A local session may keep a private handoff and the oracle's model directory
+outside the checkout (pointed to by `NOS_QWEN_DIR`). Their locations stay in
+the private handoff; public text names only the repository, branch, HEAD and
+GitHub links (ADR-HW-PRIVACY-ISOLATION-20261202, part B).
