@@ -377,6 +377,26 @@ class TpmSeedRetryTests(unittest.TestCase):
         self.assertEqual(len(tpm.sock.sent), tpm_seed.RETRIES)
 
 
+class TpmAnchorTemplateTests(unittest.TestCase):
+    """The anchor seed's chain and template are the Rust golden vectors and frozen Names (no swtpm needed)."""
+
+    def setUp(self):
+        self.root = Path(__file__).resolve().parents[2]
+
+    def test_genesis_is_the_rust_golden_vector(self):
+        source = (self.root / "crates/update-core/tests/anchor_chain_model.rs").read_text()
+        body = source.split("fn golden_vectors()", 1)[1].split("\n}\n", 1)[0]
+        self.assertEqual(re.findall(r'"([0-9a-f]{64})"', body)[:3],
+                         [tpm_seed._INSTANCE.hex(), tpm_seed.GENESIS_EVENT.hex(), tpm_seed.GENESIS_CHAIN.hex()])
+
+    def test_anchor_names_before_and_after_written_are_the_frozen_rust_names(self):
+        source = (self.root / "crates/update-core/tests/trial_tpm_constants.rs").read_text()
+        block = source.split("anchor_domain(0).unwrap()", 1)[1].split("NV_HAUTH", 1)[0]
+        self.assertEqual(re.findall(r'"(000b[0-9a-f]{64})"', block),
+                         [tpm_seed.nv_name(tpm_seed.ANCHOR0, attributes, b"", 32).hex()
+                          for attributes in (tpm_seed.ATTR_ANCHOR, tpm_seed.ATTR_ANCHOR | tpm_seed.WRITTEN)])
+
+
 @unittest.skipUnless(shutil.which("swtpm"), "NOT RUN: swtpm absent")
 class TpmSeedTests(unittest.TestCase):
     """The seeds build the frozen trial_tpm templates and read back only public state."""
@@ -458,6 +478,22 @@ class TpmSeedTests(unittest.TestCase):
                     record = tpm.lrec()
                 self.assertEqual(record[:48], tpm_seed.LREC_MAGIC + bytes(40))
                 self.assertEqual(state["lrec"]["sha256"], hashlib.sha256(record).hexdigest())
+
+    def test_anchor_seeds_leave_the_golden_genesis_or_no_index(self):
+        states = {}
+        for name in ("fresh", "anchor-unseeded", "anchor-seeded"):
+            (self.directory / name / "state").mkdir(parents=True)
+            states[name] = tpm_seed.seed(*self.tool, self.directory / name, name)
+        self.assertEqual(states["anchor-unseeded"], states["fresh"])
+        self.assertEqual(states["fresh"]["anchor"], {"rc": 0x18B})
+        written = tpm_seed.ATTR_ANCHOR | tpm_seed.WRITTEN
+        self.assertEqual(states["anchor-seeded"]["anchor"],
+                         {"attributes": written, "name": tpm_seed.nv_name(tpm_seed.ANCHOR0, written, b"", 32).hex(),
+                          "sha256": hashlib.sha256(tpm_seed.GENESIS_CHAIN).hexdigest()})
+        # Only the anchor index differs from a fresh TPM, and it survives a restart of the swtpm.
+        self.assertEqual(states["anchor-seeded"] | {"anchor": states["fresh"]["anchor"]}, states["fresh"])
+        self.assertEqual(tpm_seed.snapshot(*self.tool, self.directory / "anchor-seeded"), states["anchor-seeded"])
+
 
 if __name__ == "__main__":
     unittest.main()
