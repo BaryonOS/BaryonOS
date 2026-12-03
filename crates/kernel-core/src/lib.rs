@@ -17,8 +17,8 @@ pub fn physical_page_fits(address: u64, width: u8) -> bool {
             .is_some_and(|end| end <= 1u64 << width)
 }
 pub mod artifact;
-pub mod dest_scope;
 pub mod cycle;
+pub mod dest_scope;
 pub mod device_execution;
 pub mod user;
 

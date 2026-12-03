@@ -175,6 +175,7 @@ fn a_failed_reply_latches_the_script() {
         broker: &mut disk,
         verifier: &mut NoVerifier,
         entropy: &mut TestId,
+        facility: &mut LiveFacility,
     };
     let good = service.handle(meta, &request, &mut env).reply.unwrap();
     let mut bad = good;

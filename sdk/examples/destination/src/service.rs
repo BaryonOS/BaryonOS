@@ -20,13 +20,14 @@ mod support;
 
 use destination_core::{
     device::{Broker, Request},
-    service::{Env, Meta, Service, Source, Summary, Verifier},
+    service::{Env, Facility, Meta, Service, Source, Summary, Verifier},
     wire::{self, SIZE},
     Status, SECTOR,
 };
 use destination_native::TestId;
 use nieuw_os_sdk_runtime::{
     block::READ_MAX, native, BlockDevice, Error, Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
+    WaitCondition,
 };
 
 /// Formatted sector count of the profile (kernel `dest_scope::SECTORS`).
@@ -56,6 +57,21 @@ fn code(error: Error) -> i64 {
 struct NativeBroker {
     device: BlockDevice,
     pending: Option<(u8, u64, [u8; SECTOR])>,
+}
+
+/// Check 1a (B's design (a)): a non-consuming IPC_WAIT readiness query on
+/// the reply SEND handle with deadline 0. C1: any `Ok` mask, 0 (full queue or
+/// no readiness) included, is a live facility; every error, non-kernel ones
+/// included, is loss. Nothing is sent, so no byte reaches the dialog.
+struct ReplyProbe(SendEndpoint);
+
+impl Facility for ReplyProbe {
+    fn probe(&mut self) -> Result<(), i32> {
+        match native::ipc_wait(&[WaitCondition::send(self.0)], 0) {
+            Ok(_) => Ok(()),
+            Err(error) => Err(code(error) as i32),
+        }
+    }
 }
 
 impl NativeBroker {
@@ -152,6 +168,7 @@ fn serve(
     reply: SendEndpoint,
 ) -> ! {
     let mut handled = 0;
+    let mut facility = ReplyProbe(reply);
     loop {
         if support::word(464) == 1 {
             report(service, handled);
@@ -182,6 +199,7 @@ fn serve(
             broker: &mut *broker,
             verifier: &mut NoVerifier,
             entropy: &mut TestId,
+            facility: &mut facility,
         };
         let outcome = service.handle(meta, &body, &mut env);
         if outcome.close_caps || message.cap_count() != 0 {
