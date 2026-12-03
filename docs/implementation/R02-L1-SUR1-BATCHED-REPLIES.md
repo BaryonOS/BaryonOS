@@ -260,6 +260,9 @@ before the closing tile.
   - `batch_start`: the client's monotonic tick, read through the existing
     `reply_deadline` before the batch's first `Begin` or `SolidBegin` is sent. The batch
     deadline is D = `batch_start + 150` (`REPLY_DEADLINE_TICKS`), once per batch.
+  - Before each later tile's `Begin` or `SolidBegin`, the client reads the clock once and
+    fails with `Interrupted` if D has passed. No tile of the batch is therefore started
+    after D. This costs at most three clock calls per batch beside the read that fixes D.
   - During sends, every `EAGAIN` retry reads the clock with `reply_deadline(0)` and fails
     with `Interrupted` once the clock reaches D. This adds no system call number, but it
     costs one extra clock call, a kernel entry, per `EAGAIN` retry; the `EAGAIN` count
@@ -355,15 +358,15 @@ changed client-supplied values are the header version and `Commit.arg0`, so B's 
 | A3 | A | Materiaal, batched `step_interactive` with the middle tile rejected: no digest-cache entry is written for the batch; after the rebind the tile is repainted; the presented frame equals that of a version-1 run with the same rejection. | `sdk/examples/materiaal/tests/retained_digest.rs` |
 | B1 | B | Batched session with a transport that accepts every send, never replies and advances its clock during the sends: the wait uses D = `batch_start + 150`, not a deadline taken after the closing `Commit`, and ends with `Interrupted { delivery: Enqueued }` after one final receive, with no earlier error. | `ui/surface-protocol/src/client.rs` (with the existing silent-transport tests) |
 | B2 | B | Same, but the transport returns `EAGAIN` after N sends while its clock advances: `Interrupted` once the clock reaches D, before the poll budget is used up and before any reply. | `ui/surface-protocol/src/client.rs` |
-| B3 | B | Native s1 and s2 window-session runs with batching: no spurious Delivery error (`raw_qemu_exit` 33, `passed=true`), and the maximum batch duration is recorded. This repeats #589's acceptance. | `native-window-session.yml` |
+| B3 | B | Native s1 and s2 window-session runs with batching, including the library, read-only and cold legs: no spurious Delivery error (`raw_qemu_exit` 33, `passed=true`), frame hashes unchanged from version 1, and the maximum batch duration is recorded. This repeats #589's acceptance. | `native-window-session.yml` |
 | B4 | B | Transport without deadlines (`reply_deadline` returns `None`): `enable_batched` returns `Configuration` and the session stays per-tile. | `ui/surface-protocol/src/client.rs` |
 | B5 | B | Materiaal in a batched session with a surface that never answers: the existing InputLost outcome, as in the version-1 case. | `sdk/examples/materiaal/tests/chain.rs`, next to `silent_surface_reply_deadline` |
-| C1 | C | Native window-session runs with batching: the existing keyboard and pointer checks pass unchanged while Materiaal repaints densely. No host model of the compositor pass exists today, so the pass-level property (I6) rests on the unchanged loop code, C1 and C2; the implementation PR adds no such model. | `native-window-session.yml` |
+| C1 | C | Native window-session runs with batching, over the same legs as B3: the existing keyboard and pointer checks pass unchanged while Materiaal repaints densely. No host model of the compositor pass exists today, so the pass-level property (I6) rests on the unchanged loop code, C1 and C2; the implementation PR adds no such model. | `native-window-session.yml` |
 | C2 | C | Measurement: secondary outcome above its MDD blocks the change (§10). | preregistration |
 | D1 | D | Receiver refusals: `arg0 = 2` `Malformed`; deferred `Commit` on the frame's last tile `Grid`; a deferred `Commit` while three tiles are already deferred `Length`; `Retain` and `Info` in an open batch `Busy`; `Begin` of a later frame in an open batch `Grid`. | `ui/surface-protocol/tests/protocol.rs` |
 | D2 | D | Client stops inside a tile of a batch: `expire` at `begin + 200` yields `Timeout` for that tile, the receiver is retired and `TrackedReceiver::has_pending` is false. | `ui/surface-protocol/tests/protocol.rs`, `sdk/examples/window-session/tests/idle.rs` |
-| D4 | D | Version-2 receiver retired by an `accept` error inside an open batch: `TrackedReceiver::has_pending` is false and `completed_frame` is `None`. | `sdk/examples/window-session/tests/idle.rs` |
 | D3 | D | Version: version 3 `Malformed`; version 2 to a non-batch-capable receiver `Malformed` with no reply; version 1 after the epoch was fixed at 2, and the reverse, `Malformed`; `enable_batched` after the first paint `Configuration`. | `ui/surface-protocol/tests/protocol.rs`, `ui/surface-protocol/tests/client.rs` |
+| D4 | D | Version-2 receiver retired by an `accept` error inside an open batch: `TrackedReceiver::has_pending` is false and `completed_frame` is `None`. | `sdk/examples/window-session/tests/idle.rs` |
 | E1 | E | Every row of §5 has a test that feeds the out-of-range value and expects the stated refusal (covered by D1, D3 and A2), and B reviews the field table. | review + the tests above |
 
 All existing version-1 tests stay unchanged and must pass unmodified. They include the
