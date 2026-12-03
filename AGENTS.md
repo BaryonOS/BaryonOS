@@ -77,6 +77,7 @@ Quantum is an explicit third research track: post-quantum protection, local quan
 ## Collaboration
 
 Use one primary agent by default. Add at most one focused reviewer when risk warrants it; routine corrections do not require repeated reviews. An explicit instruction for **maximum useful parallelisation** overrides this soft default: then use all genuinely available independent agent slots without exceeding platform limits, permissions, security boundaries or one owner per shared interface. Claim agents are running only after a successful start; when quota or an execution environment is unavailable, record tasks as queued, not active. Give every agent a task ID, goal, permitted write files, interfaces, acceptance criteria and delivery format. No simultaneous writers to the same file.
+Specialist domains, cross-domain roles (result owner, interface decider, executor, PR owner), global allocations, maintenance ownership and owner decision packages follow `docs/decisions/ADR-DOMAINS-COLLABORATION-20261203.md`; a file path or PR authorship alone gives no decision right.
 Canonical role contracts live in `.agents/roles/`: `os_architect`, `os_builder`,
 `os_verifier` and `os_security_reviewer`. Client role adapters reference those files.
 Use the available verifier or security reviewer; no optional `independent` role is
