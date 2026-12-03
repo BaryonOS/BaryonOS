@@ -21,7 +21,9 @@ answer).
 """
 from __future__ import annotations
 from contextlib import contextmanager
+import hashlib
 import ipaddress
+import json
 import os
 import socket
 import struct
@@ -546,6 +548,14 @@ def _internet_stream(syns, isn, segments, request_isn=None, request_segments=(),
                 bytes=len(data), status=status, gaps=gaps or request_gaps)
 
 
+def bind_capture(report: dict, capture: Path) -> None:
+    """N1: a retained capture (run directory or CI artifact) must be the one the
+    report hashed (`pcap_sha256`) and summarized (`wire`)."""
+    if (hashlib.sha256(capture.read_bytes()).hexdigest() != report.get("pcap_sha256")
+            or parse_pcap(capture) != report.get("wire")):
+        raise ValueError("Retained pcap differs from the report's pcap_sha256 or wire summary")
+
+
 def parse_pcap(path: Path) -> dict:
     """Bounded summary of the filter-dump capture of the libslirp netdev."""
     with path.open("rb") as capture:
@@ -649,3 +659,11 @@ def parse_pcap(path: Path) -> dict:
                                           request_isn, request_segments, internet_other),
                 http_syns=http_syns, foreign=foreign,
                 other_ip=other_ip)
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: network_slirp_oracle.py <report.json> <slirp.pcap>")
+    bind_capture(json.loads(Path(sys.argv[1]).read_text()), Path(sys.argv[2]))
+    print("pcap bound to report: pcap_sha256 and wire summary match")

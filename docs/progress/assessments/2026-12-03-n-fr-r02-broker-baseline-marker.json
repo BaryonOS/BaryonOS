@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "0fd85a111f670c5189c53ad07b068c9c95333f30",
+  "assessment_basis": "parent_commit",
+  "branch": "n/fr-r02-broker-baseline-marker",
+  "task": "FR-R02 freeze blocker owned by N (#749): broker baseline-count marker, slice 1 (read-only socket count source in the broker) and the marker contract",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Adds the read-only Service::live_sockets() count to services/network-service with host tests that include a leaked socket, a connect timeout and retire of a live socket, and a draft marker contract in docs/implementation/NET-BROKER-BASELINE-MARKER.md. No native wiring, runner check or native evidence exists yet (slices 2 to 4), so no criterion is accepted and no criterion evidence changes."
+}

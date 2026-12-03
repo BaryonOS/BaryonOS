@@ -27,6 +27,9 @@ compile_error!("diag-cycle-memory exists only in the current m2 kernel");
     )
 ))]
 compile_error!("B01-T2 keyring cases exist only in the current m2 kernel");
+// The legacy network service has no designated FR-R02 client; it would silently run the normal case.
+#[cfg(all(feature = "native-smp-legacy", feature = "test-net-service-baseline"))]
+compile_error!("the FR-R02 baseline profile exists only in the current m2 kernel");
 // The legacy NAS module handles only the recover stage; any other stage would run plain.
 #[cfg(all(
     feature = "native-smp-legacy",
