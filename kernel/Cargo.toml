@@ -191,6 +191,9 @@ test-sdk-app-denied = ["native-sdk-app"]
 # ipc-wait: the broker probes client reply endpoints (A03-T2c-3, owner option A).
 native-task-grant = ["native-sdk-app", "ipc-wait"]
 test-task-grant-denied = ["native-task-grant"]
+# A03 session principal (GOLF K-KERNEL K1c): TEST-only single-CPU fixture with
+# a labelled session-service probe; syscalls 0xD0-0xD4 exist only here.
+test-session-principal = ["native-sdk-app", "ipc-wait"]
 # A03-T2c-3: the owner ends by a ring-3 #UD; its grants must still be retired.
 test-task-grant-fault = ["native-task-grant"]
 # A03-T2c-2: the task-grant broker as sole client of a read-only volume domain 0.
@@ -307,6 +310,10 @@ test-net-service-slirp-stale = ["test-net-service-slirp"]
 # for one GET through libslirp; runs only on a GitHub-hosted runner inside the
 # default-deny egress namespace of tools/n02_internet_netns.sh.
 test-net-service-slirp-internet = ["test-net-service-slirp"]
+# N02 box 6: one QMP link down/up on the libslirp uplink in the loopback-only
+# namespace (withdrawal, libslirp re-lease, fresh resolution); reuses the
+# unchanged N02-T3b link machinery.
+test-net-service-slirp-link = ["test-net-service-slirp", "test-net-service-link"]
 # N04: the revoke manifest plus a full listener sweep at two quiescent points;
 # idle processes use the existing bounded wait ABI. The revoke case is unchanged.
 test-net-service-port-sweep = ["test-net-service-revoke", "ipc-wait"]
