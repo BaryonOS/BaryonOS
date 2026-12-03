@@ -318,20 +318,33 @@ device, not by the destination service.
 
 - **Record before DELETE.** Before it sends an origin-3 DELETE for an entry
   of a profile that is live on this device (the entry appears in that
-  profile's filtered META pass of 6.1), the administrator flow appends a
+  profile's filtered META pass of 6.1), the administrator flow adds a
   notice record `{destination ID, entry ID}` to that profile's registry
-  record. Entries of the *unowned*, *removed* and *unknown* classes have no
+  record. The records form a set keyed by that pair: a record is added only
+  if it is absent, so an origin-3 DELETE retried after `Unknown` is counted
+  once (B n1 on #811). Entries of the *unowned*, *removed* and *unknown* classes have no
   live owner here, so no notice is recorded for them.
 - **Count on view.** The owner's next backup view for that destination reads
-  META with the owner's filter. Each notice record whose entry ID is absent
-  counts once towards N; the view shows "an administrator removed N
-  backups", without names, and the owner acknowledges it. Acknowledged and
-  counted records are then removed. A notice record whose entry still exists
-  (the DELETE failed or never ran) is dropped silently, because nothing was
-  removed.
-- **Why record first.** If the device stops after the DELETE commit and
-  before any later step, the notice survives. Recording after the DELETE
-  could lose it; counting on view never reports an entry that still exists.
+  META with the owner's filter. A notice record counts once towards N when
+  its entry ID is absent, or present in state `deleting`: from MARK onward
+  the entry can no longer be bound and its bytes may already be zeroed
+  (catalog v2 5.6 steps 1 and 2), and a `deleting` record never returns to
+  `sealed` (catalog v2 5.3, UPGRADE refused). The view shows "an
+  administrator removed N backups", without names, and the owner
+  acknowledges it. Acknowledged and counted records are then removed. A
+  notice record is dropped silently only when its entry is present in state
+  `sealed` (the DELETE failed before MARK or never ran), because nothing was
+  removed. A notice record is never dropped while its entry is `deleting`
+  (B C1 on #811). Whether the view words a `deleting` entry differently
+  from an absent one is user meaning and U's decision; until U decides,
+  both count as removed.
+- **Own DELETE.** When the owner's own origin-1 DELETE of an entry succeeds,
+  the dialog drops that entry's notice record, if any, so that the view never
+  attributes the owner's own removal to an administrator (B n2 on #811).
+- **Why record first.** If the device stops after the MARK commit (catalog
+  v2 5.6 step 1) and before any later step, the notice survives. Recording
+  after the DELETE could lose it; counting on view never reports an entry
+  that is still `sealed`.
 - **Not covered.** A notice for a destination that is not attached when the
   owner looks is counted at the next view with that destination attached.
   The recovery route of section 8 does not carry notice records. As section
@@ -452,7 +465,7 @@ collide with the N rows of the destination service.
 | N-O12-15 | export lane bound for A; A is removed; the lane then sends SEAL | `Access` -5 because the lane is unbound; no record carries A's ID |
 | N-O12-16 | production build: control-lane LIST without a filter | `Access` -5; no reply data; an unfiltered META is still answered without labels |
 | N-O12-17 | administrator view over unowned, removed, unknown and live entries; a DELETE runs between two META passes | each entry lands in exactly one class or is omitted (live); the changed count or DELETE makes the dialog discard and restart; no class is derived from a field the reply does not carry |
-| N-O12-18 | administrator origin-3 DELETE of 2 of A's entries, one of which fails; a device stop after the DELETE commit; then A's backup view | two notice records exist before the DELETEs; the view reports N = 1; the failed entry's record is dropped without a report; no notice for unowned, removed or unknown entries |
+| N-O12-18 | administrator origin-3 DELETE of 4 of A's entries: (1) completes; (2) fails before MARK; (3) the device stops after MARK and before REMOVE; (4) the erase fails (`Io` or `Unknown`, 5.6 step 2) and the record stays `deleting`; the DELETE of (1) retried after an `Unknown` reply; then A's backup view; separately, A's own origin-1 DELETE of an entry with a notice record | four notice records exist before the DELETEs and the retry adds none; the view reports N = 3 (the absent entry (1) and the `deleting` entries (3) and (4)); only the record of the still-`sealed` entry (2) is dropped without a report; A's own DELETE drops its record and adds nothing to N; no notice for unowned, removed or unknown entries |
 
 All rows are host-model rows first. Native rows follow the catalog-v2 route
 ([S09-CATALOG-V2.md](S09-CATALOG-V2.md) 10).
