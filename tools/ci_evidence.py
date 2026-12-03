@@ -43,8 +43,10 @@ MAX_BINARY_BYTES = 256 * 1024
 PCAP_NET = ipaddress.ip_network("192.0.2.0/24")
 PCAP_GUEST_MAC = bytes.fromhex("020000000007")
 PCAP_EXTERNAL = frozenset({ipaddress.ip_address("1.1.1.1")})
-PCAP_DHCP_REFUSED_OPTIONS = {12: "host name", 15: "domain name", 52: "option overload", 81: "client FQDN",
-                             119: "domain search"}
+# DHCP options seen in libslirp exchanges; any other option (12, 15, 52, 81, 119, ...) is refused.
+PCAP_DHCP_ADDRESS_OPTIONS = {3: "router", 6: "DNS server", 50: "requested address", 54: "server identifier"}
+PCAP_DHCP_PLAIN_OPTIONS = {1: "subnet mask", 51: "lease time", 53: "message type", 55: "parameter list",
+                           57: "maximum size", 58: "renewal time", 59: "rebinding time"}
 STATUSES = {"success", "failure", "cancelled", "skipped", "unknown"}
 ALREADY_FAILED = {"failure", "cancelled"}
 SENSITIVE_NAME = re.compile(
@@ -101,9 +103,18 @@ def _pcap_dhcp_refusal(payload: bytes) -> str | None:
             continue
         if offset + 1 >= len(payload) or offset + 2 + payload[offset + 1] > len(payload):
             return "pcap-dhcp-malformed"
-        if code in PCAP_DHCP_REFUSED_OPTIONS:
+        value = payload[offset + 2:offset + 2 + payload[offset + 1]]
+        if code in PCAP_DHCP_ADDRESS_OPTIONS:
+            if not value or len(value) % 4:
+                return "pcap-dhcp-malformed"
+            if not all(_pcap_ipv4_allowed(value[i:i + 4]) for i in range(0, len(value), 4)):
+                return "pcap-address-not-allowed"
+        elif code == 61:  # client identifier: hardware type 1 and an allowed MAC only
+            if len(value) != 7 or value[0] != 1 or not _pcap_mac_allowed(value[1:]):
+                return "pcap-mac-not-allowed"
+        elif code not in PCAP_DHCP_PLAIN_OPTIONS:
             return f"pcap-dhcp-option-{code}"
-        offset += 2 + payload[offset + 1]
+        offset += 2 + len(value)
     return "pcap-dhcp-malformed"
 
 
