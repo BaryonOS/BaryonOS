@@ -10,7 +10,7 @@
   "gates": [
     {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
         "+1.91.1",
         "clippy",
         "--manifest-path",
@@ -24,14 +24,14 @@
         "-D",
         "warnings"
       ],
-      "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
+      "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
       "started_unix": 1793386269.3115737,
       "duration_s": 0.25554895401000977,
       "returncode": 0
     },
     {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
         "+1.91.1",
         "fmt",
         "--manifest-path",
@@ -40,14 +40,14 @@
         "--",
         "--check"
       ],
-      "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
+      "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
       "started_unix": 1793386269.5672352,
       "duration_s": 0.11243009567260742,
       "returncode": 0
     },
     {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
         "+1.91.1",
         "build",
         "--locked",
@@ -60,14 +60,14 @@
         "--target-dir",
         "build/native-net-config-worktree/target/net-config-none"
       ],
-      "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
+      "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
       "started_unix": 1793386268.975556,
       "duration_s": 0.2887229919433594,
       "returncode": 0
     },
     {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
         "+1.91.1",
         "test",
         "--manifest-path",
@@ -77,14 +77,14 @@
         "--target-dir",
         "build/native-net-config-worktree/target/net-config-host"
       ],
-      "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
+      "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
       "started_unix": 1793386269.0123692,
       "duration_s": 0.29906678199768066,
       "returncode": 0
     },
     {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
         "+1.91.1",
         "clippy",
         "--manifest-path",
@@ -98,14 +98,14 @@
         "-D",
         "warnings"
       ],
-      "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
+      "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
       "started_unix": 1793386270.5049677,
       "duration_s": 0.07492470741271973,
       "returncode": 0
     },
     {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
         "+1.91.1",
         "fmt",
         "--manifest-path",
@@ -114,14 +114,14 @@
         "--",
         "--check"
       ],
-      "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
+      "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
       "started_unix": 1793386270.5799963,
       "duration_s": 0.0677022933959961,
       "returncode": 0
     },
     {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
         "+1.91.1",
         "test",
         "--manifest-path",
@@ -131,14 +131,14 @@
         "--target-dir",
         "build/native-net-config-worktree/target/net-config-host"
       ],
-      "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
+      "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
       "started_unix": 1793386270.4103007,
       "duration_s": 0.09443235397338867,
       "returncode": 0
     },
     {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
         "+1.91.1",
         "clippy",
         "--manifest-path",
@@ -152,14 +152,14 @@
         "-D",
         "warnings"
       ],
-      "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
+      "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
       "started_unix": 1793386270.1079729,
       "duration_s": 0.234511137008667,
       "returncode": 0
     },
     {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
         "+1.91.1",
         "fmt",
         "--manifest-path",
@@ -168,14 +168,14 @@
         "--",
         "--check"
       ],
-      "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
+      "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
       "started_unix": 1793386270.342586,
       "duration_s": 0.06759142875671387,
       "returncode": 0
     },
     {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
         "+1.91.1",
         "test",
         "--manifest-path",
@@ -185,7 +185,7 @@
         "--target-dir",
         "build/native-net-config-worktree/target/net-config-host"
       ],
-      "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
+      "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness",
       "started_unix": 1793386269.6797898,
       "duration_s": 0.42807674407958984,
       "returncode": 0
