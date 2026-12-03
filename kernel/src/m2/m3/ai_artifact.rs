@@ -1071,6 +1071,14 @@ pub(super) fn manifest(s: &mut State) {
             b"APP_GRANT",
         );
     }
+    // K (R3c slice 1): a system principal without that manifest entry gets
+    // neither right natively, also before any engine mutation.
+    for (slot, right) in [(VERIFIER, Right::Map), (HOLDER, Right::Verify)] {
+        require(
+            engine_unchanged(|| grant(s, slot, right)) == Err(()),
+            b"MEMBERSHIP_GRANT",
+        );
+    }
     pass(b"APP_GRANT_REFUSED");
     store().handles[0] = grant(s, VERIFIER, Right::Verify).unwrap();
     // B condition 1 natively: the verifier cannot also obtain ARTIFACT_MAP.
