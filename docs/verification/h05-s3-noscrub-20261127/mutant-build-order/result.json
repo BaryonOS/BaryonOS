@@ -353,8 +353,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/projects/BaryonOS-scratch/h/wt-s3-noscrub/build/s3-noscrub/run/system-power-s3-noscrub-b4e532a5491a4223a126b21aa072850d",
-  "volume_directory": "/home/simon/projects/BaryonOS-scratch/h/wt-s3-noscrub/build/s3-noscrub/run/system-image-e16e8101a9934562bb0cf1b7dc81eece",
+  "run_directory": "<home>/projects/BaryonOS-scratch/h/wt-s3-noscrub/build/s3-noscrub/run/system-power-s3-noscrub-b4e532a5491a4223a126b21aa072850d",
+  "volume_directory": "<home>/projects/BaryonOS-scratch/h/wt-s3-noscrub/build/s3-noscrub/run/system-image-e16e8101a9934562bb0cf1b7dc81eece",
   "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "after_sha256": "3f4b43d3834c30e2e157648b689a4dfdf516b3e7f7a116205dd1b1516d1d494d",
   "firmware_sha256": {
