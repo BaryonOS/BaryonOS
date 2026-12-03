@@ -216,6 +216,7 @@ test-task-grant-volume-ask-timeout = ["test-task-grant-volume-ask"]
 # Each case is one gated build (tools/build.py), never in a product list.
 test-task-grant-volume-ks = ["native-task-grant-volume"]
 test-task-grant-volume-ks1 = ["test-task-grant-volume-ks"]
+test-task-grant-volume-ks1-n5b = ["test-task-grant-volume-ks"]
 test-task-grant-volume-ks3 = ["test-task-grant-volume-ks"]
 test-task-grant-volume-ks4 = ["test-task-grant-volume-ks"]
 test-task-grant-volume-ks5 = ["test-task-grant-volume-ks"]

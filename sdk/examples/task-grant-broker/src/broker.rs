@@ -48,7 +48,8 @@
 //! flag, 736/744/752 grants retired at use, by the sweep and by
 //! `retire_process`, 760/768 live grants after probe gates 1 and 2 (KS1) or
 //! after steps (a) and (b) (KS3/KS4). KS5 word 776 records the actual
-//! request's forged claimed actor without granting it authority.
+//! request's forged claimed actor without granting it authority. N5B word
+//! 784 is a kernel-controlled gate before dequeuing a pre-retirement READ.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("task-grant-broker is only for the Baryon OS x86_64-unknown-none target");
@@ -99,6 +100,8 @@ const KS_SWEPT: u64 = 744;
 const KS_GONE: u64 = 752;
 const KS_LIVE: u64 = 760;
 const KS_CLAIM: u64 = 776;
+const KS_N5B: u64 = 0x5b;
+const KS_GATE: u64 = 784;
 
 /// A03-T2c-2: volume domain-0 transport over kernel IPC (settings-volume
 /// pattern). Replies count only from the volume service PID; nothing is resent.
@@ -697,8 +700,8 @@ fn serve_one<T: Transport>(
 /// client-gone first per K c7389702357, exactly 4 broker session calls):
 /// (a) the owner's READ on the setup grant, then the sweep; (b) the step flag
 /// lets the kernel cue the TEST service's `session_retire(K1)`, which reaps
-/// the owner. The broker receives no message for (b): the owner's client-gone
-/// retires its grant, and the sweep then finds no live grant.
+/// the owner. KS1 receives no message for (b). N5B holds a second capless
+/// owner READ in the queue until after that reap and grant retirement.
 fn serve_ks<T: Transport>(
     mut broker: Broker<T>,
     owner: u64,
@@ -706,7 +709,7 @@ fn serve_ks<T: Transport>(
     observe: u64,
 ) -> Result<(), ()> {
     let case = support::word(KS_CASE);
-    if !matches!(case, 1 | 3 | 4 | 5) {
+    if !matches!(case, 1 | 3 | 4 | 5 | KS_N5B) {
         return Err(());
     }
     let requests = ReceiveEndpoint::from_handle(endpoint(56)?);
@@ -747,6 +750,18 @@ fn serve_ks<T: Transport>(
     support::put(KS_GONE, broker.retire_process(owner).map_err(|_| ())?);
     sweep(&mut broker, observe);
     support::put(KS_LIVE + 8, broker.live_grants(owner));
+    if case == KS_N5B {
+        // The kernel has pinned the queued owner request both before and
+        // after session_retire, and opens this gate only after the owner has
+        // been reaped. The capless request keeps its original sender PID.
+        while support::word(KS_GATE) == 0 {
+            support::tick();
+            let now = native::monotonic_ticks().map_err(|_| ())?;
+            native::ipc_wait(&[], now + 1).map_err(|_| ())?;
+        }
+        serve_one(&mut broker, observe, requests, (owner, owner_reply), 1)?;
+        support::put(KS_STEP, 2);
+    }
     deliver(
         &mut broker,
         helper,

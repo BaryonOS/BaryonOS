@@ -42,6 +42,7 @@ const DIALOG: u64 = 3;
 const SERVICE: u64 = 4;
 /// KS (#536): the kernel-written case the owner and helper scripts follow.
 const KS_CASE: u64 = 88;
+const KS_N5B: u64 = 0x5b;
 /// KS3 owner word: the kernel's cue for its next READ.
 const KS_CUE: u64 = 96;
 /// KS service word: the case its cues belong to.
@@ -228,7 +229,7 @@ fn service() -> Result<(), ()> {
         if cue > done {
             let result = match (case, cue) {
                 // KS1: sign-out of the owner's session.
-                (1, 1) => native::session_retire(issue, keys[0]),
+                (1 | KS_N5B, 1) => native::session_retire(issue, keys[0]),
                 // KS3: lock, then unlock, the owner's session.
                 (3, 1) => native::session_set_state(issue, keys[0], SESSION_LOCKED),
                 (3, 2) => native::session_set_state(issue, keys[0], SESSION_ACTIVE),
@@ -333,6 +334,23 @@ fn run() -> Result<(), ()> {
     // the broker's own log for the selected profile.
     let ks = support::word(KS_CASE);
     match role {
+        // N5B: a second capless READ is queued before the TEST service
+        // retires K1. The broker's separate gate prevents an early dequeue.
+        OWNER if ks == KS_N5B => {
+            issuer_negatives();
+            client.call(OP_READ, OBJECT_ONE)?;
+            support::send(
+                client.requests,
+                TAG,
+                &encode_request(Request {
+                    op: OP_READ,
+                    object: OBJECT_ONE,
+                    claimed_actor: client.claimed_actor,
+                }),
+            )?;
+            support::put(584, 1);
+            park()
+        }
         // KS1 (#536): the owner's READ on the setup grant, then it waits for
         // its reaping; the helper waits for the broker's GO after it.
         OWNER if ks == 1 => {
@@ -362,7 +380,7 @@ fn run() -> Result<(), ()> {
             support::put(576, 1);
             park()
         }
-        HELPER if matches!(ks, 1 | 3 | 4) => {
+        HELPER if matches!(ks, 1 | 3 | 4 | KS_N5B) => {
             issuer_negatives();
             client.wait(STATUS_GO)?;
         }

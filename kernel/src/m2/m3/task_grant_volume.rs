@@ -1072,7 +1072,10 @@ pub(super) mod ks {
 
     /// A condition 1 (c7389876760): the exact live slots; slot 4 stays dead.
     pub(in super::super) const LIVE: [usize; 5] = [BROKER, OWNER, VOLUME, HELPER, SERVICE];
-    const CASE: u64 = if cfg!(feature = "test-task-grant-volume-ks5") {
+    const CASE_N5B: u64 = 0x5b;
+    const CASE: u64 = if cfg!(feature = "test-task-grant-volume-ks1-n5b") {
+        CASE_N5B
+    } else if cfg!(feature = "test-task-grant-volume-ks5") {
         5
     } else if cfg!(feature = "test-task-grant-volume-ks4") {
         4
@@ -1092,10 +1095,14 @@ pub(super) mod ks {
     const B_LIVE: u64 = 760;
     /// KS5: the claimed actor from the helper's actual received request.
     const B_CLAIM: u64 = 776;
+    /// N5B: the broker cannot dequeue the second owner request until this opens.
+    const B_GATE: u64 = 784;
     /// Owner and helper word: the KS case their scripts follow.
     const C_CASE: u64 = 88;
     /// KS3/KS4 owner word (zeroed at start): the kernel's cue for its next READ.
     const O_CUE: u64 = 96;
+    /// N5B: the owner's second capless READ send completed before retirement.
+    const O_QUEUED: u64 = 584;
     /// Service words (client ELF, role 4): 56 its `SESSION_ISSUE` handle,
     /// 64/72 the owner's and helper's keys, 104/112 the manifest users (I6),
     /// 80 the kernel's cue, 88 the last step done, 96 that step's kernel
@@ -1248,6 +1255,9 @@ pub(super) mod ks {
     }
 
     pub(super) fn poll(s: &mut State, done: u64) -> Option<*const u64> {
+        if CASE == CASE_N5B {
+            return queued_denial(s, done);
+        }
         if CASE == 5 {
             return forged_identity(s, done);
         }
@@ -1274,6 +1284,61 @@ pub(super) mod ks {
         }
         let helper = evidence().clients[1];
         if done != 1 || !helper.exited || word(s, SERVICE, S_DONE) != 1 {
+            return None;
+        }
+        verdict(s, helper)
+    }
+
+    /// N5B: prove the second owner READ is queued before retirement, and is
+    /// still queued after the service's synchronous reap. The broker's gate
+    /// stays shut until both facts and the grant retirement have been pinned.
+    fn queued_denial(s: &mut State, done: u64) -> Option<*const u64> {
+        let [observe, key_o, _] = evidence().session;
+        let owner = evidence().pids[0];
+        if word(s, BROKER, B_STEP) == 1
+            && word(s, SERVICE, S_CUE) == 0
+            && word(s, OWNER, O_QUEUED) == 1
+        {
+            require(
+                s.processes[OWNER].status != Status::Dead
+                    && word(s, OWNER, 192) == OK
+                    && m4::engine().queued_from(owner) == 1
+                    && word(s, BROKER, B_GATE) == 0,
+                b"N5B_QUEUED_BEFORE",
+            );
+            // SAFETY: See the KS-only single-CPU evidence state above.
+            unsafe {
+                ptr::addr_of_mut!(OWNER_SEEN).write([
+                    word(s, OWNER, 192),
+                    word(s, OWNER, 320),
+                    word(s, OWNER, 328),
+                ])
+            };
+            put(s, SERVICE, S_CUE, 1);
+        }
+        if word(s, SERVICE, S_DONE) == 1
+            && word(s, BROKER, B_GONE) == 1
+            && word(s, BROKER, B_LIVE + 8) == 0
+            && word(s, BROKER, B_GATE) == 0
+        {
+            require(
+                [S_CODE, S_VALUE].map(|offset| word(s, SERVICE, offset)) == [0, 1]
+                    && session::retire_kills() == 1
+                    && s.processes[OWNER].status == Status::Dead
+                    && m4::engine()
+                        .session_query(s.processes[BROKER].pid, observe, key_o)
+                        .err()
+                        == Some(Error::Revoked)
+                    && m4::engine().queued_from(owner) == 1
+                    && word(s, BROKER, B_GONE) == 1
+                    && word(s, BROKER, B_LIVE + 8) == 0
+                    && word(s, BROKER, B_STEP) == 1,
+                b"N5B_QUEUED_AFTER",
+            );
+            put(s, BROKER, B_GATE, 1);
+        }
+        let helper = evidence().clients[1];
+        if done != 1 || !helper.exited || word(s, BROKER, B_STEP) != 2 {
             return None;
         }
         verdict(s, helper)
@@ -1412,7 +1477,10 @@ pub(super) mod ks {
         let broker = s.processes[BROKER].pid;
         let e = m4::engine();
         let volume_calls = word(s, BROKER, VOLUME_LOG);
-        let (pass, broker_calls, service_calls, alive): (&[u8], _, _, &[usize]) = if CASE == 1 {
+        let (pass, broker_calls, service_calls, alive): (&[u8], _, _, &[usize]) = if CASE == 1
+            || CASE == CASE_N5B
+        {
+            let n5b = CASE == CASE_N5B;
             // (b): the service's retirement ended exactly the owner, by reaping.
             require(
                 word(s, SERVICE, S_CODE) == 0
@@ -1429,13 +1497,15 @@ pub(super) mod ks {
                 b"KS1_SESSIONS",
             );
             // (a): one served READ, granted from the setup fixture.
+            let second = if n5b { entry(owner, OP_READ, 1, NO) } else { 0 };
+            let decisions = if n5b { [1, 1, 1, 0] } else { [1, 1, 0, 0] };
             require(
                 word(s, BROKER, 256) == entry(owner, OP_READ, 1, OK)
-                    && word(s, BROKER, 264) == 0
+                    && word(s, BROKER, 264) == second
                     && volume_calls != 0
                     && word(s, BROKER, 424) == STARTUP_CALLS
                     && word(s, BROKER, 432) == STARTUP_CALLS + volume_calls
-                    && [144, 192, 200, 224].map(|offset| word(s, BROKER, offset)) == [1, 1, 0, 0],
+                    && [144, 192, 200, 224].map(|offset| word(s, BROKER, offset)) == decisions,
                 b"KS1_BROKER_LOG",
             );
             // SAFETY: See above.
@@ -1457,9 +1527,28 @@ pub(super) mod ks {
                     && helper.statuses == [GO, 0, 0, 0, 0, 0, 0, 0, 0, 0],
                 b"KS1_HELPER",
             );
+            if n5b {
+                require(
+                    word(s, BROKER, B_GATE) == 1
+                        && word(s, BROKER, B_STEP) == 2
+                        && word(s, BROKER, VOLUME_LOG + 8) == 0
+                        && word(s, BROKER, 440) == 1
+                        && e.queued_from(owner) == 0
+                        && e.session_of(broker, observe, owner).err() == Some(Error::Closed),
+                    b"N5B_QUEUED_DENIAL",
+                );
+            }
             (
-                b"TASKGRANT:KS1_SIGN_OUT:PASS\n",
-                [2, 2, 1, 1, 1],
+                if n5b {
+                    b"TASKGRANT:KS1_SIGN_OUT:PASS\nTASKGRANT:N5B_QUEUED_DENIED:PASS\n"
+                } else {
+                    b"TASKGRANT:KS1_SIGN_OUT:PASS\n"
+                },
+                if n5b {
+                    [3, 2, 1, 1, 1]
+                } else {
+                    [2, 2, 1, 1, 1]
+                },
                 [0, 0, 0, 0, 1],
                 &[BROKER, VOLUME, SERVICE],
             )
@@ -1719,6 +1808,7 @@ TASKGRANT:KS_DIALOG_NEGATIVE:NOT_RUN:SLOT4_NEVER_SPAWNED\n",
         serial::write(b"TASKGRANT:CLEANUP:PASS\n");
         serial::write(match CASE {
             1 => b"TASKGRANT:CASE:VOLUME_KS1:PASS\n",
+            CASE_N5B => b"TASKGRANT:CASE:VOLUME_KS1_N5B:PASS\n",
             3 => b"TASKGRANT:CASE:VOLUME_KS3:PASS\n",
             4 => b"TASKGRANT:CASE:VOLUME_KS4:PASS\n",
             _ => b"TASKGRANT:CASE:VOLUME_KS5:PASS\n",
