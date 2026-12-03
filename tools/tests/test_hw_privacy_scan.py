@@ -4,6 +4,7 @@ Samples are assembled from parts so this file itself contains nothing the scanne
 """
 import gzip
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -177,6 +178,13 @@ class ScanFilesTests(unittest.TestCase):
         self.assertEqual(len(problems), 2)
         self.assertTrue(all(problem.startswith("<redacted-name>: ") for problem in problems))
         self.assertFalse(any(MAC_NAME in problem for problem in problems))
+
+    def test_special_file_is_denied_without_opening(self):
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("FIFOs unavailable")
+        os.mkfifo(self.dir / f"{MAC_NAME}.fifo")  # opening it for reading would block the scan
+        self.assertEqual(hw_evidence.scan_files(self.root, self.dir),
+                         ["<redacted-name>: special file (default deny)"])
 
     def test_not_a_directory_is_rejected(self):
         (self.dir / "a.txt").write_text("ok\n")
