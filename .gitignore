@@ -9,6 +9,7 @@
 /services/input-core/target/
 /drivers/rtc/target/
 /services/net-protocol/target/
+/services/nas/*/target/
 /build/
 /out/
 /artifacts/
