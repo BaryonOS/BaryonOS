@@ -101,7 +101,9 @@ review exemption or score change.
      facts, the source links, the hard constraints, the consequences and one
      preferred route.
    - A decision relayed from that chat is the owner's instruction within its
-     scope; do not ask again.
+     scope; do not ask again. The record that applies a relayed decision cites
+     the relay: a comment link, or the relaying session and its `date -u` time
+     (B's note N1 on #795, issuecomment-7382868174).
    - Independent reviews, acceptance conditions, the Security Floor, cost
      limits and active `EXECUTION_HOLD`s still apply.
 

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "6ee9daf6789b696a30ce590740c13f7a29c6867b",
+  "assessment_basis": "parent_commit",
+  "branch": "g/review-notes-20261203",
+  "task": "Record B's review notes in the canon: C1 on #766 (sanitisation replaces only private tokens) as lesson 6 of ADR-SANITISATION-PROCEDURE-20261202, and N1 on #795 (a record that applies a relayed decision cites the relay) in item 8 of ADR-DOMAINS-COLLABORATION-20261203",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance documentation only; no criterion, implementation or evidence changes."
+}

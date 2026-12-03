@@ -1236,6 +1236,14 @@ sanitisation tools.
    repository names, not a personal account or host, are classified by the
    owning specialist and B, checked against the environment without printing
    the value, and left unchanged.
+6. **Minimal change (3 December 2026).** A sanitisation replaces only tokens
+   classified as private under ADR-USERNAME-CLASSIFICATION-20261202 and part B
+   of ADR-HW-PRIVACY-ISOLATION-20261202. Public data, such as the project
+   owner's name as stated in the root `AGENTS.md` and public authorship
+   citations, stays unchanged. An extra mapping in an earlier pull request is
+   not a precedent. Source: B's classification C1 on #766
+   ([issuecomment-7383143157](https://github.com/BaryonOS/BaryonOS/pull/766#issuecomment-7383143157)),
+   recorded by G.
 
 **Authority and limits:** part B of ADR-HW-PRIVACY-ISOLATION-20261202 and the
 authority clause of that ADR are unchanged. History rewrite, force-push,
