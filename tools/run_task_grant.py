@@ -6,7 +6,10 @@ read-only volume domain 0 over a fresh `seeded-read` image attached writable;
 the image must be byte-identical to a fresh seed afterwards. Case `fault`
 (A03-T2c-3) ends the owner by a ring-3 #UD; its grants must still be retired.
 Case `volume-session-observe` (A03 slice K, #536) is the `volume` flow plus the
-session probes, judged by the kernel from its own call log."""
+session probes, judged by the kernel from its own call log.
+Case `volume-ks1` (A03 KS, #536) is the sign-out case: a labelled TEST session
+service in slot 5 retires the owner's session; the kernel judges the exact
+per-slot session-call counts, which this runner asserts line by line."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -36,7 +39,23 @@ FEATURES = {"normal": "native-task-grant", "denied": "test-task-grant-denied",
             "volume-session-observe": "test-task-grant-volume-session-observe",
             "volume-ask": "test-task-grant-volume-ask",
             "volume-ask-denied": "test-task-grant-volume-ask-denied",
-            "volume-ask-timeout": "test-task-grant-volume-ask-timeout"}
+            "volume-ask-timeout": "test-task-grant-volume-ask-timeout",
+            "volume-ks1": "test-task-grant-volume-ks1"}
+# A03 KS (#536; B I1a-I1d, A c7389340632): exact kernel counts per slot and call
+# 0xD0-0xD4, then the NoSys answers; slot 2 is kernel-injected, slot 4 not run.
+KS_NEGATIVE = "0,0,1,1,1"
+KS1 = (f"TASKGRANT:KS_CALLS:0:2,2,1,1,1:{KS_NEGATIVE}",
+       f"TASKGRANT:KS_CALLS:1:{KS_NEGATIVE}:{KS_NEGATIVE}",
+       "TASKGRANT:KS_CALLS:2:0,0,0,0,0:0,0,0,0,0",
+       f"TASKGRANT:KS_CALLS:3:{KS_NEGATIVE}:{KS_NEGATIVE}",
+       "TASKGRANT:KS_CALLS:5:0,0,0,0,1:0,0,0,0,0",
+       f"TASKGRANT:KS_INJECTED:2:{KS_NEGATIVE}:{KS_NEGATIVE}",
+       "TASKGRANT:KS1_SIGN_OUT:PASS", "TASKGRANT:KS_ISSUER_GATE:PASS",
+       "TASKGRANT:KS_ISSUER_HOLDER:PASS", "TASKGRANT:KS_INJECTED_NEGATIVE:PASS",
+       "TASKGRANT:KS_DIALOG_NEGATIVE:NOT_RUN:SLOT4_NEVER_SPAWNED")
+KS_CASES = {"volume-ks1": (KS1, "TASKGRANT:CASE:VOLUME_KS1:PASS")}
+# B I5: an issuer exit or fault before the case ends is terminal (raw 35).
+KS_ISSUER_ENDED = "TASKGRANT:FAIL:KS_ISSUER_ENDED"
 # Only the K case may print these; the other volume cases must not.
 PROBE = ("TASKGRANT:SESSION_BOOTSTRAP:PASS", "TASKGRANT:SESSION_OF:PASS",
          "TASKGRANT:SESSION_N2:PASS", "TASKGRANT:SESSION_N3:PASS",
@@ -59,6 +78,7 @@ NUMERIC = re.compile(r"TASKGRANT:[A-Z0-9_]+:[0-9]{20}")
 VOLUME_NUMBERS = frozenset(f"TASKGRANT:{label}:" for label in (
     "VOLUME_STARTUP_READ_SECTORS", "VOLUME_READ_SECTORS", "VOLUME_CALLS", "VOLUME_REJECTED",
     "STARTUP_DISK_READS", "DISK_READS"))
+KS_NUMBERS = frozenset(f"TASKGRANT:{label}:" for label in ("STARTUP_DISK_READS", "DISK_READS"))
 # K case only: the kernel's own count of the broker's serve session calls.
 SERVE_CALLS = "TASKGRANT:SESSION_SERVE_CALLS:"
 # Timeout case only: the TEST deadline, printed so the evidence labels it.
@@ -94,7 +114,12 @@ def main() -> int:
     manifest = json.loads((BUILD / "manifest.json").read_text())
     if manifest.get("kernel_feature") != feature or manifest.get("source_sha256") != frozen:
         raise ValueError("build the selected current task-grant profile first")
-    if volume:
+    ks = args.case in KS_CASES
+    if ks:
+        cases, case_marker = KS_CASES[args.case]
+        required = (BOOT + VOLUME_START + ("TASKGRANT:MANIFEST:PASS",) + cases
+                    + ("TASKGRANT:CLEANUP:PASS", case_marker) + END[1:])
+    elif volume:
         cases, case_marker = VOLUME_CASES[args.case]
         required = (BOOT + VOLUME_START + PROBE[:1 if probe else 0] + ("TASKGRANT:MANIFEST:PASS",)
                     + (PROBE[1:4] if probe else ()) + cases
@@ -117,6 +142,8 @@ def main() -> int:
             volume_variant="seeded-read" if volume else None,
         )
         report["guest"] = guest
+        if ks and KS_ISSUER_ENDED in guest.get("stdout", ""):
+            raise ValueError("I5: the TEST issuer ended before the case ended")
         if guest.get("passed") is not True or guest.get("raw_qemu_exit") != 33:
             raise ValueError("guest did not pass")
         lines = without_acpi_diagnostics(guest["stdout"]).splitlines()
@@ -132,7 +159,8 @@ def main() -> int:
         structural = tuple(line for line in tail if not NUMERIC.fullmatch(line))
         if not probe and set(PROBE) & set(structural):
             raise ValueError("session probe markers outside volume-session-observe")
-        expected_numbers = (VOLUME_NUMBERS | ({SERVE_CALLS} if probe else set())
+        expected_numbers = (KS_NUMBERS if ks else
+                            VOLUME_NUMBERS | ({SERVE_CALLS} if probe else set())
                             | ({TEST_DEADLINE} if args.case == "volume-ask-timeout" else set())
                             if volume else {OWNER, HELPER})
         if set(numbers) != expected_numbers:

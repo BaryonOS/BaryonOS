@@ -56,5 +56,39 @@ class FixtureProfileTests(unittest.TestCase):
         self.assertEqual(env["NOS_KEYRING_SERVICE_ELF"], env["NOS_SYSTEM_APP_ELF"])
 
 
+class KsProfileTests(unittest.TestCase):
+    """B I4a/I4b (#536): the KS TEST issuer is a leaf Cargo feature on the non-ask
+    volume profile, built as one gated case per build and in no other list."""
+
+    KS1 = "test-task-grant-volume-ks1"
+
+    def test_ks_is_a_leaf_feature_on_the_volume_profile(self):
+        import tomllib
+        cargo = tomllib.loads((ROOT / "kernel/Cargo.toml").read_text(encoding="utf-8"))["features"]
+        self.assertEqual(cargo["test-task-grant-volume-ks"], ["native-task-grant-volume"])
+        self.assertEqual(cargo[self.KS1], ["test-task-grant-volume-ks"])
+        users = sorted(name for name, implied in cargo.items()
+                       if any(item.startswith("test-task-grant-volume-ks") for item in implied))
+        self.assertEqual(users, [self.KS1])
+        m3 = (ROOT / "kernel/src/m2/m3.rs").read_text(encoding="utf-8")
+        for guard in ('compile_error!("the KS session-end cases use the non-ask volume profile only")',
+                      'compile_error!("choose exactly one KS case")'):
+            self.assertIn(guard, m3)
+
+    def test_build_accepts_one_ks_case_in_no_product_list(self):
+        import build
+        self.assertEqual(build.TASK_GRANT_KS_FEATURES, (self.KS1,))
+        self.assertNotIn("test-task-grant-volume-ks", build.KERNEL_FEATURES)
+        holders = sorted(name for name, value in vars(build).items()
+                         if name.isupper() and isinstance(value, (list, tuple)) and self.KS1 in value)
+        self.assertEqual(holders, ["KERNEL_FEATURES", "TASK_GRANT_KS_FEATURES", "TASK_GRANT_VOLUME_FEATURES"])
+        self.assertFalse([feature for feature in build.KERNEL_FEATURES if "," in feature])
+        import subprocess
+        refused = subprocess.run([sys.executable, "-B", str(ROOT / "tools/build.py"), "--kernel-feature",
+                                  f"{self.KS1},native-system"], capture_output=True, text=True, check=False)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("invalid choice", refused.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

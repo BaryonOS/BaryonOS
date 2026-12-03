@@ -12,6 +12,9 @@
 //! `native-task-grant-volume` (A03 slice K, #536) the manifest binds the
 //! sessions and no process holds `SESSION_ISSUE`, so only `0xD0` and `0xD1`
 //! exist there; `0xD2`–`0xD4` answer `NoSys` before argument validation.
+//! Under `test-task-grant-volume-ks` only (B I1, #536), the process boot
+//! placed in the TEST service slot also passes that gate for `0xD2`–`0xD4`;
+//! every other slot still gets `NoSys`, counted per slot by the kernel.
 use super::*;
 use capability_core::{Error, MAX_PROCESSES, PROCESS_KILLED};
 
@@ -38,6 +41,8 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
         Ok(value) => (0, value),
         Err(error) => (error.code(), 0),
     };
+    #[cfg(feature = "test-task-grant-volume-ks")]
+    super::system::ks::count(slot, number, rax);
     #[cfg(any(
         feature = "test-task-grant-volume-session-observe",
         feature = "native-system-nas-probe"
@@ -61,12 +66,19 @@ fn call(
     args: [u64; 6],
     record: &mut [u64; 5],
 ) -> Result<u64, Error> {
+    // B I1 (#536): evaluated before any handle lookup and additive to the
+    // engine's own SESSION_ISSUE check.
+    #[cfg(feature = "test-task-grant-volume-ks")]
+    let issuer = super::system::ks::issuer_slot(state, slot);
+    #[cfg(not(feature = "test-task-grant-volume-ks"))]
+    let issuer = false;
     // B condition 4 (#536): defence in depth on top of the engine check.
     // P04 box 1: the NAS profile has the same two calls (K1).
     if cfg!(any(
         feature = "native-task-grant-volume",
         feature = "native-system-nas-probe"
     )) && !matches!(number, SESSION_OF | SESSION_QUERY)
+        && !issuer
     {
         return Err(Error::NoSys);
     }

@@ -21,6 +21,10 @@
 //! client ELF as role-3 TEST dialog stub) with the `PROMPT` and `DECISION`
 //! channels and its own `SESSION_OBSERVE` handle at word 72; it replaces the
 //! bootstrap grant words.
+//! A03 KS (`test-task-grant-volume-ks*`, #536; B I1-I8 on c7390334175): the
+//! non-ask profile plus a labelled TEST session service in slot 5 (the client
+//! ELF in role 4). It is the single `SESSION_ISSUE` holder and opens both
+//! sessions; the broker holds `SESSION_OBSERVE` only. See `mod ks`.
 //! This module replaces `system` via a path attribute in m3.rs.
 use super::*;
 use capability_core::{
@@ -33,6 +37,9 @@ const OWNER: usize = 1;
 const VOLUME: usize = 2;
 const HELPER: usize = 3;
 const DIALOG: usize = 4;
+/// KS only: the TEST session service (spawned second, see m3.rs).
+#[cfg_attr(not(feature = "test-task-grant-volume-ks"), allow(dead_code))]
+const SERVICE: usize = 5;
 const TIMEOUT_TICKS: u64 = 20_000;
 const DENIED: bool = cfg!(feature = "test-task-grant-volume-denied");
 const OBSERVE_CASE: bool = cfg!(feature = "test-task-grant-volume-session-observe");
@@ -205,8 +212,16 @@ fn holders_ok(expected: &[u64]) -> bool {
     let e = m4::engine();
     let mut pids = [0u64; MAX_PROCESSES];
     let issue = e.right_holders(SESSION_ISSUE, &mut pids);
+    // B I2 (#536): under KS exactly one holder, the boot-placed service.
+    #[cfg(feature = "test-task-grant-volume-ks")]
+    let issue_ok = ks::issue_ok(e, issue, pids[0]);
+    #[cfg(not(feature = "test-task-grant-volume-ks"))]
+    let issue_ok = issue == (0, 0);
     let (holders, nodes) = e.right_holders(SESSION_OBSERVE, &mut pids);
-    issue == (0, 0)
+    // A condition 3 (c7389876760): the service never holds OBSERVE.
+    #[cfg(feature = "test-task-grant-volume-ks")]
+    let issue_ok = issue_ok && !pids[..holders].contains(&ks::issuer());
+    issue_ok
         && nodes == holders
         && holders == expected.len()
         && expected.iter().all(|pid| pids[..holders].contains(pid))
@@ -220,6 +235,7 @@ fn observers(s: &State) -> [u64; 2] {
 }
 
 pub(super) fn manifest(s: &mut State) {
+    #[cfg(not(feature = "test-task-grant-volume-ks"))]
     require(
         s.amount == MAX
             && s.processes[..PROCESSES]
@@ -230,24 +246,47 @@ pub(super) fn manifest(s: &mut State) {
                 .all(|p| p.status == Status::Dead),
         b"MANIFEST_STATE",
     );
+    // A condition 1 (c7389876760): exactly these slots live, slot 4 included
+    // among the dead.
+    #[cfg(feature = "test-task-grant-volume-ks")]
+    require(
+        s.amount == MAX
+            && s.processes[..s.amount]
+                .iter()
+                .enumerate()
+                .all(|(slot, p)| (p.status != Status::Dead) == ks::LIVE.contains(&slot)),
+        b"MANIFEST_STATE",
+    );
     let [broker, owner, volume, helper] =
         [BROKER, OWNER, VOLUME, HELPER].map(|i| s.processes[i].pid);
     let e = m4::engine();
     // Spec §2, B conditions 1, 2 and 4: BROKER is the only bootstrap issuer
     // and closes SESSION_ISSUE before any ring-3 instruction. Registration
     // keeps the rising PID order broker < owner < volume < helper.
+    // KS: the unbound service is the issuer instead and keeps the handle
+    // (broker < service < owner < volume < helper).
     e.register(broker).unwrap_or_else(|_| fail(b"REGISTER"));
+    #[cfg(not(feature = "test-task-grant-volume-ks"))]
+    let issuer = broker;
+    #[cfg(feature = "test-task-grant-volume-ks")]
+    let issuer = {
+        let service = s.processes[SERVICE].pid;
+        e.register(service).unwrap_or_else(|_| fail(b"REGISTER"));
+        ks::set_issuer(service);
+        service
+    };
     let issue = e
-        .create_session_issue(broker)
+        .create_session_issue(issuer)
         .unwrap_or_else(|_| fail(b"SESSION_ISSUE"));
+    // B I6: the users come from this manifest, never from a request.
     let [key_o, key_h] = [OWNER_USER, HELPER_USER].map(|user| {
-        e.session_open(broker, issue, user)
+        e.session_open(issuer, issue, user)
             .unwrap_or_else(|_| fail(b"SESSION_OPEN"))
     });
-    e.register_in_session(owner, broker, issue, key_o)
+    e.register_in_session(owner, issuer, issue, key_o)
         .unwrap_or_else(|_| fail(b"REGISTER"));
     e.register(volume).unwrap_or_else(|_| fail(b"REGISTER"));
-    e.register_in_session(helper, broker, issue, key_h)
+    e.register_in_session(helper, issuer, issue, key_h)
         .unwrap_or_else(|_| fail(b"REGISTER"));
     // The dialog is a trusted service, bound to no session; it registers last.
     let dialog = if ASK {
@@ -257,14 +296,19 @@ pub(super) fn manifest(s: &mut State) {
     } else {
         0
     };
-    e.close(broker, issue)
-        .unwrap_or_else(|_| fail(b"SESSION_ISSUE_CLOSE"));
-    // Both session slots are Active: a still-live handle would answer Quota,
-    // so only BadHandle proves the closure.
-    require(
-        e.session_open(broker, issue, OWNER_USER) == Err(Error::BadHandle),
-        b"SESSION_ISSUE_CLOSED",
-    );
+    // B I3: the closure pin holds in every non-KS case; under KS its
+    // replacement is `holders_ok` (no broker ISSUE) and the I1 gate.
+    #[cfg(not(feature = "test-task-grant-volume-ks"))]
+    {
+        e.close(broker, issue)
+            .unwrap_or_else(|_| fail(b"SESSION_ISSUE_CLOSE"));
+        // Both session slots are Active: a still-live handle would answer Quota,
+        // so only BadHandle proves the closure.
+        require(
+            e.session_open(broker, issue, OWNER_USER) == Err(Error::BadHandle),
+            b"SESSION_ISSUE_CLOSED",
+        );
+    }
 
     // One request endpoint owned by the broker; both clients may only send.
     let root = e
@@ -493,7 +537,13 @@ pub(super) fn manifest(s: &mut State) {
             put(s, HELPER, N2_OUT + index * 8, SENTINEL);
         }
     }
-    let releasable: usize = s.processes[..PROCESSES]
+    #[cfg(feature = "test-task-grant-volume-ks")]
+    ks::manifest(s, issue, [key_o, key_h]);
+    #[cfg(not(feature = "test-task-grant-volume-ks"))]
+    let live = &s.processes[..PROCESSES];
+    #[cfg(feature = "test-task-grant-volume-ks")]
+    let live = ks::LIVE.map(|slot| &s.processes[slot]);
+    let releasable: usize = live
         .iter()
         .map(|p| {
             let paging = p.paging.as_ref().unwrap_or_else(|| fail(b"ADDRESS_SPACE"));
@@ -519,6 +569,10 @@ pub(super) fn manifest(s: &mut State) {
 }
 
 pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
+    #[cfg(feature = "test-task-grant-volume-ks")]
+    if slot == SERVICE {
+        ks::issuer_ended();
+    }
     let index = match slot {
         OWNER => 0,
         HELPER => 1,
@@ -552,6 +606,10 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
 }
 
 pub(super) fn observe_fault(_: &mut State, slot: usize, _: &[u64; 22], _: u64) {
+    #[cfg(feature = "test-task-grant-volume-ks")]
+    if slot == SERVICE {
+        ks::issuer_ended();
+    }
     print_number(b"TASKGRANT:FAULT_SLOT:", slot as u64);
     fail(b"PROCESS_FAULT")
 }
@@ -611,7 +669,11 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     // Delta 1: the owner word stays the manifest owner for the whole run.
     require(word(s, BROKER, OWNER_WORD) == OWNER_USER, b"OWNER_WORD");
     if s.ticks >= TIMEOUT_TICKS {
-        for slot in 0..PROCESSES {
+        #[cfg(not(feature = "test-task-grant-volume-ks"))]
+        let live = 0..PROCESSES;
+        #[cfg(feature = "test-task-grant-volume-ks")]
+        let live = ks::LIVE.into_iter();
+        for slot in live {
             print_number(b"TASKGRANT:TIMEOUT_WORD40:", word(s, slot, 40));
         }
         print_number(b"TASKGRANT:TIMEOUT_VOLUME192:", word(s, VOLUME, 192));
@@ -651,6 +713,9 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         evidence().baseline = Some((word(s, VOLUME, 344), word(s, VOLUME, 352), published[0]));
         put(s, BROKER, KERNEL_ACK, 1);
     }
+    #[cfg(feature = "test-task-grant-volume-ks")]
+    return ks::poll(s, done);
+    #[cfg_attr(feature = "test-task-grant-volume-ks", allow(unreachable_code))]
     let [owner_evidence, helper_evidence] = evidence().clients;
     if !owner_evidence.exited || !helper_evidence.exited || done != 1 {
         return None;
@@ -993,4 +1058,345 @@ fn probe_evidence(s: &State, owner: u64, helper: u64, n2_out: [u64; 5]) {
     serial::write(
         b"TASKGRANT:SESSION_OF:PASS\nTASKGRANT:SESSION_N2:PASS\nTASKGRANT:SESSION_N3:PASS\n",
     );
+}
+
+/// A03 KS session-end cases (#536; A's mapping c7389340632, K's pins
+/// c7389702357, B I1-I8 c7390334175 with I1a-I1d/I4a-I4c c7390645991).
+/// The TEST service in slot 5 is the single `SESSION_ISSUE` holder; the
+/// kernel cues each of its steps from a broker step flag, counts every
+/// session call per slot and judges the case from its own state.
+#[cfg(feature = "test-task-grant-volume-ks")]
+pub(super) mod ks {
+    use super::*;
+    use capability_core::{Engine, DERIVE, REVOKE, TRANSFER};
+
+    /// A condition 1 (c7389876760): the exact live slots; slot 4 stays dead.
+    pub(in super::super) const LIVE: [usize; 5] = [BROKER, OWNER, VOLUME, HELPER, SERVICE];
+    const CASE: u64 = 1;
+    /// Broker words (K c7389702357 item 7): case selector, step flag, grants
+    /// retired at use, by the sweep and by `retire_process`, and the live
+    /// grants after probe gates 1 and 2. Gate word 16 stays 0.
+    const B_CASE: u64 = 720;
+    const B_STEP: u64 = 728;
+    const B_AT_USE: u64 = 736;
+    const B_SWEPT: u64 = 744;
+    const B_GONE: u64 = 752;
+    const B_LIVE: u64 = 760;
+    /// Owner and helper word: the KS case their scripts follow.
+    const C_CASE: u64 = 88;
+    /// Service words (client ELF, role 4): 56 its `SESSION_ISSUE` handle,
+    /// 64/72 the owner's and helper's keys, 104/112 the manifest users (I6),
+    /// 80 the kernel's cue, 88 the last step done, 96 that step's kernel
+    /// code (two's complement, 0 for success) and 120 its value.
+    const SERVICE_ROLE: u64 = 4;
+    const S_CUE: u64 = 80;
+    const S_DONE: u64 = 88;
+    const S_CODE: u64 = 96;
+    const S_VALUE: u64 = 120;
+    const SESSION_CALLS: [u64; 3] = [
+        session::SESSION_OPEN,
+        session::SESSION_SET_STATE,
+        session::SESSION_RETIRE,
+    ];
+
+    /// The PID boot placed in the service slot; 0 before the manifest and
+    /// after the kernel's own end-of-case cleanup.
+    static mut ISSUER: u64 = 0;
+    /// Per slot and call `0xD0..=0xD4`: dispatched calls and `NoSys` answers.
+    static mut CALLS: [[u32; 5]; MAX] = [[0; 5]; MAX];
+    static mut NOSYS: [[u32; 5]; MAX] = [[0; 5]; MAX];
+    /// B I1c: the kernel-injected volume-slot negatives, kept apart.
+    static mut INJECTED: [[u32; 5]; 2] = [[0; 5]; 2];
+    static mut INJECTING: bool = false;
+    /// The owner's received status and content, read before its reaping.
+    static mut OWNER_SEEN: [u64; 3] = [0; 3];
+
+    // SAFETY (all statics above): single CPU with IF=0 in the kernel; they are
+    // written only on the serialised syscall, manifest and poll paths, which
+    // never run concurrently, and every access is a plain copy.
+    pub(in super::super) fn issuer() -> u64 {
+        // SAFETY: See above.
+        unsafe { ptr::addr_of!(ISSUER).read() }
+    }
+    pub(super) fn set_issuer(pid: u64) {
+        // SAFETY: See above.
+        unsafe { ptr::addr_of_mut!(ISSUER).write(pid) }
+    }
+
+    /// B I1: `0xD2`-`0xD4` pass the slot gate only for the live process that
+    /// boot placed in the service slot, identified by its never-reused PID.
+    pub(in super::super) fn issuer_slot(state: &State, slot: usize) -> bool {
+        let issuer = issuer();
+        slot == SERVICE
+            && issuer != 0
+            && state.processes[SERVICE].pid == issuer
+            && state.processes[SERVICE].status != Status::Dead
+    }
+
+    pub(in super::super) fn count(slot: usize, number: u64, rax: i64) {
+        let Some(call) = number.checked_sub(0xd0).filter(|call| *call < 5) else {
+            return;
+        };
+        let call = call as usize;
+        let nosys = u32::from(rax == Error::NoSys.code());
+        // SAFETY: See above.
+        unsafe {
+            if ptr::addr_of!(INJECTING).read() {
+                let injected = &mut *ptr::addr_of_mut!(INJECTED);
+                injected[0][call] += 1;
+                injected[1][call] += nosys;
+            } else if slot < MAX {
+                (*ptr::addr_of_mut!(CALLS))[slot][call] += 1;
+                (*ptr::addr_of_mut!(NOSYS))[slot][call] += nosys;
+            }
+        }
+    }
+
+    fn holds(e: &Engine, right: u64, pid: u64) -> bool {
+        let mut pids = [0u64; MAX_PROCESSES];
+        let (holders, _) = e.right_holders(right, &mut pids);
+        pids[..holders].contains(&pid)
+    }
+
+    /// B I2 at every `holders_ok`: exactly one `SESSION_ISSUE` node, held by
+    /// the issuer, without TRANSFER or DERIVE; none once the issuer is gone.
+    pub(super) fn issue_ok(e: &Engine, issue: (usize, usize), first: u64) -> bool {
+        let issuer = issuer();
+        if issuer == 0 {
+            return issue == (0, 0);
+        }
+        issue == (1, 1)
+            && first == issuer
+            && !holds(e, DERIVE, issuer)
+            && !holds(e, TRANSFER, issuer)
+    }
+
+    /// B I5: an issuer exit or fault before the case ends is terminal (raw 35).
+    pub(super) fn issuer_ended() -> ! {
+        set_issuer(0);
+        fail(b"KS_ISSUER_ENDED")
+    }
+
+    pub(super) fn manifest(s: &mut State, issue: u64, keys: [u64; 2]) {
+        let e = m4::engine();
+        let service = issuer();
+        let broker = s.processes[BROKER].pid;
+        // B I2, per bit on the service's single handle (#840 D2 pattern).
+        require(
+            e.process_usage(service).map(|usage| usage.handles) == Ok(1)
+                && holds(e, SESSION_ISSUE, service)
+                && [
+                    DERIVE,
+                    TRANSFER,
+                    REVOKE,
+                    SEND,
+                    RECV,
+                    SESSION_OBSERVE,
+                    BLOCK_READ,
+                ]
+                .into_iter()
+                .all(|right| !holds(e, right, service))
+                && !holds(e, SESSION_ISSUE, broker),
+            b"KS_ISSUER_MASK",
+        );
+        for (offset, value) in [
+            (0, SERVICE_ROLE),
+            (56, issue),
+            (64, keys[0]),
+            (72, keys[1]),
+            (104, OWNER_USER),
+            (112, HELPER_USER),
+        ] {
+            put(s, SERVICE, offset, value);
+        }
+        put(s, BROKER, B_CASE, CASE);
+        for slot in [OWNER, HELPER] {
+            put(s, slot, C_CASE, CASE);
+        }
+        // B I1a-I1c: the unchanged volume ELF cannot call 0xD2-0xD4 itself;
+        // the kernel injects them once, here, through the trap's dispatch
+        // function with slot 2's live identity.
+        // SAFETY: See above.
+        unsafe { ptr::addr_of_mut!(INJECTING).write(true) };
+        for number in SESSION_CALLS {
+            let _ = session::syscall(s, VOLUME, number, [0; 6]);
+        }
+        // SAFETY: See above.
+        unsafe { ptr::addr_of_mut!(INJECTING).write(false) };
+    }
+
+    pub(super) fn poll(s: &mut State, done: u64) -> Option<*const u64> {
+        // KS1 (b), client-gone first (K c7389702357 item 1): once the broker
+        // has swept after (a) and the owner holds its reply, cue the service's
+        // `session_retire(K1)`. The broker gets no message for (b).
+        if word(s, BROKER, B_STEP) == 1 && word(s, SERVICE, S_CUE) == 0 && word(s, OWNER, 192) != 0
+        {
+            // SAFETY: See above.
+            unsafe {
+                ptr::addr_of_mut!(OWNER_SEEN).write([
+                    word(s, OWNER, 192),
+                    word(s, OWNER, 320),
+                    word(s, OWNER, 328),
+                ])
+            };
+            put(s, SERVICE, S_CUE, 1);
+        }
+        let helper = evidence().clients[1];
+        if done != 1 || !helper.exited || word(s, SERVICE, S_DONE) != 1 {
+            return None;
+        }
+        verdict(s, helper)
+    }
+
+    fn line(label: &[u8], counts: [[u32; 5]; 2]) {
+        let mut text = [0u8; 20];
+        for (index, &value) in counts.iter().flatten().enumerate() {
+            require(value < 10, b"KS_COUNT_RANGE");
+            text[index * 2] = b'0' + value as u8;
+            text[index * 2 + 1] = if index == 4 { b':' } else { b',' };
+        }
+        text[19] = b'\n';
+        serial::write(label);
+        serial::write(&text);
+    }
+
+    fn verdict(s: &mut State, helper: ClientEvidence) -> ! {
+        let [owner, helper_pid] = evidence().pids;
+        let [observe, key_o, key_h] = evidence().session;
+        let broker = s.processes[BROKER].pid;
+        let e = m4::engine();
+        // (b): the service's retirement ended exactly the owner, by reaping.
+        require(
+            word(s, SERVICE, S_CODE) == 0
+                && word(s, SERVICE, S_VALUE) == 1
+                && session::retire_kills() == 1
+                && s.processes[OWNER].status == Status::Dead
+                && !evidence().clients[0].exited,
+            b"KS1_RETIRE",
+        );
+        require(
+            e.session_query(broker, observe, key_o).err() == Some(Error::Revoked)
+                && e.session_query(broker, observe, key_h).map(|r| r.state) == Ok(SESSION_ACTIVE),
+            b"KS1_SESSIONS",
+        );
+        // (a): one served READ, granted from the setup fixture.
+        let volume_calls = word(s, BROKER, VOLUME_LOG);
+        require(
+            word(s, BROKER, 256) == entry(owner, OP_READ, 1, OK)
+                && word(s, BROKER, 264) == 0
+                && volume_calls != 0
+                && word(s, BROKER, 424) == STARTUP_CALLS
+                && word(s, BROKER, 432) == STARTUP_CALLS + volume_calls
+                && [144, 192, 200, 224].map(|offset| word(s, BROKER, offset)) == [1, 1, 0, 0],
+            b"KS1_BROKER_LOG",
+        );
+        // SAFETY: See above.
+        let seen = unsafe { ptr::addr_of!(OWNER_SEEN).read() };
+        let content = content_words();
+        require(seen == [OK, content[0], content[1]], b"KS1_OWNER_READ");
+        // A's R/L (c7389340632): (a) 0/1; (b) 1/0 via `retire_process`.
+        require(
+            [B_AT_USE, B_SWEPT, B_GONE, B_LIVE, B_LIVE + 8].map(|offset| word(s, BROKER, offset))
+                == [0, 0, 1, 1, 0]
+                && word(s, BROKER, 448) == Error::Revoked.code() as u64
+                && word(s, BROKER, 456) == owner,
+            b"KS1_RETIREMENT",
+        );
+        require(
+            helper.pid == helper_pid
+                && helper.code == 0
+                && helper.statuses == [GO, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            b"KS1_HELPER",
+        );
+        // B I1 and the pinned total (KS1 = exactly 4 broker session calls,
+        // client-gone first): exact counts per slot, printed for the runner.
+        // SAFETY: See above.
+        let (calls, nosys, injected) = unsafe {
+            (
+                ptr::addr_of!(CALLS).read(),
+                ptr::addr_of!(NOSYS).read(),
+                ptr::addr_of!(INJECTED).read(),
+            )
+        };
+        let negative = [0, 0, 1, 1, 1];
+        let expected: [([u32; 5], [u32; 5]); 6] = [
+            ([2, 2, 1, 1, 1], negative),
+            (negative, negative),
+            ([0; 5], [0; 5]),
+            (negative, negative),
+            ([0; 5], [0; 5]),
+            ([0, 0, 0, 0, 1], [0; 5]),
+        ];
+        for (slot, label) in [
+            (BROKER, b"TASKGRANT:KS_CALLS:0:" as &[u8]),
+            (OWNER, b"TASKGRANT:KS_CALLS:1:"),
+            (VOLUME, b"TASKGRANT:KS_CALLS:2:"),
+            (HELPER, b"TASKGRANT:KS_CALLS:3:"),
+            (SERVICE, b"TASKGRANT:KS_CALLS:5:"),
+        ] {
+            line(label, [calls[slot], nosys[slot]]);
+        }
+        line(b"TASKGRANT:KS_INJECTED:2:", injected);
+        require(
+            (0..MAX).all(|slot| {
+                let want = expected.get(slot).copied().unwrap_or(([0; 5], [0; 5]));
+                (calls[slot], nosys[slot]) == want
+            }) && injected == [negative, negative],
+            b"KS_CALL_COUNTS",
+        );
+
+        let Some((_, _, startup_reads)) = evidence().baseline else {
+            fail(b"NO_BASELINE");
+        };
+        let (published, completed, block_idle) = m5::broker_summary();
+        print_number(b"TASKGRANT:STARTUP_DISK_READS:", startup_reads);
+        print_number(b"TASKGRANT:DISK_READS:", published[0]);
+        require(
+            block_idle
+                && published == completed
+                && published[0] > startup_reads
+                && published[1..] == [0, 0],
+            b"BLOCK_READ_ONLY",
+        );
+        serial::write(
+            b"TASKGRANT:KS1_SIGN_OUT:PASS\nTASKGRANT:KS_ISSUER_GATE:PASS\n\
+TASKGRANT:KS_ISSUER_HOLDER:PASS\nTASKGRANT:KS_INJECTED_NEGATIVE:PASS\n\
+TASKGRANT:KS_DIALOG_NEGATIVE:NOT_RUN:SLOT4_NEVER_SPAWNED\n",
+        );
+
+        // The kernel's own teardown; the issuer is cleared first, so this is
+        // not an I5 issuer end.
+        set_issuer(0);
+        for slot in [BROKER, VOLUME, SERVICE] {
+            s.processes[slot].status = Status::Dying;
+            s.cleanup(slot);
+        }
+        let stats = m4::engine().stats();
+        require(
+            stats.processes == 0
+                && stats.handles == 0
+                && stats.nodes == 0
+                && stats.endpoints == 0
+                && stats.queued_messages == 0
+                && stats.block_objects == 0
+                && m4::engine().check_invariants()
+                && m4::engine().session_orphans(&mut [0; MAX_PROCESSES]) == 0
+                && m4::engine().live_sessions() == 0
+                && holders_ok(&[]),
+            b"ENGINE_CLEANUP",
+        );
+        let grown = s
+            .kernel
+            .owned_table_count()
+            .checked_sub(evidence().kernel_tables)
+            .unwrap_or_else(|| fail(b"KERNEL_TABLES"));
+        require(
+            s.free_count().checked_add(grown) == Some(s.free_baseline),
+            b"FRAME_CLEANUP",
+        );
+        serial::write(
+            b"TASKGRANT:CLEANUP:PASS\nTASKGRANT:CASE:VOLUME_KS1:PASS\nTASKGRANT:PASS\nM1:PASS\n",
+        );
+        serial::exit(0x10)
+    }
 }

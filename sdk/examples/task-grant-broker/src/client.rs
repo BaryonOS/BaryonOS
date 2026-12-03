@@ -5,6 +5,8 @@
 //! is a hostile helper that claims the owner's identity in every request,
 //! including a forged RETIRE and a read after the owner has exited.
 //! Role 3 (A03 slice 1 ask cases only) is the TEST dialog stub, see `dialog`.
+//! Role 4 (A03 KS builds only, #536) is the TEST session service, see
+//! `service`; word 88 non-zero selects the KS scripts of the owner and helper.
 //!
 //! Startup words (kernel bootstrap): 0 role, 16 end-by-fault flag (owner, case
 //! `test-task-grant-fault`), 56 reply receive handle, 64 request send handle,
@@ -21,7 +23,8 @@ mod session_probe;
 mod support;
 
 use nieuw_os_sdk_runtime::{
-    native, Handle, ReceiveEndpoint, SendEndpoint, WaitCondition, IPC_WAIT_HORIZON_TICKS,
+    native, Error as RuntimeError, Handle, ReceiveEndpoint, SendEndpoint, WaitCondition,
+    IPC_WAIT_HORIZON_TICKS,
 };
 use nieuw_os_task_grant_broker_example::dialog::{
     decode_prompt, encode_ask, encode_decision, Decision, OP_ASK, SESSION_ACTIVE, VERDICT_ALLOW,
@@ -35,6 +38,9 @@ use nieuw_os_task_grant_broker_example::{
 const OWNER: u64 = 1;
 const HELPER: u64 = 2;
 const DIALOG: u64 = 3;
+const SERVICE: u64 = 4;
+/// KS (#536): the kernel-written case the owner and helper scripts follow.
+const KS_CASE: u64 = 88;
 /// Dialog words (kernel bootstrap, ask cases): 56 PROMPT receive, 64 DECISION
 /// send, 72 its `SESSION_OBSERVE` handle, 176 broker PID, 184 scripted verdict
 /// (0: silent, it logs every prompt and never answers; timeout case D3).
@@ -197,11 +203,67 @@ fn dialog() -> Result<(), ()> {
     }
 }
 
+/// A03 KS TEST session service (role 4, slot 5), not the product session
+/// service: it authenticates nobody. It is the single `SESSION_ISSUE` holder
+/// and performs one kernel-cued step at a time; it never exits (B I5).
+/// Words (kernel bootstrap): 56 its issue handle, 64/72 the owner's and
+/// helper's keys, 104/112 the manifest users (I6), 80 the cue. Evidence: 88
+/// the last step done, 96 its kernel code (0 on success), 120 its value.
+fn service() -> Result<(), ()> {
+    let issue = support::word(56);
+    let keys = [support::word(64), support::word(72)];
+    if issue == 0 || keys.contains(&0) {
+        return Err(());
+    }
+    let mut done = 0;
+    loop {
+        let cue = support::word(80);
+        if cue > done {
+            let result = match cue {
+                // KS1: sign-out of the owner's session.
+                1 => native::session_retire(issue, keys[0]),
+                _ => return Err(()),
+            };
+            let (code, value) = match result {
+                Ok(value) => (0, value),
+                Err(RuntimeError::Kernel(code)) => (code as u64, 0),
+                Err(_) => (1, 0),
+            };
+            support::put(96, code);
+            support::put(120, value);
+            done = cue;
+            support::put(88, done);
+        }
+        support::tick();
+        let now = native::monotonic_ticks().map_err(|_| ())?;
+        native::ipc_wait(&[], now + 1).map_err(|_| ())?;
+    }
+}
+
+/// B I1: an app's own issuer calls; the kernel gate answers NoSys.
+fn issuer_negatives() {
+    let _ = native::session_open(0, 0);
+    let _ = native::session_set_state(0, 0, 0);
+    let _ = native::session_retire(0, 0);
+}
+
+/// KS1: the owner never ends itself; the service's retirement reaps it.
+fn park() -> ! {
+    loop {
+        support::tick();
+        let now = native::monotonic_ticks().unwrap_or(0);
+        let _ = native::ipc_wait(&[], now + IPC_WAIT_HORIZON_TICKS);
+    }
+}
+
 fn run() -> Result<(), ()> {
     native::check_abi().map_err(|_| ())?;
     let role = support::word(0);
     if role == DIALOG {
         return dialog();
+    }
+    if role == SERVICE {
+        return service();
     }
     let mut client = Client {
         requests: SendEndpoint::from_handle(Handle::from_raw(support::word(64)).map_err(|_| ())?),
@@ -216,7 +278,20 @@ fn run() -> Result<(), ()> {
     }
     // Outcomes are recorded, not judged here: the kernel compares them with
     // the broker's own log for the selected profile.
+    let ks = support::word(KS_CASE);
     match role {
+        // KS1 (#536): the owner's READ on the setup grant, then it waits for
+        // its reaping; the helper waits for the broker's GO after it.
+        OWNER if ks == 1 => {
+            issuer_negatives();
+            client.call(OP_READ, OBJECT_ONE)?;
+            park()
+        }
+        HELPER if ks == 1 => {
+            issuer_negatives();
+            client.wait(STATUS_GO)?;
+        }
+        _ if ks != 0 => return Err(()),
         OWNER => {
             let asks = support::word(ASK_FLAG) == 1;
             if asks {
