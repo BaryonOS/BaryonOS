@@ -406,8 +406,10 @@ jobs:
           assert report["volume_sha256"] == report["readonly_oracle"]["disk_sha256"] == write["volume_sha256"]
           assert cold["volume_sha256"] == write["volume_sha256"]
           # Independent of the harness: hash the parent disk and the stopped read-only disk here.
+          run_directory = Path(report["run_directory"]).resolve()
+          assert run_directory.parent == (Path(os.environ["NOS_BUILD_DIR"]) / "run").resolve(), run_directory
           disks = {"parent": Path(os.environ["LIBRARY_PARENT"]) / "volume.img",
-                   "readonly": Path(report["run_directory"]) / "volume.img"}
+                   "readonly": run_directory / "volume.img"}
           digests = {name: hashlib.sha256(disk.read_bytes()).hexdigest() for name, disk in disks.items()}
           assert set(digests.values()) == {write["volume_sha256"]}, digests
           (output / "library-readonly-disk-sha256.txt").write_text(

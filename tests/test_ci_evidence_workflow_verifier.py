@@ -52,7 +52,7 @@ class WorkflowVerifierTests(unittest.TestCase):
                     if check["name"] == key)
 
     def test_integrated_workflows_preserve_all_reporting_cases(self):
-        """A valid baseline retains 21 workflow files and 48 preservation calls."""
+        """A valid baseline retains 21 workflow files and 49 preservation calls."""
         report = self.report()
         self.assertTrue(report["passed"], report["failed_checks"])
         self.assertEqual(report["archive_workflow_count"], 21)
@@ -84,7 +84,7 @@ class WorkflowVerifierTests(unittest.TestCase):
             # L01 S1 (#703) adds one native-ai-artifact call in native-foundation.yml,
             # and L01 R3c (#822) one native-ai-artifact-load call in the same job.
             self.assertEqual(sum(check["name"].startswith(prefix)
-                                 for check in report["checks"]), 48)
+                                 for check in report["checks"]), 49)
         self.assertEqual(sum(check["name"].startswith("report-shell:")
                              for check in report["checks"]), 28)
         self.assertEqual(sum(check["name"].startswith("package-check:")
