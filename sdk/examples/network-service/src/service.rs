@@ -16,6 +16,11 @@ use nieuw_os_sdk_runtime::{
 };
 const MAGIC: u64 = u64::from_le_bytes(*b"NETSVC01");
 const CONTROL: u64 = u64::from_le_bytes(*b"NETCTL01");
+/// FR-R02 baseline report word: `Service::live_sockets()`. Untrusted for the
+/// kernel, which may only fail a run on it. Published before the ready word,
+/// immediately before every reply send and at the end of every pass, so the
+/// value a client's exit observes is never older than the last reply it got.
+const LIVE_SOCKETS: u64 = 672;
 /// Per-slot resolver caches (~22 KiB) are const-initialised in the image's
 /// data segment, never built on the 64 KiB stack.
 static mut DNS: DnsCache = match DnsCache::new() {
@@ -451,6 +456,7 @@ fn run() -> ! {
     let mut disabled = [false; 2];
     let mut drain = false;
     let mut revoked_at = 0;
+    support::put(LIVE_SOCKETS, service.live_sockets());
     support::put(400, 1);
     loop {
         bridge.observe_link();
@@ -525,6 +531,8 @@ fn run() -> ! {
             }
             if let Some(reply) = &pending[slot] {
                 let message = Outgoing::new(wire::TAG, reply.bytes()).unwrap_or_else(|_| fail(21));
+                // This pass's step, revoke or other slot may have changed it.
+                support::put(LIVE_SOCKETS, service.live_sockets());
                 match native::send(replies[slot], &message) {
                     Ok(()) => pending[slot] = None,
                     Err(e) if e.is_again() => {}
@@ -601,6 +609,7 @@ fn run() -> ! {
             (536, u64::from(disabled[0]) | (u64::from(disabled[1]) << 1)),
             (544, service.revoked_mask()),
             (552, revoked_at),
+            (LIVE_SOCKETS, service.live_sockets()),
         ] {
             support::put(at, value)
         }

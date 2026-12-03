@@ -48,6 +48,9 @@ struct Runtime {
     fault: ResetFault,
     #[cfg(feature = "test-system-net-link")]
     link: link::Link,
+    /// FR-R02 BASE already sampled (see `baseline`).
+    #[cfg(feature = "native-net-service")]
+    baseline: bool,
 }
 static mut RUNTIME: Runtime = Runtime {
     device: None,
@@ -85,6 +88,8 @@ static mut RUNTIME: Runtime = Runtime {
     },
     #[cfg(feature = "test-system-net-link")]
     link: link::Link::NEW,
+    #[cfg(feature = "native-net-service")]
+    baseline: false,
 };
 fn runtime() -> &'static mut Runtime {
     // SAFETY: KERNEL held, IF=0, permanent service stack. No borrow survives
@@ -246,6 +251,8 @@ fn write(plans: &[Option<CopyPlan>; PARTS], bytes: &[u8]) {
     assert_eq!(at, bytes.len());
 }
 pub(super) fn syscall(s: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (i64, u64) {
+    #[cfg(feature = "native-net-service")]
+    baseline::base(s, slot);
     match call(s, slot, number, args) {
         Ok(v) => (0, v),
         Err(code) => {
@@ -525,6 +532,50 @@ pub(super) fn finished() -> bool {
         } else {
             r.reset_acks == 1
         }
+}
+/// FR-R02 broker baseline counts (docs/implementation/NET-BROKER-BASELINE-MARKER.md),
+/// slice 2 measurement half: sample and print, no verdict yet. Read-only: no
+/// path leads back into broker, grant or engine state; serial output only.
+#[cfg(feature = "native-net-service")]
+pub(super) mod baseline {
+    use super::*;
+    /// The service's `Service::live_sockets()` report word: untrusted data
+    /// that may only fail a run. The handle count is kernel truth.
+    const SOCKETS: u64 = 672;
+    fn print(handles: &[u8], sockets: &[u8], p: &Process) {
+        let usage = m4::engine().process_usage(p.pid);
+        // An unreadable engine record prints u64::MAX, never a plausible count.
+        print_number(handles, usage.map_or(u64::MAX, |u| u.handles as u64));
+        print_number(sockets, read_word(p.physical(DATA + SOCKETS)));
+    }
+    /// BASE: the network owner's first NIC syscall after its ready word (400).
+    /// That call is its first network action and precedes, on the same pass,
+    /// its first app receive; a timer poll could see the ready word only after
+    /// a request was already handled.
+    pub(super) fn base(s: &State, slot: usize) {
+        let p = &s.processes[slot];
+        if runtime().baseline
+            || runtime().owner.map(|(pid, _, _)| pid) != Some(p.pid)
+            || read_word(p.physical(DATA + 400)) != 1
+        {
+            return;
+        }
+        runtime().baseline = true;
+        // A handled app request (432) means a network action preceded BASE.
+        if read_word(p.physical(DATA + 432)) != 0 {
+            serial::write(b"NETSVC:FAIL:BASELINE_LATE\n");
+            serial::exit(0x11)
+        }
+        print(b"NETSVC:BASELINE:HANDLES:", b"NETSVC:BASELINE:SOCKETS:", p);
+    }
+    /// AFTER: at a client's exit, before its engine record dies. Skipped
+    /// without BASE or once the service is gone (page and record released).
+    pub(in super::super) fn after(s: &State, service: usize) {
+        let p = &s.processes[service];
+        if runtime().baseline && p.status != Status::Dead {
+            print(b"NETSVC:AFTER:HANDLES:", b"NETSVC:AFTER:SOCKETS:", p);
+        }
+    }
 }
 #[cfg(feature = "test-net-service-device-reset")]
 pub(super) fn arm_device_reset() {
