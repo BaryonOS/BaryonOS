@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "d7743678dce5d2be27fe08c36e66a8f9a22508b5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/l01-s1-activation-20261202",
+  "task": "L01 S1 native activation (GOLF L01 R2b): native-ai-artifact profile dispatches artifact syscalls 0xA0-0xA3 over a kernel-filled synthetic artifact with verifier, holder and application peer principals; design tests 7-16, B conditions 1 and 2 natively",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. L01 stays open: native QEMU evidence covers the artifact mapping mechanism with a synthetic artifact and a build-time test-stub digest only; no ring-3 verifier that hashes, no block-service loader, weight pool, Qwen inference, model download, network-denial or failure-path acceptance."
+}

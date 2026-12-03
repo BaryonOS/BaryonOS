@@ -1,0 +1,86 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "07443c79371eb2d5b028a43840e84167c8e88114",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "ebed8fdca2e29e1dc2d7063c06d32cf306a05346c53873845c81428c8897718f",
+      "sanitised_sha256": "f5e59a6fbc10f51d59bbe3ab26c30b2210043e4731defc0f07850beca9546479",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "build-system-random-probe.stderr.txt",
+      "original_sha256": "850111327f97e64342b824ce52221b34079e171b1d64ab034fcf0c637c29ba01",
+      "sanitised_sha256": "c505cf0f557f6c8964b66fabfcaba5533154fb95de005a46fc7cae141c0bfcf0",
+      "reason": "paths"
+    },
+    {
+      "path": "ipc-wait-report.json",
+      "original_sha256": "047599898eb96dd78700ef087902ddfde6cebfa559385a14f19f4a58062fa68a",
+      "sanitised_sha256": "d4a198e387ef9efebe77da32d34cd42492e2018d7d433cbc0a407b7a65f11d9c",
+      "reason": "paths"
+    },
+    {
+      "path": "nieuw-os-security-ipc-random-raw-build-final.log",
+      "original_sha256": "96ef39d3d6ed1f041fe81ebbc42432b12bf95958d24b829ca634b0999003afe8",
+      "sanitised_sha256": "420881f4d534a42fe40d3898f3b65ba4caf936511e22a766d09438576b8e48d3",
+      "reason": "paths"
+    },
+    {
+      "path": "nieuw-os-security-ipc-wait-final.log",
+      "original_sha256": "3b075d88b2e0cfe6857960c9c11aaa7f31411923cbb57cfd07206a643d5ee802",
+      "sanitised_sha256": "4203bb42c5f280b958912db0e879eabc2c7fb21512ee697de8b55dde804315e7",
+      "reason": "paths"
+    },
+    {
+      "path": "result.json",
+      "original_sha256": "c117a83d67be8171ddb5e6f37e5cc9257f989b7ec7aff7ff3907eacfcd26c5df",
+      "sanitised_sha256": "5cd45d6153915b895026620c5d9047d41059f5c1fc5dcb5b1e2bc68149bc8e0c",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "build-system-random-probe.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "850111327f97e64342b824ce52221b34079e171b1d64ab034fcf0c637c29ba01",
+      "new_sha256": "c505cf0f557f6c8964b66fabfcaba5533154fb95de005a46fc7cae141c0bfcf0"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "ipc-wait-report.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "047599898eb96dd78700ef087902ddfde6cebfa559385a14f19f4a58062fa68a",
+      "new_sha256": "d4a198e387ef9efebe77da32d34cd42492e2018d7d433cbc0a407b7a65f11d9c"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "nieuw-os-security-ipc-random-raw-build-final.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "96ef39d3d6ed1f041fe81ebbc42432b12bf95958d24b829ca634b0999003afe8",
+      "new_sha256": "420881f4d534a42fe40d3898f3b65ba4caf936511e22a766d09438576b8e48d3"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "nieuw-os-security-ipc-wait-final.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "3b075d88b2e0cfe6857960c9c11aaa7f31411923cbb57cfd07206a643d5ee802",
+      "new_sha256": "4203bb42c5f280b958912db0e879eabc2c7fb21512ee697de8b55dde804315e7"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "c117a83d67be8171ddb5e6f37e5cc9257f989b7ec7aff7ff3907eacfcd26c5df",
+      "new_sha256": "5cd45d6153915b895026620c5d9047d41059f5c1fc5dcb5b1e2bc68149bc8e0c"
+    }
+  ]
+}

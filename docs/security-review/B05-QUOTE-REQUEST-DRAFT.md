@@ -1,16 +1,18 @@
-# B05 quote request (DRAFT — NOT SENT)
+# B05 and S09 quote request (DRAFT — NOT SENT)
 
-**Do not send.** This is a template for the project owner (owner decision O5,
-2 December 2026). Only the project owner sends it, after choosing recipients,
+**Do not send.** This is a template for the project owner (owner decisions O5 and
+S09-R8, 2 December 2026). Only the project owner sends it, after choosing recipients,
 adding contact details and approving the text. Specialists and agents never
 send it, attach it to a form or contact a reviewer (ADR-HW-PRIVACY-ISOLATION-20261202).
-The text names no budget; the owner decides whether to state one.
+The text names no budget; the owner decides whether to state one. The owner
+authorised a free, non-binding quote request. If sending it, or any form or
+platform used to send it, costs money, it goes back to the owner first.
 
 Placeholders in `[brackets]` are filled in by the owner.
 
 ---
 
-**Subject:** Request for quotation — independent security review of an open-source Rust OS kernel (QEMU test profiles)
+**Subject:** Request for quotation — independent security review of an open-source Rust OS kernel (QEMU test profiles), two separately priced parts
 
 Dear [recipient],
 
@@ -20,7 +22,7 @@ capability-based IPC. The public repository is
 <https://github.com/BaryonOS/BaryonOS>. No external human security review has
 taken place yet. We are requesting a quotation for one.
 
-**Scope.** Seven required trust boundaries and three optional ones, defined in
+**Part A scope.** Seven required trust boundaries and three optional ones, defined in
 the review package
 (`docs/security-review/B05-EXTERNAL-REVIEW-PACKAGE.md`, machine-readable
 inventory `docs/security-review/scope.json`, baseline commit `6d1cfe01`):
@@ -41,6 +43,17 @@ inventory `docs/security-review/scope.json`, baseline commit `6d1cfe01`):
 All work uses public source code and QEMU/OVMF/swtpm test profiles. There is
 no production deployment, no production key and no physical hardware in scope.
 
+**Part B scope (please quote separately).** S09 backup, recovery and data
+export: the destination service, the volume-service bindings, the binding and
+revocation lifecycle, the trusted consent dialog, owner binding per backup
+registration, the FORMAT entropy route with the kernel write latch, and the
+independent test oracle (`docs/security-review/S09-REVIEW-SCOPE.md`). Part B
+is still being implemented. We ask for an indicative quote and an
+availability window now; the review itself starts only on a frozen commit
+that we name once the implementation and its QEMU evidence are complete.
+Parts A and B may go to different reviewers and need separate conclusions;
+part A does not wait for part B.
+
 **Expected deliverables:**
 
 1. a written report with methodology, depth per boundary and reproducible
@@ -50,7 +63,8 @@ no production deployment, no production key and no physical hardware in scope.
 3. a retest of blocking findings after our fixes;
 4. your selection of invariants that need stronger machine checking;
 5. a summary suitable for publication. Publication terms are agreed in
-   advance.
+   advance;
+6. a separate conclusion for part A and for part B.
 
 **Please include in your quotation:**
 
@@ -59,7 +73,7 @@ no production deployment, no production key and no physical hardware in scope.
   TPM, parsers), with links to public reports you may share;
 - a written conflict-of-interest declaration;
 - estimated effort per boundary (person-days), separately for the optional
-  boundaries and for the retest;
+  boundaries, for part B and for each retest;
 - earliest start date and duration;
 - price and payment terms, or eligibility for a funded or pro-bono programme;
 - disclosure handling (we use GitHub private security advisories) and
@@ -80,4 +94,5 @@ Kind regards,
 
 The project owner chooses the recipients. Candidates and their independence
 and quality notes are in [B05-AUDIT-ROUTES.md](B05-AUDIT-ROUTES.md). Contact
-details are not recorded in the repository.
+details are not recorded in the repository. Reviewer orientation by category
+(commercial, academic, open source) for both parts is in the same file.
