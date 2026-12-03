@@ -182,7 +182,8 @@ fn recovery_row(fault: Fault) {
         }
         _ => {}
     }
-    let before = sectors(&mut host.borrow_mut().disk);
+    // Only the Denied row compares the disk, so only it pays for the snapshot.
+    let before = (fault == Fault::Denied).then(|| sectors(&mut host.borrow_mut().disk));
     let (mut d, mut o, mut s) = (
         vec![0; MAX_LENGTH],
         vec![0; MAX_LENGTH],
@@ -330,7 +331,7 @@ fn recovery_row(fault: Fault) {
         // The refusal happens at the service: BEGIN was sent and answered.
         assert!(h.requests.iter().any(|r| r.operation == wire::BEGIN));
         assert!(
-            sectors(&mut h.disk) == before,
+            Some(sectors(&mut h.disk)) == before,
             "a denied save changed the disk"
         );
     }
