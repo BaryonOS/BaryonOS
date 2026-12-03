@@ -21,7 +21,10 @@ relayed by the PR guard. The owner's points:
 4. Each language uses its **natural local translation**.
 5. The **familiar file and folder structure** stays the basis.
 
-**Collecties → Projecten mapping.** Every capability of a collection today
+The mapping and the optional-project path below are U's design under these points,
+not owner text.
+
+**Collecties → Projecten mapping (U design).** Every capability of a collection today
 (PRODUCT-SPEC P2: an object belongs to a collection through `collectionId`, the user
 browses a collection, search matches it, and an empty collection has its own state)
 carries over unchanged:
@@ -29,10 +32,10 @@ carries over unchanged:
 | Collecties today | Projecten |
 |---|---|
 | A named group of objects | A named project with the same members |
-| `collectionId` on an object | The same identifier, shown as the project; no stored data is rewritten |
+| `collectionId` on an object | The same identifier, shown as the project |
 | Browse one collection | Open one project in Bestanden |
 | Search by collection | Search by project name, plus the word "project" |
-| "Lege collectie" state | "Leeg project" state |
+| Empty-collection state | Empty-project state |
 | Fixtures "Vandaag", "Huis", "Archief" | Projects with the same names and members |
 
 Projects add a shared working set for several of the user's own tools (section 1).
@@ -40,11 +43,10 @@ They grant no access on their own. An app still reaches a project only through a
 explicit permission the user gave, which the user can revoke, as the Security Floor
 requires.
 
-**Optional-project path.** A user who never makes a project works only with files and
+**Optional-project path (U design).** A user who never makes a project works only with files and
 folders: save, find, version history and per-app access all work without a project.
 "Projecten" appears in the Bestanden sidebar as a section with an empty state that
 offers "Nieuw project". It is never a required step in save, open or onboarding.
-Putting a file in a project does not move it out of its folder.
 
 **Scope.** This decision covers the name and shape. Replacing the visible "Materiaal"
 strings and adding Projects (section 7) is a separate rollout, parked under the GOLF
