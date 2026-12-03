@@ -574,7 +574,10 @@ fn foreign_chain_move_during_a_failed_intent_is_deny_all() {
     assert_eq!(f.denial(), Some(Denial::Anchor(AnchorError::Conflict)));
     assert!(denied_all(&f));
     // B nit: a foreign value is never taken as "I landed", so no A1 write.
-    assert_eq!(w.disk.writes, writes_before, "no store write after a foreign move");
+    assert_eq!(
+        w.disk.writes, writes_before,
+        "no store write after a foreign move"
+    );
     let (extends, writes) = (w.tpm.extends, w.disk.writes);
     assert_eq!(
         w.revoke(&mut f, Revocation::Destination(D + 1)),
@@ -588,15 +591,15 @@ fn foreign_chain_move_during_a_failed_intent_is_deny_all() {
 
 /// B R5, Codex P2 on #755: the TPM refuses the final extend X with
 /// `RateLimited` (`TPM_RC_NV_RATE`) while local budget remains. The dialog
-/// gets the budget outcome, the boot is deny-all, and the next startup rolls
-/// the written store forward once.
+/// gets the written-budget outcome of 3.4 R5 (d), the boot is deny-all, and
+/// the next startup rolls the written store forward once.
 #[test]
 fn rate_limited_final_extend_reports_budget_spent() {
     let (mut w, mut f, _) = s1();
     w.tpm.budget = 1;
     assert_eq!(
         w.revoke(&mut f, Revocation::Destination(D)),
-        Revoked::BudgetSpent
+        Revoked::BudgetSpentWritten
     );
     assert!(denied_all(&f));
     w.tpm.budget = u32::MAX;
