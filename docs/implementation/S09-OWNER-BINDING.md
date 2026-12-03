@@ -272,6 +272,20 @@ last in DELETE's refusal order, after the bound-lane `Busy`:
 The service distinguishes only all-zero from nonzero. The dialog derives the
 class from the profile registry of this device:
 
+- **How the dialog learns the class without an owner field *[S decision]*.**
+  META carries no owner field ([S09-CATALOG-V2.md](S09-CATALOG-V2.md) 5.4).
+  The administrator view first reads META without a filter for the set of
+  all entry IDs. It then reads META with the all-zero filter (*unowned*) and
+  with each tombstoned ID of the registry (*removed*). The entry IDs left
+  over are *unknown*. Entries of a live profile of this device are not
+  classified as orphaned; they are omitted from the orphaned classes, which
+  needs one filtered META per live ID. Every pass restarts at cursor 0 and
+  pages to the end. If INFO's sealed-entry count changes between the first
+  and the last pass, or a DELETE ran in between (REMOVE moves indices,
+  catalog v2 5.4 "Cursors"), the dialog discards the result and starts
+  again. This needs no wire change; the cost is one META pass per known ID,
+  with at most 16 entries per destination.
+
 | Class | Condition | Copy (Dutch; English for the record) |
 |---|---|---|
 | unowned | owner ID all-zero | "Back-up zonder eigenaar (oude of testversie)" ("Backup without an owner (old or test version)") |
@@ -410,6 +424,7 @@ collide with the N rows of the destination service.
 | N-O12-14 | BIND with `length` 16 or 32 on an operation lane | `Access` -5 at check 6; no binding; the owner table is unchanged |
 | N-O12-15 | export lane bound for A; A is removed; the lane then sends SEAL | `Access` -5 because the lane is unbound; no record carries A's ID |
 | N-O12-16 | production build: control-lane LIST without a filter | `Access` -5; no reply data; an unfiltered META is still answered without labels |
+| N-O12-17 | administrator view over unowned, removed, unknown and live entries; a DELETE runs between two META passes | each entry lands in exactly one class or is omitted (live); the changed count or DELETE makes the dialog discard and restart; no class is derived from a field the reply does not carry |
 
 All rows are host-model rows first. Native rows follow the catalog-v2 route
 ([S09-CATALOG-V2.md](S09-CATALOG-V2.md) 10).
