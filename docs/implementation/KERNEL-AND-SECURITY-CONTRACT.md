@@ -227,7 +227,7 @@ previous generation survives, and generations are never reused. Sources:
 [K's interface answers](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7219369139)
 and [B's rights review](https://github.com/BaryonOS/BaryonOS/pull/633#issuecomment-7222078227).
 
-### A03 session principal (`test-session-principal` TEST profile)
+### A03 session principal (`test-session-principal` and `native-task-grant-volume` profiles)
 
 ADR-K-SESSION-PRINCIPAL-20261202 gives the A03 session principal the block
 `0xD0`–`0xDF`. The five calls below exist in the single-CPU
@@ -235,8 +235,11 @@ ADR-K-SESSION-PRINCIPAL-20261202 gives the A03 session principal the block
 `native-task-grant-volume` profile (A03 slice K, #536) has only the
 observer calls `0xD0` and `0xD1`; its manifest binds the sessions, no process
 there holds `SESSION_ISSUE`, and `0xD2`–`0xD4` return `-2 ENOSYS` before
-argument validation. Every other profile returns `-2 ENOSYS` for all five,
-and every profile does so for the reserved numbers `0xD5`–`0xDF`. These
+argument validation. That profile is a QEMU acceptance fixture for the
+observer path, not a product issuer model: the boot manifest, not a
+process, opens and binds the sessions. Every other profile returns
+`-2 ENOSYS` for all five, and every profile does so for the reserved
+numbers `0xD5`–`0xDF`. These
 are syscall numbers in RAX for `int 0x80`; they are unrelated to the LAPIC
 timer IDT vector `0xd0`. The existing ABI version applies. Every unused
 argument must be 0, else `-1 EINVAL`. The engine checks the right on the
