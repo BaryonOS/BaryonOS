@@ -1,7 +1,7 @@
 # L0-specificatie — K06 stap 5c-2: BSP-timer, idle met `sti; hlt` en het spinvenster op de BSP
 
 **Datum:** 6 november 2026 · **Basis:** de head van stap 05 (F19/F15) [nog niet gebouwd]
-**Branch/worktree:** `feat/k06-5c2-bsp-timer` in `/home/simon/projects/nieuw-os-k06-5c2`
+**Branch/worktree:** `feat/k06-5c2-bsp-timer` in `<home>/projects/nieuw-os-k06-5c2`
 **Spec:** `K06-SMP.md` §3.1 stap 3–6, §3.3, §4.3, §6.5, §9.6; ADR-045 (Sys3), -053, -073, -074;
 auditbevindingen F6, F9, F11 en F13.
 

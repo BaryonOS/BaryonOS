@@ -14,7 +14,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-wzqvoszy.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/power-ci-target"
       },
       "sha256": "00b1a27add3a7dd917b807184ee794b86fa36aaf054ee1f3080d6140dbd55837"
@@ -34,7 +34,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-1jmky7_p.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/power-ci-target"
       },
       "sha256": "a90f9e3d199f57f3895e8a29468a543e9e1bb77d2c7751eb6258a8cae25bbcb3"
@@ -51,7 +51,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-fogsksyb.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/power-ci-target"
       },
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -71,7 +71,7 @@
       "exit_code": 0,
       "raw_log": "build/tokenguard/run-k4c1o4vu.log",
       "environment": {
-        "PATH_prefix": "/home/simon/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin",
+        "PATH_prefix": "<home>/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin",
         "CARGO_TARGET_DIR": "build/power-ci-target",
         "RUSTFLAGS": "-C no-redzone=yes -C target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2"
       },

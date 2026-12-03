@@ -1,0 +1,107 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "e80f424413bbb70bef48c966209664a5d4f51a5d",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "0-relay/result.json",
+      "original_sha256": "51ab04f468ffd95eb12cfd19e87ae5a37e3ea89a174fdf3abce816662b6186ef",
+      "sanitised_sha256": "9fe4898be4059b75191914c3be369cb6c72a5196a0187c4fa6a8e5c30ef65417",
+      "reason": "paths"
+    },
+    {
+      "path": "1-relay-not-committed/result.json",
+      "original_sha256": "481ea8c755ac2c1f3cad32d259b56bd57754c8041ea8dbec4878017649e33b51",
+      "sanitised_sha256": "8f9bda70ef59bab5faa507d0770d5cdb29dd28756a335d60212cd5c184bf370e",
+      "reason": "paths"
+    },
+    {
+      "path": "2-relay-timeout/result.json",
+      "original_sha256": "78e0e73ccd4c6d928610a617ac0acdad2230610531f05f112ecf8fea63b80869",
+      "sanitised_sha256": "216b5fe928261f2c8ad0952cef9dcc531459392114727315b95cbf612a346feb",
+      "reason": "paths"
+    },
+    {
+      "path": "3-red-relay-leak/result.json",
+      "original_sha256": "0307b7e6dbc26d6b68989aa680e3a7a7fc31e56850e7d8d29002f999a7316a18",
+      "sanitised_sha256": "b7f4fad4ddb9c04adf7c30a7c8001c087c12fb528a2571f6ccbc66146fa1cb7a",
+      "reason": "paths"
+    },
+    {
+      "path": "5-gate/system-gate.json",
+      "original_sha256": "f4eed2c153f0a3894e6ed3413313ce5a90f2f2e72dfefdecaf3af220049180b5",
+      "sanitised_sha256": "2eb129ad5f04dc524470cf4228be53b8048898db92765bb60a9185fe463c270c",
+      "reason": "paths"
+    },
+    {
+      "path": "6-b01/keyring-gate.json",
+      "original_sha256": "0c67f8464225834f1e43d4032a7c8f2e4c0390e44800f47dcb382b32d5eda8ef",
+      "sanitised_sha256": "531b016e2436ce241c90b99fcf4a653c0ad6fa4209a5f8c831aafc6b7c833f1b",
+      "reason": "paths"
+    },
+    {
+      "path": "7-regression-normal/result.json",
+      "original_sha256": "c32ba76a589394ede2c8759a05c1cfde70c01a50aec3648dbfbb90bf6614ed1f",
+      "sanitised_sha256": "fbc811539c9bfc4e434b0ae395aa514f853720082de4a8c61614acf5123a961b",
+      "reason": "paths"
+    },
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "8a5242f678aad1bb55100ebd77fac7f636cbe72bd5dd64e00fa96fc2e6a03d4e",
+      "sanitised_sha256": "fa76e51a3e56d6a076a563b5f518318eb8dd6e9af2d5c7a4b4f856d06b30380a",
+      "reason": "re-hashed binder"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "0-relay/result.json",
+      "entries": 1,
+      "old_sha256": "51ab04f468ffd95eb12cfd19e87ae5a37e3ea89a174fdf3abce816662b6186ef",
+      "new_sha256": "9fe4898be4059b75191914c3be369cb6c72a5196a0187c4fa6a8e5c30ef65417"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "1-relay-not-committed/result.json",
+      "entries": 1,
+      "old_sha256": "481ea8c755ac2c1f3cad32d259b56bd57754c8041ea8dbec4878017649e33b51",
+      "new_sha256": "8f9bda70ef59bab5faa507d0770d5cdb29dd28756a335d60212cd5c184bf370e"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "2-relay-timeout/result.json",
+      "entries": 1,
+      "old_sha256": "78e0e73ccd4c6d928610a617ac0acdad2230610531f05f112ecf8fea63b80869",
+      "new_sha256": "216b5fe928261f2c8ad0952cef9dcc531459392114727315b95cbf612a346feb"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "3-red-relay-leak/result.json",
+      "entries": 1,
+      "old_sha256": "0307b7e6dbc26d6b68989aa680e3a7a7fc31e56850e7d8d29002f999a7316a18",
+      "new_sha256": "b7f4fad4ddb9c04adf7c30a7c8001c087c12fb528a2571f6ccbc66146fa1cb7a"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "5-gate/system-gate.json",
+      "entries": 1,
+      "old_sha256": "f4eed2c153f0a3894e6ed3413313ce5a90f2f2e72dfefdecaf3af220049180b5",
+      "new_sha256": "2eb129ad5f04dc524470cf4228be53b8048898db92765bb60a9185fe463c270c"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "6-b01/keyring-gate.json",
+      "entries": 1,
+      "old_sha256": "0c67f8464225834f1e43d4032a7c8f2e4c0390e44800f47dcb382b32d5eda8ef",
+      "new_sha256": "531b016e2436ce241c90b99fcf4a653c0ad6fa4209a5f8c831aafc6b7c833f1b"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "7-regression-normal/result.json",
+      "entries": 1,
+      "old_sha256": "c32ba76a589394ede2c8759a05c1cfde70c01a50aec3648dbfbb90bf6614ed1f",
+      "new_sha256": "fbc811539c9bfc4e434b0ae395aa514f853720082de4a8c61614acf5123a961b"
+    }
+  ]
+}

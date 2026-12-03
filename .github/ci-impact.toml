@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 27
+revision = 30
 
 [policy]
 mode = "select"
@@ -1160,6 +1160,18 @@ variant = [
 ]
 
 [[workflow.job]]
+# PDCA cycle 2 (#494): advisory KVM twin of native-scale2; TCG stays acceptance; non-required.
+id = "native-window-session-kvm"
+name = "native-window-session-kvm (native-scale2)"
+class = "advisory"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 60
+input_sets = ["native"]
+evidence = ["native-window-session-native-scale2-kvm-evidence"]
+
+[[workflow.job]]
 id = "readonly-compile"
 class = "rwa"
 activation = "automatic"
@@ -1272,6 +1284,26 @@ needs = ["net-broker-quality"]
 condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
 timeout_minutes = 15
 evidence = ["native-network-slirp-evidence"]
+
+[[workflow.job]]
+# N02 resolver faults (#662): loopback-only namespace, no external egress; non-required.
+id = "native-network-slirp-faults"
+class = "advisory"
+activation = "automatic"
+needs = ["net-broker-quality"]
+condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
+timeout_minutes = 25
+evidence = ["native-network-slirp-faults-evidence"]
+
+[[workflow.job]]
+# N02 box 5 (#692): one GET to 1.1.1.1:80 behind a default-deny egress namespace; non-required.
+id = "native-network-internet"
+class = "advisory"
+activation = "automatic"
+needs = ["net-broker-quality"]
+condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
+timeout_minutes = 25
+evidence = ["native-network-internet-evidence"]
 
 [[workflow]]
 path = ".github/workflows/net-tls-quality.yml"

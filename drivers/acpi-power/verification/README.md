@@ -131,8 +131,8 @@ To repeat against the retained fixture, set these four variables explicitly
 (paths may be relocated; addresses are decimal and describe this capture):
 
 ```sh
-export NOS_ACPI_FADT=/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/fadt.bin
-export NOS_ACPI_DSDT=/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/dsdt.bin
+export NOS_ACPI_FADT=<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/fadt.bin
+export NOS_ACPI_DSDT=<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/dsdt.bin
 export NOS_ACPI_FADT_ADDRESS=2142736384 NOS_ACPI_DSDT_ADDRESS=2142740480
 cargo +1.90.0 test --offline --locked --manifest-path drivers/acpi-power/Cargo.toml -- --ignored --exact tests::validates_external_qemu_tables_and_rejects_mutations
 ```

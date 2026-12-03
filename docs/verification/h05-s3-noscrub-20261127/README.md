@@ -64,3 +64,16 @@ otherwise unchanged.
   because the uplifted `system-init` hardlink keeps an older mtime; two runs
   then failed at init step 81. Touching the user ELFs forced the rebuild.
   Hosted CI builds from a clean target directory and is not affected.
+
+## Sanitisation note
+
+Sanitisation note (2026-12-02T14:53Z): the local account's home path in the `run_directory`
+and `volume_directory` fields was replaced in place with the placeholder `<home>/`
+under the C1 route of the owner sanitisation decision
+(#667 issuecomment-7342729293). No other byte changed. These files are not
+hash-bound: they are listed in no `SHA256SUMS` or manifest, the SHA-256 and git
+blob ID of their prior bytes appear nowhere in the tree, and no signature or
+accepted criterion cites them. The prior bytes stay verifiable at commit
+`d62fb850c6d68fac771dcc463b7b8656d8ca1525`. These are sanitised files, not the originals.
+
+Changed files: `mutant-build-order/result.json`, `power-s3-noscrub/result.json`.

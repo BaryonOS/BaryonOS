@@ -1,7 +1,7 @@
 {
   "task": "STACK130-INTEGRATE",
   "scope": "Lokale inhoudsbehoudende integratie; geen push, PR-mutatie, merge op GitHub, scorekeuze of native-runtimeclaim.",
-  "worktree": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack",
+  "worktree": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack",
   "branch": "integrate/stack130-local",
   "frozen_heads": {
     "130_initial": "024cede12dbe16697ef6a5221d95297be0f6c56d",

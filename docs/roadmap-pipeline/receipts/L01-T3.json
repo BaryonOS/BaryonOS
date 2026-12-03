@@ -63,7 +63,7 @@
   ],
   "toolchain": "1.100.0",
   "environment": {
-    "PATH_prefix": "/home/simon/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin",
+    "PATH_prefix": "<RUSTUP_HOME>/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin",
     "CARGO_TARGET_DIR": "build/reference-target",
     "freestanding_RUSTFLAGS": "-C no-redzone=yes -C target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2"
   },

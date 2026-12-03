@@ -16,7 +16,11 @@ Rust 1.90.0, `x86_64-unknown-none`, `no_std`, static ELF64, no allocator
 or external package. The single `nas-probe.elf` contains three roles. The separate
 process address spaces and their kernel grants determine authority, not the code
 or a role field from a request. `nas-volume.elf` builds the **unmodified**
-existing `sdk/examples/volume-docs/src/service.rs` with its own linker.
+existing `sdk/examples/volume-docs/src/service.rs` with its own linker. Only
+the two volume-fault stages build it with `--volume-fault` (cargo feature
+`test-volume-fault`, declared only in this crate), which compiles in one
+TEST-only fault path; every other stage, `volume-docs` and S09 build without
+it, and `build-report.json` records each binary's feature set.
 
 ```sh
 NOS_BUILD_DIR=build/nas-probe python3 -B services/nas/native-probe/build.py
@@ -78,7 +82,9 @@ Transport/TLS, peer pins and LAN/internet rights remain NET ownership.
 ## Startup words
 
 All offsets are bytes in the existing private startup page. Not listed:
-zero. The existing volume service uses its **own unmodified** layout.
+zero. The existing volume service uses its **own unmodified** layout, except
+that the kernel writes VOLUME word 112 in every stage (0, or the fault
+stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 
 | Offset | Administrator (role 0) | NAS (role 1) | Guest (role 3) |
 |---|---|---|---|
@@ -90,7 +96,7 @@ zero. The existing volume service uses its **own unmodified** layout.
 | 80 | guest coordination RECV | guest reply SEND | admin coordination RECV |
 | 88 | 0 | volume SEND | 0 |
 | 96 | 0 | volume reply RECV | 0 |
-| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5 | same | same |
+| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9 | same | same |
 | 208 | 0 | repair: 1 after `finish_cleanup` | 0 |
 | 120 | 0 | 1 | 3 |
 | 160 | NAS PID | admin PID | NAS PID |
@@ -243,8 +249,95 @@ guest 0/3. Both disk states are checked by `disk_oracle.py --stage`.
 
 Evidence limit: a controlled NAS process exit between two volume RPCs while
 the volume service stays alive. Not covered: power loss, torn or reordered
-writes, disk errors, the revoke-PURGE window, remote sessions, or physical
-erasure of freed sectors (the oracle checks logical volume state only).
+writes, device-level disk errors, remote sessions, or physical erasure of freed sectors (the oracle checks logical volume state only). A volume-service `Io` reply during revoke is covered separately below.
+
+## Interrupted revoke purge and repair (P04, LP-25 revoke window)
+
+The P04-T1 stages cut the NAS between evict's WRITE and evict's history PURGE.
+These two stages cut the earlier window, between revoke's WRITE and revoke's
+history PURGE. Kernel features `test-system-nas-revoke-interrupt` and
+`test-system-nas-revoke-repair` are TEST-only and exclude every other NAS
+stage feature at compile time.
+
+Revoke interrupt (stage 6, writable fresh image, no replay attachment): the
+administrator offers 128 bytes; the guest accepts, opens, commits 96 synthetic
+bytes and exits. With usage Active 96/0 observed, the administrator sends
+Revoke. The NAS publishes the Revoked snapshot (WRITE) and exits with code 3
+and word 40 = 2 before revoke's history PURGE reaches the volume service. The
+kernel requires that exit, emits `NAS:REVOKE_INTERRUPTED:PASS` and reaps the
+still-waiting administrator. Core generation 5; volume generation 8; current
+is the Revoked snapshot (epoch 2) that still holds the 96-byte ciphertext copy,
+and history keeps exactly the Active commit snapshot. Expected
+successes/errors: admin 2/0, NAS 6/2, guest 4/2.
+
+Revoke repair (stage 7, the exact passing revoke-interrupt image, writable):
+the first `Service::recover` must return `ReopenRequired` without writing. The
+NAS calls `VolumeStorage::finish_cleanup`, sets word 208 = 1 and recovers. The
+administrator finds the namespace Revoked (epoch 2, used 96, reserved 0), then
+evicts it; the guest gets `Denied` for administration and Open and replays no
+tokens. The final disk equals the P04-T1 repair outcome: one Evicted tombstone,
+core generation 6, volume generation 11, no history. Expected
+successes/errors: admin 4/0, NAS 4/3, guest 0/3. Both disk states are checked
+by `disk_oracle.check_revoke_window_image`.
+
+Evidence limit: the same as P04-T1 (a controlled NAS process exit between two
+volume RPCs; no power loss, torn writes, device-level disk errors, remote
+sessions or physical erasure). See the next section for a volume-service
+`Io` reply at revoke's PURGE or COMMIT.
+
+## Volume-service Io during revoke (P04 box 5)
+
+Two TEST-only kernel features, `test-system-nas-fault-purge` (stage 8) and
+`test-system-nas-fault-commit` (stage 9), exclude every other NAS stage
+feature at compile time. Both boot writable on the exact passing `offline`
+image (Active, 96 synthetic bytes, core generation 4, volume generation 7),
+so revoke's snapshot COMMIT and history PURGE are the first COMMIT and PURGE
+the volume service sees in that boot.
+
+Volume side: the kernel writes VOLUME word 112 = 1 (PURGE) or 2 (COMMIT); every
+other stage writes 0. A `test-volume-fault` `nas-volume` reads it at startup;
+any other value refuses startup with `Invalid`. It counts each request of the
+armed operation on the NAS ingress in word 200 and answers only the first with
+the canonical `Io` error reply, before any device or store access and without
+counting it as `rejected`. No other reply, capability or counter changes.
+
+NAS side: native-core is unchanged. The volume client maps the write's `Io`
+to `Unknown`; `persist` poisons the core. The administrator gets `Unknown`
+for Revoke, then `ReopenRequired` for Usage and for Shutdown. A poisoned core
+can never shut down, so the probe fixture exits with code 4 and word 40 = 3
+only after it saw the `Io` on the armed operation and answered the
+administrator's Shutdown with `ReopenRequired`. The kernel accepts that exit
+only in these stages, only for the NAS slot, only with word 40 = 3 and only
+if VOLUME word 200 is exactly 1 (never fired, a retry or NAS success fail as
+`VOLUME_FAULT_RESULT`); it then emits `NAS:VOLUME_FAULT:PASS`. In every other
+stage exit 4 fails (as `INTERRUPT_RESULT` in the interrupt stages, otherwise
+as `ROLE_RESULT`), and VOLUME word 200 must stay 0.
+Expected successes/errors: admin 1/3, NAS 1/5, guest 0/2 (its Denied rights
+probes run before the fault).
+
+Disk oracle (`check_volume_fault_image`, logical volume state only): after
+the PURGE fault the image is exactly the revoke-window image (Revoked current
+at core 5 holding the 96 bytes, the Active commit retained, volume generation
+8); after the COMMIT fault it is exactly the offline image (streamed but
+uncommitted data sectors are not authority state). A cold boot follows each:
+
+- PURGE fault, case `fault_purge_repair` (the revoke-repair kernel stage on
+  that image): plain recovery returns `ReopenRequired`, the explicit repair
+  purges the history, the namespace is Revoked, the guest gets `Denied` for
+  administration and Open, and the administrator's Evict ends in the exact
+  repaired tombstone. No authority revival and no deletion before the evict.
+- COMMIT fault, case `fault_commit_resume` (the offline-resume kernel stage on
+  that image): the namespace is still Active at revision 1; the guest is
+  **not** denied, because no revoke became durable, and the administrator was
+  never told it had. Its reconciled commit lands as revision 2. Nothing was
+  deleted or claimed deleted; the administrator has to revoke again.
+
+Evidence limit: an `Io` status returned by the volume service on the real IPC
+reply path, chosen by a TEST-only compile-time feature. Not covered: a
+block-device or controller error, power loss, torn writes, evict-window
+faults, remote sessions or physical erasure. No claim is made about cleaning
+up the upload session left open after the COMMIT `Io` (it stays open until
+the boot ends) or about reusing its streamed sectors.
 
 ## Offline edit across a NAS cold restart (P02-T3)
 

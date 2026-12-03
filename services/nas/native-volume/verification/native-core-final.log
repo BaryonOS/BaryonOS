@@ -1,5 +1,5 @@
 + cargo test --offline --locked --manifest-path services/nas/native-core/Cargo.toml
-   Compiling nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-core)
+   Compiling nieuw-os-nas-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-core)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
      Running unittests src/lib.rs (target/nas-core/debug/deps/nieuw_os_nas_core-7a91e4c1185bb837)
 
@@ -42,7 +42,7 @@ real	0m0.367s
 user	0m0.325s
 sys	0m0.193s
 + cargo test --offline --locked --release --manifest-path services/nas/native-core/Cargo.toml -- --nocapture
-   Compiling nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-core)
+   Compiling nieuw-os-nas-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-core)
     Finished `release` profile [optimized] target(s) in 0.81s
      Running unittests src/lib.rs (target/nas-core/release/deps/nieuw_os_nas_core-58fb64c8eae93b88)
 
@@ -87,14 +87,14 @@ real	0m0.840s
 user	0m0.747s
 sys	0m0.151s
 + cargo clippy --offline --locked --manifest-path services/nas/native-core/Cargo.toml --all-targets -- -D warnings
-    Checking nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-core)
+    Checking nieuw-os-nas-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-core)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
 
 real	0m0.278s
 user	0m0.274s
 sys	0m0.109s
 + cargo clippy --offline --locked --release --manifest-path services/nas/native-core/Cargo.toml --all-targets -- -D warnings
-    Checking nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-core)
+    Checking nieuw-os-nas-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-core)
     Finished `release` profile [optimized] target(s) in 0.18s
 
 real	0m0.205s
@@ -106,7 +106,7 @@ real	0m0.034s
 user	0m0.027s
 sys	0m0.004s
 + cargo build --offline --locked --manifest-path services/nas/native-core/Cargo.toml --release --target x86_64-unknown-none
-   Compiling nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-core)
+   Compiling nieuw-os-nas-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-core)
     Finished `release` profile [optimized] target(s) in 0.17s
 
 real	0m0.175s

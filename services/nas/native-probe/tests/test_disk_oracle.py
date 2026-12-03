@@ -171,6 +171,114 @@ class OfflineResumeOracleTests(unittest.TestCase):
             oracle.check_resume_image(resume_image("resume"), 11, 11, "resume")
 
 
+def revoke_window_image(*, current=None, retained=None, generation=8):
+    """P04 revoke window: an independent Revoked copy (core 5, epoch 2, still
+    holding the 96 synthetic bytes) over the retained Active commit (core 4)."""
+    current = resume_snapshot(1, FIRST, 5, status=3, epoch=2) if current is None else current
+    retained = resume_snapshot(1, FIRST, 4) if retained is None else retained
+    return interrupted_image("interrupt", current=current, retained=retained,
+                             generation=generation)
+
+
+class RevokeWindowOracleTests(unittest.TestCase):
+    def test_exact_revoke_interrupt_and_repair_states_pass(self):
+        cut = oracle.check_revoke_window_image(revoke_window_image(), 11, 12, "revoke_interrupt")
+        self.assertEqual((cut["status"], cut["core_generation"], cut["volume_generation"],
+                          cut["authority_history_versions"], cut["retained_ciphertext_bytes"]),
+                         ("Revoked", 5, 8, 1, 192))
+        self.assertNotIn(FIRST.hex(), json.dumps(cut))
+        fixed = oracle.check_revoke_window_image(interrupted_image("repair"), 11, 12, "revoke_repair")
+        self.assertEqual((fixed["status"], fixed["core_generation"], fixed["volume_generation"],
+                          fixed["authority_history_versions"], fixed["physical_erasure"]),
+                         ("Evicted", 6, 11, 0, "not-assessed"))
+        self.assertTrue(fixed["oracle"].endswith("revoke_repair"))
+
+    def test_wrong_window_versions_and_stages_are_rejected(self):
+        for stage, image in [
+            # The evict window (Evicted current over a Revoked copy) is not this cut.
+            ("revoke_interrupt", interrupted_image("interrupt")),
+            ("revoke_interrupt", revoke_window_image(generation=10)),
+            ("revoke_interrupt", revoke_window_image(retained=resume_snapshot(1, FIRST, 5))),
+            ("revoke_interrupt", revoke_window_image(
+                retained=resume_snapshot(1, FIRST, 4, status=3, epoch=2))),
+            ("revoke_interrupt", revoke_window_image(current=resume_snapshot(1, FIRST, 5))),
+            ("revoke_interrupt", revoke_window_image(
+                current=resume_snapshot(1, EDIT, 5, status=3, epoch=2))),
+            ("revoke_interrupt", revoke_window_image(
+                current=resume_snapshot(1, FIRST, 5, status=3, epoch=2, guest=13))),
+            ("revoke_interrupt", interrupted_image("repair")),
+            # Unrepaired history, or a Revoked current never evicted, is not repair.
+            ("revoke_repair", revoke_window_image()),
+            ("revoke_repair", interrupted_image(
+                "repair", current=resume_snapshot(1, FIRST, 6, status=3, epoch=2))),
+        ]:
+            with self.subTest(stage=stage), self.assertRaises(ValueError):
+                oracle.check_revoke_window_image(image, 11, 12, stage)
+        for stage in ("interrupt", "repair", "cold"):
+            with self.subTest(stage=stage), self.assertRaises(ValueError):
+                oracle.check_revoke_window_image(revoke_window_image(), 11, 12, stage)
+
+    def test_cli_accepts_the_revoke_window_stage(self):
+        with tempfile.TemporaryDirectory(prefix="nieuw-os-nas-oracle-") as directory:
+            path = Path(directory) / "volume.img"
+            path.write_bytes(revoke_window_image())
+            result = subprocess.run(
+                [sys.executable, "-B", str(Path(oracle.__file__)), str(path),
+                 "--admin-pid", "11", "--guest-pid", "12", "--stage", "revoke_interrupt"],
+                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "Revoked")
+
+
+class VolumeFaultOracleTests(unittest.TestCase):
+    """P04 box 5: an Io before any device or store access leaves the state
+    before the faulted operation; the cold boots reuse existing end states."""
+
+    def test_pre_operation_and_cold_boot_states_pass(self):
+        for stage, image, status, core, volume in [
+            ("fault_purge", revoke_window_image(), "Revoked", 5, 8),
+            ("fault_purge_repair", interrupted_image("repair"), "Evicted", 6, 11),
+            ("fault_commit", resume_image("offline"), "Active", 4, 7),
+            ("fault_commit_resume", resume_image("resume"), "Active", 5, 9),
+        ]:
+            with self.subTest(stage=stage):
+                result = oracle.check_volume_fault_image(image, 11, 12, stage)
+                self.assertEqual((result["status"], result["core_generation"],
+                                  result["volume_generation"], result["physical_erasure"]),
+                                 (status, core, volume, "not-assessed"))
+                self.assertEqual(result["oracle"], f"NAS-IPC-PROBE-1-volume-fault-{stage}")
+
+    def test_a_landed_faulted_operation_or_wrong_stage_is_rejected(self):
+        for stage, image in [
+            # A PURGE that landed despite the Io: no retained Active version.
+            ("fault_purge", interrupted_image("repair", current=resume_snapshot(
+                1, FIRST, 5, status=3, epoch=2), generation=9)),
+            # The pre-fault offline image: revoke's WRITE never landed.
+            ("fault_purge", resume_image("offline")),
+            # A COMMIT that landed despite the Io: a Revoked current.
+            ("fault_commit", revoke_window_image()),
+            ("fault_commit", resume_image("offline", current=(1, FIRST, 5), generation=9)),
+            ("fault_purge_repair", revoke_window_image()),
+            ("fault_commit_resume", resume_image("offline")),
+        ]:
+            with self.subTest(stage=stage), self.assertRaises(ValueError):
+                oracle.check_volume_fault_image(image, 11, 12, stage)
+        for stage in ("revoke_interrupt", "offline", "normal"):
+            with self.subTest(stage=stage), self.assertRaises(ValueError):
+                oracle.check_volume_fault_image(revoke_window_image(), 11, 12, stage)
+
+    def test_cli_accepts_the_volume_fault_stage(self):
+        with tempfile.TemporaryDirectory(prefix="nieuw-os-nas-oracle-") as directory:
+            path = Path(directory) / "volume.img"
+            path.write_bytes(resume_image("offline"))
+            result = subprocess.run(
+                [sys.executable, "-B", str(Path(oracle.__file__)), str(path),
+                 "--admin-pid", "11", "--guest-pid", "12", "--stage", "fault_commit"],
+                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "Active")
+
+
 class InterruptedPurgeOracleTests(unittest.TestCase):
     def test_exact_interrupt_and_repair_states_pass(self):
         interrupt = oracle.check_interrupted_image(interrupted_image("interrupt"), 11, 12, "interrupt")

@@ -2,7 +2,7 @@
   "schema_version": 2,
   "scope": "inventory only; no build, boot, acceleration or ABI validated",
   "build_launcher_scope": "Shared builds still require a pinned launcher or compatible +1.90.0 wrapper; direct-tool inventory does not validate that build chain.",
-  "workspace": "/home/simon/.copilot/session-state/5d1e3eef9eb44e7faae099eda4e9207d/files/dev1-ca45-source",
+  "workspace": "<home>/.copilot/session-state/5d1e3eef9eb44e7faae099eda4e9207d/files/dev1-ca45-source",
   "host": {
     "system": "Linux",
     "architecture": "x86_64",
@@ -28,12 +28,12 @@
     },
     "rustc": {
       "available": true,
-      "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
+      "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
       "version": "rustc 1.90.0 (1159e78c4 2025-09-14)",
       "probe_attempts": [
         {
           "command": [
-            "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
+            "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
             "+1.90.0",
             "--version"
           ],
@@ -42,13 +42,13 @@
           "stderr": "",
           "sysroot_query": {
             "command": [
-              "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
+              "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
               "+1.90.0",
               "--print",
               "sysroot"
             ],
             "exit_code": 0,
-            "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu\n",
+            "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu\n",
             "stderr": ""
           }
         }
@@ -62,12 +62,12 @@
     },
     "cargo": {
       "available": true,
-      "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/cargo",
+      "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/cargo",
       "version": "cargo 1.90.0 (840b83a10 2025-07-30)",
       "probe_attempts": [
         {
           "command": [
-            "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/cargo",
+            "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/cargo",
             "+1.90.0",
             "--version"
           ],
@@ -85,12 +85,12 @@
     },
     "rustup": {
       "available": true,
-      "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/rustup",
+      "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/rustup",
       "version": "rustup 1.29.2 (d8c92c676 2026-10-21)",
       "probe_attempts": [
         {
           "command": [
-            "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/rustup",
+            "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/rustup",
             "--version"
           ],
           "exit_code": 0,
@@ -102,12 +102,12 @@
     },
     "qemu-system-x86_64": {
       "available": true,
-      "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu/usr/bin/qemu-system-x86_64",
+      "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu/usr/bin/qemu-system-x86_64",
       "version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)",
       "probe_attempts": [
         {
           "command": [
-            "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu/usr/bin/qemu-system-x86_64",
+            "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu/usr/bin/qemu-system-x86_64",
             "--version"
           ],
           "exit_code": 0,
@@ -129,12 +129,12 @@
     },
     "cc": {
       "available": true,
-      "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-didactic-spork/.tools/nieuw-os/host-tools/usr/bin/cc",
+      "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-didactic-spork/.tools/nieuw-os/host-tools/usr/bin/cc",
       "version": "x86_64-linux-gnu-gcc-12 (Ubuntu 12.5.0-9ubuntu1) 12.5.0",
       "probe_attempts": [
         {
           "command": [
-            "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-didactic-spork/.tools/nieuw-os/host-tools/usr/bin/cc",
+            "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-didactic-spork/.tools/nieuw-os/host-tools/usr/bin/cc",
             "--version"
           ],
           "exit_code": 0,
@@ -170,12 +170,12 @@
   "rust_toolchain": {
     "toolchain": "1.90.0",
     "compiler_valid": true,
-    "sysroot": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu",
+    "sysroot": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu",
     "targets": {
       "x86_64-unknown-uefi": {
         "query": {
           "command": [
-            "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
+            "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
             "+1.90.0",
             "--print",
             "target-libdir",
@@ -183,21 +183,21 @@
             "x86_64-unknown-uefi"
           ],
           "exit_code": 0,
-          "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib\n",
+          "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib\n",
           "stderr": ""
         },
         "available": true,
-        "directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib",
-        "target_root": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi",
+        "directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib",
+        "target_root": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi",
         "libraries": {
           "core": {
             "library": "core",
             "available": true,
             "files": [
               {
-                "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/libcore-3f627e2eea830c64.rlib",
+                "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/libcore-3f627e2eea830c64.rlib",
                 "usable_archive": true,
-                "resolved_path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/libcore-3f627e2eea830c64.rlib",
+                "resolved_path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/libcore-3f627e2eea830c64.rlib",
                 "size_bytes": 58688758
               }
             ]
@@ -207,9 +207,9 @@
             "available": true,
             "files": [
               {
-                "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/liballoc-875a2ab97fb3aea7.rlib",
+                "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/liballoc-875a2ab97fb3aea7.rlib",
                 "usable_archive": true,
-                "resolved_path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/liballoc-875a2ab97fb3aea7.rlib",
+                "resolved_path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/liballoc-875a2ab97fb3aea7.rlib",
                 "size_bytes": 7075468
               }
             ]
@@ -219,9 +219,9 @@
             "available": true,
             "files": [
               {
-                "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/libcompiler_builtins-7904fdebcc4c817c.rlib",
+                "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/libcompiler_builtins-7904fdebcc4c817c.rlib",
                 "usable_archive": true,
-                "resolved_path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/libcompiler_builtins-7904fdebcc4c817c.rlib",
+                "resolved_path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-uefi/lib/libcompiler_builtins-7904fdebcc4c817c.rlib",
                 "size_bytes": 10477272
               }
             ]
@@ -231,7 +231,7 @@
       "x86_64-unknown-none": {
         "query": {
           "command": [
-            "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
+            "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
             "+1.90.0",
             "--print",
             "target-libdir",
@@ -239,21 +239,21 @@
             "x86_64-unknown-none"
           ],
           "exit_code": 0,
-          "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib\n",
+          "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib\n",
           "stderr": ""
         },
         "available": true,
-        "directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib",
-        "target_root": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none",
+        "directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib",
+        "target_root": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none",
         "libraries": {
           "core": {
             "library": "core",
             "available": true,
             "files": [
               {
-                "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/libcore-20de545fda0f50c3.rlib",
+                "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/libcore-20de545fda0f50c3.rlib",
                 "usable_archive": true,
-                "resolved_path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/libcore-20de545fda0f50c3.rlib",
+                "resolved_path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/libcore-20de545fda0f50c3.rlib",
                 "size_bytes": 59398228
               }
             ]
@@ -263,9 +263,9 @@
             "available": true,
             "files": [
               {
-                "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/liballoc-98b5cda8bd8a3b2a.rlib",
+                "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/liballoc-98b5cda8bd8a3b2a.rlib",
                 "usable_archive": true,
-                "resolved_path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/liballoc-98b5cda8bd8a3b2a.rlib",
+                "resolved_path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/liballoc-98b5cda8bd8a3b2a.rlib",
                 "size_bytes": 7268798
               }
             ]
@@ -275,9 +275,9 @@
             "available": true,
             "files": [
               {
-                "path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/libcompiler_builtins-0a8a88ff7b3a744a.rlib",
+                "path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/libcompiler_builtins-0a8a88ff7b3a744a.rlib",
                 "usable_archive": true,
-                "resolved_path": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/libcompiler_builtins-0a8a88ff7b3a744a.rlib",
+                "resolved_path": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-none/lib/libcompiler_builtins-0a8a88ff7b3a744a.rlib",
                 "size_bytes": 7407144
               }
             ]
@@ -293,7 +293,7 @@
     "scope": "compiler-selected directories and archive presence; no build or ABI validation",
     "rustup_query": {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/rustup",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/rustup",
         "target",
         "list",
         "--installed",
@@ -305,18 +305,18 @@
       "stderr": ""
     },
     "compiler_command": [
-      "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
+      "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
       "+1.90.0"
     ],
     "sysroot_query": {
       "command": [
-        "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
+        "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/cargo/bin/rustc",
         "+1.90.0",
         "--print",
         "sysroot"
       ],
       "exit_code": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu\n",
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-refactored-pancake/.tools/nieuw-os/rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu\n",
       "stderr": ""
     }
   },
@@ -326,7 +326,7 @@
   ],
   "missing_rust_targets": [],
   "firmware_candidates": [
-    "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-didactic-spork/.tools/nieuw-os/host-tools/usr/share/OVMF/OVMF_CODE_4M.fd"
+    "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-didactic-spork/.tools/nieuw-os/host-tools/usr/share/OVMF/OVMF_CODE_4M.fd"
   ],
   "missing": [],
   "host_test_tools": [

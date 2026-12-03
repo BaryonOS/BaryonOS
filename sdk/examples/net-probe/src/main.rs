@@ -343,6 +343,113 @@ fn link_storm(source: NetworkSource, tx: &mut [u8; 1514], rx: &mut [u8; 1514]) {
     bump(LINK_OFFLINE);
 }
 
+/// H04-TXDOWN TX deadline (ticks) of every probe-mode send: the kernel's hold
+/// ends at the edge depth or this deadline, whichever comes first.
+#[cfg(feature = "link")]
+const TXPROBE_DEADLINE: u64 = 500;
+
+/// A UDP frame the synthetic peer counts but never answers (no RX can race
+/// the edge). `sequence` keeps the two payloads of TXDOWN-2 distinct.
+#[cfg(feature = "link")]
+fn txprobe_frame(tx: &mut [u8; 1514], sequence: u8) -> usize {
+    let mut payload = [0; 48];
+    let size = link_payload(b"nieuw-os-link/tx:", &mut payload);
+    payload[size] = sequence;
+    udp(&payload[..size + 1], PEER_IP, 9000, 49156, tx)
+}
+
+/// One accepted 0x70 through the SDK with the fixed deadline.
+#[cfg(feature = "link")]
+fn txprobe_publish(source: NetworkSource, frame: &[u8], step: u64) -> u64 {
+    support::put(240, step);
+    match native::net_send(source, frame, TXPROBE_DEADLINE) {
+        Ok(ticket) if ticket != 0 => ticket,
+        _ => fail(step),
+    }
+}
+
+/// Poll 0x71(ticket) through zero or more Again results; returns the first
+/// other result. The kernel deadline bounds the hold, LINK_POLLS the loop.
+#[cfg(feature = "link")]
+fn txprobe_collect(source: NetworkSource, ticket: u64, step: u64) -> Result<usize, Error> {
+    support::put(240, step);
+    for _ in 0..LINK_POLLS {
+        tick();
+        match native::net_poll_tx(source, ticket) {
+            Err(error) if error.is_again() => {
+                let _ = native::yield_now();
+            }
+            other => return other,
+        }
+    }
+    fail(step)
+}
+
+/// H04-TXDOWN probe modes, run right after `link_start` without the base
+/// phase (ADR-H04-LINK-20261119, amendment H04-TXDOWN; #600 and N's review
+/// issuecomment-7223451657). Returns the TX completions, -27 included.
+/// 3 TXDOWN-1: held across one down edge -> -27, then 0x70 while down -> -23.
+/// 4 TXDOWN-2: held across down and up -> -27, then a fresh TX completes.
+/// 5 control: no hold; completed and collected, then the link goes down.
+#[cfg(feature = "link")]
+fn txprobe(source: NetworkSource, mode: u64, tx: &mut [u8; 1514]) -> u64 {
+    let first = support::word(LINK_FIRST_EPOCH);
+    let length = txprobe_frame(tx, 1);
+    let ticket = txprobe_publish(source, &tx[..length], 83);
+    if mode == 5 {
+        // The control may collect before the first poll: Again is optional.
+        check(
+            txprobe_collect(source, ticket, 84) == Ok(length.max(60)),
+            85,
+        );
+    } else {
+        // Second 0x70 after publication, before the off edge: Again.
+        check(
+            native::net_send(source, &tx[..length], TXPROBE_DEADLINE)
+                .is_err_and(|error| error.is_again()),
+            86,
+        );
+        // The first read of the held ticket is Again; the kernel then prints
+        // NETLINK:TX_HELD, the runner's only trigger for the off edge.
+        check(
+            native::net_poll_tx(source, ticket).is_err_and(|error| error.is_again()),
+            87,
+        );
+        check(
+            txprobe_collect(source, ticket, 88) == Err(Error::Kernel(native::NET_TX_EDGE)),
+            89,
+        );
+    }
+    bump(TX_COMPLETIONS);
+    // A consumed ticket is unknown: -1 (counted in the kernel's denied).
+    check(
+        native::net_poll_tx(source, ticket) == Err(Error::Kernel(-1)),
+        90,
+    );
+    if mode == 4 {
+        let (up, _) = wait_link(source, 91, |epoch, up| up && epoch >= first + 2);
+        support::put(LINK_UP_EPOCH, up);
+        let length = txprobe_frame(tx, 2);
+        let second = txprobe_publish(source, &tx[..length], 92);
+        check(second == ticket + 1, 93);
+        check(
+            txprobe_collect(source, second, 94) == Ok(length.max(60)),
+            95,
+        );
+        bump(TX_COMPLETIONS);
+        return 2;
+    }
+    let (down, _) = wait_link(source, 96, |epoch, up| !up && epoch > first);
+    support::put(LINK_DOWN_EPOCH, down);
+    check(
+        native::net_send(source, &tx[..length], TXPROBE_DEADLINE)
+            == Err(Error::Kernel(native::NET_LINK_DOWN)),
+        97,
+    );
+    bump(LINK_TX_REFUSED);
+    1
+}
+
 #[no_mangle]
 #[link_section = ".text.entry"]
 pub extern "C" fn _start() -> ! {
@@ -380,6 +487,28 @@ fn main() -> ! {
     denied(raw(0x71, [handle.raw(), 0, 0, 0, 0, 0]), -1, 8);
     #[cfg(feature = "link")]
     let supported = link_start(source, handle, wrong_type);
+    #[cfg(feature = "link")]
+    if matches!(support::word(LINK_MODE), 3..=5) {
+        check(supported, 82);
+        let completions = txprobe(source, support::word(LINK_MODE), &mut tx);
+        check(native::close(handle).is_ok(), 43);
+        denied(
+            raw(0x70, [handle.raw(), tx.as_ptr() as u64, 60, 100, 0, 0]),
+            -4,
+            44,
+        );
+        bump(STALE_CAP);
+        link_denied(raw(0x74, [handle.raw(), 0, 0, 0, 0, 0]), -4, 81);
+        check(
+            support::word(DENIED) == 7
+                && support::word(TX_COMPLETIONS) == completions
+                && support::word(RX_FRAMES) == 0,
+            45,
+        );
+        support::put(240, 0);
+        support::put(40, 1);
+        native::exit(0)
+    }
 
     let mut clock = 0u64; // Monotonic receive-poll steps, not wall-clock seconds.
     let mut neighbor = NeighborSlot::new(LOCAL).unwrap_or_else(|_| fail(9));

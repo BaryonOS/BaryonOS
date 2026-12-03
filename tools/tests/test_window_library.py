@@ -147,11 +147,13 @@ class LibraryEvidenceTests(unittest.TestCase):
 
         library.walkthrough(key=lambda *chord: keys.append(chord), wait=wait, cold=False, readonly=True)
         self.assertEqual(tuple(phases), library.READONLY_PHASES)
-        self.assertEqual(keys.count(("ctrl", "s")), 1)  # one attempted save, refused by the service
+        self.assertEqual(keys.count(("ctrl", "s")), 2)  # content save and rename-then-save, both refused
+        self.assertEqual(keys.count(("f2",)), 2)  # rename to a new name, then back
         self.assertNotIn(("f10",), keys)  # Runner owns observed clean shutdown.
 
-        def state(errors, dirty, saves=0, probes=3):
-            return {"MATERIAL": [{"ERRORS": errors, "PROBES": probes, "DRAFT_BYTES": 0, "DRAFT_SUM": 0,
+        def state(errors, dirty, saves=0, probes=3, contents=b""):
+            return {"MATERIAL": [{"ERRORS": errors, "PROBES": probes, "DRAFT_BYTES": len(contents),
+                                  "DRAFT_SUM": library.volume_disk.fnv(contents),
                                   "DIRTY": dirty, "SAVE_ACKS": saves}], "CALCULATOR": [{}]}
 
         # A refusal that has not been counted yet is not a checkpoint; a refusal more than expected fails.
@@ -163,8 +165,25 @@ class LibraryEvidenceTests(unittest.TestCase):
             denied(b"", state(1, 0, probes=0))
         saved = predicates["readonly-save-denied"]
         with self.assertRaises(ValueError):
-            saved(b"", state(library.DENIED_ERRORS + 1, 1))
+            saved(b"", state(3, 1))
         self.assertFalse(saved(b"", state(1, 1)))
+        # The rename itself is draft-only: no new refusal yet, but the draft is dirty.
+        original = library.ORIGINAL
+        renamed = predicates["readonly-renamed"]
+        self.assertTrue(renamed(b"", state(2, 1, contents=original)))
+        self.assertFalse(renamed(b"", state(2, 0, contents=original)))
+        with self.assertRaises(ValueError):
+            renamed(b"", state(3, 1, contents=original))
+        # The save after the rename must add exactly one refusal and keep the draft dirty.
+        rename_saved = predicates["readonly-rename-save-denied"]
+        self.assertTrue(rename_saved(b"", state(library.DENIED_ERRORS, 1, contents=original)))
+        self.assertFalse(rename_saved(b"", state(2, 1, contents=original)))
+        self.assertFalse(rename_saved(b"", state(library.DENIED_ERRORS, 0, contents=original)))
+        with self.assertRaises(ValueError):
+            rename_saved(b"", state(library.DENIED_ERRORS + 1, 1, contents=original))
+        restored = predicates["readonly-rename-restored"]
+        self.assertTrue(restored(b"", state(library.DENIED_ERRORS, 0, contents=original)))
+        self.assertFalse(restored(b"", state(library.DENIED_ERRORS, 1, contents=original)))
 
     def test_readonly_oracle_needs_exact_refusals_untouched_counters_and_disk(self):
         serial = b"".join(b"WINDOW:%s:%020d\n" % (name.encode(), value) for name, value in (
@@ -200,8 +219,8 @@ class LibraryEvidenceTests(unittest.TestCase):
             directory.mkdir(parents=True)
             volume = directory / "volume.img"
             volume.write_bytes(bytes(library.volume_disk.IMAGE_SECTORS * library.volume_disk.SECTOR))
-            serial = directory / "serial.txt"
-            serial.write_bytes(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n")
+            serial_log = directory / "serial.txt"
+            serial_log.write_bytes(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n")
             report = dict(passed=True, library_gate=True, library_requested=True,
                           library_cold=False, native_gate=False, raw_qemu_exit=33, smoke_only=False,
                           qemu_sha256="f" * 64, qemu_implementation={"sha256": "a" * 64},
@@ -209,7 +228,7 @@ class LibraryEvidenceTests(unittest.TestCase):
                           source_fingerprint_version=3, source_sha256="b" * 64,
                           manifest={"source_sha256": "b" * 64, "kernel_feature": library.WRITABLE_FEATURE},
                           run_directory=str(directory), volume_sha256=sha256(volume),
-                          serial_sha256=sha256(serial), disk_oracle=decoded(), phases={})
+                          serial_sha256=sha256(serial_log), disk_oracle=decoded(), phases={})
             for phase in library.PHASES[:10]:
                 frame = directory / (phase + ".ppm")
                 frame.write_bytes(b"controlled frame")

@@ -44,7 +44,7 @@ Echte Windows PowerShell 5.1.26100.9756, met de bestaande QEMU 11.1.0 in
 lokale TEMP-map gekopieerd; geen uitvoeringspolicywijziging:
 
 ```sh
-powershell.exe -NoProfile -Command '$ErrorActionPreference="Stop"; $source="\\wsl.localhost\Ubuntu\home\simon\.copilotd\worktrees\wsl-Ubuntu\nieuw-os\simonvanieperen-verbose-sniffle\tools\windows-qemu"; $root=Join-Path $env:TEMP ("NieuwOS-review-"+[guid]::NewGuid()); New-Item -ItemType Directory -Path $root | Out-Null; try { foreach($name in @("Start-NieuwOS.ps1","Test-Launcher.ps1")) { Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $root $name) }; & (Join-Path $root "Test-Launcher.ps1") -QemuPath "C:\Program Files\qemu\qemu-system-x86_64.exe"; if (-not $?) { throw "Launcher test failed" } } finally { foreach($name in @("Start-NieuwOS.ps1","Test-Launcher.ps1")) { $path=Join-Path $root $name; if(Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path } }; Remove-Item -LiteralPath $root }'
+powershell.exe -NoProfile -Command '$ErrorActionPreference="Stop"; $source="\\wsl.localhost\Ubuntu<home>\.copilotd\worktrees\wsl-Ubuntu\nieuw-os\<user>-verbose-sniffle\tools\windows-qemu"; $root=Join-Path $env:TEMP ("NieuwOS-review-"+[guid]::NewGuid()); New-Item -ItemType Directory -Path $root | Out-Null; try { foreach($name in @("Start-NieuwOS.ps1","Test-Launcher.ps1")) { Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $root $name) }; & (Join-Path $root "Test-Launcher.ps1") -QemuPath "C:\Program Files\qemu\qemu-system-x86_64.exe"; if (-not $?) { throw "Launcher test failed" } } finally { foreach($name in @("Start-NieuwOS.ps1","Test-Launcher.ps1")) { $path=Join-Path $root $name; if(Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path } }; Remove-Item -LiteralPath $root }'
 ```
 
 Exit 0: vijf tests geslaagd; twee CheckOnly-aanroepen, gemanipuleerde
@@ -52,7 +52,7 @@ kernel, ontbrekende kernel en geweigerd probeprofiel. Geen VM gestart;
 synthetische bestanden en de stagingmap zijn opgeruimd.
 
 Volledige lokale logs staan onder
-`/home/simon/.copilot/session-state/d7a153299dbd45d7ab72b2596483b441/files/`:
+`<home>/.copilot/session-state/d7a153299dbd45d7ab72b2596483b441/files/`:
 `windows-review-package-tests.log` (mislukt),
 `windows-review-package-tests-retry.log`,
 `windows-review-integrated-tests.log` en

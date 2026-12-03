@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "341b732f25fbb0bd1754da089cde7c0f49ed6d51",
+  "assessment_basis": "parent_commit",
+  "branch": "docs-s09-activation-consent",
+  "task": "S09: per-user activation consent flow through the trusted dialog (owner decision S09-R8, issue #610; ADR-S09-CONSENT-ROUTE-20261202 proposed on PR #743)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Specification only: docs/implementation/S09-ACTIVATION-CONSENT.md defines the consent layers, state model, control-lane route (b) with check 4c, consent-store anchoring consumer rules, revocation order, lock and destination-class rules, the dialog content contract and acceptance cases AC1-AC23. Nothing is implemented or tested; the ADR is proposed and production activation stays owner-only and TEST-only until the bounded B02 anchor preconditions pass."
+}
