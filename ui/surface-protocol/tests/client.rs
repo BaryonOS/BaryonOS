@@ -990,6 +990,9 @@ struct Batch {
     send_edit: Edit,
     /// Rewrites every reply payload.
     reply_edit: Edit,
+    /// The transport clock, advanced by `tick` on every send call.
+    clock: u64,
+    tick: u64,
 }
 impl Batch {
     /// Four tiles (32+16 by 8+8 pixels) behind `Receiver::new_retained_batched`.
@@ -1014,6 +1017,8 @@ impl Batch {
             host,
             send_edit: None,
             reply_edit: None,
+            clock: 0,
+            tick: 0,
         }))
     }
     /// The compositor pass: a deferred commit is blitted and sends nothing.
@@ -1055,6 +1060,7 @@ struct BatchPort(Rc<RefCell<Batch>>);
 impl Transport for BatchPort {
     fn send(&mut self, endpoint: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
         let mut b = self.0.borrow_mut();
+        b.clock += b.tick;
         let mut decoded = Message::decode(message.as_bytes()).unwrap();
         let payload = &mut decoded.data[..decoded.len as usize];
         if let Some(edit) = b.send_edit {
@@ -1094,7 +1100,7 @@ impl Transport for BatchPort {
             .map_err(|e| RuntimeError::Kernel(e.code()))
     }
     fn reply_deadline(&mut self, ticks: u64) -> Result<Option<u64>, RuntimeError> {
-        Ok(Some(ticks))
+        Ok(Some(self.0.borrow().clock + ticks))
     }
 }
 fn batch_client(batch: &Rc<RefCell<Batch>>) -> Session<BatchPort> {
@@ -1151,8 +1157,16 @@ fn unconfirmed(client: &Session<BatchPort>, committed: u64, cursor: (u64, u64)) 
 fn batched_roundtrip_impl() {
     let batch = Batch::new();
     let (mut client, g) = batched(&batch);
+    assert_eq!(client.counts().max_batch_ticks, 0);
+    // One tick per send call: the batch duration is the batch's send calls.
+    batch.borrow_mut().tick = 1;
+    let before = client.counts().send_calls;
     // Four tiles, 24 messages: more than the 16-slot ingress queue holds.
     client.blit_batch(1, &tiles(g, 0..4)).unwrap();
+    let first = client.counts().send_calls - before;
+    assert!(first >= 24);
+    assert_eq!(client.counts().max_batch_ticks, first);
+    batch.borrow_mut().tick = 0;
     {
         let b = batch.borrow();
         assert_eq!(b.host.blits, 4);
@@ -1178,6 +1192,8 @@ fn batched_roundtrip_impl() {
     assert_eq!(client.cursor(), (3, 1));
     assert_eq!(client.counts().committed_tiles, 7);
     assert_eq!(batch.borrow().host.blits, 7);
+    // Shorter batches never lower the recorded maximum.
+    assert_eq!(client.counts().max_batch_ticks, first);
     assert!(versions(&batch).iter().all(|v| *v == BATCH_VERSION));
     // Preflight refuses every invalid batch before any send.
     let sent = batch.borrow().host.payloads.len();

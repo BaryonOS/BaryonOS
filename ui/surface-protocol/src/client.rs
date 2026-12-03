@@ -50,6 +50,9 @@ pub struct SurfaceCounts {
     pub retained_runs: u64,
     pub retained_tiles: u64,
     pub completed_frames: u64,
+    /// Largest batch duration in transport clock ticks: from the deadline read
+    /// before the first Begin to the batch's positive reply (version 2 only).
+    pub max_batch_ticks: u64,
 }
 /// One tile of a batch, validated exactly like a `Session::blit` tile.
 #[derive(Clone, Copy, Debug)]
@@ -720,6 +723,11 @@ impl<T: Transport> Session<T> {
         }
         if index + 1 != tiles.len() || u64::from(reply.pixels()) != total {
             return Err(self.protocol());
+        }
+        // Evidence only: a failed clock read leaves the maximum unchanged.
+        if let Ok(Some(now)) = self.transport.reply_deadline(0) {
+            let ticks = now.saturating_sub(deadline - REPLY_DEADLINE_TICKS);
+            self.counts.max_batch_ticks = self.counts.max_batch_ticks.max(ticks);
         }
         self.counts.committed_tiles = committed_tiles;
         self.counts.solid_tiles = solid_tiles;
