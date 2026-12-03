@@ -116,9 +116,20 @@ before the freeze.
      by the frozen storage module; listed for completeness).
 - **Order within one cycle (U2).** (1) the frozen interaction module (PROTOCOL.md §7);
   (2) the window-probe pressure phase; (3) the frozen storage module; (4) the network
-  action of section 3.1; then the cold start. The place of the network action is R's
-  proposal and needs N's GO. Fault injections (sections 3.1 and 3.3) follow the seeded
-  schedule, which is still open.
+  action of section 3.1. N's condition for step (4)
+  ([#749 issuecomment-7375312647](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7375312647)): the §3.1 recovery check for any
+  fault injected in step (4), and the broker handle and socket baseline check, complete
+  inside step (4), before the cycle ends. A cold start must not stand in for, or hide, a
+  missed recovery or a leak; after a cold start the same checks are repeated under §3.1.
+  Fault injections (sections 3.1 and 3.3) follow the seeded schedule, which is still
+  open.
+- **Cold starts and the 24-hour run (K,
+  [#749 issuecomment-7375336408](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7375336408)).** These are separate parts,
+  as in PROTOCOL.md §6. In the cold-start series, each start runs one cycle and then goes
+  down as in §3.3 (S3); the integrity check points of §3.1 and §3.3 around cold starts
+  apply there. The 24-hour run is one uninterrupted boot: its cycles end without a cold
+  start, so that the memory rule of PROTOCOL.md §5 applies within that boot. A crash or
+  restart in the 24-hour run is recorded as an event and is never a planned step.
 - **Cycle length (U2).** No number is set here. The length of the pressure phase and of
   the whole cycle comes from one measured calibration cycle on the VM-FR profile and is
   then frozen under section 6. The calibration cycle is a measurement, not a section 6
@@ -159,7 +170,7 @@ before the freeze. S's answers to R's questions (a) and (b) in
 
 These records follow PROTOCOL.md §5 and §6:
 
-- end-of-cycle committed memory, per process and for the kernel frame allocator; K provides the reporting, which is still open (#685 issuecomment-7342614523);
+- end-of-cycle committed memory, per process and for the kernel frame allocator; K provides the reporting, which is still open (#685 issuecomment-7342614523). The end-of-cycle memory report is taken after step (4), before any shutdown, host kill or injected cut;
 - lost-input events, crashes and restarts;
 - power, on HW-FR only;
 - a hash check at the end of every cycle and at the end of the run.
