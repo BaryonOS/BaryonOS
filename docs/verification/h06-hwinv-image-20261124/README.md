@@ -60,3 +60,16 @@ checkout (the loader is not bit-reproducible until the B04 linker fix lands, so
 the hash binds this recorded build only); `SECUREBOOT=0`/`1` native runs;
 default/M2 smoke (no kernel or loader source changed); `actionlint` (hosted CI).
 GPT/FAT32 is an assumption until owner decision `OD-HW-BOOT`.
+
+## Sanitisation note
+
+Sanitisation note (2026-12-02T14:53Z): the local account's home path in the `run_directory`
+and `volume_directory` fields was replaced in place with the placeholder `<home>/`
+under the C1 route of the owner sanitisation decision
+(#667 issuecomment-7342729293). No other byte changed. These files are not
+hash-bound: they are listed in no `SHA256SUMS` or manifest, the SHA-256 and git
+blob ID of their prior bytes appear nowhere in the tree, and no signature or
+accepted criterion cites them. The prior bytes stay verifiable at commit
+`d62fb850c6d68fac771dcc463b7b8656d8ca1525`. These are sanitised files, not the originals.
+
+Changed files: `image-result.json`, `iommu-result.json`, `plain-result.json`.
