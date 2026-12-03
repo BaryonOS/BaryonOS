@@ -110,13 +110,14 @@ The pass needs every one of these, plus the raw QEMU exit code 33:
 | `DEST:NEXT_FREE=` | 16 | service report, checked against the oracle |
 | `DEST:IO:WRITES=` and the write/flush sequence | exactly FORMAT's commit order of 2.7, over sectors 0–7 of the scope only | kernel broker |
 | `DEST:IO:READS=` | FORMAT's full-scope blank scan (2.6) | kernel broker |
-| `DEST:HANDLES=` | service and driver hold exactly the grants of section 5 | kernel `Engine` |
+| `DEST:HANDLES:*` | service and driver hold exactly the grants of section 5 (masks 97/2/1 and 1/2, counts 3 and 2, 14 escape probes refused) | kernel `Engine` |
 | `DEST:DENIALS=` | 0 | service report (supports only, 7) |
 | `DEST:CASE:dest-format:PASS` | present | runner |
 
 ## 7. Host oracle check
 
-Implemented as `tools/dest_format_check.py` (`check_output`, `check_image`;
+Implemented as `tools/dest_format_check.py` (`check_output`, `check_image`,
+`check_kernel` for the kernel-counted lines with the values of `KERNEL`;
 the fixed test ID `DEST-TEST-ONLY\x00\x01`), with host tests in
 `tests/test_volume_dest_format_check.py` covering one good run and each mutation
 below. After the run, `tools/destination_disk.py` parses the disk-1 image with the
@@ -138,9 +139,13 @@ scope (4, 2040) taken from the profile. It requires:
 
 ## 8. Runner and gate
 
-- `tools/run_volume.py`: a case `dest-format` with a blank, writable disk 1
-  of `DISK1_SECTORS` (2048), added to `DISK_CASES` and not to
-  `DISK1_READ_ONLY`.
+- `tools/run_volume.py`: a fresh case `dest-format` with a writable disk 1
+  of 2048 sectors, canaries around the all-zero scope (4, 2040), not in
+  `DISK_CASES` or `DISK1_READ_ONLY`; it is judged by `tools/dest_format_check.py`.
+  Measured on the first native run: READS 8224 = (2040 + 16) × 4 broker reads
+  of 128 bytes, ORDER `0xF0123F4567F`. A red control with D1 bypassed (the
+  relative sector used as absolute) ends with raw exit 35 and
+  `VOLUME:FAIL:APP_RESULT`, because the broker refuses sectors outside the scope.
 - `tools/test_volume.py`: a `PLAN` entry `("dest-format", None)`. It needs a
   fresh disk 0 only so the boot reaches the service.
 - The M6e stage count rises by one. The workstream moves its own stage-count

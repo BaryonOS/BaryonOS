@@ -79,7 +79,9 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         ("recover-cut", "install-cut"),
         ("l2-export", "archive-export"), ("l2-restore", "l2-export"), ("l2-corrupt", "l2-export"),
         ("l2-used", "l2-restore"), ("l2-restore-cut", "l2-export"), ("recover-l2-cut", "l2-restore-cut"),
-        ("o13-latch", None), ("o13-latch-0x44", None), ("k5", None)]
+        ("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
+        # S09 R5 step 4: FORMAT of the disk-1 destination scope (S09-R5-DEST-FORMAT.md).
+        ("dest-format", None)]
 
 
 def main() -> int:

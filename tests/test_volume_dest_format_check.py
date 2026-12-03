@@ -100,5 +100,25 @@ class Output(unittest.TestCase):
             fc.check_output(GOOD_OUTPUT + "\nDEST:ENTRIES=0", 33)
 
 
+class KernelEvidence(unittest.TestCase):
+    # The values of the first native run (build/run/volume-dest-format-*), written out.
+    GOOD = "\n".join(f"{key}{value:020d}" for key, value in fc.KERNEL.items())
+
+    def test_good_kernel_lines_pass(self):
+        self.assertEqual(fc.check_kernel(self.GOOD), [])
+        self.assertEqual(fc.KERNEL["DEST:IO:READS="], 8224)
+
+    def test_each_wrong_or_missing_kernel_line_fails(self):
+        for key in fc.KERNEL:
+            line = next(l for l in self.GOOD.splitlines() if l.startswith(key))
+            self.assertTrue(fc.check_kernel(self.GOOD.replace(line, "")), key)
+            self.assertTrue(fc.check_kernel(self.GOOD.replace(line, key + "9")), key)
+
+    def test_swapped_copy_order_fails(self):
+        swapped = f"DEST:IO:ORDER={0xF4567F0123F:020d}"
+        good = f"DEST:IO:ORDER={0xF0123F4567F:020d}"
+        self.assertTrue(fc.check_kernel(self.GOOD.replace(good, swapped)))
+
+
 if __name__ == "__main__":
     unittest.main()

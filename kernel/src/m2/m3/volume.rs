@@ -773,10 +773,17 @@ mod dest_test {
             .sum()
     }
     fn block_mask(e: &Engine, pid: u64, handle: u64) -> u64 {
-        [BLOCK_READ, BLOCK_WRITE, BLOCK_FLUSH, DERIVE, TRANSFER, REVOKE]
-            .into_iter()
-            .filter(|bit| e.check_block(pid, handle, *bit).is_ok())
-            .sum()
+        [
+            BLOCK_READ,
+            BLOCK_WRITE,
+            BLOCK_FLUSH,
+            DERIVE,
+            TRANSFER,
+            REVOKE,
+        ]
+        .into_iter()
+        .filter(|bit| e.check_block(pid, handle, *bit).is_ok())
+        .sum()
     }
     /// The object behind a handle value in one process, endpoint or block.
     fn object(e: &Engine, pid: u64, handle: u64) -> Option<u64> {
@@ -806,11 +813,7 @@ mod dest_test {
     /// SEND on the driver's reply endpoint; driver SEND on control, RECV on
     /// its reply endpoint. Nothing else, proven by counts and every rights bit.
     pub(super) fn grant(s: &mut State, e: &mut Engine, volume: [u64; 5]) {
-        let (owner, service, driver) = (
-            s.processes[0].pid,
-            s.processes[1].pid,
-            s.processes[2].pid,
-        );
+        let (owner, service, driver) = (s.processes[0].pid, s.processes[1].pid, s.processes[2].pid);
         let pids = [owner, service, driver];
         let usage = |e: &Engine| pids.map(|pid| e.process_usage(pid).unwrap().handles);
         let (before, held) = (e.stats(), usage(e));
@@ -830,7 +833,9 @@ mod dest_test {
             .unwrap();
         let control = e.create_endpoint(service).unwrap();
         let service_recv = e.derive(service, control, RECV).unwrap();
-        let driver_send = e.bootstrap_delegate(service, control, driver, SEND).unwrap();
+        let driver_send = e
+            .bootstrap_delegate(service, control, driver, SEND)
+            .unwrap();
         e.close(service, control).unwrap();
         let reply = e.create_endpoint(driver).unwrap();
         let driver_recv = e.derive(driver, reply, RECV).unwrap();
@@ -840,7 +845,11 @@ mod dest_test {
         // endpoints, three service handles and two driver handles were added.
         let after = e.stats();
         if (after.block_objects, after.endpoints, after.handles)
-            != (before.block_objects + 1, before.endpoints + 2, before.handles + 5)
+            != (
+                before.block_objects + 1,
+                before.endpoints + 2,
+                before.handles + 5,
+            )
             || usage(e) != [held[0], held[1] + 3, held[2] + 2]
         {
             fail(b"DEST_HANDLE_COUNT");
@@ -912,7 +921,12 @@ mod dest_test {
         KEY.store(auth.object_key(), Relaxed);
         SENDS[0].store(service_send, Relaxed);
         SENDS[1].store(driver_send, Relaxed);
-        for (offset, value) in [(48, block), (56, service_recv), (64, service_send), (160, driver)] {
+        for (offset, value) in [
+            (48, block),
+            (56, service_recv),
+            (64, service_send),
+            (160, driver),
+        ] {
             put(s, 1, offset, value);
         }
         for (offset, value) in [(56, driver_recv), (64, driver_send), (176, service)] {

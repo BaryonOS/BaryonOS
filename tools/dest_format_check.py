@@ -3,9 +3,8 @@
 Judges the stage's serial output and the disk-1 image before and after the run,
 independently of the Rust service: the image goes through the
 `destination_disk` oracle's mount rule, and the bytes outside the two catalog
-copies are compared with the blank input. Kernel-counted lines (`DEST:IO:*`,
-`DEST:HANDLES=`) are not judged here; their exact values come with the kernel
-profile (note section 5) and join this rule then.
+copies are compared with the blank input. `check_kernel` judges the lines the
+kernel profile counts itself (`DEST:IO:*`, `DEST:HANDLES:*`, note section 5).
 """
 from __future__ import annotations
 
@@ -25,6 +24,19 @@ assert len(TEST_ID) == dd.ID
 SCOPE_FIRST, SCOPE_SECTORS, DISK_SECTORS = 4, 2040, 2048
 EXPECTED = {"DEST:CATALOG:SEQ=": 1, "DEST:ENTRIES=": 0, "DEST:NEXT_FREE=": dd.DATA_START, "DEST:DENIALS=": 0}
 FLAGS = ("DEST:ID:TEST-ONLY", "DEST:CASE:dest-format:PASS")
+# Kernel-counted evidence (note section 5). READS: the blank check reads all
+# 2040 scope sectors and the mount check the 16-sector catalog area, each
+# sector as four 128-byte broker reads: (2040 + 16) * 4. ORDER, one nibble per
+# operation: FLUSH, copy A sectors 0-3, FLUSH, copy B sectors 4-7, FLUSH.
+# Masks: block READ|WRITE|FLUSH; control RECV/SEND; reply SEND/RECV.
+KERNEL = {"DEST:IO:READS=": (SCOPE_SECTORS + 16) * 4, "DEST:IO:WRITES=": 8, "DEST:IO:FLUSHES=": 3,
+          "DEST:IO:ORDER=": 0xF0123F4567F, "DEST:HANDLES:SERVICE:BLOCK=": 97,
+          "DEST:HANDLES:SERVICE:CONTROL=": 2, "DEST:HANDLES:SERVICE:REPLY=": 1,
+          "DEST:HANDLES:DRIVER:CONTROL=": 1, "DEST:HANDLES:DRIVER:REPLY=": 2,
+          "DEST:HANDLES:SERVICE:COUNT=": 3, "DEST:HANDLES:DRIVER:COUNT=": 2,
+          "DEST:HANDLES:ESCAPE_PROBES=": 14, "DEST:FORMATTED=": SCOPE_SECTORS,
+          "DEST:DIALOG:FORMATTED=": SCOPE_SECTORS, "DEST:DIALOG:ENTRIES=": 0,
+          "DEST:DIALOG:NEXT_FREE=": dd.DATA_START}
 
 
 def markers(stdout: str) -> tuple[dict[str, int], set[str]]:
@@ -49,6 +61,12 @@ def check_output(stdout: str, exit_code: int) -> list[str]:
                  for key, want in EXPECTED.items() if numbers.get(key) != want]
     failures += [f"missing {flag}" for flag in FLAGS if flag not in flags]
     return failures
+
+
+def check_kernel(stdout: str) -> list[str]:
+    numbers, _ = markers(stdout)
+    return [f"{key} is {numbers.get(key)}, expected {want}"
+            for key, want in KERNEL.items() if numbers.get(key) != want]
 
 
 def check_image(before: bytes, after: bytes) -> list[str]:

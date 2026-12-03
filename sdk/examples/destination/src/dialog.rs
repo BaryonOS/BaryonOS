@@ -48,11 +48,7 @@ pub extern "C" fn _start() -> ! {
             fail(11);
         }
         let received = (0..POLL_LIMIT)
-            .find_map(|_| {
-                native::receive(reply)
-                    .map_err(|_| native::yield_now())
-                    .ok()
-            })
+            .find_map(|_| native::receive(reply).map_err(|_| native::yield_now()).ok())
             .unwrap_or_else(|| fail(12));
         if received.cap_count() != 0 {
             let _ = native::close_received_caps(&received);

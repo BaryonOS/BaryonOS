@@ -8,7 +8,7 @@ publish = false
 # destination service and the test-only dialog driver of kernel case 34.
 # Built only by tools/build.py for a `test-volume-dest-*` profile; the fixed
 # test ID comes from `dest_service_features` on the command line as
-# `--features destination-native/test-dest-id` (B's G1), never from here.
+# the fixed-ID feature flag (B's G1), never from here.
 [features]
 native = []
 

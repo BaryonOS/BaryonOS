@@ -38,6 +38,7 @@ import threading
 import time
 import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_accel, qemu_machine, save_json, sha256, source_hash
+import dest_format_check
 import volume_archive
 import volume_disk
 
@@ -58,7 +59,7 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
                "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify",
                "install", "install-recover", "install-cut",
                "l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut",
-               "o13-latch", "o13-latch-0x44", "k5")}}
+               "o13-latch", "o13-latch-0x44", "k5", "dest-format")}}
 CUT_MARKER = {"cut-data": "VOLUME:CUT:DATA", "cut-table": "VOLUME:CUT:TABLE", "cut-txn": "VOLUME:CUT:TXN",
               "archive-disk-cut": "VOLUME:CUT:ARCHIVE", "install-cut": "VOLUME:CUT:INSTALL",
               "l2-restore-cut": "VOLUME:CUT:L2_RESTORE"}
@@ -72,12 +73,13 @@ CASE_MARKER = {"normal": "NORMAL", "recover": "RECOVER", "recover-cut": "RECOVER
                "archive-disk-verify": "ARCHIVE_DISK_VERIFY", "install": "INSTALL",
                "install-recover": "INSTALL_RECOVER", "l2-export": "L2_EXPORT", "l2-restore": "L2_RESTORE",
                "l2-corrupt": "L2_CORRUPT", "l2-used": "L2_USED", "recover-l2-cut": "RECOVER_L2_CUT",
-               "o13-latch": "O13_LATCH", "o13-latch-0x44": "O13_LATCH_0X44", "k5": "K5"}
+               "o13-latch": "O13_LATCH", "o13-latch-0x44": "O13_LATCH_0X44", "k5": "K5",
+               "dest-format": "DEST_FORMAT"}
 READ_ONLY = ("recover", "recover-cut", "corrupt", "foreign", "install-recover", "l2-used", "recover-l2-cut")
 # Cases that always start from a fresh image; every other case needs the image
 # its allowed parent left.
 FRESH = ("normal", "cut-data", "cut-table", "cut-txn", "corrupt", "foreign", "install", "install-cut",
-         "o13-latch", "o13-latch-0x44", "k5")
+         "o13-latch", "o13-latch-0x44", "k5", "dest-format")
 ALLOWED_PARENTS = frozenset({
     ("recover", "normal"), ("recover-cut", "cut-data"),
     ("recover-cut", "cut-table"), ("recover-cut", "cut-txn"),
@@ -282,14 +284,16 @@ def numbers(stdout: str) -> dict[str, int]:
 def expected_markers(case: str) -> tuple[str, ...]:
     if case in CUT_MARKER:
         return BOOT + ("VOLUME:MANIFEST:PASS", CUT_MARKER[case])
-    return BOOT + ("VOLUME:MANIFEST:PASS", "VOLUME:READY", f"VOLUME:CASE:{CASE_MARKER[case]}:PASS",
+    # The destination stage reports its own case line (S09-R5-DEST-FORMAT.md 6).
+    case_line = "DEST:CASE:dest-format:PASS" if case == "dest-format" else f"VOLUME:CASE:{CASE_MARKER[case]}:PASS"
+    return BOOT + ("VOLUME:MANIFEST:PASS", "VOLUME:READY", case_line,
                    "VOLUME:RESOURCES:PASS", "VOLUME:PASS", "M1:PASS")
 
 
 def controlled(stdout: str) -> list[str]:
     keep = BOOT + ("VOLUME:MANIFEST:PASS", "VOLUME:READY", "VOLUME:RESOURCES:PASS", "VOLUME:PASS", "M1:PASS")
     return [line for line in stdout.splitlines()
-            if line in keep or line.startswith(("VOLUME:CASE:", "VOLUME:CUT:"))]
+            if line in keep or line.startswith(("VOLUME:CASE:", "VOLUME:CUT:", "DEST:CASE:"))]
 
 
 def execute(args, env, *, cut_marker=None, timeout=MAX_TIMEOUT, on_line=None):
@@ -417,6 +421,13 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         # Disk 0 is the fresh image above; disk 1 a fresh disk of canaries.
         disk1 = disk1_image(DISK1_SECTORS)
         (volume_dir / "archive.img").write_bytes(disk1)
+    elif case == "dest-format":
+        # Disk 1: canaries around the blank destination scope FORMAT requires.
+        blank = bytearray(disk1_image(dest_format_check.DISK_SECTORS))
+        lo = dest_format_check.SCOPE_FIRST * SECTOR
+        blank[lo:lo + dest_format_check.SCOPE_SECTORS * SECTOR] = bytes(dest_format_check.SCOPE_SECTORS * SECTOR)
+        disk1 = bytes(blank)
+        (volume_dir / "archive.img").write_bytes(disk1)
     elif case in RESTORED:
         # Source loss: a fresh image that holds only the exported archive range.
         exported = (volume_dir / "volume.img").read_bytes()
@@ -521,6 +532,12 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         elif case == "o13-latch-0x44":
             oracle = check_latch_0x44(out, evidence, disk1, archive_image.read_bytes())
             oracle["volume"] = volume_disk.analyse(image.read_bytes())
+        elif case == "dest-format":
+            failures = (dest_format_check.check_output(out, rc) + dest_format_check.check_kernel(out)
+                        + dest_format_check.check_image(disk1, archive_image.read_bytes()))
+            if failures:
+                raise ValueError("; ".join(failures))
+            oracle = {"dest": dest_format_check.markers(out)[0], "volume": volume_disk.analyse(image.read_bytes())}
         elif case == "k5":
             oracle = check_k5(evidence, disk1, archive_image.read_bytes())
             oracle["volume"] = volume_disk.analyse(image.read_bytes())
