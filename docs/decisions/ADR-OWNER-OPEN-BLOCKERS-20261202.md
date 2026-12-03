@@ -48,15 +48,18 @@ sanitised) are not repeated here. Nothing here relaxes the Security Floor
    complete and it is safely CLEAR_READY and idle. B orders open reviews by
    (a) how many specialists they unblock, (b) the GOLF critical path,
    (c) security risk and (d) remaining review complexity, and uses targeted
-   delta reviews where earlier reviews remain valid. Preparatory checks may run
-   in parallel; they never replace B's mandatory independent security review.
+   delta reviews where earlier reviews remain valid. Which preparatory checks
+   can safely run in parallel is to be investigated; checks that have been shown
+   to be safe may run in parallel. They never replace B's mandatory independent
+   security review.
 6. **GitHub Actions outage.** During an outage, no queue actions and no
    unnecessary CI reruns. Local implementation, reviews, tests, sanitisation and
    other independent work continue.
 7. **Execution.** The existing tooling (RTK, Graphify MCP, Token Guard,
    Ponytail, ECC, OS-Dev) is used where applicable. The 400k operational context
    budget and the handoff procedure stay. Specialists remain responsible for
-   their own pull requests; the PR guard coordinates, signals and verifies.
+   their own pull requests; the PR guard coordinates, signals, verifies and
+   writes all follow-up prompts.
 
 **Rollback:** a newer owner decision that replaces an item. Reverting this file
 alone does not withdraw the owner decisions.
