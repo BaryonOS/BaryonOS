@@ -169,10 +169,13 @@ return `-2 ENOSYS` in every other profile, as do the reserved numbers
 `0xA4`–`0xAF` in every profile. The existing ABI version applies. The
 `native-ai-artifact` profile dispatches them
 ([`ai_artifact.rs`](../../kernel/src/m2/m3/ai_artifact.rs), runner
-`tools/run_ai_artifact.py`) over a kernel-filled synthetic artifact. Until S2
-adds the ring-3 verifier that hashes, the reference digest is a build-time host
-SHA-256 of that synthetic pattern (a test stub), so the profile shows rights,
-state, mapping and fault behaviour, not integrity. The
+`tools/run_ai_artifact.py`) over a kernel-filled synthetic artifact. The reference
+digest is a build-time host SHA-256 of that synthetic pattern; the ring-3 verifier
+computes the SHA-256 of the bytes it reads through `artifact_read` itself
+(sha2 0.10.9, force-soft) and submits that digest with `artifact_verify`, and the
+kernel writes no digest into the verifier. The verifier is trusted (design §4.4,
+V2), and a synthetic artifact shows the verification mechanism, not model
+integrity. The
 [artifact state machine and registry](../../crates/kernel-core/src/artifact.rs)
 and the [rights](../../crates/capability-core/src/lib.rs) are also host-tested.
 

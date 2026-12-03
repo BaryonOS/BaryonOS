@@ -45,4 +45,4 @@ M6C:BROKER:TIMEOUTS:0
 M6C:RESOURCES:PASS
 M6C:PASS
 M1:PASS
-M6c raw=33; timeout=False; passed=True; /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/rtc-m6c-regression/run/m6c-normal-c3e333759a
+M6c raw=33; timeout=False; passed=True; <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/rtc-m6c-regression/run/m6c-normal-c3e333759a

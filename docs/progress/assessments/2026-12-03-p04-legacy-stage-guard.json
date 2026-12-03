@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "c5b7d54a83ef3766be5a3c475add0468ca587094",
+  "assessment_basis": "parent_commit",
+  "branch": "p/nas-legacy-stage-guard-20261203",
+  "task": "P04 follow-up to GOLF box 5: refuse every non-recover NAS stage feature on the legacy kernel at compile time",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. The crate-root compile_error guard in kernel/src/main.rs now covers all eight non-recover NAS stage features (interrupt, repair, offline, resume, revoke-interrupt, revoke-repair, fault-purge, fault-commit) with native-smp-legacy, because the legacy NAS module handles only recover and would otherwise run a plain stage without failing. Host-side cargo check confirms the guard for all eight features; the recover stage and the m2 build of revoke-interrupt are unaffected. No runtime behaviour, gate or criterion changes; P04 stays open.",
+  "criteria": ["P04"]
+}

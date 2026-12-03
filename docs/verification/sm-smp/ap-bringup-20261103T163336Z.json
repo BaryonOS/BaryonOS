@@ -31,7 +31,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 1.9290119709985447,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/smp-single-f250ef055a",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/smp-single-f250ef055a",
       "evidence": null,
       "error": null
     },
@@ -41,7 +41,7 @@
       "passed": false,
       "raw_qemu_exit": 35,
       "duration_s": 1.9402841739974974,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/smp-2-1464a26d57",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/smp-2-1464a26d57",
       "evidence": null,
       "error": "ValueError: failure marker present"
     }
