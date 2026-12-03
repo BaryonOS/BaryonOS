@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "53f26b44668067ce802620d42b4fec9bfa5bca9a",
+  "assessment_basis": "parent_commit",
+  "branch": "l/quantum-verify-hardening-20261203",
+  "task": "L02 follow-up (#534 item 1): verify.py recorded_argv strips directories on both separators and raises ValueError on an empty argv; module docstring records the neutral-mount dependency of the captures; tests load the script in setUpClass and cover the Windows-style path and the empty argv",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Host-side hardening of the L02 evidence recorder only; no evidence file is regenerated and no criterion changes. L02 stays accepted, L01 stays open."
+}
