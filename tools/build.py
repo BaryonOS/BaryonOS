@@ -95,6 +95,14 @@ def dest_service_features(kernel_feature):
     return ("test-dest-id",)
 
 
+def dest_example_features(kernel_feature):
+    """The negative ring-3 code is absent from green and red profile builds."""
+    base = "destination-native/" + dest_service_features(kernel_feature)[0]
+    if kernel_feature in ("test-volume-dest-format-revoke", "test-volume-dest-format-closed"):
+        return base + ",facility-loss-test"
+    return base
+
+
 def dest_profile(kernel_feature):
     name = kernel_feature or ""
     return name.startswith(DEST_PROFILE_PREFIX) and name != DEST_PROFILE_PREFIX
@@ -536,7 +544,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # S09 R5: the destination service and the test-only dialog (B's D3);
             # their Cargo features come only from dest_service_features (G1).
             dest_target = TARGET / "destination"
-            features = ",".join(f"destination-native/{name}" for name in dest_service_features(kernel_feature))
+            features = dest_example_features(kernel_feature)
             run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/destination/build.py"),
                         "--features", features], "build-destination",
                        extra_env={"CARGO_TARGET_DIR": str(dest_target)})

@@ -11,6 +11,8 @@ publish = false
 # the fixed-ID feature flag (B's G1), never from here.
 [features]
 native = []
+# Only the two opt-in facility-loss profiles may build the negative dialog.
+facility-loss-test = []
 
 [dependencies]
 nieuw-os-sdk-runtime = { path = "../../runtime" }

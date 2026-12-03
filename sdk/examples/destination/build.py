@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the S09 R5 dest-service and dest-dialog; this never boots or grants capabilities.
 
-The only accepted argument is the Cargo feature list `tools/build.py` derives
-through `dest_service_features` (B's G1): `--features destination-native/test-dest-id`.
+The only accepted Cargo feature lists come from `tools/build.py` (B's G1).
+The facility-loss feature is restricted to the two negative kernel profiles.
 """
 from __future__ import annotations
 import json
@@ -15,13 +15,15 @@ ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment
 
-ACCEPTED = ["--features", "destination-native/test-dest-id"]
+BASE_FEATURES = "destination-native/test-dest-id"
+LOSS_FEATURES = BASE_FEATURES + ",facility-loss-test"
+ACCEPTED = (BASE_FEATURES, LOSS_FEATURES)
 
 
 def main() -> int:
     # The dialog exists only with test-dest-id (B's D3), so no other build exists.
-    if sys.argv[1:] != ACCEPTED:
-        print("usage: build.py --features destination-native/test-dest-id", file=sys.stderr)
+    if len(sys.argv) != 3 or sys.argv[1] != "--features" or sys.argv[2] not in ACCEPTED:
+        print("usage: build.py --features <approved destination test feature list>", file=sys.stderr)
         return 2
     environment = toolchain_environment()
     # Same layout and explicit target flags as the volume-docs binaries.
@@ -35,7 +37,7 @@ def main() -> int:
     command = ["cargo", "build", "--offline", "--locked", "--release",
                "--manifest-path", str(ROOT / "sdk/Cargo.toml"),
                "-p", "nieuw-os-destination-example",
-               "--features", "native," + ACCEPTED[1],
+               "--features", "native," + sys.argv[2],
                "--bins", "--target", "x86_64-unknown-none"]
     print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)
     return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode

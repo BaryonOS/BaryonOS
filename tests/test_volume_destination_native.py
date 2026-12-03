@@ -34,6 +34,13 @@ class DestServiceFeatureGate(unittest.TestCase):
                             ValueError, "single-feature build"):
                         build.validate_dest_negative_profile(left + "," + right)
 
+    def test_loss_code_is_only_in_the_two_negative_dialog_builds(self):
+        base = "destination-native/test-dest-id"
+        for profile in ("test-volume-dest-format", "test-volume-dest-format-red"):
+            self.assertEqual(build.dest_example_features(profile), base)
+        for profile in ("test-volume-dest-format-revoke", "test-volume-dest-format-closed"):
+            self.assertEqual(build.dest_example_features(profile), base + ",facility-loss-test")
+
     def test_dest_profiles_get_the_fixed_id(self):
         for profile in ("test-volume-dest-format", "test-volume-dest-export-2"):
             self.assertEqual(build.dest_service_features(profile), ("test-dest-id",))
