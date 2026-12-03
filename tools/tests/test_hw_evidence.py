@@ -1232,14 +1232,14 @@ class SanitiseTests(unittest.TestCase):
             self.assertEqual(again.returncode, 1)
             self.assertNotIn(temp, again.stderr)
             # A raw-check failure names the problem without quoting the raw line.
-            secret = "Ab" + "Cd" + "Ef" + "Gh"
-            lines = [line.replace("GenuineIntel", secret) for line in self.fixture.serial_lines()]
+            bad_vendor = "Ab" + "Cd" + "Ef" + "Gh"  # synthetic malformed CPUID vendor, not a secret
+            lines = [line.replace("GenuineIntel", bad_vendor) for line in self.fixture.serial_lines()]
             (private / "serial.log").write_text("\n".join(lines) + "\n")
             failed = subprocess.run(command[:-1] + [str(private / "out2")], capture_output=True, text=True,
                                     check=False)
             self.assertEqual(failed.returncode, 1)
             self.assertIn("malformed HWINV:CPUID marker <redacted>", failed.stderr)
-            self.assertNotIn(secret, failed.stderr)
+            self.assertNotIn(bad_vendor, failed.stderr)
             with self.assertRaisesRegex(hw_evidence.EvidenceError, "outside the repository"):
                 hw_evidence.sanitise_files("HW-INV", hw_evidence.ROOT / hw_evidence.PROTOCOLS,
                                            hw_evidence.ROOT / hw_evidence.PROTOCOLS, private / "never")
