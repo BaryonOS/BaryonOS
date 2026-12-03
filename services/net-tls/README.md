@@ -57,7 +57,9 @@ Node/OpenSSL test peer (OpenSSL 3.5 or later).
 
 ```sh
 cargo +1.100.0 test --locked --features b1-provider
-RUSTFLAGS='--cfg curve25519_dalek_backend="serial" --cfg sha2_backend="soft" --cfg aes_backend="soft" --cfg polyval_backend="soft"'   cargo +1.100.0 build --locked --release --target x86_64-unknown-none --features b1-provider
+# --config appends to the target rustflags in .cargo/config.toml; RUSTFLAGS would replace them.
+cargo +1.100.0 build --locked --release --target x86_64-unknown-none --features b1-provider \
+  --config 'target.x86_64-unknown-none.rustflags=["--cfg", "curve25519_dalek_backend=\"serial\"", "--cfg", "sha2_backend=\"soft\"", "--cfg", "aes_backend=\"soft\"", "--cfg", "polyval_backend=\"soft\""]'
 cargo +1.100.0 tree --locked --target x86_64-unknown-none --features b1-provider -e normal,build
 ```
 
