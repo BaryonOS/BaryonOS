@@ -1,4 +1,4 @@
-   Compiling nieuw-os-net-tls v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/services/net-tls)
+   Compiling nieuw-os-net-tls v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/services/net-tls)
     Finished `release` profile [optimized] target(s) in 0.09s
 real 0.16
 user 0.07

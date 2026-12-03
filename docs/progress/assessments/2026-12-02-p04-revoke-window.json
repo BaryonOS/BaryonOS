@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/p04-revoke-interrupt-20261202",
+  "task": "P04 GOLF box 4: native LP-25 revoke-window interrupt and repair stages",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. The native NAS gate adds two TEST-only stages: the NAS exits between revoke's volume WRITE and its history PURGE (current Revoked copy plus one retained Active commit), and a repair boot returns ReopenRequired, runs finish_cleanup, finds the namespace Revoked and evicts it to the exact P04-T1 tombstone with no history. This closes P04 GOLF box 4 only; P04 stays open (product administrator identity, LP-21, remote guests and sessions, volume-error path). Local QEMU process exit, not power loss or physical erasure.",
+  "criteria": ["P04"]
+}

@@ -28,8 +28,13 @@ class ScopeTests(unittest.TestCase):
         return scope.check(self.root)
 
     def test_complete_proposal_and_required_boundaries(self):
-        self.assertEqual(self.check()['boundaries'], 7)
-        for mutate in (lambda d: d.update(status='ACCEPTED'), lambda d: d['boundaries'].pop(),
+        result = self.check()
+        self.assertEqual(result['required'], 7)
+        self.assertEqual(result['boundaries'], result['required'] + result['optional'])
+        required = [i for i, row in enumerate(self.data['boundaries']) if row['id'] in scope.BOUNDARIES]
+        for mutate in (lambda d: d.update(status='ACCEPTED'),
+                       *(lambda d, i=i: d['boundaries'].pop(i) for i in required),
+                       lambda d: d['boundaries'].append(copy.deepcopy(d['boundaries'][0])),
                        lambda d: d['boundaries'][0].update(invariants=[]),
                        lambda d: d['boundaries'][0].update(tests=[]),
                        lambda d: d['boundaries'][0].update(id='unknown')):
@@ -37,6 +42,17 @@ class ScopeTests(unittest.TestCase):
             mutate(data)
             with self.assertRaises(ValueError):
                 self.check(data)
+
+    def test_optional_boundaries_never_replace_required_ones(self):
+        optional = [row for row in self.data['boundaries'] if row['id'] in scope.OPTIONAL_BOUNDARIES]
+        self.assertEqual({row['id'] for row in optional}, scope.OPTIONAL_BOUNDARIES)
+        data = copy.deepcopy(self.data)
+        data['boundaries'] = [row for row in data['boundaries'] if row['id'] in scope.BOUNDARIES]
+        self.assertEqual(self.check(data)['optional'], 0)
+        data = copy.deepcopy(self.data)
+        data['boundaries'] = [row for row in data['boundaries'] if row['id'] != 'elf-loader']
+        with self.assertRaises(ValueError):
+            self.check(data)
 
     def test_every_missing_or_escaping_reference_fails(self):
         for field in ('files', 'tests', 'evidence'):

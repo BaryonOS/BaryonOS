@@ -14,7 +14,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE = ROOT / "docs/verification/native-storage-backend-gate"
+BUNDLE = ROOT / "docs/verification/native-storage-backend-gate-sanitised-20261202"
 BTRFS = {
     "btrfs-progs_6.17.1-1build1_amd64.deb":
         "89fb4fe8fce0d2ca42d2f26d626c7f46181ef6c7c8e2656ea1462579ec9b67e8",

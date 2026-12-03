@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import codecs
 import datetime
 import fnmatch
 import hashlib
@@ -216,7 +217,7 @@ def _json(path: Path) -> object:
 # for non-text files, for physical evidence directories.
 _HEX = r"[0-9A-Fa-f]"
 # A key followed by a concrete identifier-like value; a placeholder (<x>, [x], {x}) or a call such as f(...) is not.
-_VALUE = r"""["']?\s*[:=]\s*["']?(?P<value>[A-Za-z0-9][A-Za-z0-9._@/+-]*)(?![\w.@/+-]*\()"""
+_VALUE = r"""["']?\s*[:=]\s*["']?(?P<value>[A-Za-z0-9][A-Za-z0-9._@/+-]*+)(?![\w.@/+-]*\()"""
 # Project-defined synthetic identifiers of QEMU runs (never hardware): virtio serials and NIC addresses.
 SYNTHETIC_SERIAL_PREFIX = "NOS-"
 SYNTHETIC_MAC_PREFIXES = ("52:54:00:", "02:00:00:00:00:", "ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00")
@@ -224,7 +225,10 @@ SYNTHETIC_MAC_PREFIXES = ("52:54:00:", "02:00:00:00:00:", "ff:ff:ff:ff:ff:ff", "
 
 def _ipv4_allowed(match: re.Match) -> bool:
     octets = [int(part) for part in match[0].split(".")]
-    return (octets[0] in (0, 127, 255) or octets[:3] == [10, 0, 2]  # loopback, unspecified, masks, QEMU user net
+    inverse = ~int.from_bytes(bytes(octets), "big") & 0xFFFFFFFF
+    # Leading 0 or 255 is only the unspecified address, broadcast or a netmask (contiguous leading ones).
+    return ((octets[0] in (0, 255) and inverse & (inverse + 1) == 0)
+            or octets[0] == 127 or octets[:3] == [10, 0, 2]  # loopback, QEMU user net
             or octets[:3] in ([192, 0, 2], [198, 51, 100], [203, 0, 113]))  # RFC 5737 documentation ranges
 
 
@@ -294,10 +298,24 @@ def scan_text(text: str, physical: bool = True) -> list[tuple[int, str]]:
     return findings
 
 
+def _shown(label: str, physical: bool) -> tuple[str, list[str]]:
+    """Return the label to print and the rules the name itself hits; a name that hits a rule is never printed."""
+    found = [rule for _, rule in scan_text(label, physical)]
+    return ("<redacted-name>" if found else label), found
+
+
+def _git_unquote(name: str) -> str:
+    """Undo git's C-style quoting of an odd path name (quotes, backslashes, control and octal escapes)."""
+    if len(name) > 1 and name[0] == name[-1] == '"':
+        return codecs.escape_decode(name[1:-1].encode())[0].decode("utf-8", "replace")
+    return name
+
+
 def scan_bytes(label: str, data: bytes, physical: bool = True) -> list[str]:
     """Scan one file's bytes and its name. In the physical tier anything that is not UTF-8 text is rejected: a
     photograph, dump or archive cannot be judged by this scanner, so default-deny applies."""
-    problems = [f"{label}: file name: {rule}" for _, rule in scan_text(label, physical)]
+    label, found = _shown(label, physical)
+    problems = [f"{label}: file name: {rule}" for rule in found]
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -309,16 +327,34 @@ def scan_bytes(label: str, data: bytes, physical: bool = True) -> list[str]:
 
 def scan_files(root: Path, directory: Path, physical: bool = True) -> list[str]:
     """Scan every file below directory, not following symlinks; returns problems, empty when clean."""
+    relative = directory.relative_to(root).as_posix()
+    top = "<root>" if relative == "." else _shown(relative, physical)[0]
+    _require(directory.is_dir(), f"{top}: not a directory")
+
+    def unreadable(error: OSError) -> None:
+        raise EvidenceError(f"{top}: a directory below it is unreadable")  # OSError text would echo a local path
+
     problems, count = [], 0
-    for path in sorted(directory.rglob("*")):
+    def entries():  # lazy, so the file limit stops the walk early; os.walk does not follow symlinked directories
+        for parent, dirs, files in os.walk(directory, onerror=unreadable):
+            dirs.sort()
+            yield from (Path(parent, name) for name in sorted(dirs + files))
+
+    for path in entries():
         label = path.relative_to(root).as_posix()
         if path.is_symlink():
-            problems.append(f"{label}: symlink or aliased path (default deny)")
+            problems.append(f"{_shown(label, physical)[0]}: symlink or aliased path (default deny)")
         elif path.is_file():
             count += 1
             if count > PRIVACY_MAX_FILES:
-                return problems + [f"{directory.relative_to(root).as_posix()}: more than {PRIVACY_MAX_FILES} files"]
-            problems.extend(scan_bytes(label, _read(path, MAX_LOG), physical))
+                return problems + [f"{top}: more than {PRIVACY_MAX_FILES} files"]
+            try:
+                data = _read(path, MAX_LOG)
+            except (OSError, EvidenceError):  # their messages carry the unredacted name
+                problems.append(f"{_shown(label, physical)[0]}: unreadable or larger than {MAX_LOG} bytes "
+                                "(default deny)")
+                continue
+            problems.extend(scan_bytes(label, data, physical))
     return problems
 
 
@@ -327,27 +363,56 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
     """Scan the lines and file names added or changed against base (a git revision) below the pathspecs.
 
     Removed lines are ignored, so a change that only sanitises existing text passes. The public tier applies by
-    default; physical=True adds the physical rules and rejects every changed binary file.
+    default; physical=True adds the physical rules and rejects every changed binary file and non-UTF-8 line.
     """
     _require(re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._/~^-]*", base) is not None, f"unsafe revision {base!r}")
     run = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "diff", "--unified=0", "--no-color",
-                          "--no-ext-diff", "--diff-filter=AMR", base, "--", *pathspecs],
+                          "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMRT", base,
+                          "--", *pathspecs],
                          capture_output=True, check=False)
     _require(run.returncode == 0, f"git diff against {base!r} failed")
-    problems, path, number = [], "", 0
-    for raw in run.stdout.decode("utf-8", "replace").splitlines():
-        if raw.startswith("+++ b/"):
-            path = raw[6:]
-            problems.extend(f"{path}: file name: {rule}" for _, rule in scan_text(path, physical))
-        elif raw.startswith("Binary files "):
-            if physical:
-                problems.append(f"{raw}: binary file changed (default deny)")
+    problems, path, label, number, in_hunk = [], "", "", 0, False
+
+    def destination(name: str) -> None:
+        nonlocal path, label
+        if name != path:  # each file section names its destination once
+            path = name
+            label, found = _shown(name, physical)
+            problems.extend(f"{label}: file name: {rule}" for rule in found)
+
+    # Split on newlines only: str.splitlines() would also break an added line at form feeds and similar.
+    for line in run.stdout.split(b"\n"):
+        try:
+            raw, utf8 = line.decode("utf-8"), True
+        except UnicodeDecodeError:
+            raw, utf8 = line.decode("utf-8", "replace"), False
+        if raw.startswith("diff --git "):
+            in_hunk, path, label = False, "", ""
+            # "a/P b/P": the name is taken from the header, so a rename-only or binary change is named too; a
+            # rename's old name is not scanned (it may be what the change removes), its "rename to" line follows.
+            rest = raw[len("diff --git "):]
+            half = len(rest) // 2
+            if rest[half:half + 1] == " " and rest[:half].replace("a/", "b/", 1) == rest[half + 1:]:
+                destination(_git_unquote(rest[half + 1:])[2:])
         elif raw.startswith("@@"):
+            in_hunk = True
             hunk = re.match(r"@@ -\S+ \+(\d+)", raw)
             number = int(hunk[1]) if hunk else 0
-        elif raw.startswith("+") and not raw.startswith("+++"):
-            problems.extend(f"{path}:{number}: {rule}" for _, rule in scan_text(raw[1:], physical))
-            number += 1
+        elif in_hunk:
+            if raw.startswith("+"):  # inside a hunk "+++" is an added line that begins with "++"
+                if physical and not utf8:
+                    problems.append(f"{label}:{number}: not UTF-8 text (default deny)")
+                elif physical and "\x00" in raw:  # git treats NUL after its 8000-byte probe as text
+                    problems.append(f"{label}:{number}: NUL byte (default deny)")
+                else:
+                    problems.extend(f"{label}:{number}: {rule}" for _, rule in scan_text(raw[1:], physical))
+                number += 1
+        elif raw.startswith(("rename to ", "copy to ")):
+            destination(_git_unquote(raw.split(" to ", 1)[1]))
+        elif raw.startswith(("+++ b/", '+++ "b/')):
+            destination(_git_unquote(raw[4:])[2:])
+        elif raw.startswith("Binary files ") and physical:
+            problems.append(f"{label}: binary file changed (default deny)")
     return problems
 
 
@@ -1242,6 +1307,9 @@ if __name__ == "__main__":
                 found = scan_diff(ROOT, args.scan_diff, tuple(args.path or PRIVACY_DIFF_PATHS), args.physical)
             else:
                 # Labels are relative to each scanned directory, so a scan log never echoes a local path.
+                for index, directory in enumerate(args.scan, 1):
+                    if not Path(directory).is_dir():
+                        parser.exit(1, f"privacy scan: --scan argument {index} is not a directory\n")
                 found = [item for directory in map(Path, args.scan)
                          for item in scan_files(directory.resolve(strict=True), directory.resolve(strict=True))]
             if found:

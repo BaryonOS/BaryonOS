@@ -133,7 +133,7 @@
   "run_directory": "/tmp/nieuw-os-render-review-e382/build/ui-image-0818/run/materiaal-normal-ad23a2ee91",
   "profile": "pc-q35-10.0/qemu64/TCG/1CPU/256MiB/VGA/PS2",
   "command": [
-    "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu/usr/bin/qemu-system-x86_64",
+    "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu/usr/bin/qemu-system-x86_64",
     "-machine",
     "pc-q35-10.0",
     "-accel",

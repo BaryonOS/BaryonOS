@@ -106,5 +106,7 @@ Graphify is not available to the cloud agent (OAuth).
 
 ## Local additions (optional)
 
-- Local session handoff: `~/projects/BaryonOS-scratch/l/HANDOFF-*.md` (newest wins).
-- Local model directory used for the oracle: `~/projects/BaryonOS-scratch/l/qwen-7ae5576/`.
+A local session may keep a private handoff and the oracle's model directory
+outside the checkout (pointed to by `NOS_QWEN_DIR`). Their locations stay in
+the private handoff; public text names only the repository, branch, HEAD and
+GitHub links (ADR-HW-PRIVACY-ISOLATION-20261202, part B).
