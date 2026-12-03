@@ -269,6 +269,28 @@ class EvidenceTests(unittest.TestCase):
         self.assertNotIn('"outside":true', self.console.getvalue())
         self.assertFalse((self.output / "linked-directory").exists())
 
+    def test_packet_capture_is_kept_hashed_and_never_previewed(self):
+        """An explicitly listed .pcap is stored byte-exact and hashed, but never decoded into the log."""
+        capture = b"\xd4\xc3\xb2\xa1\x02\x00\x04\x00" + bytes(range(256)) + b"PCAPMARKER"
+        self.write("build/run/slirp.pcap", capture)
+        self.write("build/run/oversized.pcap", b"\0" * (evidence.MAX_BINARY_BYTES + 1))
+        self.write("build/run/leak.pcap", b"\0\1ghp_" + b"A" * 30)
+        self.write("build/run/discard.bin", b"\0\1\2")
+        receipt = self.collect("build/run/*.pcap\nbuild/run/discard.bin")
+        self.assertEqual(receipt["retained"], [{
+            "path": "build/run/slirp.pcap", "size_bytes": len(capture),
+            "sha256": hashlib.sha256(capture).hexdigest(), "binary": True,
+        }])
+        self.assertEqual((self.output / "build/run/slirp.pcap").read_bytes(), capture)
+        reasons = {item["path"]: item["reason"] for item in receipt["omitted"]}
+        self.assertEqual(reasons, {
+            "build/run/oversized.pcap": "per-file-byte-limit",
+            "build/run/leak.pcap": "credential-like-content",
+            "build/run/discard.bin": "not-compact-report-type",
+        })
+        self.assertNotIn("PCAPMARKER", self.console.getvalue())
+        self.assertNotIn("slirp.pcap\nsha256", self.console.getvalue())
+
     def test_large_binary_is_never_opened_or_hashed(self):
         """Skip raw binary inputs before opening or hashing their contents."""
         binary = self.write("build/volume.img", b"")

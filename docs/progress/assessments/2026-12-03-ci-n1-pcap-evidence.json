@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "c672beff353f22fcbca848303bf8988f665db372",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/n1-pcap-evidence-20261203",
+  "task": "CI GOLF N1 (#667, N option A): retain the explicitly listed libslirp packet captures in compact CI evidence",
+  "previous_score": 43,
+  "criteria": ["N02"],
+  "summary": "43/100 unchanged. tools/ci_evidence.py omitted every slirp.pcap that the N02 slirp jobs list as not-compact-report-type, so result.json carried pcap_sha256 while the capture itself was missing from the artifact (merge-group run 47124791779, job native-network-internet). The collector now keeps explicitly listed .pcap files as binary evidence: at most 256 KiB each, stored byte-exact with a SHA-256 in the receipt and marked binary, never decoded or previewed in the job log, still subject to the path, symlink, sensitive-name, credential-pattern, file-count and total-byte checks. Other binary types (.bin, .img) stay omitted. No workflow changes; the slirp jobs already list the capture paths. Local checks: tests.test_ci_evidence 25/25 including a new test that fails on the previous collector, tests/test_ci_* OK, compileall 0, progress.py --check 0. Not established: a hosted run that retains a capture; N02 acceptance is unchanged."
+}

@@ -34,6 +34,9 @@ MAX_PATH_BYTES = 512
 MAX_CONSOLE_BYTES = 256 * 1024
 MAX_PREVIEW_BYTES = 16 * 1024
 TEXT_SUFFIXES = {".json", ".txt", ".log", ".md", ".sha256", ".xml", ".csv"}
+# Explicitly listed packet captures (N02 slirp jobs): stored and hashed, never decoded or previewed.
+BINARY_SUFFIXES = {".pcap"}
+MAX_BINARY_BYTES = 256 * 1024
 STATUSES = {"success", "failure", "cancelled", "skipped", "unknown"}
 ALREADY_FAILED = {"failure", "cancelled"}
 SENSITIVE_NAME = re.compile(
@@ -411,28 +414,29 @@ def collect(
             selection.omit(path, "changed-to-non-regular-file", size)
         elif len(relative.encode("utf-8")) > MAX_PATH_BYTES:
             selection.omit(path, "path-length-limit", size)
-        elif Path(relative).suffix.lower() not in TEXT_SUFFIXES:
+        elif Path(relative).suffix.lower() not in TEXT_SUFFIXES | BINARY_SUFFIXES:
             selection.omit(path, "not-compact-report-type", size)
-        elif size > max_file_bytes:
+        elif size > (limit := MAX_BINARY_BYTES if Path(relative).suffix.lower() in BINARY_SUFFIXES else max_file_bytes):
             selection.omit(path, "per-file-byte-limit", size)
         elif len(retained) >= MAX_FILES - 1:
             selection.omit(path, "file-count-limit", size)
         elif total + size > MAX_TOTAL_BYTES - MAX_FILE_BYTES:
             selection.omit(path, "total-byte-limit", size)
         else:
-            data = _read_report(root, relative, max_file_bytes)
-            if len(data) > max_file_bytes:
+            data = _read_report(root, relative, limit)
+            if len(data) > limit:
                 selection.omit(path, "grew-over-per-file-limit", len(data))
                 continue
             if total + len(data) > MAX_TOTAL_BYTES - MAX_FILE_BYTES:
                 selection.omit(path, "grew-over-total-byte-limit", len(data))
                 continue
+            binary = Path(relative).suffix.lower() in BINARY_SUFFIXES
             try:
-                content = data.decode("utf-8")
+                content = data.decode("latin-1" if binary else "utf-8")
             except UnicodeDecodeError:
                 selection.omit(path, "not-utf8-text", len(data))
                 continue
-            if any(ord(char) < 32 and char not in "\t\r\n\x1b" for char in content):
+            if not binary and any(ord(char) < 32 and char not in "\t\r\n\x1b" for char in content):
                 selection.omit(path, "binary-control-bytes", len(data))
                 continue
             if SENSITIVE_CONTENT.search(content):
@@ -443,7 +447,10 @@ def collect(
             target.write_bytes(data)
             entry = {"path": relative, "size_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
             retained.append(entry)
-            previews.append((entry, data))
+            if binary:
+                entry["binary"] = True
+            else:
+                previews.append((entry, data))
             total += len(data)
     checkout_sha = _checkout_sha(root)
     if checkout_sha is None:
