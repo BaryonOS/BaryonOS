@@ -569,6 +569,10 @@ struct Endpoint {
     head: u8,
     len: u8,
     queue: [Queued; QUEUE_CAPACITY],
+    /// H03-T3b (owner decision #564 c7227712309): set only by the boot
+    /// manifest's `create_capless_endpoint`, fixed for this object's lifetime;
+    /// `send` refuses any capability attachment to it.
+    capless: bool,
 }
 impl Endpoint {
     const EMPTY: Self = Self {
@@ -581,6 +585,7 @@ impl Endpoint {
         head: 0,
         len: 0,
         queue: [Queued::EMPTY; QUEUE_CAPACITY],
+        capless: false,
     };
 }
 
@@ -1721,6 +1726,16 @@ impl Engine {
         Ok(())
     }
     pub fn create_endpoint(&mut self, owner: u64) -> Result<u64, Error> {
+        self.new_endpoint(owner, false)
+    }
+    /// Boot-manifest constructor only (H03-T3b): an endpoint whose `send`
+    /// refuses every capability-bearing message with `Access`, before any
+    /// transfer, node or queue change. No syscall reaches it; the property
+    /// cannot be set on an existing object and dies with it.
+    pub fn create_capless_endpoint(&mut self, owner: u64) -> Result<u64, Error> {
+        self.new_endpoint(owner, true)
+    }
+    fn new_endpoint(&mut self, owner: u64, capless: bool) -> Result<u64, Error> {
         let p = self.process(owner)?;
         // Closed tombstones still occupy object capacity until their last node
         // reference disappears. This prevents stale handles reaching a new object.
@@ -1746,6 +1761,7 @@ impl Engine {
             live: true,
             open: true,
             owner,
+            capless,
             ..Endpoint::EMPTY
         };
         self.make_node(
@@ -1985,6 +2001,15 @@ impl Engine {
         self.check_endpoint(pid, endpoint, SEND)?;
         message.validate_send()?;
         let count = message.cap_count as usize;
+        // H03-T3b: before any transferred handle is resolved or reserved.
+        // `check_endpoint` already resolved `endpoint`, so this cannot fail
+        // differently from the later lookup; ordinary endpoints are unchanged.
+        if count != 0 {
+            let en = self.resolve(pid, endpoint)?;
+            if self.endpoints[self.nodes[en].object.index as usize].capless {
+                return Err(Error::Access);
+            }
+        }
         let mut parents = [0; 2];
         for (i, parent) in parents.iter_mut().enumerate().take(count) {
             *parent = self.resolve(pid, message.caps[i].handle)?;
@@ -2912,7 +2937,9 @@ impl Engine {
                 u64::from(e.generation),
                 u64::from(e.live),
                 u64::from(e.retired),
-                u64::from(e.open),
+                // H03-T3b: `capless` folds into the `open` word, so every digest of
+                // an engine without a capless endpoint keeps its value.
+                u64::from(e.open) | u64::from(e.capless) << 1,
                 e.owner,
                 u64::from(e.nodes),
                 u64::from(e.head),
@@ -3062,7 +3089,7 @@ impl Engine {
                 u64::from(e.generation),
                 u64::from(e.live),
                 u64::from(e.retired),
-                u64::from(e.open),
+                u64::from(e.open) | u64::from(e.capless) << 1,
                 e.owner,
                 u64::from(e.nodes),
                 u64::from(e.head),
@@ -3214,7 +3241,7 @@ impl Engine {
                 u64::from(e.generation),
                 u64::from(e.live),
                 u64::from(e.retired),
-                u64::from(e.open),
+                u64::from(e.open) | u64::from(e.capless) << 1,
                 e.owner,
                 u64::from(e.nodes),
                 u64::from(e.head),
@@ -3364,7 +3391,7 @@ impl Engine {
                 u64::from(e.generation),
                 u64::from(e.live),
                 u64::from(e.retired),
-                u64::from(e.open),
+                u64::from(e.open) | u64::from(e.capless) << 1,
                 e.owner,
                 u64::from(e.nodes),
                 u64::from(e.head),

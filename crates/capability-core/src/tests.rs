@@ -2556,3 +2556,106 @@ fn session_state_is_part_of_the_snapshot_and_digest() {
         assert_eq!(e.state_digest(), e.state_digest_reference());
     });
 }
+
+// H03-T3b (owner decision #564 c7227712309): a boot-created capless endpoint
+// refuses every capability attachment before any transfer, node or queue
+// change, also with the receiver's table full; capless traffic still flows.
+#[test]
+fn h03_capless_endpoint_refuses_attachments_with_a_full_receiver() {
+    run(|e| {
+        setup(e, 3);
+        let root = e.create_capless_endpoint(2).unwrap();
+        let dest = e.bootstrap_delegate(2, root, 1, SEND).unwrap();
+        let a = e.create_endpoint(1).unwrap();
+        let b = e.create_endpoint(1).unwrap();
+        while e.available_slots(2) > 0 {
+            e.derive(2, root, RECV).unwrap();
+        }
+        let one = cap_message(a, SEND);
+        let mut two = cap_message(a, SEND);
+        two.cap_count = 2;
+        two.caps[1] = Cap {
+            handle: b,
+            rights: SEND,
+        };
+        // A stale or foreign handle is still refused as capless, before any
+        // transferred-handle resolution.
+        let foreign = cap_message(0xdead, SEND);
+        for m in [one, two, foreign] {
+            assert_atomic(e, Error::Access, |e| e.send(1, dest, &m));
+        }
+        // Earlier checks keep their order: the SEND handle, then the message.
+        assert_atomic(e, Error::BadHandle, |e| e.send(1, 0, &one));
+        let mut oversized = one;
+        oversized.len = 257;
+        assert_atomic(e, Error::MessageSize, |e| e.send(1, dest, &oversized));
+        let mut three = two;
+        three.cap_count = 3;
+        assert_atomic(e, Error::MessageSize, |e| e.send(1, dest, &three));
+        let mut reserved = one;
+        reserved.reserved = 1;
+        assert_atomic(e, Error::Invalid, |e| e.send(1, dest, &reserved));
+        // Head-of-queue progress after the refusals, with the table full.
+        for tag in [7, 8] {
+            let mut m = Message::new();
+            m.tag = tag;
+            m.len = 1;
+            m.data[0] = tag as u8;
+            e.send(1, dest, &m).unwrap();
+        }
+        for tag in [7, 8] {
+            let m = e.receive(2, root).unwrap();
+            assert_eq!((m.sender_pid, m.tag, m.cap_count), (1, tag, 0));
+        }
+        assert_atomic(e, Error::Again, |e| e.receive(2, root));
+        // An ordinary endpoint in the same engine still transfers, with the
+        // restricted rights and the existing error order.
+        let ordinary = e.create_endpoint(3).unwrap();
+        let to3 = e.bootstrap_delegate(3, ordinary, 1, SEND).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.send(1, to3, &foreign));
+        e.send(1, to3, &one).unwrap();
+        let got = e.receive(3, ordinary).unwrap();
+        assert_eq!(got.cap_count, 1);
+        assert_eq!(got.caps[0].rights, SEND);
+        assert!(e.check_endpoint(3, got.caps[0].handle, SEND).is_ok());
+    });
+}
+
+// The property belongs to one object lifetime: a reused object index is an
+// ordinary endpoint again, and the old handle is refused by generation.
+#[test]
+fn h03_capless_property_dies_with_the_endpoint_object() {
+    run(|e| {
+        setup(e, 2);
+        let root = e.create_capless_endpoint(2).unwrap();
+        let old = e.bootstrap_delegate(2, root, 1, SEND).unwrap();
+        let index = e.endpoint_object(2, root).unwrap();
+        let digest = e.state_digest();
+        e.close(1, old).unwrap();
+        e.close(2, root).unwrap();
+        let fresh = e.create_endpoint(2).unwrap();
+        assert_eq!(e.endpoint_object(2, fresh).unwrap(), index);
+        assert_ne!(e.state_digest(), digest);
+        let send = e.bootstrap_delegate(2, fresh, 1, SEND).unwrap();
+        let a = e.create_endpoint(1).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.send(1, old, &Message::new()));
+        e.send(1, send, &cap_message(a, SEND)).unwrap();
+        assert_eq!(e.receive(2, fresh).unwrap().cap_count, 1);
+    });
+}
+
+// The digest distinguishes a capless endpoint from an ordinary one that is
+// otherwise identical, so a snapshot comparison cannot miss the property.
+#[test]
+fn h03_capless_flag_is_part_of_the_state_digest() {
+    run(|e| {
+        setup(e, 2);
+        let mut plain = e.clone();
+        e.create_capless_endpoint(2).unwrap();
+        plain.create_endpoint(2).unwrap();
+        assert_ne!(*e, plain);
+        assert_ne!(e.state_digest(), plain.state_digest());
+        assert_eq!(e.state_digest(), e.state_digest_reference());
+        assert_eq!(e.diagnostic_zero_digest(), e.state_digest_reference());
+    });
+}
