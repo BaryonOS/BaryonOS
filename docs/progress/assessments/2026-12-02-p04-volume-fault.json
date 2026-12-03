@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "63ac3d60acbb22ba6f47959e64461f3c40c3c69b",
+  "assessment_basis": "parent_commit",
+  "branch": "p/p04-box5-volume-fault-20261202",
+  "task": "P04 GOLF box 5: native volume-service Io fault during revoke (PURGE and COMMIT) with cold-boot follow-up",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. The native NAS gate adds four TEST-only stages: an armed volume service returns Status::Io once, before any device or store access, on revoke's history PURGE (fault_purge) or on its COMMIT (fault_commit); the NAS answers Shutdown with ReopenRequired and exits 4 with word 40 = 3, which the kernel accepts only for slot NAS in the fault stages with word 200 == 1. Cold boots follow: fault_purge_repair (guest Denied, Evict ends in the exact tombstone) and fault_commit_resume (no revoke became durable, so the guest is not denied and the administrator must revoke again). This closes P04 GOLF box 5 only after review and landing; a merge is not acceptance. P04 stays open (GOLF boxes 1-3, 6 and 7: product administrator identity, LP-21 administration screen, remote guest quota, remote revoke/evict and remote session refusal). Local QEMU injected Io status, not real disk errors, power loss or physical erasure.",
+  "criteria": ["P04"]
+}

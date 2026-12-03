@@ -2,8 +2,8 @@
   "source_commit": "eabc27ba879fd3b5960863ae8eede800c5045a57",
   "checkpoint": "c532ba88fbf0f53b960e9dbf77421cee29d97096",
   "source_sha256": "a1998a126a3a1ccc18523925a422912d934c14bab865b3d7df346862a2c251a6",
-  "source_build": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/build/native-test-version/interactive-current",
-  "copied_build": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/windows-interactive-1/build",
+  "source_build": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/build/native-test-version/interactive-current",
+  "copied_build": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/windows-interactive-1/build",
   "before_after_copied_hashes": {
     "manifest.json": "fd088f8e8577d7d9da6fe4ee6956048f9dee0072cb54a09f1685da68693cf46c",
     "esp/kernel.elf": "f2e9cc4aad87ad2b9fbc8b498ab146db2ab0df4a77b904eecf81c3a9beb198b3",

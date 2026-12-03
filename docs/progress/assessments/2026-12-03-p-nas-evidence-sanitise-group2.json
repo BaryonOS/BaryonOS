@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "39d7056e2565104921db3da4971fc6f7fc0e8c4a",
+  "assessment_basis": "parent_commit",
+  "branch": "p/nas-evidence-sanitise-group2-20261203",
+  "task": "Owner decision on protected files and historical evidence (2 December 2026) and the sanitisation assignment, group 2/2 with B's GO (#667 issuecomment-7375751087): sanitise P's remaining NAS evidence under docs/verification/ in place with R' and recorded provenance",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. nas-release-intake (20 files, 15 binder entries) and nas-replay-110 (4 files, 3 binder entries) are sanitised by one R' run per root with PROVENANCE pairs; nas-token-archive-fix.json (rule 1, 1 hit; blob daf4f195 to 3ef64014, SHA-256 9bb9d543... to 5d84d037...) and artifact-store-core/README.md (rule 4, 1 hit; blob 59343e05 to 78b2463f, SHA-256 c0c937cf... to bcf1e443..., appended sanitisation note) are changed in place. No criterion cites these files; no criterion, score or acceptance changes."
+}

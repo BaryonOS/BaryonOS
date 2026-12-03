@@ -2,7 +2,7 @@
 
 Documentation describes the actual project state. Label proposals, implementation, test evidence and unknowns separately.
 Check technical claims against primary sources, recording title, author/organisation, date/version and URL. OSDev is a supplementary learning index, not a substitute for specifications.
-Keep PROJECT-STATE.md current and concise. Record new decisions in DECISIONS.md, with consequences and review criteria. Do not put complete logs in permanent instructions.
+Keep PROJECT-STATE.md current and concise. Record new decisions as ADR files in `docs/decisions/` (the historical register stays in DECISIONS.md), with consequences and review criteria. Do not put complete logs in permanent instructions.
 Write active public documentation in clear, professional English; technical identifiers remain unchanged. Do not invent claims of resistance to hacking, compatibility or compliance.
 
 ## Token-efficient project documentation

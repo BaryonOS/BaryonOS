@@ -1,7 +1,7 @@
 # L0-specificatie — K06 stap 5f: migratie, concurrente stress en K06-acceptatie (met K07 onder SMP)
 
 **Datum:** 6 november 2026 · **Basis:** de head van stap 08 (5d-2) [nog niet gebouwd]
-**Branch/worktree:** `feat/k06-5f-acceptance` in `/home/simon/projects/nieuw-os-k06-5f`
+**Branch/worktree:** `feat/k06-5f-acceptance` in `<home>/projects/nieuw-os-k06-5f`
 **Spec:** `K06-SMP.md` §6.2b, §7.3, §9 (geheel), §11; `docs/PROGRESS.md` (acceptatieregels);
 `docs/verification/K07-ACCEPTANCE.md` (grens "geen SMP"); auditbevindingen F10, F12 en F21.
 

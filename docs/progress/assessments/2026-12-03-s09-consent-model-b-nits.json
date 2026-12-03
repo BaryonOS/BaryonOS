@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1ea5996e3630ede3a27f4d2b74503bfa810d1bb9",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/s09-consent-model-b-nits-2",
+  "task": "S09 consent-anchor host model B nits after #755: store-write pin in the foreign-move test, distinct BudgetSpentWritten outcome for a RateLimited final extend, spec 3.4 R5 (d)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Host model and spec text only (destination-core tests 123 passed, clippy and fmt clean); no native or TPM evidence. No criterion is accepted or reopened."
+}

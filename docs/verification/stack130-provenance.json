@@ -1,0 +1,51 @@
+{
+  "kind": "sanitised-copy",
+  "statement": "sanitised copy, not the original",
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "procedure": "ADR-SANITISATION-PROCEDURE-20261202, in-place exception",
+  "group": "docs/verification/stack130-* (flat group bound by docs/verification/stack130-SHA256SUMS)",
+  "base_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "tool": "docs/verification/stack130-sanitise_paths.py",
+  "redaction_function": "sanitise (R): literal Linux home root of the account -> <home>/",
+  "placeholder_classes": [
+    "<home>/"
+  ],
+  "binders_inside_group": [
+    {
+      "path": "docs/verification/stack130-SHA256SUMS",
+      "recompute": "coreutils sha256sum, two lines, format and order unchanged",
+      "original_sha256": "1333f3639dbe1d3d889f4e0e27ee5be04db9c7e69c429de3d461917fb51d0c2a",
+      "original_git_blob": "025ee0fd3622cb3a13fdb597e0908e71e93236be",
+      "sanitised_sha256": "420d1cc8d0a3fc937a4945ba647316aadbf18b7556a10c9427cd19acd719961c",
+      "sanitised_git_blob": "ec0a7e453dbe6407eaf4c7546e8f2e42a40b7b8e"
+    }
+  ],
+  "files": [
+    {
+      "path": "docs/verification/stack130-validation.json",
+      "replacements": {
+        "<home>/": 8
+      },
+      "original_sha256": "2f8effa634136ff6b0621852bd5c712db5ebc64efe4b555e1aaad75b36aef392",
+      "original_git_blob": "4289403282b4942e9a68ef405838d566f79350df",
+      "sanitised_sha256": "935963c5a331cc775647604426deb3b6c9ddf21f388235e934f612cd06765ae2",
+      "sanitised_git_blob": "f19f748e9e832cae22b16843335108bfc4a367ae",
+      "outside_records": []
+    },
+    {
+      "path": "docs/verification/stack130-integration.json",
+      "replacements": {
+        "<home>/": 1
+      },
+      "original_sha256": "c5d450db8e5d17f4eb757374281e56aac0aa0953812db208cb06750164f53b23",
+      "original_git_blob": "d0d51c4923333f5c05ef903596f220ebc752e4d3",
+      "sanitised_sha256": "00a82bc530eb62880d1dfd7d97a0f15aef8e4476f0a1bf93945fb8edc1f217b7",
+      "sanitised_git_blob": "d599f93c36448b271354ecc3ee273c3e0aa109c5",
+      "outside_records": []
+    }
+  ],
+  "outside_records": [],
+  "criteria": [],
+  "alternative_not_chosen": "docs/verification/stack130-sanitised-20261202/ (copy route)",
+  "signed": false
+}

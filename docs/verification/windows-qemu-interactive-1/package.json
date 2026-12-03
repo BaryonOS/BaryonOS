@@ -1,5 +1,5 @@
 {
-  "output": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/windows-interactive-1/NieuwOS-Windows-Interactive-1-pinned.zip",
+  "output": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/windows-interactive-1/NieuwOS-Windows-Interactive-1-pinned.zip",
   "sha256": "b42be826377afb58f96c8178aa972128abad18ef7f9b4872e102a9e4a7e9ea57",
   "source_commit": "c532ba88fbf0f53b960e9dbf77421cee29d97096",
   "source_sha256": "a1998a126a3a1ccc18523925a422912d934c14bab865b3d7df346862a2c251a6",
@@ -50,8 +50,8 @@
     }
   },
   "size_bytes": 2296965,
-  "windows_zip": "/mnt/c/Users/simon/AppData/Local/Temp/Nieuw OS Interactive 1 7444ffab9ac749d59cd191c53c2dcb2f/NieuwOS-Windows-Interactive-1-pinned.zip",
-  "delivery_windows_zip": "C:\\Users\\simon\\Downloads\\NieuwOS-testversie-eabc27b-20261030\\NieuwOS-Windows-Interactive-1.zip",
-  "delivery_windows_launcher": "C:\\Users\\simon\\Downloads\\NieuwOS-testversie-eabc27b-20261030\\NieuwOS\\Start-NieuwOS.ps1",
+  "windows_zip": "<home>/AppData/Local/Temp/Nieuw OS Interactive 1 7444ffab9ac749d59cd191c53c2dcb2f/NieuwOS-Windows-Interactive-1-pinned.zip",
+  "delivery_windows_zip": "<home>\\Downloads\\NieuwOS-testversie-eabc27b-20261030\\NieuwOS-Windows-Interactive-1.zip",
+  "delivery_windows_launcher": "<home>\\Downloads\\NieuwOS-testversie-eabc27b-20261030\\NieuwOS\\Start-NieuwOS.ps1",
   "delivery_clean_without_state": true
 }

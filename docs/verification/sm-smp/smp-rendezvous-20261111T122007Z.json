@@ -17,8 +17,8 @@
       "OS_OVMF_VARS": null
     },
     "tool_paths": {
-      "cargo": "/home/simon/.cargo/bin/cargo",
-      "rustc": "/home/simon/.cargo/bin/rustc",
+      "cargo": "<home>/.cargo/bin/cargo",
+      "rustc": "<home>/.cargo/bin/rustc",
       "cc": "/usr/bin/cc",
       "qemu": "/usr/bin/qemu-system-x86_64"
     }
@@ -51,7 +51,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 1.8054139020005096,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-single-947ef3cdf5",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-single-947ef3cdf5",
       "evidence": null,
       "error": null
     },
@@ -63,7 +63,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 4.90788237400011,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-9fba9a1972",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-9fba9a1972",
       "evidence": {
         "cpu_count": 2,
         "logical_apic_ids": [
@@ -89,7 +89,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 29.82849004000036,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-4-b61ea0e77b",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-4-b61ea0e77b",
       "evidence": {
         "cpu_count": 4,
         "logical_apic_ids": [
@@ -123,7 +123,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 5.671983053000076,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-2b323edbfa",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-2b323edbfa",
       "evidence": {
         "cpu_count": 2,
         "logical_apic_ids": [
@@ -152,7 +152,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 5.0520346550001705,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-6f8070ede7",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-6f8070ede7",
       "evidence": {
         "scheduler": {
           "cpu_count": 2,
@@ -187,7 +187,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 5.692110480999872,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-c203267539",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-c203267539",
       "evidence": {
         "scheduler": {
           "cpu_count": 2,
@@ -219,7 +219,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 5.010917753000285,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-af8b574383",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-af8b574383",
       "evidence": {
         "scheduler": {
           "cpu_count": 2,
@@ -261,7 +261,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 4.963943243999893,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-d49651c95f",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-d49651c95f",
       "evidence": {
         "scheduler": {
           "cpu_count": 2,
@@ -293,7 +293,7 @@
       "passed": true,
       "raw_qemu_exit": 35,
       "duration_s": 5.007264244999533,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-0466f4d399",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-0466f4d399",
       "evidence": {
         "cpu_count": 2,
         "logical_apic_ids": [
@@ -321,7 +321,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 3.4815225719994487,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/m3-single-smp-regression-e14b7ce6d8",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/m3-single-smp-regression-e14b7ce6d8",
       "evidence": null,
       "error": null
     },
@@ -333,7 +333,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 28.854264608999983,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-4-1a9f4f3f45",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-4-1a9f4f3f45",
       "evidence": {
         "cpu_count": 4,
         "logical_apic_ids": [
@@ -372,7 +372,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 5.141558156000428,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-db10de19a7",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-db10de19a7",
       "evidence": {
         "scheduler": {
           "cpu_count": 2,
@@ -439,7 +439,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 4.984184787999766,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-3bd56d8bb5",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-3bd56d8bb5",
       "evidence": {
         "scheduler": {
           "cpu_count": 2,
@@ -506,7 +506,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 5.012772281999787,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-1db5b8dbfe",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-1db5b8dbfe",
       "evidence": {
         "scheduler": {
           "cpu_count": 2,
@@ -540,7 +540,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 5.102856452000196,
-      "run_directory": "/home/simon/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-19e65206df",
+      "run_directory": "<home>/projects/nieuw-os-codex-5f-20261109/build/merge-legacy-ci/run/smp-2-19e65206df",
       "evidence": {
         "scheduler": {
           "cpu_count": 2,

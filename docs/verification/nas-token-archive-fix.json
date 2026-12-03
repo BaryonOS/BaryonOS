@@ -90,7 +90,7 @@
           "log": "/tmp/nieuw-os-pr125-preservation-capability.log"
         }
       ],
-      "toolchain_path_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+      "toolchain_path_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
       "historical_ci_binding": {
         "head": "c66b593dda8d651e3cc73f0fe65bbe72ff7c7de7",
         "base": "e08fb0e48c1bb0781e98357f588c2f73b6ae8500",
