@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "58ba7f9044db0e7900722356cf12880232f19c3b",
+  "assessment_basis": "parent_commit",
+  "branch": "g/polls-dedupe-20261203",
+  "task": "Merge the duplicated polling bullets in item 7 of ADR-DOMAINS-COLLABORATION-20261203 into one (B's non-blocking nit on #810, issuecomment-7384562722); meaning unchanged",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Editorial governance change only; no criterion, implementation or evidence changes."
+}

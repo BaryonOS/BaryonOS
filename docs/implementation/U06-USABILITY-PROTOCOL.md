@@ -9,6 +9,11 @@ human gate `U06-T1` ("Preregistered core-task user study") in
 [the roadmap ledger](../roadmap-pipeline/ledger.json) stays **blocked** until the
 project owner approves the study, its budgets and its privacy handling.
 
+**Timing (3 December 2026, ADR-USER-RESEARCH-END-20261203):** this study is
+the single final human evaluation. The pilot, route validation and
+recruitment start only when a complete working test OS exists as one coherent
+product (the final image that FR-R01 exercises).
+
 U06 acceptance text ([progress register](../progress.json),
 [PROGRESS.md](../PROGRESS.md)):
 

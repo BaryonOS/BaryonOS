@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "0650f3f2050dbbca05f0162f3b385fe062e4d05b",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-r3b-fill-policy-20261203",
+  "task": "GOLF L01 R3b: host fill policy for the ring-3 loader under the ADR-L01-ARTIFACT-MAP-20261127 implementation addendum: manifest-only ARTIFACT_FILL right (capability bit 20, allocated by K on #777; object base appended after SESSION_OBSERVE) with pairwise MAP/VERIFY/FILL exclusion in capability-core; kernel-core fill counter separate from the verifier cursor, bounded artifact_write, explicit seal precondition, one fill grant per generation and artifact_write_plan; the native-ai-artifact kernel test fill now goes through the same write path; contract rows 0xA4/0xA5 as planned dispatch",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. L01 stays open: R3b is host policy plus the S1 kernel fill through the bounded write path (native-ai-artifact and native-ai-job raw 33 locally, QEMU TCG). No profile dispatches 0xA4/0xA5 yet; the block-service loader (R3c), weight pool, Qwen inference, model download, network-denial and failure-path acceptance remain open."
+}

@@ -71,3 +71,5 @@ network recovery, NAS and internet use still have to be integrated natively.
 The fixed VM profile proves no Wi-Fi, Bluetooth, physical DMA/IOMMU or
 general hardware support. Source/image/packet/log hashes and negative
 cases are mandatory before this sub-step counts as natively passed.
+
+FR-R02 step-(4) broker baseline-count marker: [NET-BROKER-BASELINE-MARKER.md](NET-BROKER-BASELINE-MARKER.md).

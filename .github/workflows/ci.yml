@@ -620,6 +620,8 @@ jobs:
             build/ci-session-principal-normal/logs/*.stdout.txt
             build/ci-session-principal-normal/logs/*.stderr.txt
             build/ci-session-principal-normal/run/session-principal-normal-*/result.json
+            build/ci-session-principal-normal/run/session-principal-normal-*/serial.txt
+            build/ci-session-principal-normal/run/session-principal-normal-*/stderr.txt
             build/ci-task-grant-normal/manifest.json
             build/ci-task-grant-normal/native-task-grant-normal.json
             build/ci-task-grant-normal/logs/*.json

@@ -318,23 +318,39 @@ Requests and replies use the volume service's framing *[main,
 | Op | entry | offset | length | name_length | count | aux |
 |---|---|---|---|---|---|---|
 | INFO, FORMAT | 0 | 0 | 0 | 0 | 0 | 0 |
-| LIST | 0 | 0 | 0 | 0 | < 16 | 0 |
+| LIST | 0 | 0 | 0; at feature level 2 also 16 (owner filter, control lane only; [S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 4) | 0 | < 16 | 0 |
 | CREATE | 0 | 0 | 1..=32 | = `length` | 0 | 0 |
 | APPEND | ≠ 0 | any | 1..=160 | 0 | 0 | 0 |
 | SEAL | ≠ 0 | any | 0 | 0 | 0 | 0 |
 | ABORT, VERIFY | ≠ 0 | 0 | 0 | 0 | 0 | 0 |
 | READ | ≠ 0 | any | 0 | 0 | 0 | 1..=160 |
-| BIND | 0 if `name_length` = 1, else ≠ 0 | 0 | 16 | 1..=3 | 1..=3 | any |
+| BIND | 0 if `name_length` = 1, else ≠ 0 | 0 | 16; at feature level 2 also 32 (destination ID, then owner ID; [S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 4) | 1..=3 | 1..=3 | any |
 | UNBIND | 0 | 0 | 0 | 0 | 1..=3 | 0 |
 
 **Check order.** Every request passes the following checks in this order; the
 first that fails gives the reply status, and no later check, no device I/O and
-no state change follows, except the high-water rule below:
+no state change follows, except the high-water rule below and the loss step of
+check 1a:
 
 1. **Transferred capabilities.** If the kernel message header's `cap_count` is
    not 0, the service closes (syscall 0x10) every handle that `recv` attached
    and replies `Invalid` -1. It never keeps a received handle, so it never
    holds a volume endpoint or lane root that boot-time counting cannot see.
+
+   **Check 1a. Facility** (every lane, the control lane included; 4.3). The
+   service checks its SEND handle on the consent facility's control-reply
+   endpoint. Every result other than success is loss, and loss runs the loss
+   step of 4.3 at this point: every lane goes to the unbound state of 2.3,
+   the volume-side bindings of those lanes end, and the facility-lost latch is
+   set. While the latch is set, the request is answered `Access` -5. The
+   probe reads only service state, never a request field, so a request that a
+   later check would reject still runs it; the loss step is the only state
+   change that a request refused before check 7 can cause. Check 1 stays
+   first, so attached handles are closed even after loss, and such a request
+   is answered `Invalid` -1 by check 1. Check 1a comes before check 2 so that
+   a latched service answers every request that passes check 1 with the same
+   status, whatever its header holds. *[B nit 2 on #747
+   issuecomment-7353369804]*
 2. **Header validity** (table above, as `validate_request` does for the
    volume). Check 2 validates exactly these fields, none of which depends on
    service state: version; operation (`NoSys`); bytes 4..8 zero; `status` 0;
@@ -403,8 +419,8 @@ mutant that removes it is equivalent (N35). It is kept as defence in depth: it
 costs one condition, and a later change to the remount rule would otherwise
 reopen a write path in a boot in which the safe path forbids writes.
 
-A request refused by checks 1–6 leaves the lane's `request_id` high-water mark
-unchanged; a request that passes checks 1–6 advances it, including one refused
+A request refused by checks 1–6 (check 1a included) leaves the lane's
+`request_id` high-water mark unchanged; a request that passes checks 1–6 advances it, including one refused
 by check 7 or by the operation itself. The control lane has
 no binding: checks 3 and 4 do not apply, its `epoch` is always 0 and its
 `request_id` sequence starts afresh when the service starts. The kernel's
@@ -1686,12 +1702,17 @@ protocol, startup rule and errors as in COLD-FRESHNESS-ANCHOR.md):
      chain = `SHA-256(c ‖ E(D(intent)))` means I happened, and A1 follows with
      `prev` = that chain; chain = `c` means I did not happen, and the facility
      retries from the new `read()`; any other value is handled as `Conflict`.
-   - *Failed intent extend:* if I does not succeed (`Unavailable`,
-     `RateLimited`, `Corrupt`, or a lost response whose new `read()` fails), the chain has not moved and the pre-revocation store would be
-     accepted at the next startup. The facility then keeps the in-boot
+   - *Failed intent extend:* `RateLimited` on I is refused before any extend,
+     so the chain has not moved. `Unavailable` (which includes a TPM timeout),
+     `Corrupt` (a read-back mismatch after the extend) and a lost response do
+     not show whether I ran, so the facility settles I by a new `read()`, as
+     for X (B R3 applied to I; B on #808, 3 December 2026): the chain at `c`
+     means I did not land; at `c_I` it means I landed, and A1 follows; any
+     other value is handled as `Conflict`; if the read fails, I is unsettled.
+     While I has not landed, or is unsettled, the facility keeps the in-boot
      revocation, holds deny-all for that destination for the rest of the boot,
      retries I only through a new `read()`, and tells the user that the change
-     was not saved and may be undone by a restart. It never reports the
+     may not be saved and may be undone by a restart. It never reports the
      revocation as done.
    - *`Conflict` (B R4).* A `Conflict` on any domain-2 extend means the chain
      moved under its only holder. The result is **whole-store** deny-all for
@@ -1715,9 +1736,59 @@ protocol, startup rule and errors as in COLD-FRESHNESS-ANCHOR.md):
      revocations in one boot with the budget at its minimum. (d) `RateLimited`
      on the final extend X comes after A1: the store with the change is written, the boot is
      deny-all, and the next startup rolls it forward once (rule 4). The
-     dialog then says the change takes effect at the next restart; it does
-     not show the message of (a), which holds only when nothing was written
+     dialog then says the change is saved and is completed at the next
+     restart (the Written copy below); it does not show the message of (a), which holds only when nothing was written
      (B on #755, 3 December 2026).
+   - *Dialog outcome per failure class (B on #787, 3 December 2026).* The
+     dialog's message follows from what the next startup does with the
+     chain, not from the name of the error. Once I has landed, the
+     pre-revocation store no longer matches the chain, so a restart can never
+     undo the revocation: the next startup either rolls the new store forward
+     (rule 4) or denies everything. `NotSaved` ("not saved; a restart may undo
+     it") is therefore true only when it is known that I has not landed; when
+     a settling `read()` of I fails, the outcome is **NotSaved, unsettled**,
+     and I is settled by a new `read()` like X (B R3). The table is the
+     contract for the host model, which follows in its own PR.
+
+     | When | Class | Next startup | Outcome |
+     |---|---|---|---|
+     | before I | reserve already spent (`may_spend` refuses), or `RateLimited` on I | accepts the old store | **BudgetSpent** (one outcome for both paths; no "try again", (a)) |
+     | before I | no live store, or the `read()` before I fails (no extend was issued) | as before the revocation | **NotSaved** (retry only through a new `read()`) |
+     | I | `Unavailable`, `Corrupt` or a lost response; a new `read()` shows `c` | as before the revocation | **NotSaved** (retry from that read) |
+     | I | as above; the read shows `c_I` | — | I landed: continue with A1 (rows below) |
+     | I | as above; the read shows any other value | denies everything | **Conflict** |
+     | I | as above; the read fails | as before the revocation if I did not land; otherwise denies everything | **NotSaved, unsettled** |
+     | before I | `Conflict` on I, or a settling read shows another value | denies everything | **Conflict**: whole-store deny-all now (B R4) |
+     | after I, before or during A1 | the store write fails | denies everything (the chain is at I, which no store matches), unless the write reached the disk despite the error (for example a failure reported at the final barrier); then it rolls the new store forward (B N1) | **Incomplete**: deny-all for this destination only in this boot |
+     | X | `RateLimited` | rolls the written store forward once | **Written** ((d)) |
+     | X | `Unavailable`, `Corrupt` or a lost response, settled by a new `read()` (B R3 applied to X) | chain = the value after X: accepts the new store | **Done**: X landed; the store is live, and no deny-all follows |
+     | X | as above, the read shows the value before X (`p`) | rolls the written store forward once | **Written** |
+     | X | as above, the read fails | rolls forward if the chain is still `p` or past X, and otherwise denies everything | **Written, unsettled** |
+     | X | `Conflict`, or the settling read shows any other value | denies everything | **Conflict** |
+
+     **Dialog copy per outcome** *[decided by U, #610 issuecomment-7383389187]*.
+     The English follows the copy table of
+     [S09-ACTIVATION-CONSENT.md](S09-ACTIVATION-CONSENT.md) 9.5. In every
+     row the backups are already off in this boot; no outcome other than
+     **Done** says "revoked". `{label}` is the destination name the user chose.
+
+     | Outcome | English | Dutch | Action offered |
+     |---|---|---|---|
+     | Done | "Backups to {label} are off." | "Back-ups naar {label} staan uit." | — |
+     | Written | "Turned off. The change is saved and is completed at the next restart." | "Uitgezet. De wijziging is opgeslagen en wordt bij de volgende herstart afgerond." | — |
+     | Written, unsettled | as Written, plus: "If this PC finds an unexpected change at the restart, it will ask for your consent again for all backups." | as Written, plus: "Ziet deze pc bij de herstart een onverwachte wijziging, dan vraagt hij opnieuw toestemming voor alle back-ups." | — |
+     | NotSaved, unsettled | as NotSaved, plus: "If this PC finds an unexpected change at the restart, it will ask for your consent again for all backups." | as NotSaved, plus: "Ziet deze pc bij de herstart een onverwachte wijziging, dan vraagt hij opnieuw toestemming voor alle back-ups." | "Opnieuw proberen" (a retry starts with a new `read()`) |
+     | NotSaved | "Turned off for now. This PC could not save the change, so backups to {label} may be on again after a restart. Try again before you restart." | "Voorlopig uitgezet. Deze pc kon de wijziging niet vastleggen, dus na een herstart kunnen back-ups naar {label} weer aan staan. Probeer het opnieuw voordat je herstart." | "Opnieuw proberen" |
+     | BudgetSpent | "Turned off until this PC restarts. This PC cannot save more changes now, so backups to {label} will be on again after a restart until you turn them off again." | "Uitgezet tot deze pc opnieuw opstart. Deze pc kan nu geen wijzigingen meer vastleggen, dus na een herstart staan back-ups naar {label} weer aan, totdat je ze opnieuw uitzet." | none |
+     | Incomplete | "Turned off. This PC could not finish saving the change, so after a restart it may ask for your consent again for all backups." | "Uitgezet. Deze pc kon de wijziging niet helemaal vastleggen; na een herstart vraagt hij mogelijk opnieuw toestemming voor alle back-ups." | — |
+     | Conflict | "Turned off. This PC found an unexpected change in its saved permissions, so all backup permissions are off now. After a restart, turn on the backups you want again." | "Uitgezet. Deze pc zag een onverwachte wijziging in de opgeslagen toestemmingen, daarom staan nu alle back-uptoestemmingen uit. Zet na een herstart de back-ups die je wilt weer aan." | — |
+
+     The message of (a) above is the BudgetSpent row; the message of (d) is
+     the Written row. Only an observed `Conflict` uses the Conflict text.
+     Settling X uses only `read()`, never a second extend (B R3). In every
+     row the in-boot effect of the revocation already holds. A row whose
+     outcome is not **Done** keeps deny-all for that destination, or for the
+     whole store after a `Conflict`, for the rest of the boot.
    A revocation that was not acknowledged is reported as not done. The in-boot
    revocation of live lanes and volume-side bindings (3.3, 4.3) happens
    regardless, because it is kernel state of the running boot.
@@ -1773,7 +1844,7 @@ without the anchor, and such profiles are never a production activation.
 | Export | INFO, CREATE once, APPEND, SEAL, ABORT on one new entry; LIST restricted to its own entry (zero records until sealed, 2.3; after an `Unknown` reply, the resolution of 2.7) | SEND on one lane; no RECV, DERIVE, TRANSFER, REVOKE | domain-bound volume endpoint, read-only binding *[needs volume change, 4.2]* |
 | Verify | INFO, LIST (bound entry), VERIFY on one sealed entry | SEND on one lane | none |
 | Restore | INFO, LIST (bound entry), READ on one sealed entry | SEND on one lane | domain-bound volume endpoint, create-only binding *[needs volume change, 4.2]* |
-| Selection (dialog) | INFO, LIST (all), ABORT, BIND, UNBIND, format of a blank scope | control lane SEND | none |
+| Selection (dialog) | INFO, LIST (with the requesting profile's owner filter; unfiltered only in the test profile, [S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 5), ABORT, BIND, UNBIND, format of a blank scope | control lane SEND | none |
 
 The portal never holds a block capability on the destination device or on the
 source volume. No portal handle carries DERIVE or TRANSFER, so it cannot pass a
@@ -1896,7 +1967,8 @@ Design with existing primitives only:
   does not cancel requests already queued and does not reach block handles.
   The destination service therefore treats loss of the facility as an UNBIND
   of every lane: before it serves each request, it checks its SEND handle on
-  the facility's control-reply endpoint, and every check result other than
+  the facility's control-reply endpoint (check 1a of 2.2, after check 1 and
+  before check 2), and every check result other than
   success (`Revoked` -10 or `Closed` -9 when the facility exited,
   `Engine::exit` revoked its descendant nodes or `maintain` reclaimed the
   endpoint, and any other error) counts as loss. Loss puts every lane in the
@@ -1904,11 +1976,11 @@ Design with existing primitives only:
   rest of the boot. That the kernel reports one of the two from the facility's exit
   onward, with no window in which a queued request is still served, is
   *[unproven]*: it depends on whether the manifest-delegated SEND node
-  descends from the facility's node, and N45 must show it natively. Every queued request, a SEAL included, is then answered `Access` and
-  cannot commit, and the volume-side bindings of those lanes end in the same
+  descends from the facility's node, and N45 must show it natively. Every queued request that passes check 1, a SEAL
+  included, is then answered `Access` by check 1a and cannot commit, and the volume-side bindings of those lanes end in the same
   step (4.1; mechanism with rollout stage R4, 8.2). While the latch is set the
-  service answers every control-lane request (BIND included) `Access` and
-  serves no operation lane, even if a control SEND handle is later regained:
+  service answers every control-lane request (BIND included) that passes
+  check 1 with `Access` and serves no operation lane, even if a control SEND handle is later regained:
   the once-per-boot rule of 2.1 covers destination block objects only, and
   an in-boot restart of the facility or a re-delegation of its control-lane
   roots or reply handle is not otherwise excluded, while a revived facility
@@ -2084,7 +2156,7 @@ review, not items of this document.
 | N25 | Power cut during FORMAT | blank scope | FORMAT with a cut at every write prefix of copy A, with cache loss (host), before copy B | no non-zero sector of copy A durable (a zero-entry copy A is non-zero only in sectors 0 and 3, so a durable subset of sectors 1–2 alone counts here): blank candidate, FORMAT `Ok` again; some but not all non-zero sectors of copy A durable, or copy A otherwise invalid: S `Corrupt`, INFO reports `Corrupt`, every other request `Corrupt` -18, no write, no format; after the owner re-zeroes the whole scope (2.6), the next boot's instance mounts a blank candidate and FORMAT returns `Ok`; copy A valid (sectors 0 and 3 durable): mounted with one valid copy (sequence 1, zero entries); (revision 2) separately, the simulated disk fails a FORMAT write or flush with `Io` and, in a second run, `Unknown`: FORMAT replies that code, the instance enters the failed-mount state (INFO reports `Io`, a repeated FORMAT `Io` -12), and no further device request follows. Kills (revision 2): a FORMAT failure that leaves the instance a blank candidate, so that a repeated FORMAT writes again (observed by the simulated disk's write counter) | S | host |
 | N26 | Kernel -8 (2.7) | broker stub that returns kernel -8 on submission forever: (a) to the mount FLUSH; (b) to the barrier-2 flush and every later request; (c) to an APPEND write; separately (d) -8 on submission for `RESET_TIMEOUT` ticks (disk 1's own reset under K5) and then success, and a completion poll that returns -8 (pending) for `TIMEOUT` − 1 ticks and then success; (e) a completion poll that returns -8 for longer than `TIMEOUT` + 2 × `RESET_TIMEOUT` on a write; (f) (revision 5, review 7 RQ7-3) a completion poll that returns -8 for longer than the poll bound on the barrier-2 flush, after which the stub keeps that request (property 2 of 2.7), so that the remount FLUSH receives -8 on submission | mount; SEAL; APPEND; UNBIND on the control lane during the wait | (a) after one bound (2 × `RESET_TIMEOUT`): failed-mount state, INFO reports `Io`; (b) after one bound SEAL `Unknown` -16, then the remount FLUSH also exceeds the bound, failed-mount state; (c) after one bound APPEND `Io` -12, writing entry discarded, safe path (CREATE `Access` -5 for the boot); (d) both requests complete normally, no `Io`, no safe path; per reset model (revision 4), where the -8 interval is disk 1's own reset during the barrier-1 submission of a SEAL: cache kept, SEAL `Ok`; cache dropped, the reset loses every completed, unflushed write of the entry, so SEAL replies `Corrupt` -18 at the step-3 readback, nothing listed, no catalog write, provided the free sectors at the extent do not hold a valid archive of the same length (a freshly formatted image; with such a stale archive the step-3 content check refuses the extent, 2.7 "Stale valid content", as N37 (a)); under both, never a listed entry that fails VERIFY; (e) the write counts as `Unknown` -16 and starts the safe path; (f) SEAL `Unknown` -16 within the poll bound plus the submission bound, the remount FLUSH refused with -8 until the submission bound, failed-mount state with the safe-path latch set, INFO reports `Io`, export-lane LIST `Unknown` -16 with zero records, no device write follows, under both reset models (host test `n26f_remount_after_expired_poll_bound` *[PR #413]*). UNBIND is answered after at most one bound in (a) and (c) and at most two bounds in (b) (the stub admits no request, so no poll occurs; with real polls the limit of 2.7 "Time source" applies), `Io` -12 in (a) and (b) (failed-mount state) and `Ok` in (c), and no device write follows. Kills: a resubmission loop without the bound (the test times out and UNBIND is never served); (revision 2) a bound shorter than one legitimate reset, or the submission bound applied to the pending poll ((d) reports `Io`); a poll loop without a bound ((e) never ends); (revision 5) a remount that treats the refused FLUSH as done, or a submission loop without a bound after an expired poll ((f)) | S | host |
 | N27 | Transferred capability on a request (2.2 check 1) | dialog double sends one request with one transferred handle on the control lane, and one on a bound operation lane | any request with `cap_count` 1 | S: handler status `Invalid` -1 (control lane: replied to the dialog; operation lane: no reply, because the sender is not the portal, 2.2 Replies); the service's handle count after the request equals the count before; no state change; `request_id` high-water mark unchanged. Kills: a service that keeps the received handle (count grows) or parses the request before closing it | S + K | host (capability-core `Engine`) + QEMU (`DEST:HANDLES=`) |
-| N28 | Check order (2.2) | requests that violate two checks of 2.2 at once, for every pair of checks 1–7 (table-driven) | send each request | S: the handler status of the earlier check; no state change; no device I/O; high-water mark unchanged. Kills (narrowed in revision 2): a swap of two checks whose outcomes differ in status, reply, handle count or high-water mark: check 1 with any later check (handle count, and the status for checks 3–7), check 2 with checks 3–7 (`Invalid` against `Access`, `Stale` or a state code), check 5 with checks 3, 4, 6 and 7 (`Stale` against `Access` or a state code), and check 6 with check 7 in the failed-mount, `Corrupt` and blank states (as in N13). Equivalent mutants, which no test can detect and which are listed rather than tested: swaps among checks 3, 4 and 6 and the safe-path row of check 7, which all return `Access` -5 with no state change (checks 3 and 4 cannot fail together, because an unbound lane has no bound sender) | S | host |
+| N28 | Check order (2.2) | requests that violate two checks of 2.2 at once, for every pair of checks 1–7 (table-driven) | send each request | S: the handler status of the earlier check; no state change; no device I/O; high-water mark unchanged. Kills (narrowed in revision 2): a swap of two checks whose outcomes differ in status, reply, handle count or high-water mark: check 1 with any later check (handle count, and the status for checks 3–7), check 2 with checks 3–7 (`Invalid` against `Access`, `Stale` or a state code), check 5 with checks 3, 4, 6 and 7 (`Stale` against `Access` or a state code), and check 6 with check 7 in the failed-mount, `Corrupt` and blank states (as in N13). Equivalent mutants, which no test can detect and which are listed rather than tested: swaps among checks 3, 4 and 6 and the safe-path row of check 7, which all return `Access` -5 with no state change (checks 3 and 4 cannot fail together, because an unbound lane has no bound sender). Check 1a (facility latch set) is paired with checks 1, 2, 5 and 7 on both lanes: kills a swap of check 1a with check 1 (attached handles kept, or `Access` instead of `Invalid`), with check 2 (`Invalid` or `NoSys` instead of `Access`), with check 5 (`Stale` instead of `Access`) and with check 7 (a state code instead of `Access`). Swaps of check 1a with checks 3 and 4 on an operation lane and with check 6 on either lane are killable on the **first** request after loss: such a mutant answers `Access` without running the loss step, so the latch stays unset and the lanes stay bound; the host model observes that state (latch, lane bindings and writing entry after one request refused by check 3, 4 or 6; the volume-side bindings are not modelled before rollout stage R4). Once the latch is set, these swaps are equivalent: the latch leaves every lane unbound, and each of them returns `Access` -5 with no state change (B n1 on #794, issuecomment-7384593116). Host rows: `services/destination/tests/facility.rs` | S | host |
 | N29 | Pre-write catalog check (2.7 step 4) | test-only hook that alters the encoded copy, present only under a test-only build feature (8.2, R5 precondition): wrong checksum; `next_free` lower (refused by the validator's contiguity rule, 2.6); sequence + 2; one record dropped; (revision 3) a wrong sealing sequence on the new record, including one that the 2.6 validity rules accept (committed copy with sealing sequences 2 and 5 under sequence 9, new record sealed at 7); separately, without the hook, a committed catalog with sequence or next entry ID at the u64 maximum (checked arithmetic, 2.7 step 4) | SEAL; for the u64-maximum case, SEAL repeated with a second export on a new export binding (the first binding's CREATE was answered `Ok` and is used up) | hook cases: S: `Corrupt` -18 for that SEAL; no catalog sector written (write counter unchanged after barrier 1); writing entry discarded; service not in the `Corrupt` mount state (INFO without `Corrupt`, LIST unchanged, a later export seals). u64-maximum case (review 4 RQ-2): every SEAL `Corrupt` -18; no catalog sector written; each writing entry discarded; service not in the `Corrupt` mount state; INFO and LIST unchanged; no later export seals. Kills: a step 4 that writes without running the validator and the extension check; an extension check without the sealing-sequence clause (the wrong-sealing-sequence case, with a crafted committed copy whose last sealing sequence is below its sequence, writes); an increment that wraps or panics. Equivalent mutant (revision 4; B4 in the O14/O16 code round, R14 in its code review, where it survived as equivalent), listed, not tested: an extension check without its record-count clause ("exactly one"), which the sealing-sequence clause implies for every copy that passes the validator (2.7 step 4) | S | host |
 | N30 | Mixed catalog copies (2.6) | two valid copies with different sequences where the higher does not extend the lower: a record missing; a record changed; next entry ID lower (revision 3: replaces "`next_free` lower", which two valid copies with a common record prefix cannot show, 2.6); another destination ID; separately the legitimate case (higher one record ahead); and two valid copies with equal sequences, one a record ahead of the other (`Corrupt`) | mount; INFO | non-extending pair: S `Corrupt`, INFO reports `Corrupt`, no write; legitimate pair: the higher copy is used. Kills: a mount that takes the higher sequence without the extension check | S | host |
 | N31 | Operation × lane table (2.3) | control lane; unbound lane; export, verify and restore lanes bound | every operation 1..=11 on every lane kind, table-driven from the "Permitted on" column; a second CREATE on the same export binding after SEAL and after ABORT; LIST on each lane before and after a seal; VERIFY, READ, APPEND, SEAL and ABORT naming an entry other than the binding's; control ABORT naming an entry that is not writing | permitted operations pass check 6, all others `Access` -5; second CREATE `Access` -5; LIST scoping as in 2.3 (export lane: zero records until its entry is sealed, then that entry only; verify and restore lanes: the bound entry only; control: all); a wrong entry on an operation lane `Access` -5 (check 6, also in the failed-mount state); control ABORT of a non-writing entry `NotFound` -19. Kills: a permission table with any entry flipped; CREATE permitted twice per binding; a LIST that returns an entry outside the lane's scope; (revision 2) an entry check placed after check 7 (a wrong-entry READ in the failed-mount state returns `Io` -12) | S | host |
@@ -2100,7 +2172,7 @@ review, not items of this document.
 | N42 | Recovery after denial (3.4 rule 5) | the state of N39 after deny-all; separately `Foreign` (replaced TPM) and a `read()` error | user action "give consent again" in the trusted dialog; afterwards S1 and S2 are written back in turn | a new empty store committed on `read()`; S1 and S2 are both `Stale`; activation and remembered permissions must be granted again; `Foreign` handled as `Stale`; on a `read()` error nothing is committed and deny-all stays. Kills: a recovery that re-commits refused content; a recovery without a user action; a commit after a failed `read()` | D + anchor | host, QEMU |
 | N43 | Restoring user data restores no authorisation (3.4 rule 6) | an export made while activation and a remembered VERIFY were held; both revoked afterwards and acknowledged | RESTORE through the approved route; reboot | user objects restored; consent store unchanged and the revocations stay; neither the exported archive nor the destination scope contains consent-store bytes (scan for its record header). Kills: a consent store inside a source domain or restore target | P + D + V | host, QEMU |
 | N44 | Holder of the consent anchor capability (3.4 rule 1) | profile start | count holders of the consent-domain capability; the destination service, portal, volume service and an app attempt read and extend on it; the consent facility attempts the network domain | only the consent facility holds it; every other attempt is refused; no cross-domain reach. Kills: a manifest that grants the capability to another process | K | QEMU |
-| N45 | Loss of the consent facility during a revocation (4.3; B F1 (a) on PR #748, B C2 on #747) | an export lane bound and transferred to the portal, 50 % appended, with a SEND and a SEAL queued on the lane; a second, idle verify lane bound and transferred; a revocation of the destination started; the facility crashes (a) before step 3 (UNBIND) of 3.4 rule 3, (b) between steps 3 and 4; (c) separately, after (a), a control SEND handle on the service is obtained again (facility restart or a test-only re-delegation hook) | the queued requests are served; the portal then sends SEND and SEAL again and a VERIFY on the idle lane; in (c), BIND and UNBIND on the control lane through the regained handle | S: every queued and later request on either lane answered `Access`; no SEND or SEAL commits (write counter and LIST unchanged; the writing entry is discarded); the bindings of both lanes and their volume-side bindings have ended; earlier sealed entries verify; (c) every control-lane request answered `Access`, no lane is bound again, and the latch holds until the reboot. Kills: a service that serves operation lanes without checking the control-reply handle; a check only at BIND time; a check that treats only `Revoked` and `Closed` as loss; ending the lanes but not the volume-side bindings, or only the busy lane; a latch that a regained control handle clears | K + S (+ V for the volume side) | host, then QEMU (production precondition) |
+| N45 | Loss of the consent facility during a revocation (4.3; B F1 (a) on PR #748, B C2 on #747) | an export lane bound and transferred to the portal, 50 % appended, with a SEND and a SEAL queued on the lane; a second, idle verify lane bound and transferred; a revocation of the destination started; the facility crashes (a) before step 3 (UNBIND) of 3.4 rule 3, (b) between steps 3 and 4; (c) separately, after (a), a control SEND handle on the service is obtained again (facility restart or a test-only re-delegation hook) | the queued requests are served; the portal then sends SEND and SEAL again and a VERIFY on the idle lane; in (c), BIND and UNBIND on the control lane through the regained handle | S: every queued and later request on either lane answered `Access`; no SEND or SEAL commits (write counter and LIST unchanged; the writing entry is discarded); the bindings of both lanes and their volume-side bindings have ended; earlier sealed entries verify; (c) observed through state, not through a reply, because a reply on the lost control-reply endpoint may not be deliverable: no lane is bound again, no SEND or SEAL commits and the latch holds until the reboot (host: the model's lane, binding and latch state and its write counter; QEMU: the device write counter unchanged and, after the reboot, a catalog without a new or changed entry); a reply `Access`, where one is delivered, is supporting evidence only (B nit 3 on #747 issuecomment-7353369804). Kills: a service that serves operation lanes without checking the control-reply handle; a check only at BIND time; a check that treats only `Revoked` and `Closed` as loss; ending the lanes but not the volume-side bindings, or only the busy lane; a latch that a regained control handle clears | K + S (+ V for the volume side) | host, then QEMU (production precondition) |
 
 Every row except N19, N20, N24, N26 and N32 needs only the destination service and
 existing primitives; N24 also needs a simulated disk with late completion and,

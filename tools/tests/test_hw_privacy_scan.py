@@ -2,7 +2,9 @@
 
 Samples are assembled from parts so this file itself contains nothing the scanner would flag.
 """
+import gzip
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -177,6 +179,13 @@ class ScanFilesTests(unittest.TestCase):
         self.assertTrue(all(problem.startswith("<redacted-name>: ") for problem in problems))
         self.assertFalse(any(MAC_NAME in problem for problem in problems))
 
+    def test_special_file_is_denied_without_opening(self):
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("FIFOs unavailable")
+        os.mkfifo(self.dir / f"{MAC_NAME}.fifo")  # opening it for reading would block the scan
+        self.assertEqual(hw_evidence.scan_files(self.root, self.dir),
+                         ["<redacted-name>: special file (default deny)"])
+
     def test_not_a_directory_is_rejected(self):
         (self.dir / "a.txt").write_text("ok\n")
         with self.assertRaisesRegex(hw_evidence.EvidenceError, "not a directory"):
@@ -270,6 +279,64 @@ class ScanDiffTests(unittest.TestCase):
         self.assertEqual(self.scan(), ["<redacted-name>: file name: mac-address"])
         self.assertEqual(self.scan(physical=True), ["<redacted-name>: file name: mac-address",
                                                     "<redacted-name>: binary file changed (default deny)"])
+
+    def test_diff_unset_text_is_scanned_blob_wise_in_the_public_tier(self):
+        logs = self.root / "docs" / "verification" / "logs"
+        logs.mkdir()
+        (logs / ".gitattributes").write_text("*.log -diff\n*.gz -diff\n")
+        (logs / "run.log").write_text("legacy " + SAMPLES["ipv4-address"] + "\nkeep\n")
+        self.commit("logs")
+        (logs / "run.log").write_text("keep\nclean\n" + SAMPLES["home-path"] + "\n")
+        (logs / "dump.gz").write_bytes(gzip.compress(b"clean\n", mtime=0) + b"\xff" + SAMPLES["home-path"].encode())
+        self.commit("change")
+        # The existing leak is removed and not reported; the added line is, although git shows "Binary files".
+        # Bytes that are not text stay silent in the public tier (privacy_diff_scan.py covers them in CI).
+        self.assertEqual(self.scan(), ["docs/verification/logs/run.log:3: home-path"])
+        physical = self.scan(physical=True)
+        self.assertIn("docs/verification/logs/run.log: binary file changed (default deny)", physical)
+        self.assertIn("docs/verification/logs/dump.gz: binary file changed (default deny)", physical)
+
+    def test_stray_invalid_byte_cannot_hide_an_added_leak(self):
+        logs = self.root / "docs" / "verification" / "logs"
+        logs.mkdir()
+        (logs / ".gitattributes").write_text("*.log -diff\n*.bin -diff\n")
+        (logs / "run.log").write_text("keep\n")
+        self.commit("logs")
+        (logs / "run.log").write_bytes(b"keep\n" + SAMPLES["home-path"].encode() + b"\n\xff stray byte\n")
+        leak = b"\n" + SAMPLES["home-path"].encode() + b"\n"
+        # Compressed and image signatures stay skipped, even on a text tail (privacy_diff_scan.py covers them).
+        signatures = {"gz": b"\x1f\x8b", "zip": b"PK\x03\x04", "xz": b"\xfd7zXZ\x00", "zst": b"\x28\xb5\x2f\xfd",
+                      "png": b"\x89PNG\r\n\x1a\n", "jpg": b"\xff\xd8\xff\xe0", "webp": b"RIFF\x00\x00\x00\x00WEBP"}
+        for name, head in signatures.items():
+            (logs / f"{name}.bin").write_bytes(head + leak)
+        (logs / "other.bin").write_bytes(b"\x7fELF\x00" + leak)
+        self.commit("change")
+        self.assertEqual(self.scan(), ["docs/verification/logs/other.bin:2: home-path",
+                                       "docs/verification/logs/run.log:2: home-path"])
+
+    def test_renamed_diff_unset_file_reports_only_its_added_lines(self):
+        logs = self.root / "docs" / "verification" / "logs"
+        logs.mkdir()
+        (logs / ".gitattributes").write_text("*.log -diff\n")
+        lines = [SAMPLES["home-path"]] + [f"line {index} of a retained capture" for index in range(16)]
+        (logs / "old.log").write_text("\n".join(lines) + "\n")
+        self.commit("logs")
+        self.git("config", "diff.renames", "false")  # the scan must not depend on this setting
+        (logs / "old.log").unlink()
+        (logs / "new.log").write_text("\n".join(lines[:-1]) + "\n")  # about 94 % similar: a removed line only
+        self.commit("rename")
+        self.assertEqual(self.scan(), [])
+        (logs / "new.log").write_text("\n".join(lines[:-1]) + "\n" + SAMPLES["serial-number"] + "\n")
+        self.commit("add")
+        self.assertEqual(self.scan(), ["docs/verification/logs/new.log:17: serial-number"])
+
+    def test_textconv_driver_cannot_hide_added_text(self):
+        (self.old.parent / ".gitattributes").write_text("*.md diff=hide\n")
+        self.git("config", "diff.hide.textconv", "true")  # prints nothing, so a text-converted diff is empty
+        self.commit("attributes")
+        self.old.write_text(self.old.read_text() + SAMPLES["serial-number"] + "\n")
+        self.commit("add")
+        self.assertEqual(self.scan(), ["docs/verification/old/README.md:3: serial-number"])
 
     def test_physical_rejects_non_utf8_added_lines(self):
         self.old.write_bytes(self.old.read_bytes() + b"caf\xe9 latin-1\n")

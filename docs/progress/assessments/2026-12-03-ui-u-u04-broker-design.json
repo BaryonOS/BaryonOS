@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "e1b5d2efabe5f6cfd18075b5bcc54d80e0b87dc8",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/u04-accessibility-broker-design",
+  "task": "UI-U U04 (#630): native accessibility broker design under ADR-U-OWNER-20261127, before any code",
+  "previous_score": 43,
+  "criteria": [
+    "U04"
+  ],
+  "summary": "43/100 unchanged. Design only: docs/implementation/U04-ACCESSIBILITY-BROKER.md specifies the security invariants (read and act as separate manifest-only, non-delegable, session-scoped rights; generation-bound actions through the existing app revalidation; no secrets in the tree; no network, persistence or content logs), a SEM1 semantic channel separate from the frozen SUR1, compositor-derived events with bounded coalescing, trusted-surface rules, lock and pre-login handling, speech via H's audio broker and braille in the presentation model from the start, negative tests N-A1..N-A11, native oracles and slices S1..S6. No code, capability, native or human evidence; U04 stays open. Reviews requested from B, K, H and A."
+}
