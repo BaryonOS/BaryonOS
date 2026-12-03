@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/pre-enqueue-new-gate-note-20261202",
+  "task": "CI (#494): record known limit K11 in docs/CI-CONTRACT.md, a gate added to main after a head's last run first judges it in the merge group, with the pre-enqueue remedy (merge main in, or run tools/privacy_diff_scan.py locally)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Documentation only. #712's last pull_request CI run (46892872601, 13:34Z) had no privacy-scan step because the scan reached main later; merge_group run 46920220950 then found a fixture literal and ejected the entry. K11 records the cause and the owner-side remedy before an enqueue. No gate, test or workflow changes; the merge group stays the authoritative check."
+}

@@ -29,7 +29,9 @@ const REVOKE_REPAIR: bool = cfg!(feature = "test-system-nas-revoke-repair");
         feature = "test-system-nas-interrupt",
         feature = "test-system-nas-repair",
         feature = "test-system-nas-offline",
-        feature = "test-system-nas-resume"
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-fault-commit"
     )
 ))]
 compile_error!("test-system-nas-revoke-interrupt excludes every other NAS stage feature");
@@ -40,18 +42,63 @@ compile_error!("test-system-nas-revoke-interrupt excludes every other NAS stage 
         feature = "test-system-nas-interrupt",
         feature = "test-system-nas-repair",
         feature = "test-system-nas-offline",
-        feature = "test-system-nas-resume"
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-fault-commit"
     )
 ))]
 compile_error!("test-system-nas-revoke-repair excludes every other NAS stage feature");
+/// P04 box 5, TEST-only: on the passing offline image the volume service
+/// answers the first PURGE (revoke's history purge) or the first COMMIT
+/// (revoke's snapshot write) with `Io`, before any device or store access.
+const FAULT_PURGE: bool = cfg!(feature = "test-system-nas-fault-purge");
+const FAULT_COMMIT: bool = cfg!(feature = "test-system-nas-fault-commit");
+#[cfg(all(
+    feature = "test-system-nas-fault-purge",
+    any(
+        feature = "test-system-nas-fault-commit",
+        feature = "test-system-nas-recover",
+        feature = "test-system-nas-interrupt",
+        feature = "test-system-nas-repair",
+        feature = "test-system-nas-offline",
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-revoke-repair"
+    )
+))]
+compile_error!("test-system-nas-fault-purge excludes every other NAS stage feature");
+#[cfg(all(
+    feature = "test-system-nas-fault-commit",
+    any(
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-recover",
+        feature = "test-system-nas-interrupt",
+        feature = "test-system-nas-repair",
+        feature = "test-system-nas-offline",
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-revoke-repair"
+    )
+))]
+compile_error!("test-system-nas-fault-commit excludes every other NAS stage feature");
+/// A stage in which the volume service injects one `Io` reply.
+const FAULT: bool = FAULT_PURGE || FAULT_COMMIT;
 /// A fixture stage in which the NAS process must die at its crash point.
 const CRASH: bool = INTERRUPT || REVOKE_INTERRUPT;
 /// A fixture stage that must run the explicit history repair.
 const FIXUP: bool = REPAIR || REVOKE_REPAIR;
-const NORMAL: bool =
-    !(RECOVER || INTERRUPT || REPAIR || OFFLINE || RESUME || REVOKE_INTERRUPT || REVOKE_REPAIR);
+const NORMAL: bool = !(RECOVER
+    || INTERRUPT
+    || REPAIR
+    || OFFLINE
+    || RESUME
+    || REVOKE_INTERRUPT
+    || REVOKE_REPAIR
+    || FAULT);
 /// Role startup word 112: 0 normal, 1 cold, 2 interrupt, 3 repair,
-/// 4 offline, 5 resume, 6 revoke interrupt, 7 revoke repair.
+/// 4 offline, 5 resume, 6 revoke interrupt, 7 revoke repair, 8 purge fault,
+/// 9 commit fault.
 const STAGE: u64 = if RECOVER {
     1
 } else if INTERRUPT {
@@ -66,9 +113,24 @@ const STAGE: u64 = if RECOVER {
     6
 } else if REVOKE_REPAIR {
     7
+} else if FAULT_PURGE {
+    8
+} else if FAULT_COMMIT {
+    9
 } else {
     0
 };
+/// VOLUME startup word 112, read only by a `test-volume-fault` nas-volume:
+/// 0 disarmed, 1 first PURGE, 2 first COMMIT. Every stage writes it.
+const VOLUME_ARM: u64 = if FAULT_PURGE {
+    1
+} else if FAULT_COMMIT {
+    2
+} else {
+    0
+};
+/// VOLUME word 200: armed-operation requests the volume service received.
+const VOLUME_ATTEMPTS: u64 = 200;
 /// Guest startup word 216: 1 only after the kernel observed the NAS exit.
 const NAS_EXITED: u64 = 216;
 /// NAS startup word 208: 1 only after its explicit repair.
@@ -76,6 +138,10 @@ const REPAIRED: u64 = 208;
 /// Probe exit code and word 40 for the fixture interruption, never success.
 const INTERRUPTED_EXIT: u64 = 3;
 const INTERRUPTED: u64 = 2;
+/// Fault-stage probe exit code and word 40: the NAS saw the injected `Io`,
+/// answered `Unknown`, then the administrator's Shutdown `ReopenRequired`.
+const FAULTED_EXIT: u64 = 4;
+const FAULTED: u64 = 3;
 const WORDS: [u64; 8] = [40, 240, 400, 408, 416, 424, 448, 192];
 
 /// Exact boot-1 token replay (#110): private test handoff, never a product
@@ -363,6 +429,7 @@ pub(super) fn manifest(s: &mut State) {
         (80, volume_other),
         (88, volume_reply_send),
         (72, volume_other_reply),
+        (112, VOLUME_ARM),
         (120, u64::from(RECOVER)),
         (160, nas),
         (168, admin),
@@ -384,7 +451,20 @@ pub(super) fn manifest(s: &mut State) {
 pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     require([ADMIN, NAS, GUEST].contains(&slot), b"UNEXPECTED_EXIT");
     let words = WORDS.map(|offset| word(s, slot, offset));
-    if CRASH && slot == NAS {
+    if FAULT && slot == NAS {
+        // Only the fixture exit after exactly one injected volume `Io`; a NAS
+        // success, retry or missing fault fails here, never below.
+        if s.last_event.code != FAULTED_EXIT
+            || words[0] != FAULTED
+            || words[1] != 0
+            || word(s, VOLUME, VOLUME_ATTEMPTS) != 1
+        {
+            print_number(b"NAS:ERROR:SLOT:", slot as u64);
+            print_number(b"NAS:ERROR:STEP:", words[1]);
+            fail(b"VOLUME_FAULT_RESULT");
+        }
+        serial::write(b"NAS:VOLUME_FAULT:PASS\n");
+    } else if CRASH && slot == NAS {
         // Only the exact fixture crash point counts; any other NAS exit fails.
         if s.last_event.code != INTERRUPTED_EXIT || words[0] != INTERRUPTED || words[1] != 0 {
             print_number(b"NAS:ERROR:SLOT:", slot as u64);
@@ -479,6 +559,10 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     // Interrupt: the evict request is never answered. Repair: no replay.
     let expected = if RECOVER {
         [(4, 0), (4, 5), (0, 5)]
+    } else if FAULT {
+        // Admin: UsageAt; Revoke Unknown, Usage and Shutdown ReopenRequired.
+        // Guest: two Denied rights probes before the fault.
+        [(1, 3), (1, 5), (0, 2)]
     } else if CRASH {
         // Revoke interrupt: the same requests, the revoke is never answered.
         [(2, 0), (6, 2), (4, 2)]
@@ -515,7 +599,8 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     require(
         s.processes[VOLUME].status != Status::Dead
             && word(s, VOLUME, 192) == 1
-            && word(s, VOLUME, 376) == 0,
+            && word(s, VOLUME, 376) == 0
+            && word(s, VOLUME, VOLUME_ATTEMPTS) == u64::from(FAULT),
         b"VOLUME_STATE",
     );
     let (entropy, _, entropy_idle) = keyring::broker_summary();
@@ -582,6 +667,10 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"NAS:CASE:REVOKE_INTERRUPT:PASS\n"
     } else if REVOKE_REPAIR {
         b"NAS:CASE:REVOKE_REPAIR:PASS\n"
+    } else if FAULT_PURGE {
+        b"NAS:CASE:FAULT_PURGE:PASS\n"
+    } else if FAULT_COMMIT {
+        b"NAS:CASE:FAULT_COMMIT:PASS\n"
     } else {
         b"NAS:CASE:NORMAL:PASS\n"
     });

@@ -5,7 +5,7 @@
   "functional_repair_commit": "a58f72c9479947bf700d476fc8b65c974c59ebf4",
   "source_fingerprint_version": 3,
   "source_sha256": "7ad8b7df9afc12fe0ba19690d4a103792564e813c69ac8714ff128f8efe71940",
-  "worktree": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack",
+  "worktree": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack",
   "branch": "integrate/stack130-local",
   "frozen_heads": {
     "130_initial": "024cede12dbe16697ef6a5221d95297be0f6c56d",
@@ -212,12 +212,12 @@
     "rust": "rustc 1.90.0 (1159e78c4 2025-09-14)",
     "network_rust": "rustc 1.91.1 (ed61e7d7e 2025-11-07)",
     "installs": false,
-    "host_path_prefix": "files/host-linker:/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
-    "plus_toolchain_commands": "files/rust-shims prepended; RUSTUP_HOME=/home/simon/.rustup; no toolchain installation",
+    "host_path_prefix": "files/host-linker:<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+    "plus_toolchain_commands": "files/rust-shims prepended; RUSTUP_HOME=<home>/.rustup; no toolchain installation",
     "full_native_build": {
-      "NOS_BUILD_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack/build/stack130/native-probe",
-      "NOS_TARGET_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack/target/stack130-full-native",
-      "CARGO_TARGET_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack/target/stack130-build-host",
+      "NOS_BUILD_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack/build/stack130/native-probe",
+      "NOS_TARGET_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack/target/stack130-full-native",
+      "CARGO_TARGET_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack/target/stack130-build-host",
       "CARGO_NET_OFFLINE": "true"
     },
     "other_own_targets": [
@@ -230,8 +230,8 @@
     ],
     "private_python_scratch": "Own isolated ../pr130-stack-targets/private-host-scratch outside checkout, because the production NAS handoff correctly rejects checkout-local paths. No shared or global temporary directory; empty directory removed after testing.",
     "actual_elf_environment": {
-      "NOS_MATERIAAL_ELF": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack/build/stack130/native-probe/users/materiaal/materiaal-app.elf",
-      "CARGO_TARGET_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack/target/stack130-host",
+      "NOS_MATERIAAL_ELF": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack/build/stack130/native-probe/users/materiaal/materiaal-app.elf",
+      "CARGO_TARGET_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr130-stack/target/stack130-host",
       "native_elf_load_pages": 158,
       "entry_guard_private_bss_wx_and_original_quota_verified": true
     }

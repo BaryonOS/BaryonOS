@@ -8,7 +8,9 @@ from common import ROOT, BUILD, TARGET, run_logged, sha256
 from run_fpu import load_json, private_path
 
 
-def build_users():
+def build_users(volume_fault=False):
+    """`volume_fault` only for the NAS fault stages: it compiles the TEST-only
+    volume-service fault into `nas-volume`; every other stage must lack it."""
     output = private_path(BUILD / "users/nas")
     target = private_path(TARGET / "nas-native")
     for name in ("nas-probe.elf", "nas-volume.elf", "build-report.json"):
@@ -21,6 +23,7 @@ def build_users():
         private_path(BUILD / f"logs/build-nas-users.{suffix}")
     run_logged(
         [sys.executable, "-B", str(ROOT / "services/nas/native-probe/build.py"),
+         *(["--volume-fault"] if volume_fault else []),
          "--target-dir", str(target), "--output-dir", str(output)],
         "build-nas-users",
     )
@@ -28,9 +31,13 @@ def build_users():
     if (report.get("gate") != "crosscompile-and-elf-inspection-only"
             or report.get("native_execution") is not False):
         raise ValueError("NAS leaf report must not claim native execution")
+    expected = {"nas-probe": ["native"],
+                "nas-volume": ["native", *(["test-volume-fault"] if volume_fault else [])]}
     for name in ("nas-probe", "nas-volume"):
         binary = private_path(output / f"{name}.elf", regular=True)
         recorded = report["binaries"][name]
+        if recorded.get("features") != expected[name]:
+            raise ValueError(f"NAS {name} feature set differs from the stage: {recorded.get('features')}")
         if (recorded["sha256"] != sha256(binary)
                 or recorded["bytes"] != binary.stat().st_size
                 or recorded["elf"] != inspect_user(binary)):
