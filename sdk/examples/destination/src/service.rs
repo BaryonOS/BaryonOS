@@ -207,20 +207,23 @@ fn serve(
         }
         handled += 1;
         if let Some(bytes) = outcome.reply {
-            send(reply, &bytes);
+            send(reply, &bytes, service.facility_lost());
         }
     }
 }
 
 /// Data-only reply (SG4): `Outgoing::new` attaches no handle.
-fn send(endpoint: SendEndpoint, body: &[u8; SIZE]) {
+fn send(endpoint: SendEndpoint, body: &[u8; SIZE], facility_lost: bool) {
     let Ok(message) = Outgoing::new(TAG, body) else {
         stop(-1);
     };
     for _ in 0..POLL_LIMIT {
         match native::send(endpoint, &message) {
             Ok(()) => return,
-            Err(error) if error.is_again() => {
+            // After check 1a latches loss, only the terminal reply-endpoint
+            // refusals are expected. No queued retry follows a latched loss.
+            Err(Error::Kernel(-4 | -9 | -10)) if facility_lost => return,
+            Err(error) if !facility_lost && error.is_again() => {
                 let _ = native::yield_now();
             }
             Err(error) => stop(code(error)),
