@@ -1000,7 +1000,7 @@ mod dest_test {
 
     /// Kernel-side invariants: every disk-1 operation is the service's, disk 0
     /// saw no write or flush, the order fit, and each side sent at least once.
-    pub(super) fn finish(r: &Runtime) -> bool {
+    pub(super) fn io_ok(r: &Runtime) -> bool {
         let ops = OPS.each_ref().map(|op| op.load(Relaxed));
         r.device_ops[1] == ops
             && r.device_ops[0][1..] == [0, 0]
@@ -2685,7 +2685,7 @@ fn finish(s: &mut State) -> ! {
     );
     #[cfg(feature = "test-volume-dest-format")]
     {
-        if !dest_test::finish(r) {
+        if !dest_test::io_ok(r) {
             fail(b"DEST_IO");
         }
         dest_test::report();
