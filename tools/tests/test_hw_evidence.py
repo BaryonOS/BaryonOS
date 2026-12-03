@@ -1211,6 +1211,76 @@ class SanitiseTests(unittest.TestCase):
         self.assertEqual(hw_evidence.sanitise_lines(r03, ["INSTALL:TARGET:NVME:0000:01:00.0"]),
                          ["INSTALL:TARGET:NVME:0000:01:00.0"])
 
+    def test_no_refusal_or_output_carries_a_raw_canary(self):
+        """N2 (#773): a synthetic canary in every raw position must never reach a message or the sanitised output.
+
+        Positions: each inventory key level and leaf value, malformed and non-UTF-8 bytes, a tail on each serial
+        line and on each marker family, plus grammar-shaped values that reach the contradiction checks. A refusal
+        may name markers, line numbers, counts and closed-set values only (#716 C1)."""
+        canary = "Qz7xKw9vJm"
+        needles = [canary[index:index + 6] for index in range(len(canary) - 5)]
+        base_inventory, base_lines = physical_inventory(), self.fixture.serial_lines()
+
+        def leaf_paths(node, path=()):
+            items = node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ()
+            if not items and not isinstance(node, (dict, list)):
+                yield path
+            for key, value in items:
+                yield from leaf_paths(value, path + (key,))
+
+        def changed(path, value):
+            inventory = copy.deepcopy(base_inventory)
+            node = inventory
+            for key in path[:-1]:
+                node = node[key]
+            node[path[-1]] = value
+            return inventory
+
+        def encoded(lines):
+            return "\n".join(lines).encode() + b"\n"
+
+        raw = json.dumps(base_inventory).encode()
+        cases = [(bad, encoded(base_lines)) for bad in (b'{"' + canary.encode() + b'":', b"\xff" + canary.encode(),
+                                                         canary.encode())]
+        cases.append((raw, b"\xff" + canary.encode() + b"\n" + encoded(base_lines)))
+        for path in leaf_paths(base_inventory):
+            cases.append((json.dumps(changed(path, canary)).encode(), encoded(base_lines)))
+        for path in [()] + [path[:-1] for path in leaf_paths(base_inventory) if len(path) > 1]:
+            inventory = copy.deepcopy(base_inventory)
+            node = inventory
+            for key in path:
+                node = node[key]
+            node[canary] = "x"
+            cases.append((json.dumps(inventory).encode(), encoded(base_lines)))
+        # Grammar-shaped values: a listed-length CPUID vendor, a PCI address and a PCI vendor absent from the log.
+        for path, value in ((("cpuid", "vendor"), "Qz7xKw9vJmT4"), (("pci", 0, "address"), "0000:7a:1f.3"),
+                            (("pci", 0, "vendor"), "9bdf")):
+            cases.append((json.dumps(changed(path, value)).encode(), encoded(base_lines)))
+            needles.append(value)
+        prefixes = {line.split(":", 1)[0] + ":" for line in base_lines} | {
+            "HWINV:CPUID:", "HWINV:CPUID:VENDOR=", "HWINV:SECUREBOOT=", "HWINV:ACPI:DMAR=", "HWINV:PCI:",
+            "HWINV:PCI:COUNT=", "HDA:PLAYBACK:START:MS=", hw_evidence.INSTALL_TARGET}
+        for index, line in enumerate(base_lines):
+            for tail in (canary, ":" + canary, " " + canary):
+                cases.append((raw, encoded(base_lines[:index] + [line + tail] + base_lines[index + 1:])))
+        for prefix in sorted(prefixes):
+            cases.append((raw, encoded(base_lines + [prefix + canary])))
+        self.assertGreater(len(cases), 60)
+        for number, (inventory, log) in enumerate(cases):
+            with self.subTest(case=number):
+                try:
+                    result = hw_evidence.sanitise("HW-INV", inventory, log, self.root)
+                except hw_evidence.EvidenceError as error:
+                    text = str(error)
+                else:
+                    text = (result["inventory"] + result["transcript"]).decode()
+                self.assertFalse([needle for needle in needles if needle in text], text)
+        # The file wrapper names no raw path either.
+        with self.assertRaises(hw_evidence.EvidenceError) as caught:
+            missing = Path(tempfile.gettempdir()) / canary
+            hw_evidence.sanitise_files("HW-INV", missing, missing, self.root / "out", self.root)
+        self.assertFalse([needle for needle in needles if needle in str(caught.exception)])
+
     def test_sanitisation_cannot_change_the_outcome(self):
         lines = self.fixture.serial_lines()
         # The only boot marker carries trailing bytes: the raw run fails, a bare marker would pass.
