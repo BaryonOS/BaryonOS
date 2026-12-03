@@ -328,6 +328,13 @@ privileged code, matching the precedent of ML-DSA-65 signature verification in t
 ring-3 update service (`kernel/src/m2/m3.rs:372-373`, B03). It is still an owner
 decision (Q1).
 
+Because the kernel trusts the reported digest only through the verifier's
+exclusive right, a verifier must never be able to write the bytes it verifies.
+With the ring-3 fill path (section 4.5) the capability engine therefore
+enforces a pairwise exclusion: one process never holds two of `ARTIFACT_MAP`,
+`ARTIFACT_VERIFY` and `ARTIFACT_FILL` (B ruling F2, #534
+issuecomment-7376500012; ADR implementation addendum of 3 December 2026).
+
 ### 4.5 Byte delivery
 
 Option A is independent of the source. Candidates: a ring-3 loader using the
