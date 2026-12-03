@@ -11,6 +11,7 @@ pub mod controller;
 pub mod design;
 pub mod desktop;
 pub mod render;
+pub mod sem1;
 pub mod session;
 pub mod text;
 pub mod workspace;
