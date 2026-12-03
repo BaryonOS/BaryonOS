@@ -33,14 +33,17 @@ def _ether(ethertype: int, body: bytes, *, src_mac: str = GUEST, dst_mac: str = 
     return bytes.fromhex(dst_mac) + bytes.fromhex(src_mac) + ethertype.to_bytes(2, "big") + body
 
 
-def _ipv4_packet(source: str, destination: str, payload: bytes, *, protocol: int = 6) -> bytes:
+def _ipv4_packet(source: str, destination: str, payload: bytes, *, protocol: int = 6, fragment: int = 0) -> bytes:
     import ipaddress as ip
-    return (bytes([0x45, 0]) + (20 + len(payload)).to_bytes(2, "big") + bytes(4) + bytes([64, protocol])
+    return (bytes([0x45, 0]) + (20 + len(payload)).to_bytes(2, "big") + bytes(2) + fragment.to_bytes(2, "big")
+            + bytes([64, protocol])
             + bytes(2) + ip.IPv4Address(source).packed + ip.IPv4Address(destination).packed + payload)
 
 
-def _ipv4(source: str, destination: str, payload: bytes = b"", *, src_mac: str = GUEST) -> bytes:
-    return _ether(0x0800, _ipv4_packet(source, destination, payload), src_mac=src_mac)
+def _ipv4(source: str, destination: str, payload: bytes = b"", *, src_mac: str = GUEST, protocol: int = 6,
+          fragment: int = 0) -> bytes:
+    return _ether(0x0800, _ipv4_packet(source, destination, payload, protocol=protocol, fragment=fragment),
+                  src_mac=src_mac)
 
 
 def _arp(*, sender_mac: str = GUEST, target: str = "192.0.2.1") -> bytes:
@@ -50,10 +53,12 @@ def _arp(*, sender_mac: str = GUEST, target: str = "192.0.2.1") -> bytes:
     return _ether(0x0806, body, dst_mac="ffffffffffff")
 
 
-def _dhcp(*, yiaddr: str = "192.0.2.15", chaddr: str = GUEST, options: bytes = b"", end: bool = True) -> bytes:
+def _dhcp(*, yiaddr: str = "192.0.2.15", chaddr: str = GUEST, options: bytes = b"", end: bool = True,
+          sname: bytes = b"") -> bytes:
     import ipaddress as ip
     bootp = (bytes([2, 1, 6, 0]) + bytes(8) + bytes(4) + ip.IPv4Address(yiaddr).packed
-             + ip.IPv4Address("192.0.2.1").packed + bytes(4) + bytes.fromhex(chaddr) + bytes(10) + bytes(192)
+             + ip.IPv4Address("192.0.2.1").packed + bytes(4) + bytes.fromhex(chaddr) + bytes(10)
+             + sname.ljust(64, b"\0") + bytes(128)
              + b"\x63\x82\x53\x63" + options + (b"\xff" if end else b""))
     udp = (67).to_bytes(2, "big") + (68).to_bytes(2, "big") + (8 + len(bootp)).to_bytes(2, "big") + bytes(2) + bootp
     return _ether(0x0800, _ipv4_packet("192.0.2.1", "255.255.255.255", udp, protocol=17),
@@ -348,6 +353,14 @@ class EvidenceTests(unittest.TestCase):
             "dhcp-option-12": (_pcap(_dhcp(options=b"\x0c\x04host")), "pcap-dhcp-option-12"),
             "dhcp-option-15": (_pcap(_dhcp(options=b"\x0f\x03lan")), "pcap-dhcp-option-15"),
             "dhcp-option-119": (_pcap(_dhcp(options=b"\x77\x03lan")), "pcap-dhcp-option-119"),
+            "dhcp-option-52": (_pcap(_dhcp(options=b"\x34\x01\x03")), "pcap-dhcp-option-52"),
+            "dhcp-option-81": (_pcap(_dhcp(options=b"\x51\x04\x00\x00\x00h")), "pcap-dhcp-option-81"),
+            "dhcp-sname": (_pcap(_dhcp(sname=b"host")), "pcap-dhcp-sname-or-file"),
+            "dhcp-short": (_pcap(_dhcp()[:14 + 20 + 8 + 100]), "pcap-dhcp-malformed"),
+            "udp-fragment": (_pcap(_ipv4("192.0.2.15", "192.0.2.1", bytes(8), protocol=17, fragment=0x2000)),
+                             "pcap-udp-fragment"),
+            "ipv4-malformed": (_pcap(_ether(0x0800, bytes([0x46]) + bytes(19))), "pcap-ipv4-malformed"),
+            "arp-malformed": (_pcap(_ether(0x0806, bytes(28))), "pcap-arp-malformed"),
             "dhcp-unterminated": (_pcap(_dhcp(options=b"\x35\x01\x01", end=False)), "pcap-dhcp-malformed"),
             "ipv6": (_pcap(_ether(0x86DD, bytes(40))), "pcap-ethertype-not-allowed"),
             "vlan": (_pcap(_ether(0x8100, bytes(4) + _ipv4_packet("192.0.2.15", "192.0.2.1", b""))), "pcap-ethertype-not-allowed"),

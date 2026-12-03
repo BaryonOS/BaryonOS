@@ -43,7 +43,8 @@ MAX_BINARY_BYTES = 256 * 1024
 PCAP_NET = ipaddress.ip_network("192.0.2.0/24")
 PCAP_GUEST_MAC = bytes.fromhex("020000000007")
 PCAP_EXTERNAL = frozenset({ipaddress.ip_address("1.1.1.1")})
-PCAP_DHCP_REFUSED_OPTIONS = {12: "host name", 15: "domain name", 119: "domain search"}
+PCAP_DHCP_REFUSED_OPTIONS = {12: "host name", 15: "domain name", 52: "option overload", 81: "client FQDN",
+                             119: "domain search"}
 STATUSES = {"success", "failure", "cancelled", "skipped", "unknown"}
 ALREADY_FAILED = {"failure", "cancelled"}
 SENSITIVE_NAME = re.compile(
@@ -87,6 +88,9 @@ def _pcap_dhcp_refusal(payload: bytes) -> str | None:
         return "pcap-address-not-allowed"
     if payload[2] != 6 or not _pcap_mac_allowed(payload[28:34]):
         return "pcap-mac-not-allowed"
+    if any(payload[44:236]):
+        # sname and file can carry names, or options under overload (52): only empty fields are published.
+        return "pcap-dhcp-sname-or-file"
     offset = 240
     while offset < len(payload):
         code = payload[offset]
@@ -125,8 +129,10 @@ def _pcap_frame_refusal(frame: bytes) -> str | None:
         return "pcap-ipv4-malformed"
     if not (_pcap_ipv4_allowed(body[12:16]) and _pcap_ipv4_allowed(body[16:20])):
         return "pcap-address-not-allowed"
-    first_fragment = int.from_bytes(body[6:8], "big") & 0x1FFF == 0
-    if body[9] == 17 and first_fragment:
+    if body[9] == 17 and int.from_bytes(body[6:8], "big") & 0x3FFF:
+        # A fragmented UDP datagram cannot be checked as a whole DHCP message: refuse it.
+        return "pcap-udp-fragment"
+    if body[9] == 17:
         udp = body[header:]
         if len(udp) < 8:
             return "pcap-ipv4-malformed"
