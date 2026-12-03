@@ -56,11 +56,18 @@ enum Right {
     #[cfg(feature = "native-ai-artifact-load")]
     Fill,
 }
-/// The artifact rights of the manifest, keyed on the `PRINCIPALS` slot (the
-/// principal, never the PID). Checked at manifest load (B C-R3c) and the only
-/// source of a grant.
-const ARTIFACT_MANIFEST: [(u64, Role); 2] =
-    [(VERIFIER as u64, Role::Verify), (HOLDER as u64, Role::Map)];
+/// Manifest principal ids: the kernel's name for a manifest entry, recorded at
+/// launch and stable across PID and slot (B, R3c wiring condition). Disjoint
+/// from every slot index, so a slot used as a key can never match.
+const PRINCIPAL_ID: [u64; 3] = [0x4C01_0001, 0x4C01_0002, 0x4C01_0003];
+const _: () = assert!(PRINCIPAL_ID[0] > 0xFF && PRINCIPAL_ID[1] > 0xFF && PRINCIPAL_ID[2] > 0xFF);
+/// The artifact rights of the manifest, keyed on the principal id (never the
+/// PID or the slot). Checked at manifest load (B C-R3c) and the only source
+/// of a grant.
+const ARTIFACT_MANIFEST: [(u64, Role); 2] = [
+    (PRINCIPAL_ID[VERIFIER], Role::Verify),
+    (PRINCIPAL_ID[HOLDER], Role::Map),
+];
 const fn role(right: Right) -> Role {
     match right {
         Right::Map => Role::Map,
@@ -158,6 +165,10 @@ struct Fault {
 struct Store {
     registry: Registry,
     grants: [Option<Grant>; 4],
+    /// Launch record: `(pid, manifest entry)` of every live process, written
+    /// when the kernel launches an entry and cleared when that PID is torn
+    /// down. The only source of a process's principal (never its slot).
+    launched: [Option<(u64, usize)>; 3],
     /// The one process linked to PDPT entry 2, with its binding.
     link: Option<(u64, Binding)>,
     tables: [u64; TABLES],
@@ -189,6 +200,7 @@ static mut STORE: Store = Store {
         Err(_) => panic!("artifact id"),
     },
     grants: [None; 4],
+    launched: [None; 3],
     link: None,
     tables: [0; TABLES],
     stage: 0,
@@ -428,21 +440,59 @@ fn release(s: &mut State) {
 
 // ---- principals and grants ----
 
-fn register(s: &State, slot: usize) {
+/// Record that the kernel launched manifest `entry` as the process in `slot`
+/// (this fixture launches and relaunches entry `e` into slot `e`).
+fn register(s: &State, slot: usize, entry: usize) {
+    let pid = s.processes[slot].pid;
     m4::engine()
-        .register(s.processes[slot].pid)
+        .register(pid)
         .unwrap_or_else(|_| fail(b"REGISTER"));
-    store().lifetimes += 1;
+    let st = store();
+    require(
+        st.launched
+            .iter()
+            .flatten()
+            .all(|&(p, e)| p != pid && e != entry),
+        b"LAUNCH_RECORD",
+    );
+    let free = st
+        .launched
+        .iter_mut()
+        .find(|r| r.is_none())
+        .unwrap_or_else(|| fail(b"LAUNCH_TABLE"));
+    *free = Some((pid, entry));
+    st.lifetimes += 1;
 }
-/// Manifest grant: only a named `System` principal, never an `App` one, and
-/// only the one right the manifest gives that principal.
+/// The manifest entry the kernel launched as `pid`, if it is live.
+fn entry_of(pid: u64) -> Option<usize> {
+    store()
+        .launched
+        .iter()
+        .flatten()
+        .find(|r| r.0 == pid)
+        .map(|r| r.1)
+}
+/// Manifest grant: only a launched, named `System` principal, never an `App`
+/// one, and only the one right the manifest gives that principal. Every
+/// refusal, including the registry's, happens before the engine is touched.
 fn grant(s: &State, slot: usize, right: Right) -> Result<u64, ()> {
-    if PRINCIPALS[slot].1 != Class::System
-        || !ARTIFACT_MANIFEST.contains(&(slot as u64, role(right)))
+    let pid = s.processes[slot].pid;
+    let entry = entry_of(pid).ok_or(())?;
+    let principal = PRINCIPAL_ID[entry];
+    if PRINCIPALS[entry].1 != Class::System
+        || !ARTIFACT_MANIFEST.contains(&(principal, role(right)))
     {
         return Err(());
     }
-    let pid = s.processes[slot].pid;
+    // The registry is keyed on the launch-recorded principal id, never the
+    // PID or the slot.
+    let registry = &mut store().registry;
+    let binding = match right {
+        #[cfg(feature = "native-ai-artifact-load")]
+        Right::Fill => registry.grant_fill(principal),
+        _ => registry.grant(principal),
+    }
+    .map_err(|_| ())?;
     let engine = m4::engine();
     let handle = match right {
         Right::Map => engine.create_artifact_map(pid),
@@ -452,14 +502,6 @@ fn grant(s: &State, slot: usize, right: Right) -> Result<u64, ()> {
     }
     .unwrap_or_else(|_| fail(b"GRANT_ENGINE"));
     let key = check(pid, handle, right).unwrap_or_else(|_| fail(b"GRANT_KEY"));
-    // The registry is keyed on the manifest principal (slot), never the PID.
-    let registry = &mut store().registry;
-    let binding = match right {
-        #[cfg(feature = "native-ai-artifact-load")]
-        Right::Fill => registry.grant_fill(slot as u64),
-        _ => registry.grant(slot as u64),
-    }
-    .unwrap_or_else(|_| fail(b"GRANT_REGISTRY"));
     let free = store()
         .grants
         .iter_mut()
@@ -851,6 +893,11 @@ pub(super) fn detach(pid: u64, address: &mut Paging) {
     require(address.artifact_entry() == 0, b"DETACH_ENTRY");
     // One borrow of the store; `grants` and `registry` are disjoint fields.
     let st = store();
+    for record in st.launched.iter_mut() {
+        if record.is_some_and(|r| r.0 == pid) {
+            *record = None;
+        }
+    }
     for entry in st.grants.iter_mut() {
         if let Some(g) = *entry {
             if g.pid == pid {
@@ -983,7 +1030,7 @@ fn respawn(s: &mut State, slot: usize) {
     s.fault = false;
     s.exited = false;
     s.spawn_process(slot);
-    register(s, slot);
+    register(s, slot, slot);
 }
 fn print_digest(prefix: &[u8], digest: &[u8; 32]) {
     serial::write(prefix);
@@ -1042,7 +1089,7 @@ pub(super) fn manifest(s: &mut State) {
         b"MANIFEST_EXCLUSIVE",
     );
     for slot in 0..3 {
-        register(s, slot);
+        register(s, slot, slot);
     }
     // Design test 12: budget + 1 fails closed with no frame taken.
     let before = s.free_count();
@@ -1522,6 +1569,12 @@ fn step(s: &mut State) -> bool {
             }
             take_exit(HOLDER, b"LINKED_EXIT");
             require(links() == 0 && store().link.is_none(), b"LINKED_EXIT_COUNT");
+            // B (R3c wiring): the key is the launch record, not the slot; the
+            // dead slot has none, so it gets nothing, before any engine call.
+            require(
+                engine_unchanged(|| grant(s, HOLDER, Right::Map)) == Err(()),
+                b"DEAD_SLOT_GRANT",
+            );
             pass(b"EXIT_WHILE_LINKED");
             respawn(s, HOLDER);
             store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
