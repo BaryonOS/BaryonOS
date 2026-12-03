@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "e8c392cec13ad00e85fec8e7d4b69f45f388af0f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/l02-quantum-evidence-regeneration-20261202",
+  "task": "L02 quantum evidence regeneration (publication sanitisation, B GO): verify.py records tool names instead of install paths; the Q01 host-simulation evidence groups are regenerated in a neutral mount with PROVENANCE.json each, and the originals with local paths leave HEAD",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. L02 stays accepted on native CI (docs/verification/L02-ACCEPTANCE.md); the regenerated files are host-simulation evidence with equal deterministic outcomes and add no new acceptance evidence. L01 stays open."
+}

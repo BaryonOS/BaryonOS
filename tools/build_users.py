@@ -100,7 +100,9 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
                 "m5": ("m5_probe", "m5_linker.ld", "m5_probe", "manifest-m5.json"),
                 "m6": ("m6_probe", "m6_linker.ld", "m6_probe", "manifest-m6.json"),
                 "m6b": ("m6b_probe", "m6b_linker.ld", "m6b_probe", "manifest-m6b.json"),
-                "m6c": ("m6c_probe", "m6c_linker.ld", "m6c_probe", "manifest-m6c.json")}
+                "m6c": ("m6c_probe", "m6c_linker.ld", "m6c_probe", "manifest-m6c.json"),
+                "artifact": ("artifact_probe", "artifact_linker.ld", "artifact_probe",
+                             "manifest-artifact.json")}
     if kind not in fixtures:
         raise ValueError("unknown synthetic user fixture")
     source_stem, linker_name, stem, manifest_name = fixtures[kind]
@@ -213,5 +215,5 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kind", choices=["probe", "smp-unmap", "ipc", "large", "m5", "m6", "m6b", "m6c"], default="probe")
+    parser.add_argument("--kind", choices=["probe", "smp-unmap", "ipc", "large", "m5", "m6", "m6b", "m6c", "artifact"], default="probe")
     build_users(parser.parse_args().kind)

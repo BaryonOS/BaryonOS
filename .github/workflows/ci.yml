@@ -199,10 +199,12 @@ jobs:
         run: |
           cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
           cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --all-targets -- -D warnings
+          # S09 C3 (P10): lint the no_std library as the native destination profile will link it.
+          cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features --target x86_64-unknown-none -- -D warnings
           cargo +1.100.0 fmt --all -- --check
       - name: S09 R3 destination oracle cross-check (fail closed)
         # Both directions of the Rust core / Python oracle differential (S09-DESTINATION-SERVICE.md 8.2 R5).
-        # Without these variables the cross-check tests return early, so every direction asserts a non-empty corpus.
+        # Without these variables the cross-check tests are skipped, so every direction asserts a corpus floor and no skip.
         env:
           DEST_ORACLE_OUT: ${{ github.workspace }}/build/dest-oracle
           DEST_REVERSE_OUT: ${{ github.workspace }}/build/dest-reverse
@@ -212,12 +214,17 @@ jobs:
           cargo +1.100.0 test --locked -p destination-core --test oracle_images
           forward=$(find "$DEST_ORACLE_OUT" -maxdepth 1 -name '*.img' | wc -l)
           echo "forward corpus: $forward Rust-written images"
-          test "$forward" -gt 0
-          python3 -B -m unittest tests.test_volume_destination_disk.RustCrossCheck
-          python3 -B -m unittest tests.test_volume_destination_disk.ReverseDifferential
+          # Floors are the corpus sizes on 2 December 2026; a smaller corpus or a skipped test fails the step.
+          test "$forward" -ge 30
+          for check in RustCrossCheck ReverseDifferential; do
+            log="$RUNNER_TEMP/dest-$check.log"
+            python3 -B -m unittest -v "tests.test_volume_destination_disk.$check" > "$log" 2>&1 || { cat "$log"; exit 1; }
+            cat "$log"
+            if grep -q 'skipped' "$log"; then echo "::error::$check skipped a test"; exit 1; fi
+          done
           reverse=$(find "$DEST_REVERSE_OUT" -maxdepth 1 -name '*.img' | wc -l)
           echo "reverse corpus: $reverse oracle-written images"
-          test "$reverse" -gt 0
+          test "$reverse" -ge 185
           cargo +1.100.0 test --locked -p destination-core --test reverse_differential
       - name: SDK tests and lint
         run: |
