@@ -33,16 +33,24 @@ VOLUME_NORMAL = ("TASKGRANT:VOLUME_READ_OK:PASS", "TASKGRANT:OWNER_READ:PASS",
 FEATURES = {"normal": "native-task-grant", "denied": "test-task-grant-denied",
             "fault": "test-task-grant-fault",
             "volume": "native-task-grant-volume", "volume-denied": "test-task-grant-volume-denied",
-            "volume-session-observe": "test-task-grant-volume-session-observe"}
+            "volume-session-observe": "test-task-grant-volume-session-observe",
+            "volume-ask": "test-task-grant-volume-ask",
+            "volume-ask-denied": "test-task-grant-volume-ask-denied"}
 # Only the K case may print these; the other volume cases must not.
 PROBE = ("TASKGRANT:SESSION_BOOTSTRAP:PASS", "TASKGRANT:SESSION_OF:PASS",
          "TASKGRANT:SESSION_N2:PASS", "TASKGRANT:SESSION_N3:PASS",
          "TASKGRANT:SESSION_ISSUE_ABSENT:PASS")
+ASK_ROUTE = "TASKGRANT:ASK_ROUTE:PASS"
 # Explicit per volume case: the outcome markers and the case marker.
 VOLUME_CASES = {"volume": (VOLUME_NORMAL, "TASKGRANT:CASE:VOLUME:PASS"),
                 "volume-denied": (DENIED, "TASKGRANT:CASE:VOLUME_DENIED:PASS"),
                 "volume-session-observe": (VOLUME_NORMAL,
-                                           "TASKGRANT:CASE:VOLUME_SESSION_OBSERVE:PASS")}
+                                           "TASKGRANT:CASE:VOLUME_SESSION_OBSERVE:PASS"),
+                # A03 slice 1: the owner's grants come from OP_ASK through the
+                # TEST dialog stub (allow or explicit deny), not fixture words.
+                "volume-ask": (VOLUME_NORMAL + (ASK_ROUTE,), "TASKGRANT:CASE:VOLUME_ASK:PASS"),
+                "volume-ask-denied": (DENIED + (ASK_ROUTE,),
+                                      "TASKGRANT:CASE:VOLUME_ASK_DENIED:PASS")}
 NUMERIC = re.compile(r"TASKGRANT:[A-Z0-9_]+:[0-9]{20}")
 VOLUME_NUMBERS = frozenset(f"TASKGRANT:{label}:" for label in (
     "VOLUME_STARTUP_READ_SECTORS", "VOLUME_READ_SECTORS", "VOLUME_CALLS", "VOLUME_REJECTED",
