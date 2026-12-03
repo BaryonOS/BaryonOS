@@ -122,6 +122,25 @@ fn n1_first_request_after_loss_runs_the_loss_step() {
     }
 }
 
+/// B C1 on #818: any failed probe is loss, not only `Revoked` -10 and
+/// `Closed` -9. A check 1a that matches those two codes alone passes every
+/// other test here; this row kills it with `Invalid` -1 and an unlisted code.
+#[test]
+fn any_probe_error_runs_the_loss_step() {
+    for error in [-1, -77, i32::MIN] {
+        let (mut h, ..) = scenario();
+        h.facility.error = Some(error);
+        let mutations = h.mutations();
+        let header = next(&mut h, 1, wire::INFO);
+        assert_eq!(
+            send(&mut h, 1, PORTAL, header, &[], 0).status,
+            Status::Access,
+            "error {error}"
+        );
+        lost(&h, mutations, &format!("error {error}"));
+    }
+}
+
 /// N28 check-1a rows with the latch set, on both lanes: check 1 stays first
 /// (`Invalid`, handles closed); checks 2, 5 and 7 come after 1a (`Access`
 /// instead of `Invalid`, `NoSys`, `Stale` or a state code).
