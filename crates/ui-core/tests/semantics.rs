@@ -1,0 +1,586 @@
+//! SEM1 codec and assembler host tests (U04 S1: N-A2, N-A3, N-A7 at codec level).
+
+use ui_core::semantics::*;
+
+const SURFACE: (u32, u32) = (800, 600);
+const BOX: Rect = Rect {
+    x: 0,
+    y: 0,
+    width: 10,
+    height: 10,
+};
+
+fn node(id: u32, parent: u32, role: Role) -> Node<'static> {
+    Node {
+        id,
+        parent,
+        role,
+        label: "x",
+        bounds: BOX,
+        ..Node::default()
+    }
+}
+
+fn enc(nodes: &[Node]) -> Result<Vec<u8>, Error> {
+    let mut out = vec![0; MAX_SNAPSHOT_BYTES];
+    let length = encode(nodes, SURFACE, &mut out)?;
+    out.truncate(length);
+    Ok(out)
+}
+
+fn dec(bytes: &[u8]) -> Result<Vec<Node<'_>>, Error> {
+    let mut out = vec![Node::default(); MAX_NODES + 1];
+    let count = decode(bytes, SURFACE, &mut out)?;
+    out.truncate(count);
+    Ok(out)
+}
+
+/// Independent test-side writer of the documented layout, with no validation,
+/// so decode can be fed bytes the encoder would refuse.
+fn raw(nodes: &[Node]) -> Vec<u8> {
+    fn text(out: &mut Vec<u8>, text: &str) {
+        out.extend((text.len() as u16).to_le_bytes());
+        out.extend(text.as_bytes());
+    }
+    let mut out = (nodes.len() as u16).to_le_bytes().to_vec();
+    for n in nodes {
+        let present = [
+            n.description.is_some(),
+            n.value.is_some(),
+            n.selection.is_some(),
+            n.range.is_some(),
+            n.labelled_by.is_some(),
+            n.described_by.is_some(),
+            n.controls.is_some(),
+            n.level.is_some(),
+            n.position.is_some(),
+        ];
+        let mut presence = 0u16;
+        for (bit, set) in present.into_iter().enumerate() {
+            presence |= u16::from(set) << bit;
+        }
+        out.extend(n.id.to_le_bytes());
+        out.extend(n.parent.to_le_bytes());
+        out.extend(n.states.bits().to_le_bytes());
+        out.extend([n.role as u8, n.actions.bits(), n.live as u8]);
+        out.extend(presence.to_le_bytes());
+        for v in [n.bounds.x, n.bounds.y, n.bounds.width, n.bounds.height] {
+            out.extend(v.to_le_bytes());
+        }
+        text(&mut out, n.label);
+        if let Some(t) = n.description {
+            text(&mut out, t);
+        }
+        if let Some(t) = n.value {
+            text(&mut out, t);
+        }
+        if let Some((a, b)) = n.selection {
+            out.extend(a.to_le_bytes());
+            out.extend(b.to_le_bytes());
+        }
+        if let Some((c, lo, hi)) = n.range {
+            out.extend(c.to_le_bytes());
+            out.extend(lo.to_le_bytes());
+            out.extend(hi.to_le_bytes());
+        }
+        for id in [n.labelled_by, n.described_by, n.controls]
+            .into_iter()
+            .flatten()
+        {
+            out.extend(id.to_le_bytes());
+        }
+        if let Some(level) = n.level {
+            out.push(level);
+        }
+        if let Some((i, s)) = n.position {
+            out.extend(i.to_le_bytes());
+            out.extend(s.to_le_bytes());
+        }
+    }
+    out
+}
+
+/// Refused identically by encode and by decode of hand-built bytes.
+fn refused(nodes: &[Node], error: Error) {
+    assert_eq!(enc(nodes), Err(error), "encode");
+    assert_eq!(dec(&raw(nodes)), Err(error), "decode");
+}
+
+fn realistic() -> Vec<Node<'static>> {
+    let mut window = node(1, 0, Role::Window);
+    window.label = "Notities";
+    window.bounds = Rect {
+        x: 0,
+        y: 0,
+        width: 800,
+        height: 600,
+    };
+    let mut heading = node(2, 1, Role::Heading);
+    heading.label = "Boodschappen";
+    heading.level = Some(1);
+    let list = node(3, 1, Role::List);
+    let mut first = node(4, 3, Role::ListItem);
+    first.label = "Brood";
+    first.position = Some((0, 2));
+    first.states = States::SELECTED | States::ENABLED;
+    first.actions = Actions::ACTIVATE | Actions::SCROLL_INTO_VIEW;
+    let mut second = node(5, 3, Role::ListItem);
+    second.label = "Kaas";
+    second.position = Some((1, 2));
+    let mut field = node(6, 1, Role::TextField);
+    field.label = "Titel";
+    field.value = Some("Crème fraîche");
+    field.selection = Some((0, 6));
+    field.states = States::FOCUSED | States::ENABLED;
+    field.actions = Actions::SET_VALUE;
+    field.labelled_by = Some(2);
+    let mut secret = node(7, 1, Role::SecureTextField);
+    secret.label = "Wachtwoord";
+    secret.description = Some("Verplicht");
+    secret.states = States::SENSITIVE | States::REQUIRED | States::ENABLED;
+    let mut status = node(8, 1, Role::Status);
+    status.label = "Opgeslagen";
+    status.live = Live::Polite;
+    let mut slider = node(9, 1, Role::Slider);
+    slider.label = "Volume";
+    slider.range = Some((50, 0, 100));
+    slider.actions = Actions::INCREMENT | Actions::DECREMENT;
+    slider.controls = Some(8);
+    slider.described_by = Some(8);
+    slider.bounds = Rect {
+        x: 790,
+        y: 590,
+        width: 10,
+        height: 10,
+    };
+    vec![
+        window, heading, list, first, second, field, secret, status, slider,
+    ]
+}
+
+#[test]
+fn realistic_tree_round_trips_and_matches_reference_layout() {
+    let tree = realistic();
+    let bytes = enc(&tree).unwrap();
+    assert_eq!(bytes, raw(&tree));
+    assert_eq!(dec(&bytes).unwrap(), tree);
+}
+
+#[test]
+fn golden_bytes_pin_layout() {
+    let mut root = node(1, 0, Role::Window);
+    root.label = "A";
+    root.states = States::ENABLED;
+    root.bounds = Rect {
+        x: 0,
+        y: 0,
+        width: 10,
+        height: 20,
+    };
+    #[rustfmt::skip]
+    let golden = [
+        1, 0, // count
+        1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, // id, parent, states
+        1, 0, 0, 0, 0, // role, actions, live, presence
+        0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 20, 0, 0, 0, // bounds
+        1, 0, b'A', // label
+    ];
+    assert_eq!(enc(&[root]).unwrap(), golden);
+}
+
+fn golden() -> Vec<u8> {
+    enc(&[node(1, 0, Role::Window)]).unwrap()
+}
+
+#[test]
+fn role_numbering_follows_table() {
+    for (index, role) in Role::ALL.iter().enumerate() {
+        assert_eq!(*role as u8 as usize, index + 1);
+        assert_eq!(Role::from_u8(index as u8 + 1), Ok(*role));
+    }
+    assert_eq!(Role::from_u8(0), Err(Error::Role));
+    assert_eq!(Role::from_u8(38), Err(Error::Role));
+}
+
+#[test]
+fn unknown_raw_values_refused() {
+    let base = golden();
+    let mut b = base.clone();
+    b[14] = 0;
+    assert_eq!(dec(&b), Err(Error::Role));
+    b[14] = 38;
+    assert_eq!(dec(&b), Err(Error::Role));
+    let mut b = base.clone();
+    b[11] |= 0x40; // state bit 14
+    assert_eq!(dec(&b), Err(Error::States));
+    assert_eq!(States::from_bits(1 << 14), Err(Error::States));
+    let mut b = base.clone();
+    b[15] = 0x80; // action bit 7
+    assert_eq!(dec(&b), Err(Error::Actions));
+    assert_eq!(Actions::from_bits(0x80), Err(Error::Actions));
+    let mut b = base.clone();
+    b[16] = 3;
+    assert_eq!(dec(&b), Err(Error::Live));
+    let mut b = base.clone();
+    b[18] = 0x02; // presence bit 9
+    assert_eq!(dec(&b), Err(Error::Presence));
+    let mut b = base;
+    *b.last_mut().unwrap() = 0xff;
+    assert_eq!(dec(&b), Err(Error::Utf8));
+}
+
+#[test]
+fn truncated_and_trailing_bytes_refused() {
+    let base = golden();
+    for cut in 0..base.len() {
+        assert_eq!(dec(&base[..cut]), Err(Error::Truncated), "cut {cut}");
+    }
+    let mut longer = base.clone();
+    longer.push(0);
+    assert_eq!(dec(&longer), Err(Error::Trailing));
+}
+
+#[test]
+fn small_buffers_refused() {
+    let base = golden();
+    let mut out = [0u8; 10];
+    assert_eq!(
+        encode(&[node(1, 0, Role::Window)], SURFACE, &mut out),
+        Err(Error::Buffer)
+    );
+    assert_eq!(decode(&base, SURFACE, &mut []), Err(Error::Capacity));
+}
+
+// N-A2
+
+#[test]
+fn zero_id_refused() {
+    refused(&[node(0, 0, Role::Window)], Error::Id);
+}
+
+#[test]
+fn duplicate_id_refused() {
+    refused(
+        &[node(1, 0, Role::Window), node(1, 1, Role::Button)],
+        Error::DuplicateId,
+    );
+}
+
+#[test]
+fn root_not_first_refused() {
+    refused(
+        &[node(1, 2, Role::Button), node(2, 0, Role::Window)],
+        Error::Root,
+    );
+}
+
+#[test]
+fn root_with_parent_refused() {
+    refused(&[node(1, 7, Role::Window)], Error::Root);
+}
+
+#[test]
+fn second_root_refused() {
+    refused(
+        &[node(1, 0, Role::Window), node(2, 0, Role::Window)],
+        Error::Root,
+    );
+}
+
+#[test]
+fn parent_after_child_or_unknown_refused() {
+    refused(
+        &[
+            node(1, 0, Role::Window),
+            node(2, 3, Role::Button),
+            node(3, 1, Role::Group),
+        ],
+        Error::Parent,
+    );
+    refused(
+        &[node(1, 0, Role::Window), node(2, 9, Role::Button)],
+        Error::Parent,
+    );
+}
+
+#[test]
+fn self_relation_refused() {
+    let mut b = node(2, 1, Role::Button);
+    b.labelled_by = Some(2);
+    refused(&[node(1, 0, Role::Window), b], Error::Relation);
+}
+
+#[test]
+fn dangling_relation_refused() {
+    for field in 0..3 {
+        let mut b = node(2, 1, Role::Button);
+        *[&mut b.labelled_by, &mut b.described_by, &mut b.controls][field] = Some(7);
+        refused(&[node(1, 0, Role::Window), b], Error::Relation);
+    }
+}
+
+#[test]
+fn bounds_outside_surface_refused() {
+    let mut b = node(2, 1, Role::Button);
+    b.bounds = Rect {
+        x: 795,
+        y: 0,
+        width: 10,
+        height: 1,
+    };
+    refused(&[node(1, 0, Role::Window), b], Error::Bounds);
+    b.bounds = Rect {
+        x: 0,
+        y: 595,
+        width: 1,
+        height: 10,
+    };
+    refused(&[node(1, 0, Role::Window), b], Error::Bounds);
+}
+
+#[test]
+fn bounds_overflow_refused() {
+    let mut b = node(2, 1, Role::Button);
+    b.bounds = Rect {
+        x: u32::MAX,
+        y: 0,
+        width: 2,
+        height: 1,
+    };
+    refused(&[node(1, 0, Role::Window), b], Error::Bounds);
+    b.bounds = Rect {
+        x: 0,
+        y: u32::MAX,
+        width: 1,
+        height: 2,
+    };
+    refused(&[node(1, 0, Role::Window), b], Error::Bounds);
+}
+
+// N-A3
+
+#[test]
+fn too_many_or_no_nodes_refused() {
+    let mut nodes = vec![node(1, 0, Role::Window)];
+    for id in 2..=(MAX_NODES as u32) {
+        nodes.push(node(id, 1, Role::ListItem));
+    }
+    assert!(enc(&nodes).is_ok());
+    nodes.push(node(MAX_NODES as u32 + 1, 1, Role::ListItem));
+    refused(&nodes, Error::NodeCount);
+    refused(&[], Error::NodeCount);
+}
+
+#[test]
+fn text_field_limits_refused() {
+    let long = "a".repeat(MAX_VALUE + 1);
+    let mut n = node(1, 0, Role::Window);
+    n.label = &long[..MAX_LABEL];
+    n.description = Some(&long[..MAX_DESCRIPTION]);
+    n.value = Some(&long[..MAX_VALUE]);
+    assert!(enc(&[n]).is_ok());
+    let mut l = n;
+    l.label = &long[..MAX_LABEL + 1];
+    refused(&[l], Error::Label);
+    let mut d = n;
+    d.description = Some(&long[..MAX_DESCRIPTION + 1]);
+    refused(&[d], Error::Description);
+    let mut v = n;
+    v.value = Some(&long);
+    refused(&[v], Error::Value);
+}
+
+#[test]
+fn total_text_limit_refused() {
+    let value = "a".repeat(1000);
+    let mut nodes = vec![node(1, 0, Role::Window)];
+    for id in 2..=300 {
+        let mut n = node(id, 1, Role::Text);
+        n.value = Some(&value);
+        nodes.push(n);
+    }
+    refused(&nodes, Error::TotalText);
+}
+
+// N-A7
+
+#[test]
+fn sensitive_value_refused() {
+    let mut n = node(2, 1, Role::TextField);
+    n.states = States::SENSITIVE;
+    n.value = Some("hunter2");
+    refused(&[node(1, 0, Role::Window), n], Error::Sensitive);
+}
+
+#[test]
+fn sensitive_selection_refused() {
+    let mut n = node(2, 1, Role::TextField);
+    n.states = States::SENSITIVE;
+    n.selection = Some((0, 0));
+    refused(&[node(1, 0, Role::Window), n], Error::Sensitive);
+}
+
+#[test]
+fn secure_field_without_sensitive_state_refused() {
+    let mut n = node(2, 1, Role::SecureTextField);
+    n.value = Some("hunter2");
+    refused(&[node(1, 0, Role::Window), n], Error::Sensitive);
+    n.value = None;
+    refused(&[node(1, 0, Role::Window), n], Error::Sensitive);
+}
+
+// Field rules
+
+#[test]
+fn two_focused_nodes_refused() {
+    let mut a = node(2, 1, Role::Button);
+    a.states = States::FOCUSED;
+    let mut b = node(3, 1, Role::Button);
+    b.states = States::FOCUSED | States::ENABLED;
+    assert!(enc(&[node(1, 0, Role::Window), a]).is_ok());
+    refused(&[node(1, 0, Role::Window), a, b], Error::Focus);
+}
+
+#[test]
+fn bad_range_refused() {
+    let mut n = node(1, 0, Role::Slider);
+    n.range = Some((5, 10, 20));
+    refused(&[n], Error::Range);
+    n.range = Some((25, 10, 20));
+    refused(&[n], Error::Range);
+}
+
+#[test]
+fn bad_selection_refused() {
+    let mut n = node(1, 0, Role::TextField);
+    n.value = Some("é"); // two bytes
+    n.selection = Some((0, 1));
+    refused(&[n], Error::Selection);
+    n.selection = Some((0, 3));
+    refused(&[n], Error::Selection);
+    n.value = Some("hello");
+    n.selection = Some((3, 1));
+    refused(&[n], Error::Selection);
+    n.value = None;
+    n.selection = Some((0, 0));
+    refused(&[n], Error::Selection);
+}
+
+#[test]
+fn bad_position_refused() {
+    let mut n = node(1, 0, Role::ListItem);
+    n.position = Some((2, 2));
+    refused(&[n], Error::Position);
+    n.position = Some((0, 0));
+    refused(&[n], Error::Position);
+}
+
+#[test]
+fn bad_level_refused() {
+    let mut n = node(1, 0, Role::Heading);
+    n.level = Some(0);
+    refused(&[n], Error::Level);
+    n.level = Some(10);
+    refused(&[n], Error::Level);
+    n.level = Some(9);
+    assert!(enc(&[n]).is_ok());
+}
+
+// Assembler (N-A3 message size and ordering)
+
+fn send_all(asm: &mut Assembler, generation: u64, body: &[u8]) {
+    asm.begin(generation, body.len() as u32).unwrap();
+    for (index, part) in body.chunks(CHUNK).enumerate() {
+        asm.chunk(generation, (index * CHUNK) as u32, part).unwrap();
+    }
+}
+
+#[test]
+fn assembler_reassembles_and_decodes() {
+    let body = enc(&realistic()).unwrap();
+    assert!(body.len() > CHUNK);
+    let mut buffer = vec![0; 4096];
+    let mut asm = Assembler::new(&mut buffer);
+    send_all(&mut asm, 1, &body);
+    let committed = asm.commit(1).unwrap();
+    assert_eq!(committed, &body[..]);
+    assert_eq!(dec(committed).unwrap(), realistic());
+}
+
+#[test]
+fn assembler_newer_generation_replaces_unfinished() {
+    let body = [7u8; 300];
+    let mut buffer = [0u8; 512];
+    let mut asm = Assembler::new(&mut buffer);
+    asm.begin(1, 300).unwrap();
+    asm.chunk(1, 0, &body[..CHUNK]).unwrap();
+    assert_eq!(asm.begin(1, 300), Err(Error::Stale));
+    send_all(&mut asm, 2, &[9u8; 20]);
+    assert_eq!(
+        asm.chunk(1, CHUNK as u32, &body[CHUNK..]),
+        Err(Error::Stale)
+    );
+    assert_eq!(asm.commit(1), Err(Error::Stale));
+    assert_eq!(asm.commit(2).unwrap(), &[9u8; 20]);
+}
+
+#[test]
+fn assembler_refuses_stale_generations() {
+    let mut buffer = [0u8; 64];
+    let mut asm = Assembler::new(&mut buffer);
+    assert_eq!(asm.begin(0, 1), Err(Error::Generation));
+    send_all(&mut asm, 5, &[1]);
+    asm.commit(5).unwrap();
+    assert_eq!(asm.begin(5, 1), Err(Error::Stale));
+    assert_eq!(asm.begin(4, 1), Err(Error::Stale));
+    assert_eq!(asm.commit(5), Err(Error::Sequence));
+    assert_eq!(asm.chunk(5, 0, &[1]), Err(Error::Sequence));
+    asm.begin(6, 1).unwrap();
+    assert_eq!(asm.begin(3, 1), Err(Error::Stale));
+}
+
+#[test]
+fn assembler_refuses_bad_sizes() {
+    let mut big = vec![0u8; MAX_SNAPSHOT_BYTES + 1];
+    let mut asm = Assembler::new(&mut big);
+    assert_eq!(
+        asm.begin(1, MAX_SNAPSHOT_BYTES as u32 + 1),
+        Err(Error::Size)
+    );
+    assert_eq!(asm.begin(1, 0), Err(Error::Size));
+    asm.begin(1, MAX_SNAPSHOT_BYTES as u32).unwrap();
+    let mut small = [0u8; 50];
+    let mut asm = Assembler::new(&mut small);
+    assert_eq!(asm.begin(1, 51), Err(Error::Size));
+}
+
+#[test]
+fn assembler_refuses_bad_chunks() {
+    let body = [3u8; 300];
+    let mut buffer = [0u8; 512];
+    let mut asm = Assembler::new(&mut buffer);
+    asm.begin(1, 300).unwrap();
+    // Oversize and short first chunk.
+    assert_eq!(asm.chunk(1, 0, &[0; CHUNK + 1]), Err(Error::Chunk));
+    assert_eq!(asm.chunk(1, 0, &body[..CHUNK - 1]), Err(Error::Chunk));
+    // Gap.
+    assert_eq!(
+        asm.chunk(1, CHUNK as u32, &body[CHUNK..]),
+        Err(Error::Offset)
+    );
+    asm.chunk(1, 0, &body[..CHUNK]).unwrap();
+    // Overlap and repeat.
+    assert_eq!(asm.chunk(1, 1, &body[1..]), Err(Error::Offset));
+    assert_eq!(asm.chunk(1, 0, &body[..CHUNK]), Err(Error::Offset));
+    // Last chunk must be exactly the remainder.
+    assert_eq!(asm.commit(1), Err(Error::Incomplete));
+    assert_eq!(
+        asm.chunk(1, CHUNK as u32, &body[CHUNK..299]),
+        Err(Error::Chunk)
+    );
+    asm.chunk(1, CHUNK as u32, &body[CHUNK..]).unwrap();
+    // Nothing more after completion, not even an empty chunk.
+    assert_eq!(asm.chunk(1, 300, &[0]), Err(Error::Chunk));
+    assert_eq!(asm.chunk(1, 300, &[]), Err(Error::Chunk));
+    assert_eq!(asm.commit(1).unwrap(), &body[..]);
+}
