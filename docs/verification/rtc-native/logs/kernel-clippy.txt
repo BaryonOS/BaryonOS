@@ -1,11 +1,11 @@
-    Checking virtio-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/virtio-core)
-   Compiling os-kernel v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/kernel)
-    Checking block-protocol v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/services/block)
-    Checking kernel-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/kernel-core)
-    Checking boot-protocol v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/boot-protocol)
-    Checking nieuw-os-rtc v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/drivers/rtc)
-    Checking capability-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/capability-core)
-    Checking virtio-blk-driver v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/drivers/virtio-blk)
+    Checking virtio-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/virtio-core)
+   Compiling os-kernel v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/kernel)
+    Checking block-protocol v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/services/block)
+    Checking kernel-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/kernel-core)
+    Checking boot-protocol v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/boot-protocol)
+    Checking nieuw-os-rtc v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/drivers/rtc)
+    Checking capability-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/capability-core)
+    Checking virtio-blk-driver v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/drivers/virtio-blk)
 error: manual implementation of `.is_multiple_of()`
    --> kernel/src/m2/paging.rs:309:47
     |
