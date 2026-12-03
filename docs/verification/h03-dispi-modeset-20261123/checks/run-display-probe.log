@@ -73,4 +73,4 @@ DISPINPUT:INPUT:PASS
 DISPINPUT:ISOLATION:PASS
 DISPINPUT:CLEANUP:PASS
 M1:PASS
-Display/input raw=33; passed=True; /home/simon/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/display-input-57058a1057
+Display/input raw=33; passed=True; <home>/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/display-input-57058a1057

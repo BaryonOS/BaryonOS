@@ -17,4 +17,4 @@ G0:INPUT:1
 G0:INPUT:2
 G0:PASS
 M1:PASS
-G0 raw=33; passed=True; /home/simon/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/graphics-g0-e9f2e21609
+G0 raw=33; passed=True; <home>/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/graphics-g0-e9f2e21609

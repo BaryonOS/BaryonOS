@@ -46,7 +46,7 @@
     "-device",
     "isa-debug-exit,iobase=0xf4,iosize=0x04"
   ],
-  "cwd": "/home/simon/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/dispi-negative-049a32924b",
+  "cwd": "<home>/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/dispi-negative-049a32924b",
   "machine": "pc-q35-8.2",
   "raw_qemu_exit": 35,
   "duration_s": 1.3335568819984474,
@@ -59,7 +59,7 @@
     "code": "/usr/share/OVMF/OVMF_CODE_4M.fd",
     "code_sha256": "874f15a7c9110e78a89db159f0f68fc97e9076b74777520de1c235426f758aa7"
   },
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/dispi-negative-049a32924b",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/dispi-negative-049a32924b",
   "stdout": "\u001b[2J\u001b[001;001H\u001b[=3h\u001b[2J\u001b[001;001H\u001b[2J\u001b[001;001H\u001b[8;042;160t\u001b[2J\u001b[001;001H\u001b[2J\u001b[001;001H\u001b[8;056;240t\u001b[2J\u001b[001;001HBdsDxe: loading Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x2,0x0)\r\nBdsDxe: starting Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x2,0x0)\r\nBOOT:EBS_OK\nKERNEL:ENTRY\nBOOTINFO:OK\nKS-01:PASS\nKS-02:PASS\nACPI:UNAVAILABLE:NO_DMAR\nDEVICE-EXECUTION:BLOCKED:ADAPTER_ABSENT\nKS-03:PASS\nDISPI:GOP_BASE:0000000080000000\nDISPI:GOP_BYTES:0000000000384000\nDISPI:REFUSED:DEVICE\nM1:FAIL:DISPI_REFUSED\n",
   "artifacts": {
     "OVMF_CODE.fd": "874f15a7c9110e78a89db159f0f68fc97e9076b74777520de1c235426f758aa7",
