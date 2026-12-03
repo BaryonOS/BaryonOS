@@ -2010,21 +2010,54 @@ fn step(s: &mut State) -> bool {
         // Everyone exits; the still `Filling` generation is released in
         // `finish` through the unsealed path.
         #[cfg(feature = "native-ai-artifact-load")]
-        65 => {
-            while let Some(&slot) = [FILLER, VERIFIER, HOLDER, PEER].get(store().case) {
+        65 | 67 => {
+            let order = if store().stage == 65 {
+                [FILLER, VERIFIER]
+            } else {
+                [HOLDER, PEER]
+            };
+            while let Some(&slot) = order.get(store().case) {
                 if !run_fatal(s, slot, EXIT, [0; 6]) {
                     return false;
                 }
                 take_exit(slot, b"FILLING_EXIT");
                 store().case += 1;
             }
+        }
+        // B-2b-1 (#822): the verifier entry relaunched into the filler's old
+        // slot gets its VERIFY grant. The registry refuses MAP/VERIFY only to
+        // this generation's filler principal (K C1); keyed on the slot it
+        // would take this process for the filler and refuse it.
+        #[cfg(feature = "native-ai-artifact-load")]
+        66 => {
+            if store().relaunch.is_none() {
+                let before = store().registry.grants();
+                launch(s, FILLER, VERIFIER);
+                require(
+                    grant(s, FILLER, Right::Verify).is_ok()
+                        && store().registry.grants() == before + 1,
+                    b"FILLER_SLOT_REUSE_GRANT",
+                );
+                store().relaunch = Some(before);
+            }
+            if !run_fatal(s, FILLER, EXIT, [0; 6]) {
+                return false;
+            }
+            take_exit(FILLER, b"FILLER_SLOT_REUSE_EXIT");
+            require(
+                store().relaunch.take() == Some(store().registry.grants()),
+                b"FILLER_SLOT_REUSE_CLEARED",
+            );
+            pass(b"FILLER_SLOT_REUSE_GRANTED");
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        68 => {
             require(
                 store().registry.grants() == 0 && live_state() == Some(Life::Filling),
                 b"FILLING_EXIT_GRANTS",
             );
+            finish(s)
         }
-        #[cfg(feature = "native-ai-artifact-load")]
-        66 => finish(s),
         _ => fail(b"STAGE"),
     }
     true

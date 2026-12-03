@@ -42,7 +42,7 @@ END = ("AIART:CLEANUP:PASS", "AIART:PASS", "M1:PASS")
 # R3c 2b (B), load profile only: the never-sealed generation 3 and its refusals.
 FILLING = ["AIART:FILLING_CREATED:PASS", "AIART:FILL_ARGUMENTS_REFUSED:PASS", "AIART:FILL_SOURCES_REFUSED:PASS",
            "AIART:FILLING_NOT_READABLE:PASS", "AIART:FILL_HANDLE_NOT_DELEGABLE:PASS",
-           "AIART:FILL_HANDLE_FOREIGN_REFUSED:PASS"]
+           "AIART:FILL_HANDLE_FOREIGN_REFUSED:PASS", "AIART:FILLER_SLOT_REUSE_GRANTED:PASS"]
 SCOPE = ("Opt-in native-ai-artifact TEST profile (L01 S1, R3a): a kernel-filled 3,072-page synthetic artifact "
          "(no model bytes) sealed, read by a named system verifier through artifact_read and hashed in ring 3 "
          "with sha2 0.10.9 (force-soft; FIPS 180-4 known answers checked natively); the verifier's own digest "
@@ -125,7 +125,7 @@ def expected_lines(digest: str, flipped: str, load: bool = False) -> list[str]:
         link, f"AIART:UNLINK:CAUSE=CLOSE:LINKS:{number(0)}", *fault(4, BASE),
         "AIART:CLOSE_WHILE_LINKED_UNLINKS:PASS",
         "AIART:STALE_HANDLE_AFTER_SLOT_REUSE:PASS", *released(2), *(FILLING + released(3) if load else []),
-        f"AIART:LIFETIMES:{number(15 if load else 11)}", f"AIART:FAULTS:{number(5)}", f"AIART:UNLINKS:{number(5)}",
+        f"AIART:LIFETIMES:{number(16 if load else 11)}", f"AIART:FAULTS:{number(5)}", f"AIART:UNLINKS:{number(5)}",
         f"AIART:RELEASES:{number(3 if load else 2)}", "AIART:FREE_FRAMES:#", *END,
     ]
 
