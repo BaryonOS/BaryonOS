@@ -181,6 +181,16 @@ pub(super) fn grant_observe(state: &mut State, slot: usize, offset: u64) -> Resu
     Ok(handle)
 }
 
+// The probe log's `static mut` SAFETY rests on one CPU (K note 2 on #815).
+#[cfg(all(
+    feature = "native-smp",
+    any(
+        feature = "test-task-grant-volume-session-observe",
+        feature = "native-system-nas-probe"
+    )
+))]
+compile_error!("probe_log assumes a single CPU and excludes native-smp");
+
 /// Kernel evidence for `volume-session-observe`: the first dispatched session
 /// calls, as the kernel answered them. The verdict never rests on what ring 3
 /// reports about its own calls.

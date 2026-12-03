@@ -202,7 +202,8 @@ jobs:
             scale: 1
             probe_feature: native-window-session-probe
             proof: native-window-library-write-proof
-            timeout: 75 # 2 x 1800 s harness (write, then cold) + 15 min
+            # 3 x 900 s harness (write, cold, read-only) + 15 min + 5 min for the read-only profile build; owner cap 75 min (#719)
+            timeout: 75
           - leg: switcher-scale1
             mode: switcher
             scale: 1
@@ -332,7 +333,7 @@ jobs:
         if: ${{ matrix.mode == 'library' }}
         run: |
           python3 -B -u tools/run_window_session.py \
-            --library --timeout 1800 \
+            --library --timeout 900 \
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/library-write.txt"
@@ -354,7 +355,7 @@ jobs:
         run: |
           read -r library_parent < "$CI_EVIDENCE_DIR/library-parent.txt"
           python3 -B -u tools/run_window_session.py \
-            --library --library-cold-parent "$library_parent" --timeout 1800 \
+            --library --library-cold-parent "$library_parent" --timeout 900 \
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/library-cold.txt"
@@ -368,6 +369,52 @@ jobs:
           assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 4
           assert report["volume_sha256"] == report["library_parent"]["volume_sha256"]
           (Path(os.environ["CI_EVIDENCE_DIR"]) / "library-cold-report.json").write_bytes(path.read_bytes())
+          PY
+      - name: Read-only refusal of the same library image (U03)
+        # Boots the parent written by this leg read-only, in its own build directory. Both attempted
+        # writes are refused by the volume service, and the stopped disk equals the parent and the
+        # image the previous step reopened cold (#667 U03-4).
+        if: ${{ matrix.mode == 'library' }}
+        env:
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/library-readonly
+          NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-library-readonly-native
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          mkdir -p "$NOS_BUILD_DIR/logs"
+          python3 -B -u tools/build.py --kernel-feature test-window-session-readonly \
+            2>&1 | tee "$CI_EVIDENCE_DIR/library-readonly-build.txt"
+          read -r library_parent < "$CI_EVIDENCE_DIR/library-parent.txt"
+          python3 -B -u tools/run_window_session.py \
+            --readonly --readonly-parent "$library_parent" --timeout 900 \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee "$CI_EVIDENCE_DIR/library-readonly.txt"
+          LIBRARY_PARENT=$library_parent python3 -B - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          output = Path(os.environ["CI_EVIDENCE_DIR"])
+          path = Path(os.environ["NOS_BUILD_DIR"]) / "window-session-report.json"
+          report = json.loads(path.read_text())
+          write = json.loads((output / "library-write-report.json").read_text())
+          cold = json.loads((output / "library-cold-report.json").read_text())
+          assert report["passed"] is True and report["readonly_gate"] is True
+          assert report["library_gate"] is False and report["native_gate"] is False
+          assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 9
+          assert report["kernel_feature"] == "test-window-session-readonly"
+          assert report["readonly_oracle"]["counters"]["WINDOW:VOLUME:REJECTED"] == 3
+          assert report["readonly_parent"]["volume_sha256"] == write["volume_sha256"]
+          assert report["volume_sha256"] == report["readonly_oracle"]["disk_sha256"] == write["volume_sha256"]
+          assert cold["volume_sha256"] == write["volume_sha256"]
+          # Independent of the harness: hash the parent disk and the stopped read-only disk here.
+          run_directory = Path(report["run_directory"]).resolve()
+          assert run_directory.parent == (Path(os.environ["NOS_BUILD_DIR"]) / "run").resolve(), run_directory
+          disks = {"parent": Path(os.environ["LIBRARY_PARENT"]) / "volume.img",
+                   "readonly": run_directory / "volume.img"}
+          digests = {name: hashlib.sha256(disk.read_bytes()).hexdigest() for name, disk in disks.items()}
+          assert set(digests.values()) == {write["volume_sha256"]}, digests
+          (output / "library-readonly-disk-sha256.txt").write_text(
+              "".join(f"{digest}  {name}/volume.img\n" for name, digest in digests.items()))
+          (output / "library-readonly-report.json").write_bytes(path.read_bytes())
           PY
       - name: Native window-switcher partial gate at 100% or 200%
         if: ${{ matrix.mode == 'switcher' }}
@@ -410,12 +457,15 @@ jobs:
           # Each leg owns one build directory; the library leg holds two runs.
           plans = {"native-scale1": {"primary": (1, "native")},
                    "native-scale2": {"primary": (2, "native")},
-                   "library": {"primary": (1, "library-write"), "library-cold": (1, "library-cold")},
+                   "library": {"primary": (1, "library-write"), "library-cold": (1, "library-cold"),
+                               "library-readonly": (1, "library-readonly")},
                    "switcher-scale1": {"primary": (1, "switcher")},
                    "switcher-scale2": {"primary": (2, "switcher")}}[leg]
           if any(expected_scale != scale for expected_scale, _ in plans.values()):
               raise SystemExit("Leg scale differs from its proof plan: " + leg)
           def mode(report):
+              if report.get("readonly_requested") is True:
+                  return "library-readonly"
               if report.get("library_requested") is True:
                   return "library-cold" if report.get("library_cold") is True else "library-write"
               if report.get("switcher_requested") is True:
@@ -426,7 +476,9 @@ jobs:
           outputs, missing = {}, []
           for role, (expected_scale, expected_mode) in plans.items():
               matches = []
-              for path in sorted((root / "build/window-session-ci" / leg / "run").glob("window-*/result.json")):
+              # The read-only profile keeps its own build directory next to the leg's.
+              directory = leg + "-readonly" if expected_mode == "library-readonly" else leg
+              for path in sorted((root / "build/window-session-ci" / directory / "run").glob("window-*/result.json")):
                   if (path.is_symlink() or path.parent.is_symlink()
                           or not re.fullmatch(r"window-[0-9a-f]{32}", path.parent.name)
                           or not path.resolve().is_relative_to(root)
@@ -492,6 +544,21 @@ jobs:
           required-paths: |
             ${{ steps.window-proof-paths.outputs.library-cold-report }}
             ${{ steps.window-proof-paths.outputs.library-cold-serial }}
+      - name: Preserve complete library read-only proof
+        id: window-library-readonly-proof
+        if: ${{ always() && matrix.mode == 'library' }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          name: native-window-library-readonly-proof
+          job-status: ${{ job.status }}
+          full-evidence: 'false'
+          max-file-bytes: '4194304'
+          path: |
+            ${{ steps.window-proof-paths.outputs.library-readonly-report }}
+            ${{ steps.window-proof-paths.outputs.library-readonly-serial }}
+          required-paths: |
+            ${{ steps.window-proof-paths.outputs.library-readonly-report }}
+            ${{ steps.window-proof-paths.outputs.library-readonly-serial }}
       - name: Record the job outcome even on failure
         if: ${{ always() }}
         env:
@@ -517,6 +584,9 @@ jobs:
             build/window-session-ci/${{ matrix.leg }}/run/window-*/result.json
             build/window-session-ci/${{ matrix.leg }}/run/window-*/serial.txt
             build/window-session-ci/${{ matrix.leg }}/run/window-*/stderr.txt
+            build/window-session-ci/${{ matrix.leg }}-readonly/run/window-*/result.json
+            build/window-session-ci/${{ matrix.leg }}-readonly/run/window-*/serial.txt
+            build/window-session-ci/${{ matrix.leg }}-readonly/run/window-*/stderr.txt
             build/window-session-ci/${{ matrix.leg }}/run/window-*/volume.img
             build/window-session-ci/${{ matrix.leg }}/run/window-*/*.ppm
             build/window-session-ci/${{ matrix.leg }}/window-fixture-*/fixture.json
