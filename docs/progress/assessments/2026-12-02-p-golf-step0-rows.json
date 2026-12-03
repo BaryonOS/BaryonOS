@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/p-golf-step0-20261202",
+  "task": "Roadmap Golf step 0 (#667): refresh the P01-P04 delivery_review rows to main 6d1cfe01 with concrete remaining lists",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Snapshot refresh only under ADR-PROGRESS-OWN-ROWS-20261127: the P rows now reflect P04-T1 (#533), P02-T3 slices 1-2b (#577, #595) and the 27 Nov owner decisions, and each row lists its open items with owners. Status, rubric, weights and acceptance conditions are unchanged; P01-P04 stay open.",
+  "criteria": ["P01", "P02", "P03", "P04"]
+}
