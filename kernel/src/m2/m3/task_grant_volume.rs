@@ -57,6 +57,16 @@ const ASK_LOG: u64 = 640;
 const DIALOG_ROLE: u64 = 3;
 const DIALOG_OBSERVE: u64 = 72;
 const VERDICT: u64 = 184;
+/// Dialog evidence words (client.rs): prompts answered, the prompt log, and
+/// prompts whose session check failed.
+const PROMPTS: u64 = 192;
+const PROMPT_LOG: u64 = 200;
+const SESSION_MISMATCH: u64 = 272;
+/// Owner words in ask mode: the ask flag and its two `OP_ASK` statuses.
+const ASK_FLAG: u64 = 80;
+const ASK_STATUS: u64 = 344;
+/// Broker word: dialog messages the route refused.
+const DIALOG_REFUSED: u64 = 624;
 /// K case only, written by the kernel before start (layout agreed with A on
 /// #536): broker 16 is the probe gate (1 run, 2 N3 acknowledged), broker 24
 /// the probe's raw N3 code, helper 24 the planted forged handle and helper
@@ -72,6 +82,8 @@ const OP_READ: u64 = 1;
 const OP_WRITE: u64 = 2;
 const OP_CLOSE: u64 = 3;
 const OP_RETIRE: u64 = 4;
+const OP_ASK: u64 = 5;
+const RIGHT_READ: u64 = 1;
 const OK: u64 = 1;
 const NO: u64 = 2;
 const GO: u64 = 4;
@@ -90,6 +102,8 @@ struct ClientEvidence {
     code: u64,
     statuses: [u64; 10],
     content: [u64; 2],
+    /// The owner's `OP_ASK` statuses (ask cases; zero elsewhere).
+    asks: [u64; 2],
     /// Words 272..=304, the N2 output buffer (zero outside the K case).
     n2_out: [u64; 5],
 }
@@ -99,6 +113,7 @@ const NONE: ClientEvidence = ClientEvidence {
     code: 0,
     statuses: [0; 10],
     content: [0; 2],
+    asks: [0; 2],
     n2_out: [0; 5],
 };
 struct Evidence {
@@ -393,6 +408,8 @@ pub(super) fn manifest(s: &mut State) {
         ] {
             put(s, DIALOG, offset, value);
         }
+        // The owner asks where the fixture grant words stood.
+        put(s, OWNER, ASK_FLAG, 1);
     }
     if !DENIED && !ASK {
         // FIXTURE standing in for the trusted dialog: owner, object 1,
@@ -507,6 +524,7 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
         code: s.last_event.code,
         statuses,
         content: [word(s, slot, 320), word(s, slot, 328)],
+        asks: [word(s, slot, ASK_STATUS), word(s, slot, ASK_STATUS + 8)],
         n2_out: [272, 280, 288, 296, 304].map(|offset| word(s, slot, offset)),
     };
     // A03-T2c-3: no lifecycle notice; the broker learns of the owner's end
@@ -524,6 +542,39 @@ pub(super) fn observe_fault(_: &mut State, slot: usize, _: &[u64; 22], _: u64) {
 
 fn entry(pid: u64, op: u64, object: u64, status: u64) -> u64 {
     (pid << 32) | (op << 24) | (object << 16) | status
+}
+
+/// Ask cases (dialog spec sections 5 and 8, D1/D2/D18 subset): the owner's two
+/// `OP_ASK`s in the broker's ask log, cross-checked against the TEST dialog
+/// stub's own prompt log and the owner's received statuses. Allow: both are
+/// prompted and granted. Explicit deny (`verdict` 2): the first is prompted
+/// and denied; the second falls inside the cool-down and is denied with zero
+/// prompts.
+fn ask_evidence(s: &State, owner: ClientEvidence) {
+    let (status, verdict, second) = if ASK_DENIED { (NO, 2, 0) } else { (OK, 1, 1) };
+    let asked = |prompted: u64| entry(owner.pid, OP_ASK, 1, status) | (prompted << 8);
+    let prompt = (owner.pid << 32) | (1 << 16) | (RIGHT_READ << 8) | verdict;
+    let prompts = 1 + second;
+    for (offset, value) in [
+        (ASK_LOG, 2),
+        (ASK_LOG + 8, asked(1)),
+        (ASK_LOG + 16, asked(second)),
+        (DIALOG_REFUSED, 0),
+    ] {
+        if word(s, BROKER, offset) != value {
+            print_number(b"TASKGRANT:ASK_WORD:", offset);
+            print_number(b"TASKGRANT:ASK_ACTUAL:", word(s, BROKER, offset));
+            fail(b"ASK_LOG");
+        }
+    }
+    require(
+        word(s, DIALOG, PROMPTS) == prompts
+            && word(s, DIALOG, PROMPT_LOG) == prompt
+            && word(s, DIALOG, PROMPT_LOG + 8) == if second == 1 { prompt } else { 0 }
+            && word(s, DIALOG, SESSION_MISMATCH) == 0,
+        b"ASK_DIALOG",
+    );
+    require(owner.asks == [status; 2], b"ASK_STATUSES");
 }
 
 pub(super) fn poll(s: &mut State) -> Option<*const u64> {
@@ -551,7 +602,11 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     // N3 (B condition 6): the probe reported its refused send. While it
     // waits, the kernel checks that nothing reached the owner and that the
     // broker's own handle still resolves, then acknowledges.
-    if OBSERVE_CASE && word(s, BROKER, N3_CODE) != 0 && word(s, BROKER, PROBE_GATE) == 1 {
+    if OBSERVE_CASE
+        && word(s, BROKER, N3_CODE) != 0
+        && word(s, BROKER, PROBE_GATE) == 1
+        && helper_probed()
+    {
         let e = m4::engine();
         let broker = s.processes[BROKER].pid;
         require(
@@ -579,13 +634,12 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     let Some((read_sectors, rejected, startup_reads)) = evidence().baseline else {
         fail(b"NO_BASELINE");
     };
-    // The ask cases have no expectations yet (A03 slice 1, item 6): fail
-    // closed so an ask build can never report the fixture flow as a pass.
     if ASK {
-        fail(b"ASK_CASE_PENDING");
+        ask_evidence(s, owner_evidence);
+    } else {
+        // Condition (b): no ask was logged in the cases without a dialog.
+        require(word(s, BROKER, ASK_LOG) == 0, b"ASK_LOG");
     }
-    // Condition (b): no ask was logged in the cases without a dialog.
-    require(word(s, BROKER, ASK_LOG) == 0, b"ASK_LOG");
     require(
         owner_evidence.code == 0 && helper_evidence.code == 0,
         b"CLIENT_EXIT_CODE",
@@ -593,7 +647,9 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
 
     let owner = owner_evidence.pid;
     let helper = helper_evidence.pid;
-    let granted = if DENIED { NO } else { OK };
+    // The dialog's deny leaves the owner exactly where no fixture grant does.
+    let denied = DENIED || ASK_DENIED;
+    let granted = if denied { NO } else { OK };
     // The broker's own decision log, in serving order (see task_grant.rs).
     let expected = [
         entry(owner, OP_READ, 1, granted),
@@ -632,17 +688,19 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     require(
         word(s, BROKER, 424) == STARTUP_CALLS
             && word(s, BROKER, 432) == STARTUP_CALLS + calls
-            && (calls == 0) == DENIED,
+            && (calls == 0) == denied,
         b"VOLUME_CALLS",
     );
-    let (read_ok, denied, close_ok, fixtures, held) = if DENIED {
+    let (read_ok, denials, close_ok, fixtures, held) = if denied {
         (0, 12, 0, 0, 0)
     } else {
         (4, 7, 1, 2, 1)
     };
+    // In ask mode no fixture word exists: the grants came from the dialog.
+    let fixtures = if ASK { 0 } else { fixtures };
     require(
         word(s, BROKER, 192) == read_ok
-            && word(s, BROKER, 200) == denied
+            && word(s, BROKER, 200) == denials
             && word(s, BROKER, 208) == close_ok
             && word(s, BROKER, 216) == 4
             && word(s, BROKER, 224) == 0
@@ -671,7 +729,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
             && helper_evidence.statuses == [GO, NO, NO, GO, NO, GO, NO, 0, 0, 0],
         b"CLIENT_STATUSES",
     );
-    let content = if DENIED { [0, 0] } else { content_words() };
+    let content = if denied { [0, 0] } else { content_words() };
     require(
         owner_evidence.content == content && helper_evidence.content == [0, 0],
         b"CONTENT",
@@ -703,7 +761,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
             && word(s, VOLUME, 304) == 0
             && word(s, VOLUME, 328) == 0
             && word(s, VOLUME, 336) == 0
-            && if DENIED {
+            && if denied {
                 sectors == read_sectors
             } else {
                 sectors > read_sectors
@@ -716,7 +774,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     );
     // Kernel-counted: no disk read at all after startup without a grant.
     require(
-        if DENIED {
+        if denied {
             published[0] == startup_reads
         } else {
             published[0] > startup_reads
@@ -724,7 +782,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"DISK_READS_AFTER_STARTUP",
     );
 
-    if DENIED {
+    if denied {
         serial::write(b"TASKGRANT:DENIED:PASS\nTASKGRANT:HELPER_DENIED:PASS\n");
     } else {
         serial::write(
@@ -734,6 +792,9 @@ TASKGRANT:FORGED_ACTOR_DENIED:PASS\nTASKGRANT:HELPER_DENIED:PASS\n\
 TASKGRANT:CLOSE_REVOKES:PASS\nTASKGRANT:FORGED_RETIRE_DENIED:PASS\n\
 TASKGRANT:EXIT_RETIRES:PASS\n",
         );
+    }
+    if ASK {
+        serial::write(b"TASKGRANT:ASK_ROUTE:PASS\n");
     }
     serial::write(b"TASKGRANT:DENIED_NO_VOLUME_REQUEST:PASS\n");
 
@@ -768,7 +829,11 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
         b"FRAME_CLEANUP",
     );
     serial::write(b"TASKGRANT:CLEANUP:PASS\n");
-    serial::write(if DENIED {
+    serial::write(if ASK_DENIED {
+        b"TASKGRANT:CASE:VOLUME_ASK_DENIED:PASS\n"
+    } else if ASK {
+        b"TASKGRANT:CASE:VOLUME_ASK:PASS\n"
+    } else if DENIED {
         b"TASKGRANT:CASE:VOLUME_DENIED:PASS\n"
     } else if OBSERVE_CASE {
         b"TASKGRANT:CASE:VOLUME_SESSION_OBSERVE:PASS\n"
@@ -777,6 +842,17 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
     });
     serial::write(b"TASKGRANT:PASS\nM1:PASS\n");
     serial::exit(0x10)
+}
+
+/// K delta-2 note (#536): gate 2 opens only after the helper's N2 is in the
+/// log, so later serve calls can never push it past the log's capacity.
+#[cfg(feature = "test-task-grant-volume-session-observe")]
+fn helper_probed() -> bool {
+    session::probe_log::of(HELPER).1 == 1
+}
+#[cfg(not(feature = "test-task-grant-volume-session-observe"))]
+fn helper_probed() -> bool {
+    false
 }
 
 /// Dispatch-time classifier for `probe_log` (K, #536 issuecomment-7384209504):
@@ -872,7 +948,7 @@ fn probe_evidence(s: &State, owner: u64, helper: u64, n2_out: [u64; 5]) {
         broker_count >= 5
             && broker_log[..5] == broker_calls
             && serve_ok >= 1
-            && total == 6 + serve_ok,
+            && serve_ok.checked_add(6) == Some(total),
         b"SESSION_OF",
     );
     require(
