@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "26f932facc22dd57b9ef84ab54e3c9eb710f6b7c",
+  "assessment_basis": "parent_commit",
+  "branch": "ui-u03-acceptance-pack",
+  "task": "UI-U GOLF U03-6 (#667): U03 acceptance pack on CI's receipt for #719",
+  "previous_score": 46,
+  "criteria": [
+    "U03"
+  ],
+  "summary": "46/100 unchanged. The pack maps every U03 acceptance element (open, edit, rename, organize; correct permissions; specific deny copy; visible read-only state; correct history and location; refusals that leave stored data unchanged) to evidence: the hosted merge_group run 47180597482 at the landed commit 1f625139 (#719; write 10 phases, cold reopen 4, read-only 9, raw exit 33 each, every phase a full frame match against the host-rendered controller image), host tests and the local negative control. It references CI's receipt (#845) instead of copying hashes. Stated limits: no native phase renames an already saved document in a writable session (host test only); compact History and collection-name controls stay with #630 under U05. U03 stays open until the PR guard decides on formal acceptance; no human trial has run (U06). Evidence: docs/verification/u03-acceptance-pack-20261203/README.md."
+}
