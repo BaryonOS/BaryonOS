@@ -12,25 +12,25 @@
   },
   "checks": {
     "test": {
-      "command": "/bin/bash -lc 'PATH=/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH python3 -B tools/tokenguard.py run -- /home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo test --manifest-path services/net-protocol/Cargo.toml --locked'",
+      "command": "/bin/bash -lc 'PATH=<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH python3 -B tools/tokenguard.py run -- <home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo test --manifest-path services/net-protocol/Cargo.toml --locked'",
       "exit_code": 0,
       "log": "build/tokenguard/run-gptlni3r.log",
       "log_sha256": "0b0ef2ba91b045c8940645eb2b3b4e5dae9559c43661f4f3b04dda854bfa8f1c"
     },
     "clippy": {
-      "command": "/bin/bash -lc 'PATH=/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH python3 -B tools/tokenguard.py run -- /home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo clippy --manifest-path services/net-protocol/Cargo.toml --locked --all-targets -- -D warnings'",
+      "command": "/bin/bash -lc 'PATH=<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH python3 -B tools/tokenguard.py run -- <home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo clippy --manifest-path services/net-protocol/Cargo.toml --locked --all-targets -- -D warnings'",
       "exit_code": 0,
       "log": "build/tokenguard/run-e0k8vudo.log",
       "log_sha256": "bb4093b2feaf854f5dfdb554e0fb568d0413c16fb198dfd9580840da439cdc01"
     },
     "fmt": {
-      "command": "/bin/bash -lc 'PATH=/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH python3 -B tools/tokenguard.py run -- /home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo fmt --manifest-path services/net-protocol/Cargo.toml --all -- --check'",
+      "command": "/bin/bash -lc 'PATH=<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH python3 -B tools/tokenguard.py run -- <home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo fmt --manifest-path services/net-protocol/Cargo.toml --all -- --check'",
       "exit_code": 0,
       "log": "build/tokenguard/run-rdyiyyfk.log",
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "build": {
-      "command": "/bin/bash -lc 'PATH=/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH python3 -B tools/tokenguard.py run -- /home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo build --manifest-path services/net-protocol/Cargo.toml --locked --release --target x86_64-unknown-none'",
+      "command": "/bin/bash -lc 'PATH=<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin:$PATH python3 -B tools/tokenguard.py run -- <home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin/cargo build --manifest-path services/net-protocol/Cargo.toml --locked --release --target x86_64-unknown-none'",
       "exit_code": 0,
       "log": "build/tokenguard/run-gwco0ylo.log",
       "log_sha256": "e4d449f7b3d939bc4c9bbf2caa8cbeb9616fd7e45a73064ba698c7ed79a34b26"
