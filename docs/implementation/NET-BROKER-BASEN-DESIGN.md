@@ -1,9 +1,9 @@
 # FR-R02 BASE_n: slot re-binding design (draft for review)
 
-Status: proposal (N, 3 December 2026), not implemented, for review by K (kernel grant point), B (changed trust boundary), and R (24-hour runner, decision (d)). Not implemented. Amends the BASE_n bullet of
+Status: proposal (N, 3 December 2026), not implemented. **K: GO for option A with conditions** ([#779 issuecomment-7385518374](https://github.com/BaryonOS/BaryonOS/pull/779#issuecomment-7385518374)); B review of the post-boot grant pending. Originally for review by K (kernel grant point), B (changed trust boundary), and R (24-hour runner, decision (d)). Not implemented. Amends the BASE_n bullet of
 docs/implementation/NET-BROKER-BASELINE-MARKER.md once agreed.
 
-## Facts (code reading at 1f2c454e, not a traced run)
+## Facts (code reading at 1f2c454e; the Retire point is confirmed by a native trace)
 
 - The kernel binds the service's clients only at boot: `channel()` per app,
   service words `56+24i`/`+8`/`+16`, app slots 1 and 2 fixed (`network_service.rs`).
@@ -76,10 +76,30 @@ docs/implementation/NET-BROKER-BASELINE-MARKER.md once agreed.
 
 | Slice | Content | Owner / review |
 |---|---|---|
-| 5a | Kernel closes the slot's granted handles after the AFTER sample; native case: AFTER unchanged (6/0 PASS), the service reaches its tolerant retire path | K review |
-| 5b | Kernel re-grant at `cycle::begin`; `BASELINE_REBIND` negative case | K review, B review |
+| 5a | Kernel closes the slot's two recorded handles in `observe_exit` after `baseline::after`, before `process_died` (Ok or BadHandle only); native case: AFTER unchanged (6/0 PASS), the service reaches its tolerant retire path; contract sentence corrected | K review |
+| 5b | Kernel re-grant in the same pass as `spawn_process_from` (not at `cycle::begin`); names the generation-word offset; `BASELINE_REBIND` and quota/invalid negative cases | K review, B review |
 | 5c | Service generation intake, plus a negative test (change on a live slot) | N |
 | 5d | Two-cycle native profile: BASE_2 == BASE_1, PASS per cycle; leak in cycle 2 → LEAK | K; CI job |
+
+## K's conditions (GO for option A)
+
+1. **Close (5a):**
+   - `Engine::close(pid, handle)` is pid-scoped, and handles carry a generation, so a stale value only yields BadHandle.
+   - The kernel records the two handle values per slot and closes them in `observe_exit`, after `network::baseline::after` and before `process_died`.
+   - It accepts only Ok or BadHandle; anything else fails the run.
+2. **Re-grant (5b):**
+   - Done in the same kernel pass as `spawn_process_from`, using the boot `channel()` sequence and its rights, with no helper alias.
+   - Free check: `resolve(service, old) == BadHandle` for both recorded handles, together with the kernel record. Otherwise `NETSVC:FAIL:BASELINE_REBIND`.
+   - Quota or Invalid during the grant gets its own fail marker, never a panic.
+   - Publishing order: handles and PID first, the generation word last.
+   - Single-CPU only: `native-smp` together with the cycle profile is a `compile_error!` until release/acquire publishing exists.
+3. **BASE sample point (P1 kept; BASE_1 does not move).** One invariant for every n:
+   - ready word 400 is set;
+   - all cycle-n grants are in place;
+   - no cycle-n request has been handled (word 432 at its cycle-start value).
+   - Today's BASE_1 point meets it. The kernel asserts the invariant at both BASE_1 and BASE_n.
+   - This fixes R's runner rule to P1 for every BASE sample.
+4. Word 672 (sockets) stays untrusted data that can only fail a run.
 
 ## R's answers ([#749 issuecomment-7385183094](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7385183094))
 
