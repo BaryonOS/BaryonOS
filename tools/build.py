@@ -36,10 +36,12 @@ VOLUME_ARCHIVE_CASES = ("archive-export", "archive-restore", "archive-corrupt", 
 VOLUME_L2_CASES = ("l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut")
 # U05-N1 settings app replaces volume-app in these cases (tools/run_settings.py).
 VOLUME_SETTINGS_CASES = ("settings", "settings-recover")
+# S09 R5 destination stages on the device-1 disk (docs/implementation/S09-R5-DEST-FORMAT.md).
+VOLUME_DEST_CASES = ("dest-format",)
 VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
-                *VOLUME_ARCHIVE_CASES, *VOLUME_L2_CASES, *VOLUME_SETTINGS_CASES)
+                *VOLUME_ARCHIVE_CASES, *VOLUME_L2_CASES, *VOLUME_SETTINGS_CASES, *VOLUME_DEST_CASES)
 VOLUME_FEATURES = ("native-volume", *(f"test-volume-{case}" for case in VOLUME_CASES))
 SUPERVISOR_CASES = ("crash", "denied", "parent-exit", "quota", "wait")
 SUPERVISOR_FEATURES = ("native-supervisor", *(f"test-supervisor-{case}" for case in SUPERVISOR_CASES),
@@ -506,6 +508,18 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_VOLUME_APP_ELF": str(app.resolve()),
             "NOS_VOLUME_SERVICE_ELF": str(service.resolve()),
         }
+        if dest_profile(kernel_feature):
+            # S09 R5: the destination service and the test-only dialog (B's D3);
+            # their Cargo features come only from dest_service_features (G1).
+            dest_target = TARGET / "destination"
+            features = ",".join(f"destination-native/{name}" for name in dest_service_features(kernel_feature))
+            run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/destination/build.py"),
+                        "--features", features], "build-destination",
+                       extra_env={"CARGO_TARGET_DIR": str(dest_target)})
+            for name in ("service", "dialog"):
+                binary = dest_target / f"x86_64-unknown-none/release/dest-{name}"
+                qsim_report.update({f"dest_{name}_sha256": sha256(binary), f"dest_{name}_elf": inspect_user(binary)})
+                extra_env[f"NOS_DEST_{name.upper()}_ELF"] = str(binary.resolve())
     elif kernel_feature in SUPERVISOR_FEATURES:
         from build_users import inspect_user
         supervisor_target = TARGET / "supervisor"
