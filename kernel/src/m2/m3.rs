@@ -894,6 +894,12 @@ fn process_elf(slot: usize) -> &'static [u8] {
         // A03 slice 1: the task-grant client ELF as the role-3 TEST dialog stub.
         #[cfg(feature = "test-task-grant-volume-ask")]
         4 => KEYRING_SERVICE_ELF,
+        // P04 box 2: the NAS probe ELF in its screen role (startup word 120).
+        #[cfg(any(
+            feature = "test-system-nas-overview",
+            feature = "test-system-nas-overview-unbound"
+        ))]
+        4 => SYSTEM_APP_ELF,
         _ => panic!("system workers are launched by init"),
     }
 }
@@ -1107,6 +1113,12 @@ impl State {
             feature = "native-system-images",
             feature = "test-task-grant-volume-ask"
         )) {
+            5
+        } else if cfg!(any(
+            feature = "test-system-nas-overview",
+            feature = "test-system-nas-overview-unbound"
+        )) {
+            // P04 box 2 (K c7386214864): slot 4 is the LP-21 screen.
             5
         } else if cfg!(feature = "native-system") {
             4
