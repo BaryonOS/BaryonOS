@@ -355,6 +355,8 @@ def scan_files(root: Path, directory: Path, physical: bool = True) -> list[str]:
                                 "(default deny)")
                 continue
             problems.extend(scan_bytes(label, data, physical))
+        elif not path.is_dir():  # FIFO, socket or device: never opened, as reading a FIFO can block
+            problems.append(f"{_shown(label, physical)[0]}: special file (default deny)")
     return problems
 
 
@@ -1100,10 +1102,11 @@ def validate_record(name: str | Path, root: Path = ROOT) -> dict:
 
 
 def _validate_record(name: str, root: Path, active: frozenset[str]) -> dict:
-    _require(is_record_path(name), f"{name}: records must be docs/verification/<dir>/{RECORD_GLOB}")
+    shown = _shown(name, True)[0]  # a record path that hits a privacy rule is never echoed
+    _require(is_record_path(name), f"{shown}: records must be docs/verification/<dir>/{RECORD_GLOB}")
     path = repo_file(root, name)
     _require(is_record_path(path.relative_to(root).as_posix()),
-             f"{name}: records must be docs/verification/<dir>/{RECORD_GLOB}")
+             f"{shown}: records must be docs/verification/<dir>/{RECORD_GLOB}")
     data = _read(path, MAX_JSON)
     # Publication gate: every file in the record directory must pass the privacy scan, before any signature work.
     leaks = scan_files(root, path.parent)
@@ -1231,7 +1234,13 @@ def check(root: Path = ROOT) -> dict:
         try:
             accepted.append(validate_record(name, root))
         except (EvidenceError, OSError) as error:
-            errors.append(f"{name}: {error}")
+            # Neither the record path nor an OSError text (an absolute local path) may republish what the scan
+            # redacts: a record directory named after a MAC address must not leak through --check.
+            label, found = _shown(name, True)
+            text = (error.strerror or "unreadable") if isinstance(error, OSError) else str(error)
+            for part in (name, PurePosixPath(name).parent.as_posix()) if found else ():
+                text = text.replace(part, "<redacted-name>")
+            errors.append(f"{label}: {text}")
     if errors:
         raise EvidenceError("rejected physical evidence: " + "; ".join(errors))
     return dict(

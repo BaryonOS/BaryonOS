@@ -823,6 +823,18 @@ class SignedEvidenceTests(unittest.TestCase):
         self.assertEqual(sorted(s["protocol"] for s in hw_evidence.check(self.root)["accepted"]),
                          ["H05-S5", "HW-INV"])
 
+    def test_check_never_echoes_a_sensitive_record_path(self):
+        mac = "-".join(["0a", "1b", "2c", "3d", "4e", "5f"])
+        unsigned = self.root / self.fixture.record()
+        directory = self.root / "docs" / "verification" / mac
+        directory.mkdir(parents=True)
+        (directory / unsigned.name).write_bytes(unsigned.read_bytes())
+        with self.assertRaises(hw_evidence.EvidenceError) as caught:
+            hw_evidence.check(self.root)
+        message = str(caught.exception)
+        self.assertIn("<redacted-name>: privacy scan rejected the record directory", message)
+        self.assertNotIn(mac, message)
+
     def test_signature_rules(self):
         self.rejects(self.fixture.record(), "unsigned")
         self.rejects(self.signed(signer="intruder@example.test"), "unknown signer")
