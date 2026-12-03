@@ -113,10 +113,15 @@ The values below were read at `origin/main` `39d7056e`.
   allowed only after the authenticated `Info` and before the first paint (`frame == 0`,
   `next_tile == 0`). It fails with `Configuration` when the transport has no deadline
   (`reply_deadline` returns `None`, that is, no ABI 1.10 wait), so batching never runs
-  without the batch deadline (§7 B). Materiaal calls it only in the window-session profile
-  (bootstrap word 656 == 1), at the same place where it already calls `enable_retained()`,
-  and repeats it in `rebind_presentation` next to the existing `enable_retained()` repeat,
-  because every rebind creates a new session.
+  without the batch deadline (§7 B). The native transport has a deadline exactly when the
+  kernel ABI supports `ipc_wait` (`supports_ipc_wait`, ABI 1.10 and later). Materiaal calls
+  it only in the window-session profile (bootstrap word 656 == 1), at the same place where
+  it already calls `enable_retained()`, and repeats it in `rebind_presentation` next to the
+  existing `enable_retained()` repeat, because every rebind creates a new session.
+  Materiaal treats `Configuration` as fatal, as it does for `enable_retained()` today
+  (`fail(11)` at start-up, a closed session and `Error::Surface` in
+  `rebind_presentation`). There is no silent per-tile fallback in the batched profile, so a
+  profile without the deadline fails visibly instead of measuring version 1.
 - **Receiver opt-in.** Only the window-session compositor constructs batch-capable
   receivers. The legacy desktop compositor keeps `Receiver::new` and accepts version 1
   only. Its code does not change.
@@ -255,10 +260,15 @@ before the closing tile.
   - `batch_start`: the client's monotonic tick, read through the existing
     `reply_deadline` before the batch's first `Begin` or `SolidBegin` is sent. The batch
     deadline is D = `batch_start + 150` (`REPLY_DEADLINE_TICKS`), once per batch.
-  - During sends, every `EAGAIN` retry reads the clock with `reply_deadline(0)`, an
-    existing call with no new system call, and fails with `Interrupted` once the clock
-    reaches D. The `delivery` value is the one today's `send` reports. The poll budget stays
-    the second bound.
+  - During sends, every `EAGAIN` retry reads the clock with `reply_deadline(0)` and fails
+    with `Interrupted` once the clock reaches D. This adds no system call number, but it
+    costs one extra clock call, a kernel entry, per `EAGAIN` retry; the `EAGAIN` count
+    reported in §10 therefore also counts these calls. The poll budget stays the second
+    bound.
+  - The `published` flag that selects the `delivery` value is batch-scoped: once any message
+    of the batch has been sent, a later failure reports `Enqueued`, because earlier tiles of
+    the batch may already have been blitted. `NotEnqueued` is reported only when no message
+    of the batch was sent. Materiaal does not branch on `NotEnqueued` today.
   - The reply wait uses `wait_receive(receive, D)`, followed by one final receive as today.
   - Batching requires the ABI 1.10 deadline (§4.1).
 - *Compositor times* (unchanged): `begin_i` is the pass time at which tile i's `Begin` or
@@ -284,6 +294,11 @@ before the closing tile.
     (§10);
   - if the batch duration approaches 150 ticks, the cap is lowered through a new design
     note. The deadline is not raised.
+
+  For scale: #778 measured about 1000 client blits in a 491.4 ms frame, about 0.5 ms per
+  blit transaction including its reply wait, so a four-tile batch is expected to take a
+  few milliseconds. The implementation PR states the monotonic tick length of the measured
+  profile, so the 150-tick bound can be compared in the same unit.
 - *Stalled compositor*:
   - If the batch fits in the queue, the client waits until D and fails with
     `Interrupted { delivery: Enqueued }` after one final receive.
@@ -365,7 +380,12 @@ calculator, image-viewer and legacy compositor adapter tests.
     for a deferred commit; `TrackedReceiver` clears its pending flags on every retire.
   - `sdk/examples/materiaal/src/{lib,main}.rs`: batch collector in `step_interactive`;
     opt-in under word 656 and again in `rebind_presentation`.
-  - Materiaal and window-session tests.
+  - Materiaal and window-session tests. The host test transports behind A1, A3 and D3
+    (`ui/surface-protocol/tests/client.rs`,
+    `sdk/examples/materiaal/tests/retained_digest.rs`) gain a deterministic clock through a
+    `reply_deadline` override, as `sdk/examples/materiaal/tests/chain.rs` and the in-file
+    `client.rs` tests already have. Without it, `enable_batched` returns `Configuration`
+    there (B4).
 - **Unchanged:** `sdk/examples/compositor` (legacy desktop, version 1),
   `sdk/examples/calculator`, `sdk/examples/image-viewer`,
   `sdk/examples/window-session/src/probe.rs` and the diagnostic one-tile `step`.
@@ -387,8 +407,10 @@ calculator, image-viewer and legacy compositor adapter tests.
    - **Primary outcome.** `DIAG_F_WALL` per full frame, MDD 24 ms.
    - **Blocking secondary outcome (C).** Host `last_input_to_verified_app_image_s` for the
      editor and reopened phases, MDD 0.03 s.
-   - **Validity.** Raw exit 33 and every functional check passed in every run, and zero
-     spurious Delivery errors.
+   - **Validity.** Raw exit 33 and every functional check passed in every run, zero
+     spurious Delivery errors, and batching engaged in the "after" arm: the number of
+     replies per dense frame is at most the frame's tile count divided by four, rounded up,
+     plus its `Retain` transactions.
    - **Reported only.** The `EAGAIN` count and the maximum batch duration from
      `batch_start` to the reply (§7 B).
 4. Run and results PR. A result is a diagnostic until U02 is measured on the physical
