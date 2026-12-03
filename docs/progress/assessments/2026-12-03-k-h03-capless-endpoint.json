@@ -4,6 +4,6 @@
   "assessment_basis": "parent_commit",
   "branch": "claude/k-h03-capless-endpoint-20261203",
   "task": "H03-T3b row 1 (owner decision #564 issuecomment-7227712309): capability-core gains a boot-only capless endpoint whose send refuses every capability-bearing message with Access before any transfer, node or queue change; ordinary endpoints and IPC are unchanged",
-  "previous_score": 43,
-  "summary": "43/100 unchanged. Host tests cover the refusal with a full receiver table, atomicity, error order, object-reuse reset and digest coverage; a mutation that disables the check turns the refusal test red. H03 stays open: the VM-SND-1 kernel manifest (H row 2), native audio evidence and independent review remain."
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host tests cover the refusal with a full receiver table, atomicity, error order, object-reuse reset and digest coverage; a mutation that disables the check turns the refusal test red. H03 stays open: the VM-SND-1 kernel manifest (H row 2), native audio evidence and independent review remain."
 }
