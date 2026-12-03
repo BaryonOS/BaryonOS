@@ -61,6 +61,26 @@
         "source": "run-report"
       },
       {
+        "name": "OVMF_CODE.fd (pflash unit 0, read-only; from OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd; all legs)",
+        "sha256": "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083",
+        "source": "run-report"
+      },
+      {
+        "name": "OVMF_VARS.template.fd (copied to pflash unit 1; from OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd; all legs)",
+        "sha256": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e",
+        "source": "run-report"
+      },
+      {
+        "name": "VGA.rom (VGA option ROM, SeaBIOS vgabios-stdvga.bin; all legs)",
+        "sha256": "4eecd8e752efc02c6c0fe87eb92bf66934cb9ea67b0e1bc41e86f8430c8bf8a0",
+        "source": "run-report"
+      },
+      {
+        "name": "bios-256k.bin (staged in the -L directory, not the boot firmware; all legs)",
+        "sha256": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+        "source": "run-report"
+      },
+      {
         "name": "serial log, write leg",
         "sha256": "d8edc46bb06fe68d72bcde4c50cf176f557ef912698da1db7c04b4ba75e16a6a",
         "source": "run-report"
@@ -132,7 +152,7 @@
           ],
           "qemu_machine": "pc-q35-8.2",
           "accelerator": "tcg,thread=single",
-          "firmware": "SeaBIOS bios-256k.bin",
+          "firmware": "OVMF 2024.02-2ubuntu0.10 (4M CODE+VARS pflash, BOOTX64.EFI from the fat:esp ESP); SeaBIOS 1.16.3-2 supplies the VGA option ROM and the staged bios-256k.bin",
           "harness_timeout_s": 900
         }
       },
@@ -151,7 +171,7 @@
     "toolchain": {
       "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
       "qemu": "QEMU 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)",
-      "ovmf": "ovmf 2024.02-2ubuntu0.10 installed; this leg boots SeaBIOS 1.16.3-2",
+      "ovmf": "ovmf 2024.02-2ubuntu0.10; boot firmware of all legs (OVMF_CODE_4M.fd and OVMF_VARS_4M.fd); seabios 1.16.3-2 supplies VGA.rom and the staged bios-256k.bin",
       "runner_image": "ubuntu-24.04 20261129.29.1 (runner 2.338.2)"
     }
   },
@@ -194,22 +214,22 @@
         }
       }
     ],
-    "acceptance": "Hosted half of U03 at the landed SHA: PR #719 had U delta GO (issuecomment 7387020380) and B delta GO (issuecomment 7389032913) and the guard's green; acceptance of U03 itself is for U and the PR guard, not this receipt."
+    "acceptance": "Hosted half of U03 at the landed SHA: on PR #719, U's delta GO (issuecomment 7387020380) was given at head 526533d4 and B's delta GO (issuecomment 7389032913) covers 526533d4 -> 2a111d74, the head the guard's green and the merge applied to; acceptance of U03 itself is for U and the PR guard, not this receipt."
   },
   "diagnostics": [
     {
-      "case": "read-only refusal",
-      "excerpt": "WINDOW:VOLUME:READ_ONLY:00000000000000000001\nWINDOW:VOLUME:REJECTED:00000000000000000003\nWINDOW:VOLUME:COMMITS:00000000000000000000\nWINDOW:VOLUME:UNKNOWN:00000000000000000000\nWINDOW:VOLUME:UNCERTAIN:00000000000000000000\nWINDOW:BLOCK:WRITES:00000000000000000000\nWINDOW:BLOCK:FLUSHES:00000000000000000000\nWINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS"
+      "case": "read-only refusal (read-only serial, contiguous lines 4452-4464)",
+      "excerpt": "WINDOW:VOLUME:READ_ONLY:00000000000000000001\nWINDOW:VOLUME:REJECTED:00000000000000000003\nWINDOW:VOLUME:COMMITS:00000000000000000000\nWINDOW:VOLUME:UNKNOWN:00000000000000000000\nWINDOW:VOLUME:UNCERTAIN:00000000000000000000\nWINDOW:BLOCK:WRITES:00000000000000000000\nWINDOW:BLOCK:FLUSHES:00000000000000000000\nWINDOW:RESTARTS:00000000000000000000\nWINDOW:LIVE_PROCESSES:00000000000000000000\nWINDOW:LIVE_HANDLES:00000000000000000000\nWINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS"
     }
   ],
   "reproduction": {
     "commands": [
       "git checkout 1f625139613abedf03ca87c4f11ce50ef76db160",
-      "NOS_BUILD_DIR=build/window-session-ci/library python3 -B -u tools/build.py --kernel-feature native-window-session-probe",
-      "NOS_BUILD_DIR=build/window-session-ci/library python3 -B -u tools/run_window_session.py --library --timeout 900 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin",
-      "NOS_BUILD_DIR=build/window-session-ci/library python3 -B -u tools/run_window_session.py --library --library-cold-parent <write run directory> --timeout 900 (same ROM flags)",
-      "NOS_BUILD_DIR=build/window-session-ci/library-readonly python3 -B -u tools/build.py --kernel-feature test-window-session-readonly",
-      "NOS_BUILD_DIR=build/window-session-ci/library-readonly python3 -B -u tools/run_window_session.py --readonly --readonly-parent <write run directory> --timeout 900 (same ROM flags)",
+      "NOS_QEMU_MACHINE=pc-q35-8.2 OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd NOS_BUILD_DIR=build/window-session-ci/library NOS_TARGET_DIR=target/window-session-ci-library-native python3 -B -u tools/build.py --kernel-feature native-window-session-probe",
+      "NOS_QEMU_MACHINE=pc-q35-8.2 OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd NOS_BUILD_DIR=build/window-session-ci/library NOS_TARGET_DIR=target/window-session-ci-library-native python3 -B -u tools/run_window_session.py --library --timeout 900 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin",
+      "NOS_QEMU_MACHINE=pc-q35-8.2 OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd NOS_BUILD_DIR=build/window-session-ci/library NOS_TARGET_DIR=target/window-session-ci-library-native python3 -B -u tools/run_window_session.py --library --library-cold-parent <write run directory> --timeout 900 (same ROM flags)",
+      "NOS_QEMU_MACHINE=pc-q35-8.2 OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd NOS_BUILD_DIR=build/window-session-ci/library-readonly NOS_TARGET_DIR=target/window-session-ci-library-readonly-native python3 -B -u tools/build.py --kernel-feature test-window-session-readonly",
+      "NOS_QEMU_MACHINE=pc-q35-8.2 OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd NOS_BUILD_DIR=build/window-session-ci/library-readonly NOS_TARGET_DIR=target/window-session-ci-library-readonly-native python3 -B -u tools/run_window_session.py --readonly --readonly-parent <write run directory> --timeout 900 (same ROM flags)",
       "sha256sum <write run directory>/volume.img <read-only run directory>/volume.img; compare with each other and with the write report's volume_sha256",
       "Exact environment and assertions: .github/workflows/native-window-session.yml job native-window-session, matrix mode library, at 1f625139"
     ],
