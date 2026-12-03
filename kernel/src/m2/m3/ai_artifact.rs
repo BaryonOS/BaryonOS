@@ -18,7 +18,9 @@
 //! synthetic artifact proves the mechanism, not model integrity.
 use super::*;
 use capability_core::Error;
-use kernel_core::artifact::{ArtifactError, Binding, Registry, State as Life, READ_CHUNK};
+use kernel_core::artifact::{
+    check_manifest, ArtifactError, Binding, Registry, Role, State as Life, READ_CHUNK,
+};
 use kernel_core::{ARTIFACT_QUOTA, USER_QUOTA};
 
 const ID: u16 = 1;
@@ -50,6 +52,29 @@ const PRINCIPALS: [(&[u8], Class); 3] = [
 enum Right {
     Map,
     Verify,
+    /// `0xA4`/`0xA5` exist only in the load sub-feature (K, contract §L01).
+    #[cfg(feature = "native-ai-artifact-load")]
+    Fill,
+}
+/// Manifest principal ids: the kernel's name for a manifest entry, recorded at
+/// launch and stable across PID and slot (B, R3c wiring condition). Disjoint
+/// from every slot index, so a slot used as a key can never match.
+const PRINCIPAL_ID: [u64; 3] = [0x4C01_0001, 0x4C01_0002, 0x4C01_0003];
+const _: () = assert!(PRINCIPAL_ID[0] > 0xFF && PRINCIPAL_ID[1] > 0xFF && PRINCIPAL_ID[2] > 0xFF);
+/// The artifact rights of the manifest, keyed on the principal id (never the
+/// PID or the slot). Checked at manifest load (B C-R3c) and the only source
+/// of a grant.
+const ARTIFACT_MANIFEST: [(u64, Role); 2] = [
+    (PRINCIPAL_ID[VERIFIER], Role::Verify),
+    (PRINCIPAL_ID[HOLDER], Role::Map),
+];
+const fn role(right: Right) -> Role {
+    match right {
+        Right::Map => Role::Map,
+        Right::Verify => Role::Verify,
+        #[cfg(feature = "native-ai-artifact-load")]
+        Right::Fill => Role::Fill,
+    }
 }
 
 // Probe command page (DATA). +0..+31 keep their M3 meaning (+16 pattern).
@@ -140,6 +165,13 @@ struct Fault {
 struct Store {
     registry: Registry,
     grants: [Option<Grant>; 4],
+    /// Launch record: `(pid, manifest entry)` of every live process, written
+    /// when the kernel launches an entry and cleared when that PID is torn
+    /// down. The only source of a process's principal (never its slot).
+    launched: [Option<(u64, usize)>; 3],
+    /// Test 13, entry != slot: the registry grant count before the holder
+    /// entry was relaunched into the peer slot, while that process lives.
+    relaunch: Option<u16>,
     /// The one process linked to PDPT entry 2, with its binding.
     link: Option<(u64, Binding)>,
     tables: [u64; TABLES],
@@ -162,6 +194,8 @@ struct Store {
     ipc_endpoint: u64,
     /// The 32 bytes the last `artifact_verify` call received.
     submitted: [u8; 32],
+    /// Free frames before the live generation's reservation.
+    reserve_free: usize,
 }
 static mut STORE: Store = Store {
     registry: match Registry::new(ID) {
@@ -169,6 +203,8 @@ static mut STORE: Store = Store {
         Err(_) => panic!("artifact id"),
     },
     grants: [None; 4],
+    launched: [None; 3],
+    relaunch: None,
     link: None,
     tables: [0; TABLES],
     stage: 0,
@@ -187,6 +223,7 @@ static mut STORE: Store = Store {
     released: 0,
     ipc_endpoint: 0,
     submitted: [0; 32],
+    reserve_free: 0,
 };
 /// Ordered artifact frames; separate from `STORE` so the `artifact_read`
 /// copy callback can read it while the registry is mutably borrowed.
@@ -241,7 +278,7 @@ fn artifact_error(e: ArtifactError) -> i64 {
         ArtifactError::Mismatch => E_MISMATCH,
         ArtifactError::Busy => E_BUSY,
         ArtifactError::Fault => E_FAULT,
-        ArtifactError::Invalid => E_INVAL,
+        ArtifactError::Invalid | ArtifactError::Exclusive => E_INVAL,
         ArtifactError::Frames(_) => E_STATE,
     }
 }
@@ -261,18 +298,8 @@ fn sealed_owner(binding: Binding, sealed: bool) -> Owner {
 /// Create, reserve, fill, seal and build the shared tables of the next
 /// generation. Nothing is linked; the verifier reads before anything maps.
 fn create(s: &mut State) -> Binding {
-    let binding = store()
-        .registry
-        .create(LENGTH, REFERENCE)
-        .unwrap_or_else(|_| fail(b"CREATE"));
-    let before = s.free_count();
-    s.frames
-        .allocate_many(sealed_owner(binding, false), pages(), paging::zero_dynamic)
-        .unwrap_or_else(|_| fail(b"RESERVE"));
+    let binding = create_filling(s);
     let artifact = store().registry.artifact_mut().unwrap();
-    artifact
-        .begin_fill()
-        .unwrap_or_else(|_| fail(b"BEGIN_FILL"));
     // The kernel test fill goes through the same bounded fill counter as the
     // ring-3 filler (R3b, K): `seal` refuses until every byte was written.
     // Chunks are page-aligned multiples of `READ_CHUNK`, so each page is
@@ -302,7 +329,29 @@ fn create(s: &mut State) -> Binding {
             })
             .unwrap_or_else(|_| fail(b"FILL"));
     }
-    // An exhausted budget refuses one more page of this generation.
+    store()
+        .registry
+        .artifact_mut()
+        .unwrap()
+        .seal(s.frames)
+        .unwrap_or_else(|_| fail(b"SEAL"));
+    sealed_tables(s, binding);
+    binding
+}
+
+/// Next generation, reserved and `Filling`, with nothing written yet: the
+/// kernel test fill or the ring-3 filler (`0xA4`) writes it, never both.
+fn create_filling(s: &mut State) -> Binding {
+    let binding = store()
+        .registry
+        .create(LENGTH, REFERENCE)
+        .unwrap_or_else(|_| fail(b"CREATE"));
+    store().reserve_free = s.free_count();
+    s.frames
+        .allocate_many(sealed_owner(binding, false), pages(), paging::zero_dynamic)
+        .unwrap_or_else(|_| fail(b"RESERVE"));
+    // An exhausted budget refuses one more page of this generation
+    // (before the seal, while the reservation is still `Filling`).
     let mut extra = [0u64; 1];
     require(
         s.frames.allocate_many(
@@ -312,8 +361,18 @@ fn create(s: &mut State) -> Binding {
         ) == Err(kernel_core::Error::Quota),
         b"BUDGET_FULL",
     );
-    let artifact = store().registry.artifact_mut().unwrap();
-    artifact.seal(s.frames).unwrap_or_else(|_| fail(b"SEAL"));
+    store()
+        .registry
+        .artifact_mut()
+        .unwrap()
+        .begin_fill()
+        .unwrap_or_else(|_| fail(b"BEGIN_FILL"));
+    binding
+}
+
+/// After `seal`: the shared read-only tables of `binding`, audited, and the
+/// exact frame account of the reservation.
+fn sealed_tables(s: &mut State, binding: Binding) {
     let (pd, count) = paging::build_artifact_tables(
         s.frames,
         binding.id,
@@ -331,7 +390,7 @@ fn create(s: &mut State) -> Binding {
         pages(),
     );
     require(
-        before - s.free_count() == PAGES + TABLES,
+        store().reserve_free - s.free_count() == PAGES + TABLES,
         b"RESERVE_ACCOUNT",
     );
     print_number(b"AIART:GENERATION:", u64::from(binding.generation));
@@ -339,7 +398,6 @@ fn create(s: &mut State) -> Binding {
     print_number(b"AIART:TABLES:", TABLES as u64);
     print_number(b"AIART:LENGTH:", LENGTH);
     pass(b"FILL_SEAL");
-    binding
 }
 
 /// Release with zero links, free tables and frames through the zeroing
@@ -386,33 +444,68 @@ fn release(s: &mut State) {
 
 // ---- principals and grants ----
 
-fn register(s: &State, slot: usize) {
+/// Record that the kernel launched manifest `entry` as the process in `slot`
+/// (this fixture launches and relaunches entry `e` into slot `e`).
+fn register(s: &State, slot: usize, entry: usize) {
+    let pid = s.processes[slot].pid;
     m4::engine()
-        .register(s.processes[slot].pid)
+        .register(pid)
         .unwrap_or_else(|_| fail(b"REGISTER"));
-    store().lifetimes += 1;
+    let st = store();
+    require(
+        st.launched
+            .iter()
+            .flatten()
+            .all(|&(p, e)| p != pid && e != entry),
+        b"LAUNCH_RECORD",
+    );
+    let free = st
+        .launched
+        .iter_mut()
+        .find(|r| r.is_none())
+        .unwrap_or_else(|| fail(b"LAUNCH_TABLE"));
+    *free = Some((pid, entry));
+    st.lifetimes += 1;
 }
-/// Manifest grant: only a named `System` principal, never an `App` one.
+/// The manifest entry the kernel launched as `pid`, if it is live.
+fn entry_of(pid: u64) -> Option<usize> {
+    store()
+        .launched
+        .iter()
+        .flatten()
+        .find(|r| r.0 == pid)
+        .map(|r| r.1)
+}
+/// Manifest grant: only a launched, named `System` principal, never an `App`
+/// one, and only the one right the manifest gives that principal. Every
+/// refusal, including the registry's, happens before the engine is touched.
 fn grant(s: &State, slot: usize, right: Right) -> Result<u64, ()> {
-    if PRINCIPALS[slot].1 != Class::System {
+    let pid = s.processes[slot].pid;
+    let entry = entry_of(pid).ok_or(())?;
+    let principal = PRINCIPAL_ID[entry];
+    if PRINCIPALS[entry].1 != Class::System
+        || !ARTIFACT_MANIFEST.contains(&(principal, role(right)))
+    {
         return Err(());
     }
-    let pid = s.processes[slot].pid;
+    // The registry is keyed on the launch-recorded principal id, never the
+    // PID or the slot.
+    let registry = &mut store().registry;
+    let binding = match right {
+        #[cfg(feature = "native-ai-artifact-load")]
+        Right::Fill => registry.grant_fill(principal),
+        _ => registry.grant(principal),
+    }
+    .map_err(|_| ())?;
     let engine = m4::engine();
     let handle = match right {
         Right::Map => engine.create_artifact_map(pid),
         Right::Verify => engine.create_artifact_verify(pid),
+        #[cfg(feature = "native-ai-artifact-load")]
+        Right::Fill => engine.create_artifact_fill(pid),
     }
     .unwrap_or_else(|_| fail(b"GRANT_ENGINE"));
-    let key = match right {
-        Right::Map => engine.check_artifact_map(pid, handle),
-        Right::Verify => engine.check_artifact_verify(pid, handle),
-    }
-    .unwrap_or_else(|_| fail(b"GRANT_KEY"));
-    let binding = store()
-        .registry
-        .grant(pid)
-        .unwrap_or_else(|_| fail(b"GRANT_REGISTRY"));
+    let key = check(pid, handle, right).unwrap_or_else(|_| fail(b"GRANT_KEY"));
     let free = store()
         .grants
         .iter_mut()
@@ -440,13 +533,20 @@ fn grant_of(pid: u64, right: Right) -> Option<Grant> {
 
 /// Rights through the capability engine, then the handle's binding to the
 /// live generation. Returns the binding; nothing changes on refusal.
-fn authorize(pid: u64, handle: u64, right: Right) -> Result<Binding, i64> {
+fn check(pid: u64, handle: u64, right: Right) -> Result<u64, Error> {
     let engine = m4::engine();
-    let key = match right {
+    match right {
         Right::Map => engine.check_artifact_map(pid, handle),
         Right::Verify => engine.check_artifact_verify(pid, handle),
+        #[cfg(feature = "native-ai-artifact-load")]
+        Right::Fill => engine.check_artifact_fill(pid, handle),
     }
-    .map_err(error)?;
+}
+/// The engine check comes first, before any registry or artifact access
+/// (B condition 6), and the binding comes only from the grant recorded for
+/// that exact capability object, never from caller arguments (condition 7).
+fn authorize(pid: u64, handle: u64, right: Right) -> Result<Binding, i64> {
+    let key = check(pid, handle, right).map_err(error)?;
     let grant = grant_of(pid, right)
         .filter(|g| g.key == key)
         .ok_or(E_REVOKED)?;
@@ -462,6 +562,10 @@ pub(super) fn syscall(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> (
         0xA1 => verify(s, slot, a),
         0xA2 => read(s, slot, a),
         0xA3 => unmap(s, slot, a),
+        #[cfg(feature = "native-ai-artifact-load")]
+        0xA4 => fill_write(s, slot, a),
+        #[cfg(feature = "native-ai-artifact-load")]
+        0xA5 => fill_seal(s, slot, a),
         _ => Err(E_NOSYS),
     };
     match result {
@@ -599,6 +703,103 @@ fn copy_out(plan: &user::ArtifactReadPlan, offset: u64, n: u64) -> Result<(), ()
     Ok(())
 }
 
+/// `0xA4 artifact_write(handle, src, len)`: FILL right first, then the
+/// arguments (`a[3..6] == 0`), then the whole source plan before any byte is
+/// copied at the kernel-held fill counter. No clamping, no partial write.
+#[cfg(feature = "native-ai-artifact-load")]
+fn fill_write(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
+    let pid = s.processes[slot].pid;
+    let binding = authorize(pid, a[0], Right::Fill)?;
+    let length = a[2];
+    if !(1..=kernel_core::user::ARTIFACT_READ_MAX).contains(&length)
+        || a[3..].iter().any(|x| *x != 0)
+    {
+        return Err(E_INVAL);
+    }
+    let p = &s.processes[slot];
+    let frames = &*s.frames;
+    let plan = user::artifact_write_plan(a[1], length, pid, |va| {
+        let (physical, writable, _, user) = p.paging.as_ref()?.permissions(va)?;
+        let page = physical & !(PAGE - 1);
+        let Owner::User(owner, _) = frames.owner(page).ok()? else {
+            return None;
+        };
+        Some(user::PageAccess {
+            physical: page,
+            owner,
+            user,
+            writable,
+        })
+    })
+    .map_err(|_| E_FAULT)?;
+    store()
+        .registry
+        .artifact_mut()
+        .unwrap()
+        .write(binding, length, |offset, n| copy_in(&plan, offset, n))
+        .map_err(artifact_error)
+}
+
+/// Copy `n` bytes from the prevalidated filler pages of `plan` into the
+/// `Filling` frames at `[offset, offset + n)`. Infallible after the plan.
+#[cfg(feature = "native-ai-artifact-load")]
+fn copy_in(plan: &user::ArtifactReadPlan, offset: u64, n: u64) -> Result<(), ()> {
+    // SAFETY: Same serialized single-CPU lifetime as `store`; the bounce page
+    // is used only inside this call and never aliased.
+    let bounce = unsafe { &mut *ptr::addr_of_mut!(BOUNCE) };
+    let mut dest = offset;
+    let mut left = n as usize;
+    for chunk in &plan.chunks[..plan.count] {
+        if left == 0 {
+            break;
+        }
+        let take = chunk.length.min(left);
+        paging::physical_read(chunk.physical, |src| {
+            for (i, byte) in bounce[..take].iter_mut().enumerate() {
+                // SAFETY: Planned filler-owned user page and in-page range;
+                // IF=0, one thread; the kernel only reads it.
+                *byte = unsafe { src.add(chunk.offset + i).read_volatile() };
+            }
+        });
+        let mut done = 0;
+        while done < take {
+            let index = (dest / PAGE) as usize;
+            let within = (dest % PAGE) as usize;
+            let part = (PAGE as usize - within).min(take - done);
+            paging::physical(pages()[index], |page| {
+                for i in 0..part {
+                    // SAFETY: Exclusively owned artifact frame in `Filling`,
+                    // never user-visible or a DMA target; byte inside the page.
+                    unsafe { page.add(within + i).write_volatile(bounce[done + i]) };
+                }
+            });
+            done += part;
+            dest += part as u64;
+        }
+        left -= take;
+    }
+    Ok(())
+}
+
+/// `0xA5 artifact_seal(handle)`: FILL right first, then `a[1..6] == 0`, then
+/// `Artifact::seal` (`Incomplete` until every byte was written), and only
+/// then the shared read-only tables. Never automatic.
+#[cfg(feature = "native-ai-artifact-load")]
+fn fill_seal(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
+    let binding = authorize(s.processes[slot].pid, a[0], Right::Fill)?;
+    if a[1..].iter().any(|x| *x != 0) {
+        return Err(E_INVAL);
+    }
+    store()
+        .registry
+        .artifact_mut()
+        .unwrap()
+        .seal(s.frames)
+        .map_err(artifact_error)?;
+    sealed_tables(s, binding);
+    Ok(0)
+}
+
 fn unmap(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
     if a[1..].iter().any(|x| *x != 0) {
         return Err(E_INVAL);
@@ -640,11 +841,7 @@ pub(super) fn after_close(s: &mut State, slot: usize) {
         if g.pid != pid {
             continue;
         }
-        let engine = m4::engine();
-        let live = match g.right {
-            Right::Map => engine.check_artifact_map(pid, g.handle),
-            Right::Verify => engine.check_artifact_verify(pid, g.handle),
-        };
+        let live = check(pid, g.handle, g.right);
         if live == Ok(g.key) {
             continue;
         }
@@ -700,6 +897,11 @@ pub(super) fn detach(pid: u64, address: &mut Paging) {
     require(address.artifact_entry() == 0, b"DETACH_ENTRY");
     // One borrow of the store; `grants` and `registry` are disjoint fields.
     let st = store();
+    for record in st.launched.iter_mut() {
+        if record.is_some_and(|r| r.0 == pid) {
+            *record = None;
+        }
+    }
     for entry in st.grants.iter_mut() {
         if let Some(g) = *entry {
             if g.pid == pid {
@@ -828,11 +1030,16 @@ fn take_exit(slot: usize, why: &[u8]) {
     require(code == 0, why);
 }
 fn respawn(s: &mut State, slot: usize) {
+    launch(s, slot, slot);
+}
+/// Launch manifest `entry` as a new process in the dead `slot` (every slot
+/// runs the same probe image, so any entry fits any slot).
+fn launch(s: &mut State, slot: usize, entry: usize) {
     require(s.processes[slot].status == Status::Dead, b"RESPAWN_LIVE");
     s.fault = false;
     s.exited = false;
     s.spawn_process(slot);
-    register(s, slot);
+    register(s, slot, entry);
 }
 fn print_digest(prefix: &[u8], digest: &[u8; 32]) {
     serial::write(prefix);
@@ -885,8 +1092,13 @@ pub(super) fn manifest(s: &mut State) {
         .sum();
     store().free0 = s.free_count() + releasable;
     store().kernel_tables0 = s.kernel.owned_table_count();
+    // B C-R3c: no principal holds two of MAP, VERIFY and FILL.
+    require(
+        check_manifest(&ARTIFACT_MANIFEST).is_ok(),
+        b"MANIFEST_EXCLUSIVE",
+    );
     for slot in 0..3 {
-        register(s, slot);
+        register(s, slot, slot);
     }
     // Design test 12: budget + 1 fails closed with no frame taken.
     let before = s.free_count();
@@ -913,6 +1125,14 @@ pub(super) fn manifest(s: &mut State) {
         require(
             engine_unchanged(|| grant(s, PEER, right)) == Err(()),
             b"APP_GRANT",
+        );
+    }
+    // K (R3c slice 1): a system principal without that manifest entry gets
+    // neither right natively, also before any engine mutation.
+    for (slot, right) in [(VERIFIER, Right::Map), (HOLDER, Right::Verify)] {
+        require(
+            engine_unchanged(|| grant(s, slot, right)) == Err(()),
+            b"MEMBERSHIP_GRANT",
         );
     }
     pass(b"APP_GRANT_REFUSED");
@@ -1271,13 +1491,46 @@ fn step(s: &mut State) -> bool {
             require(live_state() == Some(Life::Verified), b"HOLDER_STATE");
             pass(b"RIGHTS_DISTINCT");
         }
-        34 => {
-            let Some(r) = run(s, HOLDER, 0xA4, [0; 6]) else {
+        // R3c (B condition 6): without ARTIFACT_FILL, `artifact_write` and
+        // `artifact_seal` refuse with the engine's code before any registry
+        // access, also with a well-formed source; nothing changes.
+        // The base profile keeps 0xA4-0xAF at -2 (K, contract §L01): the same
+        // two stages probe 0xA4/0xA5 as reserved, with no marker of their own.
+        #[cfg(not(feature = "native-ai-artifact-load"))]
+        34 | 35 => {
+            let number = if store().stage == 34 { 0xA4 } else { 0xA5 };
+            let Some(r) = run(s, HOLDER, number, [0; 6]) else {
                 return false;
             };
-            expect(r, E_NOSYS, b"RESERVED_A4");
+            expect(r, E_NOSYS, b"RESERVED_A4_A5");
         }
+        #[cfg(feature = "native-ai-artifact-load")]
+        34 => {
+            let Some(r) = run(s, HOLDER, 0xA4, [h, DATA, 64, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, Error::Type.code(), b"HOLDER_WRITE");
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
         35 => {
+            let Some(r) = run(s, HOLDER, 0xA5, [h, 0, 0, 0, 0, 0]) else {
+                return false;
+            };
+            expect(r, Error::Type.code(), b"HOLDER_SEAL");
+            let a = store().registry.artifact().unwrap();
+            require(
+                a.state() == Life::Verified && a.filled() == LENGTH && a.cursor() == LENGTH,
+                b"FILL_REFUSAL_STATE",
+            );
+            pass(b"FILL_REFUSED_WITHOUT_RIGHT");
+        }
+        36 => {
+            let Some(r) = run(s, HOLDER, 0xA6, [0; 6]) else {
+                return false;
+            };
+            expect(r, E_NOSYS, b"RESERVED_A6");
+        }
+        37 => {
             let Some(r) = run(s, HOLDER, 0xAF, [0; 6]) else {
                 return false;
             };
@@ -1285,19 +1538,19 @@ fn step(s: &mut State) -> bool {
             pass(b"RESERVED_ENOSYS");
         }
         // Test 9/11: the application peer holds nothing and sees nothing.
-        36 => {
+        38 => {
             let Some(r) = run(s, PEER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
             expect(r, Error::BadHandle.code(), b"PEER_MAP");
         }
-        37 => {
+        39 => {
             let Some(r) = run(s, PEER, 0xA2, [h, OUT, 64, 0, 0, 0]) else {
                 return false;
             };
             expect(r, Error::BadHandle.code(), b"PEER_READ");
         }
-        38 => {
+        40 => {
             let Some(r) = run(
                 s,
                 PEER,
@@ -1310,34 +1563,65 @@ fn step(s: &mut State) -> bool {
             require(entry2(s, PEER) == 0, b"PEER_ENTRY2");
             s.audit_process(PEER);
         }
-        39 => {
+        41 => {
             if !run_fatal(s, PEER, LOAD, [BASE, 0, 0, 0, 0, 0]) {
                 return false;
             }
             take_fault(PEER, 4, BASE, b"PEER_FAULT");
             pass(b"PEER_DENIED");
-            respawn(s, PEER);
+            // The peer slot stays empty: test 13 relaunches the holder entry
+            // into it, so the lifetime count is unchanged. The fault is handled.
+            s.fault = false;
         }
         // Test 13: the holder exits while linked; exit unlinks first.
-        40 => {
-            if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
+        42 => {
+            if store().relaunch.is_none() {
+                if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
+                    return false;
+                }
+                take_exit(HOLDER, b"LINKED_EXIT");
+                require(links() == 0 && store().link.is_none(), b"LINKED_EXIT_COUNT");
+                // B (R3c wiring): the key is the launch record, not the slot;
+                // the dead slot has none, so it gets nothing, before any
+                // engine call.
+                require(
+                    engine_unchanged(|| grant(s, HOLDER, Right::Map)) == Err(()),
+                    b"DEAD_SLOT_GRANT",
+                );
+                // B (R3c wiring, entry != slot): the holder entry relaunched
+                // into the peer slot gets the holder's MAP grant; keyed on the
+                // slot it would be the App peer and be refused.
+                let before = store().registry.grants();
+                launch(s, PEER, HOLDER);
+                require(
+                    grant(s, PEER, Right::Map).is_ok() && store().registry.grants() == before + 1,
+                    b"ENTRY_NOT_SLOT_GRANT",
+                );
+                store().relaunch = Some(before);
+            }
+            if !run_fatal(s, PEER, EXIT, [0; 6]) {
                 return false;
             }
-            take_exit(HOLDER, b"LINKED_EXIT");
-            require(links() == 0 && store().link.is_none(), b"LINKED_EXIT_COUNT");
+            take_exit(PEER, b"RELAUNCH_EXIT");
+            // Its exit clears the launch record and the grant.
+            require(
+                store().relaunch.take() == Some(store().registry.grants())
+                    && store().launched.iter().flatten().all(|r| r.1 != HOLDER),
+                b"RELAUNCH_CLEARED",
+            );
             pass(b"EXIT_WHILE_LINKED");
             respawn(s, HOLDER);
             store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
         }
         // Test 7: a user write to the mapping faults (#PF P|W|U = 7).
-        41 | 44 | 47 => {
+        43 | 46 | 49 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
             expect(r, 0, b"REMAP");
             require(links() == 1, b"REMAP_COUNT");
         }
-        42 => {
+        44 => {
             if !run_fatal(s, HOLDER, WRITE8, [BASE + 0x123, 0, 0, 0, 0, 0]) {
                 return false;
             }
@@ -1345,12 +1629,12 @@ fn step(s: &mut State) -> bool {
             require(links() == 0, b"WRITE_FAULT_UNLINK");
             pass(b"WRITE_FAULTS");
         }
-        43 | 46 => {
+        45 | 48 => {
             respawn(s, HOLDER);
             store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
         }
         // Test 8: an instruction fetch from the mapping faults (P|U|I = 21).
-        45 => {
+        47 => {
             if !run_fatal(s, HOLDER, EXEC, [BASE, 0, 0, 0, 0, 0]) {
                 return false;
             }
@@ -1359,26 +1643,26 @@ fn step(s: &mut State) -> bool {
             pass(b"EXEC_FAULTS");
         }
         // Test 16: after unmap the translation is gone (TLB flushed).
-        48 => {
+        50 => {
             let Some(r) = run(s, HOLDER, LOAD, [BASE + 8, 0, 0, 0, 0, 0]) else {
                 return false;
             };
             require(rax(r) == 0 && r[1] == pattern(1), b"LOAD_MAPPED");
         }
-        49 => {
+        51 => {
             let Some(r) = run(s, HOLDER, 0xA3, [h, 0, 0, 0, 0, 0]) else {
                 return false;
             };
             expect(r, 0, b"UNMAP");
             require(links() == 0 && entry2(s, HOLDER) == 0, b"UNMAP_STATE");
         }
-        50 => {
+        52 => {
             let Some(r) = run(s, HOLDER, 0xA3, [h, 0, 0, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_NOTMAPPED, b"UNMAP_TWICE");
         }
-        51 => {
+        53 => {
             if !run_fatal(s, HOLDER, LOAD, [BASE + 8, 0, 0, 0, 0, 0]) {
                 return false;
             }
@@ -1389,14 +1673,14 @@ fn step(s: &mut State) -> bool {
             store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
         }
         // K review of #703: closing the map handle while linked unlinks it.
-        52 => {
+        54 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;
             };
             expect(r, 0, b"MAP_BEFORE_CLOSE");
             require(links() == 1, b"MAP_BEFORE_CLOSE_COUNT");
         }
-        53 => {
+        55 => {
             let Some(r) = run(s, HOLDER, 0x10, [h, 0, 0, 0, 0, 0]) else {
                 return false;
             };
@@ -1409,7 +1693,7 @@ fn step(s: &mut State) -> bool {
                 b"CLOSE_LEFT_LINK",
             );
         }
-        54 => {
+        56 => {
             if !run_fatal(s, HOLDER, LOAD, [BASE, 0, 0, 0, 0, 0]) {
                 return false;
             }
@@ -1419,7 +1703,7 @@ fn step(s: &mut State) -> bool {
             // presenting an earlier lifetime's handle value.
             respawn(s, HOLDER);
         }
-        55 => {
+        57 => {
             let stale = store().stale_handle;
             let Some(r) = run(s, HOLDER, 0xA0, [stale, OUT, 16, 0, 0, 0]) else {
                 return false;
@@ -1428,19 +1712,14 @@ fn step(s: &mut State) -> bool {
             require(entry2(s, HOLDER) == 0, b"STALE_ENTRY2");
             pass(b"STALE_HANDLE_AFTER_SLOT_REUSE");
         }
-        56 => {
+        58 => {
             if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
                 return false;
             }
             take_exit(HOLDER, b"FINAL_HOLDER_EXIT");
         }
-        57 => {
-            if !run_fatal(s, PEER, EXIT, [0; 6]) {
-                return false;
-            }
-            take_exit(PEER, b"FINAL_PEER_EXIT");
-            finish(s);
-        }
+        // The peer slot has been empty since test 13 (see stage 41).
+        59 => finish(s),
         _ => fail(b"STAGE"),
     }
     true

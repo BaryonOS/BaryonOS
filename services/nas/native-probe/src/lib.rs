@@ -254,6 +254,10 @@ pub struct RequestContext<'a> {
     pub sender: u64,
     pub now: u64,
     pub recover: bool,
+    /// A03 `session_of(observe, sender)` of the kernel-supplied sender (P04
+    /// box 1): the record, or `None` when the kernel refused the query. Called
+    /// only on the administrator ingress, never with a PID from the payload.
+    pub session: &'a dyn Fn(u64) -> Option<[u64; 5]>,
 }
 
 impl LocalBinding {
@@ -287,6 +291,46 @@ impl LocalBinding {
     }
 }
 
+/// `session_of` state word of an `Active` A03 session
+/// (`capability_core::SESSION_ACTIVE`).
+const SESSION_ACTIVE: u64 = 1;
+
+/// The administrator principal of `user_id`: `NOSUSER1` plus the user, LE.
+/// User 0 is never an administrator. `initialize` takes the user from the
+/// manifest-bound FIXTURE path, never from whichever process calls first.
+pub fn user_principal(user_id: u64) -> Result<Principal, Error> {
+    if user_id == 0 {
+        return Err(Error::Denied);
+    }
+    let mut bytes = [0; 32];
+    bytes[..8].copy_from_slice(b"NOSUSER1");
+    bytes[8..16].copy_from_slice(&user_id.to_le_bytes());
+    Ok(Principal(bytes))
+}
+
+/// Administrator identity from an A03 `session_of` record `[key, user_id,
+/// state, unlock_epoch, switch_epoch]` of the kernel-supplied sender (P04 box
+/// 1). Only a bound, `Active` session counts. The principal names the user,
+/// never the per-boot session key, so it survives a NAS restart or reboot.
+pub fn session_admin(record: &[u64; 5]) -> Result<Principal, Error> {
+    let [key, user_id, state, ..] = *record;
+    if key == 0 || state != SESSION_ACTIVE {
+        return Err(Error::Denied);
+    }
+    user_principal(user_id)
+}
+
+/// Re-check right before a committing admin reply (SetQuota, Revoke, Evict):
+/// still `Active` with the same key and user as at ingress of this request. A
+/// same-user lock and unlock in between stays acceptable; the epochs are ignored.
+pub fn session_recheck(ingress: &[u64; 5], now: &[u64; 5]) -> Result<Principal, Error> {
+    let principal = session_admin(now)?;
+    if now[0] != ingress[0] || now[1] != ingress[1] {
+        return Err(Error::Denied);
+    }
+    Ok(principal)
+}
+
 /// A malformed envelope or wrong actual sender returns an explicit error
 /// without touching authority. Ordinary operation errors are canonical replies.
 pub fn dispatch<S: Storage>(
@@ -296,7 +340,26 @@ pub fn dispatch<S: Storage>(
     entropy: &mut impl nieuw_os_nas_core::Entropy,
 ) -> Result<([u8; SIZE], bool), Error> {
     let caller = context.binding.caller(context.ingress, context.sender)?;
+    // P04 box 1: the administrator is the user of the sender's Active A03
+    // session, never the PID. The only `session_of` call site (B N1).
+    let session = || (context.session)(context.sender).ok_or(Error::Denied);
+    let (caller, ingress_record) = match context.ingress {
+        Ingress::Administrator => {
+            let record = session()?;
+            (session_admin(&record)?, Some(record))
+        }
+        // B3: a guest never holds administrator authority, also not through
+        // a legacy `NOSPROC1` administrator record of an older store.
+        Ingress::Guest if service.is_administrator(caller) => return Err(Error::Denied),
+        Ingress::Guest => (caller, None),
+    };
     let request = Frame::decode(bytes, false)?;
+    // A3 and B4: immediately before a committing administrator operation, the
+    // same key and user must still be Active; no IPC wait until `persist()`.
+    let recheck = || match ingress_record {
+        Some(ingress) => session_recheck(&ingress, &session()?).map(|_| ()),
+        None => Ok(()),
+    };
     let mut reply = Frame::new(request.op, request.request);
     let operation = (|| {
         match request.op {
@@ -369,13 +432,19 @@ pub fn dispatch<S: Storage>(
                     usize::try_from(request.value).map_err(|_| Error::Invalid)?,
                 )?,
             ),
-            Op::SetQuota => service.set_quota(
-                caller,
-                &request.namespace,
-                u32::try_from(request.value).map_err(|_| Error::Invalid)?,
-            )?,
-            Op::Revoke => service.revoke(caller, &request.namespace)?,
-            Op::Evict => service.evict(caller, &request.namespace)?,
+            Op::SetQuota => {
+                let quota = u32::try_from(request.value).map_err(|_| Error::Invalid)?;
+                recheck()?;
+                service.set_quota(caller, &request.namespace, quota)?
+            }
+            Op::Revoke => {
+                recheck()?;
+                service.revoke(caller, &request.namespace)?
+            }
+            Op::Evict => {
+                recheck()?;
+                service.evict(caller, &request.namespace)?
+            }
             Op::Close => service.close(caller, Session::from_bytes(&request.session)?)?,
             Op::Cancel => service.cancel(
                 caller,

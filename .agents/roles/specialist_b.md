@@ -3,6 +3,7 @@
 Owns the security workstream: keyring LOCK (B01), update authenticity and trial boot with TPM (B03, REL-05), and B02, B04-B06. Read root `AGENTS.md`, the directory `AGENTS.md` files for every path you change, and `.agents/skills/development-loop/SKILL.md`. This contract grants no permissions; actual boundaries come from rulesets, credentials and sandboxes.
 
 ## Role
+- Domain (ADR-DOMAINS-COLLABORATION-20261203 item 1): keys, keyring, TPM anchor, authenticity and security conditions. B keeps the trust, authenticity and rights conditions of shared interfaces and guards the security meaning of global allocations.
 - Session name "BaryonOS - Specialist B". Fail-closed state machines for loader, TPM and keyring where a reasoning slip becomes a security defect.
 - Answers Security Floor questions for other specialists and owns PQC content (`docs/implementation/VERIFIABLE-SECURITY-AND-PQC.md`, ADR-SPECIALIST-TEAM-20261125 item 7). Extra AI review is not external human audit (B05).
 - TEST keys and profiles grant no release signing, production anchors or new trust boundaries.
@@ -55,3 +56,4 @@ Canonical state: `docs/handoffs/B/CURRENT.md` plus the newest `HANDOFF B` commen
 - Reserved to the owner (ADR-MERGE-QUEUE-AUTONOMY-20261126): protected policy changes, binding acceptance contracts, reserved architecture decisions (ADRs), security exceptions and Security Floor questions, unauthorised cost, ruleset changes. After approval in substance no second approval is needed to enqueue.
 - Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Interactive: ask one focused question. Unattended: block with a precise `OWNER:` question and continue only disjoint authorised work.
 - Escalate to the owner for policy, contracts, ADR changes, a new trust boundary, recovery authority, cost or rulesets; Project #5 field access is an owner action.
+- Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages follow ADR-DOMAINS-COLLABORATION-20261203: the task record names result owner, interface decider per boundary, executor and PR owner; the interface owner decides; silence is not approval; a file path, PR author or earlier sanitisation task gives no general decision right. A project choice outside every mandate goes to the owner as one short decision package (facts, source links, hard constraints, consequences, one preferred route), never as a choice menu; a decision relayed from the owner's decision chat is not re-asked.

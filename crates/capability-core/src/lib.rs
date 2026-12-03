@@ -63,7 +63,9 @@ pub const ANCHOR: u64 = 1 << 17;
 /// non-delegable, one holder (the trusted session service).
 pub const SESSION_ISSUE: u64 = 1 << 18;
 /// A03: read the kernel record of a sender's session. Manifest-only and
-/// non-delegable (task-grant broker, later the dialog service).
+/// non-delegable. Holders are exactly those A03 spec 4.2 names: the task-grant
+/// broker, later the dialog service, and the NAS service for its administrator
+/// ingress only (P04).
 pub const SESSION_OBSERVE: u64 = 1 << 19;
 /// L01 R3b (ADR-L01-ARTIFACT-MAP-20261127, implementation addendum of
 /// 2026-12-03): fill one artifact generation in `Filling` and seal it.
@@ -569,6 +571,10 @@ struct Endpoint {
     head: u8,
     len: u8,
     queue: [Queued; QUEUE_CAPACITY],
+    /// H03-T3b (owner decision #564 c7227712309): set only by the boot
+    /// manifest's `create_capless_endpoint`, fixed for this object's lifetime;
+    /// `send` refuses any capability attachment to it.
+    capless: bool,
 }
 impl Endpoint {
     const EMPTY: Self = Self {
@@ -581,6 +587,7 @@ impl Endpoint {
         head: 0,
         len: 0,
         queue: [Queued::EMPTY; QUEUE_CAPACITY],
+        capless: false,
     };
 }
 
@@ -1195,7 +1202,8 @@ impl Engine {
     pub fn create_session_issue(&mut self, owner: u64) -> Result<u64, Error> {
         self.create_console_source(owner, SESSION_ISSUE)
     }
-    /// Manifest-only: only kernel bootstrap gives a trusted broker this.
+    /// Manifest-only: only kernel bootstrap gives this to one of the holders
+    /// that `SESSION_OBSERVE` names (A03 spec 4.2).
     pub fn create_session_observe(&mut self, owner: u64) -> Result<u64, Error> {
         self.create_console_source(owner, SESSION_OBSERVE)
     }
@@ -1424,6 +1432,36 @@ impl Engine {
     pub fn session_query(&self, pid: u64, observe: u64, key: u64) -> Result<SessionRecord, Error> {
         self.session_observer(pid, observe)?;
         self.session_record(key)
+    }
+    /// Read-only audit (A03, B condition 3 on #536): writes the PID of every
+    /// live process with a handle to a live node carrying `right` and returns
+    /// `(holders, nodes)`. `nodes` counts every live node carrying `right`,
+    /// also one referenced only by a queued message. It reads node rights,
+    /// never an object-index range, so appended object types cannot widen it.
+    pub fn right_holders(&self, right: u64, out: &mut [u64; MAX_PROCESSES]) -> (usize, usize) {
+        let mut holders = 0;
+        for p in self.processes.iter().filter(|p| p.live) {
+            if p.slots[1..].iter().any(|s| {
+                self.node_live(s.node) && self.nodes[s.node.index as usize].rights & right != 0
+            }) {
+                out[holders] = p.pid;
+                holders += 1;
+            }
+        }
+        let nodes = self
+            .nodes
+            .iter()
+            .filter(|n| n.live && n.rights & right != 0)
+            .count();
+        (holders, nodes)
+    }
+    /// Read-only audit (A03): sessions that are not free (Active, Locked or
+    /// still Retiring).
+    pub fn live_sessions(&self) -> usize {
+        self.sessions
+            .iter()
+            .filter(|s| s.state != SESSION_FREE)
+            .count()
     }
     fn check_console_source(
         &self,
@@ -1721,6 +1759,16 @@ impl Engine {
         Ok(())
     }
     pub fn create_endpoint(&mut self, owner: u64) -> Result<u64, Error> {
+        self.new_endpoint(owner, false)
+    }
+    /// Boot-manifest constructor only (H03-T3b): an endpoint whose `send`
+    /// refuses every capability-bearing message with `Access`, before any
+    /// transfer, node or queue change. No syscall reaches it; the property
+    /// cannot be set on an existing object and dies with it.
+    pub fn create_capless_endpoint(&mut self, owner: u64) -> Result<u64, Error> {
+        self.new_endpoint(owner, true)
+    }
+    fn new_endpoint(&mut self, owner: u64, capless: bool) -> Result<u64, Error> {
         let p = self.process(owner)?;
         // Closed tombstones still occupy object capacity until their last node
         // reference disappears. This prevents stale handles reaching a new object.
@@ -1746,6 +1794,7 @@ impl Engine {
             live: true,
             open: true,
             owner,
+            capless,
             ..Endpoint::EMPTY
         };
         self.make_node(
@@ -1985,6 +2034,15 @@ impl Engine {
         self.check_endpoint(pid, endpoint, SEND)?;
         message.validate_send()?;
         let count = message.cap_count as usize;
+        // H03-T3b: before any transferred handle is resolved or reserved.
+        // `check_endpoint` already resolved `endpoint`, so this cannot fail
+        // differently from the later lookup; ordinary endpoints are unchanged.
+        if count != 0 {
+            let en = self.resolve(pid, endpoint)?;
+            if self.endpoints[self.nodes[en].object.index as usize].capless {
+                return Err(Error::Access);
+            }
+        }
         let mut parents = [0; 2];
         for (i, parent) in parents.iter_mut().enumerate().take(count) {
             *parent = self.resolve(pid, message.caps[i].handle)?;
@@ -2912,7 +2970,9 @@ impl Engine {
                 u64::from(e.generation),
                 u64::from(e.live),
                 u64::from(e.retired),
-                u64::from(e.open),
+                // H03-T3b: `capless` folds into the `open` word, so every digest of
+                // an engine without a capless endpoint keeps its value.
+                u64::from(e.open) | u64::from(e.capless) << 1,
                 e.owner,
                 u64::from(e.nodes),
                 u64::from(e.head),
@@ -3062,7 +3122,7 @@ impl Engine {
                 u64::from(e.generation),
                 u64::from(e.live),
                 u64::from(e.retired),
-                u64::from(e.open),
+                u64::from(e.open) | u64::from(e.capless) << 1,
                 e.owner,
                 u64::from(e.nodes),
                 u64::from(e.head),
@@ -3214,7 +3274,7 @@ impl Engine {
                 u64::from(e.generation),
                 u64::from(e.live),
                 u64::from(e.retired),
-                u64::from(e.open),
+                u64::from(e.open) | u64::from(e.capless) << 1,
                 e.owner,
                 u64::from(e.nodes),
                 u64::from(e.head),
@@ -3364,7 +3424,7 @@ impl Engine {
                 u64::from(e.generation),
                 u64::from(e.live),
                 u64::from(e.retired),
-                u64::from(e.open),
+                u64::from(e.open) | u64::from(e.capless) << 1,
                 e.owner,
                 u64::from(e.nodes),
                 u64::from(e.head),

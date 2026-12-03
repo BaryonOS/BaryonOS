@@ -1,0 +1,56 @@
+"""S09 R5 destination-native: the test-dest-id build gate and its evidence contract."""
+from pathlib import Path
+import re
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import build  # noqa: E402
+import dest_format_check  # noqa: E402
+
+CRATE = ROOT / "services/destination-native"
+
+
+def rust_test_id() -> bytes:
+    literal = re.search(r'pub const TEST_ID: \[u8; ID\] = \*b"([^"]*)";',
+                        (CRATE / "src/lib.rs").read_text(encoding="utf-8")).group(1)
+    return literal.encode().decode("unicode_escape").encode("latin-1")
+
+
+class DestServiceFeatureGate(unittest.TestCase):
+    def test_dest_profiles_get_the_fixed_id(self):
+        for profile in ("test-volume-dest-format", "test-volume-dest-export-2"):
+            self.assertEqual(build.dest_service_features(profile), ("test-dest-id",))
+
+    def test_every_other_profile_is_refused(self):
+        for profile in (None, "", "native-volume", "native-system", "test-volume-archive-device",
+                        "test-volume-dest", "test-volume-dest-", "test-volume-k5",
+                        "xtest-volume-dest-format", "TEST-VOLUME-DEST-FORMAT"):
+            with self.subTest(profile=profile), self.assertRaises(SystemExit):
+                build.dest_service_features(profile)
+
+    def test_feature_is_off_by_default(self):
+        manifest = (CRATE / "Cargo.toml").read_text(encoding="utf-8")
+        self.assertIn("test-dest-id = []", manifest)
+        self.assertNotRegex(manifest, r"(?m)^default\s*=")
+
+
+class DestEvidenceContract(unittest.TestCase):
+    def test_rust_fixed_id_equals_the_oracle_id(self):
+        self.assertEqual(rust_test_id(), dest_format_check.TEST_ID)
+
+    def test_golden_evidence_passes_the_host_rule(self):
+        # The Rust unit test pins `evidence()` to this fixture byte for byte.
+        golden = (CRATE / "tests/format-evidence.txt").read_text(encoding="utf-8")
+        stdout = golden + "DEST:CASE:dest-format:PASS\n"
+        self.assertEqual(dest_format_check.check_output(stdout, 33), [])
+
+    def test_golden_evidence_without_the_label_fails(self):
+        golden = (CRATE / "tests/format-evidence.txt").read_text(encoding="utf-8")
+        stdout = golden.replace("DEST:ID:TEST-ONLY\n", "") + "DEST:CASE:dest-format:PASS\n"
+        self.assertIn("missing DEST:ID:TEST-ONLY", dest_format_check.check_output(stdout, 33))
+
+
+if __name__ == "__main__":
+    unittest.main()

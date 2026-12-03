@@ -296,6 +296,40 @@ class ScanDiffTests(unittest.TestCase):
         self.assertIn("docs/verification/logs/run.log: binary file changed (default deny)", physical)
         self.assertIn("docs/verification/logs/dump.gz: binary file changed (default deny)", physical)
 
+    def test_stray_invalid_byte_cannot_hide_an_added_leak(self):
+        logs = self.root / "docs" / "verification" / "logs"
+        logs.mkdir()
+        (logs / ".gitattributes").write_text("*.log -diff\n*.bin -diff\n")
+        (logs / "run.log").write_text("keep\n")
+        self.commit("logs")
+        (logs / "run.log").write_bytes(b"keep\n" + SAMPLES["home-path"].encode() + b"\n\xff stray byte\n")
+        leak = b"\n" + SAMPLES["home-path"].encode() + b"\n"
+        # Compressed and image signatures stay skipped, even on a text tail (privacy_diff_scan.py covers them).
+        signatures = {"gz": b"\x1f\x8b", "zip": b"PK\x03\x04", "xz": b"\xfd7zXZ\x00", "zst": b"\x28\xb5\x2f\xfd",
+                      "png": b"\x89PNG\r\n\x1a\n", "jpg": b"\xff\xd8\xff\xe0", "webp": b"RIFF\x00\x00\x00\x00WEBP"}
+        for name, head in signatures.items():
+            (logs / f"{name}.bin").write_bytes(head + leak)
+        (logs / "other.bin").write_bytes(b"\x7fELF\x00" + leak)
+        self.commit("change")
+        self.assertEqual(self.scan(), ["docs/verification/logs/other.bin:2: home-path",
+                                       "docs/verification/logs/run.log:2: home-path"])
+
+    def test_renamed_diff_unset_file_reports_only_its_added_lines(self):
+        logs = self.root / "docs" / "verification" / "logs"
+        logs.mkdir()
+        (logs / ".gitattributes").write_text("*.log -diff\n")
+        lines = [SAMPLES["home-path"]] + [f"line {index} of a retained capture" for index in range(16)]
+        (logs / "old.log").write_text("\n".join(lines) + "\n")
+        self.commit("logs")
+        self.git("config", "diff.renames", "false")  # the scan must not depend on this setting
+        (logs / "old.log").unlink()
+        (logs / "new.log").write_text("\n".join(lines[:-1]) + "\n")  # about 94 % similar: a removed line only
+        self.commit("rename")
+        self.assertEqual(self.scan(), [])
+        (logs / "new.log").write_text("\n".join(lines[:-1]) + "\n" + SAMPLES["serial-number"] + "\n")
+        self.commit("add")
+        self.assertEqual(self.scan(), ["docs/verification/logs/new.log:17: serial-number"])
+
     def test_textconv_driver_cannot_hide_added_text(self):
         (self.old.parent / ".gitattributes").write_text("*.md diff=hide\n")
         self.git("config", "diff.hide.textconv", "true")  # prints nothing, so a text-converted diff is empty

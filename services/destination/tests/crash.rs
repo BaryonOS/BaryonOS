@@ -670,6 +670,7 @@ fn via(
         broker: &mut broker,
         verifier: &mut h.verifier,
         entropy: &mut h.entropy,
+        facility: &mut h.facility,
     };
     let meta = Meta {
         lane,
