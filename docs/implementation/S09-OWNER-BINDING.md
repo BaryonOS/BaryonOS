@@ -4,7 +4,7 @@
 Q2–Q5 of [#610 (U)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383201321). Revision 2 folds in B's answers: Q1 YES as the direction with
 conditions Q1-1 to Q1-6, the route staying closed until B's per-user recovery
 design exists ([#610 (B, Q1)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383959569)),
-and Q2 and Q5 GO with conditions ([#610 (B, Q2/Q5)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383968158)). Nothing in this document is
+and Q2 and Q5 GO with conditions ([#610 (B, Q2/Q5)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383968158)). It also folds in U's decisions on the two items those answers opened ([#610 (U)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7384041891)). Nothing in this document is
 implemented, and it grants no capability. The kickoff is on
 [#610 (issuecomment-7382963102)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7382963102).
 The S parts below are S's interface decisions, marked *[S decision]*. Parts
@@ -106,12 +106,27 @@ operation lane (op 9), for export, verify and restore alike.
 - **Removal, sign-out and lock (B, Q5-3).** Removal UNBINDs every lane bound
   to the ID before the tombstone (section 2). The dialog issues no BIND for
   an ID unless its session is Active; B adopts U's Q3 conditions 1 and 2 as
-  trust conditions. *[proposed by S; U decides the user meaning]* Sign-out
-  UNBINDs the profile's lanes like removal. On lock, a lane that is already
-  bound may finish its running operation, because keys stay in memory while a
-  locked session is awake ("Locking" row of
-  [PROFILES-AND-USERS.md](PROFILES-AND-USERS.md)); no new BIND is issued until
-  the session is Active again.
+  trust conditions. User meaning decided by U
+  ([#610 (U)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7384041891)):
+  - **Lock** follows [S09-ACTIVATION-CONSENT.md](S09-ACTIVATION-CONSENT.md)
+    8.1: no new SEND; pending and queued units are cancelled; the current
+    atomic unit finishes only if it needs no further key use or source read
+    after the lock event, and otherwise aborts; then UNBIND; no automatic
+    resume. After unlock the user sees the 9.5 message, and resuming needs a
+    new grant in the dialog. A remembered VERIFY issues no BIND while Locked;
+    it runs at its next trigger after unlock, and the lock does not count as
+    a failure.
+  - **Sign-out** UNBINDs the profile's lanes like removal (the lock rule plus
+    no later resume in this session). With a bound lane, the trusted sign-out
+    flow first says: "Er loopt nog een back-up naar {label}. Als je je
+    afmeldt, stopt die. Back-ups die al klaar zijn, blijven bewaard." ("A
+    backup to {label} is still running. If you sign out, it stops. Backups
+    that already finished are kept.") and offers "Wachten" (Wait) and "Toch
+    afmelden" (Sign out anyway). Shutdown and a forced sign-out skip the
+    question, never the UNBIND. At the next sign-in, the backup view shows:
+    "De back-up naar {label} is gestopt omdat je je afmeldde." ("The backup
+    to {label} stopped because you signed out.") An export that did not SEAL
+    is never shown as a backup.
 - **-28 `NOT_AUTHENTICATED` (B, Q5-5).** With the ID fixed at BIND, the SEAL
   path no longer checks a session: SEAL without a bound export lane is
   already `Access` -5, and the dialog issues no BIND without an Active
@@ -267,11 +282,17 @@ class from the profile registry of this device:
   filter: entry ID, time and state, never labels). Only DELETE is offered,
   after the administrator prompt. A standard user never sees another
   profile's entries or orphaned entries.
-- The DELETE confirmation for *unknown* adds: "Iemand kan deze back-up nog
-  terugzetten met de herstelsleutel van dat account. Verwijderen kan niet
-  ongedaan worden." ("Someone may still restore this backup with that
-  account's recovery key. Deleting cannot be undone.") *Removed* and
-  *unowned* keep the ordinary irreversible-delete warning.
+- The DELETE confirmation for *removed* and *unknown* says: "Deze back-up
+  hoort bij een account dat hier niet (meer) bestaat. Verwijderen kan niet
+  ongedaan worden." ("This backup belongs to an account that does not (or
+  no longer) exist here. Deleting cannot be undone.") Because of Q1-4 the
+  user meaning of both classes is the same (U,
+  [#610](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7384041891)).
+  Only in a build with the implemented recovery route (section 8, Q1-5)
+  does it add, for both classes: "Iemand kan deze back-up nog terugzetten
+  met de herstelsleutel van dat account." ("Someone may still restore this
+  backup with that account's recovery key.") *Unowned* keeps the ordinary
+  irreversible-delete warning.
 - Unowned entries are never restorable in a production profile. Activation
   is TEST-only until the B02 cold-rollback anchoring (#743), so no production
   profile has legitimate v1 entries.
@@ -361,12 +382,10 @@ profile is then orphaned exactly when the backup is needed.
 - **U, Q4.** Answered by U: section 6.1 and the reinstall hint of section 8.
 - **B and U, Q5.** Answered: U GO with the named-account condition; B GO
   with Q5-1 to Q5-5 (sections 2 and 3).
-- **U, open (non-blocking).** Because of Q1-4, a *removed* account's entries
-  may still be restorable on another installation with that account's
-  recovery key. U decides whether the *removed* DELETE confirmation carries
-  the same warning as *unknown* (section 6.1).
-- **U, open.** The user meaning of the sign-out and lock rule proposed in
-  section 3.
+- **U, after B's answers.** Decided by U: *removed* gets the same DELETE
+  warning as *unknown*, without the recovery-key sentence until the route
+  exists (section 6.1); lock follows ACTIVATION-CONSENT 8.1, and sign-out
+  UNBINDs with a sign-out warning and a stop notice (section 3).
 
 ## 10. Negative test matrix (proposed rows)
 
@@ -385,7 +404,7 @@ collide with the N rows of the destination service.
 | N-O12-8 | v1 service: BIND `length` 32, LIST `length` 16 | `Invalid` -1 at check 2 |
 | N-O12-9 | dialog acting for session A passes session B's `user_id` | the owner ID of A is bound, or the request is refused; B's ID is never bound (dialog and session-service model) |
 | N-O12-10 | requesting session Locked, Suspended or signed out | no owner ID; no BIND is issued; no all-zero fallback outside the test profile |
-| N-O12-11 | administrator view over unowned, removed and unknown entries | each shows its class copy and only DELETE; only the *unknown* DELETE confirmation carries the recovery-key warning; no label or document name appears for any class |
+| N-O12-11 | administrator view over unowned, removed and unknown entries | each shows its class copy and only DELETE; *removed* and *unknown* share the "niet (meer) bestaat" confirmation; the recovery-key sentence appears for *removed* and *unknown* only in a build with the recovery route, and for no class in a build without it; no label or document name appears for any class |
 | N-O12-12 | recovery with secret S_B and a record that names A's ID *[pending B's recovery design]* | no ID is re-instated; no BIND for A's entries follows |
 | N-O12-13 | recovery of an ID that the registry holds as live or as tombstoned *[pending B's recovery design]* | refused; the registry is unchanged |
 | N-O12-14 | BIND with `length` 16 or 32 on an operation lane | `Access` -5 at check 6; no binding; the owner table is unchanged |
@@ -402,7 +421,9 @@ All rows are host-model rows first. Native rows follow the catalog-v2 route
 2. S aligns [S09-CATALOG-V2.md](S09-CATALOG-V2.md) section 7, the 5.4
    DELETE row, and the 2.2 field-rule table of
    [S09-DESTINATION-SERVICE.md](S09-DESTINATION-SERVICE.md) with the accepted
-   answers.
+   answers, including the 4.1 row "Selection (dialog): LIST (all)", which
+   needs the owner filter in production (section 5; B nit on
+   [#610](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7384043803)).
 3. The catalog-v2 codec and service implementation carry these checks in
    the single v2 migration (V1).
 4. R7 and the R8 activation stay blocked on this design, as before
