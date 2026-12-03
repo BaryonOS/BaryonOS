@@ -185,8 +185,8 @@ COMMAND cargo build --offline --locked --release --manifest-path services/nas/na
     Finished `release` profile [optimized] target(s) in 0.04s
 RESULT exit=0 elapsed=0s
 COMMAND cargo test --offline --locked --manifest-path services/nas/native-probe/Cargo.toml -- --nocapture
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/sdk/runtime)
-   Compiling nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-probe)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/sdk/runtime)
+   Compiling nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-probe)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.26s
      Running unittests src/lib.rs (target/nas-core/debug/deps/nieuw_os_nas_probe-d5e363838193b1fb)
 
@@ -213,13 +213,13 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 RESULT exit=0 elapsed=1s
 COMMAND cargo clippy --offline --locked --manifest-path services/nas/native-probe/Cargo.toml --all-targets -- -D warnings
-    Checking nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/sdk/runtime)
-    Checking nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-probe)
+    Checking nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/sdk/runtime)
+    Checking nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-probe)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
 RESULT exit=0 elapsed=0s
 COMMAND cargo test --offline --locked --release --manifest-path services/nas/native-probe/Cargo.toml -- --nocapture
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/sdk/runtime)
-   Compiling nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-probe)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/sdk/runtime)
+   Compiling nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.50s
      Running unittests src/lib.rs (target/nas-core/release/deps/nieuw_os_nas_probe-fa0d080724dbd780)
 
@@ -246,28 +246,28 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 RESULT exit=0 elapsed=0s
 COMMAND cargo clippy --offline --locked --release --manifest-path services/nas/native-probe/Cargo.toml --all-targets -- -D warnings
-    Checking nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/sdk/runtime)
-    Checking nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-probe)
+    Checking nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/sdk/runtime)
+    Checking nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.20s
 RESULT exit=0 elapsed=1s
 COMMAND cargo fmt --manifest-path services/nas/native-probe/Cargo.toml --all -- --check
 RESULT exit=0 elapsed=0s
 COMMAND cargo build --offline --locked --release --manifest-path services/nas/native-probe/Cargo.toml --target x86_64-unknown-none
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/sdk/runtime)
-   Compiling nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-probe)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/sdk/runtime)
+   Compiling nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.19s
 RESULT exit=0 elapsed=0s
 COMMAND cargo clippy --offline --locked --release --manifest-path services/nas/native-probe/Cargo.toml --features native --bins --target x86_64-unknown-none -- -D warnings
-    Checking nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/sdk/runtime)
-    Checking nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-probe)
+    Checking nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/sdk/runtime)
+    Checking nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.23s
 RESULT exit=0 elapsed=1s
 COMMAND python3 -B services/nas/native-probe/build.py --output-dir build/nas-probe-main94/users
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/sdk/runtime)
-   Compiling nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-probe)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/sdk/runtime)
+   Compiling nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.53s
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/sdk/runtime)
-   Compiling nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/services/nas/native-probe)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/sdk/runtime)
+   Compiling nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.36s
 RESULT exit=0 elapsed=1s
 COMMAND git diff --check

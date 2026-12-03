@@ -137,6 +137,35 @@ Sources: <https://www.sovereign.tech/programs/bug-resilience>,
   part of the seven required boundaries. B05 is met only when every required
   boundary has been externally examined; partial reviews add up.
 
+## Reviewer orientation for the combined package (S09-R8)
+
+Owner decision S09-R8 (2 December 2026, #610) adds S09 as part B of one
+external review package ([S09-REVIEW-SCOPE.md](S09-REVIEW-SCOPE.md)) and asks
+for orientation across commercial, academic and open-source reviewers. This
+is orientation only: nobody was contacted. A free, non-binding quote request
+is authorised; anything that costs money, including a paid submission form,
+goes to the project owner first.
+
+| Category | Routes | Part A (B05) | Part B (S09) | Cost and independence |
+|---|---|---|---|---|
+| Commercial | Independent security firms through the [quote request draft](B05-QUOTE-REQUEST-DRAFT.md); Radically Open Security also through route 1 | All seven required boundaries in one engagement | Indicative quote and availability now; audit after the freeze | Paid: every engagement needs separate owner approval; the quote request itself is free |
+| Academic | Route 2 (MSc thesis or research internship) | One boundary per thesis, so partial coverage that adds up | A bounded topic such as crash and cache-loss ordering (N11, N12, N25) or the oracle differential (R3) | Free; supervisor declares conflicts; months-long timelines must meet the freeze |
+| Open source | Route 1 (NLnet Restack with an audit), route 4 (SIDN fonds funding for a small paid review), route 5 (OSTIF, later) | Milestone-bound audit | A separate milestone after the freeze | Free or grant-funded; the eligibility questions above apply to both parts |
+
+**Selection criteria for both parts:**
+
+- a written conflict-of-interest declaration and public prior reports;
+- part A: Rust, kernel, capability-system, TPM and parser experience;
+- part B: storage and crash-consistency experience, and review of consent and
+  trusted-dialog properties;
+- acceptance of a public-source-only engagement, private disclosure through
+  GitHub security advisories and a retest of blocking findings.
+
+**Sequencing.** Part A goes first when it is ready. Part B gets an indicative
+quote now; its audit runs only on the frozen commit defined in
+[S09-REVIEW-SCOPE.md](S09-REVIEW-SCOPE.md). A reviewer for part A is not
+required to take part B.
+
 ## Not verified on a primary source
 
 - Whether ROS audits are free for Restack grantees, and how deep and long
@@ -151,3 +180,5 @@ Sources: <https://www.sovereign.tech/programs/bug-resilience>,
   theme.
 - The traction thresholds of OSTIF and GitHub, and whether Alpha-Omega funds
   audits for new applicants.
+- Whether any of the routes covers storage and consent review (part B) as
+  well as kernel review.

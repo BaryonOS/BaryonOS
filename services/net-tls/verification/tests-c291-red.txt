@@ -2,13 +2,13 @@
    Compiling untrusted v0.9.0
    Compiling rustls v0.23.46
    Compiling subtle v2.6.1
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/sdk/runtime)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/sdk/runtime)
    Compiling once_cell v1.21.4
    Compiling spin v0.12.3
    Compiling rustls-pki-types v1.15.1
-   Compiling nieuw-os-keyring-random-client v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/sdk/keyring-random-client)
+   Compiling nieuw-os-keyring-random-client v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/sdk/keyring-random-client)
    Compiling rustls-webpki v0.103.16
-   Compiling nieuw-os-net-tls v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/services/net-tls)
+   Compiling nieuw-os-net-tls v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/services/net-tls)
 error[E0271]: type mismatch resolving `<i32 as BitOr>::Output == u64`
    --> src/random.rs:179:56
     |
