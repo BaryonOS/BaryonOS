@@ -566,13 +566,16 @@ fn foreign_chain_move_during_a_failed_intent_is_deny_all() {
     let (mut w, mut f, _) = s1();
     w.tpm.fail_next = Some(AnchorError::Unavailable);
     w.tpm.foreign_move = Some([0x77; 32]);
+    let writes_before = w.disk.writes;
     assert_eq!(
         w.revoke(&mut f, Revocation::Destination(D)),
         Revoked::NotSaved
     );
     assert_eq!(f.denial(), Some(Denial::Anchor(AnchorError::Conflict)));
     assert!(denied_all(&f));
-    let extends = w.tpm.extends;
+    // B nit: a foreign value is never taken as "I landed", so no A1 write.
+    assert_eq!(w.disk.writes, writes_before, "no store write after a foreign move");
+    let (extends, writes) = (w.tpm.extends, w.disk.writes);
     assert_eq!(
         w.revoke(&mut f, Revocation::Destination(D + 1)),
         Revoked::NotSaved
@@ -580,6 +583,7 @@ fn foreign_chain_move_during_a_failed_intent_is_deny_all() {
     assert_eq!(w.grant(&mut f, Grant::Activation), Err(Fail::Denied));
     assert_eq!(w.recover(&mut f, true), Err(Fail::Reserve));
     assert_eq!(w.tpm.extends, extends, "no extend after the Conflict");
+    assert_eq!(w.disk.writes, writes, "no store write after the Conflict");
 }
 
 /// B R5, Codex P2 on #755: the TPM refuses the final extend X with
