@@ -165,7 +165,6 @@ mod session;
     feature = "test-session-principal",
     any(
         feature = "native-smp-m3",
-        feature = "native-smp-legacy",
         feature = "native-ipc-wait",
         feature = "native-task-grant",
         feature = "native-system"
