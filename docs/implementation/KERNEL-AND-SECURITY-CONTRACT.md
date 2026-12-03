@@ -169,10 +169,13 @@ return `-2 ENOSYS` in every other profile, as do the reserved numbers
 `0xA4`–`0xAF` in every profile. The existing ABI version applies. The
 `native-ai-artifact` profile dispatches them
 ([`ai_artifact.rs`](../../kernel/src/m2/m3/ai_artifact.rs), runner
-`tools/run_ai_artifact.py`) over a kernel-filled synthetic artifact. Until S2
-adds the ring-3 verifier that hashes, the reference digest is a build-time host
-SHA-256 of that synthetic pattern (a test stub), so the profile shows rights,
-state, mapping and fault behaviour, not integrity. The
+`tools/run_ai_artifact.py`) over a kernel-filled synthetic artifact. The reference
+digest is a build-time host SHA-256 of that synthetic pattern; the ring-3 verifier
+computes the SHA-256 of the bytes it reads through `artifact_read` itself
+(sha2 0.10.9, force-soft) and submits that digest with `artifact_verify`, and the
+kernel writes no digest into the verifier. The verifier is trusted (design §4.4,
+V2), and a synthetic artifact shows the verification mechanism, not model
+integrity. The
 [artifact state machine and registry](../../crates/kernel-core/src/artifact.rs)
 and the [rights](../../crates/capability-core/src/lib.rs) are also host-tested.
 
@@ -226,6 +229,26 @@ previous generation survives, and generations are never reused. Sources:
 [model mapping design](LOCAL-AI-L01-MODEL-MAPPING.md) sections 4–5,
 [K's interface answers](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7219369139)
 and [B's rights review](https://github.com/BaryonOS/BaryonOS/pull/633#issuecomment-7222078227).
+
+### A03 session principal (`test-session-principal` TEST profile)
+
+ADR-K-SESSION-PRINCIPAL-20261202 gives the A03 session principal the block
+`0xD0`–`0xDF`. The five calls below exist only in the single-CPU
+`test-session-principal` TEST profile and return `-2 ENOSYS` in every other
+profile, as do the reserved numbers `0xD5`–`0xDF` in every profile. These
+are syscall numbers in RAX for `int 0x80`; they are unrelated to the LAPIC
+timer IDT vector `0xd0`. The existing ABI version applies. Every unused
+argument must be 0, else `-1 EINVAL`. The engine checks the right on the
+handle; a refused call writes nothing. Output records, refusal codes and the
+native cases are in the [A03 session kernel fixture](A03-SESSION-KERNEL-FIXTURE.md).
+
+| No. | Name | Arguments (register order) | Result on success | Right |
+|---|---|---|---|---|
+| `0xD0` | `session_of` | handle, PID, output pointer, 0, 0, 0 | 40-byte record written, RDX=0 | `SESSION_OBSERVE` |
+| `0xD1` | `session_query` | handle, key, output pointer, 0, 0, 0 | 40-byte record written, RDX=0 | `SESSION_OBSERVE` |
+| `0xD2` | `session_open` | handle, user ID, 0, 0, 0, 0 | RDX=new key | `SESSION_ISSUE` |
+| `0xD3` | `session_set_state` | handle, key, state (1 Active, 2 Locked), 0, 0, 0 | RDX=`unlock_epoch` | `SESSION_ISSUE` |
+| `0xD4` | `session_retire` | handle, key, 0, 0, 0, 0 | RDX=number of bound processes ended | `SESSION_ISSUE` |
 
 ## 5. Capability and IPC model
 

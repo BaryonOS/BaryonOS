@@ -14,16 +14,16 @@ RTC:RESTORE:PASS
 RTC:PASS
 M2:PASS
 M1:PASS
-QEMU raw=33; expected=33; timeout=False; expectation_pass=True; /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/rtc-native/run/rtc-century-7b30931217
+QEMU raw=33; expected=33; timeout=False; expectation_pass=True; <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/rtc-native/run/rtc-century-7b30931217
 Traceback (most recent call last):
-  File "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/tools/run_rtc.py", line 109, in <module>
+  File "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/tools/run_rtc.py", line 109, in <module>
     raise SystemExit(0 if run(selected)["passed"] else 1)
                           ~~~^^^^^^^^^^
-  File "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/tools/run_rtc.py", line 90, in run
+  File "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/tools/run_rtc.py", line 90, in run
     item["observed"] = evaluate(guest["stdout"], guest["raw_qemu_exit"],
                        ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
                                 guest["timed_out"], CASES[case])
                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/tools/run_rtc.py", line 56, in evaluate
+  File "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/tools/run_rtc.py", line 56, in evaluate
     raise ValueError("RTC does not match the controlled VM calendar within 60 seconds")
 ValueError: RTC does not match the controlled VM calendar within 60 seconds

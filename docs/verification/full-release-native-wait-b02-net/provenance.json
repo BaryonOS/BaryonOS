@@ -1,0 +1,72 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "0-normal/result.json",
+      "original_sha256": "adb41943b4a68d955fa80bcef84a3f9248637e5c6391ad3728876e9923e80f4b",
+      "sanitised_sha256": "3c7022c4d2bf139b31e413adb7c9a8e3cc331a8864c144bfc75006365fd9eee3",
+      "reason": "paths"
+    },
+    {
+      "path": "1-recover/result.json",
+      "original_sha256": "00b54d6f5ff94505a5522554c0ec9bdae040202273b94fe7d4873f81cd6adeb7",
+      "sanitised_sha256": "9c739c48c5512edddf76198dc45234c29a49b3f7dbc28f7e2cddda2776af99fb",
+      "reason": "paths"
+    },
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "9539841d75f93ac3c6953e5fefbe56264fe963d26dc44435c2372166d5de662c",
+      "sanitised_sha256": "8a5ca7342010b006f057b9e866d720b6da4240b09ef3fe69d631ab2563b651cb",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "host/1.stderr.txt",
+      "original_sha256": "e00175d0c326f7083532f78dfc01cb40ec41f598d0355edb3de44d142a072bbb",
+      "sanitised_sha256": "db9b5a997a25360337a3273cf973af2990c33d2968823116a6e7bd2a60277003",
+      "reason": "paths"
+    },
+    {
+      "path": "net-system-gate.json",
+      "original_sha256": "fd04bb3c1d2069afcea971560a811e597dd35e04bfc6a61f1063cd50ae7d891d",
+      "sanitised_sha256": "f5fa8a2e9d84a488b0332dd3e17f509dc967fe9ed940a1e1f16a9c439c2d323c",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "0-normal/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "adb41943b4a68d955fa80bcef84a3f9248637e5c6391ad3728876e9923e80f4b",
+      "new_sha256": "3c7022c4d2bf139b31e413adb7c9a8e3cc331a8864c144bfc75006365fd9eee3"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "1-recover/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "00b54d6f5ff94505a5522554c0ec9bdae040202273b94fe7d4873f81cd6adeb7",
+      "new_sha256": "9c739c48c5512edddf76198dc45234c29a49b3f7dbc28f7e2cddda2776af99fb"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "host/1.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "e00175d0c326f7083532f78dfc01cb40ec41f598d0355edb3de44d142a072bbb",
+      "new_sha256": "db9b5a997a25360337a3273cf973af2990c33d2968823116a6e7bd2a60277003"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "net-system-gate.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "fd04bb3c1d2069afcea971560a811e597dd35e04bfc6a61f1063cd50ae7d891d",
+      "new_sha256": "f5fa8a2e9d84a488b0332dd3e17f509dc967fe9ed940a1e1f16a9c439c2d323c"
+    }
+  ]
+}

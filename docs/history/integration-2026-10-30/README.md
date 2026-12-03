@@ -1,5 +1,11 @@
 # Historie bij de centrale integratie — 30 oktober 2026
 
+> **Notice (2 December 2026):** nine files of this archive are a sanitised
+> copy, not the original bytes. The statements below about unchanged,
+> byte-preserved files do not apply to those nine files. See
+> [PROVENANCE.md](PROVENANCE.md) for the list, the replacement counts and the
+> base commit where the original bytes remain verifiable.
+
 Dit archief bewaart de oorspronkelijke centrale documentatie en drie managementrapporten zonder tekstwijziging. De koppen met een toenmalig “actueel” of “NEXT AGENT HANDOFF”, rollen, queueposities, open of gesloten PR-statussen en testuitslagen zijn historische uitspraken op de genoemde broncommit. Het actuele hervatpunt staat in [PROJECT-STATE.md](../../PROJECT-STATE.md); de nieuwste overgenomen taakclaims staan in [WORK-QUEUE.md](../../WORK-QUEUE.md).
 
 Elke snapshot heeft zijn oorspronkelijke paden onder een eigen bronmap. Relatieve links binnen een snapshot zijn voor bytebehoud ongemoeid gelaten en kunnen buiten deze beperkte documentensnapshot verwijzen. De primaire GitHub-link en het volledige pad in [sources.json](sources.json) openen steeds het bestand in de oorspronkelijke bronboom.

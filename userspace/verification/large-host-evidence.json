@@ -6,7 +6,7 @@
     "owner": "root",
     "exit": 0,
     "command": [
-      "C:\\Users\\simon\\AppData\\Local\\nieuw-os\\cargo\\bin\\rustc.EXE",
+      "<home>\\AppData\\Local\\nieuw-os\\cargo\\bin\\rustc.EXE",
       "+1.90.0",
       "--edition=2021",
       "--crate-type=bin",
@@ -25,7 +25,7 @@
       "-C",
       "linker=rust-lld",
       "-C",
-      "link-arg=-TC:\\Users\\simon\\OneDrive\\Documenten\\ChatGPT\\Operating System\\userspace\\large_linker.ld",
+      "link-arg=-T<home>\\OneDrive\\Documenten\\ChatGPT\\Operating System\\userspace\\large_linker.ld",
       "-C",
       "link-arg=--no-pie",
       "-C",
@@ -34,8 +34,8 @@
       "link-arg=-zmax-page-size=0x1000",
       "--emit=link",
       "-o",
-      "C:\\Users\\simon\\OneDrive\\Documenten\\ChatGPT\\Operating System\\build\\users\\probe_large.elf",
-      "C:\\Users\\simon\\OneDrive\\Documenten\\ChatGPT\\Operating System\\userspace\\probe.rs"
+      "<home>\\OneDrive\\Documenten\\ChatGPT\\Operating System\\build\\users\\probe_large.elf",
+      "<home>\\OneDrive\\Documenten\\ChatGPT\\Operating System\\userspace\\probe.rs"
     ],
     "stderr_bytes": 0
   },

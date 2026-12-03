@@ -7,6 +7,9 @@ publish = false
 
 [features]
 native = []
+# TEST-only P04 box 5 volume-service Io fault in `nas-volume`; enabled by
+# `build.py --volume-fault` only for the NAS fault stages, never by default.
+test-volume-fault = []
 
 [[bin]]
 name = "nas-probe"

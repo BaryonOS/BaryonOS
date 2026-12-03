@@ -1,15 +1,15 @@
-   Compiling boot-protocol v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/boot-protocol)
+   Compiling boot-protocol v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/boot-protocol)
    Compiling r-efi v7.1.0
-   Compiling elf-loader-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/elf-loader-core)
-   Compiling os-loader v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/boot/loader)
+   Compiling elf-loader-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/elf-loader-core)
+   Compiling os-loader v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/boot/loader)
     Finished `release` profile [optimized] target(s) in 0.50s
-   Compiling os-kernel v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/kernel)
-   Compiling virtio-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/virtio-core)
-   Compiling boot-protocol v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/boot-protocol)
-   Compiling kernel-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/kernel-core)
-   Compiling block-protocol v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/services/block)
-   Compiling capability-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/capability-core)
-   Compiling virtio-blk-driver v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/drivers/virtio-blk)
+   Compiling os-kernel v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/kernel)
+   Compiling virtio-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/virtio-core)
+   Compiling boot-protocol v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/boot-protocol)
+   Compiling kernel-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/kernel-core)
+   Compiling block-protocol v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/services/block)
+   Compiling capability-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/capability-core)
+   Compiling virtio-blk-driver v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/drivers/virtio-blk)
     Finished `release` profile [optimized] target(s) in 0.70s
 Built and inspected m2: 3 ELF load segments
 
@@ -80,9 +80,9 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-   Compiling boot-protocol v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/boot-protocol)
-   Compiling kernel-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/kernel-core)
-   Compiling elf-loader-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/elf-loader-core)
+   Compiling boot-protocol v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/boot-protocol)
+   Compiling kernel-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/kernel-core)
+   Compiling elf-loader-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/elf-loader-core)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
      Running unittests src/lib.rs (target/rtc-m2-verifier-host/debug/deps/boot_protocol-0c4756592423435b)
      Running unittests src/lib.rs (target/rtc-m2-verifier-host/debug/deps/elf_loader_core-4ab92dc5239b8964)
@@ -100,9 +100,9 @@ KS-02:PASS
 KS-03:PASS
 M2:PASS
 M1:PASS
-QEMU raw=33; expected=33; timeout=False; expectation_pass=True; /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/rtc-m2-verifier/run/m2-d9f9de744c
+QEMU raw=33; expected=33; timeout=False; expectation_pass=True; <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/rtc-m2-verifier/run/m2-d9f9de744c
     Finished `release` profile [optimized] target(s) in 0.01s
-   Compiling os-kernel v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/kernel)
+   Compiling os-kernel v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/kernel)
     Finished `release` profile [optimized] target(s) in 0.36s
 Built and inspected test-m2-ro: 3 ELF load segments
 [2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001HBdsDxe: loading Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
@@ -114,9 +114,9 @@ KS-01:PASS
 KS-02:PASS
 KS-03:PASS
 M2:FAULT:RO:PASS
-QEMU raw=33; expected=33; timeout=False; expectation_pass=True; /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/rtc-m2-verifier/run/test-m2-ro-4e0153e6a3
+QEMU raw=33; expected=33; timeout=False; expectation_pass=True; <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/rtc-m2-verifier/run/test-m2-ro-4e0153e6a3
     Finished `release` profile [optimized] target(s) in 0.01s
-   Compiling os-kernel v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/kernel)
+   Compiling os-kernel v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/kernel)
     Finished `release` profile [optimized] target(s) in 0.38s
 Built and inspected test-m2-nx: 3 ELF load segments
 [2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001HBdsDxe: loading Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
@@ -128,9 +128,9 @@ KS-01:PASS
 KS-02:PASS
 KS-03:PASS
 M2:FAULT:NX:PASS
-QEMU raw=33; expected=33; timeout=False; expectation_pass=True; /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/rtc-m2-verifier/run/test-m2-nx-720e941082
+QEMU raw=33; expected=33; timeout=False; expectation_pass=True; <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/rtc-m2-verifier/run/test-m2-nx-720e941082
     Finished `release` profile [optimized] target(s) in 0.01s
-   Compiling os-kernel v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/kernel)
+   Compiling os-kernel v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/kernel)
     Finished `release` profile [optimized] target(s) in 0.36s
 Built and inspected test-m2-absent: 3 ELF load segments
 [2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001HBdsDxe: loading Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
@@ -142,9 +142,9 @@ KS-01:PASS
 KS-02:PASS
 KS-03:PASS
 M2:FAULT:ABSENT:PASS
-QEMU raw=33; expected=33; timeout=False; expectation_pass=True; /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/rtc-m2-verifier/run/test-m2-absent-1c2ba721b4
+QEMU raw=33; expected=33; timeout=False; expectation_pass=True; <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/rtc-m2-verifier/run/test-m2-absent-1c2ba721b4
     Finished `release` profile [optimized] target(s) in 0.01s
-   Compiling os-kernel v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/kernel)
+   Compiling os-kernel v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/kernel)
     Finished `release` profile [optimized] target(s) in 0.35s
 Built and inspected m2-kernel-fault: 3 ELF load segments
 [2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001HBdsDxe: loading Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
@@ -157,9 +157,9 @@ KS-02:PASS
 KS-03:PASS
 M2:FAULT:KERNEL_UD:PASS
 M2:FAIL:KERNEL_EXCEPTION
-QEMU raw=35; expected=35; timeout=False; expectation_pass=True; /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/rtc-m2-verifier/run/m2-kernel-fault-a0fedf0caa
+QEMU raw=35; expected=35; timeout=False; expectation_pass=True; <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/rtc-m2-verifier/run/m2-kernel-fault-a0fedf0caa
     Finished `release` profile [optimized] target(s) in 0.01s
-   Compiling os-kernel v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/kernel)
+   Compiling os-kernel v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/kernel)
     Finished `release` profile [optimized] target(s) in 0.36s
 Built and inspected m2-double-fault: 3 ELF load segments
 [2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001HBdsDxe: loading Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
@@ -171,9 +171,9 @@ KS-01:PASS
 KS-02:PASS
 KS-03:PASS
 M2:FAULT:DF_IST:PASS
-QEMU raw=35; expected=35; timeout=False; expectation_pass=True; /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/rtc-m2-verifier/run/m2-double-fault-7f4b842aaf
+QEMU raw=35; expected=35; timeout=False; expectation_pass=True; <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/rtc-m2-verifier/run/m2-double-fault-7f4b842aaf
     Finished `release` profile [optimized] target(s) in 0.01s
-   Compiling os-kernel v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/kernel)
+   Compiling os-kernel v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/kernel)
     Finished `release` profile [optimized] target(s) in 0.19s
 Built and inspected normal: 3 ELF load segments
 [2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001HBdsDxe: loading Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
@@ -182,5 +182,5 @@ BOOT:EBS_OK
 KERNEL:ENTRY
 BOOTINFO:OK
 M1:PASS
-QEMU raw=33; expected=33; timeout=False; expectation_pass=True; /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/build/rtc-m2-verifier/run/m1-after-m2-3ffb7fc34f
+QEMU raw=33; expected=33; timeout=False; expectation_pass=True; <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/build/rtc-m2-verifier/run/m1-after-m2-3ffb7fc34f
 M2 gate passed: 8 groups; M3 may now be considered

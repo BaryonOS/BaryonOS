@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "11ea9eb5c8c15c81f803030fb70bc4c9a2d4926d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/r02-repaint-attribution-prereg-20261203",
+  "task": "GOLF R02 row 3 box 2 (#667 issuecomment-7341984541): freeze the repaint-attribution preregistration (arms M, W, W') with U's three conditions (#530 issuecomment-7375352052) and the U-reviewed patches (#530 issuecomment-7376557315) before any run",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Preregistration and recorded patches only: no run was performed, nothing is accepted, and row 3 box 2 stays open. The run is a diagnostic that attributes repaint time to levers L1, L2 and L4; it closes no criterion."
+}

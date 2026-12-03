@@ -122,7 +122,7 @@
       "result": "PASS within bounded existing five-issue/nine-residual/21historical-path scope; no new B blocker established",
       "scope": "Does not complete0C/B or replace current-source integration gates/final assessment/T1"
     },
-    "raw_root": "/home/simon/projects/baryonos-handoffs/claude-to-codex/phase0-20261117",
+    "raw_root": "<home>/projects/baryonos-handoffs/claude-to-codex/phase0-20261117",
     "score": "41/100 unchanged"
   },
   {

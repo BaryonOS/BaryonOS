@@ -1,10 +1,12 @@
 {
-  "date": "2026-12-02",
-  "source_commit": "7e9db3ec1adb6875a0b0da1f07c1867c70cae414",
+  "date": "2026-12-03",
+  "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
   "assessment_basis": "parent_commit",
   "branch": "ci/l01-native-ai-artifact-job-20261202",
   "task": "CI GOLF L01 S1 (#667): hosted rwa job native-ai-artifact in native-foundation.yml, stacked on #703",
   "previous_score": 43,
-  "criteria": ["L01"],
-  "summary": "43/100 unchanged. A new rwa job native-ai-artifact in native-foundation.yml (same merge-group gate and condition as native-foundation, input set native) builds the native-ai-artifact TEST profile, runs userspace/tests/test_artifact_probe.py on the built probe ELF and runs tools/run_ai_artifact.py, which owns the strict serial sequence, raw QEMU exit 33 and AIART:PASS; the job adds no marker list. Evidence native-ai-artifact-evidence requires native-ai-artifact-result.json and keeps the manifest, logs, serial and stderr. Catalogue revision 29 in both catalogues; pins 33 gated jobs and 46 preservation calls (after #729). Local checks pass: actionlint, tests.test_ci_workflows, test_ci_evidence_workflow_verifier, ci_impact, merge_hold and agent_governance suites, ci_impact validate and coverage, progress.py --check, and one local run with the job environment (build 0, probe ELF test 0, raw exit 33, passed=True). Not established: the hosted run. L01 stays open until every L01 item is shown and the PR guard accepts it."
+  "criteria": [
+    "L01"
+  ],
+  "summary": "43/100 unchanged. A new rwa job native-ai-artifact in native-foundation.yml (same merge-group gate and condition as native-foundation, input set native) builds the native-ai-artifact TEST profile, runs userspace/tests/test_artifact_probe.py on the built probe ELF and runs tools/run_ai_artifact.py, which owns the strict serial sequence, raw QEMU exit 33 and AIART:PASS; the job adds no marker list. Evidence native-ai-artifact-evidence requires native-ai-artifact-result.json and keeps the manifest, logs, serial and stderr. Catalogue revision 30 in both catalogues; pins 34 gated jobs and 47 preservation calls (after #724). Local checks pass: actionlint, tests.test_ci_workflows, test_ci_evidence_workflow_verifier, ci_impact, merge_hold and agent_governance suites, ci_impact validate and coverage, progress.py --check, and one local run with the job environment (build 0, probe ELF test 0, raw exit 33, passed=True). Not established: the hosted run. L01 stays open until every L01 item is shown and the PR guard accepts it."
 }

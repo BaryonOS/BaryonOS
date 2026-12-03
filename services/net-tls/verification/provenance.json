@@ -1,0 +1,288 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "770e91122bb2fa47ce4438ec4153a978ee09d9cf",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "07138c9a2f29eb5a6435a068ad6ebe92503997ee259c344afca23fc161e86d1b",
+      "sanitised_sha256": "61e7b42d09927d9e931752c771507a31d4fc354a7616e790a6cbd9574466c3b5",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "ci-only/SHA256SUMS",
+      "original_sha256": "91cfe707d7996cfd72e14f1e38b311d70964a64ead29c0449c3d0f8b53bbbc67",
+      "sanitised_sha256": "5b6dee777085485661c9593f6007c7ca2702a71d6575ee1f258cde0de3299d61",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "ci-only/gates.json",
+      "original_sha256": "d227e6f5d20e1f3ece7cc440da2fbd1591f41ca322ea700f5b728c94d9b87b53",
+      "sanitised_sha256": "173eb0cd1c0b25376c4522da7d7045b25084c812e85c051392db73e830f36d94",
+      "reason": "paths"
+    },
+    {
+      "path": "ci-only/tls-clippy.json",
+      "original_sha256": "3d96ba63c015ae0bdf6f6837c14caf9b5d3bc2290afa461ffae8f5987c4a36bf",
+      "sanitised_sha256": "16eab71f67bbcda1d337ed1c70ddb47a9278fec057cf94cfbef8131362e4f898",
+      "reason": "paths"
+    },
+    {
+      "path": "ci-only/tls-clippy.stderr.txt",
+      "original_sha256": "e3906fbf8ffd94e6c8c965d3e9ebe00c8539dbedf5c8a3e133dd5fcd6c9b2cee",
+      "sanitised_sha256": "e4525c5d5fe00e900403a4483510492c24af40d60a46d8f74da36b9a876856dd",
+      "reason": "paths"
+    },
+    {
+      "path": "ci-only/tls-fmt.json",
+      "original_sha256": "8d12d1797d502ac3397991fa00a47fda1c1214a61d75d9afb73fd4283eb3d2f1",
+      "sanitised_sha256": "0946181602d9bb0385bd5b83dd39133fcc8a81abfd0d5630e680f0e473a5c565",
+      "reason": "paths"
+    },
+    {
+      "path": "ci-only/tls-none.json",
+      "original_sha256": "78584fdb20fb373822fef1bc69cd9f61dbbf90f0b62690181d21ddffea7a4fb8",
+      "sanitised_sha256": "621b0b28c62f6f96b4228dc54af07a606533409a12e992509e353a39db49628a",
+      "reason": "paths"
+    },
+    {
+      "path": "ci-only/tls-none.stderr.txt",
+      "original_sha256": "aee8f48b7b209a087e8aa41b49ffdabc1344fb4313e859c617eb5bbed23d4850",
+      "sanitised_sha256": "03e8266932412c6a48353121564ac80f09ff6a4fc141d260344b6067e92319e2",
+      "reason": "paths"
+    },
+    {
+      "path": "ci-only/tls-test.json",
+      "original_sha256": "3ea71283932c1c2257baf83a021f50c7d1b119c12d3d46eb78c7f087b75a1de3",
+      "sanitised_sha256": "a31d5701751d6d39943a831905c127cccf7d7baa8f7e7bd570c2abb4f568780f",
+      "reason": "paths"
+    },
+    {
+      "path": "ci-only/tls-test.stderr.txt",
+      "original_sha256": "5a56de2123bdf88ab0b0bb458fd682ad59570b654e47eac15d334cbb14ce0e74",
+      "sanitised_sha256": "2bdb3bfe1951c9cfd5699b3c1a5bf6077c3a9ba3e6e20435c085e995a815ff82",
+      "reason": "paths"
+    },
+    {
+      "path": "diagnostic-log.txt",
+      "original_sha256": "a27d4f08b6ba2df5597ef42b9a8b6c979edc55ddd7c497108bc271e82774fb25",
+      "sanitised_sha256": "a5ec3ff75dfa1820f4c0d7d9482a7b6faa82e93271d20914b9001a41e2b73342",
+      "reason": "paths"
+    },
+    {
+      "path": "diagnostic-result.json",
+      "original_sha256": "bf053748b42c2d9cb72b89b8c2445fc91d130ea15f9a86b97c502883e7615ecf",
+      "sanitised_sha256": "b0310b1f5402a3fa80e137876e0827cc2a178974f9c758ad3cfde640fa5aceee",
+      "reason": "paths"
+    },
+    {
+      "path": "feature-tree.txt",
+      "original_sha256": "9a0c69e7d9f3161b71730b47a1f0193554ff90969c390ad3a296c8344228b7c6",
+      "sanitised_sha256": "3ca60e0137314a07bcbaa4a8c7d8ff3b77f5699cc0ed027a02493fba2b220c57",
+      "reason": "paths"
+    },
+    {
+      "path": "native-gate-log.txt",
+      "original_sha256": "b015b8ec2cfc0cd7f1542d3120524177af8a0ae2b17ca9c0cf625db0852fa66a",
+      "sanitised_sha256": "da9d10e16e80adc3cec222e622f2331f8ab9238f59c90b21f109061f71a38a8d",
+      "reason": "paths"
+    },
+    {
+      "path": "native-gate.json",
+      "original_sha256": "835d3f19737498477d6976f981800343c1d1be756894bc464110793e937d4d44",
+      "sanitised_sha256": "8a53c1b9ab448fee448f8bed44f355e24ee0a2ff91337e0e7a91e251b78a111a",
+      "reason": "paths"
+    },
+    {
+      "path": "none-7af60df.txt",
+      "original_sha256": "2c5d9dd9b3332ff4dcb5af5e7ee204d6bcce84c6437e2826c47adf0611962c1c",
+      "sanitised_sha256": "6a082d5d11a6d5135cc5c1748dea7514d9b03d485ff7689ab22a77cedf52495f",
+      "reason": "paths"
+    },
+    {
+      "path": "normal-result.json",
+      "original_sha256": "49d5d96d0ec7a395fac95197c85376c5ab01f2c2ac12c3ded413f39160a14394",
+      "sanitised_sha256": "32c716272f4d64a66699c8bb8079f35335c54607e951bae53b73135cb093bc3f",
+      "reason": "paths"
+    },
+    {
+      "path": "tcp-host-2.stderr.txt",
+      "original_sha256": "ce405809272b733b6a8eab7bf0cfb71a63d6667c2daeab36792c3fc0c7283adb",
+      "sanitised_sha256": "7d51cd3e97e6f2d769f6877f6fc933c22c906bf61a79674eb06aebe45910d308",
+      "reason": "paths"
+    },
+    {
+      "path": "tcp-host-3.stderr.txt",
+      "original_sha256": "5be59d75c57e21da75859d57eabfd8845a6a71072fc8d7ddddfb3e4c156cef4f",
+      "sanitised_sha256": "d17ebaa78dd3cb6616c63b86d18a79975873926ba3ee02b9b24c7a353a20504f",
+      "reason": "paths"
+    },
+    {
+      "path": "tcp-host-4.stderr.txt",
+      "original_sha256": "0291fe93ddbd485a7b4dec805f5b084f0eb1fe95391742e7af4f6df7486cc848",
+      "sanitised_sha256": "9d9bd982c7156f06bca782ef7ea2c92467004386b1aba13c768d00a269d90d04",
+      "reason": "paths"
+    },
+    {
+      "path": "tests-c291-red.txt",
+      "original_sha256": "77d6aa61c6ea8101786118a9a3e9b0c2faa46484fa2e5a35c8a083824b1446c8",
+      "sanitised_sha256": "1598a97ce3253278606d8d37f2bf6b8173ad369166483606995809cf14d63248",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "diagnostic-log.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "a27d4f08b6ba2df5597ef42b9a8b6c979edc55ddd7c497108bc271e82774fb25",
+      "new_sha256": "a5ec3ff75dfa1820f4c0d7d9482a7b6faa82e93271d20914b9001a41e2b73342"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "diagnostic-result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "bf053748b42c2d9cb72b89b8c2445fc91d130ea15f9a86b97c502883e7615ecf",
+      "new_sha256": "b0310b1f5402a3fa80e137876e0827cc2a178974f9c758ad3cfde640fa5aceee"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "feature-tree.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "9a0c69e7d9f3161b71730b47a1f0193554ff90969c390ad3a296c8344228b7c6",
+      "new_sha256": "3ca60e0137314a07bcbaa4a8c7d8ff3b77f5699cc0ed027a02493fba2b220c57"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "native-gate-log.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "b015b8ec2cfc0cd7f1542d3120524177af8a0ae2b17ca9c0cf625db0852fa66a",
+      "new_sha256": "da9d10e16e80adc3cec222e622f2331f8ab9238f59c90b21f109061f71a38a8d"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "native-gate.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "835d3f19737498477d6976f981800343c1d1be756894bc464110793e937d4d44",
+      "new_sha256": "8a53c1b9ab448fee448f8bed44f355e24ee0a2ff91337e0e7a91e251b78a111a"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "none-7af60df.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "2c5d9dd9b3332ff4dcb5af5e7ee204d6bcce84c6437e2826c47adf0611962c1c",
+      "new_sha256": "6a082d5d11a6d5135cc5c1748dea7514d9b03d485ff7689ab22a77cedf52495f"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "normal-result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "49d5d96d0ec7a395fac95197c85376c5ab01f2c2ac12c3ded413f39160a14394",
+      "new_sha256": "32c716272f4d64a66699c8bb8079f35335c54607e951bae53b73135cb093bc3f"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "tcp-host-2.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "ce405809272b733b6a8eab7bf0cfb71a63d6667c2daeab36792c3fc0c7283adb",
+      "new_sha256": "7d51cd3e97e6f2d769f6877f6fc933c22c906bf61a79674eb06aebe45910d308"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "tcp-host-3.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "5be59d75c57e21da75859d57eabfd8845a6a71072fc8d7ddddfb3e4c156cef4f",
+      "new_sha256": "d17ebaa78dd3cb6616c63b86d18a79975873926ba3ee02b9b24c7a353a20504f"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "tcp-host-4.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "0291fe93ddbd485a7b4dec805f5b084f0eb1fe95391742e7af4f6df7486cc848",
+      "new_sha256": "9d9bd982c7156f06bca782ef7ea2c92467004386b1aba13c768d00a269d90d04"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "tests-c291-red.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "77d6aa61c6ea8101786118a9a3e9b0c2faa46484fa2e5a35c8a083824b1446c8",
+      "new_sha256": "1598a97ce3253278606d8d37f2bf6b8173ad369166483606995809cf14d63248"
+    },
+    {
+      "binder": "ci-only/SHA256SUMS",
+      "binds": "ci-only/gates.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "d227e6f5d20e1f3ece7cc440da2fbd1591f41ca322ea700f5b728c94d9b87b53",
+      "new_sha256": "173eb0cd1c0b25376c4522da7d7045b25084c812e85c051392db73e830f36d94"
+    },
+    {
+      "binder": "ci-only/SHA256SUMS",
+      "binds": "ci-only/tls-clippy.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "3d96ba63c015ae0bdf6f6837c14caf9b5d3bc2290afa461ffae8f5987c4a36bf",
+      "new_sha256": "16eab71f67bbcda1d337ed1c70ddb47a9278fec057cf94cfbef8131362e4f898"
+    },
+    {
+      "binder": "ci-only/SHA256SUMS",
+      "binds": "ci-only/tls-clippy.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "e3906fbf8ffd94e6c8c965d3e9ebe00c8539dbedf5c8a3e133dd5fcd6c9b2cee",
+      "new_sha256": "e4525c5d5fe00e900403a4483510492c24af40d60a46d8f74da36b9a876856dd"
+    },
+    {
+      "binder": "ci-only/SHA256SUMS",
+      "binds": "ci-only/tls-fmt.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "8d12d1797d502ac3397991fa00a47fda1c1214a61d75d9afb73fd4283eb3d2f1",
+      "new_sha256": "0946181602d9bb0385bd5b83dd39133fcc8a81abfd0d5630e680f0e473a5c565"
+    },
+    {
+      "binder": "ci-only/SHA256SUMS",
+      "binds": "ci-only/tls-none.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "78584fdb20fb373822fef1bc69cd9f61dbbf90f0b62690181d21ddffea7a4fb8",
+      "new_sha256": "621b0b28c62f6f96b4228dc54af07a606533409a12e992509e353a39db49628a"
+    },
+    {
+      "binder": "ci-only/SHA256SUMS",
+      "binds": "ci-only/tls-none.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "aee8f48b7b209a087e8aa41b49ffdabc1344fb4313e859c617eb5bbed23d4850",
+      "new_sha256": "03e8266932412c6a48353121564ac80f09ff6a4fc141d260344b6067e92319e2"
+    },
+    {
+      "binder": "ci-only/SHA256SUMS",
+      "binds": "ci-only/tls-test.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "3ea71283932c1c2257baf83a021f50c7d1b119c12d3d46eb78c7f087b75a1de3",
+      "new_sha256": "a31d5701751d6d39943a831905c127cccf7d7baa8f7e7bd570c2abb4f568780f"
+    },
+    {
+      "binder": "ci-only/SHA256SUMS",
+      "binds": "ci-only/tls-test.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "5a56de2123bdf88ab0b0bb458fd682ad59570b654e47eac15d334cbb14ce0e74",
+      "new_sha256": "2bdb3bfe1951c9cfd5699b3c1a5bf6077c3a9ba3e6e20435c085e995a815ff82"
+    }
+  ]
+}

@@ -8,7 +8,7 @@
     "69809c2cb53dfb3bd77abe5352892810fba6e82d"
   ],
   "tested_ui_subtree": "b16b286cd0de948313b11d52bebba994d753cf24",
-  "windows_snapshot": "/mnt/c/Users/simon/AppData/Local/nieuw-os/copilot-tests/pr141-main698-fdc4754e57f0",
+  "windows_snapshot": "<home>/AppData/Local/nieuw-os/copilot-tests/pr141-main698-fdc4754e57f0",
   "snapshot_validation": "Alle bestanden uit git archive HEAD ui/prototype zijn bytegelijk aan de echte werkboom gecontroleerd. Reguliere Node-tests op echte bestandspaden; geen geheugenloader.",
   "scope": "Main698 en PR141 volledig behouden; vier conflicten alleen centrale metadata. Volledige prototypeboom gelijk aan c94a40e9; oude Chromeproef blijft aan die eigen bron en acht hashes gebonden.",
   "checks": [
@@ -16,9 +16,9 @@
       "argv": [
         "/mnt/c/Program Files/nodejs/node.exe",
         "--test",
-        "C:\\Users\\simon\\AppData\\Local\\nieuw-os\\copilot-tests\\pr141-main698-fdc4754e57f0\\ui\\prototype\\tests\\nas-sharing.test.mjs",
-        "C:\\Users\\simon\\AppData\\Local\\nieuw-os\\copilot-tests\\pr141-main698-fdc4754e57f0\\ui\\prototype\\tests\\render-performance.test.mjs",
-        "C:\\Users\\simon\\AppData\\Local\\nieuw-os\\copilot-tests\\pr141-main698-fdc4754e57f0\\ui\\prototype\\tests\\state.test.mjs"
+        "<home>\\AppData\\Local\\nieuw-os\\copilot-tests\\pr141-main698-fdc4754e57f0\\ui\\prototype\\tests\\nas-sharing.test.mjs",
+        "<home>\\AppData\\Local\\nieuw-os\\copilot-tests\\pr141-main698-fdc4754e57f0\\ui\\prototype\\tests\\render-performance.test.mjs",
+        "<home>\\AppData\\Local\\nieuw-os\\copilot-tests\\pr141-main698-fdc4754e57f0\\ui\\prototype\\tests\\state.test.mjs"
       ],
       "exit_status": 0,
       "seconds": 0.186446,

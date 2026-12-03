@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 29
+revision = 30
 
 [policy]
 mode = "select"
@@ -1323,6 +1323,16 @@ needs = ["net-broker-quality"]
 condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
 timeout_minutes = 25
 evidence = ["native-network-slirp-faults-evidence"]
+
+[[workflow.job]]
+# N02 box 5 (#692): one GET to 1.1.1.1:80 behind a default-deny egress namespace; non-required.
+id = "native-network-internet"
+class = "advisory"
+activation = "automatic"
+needs = ["net-broker-quality"]
+condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
+timeout_minutes = 25
+evidence = ["native-network-internet-evidence"]
 
 [[workflow]]
 path = ".github/workflows/net-tls-quality.yml"

@@ -947,6 +947,47 @@ class WorkflowContractTests(unittest.TestCase):
                            for job in workflow["job"] if job["id"] == KVM_TWIN_JOB]
                 self.assertEqual(classes, ["advisory"])
 
+    def test_internet_egress_is_confined_to_one_non_required_job(self):
+        """N02 box 5 (#692): only native-network-internet opens the egress namespace, always tears it down."""
+        users = [(path, job_id) for path, workflow in self.workflows.items()
+                 for job_id, job in (workflow.get("jobs") or {}).items()
+                 if "n02_internet_netns.sh" in json.dumps(job)]
+        self.assertEqual(users, [(".github/workflows/net-broker-quality.yml", "native-network-internet")])
+        job = self.workflows[users[0][0]]["jobs"]["native-network-internet"]
+        self.assertEqual(job["runs-on"], "ubuntu-24.04")
+        calls = {step["run"].split("n02_internet_netns.sh ", 1)[1].split()[0]: step for step in job["steps"]
+                 if "n02_internet_netns.sh" in step.get("run", "")}
+        self.assertEqual(list(calls), ["setup", "run", "dump", "teardown"])
+        for action in ("dump", "teardown"):
+            self.assertEqual(calls[action].get("if"), "${{ always() }}")
+        self.assertIn("--case slirp-internet", calls["run"]["run"])
+        catalogue = (ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8")
+        self.assertIn('id = "native-network-internet"\nclass = "advisory"', catalogue)
+
+    def test_native_network_slirp_fault_modes_run_with_separate_build_dirs(self):
+        """N02 modes 8-10 and the mode-12 link down/up case run in order, each in its own build dir."""
+        job = self.workflows[".github/workflows/net-broker-quality.yml"]["jobs"]["native-network-slirp-faults"]
+        cases = []
+        for step in job["steps"]:
+            tokens = shlex.split(step.get("run", "").replace("\\\n", " "))
+            if "tools/run_network_dhcp.py" in tokens:
+                self.assertNotIn("if", step)
+                self.assertNotIn("continue-on-error", step)
+                self.assertEqual(step["env"], {"CARGO_NET_OFFLINE": "true"})
+                case = tokens[tokens.index("--case") + 1]
+                self.assertEqual(tokens[0], f'NOS_BUILD_DIR=$GITHUB_WORKSPACE/build/n02-ci-{case}')
+                cases.append(case)
+        self.assertEqual(cases, ["slirp-timeout", "slirp-truncated", "slirp-stale", "slirp-link"])
+        preserve, = [step for step in job["steps"]
+                     if step.get("uses") == "./.github/actions/preserve-evidence"]
+        required = preserve["with"]["required-paths"].split()
+        paths = preserve["with"]["path"].split()
+        for case in cases:
+            report = f"build/n02-ci-{case}/network-dhcp-{case}-report.json"
+            self.assertIn(report, required)
+            self.assertIn(report, paths)
+            self.assertIn(f"build/n02-ci-{case}/run/network-dhcp-*/serial.txt", paths)
+
     def test_native_network_fault_scenarios_preserve_separate_required_reports(self):
         """Merged revocation and backpressure probes must run without overwriting evidence."""
         service = self.workflows[".github/workflows/net-broker-quality.yml"]["jobs"]["native-network-service"]
@@ -2195,6 +2236,20 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                                 step["run"].index(f"tools/run_task_grant.py --case {case}\n"))
                 self.assertIn(f"build/ci-task-grant-{case}/native-task-grant-{case}.json",
                               preserve["with"]["path"])
+
+
+class SessionPrincipalGateTests(unittest.TestCase):
+    """A03 session principal (K, #687): the native fixture builds its own profile in qemu-smoke and keeps evidence."""
+
+    def test_session_principal_fixture_runs_in_qemu_smoke(self):
+        job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]["qemu-smoke"]
+        preserve, = [step for step in job["steps"] if step.get("uses") == "./.github/actions/preserve-evidence"]
+        step, = [step for step in job["steps"] if "run_session_principal.py --case normal\n" in step.get("run", "")]
+        self.assertEqual(step["run"].count('NOS_BUILD_DIR="$PWD/build/ci-session-principal-normal"'), 2)
+        self.assertLess(step["run"].index("tools/build.py --kernel-feature test-session-principal\n"),
+                        step["run"].index("tools/run_session_principal.py --case normal\n"))
+        self.assertNotIn("continue-on-error", step)
+        self.assertIn("build/ci-session-principal-normal/session-principal-normal.json", preserve["with"]["path"])
 
 
 WINDOW_WORKFLOW = ".github/workflows/native-window-session.yml"
@@ -3513,7 +3568,7 @@ class MergeGroupGateTests(unittest.TestCase):
                 below |= more
             below_any |= {(path, job_id) for job_id in below - {GATE_JOB} if GATE_JOB in jobs}
         # L01 S1 (#703) adds native-foundation#native-ai-artifact below the gate.
-        self.assertEqual(len(below_any), 33)
+        self.assertEqual(len(below_any), 34)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
@@ -3736,7 +3791,8 @@ class MergeGroupGateTests(unittest.TestCase):
         self.assertEqual(self.started(jobs, "pull_request", ("net-broker-quality",)),
                          {"net-broker-quality": "failure", "native-network-service": "skipped",
                           "native-network-extensions": "skipped", "native-network-slirp": "skipped",
-                          "native-network-slirp-faults": "skipped"})
+                          "native-network-slirp-faults": "skipped",
+                          "native-network-internet": "skipped"})
         implicit = json.loads(json.dumps(jobs))
         del implicit["native-network-slirp"]["if"]
         self.assertEqual(self.started(implicit, "pull_request")["native-network-slirp"], "skipped")
