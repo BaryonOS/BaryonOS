@@ -523,6 +523,116 @@ jobs:
             build/window-session-ci/${{ matrix.leg }}/window-fixture-*/generator.log
             build/window-session-ci/${{ matrix.leg }}/window-fixture-*/*.ppm
 
+  # Advisory KVM twin of the native-scale2 leg (PDCA cycle 2, #494; interface agreed with
+  # Specialist R on 2 December 2026). Same invocation, image, harness flags and deadline as the
+  # TCG leg; only the QEMU accelerator (kvm) differs. TCG stays the acceptance gate: this job is not
+  # required, is not a needs of normal-and-package, and its result never replaces native-scale2.
+  # Without a usable /dev/kvm it fails closed as kvm-unavailable, never as a pass or a silent TCG run.
+  native-window-session-kvm:
+    name: native-window-session-kvm (native-scale2)
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60 # same 2700 s harness deadline as native-scale2 + 15 min
+    env:
+      NOS_QEMU_ACCEL: kvm
+      NOS_WINDOW_SCALE: 2
+      NOS_WINDOW_PROBE_FEATURE: native-window-session-hidpi-probe
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/native-scale2-kvm
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-native-scale2-kvm-native
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-native-scale2-kvm-host
+      CI_EVIDENCE_DIR: ${{ github.workspace }}/build/window-session-ci/native-scale2-kvm/evidence
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and real targets
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Cache Cargo downloads only
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+      - name: Require usable hosted KVM
+        run: |
+          mkdir -p "$CI_EVIDENCE_DIR"
+          if ! { test -c /dev/kvm && sudo chmod 0666 /dev/kvm && test -r /dev/kvm && test -w /dev/kvm \
+                 && qemu-system-x86_64 -accel help | grep -Fx kvm; }; then
+            echo kvm-unavailable > "$CI_EVIDENCE_DIR/kvm-status.txt"
+            echo "::error::kvm-unavailable: this hosted runner has no usable /dev/kvm"
+            exit 1
+          fi
+          python3 -B - <<'PY'
+          import sys
+          sys.path.insert(0, "tools")
+          from common import qemu_accel
+          assert qemu_accel() == "kvm"
+          PY
+          echo kvm > "$CI_EVIDENCE_DIR/kvm-status.txt"
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: Build the eight-process native window probe
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: python3 -B -u tools/build.py --kernel-feature "$NOS_WINDOW_PROBE_FEATURE" 2>&1 | tee "$CI_EVIDENCE_DIR/probe-build.txt"
+      - name: Native-scale2 invocation under KVM (advisory)
+        run: |
+          python3 -B -u tools/run_window_session.py \
+            --clipboard \
+            --workspace \
+            --scale "$NOS_WINDOW_SCALE" \
+            --timeout 2700 \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee "$CI_EVIDENCE_DIR/native-gate.txt"
+      - name: Require a passing report bound to KVM
+        if: ${{ always() }}
+        run: |
+          python3 -B - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path(os.environ["NOS_BUILD_DIR"]) / "window-session-report.json"
+          if not path.is_file():
+              raise SystemExit("missing KVM report: " + str(path))
+          report = json.loads(path.read_text(encoding="utf-8"))
+          command = report.get("command")
+          if not isinstance(command, list) or "-accel" not in command:
+              raise SystemExit("missing acceleration evidence")
+          if command[command.index("-accel") + 1] != "kvm":
+              raise SystemExit("non-KVM report: " + str(command[command.index("-accel") + 1]))
+          assert report["passed"] is True and report["native_gate"] is True
+          assert report["smoke_only"] is False and report["raw_qemu_exit"] == 33
+          assert report["scale"] == 2 and report["native_scale200_gate"] is True
+          PY
+      - name: Preserve tracked source integrity
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+      - name: Preserve compact KVM evidence
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
+          name: native-window-session-native-scale2-kvm-evidence
+          required-paths: |
+            build/window-session-ci/native-scale2-kvm/evidence/kvm-status.txt
+          path: |
+            build/window-session-ci/native-scale2-kvm/evidence/
+            build/window-session-ci/native-scale2-kvm/window-session-report.json
+
   readonly-compile:
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}

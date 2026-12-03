@@ -1,5 +1,5 @@
-   Compiling nieuw-os-net-stack v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/services/net-stack)
-   Compiling nieuw-os-net-broker v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/services/net-broker)
+   Compiling nieuw-os-net-stack v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/services/net-stack)
+   Compiling nieuw-os-net-broker v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/services/net-broker)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.56s
      Running unittests src/lib.rs (build/net-broker-worktree/target/net-broker-host/debug/deps/nieuw_os_net_broker-24000d6683f4848b)
 

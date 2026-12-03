@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6985dcb07a562acf2b6ebaf21a673bab6ae39881",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "claude/s09-sanitise-c1-20261202",
+  "task": "S09 storage verification sanitisation, C1 route: in-place placeholder redaction of eight unbound S evidence files (#667 issuecomment-7342729293)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Eight unbound S evidence files (three S09 review directories and two standalone JSON records) were redacted in place with placeholders only; no evidence result, hash binder or acceptance record changed. Hash-bound and criterion-bound S groups follow separate routes. No criterion is accepted or reopened."
+}
