@@ -997,6 +997,10 @@ struct Batch {
 impl Batch {
     /// Four tiles (32+16 by 8+8 pixels) behind `Receiver::new_retained_batched`.
     fn new() -> Rc<RefCell<Self>> {
+        Self::sized(48, 16)
+    }
+    /// The same receiver with a `width` by `height` assigned rectangle.
+    fn sized(width: u16, height: u16) -> Rc<RefCell<Self>> {
         let Ok(host) = Rc::try_unwrap(Host::new_retained()) else {
             unreachable!()
         };
@@ -1007,8 +1011,8 @@ impl Batch {
             assigned: Rectangle {
                 x: 8,
                 y: 24,
-                width: 48,
-                height: 16,
+                width,
+                height,
             },
             epoch: 11,
         };
@@ -1371,6 +1375,28 @@ fn e2_reply_binding_impl() {
     ));
     unconfirmed(&client, 0, (0, 0));
 }
+fn batch_cap_impl() {
+    // Six tiles (32+32+16 by 8+8), so five consecutive tiles of one frame are
+    // otherwise valid and only the length check refuses them.
+    let batch = Batch::sized(80, 16);
+    let mut client = batch_client(&batch);
+    let g = client.geometry().unwrap();
+    assert_eq!(g.tiles(), 6);
+    client.enable_batched().unwrap();
+    let sent = batch.borrow().host.payloads.len();
+    let over = tiles(g, 0..BATCH_MAX_TILES as u64 + 1);
+    assert_eq!(client.blit_batch(1, &over), Err(ClientError::InvalidTile));
+    assert_eq!(batch.borrow().host.payloads.len(), sent);
+    assert!(!client.is_closed());
+    assert_eq!(client.counts().committed_tiles, 0);
+    // The same tiles at the cap are accepted.
+    client.blit_batch(1, &over[..BATCH_MAX_TILES]).unwrap();
+    assert_eq!(client.counts().committed_tiles, BATCH_MAX_TILES as u64);
+}
+scenario!(
+    blit_batch_refuses_more_than_batch_max_tiles_before_any_send,
+    batch_cap_impl
+);
 scenario!(
     batched_tiles_need_one_reply_naming_the_closing_tile_with_the_batch_total,
     batched_roundtrip_impl

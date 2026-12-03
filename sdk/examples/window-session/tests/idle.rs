@@ -754,6 +754,8 @@ fn surface_expiry_propagates_clock_rollback_without_success() {
     ));
     assert_eq!(receiver.expire(9).err(), Some(sur::Error::Clock));
     assert_eq!(receiver.completed_frame(), None);
+    // A version-1 receiver closed by a rewound clock is not pending.
+    assert!(!receiver.has_pending());
     assert!(matches!(
         receiver.accept(7, 11, &begin(2, 0)),
         Err(sur::Error::Closed)

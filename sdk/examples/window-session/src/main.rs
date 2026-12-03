@@ -890,6 +890,8 @@ fn run() -> ! {
         for (at, v) in [
             (400, 1),
             (408, received),
+            // From SUR1 version 2 on, COMMITS counts blitted tiles, including
+            // deferred tiles of a batch that later fails: not confirmed tiles.
             (416, commits),
             (424, input_events),
             (432, rejected),
