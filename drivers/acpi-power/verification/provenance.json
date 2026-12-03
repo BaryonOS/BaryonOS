@@ -1,0 +1,129 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "pattern": "docs/verification/gui-idle-20261102/sanitise_paths.py (#699)",
+  "base_commit": "14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "README.md",
+      "original_sha256": "08646d6f3590c72cca2105a6c8892a831229e068cab7c59f3ce099ee18c3b1a3",
+      "sanitised_sha256": "9e56374ac9099b77b219eed7b5bb8f82996025c710a8d677ac48e7d109d27806",
+      "reason": "paths"
+    },
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "4cae641138c9ec7a791609a954dacb381e8572c8951b35c05e4b337745fcba81",
+      "sanitised_sha256": "27399277dbefbc2edf9cee15c63d7023594f84a48cdb90fdbe714d8970adc973",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "build.log",
+      "original_sha256": "7b42a1c592756de7aee1775f21798d73647d384f8fc62525c983ed8180f95ff1",
+      "sanitised_sha256": "34c3a4c0543ef3ea8985476c5a493441e3e9d2e577222a1fd4d506da7579efba",
+      "reason": "paths"
+    },
+    {
+      "path": "clippy.log",
+      "original_sha256": "e6c74f22e312166e479e151028df7760b0aad91335342cf7685ddb0df91171e2",
+      "sanitised_sha256": "5ecc9e7ddc4c9b6449d5d6e6512a0975ab2976bf68a12de6a9357498fe86dcd0",
+      "reason": "paths"
+    },
+    {
+      "path": "qemu-firmware/qemu.stderr",
+      "original_sha256": "962b322ae31723e750510b39ba465d035db348accb76feffa42bd5c82f9f567b",
+      "sanitised_sha256": "e11bc6bdaad6d4a629bd923ac9c8887a6a063354121038a6177dfa1894d9109b",
+      "reason": "paths"
+    },
+    {
+      "path": "qemu-firmware/qmp-trace.json",
+      "original_sha256": "a0da589afe2d7984c3ca911473bf0d8d27ab04eb75c48f90f594fa69f53328c2",
+      "sanitised_sha256": "6f091fd7dd51ca19f374ff1aa34b40113abbd005d1395214050694fb7f9736ee",
+      "reason": "paths"
+    },
+    {
+      "path": "qemu-firmware/report.json",
+      "original_sha256": "c9cc4af2d1f5e8167900eb1a06a1c31bb95c3714959db60d4bb0ef3e52a33552",
+      "sanitised_sha256": "19f00e34671cfc14086836d2586228a864019e08603db2b485129a35af79a66c",
+      "reason": "paths"
+    },
+    {
+      "path": "qemu-firmware/tool-hashes.txt",
+      "original_sha256": "0a359b9a9f341022e4625c8120cc18acb25134501f5011420721a030934bc770",
+      "sanitised_sha256": "e5cf1ad5baa164a3e5618dd96dd5aaebfee75b46c76bb5e55456ab6ce534901d",
+      "reason": "paths"
+    },
+    {
+      "path": "tests.log",
+      "original_sha256": "3c7ad6dff1bda6dcf98c6d3f68cb945d7c56a37a76e449f406faedbe8b36d1af",
+      "sanitised_sha256": "4bf300eeff21eda0c1eeb848af85d0dd927c53edae49ddc305c4fcdeaa77d634",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "README.md",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "08646d6f3590c72cca2105a6c8892a831229e068cab7c59f3ce099ee18c3b1a3",
+      "new_sha256": "9e56374ac9099b77b219eed7b5bb8f82996025c710a8d677ac48e7d109d27806"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "build.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "7b42a1c592756de7aee1775f21798d73647d384f8fc62525c983ed8180f95ff1",
+      "new_sha256": "34c3a4c0543ef3ea8985476c5a493441e3e9d2e577222a1fd4d506da7579efba"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "clippy.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "e6c74f22e312166e479e151028df7760b0aad91335342cf7685ddb0df91171e2",
+      "new_sha256": "5ecc9e7ddc4c9b6449d5d6e6512a0975ab2976bf68a12de6a9357498fe86dcd0"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "qemu-firmware/qemu.stderr",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "962b322ae31723e750510b39ba465d035db348accb76feffa42bd5c82f9f567b",
+      "new_sha256": "e11bc6bdaad6d4a629bd923ac9c8887a6a063354121038a6177dfa1894d9109b"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "qemu-firmware/qmp-trace.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "a0da589afe2d7984c3ca911473bf0d8d27ab04eb75c48f90f594fa69f53328c2",
+      "new_sha256": "6f091fd7dd51ca19f374ff1aa34b40113abbd005d1395214050694fb7f9736ee"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "qemu-firmware/report.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "c9cc4af2d1f5e8167900eb1a06a1c31bb95c3714959db60d4bb0ef3e52a33552",
+      "new_sha256": "19f00e34671cfc14086836d2586228a864019e08603db2b485129a35af79a66c"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "qemu-firmware/tool-hashes.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "0a359b9a9f341022e4625c8120cc18acb25134501f5011420721a030934bc770",
+      "new_sha256": "e5cf1ad5baa164a3e5618dd96dd5aaebfee75b46c76bb5e55456ab6ce534901d"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "tests.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "3c7ad6dff1bda6dcf98c6d3f68cb945d7c56a37a76e449f406faedbe8b36d1af",
+      "new_sha256": "4bf300eeff21eda0c1eeb848af85d0dd927c53edae49ddc305c4fcdeaa77d634"
+    }
+  ]
+}

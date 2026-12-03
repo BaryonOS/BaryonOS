@@ -977,9 +977,13 @@ fn k05_rights_constants_and_known_mask() {
     assert_eq!(ARTIFACT_MAP, 32768);
     assert_eq!(ARTIFACT_VERIFY, 65536);
     assert_eq!(ANCHOR, 131072);
-    assert_eq!(ARTIFACT_FILL, 262144);
-    assert_eq!(KNOWN_RIGHTS, 524287);
+    assert_eq!(SESSION_ISSUE, 262144);
+    assert_eq!(SESSION_OBSERVE, 524288);
+    assert_eq!(ARTIFACT_FILL, 1048576);
+    assert_eq!(KNOWN_RIGHTS, 2097151);
     assert_eq!(ANCHOR & (DERIVE | TRANSFER | REVOKE), 0);
+    assert_eq!(SESSION_ISSUE & (DERIVE | TRANSFER | REVOKE), 0);
+    assert_eq!(SESSION_OBSERVE & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(POWER_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ARTIFACT_MAP_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ARTIFACT_VERIFY_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
@@ -2130,5 +2134,425 @@ fn anchor_close_and_exit_end_authority_without_generation_wrap() {
         assert_eq!(e.check_anchor(2, new).unwrap().0, 0);
         assert_eq!(e.stats().anchor_objects, 1);
         assert_eq!(e.stats().retired_anchor_objects, 1);
+    });
+}
+
+// ---- A03 session principal (docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md) ----
+// pid 1: session service (SESSION_ISSUE), pid 2: broker (SESSION_OBSERVE),
+// pid 3: app launched into the session, pid 4: unbound system process.
+fn session_fixture(e: &mut Engine) -> (u64, u64, u64) {
+    setup(e, 2);
+    let issue = e.create_session_issue(1).unwrap();
+    let observe = e.create_session_observe(2).unwrap();
+    let key = e.session_open(1, issue, 7).unwrap();
+    e.register_in_session(3, 1, issue, key).unwrap();
+    e.register(4).unwrap();
+    (issue, observe, key)
+}
+
+#[test]
+fn session_of_reports_only_the_kernel_binding() {
+    run(|e| {
+        let (_issue, observe, key) = session_fixture(e);
+        assert_eq!(
+            key,
+            1 << 32,
+            "slot 0, generation 1; key 0 never names a session"
+        );
+        let record = e.session_of(2, observe, 3).unwrap();
+        assert_eq!(
+            record,
+            SessionRecord {
+                key,
+                user: 7,
+                state: SESSION_ACTIVE,
+                unlock_epoch: 0,
+                switch_epoch: 0
+            }
+        );
+        assert_eq!(e.session_query(2, observe, key).unwrap(), record);
+        // Unbound, never issued and ended PIDs; S8/S7: refusals, never a record.
+        assert_eq!(e.session_of(2, observe, 4), Err(Error::Type));
+        assert_eq!(e.session_of(2, observe, 2), Err(Error::Type));
+        assert_eq!(e.session_of(2, observe, 99), Err(Error::Closed));
+        assert_eq!(e.session_of(2, observe, 0), Err(Error::Closed));
+        // Forged or malformed keys.
+        for forged in [0, key + 1, key ^ 1 << 32, 2 | 1 << 32, u64::MAX] {
+            assert_eq!(e.session_query(2, observe, forged), Err(Error::Revoked));
+        }
+    });
+}
+
+#[test]
+fn rights_bits_are_disjoint_and_artifact_fill_never_satisfies_a_session_check() {
+    // R1 (A on #777): the 21 single-bit rights are pairwise disjoint and
+    // KNOWN_RIGHTS is exactly their union (K allocation: FILL = 1 << 20).
+    let bits = [
+        SEND,
+        RECV,
+        DERIVE,
+        TRANSFER,
+        REVOKE,
+        BLOCK_WRITE,
+        BLOCK_FLUSH,
+        LAUNCH,
+        OBSERVE,
+        KILL,
+        ENTROPY,
+        NETWORK,
+        DISPLAY,
+        INPUT,
+        POWER,
+        ARTIFACT_MAP,
+        ARTIFACT_VERIFY,
+        ANCHOR,
+        SESSION_ISSUE,
+        SESSION_OBSERVE,
+        ARTIFACT_FILL,
+    ];
+    let mut union = 0;
+    for (i, a) in bits.iter().enumerate() {
+        assert_eq!(a.count_ones(), 1);
+        for b in &bits[i + 1..] {
+            assert_eq!(a & b, 0);
+        }
+        union |= a;
+    }
+    assert_eq!(union, KNOWN_RIGHTS);
+    assert_eq!(KNOWN_RIGHTS, (1 << 21) - 1);
+    // R5: an ARTIFACT_FILL handle never passes a SESSION_* check, and a
+    // session handle never passes the FILL check.
+    run(|e| {
+        let (issue, observe, key) = session_fixture(e);
+        let fill = e.create_artifact_fill(4).unwrap();
+        assert_atomic(e, Error::Type, |e| e.session_open(4, fill, 7));
+        assert_atomic(e, Error::Type, |e| e.session_retire(4, fill, key));
+        assert_atomic(e, Error::Type, |e| e.session_of(4, fill, 3));
+        assert_atomic(e, Error::Type, |e| e.session_query(4, fill, key));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(1, issue));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(2, observe));
+        // The session rights still work unchanged next to a live FILL object.
+        assert_eq!(e.session_of(2, observe, 3).unwrap().key, key);
+        assert!(e.check_artifact_fill(4, fill).is_ok());
+    });
+}
+
+#[test]
+fn session_rights_are_typed_manifest_only_and_non_delegable() {
+    run(|e| {
+        let (issue, observe, key) = session_fixture(e);
+        // A process without the right: no handle, wrong type.
+        assert_atomic(e, Error::BadHandle, |e| e.session_open(3, issue, 7));
+        assert_atomic(e, Error::Type, |e| e.session_open(2, observe, 7));
+        assert_atomic(e, Error::Type, |e| e.session_of(1, issue, 3));
+        assert_atomic(e, Error::Type, |e| e.session_query(1, issue, key));
+        let power = e.create_power(4).unwrap();
+        assert_atomic(e, Error::Type, |e| e.session_open(4, power, 7));
+        assert_atomic(e, Error::Type, |e| e.session_of(4, power, 3));
+        // One SESSION_ISSUE object; neither right can leave its holder.
+        assert_atomic(e, Error::Quota, |e| e.create_session_issue(4));
+        let root = e.create_endpoint(4).unwrap();
+        let send1 = e.bootstrap_delegate(4, root, 1, SEND).unwrap();
+        let send2 = e.bootstrap_delegate(4, root, 2, SEND).unwrap();
+        for (pid, handle, right, send) in [
+            (1, issue, SESSION_ISSUE, send1),
+            (2, observe, SESSION_OBSERVE, send2),
+        ] {
+            for rights in [
+                right,
+                right | DERIVE,
+                right | TRANSFER,
+                SESSION_ISSUE | SESSION_OBSERVE,
+                ALL_RIGHTS,
+            ] {
+                assert_atomic(e, Error::Invalid, |e| e.derive(pid, handle, rights));
+                assert_atomic(e, Error::Invalid, |e| {
+                    e.bootstrap_delegate(pid, handle, 3, rights)
+                });
+                assert_atomic(e, Error::Invalid, |e| {
+                    e.check_delegation(pid, handle, rights)
+                });
+                assert_atomic(e, Error::Invalid, |e| {
+                    e.send(pid, send, &cap_message(handle, rights))
+                });
+            }
+            assert_atomic(e, Error::Invalid, |e| e.revoke(pid, handle));
+        }
+    });
+}
+
+#[test]
+fn session_open_refuses_bad_users_full_tables_and_bound_issuers() {
+    run(|e| {
+        let (issue, _observe, _key) = session_fixture(e);
+        assert_atomic(e, Error::Invalid, |e| e.session_open(1, issue, 0));
+        e.session_open(1, issue, 8).unwrap();
+        assert_atomic(e, Error::Quota, |e| e.session_open(1, issue, 9));
+    });
+    // S8: a session-bound process can hold the right but never act with it,
+    // so a retirement can never end the service performing it.
+    run(|e| {
+        let (_issue, observe, key) = session_fixture(e);
+        e.exit(1).unwrap();
+        let issue = e.create_session_issue(3).unwrap();
+        assert_atomic(e, Error::Access, |e| e.session_open(3, issue, 8));
+        assert_atomic(e, Error::Access, |e| {
+            e.session_set_state(3, issue, key, SESSION_ACTIVE)
+        });
+        assert_atomic(e, Error::Access, |e| e.session_retire(3, issue, key));
+        assert_atomic(e, Error::Access, |e| {
+            e.register_in_session(5, 3, issue, key)
+        });
+        // The issuer's exit retired its session before anything else.
+        assert_eq!(e.session_of(2, observe, 3), Err(Error::Revoked));
+    });
+}
+
+#[test]
+fn bindings_are_inherited_and_never_widened() {
+    run(|e| {
+        let (issue, observe, key) = session_fixture(e);
+        e.register_child(5, 3).unwrap();
+        assert_eq!(e.session_of(2, observe, 5).unwrap().key, key);
+        e.register_child(6, 4).unwrap();
+        assert_eq!(e.session_of(2, observe, 6), Err(Error::Type));
+        // Launch-into needs the issuer and an Active session.
+        assert_atomic(e, Error::BadHandle, |e| {
+            e.register_in_session(7, 3, issue, key)
+        });
+        e.session_set_state(1, issue, key, SESSION_LOCKED).unwrap();
+        assert_atomic(e, Error::Access, |e| {
+            e.register_in_session(7, 1, issue, key)
+        });
+        assert_atomic(e, Error::Revoked, |e| {
+            e.register_in_session(7, 1, issue, key + (1 << 32))
+        });
+        // A PID registered once can never be re-registered into a session.
+        e.session_set_state(1, issue, key, SESSION_ACTIVE).unwrap();
+        assert_atomic(e, Error::Invalid, |e| {
+            e.register_in_session(3, 1, issue, key)
+        });
+        assert_atomic(e, Error::Invalid, |e| e.register_child(4, 3));
+    });
+}
+
+#[test]
+fn lock_and_unlock_keep_the_key_and_advance_the_unlock_epoch() {
+    run(|e| {
+        let (issue, observe, key) = session_fixture(e);
+        assert_eq!(e.session_set_state(1, issue, key, SESSION_ACTIVE), Ok(0));
+        assert_eq!(e.session_set_state(1, issue, key, SESSION_LOCKED), Ok(0));
+        assert_eq!(e.session_of(2, observe, 3).unwrap().state, SESSION_LOCKED);
+        assert_eq!(e.session_set_state(1, issue, key, SESSION_LOCKED), Ok(0));
+        assert_eq!(e.session_set_state(1, issue, key, SESSION_ACTIVE), Ok(1));
+        let record = e.session_of(2, observe, 3).unwrap();
+        assert_eq!(
+            (record.key, record.state, record.unlock_epoch),
+            (key, SESSION_ACTIVE, 1)
+        );
+        for state in [SESSION_FREE, SESSION_RETIRING, 4, u8::MAX] {
+            assert_atomic(e, Error::Invalid, |e| {
+                e.session_set_state(1, issue, key, state)
+            });
+        }
+        e.sessions[0].unlock_epoch = u32::MAX;
+        e.session_set_state(1, issue, key, SESSION_LOCKED).unwrap();
+        assert_atomic(e, Error::Quota, |e| {
+            e.session_set_state(1, issue, key, SESSION_ACTIVE)
+        });
+    });
+}
+
+#[test]
+fn retirement_revokes_at_once_and_frees_the_slot_after_the_last_member() {
+    run(|e| {
+        let (issue, observe, key) = session_fixture(e);
+        e.register_child(5, 3).unwrap();
+        let mut out = [0; MAX_PROCESSES];
+        assert_eq!(e.session_retire(1, issue, key), Ok(2));
+        assert_eq!(e.session_orphans(&mut out), 2);
+        assert_eq!(&out[..2], &[3, 5]);
+        assert!(e.check_invariants());
+        // Step 1: every query, launch and state change is refused at once.
+        assert_eq!(e.session_of(2, observe, 3), Err(Error::Revoked));
+        assert_eq!(e.session_query(2, observe, key), Err(Error::Revoked));
+        assert_atomic(e, Error::Revoked, |e| e.register_child(6, 3));
+        assert_atomic(e, Error::Revoked, |e| {
+            e.register_in_session(6, 1, issue, key)
+        });
+        assert_atomic(e, Error::Revoked, |e| {
+            e.session_set_state(1, issue, key, SESSION_ACTIVE)
+        });
+        assert_atomic(e, Error::Revoked, |e| e.session_retire(1, issue, key));
+        // The slot is not reusable while a member is still being torn down.
+        let other = e.session_open(1, issue, 8).unwrap();
+        assert_eq!(other, 1 | 1 << 32);
+        assert_atomic(e, Error::Quota, |e| e.session_open(1, issue, 9));
+        e.exit(3).unwrap();
+        assert_eq!(e.sessions[0].state, SESSION_RETIRING);
+        e.exit(5).unwrap();
+        // Step 3: generation advanced, the old key never names the new session.
+        assert_eq!(e.sessions[0].state, SESSION_FREE);
+        let reused = e.session_open(1, issue, 7).unwrap();
+        assert_eq!(reused, 2 << 32);
+        assert_eq!(e.session_query(2, observe, key), Err(Error::Revoked));
+        assert_eq!(e.session_query(2, observe, reused).unwrap().user, 7);
+    });
+}
+
+#[test]
+fn retiring_an_empty_session_completes_immediately_and_overflow_retires_the_slot() {
+    run(|e| {
+        setup(e, 1);
+        let issue = e.create_session_issue(1).unwrap();
+        e.sessions[0].generation = u32::MAX;
+        let key = e.session_open(1, issue, 7).unwrap();
+        assert_eq!(key, u64::from(u32::MAX) << 32);
+        assert_eq!(e.session_retire(1, issue, key), Ok(0));
+        assert!(e.sessions[0].retired);
+        assert_eq!(e.sessions[0].state, SESSION_FREE);
+        // Only slot 1 remains usable, and never with the overflowed key.
+        assert_eq!(e.session_open(1, issue, 7), Ok(1 | 1 << 32));
+        assert_atomic(e, Error::Quota, |e| e.session_open(1, issue, 8));
+    });
+}
+
+#[test]
+fn issuer_exit_retires_its_sessions_before_reaping() {
+    run(|e| {
+        let (issue, observe, key) = session_fixture(e);
+        let empty = e.session_open(1, issue, 8).unwrap();
+        e.exit(1).unwrap();
+        // Rev 4: no freeze. Every query refuses at once, the empty session
+        // completed in the same exit, and the bound app is listed for reaping.
+        assert_eq!(e.session_of(2, observe, 3), Err(Error::Revoked));
+        assert_eq!(e.session_query(2, observe, key), Err(Error::Revoked));
+        assert_eq!(e.session_query(2, observe, empty), Err(Error::Revoked));
+        assert_eq!(e.sessions[1].state, SESSION_FREE);
+        assert_eq!(e.sessions[1].generation, 2);
+        let mut out = [0; MAX_PROCESSES];
+        assert_eq!(e.session_orphans(&mut out), 1);
+        assert_eq!(out[0], 3);
+        assert_atomic(e, Error::Revoked, |e| e.register_child(6, 3));
+        e.exit(3).unwrap();
+        assert_eq!(e.session_orphans(&mut out), 0);
+        assert_eq!(e.sessions[0].state, SESSION_FREE);
+        assert_eq!(e.sessions[0].generation, 2);
+        // A new holder starts from nothing; old keys stay revoked.
+        e.register(5).unwrap();
+        let issue = e.create_session_issue(5).unwrap();
+        assert_eq!(e.session_open(5, issue, 7), Ok(2 << 32));
+        assert_eq!(e.session_query(2, observe, key), Err(Error::Revoked));
+    });
+}
+
+#[test]
+fn switch_epoch_advances_for_other_sessions_when_one_becomes_active() {
+    run(|e| {
+        let (issue, observe, a) = session_fixture(e);
+        // A -> B: lock A, open B. A's switch_epoch advances, B's is 0.
+        e.session_set_state(1, issue, a, SESSION_LOCKED).unwrap();
+        let b = e.session_open(1, issue, 8).unwrap();
+        assert_eq!(e.session_query(2, observe, a).unwrap().switch_epoch, 1);
+        assert_eq!(e.session_query(2, observe, b).unwrap().switch_epoch, 0);
+        // Active -> Active and Locked -> Locked change nothing.
+        e.session_set_state(1, issue, b, SESSION_ACTIVE).unwrap();
+        e.session_set_state(1, issue, a, SESSION_LOCKED).unwrap();
+        assert_eq!(e.session_query(2, observe, a).unwrap().switch_epoch, 1);
+        // B -> A: lock B, unlock A. B advances; A keeps its own epoch.
+        e.session_set_state(1, issue, b, SESSION_LOCKED).unwrap();
+        e.session_set_state(1, issue, a, SESSION_ACTIVE).unwrap();
+        let a_record = e.session_query(2, observe, a).unwrap();
+        assert_eq!((a_record.unlock_epoch, a_record.switch_epoch), (1, 1));
+        assert_eq!(e.session_query(2, observe, b).unwrap().switch_epoch, 1);
+    });
+}
+
+// N13a (spec 4.1, B5): switch_epoch never wraps or saturates. A locked
+// session that cannot record another switch is retired, and the activation
+// that caused it still succeeds.
+#[test]
+fn switch_epoch_overflow_retires_the_affected_session() {
+    run(|e| {
+        let (issue, observe, a) = session_fixture(e);
+        e.session_set_state(1, issue, a, SESSION_LOCKED).unwrap();
+        e.sessions[0].switch_epoch = u32::MAX;
+        let b = e.session_open(1, issue, 8).unwrap();
+        assert_eq!(
+            e.session_query(2, observe, b).unwrap().state,
+            SESSION_ACTIVE
+        );
+        assert_eq!(e.session_query(2, observe, a), Err(Error::Revoked));
+        assert_eq!(e.session_of(2, observe, 3), Err(Error::Revoked));
+        assert_eq!(
+            e.sessions[0].switch_epoch,
+            u32::MAX,
+            "no wrap, no saturation write"
+        );
+        let mut out = [0; MAX_PROCESSES];
+        assert_eq!(e.session_orphans(&mut out), 1);
+        assert_eq!(out[0], 3);
+        e.exit(3).unwrap();
+        assert_eq!(e.sessions[0].state, SESSION_FREE);
+        assert_eq!(e.sessions[0].generation, 2);
+    });
+    // The same through set_state(Active) of another key, with an empty
+    // victim completing at once; a refused activation changes nothing.
+    run(|e| {
+        setup(e, 2);
+        let issue = e.create_session_issue(1).unwrap();
+        let observe = e.create_session_observe(2).unwrap();
+        let a = e.session_open(1, issue, 7).unwrap();
+        e.session_set_state(1, issue, a, SESSION_LOCKED).unwrap();
+        let b = e.session_open(1, issue, 8).unwrap();
+        e.session_set_state(1, issue, b, SESSION_LOCKED).unwrap();
+        e.sessions[0].switch_epoch = u32::MAX;
+        e.sessions[1].unlock_epoch = u32::MAX;
+        assert_atomic(e, Error::Quota, |e| {
+            e.session_set_state(1, issue, b, SESSION_ACTIVE)
+        });
+        e.sessions[1].unlock_epoch = 0;
+        assert_eq!(e.session_set_state(1, issue, b, SESSION_ACTIVE), Ok(1));
+        assert_eq!(e.session_query(2, observe, a), Err(Error::Revoked));
+        assert_eq!(
+            (e.sessions[0].state, e.sessions[0].generation),
+            (SESSION_FREE, 2)
+        );
+    });
+}
+
+#[test]
+fn a_second_issue_holder_cannot_act_on_a_live_issuers_session() {
+    run(|e| {
+        let (issue, _observe, key) = session_fixture(e);
+        // pid 1 gives up its handle but stays alive: its sessions are not
+        // frozen and no other holder may administer them.
+        e.close(1, issue).unwrap();
+        let other = e.create_session_issue(4).unwrap();
+        assert_atomic(e, Error::Access, |e| {
+            e.session_set_state(4, other, key, SESSION_LOCKED)
+        });
+        assert_atomic(e, Error::Access, |e| e.session_retire(4, other, key));
+        assert_atomic(e, Error::Access, |e| {
+            e.register_in_session(5, 4, other, key)
+        });
+        // Its own new session is unaffected.
+        assert_eq!(e.session_open(4, other, 9), Ok(1 | 1 << 32));
+    });
+}
+
+#[test]
+fn session_state_is_part_of_the_snapshot_and_digest() {
+    run(|e| {
+        let (issue, _observe, key) = session_fixture(e);
+        let mut snapshot = AuthoritySnapshot::new();
+        e.snapshot_into(&mut snapshot);
+        let digest = e.state_digest();
+        e.session_set_state(1, issue, key, SESSION_LOCKED).unwrap();
+        assert!(!snapshot.matches(e));
+        assert_ne!(e.state_digest(), digest);
+        assert_eq!(e.diagnostic_zero_digest(), e.state_digest_reference());
+        assert_eq!(e.diagnostic_direct_digest(), e.state_digest_reference());
+        assert_eq!(e.state_digest(), e.state_digest_reference());
     });
 }

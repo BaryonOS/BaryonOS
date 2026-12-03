@@ -89,7 +89,7 @@
     "arguments": {
       "val": 0,
       "size": 1048576,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/low-memory.bin"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/low-memory.bin"
     }
   },
   {
@@ -100,7 +100,7 @@
     "arguments": {
       "val": 2113929216,
       "size": 33554432,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/upper-memory.bin"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/upper-memory.bin"
     }
   },
   {
@@ -111,7 +111,7 @@
     "arguments": {
       "val": 2142753000,
       "size": 36,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/xsdt.header"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/xsdt.header"
     }
   },
   {
@@ -122,7 +122,7 @@
     "arguments": {
       "val": 2142753000,
       "size": 76,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/xsdt.bin"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/xsdt.bin"
     }
   },
   {
@@ -133,7 +133,7 @@
     "arguments": {
       "val": 2142736384,
       "size": 36,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/entry-36.header"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/entry-36.header"
     }
   },
   {
@@ -144,7 +144,7 @@
     "arguments": {
       "val": 2142732288,
       "size": 36,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/entry-44.header"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/entry-44.header"
     }
   },
   {
@@ -155,7 +155,7 @@
     "arguments": {
       "val": 2142728192,
       "size": 36,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/entry-52.header"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/entry-52.header"
     }
   },
   {
@@ -166,7 +166,7 @@
     "arguments": {
       "val": 2142724096,
       "size": 36,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/entry-60.header"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/entry-60.header"
     }
   },
   {
@@ -177,7 +177,7 @@
     "arguments": {
       "val": 2142720000,
       "size": 36,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/entry-68.header"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/entry-68.header"
     }
   },
   {
@@ -188,7 +188,7 @@
     "arguments": {
       "val": 2142736384,
       "size": 36,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/fadt.header"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/fadt.header"
     }
   },
   {
@@ -199,7 +199,7 @@
     "arguments": {
       "val": 2142736384,
       "size": 244,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/fadt.bin"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/fadt.bin"
     }
   },
   {
@@ -210,7 +210,7 @@
     "arguments": {
       "val": 2142740480,
       "size": 36,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/dsdt.header"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/dsdt.header"
     }
   },
   {
@@ -221,7 +221,7 @@
     "arguments": {
       "val": 2142740480,
       "size": 8344,
-      "filename": "/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/dsdt.bin"
+      "filename": "<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/dsdt.bin"
     }
   },
   {

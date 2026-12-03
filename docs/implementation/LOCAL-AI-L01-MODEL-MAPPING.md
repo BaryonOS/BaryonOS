@@ -349,7 +349,7 @@ ADR-L01-ARTIFACT-MAP-20261127. They follow B's Security Floor ruling F1–F8
 (#534 issuecomment-7376628858). Contract §4 holds the `0xA4`/`0xA5` rows.
 
 - **Right.** A third manifest-only, non-delegable right `ARTIFACT_FILL`
-  (capability bit `1 << 18`), bound to PID, process generation and
+  (capability bit `1 << 20`, allocated by K on #777), bound to PID, process generation and
   `(id, generation)`. It counts in `Registry::grants`. One fill grant exists
   per artifact generation, only in `Empty` or `Filling`, and is never issued
   again for that generation.

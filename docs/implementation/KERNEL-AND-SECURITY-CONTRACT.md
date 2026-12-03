@@ -242,7 +242,7 @@ Status: the policy below is implemented and host-tested in
 `write`, seal precondition, single fill grant per generation,
 `artifact_write_plan`) and
 [`capability-core`](../../crates/capability-core/src/lib.rs) (`ARTIFACT_FILL`,
-bit `1 << 18`, pairwise exclusion). No profile dispatches `0xA4` or `0xA5`
+bit `1 << 20`, allocated by K on #777, pairwise exclusion). No profile dispatches `0xA4` or `0xA5`
 yet. Native dispatch is planned behind the sub-feature
 `native-ai-artifact-load` of the artifact profile (R3c); the
 `native-ai-artifact` profile alone keeps returning `-2` for `0xA4`–`0xAF`.
@@ -285,6 +285,26 @@ under ADR-L01-ARTIFACT-MAP-20261127.
 Sources: [B's ruling F1–F8](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376500012),
 [K's conditions](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376628858)
 and [G's addendum ruling](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376660770).
+
+### A03 session principal (`test-session-principal` TEST profile)
+
+ADR-K-SESSION-PRINCIPAL-20261202 gives the A03 session principal the block
+`0xD0`–`0xDF`. The five calls below exist only in the single-CPU
+`test-session-principal` TEST profile and return `-2 ENOSYS` in every other
+profile, as do the reserved numbers `0xD5`–`0xDF` in every profile. These
+are syscall numbers in RAX for `int 0x80`; they are unrelated to the LAPIC
+timer IDT vector `0xd0`. The existing ABI version applies. Every unused
+argument must be 0, else `-1 EINVAL`. The engine checks the right on the
+handle; a refused call writes nothing. Output records, refusal codes and the
+native cases are in the [A03 session kernel fixture](A03-SESSION-KERNEL-FIXTURE.md).
+
+| No. | Name | Arguments (register order) | Result on success | Right |
+|---|---|---|---|---|
+| `0xD0` | `session_of` | handle, PID, output pointer, 0, 0, 0 | 40-byte record written, RDX=0 | `SESSION_OBSERVE` |
+| `0xD1` | `session_query` | handle, key, output pointer, 0, 0, 0 | 40-byte record written, RDX=0 | `SESSION_OBSERVE` |
+| `0xD2` | `session_open` | handle, user ID, 0, 0, 0, 0 | RDX=new key | `SESSION_ISSUE` |
+| `0xD3` | `session_set_state` | handle, key, state (1 Active, 2 Locked), 0, 0, 0 | RDX=`unlock_epoch` | `SESSION_ISSUE` |
+| `0xD4` | `session_retire` | handle, key, 0, 0, 0, 0 | RDX=number of bound processes ended | `SESSION_ISSUE` |
 
 ## 5. Capability and IPC model
 
