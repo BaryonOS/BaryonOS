@@ -12,6 +12,11 @@ archive-portal = []
 # (25-28); mutually exclusive with archive-portal.
 l2-portal = []
 
+# `src/service.rs` is shared with `services/nas/native-probe`, the only crate
+# that declares `test-volume-fault`; this crate never enables it.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("test-volume-fault"))'] }
+
 [dependencies]
 nieuw-os-sdk-runtime = { path = "../../runtime" }
 volume-core = { path = "../../../services/volume" }

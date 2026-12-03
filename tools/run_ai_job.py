@@ -16,7 +16,11 @@ from run_fpu import check_guest_run, load_json, private_path, publish_json
 FEATURE = "native-ai-job"
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
 END = ("AIJOB:CONTEXT_ISOLATION:PASS", "AIJOB:CLEANUP:PASS", "AIJOB:PASS", "M1:PASS")
-REQUIRED = BOOT + ("AIJOB:MANIFEST:PASS", "AIJOB:SURVIVOR:PASS", "AIJOB:SLOT_REUSE:PASS") + END
+# R9: before its timed loop every job lifetime reports two refused requests.
+REFUSALS = ("REFUSED:CONTEXT_LIMIT", "CANCELLED")
+# run_guest matches these in serial order.
+REQUIRED = (BOOT + ("AIJOB:MANIFEST:PASS",) + tuple(f"AIJOB:RUN1:{r}" for r in REFUSALS)
+            + ("AIJOB:SURVIVOR:PASS", "AIJOB:SLOT_REUSE:PASS") + tuple(f"AIJOB:RUN2:{r}" for r in REFUSALS) + END)
 FORBIDDEN = ("FAIL", "PANIC")
 WORDS = 32
 RUN_FIELDS = ("ITERATIONS", "START_TICKS", "END_TICKS", "TIMER_IRQS", "MACS", "DIGEST", "ARGMAX",
@@ -33,7 +37,9 @@ SCOPE = ("Opt-in native-ai-job profile: one capability-free ring-3 SSE2 AI job (
          "fixture, not Qwen) run twice with slot reuse beside the fpu-b register canary, using the existing "
          "eager FXSAVE64/FXRSTOR64 context. Evidence limits: QEMU TCG qemu64, one CPU, no SMP and no "
          "sleep/wake claim, no XSAVE/AVX, no physical-CPU or real-time performance claim; MACs/s are "
-         "TCG guest PIT-tick figures only.")
+         "TCG guest PIT-tick figures only. Each run first refuses an over-context request and a request "
+         "cancelled mid-decode by an observer-written signal word (R9 slice 1); this is a test signal, not a "
+         "product cancellation API.")
 
 
 def parse_number(line: str, label: str) -> int:
@@ -68,12 +74,17 @@ def validate_sequence(stdout: str, expected: dict) -> dict:
             values[name] = parse_number(line, f"{prefix}{name}:")
         return values
 
+    def run_fields(number: int) -> dict:
+        for refusal in REFUSALS:
+            take(f"AIJOB:RUN{number}:{refusal}")
+        return fields(f"AIJOB:RUN{number}:", RUN_FIELDS)
+
     for marker in BOOT + ("AIJOB:MANIFEST:PASS",):
         take(marker)
-    runs = [fields("AIJOB:RUN1:", RUN_FIELDS)]
+    runs = [run_fields(1)]
     take("AIJOB:SURVIVOR:PASS")
     take("AIJOB:SLOT_REUSE:PASS")
-    runs.append(fields("AIJOB:RUN2:", RUN_FIELDS))
+    runs.append(run_fields(2))
     totals = fields("AIJOB:", TOTAL_FIELDS)
     for marker in END:
         take(marker)

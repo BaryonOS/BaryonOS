@@ -23,6 +23,7 @@ class NasBuildTests(unittest.TestCase):
         self.target = self.base / "target"
         self.plan = {"entry": 0x40000000, "segments": [{"flags": 5}]}
         self.mutation = None
+        self.commands = []
         for name, value in (
             ("BUILD", self.build),
             ("TARGET", self.target),
@@ -37,6 +38,8 @@ class NasBuildTests(unittest.TestCase):
         self.assertEqual(label, "build-nas-users")
         self.assertEqual(command[-4:], ["--target-dir", str(self.target / "nas-native"),
                                         "--output-dir", str(self.output)])
+        self.commands.append(command)
+        fault = "--volume-fault" in command
         self.output.mkdir(parents=True, exist_ok=True)
         binaries = {}
         for name in ("nas-probe", "nas-volume"):
@@ -46,6 +49,8 @@ class NasBuildTests(unittest.TestCase):
                 "sha256": hashlib.sha256(data).hexdigest(),
                 "bytes": len(data),
                 "elf": self.plan,
+                "features": ["native", *(["test-volume-fault"]
+                                         if fault and name == "nas-volume" else [])],
             }
         report = {"gate": "crosscompile-and-elf-inspection-only",
                   "native_execution": False, "binaries": binaries}
@@ -63,6 +68,34 @@ class NasBuildTests(unittest.TestCase):
             "NOS_VOLUME_SERVICE_ELF": str(self.output / "nas-volume.elf"),
         })
         self.assertIs(report["native_execution"], False)
+
+    def test_only_an_explicit_fault_build_compiles_the_volume_fault(self):
+        build_nas.build_users()
+        self.assertNotIn("--volume-fault", self.commands[-1])
+        _, report = build_nas.build_users(volume_fault=True)
+        self.assertIn("--volume-fault", self.commands[-1])
+        self.assertEqual(report["binaries"]["nas-volume"]["features"],
+                         ["native", "test-volume-fault"])
+        self.assertEqual(report["binaries"]["nas-probe"]["features"], ["native"])
+
+    def test_kernel_build_maps_the_fault_only_to_the_two_fault_stages(self):
+        import build
+        self.assertEqual(build.NAS_VOLUME_FAULT_FEATURES,
+                         ("test-system-nas-fault-purge", "test-system-nas-fault-commit"))
+        self.assertLess(set(build.NAS_VOLUME_FAULT_FEATURES), set(build.NAS_FEATURES))
+        self.assertNotIn("native-system-nas-probe", build.NAS_VOLUME_FAULT_FEATURES)
+
+    def test_a_feature_set_other_than_the_requested_one_is_rejected(self):
+        for volume_fault, name, features in (
+                # S condition 2: a normal or S09-stage build carrying the fault.
+                (False, "nas-volume", ["native", "test-volume-fault"]),
+                (True, "nas-volume", ["native"]),
+                (False, "nas-probe", ["native", "test-volume-fault"]),
+                (False, "nas-volume", None)):
+            with self.subTest(volume_fault=volume_fault, name=name, features=features):
+                self.mutation = lambda report: report["binaries"][name].update({"features": features})
+                with self.assertRaisesRegex(ValueError, "feature set differs"):
+                    build_nas.build_users(volume_fault=volume_fault)
 
     def test_digest_size_and_load_plan_tampering_are_rejected(self):
         for field, value in (("sha256", "0" * 64), ("bytes", 1), ("elf", {})):

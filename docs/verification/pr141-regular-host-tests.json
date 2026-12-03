@@ -11,11 +11,11 @@
     "agent_memory_loader_attempt": "De agent meldde26 geslaagde tests via een aangepaste geheugenloader zonder reguliere bestandstoegang of opgeslagen log. Dit is niet gebruikt als bewijs van reguliere Node-uitvoering; de parent heeft daarna zelf de ongewijzigde bestanden met de standaard Node-runner getest."
   },
   "regular_file_snapshot_test": {
-    "snapshot_command": "git archive --format=tar fbbc94aa562ea0a00e6faaf8a8477f8e2dc5ef59 ui/prototype | tar -xf - -C /mnt/c/Users/simon/AppData/Local/nieuw-os/copilot-tests/pr141-fbbc-regular-20261103",
+    "snapshot_command": "git archive --format=tar fbbc94aa562ea0a00e6faaf8a8477f8e2dc5ef59 ui/prototype | tar -xf - -C <home>/AppData/Local/nieuw-os/copilot-tests/pr141-fbbc-regular-20261103",
     "snapshot_directory_was_new": true,
     "runtime_command": "'/mnt/c/Program Files/nodejs/node.exe' --version",
     "runtime_version": "v24.16.0",
-    "test_command": "'/mnt/c/Program Files/nodejs/node.exe' --test 'C:\\Users\\simon\\AppData\\Local\\nieuw-os\\copilot-tests\\pr141-fbbc-regular-20261103\\ui\\prototype\\tests\\state.test.mjs' 'C:\\Users\\simon\\AppData\\Local\\nieuw-os\\copilot-tests\\pr141-fbbc-regular-20261103\\ui\\prototype\\tests\\render-performance.test.mjs'",
+    "test_command": "'/mnt/c/Program Files/nodejs/node.exe' --test '<home>\\AppData\\Local\\nieuw-os\\copilot-tests\\pr141-fbbc-regular-20261103\\ui\\prototype\\tests\\state.test.mjs' '<home>\\AppData\\Local\\nieuw-os\\copilot-tests\\pr141-fbbc-regular-20261103\\ui\\prototype\\tests\\render-performance.test.mjs'",
     "exit_status": 0,
     "tests": 26,
     "passed": 26,
