@@ -79,9 +79,13 @@ evidence for the same three legs: `docs/verification/u03-writable-rename-2026120
 ## Register lines in `docs/progress.json` (`delivery_review`, U03)
 
 1. *Open, edit, rename and organize real native documents* (implemented, native):
-   re-run hosted at `1f625139`; covered, with the rename limit below.
-2. *Show and enforce correct understandable document permissions* (partial): its only
-   remaining item was the hosted run (CI, #719). Closed by run 47180597482.
+   re-run hosted at `1f625139`; the writable rename of a saved document is native since
+   #848 (`849ff6de`, commit mapping above). Covered.
+2. *Show and enforce correct understandable document permissions* (partial, still
+   open): the hosted refusal run is delivered (run 47180597482 for #719, repeated by
+   #848's run 47194241814). Open: the visible read-only mode before an action (stated
+   limit below) belongs to this line; its native evidence follows decision (a') of G
+   (#585).
 3. *Keep history and location correct and understandable* (partial): its remaining
    items are compact History and collection-name controls, which the register itself
    assigns to #630 under U05, and the pixel-and-script evidence level, settled by
