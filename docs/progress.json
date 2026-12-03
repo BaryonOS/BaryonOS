@@ -1364,8 +1364,8 @@
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45380865796/job/138399840052",
               "https://github.com/BaryonOS/BaryonOS/pull/485",
               "https://github.com/BaryonOS/BaryonOS/pull/502",
-              "docs/verification/n02-acceptance-20261203/N02-ACCEPTANCE.md",
-              "docs/DECISIONS.md"
+              "https://github.com/BaryonOS/BaryonOS/pull/796",
+              "https://github.com/BaryonOS/BaryonOS/blob/99ebae84468243fb20653b9bfa2f171aa8f6f5ac/docs/DECISIONS.md"
             ]
           }
         ]
