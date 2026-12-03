@@ -1,5 +1,31 @@
 # NAS-RESUME-1 — bounded client queue, host model
 
+## Serialized checkpoint coordinator model
+
+[`src/host_store.rs`](src/host_store.rs) models a user-side coordinator for
+staged checkpoint publication, current authorization, exact freshness binding
+and revocable restored-queue handles. Initial state comes from an independent
+authority as an exact prior manifest or verified genesis; unavailable authority
+fails closed. The modeled backend checks that exact prior before staging and
+atomically at publication while retaining the preceding checkpoint. These are
+trusted adapter assumptions, not native rollback or durability evidence.
+Every restore, handoff, read, state and reconcile effect runs inside the
+authority's serialized section, after checking that the independent value
+still equals the value this coordinator last extended or exactly read and that
+the backend still holds that value. Another coordinator's successful
+compare-and-extend therefore invalidates the earlier holder's handles; a stale
+handle exposes no bytes and issues no remote operation. The check is
+value-only: coordinators bound to the same value may each hold handles until
+one advances it. The model claims safety only, not availability.
+Its tests exercise serialized revocation,
+candidate verification and uncertain publication using injected test adapters.
+The adapters do not provide cryptography, durable storage or an independent
+native anchor. The existing client commit path does not yet require a durable
+checkpoint before sending. Native grants, recovery custody and guest restart
+evidence remain open. After revocation with an uncertain publication, this
+model keeps the backend closed to replacement writes; an authorized recovery
+and transfer path for the retained checkpoints is not implemented.
+
 `no_std`, allocator-free, `forbid(unsafe_code)`. Reuses only the
 local `nieuw-os-nas-core` interface, `Session`, `Upload`, revisions and errors.
 No new identity/wire/crypto ABI, transport or provider implementation.

@@ -1,6 +1,6 @@
-   Compiling nieuw-os-display-client v0.1.0 (/home/simon/.codex-local-os-tests/window-idle-b1b292a/sdk/display-client)
-   Compiling nieuw-os-native-input-service v0.1.0 (/home/simon/.codex-local-os-tests/window-idle-b1b292a/sdk/examples/input-service)
-   Compiling nieuw-os-window-session v0.1.0 (/home/simon/.codex-local-os-tests/window-idle-b1b292a/sdk/examples/window-session)
+   Compiling nieuw-os-display-client v0.1.0 (<home>/.codex-local-os-tests/window-idle-b1b292a/sdk/display-client)
+   Compiling nieuw-os-native-input-service v0.1.0 (<home>/.codex-local-os-tests/window-idle-b1b292a/sdk/examples/input-service)
+   Compiling nieuw-os-window-session v0.1.0 (<home>/.codex-local-os-tests/window-idle-b1b292a/sdk/examples/window-session)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.67s
      Running unittests src/lib.rs (target/root-idle-checks/x86_64-unknown-linux-gnu/debug/deps/nieuw_os_window_session-38381fd8c601da8d)
 

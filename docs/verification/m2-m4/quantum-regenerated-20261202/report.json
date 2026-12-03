@@ -1,0 +1,170 @@
+{
+  "scope": "Q01 host simulation; no OS port or physical QPU",
+  "commands": [
+    {
+      "name": "cargo-version",
+      "argv": [
+        "cargo",
+        "+1.100.0",
+        "--version"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "elapsed_seconds": 0.006424
+    },
+    {
+      "name": "rust-version",
+      "argv": [
+        "rustc",
+        "+1.100.0",
+        "-vV"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "elapsed_seconds": 0.0062
+    },
+    {
+      "name": "format",
+      "argv": [
+        "cargo",
+        "+1.100.0",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "elapsed_seconds": 0.026236
+    },
+    {
+      "name": "build-tests",
+      "argv": [
+        "cargo",
+        "+1.100.0",
+        "test",
+        "--workspace",
+        "--locked",
+        "--offline",
+        "--no-run"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 1.852039
+    },
+    {
+      "name": "tests",
+      "argv": [
+        "cargo",
+        "+1.100.0",
+        "test",
+        "--workspace",
+        "--locked",
+        "--offline",
+        "--",
+        "--nocapture"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "elapsed_seconds": 0.225122
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "cargo",
+        "+1.100.0",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--locked",
+        "--offline",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.961604
+    },
+    {
+      "name": "no-std",
+      "argv": [
+        "cargo",
+        "+1.100.0",
+        "check",
+        "-p",
+        "qsim-core",
+        "--target",
+        "x86_64-unknown-none",
+        "--locked",
+        "--offline"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "elapsed_seconds": 0.074755
+    },
+    {
+      "name": "dependency-tree",
+      "argv": [
+        "cargo",
+        "+1.100.0",
+        "tree",
+        "--locked",
+        "--offline"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "elapsed_seconds": 0.012684
+    }
+  ],
+  "fixtures": [
+    {
+      "name": "identity",
+      "exit": 0,
+      "passed": true,
+      "elapsed_seconds": 0.00074
+    },
+    {
+      "name": "x1",
+      "exit": 0,
+      "passed": true,
+      "elapsed_seconds": 0.001869
+    },
+    {
+      "name": "bell8",
+      "exit": 0,
+      "passed": true,
+      "elapsed_seconds": 0.000468
+    },
+    {
+      "name": "bell4096",
+      "exit": 0,
+      "passed": true,
+      "elapsed_seconds": 0.000767
+    },
+    {
+      "name": "invalid-target",
+      "exit": 2,
+      "passed": true,
+      "elapsed_seconds": 0.000959
+    }
+  ],
+  "files": {
+    "Cargo.lock": "e367d32407d7f2acb18d41e489d551901302134a7e7f1c098a1fd8be57a8b892",
+    "verify.py": "37d97f1b0e090073339888487b35ef228b47d71c75cf1447b64a9ea3fbcd06c1",
+    "target/debug/qsim-cli": "e29c96b8e0024a3fd679de978215825ef2883103dcf0631f26ccedd0b8abdbaa",
+    "qsim-core/src/sampler.rs": "8423463aa7f9fd00df55aaaa68ac21212f5a6d20d9203e34c063819630c46ce7",
+    "qsim-core/src/lib.rs": "14f9194521beacfdc27e076e0af763a4a6903b970b3c9b04363d1272024348ee",
+    "qsim-core/src/statevector.rs": "159ca0be29f663e5f81670ff73bb6ad483919e25c87620005343be9d91bed463",
+    "qsim-core/src/validate.rs": "9e73a4c589c10fb470363d430a5d1aeec7634b62f10027fa296222bac24dfd99",
+    "qsim-core/src/gate.rs": "0d2e6f972fb863585937b2ed840bc359991448f4e5e48f3abc3ae853cd412236",
+    "qsim-core/src/complex.rs": "e42565b6ce5f0789bacbc78fa2ec1cb40294d59a16c1f4a164df936c93dd34b0",
+    "qsim-cli/src/main.rs": "202d2508acc1e380f424a09b3974a385bf74cc5e7913fab0f34fd4fb5b4f7f5f",
+    "qsim-core/tests/cancellation.rs": "931897aed8e75a6af8ac22d8a406397f4e6cddb41aac355e657bbe88c144ff35",
+    "qsim-core/tests/validation.rs": "7206741f5c80aff7cd92418c4513c155595663f575a24d907e00361430cb8240",
+    "qsim-core/tests/gates.rs": "f23635285fd5183c70533531832a62665ec3848271e1705463cc63f5b3124c4c",
+    "qsim-core/tests/fixtures.rs": "8d07ab4a9abb53eeec9514dd3afd149a7074beae0f79fc390b4392d1014d2f76",
+    "qsim-cli/tests/cli.rs": "41aad575c973529637f97a491e1eade6398fab201ee88d96cc6f48ea9e0105d5"
+  },
+  "passed": true
+}

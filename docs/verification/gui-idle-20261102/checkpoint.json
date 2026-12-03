@@ -14,7 +14,7 @@
       "command": "cargo test --manifest-path sdk/examples/materiaal/Cargo.toml --offline --locked --target x86_64-unknown-linux-gnu",
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/materiaal-host.txt",
-      "sha256": "f1e261b5663f0dea01ab571a3fabfd394f8ab4669dc8cb8870722bae8628093e",
+      "sha256": "a9bcc3ec003274cc6feee0f7b0329296002a6e5ca433a6ee46cbf9b7b0eb551d",
       "tests_passed": 35,
       "raw_log_sha256": "5911b162a9134d087c4392b20e56695d2e1db7fca1c100821bfd6ec940ad9bf0"
     },
@@ -22,8 +22,8 @@
       "command": "cargo clippy --manifest-path sdk/examples/materiaal/Cargo.toml --offline --locked --target x86_64-unknown-linux-gnu --all-targets -- -D warnings",
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/materiaal-clippy.txt",
-      "sha256": "9b3f48711971951e7eb9fe3d398489dfc034738d0a60f0d2eabf26b7bca59b17",
-      "raw_log_sha256": "9b3f48711971951e7eb9fe3d398489dfc034738d0a60f0d2eabf26b7bca59b17"
+      "sha256": "eea819e369d3446cb2b2350b5e5b04b9bcf7a2dacf8892f062dd4489aa7ef6c2",
+      "raw_log_sha256": "eea819e369d3446cb2b2350b5e5b04b9bcf7a2dacf8892f062dd4489aa7ef6c2"
     },
     {
       "command": "cargo fmt --manifest-path sdk/examples/materiaal/Cargo.toml -- --check",
@@ -36,7 +36,7 @@
       "command": "cargo test --manifest-path sdk/examples/calculator/Cargo.toml --offline --locked --target x86_64-unknown-linux-gnu",
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/calculator-host.txt",
-      "sha256": "730ba4acfa46481b0a51f101d2bd63201474a13dbb1c081f285018c06f9a0f9d",
+      "sha256": "e0fe6aa99d237b6fa85068155e5644bfcfa029d644def7380697d409a46d9f5f",
       "tests_passed": 24,
       "raw_log_sha256": "aa40709ec7c15eae1400b052315280d5c93edb1e8d2bc58e7f65aad81d62019c"
     },
@@ -44,8 +44,8 @@
       "command": "cargo clippy --manifest-path sdk/examples/calculator/Cargo.toml --offline --locked --target x86_64-unknown-linux-gnu --all-targets -- -D warnings",
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/calculator-clippy.txt",
-      "sha256": "19ab5c5d3b87ad572ea9959ef5c072990dffb03f2c5c400a1985e37b587ee831",
-      "raw_log_sha256": "19ab5c5d3b87ad572ea9959ef5c072990dffb03f2c5c400a1985e37b587ee831"
+      "sha256": "3ee6cd10d8715eb750b2bf3e242aa7f16546203a11996275172e65095162306f",
+      "raw_log_sha256": "3ee6cd10d8715eb750b2bf3e242aa7f16546203a11996275172e65095162306f"
     },
     {
       "command": "cargo fmt --manifest-path sdk/examples/calculator/Cargo.toml -- --check",
@@ -58,7 +58,7 @@
       "command": "cargo test --manifest-path sdk/examples/window-session/Cargo.toml --offline --locked --target x86_64-unknown-linux-gnu",
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/window-session-host.txt",
-      "sha256": "91ea9da85ff227079ecc1dd757ef27526e507173255a5dca2b6f1927860b1dd2",
+      "sha256": "07640a41d4d6188b871173db3d907332ccf56c3fe11c8a7f5efe19444328673d",
       "tests_passed": 24,
       "raw_log_sha256": "a3762684b994b1a778a85fee62c7fc53c2a69a78864d26304f60d518aa2d0b76"
     },
@@ -66,8 +66,8 @@
       "command": "cargo clippy --manifest-path sdk/examples/window-session/Cargo.toml --offline --locked --target x86_64-unknown-linux-gnu --all-targets -- -D warnings",
       "exit_code": 0,
       "log": "docs/verification/gui-idle-20261102/window-session-clippy.txt",
-      "sha256": "c2163d260d8a19c17863b3e03ec35dc83a3c3a4e8d70e0317f3cc8b69b0c9f6c",
-      "raw_log_sha256": "c2163d260d8a19c17863b3e03ec35dc83a3c3a4e8d70e0317f3cc8b69b0c9f6c"
+      "sha256": "8c0cf65997c22561306987981dd16fc23f7625b1e20b983a439c8c8c22cdd820",
+      "raw_log_sha256": "8c0cf65997c22561306987981dd16fc23f7625b1e20b983a439c8c8c22cdd820"
     },
     {
       "command": "cargo fmt --manifest-path sdk/examples/window-session/Cargo.toml -- --check",
@@ -111,7 +111,7 @@
   "agent_component_checks": {
     "apps_manifest": {
       "path": "docs/verification/gui-idle-20261102/app-component-manifest.json",
-      "sha256": "3536871d9af8f89561dfee0127f763666a67ed94fc8dea822da8201da04c24f0",
+      "sha256": "ee499da742997a34fd1cc5b310af387f65971b25833b334e9a6af56d9443559d",
       "note": "Native component build/Clippy/ELF details reported by builder; no VM runtime acceptance."
     }
   },
@@ -134,17 +134,17 @@
     "native_gate": false
   },
   "included_component_logs": {
-    "docs/verification/gui-idle-20261102/app-component-logs/calculator/chain-final.txt": "816fd065aa0eeeabb03ed5218c36a36c1902aebaa413ca5b066a7df53e43b339",
-    "docs/verification/gui-idle-20261102/app-component-logs/calculator/clippy-host.txt": "3ba1e4d31de7f26608ee9e192a9323893d778705d71814a0b85914c6dd167bd2",
-    "docs/verification/gui-idle-20261102/app-component-logs/calculator/clippy-native.txt": "5b898d717f580a1110c7e1242656c834a164248d9031e8d1fb6d8160f4135161",
-    "docs/verification/gui-idle-20261102/app-component-logs/calculator/host-test.txt": "5c7ea98256b98777357ff02019bfdd4a068e148531670cf442c54f0b79a2a14b",
-    "docs/verification/gui-idle-20261102/app-component-logs/calculator/native-build.txt": "dca9c66c4c7944647ba7f12cbe148fe45dddacc4caf8541e07f80e07cabf131c",
-    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/chain-final.txt": "5c384aa17589c27a5b6dfe1709f9223aa93afe2f579e18e8d471fdcafd810b8f",
-    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/clippy-host.txt": "72865d6a0ac1ea776ce7c83c7122a8f10ac819e6c93408dc571672af04191321",
-    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/clippy-native.txt": "b69375f0eb160341e678ae60abfd2ab87c3c05573b89381396185faf719690a9",
-    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/elf-test.txt": "c7419dc13eb59c919a4fca7caab13c994b6224a9a117f86d41e580e485e66ad8",
-    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/host-test.txt": "e1fed5a4365ebeee4453a711cb436031b2fb4f8a6bba74a4083119b5a9b237d8",
-    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/native-build.txt": "377d7bc46c73d3bbfa6fabad947ecad4c0cac83db5dc06582d3d9edb1411d5f7"
+    "docs/verification/gui-idle-20261102/app-component-logs/calculator/chain-final.txt": "8540b9387d1e23981f98c3d946a80621f78c0704991ee7c9e0b862b78f91dbcd",
+    "docs/verification/gui-idle-20261102/app-component-logs/calculator/clippy-host.txt": "c252695ea5222ac8c52db44fd2b6525156a7e05c1c08c08b332ac35ec05e0cef",
+    "docs/verification/gui-idle-20261102/app-component-logs/calculator/clippy-native.txt": "fa2437ddaef12cb34a15f9b96775f3990181781618402d71e4a8e7e7663c0723",
+    "docs/verification/gui-idle-20261102/app-component-logs/calculator/host-test.txt": "cb854f16127ff25b3deb72dc3db95744179df9a60d476d442a5784e01e49cc81",
+    "docs/verification/gui-idle-20261102/app-component-logs/calculator/native-build.txt": "914c903f9e7e293fbe9f3d95bef8df6380130e1dc955fe191db1f2bd00545dbc",
+    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/chain-final.txt": "942830f61d6bd4de1c2ce179596dfad7d96c224a95e474bd0d965eef38a9a907",
+    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/clippy-host.txt": "b93d44e1f59ba6b5fa72c49437856a87504b5907e17393a12f686139400badbd",
+    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/clippy-native.txt": "2d145856d732adab81a94ff7680b48b8a91b38e38ff19d9288314803a000a2ed",
+    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/elf-test.txt": "15aee89364ffb5faaa0c7801956b85f6a0f1452e555ee861ac7ff8151476461d",
+    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/host-test.txt": "e06fbb1712e2a5ba097544354327058600310234c02ec5093a2103f487279e47",
+    "docs/verification/gui-idle-20261102/app-component-logs/materiaal/native-build.txt": "cbd47cb8a38afd09abc3f73f09f02b2f6567fb34be0aabcccb3d89c3ef9b580f"
   },
   "log_copy_normalization": "Included .txt logs remove only trailing blank lines for git diff checks; raw SHA256 remains recorded. Original raw logs stay in local targets."
 }

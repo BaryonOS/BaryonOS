@@ -353,8 +353,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/b02-tamper-native/build/run/system-normal-b23daab264694c5fb2ce63e4fb9f7bd8",
-  "volume_directory": "/home/simon/projects/BaryonOS-worktrees/b02-tamper-native/build/run/system-image-0ec846b7faea4fcea58b7971f663050a",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/b02-tamper-native/build/run/system-normal-b23daab264694c5fb2ce63e4fb9f7bd8",
+  "volume_directory": "<home>/projects/BaryonOS-worktrees/b02-tamper-native/build/run/system-image-0ec846b7faea4fcea58b7971f663050a",
   "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "after_sha256": "6c2bbfc1549b09ec4fa8959e928a067f7bc9ac9fba6aec0f2c99314460168962",
   "firmware_sha256": {

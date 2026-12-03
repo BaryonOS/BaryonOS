@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "a9efb334d7b0512e73e70de180cb998a373a6353",
+  "assessment_basis": "parent_commit",
+  "branch": "g/os-dev-adapter-20261202",
+  "task": "Add the Claude adapter for the shared OS development skill so Claude sessions can load it",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Agent tooling pointer only; no criterion, implementation or evidence changes."
+}
