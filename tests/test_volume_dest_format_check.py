@@ -17,8 +17,10 @@ GOOD_OUTPUT = "\n".join(["boot", "DEST:ID:TEST-ONLY", "DEST:CATALOG:SEQ=1", "DES
 
 
 def blank() -> bytes:
-    # A non-zero pattern, so a stray write of zeros is also seen.
-    return bytes((i * 31 + 7) & 0xFF for i in range(fc.DISK_SECTORS * S))
+    # A zero scope (2.6) inside non-zero canaries, so a stray canary write of zeros is seen.
+    image = bytearray((i * 31 + 7) & 0xFF for i in range(fc.DISK_SECTORS * S))
+    image[LO:(fc.SCOPE_FIRST + fc.SCOPE_SECTORS) * S] = bytes(fc.SCOPE_SECTORS * S)
+    return bytes(image)
 
 
 def formatted(ident: bytes = fc.TEST_ID, sequence: int = 1, first: int = fc.SCOPE_FIRST,
@@ -65,6 +67,10 @@ class Image(unittest.TestCase):
 
     def test_sequence_2_fails(self):
         self.assertTrue(any("sequence" in p for p in fc.check_image(blank(), formatted(sequence=2))))
+
+    def test_preformatted_input_left_unchanged_fails(self):
+        image = bytes(formatted())
+        self.assertIn("input scope not blank before FORMAT", fc.check_image(image, image))
 
     def test_unformatted_disk_fails(self):
         self.assertTrue(fc.check_image(blank(), blank()))

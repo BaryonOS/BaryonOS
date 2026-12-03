@@ -56,7 +56,8 @@ def check_image(before: bytes, after: bytes) -> list[str]:
     if len(before) != DISK_SECTORS * S or len(after) != len(before):
         return [f"image size {len(after)} / {len(before)}, expected {DISK_SECTORS * S}"]
     lo, hi = SCOPE_FIRST * S, (SCOPE_FIRST + SCOPE_SECTORS) * S
-    failures = []
+    # 2.6: FORMAT needs an all-zero scope; a reused image would pass unchanged.
+    failures = [] if dd._zero(before[lo:hi]) else ["input scope not blank before FORMAT"]
     if after[:lo] != before[:lo] or after[hi:] != before[hi:]:
         failures.append("canary sectors outside the scope changed")
     scope = after[lo:hi]
