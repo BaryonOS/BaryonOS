@@ -1686,12 +1686,17 @@ protocol, startup rule and errors as in COLD-FRESHNESS-ANCHOR.md):
      chain = `SHA-256(c ‖ E(D(intent)))` means I happened, and A1 follows with
      `prev` = that chain; chain = `c` means I did not happen, and the facility
      retries from the new `read()`; any other value is handled as `Conflict`.
-   - *Failed intent extend:* if I does not succeed (`Unavailable`,
-     `RateLimited`, `Corrupt`, or a lost response whose new `read()` fails), the chain has not moved and the pre-revocation store would be
-     accepted at the next startup. The facility then keeps the in-boot
+   - *Failed intent extend:* `RateLimited` on I is refused before any extend,
+     so the chain has not moved. `Unavailable` (which includes a TPM timeout),
+     `Corrupt` (a read-back mismatch after the extend) and a lost response do
+     not show whether I ran, so the facility settles I by a new `read()`, as
+     for X (B R3 applied to I; B on #808, 3 December 2026): the chain at `c`
+     means I did not land; at `c_I` it means I landed, and A1 follows; any
+     other value is handled as `Conflict`; if the read fails, I is unsettled.
+     While I has not landed, or is unsettled, the facility keeps the in-boot
      revocation, holds deny-all for that destination for the rest of the boot,
      retries I only through a new `read()`, and tells the user that the change
-     was not saved and may be undone by a restart. It never reports the
+     may not be saved and may be undone by a restart. It never reports the
      revocation as done.
    - *`Conflict` (B R4).* A `Conflict` on any domain-2 extend means the chain
      moved under its only holder. The result is **whole-store** deny-all for
@@ -1715,9 +1720,59 @@ protocol, startup rule and errors as in COLD-FRESHNESS-ANCHOR.md):
      revocations in one boot with the budget at its minimum. (d) `RateLimited`
      on the final extend X comes after A1: the store with the change is written, the boot is
      deny-all, and the next startup rolls it forward once (rule 4). The
-     dialog then says the change takes effect at the next restart; it does
-     not show the message of (a), which holds only when nothing was written
+     dialog then says the change is saved and is completed at the next
+     restart (the Written copy below); it does not show the message of (a), which holds only when nothing was written
      (B on #755, 3 December 2026).
+   - *Dialog outcome per failure class (B on #787, 3 December 2026).* The
+     dialog's message follows from what the next startup does with the
+     chain, not from the name of the error. Once I has landed, the
+     pre-revocation store no longer matches the chain, so a restart can never
+     undo the revocation: the next startup either rolls the new store forward
+     (rule 4) or denies everything. `NotSaved` ("not saved; a restart may undo
+     it") is therefore true only when it is known that I has not landed; when
+     a settling `read()` of I fails, the outcome is **NotSaved, unsettled**,
+     and I is settled by a new `read()` like X (B R3). The table is the
+     contract for the host model, which follows in its own PR.
+
+     | When | Class | Next startup | Outcome |
+     |---|---|---|---|
+     | before I | reserve already spent (`may_spend` refuses), or `RateLimited` on I | accepts the old store | **BudgetSpent** (one outcome for both paths; no "try again", (a)) |
+     | before I | no live store, or the `read()` before I fails (no extend was issued) | as before the revocation | **NotSaved** (retry only through a new `read()`) |
+     | I | `Unavailable`, `Corrupt` or a lost response; a new `read()` shows `c` | as before the revocation | **NotSaved** (retry from that read) |
+     | I | as above; the read shows `c_I` | — | I landed: continue with A1 (rows below) |
+     | I | as above; the read shows any other value | denies everything | **Conflict** |
+     | I | as above; the read fails | as before the revocation if I did not land; otherwise denies everything | **NotSaved, unsettled** |
+     | before I | `Conflict` on I, or a settling read shows another value | denies everything | **Conflict**: whole-store deny-all now (B R4) |
+     | after I, before or during A1 | the store write fails | denies everything (the chain is at I, which no store matches), unless the write reached the disk despite the error (for example a failure reported at the final barrier); then it rolls the new store forward (B N1) | **Incomplete**: deny-all for this destination only in this boot |
+     | X | `RateLimited` | rolls the written store forward once | **Written** ((d)) |
+     | X | `Unavailable`, `Corrupt` or a lost response, settled by a new `read()` (B R3 applied to X) | chain = the value after X: accepts the new store | **Done**: X landed; the store is live, and no deny-all follows |
+     | X | as above, the read shows the value before X (`p`) | rolls the written store forward once | **Written** |
+     | X | as above, the read fails | rolls forward if the chain is still `p` or past X, and otherwise denies everything | **Written, unsettled** |
+     | X | `Conflict`, or the settling read shows any other value | denies everything | **Conflict** |
+
+     **Dialog copy per outcome** *[decided by U, #610 issuecomment-7383389187]*.
+     The English follows the copy table of
+     [S09-ACTIVATION-CONSENT.md](S09-ACTIVATION-CONSENT.md) 9.5. In every
+     row the backups are already off in this boot; no outcome other than
+     **Done** says "revoked". `{label}` is the destination name the user chose.
+
+     | Outcome | English | Dutch | Action offered |
+     |---|---|---|---|
+     | Done | "Backups to {label} are off." | "Back-ups naar {label} staan uit." | — |
+     | Written | "Turned off. The change is saved and is completed at the next restart." | "Uitgezet. De wijziging is opgeslagen en wordt bij de volgende herstart afgerond." | — |
+     | Written, unsettled | as Written, plus: "If this PC finds an unexpected change at the restart, it will ask for your consent again for all backups." | as Written, plus: "Ziet deze pc bij de herstart een onverwachte wijziging, dan vraagt hij opnieuw toestemming voor alle back-ups." | — |
+     | NotSaved, unsettled | as NotSaved, plus: "If this PC finds an unexpected change at the restart, it will ask for your consent again for all backups." | as NotSaved, plus: "Ziet deze pc bij de herstart een onverwachte wijziging, dan vraagt hij opnieuw toestemming voor alle back-ups." | "Opnieuw proberen" (a retry starts with a new `read()`) |
+     | NotSaved | "Turned off for now. This PC could not save the change, so backups to {label} may be on again after a restart. Try again before you restart." | "Voorlopig uitgezet. Deze pc kon de wijziging niet vastleggen, dus na een herstart kunnen back-ups naar {label} weer aan staan. Probeer het opnieuw voordat je herstart." | "Opnieuw proberen" |
+     | BudgetSpent | "Turned off until this PC restarts. This PC cannot save more changes now, so backups to {label} will be on again after a restart until you turn them off again." | "Uitgezet tot deze pc opnieuw opstart. Deze pc kan nu geen wijzigingen meer vastleggen, dus na een herstart staan back-ups naar {label} weer aan, totdat je ze opnieuw uitzet." | none |
+     | Incomplete | "Turned off. This PC could not finish saving the change, so after a restart it may ask for your consent again for all backups." | "Uitgezet. Deze pc kon de wijziging niet helemaal vastleggen; na een herstart vraagt hij mogelijk opnieuw toestemming voor alle back-ups." | — |
+     | Conflict | "Turned off. This PC found an unexpected change in its saved permissions, so all backup permissions are off now. After a restart, turn on the backups you want again." | "Uitgezet. Deze pc zag een onverwachte wijziging in de opgeslagen toestemmingen, daarom staan nu alle back-uptoestemmingen uit. Zet na een herstart de back-ups die je wilt weer aan." | — |
+
+     The message of (a) above is the BudgetSpent row; the message of (d) is
+     the Written row. Only an observed `Conflict` uses the Conflict text.
+     Settling X uses only `read()`, never a second extend (B R3). In every
+     row the in-boot effect of the revocation already holds. A row whose
+     outcome is not **Done** keeps deny-all for that destination, or for the
+     whole store after a `Conflict`, for the rest of the boot.
    A revocation that was not acknowledged is reported as not done. The in-boot
    revocation of live lanes and volume-side bindings (3.3, 4.3) happens
    regardless, because it is kernel state of the running boot.
