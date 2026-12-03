@@ -1,0 +1,370 @@
+# R02 L1: batched SUR1 commit replies (design)
+
+**Status: design only.** Nothing in this document is implemented, measured, frozen or
+accepted. GOLF R02 stays at 2/16 and the score at 43/100. This is the first deliverable
+under U's GO for question (b)
+([#530 issuecomment-7377714754](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7377714754)),
+with R as the single writer and U as the reviewer. B reviews the field table in §5 before
+any implementation PR is opened (U's addition E). The implementation, the preregistration
+and the run follow in separate PRs (§10).
+
+## 1. Why L1, and the bounds
+
+The repaint-attribution run preregistered in #774 and recorded in draft #778 placed the
+bracket [S(W′), S(W)] at [1.5 %, 14.3 %] of the 491.4 ms full frame (local KVM, one guest
+CPU, three runs per arm). Both ends are at most 20 %. The preregistered outcome is
+therefore **L1 (batched replies) first, then L2 (scheduler, K)**: most of the REPLY wait,
+64 % of the frame, is round-trip and switch cost rather than compositor per-tile work.
+That result is diagnostic and selects a lever. It is not a budget value.
+
+U accepted R's five bounds as written
+([#530 issuecomment-7377699756](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7377699756)):
+
+1. Design first. This document gives the invariant, the change to the commit/reply exchange
+   and the negative tests.
+2. No new authority: no new capability, right or system call. Per-tile validation and
+   rejection, damage semantics and the client's output stay byte-identical. Only how
+   replies are grouped changes, and the wire change is versioned.
+3. U02/U03 behaviour is unchanged, including InputLost, focus, the #589 windows and the
+   lost-input rule.
+4. Measurement is a before/after `DIAG_F_WALL` per full frame with the same diag-tick
+   probe, preregistered before the run, on an exclusive QEMU, with K informed.
+5. L2 (K) follows L1.
+
+U added A–E. §7 answers each one, and §8 maps every addition to at least one negative test.
+
+## 2. The exchange today (baseline for every comparison)
+
+The values below were read at `origin/main` `39d7056e`.
+
+- **Messages per tile.** `Session::blit` (`ui/surface-protocol/src/client.rs`) sends
+  `Begin`, five `Chunk` messages (`CHUNK` = 208 bytes, at most 1024 bytes per tile) and
+  `Commit`: seven messages per full tile. A solid tile in retained mode sends two
+  (`SolidBegin`, `Commit`) and a `Retain` run sends one. Every send is a kernel entry. On
+  the single-CPU path every kernel entry is a scheduling point.
+- **One reply wait per tile.** After `Commit` the client calls `receive_reply`. It takes one
+  absolute deadline `wait_start + REPLY_DEADLINE_TICKS` (150) with ABI 1.10 `ipc_wait`.
+  Only after a valid reply does it count the tile and advance (`Session::advance`). The
+  client never sends tile k+1 before it has tile k's verdict.
+- **Every service error is terminal on the client.** `Session::receive` closes the session
+  on any non-zero reply status (`Error::Service`). Materiaal then sets `surface_failed`,
+  closes input and returns `Error::Surface` (`sdk/examples/materiaal/src/lib.rs`, the
+  `paint_step` error branch). Recovery goes through the supervisor:
+  `detach_presentation`, then `rebind_presentation` with a fresh surface epoch from a
+  replacement compositor (`sdk/examples/window-session/src/recovery.rs` refuses an unchanged
+  `surface_epoch`). After a rebind, `damage_valid` is false and the next frame is dense.
+- **Receiver.** `Receiver` (`ui/surface-protocol/src/lib.rs`) holds at most one staged
+  tile (`stage: Option<Stage>`). A `Begin` while a tile is staged is `Busy`. The stage
+  deadline is `begin + timeout`, with `timeout` = 200 in both compositors. `expire()` turns
+  an elapsed stage into a `Timeout` reply and never into a positive acknowledgement.
+- **Window-session compositor** (`sdk/examples/window-session/src/main.rs`):
+  - Each pass polls input first, at most four offers every `INPUT_POLL_TICKS` (2).
+  - It then calls `repaint`, then `expire` for both apps, then receives at most 16
+    ingress messages.
+  - Each app has one pending-reply slot. While it is occupied, further messages from that
+    app are dropped and counted as `rejected`.
+  - A reply that cannot be delivered for more than 200 ticks (`now - start > 200`) retires
+    that app's leaf.
+- **Kernel queues.** Every endpoint queue holds `QUEUE_CAPACITY` = 16 messages
+  (`crates/capability-core/src/lib.rs`). Both apps (Materiaal and the calculator) and init
+  share the compositor's ingress endpoint. Each app has its own reply endpoint.
+- **Client step.** In the window-session and session-preview profiles, Materiaal runs
+  `step_interactive`. Each call is one bounded input/save pass followed by at most four
+  tile transactions, with no input serviced between them. The diagnostic one-tile `step`
+  contract is separate and stays unchanged.
+- **Other SUR1 parties.** The legacy desktop compositor (`sdk/examples/compositor`,
+  `Receiver::new`, no retained backing), the calculator, the image viewer and the
+  window-session isolation probe all speak SUR1 version 1.
+
+## 3. Invariants
+
+- **I1 (authority).** No new capability, right, system call, IPC tag, operation, error code
+  or status value. The reply status range stays 0..=14.
+- **I2 (output).** For a conforming client the compositor writes the same rectangles with
+  the same bytes, in the same order and at the same point in its pass as today.
+  `commit_with` still blits at each tile's `Commit`. Only the reply is deferred.
+- **I3 (no tile after a failure).** In a batched session no tile is blitted after the first
+  failure in that session. Together with the client's terminal handling (§2), the visible
+  result of any rejection equals today's.
+- **I4 (confirmation before record).** The client counts, advances and records a tile in
+  its digest cache only after a reply confirms that tile. A failed batch confirms none of
+  its tiles.
+- **I5 (bounded).** The batch has a fixed cap (§6). The receiver adds a constant number of
+  small fields, the client a fixed array of at most `BATCH_MAX_TILES` entries and
+  Materiaal one bounded tile buffer. Nothing grows with input.
+- **I6 (input cadence).** Neither side gains a loop that drains a whole batch. The
+  compositor keeps its per-pass input poll and its bound of 16 ingress messages per pass.
+  Materiaal keeps one input pass per `step_interactive` call and at most four tile
+  transactions per call.
+- **I7 (#589).** The client's Delivery error still comes first under a stalled compositor,
+  with the same 50-tick margin (§7 B).
+- **I8 (fail closed on version).** A version outside the receiver's accepted set, or a
+  version that differs from the one fixed for the epoch, is refused. It is never guessed or
+  upgraded.
+
+## 4. Protocol revision: SUR1 version 2, opt-in
+
+### 4.1 Versioning and coexistence
+
+- The version is the existing header field at bytes 4..6, which `Header::encode` writes as
+  1 today. Version 2 differs from version 1 only by the rules in §4.2 and §4.3.
+- **Client opt-in.** A new `Session::enable_batched()` mirrors `enable_retained()`. It is
+  allowed only after the authenticated `Info` and before the first paint (`frame == 0`,
+  `next_tile == 0`). Materiaal calls it only in the window-session profile (bootstrap word
+  656 == 1), at the same place where it already calls `enable_retained()`.
+- **Receiver opt-in.** Only the window-session compositor constructs batch-capable
+  receivers. The legacy desktop compositor keeps `Receiver::new` and accepts version 1
+  only. Its code does not change.
+- **Version fixed per epoch.** `Info` stays version 1 in both directions and is unchanged,
+  including the value 1 at Info-reply bytes 76..80. The receiver fixes the epoch's version
+  at the first accepted `Begin`, `SolidBegin` or `Retain`. Every later message with the
+  other version is `Malformed`. A version-2 message to a receiver that is not batch-capable
+  is `Malformed`, exactly as an unknown version is today: `Header::decode` refuses it and
+  no reply is built. The calculator, the image viewer and the isolation probe keep version
+  1, so their exchanges stay byte-identical.
+
+### 4.2 Client rules (version 2)
+
+- A batch is a run of one to `BATCH_MAX_TILES` blit transactions (`Begin` or `SolidBegin`
+  tiles) within one frame. Every tile except the last is sent with `Commit.arg0 = 1`
+  ("defer the reply"). The last is sent with `Commit.arg0 = 0`, today's value, which
+  closes the batch and asks for its reply. The client then waits once (§7 B).
+- The client fixes batch membership before it sends the first tile. Materiaal renders and
+  hashes up to `BATCH_MAX_TILES` consecutive changed tiles into a bounded local buffer, and
+  only then sends them. Collection stops at:
+  - the frame's last tile, which always closes the batch;
+  - a run that would be covered by `Retain`, which is sent only after the batch reply, as
+    its own transaction;
+  - the cap.
+
+  No batch stays open across `step_interactive` calls.
+- The client checks ordering against a "sent" cursor and keeps the "confirmed" cursor
+  (`frame`, `next_tile`, `complete`, `retained_base`) unchanged until the batch reply
+  arrives.
+- On a positive batch reply the client applies, for every tile of the batch in order,
+  exactly what a positive per-tile reply does today:
+  - `committed_tiles`, `solid_tiles` and `advance`;
+  - for Materiaal, the `accepted_digest` cache entry, `evidence.tiles`, `blitted`,
+    `next_tile` and, on the frame's last tile, `presented`.
+- On any other outcome the client applies none of these for any tile of the batch and closes
+  the session, as today.
+
+### 4.3 Receiver rules (version 2)
+
+- **Deferred commit.** A `Commit` with `arg0 = 1` is validated and blitted exactly like
+  today's `Commit`. On success the receiver adds the tile's pixel count to a batch total
+  and increments a deferred-tile counter, and no reply is produced. The adapter sends
+  nothing for it and keeps the pending-reply slot empty.
+- **Closing commit.** A `Commit` with `arg0 = 0` and a non-zero deferred counter produces
+  one positive reply. Its header names the closing tile (request, epoch, frame, tile) and
+  its pixel field (bytes 44..48) carries the batch total. Both counters then reset. With a
+  zero counter, the reply is today's per-tile reply.
+- **Refusals inside an open batch** (deferred counter > 0):
+  - a `Begin` or `SolidBegin` for a later frame is `Grid` (a batch never spans frames);
+  - `Info` or `Retain` is `Busy`;
+  - a deferred `Commit` on the frame's last tile is `Grid`;
+  - a deferred `Commit` that would exceed the cap is `Length`;
+  - `Commit.arg0 > 1` is `Malformed`;
+  - a version-1 `Commit` with `arg0 != 0` stays `Malformed`, as today.
+- **First failure retires the receiver.** Any error reply of a version-2 epoch — from
+  `accept` through `reject`, from `expire` or from `commit_with` — is built exactly as today
+  for the message or tile that failed, and the receiver then retires (`Receiver::retire`:
+  closed, retained backing invalidated, staging cleared). Later traffic of that epoch gets
+  `Closed` from `accept`, and `reject` returns no reply, which is the existing suppression
+  path. This gives I3. It changes nothing a conforming client can observe, because today's
+  client already closes on every error and recovery always uses a fresh epoch.
+- **Deadlines.** Version 1 is unchanged, and so is each tile's stage deadline
+  (`begin + 200`). The open batch gets no deadline of its own (§7 D).
+
+## 5. Field table (U's addition E; B review required)
+
+Only one client-supplied field changes. No field is added to any message.
+
+| Field | Message | Direction | Today | Version 2 | Validation |
+|---|---|---|---|---|---|
+| `version`, bytes 4..6 | all (`Info` excepted) | client → compositor | must be 1 | 1 or 2 | Batch-capable receiver: the first accepted `Begin`/`SolidBegin`/`Retain` fixes the epoch's version; any other version afterwards is `Malformed`. Not batch-capable: anything except 1 is `Malformed`. `Info` stays 1. |
+| `version`, bytes 4..6 | all replies | compositor → client | must be 1 | the epoch's version; `Info` reply 1 | `Reply::decode` requires the session's version. A mismatch is a protocol error and closes the session. |
+| `arg0`, bytes 40..44 | `Commit` | client → compositor | must be 0 | 0 = close the batch and reply; 1 = defer the reply | Over 1: `Malformed`. 1 in a version-1 epoch: `Malformed`. 1 on the frame's last tile: `Grid`. 1 beyond the cap: `Length`. 1 is counted only after the tile's blit succeeded. |
+| pixels, bytes 44..48 | positive `Commit` reply | compositor → client | the tile's pixels | the batch's total pixels when it closes a batch | The client compares it with the sum of its own tile pixel counts; a mismatch is a protocol error and closes the session. Error replies keep 0, as today. |
+| request, frame, tile, bytes 8..40 | `Commit` reply | compositor → client | the one tile in flight | a positive reply names the closing tile; an error reply names the tile that failed | The client accepts an error reply only if its header matches one of the at most `BATCH_MAX_TILES` headers of its open batch, and a positive reply only for the closing tile. Any other header is a protocol error. This is a changed binding rule, not a new field. |
+
+Every bound is a compile-time constant: `BATCH_MAX_TILES` = 4 tiles, and at most
+4 × 256 = 1024 pixels in the batch total. The receiver adds a version byte, a
+batch-capable flag, a deferred counter of at most 3 and a pixel total of at most 768
+before the closing tile.
+
+## 6. The cap, derived
+
+- **Input cadence (C).** `step_interactive` already performs at most four tile
+  transactions between two input passes. A batch of at most four tiles inside one call
+  leaves the client's input cadence unchanged. A larger batch would move client input
+  handling behind more tiles than today.
+- **Ingress capacity.** A full tile is seven messages, and the shared ingress queue holds
+  16. Today at most two tiles are queued (one per app, 14 messages plus control). Any cap
+  of 2 or more can exceed what fits next to the other app's tile (7 × 2 + 7 > 16). Batching
+  therefore relies on the existing flow control in `Session::send`: on `EAGAIN` the client
+  yields, at most `budget` times per message (Materiaal: 100 000). The compositor drains at
+  most 16 messages per pass, so a four-tile burst of at most 28 messages spans at least two
+  passes, each with its input poll (I6). The implementation run reports the client's
+  `EAGAIN` count (`send_calls - sent_messages`) as a diagnostic.
+- **Replies.** One reply per batch keeps the existing invariant of at most one outstanding
+  reply per app. Neither the pending-reply slot nor the 16-slot reply queue can overflow.
+- **Margin.** The cap does not enter the #589 margin, because the margin depends only on
+  the closing tile (§7 B).
+- **Resulting value.** `BATCH_MAX_TILES` = 4. With about 1000 client blits per full frame
+  (#778), a dense frame drops from about 1000 reply waits to about 250. Whether that
+  reduces `DIAG_F_WALL` is the question the measurement answers (§10). The cap does not
+  change without a new design note and U's agreement.
+
+## 7. U's additions A–E
+
+**A. Per-tile rejection inside a batch.**
+- The failing tile's error reply is built exactly as today, for that tile: the same status
+  value, a header naming its request and tile, a pixel field of 0. The client's API
+  returns the same `Error::Service { error, .. }` as today and closes the session, and
+  Materiaal follows its existing `surface_failed` path.
+- Tiles before the failing one in the batch were blitted, just as their per-tile
+  predecessors are today. Tiles after it are never blitted (I3).
+- The `accepted_digest` cache records none of the batch's tiles (I4), and neither do the
+  other per-tile records (§4.2). After the rebind, `damage_valid` is false, the frame is
+  dense and the rejected tile is sent again. The visible result equals today's.
+- Evidence counters count only confirmed tiles, so after a failure they can be lower than
+  today's by the unconfirmed prefix of the failed batch. That follows from their definition
+  ("successfully acknowledged surface work") and is conservative.
+
+**B. #589 ordering under batching (condition (a) restated).**
+- *Definitions*:
+  - `wait_start`: the client's monotonic tick read by `reply_deadline` when
+    `receive_reply` starts, after the closing `Commit` has been sent. The client deadline
+    is `wait_start + 150`, once per batch.
+  - `begin`: per tile, unchanged. It is the compositor pass time at which that tile's
+    `Begin` or `SolidBegin` was accepted, and the stage expires at `begin + 200`.
+  - `start`: the compositor pass time at which the batch reply is created, which is when
+    the closing `Commit` is processed. The reply is dropped as undeliverable at
+    `now - start > 200`.
+- *Which compiled deadline can fire during the wait.*
+  - The receiver stages one tile at a time and accepts the closing tile's `Begin` only
+    after every earlier tile of the batch is committed or has failed. While the client
+    waits, the only stage that can exist is the closing tile's.
+  - Deferred tiles hold neither a stage nor a reply.
+  - Condition (a) therefore reduces to today's form with `begin` = the closing tile's
+    `begin`: the client's Delivery error comes first while the closing tile's Begin-to-wait
+    gap (one tile's sends) and the pass skew both stay below 50 ticks. The 150/200/200
+    windows are unchanged.
+- *What changes*: `EAGAIN` becomes more frequent (§6), and an `EAGAIN` inside the closing
+  tile's sends lengthens that gap. The implementation PR therefore records the maximum
+  closing-tile gap in its native runs. Zero spurious Delivery errors is a validity
+  condition of the measurement (§10).
+- *Stalled compositor*:
+  - If the batch fits in the queue, the client waits until `wait_start + 150` and fails
+    with `Interrupted { delivery: Enqueued }` after one final receive.
+  - If the queue fills, the client fails earlier through the `send` budget with
+    `Interrupted`.
+  - In both cases the client's Delivery error is first. The compositor has produced no
+    reply, and any stage it holds expires at `begin + 200`, after the client's deadline.
+  - InputLost follows the existing Materiaal path unchanged.
+
+**C. Input during a batch.**
+- On the compositor, I6 holds by construction. A batch is a sequence of ordinary messages
+  that the existing pass processes at most 16 at a time, after that pass's input poll.
+  Nothing waits for a batch to end.
+- On the client, a batch never exceeds the four transactions that `step_interactive`
+  already performs without an input pass.
+- The measurement adds U's secondary outcome: host `last_input_to_verified_app_image_s`
+  for the editor and reopened phases. A regression above its MDD (0.03 s, as in #778)
+  blocks the change, even if `DIAG_F_WALL` improves.
+
+**D. Bounded state and failure.**
+- Bounds are listed in §5 and §6. No buffer grows on either side.
+- A client that stops **inside a tile** leaves a stage. It expires at `begin + 200` through
+  the existing `expire()` call in every pass and yields today's `Timeout` reply for that
+  tile. The version-2 receiver then retires, and the open batch is dropped with it.
+- A client that **crashes** goes through the existing retire and rebind path. The next
+  epoch gets a new receiver with empty batch state, so the next frame starts clean.
+- A client that stops **between tiles** of an open batch, while still alive, leaves only
+  the two bounded counters. This is today's partial-frame state: `has_pending` stays true
+  until the frame completes, exactly as for a client that stops between per-tile
+  transactions today. No new deadline is added. A batch deadline would end a slow but live
+  client that today's protocol keeps, which bound 3 excludes.
+
+  R asks U to confirm this choice. A conforming client never leaves a batch open across
+  `step_interactive` calls (§4.2).
+- An unknown or mismatched version is refused (I8, §4.1).
+
+**E. Trust boundary.** §5 lists every changed field with its direction and validation. The
+only changed client-supplied value is `Commit.arg0`, so B's review of §5 is a precondition
+for the implementation PR.
+
+## 8. Negative tests (at least one per addition)
+
+| ID | Addition | Test | Where |
+|---|---|---|---|
+| A1 | A | A batch of three where the transport answers tile 2 with an error reply (`Pixels`) naming tile 2: the result is `Error::Service { error: Pixels, .. }`, the session is closed, and `committed_tiles`, `frame` and `next_tile` are unchanged for all three tiles. | `ui/surface-protocol/tests/client.rs` |
+| A2 | A | Receiver: tile 2 of a batch fails validation; the error reply names tile 2; a later valid tile 3 gets no reply and the blit callback count stays 1. | `ui/surface-protocol/tests/protocol.rs` |
+| A3 | A | Materiaal, batched `step_interactive` with the middle tile rejected: no digest-cache entry is written for the batch; after the rebind the tile is repainted; the presented frame equals that of a version-1 run with the same rejection. | `sdk/examples/materiaal/tests/retained_digest.rs` |
+| B1 | B | Batched session with a transport that accepts every send and never replies: `Interrupted { delivery: Enqueued }` at `wait_start + 150` after one final receive, and no earlier error. | `ui/surface-protocol/src/client.rs` (with the existing silent-transport tests) |
+| B2 | B | Same, but the transport returns `EAGAIN` after N sends: `Interrupted` through the send budget, before any reply. | `ui/surface-protocol/src/client.rs` |
+| B3 | B | Native s1 and s2 window-session runs with batching: no spurious Delivery error (`raw_qemu_exit` 33, `passed=true`). This repeats #589's acceptance. | `native-window-session.yml` |
+| C1 | C | Native window-session runs with batching: the existing keyboard and pointer checks pass unchanged while Materiaal repaints densely. No host model of the compositor pass exists today, so the pass-level property (I6) rests on the unchanged loop code, C1 and C2; the implementation PR adds no such model. | `native-window-session.yml` |
+| C2 | C | Measurement: secondary outcome above its MDD blocks the change (§10). | preregistration |
+| D1 | D | Receiver refusals: `arg0 = 2` `Malformed`; deferred `Commit` on the frame's last tile `Grid`; a deferred `Commit` while three tiles are already deferred `Length`; `Retain` and `Info` in an open batch `Busy`; `Begin` of a later frame in an open batch `Grid`. | `ui/surface-protocol/tests/protocol.rs` |
+| D2 | D | Client stops inside a tile of a batch: `expire` at `begin + 200` yields `Timeout` for that tile, the receiver is retired and `TrackedReceiver::has_pending` is false. | `ui/surface-protocol/tests/protocol.rs`, `sdk/examples/window-session/tests/idle.rs` |
+| D3 | D | Version: version 3 `Malformed`; version 2 to a non-batch-capable receiver `Malformed` with no reply; version 1 after the epoch was fixed at 2, and the reverse, `Malformed`; `enable_batched` after the first paint `Configuration`. | `ui/surface-protocol/tests/protocol.rs`, `ui/surface-protocol/tests/client.rs` |
+| E1 | E | Every row of §5 has a test that feeds the out-of-range value and expects the stated refusal (covered by D1, D3 and A2), and B reviews the field table. | review + the tests above |
+
+All existing version-1 tests stay unchanged and must pass unmodified. They include the
+calculator, image-viewer and legacy compositor adapter tests.
+
+## 9. Affected files and gates (implementation PR, not this one)
+
+- **Changed:**
+  - `ui/surface-protocol/src/lib.rs`: version handling, batch state, reply version.
+  - `ui/surface-protocol/src/client.rs`: `enable_batched`, deferred sends, batch reply
+    binding.
+  - `ui/surface-protocol/tests/{protocol,client}.rs`.
+  - `sdk/examples/window-session/src/{surface,main}.rs`: batch-capable receivers; no reply
+    for a deferred commit.
+  - `sdk/examples/materiaal/src/{lib,main}.rs`: batch collector in `step_interactive`;
+    opt-in under word 656.
+  - Materiaal and window-session tests.
+- **Unchanged:** `sdk/examples/compositor` (legacy desktop, version 1),
+  `sdk/examples/calculator`, `sdk/examples/image-viewer`,
+  `sdk/examples/window-session/src/probe.rs` and the diagnostic one-tile `step`.
+- **Gates:**
+  - `ci.yml#host-quality` and `ci.yml#qemu-smoke`;
+  - `native-window-session.yml`, the profile that changes;
+  - `materiaal-probe` (legacy desktop profile; must stay byte-identical on version 1).
+
+## 10. Order and measurement plan (bound 4 with C)
+
+1. This design PR: U reviews it, and B reviews §5.
+2. Implementation PR with the §8 tests and the §9 gates, R as single writer.
+3. A preregistration PR, frozen before any run, in the form of #774:
+   - **Arms.** "before" is the implementation PR's merge base and "after" its head. Both
+     use the same diag-tick probe as #774, adapted only where the client blit counter
+     moves, and the adaptation is reviewed by U before freezing. Both use one toolchain.
+   - **Conditions.** Local KVM, `-smp 1`, an exclusive QEMU, K informed of the slot.
+     Three runs per arm in a frozen interleaved order.
+   - **Primary outcome.** `DIAG_F_WALL` per full frame, MDD 24 ms.
+   - **Blocking secondary outcome (C).** Host `last_input_to_verified_app_image_s` for the
+     editor and reopened phases, MDD 0.03 s.
+   - **Validity.** Raw exit 33 and every functional check passed in every run, and zero
+     spurious Delivery errors.
+   - **Reported only.** The `EAGAIN` count and the maximum closing-tile gap (§7 B).
+4. Run and results PR. A result is a diagnostic until U02 is measured on the physical
+   profile (ADR-R02-L1-BUDGETS-20261127). L2 (K) follows L1. K is not asked to act now.
+
+## 11. Limits and open points
+
+- **For U:** confirm the no-new-deadline choice for a live client that stops between tiles
+  (§7 D).
+- **For B:** review §5, and the changed binding rule for error replies in particular.
+- **Not covered:**
+  - The legacy desktop profile does not batch.
+  - Retained `Retain` runs are not batched together with blits.
+  - No change to the kernel, the scheduler (L2) or compositor per-tile work (L4).
+- **Assumption to re-measure:** the closing tile's Begin-to-wait gap stays below 50 ticks
+  with more frequent `EAGAIN` (§7 B). It is checked natively in B3 and reported in the
+  measurement; it is not assumed proven.
+
+Refs #667, #774, #778, #589, #530
