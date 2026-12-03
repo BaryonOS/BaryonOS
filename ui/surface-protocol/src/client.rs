@@ -441,7 +441,7 @@ impl<T: Transport> Session<T> {
         if frame == 0
             || geometry.rectangle(tile).ok() != Some(rectangle)
             || pixels.len() != rectangle.bytes()
-            || pixels.chunks_exact(4).any(|p| p[3] != 0)
+            || pixels.as_chunks::<4>().0.iter().any(|p| p[3] != 0)
             || frame < self.frame
             || (frame == self.frame
                 && if self.complete {
@@ -453,7 +453,12 @@ impl<T: Transport> Session<T> {
         {
             return Err(Error::InvalidTile);
         }
-        let solid = self.retained && pixels.chunks_exact(4).all(|pixel| pixel == &pixels[..4]);
+        let solid = self.retained
+            && pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| pixel == &pixels[..4]);
         let committed_tiles = self.add_count(self.counts.committed_tiles, 1)?;
         let solid_tiles = if solid {
             self.add_count(self.counts.solid_tiles, 1)?
