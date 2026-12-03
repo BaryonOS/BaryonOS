@@ -1730,7 +1730,7 @@ protocol, startup rule and errors as in COLD-FRESHNESS-ANCHOR.md):
      | When | Class | Next startup | Outcome and message |
      |---|---|---|---|
      | before I | reserve already spent (`may_spend` refuses), or `RateLimited` on I | accepts the old store | **BudgetSpent**: message of (a), on both paths alike: "Deze wijziging kan in deze sessie niet worden opgeslagen. Na een herstart staan back-ups naar {label} weer aan, totdat je ze opnieuw uitzet." ("This change cannot be saved in this session. After a restart, backups to {label} are on again until you turn them off again.") No "try again" offer |
-     | before I | no live store, `read()` fails, or I fails with `Unavailable`, `Corrupt` or an unsettled lost response | accepts the old store | **NotSaved**: "not saved; may be undone by a restart" (failed-intent bullet above) |
+     | before I | no live store, `read()` fails, or I fails with `Unavailable`, `Corrupt` or an unsettled lost response | as before the revocation | **NotSaved**: "not saved; may be undone by a restart" (failed-intent bullet above) |
      | before I | `Conflict` on I, or a settling read shows another value | denies everything | **Conflict**: whole-store deny-all now (B R4); the message says that every backup permission is off and must be given again after a restart |
      | after I, before or during A1 | the store write fails | denies everything (the chain is at I, which no store matches) | **Conflict** message: the change holds, and every backup permission must be given again after a restart |
      | X | `RateLimited` | rolls the written store forward once | **Written**: "Deze wijziging gaat in na de volgende herstart." ("This change takes effect at the next restart.") This is (d); deny-all for the rest of this boot |
@@ -1739,6 +1739,7 @@ protocol, startup rule and errors as in COLD-FRESHNESS-ANCHOR.md):
      | X | as above, the read fails | rolls forward if the chain is still `p` or past X, and otherwise denies everything | **Written**, plus the rule 4 sentence that consent must be given again if the restart finds a conflict; deny-all for the rest of this boot |
      | X | `Conflict`, or the settling read shows any other value | denies everything | **Conflict** message, as after I |
 
+     The Dutch message texts are S's proposal; U decides the final copy.
      Settling X uses only `read()`, never a second extend (B R3). In every
      row the in-boot effect of the revocation already holds. A row whose
      outcome is not **Done** keeps deny-all for that destination, or for the
