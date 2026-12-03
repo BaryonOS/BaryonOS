@@ -41,11 +41,11 @@ stays an owner decision (section 5) until the project owner decides it.
 |---|---|---|---|
 | Interaction | frozen | U with R | PROTOCOL.md §7 |
 | Storage: create, edit, save, reopen and hash-check one document | frozen | S with R | PROTOCOL.md §6 |
-| Full storage: fill, refusal, recovery after freeing space | open; from S's answer: VM cases exist (M6e Quota/Full; S08 `full` with ENOSPC and cold recovery). Open per S: refusal copy on the final image, reproducible filling of the final image, physical evidence | S | S1, [#530 issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925) |
-| Integrity observer: check set and check points, consistency across cold starts | open; from S's answer: Reference: host-oracle domain digests plus the hash chain (M6E acceptance). Existing cuts are process kills without cache loss; ACPI S5 covers orderly shutdown. Open per S: real power-cut evidence | S | S2, S3, [#530 issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925) |
+| Full storage: fill, refusal, recovery after freeing space | open; proposal in section 3.3. Open per S: refusal copy on the final image, reproducible filling of the final image, physical evidence | S | S1, [#530 issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925) |
+| Integrity observer: check set and check points, consistency across cold starts | open; proposal in section 3.3. Open per S: real power-cut evidence | S | S2, S3, [#530 issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925) |
 | Network action per cycle | open; proposal in section 3.1 | N | N1, [#530 issuecomment-7351496068](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351496068) |
 | Network failure set and injection, VM-FR and HW-FR | open; proposal in section 3.1. Open per N: native TCP reset, user-visible copy (N with U), physical injection (N with H) | N | N2, N3, [#530 issuecomment-7351496068](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351496068) |
-| CPU and IPC pressure on the native window session | open | U | U1, U2 |
+| CPU and IPC pressure on the native window session; order within one cycle | open; proposal in section 3.2 | U | U1, U2, [#530 issuecomment-7351740230](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351740230) |
 | Browser and download, media, app management, NAS, AI | open; later amendment | owning specialist | PROTOCOL.md §6 |
 
 ### 3.1 Network module (proposal from N's input, not frozen)
@@ -91,6 +91,69 @@ Open items, from N:
 
 - The user-visible copy and state for each failure (N with U). The artefacts above prove broker and stack outcomes only.
 - Physical injection on reference hardware (N with H).
+
+### 3.2 Window-session pressure and cycle order (proposal from U's input, not frozen)
+
+Source: U's answer on #530 ([issuecomment-7351740230](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351740230), pointers at main `341b732f`).
+R proposes the following under the owner decision of 17:01Z (item 1). It needs U's GO
+before the freeze.
+
+- **Pressure source (U1).** The existing eight-process native window probe,
+  `tools/run_window_session.py`, as `.github/workflows/native-window-session.yml` runs it
+  (steps "Actual input, unmasked pixels, isolation, crash recovery and disk" and
+  "Native window-switcher partial gate at 100% or 200%"). It covers real input, repaint
+  after input, the switcher at both scales and crash recovery. The window count is the
+  probe's fixed eight processes. No synthetic repaint load is added: there is no
+  repaint-load generator with a tunable window count or frame rate yet (open item, U).
+- **Blocking defects (U1).** In addition to the PROTOCOL.md §6 lost-input rule, each of
+  these fails the cycle:
+  1. a client input wait that passes `wait_start + 150` ticks, or a compositor stage that
+     reaches `begin + 200` (both already decided by U on #589,
+     [issuecomment-7213649852](https://github.com/BaryonOS/BaryonOS/issues/589#issuecomment-7213649852); no new value);
+  2. a focus or input loss without the InputLost banner (#596 behaviour);
+  3. a window-session process crash that the existing crash-recovery path does not recover;
+  4. a save that reports success while the reopened document hash differs (already covered
+     by the frozen storage module; listed for completeness).
+- **Order within one cycle (U2).** (1) the frozen interaction module (PROTOCOL.md §7);
+  (2) the window-probe pressure phase; (3) the frozen storage module; (4) the network
+  action of section 3.1; then the cold start. The place of the network action is R's
+  proposal and needs N's GO. Fault injections (sections 3.1 and 3.3) follow the seeded
+  schedule, which is still open.
+- **Cycle length (U2).** No number is set here. The length of the pressure phase and of
+  the whole cycle comes from one measured calibration cycle on the VM-FR profile and is
+  then frozen under section 6. The calibration cycle is a measurement, not a section 6
+  rehearsal run: it accepts nothing and does not count toward the 100 cold starts or the
+  24 hours.
+
+### 3.3 Full storage, integrity check points and shutdown (proposal from S's input, not frozen)
+
+Source: S's answer on #530 ([issuecomment-7351557925](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351557925), pointers at main `341b732f`).
+R proposes the following under the owner decision of 17:01Z (item 1). It needs S's GO
+before the freeze. S's answers to R's questions (a) and (b) in
+[#530 issuecomment-7352860933](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7352860933) are still open and are not assumed here.
+
+- **Full storage (S1), VM-FR.** A fixed-size disposable volume image per run, as the M6e
+  fixtures use (`docs/implementation/M6E-SCALABLE-VOLUME.md`), filled by the frozen
+  storage module until the volume refuses. The expected refusals are `Full` or `Quota`
+  before any I/O (M6e, gate `volume-acceptance.yml`) and `ENOSPC` with no I/O followed by
+  a cold read-only recovery with the last generation intact (S08 case `full`,
+  `tools/test_storage_resilience.py`, gate `storage-resilience.yml`). Open: the behaviour
+  after space is freed on the final image, the user-visible refusal copy (S with U) and a
+  reproducible fill of the final image, which does not exist yet.
+- **Integrity check points (S2).** The document hash check at the end of every cycle
+  (frozen storage module). The host-oracle digest set compared with the digests the guest
+  reports (M6e method, `docs/verification/M6E-ACCEPTANCE.md`) after every cold start and
+  at the end of the run. The M6e recovery chain (each recovery step's before-hash equals
+  the previous step's after-hash) after every injected cut. Open: an in-OS read-only
+  verify of a user volume as an extra check point (question (a)).
+- **Going down between cold starts (S3).** Either an orderly shutdown through ACPI S5
+  (gate "Native ACPI S5 poweroff (H05 step)") or a host kill of the live guest under
+  `cache=writeback`. On VM-FR such a cut claims only "process kill without cache loss";
+  it makes no power-cut or physical-disk claim. The mix over the 100 cold starts follows
+  the seeded schedule (open). Real power-cut evidence belongs to HW-FR and does not exist
+  yet.
+- **Seeded storage fault injections (S1).** Which existing S gate cases can run as seeded
+  per-cycle injections is open (question (b)).
 
 ## 4. Observer and records
 
