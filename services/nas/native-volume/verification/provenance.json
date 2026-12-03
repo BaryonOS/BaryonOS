@@ -1,0 +1,50 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "c5eb6529b352de27a7aa56068e9a9d4496d5088c",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "logs.sha256",
+      "original_sha256": "b9227037de465a1b9232389c9855dd525cd0519e3c2d21758d3b5e97eec1762a",
+      "sanitised_sha256": "a0949f465a341a2df17bd080934a19885b1c46cb7081b83f3035a71a060ac4d1",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "native-core-final.log",
+      "original_sha256": "419fdb839f18be1706b134ce8d42bb3b5bc3b6b962271cda7a5170cde0d437e8",
+      "sanitised_sha256": "69c1e0e14620dcb1e7a6d9395b22ddc85cbf1c0efdbcb1c97b9db654f6d3c502",
+      "reason": "paths"
+    },
+    {
+      "path": "native-volume-final.log",
+      "original_sha256": "9bf93a2745ef5baebc9a18edd1707bd324f084f122915e85ef1ee6b4ab1588ba",
+      "sanitised_sha256": "c4d1ba4454cad3a469f0299f336cc5fa8b7c976c73e1b40f498a774d7f542d85",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "logs.sha256",
+      "binds": "native-core-final.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "419fdb839f18be1706b134ce8d42bb3b5bc3b6b962271cda7a5170cde0d437e8",
+      "new_sha256": "69c1e0e14620dcb1e7a6d9395b22ddc85cbf1c0efdbcb1c97b9db654f6d3c502"
+    },
+    {
+      "binder": "logs.sha256",
+      "binds": "native-volume-final.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "9bf93a2745ef5baebc9a18edd1707bd324f084f122915e85ef1ee6b4ab1588ba",
+      "new_sha256": "c4d1ba4454cad3a469f0299f336cc5fa8b7c976c73e1b40f498a774d7f542d85"
+    }
+  ],
+  "tool": {
+    "path": "services/nas/native-probe/verification/sanitise_paths.py",
+    "blob": "6cf51721ef9d5df77608811c3f29ff4e21b77272",
+    "base_tool_blob": "1ea611420602895d76519dddaba3f90485a579c8",
+    "difference": "rule 4 only"
+  }
+}

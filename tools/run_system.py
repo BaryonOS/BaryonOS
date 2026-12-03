@@ -160,7 +160,8 @@ def record_plaintext() -> bytes:
 RANDOM_FEATURE = {"raw":"native-system-random", "sdk":"test-system-random-sdk", "unknown":"test-system-random-unknown", "wrong-caller":"test-system-random-wrong-caller"}
 TCP_FEATURE = {"normal": "native-system-tcp", "recover": "test-system-tcp-recover"}
 # H04-T3 link loss/reconnect profiles; driven by tools/run_net_link.py only.
-LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm")
+LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm", "test-system-net-link-txdown",
+                 "test-system-net-link-txdown2", "test-system-net-link-txctl")
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK")
 COLD_CASES = ("keystate", "record-tag", "swapped-blocks", "withheld-secret")
 # Relay disk: generation, chunks used, (domain 0, domain 1) clocks.

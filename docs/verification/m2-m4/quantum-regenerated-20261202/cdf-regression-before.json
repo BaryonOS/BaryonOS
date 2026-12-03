@@ -1,0 +1,18 @@
+{
+  "argv": [
+    "cargo",
+    "+1.100.0",
+    "test",
+    "--manifest-path",
+    "/work/experiments/quantum/target/regression-before/Cargo.toml",
+    "--offline",
+    "--lib",
+    "rounding_remainder_cannot_create_trailing_zero_probability_mass",
+    "--",
+    "--exact",
+    "statevector::tests::rounding_remainder_cannot_create_trailing_zero_probability_mass"
+  ],
+  "exit": 101,
+  "expected_exit": 101,
+  "scope": "regenerated negative (expected failure), not new acceptance evidence: disposable copy of qsim-core at dac1fe87 (previous CDF final-entry behaviour) plus the regression test; current source untouched"
+}

@@ -8,7 +8,7 @@
    Compiling opaque-debug v0.3.1
    Compiling cpufeatures v0.3.1
    Compiling rand_core v0.10.1
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/sdk/runtime)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/sdk/runtime)
    Compiling chacha20 v0.10.2
    Compiling ctutils v0.4.7
    Compiling generic-array v0.14.7
@@ -24,11 +24,11 @@
    Compiling chacha20 v0.9.1
    Compiling chacha20poly1305 v0.10.1
    Compiling digest v0.11.3
-   Compiling hmac v0.13.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/services/keyring/vendor/hmac-0.13.0)
+   Compiling hmac v0.13.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/services/keyring/vendor/hmac-0.13.0)
    Compiling sha2 v0.11.1
-   Compiling hkdf v0.13.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/services/keyring/vendor/hkdf-0.13.0)
-   Compiling keyring-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/services/keyring)
-   Compiling nieuw-os-keyring-random-client v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/sdk/keyring-random-client)
+   Compiling hkdf v0.13.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/services/keyring/vendor/hkdf-0.13.0)
+   Compiling keyring-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/services/keyring)
+   Compiling nieuw-os-keyring-random-client v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/sdk/keyring-random-client)
     Finished `release` profile [optimized] target(s) in 2.09s
      Running unittests src/lib.rs (target/security-ipc/release/deps/nieuw_os_keyring_random_client-be90beb8131634d7)
 

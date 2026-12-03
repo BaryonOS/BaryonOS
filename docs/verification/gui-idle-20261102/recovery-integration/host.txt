@@ -1,4 +1,4 @@
-   Compiling nieuw-os-window-session v0.1.0 (/home/simon/.codex-local-os-tests/window-idle-b1b292a/sdk/examples/window-session)
+   Compiling nieuw-os-window-session v0.1.0 (<home>/.codex-local-os-tests/window-idle-b1b292a/sdk/examples/window-session)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.57s
      Running unittests src/lib.rs (target/agent-window/debug/deps/nieuw_os_window_session-7e341f2165e82c4d)
 

@@ -524,7 +524,9 @@ class WorkflowContractTests(unittest.TestCase):
                 yield path, job_id, job
 
     def test_rust_coverage_report_survives_the_actual_collection_step(self):
-        self.assert_coverage_report_retained("Rust", 2349735, 4 * 1024 * 1024)
+        # #730 (run 46891930968) exceeded the old 4 MiB cap (main was already 4,168,034 bytes);
+        # one byte over it must now be retained.
+        self.assert_coverage_report_retained("Rust", 4 * 1024 * 1024 + 1, 6 * 1024 * 1024)
 
     def test_python_coverage_report_survives_the_actual_collection_step(self):
         self.assert_coverage_report_retained("Python", 1057659, 2 * 1024 * 1024)
@@ -922,14 +924,28 @@ class WorkflowContractTests(unittest.TestCase):
         ):
             self.assertNotIn(excluded, commands)
 
+        # The only automatic KVM use is the advisory native-scale2 twin (PDCA cycle 2, #494):
+        # exactly one occurrence, in that job's env, never a needs of another job, and
+        # catalogued as advisory, so it can never replace the TCG acceptance leg.
+        twin_path = ".github/workflows/native-window-session.yml"
         for other_path in self.workflows:
             if other_path == path:
                 continue
             with self.subTest(path=other_path):
-                self.assertNotIn(
-                    "NOS_QEMU_ACCEL",
-                    (ROOT / other_path).read_text(encoding="utf-8"),
-                )
+                text = (ROOT / other_path).read_text(encoding="utf-8")
+                if other_path != twin_path:
+                    self.assertNotIn("NOS_QEMU_ACCEL", text)
+                    continue
+                self.assertEqual(text.count("NOS_QEMU_ACCEL"), 1)
+                jobs = self.workflows[twin_path]["jobs"]
+                self.assertEqual(jobs[KVM_TWIN_JOB]["env"]["NOS_QEMU_ACCEL"], "kvm")
+                for job_id, job in jobs.items():
+                    needs = job.get("needs", [])
+                    self.assertNotIn(KVM_TWIN_JOB, [needs] if isinstance(needs, str) else needs, job_id)
+                catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
+                classes = [job["class"] for workflow in catalogue["workflow"] if workflow["path"] == twin_path
+                           for job in workflow["job"] if job["id"] == KVM_TWIN_JOB]
+                self.assertEqual(classes, ["advisory"])
 
     def test_native_network_fault_scenarios_preserve_separate_required_reports(self):
         """Merged revocation and backpressure probes must run without overwriting evidence."""
@@ -2182,6 +2198,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
 
 
 WINDOW_WORKFLOW = ".github/workflows/native-window-session.yml"
+KVM_TWIN_JOB = "native-window-session-kvm"
 # Every report assertion of the native window gates (CI-EVIDENCE, U02-U06),
 # keyed by the run content that selects its own step. Parallel legs may move
 # steps between jobs but must not drop or exchange an assertion.
@@ -2243,7 +2260,10 @@ def window_step_problems(jobs):
     """List assertions or rules missing from the single step that owns them."""
     problems = []
     for needle, required in list(WINDOW_STEP_ASSERTS.items()) + list(WINDOW_STEP_RULES.items()):
-        found = [step for job in jobs.values() for step in job["steps"] if needle in step.get("run", "")]
+        # The advisory KVM twin repeats the native-scale2 invocation on purpose; the TCG contract
+        # stays owned by exactly one step of the acceptance jobs.
+        found = [step for job_id, job in jobs.items() if job_id != KVM_TWIN_JOB
+                 for step in job["steps"] if needle in step.get("run", "")]
         if len(found) != 1:
             problems.append(f"{needle}: {len(found)} owning steps")
             continue
@@ -2385,6 +2405,38 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             invocations.add(frozenset(token for token in shlex.split(command) if token.startswith("--")))
         self.assertEqual(invocations, WINDOW_INVOCATIONS)
 
+    def test_kvm_twin_mirrors_native_scale2_and_stays_advisory(self):
+        """The KVM twin runs the native-scale2 invocation unchanged and fails closed without KVM."""
+        job = self.jobs[KVM_TWIN_JOB]
+        self.assert_gated_root(job)
+        self.assertEqual(job["runs-on"], "ubuntu-24.04")
+        self.assertNotIn("strategy", job)
+        self.assertEqual(job["env"]["NOS_WINDOW_SCALE"], "2")
+        self.assertEqual(job["env"]["NOS_WINDOW_PROBE_FEATURE"], "native-window-session-hidpi-probe")
+        self.assertEqual(job["env"]["NOS_QEMU_MACHINE"], "pc-q35-8.2")
+        own = {job["env"][key] for key in ("NOS_BUILD_DIR", "NOS_TARGET_DIR", "CARGO_TARGET_DIR")}
+        self.assertEqual(len(own), 3)
+        self.assertTrue(all("native-scale2-kvm" in path for path in own))
+        self.assertGreaterEqual(int(job["timeout-minutes"]), 2700 // 60 + WINDOW_SETUP_MINUTES)
+        commands = "\n".join(step.get("run", "") for step in job["steps"])
+        segment = commands.replace("\\\n", " ").split("tools/run_window_session.py")[1].split("2>&1", 1)[0]
+        self.assertEqual(frozenset(token for token in shlex.split(segment) if token.startswith("--")),
+                         frozenset({"--clipboard", "--workspace", "--scale", "--timeout",
+                                    "--bios-rom", "--vga-rom"}))
+        self.assertIn("--timeout 2700", segment.replace("  ", " "))
+        for required in ("test -c /dev/kvm", "test -r /dev/kvm", "test -w /dev/kvm",
+                         "qemu-system-x86_64 -accel help | grep -Fx kvm", "kvm-unavailable",
+                         "assert qemu_accel() == \"kvm\"", "non-KVM report"):
+            self.assertIn(required, commands)
+        report = [step for step in job["steps"] if step.get("name") == "Require a passing report bound to KVM"]
+        self.assertEqual([step.get("if") for step in report], ["${{ always() }}"])
+        lines = {line.strip() for line in report[0]["run"].splitlines()}
+        for required in ('assert report["passed"] is True and report["native_gate"] is True',
+                         'assert report["smoke_only"] is False and report["raw_qemu_exit"] == 33',
+                         'assert report["scale"] == 2 and report["native_scale200_gate"] is True'):
+            self.assertIn(required, lines)
+        self.assertNotIn(KVM_TWIN_JOB, self.jobs["normal-and-package"]["needs"])
+
     def test_six_proof_artifacts_keep_unique_names(self):
         names = []
         for job in self.jobs.values():
@@ -2407,7 +2459,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 
     def test_layout_is_host_native_readonly_and_packaging(self):
         self.assertEqual(set(self.jobs), {GATE_JOB, "host-checks", "native-window-session",
-                                          "readonly-compile", "normal-and-package"})
+                                          "native-window-session-kvm", "readonly-compile",
+                                          "normal-and-package"})
         self.assertNotIn("actions/download-artifact", self.text)
         self.assertNotIn("actions/upload-artifact", self.text)
 
@@ -2870,10 +2923,11 @@ class CiImpactShadowTests(unittest.TestCase):
         run = step["run"].splitlines()
         order = [
             "--test oracle_images",
-            'test "$forward" -gt 0',
-            "tests.test_volume_destination_disk.RustCrossCheck",
-            "tests.test_volume_destination_disk.ReverseDifferential",
-            'test "$reverse" -gt 0',
+            'test "$forward" -ge 30',
+            "for check in RustCrossCheck ReverseDifferential; do",
+            '"tests.test_volume_destination_disk.$check"',
+            "grep -q 'skipped'",
+            'test "$reverse" -ge 185',
             "--test reverse_differential",
         ]
         positions = [next(i for i, line in enumerate(run) if marker in line) for marker in order]
@@ -2881,12 +2935,30 @@ class CiImpactShadowTests(unittest.TestCase):
         names = [s.get("name", "") for s in steps]
         self.assertLess(names.index("Root Rust host tests"), names.index(step["name"]))
 
+    def test_s09_destination_core_lints_as_no_std_library(self):
+        """S09 C3 (P10): host-quality lints destination-core as the native profile links it."""
+        steps = self.ci["jobs"]["host-quality"]["steps"]
+        runs = "\n".join(s.get("run", "") for s in steps)
+        self.assertIn("cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features "
+                      "--target x86_64-unknown-none -- -D warnings", runs)
+
     def test_adr_file_report_is_advisory_in_host_quality(self):
         steps = self.ci["jobs"]["host-quality"]["steps"]
         report, = [step for step in steps if "tools/validate_adrs.py" in step.get("run", "")]
         self.assertIn("if ! python3 -B -I tools/validate_adrs.py; then", report["run"])
         self.assertIn("::warning title=ADR files (advisory)::", report["run"])
         self.assertNotIn("continue-on-error", report)
+
+    def test_privacy_scan_gates_pull_requests_and_merge_groups(self):
+        """Owner decision of 2 December 2026: the added-line privacy scan blocks, it is not advisory."""
+        steps = self.ci["jobs"]["host-quality"]["steps"]
+        step, = [s for s in steps if "tools/privacy_diff_scan.py" in s.get("run", "")]
+        self.assertEqual(step["if"], "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("|| true", step["run"])
+        self.assertNotIn("${{", step["run"])  # the base reaches the script only through env
+        self.assertIn('--base "$SCAN_BASE" --head HEAD', step["run"])
+        self.assertNotIn("PRIVACY_SCAN_DENYLIST", str(step))  # the denylist stays local
 
     def test_shadow_job_reports_progress_rows_without_gating(self):
         """CI-PROG-1 P1 (owner, 27 Nov 2026): advisory row report, pull_request only, never fails the job."""
@@ -3216,6 +3288,167 @@ class HeavyRunnerRoutingTests(unittest.TestCase):
         self.assertNotIn("inputs.", HEAVY_RUNNER_EXPRESSION)
 
 
+# Owner decision of 2 December 2026 (#667 issuecomment-7342147227, part 2): public CI never
+# reaches private infrastructure. These contracts make that decision enforceable in review.
+HOSTED_RUNNER_LABELS = ("ubuntu-24.04", "ubuntu-26.04", "ubuntu-slim")
+ALLOWED_SECRETS = {"GITHUB_TOKEN", "BARYON_PROJECTS_TOKEN"}
+ALLOWED_VARIABLES = {"BARYON_HEAVY_ENABLED"}
+REMOTE_ACCESS_TOOLS = re.compile(
+    r"\b(?:ssh|scp|sftp|sshpass|rsync|ngrok|cloudflared|tailscale|zerotier(?:-cli)?|wg-quick|frpc|"
+    r"localtunnel|tmate|upterm|bore|chisel)\b|\bn(?:c|cat) [^\n]*-l|\bsocat\b[^\n]*LISTEN",
+    re.IGNORECASE)
+
+
+def _public_ci_documents():
+    """Yield (path, parsed, text) for every workflow and local composite action."""
+    for pattern in ("workflows/*.y*ml", "actions/**/action.y*ml"):
+        for path in sorted((ROOT / ".github").glob(pattern)):
+            text = path.read_text(encoding="utf-8")
+            yield path.relative_to(ROOT).as_posix(), yaml.safe_load(text) or {}, text
+
+
+def _loaded_strings(node):
+    """Every key and value string of the parsed YAML, i.e. after YAML escapes are decoded."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            yield from _loaded_strings(key)
+            yield from _loaded_strings(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _loaded_strings(item)
+    elif isinstance(node, str):
+        yield node
+
+
+def _expression_bodies(text):
+    """`${{ }}` bodies; a `}}` inside a single-quoted expression string does not end the body."""
+    bodies, start = [], text.find("${{")
+    while start != -1:
+        end, quoted = start + 3, False
+        while end < len(text) and (quoted or not text.startswith("}}", end)):
+            quoted ^= text[end] == "'"  # '' (an escaped quote) toggles twice
+            end += 1
+        bodies.append(text[start + 3:end])
+        start = text.find("${{", end + 2)
+    return bodies
+
+
+def _expression_texts(document, text):
+    """Everything GitHub evaluates as an expression: `${{ }}` bodies in the raw text and in every
+    decoded string (YAML escapes such as \\x73 cannot hide a name), plus bare `if:` values."""
+    expressions = _expression_bodies(text)
+    for value in _loaded_strings(document):
+        expressions += _expression_bodies(value)
+    jobs = [job for job in (document.get("jobs") or {}).values() if isinstance(job, dict)]
+    holders = jobs + [step for job in jobs for step in job.get("steps") or []]
+    holders += (document.get("runs") or {}).get("steps") or []
+    expressions += [str(holder["if"]) for holder in holders if "if" in holder]
+    return expressions
+
+
+def _whole_context_uses(document, text):
+    """Expressions that use `secrets` or `vars` other than as `<context>.<NAME>`: serialising,
+    filtering (`secrets.*`), indexing or passing the whole context would bypass the name allowlist."""
+    return [e for e in _expression_texts(document, text)
+            if re.search(r"(?i)\b(?:secrets|vars)\b(?!\.[A-Za-z_])", e)]
+
+
+class PublicInfrastructureIsolationTests(unittest.TestCase):
+    """CI-HOSTED isolation: GitHub-hosted runners only, no private hosts, no inbound paths."""
+
+    def test_every_job_runs_on_a_github_hosted_label(self):
+        """A self-hosted label, runner group or label list could schedule on private hardware."""
+        for path, document, _ in _public_ci_documents():
+            for job_id, job in (document.get("jobs") or {}).items():
+                if "uses" in job:
+                    # Only local reusable workflows, which this glob scans themselves; a remote one could
+                    # pick a self-hosted runner or tooling that no test here ever sees.
+                    with self.subTest(path=path, job=job_id, reusable=True):
+                        self.assertTrue(str(job["uses"]).startswith("./.github/workflows/"), job["uses"])
+                    continue
+                with self.subTest(path=path, job=job_id):
+                    runs_on = job.get("runs-on")
+                    self.assertIsInstance(runs_on, str, "label lists and runner groups are not allowed")
+                    # The only expression is the guarded GitHub-hosted larger runner (HeavyRunnerRoutingTests).
+                    self.assertIn(runs_on, HOSTED_RUNNER_LABELS + (HEAVY_RUNNER_EXPRESSION,))
+                    self.assertNotIn("self-hosted", runs_on)
+        lint = yaml.safe_load((ROOT / ".github/actionlint.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(lint["self-hosted-runner"]["labels"], ["ubuntu-26.04"])
+
+    def test_only_allowlisted_secrets_and_variables_are_referenced(self):
+        """No secret or variable may carry a private host, address, key or tunnel endpoint."""
+        for path, document, text in _public_ci_documents():
+            with self.subTest(path=path):
+                # GitHub expressions are case-insensitive; names are read from the raw text and from every
+                # decoded string, so a YAML escape cannot hide one.
+                searched = "\n".join([text, *_loaded_strings(document)])
+                secrets = {name.upper() for name in re.findall(r"(?i)\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)", searched)}
+                variables = {name.upper() for name in re.findall(r"(?i)\bvars\.([A-Za-z_][A-Za-z0-9_]*)", searched)}
+                self.assertLessEqual(secrets, ALLOWED_SECRETS)
+                self.assertLessEqual(variables, ALLOWED_VARIABLES)
+                self.assertNotRegex(searched, r"(?i)secrets:\s*inherit")
+                self.assertFalse([job for job in (document.get("jobs") or {}).values()
+                                  if isinstance(job, dict) and str(job.get("secrets", "")).lower() == "inherit"])
+                self.assertEqual(_whole_context_uses(document, text), [])
+
+    def test_whole_context_detector_rejects_known_bypasses(self):
+        """Negative controls: serialising, filtering, indexing or passing the whole context is caught,
+        also behind YAML escapes or a `}}` inside an expression string."""
+        for expression in ("toJSON(secrets || '')", "join(secrets.*, ' ')", "format('{0}', secrets, 'a')",
+                           "toJSON(vars && vars || '')", "toJSON(secrets)", "secrets['X']", "VARS",
+                           "toJSON('}}' && secrets)", "toJSON('it''s }}' && vars)"):
+            with self.subTest(expression=expression):
+                self.assertNotEqual(_whole_context_uses({}, "env:\n  A: ${{ " + expression + " }}\n"), [])
+                self.assertNotEqual(_whole_context_uses({"jobs": {"j": {"if": expression}}}, ""), [])
+        for raw in ('env:\n  A: "${{ toJSON(\\x73ecrets) }}"\n', 'env:\n  C: "$\\x7b{ toJSON(vars) }}"\n',
+                    'env:\n  D: "${{ toJSON(\\u0073ecrets) }}"\n'):
+            with self.subTest(raw=raw):
+                self.assertNotEqual(_whole_context_uses(yaml.safe_load(raw), raw), [])
+        self.assertEqual(_whole_context_uses({}, "A: ${{ secrets.GITHUB_TOKEN }} ${{ Vars.X }}\n"), [])
+
+    def test_no_tunnel_or_remote_execution_tooling(self):
+        """No SSH, tunnel, relay or listening socket can expose a runner or reach a private host."""
+        for path, document, _ in _public_ci_documents():
+            jobs = document.get("jobs") or {}
+            steps = [step for job in jobs.values() for step in job.get("steps") or []]
+            steps += (document.get("runs") or {}).get("steps") or []
+            for index, step in enumerate(steps):
+                with self.subTest(path=path, step=step.get("name", index)):
+                    self.assertNotRegex(step.get("run", ""), REMOTE_ACCESS_TOOLS)
+                    self.assertNotRegex(step.get("uses", ""), r"(?i)tmate|upterm|ngrok|tailscale|cloudflared|ssh")
+
+    def test_no_workflow_ingests_results_from_outside_the_run(self):
+        """Physical or private results never enter a public workflow automatically."""
+        for path, document, _ in _public_ci_documents():
+            triggers = document.get(True, document.get("on")) or {}
+            names = set(triggers) if isinstance(triggers, dict) else set(
+                [triggers] if isinstance(triggers, str) else triggers)
+            with self.subTest(path=path):
+                if document.get("jobs"):  # composite actions have no triggers
+                    # An allowlist, not a denylist: new event sources need an explicit review here.
+                    # workflow_call: a local reusable workflow, itself scanned by these tests.
+                    self.assertLessEqual(names, {"pull_request", "merge_group", "push", "schedule",
+                                                 "workflow_dispatch", "workflow_run", "workflow_call"})
+                if "workflow_run" in names:  # internal re-check of this repository's own runs only
+                    self.assertEqual(path, ".github/workflows/merge-hold-recheck.yml")
+                jobs = document.get("jobs") or {}
+                steps = [step for job in jobs.values() for step in job.get("steps") or []]
+                steps += (document.get("runs") or {}).get("steps") or []
+                for step in steps:
+                    uses = step.get("uses", "")
+                    # Only GitHub's own download action may fetch artifacts; no CLI or script fetches either.
+                    if "download-artifact" in uses:
+                        self.assertTrue(uses.startswith("actions/download-artifact@"), uses)
+                    self.assertFalse(uses.startswith("actions/github-script@"), "github-script needs an explicit review")
+                    # Join line continuations; any artifacts REST path (gh api, curl, wget) is rejected.
+                    script = re.sub(r"\\\r?\n", " ", step.get("run", ""))
+                    self.assertNotRegex(script, r"gh\s+run\s+download|gh\s+api[^\n]*artifacts|/actions/(?:runs/\S+/)?artifacts\b")
+                    if "download-artifact" in uses:
+                        # Same-run artifacts only: no other run, repository or token.
+                        self.assertFalse({"run-id", "repository", "github-token"} & set(step.get("with") or {}),
+                                         step.get("name"))
+
+
 def load_tool(name):
     """Import tools/<name>.py under a private name (the trusted copies run the same file)."""
     spec = importlib.util.spec_from_file_location(f"{name}_under_test", ROOT / "tools" / f"{name}.py")
@@ -3280,7 +3513,7 @@ class MergeGroupGateTests(unittest.TestCase):
                 below |= more
             below_any |= {(path, job_id) for job_id in below - {GATE_JOB} if GATE_JOB in jobs}
         # L01 S1 (#703) adds native-foundation#native-ai-artifact below the gate.
-        self.assertEqual(len(below_any), 32)
+        self.assertEqual(len(below_any), 33)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]

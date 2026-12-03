@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 28
+revision = 29
 
 [policy]
 mode = "select"
@@ -1169,6 +1169,18 @@ variant = [
   { id = "switcher-scale1", check_name = "native-window-session (switcher-scale1)", matrix = { leg = "switcher-scale1", mode = "switcher", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-switcher-scale1-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-session-switcher-scale1-evidence", "native-window-switcher-scale1-proof"] },
   { id = "switcher-scale2", check_name = "native-window-session (switcher-scale2)", matrix = { leg = "switcher-scale2", mode = "switcher", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-switcher-scale2-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-session-switcher-scale2-evidence", "native-window-switcher-scale2-proof"] },
 ]
+
+[[workflow.job]]
+# PDCA cycle 2 (#494): advisory KVM twin of native-scale2; TCG stays acceptance; non-required.
+id = "native-window-session-kvm"
+name = "native-window-session-kvm (native-scale2)"
+class = "advisory"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 60
+input_sets = ["native"]
+evidence = ["native-window-session-native-scale2-kvm-evidence"]
 
 [[workflow.job]]
 id = "readonly-compile"
