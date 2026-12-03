@@ -90,6 +90,18 @@ docs/implementation/NET-BROKER-BASELINE-MARKER.md once agreed.
 - **BASE_1 alignment, open:** today BASE_1 is the service's first NIC syscall after ready word 400, with requests word 432 = 0. That is "before the service handled any request", not "before either client runs".
   - The counts are the same: clients cannot change the service's handle count, and received caps are closed in the same pass. Sockets are 0 before the first request.
   - The sample point is not identical, though. Whether BASE_1 must move to "after both boot grants, before either client is runnable" is part of the K review.
+- **Two sample points, and why their counts must agree.**
+  - Point P1 (today's BASE_1): the service's first NIC syscall after ready word 400, with requests word 432 = 0.
+  - Point P2 (R's point): after both client grants, before either client is runnable.
+  - Handles: between P2 and P1 the service's handle count cannot change.
+    - Clients hold only SEND rights to the service's ingress. No client action can add a handle to, or remove one from, the service's table.
+    - Caps a client sends along are closed by the service in the same pass in which it receives them.
+    - The service handles no request before P1 (word 432 = 0 is checked there).
+  - Sockets: 0 at both points, because a socket exists only as the result of a handled request.
+  - If any of these premises fails, the counts may differ, and the runner compares like with like.
+- **R's runner condition (accepted by R):** if K keeps P1 for BASE_1, then BASE_n is sampled at the analogous point in cycle n. That point is the service's first NIC syscall after the cycle-n re-grant, before it handles any cycle-n request, checked with a per-cycle requests count.
+  - Otherwise both BASE_1 and BASE_n use P2.
+  - Mixing P1 for BASE_1 with P2 for BASE_n is not allowed.
 
 ## Open questions
 
