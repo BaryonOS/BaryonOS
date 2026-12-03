@@ -11,6 +11,7 @@ EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment
+from build_users import path_remaps
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -27,6 +28,7 @@ def main() -> int:
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              "--cfg", 'curve25519_dalek_backend="serial"',
              "--cfg", 'sha2_backend="soft"']
+    flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-update"))
     features = "native,test-signing-anchors"
