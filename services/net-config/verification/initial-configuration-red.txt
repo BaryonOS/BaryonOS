@@ -6,7 +6,7 @@
    Compiling bitflags v1.3.2
    Compiling cfg-if v1.0.5
    Compiling hash32 v0.3.1
-   Compiling nieuw-os-net-stack v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/native-net-config-worktree/services/net-stack)
+   Compiling nieuw-os-net-stack v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/native-net-config-worktree/services/net-stack)
 error[E0432]: unresolved imports `nieuw_os_net_stack::AddressConfiguration`, `nieuw_os_net_stack::LinkConfig`
  --> tests/configuration.rs:3:5
   |
@@ -22,7 +22,7 @@ error[E0599]: no function or associated item named `new_unconfigured` found for 
    |                            ^^^^^^^^^^^^^^^^ function or associated item not found in `Stack<'_>`
    |
 note: if you're trying to build a new `Stack<'_>`, consider using `Stack::<'a>::new` which returns `Result<Stack<'_>, nieuw_os_net_stack::Error>`
-  --> /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/native-net-config-worktree/services/net-stack/src/lib.rs:87:5
+  --> <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/native-net-config-worktree/services/net-stack/src/lib.rs:87:5
    |
 87 | /     pub fn new(
 88 | |         config: Config,

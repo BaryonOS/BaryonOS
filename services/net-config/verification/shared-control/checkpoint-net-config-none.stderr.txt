@@ -5,7 +5,7 @@
    Compiling managed v0.8.0
    Compiling bitflags v1.3.2
    Compiling cfg-if v1.0.5
-   Compiling nieuw-os-net-protocol v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/services/net-protocol)
+   Compiling nieuw-os-net-protocol v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/services/net-protocol)
    Compiling hash32 v0.3.1
 error: linker `cc` not found
   |
