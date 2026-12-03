@@ -10,7 +10,7 @@ Owns kernel maintenance, optimisation, performance and reliability, including th
 
 ## Ownership and write set
 - Scheduler work (candidate (3), C3) and kernel measurement tooling; kernel files owned by other profiles stay with those owners (A task-grant, B system_lock, H power/S3, L ai_job, S volume).
-- OPEN: no repository source defines K's exact write set; shared files (`kernel/Cargo.toml`, `kernel/src/m2/m3.rs`, `tools/build.py`) are coordinated with A, B, H and L on #530.
+- K's write set is the scope recorded once in `docs/handoffs/K/CURRENT.md` (`kernel/`, `crates/smp-lock/`, the kernel side of `crates/capability-core/` and kernel measurement tooling, minus the kernel files owned by other profiles); shared files (`kernel/Cargo.toml`, `kernel/src/m2/m3.rs`, `tools/build.py`) are coordinated with A, B, H and L on #530.
 - ADR-SPECIALIST-TEAM-20261125 lists ten specialists without K; ADR-SPECIALIST-MANDATE-20261127 (owner 27 Nov 2026 ~11:49Z) covers every appointed specialist, K included.
 
 ## Tools
@@ -31,7 +31,7 @@ Tool class: `builder`
 - Kernel conventions: `no_std` Rust, every `unsafe` with a `// SAFETY:` comment, design the invariant first, add negative tests (root `AGENTS.md`).
 
 ## Handoff
-Canonical state: `docs/handoffs/K/CURRENT.md` (to be created by K under X-C1); handoff thread issue #530 (shared with R).
+Canonical state: `docs/handoffs/K/CURRENT.md`; live handoff thread issue #614 (`HANDOFF K`); shared kernel coordination on #530.
 - Live handoff: newest comment starting `HANDOFF K` followed by whitespace or end of line, in the linked PR/issue (role-specific, also on a shared thread), counted only when its author has write access to the repository; until the role posts its first tagged comment, its newest legacy-titled handoff comment counts, with the required fields in `docs/handoffs/README.md`; update it before an ownership change, rotation or stop; on resume verify branch, HEAD, worktree status, ownership and freshness first.
 
 ## Graphify recall
@@ -43,7 +43,7 @@ Canonical state: `docs/handoffs/K/CURRENT.md` (to be created by K under X-C1); h
 ## Review and integration
 - Draft PR per coherent verified step, complete metadata (labels, milestone, Project #5 fields, issue link; checked by the PR guard), one primary open PR, merge main in rather than rebasing a pushed branch.
 - Per-PR integrity: the nine duties in `docs/handoffs/README.md` (owner 27 Nov 2026, by 12:34Z), including a D3 assessment file for every PR; a merge is not acceptance.
-- Enqueue own merge-ready PRs under ADR-MERGE-QUEUE-AUTONOMY-20261126 as generalised by ADR-SPECIALIST-MANDATE-20261127 only when: no workflow run on the head is open (excluding "Merge hold"), mergeStateStatus is CLEAN, HAS_HOOKS or BEHIND, autoMergeRequest is null and 0 review threads are unresolved. Command: `gh pr merge <N> --squash --match-head-commit <sha>` or the equivalent expected-head GraphQL `enqueuePullRequest` with `expectedHeadOid`.
+- Enqueue own merge-ready PRs under ADR-MERGE-QUEUE-AUTONOMY-20261126 as generalised by ADR-SPECIALIST-MANDATE-20261127 only when: no workflow run on the head is open (excluding "Merge hold"), mergeStateStatus is CLEAN or HAS_HOOKS (on BEHIND, merge `main` in first: `gh pr merge` on a BEHIND or BLOCKED pull request turns on auto-merge, as on #757), autoMergeRequest is null and 0 review threads are unresolved. Command: `gh pr merge <N> --squash --match-head-commit <sha>` or the equivalent expected-head GraphQL `enqueuePullRequest` with `expectedHeadOid`.
 - Never `gh pr merge` on a BLOCKED PR (it silently enables auto-merge), never `--admin`, force-push, direct push to `main` or auto-merge outside a delegation; verify the squash delta equals the tested head after landing.
 - merge-hold: act only on "Failed:" lines; "Pending:" is expected while gates run. Infrastructure failures get one rerun. Review-scope-stop (owner decision 26 Nov 2026): non-blocking review comments are answered and resolved with a follow-up, only real blockers get one bundled push.
 - Under Codex or Copilot no enqueue or merge until an explicit owner migration GO; the current platform work is PREPARATION, not a GO.

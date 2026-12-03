@@ -34,6 +34,11 @@ and `.github`. They hold no task state.
 
 ## Required fields of a live handoff
 
+Every live handoff is self-contained: it states the current value of every
+field itself and does not pass a field on through a chain of earlier
+handoffs ("see the previous handoff"). A handoff names the comment it
+supersedes, but a reader never needs that comment to resume.
+
 1. Task and intended outcome.
 2. Invariants and security boundaries.
 3. Owner and exact write set.
@@ -168,3 +173,41 @@ review round or merge block, and leave enqueue autonomy unchanged.
   handoff and in Graphify and is not asked again after a rotation.
 - No owner approval is needed before a push or an enqueue within an existing
   mandate (ADR-GOVERNANCE-AUTONOMY-20261127).
+
+### Monitoring, landing and shared allocations
+
+- Canonical merge wording: the merge queue is mandated
+  (ADR-MERGE-QUEUE-AUTONOMY-20261126); there are no manual merges outside the
+  procedure. Every role contract, handoff and prompt uses this wording.
+- Only the PR guard monitors GitHub, CI and the merge queue periodically
+  (project owner, 3 December 2026 12:05Z, recorded in
+  [#503 issuecomment-7377807259](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7377807259),
+  item 1). Specialists run no PR, queue or outage pollers and no waiting
+  subagents; one live check before a push, an enqueue or a repair is allowed.
+  The guard sends one action message per new blocker, real dequeue or
+  "ready for your action".
+- Never idle on the merge queue or on reviews (project owner, 2 December 2026
+  16:30Z,
+  [#503 issuecomment-7352283927](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7352283927),
+  item 3): keep one active implementation task in your own area besides
+  landings and repairs, and repair a queue failure as soon as the guard
+  reports it. The background watcher named in that item is superseded by the
+  rule above.
+- Enqueue only when `mergeStateStatus` is CLEAN or HAS_HOOKS. On BEHIND, merge
+  `main` in first: `gh pr merge` on a BEHIND or BLOCKED pull request turns on
+  auto-merge instead of enqueueing (observed on #757).
+- CI pull requests do not jump the merge queue (project owner, 3 December 2026
+  11:31Z,
+  [#667 issuecomment-7376817595](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7376817595)).
+  Older "CI pull requests go first" text in a role contract or `CURRENT.md`
+  is superseded.
+- Pull-request metadata is repaired by the owning specialist; the PR guard only
+  signals (see "Per-PR integrity duties"). Older text that lets the guard set
+  or repair metadata for another owner is superseded.
+- Shared allocations: before assigning a new value in a shared numbering space
+  (for example capability rights bits, syscall numbers or domain identifiers),
+  the interface owner compares `main` and the open reservations in open pull
+  requests, and records the chosen value on the pull request. This rule
+  follows the integration finding on #777. Technical interface choices stay
+  with the domain specialists; this rule creates no general architect or
+  review authority and no separate task board.
