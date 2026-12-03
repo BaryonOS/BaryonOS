@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/k-diag-cycle-memory-20261203",
+  "task": "FR-R02 #749 slice 1 (K): diag-cycle-memory TEST feature with the cycle index latch, CYCLE:BEGIN and the end-of-cycle MEM:CYCLE/MEM:PROC lines, shown on the single-CPU K05 supervisor normal flow",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Kernel diagnostic for the FR-R02 workload: a host-tested kernel_core::cycle latch and a TEST-only kernel module that prints the cycle start and end-of-cycle frame use, native on one QEMU TCG case (raw exit 33). It is an input for R's combined-cycle runner, not a combined cycle, a 24-hour run or a memory-rule verdict; R02 stays open.",
+  "criteria": ["R02"]
+}

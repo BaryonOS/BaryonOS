@@ -15,6 +15,9 @@ mod m2;
 #[cfg(feature = "native-smp-legacy")]
 #[path = "m2_legacy/mod.rs"]
 mod m2;
+// m2_legacy never compiles m2/m3.rs: the FR-R02 cycle events would be absent.
+#[cfg(all(feature = "native-smp-legacy", feature = "diag-cycle-memory"))]
+compile_error!("diag-cycle-memory exists only in the current m2 kernel");
 // The legacy keyring has no B01-T2 cases; it would silently run another case.
 #[cfg(all(
     feature = "native-smp-legacy",
@@ -39,6 +42,9 @@ compile_error!("B01-T2 keyring cases exist only in the current m2 kernel");
     )
 ))]
 compile_error!("NAS stages other than recover exist only in the current m2 kernel");
+// m2_legacy never compiles m2/m3.rs, so this guard must live at the crate root.
+#[cfg(all(feature = "native-smp-legacy", feature = "test-session-principal"))]
+compile_error!("test-session-principal exists only in the current m2 kernel");
 // The B01-T2 fixtures change shared broker paths; keep them out of the system profile.
 #[cfg(all(
     feature = "native-system",

@@ -32,7 +32,14 @@ numeric-profile mismatch.
   at budget poll 300 of 556 (inside the third token) the job sets a request word
   and yields, the kernel observer writes a cancel word into the job's report page,
   and the engine's `Budget` returns `Cancelled`. `request()` stages rows and copies
-  them only on success, so neither refused request changes the caller's buffer. The
+  them only on success, so neither refused request changes the caller's buffer.
+  The wait for the cancel signal is bounded. The observer runs after every trap,
+  so the signal arrives at the job's first yield; after 10,000 yields without it
+  (`MAX_CANCEL_WAIT`) the job fails with code 8, and the kernel prints
+  `AIJOB:JOB_FAILURE_CODE` and `AIJOB:FAIL:JOB_REPORTED_FAILURE` and exits with a
+  failure. The kernel's `BOUNDED_RUN` check (2000 ticks, 20 s) is a second bound
+  below the runner's 60 s timeout, so a missing signal ends in a failure word,
+  not a gate timeout. The
   kernel prints `AIJOB:RUNn:REFUSED:CONTEXT_LIMIT` and `AIJOB:RUNn:CANCELLED` for each
   run, and only after it has checked the job's outcome words and its own count of
   signals. The kernel does not observe the token count or the decode position:
@@ -47,7 +54,9 @@ on b84c9a21 and in the hosted `native-system` job (run 45895542890) on 00ef4016,
 both before the gate hardening in this revision. With the R9 refusal paths it passed
 natively in local QEMU TCG (raw exit 33, both refusal markers in each run, run bits
 equal to the host oracle) on a working tree based on 99ebae84. A hosted run is pending.
-With the observer's cancel write removed, the same run fails (job code 8, raw exit 35).
+With the observer's cancel write removed, the same run fails (job code 8, raw exit 35);
+a rerun of this negative on 27f6bb51 (2026-12-03, local QEMU TCG) printed
+`AIJOB:FAIL:JOB_REPORTED_FAILURE` after job code 8, with raw exit 35 and no runner timeout.
 
 Evidence limits: QEMU only, no physical hardware. A single CPU only, with no
 SMP or sleep/wake claim. Full Qwen does not fit `USER_QUOTA` (8 MiB per process).
