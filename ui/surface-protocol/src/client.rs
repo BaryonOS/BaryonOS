@@ -659,6 +659,8 @@ impl<T: Transport> Session<T> {
             {
                 return Err(Error::InvalidTile);
             }
+            // Cannot overflow: `invalid` bounds each tile to the geometry, and
+            // there are at most `BATCH_MAX_TILES` tiles.
             solids += u64::from(self.solid(tile.pixels));
             total += tile.pixels.len() as u64 / 4;
         }
@@ -1185,6 +1187,25 @@ mod batch_tests {
         let mut session = clocked(Clocked::default(), 3);
         assert_eq!(session.enable_batched(), Ok(()));
         assert!(session.batched);
+    }
+    #[test]
+    fn b4a_a_failed_batch_deadline_read_fails_closed_before_any_send() {
+        let mut session = clocked(Clocked::default(), 3);
+        session.enable_batched().unwrap();
+        session.transport.no_deadline = true;
+        let tile = BatchTile {
+            tile: 0,
+            rectangle: session.geometry.unwrap().rectangle(0).unwrap(),
+            pixels: &PIXELS,
+        };
+        let not_enqueued = Error::Interrupted {
+            delivery: Delivery::NotEnqueued,
+            runtime: None,
+            cleanup: None,
+        };
+        assert_eq!(session.blit_batch(1, &[tile]), Err(not_enqueued));
+        unconfirmed(&session);
+        assert_eq!(session.transport.sends, 0);
     }
     #[test]
     fn v1_blit_reads_one_reply_deadline_after_its_commit_and_no_clock() {
