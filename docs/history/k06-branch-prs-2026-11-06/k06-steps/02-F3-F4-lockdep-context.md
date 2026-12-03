@@ -1,7 +1,7 @@
 # L0-specificatie — K06 F3/F4: lockdep met handlercontext en lockinstanties
 
 **Datum:** 6 november 2026 · **Basis:** de head van stap 01 (5b-2) [nog niet gebouwd]
-**Branch/worktree:** `fix/k06-f3-f4-lockdep` in `/home/simon/projects/nieuw-os-k06-f3f4`
+**Branch/worktree:** `fix/k06-f3-f4-lockdep` in `<home>/projects/nieuw-os-k06-f3f4`
 **Spec:** `K06-SMP.md` §4.2–4.4; ADR-074 (aanvullingen 5b, F2); auditbevindingen F3, F4 en F-T1.
 
 ## 1. Probleem (waarom nu)

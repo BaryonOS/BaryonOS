@@ -1,7 +1,7 @@
 # L0-specificatie — K06 stap 5d-2: M3-ring-3-processen op AP's
 
 **Datum:** 6 november 2026 · **Basis:** de head van stap 07 (5e) [nog niet gebouwd]
-**Branch/worktree:** `feat/k06-5d2-ring3-smp` in `/home/simon/projects/nieuw-os-k06-5d2`
+**Branch/worktree:** `feat/k06-5d2-ring3-smp` in `<home>/projects/nieuw-os-k06-5d2`
 **Spec:** `K06-SMP.md` §2 (INV-1 t/m INV-7), §3.1 stap 5, §3.2, §6.1–6.4, §7.3, §7.4, §8 (5d), §9.1;
 ADR-045 (FXSAVE), -053, -060, -074, -075, -076 en de ADR's van stap 02–07.
 

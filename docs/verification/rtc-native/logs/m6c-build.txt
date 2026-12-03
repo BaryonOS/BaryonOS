@@ -2,7 +2,7 @@ Built own probe ELF: entry=0x40000000, 2 segments
 Built own ipc_probe ELF: entry=0x40000000, 3 segments
 Built own m5_probe ELF: entry=0x40000000, 3 segments
 warning: methods `rights` and `add_caps` are never used
-  --> /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/userspace/m6_runtime.rs:83:12
+  --> <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/userspace/m6_runtime.rs:83:12
    |
 76 | impl Message {
    | ------------ methods in this implementation
@@ -16,7 +16,7 @@ warning: methods `rights` and `add_caps` are never used
    = note: `#[warn(dead_code)]` on by default
 
 warning: associated constant `EMPTY` is never used
-  --> /home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/userspace/../services/catalog/src/wire.rs:93:15
+  --> <home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/userspace/../services/catalog/src/wire.rs:93:15
    |
 92 | impl Catalog {
    | ------------ associated constant in this implementation
@@ -26,19 +26,19 @@ warning: associated constant `EMPTY` is never used
 warning: 2 warnings emitted
 
 Built own m6c_probe ELF: entry=0x40000000, 3 segments
-   Compiling boot-protocol v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/boot-protocol)
+   Compiling boot-protocol v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/boot-protocol)
    Compiling r-efi v7.1.0
-   Compiling elf-loader-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/elf-loader-core)
-   Compiling os-loader v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/boot/loader)
+   Compiling elf-loader-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/elf-loader-core)
+   Compiling os-loader v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/boot/loader)
     Finished `release` profile [optimized] target(s) in 0.55s
-   Compiling virtio-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/virtio-core)
-   Compiling os-kernel v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/kernel)
-   Compiling boot-protocol v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/boot-protocol)
-   Compiling capability-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/capability-core)
-   Compiling block-protocol v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/services/block)
-   Compiling kernel-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/crates/kernel-core)
-   Compiling object-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/services/objects)
-   Compiling catalog-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/services/catalog)
-   Compiling virtio-blk-driver v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-expert-disco/drivers/virtio-blk)
+   Compiling virtio-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/virtio-core)
+   Compiling os-kernel v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/kernel)
+   Compiling boot-protocol v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/boot-protocol)
+   Compiling capability-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/capability-core)
+   Compiling block-protocol v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/services/block)
+   Compiling kernel-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/crates/kernel-core)
+   Compiling object-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/services/objects)
+   Compiling catalog-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/services/catalog)
+   Compiling virtio-blk-driver v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-expert-disco/drivers/virtio-blk)
     Finished `release` profile [optimized] target(s) in 1.27s
 Built and inspected milestone-m6c: 3 ELF load segments
