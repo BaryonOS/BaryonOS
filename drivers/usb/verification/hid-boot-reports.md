@@ -96,9 +96,18 @@ dit bewijsbestand; bestaande descriptorframing blijft ongewijzigd.
 
 Sanitisation note (2026-12-03T10:24Z): the local account's home path was replaced in place
 with the placeholder `<home>/` under the C1 route of the owner sanitisation
-decision (#667 issuecomment-7342729293). No other byte changed. This file is
-listed in no `SHA256SUMS` or manifest and no signature or accepted criterion
-cites it. Its prior git blob ID `1e86d6fc019aa856cb101505291ebf0b9d682af9` is named only in five dated
+decision (#667 issuecomment-7342729293). Rule R: each home-directory prefix of the local
+account becomes `<home>/`; substitutions: 1. No other byte of the prior content
+changed. This note is appended after it; the bytes before the blank line that
+precedes this heading equal R(original).
+
+Original bytes at base commit `53f26b44668067ce802620d42b4fec9bfa5bca9a`: git blob ID `1e86d6fc019aa856cb101505291ebf0b9d682af9`,
+SHA-256 `e9821bf224e2e648ee7fe77b9c5055f9b887f1767b85d589626ca0f6c9266afa`. The new blob ID and SHA-256 of this file are recorded in
+pull request #770 and its D3 assessment, because a file cannot record its own
+hash.
+
+This file is listed in no `SHA256SUMS` or manifest and no signature or
+accepted criterion cites it. Its original blob ID is named only in five dated
 issue274 inventories, which keep that original blob ID as a statement about
 their own pinned commit; no workflow runs the issue274 checkers:
 
@@ -108,5 +117,5 @@ their own pinned commit; no workflow runs the issue274 checkers:
 - `docs/verification/issue274-hardened-integrity-20261118/output/coverage.json` (pinned to `c99c872d2a93372f1a514495153deaba7517bbd7`)
 - `docs/verification/issue274-language-coverage-20261118/coverage.json` (pinned to `68757cd2a2f313972609f9573f6cc10d45541b85`)
 
-The prior bytes verify at base commit `53f26b44668067ce802620d42b4fec9bfa5bca9a` and at each inventory's own
+The original bytes verify at base commit `53f26b44668067ce802620d42b4fec9bfa5bca9a` and at each inventory's own
 pin. This is a sanitised file, not the original.
