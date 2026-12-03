@@ -110,12 +110,19 @@ struct Evidence {
     kernel_tables: usize,
     /// The broker's observe handle and the owner's and helper's session keys.
     session: [u64; 3],
+    /// The owner's and helper's PIDs, fixed at the manifest.
+    #[cfg_attr(
+        not(feature = "test-task-grant-volume-session-observe"),
+        allow(dead_code)
+    )]
+    pids: [u64; 2],
 }
 static mut EVIDENCE: Evidence = Evidence {
     clients: [NONE; 2],
     baseline: None,
     kernel_tables: 0,
     session: [0; 3],
+    pids: [0; 2],
 };
 
 fn evidence() -> &'static mut Evidence {
@@ -462,6 +469,7 @@ pub(super) fn manifest(s: &mut State) {
         baseline: None,
         kernel_tables: s.kernel.owned_table_count(),
         session: [observe, key_o, key_h],
+        pids: [owner, helper],
     };
     serial::write(b"TASKGRANT:VOLUME_READ_ONLY:PASS\nTASKGRANT:NO_VOLUME_HANDLE:PASS\n");
     if OBSERVE_CASE {
@@ -764,6 +772,38 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
     serial::exit(0x10)
 }
 
+/// Dispatch-time classifier for `probe_log` (K, #536 issuecomment-7384209504):
+/// a broker call after the probe gate whose full answer is the owner's or the
+/// helper's expected record, by PID (`SESSION_OF`) or by key (`SESSION_QUERY`).
+/// Any other call, a foreign target or a different answer is not counted.
+#[cfg(feature = "test-task-grant-volume-session-observe")]
+pub(super) fn serve_call(
+    s: &State,
+    slot: usize,
+    number: u64,
+    args: [u64; 2],
+    rax: i64,
+    record: [u64; 5],
+) -> bool {
+    let [observe, key_o, key_h] = evidence().session;
+    let [owner, helper] = evidence().pids;
+    let active = u64::from(SESSION_ACTIVE);
+    let owner_record = [key_o, OWNER_USER, active, 0, 1];
+    let helper_record = [key_h, HELPER_USER, active, 0, 0];
+    let expected = match (number, args[1]) {
+        (session::SESSION_OF, pid) if pid == owner => owner_record,
+        (session::SESSION_OF, pid) if pid == helper => helper_record,
+        (session::SESSION_QUERY, key) if key == key_o => owner_record,
+        (session::SESSION_QUERY, key) if key == key_h => helper_record,
+        _ => return false,
+    };
+    slot == BROKER
+        && word(s, BROKER, PROBE_GATE) == 2
+        && args[0] == observe
+        && rax == 0
+        && record == expected
+}
+
 /// Spec §3: the probes' session calls exactly as the kernel answered them, per
 /// slot and in order (P1-P5 in the broker, N2 in the helper), and the N3
 /// acknowledgement. Nothing here trusts a value ring 3 reported about itself.
@@ -817,8 +857,15 @@ fn probe_evidence(s: &State, owner: u64, helper: u64, n2_out: [u64; 5]) {
     );
     let (broker_log, broker_count, total) = of(BROKER);
     let (helper_log, helper_count, _) = of(HELPER);
+    // K's delta-2 conditions: P1-P5 are the first five broker entries, and
+    // every later call is a counted `serve` call (see `serve_call`).
+    let serve_ok = session::probe_log::serve_ok();
+    print_number(b"TASKGRANT:SESSION_SERVE_CALLS:", serve_ok as u64);
     require(
-        total == 6 && broker_count == 5 && broker_log[..5] == broker_calls,
+        broker_count >= 5
+            && broker_log[..5] == broker_calls
+            && serve_ok >= 1
+            && total == 6 + serve_ok,
         b"SESSION_OF",
     );
     require(

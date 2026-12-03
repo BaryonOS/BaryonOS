@@ -47,6 +47,8 @@ NUMERIC = re.compile(r"TASKGRANT:[A-Z0-9_]+:[0-9]{20}")
 VOLUME_NUMBERS = frozenset(f"TASKGRANT:{label}:" for label in (
     "VOLUME_STARTUP_READ_SECTORS", "VOLUME_READ_SECTORS", "VOLUME_CALLS", "VOLUME_REJECTED",
     "STARTUP_DISK_READS", "DISK_READS"))
+# K case only: the kernel's own count of the broker's serve session calls.
+SERVE_CALLS = "TASKGRANT:SESSION_SERVE_CALLS:"
 OWNER = "TASKGRANT:OWNER_COUNTER:"
 HELPER = "TASKGRANT:HELPER_COUNTER:"
 
@@ -116,7 +118,9 @@ def main() -> int:
         structural = tuple(line for line in tail if not NUMERIC.fullmatch(line))
         if not probe and set(PROBE) & set(structural):
             raise ValueError("session probe markers outside volume-session-observe")
-        if set(numbers) != (VOLUME_NUMBERS if volume else {OWNER, HELPER}):
+        expected_numbers = (VOLUME_NUMBERS | ({SERVE_CALLS} if probe else set())
+                            if volume else {OWNER, HELPER})
+        if set(numbers) != expected_numbers:
             raise ValueError("unexpected numeric evidence labels")
         if structural != required:
             raise ValueError("task-grant evidence sequence mismatch")

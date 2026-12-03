@@ -39,7 +39,11 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
         Err(error) => (error.code(), 0),
     };
     #[cfg(feature = "test-task-grant-volume-session-observe")]
-    probe_log::push(slot, number, [args[0], args[1]], rax, record);
+    {
+        let args = [args[0], args[1]];
+        let serve = super::system::serve_call(state, slot, number, args, rax, record);
+        probe_log::push(slot, number, args, rax, record, serve);
+    }
     (rax, rdx)
 }
 
@@ -176,8 +180,18 @@ pub(super) mod probe_log {
     static mut LOG: [Call; CAPACITY] = [EMPTY; CAPACITY];
     /// Every dispatched call, also those past `CAPACITY`.
     static mut TOTAL: usize = 0;
+    /// A03 slice 1 (#536, issuecomment-7384209504): dispatched calls the case
+    /// classified as the broker's `serve` session calls with the exact record.
+    static mut SERVE_OK: usize = 0;
 
-    pub(super) fn push(slot: usize, number: u64, args: [u64; 2], rax: i64, record: [u64; 5]) {
+    pub(super) fn push(
+        slot: usize,
+        number: u64,
+        args: [u64; 2],
+        rax: i64,
+        record: [u64; 5],
+        serve: bool,
+    ) {
         // SAFETY: Single CPU with IF=0 in the kernel; the only writer is this
         // function on the serialised syscall path, and readers run in `poll`
         // on the same CPU, never concurrently.
@@ -193,7 +207,16 @@ pub(super) mod probe_log {
                 };
             }
             *ptr::addr_of_mut!(TOTAL) = total.saturating_add(1);
+            if serve {
+                let serve_ok = *ptr::addr_of!(SERVE_OK);
+                *ptr::addr_of_mut!(SERVE_OK) = serve_ok.saturating_add(1);
+            }
         }
+    }
+
+    pub(in super::super) fn serve_ok() -> usize {
+        // SAFETY: See `push`; a plain copy.
+        unsafe { *ptr::addr_of!(SERVE_OK) }
     }
 
     /// The calls one slot made, in order, and the total over all slots.
