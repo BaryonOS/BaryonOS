@@ -1,0 +1,100 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "07443c79371eb2d5b028a43840e84167c8e88114",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "0-normal/result.json",
+      "original_sha256": "cdc25177fa2fd2d81989b3e95d87873d549b06fb7f6445b3a29a0be1b9edbcac",
+      "sanitised_sha256": "92e2dcd7ffb3776c10ac0e1bb89b601449550cc796c969e71b2ca96c8391514d",
+      "reason": "paths"
+    },
+    {
+      "path": "1-no-device/result.json",
+      "original_sha256": "177e9c202da3e2346991737adfcbd091595f384f71b08aecb09ff090a11f1792",
+      "sanitised_sha256": "372743ca4c28cd549eba7b06ddcc71a2dbc92b2279ff14923817314ce90f16a2",
+      "reason": "paths"
+    },
+    {
+      "path": "2-stuck/result.json",
+      "original_sha256": "31ae508eb0adad0b59590dd93c1a6149df5da25639a8dc0553be9ef4376115d9",
+      "sanitised_sha256": "c095bfff70cf79877a3fadb2025c3bc41ef82900a99439e8242773307084f597",
+      "reason": "paths"
+    },
+    {
+      "path": "3-timeout/result.json",
+      "original_sha256": "c78839ed3ae79323fd192ad36a8635df1870fc77a57d905fc9303ee42dd0815f",
+      "sanitised_sha256": "32d6f4d53956c1f6d6f4c81ddf19936232af86cc74eb1391fc374ddad634154a",
+      "reason": "paths"
+    },
+    {
+      "path": "4-restart/result.json",
+      "original_sha256": "0d2659dd3dc00b011d9e34ea19660b72f602827184df1aa0001505b7045e3be2",
+      "sanitised_sha256": "edf2724f10ce3f5bc96888990c78309b62a6d8bcedde8b8022cb2ec5388e100d",
+      "reason": "paths"
+    },
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "cba4308993955fd268d83b10926512efc0393aaf49a8b68768a3eaf1b5cc74f9",
+      "sanitised_sha256": "7ec96f759422973db45ba2586512828eeff5ec7d9a014029f59c1216fb927a77",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "keyring-gate.json",
+      "original_sha256": "1766e3a0a9cf23667ac21570d167dc09ac1ca5d0c8ddca07160b71c2559b44e2",
+      "sanitised_sha256": "e5126449b769e9f40fe2192052925a0f057fab766ba3600f5714098d1289bced",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "0-normal/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "cdc25177fa2fd2d81989b3e95d87873d549b06fb7f6445b3a29a0be1b9edbcac",
+      "new_sha256": "92e2dcd7ffb3776c10ac0e1bb89b601449550cc796c969e71b2ca96c8391514d"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "1-no-device/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "177e9c202da3e2346991737adfcbd091595f384f71b08aecb09ff090a11f1792",
+      "new_sha256": "372743ca4c28cd549eba7b06ddcc71a2dbc92b2279ff14923817314ce90f16a2"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "2-stuck/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "31ae508eb0adad0b59590dd93c1a6149df5da25639a8dc0553be9ef4376115d9",
+      "new_sha256": "c095bfff70cf79877a3fadb2025c3bc41ef82900a99439e8242773307084f597"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "3-timeout/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "c78839ed3ae79323fd192ad36a8635df1870fc77a57d905fc9303ee42dd0815f",
+      "new_sha256": "32d6f4d53956c1f6d6f4c81ddf19936232af86cc74eb1391fc374ddad634154a"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "4-restart/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "0d2659dd3dc00b011d9e34ea19660b72f602827184df1aa0001505b7045e3be2",
+      "new_sha256": "edf2724f10ce3f5bc96888990c78309b62a6d8bcedde8b8022cb2ec5388e100d"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "keyring-gate.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "1766e3a0a9cf23667ac21570d167dc09ac1ca5d0c8ddca07160b71c2559b44e2",
+      "new_sha256": "e5126449b769e9f40fe2192052925a0f057fab766ba3600f5714098d1289bced"
+    }
+  ]
+}
