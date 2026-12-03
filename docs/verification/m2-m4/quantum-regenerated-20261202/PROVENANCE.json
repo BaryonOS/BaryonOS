@@ -1,0 +1,319 @@
+{
+  "procedure": "ADR-SANITISATION-PROCEDURE-20261202; owner decision #667 issuecomment-7342729293; B GO (L02 route, 2026-12-02)",
+  "base_commit": "e831d16c56eea9fa4a768fafec8ede00c8a7c97a",
+  "source_commit": "22e7719cf852b53f9c857b421cbb3d5fbf713c99",
+  "environment": {
+    "class": "bwrap neutral mount",
+    "detail": "bubblewrap 0.11.1: --clearenv --unshare-all (no network) --hostname neutral; /usr and /etc read-only; checkout at /work; CARGO_HOME=/opt/cargo; RUSTUP_HOME=/opt/rustup; rustup proxies at /opt/rust/bin; HOME=/tmp/home on tmpfs",
+    "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)"
+  },
+  "not_the_original": "Regenerated evidence. The originals left HEAD in this PR; read them with `git show e831d16c56eea9fa4a768fafec8ede00c8a7c97a:<path>`.",
+  "scope_label": "Q01 host simulation; no OS port or physical QPU. L02 acceptance (docs/verification/L02-ACCEPTANCE.md) rests on native CI, not on these files.",
+  "group": "docs/verification/m2-m4/quantum",
+  "cases": [
+    {
+      "case": "verify.py report",
+      "command": "python3 -B experiments/quantum/verify.py",
+      "raw_exit": 0,
+      "commands": [
+        {
+          "name": "cargo-version",
+          "exit": 0
+        },
+        {
+          "name": "rust-version",
+          "exit": 0
+        },
+        {
+          "name": "format",
+          "exit": 0
+        },
+        {
+          "name": "build-tests",
+          "exit": 0
+        },
+        {
+          "name": "tests",
+          "exit": 0
+        },
+        {
+          "name": "clippy",
+          "exit": 0
+        },
+        {
+          "name": "no-std",
+          "exit": 0
+        },
+        {
+          "name": "dependency-tree",
+          "exit": 0
+        }
+      ],
+      "fixtures": [
+        {
+          "name": "identity",
+          "exit": 0,
+          "passed": true
+        },
+        {
+          "name": "x1",
+          "exit": 0,
+          "passed": true
+        },
+        {
+          "name": "bell8",
+          "exit": 0,
+          "passed": true
+        },
+        {
+          "name": "bell4096",
+          "exit": 0,
+          "passed": true
+        },
+        {
+          "name": "invalid-target",
+          "exit": 2,
+          "passed": true
+        }
+      ],
+      "deterministic_outcomes": {
+        "identity": {
+          "000": 8
+        },
+        "x1": {
+          "10": 8
+        },
+        "bell8": {
+          "00": 5,
+          "11": 3
+        },
+        "bell4096": {
+          "00": 2082,
+          "11": 2014
+        },
+        "invalid-target": "INVALID_REQUEST"
+      },
+      "verdict": "equivalent; strict superset (+2 validation tests added after the original capture)",
+      "equivalence": {
+        "compared": [
+          "command names and exits",
+          "argv after argv[0], except the toolchain argument",
+          "fixture names, exits and passed",
+          "deterministic fixture outcomes",
+          "rust test names and results",
+          "scope",
+          "passed"
+        ],
+        "excluded": [
+          "files hashes",
+          "toolchain (+1.90.0 Windows MSVC -> +1.100.0 Linux, the main pin)",
+          "elapsed_seconds",
+          "paths"
+        ],
+        "rust_tests": {
+          "original_count": 25,
+          "regenerated_count": 27,
+          "original_names_matched_ok": [
+            "basis_loops_and_sampling_have_separate_checkpoint_bounds",
+            "control_direction_and_zero_probability_bins",
+            "deep_input_is_rejected_and_recursion_guard_remains_enabled",
+            "gate_and_sampling_checkpoint_intervals_are_bounded",
+            "ids_and_schema_are_validated_without_echoing_untrusted_data",
+            "q1_01_identity_and_q1_02_little_endian_bit_order",
+            "q1_07_bell8_q1_08_bell4096_and_q1_09_repeatability",
+            "q1_07_q1_08_q1_09_exact_fixture_schema_and_repeatability",
+            "q1_10_invalid_dimensions_and_targets_rejected_without_execution",
+            "q1_10_invalid_dimensions_targets_and_gate_variants",
+            "q1_11_limits_and_integer_overflow",
+            "q1_11_request_gate_shot_and_overflow_limits",
+            "q1_12_duplicates_unknown_fields_seed_trailing_and_truncated_json",
+            "q1_13_cancel_before_allocation_during_gate_and_during_sampling",
+            "q1_14_deadline_is_deterministic_and_never_returns_partial_result",
+            "q1_16_local_binary_needs_no_dependency_fetch_or_network_endpoint",
+            "q1_17_maximum_job_and_measured_buffer_capacities",
+            "q1_17_maximum_json_job_finishes_or_reports_deadline",
+            "sampler::tests::published_seed_zero_words_and_exclusive_upper_bound",
+            "statevector::tests::q1_03_h_twice_is_identity",
+            "statevector::tests::q1_04_gate_cycles_restore_basis_and_superposition",
+            "statevector::tests::q1_05_s_changes_phase",
+            "statevector::tests::q1_06_bell_probabilities_and_norm",
+            "statevector::tests::q1_15_invalid_internal_states_are_rejected",
+            "statevector::tests::rounding_remainder_cannot_create_trailing_zero_probability_mass"
+          ],
+          "added": [
+            {
+              "name": "array_gates_are_rejected",
+              "commit": "391f02e9394cb96f37096c995dabcb7d624ba36b",
+              "date": "2026-10-28",
+              "pr": "#13"
+            },
+            {
+              "name": "top_level_array_is_rejected",
+              "commit": "391f02e9394cb96f37096c995dabcb7d624ba36b",
+              "date": "2026-10-28",
+              "pr": "#13"
+            }
+          ]
+        },
+        "intentional_differences": [
+          "argv[0] records the tool name only (verify.py fix 22e7719cf852b53f9c857b421cbb3d5fbf713c99, same PR), not the resolved install path of the original"
+        ]
+      },
+      "original": {
+        "path": "docs/verification/m2-m4/quantum/report.json",
+        "git_blob": "e5a88f0bdb28bbd2012a5cd0036f2aa752e88ed1",
+        "sha256": "32040e6a6ab46f86968c0d44b232eac26030a215211274cd96cb2218b4832113",
+        "bytes": 4797
+      },
+      "regenerated": [
+        {
+          "path": "docs/verification/m2-m4/quantum-regenerated-20261202/report.json",
+          "sha256": "7f01adefa00a6eb678f012f50b0d9b804dbd90bd8ea77e7126133ad2808b1857",
+          "bytes": 4294
+        },
+        {
+          "path": "docs/verification/m2-m4/quantum-regenerated-20261202/tests.stdout.txt",
+          "sha256": "e6befc1595171c064d3cc4d944bbfb801bed00ba995730f7dbea09bc6cf8bd1c",
+          "bytes": 2739
+        }
+      ],
+      "original_tests": {
+        "path": "docs/verification/m2-m4/quantum/tests.stdout.txt",
+        "git_blob": "26e50d6edf5ed11211d1667a2a3dfabc935ebb8c",
+        "sha256": "a8d45682286854a2cec632e43be9c52e4ebcd7b1dd42a9760ee79c445a17a8c7",
+        "bytes": 2659
+      }
+    },
+    {
+      "case": "cdf-regression-before",
+      "label": "regenerated negative (expected failure), not new acceptance evidence",
+      "command": "cargo +1.100.0 test --manifest-path /work/experiments/quantum/target/regression-before/Cargo.toml --offline --lib rounding_remainder_cannot_create_trailing_zero_probability_mass -- --exact statevector::tests::rounding_remainder_cannot_create_trailing_zero_probability_mass",
+      "disposable_copy": {
+        "prefix_source": {
+          "commit": "dac1fe870e0523ed446fc3aa07568118275dc3e8",
+          "files": {
+            "experiments/quantum/qsim-core/src/complex.rs": "23f64c438096e1824a61e21cfb3321e928d824d5",
+            "experiments/quantum/qsim-core/src/gate.rs": "29e7d750da8b301a07cf02fb5f97c5056c4c2b08",
+            "experiments/quantum/qsim-core/src/lib.rs": "dfbb5990e8109634de948eda25730262be01f2fc",
+            "experiments/quantum/qsim-core/src/sampler.rs": "db880bf3608662f3ac8733a78f0634c8bc07c73f",
+            "experiments/quantum/qsim-core/src/statevector.rs": "5b249800dcfbafaf6568d931ee163cd83d780635",
+            "experiments/quantum/qsim-core/src/validate.rs": "08b7ccdfa7319c513d50c3ff7834511cb2dafe44"
+          }
+        },
+        "regression_test": {
+          "commit": "22e7719cf852b53f9c857b421cbb3d5fbf713c99",
+          "file": "experiments/quantum/qsim-core/src/statevector.rs",
+          "git_blob": "b2181ed8716bd623524a00f5d2232312ea485c95",
+          "lines": "234-264, appended to the tests module of the pre-fix statevector.rs"
+        },
+        "manifest": "standalone package qsim-core-cdf-regression-before 0.0.0, edition 2021, empty [workspace]"
+      },
+      "raw_exit": 101,
+      "expected_exit": 101,
+      "verdict": "equivalent: same test name, same assertion (left == right), same left/right values, same '0 passed; 1 failed; 6 filtered out'; panic line number 257 -> 253 because the disposable copy places the test differently",
+      "original": [
+        {
+          "path": "docs/verification/m2-m4/quantum/cdf-regression-before.json",
+          "git_blob": "d1fe765342764ec65ec0faf74ac617933301eda0",
+          "sha256": "9d08272c2a6aeecdfcd58ae13836ecdd2d66b3adc4db5c638995253b50c63877",
+          "bytes": 640
+        },
+        {
+          "path": "docs/verification/m2-m4/quantum/cdf-regression-before.stdout.txt",
+          "git_blob": "2fc725411fc8d04d9b868499a71240fbc7aad8b1",
+          "sha256": "16c98585055f717c209da5a5fddd60c5f4a8aabb8a785c58b469e07e1803b60f",
+          "bytes": 799
+        },
+        {
+          "path": "docs/verification/m2-m4/quantum/cdf-regression-before.stderr.txt",
+          "git_blob": "bb14eca46fdb7ad7aaf623a4e3175131ed0b84ff",
+          "sha256": "c9d10789d0d26afaf48bc25fc8f1f34ff2c886732ec510e96c1d2c6fb314de60",
+          "bytes": 1071
+        }
+      ],
+      "regenerated": [
+        {
+          "path": "docs/verification/m2-m4/quantum-regenerated-20261202/cdf-regression-before.json",
+          "sha256": "8031f4bb1120d6b63f09f010d46a340570166e304a9cdf8840f657b62391e593",
+          "bytes": 621
+        },
+        {
+          "path": "docs/verification/m2-m4/quantum-regenerated-20261202/cdf-regression-before.stdout.txt",
+          "sha256": "22d2fbebbecdc54243eee19ea68b66e48883e05c5e8ffbfaa1c3ff07281de15d",
+          "bytes": 806
+        },
+        {
+          "path": "docs/verification/m2-m4/quantum-regenerated-20261202/cdf-regression-before.stderr.txt",
+          "sha256": "8283a198e96f1ab216329f0d661365ce7a48c028b8750adb9b3abfb8cc16fa9f",
+          "bytes": 422
+        }
+      ]
+    },
+    {
+      "case": "contract-audit",
+      "label": "sanitised copy, not the original (hand-written Q01V audit record; not regenerable)",
+      "command": "SANITISE_ACCOUNT=... python3 -I docs/verification/m2-m4/quantum-regenerated-20261202/sanitise_contract_audit.py e831d16c56eea9fa4a768fafec8ede00c8a7c97a",
+      "raw_exit": 0,
+      "changes": "removal-only: 1 checkout-path prefix -> <checkout>, 9 profile-root prefixes -> <home>; all other JSON values identical (structural compare: 10 path-prefix-only differences, 0 other)",
+      "original": {
+        "path": "docs/verification/m2-m4/quantum/contract-audit.json",
+        "git_blob": "bc1690fe49506cc92a669529f9e7834c439e8dfb",
+        "sha256": "5acac43a45b7a5c6acb74b53875ca5ae00a1b3d1564310a26218ef504c686fe6",
+        "bytes": 10974
+      },
+      "regenerated": {
+        "path": "docs/verification/m2-m4/quantum-regenerated-20261202/contract-audit.json",
+        "sha256": "98029757c56a8d3ea6f8c2b87dbe5bfe0facbbe12f669e70be2373e54d34f392",
+        "bytes": 10829
+      }
+    }
+  ],
+  "binders": [
+    {
+      "path": "docs/verification/evidence-files.json",
+      "git_blob_at_base": "0a2108acb8bacd5ad925c23efeab5d382d1c68f7",
+      "status": "unchanged dated record; it still names the original path, which is available as <base>:<path> via `git show e831d16c56eea9fa4a768fafec8ede00c8a7c97a:<path>`"
+    },
+    {
+      "path": "docs/verification/m2-m4/unchanged-prototype-hashes.json",
+      "git_blob_at_base": "33d4e95792b0c153db1862e9f1c994cfe48ddfaa",
+      "status": "unchanged dated record; it still names the original path, which is available as <base>:<path> via `git show e831d16c56eea9fa4a768fafec8ede00c8a7c97a:<path>`"
+    },
+    {
+      "path": "docs/verification/m5/m5-verifier-prototypes.json",
+      "git_blob_at_base": "a6e6311f1a8d7a1ecae64a847222186f38605051",
+      "status": "unchanged dated record; it still names the original path, which is available as <base>:<path> via `git show e831d16c56eea9fa4a768fafec8ede00c8a7c97a:<path>`"
+    },
+    {
+      "path": "docs/verification/m5/diagnostics/prototype-continuity.json",
+      "git_blob_at_base": "a6e6311f1a8d7a1ecae64a847222186f38605051",
+      "status": "unchanged dated record; it still names the original path, which is available as <base>:<path> via `git show e831d16c56eea9fa4a768fafec8ede00c8a7c97a:<path>`"
+    },
+    {
+      "path": "docs/verification/parallel-b10/local-trees.json",
+      "git_blob_at_base": "196ec5d7d2cc7860ecf721c5bfd92f43a0a629fd",
+      "status": "unchanged dated record; it still names the original path, which is available as <base>:<path> via `git show e831d16c56eea9fa4a768fafec8ede00c8a7c97a:<path>`"
+    },
+    {
+      "path": "docs/verification/parallel-b10/main-tree.json",
+      "git_blob_at_base": "9cb0edb47b157ef12f5bb12148cbc627ddbb30ce",
+      "status": "unchanged dated record; it still names the original path, which is available as <base>:<path> via `git show e831d16c56eea9fa4a768fafec8ede00c8a7c97a:<path>`"
+    },
+    {
+      "path": "docs/verification/m2-m4/PROJECT-STATE.md",
+      "git_blob_at_base": "27609eef89bceedda1c453e709fe20cfb14f8cf3",
+      "status": "unchanged dated record; it still names the original path, which is available as <base>:<path> via `git show e831d16c56eea9fa4a768fafec8ede00c8a7c97a:<path>`"
+    },
+    {
+      "path": "docs/verification/m2-m4/WORK-QUEUE.md",
+      "git_blob_at_base": "254d3f47ca8655d76346965793f37087032c9da0",
+      "status": "unchanged dated record; it still names the original path, which is available as <base>:<path> via `git show e831d16c56eea9fa4a768fafec8ede00c8a7c97a:<path>`"
+    },
+    {
+      "path": "docs/verification/m2-m4/changed-files.txt",
+      "git_blob_at_base": "55f85ea7d364b8fc3857fd2752c4ecda24e98f91",
+      "status": "unchanged dated record; it still names the original path, which is available as <base>:<path> via `git show e831d16c56eea9fa4a768fafec8ede00c8a7c97a:<path>`"
+    }
+  ],
+  "evidence_index_note": "tools/update_evidence_files.py refreshes screenshot records only (run: 0 byte changes) and tests/test_evidence_files.py checks screenshots only; the non-image record quantum-report.json is not recomputed by any official tool and stays as the dated record of the original."
+}
