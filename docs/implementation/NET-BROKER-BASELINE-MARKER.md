@@ -1,7 +1,7 @@
 # Network broker baseline-count marker (FR-R02 step 4)
 
-Status: draft contract; slice 1 implemented, slice 2 implemented on the backup branch
-`n/fr-r02-s2-measure-wip` (not on #779 until the slice 3 runners accept its lines). Owner: N. Consumer: R's FR-R02
+Status: draft contract; slice 1 implemented, slices 2 and 3a (runner checks) implemented on the backup branch
+`n/fr-r02-s2-measure-wip` (moved onto #779 once slice 3b's native case runs). Owner: N. Consumer: R's FR-R02
 preregistration ([#749](https://github.com/BaryonOS/BaryonOS/pull/749), §3.1 and §3.2).
 
 ## Purpose
@@ -159,7 +159,7 @@ static image and slot, and may print its PID inside the window (K's offer).
 |---|---|---|
 | 1 | `Service::live_sockets()` and host tests: a leaked socket keeps the count above baseline; close, revoke, connect timeout and retire of a live socket return it to baseline | implemented |
 | 2 | service publishes the count (report word 672) and sets word 528 before its teardown; shared kernel helper in `kernel/src/m2/m3/network.rs` samples BASE_1, prints diagnostic AFTER lines from `network_dhcp.rs` (DHCP, slirp) and `network_service.rs` (link, device reset, revoke), and judges a designated client with `kernel_core::net_baseline::verdict` | implemented on `n/fr-r02-s2-measure-wip`; no in-tree profile designates a client yet |
-| 3 | runner checks in `tools/run_network_dhcp.py` and `tools/run_network_service.py` that accept the diagnostic lines, with unit tests that reject missing, duplicate, out-of-order and unequal markers; a positive native case with one designated step-(4) client | not implemented |
+| 3 | runner checks in `tools/run_network_dhcp.py` and `tools/run_network_service.py` that accept the diagnostic lines, with unit tests that reject missing, duplicate, out-of-order and unequal markers; a positive native case with one designated step-(4) client | 3a (shared parser `tools/net_baseline.py`, diagnostic pair counts pinned from stored native serial, unit tests) implemented on the backup branch; 3b (positive single-client native case and its CI job) not implemented. In the stored runs the last client to exit never matches BASE, so the designated client must not be the last to exit |
 | 4 | negative native case: a client that leaks one socket must fail with `BASELINE_LEAK` | not implemented |
 
 Coverage note: §3.1 requires the check after every network fault row. Until slices 2 to

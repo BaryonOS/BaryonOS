@@ -272,7 +272,9 @@ def native_serial(case="normal"):
                         "NET_FAULT_STATUS_AFTER": 0, "NET_FAULT_BME_BEFORE": 1, "NET_FAULT_BME_AFTER": 1,
                         "NET_TERMINAL_READS": 1, "NET_TERMINAL_ERROR": 12, "NET_DENIED": 3,
                         "NET_FAULT_RX_ERRORS": 0, "NET_FAULT_RX_ERROR_CODE": 0})
-    lines = [*BOOT, "NETSVC:MANIFEST:PASS"]
+    # FR-R02 slice 2: BASE right after the manifest (stored slice-2 serial).
+    lines = [*BOOT, "NETSVC:MANIFEST:PASS", "NETSVC:BASELINE:HANDLES:00000000000000000006",
+             "NETSVC:BASELINE:SOCKETS:00000000000000000000"]
     if case == "revoke":
         lines.append("NETSVC:REVOKE_TICKS:00000000000000000008")
     if case == "exhaustion":
@@ -281,7 +283,13 @@ def native_serial(case="normal"):
         lines.extend(f"NETSVC:HELPER_FENCE:{offset:020d}:{6 if offset == 440 else 0:020d}" for offset in HELPER_FENCE)
         lines.append("NETSVC:HELPER_RELEASE_TICKS:00000000000000000010")
     roles = HELPER_ROLES if case == "helper" else REVOKE_ROLES if case == "revoke" else ROLES
-    for role in roles:
+    # Real exit order: each client's snapshot, exit tick and AFTER pair while the
+    # service lives, then the service; device reset: the service exits first.
+    app_a_exit = 60 if case == "device-reset" else 30
+    exits = {"HELPER": 20, "APP_A": app_a_exit, "APP_B": 500}
+    order = [r for r in roles if r not in ("SERVICE", "APP_A", "APP_B")] + ["APP_A", "APP_B"]
+    order = ["SERVICE", *order] if case == "device-reset" else [*order, "SERVICE"]
+    for role in order:
         values = service if role == "SERVICE" else app
         if role == "APP_A" and case == "exhaustion":
             values = dict(app)
@@ -302,11 +310,12 @@ def native_serial(case="normal"):
             values = dict.fromkeys(OFFSETS, 0)
             values.update({400: 1, 528: 1, 544: 1, 552: 9})
         lines.extend(f"NETSVC:{role}:{offset}:{values[offset]:020d}" for offset in OFFSETS)
+        if role in exits:
+            lines.append(f"NETSVC:{role}_EXIT_TICKS:{exits[role]:020d}")
+        if role != "SERVICE" and case != "device-reset":
+            lines.extend(["NETSVC:AFTER:HANDLES:00000000000000000006", "NETSVC:AFTER:SOCKETS:00000000000000000000"])
     lines.extend(f"SYSTEM:{name}:{value:020d}" for name, value in network.items())
-    if case == "helper":
-        lines.append("NETSVC:HELPER_EXIT_TICKS:00000000000000000020")
-    app_a_exit = 60 if case == "device-reset" else 30
-    lines.extend([f"NETSVC:APP_A_EXIT_TICKS:{app_a_exit:020d}", "NETSVC:APP_B_EXIT_TICKS:00000000000000000500", "NETSVC:ENTROPY_BYTES:00000000000000000008", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
+    lines.extend(["NETSVC:ENTROPY_BYTES:00000000000000000008", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
     return "\n".join(lines) + "\n"
 
 
@@ -1045,6 +1054,30 @@ else:
             with self.assertRaises(ProtocolError):
                 validate_transcript({"actions": actions})
 
+
+class BaselineMarkerChecks(unittest.TestCase):
+    """FR-R02 slice 3: diagnostic BASE/AFTER lines at their real serial positions."""
+    PAIR = "NETSVC:AFTER:HANDLES:00000000000000000006\nNETSVC:AFTER:SOCKETS:00000000000000000000\n"
+
+    def test_pairs_are_pinned_per_case(self):
+        self.assertEqual([len(sequence(native_serial(c), c)["baseline"]["after"])
+                          for c in ("normal", "revoke", "device-reset")], [2, 3, 0])
+        good = native_serial("revoke")
+        mutants = {
+            "missing pair": good.replace(self.PAIR, "", 1),
+            "duplicate pair": good.replace(self.PAIR, self.PAIR * 2, 1),
+            "missing BASE": good.replace("NETSVC:BASELINE:HANDLES:00000000000000000006\n", "").replace(
+                "NETSVC:BASELINE:SOCKETS:00000000000000000000\n", ""),
+            "verdict in a diagnostic profile": good.replace(self.PAIR, self.PAIR + "NETSVC:BASELINE:PASS\n", 1),
+            "unreadable record": good.replace("NETSVC:AFTER:HANDLES:00000000000000000006",
+                                              "NETSVC:AFTER:HANDLES:18446744073709551615", 1),
+        }
+        for name, bad in mutants.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                sequence(bad, "revoke")
+        with self.assertRaisesRegex(ValueError, "count differs"):
+            # Two pairs in a device-reset boot would mean the service outlived the reset.
+            sequence(native_serial("normal"), "device-reset")
 
 if __name__ == "__main__":
     unittest.main()

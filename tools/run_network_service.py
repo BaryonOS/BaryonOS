@@ -21,6 +21,7 @@ import uuid
 from common import (ROOT, BUILD, environment, firmware, qemu_machine, sha256,
                     source_hash, without_acpi_diagnostics)
 from build_users import inspect_user
+import net_baseline
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, network_arguments
 from network_service_peer import (Peer, validate_transcript, REQUESTS, RESPONSES, RESET_PROBE,
@@ -54,6 +55,12 @@ HELPER_ROLES = ROLES + ("HELPER",)
 HELPER_FENCE = (432, 440, 448, 456, 464, 472, 480, 488, 496, 544)
 REQUIRED = BOOT + ("NETSVC:MANIFEST:PASS", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS")
 FORBIDDEN = ("FAIL", "PANIC")
+# FR-R02 diagnostic AFTER pairs, pinned from stored slice-2 serial: one per client
+# exit while the service lives (revoke: POLICY, APP_A, APP_B). Device reset: the
+# service exits on the reset ticket before either app sees dead ingress (2 of 2
+# runs), so no pair. Other cases have no stored run yet; net_baseline's positional
+# rule still binds them.
+AFTER_PAIRS = {"normal": 2, "revoke": 3, "device-reset": 0}
 
 
 
@@ -262,7 +269,10 @@ def sequence(stdout, case="normal"):
     helper_fence = {}
     net_numeric = re.compile(r"SYSTEM:(NET_[A-Z_]+):([0-9]{20})")
     entropy, exit_ticks = None, {}
-    for line in lines[start + len(BOOT) + 1:-3]:
+    body, baseline = net_baseline.parse(lines[start + len(BOOT) + 1:-3])
+    if case in AFTER_PAIRS and len(baseline["after"]) != AFTER_PAIRS[case]:
+        raise ValueError("Diagnostic AFTER pair count differs from the case")
+    for line in body:
         tick_match = re.fullmatch(r"NETSVC:(APP_A|APP_B|HELPER)_EXIT_TICKS:([0-9]{20})", line)
         if tick_match:
             name, value = tick_match.groups()
@@ -341,12 +351,12 @@ def sequence(stdout, case="normal"):
     if any(set(values) != set(OFFSETS) for values in found.values()):
         raise ValueError("Incomplete native process snapshot")
     if case == "device-reset":
-        return reset_sequence(found, network, exit_ticks, entropy)
+        return dict(reset_sequence(found, network, exit_ticks, entropy), baseline=baseline)
     for role, values in found.items():
         if values[240] != 0 or values[400] != 1 or values[528] != 1:
             raise ValueError("Process failed or did not initialize/cleanly finish: " + role)
     if case == "exhaustion":
-        return exhaustion_sequence(found, network, exit_ticks, entropy, exhaustion_ticks)
+        return dict(exhaustion_sequence(found, network, exit_ticks, entropy, exhaustion_ticks), baseline=baseline)
     service = found["SERVICE"]
     normal = case in ("normal", "helper")
     owners = 2 if normal else 1
@@ -414,7 +424,7 @@ def sequence(stdout, case="normal"):
     bound = MAX_SWEEP_FRAMES if sweep else MAX_FRAMES
     integer(service[416], 1, bound)
     integer(service[424], 1, bound)
-    result = {"processes": {r: {str(k): v for k, v in values.items()} for r, values in found.items()}, "network": network, "entropy_bytes": entropy, "exit_ticks": exit_ticks, "revoke_ticks": revoke_ticks}
+    result = {"processes": {r: {str(k): v for k, v in values.items()} for r, values in found.items()}, "network": network, "entropy_bytes": entropy, "exit_ticks": exit_ticks, "revoke_ticks": revoke_ticks, "baseline": baseline}
     if sweep:
         result.update(sweep_ticks=sweep_ticks)
     if helper:
