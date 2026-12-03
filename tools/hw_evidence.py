@@ -133,7 +133,11 @@ HWINV_PCI_LINE = re.compile(r"HWINV:PCI:([0-9a-f]{4}:[0-9a-f]{2}:[0-1][0-9a-f]\.
                             r"([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2})")
 HWINV_PCI_COUNT = re.compile(r"HWINV:PCI:COUNT=(0|[1-9][0-9]{0,3})")
 KERNEL_DMAR = re.compile(r"ACPI:(?:UNAVAILABLE:NO_DMAR(?:_UNITS)?|DISCOVERY:MCFG_DMAR)")
-HWINV_CPUID = re.compile(r"HWINV:CPUID:VENDOR=([ -~]{12}):HYPERVISOR=([01])")
+CPUID_VENDOR = re.compile(r"[ -~]{12}")
+HWINV_CPUID = re.compile(rf"HWINV:CPUID:VENDOR=({CPUID_VENDOR.pattern}):HYPERVISOR=([01])")
+# CPUID leaf 0 vendor IDs of x86-64 processors. The inventory is published, so default deny: an unlisted vendor
+# string is rejected even when no HWINV:CPUID line binds it, and a new vendor needs an entry here first.
+CPUID_VENDORS = frozenset({"GenuineIntel", "AuthenticAMD", "HygonGenuine", "CentaurHauls", "  Shanghai  "})
 HWINV_SECUREBOOT = re.compile(r"HWINV:SECUREBOOT=(0|1|ABSENT)")
 # Inventory secure_boot value each HWINV:SECUREBOOT observation requires; an absent variable is unknown, not disabled.
 SECUREBOOT_STATES = {"1": "enabled", "0": "disabled", "ABSENT": "unknown"}
@@ -763,7 +767,8 @@ def _inventory(data: bytes, sanitised: bool = False) -> dict:
     try:
         inventory = json.loads(data)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise EvidenceError(f"inventory is not valid JSON: {error}") from error
+        # The decoder's own message can quote raw input bytes.
+        raise EvidenceError(f"inventory is not valid JSON ({type(error).__name__})") from error
     keys, schema, kind, fields = ({"schema", "kind", "cpuid", "secure_boot", "acpi", "pci"}, 2,
                                   "baryonos-hw-inventory", PCI_FIELDS)
     if sanitised:
@@ -775,6 +780,9 @@ def _inventory(data: bytes, sanitised: bool = False) -> dict:
     _require(isinstance(cpuid, dict) and set(cpuid) == {"vendor", "hypervisor_bit"}
              and isinstance(cpuid["vendor"], str) and type(cpuid["hypervisor_bit"]) is bool,
              "inventory lacks the CPUID vendor and hypervisor bit")
+    # Never echo the vendor: it may be raw text that must not leave the private input.
+    _require(CPUID_VENDOR.fullmatch(cpuid["vendor"]) is not None and cpuid["vendor"] in CPUID_VENDORS,
+             "inventory CPUID vendor is not a listed 12-character x86-64 CPUID vendor ID")
     _require(not cpuid["hypervisor_bit"], "virtual capture: inventory records the CPUID hypervisor bit")
     _require(_member(inventory["secure_boot"], {"enabled", "disabled", "unknown"}),
              "inventory Secure Boot state invalid")
@@ -838,7 +846,8 @@ def pci_log_problem(lines: list[str], pci: list[dict], *, required: bool) -> str
 
     When the log names HWINV:PCI anywhere, or the protocol requires HWINV:PCI:COUNT (HW-INV), the log must list
     every inventory PCI function exactly once as an HWINV:PCI line and nothing else, and carry exactly one
-    HWINV:PCI:COUNT equal to their number.
+    HWINV:PCI:COUNT equal to their number. Messages carry no line content or PCI address: they reach the
+    sanitiser's command line, and the sanitiser drops addresses.
     """
     listed, counts = [], []
     for line in lines:
@@ -849,7 +858,7 @@ def pci_log_problem(lines: list[str], pci: list[dict], *, required: bool) -> str
         elif (function := HWINV_PCI_LINE.fullmatch(line)) is not None:
             listed.append(function.groups())
         else:
-            return f"malformed HWINV:PCI line {line!r}"
+            return "malformed HWINV:PCI line"
     if not (required or listed or counts):
         return None
     if len(counts) != 1:
@@ -857,11 +866,10 @@ def pci_log_problem(lines: list[str], pci: list[dict], *, required: bool) -> str
     if len(set(listed)) != len(listed):
         return "serial log lists a PCI function twice"
     inventory = {tuple(function[key] for key in PCI_FIELDS) for function in pci}
-    missing, extra = sorted(inventory - set(listed)), sorted(set(listed) - inventory)
+    missing, extra = len(inventory - set(listed)), len(set(listed) - inventory)
     if missing or extra:
-        return ("HWINV:PCI lines differ from inventory.pci (absent from the log: "
-                f"{', '.join(f[0] for f in missing) or 'none'}; absent from the inventory: "
-                f"{', '.join(f[0] for f in extra) or 'none'})")
+        return (f"HWINV:PCI lines differ from inventory.pci ({missing} function(s) absent from the log; "
+                f"{extra} absent from the inventory)")
     if counts[0] != len(listed):
         return f"HWINV:PCI:COUNT={counts[0]} differs from the {len(listed)} listed PCI functions"
     return None
@@ -911,14 +919,13 @@ def _log_consistency(protocol: dict, inventory: dict, lines: list[str], *, raw: 
     _require(len(cpuid_lines) <= 1, "serial log repeats the HWINV:CPUID observation")
     for line in cpuid_lines:
         cpuid = HWINV_CPUID.fullmatch(line)
-        _require(cpuid is not None, f"malformed HWINV:CPUID marker {line!r}")
-        _require(cpuid[1] == inventory["cpuid"]["vendor"],
-                 f"serial log CPUID vendor {cpuid[1]!r} contradicts the inventory")
+        _require(cpuid is not None, "malformed HWINV:CPUID marker")
+        _require(cpuid[1] == inventory["cpuid"]["vendor"], "serial log CPUID vendor contradicts the inventory")
     secure_lines = [line for line in lines if line.startswith("HWINV:SECUREBOOT")]
     _require(len(secure_lines) <= 1, "serial log repeats the HWINV:SECUREBOOT observation")
     for line in secure_lines:
         secure = HWINV_SECUREBOOT.fullmatch(line)
-        _require(secure is not None, f"malformed HWINV:SECUREBOOT marker {line!r}")
+        _require(secure is not None, "malformed HWINV:SECUREBOOT marker")
         _require(inventory["secure_boot"] == SECUREBOOT_STATES[secure[1]],
                  f"serial log Secure Boot observation {secure[1]} contradicts the inventory "
                  f"(secure_boot={inventory['secure_boot']})")
@@ -926,14 +933,14 @@ def _log_consistency(protocol: dict, inventory: dict, lines: list[str], *, raw: 
     _require(len(start_lines) <= 1, "serial log repeats HDA:PLAYBACK:START")
     for line in start_lines:
         _require(HDA_START.fullmatch(line) is not None,
-                 f"malformed HDA:PLAYBACK:START marker {line!r}; expected HDA:PLAYBACK:START:MS=<n>")
+                 "malformed HDA:PLAYBACK:START marker; expected HDA:PLAYBACK:START:MS=<n>")
     # One install target per run: a later target line (for example during recovery) cannot rebind the claim.
     _require(sum(INSTALL_TARGET in line for line in lines) <= 1, "serial log repeats INSTALL:TARGET")
     dmar_lines = [line for line in lines if line.startswith("HWINV:ACPI:DMAR=")]
     _require(len(dmar_lines) <= 1, "serial log repeats the HWINV:ACPI:DMAR observation")
     for line in dmar_lines:
         dmar = HWINV_DMAR.fullmatch(line)
-        _require(dmar is not None and int(dmar[2]) <= MAX_DRHD, f"malformed DMAR marker {line!r}")
+        _require(dmar is not None and int(dmar[2]) <= MAX_DRHD, "malformed DMAR marker")
         _require((dmar[1].lower(), int(dmar[2])) == (inventory["acpi"]["dmar"], inventory["acpi"]["drhd_units"]),
                  "serial log DMAR observation contradicts the inventory")
     acpi = inventory["acpi"]
@@ -1060,7 +1067,8 @@ def _require_prerequisites(root: Path, name: str, summary: dict, active: frozens
     """Require an accepted, passing prerequisite record with the same target, source hash, commit and inventory.
 
     The raw inventory hash is only asserted by the record; the sanitised inventory hash is verified against its
-    file, and sanitisation is deterministic, so both must match.
+    file, and sanitisation is deterministic, so both must match. raw_serial_log_sha256 is likewise only asserted
+    by the signer: nothing checks it against a file, and prerequisites do not bind it.
 
     Every candidate is fully validated (signature, protocol status, owner decisions and its own prerequisites);
     a candidate that fails validation never counts.
@@ -1264,14 +1272,14 @@ def sanitise_files(protocol_id: str, raw_inventory: Path, raw_log: Path, out: Pa
         try:
             resolved = raw.resolve(strict=True)
             _require(not resolved.is_relative_to(root.resolve()), "raw input must stay outside the repository")
-            sources.append(_read(resolved, limit))
+            # One byte over the limit is enough for sanitise() to refuse it; _read would name the file.
+            with resolved.open("rb") as stream:
+                sources.append(stream.read(limit + 1))
         except OSError as error:
             raise EvidenceError(f"cannot read raw input: {error.strerror or type(error).__name__}") from error
-    try:
-        result = sanitise(protocol_id, *sources, root=root)
-    except EvidenceError as error:
-        # Raw-check messages quote raw lines; the command line prints the reason without them.
-        raise EvidenceError(re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", "<redacted>", str(error))) from None
+    # No sanitise() message carries raw-derived text: only markers, line numbers, counts, and values from closed
+    # sets or that the sanitised output publishes anyway.
+    result = sanitise(protocol_id, *sources, root=root)
     written = {}
     try:
         out.mkdir(parents=True, exist_ok=True)
