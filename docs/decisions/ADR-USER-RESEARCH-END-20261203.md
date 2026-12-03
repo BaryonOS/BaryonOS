@@ -22,8 +22,10 @@ in `docs/PROGRESS.md` also leaves open which criteria require a user study.
    the end of the roadmap. It is not requested per program, function or
    individual criterion.
 2. **Precondition.** Human evaluation starts only when a complete, working test
-   OS is available as one coherent product. Pilot and recruitment work for U06
-   is deferred until then.
+   OS is available as one coherent product. U operationalises this as the final
+   image that FR-R01 exercises; a different owner milestone replaces only that
+   definition. Pilot, route validation and recruitment work for U06 is deferred
+   until then.
 3. **Interim criteria.** Interim criteria are assessed on their applicable code,
    native and hosted tests, and other technical evidence. "Understandable" in an
    interim criterion is assessed on native evidence and the documented copy
@@ -38,6 +40,9 @@ in `docs/PROGRESS.md` also leaves open which criteria require a user study.
      evaluation (U06). "Understandable" is assessed under item 3.
    - **U06:** the acceptance text is unchanged. U06 is the final human
      evaluation; its precondition is item 2.
+   - **`docs/FULL-TEST-RELEASE.md`:** FR-U05 keeps evidence levels N, V, A and
+     H (A is a human audit, not a user study); its real user tasks move to the
+     final evaluation (U06/FR-R01).
    - **`docs/PROGRESS.md`:** the evidence-level rule stays as written. A user
      study is required only where a criterion still requires one after this
      amendment, which leaves only U06.
@@ -47,8 +52,9 @@ in `docs/PROGRESS.md` also leaves open which criteria require a user study.
    not user studies. No technical, native, hosted, hardware or Security Floor
    (ADR-035) requirement changes, and D1 to D3 are unchanged.
 6. **Roles.**
-   - U owns the user-facing meaning and drafts the amended gate and
-     remaining-acceptance texts.
+   - U owns the user-facing meaning and drafted the amended texts (sent to G
+     at about 16:25Z, 3 December 2026); G applied U's remaining-acceptance
+     texts to U's `delivery_review` rows at U's request.
    - B reviews that no security requirement is lowered.
    - The `tracks` acceptance texts and `rubric_version` in `docs/progress.json`
      are guard-only keys (`tools/progress.py`, `GUARD_ONLY_KEYS`); the PR guard
