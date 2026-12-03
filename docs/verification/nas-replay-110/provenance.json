@@ -1,0 +1,64 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "39d7056e2565104921db3da4971fc6f7fc0e8c4a",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "53ee60d02a4a4b1b4768c7a5ec8ee490f68d5abe07d99bfb3efa787bfc5f0cab",
+      "sanitised_sha256": "568f52aaae3d3a920407087b78e603659db3b4a8568cfdf180cbf7715ee2f31c",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "nas-system-gate.json",
+      "original_sha256": "7b0ee56a7e1c033f8aeb0bdea4f1163305a2a7c200ecd6dd4a8a2f10ed8d5ff0",
+      "sanitised_sha256": "bea539d5eacc97d98374c35a690b4980e64af1faa4c7acbf69c375e5a67a066e",
+      "reason": "paths"
+    },
+    {
+      "path": "normal-result.json",
+      "original_sha256": "4966f45f02d8a48b5a5ced4df9be63c94e620214f1327dc4c0498021067cae24",
+      "sanitised_sha256": "69bb400f9c9ff526ed664c49173b870e82f10fe5d01a48fb219675b149ea1622",
+      "reason": "paths"
+    },
+    {
+      "path": "recover-result.json",
+      "original_sha256": "1fa9960b89a0490cc4f4133042bfa9bae25447ee10822ccc05ac839460f73079",
+      "sanitised_sha256": "ab1ff607f2250dbd3c21a1fa9c48ef386e357f9edc04522783d9c43bc44c1316",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "nas-system-gate.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "7b0ee56a7e1c033f8aeb0bdea4f1163305a2a7c200ecd6dd4a8a2f10ed8d5ff0",
+      "new_sha256": "bea539d5eacc97d98374c35a690b4980e64af1faa4c7acbf69c375e5a67a066e"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "normal-result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "4966f45f02d8a48b5a5ced4df9be63c94e620214f1327dc4c0498021067cae24",
+      "new_sha256": "69bb400f9c9ff526ed664c49173b870e82f10fe5d01a48fb219675b149ea1622"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "recover-result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "1fa9960b89a0490cc4f4133042bfa9bae25447ee10822ccc05ac839460f73079",
+      "new_sha256": "ab1ff607f2250dbd3c21a1fa9c48ef386e357f9edc04522783d9c43bc44c1316"
+    }
+  ],
+  "tool": {
+    "path": "services/nas/native-probe/verification/sanitise_paths.py",
+    "blob": "6cf51721ef9d5df77608811c3f29ff4e21b77272",
+    "base_tool_blob": "1ea611420602895d76519dddaba3f90485a579c8",
+    "difference": "rule 4 only"
+  }
+}

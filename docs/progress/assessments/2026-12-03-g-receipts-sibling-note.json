@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "b98f5122a00d371aa8b1be83c146feee9b7daafe",
+  "assessment_basis": "parent_commit",
+  "branch": "g/receipts-sibling-note-20261203",
+  "task": "Record the sibling-receipt reference in the receipts sanitised-copy PROVENANCE.json (non-blocking B note on #753)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Provenance metadata only; no receipt copy, hash, criterion or evidence changes."
+}

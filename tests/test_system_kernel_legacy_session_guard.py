@@ -1,0 +1,39 @@
+"""K1c follow-up: the legacy m2 kernel (native-smp-legacy) never compiles
+kernel/src/m2/m3.rs, so a guard there cannot reject test-session-principal on
+that kernel. The crate-root guard in kernel/src/main.rs must fire instead.
+Both builds fail without the NOS_*_ELF inputs, so the tests assert the guard
+message, not the exit code. Native check only; it never boots anything."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+GUARD = "test-session-principal exists only in the current m2 kernel"
+
+
+@unittest.skipUnless(shutil.which("cargo"), "cargo is unavailable on this host")
+class LegacySessionGuardTests(unittest.TestCase):
+    def check(self, features: str) -> subprocess.CompletedProcess:
+        environment = {**os.environ, "CARGO_TARGET_DIR": os.environ.get(
+            "NOS_LEGACY_GUARD_TARGET", str(ROOT / "target/kernel-legacy-session-guard"))}
+        command = ["cargo", "+1.100.0", "check", "--locked", "-p", "os-kernel",
+                   "--target", "x86_64-unknown-none", "--features", features]
+        return subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, text=True,
+                              check=False, timeout=1800)
+
+    def test_session_fixture_on_the_legacy_kernel_hits_the_guard(self):
+        result = self.check("test-session-principal,native-smp-legacy")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(GUARD, result.stderr)
+
+    def test_the_guard_is_specific_to_the_legacy_kernel(self):
+        result = self.check("test-session-principal")
+        self.assertNotIn(GUARD, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
