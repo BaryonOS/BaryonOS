@@ -340,10 +340,10 @@ class EvidenceTests(unittest.TestCase):
         """C1 (#816): every frame outside the emulated network is refused before publication, fail-closed."""
         cases = {
             "foreign-mac": (_pcap(_ipv4("192.0.2.15", "192.0.2.1", src_mac="0242ac110002")), "pcap-mac-not-allowed"),
-            "foreign-ipv4": (_pcap(_ipv4("192.0.2.15", "10.1.2.3")), "pcap-address-not-allowed"),
-            "arp-foreign-ipv4": (_pcap(_arp(target="172.17.0.1")), "pcap-address-not-allowed"),
+            "foreign-ipv4": (_pcap(_ipv4("192.0.2.15", "8.8.8.8")), "pcap-address-not-allowed"),
+            "arp-foreign-ipv4": (_pcap(_arp(target="8.8.4.4")), "pcap-address-not-allowed"),
             "arp-foreign-mac": (_pcap(_arp(sender_mac="0242ac110002")), "pcap-mac-not-allowed"),
-            "dhcp-yiaddr": (_pcap(_dhcp(yiaddr="10.0.0.5")), "pcap-address-not-allowed"),
+            "dhcp-yiaddr": (_pcap(_dhcp(yiaddr="9.9.9.9")), "pcap-address-not-allowed"),
             "dhcp-chaddr": (_pcap(_dhcp(chaddr="0242ac110002")), "pcap-mac-not-allowed"),
             "dhcp-option-12": (_pcap(_dhcp(options=b"\x0c\x04host")), "pcap-dhcp-option-12"),
             "dhcp-option-15": (_pcap(_dhcp(options=b"\x0f\x03lan")), "pcap-dhcp-option-15"),
