@@ -10,7 +10,7 @@ use nieuw_os_input_client::{Binding, Session as Input};
 use nieuw_os_materiaal::{
     controller::{Controller, Error as ControllerError},
     render::{SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
-    Scale, Viewport,
+    sem1, Scale, Viewport,
 };
 use nieuw_os_materiaal_app::{App, Error};
 use nieuw_os_sdk_runtime::{
@@ -18,6 +18,7 @@ use nieuw_os_sdk_runtime::{
 };
 use nieuw_os_surface_protocol::{self as surface, client::Session as Surface, Geometry, Rectangle};
 use std::{cell::RefCell, rc::Rc};
+use ui_core::semantics::{self, Actions, States};
 use volume_core::{self as volume, service::Service, table::Table, Disk, Status, SECTOR};
 
 const APP: u64 = 1;
@@ -351,4 +352,199 @@ fn semantic_wrappers_reject_read_only_and_nonexistent_actions() {
     );
     assert_eq!(app.controller().document().draft(), None);
     assert_eq!(app.evidence().errors, 2);
+}
+
+// U04 S2: SEM1 snapshot and ACT path (N-A4). Host fixtures only; the native
+// SEM1 channel and ASSIST-ACT authority are slice S3.
+
+type TestApp<'a> = App<'a, VolumePort, UnusedTransport, SurfacePort>;
+const SURFACE: (u32, u32) = (768, 536);
+
+fn sem1_tree(app: &TestApp<'_>) -> (Vec<u8>, u64) {
+    let mut body = vec![0; semantics::MAX_SNAPSHOT_BYTES];
+    let (length, generation) = app.sem1_snapshot(&mut body).unwrap();
+    body.truncate(length);
+    (body, generation)
+}
+
+fn sem1_node(body: &[u8], id: u32) -> Option<semantics::Node<'_>> {
+    let mut nodes = vec![semantics::Node::default(); MAX_SEMANTIC_NODES];
+    let count = semantics::decode(body, SURFACE, &mut nodes).unwrap();
+    nodes[..count].iter().copied().find(|n| n.id == id)
+}
+
+#[test]
+fn sem1_snapshot_matches_the_tree_and_its_generation() {
+    let host = VolumeHost::new();
+    let (mut draft, mut original, mut staging) = ([0; 512], [0; 512], [0; 512]);
+    let app = app(
+        host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    let (body, generation) = sem1_tree(&app);
+    let mut tree = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let snapshot = app.semantic_snapshot(&mut tree).unwrap();
+    assert_eq!(generation, snapshot.generation);
+    let mut buffer = vec![0; body.len()];
+    let mut asm = semantics::Assembler::new(&mut buffer);
+    asm.begin(generation, body.len() as u32).unwrap();
+    for (index, part) in body.chunks(semantics::CHUNK).enumerate() {
+        asm.chunk(generation, (index * semantics::CHUNK) as u32, part)
+            .unwrap();
+    }
+    let committed = asm.commit(generation).unwrap();
+    let mut nodes = vec![semantics::Node::default(); MAX_SEMANTIC_NODES];
+    let count = semantics::decode(committed, SURFACE, &mut nodes).unwrap();
+    assert_eq!(count, snapshot.node_count);
+    for (node, source) in nodes[..count].iter().zip(&tree[..count]) {
+        assert_eq!(node.id, sem1::id(source.id));
+        assert_eq!(node.label, source.label);
+    }
+}
+
+#[test]
+fn sem1_act_refuses_stale_unadvertised_and_unknown_without_side_effects() {
+    let host = VolumeHost::new();
+    let (mut draft, mut original, mut staging) = ([0; 512], [0; 512], [0; 512]);
+    let mut app = app(
+        Rc::clone(&host),
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    let (_, generation) = sem1_tree(&app);
+    let new_document = sem1::id(SemanticId::NewDocument);
+    let stale = Err(Error::Controller(ControllerError::StaleInput));
+    let invalid = Err(Error::Controller(ControllerError::InvalidInput));
+    let before = (app.observation(), app.controller().view().generation);
+    for (named, node, action, value, expected) in [
+        (generation - 1, new_document, Actions::ACTIVATE, None, stale),
+        (generation, new_document, Actions::INCREMENT, None, invalid),
+        (
+            generation,
+            new_document,
+            Actions::SET_VALUE,
+            Some("x"),
+            invalid,
+        ),
+        (
+            generation,
+            new_document,
+            Actions::ACTIVATE,
+            Some("x"),
+            invalid,
+        ),
+        (generation, new_document, Actions::NONE, None, invalid),
+        (
+            generation,
+            new_document,
+            Actions::ACTIVATE | Actions::SET_VALUE,
+            None,
+            invalid,
+        ),
+        (
+            generation,
+            sem1::id(SemanticId::Save),
+            Actions::ACTIVATE,
+            None,
+            invalid,
+        ),
+        (generation, 0, Actions::ACTIVATE, None, invalid),
+        (generation, u32::MAX, Actions::ACTIVATE, None, invalid),
+    ] {
+        assert_eq!(app.act_sem1(named, node, action, value), expected);
+        assert_eq!(
+            (app.observation(), app.controller().view().generation),
+            before
+        );
+        assert_eq!(app.controller().document().draft(), None);
+    }
+    assert_eq!(app.evidence().errors, 9);
+
+    app.act_sem1(generation, new_document, Actions::ACTIVATE, None)
+        .unwrap();
+    let (body, editor) = sem1_tree(&app);
+    let document = sem1::id(SemanticId::Document);
+    let node = sem1_node(&body, document).unwrap();
+    assert!(node.actions.contains(Actions::SET_VALUE));
+    app.act_sem1(editor, document, Actions::SET_VALUE, Some("Via SEM1"))
+        .unwrap();
+    assert_eq!(app.controller().view().contents, Some("Via SEM1"));
+    assert_eq!(
+        app.act_sem1(editor, document, Actions::SET_VALUE, Some("stale")),
+        stale
+    );
+    assert_eq!(app.controller().view().contents, Some("Via SEM1"));
+    // Edits stay app-local drafts; nothing was saved.
+    assert_eq!(host.borrow_mut().recovered(), Table::EMPTY);
+}
+
+#[test]
+fn sem1_act_refuses_disabled_nodes() {
+    let host = VolumeHost::new();
+    let (mut draft, mut original, mut staging) = ([0; 512], [0; 512], [0; 512]);
+    let mut app = app(
+        host,
+        EditMode::ReadOnly,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    let (body, generation) = sem1_tree(&app);
+    let new_document = sem1::id(SemanticId::NewDocument);
+    let node = sem1_node(&body, new_document).unwrap();
+    assert!(!node.states.contains(States::ENABLED));
+    assert_eq!(node.actions, Actions::NONE);
+    assert_eq!(
+        app.act_sem1(generation, new_document, Actions::ACTIVATE, None),
+        Err(Error::Controller(ControllerError::InvalidInput))
+    );
+    assert_eq!(app.controller().document().draft(), None);
+}
+
+#[test]
+fn sem1_act_cannot_replace_a_windowed_document() {
+    let host = VolumeHost::new();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut app = app(
+        host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    let (_, generation) = sem1_tree(&app);
+    app.act_sem1(
+        generation,
+        sem1::id(SemanticId::NewDocument),
+        Actions::ACTIVATE,
+        None,
+    )
+    .unwrap();
+    let long = "Lange tekst. ".repeat(150);
+    assert!(long.len() > semantics::MAX_VALUE);
+    app.set_semantic_value(SemanticId::Document, snapshot_generation(&app), &long)
+        .unwrap();
+    let (body, generation) = sem1_tree(&app);
+    let document = sem1::id(SemanticId::Document);
+    let node = sem1_node(&body, document).unwrap();
+    assert!(node.value.unwrap().len() <= semantics::MAX_VALUE);
+    assert!(!node.actions.contains(Actions::SET_VALUE));
+    assert_eq!(
+        app.act_sem1(generation, document, Actions::SET_VALUE, Some("weg")),
+        Err(Error::Controller(ControllerError::InvalidInput))
+    );
+    assert_eq!(app.controller().view().contents, Some(long.as_str()));
 }
