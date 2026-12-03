@@ -11,7 +11,7 @@
   "raw_qemu_exit": 33,
   "timed_out": false,
   "command": [
-    "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu/qemu-system-x86_64",
+    "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu/qemu-system-x86_64",
     "-machine",
     "pc-q35-8.2",
     "-accel",
@@ -441,8 +441,8 @@
       }
     }
   },
-  "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/run/system-normal-aefd7ed50b4249008a63659c5a569645",
-  "volume_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/run/system-image-11289c5badf548f9972cdc2828a40ecf",
+  "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/run/system-normal-aefd7ed50b4249008a63659c5a569645",
+  "volume_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/run/system-image-11289c5badf548f9972cdc2828a40ecf",
   "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
   "after_sha256": "3b953375a886659ced722718cc16a1d864c3f635ace88151c5d2de3a0d485205",
   "firmware_sha256": {
