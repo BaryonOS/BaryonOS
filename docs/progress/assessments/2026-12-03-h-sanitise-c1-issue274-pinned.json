@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "53f26b44668067ce802620d42b4fec9bfa5bca9a",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/h-sanitise-c1-issue274-pinned",
+  "task": "H sanitisation, C1 route: in-place placeholder redaction of five files pinned only by dated issue274 inventories (#667 issuecomment-7342729293)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Five H evidence and verification files (xhci-pci-probe-2026-11-03 README.md, drivers/acpi-power/verification/register-mask.md, drivers/usb/verification/boot-interface-binding.md, framing-boundaries.md and hid-boot-reports.md) lost a local account home path, replaced in place with a placeholder; each file records the change in a dated note naming the five issue274 inventories that keep its original blob ID and the commits where it verifies. No evidence result, live hash binder or acceptance record changed. No criterion is accepted or reopened."
+}

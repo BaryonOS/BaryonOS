@@ -197,7 +197,7 @@ Geen upstreamcode/specificatietekst overgenomen.
 Vanuit `/tmp/nieuw-os-driver-usb-interface`:
 
 ```sh
-export PATH=/home/simon/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
+export PATH=<home>/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
 export CC=/tmp/nieuw-os-c-toolchain/bin/cc
 export CARGO_TARGET_DIR="$PWD/build/hid-interface-host"
 cargo +1.90.0 test --offline --locked --manifest-path drivers/usb/Cargo.toml
@@ -230,3 +230,22 @@ Geen centrale writes of scorepunten. Native USB/hardware/menselijke
 acceptatie niet uitgevoerd; kernel-execution/xHCI-enumeration zijn de
 runtimeafhankelijkheden. Rollback: verwijder uitsluitend de module/export,
 de eigen tests en dit bewijsbestand.
+
+## Sanitisation note
+
+Sanitisation note (2026-12-03T10:24Z): the local account's home path was replaced in place
+with the placeholder `<home>/` under the C1 route of the owner sanitisation
+decision (#667 issuecomment-7342729293). No other byte changed. This file is
+listed in no `SHA256SUMS` or manifest and no signature or accepted criterion
+cites it. Its prior git blob ID `ac29da46f5378cf367e62a2e157445aae9a95feb` is named only in five dated
+issue274 inventories, which keep that original blob ID as a statement about
+their own pinned commit; no workflow runs the issue274 checkers:
+
+- `docs/verification/issue274-archive-entrypoints-20261118/coverage.json` (pinned to `221d0322fe4a53070eec72982d8382f4ee1cf47f`)
+- `docs/verification/issue274-combined-language-20261118/coverage.json` (pinned to `2073e4affd8a46a4bd0a1b95bcb06f7c2b0062c2`)
+- `docs/verification/issue274-combined-language-20261118/collector.json` (pinned to `2073e4affd8a46a4bd0a1b95bcb06f7c2b0062c2`)
+- `docs/verification/issue274-hardened-integrity-20261118/output/coverage.json` (pinned to `c99c872d2a93372f1a514495153deaba7517bbd7`)
+- `docs/verification/issue274-language-coverage-20261118/coverage.json` (pinned to `68757cd2a2f313972609f9573f6cc10d45541b85`)
+
+The prior bytes verify at base commit `53f26b44668067ce802620d42b4fec9bfa5bca9a` and at each inventory's own
+pin. This is a sanitised file, not the original.
