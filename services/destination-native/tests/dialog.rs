@@ -178,7 +178,8 @@ fn a_formatted_scope_fails_step_zero() {
 fn every_reply_mutation_is_refused() {
     let id_byte = 64; // first data byte
                       // Each case flips bit 0 of the listed bytes, killing one check of Script::reply.
-    let cases: [(u8, &[usize], Failure); 9] = [
+    let cases: [(u8, &[usize], Failure); 10] = [
+        (0, &[0], Failure::Echo(0)),        // wire version 1 -> 0
         (0, &[2], Failure::Echo(0)),        // operation
         (0, &[16], Failure::Echo(0)),       // epoch
         (1, &[8], Failure::Echo(1)),        // request ID
