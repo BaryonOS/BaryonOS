@@ -1,7 +1,10 @@
 # S09 — Owner binding of backup entries (O12) (design specification, draft)
 
-**Status:** revision 1, design draft only. Revision 1 folds in U's answers to
-Q2–Q5 of [#610 (U)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383201321); B's answers to Q1, Q2 and Q5 are pending. Nothing in this document is
+**Status:** revision 2, design draft only. Revision 1 folded in U's answers to
+Q2–Q5 of [#610 (U)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383201321). Revision 2 folds in B's answers: Q1 YES as the direction with
+conditions Q1-1 to Q1-6, the route staying closed until B's per-user recovery
+design exists ([#610 (B, Q1)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383959569)),
+and Q2 and Q5 GO with conditions ([#610 (B, Q2/Q5)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383968158)). Nothing in this document is
 implemented, and it grants no capability. The kickoff is on
 [#610 (issuecomment-7382963102)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7382963102).
 The S parts below are S's interface decisions, marked *[S decision]*. Parts
@@ -52,13 +55,16 @@ against a party that reads the device directly: the v1 archive is plaintext
   input. It is never reissued: removal tombstones it.
 - **Session source** ([#564, U](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7227275832)).
   Only the authenticated session supplies the ID, and an app cannot name or
-  replace it. Without an authenticated session nothing is sealed (B: -28
-  `NOT_AUTHENTICATED`, allocated by H).
+  replace it. Without an authenticated session nothing is sealed. B's #564
+  answer named -28 `NOT_AUTHENTICATED` (allocated by H) for the portal's SEAL
+  path; section 3 records that it has no user in this design.
 - **Equality only.** The service compares the ID for equality (V6, V8). The
   ID confers no authority on its own.
 - **Removal order.** Revoke remembered VERIFY consent for the ID at the
   destination first, then tombstone the ID. A missing or unconfirmed
-  revocation is never presented as completed.
+  revocation is never presented as completed. Because this design fixes the
+  ID at BIND (section 3), the same step also UNBINDs every lane whose binding
+  carries the ID before the tombstone exists (B, Q5-3).
 
 ## 3. One source per operation *[S decision]*
 
@@ -88,15 +94,42 @@ operation lane (op 9), for export, verify and restore alike.
   (extending 3.3 item 2 and 4.3).
 - **SEAL** writes the export binding's owner ID into the owner table in the
   same commit as the record. The SEAL wire form stays as in
-  [S09-CATALOG-V2.md](S09-CATALOG-V2.md) 5.4: no owner field in SEAL.
+  [S09-CATALOG-V2.md](S09-CATALOG-V2.md) 5.4: no owner field in SEAL, so no
+  portal request names an owner.
+- **Control lane only (B, Q5-1).** An owner-bearing BIND exists only on the
+  control lane, because BIND is permitted only there
+  ([S09-DESTINATION-SERVICE.md](S09-DESTINATION-SERVICE.md) 4.1). An
+  operation lane can neither set nor change an owner.
+- **Fixed for the binding's life (B, Q5-2).** The owner ID of a lane binding
+  changes only through UNBIND followed by a BIND with a higher generation
+  (`Busy` and `Stale` as on `main`).
+- **Removal, sign-out and lock (B, Q5-3).** Removal UNBINDs every lane bound
+  to the ID before the tombstone (section 2). The dialog issues no BIND for
+  an ID unless its session is Active; B adopts U's Q3 conditions 1 and 2 as
+  trust conditions. *[proposed by S; U decides the user meaning]* Sign-out
+  UNBINDs the profile's lanes like removal. On lock, a lane that is already
+  bound may finish its running operation, because keys stay in memory while a
+  locked session is awake ("Locking" row of
+  [PROFILES-AND-USERS.md](PROFILES-AND-USERS.md)); no new BIND is issued until
+  the session is Active again.
+- **-28 `NOT_AUTHENTICATED` (B, Q5-5).** With the ID fixed at BIND, the SEAL
+  path no longer checks a session: SEAL without a bound export lane is
+  already `Access` -5, and the dialog issues no BIND without an Active
+  session. S therefore records -28 as unused by the destination service in
+  this design. The allocation stays H's; S requests no change to it.
 
 **Change against the earlier wording.** [S09-CATALOG-V2.md](S09-CATALOG-V2.md)
 section 7 and B's answer on #564 say "the portal passes the ID in SEAL". This
 design moves the hand-over from the portal (export lane) to the trusted
 dialog (control lane, BIND). The trust property B and U fixed is unchanged:
 the ID still comes only from the authenticated session, and an app still
-cannot set it. The trusted component that touches the ID is now one with
-fewer rights. U agreed (Q5, [#610 (U)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383201321)); B's confirmation is pending.
+cannot set it. The ID now moves into the component that already decides
+every other field of the grant, and the portal no longer handles it. (The
+dialog holds the control lane, which carries more destination authority than
+a portal lane; the gain is fewer components touching the ID, not fewer
+rights.) U agreed (Q5, [#610 (U)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383201321)); B gave GO (Q5), replacing item 2 of B's #564 answer.
+Items 1 (issuer), 3 (unowned value) and 5 (equality only) of that answer
+stand.
 The section 7 sentence is aligned in a later catalog-v2 edit once this
 draft is accepted, so that the two files do not diverge in flight.
 
@@ -151,9 +184,17 @@ already holds and needs no new rule.
 return only records whose owner ID equals the filter. The cursor rule is
 unchanged: a cursor is a record index, and filtered records are skipped like
 records that are not visible. Without a filter, the control lane sees all
-records, as in v1. The trusted dialog always sends the requesting profile's
-filter; the unfiltered form is for the administrator view only (section 6,
-Q2).
+records, as in v1 (for LIST only in the test profile, see below). The
+trusted dialog always sends the requesting profile's
+filter.
+
+- **No unfiltered LIST in production (B, Q2-3; S decision).** LIST is the
+  only form that carries labels. Outside the explicit test profile
+  (`DEST:ID:TEST-ONLY`), the service refuses a control-lane LIST without a
+  filter with `Access` -5, as an operation check after check 7. The
+  administrator view uses META, which has no label field (section 6). An
+  unfiltered META stays permitted. The service refusal is chosen over a
+  dialog-only rule, so that the property does not depend on dialog code.
 
 The control-lane holder is the trusted dialog, so the service filter is
 defence in depth, not the trust boundary. What stays visible across profiles
@@ -165,7 +206,7 @@ another profile's entries are not visible.
 - INFO reports the number of sealed entries and the free sectors of the
   whole destination.
 
-## 6. DELETE and the administrator *[S decision on the wire; right proposed, Q2]*
+## 6. DELETE and the administrator *[S decision on the wire; right GO by U and B, Q2]*
 
 DELETE carries the requester's owner ID in its 16 data bytes. Its owner check
 closes the open item of [S09-CATALOG-V2.md](S09-CATALOG-V2.md) 5.4 and runs
@@ -175,7 +216,7 @@ last in DELETE's refusal order, after the bound-lane `Busy`:
 |---|---|---|---|
 | 1 | user confirmed this entry in the trusted dialog | entry owner = requester, else `Access` -5 | not refused; the dialog warns |
 | 2 | retention policy | entry owner = requester (the profile whose rule runs), else `Access` -5 | applies: refuses the requester's last verified `sealed` record |
-| 3 | administrator space management *[proposed, Q2]* | requester owner ID must be all-zero, else `Invalid` -1; any entry owner | not refused; the dialog warns |
+| 3 | administrator space management *[GO, Q2]* | requester owner ID must be all-zero, else `Invalid` -1; any entry owner | not refused; the dialog warns |
 
 - Origin 3 is the dialog's claim, issued only after the administrator
   password prompt in the trusted system window (PROFILES-AND-USERS.md,
@@ -185,16 +226,31 @@ last in DELETE's refusal order, after the bound-lane `Busy`:
   the only route to unowned or orphaned entries.
 - The administrator view uses META without a filter. It shows entry ID, time
   and state, never labels. LIST without a filter is not offered to the
-  administrator (U, Q4). This follows the administrator rule
+  administrator (U, Q4), and the service refuses it in production
+  (section 5, B Q2-3). This follows the administrator rule
   of [PROFILES-AND-USERS.md](PROFILES-AND-USERS.md): the administrator may
   wipe a user and their data, but may not read content or document names.
-  U agreed on the user meaning (Q2, [#610 (U)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383201321)); B's trust answer is
-  pending.
+  U agreed on the user meaning (Q2, [#610 (U)](https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7383201321)). B gave GO on the trust side
+  (Q2): origin 3 stays inside the administrator's right to wipe a user and
+  remove NAS copies, so it is not a broadening.
+- **Origin 3 is the only administrator route (B, Q2-1).** The administrator
+  gets no RESTORE, VERIFY or READ, and no label or document name, over
+  another profile's entries or any orphaned class.
+- **Fresh elevation per confirmation (B, Q2-2).** Each origin-3 DELETE
+  confirmation follows its own administrator prompt in the trusted system
+  window and lists the entries it removes by entry ID, time and class. There
+  is no standing, remembered or session-wide origin-3 permission.
 - **Owner notice (U requirement, before R8).** An entry that an
   administrator removed is never shown to its owner as if it never existed.
   The owner's next backup view says that an administrator removed N
   backups, without names. This needs no wire change. S defines the
   mechanism before R8 production activation; it does not block this design.
+- **Honest limit (B, Q2-4).** Origin 3 with an all-zero requester is the
+  dialog's claim; the service cannot tell an administrator from a
+  compromised dialog. The owner notice is a transparency property towards
+  the owner. It is not a guarantee against an administrator who controls the
+  device and can also erase the registry, and no document may present it as
+  one.
 
 ### 6.1 Classes in the administrator view *[decided by U, Q4]*
 
@@ -231,34 +287,64 @@ The remembered permission record already names an owner
 - A remembered permission whose owner ID has been tombstoned is void. The
   removal order of section 2 revokes it before the tombstone exists.
 
-## 8. Restore after loss of the owner profile *[proposed; B Q1]*
+## 8. Restore after loss of the owner profile *[direction accepted by B, Q1; route closed]*
 
 This is the constraint that drives the design. After a reinstall, or after
 the profile store is lost, a new profile has a new ID. Every entry of the old
 profile is then orphaned exactly when the backup is needed.
 
-- **Proposal.** The owner ID is part of the profile state that the recovery
-  key restores ([PROFILES-AND-USERS.md](PROFILES-AND-USERS.md), "Recovery").
-  A reinstall plus the recovery key re-creates the same ID, and BIND then
-  succeeds for that profile's entries. There is no other claim route in v1:
-  no administrator re-assignment, and no import of a foreign ID.
-- **Dependency.** Per-user key state does not exist yet. B01 has two fixed
+- **Direction (B, Q1: YES).** The owner ID is part of the profile state that
+  the recovery key restores ([PROFILES-AND-USERS.md](PROFILES-AND-USERS.md),
+  "Recovery"). A reinstall plus the recovery key re-instates the same ID from
+  the recovery record, and BIND then succeeds for that profile's entries.
+  B's conditions bind any design or implementation of the route:
+  - **Q1-1. Re-instate, never recompute.** The issuer rules of section 2
+    stand. The ID is read back from a record authenticated under the
+    recovery secret; it is never derived from a key, password or the TPM,
+    and never used as KDF input.
+  - **Q1-2. Entitlement from the recovery secret, not from the ID.** The ID
+    is not a secret and the v1 destination stores it in plaintext. The route
+    never accepts an ID from the destination (owner table, catalog, INFO or
+    META), a dialog field, the administrator or another device's registry. A
+    record that opens under a presented secret is not enough either: the
+    route must prove possession of the secret that was bound to that ID
+    before the loss (FR-S02 applied to the owner ID).
+  - **Q1-3. Record location open.** Where the record survives once the
+    profile store is gone, and its verifier, are part of B's per-user key and
+    recovery design. Any catalog field that design needs is S's interface.
+  - **Q1-4. One live holder.** The route refuses an ID that the target
+    registry holds as live or as tombstoned. Residual accepted by B: a
+    reinstall also loses the registry and its tombstones, so a recovery-key
+    holder can re-instate a removed account's ID on a fresh installation and
+    regain the entries that nobody DELETEd. These are that account's own
+    backups; origin-3 DELETE removes them.
+  - **Q1-5. No claim before the route exists.** Until the route is
+    implemented with negative tests, no document, dialog or evidence claims
+    restore after profile loss.
+  - **Q1-6. No other claim route.** No administrator re-assignment, no import
+    of a foreign ID and no escrow.
+- **Route closed.** Per-user key state does not exist yet. B01 has two fixed
   key domains, and B02 holds one `master[32]` per volume
-  ([PROFILES-AND-USERS.md](PROFILES-AND-USERS.md), status table). This route
-  therefore needs B's profile-recovery design. Until then the recovery
-  scenario is open, and no document may claim restore after profile loss.
+  ([PROFILES-AND-USERS.md](PROFILES-AND-USERS.md), status table). The route
+  therefore stays closed until B's per-user recovery design exists. This is
+  not an owner item unless that design needs a holder other than the user's
+  own devices or media.
+- **P04 B6 is separate.** The cross-installation identity is the owner ID,
+  re-instated only through this route. The kernel `user_id` is unique only
+  within one installation (A03 6); P04 B6 (a retained NAS `NOSUSER1` record
+  matched by `user_id`) stays a P open item.
 - **TEST label.** In every current profile the recovery secret is a public
   TEST constant ([B01-KEYRING-LOCK.md](B01-KEYRING-LOCK.md) 4, F2). Any
   native evidence of this route in a TEST profile carries that label and
   claims no confidentiality.
 - **Reinstall hint (U, Q4 item 4).** If a profile has no own entries on a
   destination whose INFO reports sealed entries, the restore dialog says:
-  "Op deze bestemming staan back-ups die niet bij dit account horen. Heb je
-  Baryon opnieuw geïnstalleerd? Herstel dan je account met je herstelsleutel
-  om je eigen back-ups weer te zien." It reveals no count, label or time of
-  other entries. If B answers Q1 "no", the second and third sentences are
-  dropped, and the dialog says only that these backups cannot be restored
-  with this account.
+  "Op deze bestemming staan back-ups die niet bij dit account horen." It
+  reveals no count, label or time of other entries. Until the route above is
+  implemented (Q1-5), the dialog says only that these backups cannot be
+  restored with this account. The sentences "Heb je Baryon opnieuw
+  geïnstalleerd? Herstel dan je account met je herstelsleutel om je eigen
+  back-ups weer te zien." ship only with the implemented route.
 - **Without recovery.** If the recovery key is lost too, the entries stay
   orphaned. They can only be removed by the administrator (origin 3). This
   matches the no-escrow rule of
@@ -266,16 +352,21 @@ profile is then orphaned exactly when the backup is needed.
 
 ## 9. Open questions (answers on #610)
 
-- **B, Q1.** Is the owner ID part of the state the recovery key restores
-  (section 8)? Proposed: yes.
-- **B with U, Q2.** Does the administrator get only DELETE (origin 3) over
-  another profile's entries, never labels, RESTORE or VERIFY? U: GO, with
-  the owner notice of section 6. B: pending.
+- **B, Q1.** Answered by B: YES as the direction, with conditions Q1-1 to
+  Q1-6; the route stays closed until B's per-user recovery design exists
+  (section 8).
+- **B with U, Q2.** Answered: U GO with the owner notice; B GO with Q2-1 to
+  Q2-4 (sections 5 and 6).
 - **U, Q3 (C2).** Answered by U: section 3, identity source.
 - **U, Q4.** Answered by U: section 6.1 and the reinstall hint of section 8.
-- **B and U, Q5.** The hand-over moves from the portal (SEAL) to the trusted
-  dialog (BIND) in section 3. U: GO, with the named-account condition.
-  B: pending.
+- **B and U, Q5.** Answered: U GO with the named-account condition; B GO
+  with Q5-1 to Q5-5 (sections 2 and 3).
+- **U, open (non-blocking).** Because of Q1-4, a *removed* account's entries
+  may still be restorable on another installation with that account's
+  recovery key. U decides whether the *removed* DELETE confirmation carries
+  the same warning as *unknown* (section 6.1).
+- **U, open.** The user meaning of the sign-out and lock rule proposed in
+  section 3.
 
 ## 10. Negative test matrix (proposed rows)
 
@@ -295,13 +386,19 @@ collide with the N rows of the destination service.
 | N-O12-9 | dialog acting for session A passes session B's `user_id` | the owner ID of A is bound, or the request is refused; B's ID is never bound (dialog and session-service model) |
 | N-O12-10 | requesting session Locked, Suspended or signed out | no owner ID; no BIND is issued; no all-zero fallback outside the test profile |
 | N-O12-11 | administrator view over unowned, removed and unknown entries | each shows its class copy and only DELETE; only the *unknown* DELETE confirmation carries the recovery-key warning; no label or document name appears for any class |
+| N-O12-12 | recovery with secret S_B and a record that names A's ID *[pending B's recovery design]* | no ID is re-instated; no BIND for A's entries follows |
+| N-O12-13 | recovery of an ID that the registry holds as live or as tombstoned *[pending B's recovery design]* | refused; the registry is unchanged |
+| N-O12-14 | BIND with `length` 16 or 32 on an operation lane | `Access` -5 at check 6; no binding; the owner table is unchanged |
+| N-O12-15 | export lane bound for A; A is removed; the lane then sends SEAL | `Access` -5 because the lane is unbound; no record carries A's ID |
+| N-O12-16 | production build: control-lane LIST without a filter | `Access` -5; no reply data; an unfiltered META is still answered without labels |
 
 All rows are host-model rows first. Native rows follow the catalog-v2 route
 ([S09-CATALOG-V2.md](S09-CATALOG-V2.md) 10).
 
 ## 11. Route
 
-1. B answers Q1, Q2 and Q5 on #610 (U answered Q2–Q5).
+1. B answered Q1, Q2 and Q5 on #610 and U answered Q2–Q5; U's two open
+   items of section 9 remain.
 2. S aligns [S09-CATALOG-V2.md](S09-CATALOG-V2.md) section 7, the 5.4
    DELETE row, and the 2.2 field-rule table of
    [S09-DESTINATION-SERVICE.md](S09-DESTINATION-SERVICE.md) with the accepted
