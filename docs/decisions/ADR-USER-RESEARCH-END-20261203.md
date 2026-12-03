@@ -1,0 +1,66 @@
+# ADR-USER-RESEARCH-END-20261203 — Human user research once, near the end of the roadmap
+
+**Status:** accepted (category A, decided by the project owner). This ADR
+records the project owner's decision of 3 December 2026, 16:20Z, relayed by the
+PR guard in
+[#667 issuecomment-7384678414](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7384678414).
+The guard's inventory of affected texts is in the same comment. G records the
+decision under ADR-GOVERNANCE-AUTONOMY-20261127, item 6. This ADR amends the
+timing in ADR-U-OWNER-20261127 for the U06 study; the content of that ADR
+(consent, privacy procedure, Dutch SUS, KVM reference profile, the owner
+arranging participants) is unchanged.
+
+**Problem:** several open criteria (U03, U04, U05) depend partly on human user
+evidence that only the U06 study can supply. That study needs a frozen,
+coherent product. As a result, interim criteria stay open on a precondition
+that cannot be met until near the end of the roadmap. The evidence-level rule
+in `docs/PROGRESS.md` also leaves open which criteria require a user study.
+
+**Decision:**
+
+1. **One final human evaluation.** Human user research is planned once, near
+   the end of the roadmap. It is not requested per program, function or
+   individual criterion.
+2. **Precondition.** Human evaluation starts only when a complete, working test
+   OS is available as one coherent product. Pilot and recruitment work for U06
+   is deferred until then.
+3. **Interim criteria.** Interim criteria are assessed on their applicable code,
+   native and hosted tests, and other technical evidence. "Understandable" in an
+   interim criterion is assessed on native evidence and the documented copy
+   rules, not on a user study.
+4. **Criterion amendment (rubric version 2).** Points and weights are unchanged.
+   - **U03:** "understandable" is met by native N and V evidence; the
+     remaining-acceptance text records this. The acceptance text is unchanged.
+   - **U04:** the participant accessibility task tests move to the final human
+     evaluation (U06). Native keyboard-only, screen-reader chain, scaling/zoom,
+     contrast and reduced-motion evidence stay fully required.
+   - **U05:** the human acceptance of the recovery copy moves to the final human
+     evaluation (U06). "Understandable" is assessed under item 3.
+   - **U06:** the acceptance text is unchanged. U06 is the final human
+     evaluation; its precondition is item 2.
+   - **`docs/PROGRESS.md`:** the evidence-level rule stays as written. A user
+     study is required only where a criterion still requires one after this
+     amendment, which leaves only U06.
+5. **Not affected.** B05 (external expert security review) is an independent
+   security audit, not user research, and stays fully required. H03 and R02
+   ("usability … budgets") are measured technical budgets on physical hardware,
+   not user studies. No technical, native, hosted, hardware or Security Floor
+   (ADR-035) requirement changes, and D1 to D3 are unchanged.
+6. **Roles.**
+   - U owns the user-facing meaning and drafts the amended gate and
+     remaining-acceptance texts.
+   - B reviews that no security requirement is lowered.
+   - The `tracks` acceptance texts and `rubric_version` in `docs/progress.json`
+     are guard-only keys (`tools/progress.py`, `GUARD_ONLY_KEYS`); the PR guard
+     makes those edits. The `delivery_review` remaining texts are changed by
+     their criterion owner (U).
+   - The PR guard grants points under the amended texts only after the
+     amendment lands, and never retroactively without fresh evidence.
+
+**Consequences:** U03, U04 and U05 can be accepted on technical evidence once
+their remaining technical items are met. Usability findings that would have
+come from interim studies arrive later, in one study of the whole product; the
+risk is a larger rework batch after U06. U06 stays open until that study runs.
+
+**Rollback:** a newer owner decision that restores per-criterion user studies.
+Reverting this file alone does not withdraw the owner decision.
