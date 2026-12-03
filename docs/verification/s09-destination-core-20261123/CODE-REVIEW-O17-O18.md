@@ -1,7 +1,7 @@
 # Review S09-DEST-O17-O18-REVIEW-1: O17 (a), O18 and the ungated revision-4 items in `services/destination`
 
 - **Date:** 23 November 2026
-- **Base:** `8f387ea1` (the uncommitted `git diff HEAD` in `/home/simon/projects/BaryonOS-worktrees/s09-destination-core`)
+- **Base:** `8f387ea1` (the uncommitted `git diff HEAD` in `<home>/projects/BaryonOS-worktrees/s09-destination-core`)
 - **Reviewer:** an independent AI reviewer that did not write the change. This is an AI review, not a human audit.
 - **Authority:** the change was judged against `docs/implementation/S09-DESTINATION-SERVICE.md` revision 4 plus the owner decisions of 23 November 2026 (O17 (a), O18). The sections checked were: 2.7 step 3, "Stale valid content", the failure paragraph after step 5, the O16 and O18 paragraphs, the broker contract, section 6 rows N26, N33, N35 and N37, the section 9 CODE-DELTA (revision 4) table and P12.
 
@@ -94,7 +94,7 @@ No required findings:
 
 ## Mutation evidence
 
-All mutants ran in a scratch copy under `/tmp/claude-1000/-home-simon-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/mut`. The script was `/tmp/claude-1000/-home-simon-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/mutate.py`. Each mutant is a single-occurrence replacement, run with `cargo +1.100.0 test --locked -p destination-core --no-fail-fast`, then restored. The restoration was checked by sha256: `service.rs` `d1a437c1422a15d7…` and `common/mod.rs` `99613cc2340ede40…` were identical before and after every run.
+All mutants ran in a scratch copy under `/tmp/claude-1000/-home-<user>-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/mut`. The script was `/tmp/claude-1000/-home-<user>-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/mutate.py`. Each mutant is a single-occurrence replacement, run with `cargo +1.100.0 test --locked -p destination-core --no-fail-fast`, then restored. The restoration was checked by sha256: `service.rs` `d1a437c1422a15d7…` and `common/mod.rs` `99613cc2340ede40…` were identical before and after every run.
 
 | Mutant | Rule | Result | Killing tests |
 |---|---|---|---|
@@ -131,7 +131,7 @@ All gates ran from the worktree with `CARGO_TARGET_DIR=…/target-dc`.
 | `cargo +1.90.0 clippy --locked -p destination-core --all-targets -- -D warnings` | 0 | |
 | `python3 -B -m unittest discover -s tests -p 'test_volume_*.py'` | 0 | 109 tests, OK; the one skip is `RustCrossCheck.test_rust_images` ("DEST_ORACLE_OUT not set"), which is run separately below |
 | `python3 -m compileall -q tools/destination_disk.py` | 0 | |
-| `DEST_ORACLE_OUT=<fresh mktemp -d> cargo +1.100.0 test --locked -p destination-core --test oracle_images` | 0 | 30 `.expect` files plus images written to `/tmp/claude-1000/-home-simon-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/oracle.cJc83R` |
+| `DEST_ORACLE_OUT=<fresh mktemp -d> cargo +1.100.0 test --locked -p destination-core --test oracle_images` | 0 | 30 `.expect` files plus images written to `/tmp/claude-1000/-home-<user>-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/oracle.cJc83R` |
 | `DEST_ORACLE_OUT=<same> python3 -B -m unittest tests.test_volume_destination_disk.RustCrossCheck -v` | 0 | `test_rust_images ... ok`; the test iterates every `*.expect` in the directory (30) |
 | Extra, P10 indicative: `cargo +1.90.0 clippy --locked -p destination-core --lib --target x86_64-unknown-none -- -D warnings` | 0 | Local only; the hosted gate is still a lead-owned workflow change |
 

@@ -1,4 +1,4 @@
-   Compiling nieuw-os-keyring-random-client v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/sdk/keyring-random-client)
+   Compiling nieuw-os-keyring-random-client v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/sdk/keyring-random-client)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
      Running unittests src/lib.rs (target/security-ipc/debug/deps/nieuw_os_keyring_random_client-d7d7990876d3e37f)
 
