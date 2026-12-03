@@ -169,6 +169,9 @@ struct Store {
     /// when the kernel launches an entry and cleared when that PID is torn
     /// down. The only source of a process's principal (never its slot).
     launched: [Option<(u64, usize)>; 3],
+    /// Test 13, entry != slot: the registry grant count before the holder
+    /// entry was relaunched into the peer slot, while that process lives.
+    relaunch: Option<u16>,
     /// The one process linked to PDPT entry 2, with its binding.
     link: Option<(u64, Binding)>,
     tables: [u64; TABLES],
@@ -201,6 +204,7 @@ static mut STORE: Store = Store {
     },
     grants: [None; 4],
     launched: [None; 3],
+    relaunch: None,
     link: None,
     tables: [0; TABLES],
     stage: 0,
@@ -1026,11 +1030,16 @@ fn take_exit(slot: usize, why: &[u8]) {
     require(code == 0, why);
 }
 fn respawn(s: &mut State, slot: usize) {
+    launch(s, slot, slot);
+}
+/// Launch manifest `entry` as a new process in the dead `slot` (every slot
+/// runs the same probe image, so any entry fits any slot).
+fn launch(s: &mut State, slot: usize, entry: usize) {
     require(s.processes[slot].status == Status::Dead, b"RESPAWN_LIVE");
     s.fault = false;
     s.exited = false;
     s.spawn_process(slot);
-    register(s, slot, slot);
+    register(s, slot, entry);
 }
 fn print_digest(prefix: &[u8], digest: &[u8; 32]) {
     serial::write(prefix);
@@ -1560,20 +1569,45 @@ fn step(s: &mut State) -> bool {
             }
             take_fault(PEER, 4, BASE, b"PEER_FAULT");
             pass(b"PEER_DENIED");
-            respawn(s, PEER);
+            // The peer slot stays empty: test 13 relaunches the holder entry
+            // into it, so the lifetime count is unchanged. The fault is handled.
+            s.fault = false;
         }
         // Test 13: the holder exits while linked; exit unlinks first.
         42 => {
-            if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
+            if store().relaunch.is_none() {
+                if !run_fatal(s, HOLDER, EXIT, [0; 6]) {
+                    return false;
+                }
+                take_exit(HOLDER, b"LINKED_EXIT");
+                require(links() == 0 && store().link.is_none(), b"LINKED_EXIT_COUNT");
+                // B (R3c wiring): the key is the launch record, not the slot;
+                // the dead slot has none, so it gets nothing, before any
+                // engine call.
+                require(
+                    engine_unchanged(|| grant(s, HOLDER, Right::Map)) == Err(()),
+                    b"DEAD_SLOT_GRANT",
+                );
+                // B (R3c wiring, entry != slot): the holder entry relaunched
+                // into the peer slot gets the holder's MAP grant; keyed on the
+                // slot it would be the App peer and be refused.
+                let before = store().registry.grants();
+                launch(s, PEER, HOLDER);
+                require(
+                    grant(s, PEER, Right::Map).is_ok() && store().registry.grants() == before + 1,
+                    b"ENTRY_NOT_SLOT_GRANT",
+                );
+                store().relaunch = Some(before);
+            }
+            if !run_fatal(s, PEER, EXIT, [0; 6]) {
                 return false;
             }
-            take_exit(HOLDER, b"LINKED_EXIT");
-            require(links() == 0 && store().link.is_none(), b"LINKED_EXIT_COUNT");
-            // B (R3c wiring): the key is the launch record, not the slot; the
-            // dead slot has none, so it gets nothing, before any engine call.
+            take_exit(PEER, b"RELAUNCH_EXIT");
+            // Its exit clears the launch record and the grant.
             require(
-                engine_unchanged(|| grant(s, HOLDER, Right::Map)) == Err(()),
-                b"DEAD_SLOT_GRANT",
+                store().relaunch.take() == Some(store().registry.grants())
+                    && store().launched.iter().flatten().all(|r| r.1 != HOLDER),
+                b"RELAUNCH_CLEARED",
             );
             pass(b"EXIT_WHILE_LINKED");
             respawn(s, HOLDER);
@@ -1684,13 +1718,8 @@ fn step(s: &mut State) -> bool {
             }
             take_exit(HOLDER, b"FINAL_HOLDER_EXIT");
         }
-        59 => {
-            if !run_fatal(s, PEER, EXIT, [0; 6]) {
-                return false;
-            }
-            take_exit(PEER, b"FINAL_PEER_EXIT");
-            finish(s);
-        }
+        // The peer slot has been empty since test 13 (see stage 41).
+        59 => finish(s),
         _ => fail(b"STAGE"),
     }
     true
