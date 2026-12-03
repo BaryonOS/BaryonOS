@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "e831d16c56eea9fa4a768fafec8ede00c8a7c97a",
+  "assessment_basis": "parent_commit",
+  "branch": "g/role-responsibilities-20261202",
+  "task": "Record G's responsibilities and PDCA cycle (owner decisions of 2 Dec 2026) in the G role contract",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Role-contract documentation only; no criterion, implementation or evidence changes."
+}

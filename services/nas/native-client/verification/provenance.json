@@ -1,0 +1,106 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "c5eb6529b352de27a7aa56068e9a9d4496d5088c",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "README.md",
+      "original_sha256": "8865a3f252654a69af1fccaf854dc279b8e45bf1a13dffab7498a3bed01ced87",
+      "sanitised_sha256": "c2fd71d73145da02334ff52a3ad82eace2f8bbac55336a6565aa53ecaa8dcb70",
+      "reason": "paths"
+    },
+    {
+      "path": "build-report.json",
+      "original_sha256": "c15a5b2ae5897abf96a686add2aa3827744bddf797fb13a4c6ed9fdab137c231",
+      "sanitised_sha256": "f08639e0b5a5f11e14589798fe78f8a234ccf26cb79aa8dd7296ea92d471bf64",
+      "reason": "paths"
+    },
+    {
+      "path": "checks.log",
+      "original_sha256": "c09c4c16bf01a4dbd6df97c3ad49e3de39bd4053bb944089d7f4de433eb11013",
+      "sanitised_sha256": "cc218428649ab452d01404636c86253ebd61c8728ac8702f6a9203cd3c304527",
+      "reason": "paths"
+    },
+    {
+      "path": "evidence.sha256",
+      "original_sha256": "d7b60c70e40946621058af5cb8e45323a5e60684d1c466d889acbfc63fb8c1cc",
+      "sanitised_sha256": "9369f68510a56b1bc485c56693b111818c18a894b0364fe0e56f969e27ad91ca",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "pr-body.md",
+      "original_sha256": "71e1491f8db8716e26573199aea5e3023ec436729998bdde72397b5918a2dd28",
+      "sanitised_sha256": "2ac554359e412762b106908248e389251fbd5ce2efeb0a63f9f542626cd225de",
+      "reason": "paths"
+    },
+    {
+      "path": "stack-gates.log",
+      "original_sha256": "fffd90029f0a38cb507bdf74a28b9d89e442cdfb39c2c8791fd272b65038397b",
+      "sanitised_sha256": "9ab08816056d2a5953a8525aeb322fe0d1291cec6512466cf8ce973b4457f505",
+      "reason": "paths"
+    },
+    {
+      "path": "stacked-build-report.json",
+      "original_sha256": "d9f1cbb50a31718f3821c2c233ac1eeb5d4d215724f820c88068d3733038b430",
+      "sanitised_sha256": "a2662e951783974483d204677a07bad1345e5dac55fcdbc5ff4b3bb099f159f2",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "evidence.sha256",
+      "binds": "README.md",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "8865a3f252654a69af1fccaf854dc279b8e45bf1a13dffab7498a3bed01ced87",
+      "new_sha256": "c2fd71d73145da02334ff52a3ad82eace2f8bbac55336a6565aa53ecaa8dcb70"
+    },
+    {
+      "binder": "evidence.sha256",
+      "binds": "build-report.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "c15a5b2ae5897abf96a686add2aa3827744bddf797fb13a4c6ed9fdab137c231",
+      "new_sha256": "f08639e0b5a5f11e14589798fe78f8a234ccf26cb79aa8dd7296ea92d471bf64"
+    },
+    {
+      "binder": "evidence.sha256",
+      "binds": "checks.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "c09c4c16bf01a4dbd6df97c3ad49e3de39bd4053bb944089d7f4de433eb11013",
+      "new_sha256": "cc218428649ab452d01404636c86253ebd61c8728ac8702f6a9203cd3c304527"
+    },
+    {
+      "binder": "evidence.sha256",
+      "binds": "pr-body.md",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "71e1491f8db8716e26573199aea5e3023ec436729998bdde72397b5918a2dd28",
+      "new_sha256": "2ac554359e412762b106908248e389251fbd5ce2efeb0a63f9f542626cd225de"
+    },
+    {
+      "binder": "evidence.sha256",
+      "binds": "stack-gates.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "fffd90029f0a38cb507bdf74a28b9d89e442cdfb39c2c8791fd272b65038397b",
+      "new_sha256": "9ab08816056d2a5953a8525aeb322fe0d1291cec6512466cf8ce973b4457f505"
+    },
+    {
+      "binder": "evidence.sha256",
+      "binds": "stacked-build-report.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "d9f1cbb50a31718f3821c2c233ac1eeb5d4d215724f820c88068d3733038b430",
+      "new_sha256": "a2662e951783974483d204677a07bad1345e5dac55fcdbc5ff4b3bb099f159f2"
+    }
+  ],
+  "tool": {
+    "path": "services/nas/native-probe/verification/sanitise_paths.py",
+    "blob": "6cf51721ef9d5df77608811c3f29ff4e21b77272",
+    "base_tool_blob": "1ea611420602895d76519dddaba3f90485a579c8",
+    "difference": "rule 4 only"
+  }
+}
