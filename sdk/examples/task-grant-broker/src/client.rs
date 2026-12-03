@@ -14,6 +14,7 @@
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("task-grant-client is only for the Baryon OS x86_64-unknown-none target");
 
+mod session_probe;
 mod support;
 
 use nieuw_os_sdk_runtime::{native, Handle, ReceiveEndpoint, SendEndpoint};
@@ -114,6 +115,7 @@ fn run() -> Result<(), ()> {
             }
         }
         HELPER => {
+            session_probe::helper();
             client.wait(STATUS_GO)?;
             client.call(OP_READ, OBJECT_ONE)?;
             client.call(OP_CLOSE, OBJECT_ONE)?;
