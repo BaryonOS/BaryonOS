@@ -202,6 +202,9 @@ pub use scope::DomainOwner;
 
 const HANDLES: usize = 4;
 
+/// One issued grant: holder, object, core handle and bound session.
+type Entry = (Actor, Object, Handle, Option<Session>);
+
 pub struct Broker<T: Transport> {
     /// Sole client of volume domain 0; only STAT and READ are ever sent.
     volume: Client<T>,
@@ -209,8 +212,10 @@ pub struct Broker<T: Transport> {
     /// Mirror of the core's registered objects with each one's exact length
     /// at that revision (`Client::read` needs it), indexed like `OBJECTS`.
     registered: [Option<(Object, usize)>; 2],
-    /// Broker-side index of issued grants: holder, object and core handle.
-    handles: [Option<(Actor, Object, Handle)>; HANDLES],
+    /// Broker-side index of issued grants: holder, object, core handle and the
+    /// session the grant is bound to (spec revision 5 section 5: key, user,
+    /// `switch_epoch`). `None` only for the unscoped test/fixture entry.
+    handles: [Option<Entry>; HANDLES],
     /// Owner of volume domain 0, fixed at construction.
     owner: DomainOwner,
 }
@@ -262,16 +267,17 @@ impl<T: Transport> Broker<T> {
         rights: u64,
         duration: u64,
     ) -> Result<(), Error> {
-        self.grant_unscoped(pid, object, revision, rights, duration)
+        self.grant_bound(pid, object, revision, rights, duration, None)
     }
 
-    fn grant_unscoped(
+    fn grant_bound(
         &mut self,
         pid: u64,
         object: u64,
         revision: u64,
         rights: u64,
         duration: u64,
+        session: Option<Session>,
     ) -> Result<(), Error> {
         if pid == 0 || rights & !(RIGHT_READ | RIGHT_WRITE | RIGHT_EXPORT) != 0 {
             return Err(Error::Denied);
@@ -304,7 +310,7 @@ impl<T: Transport> Broker<T> {
             },
             duration,
         )?;
-        self.handles[slot] = Some((holder, object, handle));
+        self.handles[slot] = Some((holder, object, handle, session));
         Ok(())
     }
 
@@ -315,20 +321,23 @@ impl<T: Transport> Broker<T> {
     /// revision, and that no `RIGHT_EXPORT` is granted (Security Floor item
     /// 4). Any mismatch is `Error::Denied` and commits nothing.
     /// `trusted_grant` stays the unscoped FIXTURE entry of `apply_fixture`.
+    /// The grant is bound to `session` (key, user, `switch_epoch`) and is
+    /// retired once the requester's session no longer `resumes` it.
     pub fn trusted_grant_in_session(
         &mut self,
-        session_user: u64,
+        session: Session,
         grant: &Grant,
     ) -> Result<(), Error> {
-        if !self.commit_ok(session_user, grant) {
+        if !self.commit_ok(session.user, grant) {
             return Err(Error::Denied);
         }
-        self.grant_unscoped(
+        self.grant_bound(
             grant.requester,
             grant.object,
             grant.revision,
             grant.rights,
             grant.duration,
+            Some(session),
         )
     }
 
@@ -366,7 +375,7 @@ impl<T: Transport> Broker<T> {
     /// (closed, revoked or retired). Live session grants keep their entry.
     fn reclaim(&mut self) {
         for slot in &mut self.handles {
-            if let Some((holder, object, handle)) = *slot {
+            if let Some((holder, object, handle, _)) = *slot {
                 let live = [Operation::Read, Operation::Write, Operation::Export]
                     .into_iter()
                     .any(|operation| {
@@ -456,7 +465,7 @@ impl<T: Transport> Broker<T> {
                 }
             }
         }
-        for (_, object, handle) in self.handles.iter().flatten() {
+        for (_, object, handle, _) in self.handles.iter().flatten() {
             if object.id == granted.id {
                 // A stale handle is already dead; nothing else to retire.
                 let _ = self.grants.revoke(*handle);
@@ -466,7 +475,7 @@ impl<T: Transport> Broker<T> {
     }
 
     fn permitted(&self, actor: Actor, object: Object, operation: Operation) -> bool {
-        self.handles.iter().flatten().any(|(_, _, handle)| {
+        self.handles.iter().flatten().any(|(_, _, handle, _)| {
             self.grants
                 .authorize(*handle, actor, object, operation)
                 .is_ok()
@@ -479,7 +488,7 @@ impl<T: Transport> Broker<T> {
         self.handles
             .iter()
             .flatten()
-            .filter(|(holder, object, handle)| {
+            .filter(|(holder, object, handle, _)| {
                 *holder == actor
                     && [Operation::Read, Operation::Write, Operation::Export]
                         .into_iter()
@@ -503,6 +512,45 @@ impl<T: Transport> Broker<T> {
         Ok(before - after)
     }
 
+    /// Revokes every entry for which `retire` holds; returns how many live
+    /// grants were revoked.
+    fn revoke_where(&mut self, mut retire: impl FnMut(Actor, Option<Session>) -> bool) -> u64 {
+        let mut retired = 0;
+        for (holder, object, handle, bound) in self.handles.iter().flatten() {
+            let live = [Operation::Read, Operation::Write, Operation::Export]
+                .into_iter()
+                .any(|operation| {
+                    self.grants
+                        .authorize(*handle, *holder, *object, operation)
+                        .is_ok()
+                });
+            if live && retire(*holder, *bound) && self.grants.revoke(*handle).is_ok() {
+                retired += 1;
+            }
+        }
+        self.reclaim();
+        retired
+    }
+
+    /// Spec section 5 step 4 (grant-retirement note section 2 item 1):
+    /// `sender`'s session-bound grants whose session does not `resume` the
+    /// sender's current `Active` session are retired before any decision.
+    fn retire_unbound(&mut self, sender: u64, current: Session) -> u64 {
+        let sender = actor(sender);
+        self.revoke_where(|holder, bound| {
+            holder == sender && bound.is_some_and(|b| !b.resumes(current))
+        })
+    }
+
+    /// Grant-retirement note section 2 item 2: on each `SESSION_OBSERVE`
+    /// poll, `query` returns the raw `session_query` record of a bound key
+    /// (`None` for `Revoked` or any error). Every session-bound grant whose
+    /// session does not `survive` that result is retired; `Locked` keeps its
+    /// grants (U1). Returns the grants retired.
+    pub fn sweep(&mut self, mut query: impl FnMut(u64) -> Option<[u64; 5]>) -> u64 {
+        self.revoke_where(|_, bound| bound.is_some_and(|b| !b.survives(query(b.key))))
+    }
+
     /// Session-scoped request path (session principal revision 5, section 5
     /// steps 1–3 and 5). `session` is the sender's kernel session record
     /// (`Session::from_record` of `session_of`), never a request field; `None`
@@ -524,6 +572,7 @@ impl<T: Transport> Broker<T> {
         let Some(session) = session.filter(|s| self.owner.admits(s.user)) else {
             return DENIED;
         };
+        self.retire_unbound(sender, session);
         let reply = self.decide(sender, request);
         if reply.0 == STATUS_OK && !recheck().is_some_and(|now| session.resumes(now)) {
             return DENIED;
@@ -552,6 +601,7 @@ impl<T: Transport> Broker<T> {
         let Some(session) = session.filter(|s| self.owner.admits(s.user)) else {
             return Some(STATUS_DENIED);
         };
+        self.retire_unbound(sender, session);
         if request.op != OP_ASK {
             return Some(STATUS_DENIED);
         }
@@ -1427,18 +1477,21 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                broker.trusted_grant_in_session(user, &grant),
+                broker.trusted_grant_in_session(session(user), &grant),
                 Err(Error::Denied)
             );
         }
         assert_eq!(broker.live_grants(OWNER), 0);
         let grant = dialog_grant(REVISION, RIGHT_READ);
-        assert_eq!(broker.trusted_grant_in_session(USER_A, &grant), Ok(()));
+        assert_eq!(
+            broker.trusted_grant_in_session(session(USER_A), &grant),
+            Ok(())
+        );
         assert_eq!(broker.live_grants(OWNER), 1);
         // Owner 0 commits nothing.
         let mut unowned = setup_with(CONTENT).0;
         assert_eq!(
-            unowned.trusted_grant_in_session(USER_A, &grant),
+            unowned.trusted_grant_in_session(session(USER_A), &grant),
             Err(Error::Denied)
         );
     }
@@ -1454,10 +1507,135 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(
-            broker.trusted_grant_in_session(USER_A, &dialog_grant(REVISION, RIGHT_READ)),
+            broker.trusted_grant_in_session(session(USER_A), &dialog_grant(REVISION, RIGHT_READ)),
             Err(Error::GrantTableFull)
         );
         assert_eq!(broker.live_grants(OWNER), 0);
+    }
+
+    // A03 box 7 (host): grants bound to the session principal and retired
+    // with it (A03-GRANT-RETIREMENT-NOTE.md section 2).
+    fn bound_broker() -> (Broker<Recorder>, Session) {
+        let mut broker = setup_owned(CONTENT, DomainOwner::from_startup_word(USER_A)).0;
+        let s = session(USER_A);
+        broker
+            .trusted_grant_in_session(s, &dialog_grant(REVISION, RIGHT_READ))
+            .unwrap();
+        (broker, s)
+    }
+
+    fn read_in(broker: &mut Broker<Recorder>, current: Option<Session>) -> u64 {
+        let read_one = request(OP_READ, OBJECT_ONE, OWNER);
+        broker
+            .handle_in_session(OWNER, current, read_one, || current)
+            .0
+    }
+
+    #[test]
+    fn bound_grant_is_honoured_in_its_own_session() {
+        let (mut broker, s) = bound_broker();
+        assert_eq!(read_in(&mut broker, Some(s)), STATUS_OK);
+        assert_eq!(broker.live_grants(OWNER), 1);
+    }
+
+    #[test]
+    fn switch_or_reused_key_retires_the_grant_at_use() {
+        for changed in [
+            // Another session became Active in between (KS4).
+            |s: Session| Session {
+                switch_epoch: s.switch_epoch + 1,
+                ..s
+            },
+            // Same slot, next generation after a completed retirement (KS2).
+            |s: Session| Session {
+                key: s.key + (1 << 32),
+                ..s
+            },
+        ] {
+            let (mut broker, s) = bound_broker();
+            assert_eq!(read_in(&mut broker, Some(changed(s))), STATUS_DENIED);
+            assert_eq!(broker.live_grants(OWNER), 0);
+            // Retired, not suspended: the original session does not revive it.
+            assert_eq!(read_in(&mut broker, Some(s)), STATUS_DENIED);
+        }
+    }
+
+    #[test]
+    fn lock_denies_without_retiring_and_unlock_resumes() {
+        let (mut broker, s) = bound_broker();
+        // Locked: `session_of` yields no Active record (KS3).
+        assert_eq!(read_in(&mut broker, None), STATUS_DENIED);
+        assert_eq!(broker.live_grants(OWNER), 1);
+        // Unlock advances only `unlock_epoch` (U1).
+        let unlocked = Session {
+            unlock_epoch: s.unlock_epoch + 1,
+            ..s
+        };
+        assert_eq!(read_in(&mut broker, Some(unlocked)), STATUS_OK);
+    }
+
+    #[test]
+    fn sweep_retires_dead_or_switched_sessions_and_keeps_locked_ones() {
+        let s = session(USER_A);
+        let record =
+            |state: u64, s: Session| Some([s.key, s.user, state, s.unlock_epoch, s.switch_epoch]);
+        let cases: [(Option<[u64; 5]>, u64); 7] = [
+            (None, 1), // Revoked: sign-out (KS1), reused slot (KS2), forged key
+            (record(dialog::SESSION_ACTIVE, s), 0),
+            (
+                record(
+                    dialog::SESSION_LOCKED,
+                    Session {
+                        unlock_epoch: 9,
+                        ..s
+                    },
+                ),
+                0,
+            ),
+            (
+                record(
+                    dialog::SESSION_ACTIVE,
+                    Session {
+                        switch_epoch: 6,
+                        ..s
+                    },
+                ),
+                1,
+            ),
+            (
+                record(
+                    dialog::SESSION_LOCKED,
+                    Session {
+                        switch_epoch: 6,
+                        ..s
+                    },
+                ),
+                1,
+            ),
+            (record(3, s), 1), // Retiring
+            (
+                record(dialog::SESSION_ACTIVE, Session { user: USER_B, ..s }),
+                1,
+            ),
+        ];
+        for (result, retired) in cases {
+            let (mut broker, _) = bound_broker();
+            // An unscoped (test/fixture) grant is never swept.
+            broker
+                .trusted_grant(HELPER, OBJECT_TWO, REVISION, RIGHT_READ, DURATION_SESSION)
+                .unwrap();
+            let mut queried = Vec::new();
+            assert_eq!(
+                broker.sweep(|key| {
+                    queried.push(key);
+                    result
+                }),
+                retired
+            );
+            assert_eq!(queried, [s.key]);
+            assert_eq!(broker.live_grants(OWNER), 1 - retired);
+            assert_eq!(broker.live_grants(HELPER), 1);
+        }
     }
 
     #[test]
@@ -1544,7 +1722,7 @@ mod tests {
         let Decided::Grant(grant) = d.decide(DIALOG_PIN, &decision, 1, |_| Some(s), commit) else {
             panic!("allow did not decide a grant");
         };
-        assert_eq!(broker.trusted_grant_in_session(s.user, &grant), Ok(()));
+        assert_eq!(broker.trusted_grant_in_session(s, &grant), Ok(()));
         assert_eq!(
             ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, ASK_READ),
             Some(STATUS_OK)

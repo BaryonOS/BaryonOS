@@ -67,6 +67,8 @@ pub const fn encode_ask(rights: u64, duration: u64) -> u64 {
 /// `state` word of a kernel session record that is `Active` (session
 /// principal revision 5, 4.1: `Free` 0, `Active` 1, `Locked` 2, `Retiring` 3).
 pub const SESSION_ACTIVE: u64 = 1;
+/// `state` word of a `Locked` session (`capability-core` `SESSION_LOCKED`).
+pub const SESSION_LOCKED: u64 = 2;
 
 /// Kernel session record of one requester, as `session_query` reports it for
 /// an `Active` session. Any other result is `None` at the call sites. Fields
@@ -105,6 +107,20 @@ impl Session {
         self.key == current.key
             && self.user == current.user
             && self.switch_epoch == current.switch_epoch
+    }
+
+    /// Sweep rule of the grant-retirement note (section 2 item 2): a grant
+    /// bound to `self` survives a raw `session_query(self.key)` result only if
+    /// it is `Active` or `Locked` with the same key, user and `switch_epoch`.
+    /// `None` (`Revoked` or any error) never survives. Locked keeps the grant
+    /// (U1); requests are still denied while Locked.
+    pub fn survives(self, record: Option<[u64; 5]>) -> bool {
+        record.is_some_and(|[key, user, state, _, switch_epoch]| {
+            matches!(state, SESSION_ACTIVE | SESSION_LOCKED)
+                && key == self.key
+                && user == self.user
+                && switch_epoch == self.switch_epoch
+        })
     }
 
     /// The principal whose end lifts the session-wide refusal (section 6).

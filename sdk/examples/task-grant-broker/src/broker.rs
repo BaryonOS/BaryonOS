@@ -178,9 +178,9 @@ fn apply_fixture<T: Transport>(
     };
     match observe {
         Some(observe) => {
-            let user = session(observe, grant.requester).ok_or(())?.user;
+            let current = session(observe, grant.requester).ok_or(())?;
             broker
-                .trusted_grant_in_session(user, &grant)
+                .trusted_grant_in_session(current, &grant)
                 .map_err(|_| ())?;
         }
         #[cfg(feature = "fixture-profile")]
@@ -317,8 +317,8 @@ fn ask<T: Transport>(
                         Decided::Denied(pid) if pid == sender => return Ok((STATUS_DENIED, true)),
                         Decided::Denied(_) => {}
                         Decided::Grant(grant) => {
-                            let committed = user(grant.requester).is_some_and(|u| {
-                                broker.trusted_grant_in_session(u, &grant).is_ok()
+                            let committed = session(observe, grant.requester).is_some_and(|s| {
+                                broker.trusted_grant_in_session(s, &grant).is_ok()
                             });
                             let status = if committed { STATUS_OK } else { STATUS_DENIED };
                             return Ok((status, true));
