@@ -68,7 +68,7 @@
   "source_fingerprint_version": 3,
   "source_sha256": "90fe77e0d0add034d48ca52e9cd3d288381f11f8f227c52446d0207e0664d4dc",
   "source_hash_implementation_sha256": "4e6a20105b0f2809195f1f521c5eebfe707e005bc4883c3d8bb1e9154a478754",
-  "worktree": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack",
+  "worktree": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack",
   "ancestry_and_no_deletions": {
     "stack130_base": {
       "head": "72b6ac4193986daba266176ad7177de00a326d6c",
@@ -208,11 +208,11 @@
   },
   "environment": {
     "rust": "1.90.0",
-    "rustup_home": "/home/simon/.rustup",
+    "rustup_home": "<home>/.rustup",
     "path_prefix": [
-      "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/rust-shims",
-      "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/host-linker",
-      "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin"
+      "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/rust-shims",
+      "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/host-linker",
+      "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin"
     ],
     "cargo_net_offline": true,
     "cargo_locked": true,
@@ -986,11 +986,11 @@
         "native-window-session-probe"
       ],
       "environment": {
-        "NOS_BUILD_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/build/stack133/native-probe",
-        "NOS_TARGET_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-full-native",
-        "CARGO_TARGET_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-build-host",
+        "NOS_BUILD_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/build/stack133/native-probe",
+        "NOS_TARGET_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-full-native",
+        "CARGO_TARGET_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-build-host",
         "CARGO_NET_OFFLINE": "true",
-        "RUSTUP_HOME": "/home/simon/.rustup"
+        "RUSTUP_HOME": "<home>/.rustup"
       },
       "exit": 0,
       "seconds": 3.291,
@@ -1009,11 +1009,11 @@
         "native-volume"
       ],
       "environment": {
-        "NOS_BUILD_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/build/stack133/native-volume",
-        "NOS_TARGET_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-full-native",
-        "CARGO_TARGET_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-build-host",
+        "NOS_BUILD_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/build/stack133/native-volume",
+        "NOS_TARGET_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-full-native",
+        "CARGO_TARGET_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-build-host",
         "CARGO_NET_OFFLINE": "true",
-        "RUSTUP_HOME": "/home/simon/.rustup"
+        "RUSTUP_HOME": "<home>/.rustup"
       },
       "exit": 0,
       "seconds": 3.108,
@@ -1032,11 +1032,11 @@
         "test-volume-recover"
       ],
       "environment": {
-        "NOS_BUILD_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/build/stack133/native-volume-recover",
-        "NOS_TARGET_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-full-native",
-        "CARGO_TARGET_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-build-host",
+        "NOS_BUILD_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/build/stack133/native-volume-recover",
+        "NOS_TARGET_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-full-native",
+        "CARGO_TARGET_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-build-host",
         "CARGO_NET_OFFLINE": "true",
-        "RUSTUP_HOME": "/home/simon/.rustup"
+        "RUSTUP_HOME": "<home>/.rustup"
       },
       "exit": 0,
       "seconds": 1.82,
@@ -1679,11 +1679,11 @@
         "native-window-session-probe"
       ],
       "environment": {
-        "NOS_BUILD_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/build/stack133/native-probe",
-        "NOS_TARGET_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-full-native",
-        "CARGO_TARGET_DIR": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-build-host",
+        "NOS_BUILD_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/build/stack133/native-probe",
+        "NOS_TARGET_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-full-native",
+        "CARGO_TARGET_DIR": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr133-stack/target/stack133-build-host",
         "CARGO_NET_OFFLINE": "true",
-        "RUSTUP_HOME": "/home/simon/.rustup"
+        "RUSTUP_HOME": "<home>/.rustup"
       },
       "exit": 0,
       "seconds": 14.622,
@@ -2306,5 +2306,16 @@
     "Geen fysieke disks, mounts, QPU, echte hardware, externe providers, privacyrechten of credentials gebruikt."
   ],
   "github_mutations": false,
-  "rollback": "Parent kan deze lokale integratie ongepubliceerd laten. Bij latere rollback moeten volume-core en alle sealed-gen0-fixturemakers/validators samen terug; geen bestaande gecommitte volumes herformatteren."
+  "rollback": "Parent kan deze lokale integratie ongepubliceerd laten. Bij latere rollback moeten volume-core en alle sealed-gen0-fixturemakers/validators samen terug; geen bestaande gecommitte volumes herformatteren.",
+  "sanitisation": {
+    "route": "C1 in place (owner decision #667 issuecomment-7342729293)",
+    "statement": "sanitised copy, not the original",
+    "placeholders": [
+      "<home>/",
+      "<user>"
+    ],
+    "original_commit": "14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8",
+    "original_file_sha256": "919c4d6e2a3cc649d25293f3e20965b8374e78214763edb2c030f7d2d3fff4e1",
+    "note": "Only the home path was replaced by a placeholder; no sha256 field in this record hashes an embedded payload, so no digest changed."
+  }
 }
