@@ -14,6 +14,8 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 spec = importlib.util.spec_from_file_location('artifact_build_inspector', ROOT / 'tools/build_users.py')
+if spec is None or spec.loader is None:
+    raise ImportError('cannot load tools/build_users.py')
 inspector = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inspector)
 DATA, GUARD = 0x40010000, 0x40023000
