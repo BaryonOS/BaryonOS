@@ -211,9 +211,10 @@ fn unknown_raw_values_refused() {
     b[14] = 38;
     assert_eq!(dec(&b), Err(Error::Role));
     let mut b = base.clone();
-    b[11] |= 0x40; // state bit 14
+    b[11] |= 0x80; // state bit 15
     assert_eq!(dec(&b), Err(Error::States));
-    assert_eq!(States::from_bits(1 << 14), Err(Error::States));
+    assert_eq!(States::from_bits(1 << 15), Err(Error::States));
+    assert_eq!(States::from_bits(1 << 14), Ok(States::HAS_CONTENT));
     let mut b = base.clone();
     b[15] = 0x80; // action bit 7
     assert_eq!(dec(&b), Err(Error::Actions));
@@ -427,6 +428,27 @@ fn secure_field_without_sensitive_state_refused() {
     refused(&[node(1, 0, Role::Window), n], Error::Sensitive);
     n.value = None;
     refused(&[node(1, 0, Role::Window), n], Error::Sensitive);
+}
+
+#[test]
+fn has_content_only_on_sensitive_nodes() {
+    let mut n = node(2, 1, Role::SecureTextField);
+    n.states = States::SENSITIVE | States::HAS_CONTENT;
+    let tree = [node(1, 0, Role::Window), n];
+    let bytes = enc(&tree).unwrap();
+    assert_eq!(bytes, raw(&tree));
+    assert_eq!(dec(&bytes).unwrap(), tree);
+    // Empty and filled secure fields differ only in the state bit.
+    let mut empty = n;
+    empty.states = States::SENSITIVE;
+    let empty = enc(&[node(1, 0, Role::Window), empty]).unwrap();
+    assert_eq!(empty.len(), bytes.len());
+    let differing: Vec<_> = (0..bytes.len()).filter(|&i| bytes[i] != empty[i]).collect();
+    // count, root (35 fixed + 1 label byte), id, parent, second state byte.
+    assert_eq!(differing, [2 + 36 + 8 + 1]);
+    let mut plain = node(2, 1, Role::TextField);
+    plain.states = States::HAS_CONTENT;
+    refused(&[node(1, 0, Role::Window), plain], Error::Sensitive);
 }
 
 // Field rules
