@@ -225,3 +225,68 @@ jobs:
           full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
           name: native-foundation-evidence
           path: build/foundation-ci/
+
+  # L01 S1 (#703, ADR-L01-ARTIFACT-MAP-20261127): the opt-in native-ai-artifact TEST profile.
+  # tools/run_ai_artifact.py owns the exact serial sequence, raw exit 33 and AIART:PASS;
+  # this job adds no marker list of its own. Separate job, so it does not lengthen native-foundation.
+  native-ai-artifact:
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/ai-artifact-ci
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/ai-artifact-ci-native
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/ai-artifact-ci-host
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned kernel compiler and real targets
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Cache Cargo downloads only
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+      - name: Fetch locked inputs before offline native builders
+        run: cargo +1.100.0 fetch --locked
+      - name: Native artifact window build, probe ELF and QEMU run
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          mkdir -p "$NOS_BUILD_DIR/logs"
+          python3 -B -u tools/build.py --kernel-feature native-ai-artifact 2>&1 | tee "$NOS_BUILD_DIR/logs/build.txt"
+          python3 -B userspace/tests/test_artifact_probe.py --elf "$NOS_BUILD_DIR/users/artifact_probe.elf" 2>&1 | tee "$NOS_BUILD_DIR/logs/probe-elf.txt"
+          python3 -B -u tools/run_ai_artifact.py 2>&1 | tee "$NOS_BUILD_DIR/logs/native.txt"
+      - name: Preserve tracked source integrity
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+      - name: Preserve compact evidence and report archive availability
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
+          name: native-ai-artifact-evidence
+          required-paths: |
+            build/ai-artifact-ci/native-ai-artifact-result.json
+          path: |
+            build/ai-artifact-ci/manifest.json
+            build/ai-artifact-ci/native-ai-artifact-result.json
+            build/ai-artifact-ci/logs/
+            build/ai-artifact-ci/run/native-ai-artifact-*/serial.txt
+            build/ai-artifact-ci/run/native-ai-artifact-*/stderr.txt

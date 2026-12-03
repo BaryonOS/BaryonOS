@@ -3568,7 +3568,8 @@ class MergeGroupGateTests(unittest.TestCase):
                     break
                 below |= more
             below_any |= {(path, job_id) for job_id in below - {GATE_JOB} if GATE_JOB in jobs}
-        self.assertEqual(len(below_any), 33)
+        # L01 S1 (#703) adds native-foundation#native-ai-artifact below the gate.
+        self.assertEqual(len(below_any), 34)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
