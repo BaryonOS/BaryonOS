@@ -48,7 +48,7 @@ use destination_core::{
     catalog::{self, Catalog, Record},
     device::{Broker, Request, RESET_TIMEOUT, TIMEOUT},
     fnv64, get64,
-    service::{Entropy, Env, Meta, Outcome, Service, Source, Summary, Verifier},
+    service::{Entropy, Env, Facility, Meta, Outcome, Service, Source, Summary, Verifier},
     wire::{self, Header},
     Status, FNV_OFFSET, ID, SECTOR,
 };
@@ -686,12 +686,29 @@ pub fn req(operation: u16) -> Header {
     Header::new(operation, 0, 0, 0)
 }
 
+/// Check 1a probe of the consent facility's control-reply endpoint: `None`
+/// is a live facility, `Some(code)` makes every probe fail with that kernel
+/// code. `probes` counts the calls.
+#[derive(Default)]
+pub struct Probe {
+    pub error: Option<i32>,
+    pub probes: u32,
+}
+
+impl Facility for Probe {
+    fn probe(&mut self) -> Result<(), i32> {
+        self.probes += 1;
+        self.error.map_or(Ok(()), Err)
+    }
+}
+
 /// Driver for one service instance over a `SimDisk`.
 pub struct H {
     pub disk: SimDisk,
     pub svc: Service,
     pub verifier: AnyVerifier,
     pub entropy: TestEntropy,
+    pub facility: Probe,
     pub next_id: [u64; 4],
     pub generation: [u64; 4],
 }
@@ -705,6 +722,7 @@ impl H {
             svc,
             verifier: AnyVerifier::Stand(TestVerifier),
             entropy: TestEntropy(TEST_ID),
+            facility: Probe::default(),
             next_id: [0; 4],
             generation: [0; 4],
         }
@@ -731,6 +749,7 @@ impl H {
             broker: &mut self.disk,
             verifier: &mut self.verifier,
             entropy: &mut self.entropy,
+            facility: &mut self.facility,
         };
         let outcome = self.svc.handle(meta, body, &mut env);
         self.disk.log.push(Event::Handled(
