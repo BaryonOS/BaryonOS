@@ -4,7 +4,7 @@ Status: lokale verificatie van een alleen-lezen contractcrate; geen
 acceptatie van een native dienst, installer, loader of release.
 
 - Broncheckpoint: `0816a530bda9006dbb5c96a96061d8fb29e385fd`
-- Branch: `simon/native-artifact-store-contract`
+- Branch: `<user>/native-artifact-store-contract`
 - Er is gecontroleerd dat de remote branch naar dezelfde commit wees.
 - Toolchain: vastgezette Rust `1.90.0`; Cargo is uitgevoerd via `python3 -B
   tools/dev.py`. Hosttests gebruikten de bestaande alleen-lezen bundel
@@ -51,3 +51,14 @@ Logs van deze herhaling:
 Dit voegt geen native runtimebewijs of rubricpunten toe; advies blijft
 34% naar 34%, met A02, L01 en R01-R03 open. Centrale assessment en
 PROJECT-STATE blijven bij de manager.
+
+## Sanitisation note
+
+On 3 December 2026 this file was sanitised under the project-owner decision on protected files and historical evidence (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293), with B's GO for group 2/2 (https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7375751087).
+
+- Original: blob `59343e0522e2806bfadffcec1329508fb8beb06d`, SHA-256 `c0c937cf92dfd45fd041f2c56f255445fee40aab19a6da7179ad24492c3f8302`, base commit `39d7056e2565104921db3da4971fc6f7fc0e8c4a` (byte-identical to `c5eb6529b352de27a7aa56068e9a9d4496d5088c`).
+- Rule 4 of R′ (local account name as a branch-name prefix, replaced by `<user>`) fired 1 time; no other rule fired.
+- Tool: R′, `services/nas/native-probe/verification/sanitise_paths.py` (blob `6cf51721`).
+- Five issue274 inventories list this file under `protected_exclusions[].blob` with the pre-sanitisation blob ID. Check it with `git rev-parse 39d7056e2565104921db3da4971fc6f7fc0e8c4a:docs/verification/artifact-store-core/README.md`.
+
+No other byte of the prior content changed. This note is appended after it; the bytes before the blank line that precedes this heading equal R′(original).

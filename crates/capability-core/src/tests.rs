@@ -979,14 +979,20 @@ fn k05_rights_constants_and_known_mask() {
     assert_eq!(ANCHOR, 131072);
     assert_eq!(SESSION_ISSUE, 262144);
     assert_eq!(SESSION_OBSERVE, 524288);
-    assert_eq!(KNOWN_RIGHTS, 1048575);
+    assert_eq!(ARTIFACT_FILL, 1048576);
+    assert_eq!(KNOWN_RIGHTS, 2097151);
     assert_eq!(ANCHOR & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(SESSION_ISSUE & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(SESSION_OBSERVE & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(POWER_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ARTIFACT_MAP_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ARTIFACT_VERIFY_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
+    assert_eq!(ARTIFACT_FILL_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ARTIFACT_MAP_RIGHTS & ARTIFACT_VERIFY_RIGHTS, 0);
+    assert_eq!(
+        ARTIFACT_FILL_RIGHTS & (ARTIFACT_MAP_RIGHTS | ARTIFACT_VERIFY_RIGHTS),
+        0
+    );
     assert_eq!(NETWORK_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ENTROPY_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(LAUNCH_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
@@ -1824,7 +1830,7 @@ fn power_generation_exhaustion_retires_sole_object_without_wrap() {
 #[test]
 fn artifact_rights_are_distinct_typed_manifest_authorities() {
     run(|e| {
-        setup(e, 3);
+        setup(e, 4);
         let map = e.create_artifact_map(1).unwrap();
         let verify = e.create_artifact_verify(2).unwrap();
         let map_key = e.check_artifact_map(1, map).unwrap();
@@ -1839,6 +1845,21 @@ fn artifact_rights_are_distinct_typed_manifest_authorities() {
         // Neither right implies the other, even for its own holder.
         assert_atomic(e, Error::Type, |e| e.check_artifact_verify(1, map));
         assert_atomic(e, Error::Type, |e| e.check_artifact_map(2, verify));
+        // L01 R3b: FILL is a third distinct authority, implied by neither.
+        let fill = e.create_artifact_fill(3).unwrap();
+        let fill_key = e.check_artifact_fill(3, fill).unwrap();
+        assert!(fill_key != map_key && fill_key != verify_key);
+        assert_eq!(e.stats().artifact_fill_objects, 1);
+        assert_eq!(e.process_usage(3).unwrap().artifact_fill_objects, 1);
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(1, map));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(2, verify));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_map(3, fill));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_verify(3, fill));
+        assert_atomic(e, Error::BadHandle, |e| e.check_artifact_fill(4, fill));
+        assert_atomic(e, Error::BadHandle, |e| {
+            e.check_artifact_fill(3, fill ^ 1 << 32)
+        });
+        e.close(3, fill).unwrap();
         // Another PID, or a forged generation, holds nothing.
         assert_atomic(e, Error::BadHandle, |e| e.check_artifact_map(3, map));
         assert_atomic(e, Error::BadHandle, |e| e.check_artifact_verify(3, verify));
@@ -1857,6 +1878,7 @@ fn artifact_rights_are_distinct_typed_manifest_authorities() {
         for other in [power, endpoint] {
             assert_atomic(e, Error::Type, |e| e.check_artifact_map(1, other));
             assert_atomic(e, Error::Type, |e| e.check_artifact_verify(1, other));
+            assert_atomic(e, Error::Type, |e| e.check_artifact_fill(1, other));
         }
         assert_eq!(e.check_artifact_map(1, map), Ok(map_key));
     });
@@ -1868,17 +1890,19 @@ fn artifact_rights_cannot_derive_delegate_transfer_or_revoke() {
         setup(e, 2);
         let (_, send) = destination(e);
         // One artifact right per process at a time: PID 1 holds each in turn.
-        for right in [ARTIFACT_MAP, ARTIFACT_VERIFY] {
-            let handle = if right == ARTIFACT_MAP {
-                e.create_artifact_map(1).unwrap()
-            } else {
-                e.create_artifact_verify(1).unwrap()
+        for right in [ARTIFACT_MAP, ARTIFACT_VERIFY, ARTIFACT_FILL] {
+            let handle = match right {
+                ARTIFACT_MAP => e.create_artifact_map(1).unwrap(),
+                ARTIFACT_VERIFY => e.create_artifact_verify(1).unwrap(),
+                _ => e.create_artifact_fill(1).unwrap(),
             };
             for rights in [
                 right,
                 right | DERIVE,
                 right | TRANSFER,
                 ARTIFACT_MAP | ARTIFACT_VERIFY,
+                ARTIFACT_FILL | ARTIFACT_VERIFY,
+                ARTIFACT_MAP | ARTIFACT_VERIFY | ARTIFACT_FILL,
                 ALL_RIGHTS,
             ] {
                 assert_atomic(e, Error::Invalid, |e| e.derive(1, handle, rights));
@@ -1899,7 +1923,7 @@ fn artifact_rights_cannot_derive_delegate_transfer_or_revoke() {
 #[test]
 fn artifact_rights_close_and_exit_reclaim_without_restoring_stale_handle() {
     run(|e| {
-        setup(e, 3);
+        setup(e, 4);
         let map = e.create_artifact_map(1).unwrap();
         let verify = e.create_artifact_verify(2).unwrap();
         let map_key = e.check_artifact_map(1, map).unwrap();
@@ -1909,9 +1933,18 @@ fn artifact_rights_close_and_exit_reclaim_without_restoring_stale_handle() {
         assert_eq!(e.check_artifact_verify(2, verify), Ok(verify_key));
         e.exit(2).unwrap();
         assert_atomic(e, Error::BadHandle, |e| e.check_artifact_verify(2, verify));
+        // A filler that exits loses its right; its key never comes back.
+        let fill = e.create_artifact_fill(4).unwrap();
+        let fill_key = e.check_artifact_fill(4, fill).unwrap();
+        e.exit(4).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.check_artifact_fill(4, fill));
         assert_eq!(e.stats().artifact_map_objects, 0);
         assert_eq!(e.stats().artifact_verify_objects, 0);
+        assert_eq!(e.stats().artifact_fill_objects, 0);
         assert_eq!(e.stats().nodes, 0);
+        let again = e.create_artifact_fill(1).unwrap();
+        assert_ne!(fill_key, e.check_artifact_fill(1, again).unwrap());
+        e.close(1, again).unwrap();
         // Slot reuse yields a new generation; the old keys never come back.
         let again = e.create_artifact_map(3).unwrap();
         assert_ne!(map_key, e.check_artifact_map(3, again).unwrap());
@@ -1956,16 +1989,70 @@ fn artifact_rights_are_mutually_exclusive_per_process() {
     });
 }
 
+// L01 R3b (B F2): the exclusion is pairwise over MAP, VERIFY and FILL, in
+// both orders, and enforced at grant time, not by convention. FILL+VERIFY
+// would let one process write arbitrary bytes and submit the reference
+// digest; FILL+MAP would let the consumer write its own weights.
+#[test]
+fn artifact_map_verify_fill_are_pairwise_exclusive_per_process() {
+    fn create(e: &mut Engine, right: u64, pid: u64) -> Result<u64, Error> {
+        match right {
+            ARTIFACT_MAP => e.create_artifact_map(pid),
+            ARTIFACT_VERIFY => e.create_artifact_verify(pid),
+            _ => e.create_artifact_fill(pid),
+        }
+    }
+    let all = [ARTIFACT_MAP, ARTIFACT_VERIFY, ARTIFACT_FILL];
+    run(move |e| {
+        setup(e, 3);
+        for held in all {
+            for asked in all.into_iter().filter(|&r| r != held) {
+                let handle = create(e, held, 1).unwrap();
+                // Refused with Access while the asked object is free; a
+                // second process is unaffected and takes that object.
+                assert_atomic(e, Error::Access, |e| create(e, asked, 1));
+                let other = create(e, asked, 2).unwrap();
+                assert_atomic(e, Error::Access, |e| create(e, held, 2));
+                e.close(2, other).unwrap();
+                // Eligibility returns once the held right is gone.
+                e.close(1, handle).unwrap();
+                let asked_handle = create(e, asked, 1).unwrap();
+                e.close(1, asked_handle).unwrap();
+                assert!(e.check_invariants());
+            }
+        }
+        // All three: once a process holds any one, neither other is granted,
+        // also after an exit and re-creation in another order.
+        for first in all {
+            let handle = create(e, first, 3).unwrap();
+            for asked in all.into_iter().filter(|&r| r != first) {
+                assert_atomic(e, Error::Access, |e| create(e, asked, 3));
+            }
+            e.close(3, handle).unwrap();
+        }
+        assert_eq!(e.stats().artifact_fill_objects, 0);
+        assert_atomic(e, Error::BadHandle, |e| e.create_artifact_fill(9));
+        assert!(e.check_invariants());
+    });
+}
+
 #[test]
 fn artifact_generation_exhaustion_retires_objects_without_wrap() {
     run(|e| {
-        setup(e, 3);
+        setup(e, 4);
         e.artifact_map[0].generation = u32::MAX;
         e.artifact_verify[0].generation = u32::MAX;
+        e.artifact_fill[0].generation = u32::MAX;
         let map = e.create_artifact_map(1).unwrap();
         let verify = e.create_artifact_verify(2).unwrap();
+        let fill = e.create_artifact_fill(4).unwrap();
         e.exit(1).unwrap();
         e.exit(2).unwrap();
+        e.exit(4).unwrap();
+        assert!(e.artifact_fill[0].retired);
+        assert_eq!(e.stats().retired_artifact_fill_objects, 1);
+        assert_atomic(e, Error::Quota, |e| e.create_artifact_fill(3));
+        assert_atomic(e, Error::BadHandle, |e| e.check_artifact_fill(4, fill));
         assert!(e.artifact_map[0].retired && e.artifact_verify[0].retired);
         assert_eq!(e.stats().retired_artifact_map_objects, 1);
         assert_eq!(e.stats().retired_artifact_verify_objects, 1);
@@ -2093,6 +2180,60 @@ fn session_of_reports_only_the_kernel_binding() {
         for forged in [0, key + 1, key ^ 1 << 32, 2 | 1 << 32, u64::MAX] {
             assert_eq!(e.session_query(2, observe, forged), Err(Error::Revoked));
         }
+    });
+}
+
+#[test]
+fn rights_bits_are_disjoint_and_artifact_fill_never_satisfies_a_session_check() {
+    // R1 (A on #777): the 21 single-bit rights are pairwise disjoint and
+    // KNOWN_RIGHTS is exactly their union (K allocation: FILL = 1 << 20).
+    let bits = [
+        SEND,
+        RECV,
+        DERIVE,
+        TRANSFER,
+        REVOKE,
+        BLOCK_WRITE,
+        BLOCK_FLUSH,
+        LAUNCH,
+        OBSERVE,
+        KILL,
+        ENTROPY,
+        NETWORK,
+        DISPLAY,
+        INPUT,
+        POWER,
+        ARTIFACT_MAP,
+        ARTIFACT_VERIFY,
+        ANCHOR,
+        SESSION_ISSUE,
+        SESSION_OBSERVE,
+        ARTIFACT_FILL,
+    ];
+    let mut union = 0;
+    for (i, a) in bits.iter().enumerate() {
+        assert_eq!(a.count_ones(), 1);
+        for b in &bits[i + 1..] {
+            assert_eq!(a & b, 0);
+        }
+        union |= a;
+    }
+    assert_eq!(union, KNOWN_RIGHTS);
+    assert_eq!(KNOWN_RIGHTS, (1 << 21) - 1);
+    // R5: an ARTIFACT_FILL handle never passes a SESSION_* check, and a
+    // session handle never passes the FILL check.
+    run(|e| {
+        let (issue, observe, key) = session_fixture(e);
+        let fill = e.create_artifact_fill(4).unwrap();
+        assert_atomic(e, Error::Type, |e| e.session_open(4, fill, 7));
+        assert_atomic(e, Error::Type, |e| e.session_retire(4, fill, key));
+        assert_atomic(e, Error::Type, |e| e.session_of(4, fill, 3));
+        assert_atomic(e, Error::Type, |e| e.session_query(4, fill, key));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(1, issue));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(2, observe));
+        // The session rights still work unchanged next to a live FILL object.
+        assert_eq!(e.session_of(2, observe, 3).unwrap().key, key);
+        assert!(e.check_artifact_fill(4, fill).is_ok());
     });
 }
 

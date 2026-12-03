@@ -1,0 +1,505 @@
+{
+  "preregistration": "docs/verification/r02-repaint-attribution-20261203/PREREGISTRATION.md (frozen at df93d129)",
+  "base": "11ea9eb5c8c15c81f803030fb70bc4c9a2d4926d",
+  "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "accelerator": "local KVM, -smp 1, -cpu qemu64, -m 256M",
+  "mdd": {
+    "frame_ms": 24.0,
+    "host_s": 0.03
+  },
+  "runs": [
+    {
+      "run": "M1",
+      "arm": "M",
+      "status": "VALID",
+      "reason": "raw=33 passed=True error=None",
+      "start_utc": "2026-12-03T11:35:58Z",
+      "waited_s": 0,
+      "load_start": "2.49 2.00 2.41",
+      "qemu_at_start": 0,
+      "foreign_qemu_pids_during_run": 0,
+      "raw_qemu_exit": 33,
+      "passed": true,
+      "duration_s": 43.8,
+      "source_commit": "11ea9eb5c8c15c81f803030fb70bc4c9a2d4926d",
+      "frames": 7,
+      "wall_ticks": 349,
+      "frame_ms": 498.57142857142856,
+      "reply_ticks_per_frame": 31.714285714285715,
+      "client_blits": 10994,
+      "buckets": {
+        "AWAY": 4,
+        "LOOP": 12,
+        "INPUT": 43,
+        "RENDER": 32,
+        "SEND": 27,
+        "REPLY": 222,
+        "TAIL": 9
+      },
+      "report_sha256": "1d7172c63cbdd38383f6ae367bb32827a29d7f82a9f4f2d5a74c788e36bb2f53",
+      "serial_sha256": "2232401f460bc8080cd64f8c2fd09e08e2c103c0d87f919d7002e27f982be943",
+      "host_s": {
+        "editor": 0.433,
+        "reopened": 0.4598
+      },
+      "host_s_menu_reported_not_used": {
+        "document-menu": 0.2548,
+        "document-menu-next": 0.2334,
+        "document-menu-read": 0.2551,
+        "document-menu-blocked": 0.0303,
+        "document-menu-cancelled": 0.2554,
+        "document-menu-write": 0.2547,
+        "document-menu-mouse": 0.0954,
+        "document-menu-high-contrast": 0.6876,
+        "document-menu-contrast-restored": 0.689,
+        "document-menu-mouse-cancelled": 0.2722
+      }
+    },
+    {
+      "run": "W1",
+      "arm": "W",
+      "status": "VALID",
+      "reason": "raw=33 passed=True error=None",
+      "start_utc": "2026-12-03T11:37:09Z",
+      "waited_s": 0,
+      "load_start": "3.11 2.24 2.46",
+      "qemu_at_start": 0,
+      "foreign_qemu_pids_during_run": 0,
+      "raw_qemu_exit": 33,
+      "passed": true,
+      "duration_s": 43.46,
+      "source_commit": "11ea9eb5c8c15c81f803030fb70bc4c9a2d4926d",
+      "frames": 7,
+      "wall_ticks": 395,
+      "frame_ms": 564.2857142857143,
+      "reply_ticks_per_frame": 38.142857142857146,
+      "client_blits": 10994,
+      "buckets": {
+        "AWAY": 3,
+        "LOOP": 11,
+        "INPUT": 39,
+        "RENDER": 25,
+        "SEND": 40,
+        "REPLY": 267,
+        "TAIL": 10
+      },
+      "report_sha256": "183b7814044d53cc0239b556ef1952f8b9ca80ce9e3178b91b4d56c988d8e26a",
+      "serial_sha256": "61a025051c57830f3c58735db7af454ae1e07447fd62f2a97c45b4535df452b1",
+      "host_s": {
+        "editor": 0.4837,
+        "reopened": 0.5156
+      },
+      "host_s_menu_reported_not_used": {
+        "document-menu": 0.2343,
+        "document-menu-next": 0.2745,
+        "document-menu-read": 0.254,
+        "document-menu-blocked": 0.0293,
+        "document-menu-cancelled": 0.2549,
+        "document-menu-write": 0.236,
+        "document-menu-mouse": 0.1446,
+        "document-menu-high-contrast": 0.7083,
+        "document-menu-contrast-restored": 0.7123,
+        "document-menu-mouse-cancelled": 0.2471
+      }
+    },
+    {
+      "run": "P1",
+      "arm": "W'",
+      "status": "VALID",
+      "reason": "raw=33 passed=True error=None",
+      "start_utc": "2026-12-03T11:38:20Z",
+      "waited_s": 0,
+      "load_start": "3.08 2.40 2.50",
+      "qemu_at_start": 0,
+      "foreign_qemu_pids_during_run": 0,
+      "raw_qemu_exit": 33,
+      "passed": true,
+      "duration_s": 43.6,
+      "source_commit": "11ea9eb5c8c15c81f803030fb70bc4c9a2d4926d",
+      "frames": 7,
+      "wall_ticks": 349,
+      "frame_ms": 498.57142857142856,
+      "reply_ticks_per_frame": 31.857142857142858,
+      "client_blits": 10864,
+      "buckets": {
+        "AWAY": 6,
+        "LOOP": 9,
+        "INPUT": 35,
+        "RENDER": 28,
+        "SEND": 39,
+        "REPLY": 223,
+        "TAIL": 9
+      },
+      "report_sha256": "f79b8695516c9e7ed878d43f23a161673609bf5115f4fa20416996bc23894da7",
+      "serial_sha256": "97ba7aff78fa607993b6f7116f58fa9c6f8add9e533b9234c57c7d65306626d2",
+      "host_s": {
+        "editor": 0.4542,
+        "reopened": 0.452
+      },
+      "host_s_menu_reported_not_used": {
+        "document-menu": 0.2342,
+        "document-menu-next": 0.2547,
+        "document-menu-read": 0.2343,
+        "document-menu-blocked": 0.029,
+        "document-menu-cancelled": 0.2554,
+        "document-menu-write": 0.2543,
+        "document-menu-mouse": 0.0957,
+        "document-menu-high-contrast": 0.6832,
+        "document-menu-contrast-restored": 0.6841,
+        "document-menu-mouse-cancelled": 0.2724
+      }
+    },
+    {
+      "run": "P2",
+      "arm": "W'",
+      "status": "VALID",
+      "reason": "raw=33 passed=True error=None",
+      "start_utc": "2026-12-03T11:39:31Z",
+      "waited_s": 0,
+      "load_start": "2.94 2.47 2.51",
+      "qemu_at_start": 0,
+      "foreign_qemu_pids_during_run": 0,
+      "raw_qemu_exit": 33,
+      "passed": true,
+      "duration_s": 43.37,
+      "source_commit": "11ea9eb5c8c15c81f803030fb70bc4c9a2d4926d",
+      "frames": 7,
+      "wall_ticks": 346,
+      "frame_ms": 494.2857142857143,
+      "reply_ticks_per_frame": 31.285714285714285,
+      "client_blits": 10982,
+      "buckets": {
+        "AWAY": 3,
+        "LOOP": 17,
+        "INPUT": 44,
+        "RENDER": 32,
+        "SEND": 26,
+        "REPLY": 219,
+        "TAIL": 5
+      },
+      "report_sha256": "e9277b6f5641a91d2d321e47be4217538ab7679aa2c2dc14d0021840cb8d9157",
+      "serial_sha256": "fa2b2ced9ac83680163dfd92903cef601f36095c10ed0114cf7856ba53d1cd16",
+      "host_s": {
+        "editor": 0.4323,
+        "reopened": 0.4579
+      },
+      "host_s_menu_reported_not_used": {
+        "document-menu": 0.2348,
+        "document-menu-next": 0.2789,
+        "document-menu-read": 0.2555,
+        "document-menu-blocked": 0.0313,
+        "document-menu-cancelled": 0.2587,
+        "document-menu-write": 0.256,
+        "document-menu-mouse": 0.1565,
+        "document-menu-high-contrast": 0.7143,
+        "document-menu-contrast-restored": 0.7116,
+        "document-menu-mouse-cancelled": 0.2493
+      }
+    },
+    {
+      "run": "W2",
+      "arm": "W",
+      "status": "VALID",
+      "reason": "raw=33 passed=True error=None",
+      "start_utc": "2026-12-03T11:40:41Z",
+      "waited_s": 0,
+      "load_start": "2.64 2.47 2.51",
+      "qemu_at_start": 0,
+      "foreign_qemu_pids_during_run": 1,
+      "raw_qemu_exit": 33,
+      "passed": true,
+      "duration_s": 43.85,
+      "source_commit": "11ea9eb5c8c15c81f803030fb70bc4c9a2d4926d",
+      "frames": 7,
+      "wall_ticks": 391,
+      "frame_ms": 558.5714285714286,
+      "reply_ticks_per_frame": 34.857142857142854,
+      "client_blits": 10994,
+      "buckets": {
+        "AWAY": 2,
+        "LOOP": 14,
+        "INPUT": 39,
+        "RENDER": 36,
+        "SEND": 44,
+        "REPLY": 244,
+        "TAIL": 12
+      },
+      "report_sha256": "830361abfbd24185fef39194547619713ee5b32a44b50107698cac9eb935e246",
+      "serial_sha256": "1a650545e0e48f22d87ff345922c444cf6f827207601611b8cb5329ebef42dda",
+      "host_s": {
+        "editor": 0.5035,
+        "reopened": 0.486
+      },
+      "host_s_menu_reported_not_used": {
+        "document-menu": 0.2541,
+        "document-menu-next": 0.2547,
+        "document-menu-read": 0.2553,
+        "document-menu-blocked": 0.0507,
+        "document-menu-cancelled": 0.2339,
+        "document-menu-write": 0.2339,
+        "document-menu-mouse": 0.1014,
+        "document-menu-high-contrast": 0.7157,
+        "document-menu-contrast-restored": 0.716,
+        "document-menu-mouse-cancelled": 0.2759
+      }
+    },
+    {
+      "run": "M2",
+      "arm": "M",
+      "status": "VALID",
+      "reason": "raw=33 passed=True error=None",
+      "start_utc": "2026-12-03T11:41:50Z",
+      "waited_s": 0,
+      "load_start": "2.56 2.51 2.52",
+      "qemu_at_start": 0,
+      "foreign_qemu_pids_during_run": 0,
+      "raw_qemu_exit": 33,
+      "passed": true,
+      "duration_s": 42.9,
+      "source_commit": "11ea9eb5c8c15c81f803030fb70bc4c9a2d4926d",
+      "frames": 7,
+      "wall_ticks": 342,
+      "frame_ms": 488.57142857142856,
+      "reply_ticks_per_frame": 30.857142857142858,
+      "client_blits": 10986,
+      "buckets": {
+        "AWAY": 7,
+        "LOOP": 13,
+        "INPUT": 36,
+        "RENDER": 26,
+        "SEND": 39,
+        "REPLY": 216,
+        "TAIL": 5
+      },
+      "report_sha256": "4e56202dd54c2d2de41f379ddc68b928b4ef5428ab9caa187aeaafd512093b2f",
+      "serial_sha256": "217dc5e6e61592bc7f383078626779c1d07804d4bc34cdf24644e8aab110ac7c",
+      "host_s": {
+        "editor": 0.4327,
+        "reopened": 0.4574
+      },
+      "host_s_menu_reported_not_used": {
+        "document-menu": 0.2326,
+        "document-menu-next": 0.2755,
+        "document-menu-read": 0.2552,
+        "document-menu-blocked": 0.0287,
+        "document-menu-cancelled": 0.2542,
+        "document-menu-write": 0.2561,
+        "document-menu-mouse": 0.1503,
+        "document-menu-high-contrast": 0.6896,
+        "document-menu-contrast-restored": 0.7101,
+        "document-menu-mouse-cancelled": 0.2474
+      }
+    },
+    {
+      "run": "M3",
+      "arm": "M",
+      "status": "VALID",
+      "reason": "raw=33 passed=True error=None",
+      "start_utc": "2026-12-03T11:42:59Z",
+      "waited_s": 0,
+      "load_start": "2.20 2.39 2.48",
+      "qemu_at_start": 0,
+      "foreign_qemu_pids_during_run": 0,
+      "raw_qemu_exit": 33,
+      "passed": true,
+      "duration_s": 43.58,
+      "source_commit": "11ea9eb5c8c15c81f803030fb70bc4c9a2d4926d",
+      "frames": 7,
+      "wall_ticks": 341,
+      "frame_ms": 487.14285714285717,
+      "reply_ticks_per_frame": 32.285714285714285,
+      "client_blits": 10994,
+      "buckets": {
+        "AWAY": 4,
+        "LOOP": 9,
+        "INPUT": 34,
+        "RENDER": 37,
+        "SEND": 26,
+        "REPLY": 226,
+        "TAIL": 5
+      },
+      "report_sha256": "384dd460e94387239d58b20d10b811e5f1fa51a52ec7674fa4160ae741da427c",
+      "serial_sha256": "c1fb4beea674f8b477eb31c881fe78f173ebef6824d388604cce2f9e2977f62a",
+      "host_s": {
+        "editor": 0.432,
+        "reopened": 0.46
+      },
+      "host_s_menu_reported_not_used": {
+        "document-menu": 0.2331,
+        "document-menu-next": 0.2546,
+        "document-menu-read": 0.2361,
+        "document-menu-blocked": 0.0298,
+        "document-menu-cancelled": 0.2378,
+        "document-menu-write": 0.2564,
+        "document-menu-mouse": 0.0947,
+        "document-menu-high-contrast": 0.7097,
+        "document-menu-contrast-restored": 0.6863,
+        "document-menu-mouse-cancelled": 0.2483
+      }
+    },
+    {
+      "run": "P3",
+      "arm": "W'",
+      "status": "VALID",
+      "reason": "raw=33 passed=True error=None",
+      "start_utc": "2026-12-03T11:44:08Z",
+      "waited_s": 0,
+      "load_start": "2.23 2.38 2.47",
+      "qemu_at_start": 0,
+      "foreign_qemu_pids_during_run": 0,
+      "raw_qemu_exit": 33,
+      "passed": true,
+      "duration_s": 43.52,
+      "source_commit": "11ea9eb5c8c15c81f803030fb70bc4c9a2d4926d",
+      "frames": 7,
+      "wall_ticks": 352,
+      "frame_ms": 502.85714285714283,
+      "reply_ticks_per_frame": 31.428571428571427,
+      "client_blits": 10994,
+      "buckets": {
+        "AWAY": 1,
+        "LOOP": 15,
+        "INPUT": 36,
+        "RENDER": 39,
+        "SEND": 32,
+        "REPLY": 220,
+        "TAIL": 9
+      },
+      "report_sha256": "340e38964b586fe6e88a2b17cd96afb9c0b1163f36a80546f5757528b290580b",
+      "serial_sha256": "22a122ac8a15e0a0a81bd2a14d09526ece1da59f1cc6bd57f46d3eeb2077bce9",
+      "host_s": {
+        "editor": 0.4559,
+        "reopened": 0.4581
+      },
+      "host_s_menu_reported_not_used": {
+        "document-menu": 0.2325,
+        "document-menu-next": 0.2751,
+        "document-menu-read": 0.2349,
+        "document-menu-blocked": 0.0508,
+        "document-menu-cancelled": 0.2551,
+        "document-menu-write": 0.2558,
+        "document-menu-mouse": 0.0985,
+        "document-menu-high-contrast": 0.7152,
+        "document-menu-contrast-restored": 0.6864,
+        "document-menu-mouse-cancelled": 0.2504
+      }
+    },
+    {
+      "run": "W3",
+      "arm": "W",
+      "status": "VALID",
+      "reason": "raw=33 passed=True error=None",
+      "start_utc": "2026-12-03T11:45:17Z",
+      "waited_s": 0,
+      "load_start": "2.83 2.48 2.49",
+      "qemu_at_start": 0,
+      "foreign_qemu_pids_during_run": 0,
+      "raw_qemu_exit": 33,
+      "passed": true,
+      "duration_s": 43.68,
+      "source_commit": "11ea9eb5c8c15c81f803030fb70bc4c9a2d4926d",
+      "frames": 7,
+      "wall_ticks": 394,
+      "frame_ms": 562.8571428571429,
+      "reply_ticks_per_frame": 37.714285714285715,
+      "client_blits": 10994,
+      "buckets": {
+        "AWAY": 7,
+        "LOOP": 18,
+        "INPUT": 34,
+        "RENDER": 26,
+        "SEND": 37,
+        "REPLY": 264,
+        "TAIL": 8
+      },
+      "report_sha256": "2d7605fe75cb06a9388a953e85415d0803b0e0d7c03e9871dda2a5c37f380ce3",
+      "serial_sha256": "279948d042b8ff1914dcd028eacbebf7b3f71f4671b87a157704925f9f55809f",
+      "host_s": {
+        "editor": 0.4837,
+        "reopened": 0.4802
+      },
+      "host_s_menu_reported_not_used": {
+        "document-menu": 0.2522,
+        "document-menu-next": 0.2543,
+        "document-menu-read": 0.2335,
+        "document-menu-blocked": 0.0295,
+        "document-menu-cancelled": 0.2341,
+        "document-menu-write": 0.2337,
+        "document-menu-mouse": 0.1521,
+        "document-menu-high-contrast": 0.7108,
+        "document-menu-contrast-restored": 0.6873,
+        "document-menu-mouse-cancelled": 0.2487
+      }
+    }
+  ],
+  "arms": {
+    "M": {
+      "valid_runs": 3,
+      "complete": true,
+      "frame_ms_mean": 491.42857142857144,
+      "reply_ticks_per_frame_mean": 31.61904761904762,
+      "frames": [
+        7
+      ],
+      "editor_s_mean": 0.43256666666666665,
+      "reopened_s_mean": 0.4590666666666667
+    },
+    "W": {
+      "valid_runs": 3,
+      "complete": true,
+      "frame_ms_mean": 561.9047619047619,
+      "reply_ticks_per_frame_mean": 36.904761904761905,
+      "frames": [
+        7
+      ],
+      "editor_s_mean": 0.4903,
+      "reopened_s_mean": 0.49393333333333334
+    },
+    "W'": {
+      "valid_runs": 3,
+      "complete": true,
+      "frame_ms_mean": 498.57142857142856,
+      "reply_ticks_per_frame_mean": 31.523809523809522,
+      "frames": [
+        7
+      ],
+      "editor_s_mean": 0.4474666666666667,
+      "reopened_s_mean": 0.456
+    }
+  },
+  "decision": {
+    "complete": true,
+    "W": {
+      "delta_ms": 70.47619047619048,
+      "S": 0.1434108527131783,
+      "detected": true,
+      "editor_s_delta": {
+        "delta_s": 0.05773333333333336,
+        "detected": true
+      },
+      "reopened_s_delta": {
+        "delta_s": 0.03486666666666666,
+        "detected": true
+      }
+    },
+    "W'": {
+      "delta_ms": 7.14285714285711,
+      "S": 0.014534883720930166,
+      "detected": false,
+      "editor_s_delta": {
+        "delta_s": 0.014900000000000024,
+        "detected": false
+      },
+      "reopened_s_delta": {
+        "delta_s": -0.003066666666666662,
+        "detected": false
+      }
+    },
+    "bracket": [
+      0.014534883720930166,
+      0.1434108527131783
+    ],
+    "outcome": "L1 then L2",
+    "frames_equal_across_arms": true
+  }
+}

@@ -1,7 +1,7 @@
 # L0-specificatie — K06 F5/F7: diagnose bij een vastgelopen lock en een serieel orakel zonder vermenging
 
 **Datum:** 6 november 2026 · **Basis:** de head van stap 01 (5b-2) [nog niet gebouwd]; los van 02
-**Branch/worktree:** `fix/k06-f5-f7-diagnostics` in `/home/simon/projects/nieuw-os-k06-f5f7`
+**Branch/worktree:** `fix/k06-f5-f7-diagnostics` in `<home>/projects/nieuw-os-k06-f5f7`
 **Spec:** `K06-SMP.md` §4.1 (begrensde spin), §4.2 (niveau 70 SERIAL), §4.3 (NMI/#DF met `try_lock`);
 auditbevindingen F5, F7 en F12 (deel deadlines).
 

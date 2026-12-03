@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "c5eb6529b352de27a7aa56068e9a9d4496d5088c",
+  "assessment_basis": "parent_commit",
+  "branch": "g/adr-s09-r8-review-activation-20261202",
+  "task": "Formalise the owner's S09-R8 decision (independent human security review, opt-in activation) as an ADR",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance documentation only: ADR-S09-R8-REVIEW-ACTIVATION-20261202 records the owner decision of issue 610 comment 7349434468; no criterion, implementation or evidence changes."
+}

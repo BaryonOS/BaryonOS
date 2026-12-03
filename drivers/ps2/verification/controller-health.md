@@ -28,7 +28,7 @@ overgenomen of gewijzigd.
 ## Uitgevoerd
 
 ```sh
-export PATH=/home/simon/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
+export PATH=<home>/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
 export CC=/tmp/nieuw-os-c-toolchain/bin/cc
 export CARGO_TARGET_DIR="$PWD/build/ps2-health"
 cargo +1.90.0 test --offline --locked --manifest-path drivers/ps2/Cargo.toml
@@ -60,7 +60,7 @@ Logs onder `/tmp/nieuw-os-ps2-health-`, SHA-256:
 gewijzigde bron geslaagd, exit 0, met onderstaande native omgeving. Daarna:
 
 ```sh
-export PATH=/home/simon/.cargo/bin:/tmp/sm-oom-qemu-root/usr/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
+export PATH=<home>/.cargo/bin:/tmp/sm-oom-qemu-root/usr/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
 export LD_LIBRARY_PATH=/tmp/sm-oom-qemu-root/usr/lib/x86_64-linux-gnu
 export OS_OVMF_CODE=/tmp/sm-oom-qemu-root/usr/share/OVMF/OVMF_CODE_4M.fd
 export OS_OVMF_VARS=/tmp/sm-oom-qemu-root/usr/share/OVMF/OVMF_VARS_4M.fd

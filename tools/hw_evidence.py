@@ -34,6 +34,7 @@ import argparse
 import base64
 import codecs
 import datetime
+import difflib
 import fnmatch
 import hashlib
 import json
@@ -381,10 +382,12 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
 
     Removed lines are ignored, so a change that only sanitises existing text passes. The public tier applies by
     default; physical=True adds the physical rules and rejects every changed binary file and non-UTF-8 line.
+    Text conversion is off, and in the public tier a file git shows as binary (real binary content or a "-diff"
+    attribute) is scanned blob by blob, so an attribute or diff driver cannot hide added text.
     """
     _require(re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._/~^-]*", base) is not None, f"unsafe revision {base!r}")
     run = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "diff", "--unified=0", "--no-color",
-                          "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMRT", base,
+                          "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMRT", base,
                           "--", *pathspecs],
                          capture_output=True, check=False)
     _require(run.returncode == 0, f"git diff against {base!r} failed")
@@ -430,7 +433,34 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
             destination(_git_unquote(raw[4:])[2:])
         elif raw.startswith("Binary files ") and physical:
             problems.append(f"{label}: binary file changed (default deny)")
+        elif raw.startswith("Binary files "):
+            problems.extend(f"{label}:{number}: {rule}" for number, rule in _binary_added(root, base, path))
     return problems
+
+
+def _blob_lines(data: bytes, errors: str = "replace") -> list[str]:
+    """Lines of a blob with NUL bytes dropped, so UTF-16 text of ASCII characters still reads as text."""
+    return data.replace(b"\x00", b"").decode("utf-8", errors).splitlines()
+
+
+def _binary_added(root: Path, base: str, path: str) -> list[tuple[int, str]]:
+    """Public-tier (line, rule) hits in the lines the working-tree file adds against its blob at base.
+
+    Content that is not text even without NUL bytes (an archive, an image) is skipped: compressed bytes match the
+    public rules by chance (a sanitised .json.gz did), and tools/privacy_diff_scan.py checks those bytes in CI."""
+    target = root / path
+    try:
+        _require(path != "", "binary change without a file name")
+        new = _blob_lines(os.readlink(target).encode() if target.is_symlink() else target.read_bytes(), "strict")
+    except OSError:  # its message would echo a local path
+        raise EvidenceError("a changed binary file is unreadable (fail closed)") from None
+    except UnicodeDecodeError:
+        return []
+    old = subprocess.run(["git", "-C", str(root), "cat-file", "blob", f"{base}:{path}"], capture_output=True)
+    old_lines = _blob_lines(old.stdout) if old.returncode == 0 else []
+    added = [index for tag, _, _, start, end in difflib.SequenceMatcher(None, old_lines, new, autojunk=False)
+             .get_opcodes() if tag in ("insert", "replace") for index in range(start, end)]
+    return [(index + 1, rule) for index in added for _, rule in scan_text(new[index], physical=False)]
 
 
 def _text_list(value: object, label: str, *, empty: bool = False) -> list[str]:

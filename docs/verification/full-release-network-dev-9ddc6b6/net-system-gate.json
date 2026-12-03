@@ -21,8 +21,8 @@
         "test_net_*.py"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/network-dev/logs/net-host-0.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/network-dev/logs/net-host-0.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/network-dev/logs/net-host-0.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/network-dev/logs/net-host-0.stderr.txt"
     },
     {
       "command": [
@@ -34,8 +34,8 @@
         "capability-core"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/network-dev/logs/net-host-1.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/network-dev/logs/net-host-1.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/network-dev/logs/net-host-1.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/network-dev/logs/net-host-1.stderr.txt"
     },
     {
       "command": [
@@ -49,8 +49,8 @@
         "nieuw-os-sdk-runtime"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/network-dev/logs/net-host-2.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/network-dev/logs/net-host-2.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/network-dev/logs/net-host-2.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/network-dev/logs/net-host-2.stderr.txt"
     }
   ],
   "stages": [
@@ -58,7 +58,7 @@
       "case": "normal",
       "passed": true,
       "network_gate": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/network-dev/run/system-normal-d3dcb0188fec410d910db71b2699c9fc",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/network-dev/run/system-normal-d3dcb0188fec410d910db71b2699c9fc",
       "raw_qemu_exit": 33,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "6f6268c11f1ceba867e7c00f71faeabd2b3100b00a4e044c6e7a24efe275aab2",
@@ -68,7 +68,7 @@
       "case": "recover",
       "passed": true,
       "network_gate": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/network-dev/run/system-recover-fbdccf3627154658bcccdf8f33fd94c3",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/network-dev/run/system-recover-fbdccf3627154658bcccdf8f33fd94c3",
       "raw_qemu_exit": 33,
       "before_sha256": "6f6268c11f1ceba867e7c00f71faeabd2b3100b00a4e044c6e7a24efe275aab2",
       "after_sha256": "6f6268c11f1ceba867e7c00f71faeabd2b3100b00a4e044c6e7a24efe275aab2",
@@ -76,5 +76,5 @@
     }
   ],
   "final_kernel_sha256": "502ff0a1b8802ec941511a651d22e8a95572f39690aae1f53c37a7ab553c97e5",
-  "final_manifest": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/network-dev/manifest.json"
+  "final_manifest": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/network-dev/manifest.json"
 }

@@ -165,14 +165,18 @@ Sources: [cold-freshness anchor](COLD-FRESHNESS-ANCHOR.md) and
 ADR-L01-ARTIFACT-MAP-20261127 maps one sealed, verified, read-only and
 non-executable artifact (model weights) into a process at PDPT entry 2. The
 four calls below exist only in the `native-ai-artifact` TEST profile and
-return `-2 ENOSYS` in every other profile, as do the reserved numbers
-`0xA4`–`0xAF` in every profile. The existing ABI version applies. The
+return `-2 ENOSYS` in every other profile. `0xA4` and `0xA5` are planned for
+the ring-3 fill path (subsection below) and return `-2` until that dispatch
+exists; `0xA6`–`0xAF` stay reserved and return `-2` in every profile. The existing ABI version applies. The
 `native-ai-artifact` profile dispatches them
 ([`ai_artifact.rs`](../../kernel/src/m2/m3/ai_artifact.rs), runner
-`tools/run_ai_artifact.py`) over a kernel-filled synthetic artifact. Until S2
-adds the ring-3 verifier that hashes, the reference digest is a build-time host
-SHA-256 of that synthetic pattern (a test stub), so the profile shows rights,
-state, mapping and fault behaviour, not integrity. The
+`tools/run_ai_artifact.py`) over a kernel-filled synthetic artifact. The reference
+digest is a build-time host SHA-256 of that synthetic pattern; the ring-3 verifier
+computes the SHA-256 of the bytes it reads through `artifact_read` itself
+(sha2 0.10.9, force-soft) and submits that digest with `artifact_verify`, and the
+kernel writes no digest into the verifier. The verifier is trusted (design §4.4,
+V2), and a synthetic artifact shows the verification mechanism, not model
+integrity. The
 [artifact state machine and registry](../../crates/kernel-core/src/artifact.rs)
 and the [rights](../../crates/capability-core/src/lib.rs) are also host-tested.
 
@@ -187,10 +191,14 @@ No artifact address, length or offset is accepted from user space: the
 kernel returns base and exact length and keeps the read cursor in the artifact
 state. The only digest from user space is the one the trusted verifier reports
 to `artifact_verify`; the kernel compares it with the reference digest pinned
-in the boot manifest, which never comes from user space. Both rights are manifest-only and non-delegable, never imply each
-other, are never held by one process at the same time (`create` refuses with
-`-5 EACCESS`), and are granted only to named system principals of the boot
-manifest, never through an application manifest.
+in the boot manifest, which never comes from user space. The artifact rights
+(`ARTIFACT_MAP`, `ARTIFACT_VERIFY` and, for the fill path, `ARTIFACT_FILL`) are
+manifest-only and non-delegable, never imply each other, are pairwise never held
+by one process at the same time (`create` refuses with `-5 EACCESS`), are never
+granted as MAP or VERIFY to the process that held one generation's FILL right
+within that generation (the artifact registry refuses it), and are
+granted only to named system principals of the boot manifest, never through an
+application manifest.
 
 Validation order: unused arguments and length → right (`-4`, `-5`, `-6` from
 the capability engine) → binding of the handle to the live artifact
@@ -226,6 +234,57 @@ previous generation survives, and generations are never reused. Sources:
 [model mapping design](LOCAL-AI-L01-MODEL-MAPPING.md) sections 4–5,
 [K's interface answers](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7219369139)
 and [B's rights review](https://github.com/BaryonOS/BaryonOS/pull/633#issuecomment-7222078227).
+
+#### L01 R3 ring-3 fill path (planned dispatch)
+
+Status: the policy below is implemented and host-tested in
+[`kernel-core`](../../crates/kernel-core/src/artifact.rs) (fill counter,
+`write`, seal precondition, single fill grant per generation,
+`artifact_write_plan`) and
+[`capability-core`](../../crates/capability-core/src/lib.rs) (`ARTIFACT_FILL`,
+bit `1 << 20`, allocated by K on #777, pairwise exclusion). No profile dispatches `0xA4` or `0xA5`
+yet. Native dispatch is planned behind the sub-feature
+`native-ai-artifact-load` of the artifact profile (R3c); the
+`native-ai-artifact` profile alone keeps returning `-2` for `0xA4`–`0xAF`.
+In `native-ai-artifact` the kernel test fill already goes through the same
+bounded fill counter. Decision: implementation addendum of 3 December 2026
+under ADR-L01-ARTIFACT-MAP-20261127.
+
+| No. | Name | Arguments (register order) | Result on success | Right |
+|---|---|---|---|---|
+| `0xA4` | `artifact_write` | handle, source pointer, length 1–65,536, 0, 0, 0 | RDX=bytes written (equal to the length) | `ARTIFACT_FILL` |
+| `0xA5` | `artifact_seal` | handle, 0, 0, 0, 0, 0 | RDX=0; the artifact is `Sealed` | `ARTIFACT_FILL` |
+
+- `artifact_write` works only in `Filling`. It writes at a kernel-held fill
+  counter, with no caller offset. The fill counter is separate from the
+  verifier's read cursor, which stays 0 until `Sealed`.
+- A length of 0, above 65,536, or ending past the artifact length gives
+  `-1 EINVAL`, with nothing copied and the counter unchanged. There is no
+  partial write.
+- The source must lie wholly in the filler's own user pages below
+  `0x80000000`. A guard page, a foreign page, kernel memory or the artifact
+  window gives `-3 EFAULT`, with the counter unchanged. All of up to 17 source
+  pages are checked before a byte is copied.
+- `artifact_seal` is explicit; the last write never seals. It gives
+  `-31 EINCOMPLETE` until the fill counter equals the length, and `-30 ESTATE`
+  outside `Filling`. Before the artifact turns `Sealed`, every frame loses its
+  writable alias, exactly as in S1.
+- One `ARTIFACT_FILL` grant exists per artifact generation, and only in `Empty`
+  or `Filling`. It is never issued again for that generation, also after it was
+  dropped.
+- A filler that exits, faults or loses its grant during `Filling` leaves the
+  artifact to be released. Its frames are freed and zeroed, and a retry starts
+  from a new, empty generation. A partial fill is never resumed.
+- Weight frames are never a DMA target in any state. In R3c the loader reads
+  through the block broker into its private buffer, and the kernel copies from
+  there (B F6). Its block scope is `BLOCK_READ` only, non-delegable, limited to
+  the artifact's LBA extent on a disposable read-only image device (B F8).
+- Validation order: as for `0xA0`–`0xA3`, with the source range in place of the
+  output buffer.
+
+Sources: [B's ruling F1–F8](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376500012),
+[K's conditions](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376628858)
+and [G's addendum ruling](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376660770).
 
 ### A03 session principal (`test-session-principal` TEST profile)
 
