@@ -156,9 +156,12 @@ before the freeze. S answered R's questions (a) and (b) of
   after space is freed on the final image, the user-visible refusal copy (S with U) and a
   reproducible fill of the final image, which does not exist yet.
 - **Integrity check points (S2).** The document hash check at the end of every cycle
-  (frozen storage module). After every cold start and at the end of the run, with the
-  guest stopped, the host oracle runs over the image and its digest set is compared with
-  the digests the guest reports (M6e method, `docs/verification/M6E-ACCEPTANCE.md`); the
+  (frozen storage module). Before every cold start (with the guest stopped) and at the
+  end of the run, the host oracle runs over the image. Its digest set is compared with
+  the digests the guest reports after the following cold start, and at the end of the
+  run with the last digests the guest reported (M6e method,
+  `docs/verification/M6E-ACCEPTANCE.md`; S,
+  [#749 issuecomment-7376081925](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7376081925)); the
   guest's cold read-only recover result is recorded with it. On a real workload the
   oracle's expected digest set comes from the frozen storage module's document hash. The
   M6e recovery chain (each recovery step's before-hash equals the previous step's
@@ -187,7 +190,7 @@ before the freeze. S answered R's questions (a) and (b) of
 
 These records follow PROTOCOL.md §5 and §6:
 
-- end-of-cycle committed memory, per process and for the kernel frame allocator; K provides the reporting, which is still open (#685 issuecomment-7342614523). The end-of-cycle memory report is taken after step (4), before any shutdown, host kill or injected cut;
+- end-of-cycle committed memory, per process and for the kernel frame allocator; K provides the reporting, which is still open (#685 issuecomment-7342614523). The end-of-cycle memory report is taken after step (4), before any shutdown, host kill or injected cut. In the cold-start series, a cycle that a seeded host kill ends before step (4) has no end-of-cycle memory report; this is expected, not a missing record, because the memory rule of PROTOCOL.md §5 is evaluated on the 24-hour run only. In the 24-hour run, an unplanned guest restart does not start a new warm-up or a new high-water mark; it is recorded under section 3.2 (K, [#749 issuecomment-7376091561](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7376091561));
 - lost-input events, crashes and restarts;
 - power, on HW-FR only;
 - a hash check at the end of every cycle and at the end of the run.
