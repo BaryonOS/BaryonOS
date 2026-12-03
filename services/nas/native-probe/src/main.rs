@@ -16,8 +16,8 @@ use nieuw_os_nas_core::{
     Entropy, Error as NasError, NamespaceStatus, Service, Session, Upload, Workspace, TOKEN_BYTES,
 };
 use nieuw_os_nas_probe::{
-    dispatch, volume_transport, Delivery, Frame, Ingress, LocalBinding, NaspRemote, Op,
-    RequestContext, SIZE, TAG,
+    dispatch, user_principal, volume_transport, Delivery, Frame, Ingress, LocalBinding, NaspRemote,
+    Op, RequestContext, SIZE, TAG,
 };
 use nieuw_os_nas_volume::VolumeStorage;
 use nieuw_os_sdk_runtime::{
@@ -26,6 +26,11 @@ use nieuw_os_sdk_runtime::{
 use volume_core::{client::Client, client::Transport, wire, Status};
 
 const COORD: u64 = TAG + 1;
+/// P04 box 1, NAS words written by the kernel manifest: the NAS's
+/// `SESSION_OBSERVE` handle, and the FIXTURE administrator `user_id` that
+/// `initialize` stores (never taken from whichever process calls first).
+const OBSERVE: u64 = 480;
+const ADMIN_USER: u64 = 488;
 // Written only by the fixture kernel after observing the normal guest exit.
 const GUEST_EXITED: u64 = 200;
 const LIMIT: usize = 500_000;
@@ -337,13 +342,16 @@ fn server(mode: u64) -> ! {
     } else {
         Service::initialize(
             storage,
-            LocalBinding::principal(binding.admin_pid),
+            user_principal(support::word(ADMIN_USER)).unwrap_or_else(|_| fail(13)),
             &mut entropy,
             work,
         )
     }
     .unwrap_or_else(|_| fail(4));
     support::put(192, 1);
+    let observe = support::word(OBSERVE);
+    // The kernel record of the kernel-supplied sender; any refusal is `None`.
+    let session = |sender| native::session_of(observe, sender).ok();
     loop {
         for (ingress, root, reply) in [(Ingress::Administrator, 56, 72), (Ingress::Guest, 64, 80)] {
             bump(8);
@@ -381,6 +389,7 @@ fn server(mode: u64) -> ! {
                 sender: message.sender(),
                 now,
                 recover,
+                session: &session,
             };
             match dispatch(&mut service, &context, &bytes, &mut entropy) {
                 Ok((bytes, shutdown)) => {
