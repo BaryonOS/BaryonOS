@@ -1,9 +1,13 @@
 # S09 R5 step 1: the native `dest-format` stage (design note)
 
 **Status:** design only, read against `main` `c672beff`. Nothing here is
-implemented. The kernel profile name is a *proposal* that waits for
-Specialist K's reservation; no kernel or `Cargo.toml` change is made before K
-confirms it. Parent: `S09-DESTINATION-SERVICE.md` section 7 ("New stages",
+implemented except the host pass rule (section 7). Specialist K reserved
+`test-volume-dest-format` and the `test-volume-dest-*` prefix on 3 December
+2026 (HANDOFF K), with three conditions: B's GO on the new grants next to K's
+kernel review, with the sector bounds exact and fail-closed; a build-list
+entry and a native raw 33 for every stage plus one red control; and the
+`DEST:IO:*` and `DEST:HANDLES=` lines are read-only evidence that grants
+nothing. Parent: `S09-DESTINATION-SERVICE.md` section 7 ("New stages",
 "Evidence lines") and 8.2 R5. Refs #610.
 
 ## 1. Purpose and scope
@@ -29,7 +33,7 @@ same profile family and follow in later steps.
 | Destination service binary, dialog driver | **open**: sections 4 and 5 |
 | `DEST:*` kernel counters | **open**: section 5 |
 
-## 3. Kernel profile (proposal; waits for K)
+## 3. Kernel profile (reserved by K)
 
 ```toml
 # S09 R5 dest-format: destination service on a blank device-1 disk,
@@ -101,7 +105,10 @@ The pass needs every one of these, plus the raw QEMU exit code 33:
 
 ## 7. Host oracle check
 
-After the run, `tools/destination_disk.py` parses the disk-1 image with the
+Implemented as `tools/dest_format_check.py` (`check_output`, `check_image`;
+the fixed test ID `DEST-TEST-ONLY\x00\x01`), with host tests in
+`tests/test_dest_format_check.py` covering one good run and each mutation
+below. After the run, `tools/destination_disk.py` parses the disk-1 image with the
 scope (4, 2040) taken from the profile. It requires:
 - a mounted state, sequence 1, 0 records, `next_free` 16 and formatted count 2040;
 - copies A and B byte-identical, and the destination ID equal to the fixed test ID;
