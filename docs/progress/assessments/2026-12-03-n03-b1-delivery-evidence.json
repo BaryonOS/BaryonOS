@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "88e921163ee5c79af63ff9289729d4e23127c0d8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/n03-b1-delivery-evidence-20261203",
+  "task": "Refresh the N03 delivery-review snapshot after the reviewed B1 provider landed in #834.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. This refresh records B's provider review and the hosted B1 host, Clippy and portable target-library results. N03 remains open until the native TLS service, entropy and identity custody, trusted time, P3 peer verification, native negatives and independent native review are demonstrated.",
+  "criteria": [
+    "N03"
+  ]
+}

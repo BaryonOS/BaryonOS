@@ -1378,7 +1378,7 @@
       },
       {
         "id": "N03",
-        "remaining": "updated 2026-12-02 @6d1cfe01: (1) land the ADR-N03-PROVIDER-20261125 B1 provider (ml-kem, verified ed25519-dalek, portable AES-256-GCM and SHA-384) in net-tls; branch codex/n03-b1-provider-20261127 at 76ace875 has host and target-build evidence and is not on main (N); (2) native TLS service and bootstrap ELF with a native handshake against a peer from QEMU (N); (3) native authorized entropy lease for every handshake random value (N with B); (4) trusted calendar time for certificate validity (N with B and K); (5) native peer verification per FR-N03 and ADR-N03-PROVIDER-20261125 P3: repository-public test CA, exact SPKI pins and the fixed test DNS name all checked; pin-only acceptance is limited to labelled development probes and is not N03 evidence (N); (6) native negative handshakes, including the mandatory P3 negatives: wrong name, wrong CA, wrong pin, impostor key, wrong ALPN, wrong suite or group, TLS 1.2, expired and malformed certificate, classical-only peer, no plaintext released (N); (7) independent review of the native provider path (reviewer outside N).",
+        "remaining": "updated 2026-12-03 @27edd720: B1 landed in #834 with B's independent provider review and hosted host and target-library checks. (2) Pin the portable-backend cfgs in the product build path (F3), then build the native TLS service and bootstrap ELF and demonstrate a QEMU peer handshake (N). (3) Use a native authorized entropy lease for every handshake random value and bind native signing to Key-Service custody (N with B). (4) Supply trusted calendar time for certificate validity (N with B and K). (5) Verify the repository-public test CA, exact SPKI pins and fixed test DNS name per P3 and FR-N03 (N). Pin-only verification remains limited to labelled development probes and supplies no N03 acceptance evidence. (6) Exercise native negatives for wrong name, wrong CA, wrong pin, impostor key, wrong ALPN, wrong suite, wrong group, TLS 1.2, expired certificates, malformed certificates, and a classical-only peer. Prove that negative paths release no plaintext (N). (7) Obtain an independent review of the native provider path (reviewer outside N).",
         "requirements": [
           {
             "description": "Maintained TLS and fixed hybrid profile implemented",
@@ -1386,14 +1386,18 @@
             "verification": [
               "host"
             ],
-            "observation": "rustls0.23.46 profile module restricts TLS1.3/X25519MLKEM768/TLS13_AES_256_GCM_SHA384/ALPN;17 loopback+8 profile tests pass exact main; native-compatible library compiles. updated 2026-12-02 @6d1cfe01: ADR-N03-PROVIDER-20261125 selects provider route B1 with a later B2 migration (#543). The B1 provider branch is published but not on main.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: Items 1 and 2 of this criterion: B1 provider on main and a native TLS service with a native handshake.",
+            "observation": "updated 2026-12-03 @27edd720: The B1 provider selected by ADR-N03-PROVIDER-20261125 adds the fixed Rustls TLS 1.3 group X25519MLKEM768, AES-256-GCM/SHA-384 and strict Ed25519 verification. The existing profile enforces fixed ALPN. Both the reviewed PR head and the landed merge group passed the feature-on host suite, Clippy and the portable x86_64-unknown-none library build. B independently reviewed the provider and its final delta.",
+            "remaining": "updated 2026-12-03 @27edd720: Item 2. Pin the portable backends in the product build path (F3) and demonstrate the native TLS service, ELF and handshake.",
             "evidence": [
-              "services/net-tls/Cargo.toml",
-              "services/net-tls/src/profile.rs",
-              "services/net-tls/tests/profile.rs",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178",
-              "https://github.com/BaryonOS/BaryonOS/pull/543"
+              "https://github.com/BaryonOS/BaryonOS/blob/27edd7204355a4f25f227e5c55c46c4d4d2b0592/services/net-tls/src/b1/mod.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/27edd7204355a4f25f227e5c55c46c4d4d2b0592/services/net-tls/README.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/27edd7204355a4f25f227e5c55c46c4d4d2b0592/.github/workflows/net-tls-quality.yml",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/47173122960/job/144491951295",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/47182714932/job/144526420709",
+              "https://github.com/BaryonOS/BaryonOS/pull/543",
+              "https://github.com/BaryonOS/BaryonOS/pull/834",
+              "https://github.com/BaryonOS/BaryonOS/pull/834#issuecomment-7386778344",
+              "https://github.com/BaryonOS/BaryonOS/pull/834#issuecomment-7389323145"
             ]
           },
           {
@@ -1434,14 +1438,14 @@
             "verification": [
               "host"
             ],
-            "observation": "Classical-only server/client refused; library cannot configure missing hybrid group/suite. KeyServiceRandom covers rustls random calls in synthetic host tests; AWS-LC KEM/signing randomness bypasses it as host-only oracle.",
-            "remaining": "updated 2026-12-02 @6d1cfe01: Item 3 of this criterion: native entropy lease and a fail-closed full-profile native handshake; host AWS-LC randomness is a host oracle only.",
+            "observation": "updated 2026-12-03 @27edd720: Classical-only host peers are refused. The B1 provider binds the Rustls and hybrid-key-exchange draws to the same KeyServiceRandom lease. Host tests assert the expected per-role draw sizes and denial without an alternate RNG.",
+            "remaining": "updated 2026-12-03 @27edd720: Item 3. Prove an authorized native lease and fail-closed full-profile native handshake. AWS-LC remains a host test peer.",
             "evidence": [
-              "services/net-tls/src/profile.rs",
-              "services/net-tls/src/random.rs",
-              "services/net-tls/README.md",
-              "docs/implementation/N03-PROVIDER-DECISION-PROPOSAL.md",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/45328884560/job/138224958178"
+              "https://github.com/BaryonOS/BaryonOS/blob/27edd7204355a4f25f227e5c55c46c4d4d2b0592/services/net-tls/src/b1/key_exchange.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/27edd7204355a4f25f227e5c55c46c4d4d2b0592/services/net-tls/src/random.rs",
+              "https://github.com/BaryonOS/BaryonOS/blob/27edd7204355a4f25f227e5c55c46c4d4d2b0592/services/net-tls/tests/loopback.rs",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/47182714932/job/144526420709",
+              "https://github.com/BaryonOS/BaryonOS/pull/834#issuecomment-7386778344"
             ]
           }
         ]
