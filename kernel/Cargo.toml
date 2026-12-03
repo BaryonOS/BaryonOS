@@ -303,6 +303,10 @@ test-net-service-slirp = ["test-net-service-dhcp"]
 test-net-service-slirp-timeout = ["test-net-service-slirp"]
 test-net-service-slirp-truncated = ["test-net-service-slirp"]
 test-net-service-slirp-stale = ["test-net-service-slirp"]
+# N02 box 5 (owner decision 2 Dec 2026, #529): app B's only grant is TCP 1.1.1.1:80
+# for one GET through libslirp; runs only on a GitHub-hosted runner inside the
+# default-deny egress namespace of tools/n02_internet_netns.sh.
+test-net-service-slirp-internet = ["test-net-service-slirp"]
 # N04: the revoke manifest plus a full listener sweep at two quiescent points;
 # idle processes use the existing bounded wait ABI. The revoke case is unchanged.
 test-net-service-port-sweep = ["test-net-service-revoke", "ipc-wait"]

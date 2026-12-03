@@ -1,0 +1,208 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "c5eb6529b352de27a7aa56068e9a9d4496d5088c",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "build-nas-probe.json",
+      "original_sha256": "7fbba75b6632d8f86db95f3578590d7b628c1d69d62121a2eff03401e235389c",
+      "sanitised_sha256": "912c227ae82a2b5d5117a1168dd95fff025fc1818109069ee16b96648a3ce585",
+      "reason": "paths"
+    },
+    {
+      "path": "build-nas-probe.stderr.txt",
+      "original_sha256": "0356814565059c89d3e68ec971286f23187157f8b9d8bf1a31597d220ac73d46",
+      "sanitised_sha256": "a42453a6ba7b3528719303e391b1d5f475770867daf8c752529f0c37c5c43013",
+      "reason": "paths"
+    },
+    {
+      "path": "build-nas-volume.json",
+      "original_sha256": "7674d404f6277ba62320cb8ba9c3acc49621815db1cde6de6e4ccefd51227c84",
+      "sanitised_sha256": "34f315c0f680d9398436e3e98ff97f7d35f7e128127df03d9378187c1d9f35d2",
+      "reason": "paths"
+    },
+    {
+      "path": "build-report.json",
+      "original_sha256": "fb5aed0f9e3a1bb1e72d94705f26bbb53b0756eb84099c86214640753558698d",
+      "sanitised_sha256": "3b4d29f7c168c269e1e44c041dc19a7d1765df94c3d85dd23a6b1e9aaacd0e25",
+      "reason": "paths"
+    },
+    {
+      "path": "checks.log",
+      "original_sha256": "4bfa520cc14d0f714ffda67fd94eae641ef4134e10b980f2b21245549c2ee667",
+      "sanitised_sha256": "6b0b9b2df18f0ab2080354c3c97383c2f8c3203fe5645e0efaa57db9d7f99f61",
+      "reason": "paths"
+    },
+    {
+      "path": "evidence.sha256",
+      "original_sha256": "924088407387b814423cb6818e6f99db51eadb350b6f935527faa12fd99a033b",
+      "sanitised_sha256": "f2f31441818e869fb2ac1568c50395f752333857ae535bdc2bbcc10f3880fdb9",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "main94/build-nas-probe.json",
+      "original_sha256": "8e3b5bc40ea30a9548521aad016083995caacf323a9d8ae88230db7971329ee3",
+      "sanitised_sha256": "a6f4707554215f197895bd440d53eab5d9cd95ccab150beeb7d68f2366b79c98",
+      "reason": "paths"
+    },
+    {
+      "path": "main94/build-nas-probe.stderr.txt",
+      "original_sha256": "ea56e2aaea22a4547e9177274c65af44abd141257bf8d8bfa2e19ef4159609ce",
+      "sanitised_sha256": "0abc754ae0c29955fe65bfad22f6dc5fa1b5c23ad5ae20c0f52f27df6129dd4d",
+      "reason": "paths"
+    },
+    {
+      "path": "main94/build-nas-volume.json",
+      "original_sha256": "fcb7385f0fbbbc4b4ef940e81b3e20112ce0403cdf59aa2dd91e46da0f31b8b6",
+      "sanitised_sha256": "952674b0bea9a7c1864c94950c611cdc5eeef0e4afc942ac3e5dba0ebc951b33",
+      "reason": "paths"
+    },
+    {
+      "path": "main94/build-nas-volume.stderr.txt",
+      "original_sha256": "ebd44f7983651288f53667419e107467263f14295f5040e95190f0e2e779d791",
+      "sanitised_sha256": "6e508e738083aa6f0eec73812a0efb2e55bbfc05a16e6abbf2faab9489c4d9d1",
+      "reason": "paths"
+    },
+    {
+      "path": "main94/build-report.json",
+      "original_sha256": "9ffb09bc279b56c522348b2a462a3c792812b40703f6f0b2de03ec45d24d9b37",
+      "sanitised_sha256": "9a21ac4ad4c3c849d9d93d21241a61e72f4b73f553588188a1b5bed81e9609a2",
+      "reason": "paths"
+    },
+    {
+      "path": "main94/checks.log",
+      "original_sha256": "fbc04e858f209fdb60ef0d165f2fdca704a18842bbab5053877a2ef5a7811635",
+      "sanitised_sha256": "118dab50cf85262fe2d1007343f2238bdeef5226cf29160cf9c6d7456ebabae9",
+      "reason": "paths"
+    },
+    {
+      "path": "main94/evidence.sha256",
+      "original_sha256": "67db83458fddaa26ce90889c87574099c9988b6770d7ce2b1c76a42adaa15a5c",
+      "sanitised_sha256": "5af5b967059ee161866a715c1c70a5698f82f7d16a1730f0bc112d76b0022c81",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "oracle/README.md",
+      "original_sha256": "73024c654b73ec3ec0b2fb86489e905a10bf2d3772ca338575e72c4e2de3651f",
+      "sanitised_sha256": "c69d650c5c7ff096fcf543879aed52837a4ee28575eea240e7b4609913c807a2",
+      "reason": "paths"
+    },
+    {
+      "path": "replay/README.md",
+      "original_sha256": "8210b60bf5c9442ec00f01e363dd2637830a7b89739915009795b961dfc7c0b8",
+      "sanitised_sha256": "1ee8d0e80d13788ed6f4e4eddd207cec6493cedbd214fb34c6a56060b6e06c58",
+      "reason": "paths"
+    },
+    {
+      "path": "replay/leaf-gates.log",
+      "original_sha256": "f29099425cc894ee82155e18340ea80386482ffdc0acecceb9cfda5eedf550c0",
+      "sanitised_sha256": "74757885034a1b501b4459040a84b857162e523ef56ea082d748fff098bec6f6",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "evidence.sha256",
+      "binds": "build-nas-probe.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "7fbba75b6632d8f86db95f3578590d7b628c1d69d62121a2eff03401e235389c",
+      "new_sha256": "912c227ae82a2b5d5117a1168dd95fff025fc1818109069ee16b96648a3ce585"
+    },
+    {
+      "binder": "evidence.sha256",
+      "binds": "build-nas-probe.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "0356814565059c89d3e68ec971286f23187157f8b9d8bf1a31597d220ac73d46",
+      "new_sha256": "a42453a6ba7b3528719303e391b1d5f475770867daf8c752529f0c37c5c43013"
+    },
+    {
+      "binder": "evidence.sha256",
+      "binds": "build-nas-volume.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "7674d404f6277ba62320cb8ba9c3acc49621815db1cde6de6e4ccefd51227c84",
+      "new_sha256": "34f315c0f680d9398436e3e98ff97f7d35f7e128127df03d9378187c1d9f35d2"
+    },
+    {
+      "binder": "evidence.sha256",
+      "binds": "build-report.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "fb5aed0f9e3a1bb1e72d94705f26bbb53b0756eb84099c86214640753558698d",
+      "new_sha256": "3b4d29f7c168c269e1e44c041dc19a7d1765df94c3d85dd23a6b1e9aaacd0e25"
+    },
+    {
+      "binder": "evidence.sha256",
+      "binds": "checks.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "4bfa520cc14d0f714ffda67fd94eae641ef4134e10b980f2b21245549c2ee667",
+      "new_sha256": "6b0b9b2df18f0ab2080354c3c97383c2f8c3203fe5645e0efaa57db9d7f99f61"
+    },
+    {
+      "binder": "main94/evidence.sha256",
+      "binds": "main94/build-nas-probe.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "8e3b5bc40ea30a9548521aad016083995caacf323a9d8ae88230db7971329ee3",
+      "new_sha256": "a6f4707554215f197895bd440d53eab5d9cd95ccab150beeb7d68f2366b79c98"
+    },
+    {
+      "binder": "main94/evidence.sha256",
+      "binds": "main94/build-nas-probe.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "ea56e2aaea22a4547e9177274c65af44abd141257bf8d8bfa2e19ef4159609ce",
+      "new_sha256": "0abc754ae0c29955fe65bfad22f6dc5fa1b5c23ad5ae20c0f52f27df6129dd4d"
+    },
+    {
+      "binder": "main94/evidence.sha256",
+      "binds": "main94/build-nas-volume.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "fcb7385f0fbbbc4b4ef940e81b3e20112ce0403cdf59aa2dd91e46da0f31b8b6",
+      "new_sha256": "952674b0bea9a7c1864c94950c611cdc5eeef0e4afc942ac3e5dba0ebc951b33"
+    },
+    {
+      "binder": "main94/evidence.sha256",
+      "binds": "main94/build-nas-volume.stderr.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "ebd44f7983651288f53667419e107467263f14295f5040e95190f0e2e779d791",
+      "new_sha256": "6e508e738083aa6f0eec73812a0efb2e55bbfc05a16e6abbf2faab9489c4d9d1"
+    },
+    {
+      "binder": "main94/evidence.sha256",
+      "binds": "main94/build-report.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "9ffb09bc279b56c522348b2a462a3c792812b40703f6f0b2de03ec45d24d9b37",
+      "new_sha256": "9a21ac4ad4c3c849d9d93d21241a61e72f4b73f553588188a1b5bed81e9609a2"
+    },
+    {
+      "binder": "main94/evidence.sha256",
+      "binds": "main94/checks.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "fbc04e858f209fdb60ef0d165f2fdca704a18842bbab5053877a2ef5a7811635",
+      "new_sha256": "118dab50cf85262fe2d1007343f2238bdeef5226cf29160cf9c6d7456ebabae9"
+    },
+    {
+      "binder": "replay/README.md",
+      "binds": "replay/leaf-gates.log",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "f29099425cc894ee82155e18340ea80386482ffdc0acecceb9cfda5eedf550c0",
+      "new_sha256": "74757885034a1b501b4459040a84b857162e523ef56ea082d748fff098bec6f6"
+    }
+  ],
+  "tool": {
+    "path": "services/nas/native-probe/verification/sanitise_paths.py",
+    "blob": "6cf51721ef9d5df77608811c3f29ff4e21b77272",
+    "base_tool_blob": "1ea611420602895d76519dddaba3f90485a579c8",
+    "difference": "rule 4 only"
+  }
+}

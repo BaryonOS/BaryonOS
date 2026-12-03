@@ -799,6 +799,52 @@ evidence). The broker, the syscalls and every physical protocol are NOT RUN.
 
 **Rollback:** revert the commit. The five matrix entries return to `open`.
 
+<!-- adr-slot: 692 -->
+
+## ADR-N02-INTERNET-EGRESS-20261202 — One native GET to one external destination behind a default-deny egress allowlist
+
+**Status:** accepted. It records two project-owner decisions of 2 December 2026, given
+directly to Specialist N in chat and recorded at 10:13Z and 10:14Z (`date -u`) on
+[#529](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7342171388). It extends
+the owner decision of 24 November 2026 (N02 libslirp with `restrict=off` in a separate,
+non-required job) and the network-namespace decision of 25 November 2026.
+
+**Problem:** N02 requires everyday protocols on real authorized connections. The libslirp job
+reached only a host-loopback HTTP oracle and the runner's resolver. Whether QEMU user
+networking counts as a real connection, and whether the guest may contact an external host,
+were open owner questions. `restrict=off` alone limits nothing on the host side.
+
+**Decision:**
+
+1. QEMU libslirp NAT with a real resolver and a real external internet connection counts as
+   evidence for the software network validation of N02. A physical NIC is not required for it
+   and stays part of H02/H04/M9.
+2. One native HTTP GET to one pre-recorded external destination is authorized, only in a
+   separate, non-required job on an ephemeral GitHub-hosted runner. The destination and the
+   resolver are both `1.1.1.1`: UDP/TCP 53 for DNS and TCP 80 for exactly
+   `GET / HTTP/1.1` with `Host: 1.1.1.1`. The status line is recorded and never followed.
+3. A technically enforced default-deny egress allowlist outside the guest
+   (`tools/n02_internet_netns.sh`) permits only loopback (the previously approved oracle),
+   `1.1.1.1` UDP/TCP 53 and TCP 80. Other destinations, private ranges, metadata endpoints
+   (including `169.254.169.254` and `168.63.129.16`), IPv6, redirects and port forwarding are
+   blocked in the namespace and again on the host forward path.
+4. Inside the guest the grant is narrowed too. App B's only destination is `1.1.1.1` with one
+   TCP port (trusted per-slot manifest word; 0 keeps the legacy five ports). The guest proves
+   that `1.1.1.1:81` is refused before any packet is sent.
+5. The runner refuses the case unless `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT=github-hosted`
+   are set, the namespace resolver is `1.1.1.1` only, one positive DNS probe succeeds and every
+   negative probe fails. It stores the probes, the guest-side pcap (guest and `1.1.1.1` only),
+   the result and only N's own firewall tables. No secrets, variables, credentials or personal
+   data are used. A local run uses a loopback alias of `1.1.1.1` in a private namespace, is
+   labelled as a simulation and is never N02 evidence.
+6. Every other CI job keeps its existing isolation conditions.
+
+**Consequences:** GOLF N02 box 5 can be closed by hosted evidence. Box 7 (interpretation) is
+closed by item 1. Acceptance stays with the PR guard once every N02 item is shown.
+
+**Rollback:** revert the commit. The feature, script and runner case disappear; the 24 and
+25 November decisions remain.
+
 ## ADR-HW-PRIVACY-ISOLATION-20261202 — owner levers for physical acceptance and binding privacy, hardware-isolation and evidence-publication conditions
 
 **Status:** accepted. This ADR formalises two project-owner decisions given directly
