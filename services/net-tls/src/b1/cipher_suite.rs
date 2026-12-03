@@ -217,12 +217,14 @@ mod tests {
         let SupportedCipherSuite::Tls13(suite) = TLS13_AES_256_GCM_SHA384 else {
             panic!("TLS 1.3 suite expected");
         };
-        let mut enc = suite
-            .aead_alg
-            .encrypter([0x41; 32].into(), [0x29; 12].into());
-        let mut dec = suite
-            .aead_alg
-            .decrypter([0x41; 32].into(), [0x29; 12].into());
+        // Fresh test key and IV per run: the checks hold for any pair, and no
+        // constant IV appears in the tree.
+        let random = rustls::crypto::aws_lc_rs::default_provider().secure_random;
+        let (mut key, mut iv) = ([0; 32], [0; 12]);
+        random.fill(&mut key).unwrap();
+        random.fill(&mut iv).unwrap();
+        let mut enc = suite.aead_alg.encrypter(key.into(), iv.into());
+        let mut dec = suite.aead_alg.decrypter(key.into(), iv.into());
         let outbound = enc
             .encrypt(
                 OutboundPlainMessage {
