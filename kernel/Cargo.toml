@@ -206,6 +206,10 @@ test-supervisor-denied = ["native-supervisor"]
 test-supervisor-parent-exit = ["native-supervisor"]
 test-supervisor-quota = ["native-supervisor"]
 test-supervisor-wait = ["native-supervisor", "ipc-wait"]
+# FR-R02 cycle events and end-of-cycle memory lines (#749); diagnostic only,
+# never part of a product profile. Slice 1: the single-CPU K05 normal flow.
+diag-cycle-memory = []
+test-supervisor-cycle-memory = ["native-supervisor", "diag-cycle-memory"]
 # K06 5d-2 §4: the six K05 cases on SMP, admitted only through this explicit profile.
 native-smp-supervisor = ["native-smp-m3", "native-supervisor"]
 test-smp-supervisor-crash = ["native-smp-supervisor", "test-supervisor-crash"]

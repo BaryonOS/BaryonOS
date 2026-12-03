@@ -19,6 +19,7 @@ HOST = [
     [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", TEST_INPUTS],
 ]
 PLAN = ("normal", "crash", "denied", "parent-exit", "quota", "wait")
+SINGLE_CPU_ONLY = ("cycle-memory",)  # FR-R02 #749 slice 1
 
 
 def test_inputs() -> dict[str, str]:
@@ -48,7 +49,7 @@ def main(smp: bool = False) -> int:
             save_json(path, summary)
             print(f"host check failed: {' '.join(command)}")
             return 1
-    for case in PLAN:
+    for case in PLAN if smp else (*PLAN, *SINGLE_CPU_ONLY):
         build(None, features[case], features[case])
         report = run_supervisor(case, smp=smp)
         summary["stages"].append({"case": case, "passed": report["passed"],
