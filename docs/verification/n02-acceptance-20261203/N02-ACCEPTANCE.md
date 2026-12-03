@@ -44,7 +44,7 @@ Artifact `native-network-internet-evidence-reports` from run 47124791779, file
   status 301, destination 0x01010101, port 80.
 - DNS through 1.1.1.1: example.com answered (rcode 0); missing.invalid answered NXDOMAIN.
 - Host-side negative egress probes refused: 1.0.0.1:80, 1.1.1.1:443, 8.8.8.8:443,
-  169.254.169.254:80, 168.63.129.16, private ranges and IPv6. The positive probe
+  the link-local cloud metadata address on port 80, 168.63.129.16, private ranges and IPv6. The positive probe
   1.1.1.1:53/udp answered.
 
 ## Limits
