@@ -230,7 +230,7 @@ fn check(name: &str, state: View<'_>) -> Vec<u8> {
             assert_eq!(node.value, src.value, "{name} {:?}", src.id);
             assert_eq!(
                 node.actions.contains(Actions::SET_VALUE),
-                src.actions.set_value,
+                src.actions.set_value && src.id != SemanticId::Desktop(Target::Password),
                 "{name} {:?}",
                 src.id
             );
@@ -380,6 +380,12 @@ fn password_is_a_sensitive_field_whose_length_never_reaches_the_snapshot() {
                 !secret.is_empty()
             );
             assert_eq!((node.value, node.selection), (None, None));
+            // The app-local field accepts a value; SEM1 refuses AT set-value.
+            let source = scratch[..count]
+                .iter()
+                .find(|n| n.id == SemanticId::Desktop(Target::Password));
+            assert!(source.unwrap().actions.set_value);
+            assert!(!node.actions.contains(Actions::SET_VALUE));
             let body = check("password", state);
             if secret.len() > 8 {
                 assert!(!body.windows(secret.len()).any(|w| w == secret.as_bytes()));

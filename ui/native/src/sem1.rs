@@ -10,7 +10,8 @@
 //!   the tree of the current view, so an id from another tree does not resolve.
 //! - The VM desktop password field is a `secure-text-field` with `sensitive`;
 //!   only `has-content` says whether it holds input (INV-7). Its bytes, length
-//!   and characters never reach a SEM1 node.
+//!   and characters never reach a SEM1 node, and it advertises no `set-value`
+//!   until the S3 provenance rules exist (fail closed).
 //! - A value longer than `MAX_VALUE` is exposed as a bounded window around the
 //!   caret and loses `set-value`, because setting it would replace the whole
 //!   value the reader never saw.
@@ -147,7 +148,9 @@ fn convert<'a>(node: &SemanticNode<'a>, view: &View<'a>) -> Result<sem::Node<'a>
             };
             selection = Some((local(anchor.min(caret))?, local(anchor.max(caret))?));
         }
-    } else if node.actions.set_value {
+    } else if node.actions.set_value && !secure {
+        // Fail closed (B on #812): no AT set-value on a secure field until the
+        // S3 provenance rules exist; the field shows only has-content.
         actions = actions | Actions::SET_VALUE;
     }
     let range = match node.progress {
