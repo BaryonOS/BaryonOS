@@ -318,13 +318,13 @@ Requests and replies use the volume service's framing *[main,
 | Op | entry | offset | length | name_length | count | aux |
 |---|---|---|---|---|---|---|
 | INFO, FORMAT | 0 | 0 | 0 | 0 | 0 | 0 |
-| LIST | 0 | 0 | 0 | 0 | < 16 | 0 |
+| LIST | 0 | 0 | 0; at feature level 2 also 16 (owner filter, control lane only; [S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 4) | 0 | < 16 | 0 |
 | CREATE | 0 | 0 | 1..=32 | = `length` | 0 | 0 |
 | APPEND | ≠ 0 | any | 1..=160 | 0 | 0 | 0 |
 | SEAL | ≠ 0 | any | 0 | 0 | 0 | 0 |
 | ABORT, VERIFY | ≠ 0 | 0 | 0 | 0 | 0 | 0 |
 | READ | ≠ 0 | any | 0 | 0 | 0 | 1..=160 |
-| BIND | 0 if `name_length` = 1, else ≠ 0 | 0 | 16 | 1..=3 | 1..=3 | any |
+| BIND | 0 if `name_length` = 1, else ≠ 0 | 0 | 16; at feature level 2 also 32 (destination ID, then owner ID; [S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 4) | 1..=3 | 1..=3 | any |
 | UNBIND | 0 | 0 | 0 | 0 | 1..=3 | 0 |
 
 **Check order.** Every request passes the following checks in this order; the
@@ -1844,7 +1844,7 @@ without the anchor, and such profiles are never a production activation.
 | Export | INFO, CREATE once, APPEND, SEAL, ABORT on one new entry; LIST restricted to its own entry (zero records until sealed, 2.3; after an `Unknown` reply, the resolution of 2.7) | SEND on one lane; no RECV, DERIVE, TRANSFER, REVOKE | domain-bound volume endpoint, read-only binding *[needs volume change, 4.2]* |
 | Verify | INFO, LIST (bound entry), VERIFY on one sealed entry | SEND on one lane | none |
 | Restore | INFO, LIST (bound entry), READ on one sealed entry | SEND on one lane | domain-bound volume endpoint, create-only binding *[needs volume change, 4.2]* |
-| Selection (dialog) | INFO, LIST (all), ABORT, BIND, UNBIND, format of a blank scope | control lane SEND | none |
+| Selection (dialog) | INFO, LIST (with the requesting profile's owner filter; unfiltered only in the test profile, [S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 5), ABORT, BIND, UNBIND, format of a blank scope | control lane SEND | none |
 
 The portal never holds a block capability on the destination device or on the
 source volume. No portal handle carries DERIVE or TRANSFER, so it cannot pass a
