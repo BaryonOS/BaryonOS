@@ -1,0 +1,200 @@
+{
+  "kind": "local development evidence, KVM acceleration on a developer host; not hosted CI and not human evidence",
+  "task": "GOLF U03 boxes U03-1 (native refusal run) and U03-3 (unchanged-disk oracle with cold reopen), #667",
+  "source_commit": "a4ee36d7e1d84bb60f4821cae20fd84a5eaf77fb",
+  "source_sha256": "c06687676743de427461b3c725ac55b1d8aaf427bf8ad1dcdd9b8e418a026b24",
+  "source_fingerprint_version": 3,
+  "readonly_run": {
+    "kernel_feature": "test-window-session-readonly",
+    "raw_qemu_exit": 33,
+    "passed": true,
+    "native_gate": false,
+    "readonly_gate": true,
+    "qemu_sha256": "fa552a45c337a88fe71e1e1af9ebace875f30e88685a6986d9406c92efaf44cb",
+    "command": [
+      "/usr/bin/qemu-system-x86_64",
+      "-L",
+      ".",
+      "-machine",
+      "pc-q35-8.2",
+      "-accel",
+      "kvm",
+      "-cpu",
+      "qemu64",
+      "-smp",
+      "1",
+      "-m",
+      "256M",
+      "-nodefaults",
+      "-display",
+      "none",
+      "-monitor",
+      "none",
+      "-serial",
+      "file:serial.txt",
+      "-nic",
+      "none",
+      "-no-reboot",
+      "-device",
+      "VGA,vgamem_mb=16,romfile=VGA.rom",
+      "-qmp",
+      "stdio",
+      "-device",
+      "isa-debug-exit,iobase=0xf4,iosize=0x04",
+      "-drive",
+      "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+      "-drive",
+      "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+      "-drive",
+      "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+      "-object",
+      "rng-random,id=rng0,filename=/dev/urandom",
+      "-device",
+      "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+      "-drive",
+      "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+      "-device",
+      "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
+    ],
+    "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
+    "serial_sha256": "28504e59f9dc17e36ea1ed42b4659a447c4a0c6c68ac4bf2308a86f6ba6ac84a",
+    "duration_s": 9.06,
+    "phases": {
+      "readonly-list": {
+        "oracle": "readonly-list",
+        "frame_sha256": "31dac1a1753b90db70f60353b69c916991ef7221af7df805a09a62a27a28e2be",
+        "ERRORS": 0,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      },
+      "readonly-opened": {
+        "oracle": "readonly-opened",
+        "frame_sha256": "3b21d2043df8e3d79df082ab08455b9b3784ecf42ea4a81f5d41cef0b5bec14e",
+        "ERRORS": 0,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      },
+      "readonly-organize-denied": {
+        "oracle": "readonly-organize-denied",
+        "frame_sha256": "dfd1fc0a76e53a9dd2ef65387ff3d025afcd7607bdb6c5697612ebc9dc61490b",
+        "ERRORS": 1,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      },
+      "readonly-edited": {
+        "oracle": "readonly-edited",
+        "frame_sha256": "c3b9db8cc2cd0bdeb9466d2925e7368c09ec67af40f3ba3e1e65f56684526558",
+        "ERRORS": 1,
+        "DIRTY": 1,
+        "SAVE_ACKS": 0
+      },
+      "readonly-save-denied": {
+        "oracle": "readonly-save-denied",
+        "frame_sha256": "fdd01fe39802da9b91f6890a4e016217b3151314c272cf12766f4ebe01ac77ad",
+        "ERRORS": 2,
+        "DIRTY": 1,
+        "SAVE_ACKS": 0
+      },
+      "readonly-restored": {
+        "oracle": "readonly-restored",
+        "frame_sha256": "66c8716d234890b3820afa2533b5467dc446882d7e3abc0593ff44d86c439f2c",
+        "ERRORS": 2,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      }
+    },
+    "readonly_oracle": {
+      "counters": {
+        "WINDOW:BLOCK:FLUSHES": 0,
+        "WINDOW:BLOCK:WRITES": 0,
+        "WINDOW:VOLUME:COMMITS": 0,
+        "WINDOW:VOLUME:READ_ONLY": 1,
+        "WINDOW:VOLUME:REJECTED": 2,
+        "WINDOW:VOLUME:UNCERTAIN": 0,
+        "WINDOW:VOLUME:UNKNOWN": 0
+      },
+      "disk_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
+      "denied_errors": 2
+    },
+    "oracle_files_sha256": {
+      "880x510-readonly-list.ppm": "7f05431120939330b30aa7551ca9bafbd22e005e1d78d85e60eca75c2226ed37",
+      "880x510-readonly-opened.ppm": "45cf472ba30a24f6f929040e5544c0a7320c9795f40fb76a11a4209e6c1a9a1c",
+      "880x510-readonly-organize-denied.ppm": "348ee853fbe31f8ba6c0318e2575408888d4b4c3ad9dd03ca2028ae9ecf0d389",
+      "880x510-readonly-edited.ppm": "e5d7d9129525fcd0593e42412626a10e9c6ea20e3778e67c38a5234cc71f1815",
+      "880x510-readonly-save-denied.ppm": "53e3be408822416c08844afd62c34f13c8f23b8e352f1eba87bbbf30571930ef",
+      "880x510-readonly-restored.ppm": "49d077b5e82b4c75b10edeae2f4250f8d44aab0d1d4cd338b62dbe23388b039e"
+    }
+  },
+  "writable_parent_run": {
+    "kernel_feature": "native-window-session-probe",
+    "raw_qemu_exit": 33,
+    "passed": true,
+    "library_gate": true,
+    "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
+    "serial_sha256": "12b9e7291877da6c6c46c16f3d4d1c7b59e39cb19017e3eacf2c745d0dc0f305",
+    "disk_oracle_generation": 5,
+    "phases": [
+      "library-empty",
+      "library-named-draft",
+      "library-saved",
+      "library-organized",
+      "library-edited",
+      "library-revision-saved",
+      "library-history",
+      "library-restored",
+      "library-search",
+      "library-opened"
+    ]
+  },
+  "cold_reopen_of_the_identical_image": {
+    "what": "the existing cold-reopen gate (--library --library-cold-parent) booted a fresh VM on a verified copy of the parent image; the read-only run proved that image byte-identical afterwards, so this is the cold reopen of the post-refusal bytes",
+    "kernel_feature": "native-window-session-probe",
+    "raw_qemu_exit": 33,
+    "passed": true,
+    "library_gate": true,
+    "library_cold": true,
+    "volume_sha256": "31a367e7c499a8a1e21e954b3328d2a08ccf02ea2b5c89ce0a114213e19467ea",
+    "serial_sha256": "94932115ec10a4bb1745def9f2079f4cf29ba82aa5cd1dab4fd25ca673439ef5",
+    "phases": {
+      "library-cold-list": {
+        "oracle": "library-cold-list",
+        "frame_sha256": "31dac1a1753b90db70f60353b69c916991ef7221af7df805a09a62a27a28e2be",
+        "ERRORS": 0,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      },
+      "library-cold-search": {
+        "oracle": "library-cold-search",
+        "frame_sha256": "120124b1b07f1d64cfc712e02a6f33a62fe42c629a2e492b78eb74a33890944c",
+        "ERRORS": 0,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      },
+      "library-cold-opened": {
+        "oracle": "library-cold-opened",
+        "frame_sha256": "3b21d2043df8e3d79df082ab08455b9b3784ecf42ea4a81f5d41cef0b5bec14e",
+        "ERRORS": 0,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      },
+      "library-cold-history": {
+        "oracle": "library-cold-history",
+        "frame_sha256": "aff6174d7b0548211d1bd0dc527f5ad7638cc172047d44e01eef1de8c3bb8f50",
+        "ERRORS": 0,
+        "DIRTY": 0,
+        "SAVE_ACKS": 0
+      }
+    },
+    "disk_oracle_generation": 5
+  },
+  "hash_equalities_checked": "readonly volume == readonly oracle disk == writable parent volume == cold-reopen volume == cold-reopen parent volume",
+  "negative_control": "Reconstructed from the earlier recorded description (the original mutated file was not preserved) and rerun on source_commit a45e82e565a5e241180513e6cb74ac75274d2c64: in kernel/src/m2/m3/window_session.rs the test-window-session-readonly feature was removed from the readonly selection (service word and block grant writable) and the READONLY_GRANT assertion was deleted (mutated source_sha256 7f4f3be1d2c39dde138855856a9c2663f766e582dc0f4243774ddcccf079bcf1). The writable parent run still passed (raw QEMU exit 33); the read-only gate failed (passed=false) at phase readonly-organize-denied with TimeoutError after readonly-list and readonly-opened. The kernel source was restored and the source fingerprint re-checked afterwards.",
+  "not_claimed": [
+    "hosted TCG run (U03-4, CI)",
+    "human understanding (U06)",
+    "account authentication",
+    "physical hardware",
+    "a full native_gate",
+    "other volume operations such as restore or rename-only"
+  ]
+}

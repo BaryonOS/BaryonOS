@@ -1,0 +1,58 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "07443c79371eb2d5b028a43840e84167c8e88114",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "0-normal/result.json",
+      "original_sha256": "194e27b29f7291d567da282467b995eda977ff83dbedf2fb8166f84a6b98e44c",
+      "sanitised_sha256": "73c5cf8763ed8d9974a29acee57a0b624e529875bad57b708d7d3bbda59e9ada",
+      "reason": "paths"
+    },
+    {
+      "path": "1-recover/result.json",
+      "original_sha256": "09106500a6f60b031f8b871c665fd73f06283839acfbabc83e7464208a7315d8",
+      "sanitised_sha256": "4a00698739649fd5090d17866ea9e09235cfc1b197a5f93efeda7b2997e5a0f7",
+      "reason": "paths"
+    },
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "721406934ccdbba6e64da3555863937e001489138e5515e421dd3d80de75e933",
+      "sanitised_sha256": "3e045564fe051d4b89f39046152fbde7e0ad18196832211550d4ade14ec4a866",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "system-gate.json",
+      "original_sha256": "4b6893b7b612dc8d0be650f94c3d8bb7b205c355347a02f497cc67792fce48f0",
+      "sanitised_sha256": "3e7f665ef58222550edbca94a615c35dff4574236219f5b04edc75421135bb87",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "0-normal/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "194e27b29f7291d567da282467b995eda977ff83dbedf2fb8166f84a6b98e44c",
+      "new_sha256": "73c5cf8763ed8d9974a29acee57a0b624e529875bad57b708d7d3bbda59e9ada"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "1-recover/result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "09106500a6f60b031f8b871c665fd73f06283839acfbabc83e7464208a7315d8",
+      "new_sha256": "4a00698739649fd5090d17866ea9e09235cfc1b197a5f93efeda7b2997e5a0f7"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "system-gate.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "4b6893b7b612dc8d0be650f94c3d8bb7b205c355347a02f497cc67792fce48f0",
+      "new_sha256": "3e7f665ef58222550edbca94a615c35dff4574236219f5b04edc75421135bb87"
+    }
+  ]
+}

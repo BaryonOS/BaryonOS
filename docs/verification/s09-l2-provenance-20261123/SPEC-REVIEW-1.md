@@ -11,7 +11,7 @@ Revision 1 of the spec (section 10) records how each required item is resolved.
 
 VERDICT: REQUEST_CHANGES
 
-Scope: a read-only review of docs/implementation/S09-L2-PROVENANCE.md, checked against /home/simon/projects/BaryonOS-worktrees/s09-l2-provenance at 837619ef (services/volume/src/{table,service,wire,client,upload,archive,lib}.rs, tools/volume_disk.py, the anchors cited in tests/history.rs:391 and tests/service.rs:840 and :1079) and against S09-RESTORE-FIDELITY.md 3.1-3.4 and S09-ARCHIVE-V2.md section 7. This was an independent AI review, not a human audit. No code was built or run.
+Scope: a read-only review of docs/implementation/S09-L2-PROVENANCE.md, checked against <home>/projects/BaryonOS-worktrees/s09-l2-provenance at 837619ef (services/volume/src/{table,service,wire,client,upload,archive,lib}.rs, tools/volume_disk.py, the anchors cited in tests/history.rs:391 and tests/service.rs:840 and :1079) and against S09-RESTORE-FIDELITY.md 3.1-3.4 and S09-ARCHIVE-V2.md section 7. This was an independent AI review, not a human audit. No code was built or run.
 
 ## Required changes
 

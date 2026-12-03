@@ -4,10 +4,9 @@ Compact resume pointer for the local system AI and quantum runtime specialist
 (L01, L02). This file is not a backlog: tasks come from `docs/progress.json`,
 issues and pull requests. Newer ADRs and live evidence take precedence over it.
 The canonical live state is the latest `HANDOFF L` comment on issue #534
-(as of 27 November 2026:
-[issuecomment-7219343468](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7219343468))
+(as of 2 December 2026, the newest `HANDOFF L` comment on #534 at the time of reading)
 and the open L pull requests; this file is sufficient to resume from the repository and
-GitHub alone. Local paths below are optional additions for a local session.
+GitHub alone; a local session needs nothing beyond them.
 
 ## Scope, mandate and working agreements (recorded once)
 
@@ -55,12 +54,13 @@ GitHub alone. Local paths below are optional additions for a local session.
 
 | Field | Value |
 |---|---|
-| cycle_id | `L-20261127-codeql52-and-qwen-mapping` |
-| Landed | #538 native SSE2 ring-3 AI job (`ac495b2f`); #598 native job hardening, CodeQL #51 fixed (`41955c86`); #599 no_std BPE tokenizer (`8d079547`); #609 resume pointer (`a98e64f9`); #619 CodeQL #52 fix (`c6e8cb5c`, alert fixed on `main`) |
-| Open | full-Qwen model-mapping design, branch `claude/l01-model-mapping-design-20261127`, `docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md`; #624 with the owner's Q0–Q6 answers, the ADR and K's interface answers (syscalls `0xA0`–`0xA2`, PDPT entry 2, link only from `Verified`, verifier reads through a bounded copy-out; #534 issuecomment-7219369139); then slice S1 |
+| cycle_id | `L-20261202-golf-l01` |
+| Landed since 27 November | #624 mapping ADR (`6874c110`); #633 sealed artifact model and rights (`538eaa05`); #654 artifact generation binding (`893e1fe6`); #581 serde_json bump (`7561b381`); #660 bounded artifact read and inactive shared mapping tables (`bc12d35f`) |
+| Open | #688 S1 host policy (GOLF L01 R2a: dual-right refusal, artifact registry, contract rows `0xA0`–`0xA3`); this step-0 refresh of the L01 `delivery_review` rows |
+| Checklist | GOLF L01 on #667 ([issuecomment-7341938459](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7341938459)), boxes R0–R10; every L pull request names the box it closes |
 | Tracking | issue #534 (L01); tested heads, hosted runs and D3 assessments are recorded in each pull request |
-| Coordination | K (#602, C3 scheduler) re-measured `JOB_IRQS` locally (28–41 job IRQs, inside the documented 20–81) and reports the hosted range before any change; K and B are interface owners for the mapping design's first slice |
-| Score | L01 open; L02 accepted |
+| Coordination | K owns and reviews kernel files and the artifact syscall codes; B gives GO on the security conditions (condition 1 done on #688; condition 2, system principals only with a native third-party-manifest refusal, is due in R2b before any kernel grant path) |
+| Score | 43/100; L01 open; L02 accepted |
 
 ## Resuming
 
@@ -81,17 +81,19 @@ through `NOS_TOKENIZER_SWEEP`); without them only the committed fixtures run.
 ## Next action
 
 The single next safe action is stated in the latest `HANDOFF L` comment; the
-longer-term order is:
+longer-term order follows the GOLF L01 checklist:
 
-
-1. The owner answered Q0–Q6 on 27 November 2026 (GO; `ADR-L01-ARTIFACT-MAP-20261127`).
-   Land #624, then implement slice S1 (host-tested `Owner::Artifact`, seal/verify state
-   machine, `ARTIFACT_MAP`/`ARTIFACT_VERIFY` rights, PDPT-2 link/unlink and audit, own
-   native profile with a synthetic artifact) with K as kernel interface owner and B for
-   the rights; then S2 (ring-3 verifier, ring-3 loader via the block service) and S3
-   (weight pool, AI memory profile, 64 MiB private cap with a justified budget).
-2. LP-05 network denial for the AI process.
-3. L02: no reopen without a concrete technical trigger.
+1. R2a: land #688 after K's review of the registry and the artifact codes.
+2. R2b: S1 native activation in profile `native-ai-artifact` (syscalls
+   `0xA0`–`0xA3`, kernel-filled synthetic artifact, verifier/holder/peer
+   principals, design §5 tests 7–16, runner `tools/run_ai_artifact.py`); K
+   reviews kernel, paging and audit hunks, B gives GO on the grant path, and
+   the CI owner adds the hosted step.
+3. R3 S2 ring-3 verifier and loader; R4 S3 weight pool and private cap; R5
+   native Qwen inference of the agreed tasks; R6 measured bounds; R7 separate
+   model download; R8 native network denial; R9 native failure paths; R10
+   independent verification and evidence to the PR guard.
+4. L02: no reopen without a concrete technical trigger.
 
 ## Cloud agent limits (GitHub Copilot cloud agent)
 
@@ -106,5 +108,7 @@ Graphify is not available to the cloud agent (OAuth).
 
 ## Local additions (optional)
 
-- Local session handoff: `~/projects/BaryonOS-scratch/l/HANDOFF-*.md` (newest wins).
-- Local model directory used for the oracle: `~/projects/BaryonOS-scratch/l/qwen-7ae5576/`.
+A local session may keep a private handoff and the oracle's model directory
+outside the checkout (pointed to by `NOS_QWEN_DIR`). Their locations stay in
+the private handoff; public text names only the repository, branch, HEAD and
+GitHub links (ADR-HW-PRIVACY-ISOLATION-20261202, part B).

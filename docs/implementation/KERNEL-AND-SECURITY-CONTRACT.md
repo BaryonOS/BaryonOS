@@ -166,10 +166,15 @@ ADR-L01-ARTIFACT-MAP-20261127 maps one sealed, verified, read-only and
 non-executable artifact (model weights) into a process at PDPT entry 2. The
 four calls below exist only in the `native-ai-artifact` TEST profile and
 return `-2 ENOSYS` in every other profile, as do the reserved numbers
-`0xA4`–`0xAF` in every profile. The existing ABI version applies. These rows
-specify the planned native dispatch; no profile dispatches them yet. The
+`0xA4`–`0xAF` in every profile. The existing ABI version applies. The
+`native-ai-artifact` profile dispatches them
+([`ai_artifact.rs`](../../kernel/src/m2/m3/ai_artifact.rs), runner
+`tools/run_ai_artifact.py`) over a kernel-filled synthetic artifact. Until S2
+adds the ring-3 verifier that hashes, the reference digest is a build-time host
+SHA-256 of that synthetic pattern (a test stub), so the profile shows rights,
+state, mapping and fault behaviour, not integrity. The
 [artifact state machine and registry](../../crates/kernel-core/src/artifact.rs)
-and the [rights](../../crates/capability-core/src/lib.rs) are host-tested.
+and the [rights](../../crates/capability-core/src/lib.rs) are also host-tested.
 
 | No. | Name | Arguments (register order) | Result on success | Right |
 |---|---|---|---|---|
@@ -178,10 +183,11 @@ and the [rights](../../crates/capability-core/src/lib.rs) are host-tested.
 | `0xA2` | `artifact_read` | handle, buffer pointer, length 1–65,536, 0, 0, 0 | RDX=bytes copied, 0 at the end | `ARTIFACT_VERIFY` |
 | `0xA3` | `artifact_unmap` | handle, 0, 0, 0, 0, 0 | RDX=0; PDPT entry 2 is empty | `ARTIFACT_MAP` |
 
-No artifact address, length, offset or digest is accepted from user space:
-the kernel returns base and exact length, keeps the read cursor in the
-artifact state and compares the verifier's digest with the manifest-pinned
-reference. Both rights are manifest-only and non-delegable, never imply each
+No artifact address, length or offset is accepted from user space: the
+kernel returns base and exact length and keeps the read cursor in the artifact
+state. The only digest from user space is the one the trusted verifier reports
+to `artifact_verify`; the kernel compares it with the reference digest pinned
+in the boot manifest, which never comes from user space. Both rights are manifest-only and non-delegable, never imply each
 other, are never held by one process at the same time (`create` refuses with
 `-5 EACCESS`), and are granted only to named system principals of the boot
 manifest, never through an application manifest.
@@ -191,7 +197,9 @@ the capability engine) → binding of the handle to the live artifact
 generation → user buffer (the copy rules above; any pointer range reaching
 `0x80000000`, including the artifact window itself, gives `-3 EFAULT`) →
 artifact state → commit. Every refusal leaves the state, read cursor, link
-count, PDPT entry 2 and the caller's buffer unchanged. `artifact_read` checks
+count, PDPT entry 2 and the caller's buffer unchanged. The one exception is
+`-32 EMISMATCH`, a verdict rather than a refusal: it moves the artifact to
+`Rejected` and changes nothing else. `artifact_read` checks
 all of up to 17 destination pages before copying a byte.
 
 Artifact-specific codes. K confirmed these numbers and the 16-byte `artifact_map`
@@ -210,11 +218,34 @@ no other profile assigns them. Because a grant is bound before `Verified`,
 
 Link accounting is serial on the single CPU of this profile. Process exit
 and termination unlink a remaining link before the address space is
-destroyed. A new artifact generation is refused while a grant bound to the
+destroyed, and closing the `ARTIFACT_MAP` handle unlinks it and drops the
+grant. A separate boot that fires the `Paging::destroy` linked-window
+assertion is waived by K ([#703 review](https://github.com/BaryonOS/BaryonOS/pull/703#issuecomment-7343467266)):
+that path is unreachable behind the unlink in process cleanup. A new artifact generation is refused while a grant bound to the
 previous generation survives, and generations are never reused. Sources:
 [model mapping design](LOCAL-AI-L01-MODEL-MAPPING.md) sections 4–5,
 [K's interface answers](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7219369139)
 and [B's rights review](https://github.com/BaryonOS/BaryonOS/pull/633#issuecomment-7222078227).
+
+### A03 session principal (`test-session-principal` TEST profile)
+
+ADR-K-SESSION-PRINCIPAL-20261202 gives the A03 session principal the block
+`0xD0`–`0xDF`. The five calls below exist only in the single-CPU
+`test-session-principal` TEST profile and return `-2 ENOSYS` in every other
+profile, as do the reserved numbers `0xD5`–`0xDF` in every profile. These
+are syscall numbers in RAX for `int 0x80`; they are unrelated to the LAPIC
+timer IDT vector `0xd0`. The existing ABI version applies. Every unused
+argument must be 0, else `-1 EINVAL`. The engine checks the right on the
+handle; a refused call writes nothing. Output records, refusal codes and the
+native cases are in the [A03 session kernel fixture](A03-SESSION-KERNEL-FIXTURE.md).
+
+| No. | Name | Arguments (register order) | Result on success | Right |
+|---|---|---|---|---|
+| `0xD0` | `session_of` | handle, PID, output pointer, 0, 0, 0 | 40-byte record written, RDX=0 | `SESSION_OBSERVE` |
+| `0xD1` | `session_query` | handle, key, output pointer, 0, 0, 0 | 40-byte record written, RDX=0 | `SESSION_OBSERVE` |
+| `0xD2` | `session_open` | handle, user ID, 0, 0, 0, 0 | RDX=new key | `SESSION_ISSUE` |
+| `0xD3` | `session_set_state` | handle, key, state (1 Active, 2 Locked), 0, 0, 0 | RDX=`unlock_epoch` | `SESSION_ISSUE` |
+| `0xD4` | `session_retire` | handle, key, 0, 0, 0, 0 | RDX=number of bound processes ended | `SESSION_ISSUE` |
 
 ## 5. Capability and IPC model
 

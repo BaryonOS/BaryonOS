@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "07443c79371eb2d5b028a43840e84167c8e88114",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/k-ipc-sanitise-20261202",
+  "task": "Owner sanitisation decision: removal-only sanitisation of local account paths in K's nine IPC evidence groups with in-group re-hash and PROVENANCE (B pre-review GO with conditions)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. In nine historical IPC evidence groups (drop, main94 and provenance; system, keyring, random and wait runs), 77 files lose local account paths and 86 files change in total, with 73 SHA256SUMS entries re-hashed; each group gains a PROVENANCE record with original and sanitised hashes and its outside references, and sha256sum -c passes in every group. The groups relate to the open criterion B02 only and are cited by no accepted criterion's chain; no criterion is accepted, no gate evidence of an accepted criterion changes, and no regeneration was possible."
+}
