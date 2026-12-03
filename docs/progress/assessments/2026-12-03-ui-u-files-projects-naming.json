@@ -3,10 +3,10 @@
   "source_commit": "6fd4c5d4edc2c8882926b745b513e615f7a8c83b",
   "assessment_basis": "parent_commit",
   "branch": "design/files-projects-naming",
-  "task": "UI-U owner directive of 3 December 2026: name and shape of files and projects in BaryonOS (steps 1 to 3, recommendation for the owner)",
+  "task": "UI-U owner directive of 3 December 2026: name and shape of files and projects in BaryonOS (proposal plus the recorded owner decision)",
   "previous_score": 43,
   "criteria": [
     "U03"
   ],
-  "summary": "43/100 unchanged. Design proposal only: docs/design/FILES-AND-PROJECTS-NAMING.md and a labelled design sketch at ui/design/concepts/files-naming/ show four name candidates in the menu, search, save dialog, version restore and a permission question, with a desk collision and pronunciation check. It recommends keeping the owner-accepted functional name Bestanden / Files (ADR-P-NAMES-1) with Projecten / Projects as a first-class unit, and inventories about 20 visible 'Materiaal' strings on main. No product string, code, API, storage format or native evidence changes, and no user test was run, so U03 stays open."
+  "summary": "43/100 unchanged. Design decision record: docs/design/FILES-AND-PROJECTS-NAMING.md records the owner's choice of 3 December 2026 (Bestanden / Files, no brand name; optional Projecten / Projects replacing Collecties with no loss of grouping capability; natural translations; familiar file and folder structure), with the Collecties to Projecten mapping and the optional-project path, plus a labelled design sketch at ui/design/concepts/files-naming/. No product string, code, API, storage format or native evidence changes, and no user test was run, so U03 stays open."
 }

@@ -1,6 +1,7 @@
 # Files and projects in BaryonOS: name and shape
 
-Status: **proposal for the project owner**, 3 December 2026 (specialist U). Evidence
+Status: **decided by the project owner**, 3 December 2026 (see "Owner decision"
+below); the analysis that follows was the proposal (specialist U). Evidence
 level: desk analysis, an in-use design sketch and web desk research on collisions. No
 participants were tested; under ADR-USER-RESEARCH-END-20261203 human judgement
 belongs to the final OS study. This is not a trademark or legal opinion.
@@ -8,6 +9,46 @@ belongs to the final OS study. This is not a trademark or legal opinion.
 Owner directive of 3 December 2026 (relayed by the PR guard): replace the working name
 "Materiaal", which was introduced by an AI and never chosen by the owner. Until the
 owner chooses, active work says "files and projects in BaryonOS".
+
+## Owner decision (3 December 2026)
+
+The project owner chose "Bestanden + Projecten" on 3 December 2026, about 17:25 UTC,
+relayed by the PR guard. The owner's points:
+
+1. The place is called **Bestanden / Files**, with no brand name.
+2. **Projecten / Projects** exist inside Bestanden and are **optional**.
+3. Moving from Collecties to Projecten must **lose no grouping capability**.
+4. Each language uses its **natural local translation**.
+5. The **familiar file and folder structure** stays the basis.
+
+**Collecties → Projecten mapping.** Every capability of a collection today
+(PRODUCT-SPEC P2: an object belongs to a collection through `collectionId`, the user
+browses a collection, search matches it, and an empty collection has its own state)
+carries over unchanged:
+
+| Collecties today | Projecten |
+|---|---|
+| A named group of objects | A named project with the same members |
+| `collectionId` on an object | The same identifier, shown as the project; no stored data is rewritten |
+| Browse one collection | Open one project in Bestanden |
+| Search by collection | Search by project name, plus the word "project" |
+| "Lege collectie" state | "Leeg project" state |
+| Fixtures "Vandaag", "Huis", "Archief" | Projects with the same names and members |
+
+Projects add a shared working set for several of the user's own tools (section 1).
+They grant no access on their own. An app still reaches a project only through an
+explicit permission the user gave, which the user can revoke, as the Security Floor
+requires.
+
+**Optional-project path.** A user who never makes a project works only with files and
+folders: save, find, version history and per-app access all work without a project.
+"Projecten" appears in the Bestanden sidebar as a section with an empty state that
+offers "Nieuw project". It is never a required step in save, open or onboarding.
+Putting a file in a project does not move it out of its folder.
+
+**Scope.** This decision covers the name and shape. Replacing the visible "Materiaal"
+strings and adding Projects (section 7) is a separate rollout, parked under the GOLF
+order of 3 December 2026. Internal identifiers keep their names (section 2).
 
 ## 1. What deserves its own name
 
@@ -100,13 +141,15 @@ come from behaviour and visual identity (versions, revocable access and the plac
 labels), not from the name. The only brand-style candidate, Dossier, fails on
 connotation, pronunciation and collisions.
 
-## 6. Questions for the owner
+## 6. Questions for the owner (answered)
 
 1. Confirm **Bestanden / Files** for the place, or choose another candidate.
+   **Answered:** Bestanden / Files, no brand name.
 2. Confirm **Projecten / Projects** replaces "Collecties" as the unit that several own
-   tools open together.
+   tools open together. **Answered:** yes, as an optional section with no loss of
+   grouping capability (see "Owner decision").
 
-## 7. After the choice (not started)
+## 7. After the choice (not started; parked under GOLF)
 
 - One source of visible terms: the native string tables in ui/native and the
   window-session shell, the prototype's single string table, search keywords and
