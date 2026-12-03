@@ -223,13 +223,24 @@ compile_error!("the KS session-end cases use the non-ask volume profile only");
     feature = "test-task-grant-volume-ks",
     not(any(
         feature = "test-task-grant-volume-ks1",
-        feature = "test-task-grant-volume-ks3"
+        feature = "test-task-grant-volume-ks3",
+        feature = "test-task-grant-volume-ks4"
     ))
 ))]
 compile_error!("choose exactly one KS case");
-#[cfg(all(
-    feature = "test-task-grant-volume-ks1",
-    feature = "test-task-grant-volume-ks3"
+#[cfg(any(
+    all(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks3"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks4"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks3",
+        feature = "test-task-grant-volume-ks4"
+    )
 ))]
 compile_error!("choose exactly one KS case");
 #[cfg(all(

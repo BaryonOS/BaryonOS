@@ -700,7 +700,7 @@ fn serve_ks<T: Transport>(
     observe: u64,
 ) -> Result<(), ()> {
     let case = support::word(KS_CASE);
-    if !matches!(case, 1 | 3) {
+    if !matches!(case, 1 | 3 | 4) {
         return Err(());
     }
     let requests = ReceiveEndpoint::from_handle(endpoint(56)?);
@@ -711,7 +711,7 @@ fn serve_ks<T: Transport>(
     let _ = native::session_set_state(0, 0, 0);
     let _ = native::session_retire(0, 0);
     apply_fixture(&mut broker, 96, Some(observe))?;
-    if case == 3 {
+    if matches!(case, 3 | 4) {
         return lock_unlock(
             broker,
             (owner, owner_reply),
@@ -742,11 +742,9 @@ fn serve_ks<T: Transport>(
     Ok(())
 }
 
-/// KS3 lock and unlock (A c7389340632, B's review on #841, exactly 6 broker
-/// session calls): the kernel locks K1, then cues the owner's READ (a). The
-/// Locked session gives no `Active` record, so (a) is denied without a
-/// recheck or retirement and the sweep keeps the grant. After the step flag
-/// the kernel unlocks K1 and cues READ (b), which is rechecked and served.
+/// KS3/KS4: the kernel cues each owner READ after verifying the service's
+/// session transition. Each request is followed by a sweep before the next
+/// cue. KS3 retains the Locked grant; KS4 retires it after a peer switch.
 fn lock_unlock<T: Transport>(
     mut broker: Broker<T>,
     owner: (u64, SendEndpoint),

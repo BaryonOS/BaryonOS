@@ -232,6 +232,14 @@ fn service() -> Result<(), ()> {
                 // KS3: lock, then unlock, the owner's session.
                 (3, 1) => native::session_set_state(issue, keys[0], SESSION_LOCKED),
                 (3, 2) => native::session_set_state(issue, keys[0], SESSION_ACTIVE),
+                // KS4(a): K1 locks, then K2's Locked -> Active transition
+                // advances K1's switch epoch. K2 was already Active at boot.
+                (4, 1) => native::session_set_state(issue, keys[0], SESSION_LOCKED)
+                    .and_then(|_| native::session_set_state(issue, keys[1], SESSION_LOCKED))
+                    .and_then(|_| native::session_set_state(issue, keys[1], SESSION_ACTIVE)),
+                // KS4(b): switch back to K1 without restoring its old grant.
+                (4, 2) => native::session_set_state(issue, keys[1], SESSION_LOCKED)
+                    .and_then(|_| native::session_set_state(issue, keys[0], SESSION_ACTIVE)),
                 _ => return Err(()),
             };
             let (code, value) = match result {
@@ -268,7 +276,7 @@ fn cue(step: u64) -> Result<(), ()> {
 }
 
 /// KS1: the owner never ends itself; the service's retirement reaps it.
-/// KS3: it parks after its two READs; the kernel ends it at teardown.
+/// KS3/KS4: it parks after its two READs; the kernel ends it at teardown.
 fn park() -> ! {
     loop {
         support::tick();
@@ -310,7 +318,7 @@ fn run() -> Result<(), ()> {
         }
         // KS3 (#536): READ (a) on the Locked session, READ (b) after the
         // unlock, each on the kernel's cue; the kernel judges both statuses.
-        OWNER if ks == 3 => {
+        OWNER if matches!(ks, 3 | 4) => {
             issuer_negatives();
             for step in 1..=2 {
                 cue(step)?;
@@ -318,7 +326,7 @@ fn run() -> Result<(), ()> {
             }
             park()
         }
-        HELPER if matches!(ks, 1 | 3) => {
+        HELPER if matches!(ks, 1 | 3 | 4) => {
             issuer_negatives();
             client.wait(STATUS_GO)?;
         }
