@@ -24,4 +24,4 @@ DISPI:READBACK:1280:720:32:65:1280:3276:0:0
 DISPI:MODE:1280x720:SET
 DISPI:PASS
 M1:PASS
-DISPI positive raw=33; passed=True; /home/simon/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/dispi-positive-5309e80cdb
+DISPI positive raw=33; passed=True; <home>/projects/BaryonOS-worktrees/h03-dispi/build/h03t4fix/run/dispi-positive-5309e80cdb
