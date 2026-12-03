@@ -43,6 +43,7 @@ const SERVICE: u64 = 4;
 /// KS (#536): the kernel-written case the owner and helper scripts follow.
 const KS_CASE: u64 = 88;
 const KS_N5B: u64 = 0x5b;
+const KS_N15: u64 = 0x15;
 /// KS3 owner word: the kernel's cue for its next READ.
 const KS_CUE: u64 = 96;
 /// KS service word: the case its cues belong to.
@@ -230,6 +231,16 @@ fn service() -> Result<(), ()> {
             let result = match (case, cue) {
                 // KS1: sign-out of the owner's session.
                 (1 | KS_N5B, 1) => native::session_retire(issue, keys[0]),
+                // N15: the owner has exited normally. K1 remains Active but
+                // empty, so retirement returns zero and frees its slot in
+                // the same syscall. Reopen only the manifest's owner user.
+                (KS_N15, 1) => (|| -> Result<u64, RuntimeError> {
+                    let killed = native::session_retire(issue, keys[0])?;
+                    support::put(136, killed);
+                    let reopened = native::session_open(issue, support::word(104))?;
+                    support::put(144, reopened);
+                    Ok(reopened)
+                })(),
                 // KS3: lock, then unlock, the owner's session.
                 (3, 1) => native::session_set_state(issue, keys[0], SESSION_LOCKED),
                 (3, 2) => native::session_set_state(issue, keys[0], SESSION_ACTIVE),
@@ -334,6 +345,12 @@ fn run() -> Result<(), ()> {
     // the broker's own log for the selected profile.
     let ks = support::word(KS_CASE);
     match role {
+        // N15 needs K1 Active with no bound process: the owner receives its
+        // first READ and exits normally before the TEST service is cued.
+        OWNER if ks == KS_N15 => {
+            issuer_negatives();
+            client.call(OP_READ, OBJECT_ONE)?;
+        }
         // N5B: a second capless READ is queued before the TEST service
         // retires K1. The broker's separate gate prevents an early dequeue.
         OWNER if ks == KS_N5B => {
@@ -380,7 +397,7 @@ fn run() -> Result<(), ()> {
             support::put(576, 1);
             park()
         }
-        HELPER if matches!(ks, 1 | 3 | 4 | KS_N5B) => {
+        HELPER if matches!(ks, 1 | 3 | 4 | KS_N5B | KS_N15) => {
             issuer_negatives();
             client.wait(STATUS_GO)?;
         }

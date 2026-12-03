@@ -46,6 +46,7 @@ FEATURES = {"normal": "native-task-grant", "denied": "test-task-grant-denied",
             "volume-ask-timeout": "test-task-grant-volume-ask-timeout",
             "volume-ks1": "test-task-grant-volume-ks1",
             "volume-ks1-n5b": "test-task-grant-volume-ks1-n5b",
+            "volume-ks1-n15": "test-task-grant-volume-ks1-n15",
             "volume-ks3": "test-task-grant-volume-ks3",
             "volume-ks4": "test-task-grant-volume-ks4",
             "volume-ks5": "test-task-grant-volume-ks5"}
@@ -83,8 +84,14 @@ KS5 = (f"TASKGRANT:KS_CALLS:0:2,1,1,1,1:{KS_NEGATIVE}", *KS1[1:3],
 # Its post-retirement denial adds one D0 and no D1; the service still retires once.
 N5B = (f"TASKGRANT:KS_CALLS:0:3,2,1,1,1:{KS_NEGATIVE}", *KS1[1:6],
        KS1[6], "TASKGRANT:N5B_QUEUED_DENIED:PASS", *KS1[7:])
+# N15: owner exits normally after (a); the service retires the now-empty
+# K1 (zero kills) and immediately reopens manifest user 1 with generation +1.
+N15 = (KS1[0], *KS1[1:4],
+       "TASKGRANT:KS_CALLS:5:0,0,1,0,1:0,0,0,0,0", KS1[5],
+       "TASKGRANT:N15_EMPTY_RETIRE:PASS", *KS1[7:])
 KS_CASES = {"volume-ks1": (KS1, "TASKGRANT:CASE:VOLUME_KS1:PASS"),
             "volume-ks1-n5b": (N5B, "TASKGRANT:CASE:VOLUME_KS1_N5B:PASS"),
+            "volume-ks1-n15": (N15, "TASKGRANT:CASE:VOLUME_KS1_N15:PASS"),
             "volume-ks3": (KS3, "TASKGRANT:CASE:VOLUME_KS3:PASS"),
             "volume-ks4": (KS4, "TASKGRANT:CASE:VOLUME_KS4:PASS"),
             "volume-ks5": (KS5, "TASKGRANT:CASE:VOLUME_KS5:PASS")}

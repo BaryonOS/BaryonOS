@@ -1073,7 +1073,10 @@ pub(super) mod ks {
     /// A condition 1 (c7389876760): the exact live slots; slot 4 stays dead.
     pub(in super::super) const LIVE: [usize; 5] = [BROKER, OWNER, VOLUME, HELPER, SERVICE];
     const CASE_N5B: u64 = 0x5b;
-    const CASE: u64 = if cfg!(feature = "test-task-grant-volume-ks1-n5b") {
+    const CASE_N15: u64 = 0x15;
+    const CASE: u64 = if cfg!(feature = "test-task-grant-volume-ks1-n15") {
+        CASE_N15
+    } else if cfg!(feature = "test-task-grant-volume-ks1-n5b") {
         CASE_N5B
     } else if cfg!(feature = "test-task-grant-volume-ks5") {
         5
@@ -1255,6 +1258,9 @@ pub(super) mod ks {
     }
 
     pub(super) fn poll(s: &mut State, done: u64) -> Option<*const u64> {
+        if CASE == CASE_N15 {
+            return empty_retire(s, done);
+        }
         if CASE == CASE_N5B {
             return queued_denial(s, done);
         }
@@ -1280,6 +1286,42 @@ pub(super) mod ks {
                     word(s, OWNER, 328),
                 ])
             };
+            put(s, SERVICE, S_CUE, 1);
+        }
+        let helper = evidence().clients[1];
+        if done != 1 || !helper.exited || word(s, SERVICE, S_DONE) != 1 {
+            return None;
+        }
+        verdict(s, helper)
+    }
+
+    /// N15: the owner exits normally after its first READ, leaving K1 Active
+    /// with no bound process. Only then may the service retire and reopen it.
+    fn empty_retire(s: &mut State, done: u64) -> Option<*const u64> {
+        let [observe, key_o, _] = evidence().session;
+        let owner = evidence().pids[0];
+        let broker = s.processes[BROKER].pid;
+        if word(s, BROKER, B_STEP) == 1
+            && word(s, BROKER, B_GONE) == 1
+            && word(s, BROKER, B_LIVE + 8) == 0
+            && word(s, SERVICE, S_CUE) == 0
+        {
+            let exited = evidence().clients[0];
+            require(
+                exited.exited
+                    && exited.pid == owner
+                    && exited.code == 0
+                    && exited.statuses[0] == OK
+                    && s.processes[OWNER].status == Status::Dead
+                    && m4::engine().session_of(broker, observe, owner).err() == Some(Error::Closed)
+                    && m4::engine()
+                        .session_query(broker, observe, key_o)
+                        .map(|r| r.state)
+                        == Ok(SESSION_ACTIVE)
+                    && m4::engine().queued_from(owner) == 0
+                    && session::retire_kills() == 0,
+                b"N15_EMPTY_PRECONDITION",
+            );
             put(s, SERVICE, S_CUE, 1);
         }
         let helper = evidence().clients[1];
@@ -1552,6 +1594,68 @@ pub(super) mod ks {
                 [0, 0, 0, 0, 1],
                 &[BROKER, VOLUME, SERVICE],
             )
+        } else if CASE == CASE_N15 {
+            let owner_exit = evidence().clients[0];
+            let reopened = word(s, SERVICE, 144);
+            let next_generation = (key_o >> 32).checked_add(1);
+            require(
+                [S_DONE, S_CODE, S_VALUE].map(|offset| word(s, SERVICE, offset))
+                    == [1, 0, reopened]
+                    && [104, 112].map(|offset| word(s, SERVICE, offset))
+                        == [OWNER_USER, HELPER_USER]
+                    && word(s, SERVICE, 136) == 0
+                    && reopened != 0
+                    && session::retire_kills() == 0
+                    && owner_exit.exited
+                    && owner_exit.pid == owner
+                    && owner_exit.code == 0
+                    && s.processes[OWNER].status == Status::Dead,
+                b"N15_SERVICE",
+            );
+            require(
+                (reopened as u32) == (key_o as u32)
+                    && Some(reopened >> 32) == next_generation
+                    && e.session_query(broker, observe, key_o).err() == Some(Error::Revoked)
+                    && e.session_query(broker, observe, reopened)
+                        .map(|r| (r.user, r.state, r.unlock_epoch, r.switch_epoch))
+                        == Ok((OWNER_USER, SESSION_ACTIVE, 0, 0))
+                    && e.session_query(broker, observe, key_h)
+                        .map(|r| (r.user, r.state, r.switch_epoch))
+                        == Ok((HELPER_USER, SESSION_ACTIVE, 1))
+                    && e.live_sessions() == 2,
+                b"N15_GENERATION",
+            );
+            let content = content_words();
+            require(
+                word(s, BROKER, 256) == entry(owner, OP_READ, 1, OK)
+                    && word(s, BROKER, 264) == 0
+                    && volume_calls != 0
+                    && word(s, BROKER, 424) == STARTUP_CALLS
+                    && word(s, BROKER, 432) == STARTUP_CALLS + volume_calls
+                    && [144, 192, 200, 224].map(|offset| word(s, BROKER, offset)) == [1, 1, 0, 0]
+                    && owner_exit.statuses == [OK, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+                    && owner_exit.content == content,
+                b"N15_OWNER_READ",
+            );
+            require(
+                [B_AT_USE, B_SWEPT, B_GONE, B_LIVE, B_LIVE + 8]
+                    .map(|offset| word(s, BROKER, offset))
+                    == [0, 0, 1, 1, 0]
+                    && word(s, BROKER, B_STEP) == 1
+                    && word(s, BROKER, 448) == Error::Revoked.code() as u64
+                    && word(s, BROKER, 456) == owner
+                    && word(s, BROKER, 440) == 0
+                    && helper.pid == helper_pid
+                    && helper.code == 0
+                    && helper.statuses == [GO, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                b"N15_BROKER_AND_HELPER",
+            );
+            (
+                b"TASKGRANT:N15_EMPTY_RETIRE:PASS\n" as &[u8],
+                [2, 2, 1, 1, 1],
+                [0, 0, 1, 0, 1],
+                &[BROKER, VOLUME, SERVICE],
+            )
         } else if CASE == 3 {
             // KS3: K1 ends Active after one lock and one unlock; nothing was
             // retired or reaped.
@@ -1809,6 +1913,7 @@ TASKGRANT:KS_DIALOG_NEGATIVE:NOT_RUN:SLOT4_NEVER_SPAWNED\n",
         serial::write(match CASE {
             1 => b"TASKGRANT:CASE:VOLUME_KS1:PASS\n",
             CASE_N5B => b"TASKGRANT:CASE:VOLUME_KS1_N5B:PASS\n",
+            CASE_N15 => b"TASKGRANT:CASE:VOLUME_KS1_N15:PASS\n",
             3 => b"TASKGRANT:CASE:VOLUME_KS3:PASS\n",
             4 => b"TASKGRANT:CASE:VOLUME_KS4:PASS\n",
             _ => b"TASKGRANT:CASE:VOLUME_KS5:PASS\n",
