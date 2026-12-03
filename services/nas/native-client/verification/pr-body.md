@@ -30,7 +30,7 @@ Vermeld exacte commando's en resultaten.
 - [x] Negatieve test voor nieuwe trust- of bevoegdheidsgrens
 - [x] Niet-uitgevoerde checks expliciet als zodanig genoemd
 
-Op de gestapelde branch `simon/nas-resume-client-stack`, met Rust 1.90.0:
+Op de gestapelde branch `<user>/nas-resume-client-stack`, met Rust 1.90.0:
 
 | Exact commando | Resultaat |
 |---|---|

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "60de920a97544cf1add16e2f2a05d05f189da58b",
+  "assessment_basis": "parent_commit",
+  "branch": "b/b05-s09-review-package-20261202",
+  "task": "Owner decision S09-R8 (2 December 2026, #610): extend the merged B05 external review package (#698) into one combined package with a separately assessable S09 part, reviewer orientation (commercial, academic, open source) and a free, non-binding quote-request draft covering S09",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Preparation only: nothing is sent, nobody is contacted and no money is committed. B05 and S09 stay open; the S09 audit waits for a frozen, verified commit after R4-R7, O12 and the R8 native evidence."
+}

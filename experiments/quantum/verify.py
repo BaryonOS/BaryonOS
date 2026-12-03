@@ -15,6 +15,11 @@ ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "verification"
 
 
+def recorded_argv(argv: list[str]) -> list[str]:
+    """Record the tool name only, so reports never carry a local install path."""
+    return [Path(argv[0]).name, *argv[1:]]
+
+
 def main() -> int:
     env = os.environ.copy()
     local = Path(env.get("LOCALAPPDATA", "")) / "nieuw-os"
@@ -41,7 +46,7 @@ def main() -> int:
             code, out, err = None, error.stdout or b"", error.stderr or b""
         (OUTPUT / f"{name}.stdout.txt").write_bytes(out)
         (OUTPUT / f"{name}.stderr.txt").write_bytes(err)
-        report["commands"].append({"name": name, "argv": argv, "exit": code, "timeout_seconds": timeout,
+        report["commands"].append({"name": name, "argv": recorded_argv(argv), "exit": code, "timeout_seconds": timeout,
                                    "elapsed_seconds": round(time.monotonic() - start, 6)})
         print(f"{name}: exit {code}")
         return code == 0
