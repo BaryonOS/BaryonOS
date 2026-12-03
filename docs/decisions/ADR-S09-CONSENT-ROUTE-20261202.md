@@ -108,7 +108,8 @@ A03 dialog route (PR #717) is frozen.
    it.
 
 Items 3, 4, 5, 7 and 8 include B's binding conditions of 2 December 2026
-(PR 743, comment 7351473606), which also gave route item 1 a GO.
+(PR 743, comment 7351473606, corrected in comment 7351491538), which also gave
+route item 1 a GO.
 
 **Open point for K before acceptance:** the PID-reuse limit (item 3).
 
