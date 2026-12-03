@@ -32,6 +32,7 @@ def main() -> int:
             "-C", "no-redzone=yes", "-C", "linker=rust-lld",
             "-C", f"link-arg=-T{linker}", "-C", "link-arg=--no-pie",
             "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
+            f"--remap-path-prefix={ROOT}=/nieuw-os",
         ]
         target = args.target_dir.resolve() / binary
         features = ["native"]

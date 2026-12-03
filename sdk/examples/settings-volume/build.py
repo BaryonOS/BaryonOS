@@ -23,6 +23,7 @@ def main() -> int:
              "-C", "no-redzone=yes", "-C", "linker=rust-lld",
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000"]
+    flags.append(f"--remap-path-prefix={ROOT}=/nieuw-os")
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-settings-volume"))
     command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",

@@ -22,6 +22,7 @@ def main() -> int:
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              "--cfg", 'chacha20_backend="soft"', "--cfg", 'poly1305_backend="soft"',
              "--cfg", 'sha2_backend="soft"']
+    flags.append(f"--remap-path-prefix={ROOT}=/nieuw-os")
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-keyring"))
     command = ["cargo", "build", "--offline", "--locked", "--release",

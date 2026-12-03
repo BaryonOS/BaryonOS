@@ -27,6 +27,7 @@ def main() -> int:
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              "--cfg", 'curve25519_dalek_backend="serial"',
              "--cfg", 'sha2_backend="soft"']
+    flags.append(f"--remap-path-prefix={ROOT}=/nieuw-os")
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-update"))
     features = "native,test-signing-anchors"
