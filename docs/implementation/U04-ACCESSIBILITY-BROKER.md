@@ -224,9 +224,16 @@ is product evidence.
 | `ASSIST-READ` | first-party broker image named in the root manifest | the session view and events for one session epoch | other sessions, pre-login data after UNLOCK, secret values, pixel access |
 | `ASSIST-ACT` | same | `ACT` requests for advertised actions on current-generation nodes | raw key, pointer or text injection; actions on trusted surfaces outside 8.3 |
 
-Both are manifest-only and non-delegable (INV-3). K decides whether they are a new
-capability object kind or a scoped view of the session object; that choice is an open
-question for K and B (section 13), not fixed here.
+Both are manifest-only and non-delegable (INV-3). K's answer to Q1 (#812,
+issuecomment-7384423311), pending B's co-decision and an ADR:
+- two new capability objects, one per right, each with its own right bit, on the
+  manifest-only, non-delegable console-source pattern; not rights on the session
+  object, because the session is a kernel record rather than a handle-held object and
+  widening its observe right would give disclosure power to its existing holders;
+- session scope comes from binding the broker process to its session and checking on
+  every use that the session is Active with unchanged unlock and switch epochs;
+- for `ACT`, the compositor verifies the sender through a read-only kernel query.
+No kernel code is written before the ADR.
 
 ### 8.2 User control
 
@@ -378,7 +385,7 @@ follows from this design.
 
 | # | For | Question |
 |---|---|---|
-| Q1 | K, B | `ASSIST-READ`/`ASSIST-ACT` as a new capability object kind or as scoped rights on the session object? |
+| Q1 | K, B | `ASSIST-READ`/`ASSIST-ACT` as a new capability object kind or as scoped rights on the session object? **K on #812: two new objects with session binding and an epoch check per use (8.1); B co-decides.** |
 | Q2 | B | Is the trusted-surface rule in 8.3 sufficient for consent dialogs, or must an AT-taken decision be distinguishable to the dialog? |
 | Q3 | B | Confirm the broker's buffers belong to the OQ1 "UI and session plaintext" share, and the deadline that applies. |
 | Q4 | H | Audio broker interface. **Answered by H on #812 (issuecomment-7384361511): confirmed with five conditions (10.1); latency split revised (7).** |
