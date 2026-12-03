@@ -131,10 +131,17 @@ fn ticket() -> BrokerTicket {
     BrokerTicket::from_broker([7; 32]).unwrap()
 }
 
-/// Synthetic test-only credential; the fixture authenticator ignores its bytes.
+/// Synthetic credential, fresh per call (decimal digits of a random hasher
+/// output); the fixture authenticator ignores its bytes. Never a fixed value.
 fn enter(flow: &mut SessionFlow) {
-    for byte in b"synthetic-only" {
-        flow.push_password_byte(*byte).unwrap();
+    use core::hash::{BuildHasher, Hasher};
+    use std::string::ToString;
+    let synthetic = std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish()
+        .to_string();
+    for byte in synthetic.bytes() {
+        flow.push_password_byte(byte).unwrap();
     }
 }
 
