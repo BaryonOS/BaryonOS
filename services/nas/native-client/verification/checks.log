@@ -361,7 +361,7 @@ sys 0.02
 EXIT: 0
 
 COMMAND: cargo test --offline --locked --release --manifest-path services/nas/native-client/Cargo.toml
-   Compiling nieuw-os-nas-client v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-client)
+   Compiling nieuw-os-nas-client v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-client)
     Finished `release` profile [optimized] target(s) in 0.68s
      Running unittests src/lib.rs (target/nas-client-host/release/deps/nieuw_os_nas_client-954e54db560c2133)
 
@@ -403,7 +403,7 @@ sys 0.16
 EXIT: 0
 
 COMMAND: cargo clippy --offline --locked --manifest-path services/nas/native-client/Cargo.toml --all-targets -- -D warnings
-    Checking nieuw-os-nas-client v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-client)
+    Checking nieuw-os-nas-client v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-client)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
 real 0.22
 user 0.14
@@ -411,7 +411,7 @@ sys 0.11
 EXIT: 0
 
 COMMAND: cargo clippy --offline --locked --release --manifest-path services/nas/native-client/Cargo.toml --all-targets -- -D warnings
-    Checking nieuw-os-nas-client v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-client)
+    Checking nieuw-os-nas-client v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-client)
     Finished `release` profile [optimized] target(s) in 0.15s
 real 0.17
 user 0.17
@@ -425,7 +425,7 @@ sys 0.02
 EXIT: 0
 
 COMMAND: cargo build --offline --locked --release --manifest-path services/nas/native-client/Cargo.toml --target x86_64-unknown-none
-   Compiling nieuw-os-nas-client v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-client)
+   Compiling nieuw-os-nas-client v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-client)
     Finished `release` profile [optimized] target(s) in 0.13s
 real 0.13
 user 0.07
@@ -452,12 +452,12 @@ sys 0.02
 EXIT: 0
 
 COMMAND: cargo clippy --offline --locked --release --manifest-path services/nas/native-probe/Cargo.toml --features native --bins --target x86_64-unknown-none -- -D warnings
-    Checking catalog-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/catalog)
-    Checking nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-core)
-    Checking nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/sdk/runtime)
-    Checking volume-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/volume)
-    Checking nieuw-os-nas-volume v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-volume)
-    Checking nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-probe)
+    Checking catalog-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/catalog)
+    Checking nieuw-os-nas-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-core)
+    Checking nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/sdk/runtime)
+    Checking volume-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/volume)
+    Checking nieuw-os-nas-volume v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-volume)
+    Checking nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.47s
 real 0.49
 user 0.45
@@ -465,19 +465,19 @@ sys 0.20
 EXIT: 0
 
 COMMAND: python3 -B services/nas/native-probe/build.py --target-dir target/nas-client-native --output-dir build/nas-client-check/users
-   Compiling catalog-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/catalog)
-   Compiling nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-core)
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/sdk/runtime)
-   Compiling volume-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/volume)
-   Compiling nieuw-os-nas-volume v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-volume)
-   Compiling nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-probe)
+   Compiling catalog-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/catalog)
+   Compiling nieuw-os-nas-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-core)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/sdk/runtime)
+   Compiling volume-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/volume)
+   Compiling nieuw-os-nas-volume v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-volume)
+   Compiling nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 1.14s
-   Compiling catalog-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/catalog)
-   Compiling nieuw-os-nas-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-core)
-   Compiling nieuw-os-sdk-runtime v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/sdk/runtime)
-   Compiling volume-core v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/volume)
-   Compiling nieuw-os-nas-volume v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-volume)
-   Compiling nieuw-os-nas-probe v0.1.0 (/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-legendary-broccoli/target/nas-client-work/services/nas/native-probe)
+   Compiling catalog-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/catalog)
+   Compiling nieuw-os-nas-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-core)
+   Compiling nieuw-os-sdk-runtime v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/sdk/runtime)
+   Compiling volume-core v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/volume)
+   Compiling nieuw-os-nas-volume v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-volume)
+   Compiling nieuw-os-nas-probe v0.1.0 (<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-legendary-broccoli/target/nas-client-work/services/nas/native-probe)
     Finished `release` profile [optimized] target(s) in 0.85s
 real 2.12
 user 2.57

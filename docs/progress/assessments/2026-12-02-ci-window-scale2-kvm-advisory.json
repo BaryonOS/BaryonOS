@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "e831d16c56eea9fa4a768fafec8ede00c8a7c97a",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/window-scale2-kvm-advisory-20261202",
+  "task": "CI PDCA cycle 2 (#494): advisory KVM twin of the native-window-session native-scale2 leg, interface agreed with Specialist R",
+  "previous_score": 43,
+  "summary": "43/100 unchanged; no criterion is affected. A new non-required job native-window-session-kvm runs the unchanged native-scale2 invocation (scale 2, hidpi probe, 2700 s harness deadline, same image, machine and OVMF pair) with the KVM accelerator, in its own build and target directories. It fails closed as kvm-unavailable without a usable /dev/kvm and requires a passing report whose QEMU command line carries -accel kvm. TCG stays the acceptance gate: the twin is catalogued as advisory (revision 28), is not a needs of normal-and-package and is not ruleset-required. The KVM contract test now allows NOS_QEMU_ACCEL only once, in this job's env, and pins its advisory class. Purpose: collect verdict parity, KVM availability and duration evidence (R's conditions a-d) before any owner decision on KVM. Local host checks pass: actionlint, tests.test_ci_workflows (93), test_ci_evidence_workflow_verifier, tools.tests.test_ci_impact, test_merge_hold, test_agent_governance, ci_impact validate for both catalogues and progress.py --check. Not established: the hosted KVM run itself."
+}

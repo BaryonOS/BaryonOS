@@ -86,7 +86,7 @@
     {
       "case": "normal",
       "passed": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/run/keyring-normal-399a3a29cd",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/run/keyring-normal-399a3a29cd",
       "raw_qemu_exit": 33,
       "duration_s": 2.285593380998762,
       "evidence": {
@@ -127,7 +127,7 @@
     {
       "case": "no-device",
       "passed": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/run/keyring-no-device-7d18785be9",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/run/keyring-no-device-7d18785be9",
       "raw_qemu_exit": 33,
       "duration_s": 2.1104900560021633,
       "evidence": {
@@ -168,7 +168,7 @@
     {
       "case": "stuck",
       "passed": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/run/keyring-stuck-6a2a8b2d50",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/run/keyring-stuck-6a2a8b2d50",
       "raw_qemu_exit": 33,
       "duration_s": 2.0780668150000565,
       "evidence": {
@@ -209,7 +209,7 @@
     {
       "case": "timeout",
       "passed": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/run/keyring-timeout-fa1fc33c44",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/run/keyring-timeout-fa1fc33c44",
       "raw_qemu_exit": 33,
       "duration_s": 2.6501552190020448,
       "evidence": {
@@ -250,7 +250,7 @@
     {
       "case": "restart",
       "passed": true,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-solid-waffle/build/run/keyring-restart-8f309501f0",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-solid-waffle/build/run/keyring-restart-8f309501f0",
       "raw_qemu_exit": 33,
       "duration_s": 2.1589039450009295,
       "evidence": {

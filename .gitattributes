@@ -18,6 +18,7 @@ docs/verification/m6c-review/*.txt -text
 docs/verification/m6c-ready/*.txt -text
 docs/verification/m6c-console/*.txt -text
 docs/verification/m6d/**/*.txt -text
+docs/verification/l01-s1-artifact-20261202/*.txt -text
 docs/verification/m6d/**/*.json -text
 docs/verification/m6d-m6b-regression/**/*.txt -text
 docs/verification/m6d-m6b-regression/**/*.json -text

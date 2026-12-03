@@ -1,6 +1,6 @@
 # Re-review S09-DEST-O14-O16-REVIEW-2: O14/O16 change on top of 282e74c0 (after the fix pass)
 
-This is an AI review, not a human audit. I re-reviewed the uncommitted `git diff HEAD` in `/home/simon/projects/BaryonOS-worktrees/s09-destination-core` (HEAD `282e74c04b60d3c399232a2ce16717a3422cba45`) against spec 2.2 (check-7 table), 2.3, 2.6, 2.7, section 6 (N34, N35) and 8.1/9. I did not edit the worktree. All mutants ran in a scratch copy and were restored there, with a sha256 check per mutant. I then diffed the scratch copy against the worktree and it matched.
+This is an AI review, not a human audit. I re-reviewed the uncommitted `git diff HEAD` in `<home>/projects/BaryonOS-worktrees/s09-destination-core` (HEAD `282e74c04b60d3c399232a2ce16717a3422cba45`) against spec 2.2 (check-7 table), 2.3, 2.6, 2.7, section 6 (N34, N35) and 8.1/9. I did not edit the worktree. All mutants ran in a scratch copy and were restored there, with a sha256 check per mutant. I then diffed the scratch copy against the worktree and it matched.
 
 ## Verdict: APPROVE (0 required)
 
@@ -70,7 +70,7 @@ The *sealed* arm (`services/destination/src/service.rs:658-661`) still follows t
 - **Also:** the doc comment wraps unevenly ("…another ID); (c) a valid catalog / with the same ID…").
 - **Fix:** relabel it and rewrap the comment. Cosmetic only; behaviour and assertions are correct.
 
-## Mutation evidence (scratch copy `/tmp/claude-1000/-home-simon-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev2-yFZ8`; runner `mutate.py`; each mutant restored with a sha256 check; final `diff -r` against the worktree is identical)
+## Mutation evidence (scratch copy `/tmp/claude-1000/-home-<user>-projects-BaryonOS/171c7b49-ee33-4342-8270-24a1e42ae3e2/scratchpad/rev2-yFZ8`; runner `mutate.py`; each mutant restored with a sha256 check; final `diff -r` against the worktree is identical)
 - **KILLED, Rust:**
   - Label content: R1, R2, R3, R4, R5, R5b, R5c, R6, R7, X1, X2, all by `n34_record_and_copy_validity`.
   - O16: R8, R9, R10, R11, R12, R15, R16, X5, all by `n35_remount_contradicting_committed_catalog`.
@@ -80,7 +80,7 @@ The *sealed* arm (`services/destination/src/service.rs:658-661`) still follows t
   - R14 (count clause dropped): equivalent, as documented in the test comment.
   - X6 (length guard removed inside `valid_label`): equivalent, because `decode_record` rejects lengths outside 1–32 before it calls `valid_label`.
 
-## Gate table (worktree, `CARGO_TARGET_DIR=/home/simon/projects/BaryonOS-worktrees/s09-destination-core/target-dc`)
+## Gate table (worktree, `CARGO_TARGET_DIR=<home>/projects/BaryonOS-worktrees/s09-destination-core/target-dc`)
 
 | Command | Exit | Result |
 |---|---|---|
