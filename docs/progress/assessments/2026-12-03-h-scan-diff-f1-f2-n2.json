@@ -1,6 +1,6 @@
 {
   "date": "2026-12-03",
-  "source_commit": "8eaceade8519e811674bf07d6ceb2bb93cda5e5d",
+  "source_commit": "c371bf9e345770f1c9546e4a3a8bc88465094a9f",
   "assessment_basis": "parent_commit",
   "branch": "feat/h-scan-diff-f1-f2-n2",
   "task": "Privacy scan and sanitiser follow-ups F1, F2 and N2 from #773: stray-byte and renamed -diff blobs in --scan-diff, and a canary test for raw text in sanitise() messages",
