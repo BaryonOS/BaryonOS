@@ -226,12 +226,11 @@ mod tests {
         let SupportedCipherSuite::Tls13(suite) = TLS13_AES_256_GCM_SHA384 else {
             panic!("TLS 1.3 suite expected");
         };
-        // Fresh test key and IV per run: the checks hold for any pair, and no
-        // constant IV appears in the tree.
-        let random = rustls::crypto::aws_lc_rs::default_provider().secure_random;
-        let (mut key, mut iv) = ([0; 32], [0; 12]);
-        random.fill(&mut key).unwrap();
-        random.fill(&mut iv).unwrap();
+        // Fresh test key and IV per run, taken as owned CSPRNG output so no
+        // constant buffer ever reaches the key or IV.
+        let random = aws_lc_rs::rand::SystemRandom::new();
+        let key: [u8; 32] = aws_lc_rs::rand::generate(&random).unwrap().expose();
+        let iv: [u8; 12] = aws_lc_rs::rand::generate(&random).unwrap().expose();
         let mut enc = suite.aead_alg.encrypter(key.into(), iv.into());
         let mut dec = suite.aead_alg.decrypter(key.into(), iv.into());
         let outbound = enc

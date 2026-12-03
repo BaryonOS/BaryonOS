@@ -491,6 +491,7 @@ name = "nieuw-os-net-tls"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
+ "aws-lc-rs",
  "ed25519-dalek",
  "hmac",
  "ml-kem",

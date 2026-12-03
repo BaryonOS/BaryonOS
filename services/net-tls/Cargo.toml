@@ -28,6 +28,8 @@ zeroize = { version = "=1.9.2", default-features = false }
 rustls = { version = "=0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 webpki = { package = "rustls-webpki", version = "=0.103.16", default-features = false, features = ["alloc"] }
 rcgen = { version = "=0.14.10", default-features = false, features = ["aws_lc_rs"] }
+# Test-only CSPRNG returning owned arrays (same locked version rustls already uses).
+aws-lc-rs = { version = "=1.19.0", default-features = false, features = ["aws-lc-sys"] }
 
 [workspace]
 members = ["."]
