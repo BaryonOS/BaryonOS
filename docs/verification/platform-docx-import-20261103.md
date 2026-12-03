@@ -72,7 +72,7 @@ Dit is herkomst-/ontwerpcontrole, geen onafhankelijke securityaudit.
 ## Exacte uitgevoerde acceptatie
 
 Werkdirectory
-`/home/simon/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-docx-import`.
+`<home>/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-docx-import`.
 Rust 1.90.0 en bestaande cc-wrapper/sysroot uit random-environment.sh;
 `CARGO_TARGET_DIR="$PWD/target/platform-docx-import-host"`.
 Geen nieuw OS-toolchaininstallatie.
