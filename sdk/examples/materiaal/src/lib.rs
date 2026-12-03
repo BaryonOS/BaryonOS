@@ -12,7 +12,10 @@ use nieuw_os_materiaal::{
     render::{Error as RenderError, Frame, SemanticId, SemanticNode},
     TILE_PIXELS,
 };
-use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
+use nieuw_os_surface_protocol::{
+    client::{BatchTile, Session as Surface},
+    Geometry, Rectangle, BATCH_MAX_TILES,
+};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Evidence {
@@ -96,6 +99,8 @@ pub struct App<'a, V: Transport, I: Transport, S: Transport> {
     next_tile: u64,
     clipboard_enabled: bool,
     retained_enabled: bool,
+    /// SUR1 version 2: changed tiles go out in batches with one reply.
+    batched_enabled: bool,
     /// Digest per tile of what this surface actually shows, valid only after
     /// a complete frame in this epoch. `None` keeps full repaints.
     damage: Option<&'a mut [u64]>,
@@ -142,6 +147,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             next_tile: 0,
             clipboard_enabled: false,
             retained_enabled: false,
+            batched_enabled: false,
             damage: None,
             damage_valid: false,
             blitted: (0, 0),
@@ -176,6 +182,13 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     pub fn enable_retained(&mut self) -> Result<(), Error> {
         self.surface.enable_retained().map_err(Error::Surface)?;
         self.retained_enabled = true;
+        Ok(())
+    }
+    /// Opt in to batched commit replies before the first paint. Fails without
+    /// the transport's reply deadline; there is no per-tile fallback.
+    pub fn enable_batched(&mut self) -> Result<(), Error> {
+        self.surface.enable_batched().map_err(Error::Surface)?;
+        self.batched_enabled = true;
         Ok(())
     }
     pub fn surface_counts(&self) -> nieuw_os_surface_protocol::client::SurfaceCounts {
@@ -482,9 +495,11 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         }
         Ok(())
     }
-    fn paint_step(&mut self) -> Result<(), Error> {
+    /// One tile transaction of at most `limit` tiles (more than one only in a
+    /// batched session). Returns the tile budget used: the tiles blitted, or 1.
+    fn paint_step(&mut self, limit: usize) -> Result<usize, Error> {
         if self.surface_failed || !self.controller.view().dirty {
-            return Ok(());
+            return Ok(1);
         }
         // A completed old frame never certifies a partial current paint.
         self.evidence.ready = false;
@@ -509,8 +524,11 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             view.can_save = false;
         }
         let damage = self.controller.paint_damage();
+        // Tiles outside controller damage are covered by RETAIN runs.
+        let retain_runs =
+            self.retained_enabled && self.surface.retained_base().is_some() && !self.input_failed;
         let mut retained = 0;
-        if self.retained_enabled && self.surface.retained_base().is_some() && !self.input_failed {
+        if retain_runs {
             while retained < nieuw_os_surface_protocol::MAX_RETAIN_TILES {
                 let index = self
                     .next_tile
@@ -531,7 +549,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 retained += 1;
             }
         }
-        let mut accepted_digest = None;
+        // Digests of the blitted tiles `next_tile..next_tile + sent`.
+        let mut digests = [0; BATCH_MAX_TILES];
+        let mut sent = 0;
         let result = if retained != 0 {
             self.surface.retain(self.frame, self.next_tile, retained)
         } else {
@@ -539,44 +559,10 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             let last = self.geometry.tiles() - 1;
             let start = self.next_tile;
             let mut scanned = 0;
-            let mut bytes = [0; 1024];
+            let mut bytes = [[0; 1024]; BATCH_MAX_TILES];
             let found = loop {
-                let rectangle = self
-                    .geometry
-                    .rectangle(self.next_tile)
-                    .map_err(|_| Error::Binding)?;
-                let mut pixels = [0; TILE_PIXELS];
-                let rendered = frame
-                    .render_tile(rectangle.x, rectangle.y, &mut pixels)
-                    .map_err(|_| Error::Binding)?;
-                if rendered.width != u32::from(rectangle.width)
-                    || rendered.height != u32::from(rectangle.height)
-                {
-                    return Err(Error::Binding);
-                }
-                for (p, chunk) in pixels
-                    .iter()
-                    .zip(bytes[..rectangle.bytes()].as_chunks_mut::<4>().0.iter_mut())
-                {
-                    chunk.copy_from_slice(&p.to_le_bytes());
-                }
-                let hash = if self.damage.is_some() {
-                    digest(&bytes[..rectangle.bytes()])
-                } else {
-                    0
-                };
-                // Controller damage is conservative (often the whole viewport).
-                // Every tile is rendered, so a tile whose bytes match the
-                // digest of what the surface shows is unchanged; retained mode
-                // covers such a run with RETAIN instead of omitting it.
-                let unchanged = self.damage_valid
-                    && self.next_tile != last
-                    && !(self.stale.0..self.stale.1).contains(&self.next_tile)
-                    && (!self.retained_enabled || self.surface.retained_base().is_some())
-                    && self
-                        .damage
-                        .as_deref()
-                        .is_some_and(|cache| cache[self.next_tile as usize] == hash);
+                let (rectangle, hash, unchanged) =
+                    self.render_tile(&frame, self.next_tile, last, &mut bytes[0])?;
                 if !unchanged {
                     break Some((rectangle, hash));
                 }
@@ -591,16 +577,48 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 self.next_tile = start;
                 retained = scanned as u32;
                 self.surface.retain(self.frame, start, retained)
-            } else if let Some((rectangle, hash)) = found {
-                accepted_digest = Some(hash);
-                self.surface.blit(
-                    self.frame,
-                    self.next_tile,
-                    rectangle,
-                    &bytes[..rectangle.bytes()],
-                )
+            } else if let Some(first) = found {
+                let mut rectangles = [first.0; BATCH_MAX_TILES];
+                digests[0] = first.1;
+                sent = 1;
+                // Batch membership is fixed before the first send: consecutive
+                // changed tiles, stopping where version 1 would send RETAIN or
+                // at the frame's last tile, which always closes the batch.
+                let mut index = self.next_tile;
+                while self.batched_enabled && sent < limit.min(BATCH_MAX_TILES) && index != last {
+                    index += 1;
+                    let r = self.geometry.rectangle(index).map_err(|_| Error::Binding)?;
+                    if retain_runs
+                        && !damage.intersects(r.x, r.y, u32::from(r.width), u32::from(r.height))
+                    {
+                        break;
+                    }
+                    let (rectangle, hash, unchanged) =
+                        self.render_tile(&frame, index, last, &mut bytes[sent])?;
+                    if unchanged {
+                        break;
+                    }
+                    rectangles[sent] = rectangle;
+                    digests[sent] = hash;
+                    sent += 1;
+                }
+                if sent == 1 {
+                    self.surface.blit(
+                        self.frame,
+                        self.next_tile,
+                        first.0,
+                        &bytes[0][..first.0.bytes()],
+                    )
+                } else {
+                    let tiles: [BatchTile; BATCH_MAX_TILES] = core::array::from_fn(|i| BatchTile {
+                        tile: self.next_tile + i as u64,
+                        rectangle: rectangles[i],
+                        pixels: &bytes[i][..rectangles[i].bytes()],
+                    });
+                    self.surface.blit_batch(self.frame, &tiles[..sent])
+                }
             } else {
-                return Ok(());
+                return Ok(1);
             }
         };
         if let Err(error) = result {
@@ -611,19 +629,22 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             increment(&mut self.evidence.errors)?;
             return Err(Error::Surface(error));
         }
-        if retained == 0 {
+        // Only a positive reply reaches here: it confirms every tile it covers,
+        // in order, exactly as one per-tile reply each would.
+        for hash in &digests[..sent] {
             increment(&mut self.evidence.tiles)?;
-            if let (Some(cache), Some(hash)) = (self.damage.as_deref_mut(), accepted_digest) {
-                cache[self.next_tile as usize] = hash;
+            if let Some(cache) = self.damage.as_deref_mut() {
+                cache[self.next_tile as usize] = *hash;
             }
             if self.blitted.0 == self.blitted.1 {
                 self.blitted.0 = self.next_tile;
             }
             self.blitted.1 = self.next_tile + 1;
+            self.next_tile += 1;
         }
         self.next_tile = self
             .next_tile
-            .checked_add(u64::from(retained.max(1)))
+            .checked_add(u64::from(retained))
             .ok_or(Error::Binding)?;
         if self.next_tile == self.geometry.tiles() {
             // The cache now describes the complete frame the surface shows;
@@ -638,7 +659,51 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             self.evidence.presented_generation = self.frame;
             self.evidence.ready = self.input_responded && !self.input_failed;
         }
-        Ok(())
+        Ok(sent.max(1))
+    }
+    /// Renders tile `index` into `bytes`. Returns its rectangle, its digest
+    /// (0 without a cache) and whether the surface already shows these bytes.
+    fn render_tile(
+        &self,
+        frame: &Frame<'_>,
+        index: u64,
+        last: u64,
+        bytes: &mut [u8; 1024],
+    ) -> Result<(Rectangle, u64, bool), Error> {
+        let rectangle = self.geometry.rectangle(index).map_err(|_| Error::Binding)?;
+        let mut pixels = [0; TILE_PIXELS];
+        let rendered = frame
+            .render_tile(rectangle.x, rectangle.y, &mut pixels)
+            .map_err(|_| Error::Binding)?;
+        if rendered.width != u32::from(rectangle.width)
+            || rendered.height != u32::from(rectangle.height)
+        {
+            return Err(Error::Binding);
+        }
+        for (p, chunk) in pixels
+            .iter()
+            .zip(bytes[..rectangle.bytes()].as_chunks_mut::<4>().0.iter_mut())
+        {
+            chunk.copy_from_slice(&p.to_le_bytes());
+        }
+        let hash = if self.damage.is_some() {
+            digest(&bytes[..rectangle.bytes()])
+        } else {
+            0
+        };
+        // Controller damage is conservative (often the whole viewport).
+        // Every tile is rendered, so a tile whose bytes match the
+        // digest of what the surface shows is unchanged; retained mode
+        // covers such a run with RETAIN instead of omitting it.
+        let unchanged = self.damage_valid
+            && index != last
+            && !(self.stale.0..self.stale.1).contains(&index)
+            && (!self.retained_enabled || self.surface.retained_base().is_some())
+            && self
+                .damage
+                .as_deref()
+                .is_some_and(|cache| cache[index as usize] == hash);
+        Ok((rectangle, hash, unchanged))
     }
     /// Each iteration performs <=4 PEEK/ACK pairs, one pending save exchange,
     /// one bounded tile transaction and at most SCAN_LIMIT private tile renders.
@@ -648,13 +713,14 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         self.step_succeeded = false;
         let input = self.input_step();
         self.save_step()?;
-        let paint = self.paint_step();
+        let paint = self.paint_step(1).map(drop);
         let result = input.and(paint);
         self.step_succeeded = result.is_ok();
         result
     }
-    /// Interactive VM profile: one bounded input/save pass, then at most four
-    /// existing tile transactions (at most 4 * SCAN_LIMIT tile inspections).
+    /// Interactive VM profile: one bounded input/save pass, then tile
+    /// transactions covering at most four tiles (at most 4 * SCAN_LIMIT tile
+    /// inspections). A batched session sends them with fewer replies.
     /// No input, stop or save progress is serviced
     /// between those transactions; this is a work bound, not a latency promise.
     /// The diagnostic one-tile `step` contract remains unchanged.
@@ -663,13 +729,17 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let input = self.input_step();
         self.save_step()?;
         let mut paint = Ok(());
-        for _ in 0..4 {
+        let mut budget = 4;
+        while budget != 0 {
             if self.surface_failed || !self.controller.view().dirty {
                 break;
             }
-            paint = self.paint_step();
-            if paint.is_err() {
-                break;
+            match self.paint_step(budget) {
+                Ok(used) => budget = budget.saturating_sub(used),
+                Err(error) => {
+                    paint = Err(error);
+                    break;
+                }
             }
         }
         let result = input.and(paint);
@@ -729,12 +799,18 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             let _ = surface.close();
             return Err(Error::Controller(error));
         }
+        // Every rebind is a new session: repeat both opt-ins.
+        let mut configured = Ok(());
         if self.retained_enabled {
-            if let Err(error) = surface.enable_retained() {
-                let _ = input.close();
-                let _ = surface.close();
-                return Err(Error::Surface(error));
-            }
+            configured = surface.enable_retained();
+        }
+        if self.batched_enabled && configured.is_ok() {
+            configured = surface.enable_batched();
+        }
+        if let Err(error) = configured {
+            let _ = input.close();
+            let _ = surface.close();
+            return Err(Error::Surface(error));
         }
         self.input = input;
         self.surface = surface;
