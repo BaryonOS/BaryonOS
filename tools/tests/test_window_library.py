@@ -14,11 +14,12 @@ from common import ROOT, sha256
 
 
 def decoded():
-    versions = [{"revision": revision, "name": library.TITLE,
-                 "content_hex": content.hex()} for revision, content in
-                ((4, library.ORIGINAL), (3, library.EDITED))]
-    return {"generation": 5, "clocks": [5, 0], "objects": [{"object": 0, "present": True, "collection": 1,
-                         "tags": 0, "kind": 0, "revision": 4, "versions": versions},
+    versions = [{"revision": revision, "name": name,
+                 "content_hex": content.hex()} for revision, name, content in
+                ((5, library.RENAMED, library.ORIGINAL), (4, library.TITLE, library.ORIGINAL),
+                 (3, library.TITLE, library.EDITED))]
+    return {"generation": 6, "clocks": [6, 0], "objects": [{"object": 0, "present": True, "collection": 1,
+                         "tags": 0, "kind": 0, "revision": 5, "versions": versions},
                         {"object": 1, "present": False, "revision": 0}],
             "collections": [{"domain": 0, "index": 1, "name": library.COLLECTION,
                              "present": True, "revision": 1}]}
@@ -26,7 +27,7 @@ def decoded():
 
 class LibraryEvidenceTests(unittest.TestCase):
     def test_each_live_checkpoint_requires_an_exact_oracle_and_fresh_isolation_state(self):
-        for cold, expected in ((False, library.PHASES[:10]), (True, library.PHASES[10:])):
+        for cold, expected in ((False, library.WRITE_PHASES), (True, library.COLD_PHASES)):
             phases, keys = [], []
 
             def wait(name, predicate, oracle):
@@ -45,7 +46,7 @@ class LibraryEvidenceTests(unittest.TestCase):
             library.walkthrough(key=lambda *chord: keys.append(chord), wait=wait, cold=cold)
             self.assertEqual(tuple(phases), expected)
             self.assertNotIn(("f10",), keys)  # Runner owns observed clean shutdown.
-            self.assertNotIn(("ctrl", "s"), keys) if cold else self.assertEqual(keys.count(("ctrl", "s")), 2)
+            self.assertNotIn(("ctrl", "s"), keys) if cold else self.assertEqual(keys.count(("ctrl", "s")), 3)
 
     def test_restore_requires_new_revision_actual_bytes_name_and_collection(self):
         valid = decoded()
@@ -57,8 +58,11 @@ class LibraryEvidenceTests(unittest.TestCase):
             bad["objects"][0][path] = value
             variants.append(bad)
         for index, field, value in ((0, "content_hex", library.EDITED.hex()),
-                                     (1, "content_hex", library.ORIGINAL.hex()),
-                                     (0, "revision", 3), (0, "name", "Ander materiaal")):
+                                     (1, "content_hex", library.EDITED.hex()),
+                                     (0, "revision", 3), (0, "name", "Ander materiaal"),
+                                     # The renamed save must be current; history keeps the old name.
+                                     (0, "name", library.TITLE), (1, "name", library.RENAMED),
+                                     (2, "content_hex", library.ORIGINAL.hex())):
             bad = copy.deepcopy(valid)
             bad["objects"][0]["versions"][index][field] = value
             variants.append(bad)
@@ -72,7 +76,13 @@ class LibraryEvidenceTests(unittest.TestCase):
                 bad["collections"][0]["domain"] = 1
             variants.append(bad)
         bad = copy.deepcopy(valid)
-        bad["objects"][0]["revision"] = 5
+        bad["objects"][0]["revision"] = 6
+        variants.append(bad)
+        bad = copy.deepcopy(valid)  # the pre-rename disk: no renamed save reached the volume
+        bad["objects"][0]["versions"] = bad["objects"][0]["versions"][1:]
+        variants.append(bad)
+        bad = copy.deepcopy(valid)
+        bad["generation"], bad["clocks"] = 5, [5, 0]
         variants.append(bad)
         bad = copy.deepcopy(valid)
         bad["collections"][0]["revision"] = 9
@@ -106,7 +116,7 @@ class LibraryEvidenceTests(unittest.TestCase):
                           disk_oracle=decoded())
             report_path = directory / "result.json"
             report["phases"] = {}
-            for phase in library.PHASES[:10]:
+            for phase in library.WRITE_PHASES:
                 frame = directory / (phase + ".ppm")
                 frame.write_bytes(b"controlled frame")
                 report["phases"][phase] = {"oracle": phase, "frame_sha256": sha256(frame)}
@@ -229,7 +239,7 @@ class LibraryEvidenceTests(unittest.TestCase):
                           manifest={"source_sha256": "b" * 64, "kernel_feature": library.WRITABLE_FEATURE},
                           run_directory=str(directory), volume_sha256=sha256(volume),
                           serial_sha256=sha256(serial_log), disk_oracle=decoded(), phases={})
-            for phase in library.PHASES[:10]:
+            for phase in library.WRITE_PHASES:
                 frame = directory / (phase + ".ppm")
                 frame.write_bytes(b"controlled frame")
                 report["phases"][phase] = {"oracle": phase, "frame_sha256": sha256(frame)}
@@ -256,7 +266,7 @@ class LibraryEvidenceTests(unittest.TestCase):
                 moved = Path(custom) / "run" / ("window-" + "3" * 32)
                 shutil.copytree(directory, moved)
                 moved_report = {**report, "run_directory": str(moved)}
-                for phase in library.PHASES[:10]:
+                for phase in library.WRITE_PHASES:
                     self.assertTrue((moved / (phase + ".ppm")).exists())
                 (moved / "result.json").write_text(json.dumps(moved_report))
                 with patch.object(library, "disk_oracle", return_value=decoded()):
