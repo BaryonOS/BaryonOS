@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "assessment_basis": "parent_commit",
+  "branch": "g/sanitise-receipts-20261202",
+  "task": "Publication sanitisation of eight PR139-PR142 receipts with internal hash bindings (bound route): removal-only sanitised copies with PROVENANCE.json in a new child directory; the originals with local profile paths leave HEAD",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. The receipts are historical review and integration evidence that no criterion cites; sanitised copies add no acceptance evidence and change no criterion."
+}
