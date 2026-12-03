@@ -8,7 +8,8 @@ import os
 import shutil
 import struct
 import sys
-from common import ROOT, BUILD, TARGET, run_logged, save_json, sha256, source_hash
+from build_users import path_remaps
+from common import ROOT, BUILD, TARGET, environment, run_logged, save_json, sha256, source_hash
 from gate_contract import M3_CASES, M4_CASES
 from m6c_faults import FAULT_CASES as M6C_FAULT_CASES
 M5_CASES = ("service-errors", "device-rights", "async", "bad-descriptor", "used-id",
@@ -61,7 +62,7 @@ MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-syste
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
 NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES)
-TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied")
+TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe")
 RANDOM_FEATURES = ("native-system-random", "test-system-random-sdk", "test-system-random-unknown", "test-system-random-wrong-caller")
 IMAGE_FEATURES = ("native-system-images",)
 SYSTEM_CLOCK_FEATURES = ("native-system-clock",)
@@ -78,7 +79,7 @@ POWER_SYSTEM_FEATURES += LOCK_SYSTEM_FEATURES
 # Every S3 profile builds the S3 TEST init (its LOCK caller); no other profile does.
 # Computed after the LOCK features so the S3 noscrub red control is included.
 S3_SYSTEM_FEATURES = tuple(feature for feature in POWER_SYSTEM_FEATURES if feature.startswith("test-system-s3"))
-NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
+NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-baseline", "test-net-service-baseline-leak", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
 SYSTEM_FEATURES = (*NETWORK_SERVICE_FEATURES, "native-cap-digest-bench", "native-system", "test-system-recover", "native-system-display-input", *NETWORK_SYSTEM_FEATURES, *NETWORK_LINK_FEATURES, *TCP_SYSTEM_FEATURES, *RANDOM_FEATURES, *IMAGE_FEATURES, *SYSTEM_CLOCK_FEATURES)
 SYSTEM_FEATURES += POWER_SYSTEM_FEATURES
 # B02-T4 (ADR-B02-KEY1-RELAY-20261123): the key-state relay cases and the red manifest case.
@@ -128,7 +129,9 @@ KERNEL_FEATURES += ["native-ai-job"]
 # A03 K1c session principal TEST fixture (same reason).
 KERNEL_FEATURES += ["test-session-principal"]
 # L01 S1 sealed artifact window (own line, same reason).
-KERNEL_FEATURES += ["native-ai-artifact"]
+# R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
+ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load")
+KERNEL_FEATURES += list(ARTIFACT_FEATURES)
 
 
 def inspect_elf(path):
@@ -206,6 +209,10 @@ def ensure_lockfile():
 
 
 def build(loader_feature=None, kernel_feature=None, label="normal", image_version=None):
+    # B04: either variable makes Cargo ignore the --config rustflags below, which drops the host-path remaps.
+    ambient = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in os.environ]
+    if ambient:
+        raise SystemExit(f"Unset {' and '.join(ambient)}: it replaces the kernel and loader rustflags, including the B04 path remaps")
     ensure_lockfile()
     # Refuse a build whose source differs between the first compile and the manifest.
     # shortcut: equal start and end fingerprints miss an edit reverted mid-build;
@@ -311,7 +318,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env = {"NOS_FPU_B_ELF": extra_env["NOS_FPU_B_ELF"],
                      "NOS_AI_JOB_ELF": str((output / "ai-job-native.elf").resolve())}
         qsim_report = {"job": job, "canary": canary, "job_elf": inspect_user(output / "ai-job-native.elf")}
-    elif kernel_feature == "native-ai-artifact":
+    elif kernel_feature in ARTIFACT_FEATURES:
         from run_ai_artifact import build_users as build_artifact_users
         extra_env, qsim_report = build_artifact_users()
     elif kernel_feature in ("native-qsim", "native-smp-qsim", "native-smp-m3-soak"):
@@ -512,11 +519,11 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report.update({f"{name}_elf": inspect_user(path) for name, path in binaries.items()})
         extra_env = {f"NOS_KEYRING_{name.upper()}_ELF": str(path.resolve()) for name, path in binaries.items()}
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
-                           or kernel_feature == "native-ai-artifact"):
+                           or kernel_feature in ARTIFACT_FEATURES):
         from build_users import build_users
         extra_env = {**(extra_env or {}), "NOS_USER_ELF": str(build_users("smp-unmap" if kernel_feature in ("native-smp-m3-unmap", "test-smp-m3-no-shootdown") else "large" if kernel_feature == "test-m3-large-image" else "probe").resolve())}
         if (any(m in kernel_feature for m in ("m4", "m5", "m6a", "m6b", "m6c"))
-                or kernel_feature in ("native-smp-m3-soak", "native-ai-artifact")):
+                or kernel_feature in ("native-smp-m3-soak", *ARTIFACT_FEATURES)):
             extra_env["NOS_IPC_ELF"] = str(build_users("ipc").resolve())
         if any(m in kernel_feature for m in ("m5", "m6a", "m6b", "m6c")):
             extra_env["NOS_M5_ELF"] = str(build_users("m5").resolve())
@@ -528,8 +535,11 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if "m6c" in kernel_feature:
             extra_env["NOS_M6C_ELF"] = str(build_users("m6c", sdk_runtime=use_sdk,
                 document_session=use_document_session).resolve())
+    # B04: a --config rustflags array appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
+    remaps = json.dumps(path_remaps(environment()))
     for package, target, feature in (("os-loader", "x86_64-unknown-uefi", loader_feature), ("os-kernel", "x86_64-unknown-none", kernel_feature)):
-        args = ["cargo", "+1.100.0", "build", "--locked", "--release", "--target-dir", str(TARGET), "-p", package, "--target", target]
+        args = ["cargo", "+1.100.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={remaps}",
+                "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:
             args += ["--features", feature]
         if package == "os-kernel" and kernel_feature == "native-update-policy-probe":
@@ -569,7 +579,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["fpu"] = qsim_report
         elif kernel_feature == "native-ai-job":
             manifest["ai_job"] = qsim_report
-        elif kernel_feature == "native-ai-artifact":
+        elif kernel_feature in ARTIFACT_FEATURES:
             manifest["ai_artifact"] = qsim_report
         elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent"):
             manifest["ipc_wait"] = qsim_report

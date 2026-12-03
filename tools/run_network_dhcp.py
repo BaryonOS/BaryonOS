@@ -73,6 +73,7 @@ from run_network_service import BOOT, FORBIDDEN, REQUIRED, execute_native, integ
 from network_dhcp_peer import LEASES, ROUTE_MASK, ROUTER_IP, Peer, validate_transcript
 from run_net_link import NETDEV, LinkControl, check_qmp
 import network_slirp_oracle as slirp
+import net_baseline
 
 FEATURE = "test-net-service-dhcp"
 SLIRP_TIMEOUT = "slirp-timeout"
@@ -90,6 +91,11 @@ SUMMARIES = {"dhcp": "network-dhcp-report.json", "link": "network-dhcp-link-repo
              "route": "network-dhcp-route-report.json", "slirp": "network-dhcp-slirp-report.json",
              **{case: f"network-dhcp-{case}-report.json" for case in (*ISOLATED, INTERNET)}}
 LAST_TICK = 6000
+# FR-R02 diagnostic AFTER pairs, pinned from stored slice-2 serial (dhcp 2 runs,
+# slirp 2, link 1): one per app exit while the service lives. The two slirp runs
+# exit A/B in either order, so only the count and position are pinned. Other
+# cases have no stored run yet; net_baseline's positional rule still binds them.
+AFTER_PAIRS = {"dhcp": 2, "link": 2, "slirp": 2}
 OFFSETS = (240, 400, 408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496, 504, 512, 520, 528,
            536, 544, 552, 560, 568, 576, 584, 592, 600, 608, 616, 624, 632, 640, 648, 656, 664)
 # Kernel summary of the one link cycle (link case only), each exactly once.
@@ -206,7 +212,10 @@ def sequence(stdout, case="dhcp"):
         raise ValueError("Native clean ending missing")
     found, network, exit_ticks, entropy, link = {r: {} for r in ROLES}, {}, {}, None, {}
     numeric = re.compile(r"NETSVC:(SERVICE|APP_A|APP_B):([0-9]+):([0-9]{20})")
-    for line in lines[start + len(BOOT) + 1:-3]:
+    body, baseline = net_baseline.parse(lines[start + len(BOOT) + 1:-3])
+    if case in AFTER_PAIRS and len(baseline["after"]) != AFTER_PAIRS[case]:
+        raise ValueError("Diagnostic AFTER pair count differs from the case")
+    for line in body:
         if match := re.fullmatch(r"NETSVC:(APP_A|APP_B)_EXIT_TICKS:([0-9]{20})", line):
             name, value = match.groups()
             if name in exit_ticks:
@@ -245,7 +254,7 @@ def sequence(stdout, case="dhcp"):
             or not (service[592] == 0 if once else 0 < service[592] <= service[616])):
         raise ValueError("Native DHCP lease/withdrawal/entropy evidence differs")
     observed = {"processes": {r: {str(k): v for k, v in values.items()} for r, values in found.items()},
-                "network": network, "entropy_bytes": entropy, "exit_ticks": exit_ticks}
+                "network": network, "entropy_bytes": entropy, "exit_ticks": exit_ticks, "baseline": baseline}
     if case not in LINKED:
         if service[656] or service[664]:
             raise ValueError("The DHCP case observed the link")

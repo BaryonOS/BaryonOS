@@ -34,6 +34,7 @@
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("task-grant-broker is only for the Baryon OS x86_64-unknown-none target");
 
+mod session_probe;
 mod support;
 
 use nieuw_os_sdk_runtime::{
@@ -233,6 +234,7 @@ fn run() -> Result<(), ()> {
     // The kernel snapshots the volume's own counters before any request.
     for _ in 0..100_000 {
         if support::word(416) == 1 {
+            session_probe::broker()?;
             return serve(broker, owner, helper);
         }
         support::tick();

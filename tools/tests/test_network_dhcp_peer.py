@@ -533,12 +533,17 @@ class LinkRunnerTest(unittest.TestCase):
         kernel = dict(zip(r.LINK_NAMES, (1, 3, 3, 2, 1, 0, 1, 0, 0, 1, 0, 0, 9, 1071, 1073)))
         kernel.update(link or {})
         num = lambda prefix, value: f"{prefix}:{value:020d}"
-        lines = list(r.BOOT) + ["NETSVC:MANIFEST:PASS"]
-        lines += [num(f"NETSVC:{role}:{offset}", svc[offset] if role == "SERVICE" else 0)
-                  for role in r.ROLES for offset in r.OFFSETS]
+        # Real slice-2 order: BASE first; each app's snapshot, exit tick and
+        # AFTER pair; then the service snapshot and the broker counters.
+        lines = list(r.BOOT) + ["NETSVC:MANIFEST:PASS", num("NETSVC:BASELINE:HANDLES", 6),
+                                num("NETSVC:BASELINE:SOCKETS", 0)]
+        for role, tick in (("APP_A", 2486), ("APP_B", 2490)):
+            lines += [num(f"NETSVC:{role}:{offset}", 0) for offset in r.OFFSETS]
+            lines += [num(f"NETSVC:{role}_EXIT_TICKS", tick), num("NETSVC:AFTER:HANDLES", 6),
+                      num("NETSVC:AFTER:SOCKETS", 0)]
+        lines += [num(f"NETSVC:SERVICE:{offset}", svc[offset]) for offset in r.OFFSETS]
         lines += [num(f"SYSTEM:{name}", value) for name, value in net.items()]
-        lines += [num("NETSVC:APP_A_EXIT_TICKS", 2486), num("NETSVC:APP_B_EXIT_TICKS", 2490),
-                  num("NETSVC:ENTROPY_BYTES", 12)]
+        lines += [num("NETSVC:ENTROPY_BYTES", 12)]
         if case == "link":
             lines += [num(f"SYSTEM:NETLINK_{name}", value) for name, value in kernel.items()]
         lines += self.netlink() if netlink is None else netlink
@@ -567,6 +572,20 @@ class LinkRunnerTest(unittest.TestCase):
             self.runner.sequence(self.serial("dhcp", service={656: 1}, netlink=[]))
         with self.subTest("netlink in dhcp case"), self.assertRaises(ValueError):
             self.runner.sequence(self.serial("dhcp"))
+        good = self.serial("dhcp", netlink=[])
+        pair = "NETSVC:AFTER:HANDLES:" + "0" * 19 + "6\nNETSVC:AFTER:SOCKETS:" + "0" * 20 + "\n"
+        baseline_mutants = {
+            "missing AFTER pair": good.replace(pair, "", 1),
+            "AFTER pair after the service exit": good.replace(
+                "SYSTEM:NET_TX_SUBMITTED", pair + "SYSTEM:NET_TX_SUBMITTED"),
+            "missing BASE": good.replace("NETSVC:BASELINE:HANDLES:" + "0" * 19 + "6\n", "").replace(
+                "NETSVC:BASELINE:SOCKETS:" + "0" * 20 + "\n", ""),
+            "verdict in diagnostic profile": good.replace(pair, pair + "NETSVC:BASELINE:PASS\n", 1),
+        }
+        for name, bad in baseline_mutants.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                self.runner.sequence(bad)
+        self.assertEqual(len(self.runner.sequence(good)["baseline"]["after"]), 2)
         with self.subTest("kernel summary in dhcp case"), self.assertRaisesRegex(ValueError, "Unknown/reordered"):
             self.runner.sequence(self.serial("dhcp", netlink=[]).replace(
                 "NETSVC:CLEANUP:PASS", "SYSTEM:NETLINK_EPOCH:" + "0" * 19 + "3\nNETSVC:CLEANUP:PASS"))
