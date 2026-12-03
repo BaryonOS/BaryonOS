@@ -16,6 +16,11 @@
 //! `SESSION_ISSUE` handle before any ring-3 instruction and receives a
 //! `SESSION_OBSERVE` handle at word 480. `test-task-grant-volume-session-observe`
 //! adds the ring-3 probes and judges them from the kernel's own call log.
+//! A03 slice 1 (#536): broker word 472 carries the owner's user ID in every
+//! volume case. `test-task-grant-volume-ask` adds a fifth process (slot 4, the
+//! client ELF as role-3 TEST dialog stub) with the `PROMPT` and `DECISION`
+//! channels and its own `SESSION_OBSERVE` handle at word 72; it replaces the
+//! bootstrap grant words.
 //! This module replaces `system` via a path attribute in m3.rs.
 use super::*;
 use capability_core::{
@@ -27,14 +32,31 @@ const BROKER: usize = 0;
 const OWNER: usize = 1;
 const VOLUME: usize = 2;
 const HELPER: usize = 3;
+const DIALOG: usize = 4;
 const TIMEOUT_TICKS: u64 = 20_000;
 const DENIED: bool = cfg!(feature = "test-task-grant-volume-denied");
 const OBSERVE_CASE: bool = cfg!(feature = "test-task-grant-volume-session-observe");
+/// Both ask cases; `test-task-grant-volume-ask-denied` implies it.
+const ASK: bool = cfg!(feature = "test-task-grant-volume-ask");
+const ASK_DENIED: bool = cfg!(feature = "test-task-grant-volume-ask-denied");
+const PROCESSES: usize = if ASK { 5 } else { 4 };
 /// Users of the two bootstrap sessions (spec §2).
 const OWNER_USER: u64 = 1;
 const HELPER_USER: u64 = 2;
 /// Broker word of its `SESSION_OBSERVE` handle, in every volume case.
 const OBSERVE_WORD: u64 = 480;
+/// Broker words (A03 slice 1): the domain owner's user ID in every volume
+/// case; in ask mode the dialog PID, `PROMPT` send and `DECISION` receive.
+const OWNER_WORD: u64 = 472;
+const DIALOG_PID: u64 = 488;
+const PROMPT_SEND: u64 = 496;
+const DECISION_RECV: u64 = 504;
+/// Broker ask log, outside the zeroed 96..640 window: count, then entries.
+const ASK_LOG: u64 = 640;
+/// Dialog words: role 3, its `SESSION_OBSERVE` handle, the scripted verdict.
+const DIALOG_ROLE: u64 = 3;
+const DIALOG_OBSERVE: u64 = 72;
+const VERDICT: u64 = 184;
 /// K case only, written by the kernel before start (layout agreed with A on
 /// #536): broker 16 is the probe gate (1 run, 2 N3 acknowledged), broker 24
 /// the probe's raw N3 code, helper 24 the planted forged handle and helper
@@ -149,21 +171,28 @@ const fn content_words() -> [u64; 2] {
 }
 
 /// B condition 3 (#536): no process and no queued message holds
-/// `SESSION_ISSUE`, and `broker` alone holds `SESSION_OBSERVE` (`None` once
-/// it has ended).
-fn holders_ok(broker: Option<u64>) -> bool {
+/// `SESSION_ISSUE`, and exactly `expected` hold `SESSION_OBSERVE` (the broker,
+/// plus the dialog in ask mode; empty once they have ended).
+fn holders_ok(expected: &[u64]) -> bool {
     let e = m4::engine();
     let mut pids = [0u64; MAX_PROCESSES];
     let issue = e.right_holders(SESSION_ISSUE, &mut pids);
     let (holders, nodes) = e.right_holders(SESSION_OBSERVE, &mut pids);
-    issue == (0, 0) && nodes == holders && pids[..holders] == *broker.as_slice()
+    issue == (0, 0)
+        && nodes == holders
+        && holders == expected.len()
+        && expected.iter().all(|pid| pids[..holders].contains(pid))
+}
+/// The live session observers: the broker, plus the dialog in ask mode.
+fn observers(s: &State) -> [u64; 2] {
+    [s.processes[BROKER].pid, if ASK { s.processes[DIALOG].pid } else { 0 }]
 }
 
 pub(super) fn manifest(s: &mut State) {
     require(
         s.amount == MAX
-            && s.processes[..4].iter().all(|p| p.status != Status::Dead)
-            && s.processes[4..].iter().all(|p| p.status == Status::Dead),
+            && s.processes[..PROCESSES].iter().all(|p| p.status != Status::Dead)
+            && s.processes[PROCESSES..].iter().all(|p| p.status == Status::Dead),
         b"MANIFEST_STATE",
     );
     let [broker, owner, volume, helper] =
@@ -185,6 +214,14 @@ pub(super) fn manifest(s: &mut State) {
     e.register(volume).unwrap_or_else(|_| fail(b"REGISTER"));
     e.register_in_session(helper, broker, issue, key_h)
         .unwrap_or_else(|_| fail(b"REGISTER"));
+    // The dialog is a trusted service, bound to no session; it registers last.
+    let dialog = if ASK {
+        let dialog = s.processes[DIALOG].pid;
+        e.register(dialog).unwrap_or_else(|_| fail(b"REGISTER"));
+        dialog
+    } else {
+        0
+    };
     e.close(broker, issue)
         .unwrap_or_else(|_| fail(b"SESSION_ISSUE_CLOSE"));
     // Both session slots are Active: a still-live handle would answer Quota,
@@ -221,6 +258,13 @@ pub(super) fn manifest(s: &mut State) {
     let (unused_reply, volume_other_reply) = channel(e, helper, volume);
     e.close(helper, unused_reply)
         .unwrap_or_else(|_| fail(b"DOMAIN1_REPLY"));
+    // Ask mode: PROMPT (the dialog receives, the broker sends) and DECISION
+    // (the broker receives, the dialog sends).
+    let [(prompt_recv, prompt_send), (decision_recv, decision_send)] = if ASK {
+        [channel(e, dialog, broker), channel(e, broker, dialog)]
+    } else {
+        [(0, 0); 2]
+    };
     let block = e
         .create_block_device_with_rights(
             volume,
@@ -261,12 +305,31 @@ pub(super) fn manifest(s: &mut State) {
             );
         }
     }
+    if ASK {
+        // The dialog: exactly its PROMPT receive and DECISION send so far.
+        require(
+            e.process_usage(dialog).map(|usage| usage.handles) == Ok(2)
+                && e.check_endpoint(dialog, prompt_recv, RECV).is_ok()
+                && e.check_endpoint(dialog, prompt_recv, SEND).is_err()
+                && e.check_endpoint(dialog, decision_send, SEND).is_ok()
+                && e.check_endpoint(dialog, decision_send, RECV).is_err()
+                && [prompt_recv, decision_send].iter().all(|&handle| {
+                    e.check_block(dialog, handle, BLOCK_READ).is_err()
+                        && e.check_entropy(dialog, handle).is_err()
+                        && e.check_launch(dialog, handle).is_err()
+                        && e.check_network(dialog, handle).is_err()
+                }),
+            b"DIALOG_RIGHTS",
+        );
+    }
     for handle in [
         request_recv,
         owner_reply_send,
         helper_reply_send,
         broker_volume,
         broker_volume_reply,
+        prompt_send,
+        decision_recv,
     ] {
         require(
             e.check_block(broker, handle, BLOCK_READ).is_err(),
@@ -275,7 +338,7 @@ pub(super) fn manifest(s: &mut State) {
     }
     require(e.check_invariants(), b"MANIFEST_ENGINE");
 
-    for slot in [BROKER, OWNER, HELPER] {
+    for &slot in [BROKER, OWNER, HELPER, DIALOG].iter().take(PROCESSES - 1) {
         put(s, slot, 32, 1);
         put(s, slot, 40, 0);
         for offset in (96..640).step_by(8) {
@@ -293,10 +356,31 @@ pub(super) fn manifest(s: &mut State) {
         (176, owner),
         (184, helper),
         (408, volume),
+        (OWNER_WORD, OWNER_USER),
     ] {
         put(s, BROKER, offset, value);
     }
-    if !DENIED {
+    if ASK {
+        for (offset, value) in [
+            (DIALOG_PID, dialog),
+            (PROMPT_SEND, prompt_send),
+            (DECISION_RECV, decision_recv),
+        ] {
+            put(s, BROKER, offset, value);
+        }
+        // TEST dialog stub script: allow every prompt, or deny every prompt.
+        let verdict = if ASK_DENIED { 2 } else { 1 };
+        for (offset, value) in [
+            (0, DIALOG_ROLE),
+            (56, prompt_recv),
+            (64, decision_send),
+            (176, broker),
+            (VERDICT, verdict),
+        ] {
+            put(s, DIALOG, offset, value);
+        }
+    }
+    if !DENIED && !ASK {
         // FIXTURE standing in for the trusted dialog: owner, object 1,
         // revision 1 (the seed's revision), READ only, until close; and the
         // same decision again, applied after the owner's close.
@@ -335,6 +419,10 @@ pub(super) fn manifest(s: &mut State) {
     // condition 1): BROKER never holds both session rights at once.
     let observe = session::grant_observe(s, BROKER, OBSERVE_WORD)
         .unwrap_or_else(|_| fail(b"SESSION_OBSERVE"));
+    if ASK {
+        session::grant_observe(s, DIALOG, DIALOG_OBSERVE)
+            .unwrap_or_else(|_| fail(b"SESSION_OBSERVE"));
+    }
     let e = m4::engine();
     let record = |pid| {
         e.session_of(broker, observe, pid)
@@ -344,10 +432,11 @@ pub(super) fn manifest(s: &mut State) {
         record(owner) == Ok((key_o, OWNER_USER, SESSION_ACTIVE, 0, 1))
             && record(helper) == Ok((key_h, HELPER_USER, SESSION_ACTIVE, 0, 0))
             && record(volume) == Err(Error::Type)
+            && (!ASK || record(dialog) == Err(Error::Type))
             // B condition 5: the planted value aliases no live helper slot,
             // which pins N2's code to BadHandle.
             && e.session_of(helper, observe, owner) == Err(Error::BadHandle)
-            && holders_ok(Some(broker)),
+            && holders_ok(&[broker, dialog][..PROCESSES - 3]),
         b"SESSION_BOOTSTRAP",
     );
     if OBSERVE_CASE {
@@ -357,7 +446,7 @@ pub(super) fn manifest(s: &mut State) {
             put(s, HELPER, N2_OUT + index * 8, SENTINEL);
         }
     }
-    let releasable: usize = s.processes[..4]
+    let releasable: usize = s.processes[..PROCESSES]
         .iter()
         .map(|p| {
             let paging = p.paging.as_ref().unwrap_or_else(|| fail(b"ADDRESS_SPACE"));
@@ -426,11 +515,13 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     m5::broker_tick(s);
     require(!s.unexpected && !s.fault, b"UNEXPECTED_EVENT");
     require(
-        holders_ok(Some(s.processes[BROKER].pid)),
+        holders_ok(&observers(s)[..PROCESSES - 3]),
         b"SESSION_HOLDERS",
     );
+    // Delta 1: the owner word stays the manifest owner for the whole run.
+    require(word(s, BROKER, OWNER_WORD) == OWNER_USER, b"OWNER_WORD");
     if s.ticks >= TIMEOUT_TICKS {
-        for slot in 0..4 {
+        for slot in 0..PROCESSES {
             print_number(b"TASKGRANT:TIMEOUT_WORD40:", word(s, slot, 40));
         }
         print_number(b"TASKGRANT:TIMEOUT_VOLUME192:", word(s, VOLUME, 192));
@@ -473,6 +564,13 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     let Some((read_sectors, rejected, startup_reads)) = evidence().baseline else {
         fail(b"NO_BASELINE");
     };
+    // The ask cases have no expectations yet (A03 slice 1, item 6): fail
+    // closed so an ask build can never report the fixture flow as a pass.
+    if ASK {
+        fail(b"ASK_CASE_PENDING");
+    }
+    // Condition (b): no ask was logged in the cases without a dialog.
+    require(word(s, BROKER, ASK_LOG) == 0, b"ASK_LOG");
     require(
         owner_evidence.code == 0 && helper_evidence.code == 0,
         b"CLIENT_EXIT_CODE",
@@ -624,7 +722,7 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
     }
     serial::write(b"TASKGRANT:DENIED_NO_VOLUME_REQUEST:PASS\n");
 
-    for slot in [BROKER, VOLUME] {
+    for &slot in [BROKER, VOLUME, DIALOG].iter().take(PROCESSES - 2) {
         s.processes[slot].status = Status::Dying;
         s.cleanup(slot);
     }
@@ -639,7 +737,7 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
             && m4::engine().check_invariants()
             && m4::engine().session_orphans(&mut [0; MAX_PROCESSES]) == 0
             && m4::engine().live_sessions() == 0
-            && holders_ok(None),
+            && holders_ok(&[]),
         b"ENGINE_CLEANUP",
     );
     if OBSERVE_CASE {
