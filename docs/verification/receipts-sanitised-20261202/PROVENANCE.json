@@ -261,8 +261,16 @@
       },
       "sanitised": {
         "path": "docs/verification/receipts-sanitised-20261202/pr142-stack-integration.json",
-        "sha256": "2a7aa506f3bbf3f11f9cb0d44d5da9d3d404c9b543410585746ad08bf27f8ee1",
-        "bytes": 36502
+        "sha256": "a4104b3f2f9092cc019a5b777028ed0529919742e68b1aaf81b43418f73db94b",
+        "bytes": 36494,
+        "second_pass": {
+          "date": "2026-12-03",
+          "change": "the private workspace token (the former branch name of PR #125, in /retained_historical_checkpoint/utf8) replaced by the functional role name project-owner-workspace; 1 occurrence; no other byte changed",
+          "previous_sha256": "2a7aa506f3bbf3f11f9cb0d44d5da9d3d404c9b543410585746ad08bf27f8ee1",
+          "previous_bytes": 36502,
+          "internal_bindings_left_as_original_content_hashes": ["/retained_historical_checkpoint/sha256"],
+          "procedure": "ADR-SANITISATION-PROCEDURE-20261202; B review required before landing"
+        }
       }
     }
   ],
@@ -280,7 +288,8 @@
     {
       "path": "docs/verification/retained-document-heads-20261103.json",
       "git_blob_at_base": "50505ff519fa72a2921d0bc5ac615d28c33414a9",
-      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; retained document text names several of the receipts by path"
+      "status": "dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; retained document text names several of the receipts by path",
+      "note_2026_12_03": "C1 edit of 2026-12-03: the private workspace token is replaced in 13 utf8 fields. The sha256 and git_blob values in the file stay hashes of the original content; the original is at the parent commit 8421e633b1b4f06e92bcc651b89617f8529d8388. git_blob_at_base is unchanged."
     },
     {
       "path": "docs/verification/artifact-store-open-coverage-20261103.json",
