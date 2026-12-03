@@ -591,7 +591,7 @@ class WorkflowContractTests(unittest.TestCase):
         env = dict(os.environ, GITHUB_WORKSPACE=str(workspace), RUNNER_TEMP=str(runner),
                    GITHUB_SHA=source, NOS_WINDOW_LEG=leg, NOS_WINDOW_SCALE=combination["scale"],
                    CI_JOB_STATUS="success", GITHUB_OUTPUT=str(root / "index-output"))
-        roles = {"native": ["native"], "library": ["library-write", "library-cold"],
+        roles = {"native": ["native"], "library": ["library-write", "library-cold", "library-readonly"],
                  "switcher": ["switcher"]}[combination["mode"]]
         expected = {}
         reports = {}
@@ -599,11 +599,14 @@ class WorkflowContractTests(unittest.TestCase):
         serial = (serial_line * (serial_size // len(serial_line) + 1))[:serial_size]
         self.assertEqual(len(serial), serial_size)
         for number, role in enumerate(roles, 1):
-            run = workspace / f"build/window-session-ci/{leg}/run/window-{number:032x}"
+            # The read-only profile runs in its own build directory next to the leg's.
+            directory = leg + "-readonly" if role == "library-readonly" else leg
+            run = workspace / f"build/window-session-ci/{directory}/run/window-{number:032x}"
             run.mkdir(parents=True)
             report = dict(source_commit=source, run_directory=str(run), scale=scale,
                           workspace_requested=role == "native", clipboard_requested=role == "native",
-                          library_requested=role.startswith("library-"), library_cold=role == "library-cold",
+                          library_requested=role in ("library-write", "library-cold"),
+                          library_cold=role == "library-cold", readonly_requested=role == "library-readonly",
                           switcher_requested=role == "switcher", passed=True,
                           serial_sha256=hashlib.sha256(serial).hexdigest(),
                           qmp_trace=[{"synthetic_archive_fixture": role}])
@@ -616,7 +619,7 @@ class WorkflowContractTests(unittest.TestCase):
                 expected[path.relative_to(workspace).as_posix()] = content
             reports[role] = run / "result.json"
             # Existing summary/copy paths deliberately duplicate complete reports.
-            (workspace / f"build/window-session-ci/{leg}/window-session-report.json").write_bytes(data)
+            (workspace / f"build/window-session-ci/{directory}/window-session-report.json").write_bytes(data)
             if role != "native":
                 name = f"switcher-native-scale{scale}.json" if role == "switcher" else role + "-report.json"
                 copy = workspace / "build/window-session-ci/evidence" / name
@@ -2288,6 +2291,16 @@ WINDOW_STEP_ASSERTS = {
         'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 4',
         'assert report["volume_sha256"] == report["library_parent"]["volume_sha256"]',
     },
+    "--readonly-parent": {
+        'assert report["passed"] is True and report["readonly_gate"] is True',
+        'assert report["library_gate"] is False and report["native_gate"] is False',
+        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 9',
+        'assert report["kernel_feature"] == "test-window-session-readonly"',
+        'assert report["readonly_oracle"]["counters"]["WINDOW:VOLUME:REJECTED"] == 3',
+        'assert report["readonly_parent"]["volume_sha256"] == write["volume_sha256"]',
+        'assert report["volume_sha256"] == report["readonly_oracle"]["disk_sha256"] == write["volume_sha256"]',
+        'assert cold["volume_sha256"] == write["volume_sha256"]',
+    },
     "--switcher": {
         'assert report["passed"] is True and report["switcher_gate"] is True',
         'assert report["native_gate"] is False and report["scale"] == scale',
@@ -2307,6 +2320,8 @@ WINDOW_STEP_RULES = {
         'Path(report["run_directory"]).resolve() != path.parent.resolve()',
         "if len(matches) > 1:",
         'if missing and os.environ["CI_JOB_STATUS"] == "success":',
+        'directory = leg + "-readonly" if expected_mode == "library-readonly" else leg',
+        'if report.get("readonly_requested") is True:',
     ),
     "--clipboard": ('volume.relative_to(Path.cwd()).as_posix()',),
 }
@@ -2334,7 +2349,7 @@ def window_step_problems(jobs):
 WINDOW_PROOF_NAMES = {
     "native-window-scale-1-proof", "native-window-scale-2-proof",
     "native-window-library-write-proof", "native-window-library-cold-proof",
-    "native-window-switcher-scale1-proof", "native-window-switcher-scale2-proof",
+    "native-window-library-readonly-proof", "native-window-switcher-scale1-proof", "native-window-switcher-scale2-proof",
 }
 ROMS = {"--bios-rom", "--vga-rom", "--timeout"}
 # Harness flag sets per mode (U02-U06 window gates).
@@ -2342,13 +2357,14 @@ WINDOW_INVOCATIONS = {
     frozenset({"--clipboard", "--workspace", "--scale"} | ROMS),
     frozenset({"--library"} | ROMS),
     frozenset({"--library", "--library-cold-parent"} | ROMS),
+    frozenset({"--readonly", "--readonly-parent"} | ROMS),
     frozenset({"--switcher", "--scale"} | ROMS),
 }
 # leg: (mode, scale, probe feature, primary proof artifact, harness seconds).
 WINDOW_LEGS = {
     "native-scale1": ("native", "1", "native-window-session-probe", "native-window-scale-1-proof", 1800),
     "native-scale2": ("native", "2", "native-window-session-hidpi-probe", "native-window-scale-2-proof", 2700),
-    "library": ("library", "1", "native-window-session-probe", "native-window-library-write-proof", 2 * 1800),
+    "library": ("library", "1", "native-window-session-probe", "native-window-library-write-proof", 3 * 900),
     "switcher-scale1": ("switcher", "1", "native-window-session-probe", "native-window-switcher-scale1-proof", 1800),
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
 }
@@ -2577,12 +2593,28 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertLess(steps.index(write), steps.index(cold))
         for step in (write, cold):
             self.assertEqual(step["if"], "${{ matrix.mode == 'library' }}")
-            self.assertIn("--timeout 1800", step["run"])
+            self.assertIn("--timeout 900", step["run"])
             self.assertNotIn("env", step)
         self.assertIn('(output / "library-parent.txt").write_text(report["run_directory"] + "\\n")', write["run"])
         self.assertIn('read -r library_parent < "$CI_EVIDENCE_DIR/library-parent.txt"', cold["run"])
         between = steps[steps.index(write) + 1:steps.index(cold)]
         self.assertEqual(between, [])
+
+    def test_library_readonly_refuses_writes_on_the_parent_of_the_same_leg(self):
+        """U03-4: the read-only run boots this leg's writable parent in its own build directory."""
+        steps = self.jobs["native-window-session"]["steps"]
+        cold = self.step("native-window-session", "--library-cold-parent")
+        readonly = self.step("native-window-session", "--readonly-parent")
+        self.assertEqual(steps.index(readonly), steps.index(cold) + 1)
+        self.assertEqual(readonly["if"], "${{ matrix.mode == 'library' }}")
+        self.assertIn("--timeout 900", readonly["run"])
+        self.assertIn("--kernel-feature test-window-session-readonly", readonly["run"])
+        self.assertIn('read -r library_parent < "$CI_EVIDENCE_DIR/library-parent.txt"', readonly["run"])
+        self.assertTrue(readonly["env"]["NOS_BUILD_DIR"].endswith("/build/window-session-ci/library-readonly"))
+        self.assertTrue(readonly["env"]["NOS_TARGET_DIR"].endswith("/target/window-session-ci-library-readonly-native"))
+        job_env = self.jobs["native-window-session"]["env"]
+        for key in ("NOS_BUILD_DIR", "NOS_TARGET_DIR"):
+            self.assertNotEqual(readonly["env"][key], job_env[key])
 
     def test_packaging_waits_for_every_gate_and_uses_only_the_normal_build(self):
         job = self.jobs["normal-and-package"]

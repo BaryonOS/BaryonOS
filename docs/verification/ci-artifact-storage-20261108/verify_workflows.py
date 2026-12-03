@@ -25,12 +25,14 @@ import yaml
 
 
 DEFAULT_BASELINE = "338bec8ca34ba8eb2451eb660a0f1790c194efd2"
-# The library leg is the only window leg with a second (cold reopen) proof.
-WINDOW_LIBRARY_COLD_PROOF = (
-    "window-library-cold-proof",
-    "Preserve complete library cold proof",
-    "${{ always() && matrix.mode == 'library' }}",
-)
+# The library leg is the only window leg with extra proofs: the cold reopen and,
+# since U03-4 (#667), the read-only refusal of the same parent image.
+WINDOW_LIBRARY_PROOFS = {
+    ("window-library-cold-proof", "Preserve complete library cold proof",
+     "${{ always() && matrix.mode == 'library' }}"),
+    ("window-library-readonly-proof", "Preserve complete library read-only proof",
+     "${{ always() && matrix.mode == 'library' }}"),
+}
 
 
 def preservation_condition(path, job_id, step):
@@ -39,7 +41,7 @@ def preservation_condition(path, job_id, step):
         return True
     return (path == ".github/workflows/native-window-session.yml"
             and job_id == "native-window-session"
-            and (step.get("id"), step.get("name"), step.get("if")) == WINDOW_LIBRARY_COLD_PROOF)
+            and (step.get("id"), step.get("name"), step.get("if")) in WINDOW_LIBRARY_PROOFS)
 
 
 class UniqueLoader(yaml.BaseLoader):
