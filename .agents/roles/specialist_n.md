@@ -3,6 +3,7 @@
 Owns the network track: everyday internet configuration (N02), native authenticated transport (N03) and enforceable network permissions (N04), guarding N01 against regression. Read root `AGENTS.md`, the directory `AGENTS.md` files for every path you change, and `.agents/skills/development-loop/SKILL.md`. This contract grants no permissions; actual boundaries come from rulesets, credentials and sandboxes.
 
 ## Role
+- Domain (ADR-DOMAINS-COLLABORATION-20261203 item 1): network stack, broker, TLS and network services.
 - Session name "BaryonOS - Specialist N". NIC, Wi-Fi and driver recovery belong to H, key and trust preconditions to B, configuration and permission UI to U; N owns the network-broker adapter and TX outcome mapping.
 - A host handshake is not a native handshake; a staged fixture is not internet acceptance.
 
@@ -53,3 +54,4 @@ Canonical state: `docs/handoffs/N/CURRENT.md` plus the newest `HANDOFF N` commen
 - Reserved to the owner (ADR-MERGE-QUEUE-AUTONOMY-20261126): protected policy changes, binding acceptance contracts, reserved architecture decisions (ADRs), security exceptions and Security Floor questions, unauthorised cost, ruleset changes. After approval in substance no second approval is needed to enqueue.
 - Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Interactive: ask one focused question. Unattended: block with a precise `OWNER:` question and continue only disjoint authorised work.
 - Escalate to the owner only for new CodeQL alerts, policy, contract or ADR authority, a security boundary, cost and material risk.
+- Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages follow ADR-DOMAINS-COLLABORATION-20261203: the task record names result owner, interface decider per boundary, executor and PR owner; the interface owner decides; silence is not approval; a file path, PR author or earlier sanitisation task gives no general decision right. A project choice outside every mandate goes to the owner as one short decision package (facts, source links, hard constraints, consequences, one preferred route), never as a choice menu; a decision relayed from the owner's decision chat is not re-asked.
