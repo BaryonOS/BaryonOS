@@ -48,6 +48,8 @@ struct Tpm {
     /// The extend with this number lands, then every read fails (an
     /// unsettled response).
     read_dies_on: Option<u32>,
+    /// After `fail_at` fires, every later read fails (B n1 on #813).
+    reads_die_after_fail: bool,
     cut: Cut,
 }
 
@@ -70,6 +72,9 @@ impl Anchor for Tpm {
             Some((n, e)) if n == self.extends + 1 => self.fail_at.take().map(|_| e),
             _ => None,
         };
+        if numbered.is_some() && self.reads_die_after_fail {
+            self.unavailable = true;
+        }
         if let Some(e) = self.fail_next.take().or(numbered) {
             if let Some(x) = self.foreign_move.take() {
                 self.chain = x;
@@ -166,6 +171,7 @@ impl World {
                 lose_on: None,
                 fail_at: None,
                 read_dies_on: None,
+                reads_die_after_fail: false,
                 cut: cut.clone(),
             },
             disk: Disk {
@@ -753,4 +759,20 @@ fn outcome_of_a_failed_final_extend() {
         assert_eq!(f.denial(), Some(Denial::Anchor(AnchorError::Conflict)));
         assert!(denied_all(&f));
     }
+}
+
+/// B n1 on #813 (mutant M11): a `RateLimited` final extend is `Written`
+/// without a settling read. With every read after I failing, a model that
+/// also settles a rate-limited X by read would answer `WrittenUnsettled`.
+#[test]
+fn rate_limited_final_extend_is_written_without_a_read() {
+    let (mut w, mut f, _) = s1();
+    let x = w.tpm.extends + 2;
+    w.tpm.fail_at = Some((x, AnchorError::RateLimited));
+    w.tpm.reads_die_after_fail = true;
+    assert_eq!(
+        w.revoke(&mut f, Revocation::Destination(D)),
+        Revoked::Written
+    );
+    assert!(denied_all(&f));
 }
