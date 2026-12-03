@@ -2480,7 +2480,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
-        // L01: the whole 0xA0-0xAF block is profile-owned; 0xA4-0xAF are -2.
+        // L01: the whole 0xA0-0xAF block is profile-owned; 0xA6-0xAF are -2.
         #[cfg(feature = "native-ai-artifact")]
         let supervisor_call = supervisor_call || matches!(number, 0xA0..=0xAF);
         #[cfg(feature = "native-ai-artifact")]
