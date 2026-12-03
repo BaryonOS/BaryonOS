@@ -241,8 +241,14 @@ S09 consent dialogs) are drawn by system services, not applications.
   `ASSIST-ACT` for a trusted surface; consent decisions stay with the user.
 - A consent or permission decision taken through the broker is recorded as taken by
   keyboard/AT input, the same class as a key press, so A's dialog logic needs no
-  separate AT path. A decides whether its expiry and "more time" states need an
-  assertive announcement (proposed: yes).
+  separate AT path: the A03 DECISION is authenticated only by the pinned dialog
+  process and the nonce, and its codec has no modality field (A on #812).
+- The A03 more-time action (KEEPALIVE, bounded by the dialog's own limit) is an
+  advertised action of the dialog node, so it is reachable through the broker path
+  like any other dialog action.
+- The A03 states more-time warning, expired and submitted are announced assertively.
+  Announcements from a trusted dialog carry only the prompt's own fields, never
+  document or other content.
 
 ### 8.4 Third-party AT
 
@@ -360,7 +366,7 @@ follows from this design.
 | Q3 | B | Confirm the broker's buffers belong to the OQ1 "UI and session plaintext" share, and the deadline that applies. |
 | Q4 | H | Confirm the #564 client requirements (interrupt/flush, assistive class, pre-UNLOCK availability, no content logging) as the audio broker interface. |
 | Q5 | H | HID interface grant for braille displays above H02; serial later. |
-| Q6 | A | Announcement behaviour for the A03 dialog states (more-time warning, expired, submitted). |
+| Q6 | A | Announcement behaviour for the A03 dialog states. **Answered by A on #812: GO; assertive announcements, KEEPALIVE reachable through the broker path, prompt fields only (8.3).** |
 | Q7 | U (research) | TTS engine and braille table candidates against 10.1/10.2 criteria, with primary-source licence and language checks. |
 | Q8 | B | May slice S1 (authority-free, host-only) proceed before this design is accepted? |
 
