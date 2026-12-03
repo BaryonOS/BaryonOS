@@ -329,7 +329,7 @@ class RepositoryStateTests(unittest.TestCase):
         """The live catalogue must agree with its recorded decisions and, until a recorded owner decision changes
         the live state, every protocol stays blocked (pinned below)."""
         summary = hw_evidence.check()
-        self.assertEqual(summary["protocols"], 7)
+        self.assertEqual(summary["protocols"], len(hw_evidence.PROTOCOL_IDS))
         # Live-state pins: change them only together with the recorded owner decision that readies a protocol.
         self.assertEqual(summary["ready"], [])
         protocols = hw_evidence.load_protocols()
@@ -635,7 +635,8 @@ class RepositoryStateTests(unittest.TestCase):
                     hw_evidence.EvidenceError, f"H05-S5: ready while owner decision.*{re.escape(reason)}"):
                 hw_evidence.load_protocols(self.root)
         # A protocol that is not ready takes no owner-decision check: the committed state loads unchanged.
-        self.assertEqual(sorted(p["status"] for p in hw_evidence.load_protocols().values()), ["blocked"] * 7)
+        self.assertEqual(sorted(p["status"] for p in hw_evidence.load_protocols().values()),
+                         ["blocked"] * len(hw_evidence.PROTOCOL_IDS))
 
     def test_outcome_rejects_unexpected_restarts(self):
         protocols = hw_evidence.load_protocols()
@@ -1268,6 +1269,52 @@ class ProtocolEvidenceTests(unittest.TestCase):
     def rejects(self, name: str, reason: str):
         with self.assertRaisesRegex(hw_evidence.EvidenceError, reason):
             hw_evidence.validate_record(name, self.root)
+
+    def test_r02_record_requires_a_valid_rig_object(self):
+        self.use("R02-PERF")
+        (self.root / "docs/verification/r02-physical-protocol-20261202").mkdir(parents=True)
+        directory = RECORD.rsplit("/", 1)[0]
+        results = self.fixture.write(f"{directory}/results.json", b'{"samples": []}\n')
+
+        def rig(**changes):
+            value = dict(kind="input-to-display", method="r02-physical-protocol-20261202",
+                         firmware_sha256="4" * 64, firmware_source_commit="5" * 40,
+                         usb_interfaces=["hid-keyboard", "hid-mouse"], usb_speed="full", poll_interval_us=1000,
+                         logging="microsd", placements=["P1", "P2"], armed_after_desktop_marker=True,
+                         calibration_passed=True, results=[results])
+            value.update(changes)
+            return value
+
+        self.assertTrue(hw_evidence.validate_record(self.signed(rig=rig()), self.root)["passed"])
+        self.assertTrue(hw_evidence.validate_record(self.signed(rig=rig(usb_speed="high", poll_interval_us=125)),
+                                                    self.root)["passed"])
+        for value, reason in [
+                (None, "unknown or missing keys"),
+                (rig(display_serial="X"), "unknown or missing keys"),
+                (rig(kind="other"), "rig kind"),
+                (rig(method="r02-physical-protocol-20261201"), "rig method"),
+                (rig(method="r02-physical-protocol-amendment-20270101"), "rig method"),  # no such directory
+                (rig(method="../r02-physical-protocol-20261202"), "rig method"),
+                (rig(firmware_sha256="4" * 63), "firmware_sha256"),
+                (rig(firmware_source_commit="5" * 12), "firmware_source_commit"),
+                (rig(usb_interfaces=["hid-keyboard", "hid-mouse", "cdc-serial"]), "usb_interfaces"),
+                (rig(usb_speed="super"), "usb_speed"),
+                (rig(poll_interval_us=1500), "poll_interval_us"),
+                (rig(usb_speed="high", poll_interval_us=100), "poll_interval_us"),
+                (rig(poll_interval_us=True), "poll_interval_us"),
+                (rig(logging="network"), "rig logging"),
+                (rig(placements=["P1", "P1"]), "placements"),
+                (rig(placements=["p1 left"]), "placements"),
+                (rig(armed_after_desktop_marker=False), "arming after the desktop marker"),
+                (rig(calibration_passed=False), "passed calibration"),
+                (rig(results=[]), "at least one"),
+                (rig(results=[dict(results, sha256="0" * 64)]), "SHA-256 mismatch"),
+                (rig(results=[results, results]), "name a file twice")]:
+            with self.subTest(reason=reason, value=value):
+                self.rejects(self.signed(rig=value), reason)
+        # Only bound results files are allowed next to the record (default deny).
+        self.fixture.write(f"{directory}/samples-raw.log", b"t0=1 t1=2\n")
+        self.rejects(self.signed(rig=rig()), "outside the record")
 
     def test_s3_requires_hw_inv_and_s5(self):
         self.use("H05-S3")

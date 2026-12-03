@@ -19,7 +19,8 @@
     "no-personal-data": "Attach no personal disk, account, real NAS content or personal storage peripheral; only the test medium and the listed test peripherals.",
     "isolated-test-network": "Connect the network port only to an isolated test switch or a dedicated test peer; no personal LAN, router or Internet uplink without a separate owner decision.",
     "disposable-install-target-only": "Install or recover only onto a second, designated disposable removable medium; never onto an internal disk.",
-    "no-unattended-sleep": "Do not leave the machine unattended while it sleeps; when resume does not complete within the step time limit, end the session through the recovery route."
+    "no-unattended-sleep": "Do not leave the machine unattended while it sleeps; when resume does not complete within the step time limit, end the session through the recovery route.",
+    "rig-hid-only-isolated": "The input-to-display rig exposes only HID keyboard and mouse interfaces to RC-1, has no network, logs one way, is armed only after the desktop marker, is unplugged outside sessions and during every other protocol, is flashed only from the owner-designated logging computer and is never attached to the owner's personal computer."
   },
   "baseline_forbidden_actions": [
     "no-firmware-flash",
@@ -86,6 +87,7 @@
       "title": "Read-only native hardware inventory of the reference PC",
       "profile": "HW-FR",
       "devices": [],
+      "rig": null,
       "image": {
         "kernel_feature": "native-hw-inventory",
         "kernel_feature_present": true,
@@ -134,6 +136,7 @@
       "title": "Native ACPI S5 power-off by the independent kernel",
       "profile": "HW-FR",
       "devices": ["acpi"],
+      "rig": null,
       "image": {
         "kernel_feature": "native-acpi-s5",
         "kernel_feature_present": true,
@@ -183,6 +186,7 @@
       "title": "Native ACPI S3 sleep and wake by the independent kernel",
       "profile": "HW-FR",
       "devices": ["acpi"],
+      "rig": null,
       "image": {
         "kernel_feature": "native-acpi-s3",
         "kernel_feature_present": true,
@@ -233,6 +237,7 @@
       "title": "USB keyboard and mouse through the native xHCI and USB-HID boot path",
       "profile": "HW-FR",
       "devices": ["xhci"],
+      "rig": null,
       "image": {
         "kernel_feature": "native-usb-hid-probe",
         "kernel_feature_present": true,
@@ -285,6 +290,7 @@
       "title": "UEFI GOP framebuffer output and Intel HD Audio playback",
       "profile": "HW-FR",
       "devices": ["gop", "hda"],
+      "rig": null,
       "image": {
         "kernel_feature": "graphics-g0",
         "kernel_feature_present": true,
@@ -337,6 +343,7 @@
       "title": "Wired Intel Ethernet link and bounded exchange with an isolated test peer",
       "profile": "HW-FR",
       "devices": ["e1000e"],
+      "rig": null,
       "image": {
         "kernel_feature": "native-e1000e",
         "kernel_feature_present": false,
@@ -387,6 +394,7 @@
       "title": "Installation onto and recovery from a disposable removable target",
       "profile": "HW-FR",
       "devices": ["nvme", "ahci"],
+      "rig": null,
       "image": {
         "kernel_feature": "native-installer",
         "kernel_feature_present": false,
@@ -429,6 +437,92 @@
         "If the previous boot behaviour does not return, stop: no firmware repair, CMOS clearing or reflashing; record the observation and escalate to the project owner."
       ],
       "evidence_fields": ["schema", "kind", "protocol", "profile", "target", "devices", "image", "source_sha256", "source_commit", "inventory", "transcript", "raw_inventory_sha256", "raw_serial_log_sha256", "secure_boot", "operator", "signer", "date", "safety_confirmations", "steps", "dma_posture", "passed", "notes", "rig"]
+    },
+    {
+      "id": "R02-PERF",
+      "version": 1,
+      "criterion": "R02",
+      "fr_rows": ["FR-R02"],
+      "title": "Input-to-display latency, cold starts and the 24-hour combined run with the R02 measurement rig",
+      "profile": "HW-FR",
+      "devices": [],
+      "rig": "input-to-display",
+      "image": {
+        "kernel_feature": "native-final-image",
+        "kernel_feature_present": false,
+        "physical_image": "missing"
+      },
+      "status": "blocked",
+      "blocking_reasons": [
+        "The rig firmware and its host tests are not written yet (PROTOCOL.md section 9, owner R).",
+        "The RC-1 identity, display model, resolution and refresh rates are undecided (PROTOCOL.md section 9, H with the project owner); they belong to the model-level HW-FR target, not to the rig object.",
+        "Rig and measurement parts are not purchased; each item needs the project owner's decision (PARTS.md).",
+        "Kernel idle-CPU accounting and end-of-cycle memory reporting are not implemented (owner K).",
+        "The energy budget value is open; it is frozen before the first energy measurement and never derived from RC-1 results under this OS.",
+        "No signed final image exists, and the HW-FR target, signer and capture route are undecided (OD-HW-TARGETS, OD-HW-SIGNERS, OD-HW-CAPTURE)."
+      ],
+      "markers_implemented": false,
+      "preconditions": [
+        "Owner decisions OD-HW-TARGETS, OD-HW-BOOT, OD-HW-DISKS, OD-HW-CAPTURE, OD-HW-SIGNERS and OD-HW-PUBLISH are recorded as decided, and the HW-FR target records the display model, resolution and refresh rate at model level.",
+        "An accepted HW-INV record with the same target, source_sha256, source_commit, raw inventory SHA-256 and sanitised inventory SHA-256 as this record exists.",
+        "The signed final image is built from a clean checkout of the recorded source commit; image SHA-256 and source fingerprint v3 are recorded.",
+        "The rig firmware is built from a recorded source commit with a recorded build hash, its host tests pass, and its USB descriptor exposes only the HID keyboard and mouse interfaces.",
+        "The method is the frozen docs/verification/r02-physical-protocol-20261202 directory or a later dated amendment directory, and the project owner has approved the parts used."
+      ],
+      "prerequisites": ["HW-INV"],
+      "steps": [
+        {"id": "S1", "actor": "operator", "action": "Confirm the session runs only on the isolated RC-1 hardware, never on the owner's daily computer, with no network connection of the rig, no self-hosted runner and no remote access.", "expect": "Isolation confirmed and recorded."},
+        {"id": "S2", "actor": "operator", "action": "Confirm the rig firmware was flashed only through the physical boot-select route from the owner-designated logging computer, never from RC-1, and that the rig is labelled as a keystroke-injection device and has never been attached to the owner's personal computer; record the firmware build hash and source commit.", "expect": "Flashing route, label and firmware identity recorded."},
+        {"id": "S3", "actor": "operator", "action": "Open firmware setup read-only, record the Secure Boot state, leave through 'discard changes and exit'; re-read and compare the image SHA-256 from the medium.", "expect": "Secure Boot state recorded; hashes equal."},
+        {"id": "S4", "actor": "operator", "action": "With the rig disarmed, attach it only to RC-1's USB port and its one-way logger (microSD card or the isolated logging computer); insert the removable medium, power on and reach it through the firmware one-time boot menu or the unchanged boot order; record the route.", "expect": "Rig disarmed and attached; route recorded."},
+        {"id": "S5", "actor": "serial", "action": "Wait at most 300 s for BOOT:EBS_OK, KERNEL:ENTRY, BOOTINFO:OK and the desktop marker SHELL_READY.", "expect": "All markers in order; no failure marker."},
+        {"id": "S6", "actor": "operator", "action": "Arm the rig only after the desktop marker, calibrate every sensor placement (PROTOCOL.md section 4) and run only the frozen stimulus set; a failed calibration ends the session.", "expect": "Calibration passed; samples logged one way with validity flags."},
+        {"id": "S7", "actor": "operator", "action": "Disarm and unplug the rig, power off RC-1 and keep the raw MCU, power and serial logs in private storage only.", "expect": "Rig unplugged; raw logs private."},
+        {"id": "S8", "actor": "host", "action": "Run the default-deny sanitiser and the privacy scan on the sanitised results; the project owner approves publication and signs the record with the hardware-evidence key.", "expect": "Scan clean; signature verifies."}
+      ],
+      "required_markers": ["BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "SHELL_READY"],
+      "failure_markers": ["KERNEL_PANIC*", "M2:PANIC_LINE:*", "M1:FAIL*"],
+      "device_markers": {},
+      "forbidden_actions": [
+        "no-firmware-flash",
+        "no-firmware-settings-save",
+        "no-bootorder-change",
+        "removable-media-only",
+        "no-internal-disk-access",
+        "no-secure-boot-key-change",
+        "no-personal-data",
+        "rig-hid-only-isolated"
+      ],
+      "recovery_route": [
+        "If no expected marker appears within the step time limit, the screen stays dark or the machine reboots: disarm and unplug the rig, then hold the power button at least 10 s until the machine is off.",
+        "Remove the removable medium; reconnect internal disks only if they were disconnected for the session, then power on normally; the previous system starts unchanged because no firmware setting, boot entry or internal disk was changed.",
+        "If the previous boot behaviour does not return, stop: no firmware repair, CMOS clearing or reflashing; record the observation and escalate to the project owner."
+      ],
+      "evidence_fields": [
+        "schema",
+        "kind",
+        "protocol",
+        "profile",
+        "target",
+        "devices",
+        "image",
+        "source_sha256",
+        "source_commit",
+        "inventory",
+        "transcript",
+        "raw_inventory_sha256",
+        "raw_serial_log_sha256",
+        "secure_boot",
+        "operator",
+        "signer",
+        "date",
+        "safety_confirmations",
+        "steps",
+        "dma_posture",
+        "passed",
+        "notes",
+        "rig"
+      ]
     }
   ]
 }
