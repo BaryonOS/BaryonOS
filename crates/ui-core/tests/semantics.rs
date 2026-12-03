@@ -606,3 +606,101 @@ fn assembler_refuses_bad_chunks() {
     assert_eq!(asm.chunk(1, 300, &[]), Err(Error::Chunk));
     assert_eq!(asm.commit(1).unwrap(), &body[..]);
 }
+
+/// Deterministic xorshift64 so the totality tests need no dependency and replay exactly.
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+}
+
+/// Any accepted input must be the one canonical encoding of what it decoded to.
+fn decode_is_total_and_canonical(bytes: &[u8]) {
+    if let Ok(nodes) = dec(bytes) {
+        assert_eq!(
+            enc(&nodes).as_deref(),
+            Ok(bytes),
+            "accepted a non-canonical body"
+        );
+    }
+}
+
+/// B's Q8 condition on #812: the decoder is total on arbitrary bytes (no panic, no
+/// allocation, nothing applied on refusal). Decode writes only into the caller's
+/// slice, whose contents are discarded on error.
+#[test]
+fn decoder_is_total_on_random_bytes() {
+    let mut rng = Rng(0x5E31_C0DE_D00D_F00D);
+    for _ in 0..20_000 {
+        let length = rng.below(2_048);
+        let bytes: Vec<u8> = (0..length).map(|_| rng.next() as u8).collect();
+        decode_is_total_and_canonical(&bytes);
+        // A small node count makes the random body reach the per-node fields.
+        if length >= 2 {
+            let mut small = bytes.clone();
+            small[0] = rng.below(4) as u8;
+            small[1] = 0;
+            decode_is_total_and_canonical(&small);
+        }
+    }
+}
+
+#[test]
+fn decoder_is_total_on_mutated_valid_snapshots() {
+    let base = enc(&realistic()).unwrap();
+    let mut rng = Rng(0xA11C_E5EE_0BAD_CAFE);
+    for _ in 0..20_000 {
+        let mut bytes = base.clone();
+        for _ in 0..=rng.below(4) {
+            match rng.below(4) {
+                0 => {
+                    let at = rng.below(bytes.len());
+                    bytes[at] ^= 1 << rng.below(8);
+                }
+                1 => {
+                    let at = rng.below(bytes.len());
+                    bytes[at] = rng.next() as u8;
+                }
+                2 => bytes.truncate(rng.below(bytes.len() + 1)),
+                _ => bytes.push(rng.next() as u8),
+            }
+            if bytes.is_empty() {
+                break;
+            }
+        }
+        decode_is_total_and_canonical(&bytes);
+    }
+}
+
+#[test]
+fn assembler_is_total_on_random_call_sequences() {
+    let mut rng = Rng(0x0DD5_EED5_1234_5678);
+    let mut buffer = vec![0u8; 256];
+    for _ in 0..2_000 {
+        let mut assembler = Assembler::new(&mut buffer);
+        for _ in 0..32 {
+            let generation = rng.below(4) as u64;
+            match rng.below(3) {
+                0 => {
+                    let _ = assembler.begin(generation, rng.below(400) as u32);
+                }
+                1 => {
+                    let data: Vec<u8> = (0..rng.below(64)).map(|_| rng.next() as u8).collect();
+                    let _ = assembler.chunk(generation, rng.below(300) as u32, &data);
+                }
+                _ => {
+                    if let Ok(body) = assembler.commit(generation) {
+                        assert!(body.len() <= 256);
+                    }
+                }
+            }
+        }
+    }
+}
