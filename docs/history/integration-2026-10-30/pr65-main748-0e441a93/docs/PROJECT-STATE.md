@@ -283,7 +283,7 @@ aangetoond; geen rubricpunt toegekend.
 
 Basis `ad2b981` (`main` na PR #63), branch
 `codex/b02-persistent-keystate-20261030`, worktree
-`/home/simon/projects/nieuw-os-b02`; doelbranch `main`. Geteste werkboom:
+`<home>/projects/nieuw-os-b02`; doelbranch `main`. Geteste werkboom:
 bronfingerprint v3 `32da9d6159bffc70c9ef60dd2c33c678e4222ba8c6a2cc72b5a54a89d4c74504`.
 De andere zichtbare lokale sessie (worktree `simonvanieperen-studious-sniffle`,
 PR #62) heeft niet-gepushte IPC-WAIT-wijzigingen in `kernel/src/m2/m3.rs`,

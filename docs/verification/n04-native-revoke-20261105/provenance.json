@@ -1,0 +1,44 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "SHA256SUMS",
+      "original_sha256": "b6d7a5aaeb3e5382a01c00723c65f8a2b3c116e8744ee4305baf2a9d84865b37",
+      "sanitised_sha256": "f9979b0737a7b6a62463bff48314655e6d521a0361a228979f8358d40c730cd7",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "revoke-report.json",
+      "original_sha256": "5ee8097baf6932245c8eee9e66fd1e3e0069c0d77f05aab1c00fed11f6249652",
+      "sanitised_sha256": "504c153281a5e1658279c8bf7e1d02209e0f6d1b75e9744f554616014693e98e",
+      "reason": "paths"
+    },
+    {
+      "path": "svc-test.txt",
+      "original_sha256": "a56f1a97395c58457a8939da51f6361ebce97056a68d4df1fd62b5882d94a96b",
+      "sanitised_sha256": "d20df4977b8a555635a47e8c9e27f2c5dda2b2ddf90c37b7a5e8fbe8e14a98e4",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "SHA256SUMS",
+      "binds": "revoke-report.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "5ee8097baf6932245c8eee9e66fd1e3e0069c0d77f05aab1c00fed11f6249652",
+      "new_sha256": "504c153281a5e1658279c8bf7e1d02209e0f6d1b75e9744f554616014693e98e"
+    },
+    {
+      "binder": "SHA256SUMS",
+      "binds": "svc-test.txt",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "a56f1a97395c58457a8939da51f6361ebce97056a68d4df1fd62b5882d94a96b",
+      "new_sha256": "d20df4977b8a555635a47e8c9e27f2c5dda2b2ddf90c37b7a5e8fbe8e14a98e4"
+    }
+  ]
+}

@@ -7,6 +7,61 @@ This document distinguishes the decisions and authority of the project owner
 from those of the executing roles. Source quotations retain their original
 wording and speaker.
 
+## ADR-USERNAME-CLASSIFICATION-20261202 — The public GitHub handle versus confidential local identifiers; canonical repository URLs
+
+**Status:** accepted. It formalises two project-owner decisions of 2 December
+2026, relayed by the PR guard at 12:56:44Z (`date -u`) and recorded in
+[issue 667, comment 7346119685](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7346119685).
+They amend the owner's sanitisation decision (issue 667, comment 7342729293).
+G records them under ADR-GOVERNANCE-AUTONOMY-20261127, item 6; the
+protected-file review stays required. The text of
+ADR-HW-PRIVACY-ISOLATION-20261202 is unchanged; this ADR fixes how the term
+"personal usernames" in its part B, item 3, and in the documents that quote it
+is read. No other privacy, isolation or publication condition is relaxed.
+
+**Decision D — username classification and branch names:**
+
+1. **Permitted.** The project owner's public GitHub handle may appear in
+   commit attribution, GitHub references, historical branch names and public
+   project contributions. On its own it is not data that the sanitisation
+   obligation (condition 1 of the sanitisation decision) covers.
+2. **Confidential.** Local operating-system user names, personal file paths,
+   host names, personal e-mail addresses (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202),
+   hardware identifiers and data about the owner's private infrastructure stay
+   excluded from all public text.
+3. **Combinations.** The public handle combined with confidential data that
+   makes private infrastructure identifiable is not permitted. A home path that
+   contains the handle still counts as a home path.
+4. **Reading of "personal usernames".** In ADR-HW-PRIVACY-ISOLATION-20261202
+   part B, in `docs/handoffs/README.md` and in the PR guard's privacy
+   pre-check, "personal usernames" means local operating-system account names
+   and any other user name that is not the public GitHub handle. A diff that
+   adds only the public handle is not a privacy finding.
+5. **Branches.** Existing branches are not sanitised or renamed only because
+   they contain the public handle. New specialist branches preferably use
+   functional, role- or task-based names without unnecessary personal
+   identifiers.
+6. **Scope.** The classification applies project-wide, including historical
+   evidence, network-related evidence and preventive CI privacy checks.
+   Specialist CI aligns its generic patterns; public workflows still contain
+   no personal literal (ADR-HW-PRIVACY-ISOLATION-20261202, part B, item 5).
+
+**Decision E — repository URLs:**
+
+1. Outdated repository URLs may be replaced, where useful, with the canonical
+   organisation path `https://github.com/BaryonOS/BaryonOS`. This is
+   maintenance, not mandatory privacy sanitisation.
+2. Relevant documentation, configuration and active references are updated;
+   correct historical source references and public commit attribution stay.
+3. Protected historical evidence is not changed only because of the public
+   handle or a still-working old URL.
+4. Each replacement URL is verified to point to the same intended source.
+   Unnecessary changes, hash recomputation, regression runs and token cost are
+   avoided.
+
+**Standing effect:** comparable cases within this classification need no
+further permission.
+
 ## ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202 — Personal e-mail addresses are confidential personal data
 
 **Status:** accepted. It formalises the project owner's decision of 2 December
@@ -971,6 +1026,59 @@ violates part B.
 Part B binds as an owner decision regardless of this record.
 
 <!-- adr-slot: spare-2 -->
+## ADR-K-SESSION-PRINCIPAL-20261202 — kernel-issued session principal for A03
+
+**Status:** decided by Specialist K within the kernel mandate, implementing
+the A03 specification `docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md`, which
+K, U and B approved on `3a55f66c` (#536 issuecomment-7342156605, B
+issuecomment-7342156145, U issuecomment-7342244866). It follows the owner
+direction of 27 November 2026 (#536 issuecomment-7227628903). No owner
+decision is reserved here: the Security Floor, D1–D3 and the A03 acceptance
+text are unchanged.
+
+**Decision:**
+- The principal `(session_id, user_id, generation)` of a requester comes only
+  from the kernel record of the sending process. Its key is
+  `index | generation << 32`; key 0 never names a session.
+- `SESSION_ISSUE` (`1 << 18`) and `SESSION_OBSERVE` (`1 << 19`) are
+  manifest-only, non-delegable typed rights. Only kernel bootstrap grants
+  them; a session-bound process can never act with `SESSION_ISSUE`.
+- A process's binding is written once, at registration (inherited from its
+  spawner, or named by the issuer for the session's first process), and is
+  immutable for its lifetime.
+- Delivery is a query (`session_of` by PID, `session_query` by key), not a
+  stamped message word: the ring-3 runtime refuses a received message whose
+  reserved word is nonzero. PIDs are never reused within a boot, so a query
+  can only describe the sender or refuse.
+- Lock and unlock keep the key; every `Locked → Active` advances
+  `unlock_epoch`. Retirement marks the session `Retiring` (every query
+  refuses), ends every bound process, and frees the slot with a new
+  generation only after the last bound process passed `Engine::exit`; a slot
+  whose generation would overflow is retired permanently.
+- When the issuer ends, `Engine::exit` retires its live sessions before any
+  reaping, and the kernel ends their bound processes as it ends the issuer's
+  spawned children. Keeping applications across a session-service restart
+  (re-adoption) is not implemented; it is follow-up #697.
+- Syscalls `0xD0`–`0xD4` exist only in the TEST profile
+  `test-session-principal` (single CPU); the SMP retirement path and a
+  product profile need their own change.
+- Number block: `0xD0`–`0xDF` belongs to the A03 session principal;
+  `0xD5`–`0xDF` stay reserved. The first proposal used `0xB0`–`0xB4`, which
+  collides with B's block `0xB0`–`0xBF` (B2 in ADR-H-AUDIO-HW-OWNER-20261127; anchor
+  `0xB0`–`0xB2`). K moved the calls on 2 December 2026 with the B2 method:
+  no dispatch arm, SDK constant or open PR used `0xD*` as a syscall number
+  (the only `0xd0` hits are the LAPIC timer IDT vector, a separate
+  namespace). Semantics, rights and errors are unchanged.
+
+**Evidence limits:** host tests and engine mutation controls in
+`crates/capability-core`; one TEST-only native fixture
+(`docs/implementation/A03-SESSION-KERNEL-FIXTURE.md`) with a labelled session
+service. No user authentication, lock-screen security, SMP retirement or
+broker binding (A03 box 7) is demonstrated by this decision.
+
+**Rollback:** revert the commit; no persisted state or ABI outside the TEST
+profile depends on it.
+
 
 ## ADR-SANITISATION-PROCEDURE-20261202 — controlled sanitisation of protected files and historical evidence
 

@@ -4,6 +4,9 @@
 //! the `fpu-b` register canary. The observer only reads report words, compares
 //! run 1 with run 2 and checks the existing eager FXSAVE64/FXRSTOR64 context
 //! accounting. It grants no rights, adds no FPU mechanism and uses no FP itself.
+//! Before its timed loop each job lifetime must also report two refused
+//! requests (R9): one over the context limit and one cancelled mid-decode by the
+//! signal word this observer writes into the job's own report page.
 use super::{fpu, print_number, read_word, write_word, State, Status, DATA};
 use crate::serial;
 use core::ptr;
@@ -17,6 +20,10 @@ const MACS: u64 = 104;
 const ARGMAX: u64 = 112;
 const DIGEST: u64 = 120;
 const BITS: u64 = 128;
+const CANCEL_REQUEST: u64 = 384;
+const CANCEL: u64 = 392;
+const CONTEXT_REFUSED: u64 = 400;
+const CANCELLED: u64 = 408;
 const WORDS: usize = 32;
 const MIN_ITERATIONS: u64 = 2000;
 const MIN_TICKS: u64 = 50;
@@ -41,6 +48,8 @@ struct Evidence {
     timer_mark: u64,
     spawn_ticks: u64,
     first_b_loops: u64,
+    /// Cancel signals written, one per job lifetime.
+    cancels: u64,
     macs: u64,
     argmax: u64,
     digest: u64,
@@ -55,6 +64,7 @@ static mut EVIDENCE: Evidence = Evidence {
     timer_mark: 0,
     spawn_ticks: 0,
     first_b_loops: 0,
+    cancels: 0,
     macs: 0,
     argmax: 0,
     digest: 0,
@@ -127,6 +137,12 @@ fn collect_canary(s: &State) {
 
 fn print_run(s: &State, run: u64, job_irqs: u64) {
     let digit = b'0' + run as u8;
+    let mut label = *b"AIJOB:RUN0:REFUSED:CONTEXT_LIMIT\n";
+    label[9] = digit;
+    serial::write(&label);
+    let mut label = *b"AIJOB:RUN0:CANCELLED\n";
+    label[9] = digit;
+    serial::write(&label);
     let mut label = *b"AIJOB:RUN0:ITERATIONS:";
     label[9] = digit;
     print_number(&label, word(s, 0, ITERATIONS));
@@ -180,6 +196,11 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
     );
     let (start, end) = (word(s, 0, START_TICKS), word(s, 0, END_TICKS));
     require(word(s, 0, STATUS) == 1, b"JOB_STATUS");
+    require(word(s, 0, CONTEXT_REFUSED) == 1, b"JOB_CONTEXT_REFUSAL");
+    require(
+        word(s, 0, CANCELLED) == 1 && word(s, 0, CANCEL) == 1 && e.cancels == e.runs + 1,
+        b"JOB_CANCELLATION",
+    );
     require(word(s, 0, MISMATCHES) == 0, b"JOB_MISMATCHES");
     require(word(s, 0, ITERATIONS) >= MIN_ITERATIONS, b"JOB_ITERATIONS");
     require(
@@ -242,6 +263,14 @@ pub(super) fn poll(s: &mut State) {
         }
     }
     let e = evidence();
+    // Deliver the cancel signal once the job reports a request mid-decode.
+    if s.processes[0].status != Status::Dead
+        && word(s, 0, CANCEL_REQUEST) == 1
+        && word(s, 0, CANCEL) == 0
+    {
+        write_word(s.processes[0].physical(DATA + CANCEL), 1);
+        e.cancels += 1;
+    }
     if e.runs == 1 && e.reuse == 0 && s.processes[0].status == Status::Dead {
         require(s.processes[1].status == Status::Ready, b"SURVIVOR");
         if e.first_b_loops

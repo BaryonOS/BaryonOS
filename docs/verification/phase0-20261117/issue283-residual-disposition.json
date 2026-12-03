@@ -43,15 +43,15 @@
   "reports": {
     "P0-283-260-disposition-review.md": {
       "sha256": "3af9973d7432451878186676d6fbd52638f7df6f55b8e1e284ecd18efb479a36",
-      "raw_archive": "/home/simon/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-283-260-disposition-review.md"
+      "raw_archive": "<home>/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-283-260-disposition-review.md"
     },
     "P0-283-W001473-primary-check.md": {
       "sha256": "528c8a7c9eeb3b94960628ba7c77195bf061f9026a2f65c68b2adb1596ce9f0e",
-      "raw_archive": "/home/simon/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-283-W001473-primary-check.md"
+      "raw_archive": "<home>/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-283-W001473-primary-check.md"
     },
     "P0-274-remaining-inventory.md": {
       "sha256": "cf909f42984056959f1ce058e1a90c3549a2e390826639b0f61623cd4c86d19b",
-      "raw_archive": "/home/simon/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-remaining-inventory.md"
+      "raw_archive": "<home>/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-remaining-inventory.md"
     }
   },
   "issue_comment": "Evidence and explicit OPEN residual route posted to283",

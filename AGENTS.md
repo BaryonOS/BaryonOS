@@ -16,7 +16,7 @@ or saving a note is no longer an adequate end goal. A partial commit, passing bu
 or partial probe does not complete that assignment.
 
 In a networked Git checkout, read the canonical instructions from `origin/main` after `git fetch origin`, not from a possibly stale shared checkout; an offline or read-only session uses its supplied source-bound instructions and reports the freshness of those instructions as unverified, without gaining network or credential access.
-Start with the branch, HEAD and `git status --short`; preserve unfinished user work. In a new session, read docs/STATUS.md and the current relevant checkpoint at the top of docs/PROJECT-STATE.md. Read README.md and docs/LOCAL-PRIVACY-CONTRACT.md once for missing product or security context; do not reload unchanged history. Then read the relevant decisions in docs/DECISIONS.md and the ADR files in docs/decisions/, implementation specifications and all local AGENTS.md files beneath the directories being changed. Extend this reading when dependencies or a changed trust boundary require it; a short reading route is not a reason to skip security contracts.
+Start with the branch, HEAD and `git status --short`; preserve unfinished user work. After `/clear` or a restart, first read your role contract `.agents/roles/specialist_<role>.md`, `docs/handoffs/README.md` and your `docs/handoffs/<role>/CURRENT.md`, before any handoff comment; a handoff is a claim to verify, and a resume prompt links to these sources and never restates rules. In a new session, read docs/STATUS.md and the current relevant checkpoint at the top of docs/PROJECT-STATE.md. Read README.md and docs/LOCAL-PRIVACY-CONTRACT.md once for missing product or security context; do not reload unchanged history. Then read the relevant decisions in docs/DECISIONS.md and the ADR files in docs/decisions/, implementation specifications and all local AGENTS.md files beneath the directories being changed. Extend this reading when dependencies or a changed trust boundary require it; a short reading route is not a reason to skip security contracts.
 For topic lookup, start at `docs/project-docs/index.md` and open only the relevant
 maintained pages. That navigation layer links to canonical sources; it does not replace
 the state, decision, contract or evidence files named above.
@@ -43,6 +43,7 @@ suitable foreground text checks, `run --output bounded --` for text data, and
 targeted `inspect`/`slice` reads. Interactive, protocol, background and TTY-sensitive
 commands use the native execution tool. Preserve exit codes and full local logs.
 Avoid repeated catalog reads, duplicate wrappers and unchanged historical context.
+Every session applies this section: Graphify first for structure, then verify in source; read only the task-relevant parts of files (`inspect`/`slice`); keep tool output compact; send a link to the one record instead of repeating text to several recipients; and do not repeat a test without a changed cause.
 Expand reads and checks whenever a contract, trust boundary or failure requires it.
 The plugin does not replace hosted Graphify, native gates or existing permissions.
 Quality and complete acceptance criteria take precedence over context reduction;

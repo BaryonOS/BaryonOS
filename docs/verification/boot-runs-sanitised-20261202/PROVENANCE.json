@@ -1,0 +1,56 @@
+{
+  "procedure": "ADR-SANITISATION-PROCEDURE-20261202; owner decision #667 issuecomment-7342729293; guard assignment #667 issuecomment-7347632249 (L, bound route)",
+  "base_commit": "c5eb6529b352de27a7aa56068e9a9d4496d5088c",
+  "label": "sanitised copy of the original, not the original: changed bytes are placeholders only",
+  "not_the_original": "Sanitised copy. The original left HEAD in this PR; read it with `git show c5eb6529b352de27a7aa56068e9a9d4496d5088c:docs/verification/boot-runs.json`.",
+  "why_not_regenerated": "The record holds 8 cold-boot and failure-trial runs (cold-1..3, missing, corrupt, ebs-retry, panic, hang) made on 2026-10-27 with the recorded Windows development package (ADR-019: QEMU 11.1.0, pc-q35-10.0, qemu64, TCG, 1 CPU, 256 MiB) at base 7d2a76c736f1187601428534c66cc18c724ee199. A rerun on another host or QEMU package would be different evidence, so the redaction route applies.",
+  "scope_label": "Historical M1 development-package boot record (ADR-019). No criterion in docs/progress.json cites it; no tool or test reads it.",
+  "group": "docs/verification/boot-runs.json",
+  "cases": [
+    {
+      "case": "boot-runs",
+      "command": "SANITISE_ACCOUNT=... python3 -I docs/verification/boot-runs-sanitised-20261202/sanitise_boot_runs.py c5eb6529b352de27a7aa56068e9a9d4496d5088c",
+      "raw_exit": 0,
+      "changes": "removal-only: 16 Windows profile-root prefixes -> <home> (command[0] and the -L value in each of the 8 runs); the script's structural self-check found 0 other differences in any field",
+      "original": {
+        "path": "docs/verification/boot-runs.json",
+        "git_blob": "89898fd5452ab272119ff59970c2d50c6e108409",
+        "sha256": "6c32566baeb63af9fedb6037256bf1efdc5fee8b9b062c6cc042104c0917f089",
+        "bytes": 19020
+      },
+      "sanitised": {
+        "path": "docs/verification/boot-runs-sanitised-20261202/boot-runs.json",
+        "sha256": "a44dc1b859a729f545bd8aac4038576fcb3a29b4be203c287b2224b341f61cb9",
+        "bytes": 18860
+      }
+    }
+  ],
+  "binders": [
+    {
+      "path": "docs/verification/evidence-files.json",
+      "git_blob_at_base": "0a2108acb8bacd5ad925c23efeab5d382d1c68f7",
+      "status": "unchanged dated record; it still names the original path, which is available via `git show c5eb6529b352de27a7aa56068e9a9d4496d5088c:docs/verification/boot-runs.json`; its sha256 entry is the original's"
+    },
+    {
+      "path": "docs/verification/parallel-b10/local-trees.json",
+      "git_blob_at_base": "196ec5d7d2cc7860ecf721c5bfd92f43a0a629fd",
+      "status": "unchanged dated record; it still names the original path, which is available via `git show c5eb6529b352de27a7aa56068e9a9d4496d5088c:docs/verification/boot-runs.json`; it records the original blob"
+    },
+    {
+      "path": "docs/verification/parallel-b10/main-tree.json",
+      "git_blob_at_base": "9cb0edb47b157ef12f5bb12148cbc627ddbb30ce",
+      "status": "unchanged dated record; it still names the original path, which is available via `git show c5eb6529b352de27a7aa56068e9a9d4496d5088c:docs/verification/boot-runs.json`; it records the original blob"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "git_blob_at_base": "bef819d775a988afc7e08e3b875dceeb8d8b8642",
+      "status": "unchanged dated record; it still names the original path, which is available via `git show c5eb6529b352de27a7aa56068e9a9d4496d5088c:docs/verification/boot-runs.json`; ADR-019 names the original path in text (lead-owned; flagged to G, not edited)"
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr73-dce3b05a/docs/DECISIONS.md",
+      "git_blob_at_base": "5f79dc49665dd135cd468646008e1d9c51dde81b",
+      "status": "unchanged dated record; it still names the original path, which is available via `git show c5eb6529b352de27a7aa56068e9a9d4496d5088c:docs/verification/boot-runs.json`; historical copy of ADR-019, protected"
+    }
+  ],
+  "criterion_impact": "none: no criterion cites this record; score unchanged"
+}

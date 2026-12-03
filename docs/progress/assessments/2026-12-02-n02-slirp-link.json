@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "fb0f98a7721a8ce2708eae99611cc81dfe182148",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/n02-slirp-link-20261202",
+  "task": "N02 GOLF box 6 (#667): one QMP link down/up on the libslirp uplink with withdrawal, libslirp re-lease and a fresh resolution (TEST-only kernel mode 12) in the loopback-only namespace.",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Reuses the unchanged N02-T3b link machinery with libslirp as the uplink; loopback-only, QEMU TCG. A merge is not acceptance."
+}

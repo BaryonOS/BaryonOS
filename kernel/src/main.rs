@@ -24,6 +24,15 @@ mod m2;
     )
 ))]
 compile_error!("B01-T2 keyring cases exist only in the current m2 kernel");
+// The legacy NAS module ignores the P04 box 5 fault stages; it would run a plain stage.
+#[cfg(all(
+    feature = "native-smp-legacy",
+    any(
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-fault-commit"
+    )
+))]
+compile_error!("NAS volume-fault stages exist only in the current m2 kernel");
 // The B01-T2 fixtures change shared broker paths; keep them out of the system profile.
 #[cfg(all(
     feature = "native-system",

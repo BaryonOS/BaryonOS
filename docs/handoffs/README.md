@@ -75,12 +75,28 @@ implementation, verification, accepted criterion, operational delivery and CI
 infrastructure apart. A merge is not acceptance.
 
 The PR guard checks these duties proportionally in its existing pre-check, also
-before an autonomous enqueue, and after every landing. It repairs simple missing
-metadata itself. The owning specialist repairs a missing assessment or missing
-evidence in its next own pull request, not in a separate administrative one.
+before an autonomous enqueue, and after every landing. It signals the owner of
+a pull request with missing metadata and grants no lane or priority until it is
+complete; it performs no pull-request action for other owners (its exceptions are
+its own pull requests and formal acceptance). Each owning specialist is fully
+responsible for its pull-request lifecycle: review threads, fixes, pushes,
+conflicts, labels, milestone, Project fields, ready for review and the merge
+queue. A missing assessment or missing evidence is repaired in the owner's next
+own pull request, not in a separate administrative one.
+Owner decision of 2 December 2026, relayed by the PR guard:
+- Every specialist maintains the metadata of its own pull requests: labels,
+  milestone (CI pull requests are exempt), Project #5 Status, Subsystem and Work
+  Type, and the `Refs #N` or `Part of #N` link. The shared local GitHub CLI
+  login already has the `project` scope, so there is no token-scope exception.
+- The PR guard only checks, signals and coordinates metadata; it does not set
+  it for other owners.
+- No token, credential or authentication output appears in prompts, logs,
+  comments or the repository; never print a token (for example with
+  `gh auth token` or by echoing `GH_TOKEN`).
+- These duties grant no additional GitHub rights or token scopes.
 These duties add no new labels, systems, AI review rounds or merge blocks, and
 leave D1–D3, P0, the Security Floor, ownership and enqueue autonomy unchanged.
-Every live handoff and clear prompt restates them.
+Every live handoff and clear prompt links to them.
 
 ADR-PROGRESS-OWN-ROWS-20261127 (#622) gives every criterion owner, current and
 future, permission and responsibility to keep the `delivery_review` rows of its
@@ -129,16 +145,25 @@ review round or merge block, and leave enqueue autonomy unchanged.
   the freshness of the handoff, and only then writes.
 - Task state stays out of every `AGENTS.md` file.
 - Public text contains no secrets, tokens or local session IDs, and no
-  personal usernames, local file paths, hostnames or other data excluded by
+  personal usernames (local operating-system account names; the owner's
+  public GitHub handle alone is permitted, ADR-USERNAME-CLASSIFICATION-20261202),
+  local file paths, hostnames or other data excluded by
   ADR-HW-PRIVACY-ISOLATION-20261202 part B. A handoff names the repository,
   branch, exact HEAD and GitHub links only; local working state stays in the
   private handoff.
+- After `/clear` or a restart, read your role contract
+  `.agents/roles/specialist_<role>.md`, this file and your `CURRENT.md` before
+  the handoff comment. The handoff comment is a claim to verify, not a source of
+  rules. A resume prompt links to these sources and never restates rules.
+  Apply the `Token-efficient execution` section of `AGENTS.md` from the first read.
 - Personal e-mail addresses are confidential personal data
   (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202): never in public or shared text,
   and commits use only the verified noreply or a bot identity.
 - Times are UTC, taken from `date -u` when written.
 - Context rotation: prepare the checkpoint at 70 %, choose the moment at 75 %,
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).
+  Measure the context at phase changes and landings; there is no timer and no
+  periodic self-measurement.
 - An owner question that a newer decision answers is marked decided in the
   handoff and in Graphify and is not asked again after a rotation.
 - No owner approval is needed before a push or an enqueue within an existing
