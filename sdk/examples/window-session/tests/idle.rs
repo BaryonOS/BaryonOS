@@ -781,16 +781,11 @@ fn failed_real_blit_and_info_response_do_not_claim_a_completed_frame() {
     assert!(!receiver.has_pending());
 }
 
-/// Begin, chunks and Commit of one SUR1 version-2 tile; `defer` is Commit's
-/// `arg0` (1 defers the reply).
-fn staged_v2_tile(
-    receiver: &mut TrackedReceiver,
-    request: u64,
-    tile: u64,
-    defer: u32,
-    now: u64,
-) -> CommitReady {
-    let v2 = |header: Header| header.encode_version(sur::BATCH_VERSION).to_vec();
+fn v2(header: Header) -> Vec<u8> {
+    header.encode_version(sur::BATCH_VERSION).to_vec()
+}
+/// A SUR1 version-2 Begin of frame 1, epoch 11.
+fn v2_begin(request: u64, tile: u64) -> Vec<u8> {
     let rectangle = geometry().rectangle(tile).unwrap();
     let mut begin = v2(Header {
         arg0: rectangle.x,
@@ -800,8 +795,19 @@ fn staged_v2_tile(
     begin.extend_from_slice(&rectangle.width.to_le_bytes());
     begin.extend_from_slice(&rectangle.height.to_le_bytes());
     begin.extend_from_slice(&(rectangle.bytes() as u32).to_le_bytes());
+    begin
+}
+/// A SUR1 version-2 Commit; `defer` is its `arg0` (1 defers the reply).
+fn v2_commit(request: u64, tile: u64, defer: u32) -> Vec<u8> {
+    v2(Header {
+        arg0: defer,
+        ..header(Operation::Commit, request, tile)
+    })
+}
+/// Begin and every chunk of one SUR1 version-2 tile, without its Commit.
+fn stage_v2_tile(receiver: &mut TrackedReceiver, request: u64, tile: u64, now: u64) {
     assert!(matches!(
-        receiver.accept(7, now, &begin),
+        receiver.accept(7, now, &v2_begin(request, tile)),
         Ok(Action::Staged)
     ));
     for offset in (0..sur::TILE_BYTES).step_by(sur::CHUNK) {
@@ -817,11 +823,20 @@ fn staged_v2_tile(
             Ok(Action::Staged)
         ));
     }
-    let commit = v2(Header {
-        arg0: defer,
-        ..header(Operation::Commit, request, tile)
-    });
-    match receiver.accept(7, now, &commit).unwrap() {
+}
+/// Begin, chunks and Commit of one SUR1 version-2 tile.
+fn staged_v2_tile(
+    receiver: &mut TrackedReceiver,
+    request: u64,
+    tile: u64,
+    defer: u32,
+    now: u64,
+) -> CommitReady {
+    stage_v2_tile(receiver, request, tile, now);
+    match receiver
+        .accept(7, now, &v2_commit(request, tile, defer))
+        .unwrap()
+    {
         Action::Commit(token) => token,
         _ => panic!("complete version-2 tile did not produce a commit token"),
     }
@@ -877,4 +892,91 @@ fn batched_deferred_tile_stays_pending_and_a_retired_v2_receiver_is_never_pendin
     assert!(receiver.has_pending());
     assert!(receiver.accept(7, 19, &begin(2, 0)).is_err());
     assert!(!receiver.has_pending());
+}
+
+/// Tile 0 of frame 1 committed as a deferred batch tile at tick 11.
+fn open_v2_batch() -> TrackedReceiver {
+    let mut receiver = TrackedReceiver::new(7, geometry(), 200).unwrap();
+    let token = staged_v2_tile(&mut receiver, 1, 0, 1, 10);
+    assert!(matches!(
+        receiver.commit_batched(token, 11, |_, _| Ok::<(), ()>(())),
+        Ok(None)
+    ));
+    receiver
+}
+
+#[test]
+fn open_batch_expiry_refusal_and_old_epoch_traffic_keep_pending_exact() {
+    // D2: the client stops inside the batch's second tile. Its stage expires at
+    // that tile's Begin + 200 with one version-2 Timeout naming the tile; the
+    // receiver retires and is no longer pending.
+    let mut receiver = open_v2_batch();
+    stage_v2_tile(&mut receiver, 2, 1, 20);
+    assert!(receiver.expire(219).unwrap().is_none());
+    assert!(receiver.has_pending());
+    let reply = receiver.expire(220).unwrap().unwrap();
+    let reply = sur::Reply::decode_version(
+        reply.bytes(),
+        header(Operation::Commit, 2, 1),
+        sur::BATCH_VERSION,
+    )
+    .unwrap();
+    assert_eq!(reply.status(), Err(sur::Error::Timeout));
+    assert!(!receiver.has_pending());
+    assert_eq!(receiver.completed_frame(), None);
+    assert!(matches!(
+        receiver.accept(7, 221, &v2_begin(3, 0)),
+        Err(sur::Error::Closed)
+    ));
+
+    // D4: an accept error answered through `reject` inside an open batch retires
+    // the version-2 receiver: nothing is pending and no frame is completed.
+    let mut receiver = open_v2_batch();
+    stage_v2_tile(&mut receiver, 2, 1, 12);
+    assert!(receiver.has_pending());
+    let malformed = v2_commit(2, 1, 2);
+    assert!(matches!(
+        receiver.accept(7, 13, &malformed),
+        Err(sur::Error::Malformed)
+    ));
+    let reply = receiver
+        .reject(7, &malformed, sur::Error::Malformed)
+        .unwrap();
+    assert_eq!(reply.status(), Err(sur::Error::Malformed));
+    assert!(!receiver.has_pending());
+    assert_eq!(receiver.completed_frame(), None);
+
+    // D5: after a rebind, epoch-11 batch traffic at the new version-2 receiver
+    // gets no reply, leaves it open, does not fix its version and never
+    // changes `has_pending`.
+    let mut receiver = TrackedReceiver::new(
+        7,
+        Geometry {
+            epoch: 12,
+            ..geometry()
+        },
+        200,
+    )
+    .unwrap();
+    let old = [v2_begin(5, 1), v2_commit(5, 1, 1), v2_commit(5, 1, 0)];
+    let refuse_all = |receiver: &mut TrackedReceiver, now: u64, pending: bool| {
+        for message in &old {
+            let error = match receiver.accept(7, now, message) {
+                Err(error) => error,
+                Ok(_) => panic!("old-epoch batch traffic was accepted"),
+            };
+            assert!(receiver.reject(7, message, error).is_none());
+            assert_eq!(receiver.has_pending(), pending);
+        }
+    };
+    refuse_all(&mut receiver, 30, false);
+    // Still open and its version still free: a version-1 epoch-12 Begin stages.
+    let mut begin12 = begin(1, 0);
+    begin12[16..24].copy_from_slice(&12u64.to_le_bytes()); // the header's epoch
+    assert!(matches!(
+        receiver.accept(7, 31, &begin12),
+        Ok(Action::Staged)
+    ));
+    assert!(receiver.has_pending());
+    refuse_all(&mut receiver, 32, true);
 }
