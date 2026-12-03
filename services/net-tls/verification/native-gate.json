@@ -23,8 +23,8 @@
         "test_tcp_*.py"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-0.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-0.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-0.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-0.stderr.txt"
     },
     {
       "command": [
@@ -39,8 +39,8 @@
         "test_peer.py"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-1.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-1.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-1.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-1.stderr.txt"
     },
     {
       "command": [
@@ -52,8 +52,8 @@
         "services/net-stack/Cargo.toml"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-2.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-2.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-2.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-2.stderr.txt"
     },
     {
       "command": [
@@ -65,8 +65,8 @@
         "capability-core"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-3.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-3.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-3.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-3.stderr.txt"
     },
     {
       "command": [
@@ -80,8 +80,8 @@
         "nieuw-os-sdk-runtime"
       ],
       "exit": 0,
-      "stdout": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-4.stdout.txt",
-      "stderr": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-4.stderr.txt"
+      "stdout": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-4.stdout.txt",
+      "stderr": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/logs/tcp-host-4.stderr.txt"
     }
   ],
   "stages": [
@@ -90,7 +90,7 @@
       "passed": false,
       "network_gate": false,
       "tcp_gate": false,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/run/system-normal-5920922123404e1dbd92eb4819fdd2cd",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/tls-port-worktree/build/tcp-main94-regression/run/system-normal-5920922123404e1dbd92eb4819fdd2cd",
       "raw_qemu_exit": 0,
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
       "after_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",

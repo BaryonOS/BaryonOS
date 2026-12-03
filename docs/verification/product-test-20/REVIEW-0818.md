@@ -99,8 +99,8 @@ Vanuit de eigen worktree, op basis `1d1b42c` plus de nieuwe reviewbestanden:
 /usr/bin/time -f 'elapsed_seconds=%e\nexit_status=%x' \
   -o docs/verification/product-test-20/replay-0818-execution.txt \
   python3 -B docs/verification/product-test-20/verify_0818_bundle.py \
-  --archive /home/simon/.copilot/session-state/1b87793863ad4dcc8f16a0bd10884654/files/ui-image-0818/native-materiaal-probe-0818f5e-ad23a2ee91.tar.gz \
-  --handoff /home/simon/.copilot/session-state/1b87793863ad4dcc8f16a0bd10884654/files/ui-image-0818/handoff.json \
+  --archive <home>/.copilot/session-state/1b87793863ad4dcc8f16a0bd10884654/files/ui-image-0818/native-materiaal-probe-0818f5e-ad23a2ee91.tar.gz \
+  --handoff <home>/.copilot/session-state/1b87793863ad4dcc8f16a0bd10884654/files/ui-image-0818/handoff.json \
   --source-root /tmp/nieuw-os-render-review-e382 \
   > docs/verification/product-test-20/replay-0818.json \
   2> docs/verification/product-test-20/replay-0818.stderr.txt
