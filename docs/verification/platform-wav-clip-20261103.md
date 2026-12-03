@@ -37,7 +37,7 @@ Geraadpleegd 3 november 2026; profiel/budget/privacygrens in de subtree-README.
 ## Exacte uitgevoerde controles
 
 Werkdirectory
-`/home/simon/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-wav`.
+`<home>/.copilot/session-state/edf11e7c8b3e4c9ba1a91b7ef0779695/files/platform-wav`.
 Rust 1.90.0, bestaande `/tmp/nieuw-os-c-toolchain/cc-wrapper` en sysroot;
 `CARGO_TARGET_DIR="$PWD/target/platform-wav-host"`. Geen installatie/download.
 

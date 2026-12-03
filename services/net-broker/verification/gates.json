@@ -4,7 +4,7 @@
   "branch": "simonvanieperen-net-broker",
   "source_inputs_v3": "4799a328ef1f5d4b19b7cce47d3c9eac5825394cf83b88b3dc409559adff332e",
   "recorded_at": "2026-10-30T19:08:22.159085+01:00",
-  "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/net-broker-worktree",
+  "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/net-broker-worktree",
   "toolchain": "1.91.1-x86_64-unknown-linux-gnu",
   "evidence_level": "host-model plus baremetal library compile; NOT native service or device enforcement",
   "broker_unit_tests": 28,
