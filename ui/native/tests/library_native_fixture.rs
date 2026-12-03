@@ -441,3 +441,172 @@ fn native_readonly_refusal_oracles() {
         .join()
         .unwrap();
 }
+
+/// The client read-only mode must reject edits before reaching the service.
+/// This is a host oracle for a separate native leg, not native evidence.
+#[test]
+fn native_readonly_mode_oracles() {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(|| {
+            use nieuw_os_materiaal::render::{SemanticId, SemanticNode};
+
+            let host = Host::new();
+            let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+            let viewport = Viewport::new(880, 510, Scale::Percent100, 1).unwrap();
+            {
+                // The writable library walkthrough that produced the parent disk.
+                let mut ui = controller(
+                    &host,
+                    EditMode::ReadWrite,
+                    Buffers {
+                        draft: &mut draft,
+                        original: &mut original,
+                        staging: &mut staging,
+                    },
+                );
+                ui.resize(viewport).unwrap();
+                ui.set_compositor_cursor(true).unwrap();
+                ui.refresh().unwrap();
+                let mut seq = 0;
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                plain(&mut ui, &mut seq, PhysicalKey::F2);
+                text(&mut ui, &mut seq, "Reisnotities");
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                text(&mut ui, &mut seq, ORIGINAL);
+                save(&mut ui, &mut seq);
+                ctrl(&mut ui, &mut seq, PhysicalKey::G);
+                text(&mut ui, &mut seq, "Reis");
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                ctrl(&mut ui, &mut seq, PhysicalKey::A);
+                text(&mut ui, &mut seq, EDITED);
+                save(&mut ui, &mut seq);
+                key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
+                plain(&mut ui, &mut seq, PhysicalKey::Tab);
+                plain(&mut ui, &mut seq, PhysicalKey::Tab);
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                assert_eq!(ui.view().contents, Some(ORIGINAL));
+                plain(&mut ui, &mut seq, PhysicalKey::Escape);
+                ctrl(&mut ui, &mut seq, PhysicalKey::F);
+                text(&mut ui, &mut seq, "reis");
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                plain(&mut ui, &mut seq, PhysicalKey::F2);
+                text(&mut ui, &mut seq, RENAMED);
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                save(&mut ui, &mut seq);
+                assert_eq!(ui.view().title, RENAMED.as_bytes());
+            }
+            {
+                let mut h = host.borrow_mut();
+                let h = &mut *h;
+                h.service = Service::recover(EPOCH, true, &mut h.disk).unwrap();
+            }
+            let mut ui = controller(
+                &host,
+                EditMode::ReadOnly,
+                Buffers {
+                    draft: &mut draft,
+                    original: &mut original,
+                    staging: &mut staging,
+                },
+            );
+            ui.resize(Viewport::new(880, 510, Scale::Percent100, 1).unwrap())
+                .unwrap();
+            ui.set_compositor_cursor(true).unwrap();
+            ui.refresh().unwrap();
+            let directory =
+                std::env::var_os("OS_WINDOW_FIXTURE_DIRECTORY").map(std::path::PathBuf::from);
+            let mut seq = 0;
+            snapshot(&ui, "readonly-mode-list", directory.as_deref());
+            ctrl(&mut ui, &mut seq, PhysicalKey::F);
+            text(&mut ui, &mut seq, "reis");
+            plain(&mut ui, &mut seq, PhysicalKey::Enter);
+            assert_eq!(ui.view().contents, Some(ORIGINAL));
+            assert_eq!(ui.view().revision, 5);
+            assert_eq!(ui.view().title, RENAMED.as_bytes());
+            assert!(!ui.view().editable && !ui.view().can_save);
+            snapshot(&ui, "readonly-mode-opened", directory.as_deref());
+            let pixels = |view| {
+                let frame = Frame::new(view);
+                let mut result = Vec::new();
+                let mut tile = [0; TILE_PIXELS];
+                for rect in frame
+                    .tiles()
+                    .filter(|rect| rect.y >= 176 && rect.y < 208 && rect.x < 512)
+                {
+                    let rect = frame.render_tile(rect.x, rect.y, &mut tile).unwrap();
+                    result.extend_from_slice(&tile[..(rect.width * rect.height) as usize]);
+                }
+                result
+            };
+            let readonly_pixels = pixels(ui.view());
+            {
+                // Same disk, content, viewport, input sequence and revision;
+                // only the client mode differs from the intended native leg.
+                let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+                let mut wrong_mode = controller(
+                    &host,
+                    EditMode::ReadWrite,
+                    Buffers {
+                        draft: &mut d,
+                        original: &mut o,
+                        staging: &mut s,
+                    },
+                );
+                wrong_mode
+                    .resize(Viewport::new(880, 510, Scale::Percent100, 1).unwrap())
+                    .unwrap();
+                wrong_mode.set_compositor_cursor(true).unwrap();
+                wrong_mode.refresh().unwrap();
+                let mut wrong_seq = 0;
+                ctrl(&mut wrong_mode, &mut wrong_seq, PhysicalKey::F);
+                text(&mut wrong_mode, &mut wrong_seq, "reis");
+                plain(&mut wrong_mode, &mut wrong_seq, PhysicalKey::Enter);
+                assert_eq!(wrong_mode.view().contents, ui.view().contents);
+                assert_eq!(wrong_mode.view().revision, ui.view().revision);
+                assert_ne!(
+                    pixels(wrong_mode.view()),
+                    readonly_pixels,
+                    "the mode-dependent opening frame must differ"
+                );
+            }
+            let mut nodes = [SemanticNode::EMPTY; 64];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            assert!(!nodes[..count]
+                .iter()
+                .any(|node| node.id == SemanticId::Save && node.actions.activate));
+            let document = nodes[..count]
+                .iter()
+                .find(|node| node.id == SemanticId::Document)
+                .expect("document semantic node");
+            assert!(document.read_only && !document.actions.set_value);
+
+            let before = host.borrow().sends;
+            let rejected = host.borrow().service.counters.rejected;
+            let expected = Error::Storage(StorageError::ReadOnly);
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::X, false),
+                Err(expected)
+            );
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::S, true),
+                Err(expected)
+            );
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::F2, false),
+                Err(Error::InvalidInput)
+            );
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::G, true),
+                Err(Error::InvalidInput)
+            );
+            assert_eq!(ui.view().contents, Some(ORIGINAL));
+            assert!(!ui.document().is_dirty() && !ui.document().is_saving());
+            assert_eq!(host.borrow().sends, before);
+            assert_eq!(host.borrow().service.counters.rejected, rejected);
+            assert_eq!(host.borrow().service.counters.commits, 0);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
