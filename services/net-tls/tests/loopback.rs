@@ -1159,12 +1159,23 @@ fn b1_uses_one_lease_for_rustls_and_key_exchange_and_refuses_key_import() {
 }
 
 #[cfg(feature = "b1-provider")]
+fn webpki_test_ca(name: &str) -> (rcgen::Certificate, rcgen::Issuer<'static, KeyPair>) {
+    use rcgen::{BasicConstraints, DistinguishedName, DnType, IsCa, Issuer, KeyUsagePurpose};
+
+    let mut params = CertificateParams::default();
+    params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
+    params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
+    params.distinguished_name = DistinguishedName::new();
+    params.distinguished_name.push(DnType::CommonName, name);
+    let key = KeyPair::generate_for(&PKCS_ED25519).unwrap();
+    let cert = params.self_signed(&key).unwrap();
+    (cert, Issuer::new(params, key))
+}
+
+#[cfg(feature = "b1-provider")]
 #[test]
 fn webpki_preflight_uses_b1_for_ed25519_ca_name_and_time() {
-    use rcgen::{
-        date_time_ymd, BasicConstraints, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
-        Issuer, KeyUsagePurpose,
-    };
+    use rcgen::{date_time_ymd, ExtendedKeyUsagePurpose, KeyUsagePurpose};
     use rustls::{
         client::{danger::ServerCertVerifier, WebPkiServerVerifier},
         server::WebPkiClientVerifier,
@@ -1172,18 +1183,8 @@ fn webpki_preflight_uses_b1_for_ed25519_ca_name_and_time() {
     };
     use std::time::Duration;
 
-    let make_ca = |name| {
-        let mut params = CertificateParams::default();
-        params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
-        params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
-        params.distinguished_name = DistinguishedName::new();
-        params.distinguished_name.push(DnType::CommonName, name);
-        let key = KeyPair::generate_for(&PKCS_ED25519).unwrap();
-        let cert = params.self_signed(&key).unwrap();
-        (cert, Issuer::new(params, key))
-    };
-    let (root, issuer) = make_ca("BaryonOS disposable trusted CA");
-    let (_, other_issuer) = make_ca("BaryonOS disposable untrusted CA");
+    let (root, issuer) = webpki_test_ca("BaryonOS disposable trusted CA");
+    let (_, other_issuer) = webpki_test_ca("BaryonOS disposable untrusted CA");
     let leaf_key = KeyPair::generate_for(&PKCS_ED25519).unwrap();
     let mut params = CertificateParams::new(vec![SERVER_NAME.into()]).unwrap();
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
@@ -1249,4 +1250,163 @@ fn webpki_preflight_uses_b1_for_ed25519_ca_name_and_time() {
             CertificateError::Expired | CertificateError::ExpiredContext { .. }
         ))
     ));
+}
+
+#[cfg(feature = "p3-test")]
+#[test]
+fn p3_requires_chain_name_pin_and_current_generation_before_data() {
+    use nieuw_os_net_tls::{b1::Provider, profile::p3};
+    use rcgen::{date_time_ymd, ExtendedKeyUsagePurpose, Issuer, KeyUsagePurpose};
+    use rustls::pki_types::DnsName;
+    use sha2::{Digest, Sha256};
+
+    let (root, issuer) = webpki_test_ca("BaryonOS disposable P3 CA");
+    let (_, other_issuer) = webpki_test_ca("BaryonOS unrelated P3 CA");
+    let make_identity = |issuer: &Issuer<'_, KeyPair>, key: &KeyPair, expired: bool| {
+        let mut params = CertificateParams::new(vec![SERVER_NAME.into()]).unwrap();
+        params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+        params.extended_key_usages = vec![
+            ExtendedKeyUsagePurpose::ServerAuth,
+            ExtendedKeyUsagePurpose::ClientAuth,
+        ];
+        if expired {
+            params.not_before = date_time_ymd(2020, 1, 1);
+            params.not_after = date_time_ymd(2021, 1, 1);
+        }
+        let cert = params.signed_by(key, issuer).unwrap();
+        Identity {
+            cert: cert.der().clone(),
+            spki: key.subject_public_key_info(),
+            key: key.serialize_der(),
+            extra: Vec::new(),
+        }
+    };
+    let server_key = KeyPair::generate_for(&PKCS_ED25519).unwrap();
+    let client_key = KeyPair::generate_for(&PKCS_ED25519).unwrap();
+    let server = make_identity(&issuer, &server_key, false);
+    let client = make_identity(&issuer, &client_key, false);
+    let pin = |peer: &Identity, generation| {
+        p3::PeerPin::new(
+            NonZeroU64::new(generation).unwrap(),
+            Sha256::digest(&peer.spki).into(),
+        )
+    };
+    let server_pin = pin(&server, 1);
+    let client_pin = pin(&client, 1);
+    let wrong_pin = p3::PeerPin::new(NonZeroU64::MIN, [0; 32]);
+    let build = |name: &'static str, server_pin, client_pin, server_identity: &Identity| {
+        let (client_config, client_gate) = p3::client_config(
+            Box::leak(Box::new(Provider::new(key_service_random(false).0))),
+            Arc::new(FixedTestTime),
+            ALPN,
+            root.der().clone(),
+            DnsName::try_from(name).unwrap(),
+            server_pin,
+            client.certified(),
+        )
+        .unwrap();
+        let (server_config, server_gate) = p3::server_config(
+            Box::leak(Box::new(Provider::new(key_service_random(false).0))),
+            Arc::new(FixedTestTime),
+            ALPN,
+            root.der().clone(),
+            client_pin,
+            server_identity.certified(),
+        )
+        .unwrap();
+        (
+            handshake_with(client_config, server_config, &[]),
+            client_gate,
+            server_gate,
+        )
+    };
+
+    let (mut positive, client_gate, server_gate) =
+        build(SERVER_NAME, server_pin, client_pin, &server);
+    assert_eq!(positive.client_error, None);
+    assert_eq!(positive.server_error, None);
+    assert_eq!(client_gate.accept(&positive.client, server_pin), Ok(()));
+    assert_eq!(server_gate.accept(&positive.server, client_pin), Ok(()));
+    positive
+        .client
+        .writer()
+        .write_all(b"verified peer")
+        .unwrap();
+    pump(&mut positive);
+    assert_eq!(plaintext(&mut positive.server), b"verified peer");
+    assert_eq!(
+        client_gate.accept(&positive.client, pin(&server, 2)),
+        Err(Refusal::Peer)
+    );
+    assert_eq!(
+        server_gate.accept(&positive.server, pin(&client, 2)),
+        Err(Refusal::Peer)
+    );
+
+    let other_server = make_identity(&other_issuer, &server_key, false);
+    let expired = make_identity(&issuer, &server_key, true);
+    let malformed = Identity {
+        cert: CertificateDer::from(vec![0]),
+        ..make_identity(&issuer, &server_key, false)
+    };
+    let cases = [
+        (
+            "wrong CA with the same leaf key",
+            SERVER_NAME,
+            &other_server,
+            server_pin,
+            CertificateError::UnknownIssuer,
+        ),
+        (
+            "malformed leaf",
+            SERVER_NAME,
+            &malformed,
+            server_pin,
+            CertificateError::BadEncoding,
+        ),
+        (
+            "wrong fixed DNS name",
+            "other.peer.test",
+            &server,
+            server_pin,
+            CertificateError::NotValidForName,
+        ),
+        (
+            "wrong server pin",
+            SERVER_NAME,
+            &server,
+            wrong_pin,
+            CertificateError::ApplicationVerificationFailure,
+        ),
+    ];
+    for (case, name, server_identity, selected_pin, expected) in cases {
+        let (mut refused, _, _) = build(name, selected_pin, client_pin, server_identity);
+        assert_eq!(
+            refused.client_error,
+            Some(Error::InvalidCertificate(expected)),
+            "{case}"
+        );
+        assert!(plaintext(&mut refused.client).is_empty(), "{case}");
+        assert!(plaintext(&mut refused.server).is_empty(), "{case}");
+    }
+
+    let (mut expired_peer, _, _) = build(SERVER_NAME, server_pin, client_pin, &expired);
+    assert!(matches!(
+        expired_peer.client_error,
+        Some(Error::InvalidCertificate(
+            CertificateError::ExpiredContext { .. }
+        ))
+    ));
+    assert!(plaintext(&mut expired_peer.client).is_empty());
+    assert!(plaintext(&mut expired_peer.server).is_empty());
+
+    let (mut unpinned_client, _, _) = build(SERVER_NAME, server_pin, wrong_pin, &server);
+    assert_eq!(
+        unpinned_client.server_error,
+        Some(Error::InvalidCertificate(
+            CertificateError::ApplicationVerificationFailure
+        ))
+    );
+    assert!(plaintext(&mut unpinned_client.client).is_empty());
+    assert!(plaintext(&mut unpinned_client.server).is_empty());
 }
