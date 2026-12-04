@@ -76,6 +76,12 @@ tarballs used in the selected image and public QEMU APT release. The texts are
 byte-identical across those source versions. The selected image lacks separate
 full licence files, and preserving them in J evidence does not meet the
 distribution or Corresponding Source conditions. D2 remains open.
+The [SeaBIOS copyright-path audit](../../verification/j-seabios-copyright-2026-12-04/README.md)
+finds that the selected copyright file exactly matches both pinned Debian
+source packages, but 46 of its 80 named source paths are absent as literal
+paths in each upstream tree. In the selected 1.16.3 source, the LGPL version
+2 ACPI DSDT and dual LGPL/CPL LZMA files have moved under `src/fw/`. Their
+binary inclusion and any extra licence-text duty are unresolved.
 The [Open Sans regeneration](../../verification/j-open-sans-rebuild-2026-12-04/README.md)
 uses independently retrieved, hash-pinned Debian source fonts and the selected
 generator. Its atlas and formatted table reproduce the selected source bytes;
