@@ -51,7 +51,7 @@ struct Model {
     budget: u32,
     closed: bool,
     known_unsubmitted: bool,
-    pending_revoke: Option<SourceRecord>,
+    pending_revoke: Option<(SourceRecord, Hash)>,
 }
 impl Model {
     fn new(budget: u32) -> Self {
@@ -158,7 +158,7 @@ impl Model {
                 return Outcome::Closed;
             };
             self.closed = true;
-            self.pending_revoke = Some(*target);
+            self.pending_revoke = Some((*target, s.digest()));
         }
         self.write(s.clone());
         self.known_unsubmitted = false;
@@ -188,7 +188,7 @@ impl Model {
         }
         if self
             .pending_revoke
-            .is_some_and(|target| !s.records.contains(&target))
+            .is_some_and(|(target, digest)| !s.records.contains(&target) || s.digest() != digest)
         {
             return Outcome::Closed;
         }
@@ -249,7 +249,7 @@ fn crash_cuts_reconcile_once_without_acknowledging_early() {
     let mut m = installed();
     let s = m.candidate(vec![revoked()]);
     m.closed = true; // revoke closes the source before durable work
-    m.pending_revoke = Some(revoked());
+    m.pending_revoke = Some((revoked(), s.digest()));
     m.write(s.clone()); // A1, no ACK yet
     m.known_unsubmitted = true; // fixture proves no request was submitted
     assert!(!m.accepts(record().id, 1));
@@ -373,7 +373,7 @@ fn unknown_unsettled_extend_never_retries_or_reopens_revoke() {
     let mut m = installed();
     let s = m.candidate(vec![revoked()]);
     m.closed = true;
-    m.pending_revoke = Some(revoked());
+    m.pending_revoke = Some((revoked(), s.digest()));
     m.write(s); // request status is unknown; chain has not advanced yet
     m.budget -= 1; // uncertain submissions consume the fixture budget
     let (chain, budget) = (m.chain, m.budget);
@@ -406,7 +406,7 @@ fn transition_and_predecessor_checks_preserve_confirmed_snapshot() {
 fn pending_revoke_does_not_reopen_confirmed_old_snapshot() {
     let mut m = installed();
     m.closed = true;
-    m.pending_revoke = Some(revoked());
+    m.pending_revoke = Some((revoked(), m.candidate(vec![revoked()]).digest()));
     assert_eq!(m.recover(), Outcome::Closed);
     assert!(!m.accepts(record().id, 1));
 }
@@ -504,4 +504,24 @@ fn pending_revoke_refuses_a_tombstone_with_the_wrong_generation() {
     assert_eq!(m.recover(), Outcome::Closed);
     assert!(!m.accepts(record().id, 1));
     assert!(!m.accepts(second.id, 1));
+}
+
+#[test]
+fn pending_revoke_refuses_unintended_changes_to_another_source() {
+    let mut m = installed();
+    let second = second_record();
+    let add = m.candidate(vec![record(), second]);
+    assert_eq!(m.commit(add, false, false), Outcome::Accepted);
+    let revoke = m.candidate(vec![revoked(), second]);
+    assert_eq!(m.commit(revoke.clone(), true, true), Outcome::Closed);
+
+    // Even an authenticated fixture candidate with a matching chain cannot
+    // publish a different B record under A's pending revocation intent.
+    let mut wrong = revoke;
+    wrong.records[1].generation += 1;
+    m.chain = chain_after(DOMAIN, &wrong.prev, &wrong.digest());
+    m.write(wrong);
+    assert_eq!(m.recover(), Outcome::Closed);
+    assert!(!m.accepts(record().id, 1));
+    assert!(!m.accepts(second.id, 2));
 }
