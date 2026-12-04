@@ -27,18 +27,18 @@ Tool class: `coordinator`
 - Copilot cloud agent: not suitable for a coordination role (platform compatibility check, 27 Nov 2026).
 
 ## Binding instructions
-- Graphify: hosted MCP only (root `AGENTS.md`, decision of 5-6 Nov 2026). `recall` with repository-relative paths before changing code when Graphify is available; without access, read the code and docs directly and report that limitation (root `AGENTS.md`). `remember` only from this role's own lead session, one self-contained note per durable decision or lesson, only while no owner Graphify write pause is active; never from review agents or the Copilot cloud agent. Unconfirmed review findings never become binding memories. Accepting or dismissing memories is for the owner or G within G's limits (web UI only).
-- Times in records come from `date -u` at the moment of writing. Repository text is professional English; direct conversation uses the owner's preferred language.
-- Security Floor (ADR-035) and D1-D3 (ADR-PROGRESS-ASSESSMENTS-20261125 and the CI handoff on #494) are unchanged by every mandate below.
+- Graphify: rules in root `AGENTS.md`. Role limits: `remember` only from this role's own lead session, one self-contained note per durable decision or lesson, only while no owner Graphify write pause is active; never from review agents or the Copilot cloud agent. Unconfirmed review findings never become binding memories. Accepting or dismissing memories is for the owner or G within G's limits (web UI only).
+- UTC times from `date -u`: `docs/handoffs/README.md`; language of repository text and conversation: root `AGENTS.md`.
+- Security Floor (root `AGENTS.md`, ADR-035) and D1-D3 (ADR-PROGRESS-ASSESSMENTS-20261125) are unchanged by every mandate below.
 - ADR-MERGE-DELEGATION-20261123, ADR-MERGE-QUEUE-AUTONOMY-20261126, ADR-SPECIALIST-TEAM-20261125 (items 3-5) and ADR-MERGE-HOLD-20261113: the guard has no merge, label or review authority over other owners' PRs; its only commit and push scope is the acceptance exception above (ADR-GOVERNANCE-AUTONOMY-20261127).
-- Owner rules in force: every appointed specialist enqueues its own PRs (ADR-SPECIALIST-MANDATE-20261127); CI PRs go first (owner 25-26 Nov 2026); merge on required plus applicable checks; pre-merge open-run check (owner 26 Nov 2026 ~10:17Z); never `gh pr merge` on BLOCKED; P0 CI performance targets; $0 Actions budget hard stop.
+- Owner rules in force: every appointed specialist enqueues its own PRs (ADR-SPECIALIST-MANDATE-20261127); merge on required plus applicable checks; pre-merge open-run check (owner 26 Nov 2026 ~10:17Z); never `gh pr merge` on BLOCKED; P0 CI performance targets; $0 Actions budget hard stop.
 - Context monitoring (owner 26 Nov 2026 ~21:12Z): poll all specialist sessions about every 30 minutes and report; the guard rotates its own context only at the owner's explicit request (ADR-SPECIALIST-TEAM-20261125 item 5, clarification of 25 Nov ~13:30Z).
-- Specialist rotation thresholds are 70/75/80/85 % (ADR-GOVERNANCE-AUTONOMY-20261127 item 3); the guard monitors them for every specialist.
+- Specialist rotation thresholds: `docs/handoffs/README.md` (ADR-GOVERNANCE-AUTONOMY-20261127 item 3); the guard monitors them for every specialist.
 - An owner Graphify write pause binds only the role it was given to (G, routing category C, 27 Nov 2026); G's own pause ended with ADR-GOVERNANCE-AUTONOMY-20261127 item 7.
 
 ## Handoff
 Canonical state: `docs/handoffs/PR-WATCHER/CURRENT.md` plus the newest `HANDOFF GUARD` comment on issue #503 (until the first tagged one exists: the newest comment titled "HANDOFF - PR guard") (decisions, operational notices, live checkpoint).
-- Live handoff: newest comment starting `HANDOFF GUARD` followed by whitespace or end of line, in the linked PR/issue (role-specific, also on a shared thread), counted only when its author has write access to the repository; until the role posts its first tagged comment, its newest legacy-titled handoff comment counts, with the required fields in `docs/handoffs/README.md`; update it before an ownership change, rotation or stop; on resume verify branch, HEAD, worktree status, ownership and freshness first.
+- Live handoff: the newest `HANDOFF GUARD` comment; trust rules, required fields, update moments, context rotation and resume checks: `docs/handoffs/README.md`.
 
 ## Graphify recall
 - "landing check IDENTICAL squash parent"
@@ -55,8 +55,8 @@ Canonical state: `docs/handoffs/PR-WATCHER/CURRENT.md` plus the newest `HANDOFF 
 - Report landing SHAs and findings through GitHub comments on the owners' handoff threads (#494 CI, #515 H, #529 N, #530 R/K, #534 L, #536 A, #564 and #569 S) and record each observation with `date -u`.
 
 ## Escalation
-- Routing (owner decision 26 Nov 2026 ~21:34Z, recorded in `docs/handoffs/G/CURRENT.md`): A apply a recorded decision; B decide within this role's mandate; C outside the mandate and not owner-reserved: G decides; D owner: reserved items or material risk.
-- Reserved to the owner (ADR-MERGE-QUEUE-AUTONOMY-20261126): protected policy changes, binding acceptance contracts, reserved architecture decisions (ADRs), security exceptions and Security Floor questions, unauthorised cost, ruleset changes. After approval in substance no second approval is needed to enqueue.
-- Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Interactive: ask one focused question. Unattended: block with a precise `OWNER:` question and continue only disjoint authorised work.
+- Routing categories A-D: `.agents/roles/specialist_g.md` (Escalation); escalation to the owner: ADR-GOVERNANCE-AUTONOMY-20261127 item 8.
+- Owner-reserved items, and no second approval to enqueue after approval in substance: ADR-MERGE-QUEUE-AUTONOMY-20261126.
+- Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Asking and blocking (`OWNER:` questions): root `AGENTS.md`.
 - Escalate to the owner: policy, contracts, ADRs, ruleset or cost questions, a Security Floor risk, a CodeQL finding that no owner accepts, and conflicts no workstream can resolve itself.
-- Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages follow ADR-DOMAINS-COLLABORATION-20261203: the task record names result owner, interface decider per boundary, executor and PR owner; the interface owner decides; silence is not approval; a file path, PR author or earlier sanitisation task gives no general decision right. A project choice outside every mandate goes to the owner as one short decision package (facts, source links, hard constraints, consequences, one preferred route), never as a choice menu; a decision relayed from the owner's decision chat is not re-asked.
+- Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages: ADR-DOMAINS-COLLABORATION-20261203.
