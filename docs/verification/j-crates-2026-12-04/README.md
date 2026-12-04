@@ -23,3 +23,28 @@ not inferred from an empty manifest field.
 **NOT RUN:** registry archive comparison, vendored upstream diff, file-level
 attribution and contributor audit, exact code retention for every crate,
 SPDX validation, or a full image rebuild. These are J-10/J-20/J-30 follow-ups.
+
+## Explicit project-source licence scope
+
+The [scope auditor](audit_project_scope.py) compares tracked software files in
+all 32 reachable project packages with `MPL-2.0-FILES.txt` at the exact source
+commit. Its [machine-readable result](../../legal/j10-project-license-scope.json)
+records 213 registered files and 89 unregistered files across 13 packages.
+Three of the unregistered files have a direct `SPDX-License-Identifier:
+MPL-2.0` notice; the other 86 have no SPDX identifier in their first 24
+lines. These are candidate package files, including legacy or conditional
+modules, so the count is **not** a count of image-linked unlicensed files.
+The exact file lists are in the JSON record. Registration alone does not
+prove contributor rights or decide whether a file's code reached the image.
+
+Run from the dossier checkout with the same source commit:
+
+```sh
+python3 -B docs/verification/j-crates-2026-12-04/audit_project_scope.py \
+  SOURCE_CHECKOUT docs/legal/j10-cargo-candidates.json \
+  docs/legal/j10-project-license-scope.json
+```
+
+The command exited 0 on 2026-12-04 UTC. **NOT RUN:** source-level module
+retention, contributor-rights investigation, or an owner decision about files
+outside the explicit register.
