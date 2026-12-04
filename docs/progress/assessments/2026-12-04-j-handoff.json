@@ -1,8 +1,8 @@
 {
   "date": "2026-12-04",
-  "source_commit": "7bc85990e0ab64c28c48a1ecb8736599246b544e",
+  "source_commit": "4a9bd89b3f9a7400240e6131900ac0659c56e0c4",
   "assessment_basis": "parent_commit",
-  "branch": "codex/j10-f1-release-20261203",
+  "branch": "codex/j10-evidence-20261204",
   "task": "Update Specialist J handoff with source-bound evidence, owners and next steps for open J-50 conditions.",
   "previous_score": 46,
   "summary": "46/100 unchanged. The J handoff now distinguishes verified artifact hashes and crate provenance from the failed cross-environment kernel reproduction and outstanding legal, component, patent, owner-decision and independent-verifier conditions. No R03/EU-06/EU-08 criterion is accepted or reopened."

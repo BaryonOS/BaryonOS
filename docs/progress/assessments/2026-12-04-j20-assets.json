@@ -1,8 +1,8 @@
 {
   "date": "2026-12-04",
-  "source_commit": "88079e7d540e7f836a21b8e97c03da009d78bc6d",
+  "source_commit": "bf0722606e0312fb6f90bbc9dd55e490a3d1af9c",
   "assessment_basis": "parent_commit",
-  "branch": "codex/j10-f1-release-20261203",
+  "branch": "codex/j10-evidence-20261204",
   "task": "Trace exact Open Sans and Noto font bytes in the selected image and classify the Inter atlas.",
   "previous_score": 46,
   "summary": "46/100 unchanged. The complete Open Sans atlas and three Noto 0.4.0 glyph resources were located at exact offsets in embedded ELFs; the Inter atlas is outside the profile. The bundled Noto OFL copy differs by one trailing space from the pinned original, and notices name an older crate version. Original-text distribution, complete asset/model mapping and R03/EU-06/EU-08 remain open. No criterion is accepted or reopened."

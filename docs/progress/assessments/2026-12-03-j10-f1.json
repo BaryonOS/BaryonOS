@@ -1,8 +1,8 @@
 {
   "date": "2026-12-03",
-  "source_commit": "9f8e797e2536b0b50d73358fc6a0f8b27666804e",
+  "source_commit": "f2f941641e2de8a66a846699f0b2fe8516fbf555",
   "assessment_basis": "parent_commit",
-  "branch": "codex/j10-f1-release-20261203",
+  "branch": "codex/j10-evidence-20261204",
   "task": "Assess J-10 follow-ups F1–F3: public QEMU APT release SeaBIOS duties, OVMF OpenSSL source version and GitHub artifact access.",
   "previous_score": 46,
   "summary": "46/100 unchanged. F1 documents a distribution blocker, F2 resolves the OpenSSL source version but not all firmware modules, and F3 bounds CI artifact access. The complete licence package and R03/EU-06/EU-08 acceptance remain open. No criterion is accepted or reopened."

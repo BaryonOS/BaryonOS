@@ -1,8 +1,8 @@
 {
   "date": "2026-12-04",
-  "source_commit": "0a8294f3a0b49aa058163ccc68b687202624a8a5",
+  "source_commit": "e25d6da4606a43c8317641ad4c25e4868e3d299c",
   "assessment_basis": "parent_commit",
-  "branch": "codex/j10-f1-release-20261203",
+  "branch": "codex/j10-evidence-20261204",
   "task": "Compare vendored hkdf and hmac against crates.io archives and record local modifications.",
   "previous_score": 46,
   "summary": "46/100 unchanged. Both upstream archive hashes match crates.io version metadata. The vendored copies retain byte-identical upstream MIT and Apache texts, but modify Cargo.toml and six source files in total. Exact file hashes and upstream VCS commits are recorded. Linked-code retention, contributor rights, security review and D3 remain open. No criterion is accepted or reopened."
