@@ -1041,10 +1041,11 @@ mod dest_test {
         {
             if runtime().apps[1].exited {
                 if KERNEL_LOSS.load(Relaxed) == 0 {
-                    if send_code(_s) != CapError::Revoked.code() {
+                    let code = send_code(_s);
+                    KERNEL_LOSS.store(code as u64, Relaxed);
+                    if code != CapError::Revoked.code() {
                         fail(b"DEST_REVOKED_SEND");
                     }
-                    KERNEL_LOSS.store(CapError::Revoked.code() as u64, Relaxed);
                 }
                 *gates = [1, 0];
             } else {
@@ -1059,7 +1060,9 @@ mod dest_test {
                 }
                 *gates = [1, 0];
             } else if word(_s, 1, 720) >= 2 {
-                if send_code(_s) != CapError::Closed.code()
+                let code = send_code(_s);
+                KERNEL_LOSS.store(code as u64, Relaxed);
+                if code != CapError::Closed.code()
                     || word(_s, 1, 656) as i64 != CapError::Closed.code()
                     || word(_s, 1, 664) != 1
                     || word(_s, 1, 672) as i64 != -5
@@ -1072,7 +1075,6 @@ mod dest_test {
                 {
                     fail(b"DEST_CLOSED_LOSS");
                 }
-                KERNEL_LOSS.store(CapError::Closed.code() as u64, Relaxed);
                 *gates = [0, 1];
             } else {
                 *gates = [0, 0];
