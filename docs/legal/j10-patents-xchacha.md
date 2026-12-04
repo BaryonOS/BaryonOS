@@ -29,8 +29,11 @@ image, not a freedom-to-operate opinion or an image-wide clearance.
   ChaCha block as the Poly1305 key, then seeks to the next 64-byte block for
   encryption. Thus the remaining 32 bytes of the initial block are not used
   as message keystream. This matches the relevant step of RFC 8439 §2.6,
-  although the project uses the extended-nonce variant. Complete linked-code
-  mapping to each embedded ELF remains open.
+  although the project uses the extended-nonce variant. The
+  [exact-image symbol screen](j20-linked-symbols.json) finds three
+  direct `chacha20poly1305` and four direct `poly1305` namespace symbols in
+  the published keyring-service ELF. This is retained-code evidence; complete source-to-
+  instruction mapping remains open.
 
 ## Relevant publications and claim comparison
 

@@ -83,6 +83,12 @@ The same document now contains [55 Cargo candidate package dispositions](../../l
 linked through explicit `OTHER` relationships that do not assert image
 inclusion. Every candidate still needs a shipped/build-only/outside-profile
 classification and D3 licence election where applicable.
+The [exact-image symbol screen](../../legal/j20-linked-symbols.json) finds
+direct named symbols for 38 of the 55 candidates across the published kernel
+and seven embedded ELFs. Five more namespaces occur only in another symbol's
+generic type, and 12 have no named match; the stripped UEFI loader has no
+symbols. These matches narrow inclusion questions but cannot prove candidate
+versions or exclude inlined and stripped code.
 Four further [firmware and font dispositions](../../legal/j30-spdx-non-cargo-dispositions.json)
 tie exact OVMF and SeaBIOS package members and embedded Open Sans/Noto
 bytes to SPDX metadata packages. Their licence conclusions remain open;
