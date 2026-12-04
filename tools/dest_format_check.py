@@ -123,6 +123,9 @@ def check_loss(case: str, stdout: str, exit_code: int, before: bytes, after: byt
               "DEST:IO:SERVICE_REPLIES=": 1,
               "DEST:IO:DIALOG_SENDS=": 1 if case.endswith("revoke") else 3,
               "DEST:FACILITY:AFTER_LOSS=": 0 if case.endswith("revoke") else 2,
+              "DEST:FACILITY:SEND_FIRST=": 0 if case.endswith("revoke") else negative(-9),
+              "DEST:FACILITY:SEND_SECOND=": 0 if case.endswith("revoke") else negative(-9),
+              "DEST:FACILITY:SEND_COUNT=": 0 if case.endswith("revoke") else 2,
               "DEST:FACILITY:KERNEL_CODE=": negative(-10 if case.endswith("revoke") else -9)}
     if case.endswith("closed"):
         common.update({"DEST:FACILITY:PROBE_CODE=": negative(-9),

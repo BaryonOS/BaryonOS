@@ -781,12 +781,13 @@ mod dest_test {
     ))]
     static KERNEL_LOSS: AtomicU64 = AtomicU64::new(0);
     /// Probe code, loss transitions, last status, requests after loss,
-    /// requests total, and the latched bit; untrusted service reports.
+    /// requests total, latched bit, two actual SEND results, and SEND count;
+    /// untrusted service reports checked against the kernel's own SEND result.
     #[cfg(any(
         feature = "test-volume-dest-format-revoke",
         feature = "test-volume-dest-format-closed"
     ))]
-    static LOSS_REPORT: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+    static LOSS_REPORT: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
     fn endpoint_mask(e: &Engine, pid: u64, handle: u64) -> u64 {
         [SEND, RECV, DERIVE, TRANSFER, REVOKE]
@@ -1018,17 +1019,18 @@ mod dest_test {
         REPLIES[slot - 1].fetch_add(1, Relaxed);
     }
 
-    /// Read-only, kernel-observed endpoint result. The service report is never
-    /// used as the authority for Revoked or Closed.
+    /// TEST-only actual SEND on the existing service handle, with no new
+    /// client request. A successful SEND is a test failure: no message may be
+    /// published after the reply facility is lost.
     #[cfg(any(
         feature = "test-volume-dest-format-revoke",
         feature = "test-volume-dest-format-closed"
     ))]
-    fn endpoint_code(s: &State) -> i64 {
+    fn send_code(s: &State) -> i64 {
         let service = s.processes[1].pid;
-        match m4::engine().endpoint_queue_ready(service, SENDS[0].load(Relaxed), SEND) {
+        match m4::engine().send(service, SENDS[0].load(Relaxed), &Message::new()) {
             Err(error) => error.code(),
-            Ok(_) => 0,
+            Ok(()) => 0,
         }
     }
 
@@ -1039,8 +1041,8 @@ mod dest_test {
         {
             if runtime().apps[1].exited {
                 if KERNEL_LOSS.load(Relaxed) == 0 {
-                    if endpoint_code(_s) != CapError::Revoked.code() {
-                        fail(b"DEST_REVOKED_PROBE");
+                    if send_code(_s) != CapError::Revoked.code() {
+                        fail(b"DEST_REVOKED_SEND");
                     }
                     KERNEL_LOSS.store(CapError::Revoked.code() as u64, Relaxed);
                 }
@@ -1056,14 +1058,17 @@ mod dest_test {
                     fail(b"DEST_CLOSED_GATE");
                 }
                 *gates = [1, 0];
-            } else if word(_s, 1, 688) >= 3 {
-                if endpoint_code(_s) != CapError::Closed.code()
+            } else if word(_s, 1, 720) >= 2 {
+                if send_code(_s) != CapError::Closed.code()
                     || word(_s, 1, 656) as i64 != CapError::Closed.code()
                     || word(_s, 1, 664) != 1
                     || word(_s, 1, 672) as i64 != -5
                     || word(_s, 1, 680) != 2
                     || word(_s, 1, 688) != 3
                     || word(_s, 1, 696) != 1
+                    || word(_s, 1, 704) as i64 != CapError::Closed.code()
+                    || word(_s, 1, 712) as i64 != CapError::Closed.code()
+                    || word(_s, 1, 720) != 2
                 {
                     fail(b"DEST_CLOSED_LOSS");
                 }
@@ -1175,6 +1180,9 @@ mod dest_test {
                 (b"DEST:FACILITY:AFTER_LOSS=", loss[3]),
                 (b"DEST:FACILITY:HANDLED=", loss[4]),
                 (b"DEST:FACILITY:LATCHED=", loss[5]),
+                (b"DEST:FACILITY:SEND_FIRST=", loss[6]),
+                (b"DEST:FACILITY:SEND_SECOND=", loss[7]),
+                (b"DEST:FACILITY:SEND_COUNT=", loss[8]),
                 (b"DEST:FACILITY:KERNEL_CODE=", KERNEL_LOSS.load(Relaxed)),
             ] {
                 print_number(label, value);

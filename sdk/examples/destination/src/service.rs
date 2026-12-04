@@ -257,10 +257,23 @@ fn send(endpoint: SendEndpoint, body: &[u8; SIZE], facility_lost: bool) {
     };
     for _ in 0..POLL_LIMIT {
         match native::send(endpoint, &message) {
+            Ok(()) if facility_lost => stop(-14),
             Ok(()) => return,
             // After check 1a latches loss, only the terminal reply-endpoint
             // refusals are expected. No queued retry follows a latched loss.
-            Err(Error::Kernel(-4 | -9 | -10)) if facility_lost => return,
+            Err(Error::Kernel(_result @ (-4 | -9 | -10))) if facility_lost => {
+                #[cfg(feature = "facility-loss-test")]
+                {
+                    let count = support::word(720);
+                    match count {
+                        0 => support::put(704, _result as u64),
+                        1 => support::put(712, _result as u64),
+                        _ => stop(-15),
+                    }
+                    support::put(720, count + 1);
+                }
+                return;
+            }
             Err(error) if !facility_lost && error.is_again() => {
                 let _ = native::yield_now();
             }

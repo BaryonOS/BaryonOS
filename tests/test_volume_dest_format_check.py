@@ -145,6 +145,9 @@ class FacilityLoss(unittest.TestCase):
                   "DEST:FACILITY:AFTER_LOSS=": 2 if closed else 0,
                   "DEST:FACILITY:HANDLED=": 3 if closed else 1,
                   "DEST:FACILITY:LATCHED=": 1 if closed else 0,
+                  "DEST:FACILITY:SEND_FIRST=": negative(-9) if closed else 0,
+                  "DEST:FACILITY:SEND_SECOND=": negative(-9) if closed else 0,
+                  "DEST:FACILITY:SEND_COUNT=": 2 if closed else 0,
                   "DEST:FACILITY:KERNEL_CODE=": negative(-9 if closed else -10)}
         return "\n".join([f"{key}{value:020d}" for key, value in values.items()]
                          + [f"DEST:CASE:{case}:PASS"])
@@ -156,6 +159,11 @@ class FacilityLoss(unittest.TestCase):
                 self.assertEqual(fc.check_loss(case, output, 33, b"disk", b"disk"), [])
                 self.assertTrue(fc.check_loss(case, output, 35, b"disk", b"disk"))
                 self.assertTrue(fc.check_loss(case, output, 33, b"disk", b"Disk"))
+                if case.endswith("closed"):
+                    negative = lambda code: code & ((1 << 64) - 1)
+                    wrong_send = output.replace(f"DEST:FACILITY:SEND_FIRST={negative(-9):020d}",
+                                                f"DEST:FACILITY:SEND_FIRST={negative(-4):020d}")
+                    self.assertTrue(fc.check_loss(case, wrong_send, 33, b"disk", b"disk"))
                 for line in output.splitlines():
                     self.assertTrue(fc.check_loss(case, output.replace(line, ""), 33,
                                                   b"disk", b"disk"), line)
