@@ -498,6 +498,9 @@ test-volume-archive-ustar = ["native-volume"]
 # S09 test-only second virtio-blk disk (00:06.0); never with native-system.
 test-volume-archive-device = ["native-volume"]
 test-volume-archive-disk-export = ["test-volume-archive-device"]
+# S09 R5 precondition (spec 2.7 "Time source"): the disk-export flow with
+# monotonic-clock (generic syscall 3, ABI 1.6); outside the M6e gate plan.
+test-volume-archive-disk-clock = ["test-volume-archive-disk-export", "monotonic-clock"]
 test-volume-archive-disk-restore = ["test-volume-archive-device"]
 test-volume-archive-disk-absent = ["test-volume-archive-device"]
 test-volume-archive-disk-small = ["test-volume-archive-device"]
