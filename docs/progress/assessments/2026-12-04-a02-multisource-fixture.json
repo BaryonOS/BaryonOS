@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "39b0b804aa7d5a532a9041924577d98265ed1324",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/a02-multisource-recovery-20261204",
+  "task": "A02-T2 host fixture: preserve a pending revocation target when recovering a multi-source snapshot",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The in-memory host fixture now distinguishes the revoked source from other active sources after a confirmed anchor; tests do not establish authenticated storage, TPM provisioning, kernel identity, durable restart or A02 acceptance."
+}
