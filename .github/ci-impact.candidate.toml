@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 32
+revision = 33
 
 [policy]
 mode = "select"
@@ -1139,6 +1139,18 @@ condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || 
 timeout_minutes = 55
 input_sets = ["native"]
 evidence = ["native-system-evidence"]
+
+[[workflow.job]]
+# H04-TXDOWN (#600, #696): TX held across link edges, its own job outside native-system (K602 H1, #602).
+id = "net-link-txdown"
+name = "native-system net-link TX across link edges (H04-TXDOWN)"
+class = "rwa"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 25
+input_sets = ["native"]
+evidence = ["native-system-net-link-txdown-evidence"]
 
 [[workflow]]
 path = ".github/workflows/native-window-session.yml"
