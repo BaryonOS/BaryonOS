@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "6fd4c5d4edc2c8882926b745b513e615f7a8c83b",
+  "assessment_basis": "parent_commit",
+  "branch": "n/h04-txdown-adapter",
+  "task": "H04-TXDOWN (#600) N item: the network-service adapter maps net_poll_tx -27 (NET_TX_EDGE) to Completed and counts it",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The DHCP/link TX poll path in sdk/examples/network-service completes a ticket that returns -27 (no length check, as the amendment requires), increments the TX-completed word 416 and a new edge counter in report word 680, instead of stopping the service with code 12. No native case makes the service itself see -27 (H's TXDOWN cases run in net-probe), so the new arm is not exercised natively; the link and dhcp cases still pass locally. No criterion is accepted and no criterion evidence changes."
+}

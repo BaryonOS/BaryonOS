@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "53f26b44668067ce802620d42b4fec9bfa5bca9a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/k-ipc-drop-provenance-note-20261203",
+  "task": "Follow-up to #714: correct the ipc-drop-random PROVENANCE classification, which wrongly called the four byte-identical report.json files unbound by the group",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. One PROVENANCE record in a sanitised historical IPC evidence group is corrected: raw, sdk, unknown and wrong-caller report.json are byte-identical to their result.json and listed in SHA256SUMS, so they are hash-bound, not commit-bound only. No evidence file, hash or binder entry changes; sha256sum -c still passes. The group relates to the open criterion B02 only; no criterion is accepted and no gate evidence of an accepted criterion changes."
+}

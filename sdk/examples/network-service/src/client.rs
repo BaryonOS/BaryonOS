@@ -707,6 +707,132 @@ fn revoked(session: &mut Session<NativeTransport>) -> ! {
     support::put(528, 1);
     native::exit(0)
 }
+/// Mode 12, app A: the cached answer serves Resolve until the link drop
+/// withdraws the lease (Again, tick at 632); after the libslirp re-lease a
+/// fresh query answers (tick at 640, address at 648). No answer may come from
+/// the old lease's cache once the epoch changed.
+fn slirp_link(session: &mut Session<NativeTransport>, budget: u64) {
+    let start = tick();
+    let mut out = [[0; 4]; MAX_RESOLVED];
+    loop {
+        check(tick() - start < budget, 190);
+        match session.resolve(SLIRP_NAME, &mut out) {
+            Ok(n) if (1..=MAX_RESOLVED).contains(&n) => yield_now(),
+            Err(Error::Service(Status::Again)) => break,
+            _ => fail(191),
+        }
+    }
+    support::put(632, tick());
+    let address = loop {
+        check(tick() - start < budget, 192);
+        match session.resolve(SLIRP_NAME, &mut out) {
+            Ok(n) if (1..=MAX_RESOLVED).contains(&n) => break out[0],
+            Err(Error::Service(Status::Again)) => yield_now(),
+            _ => fail(193),
+        }
+    };
+    support::put(640, tick());
+    support::put(648, u64::from(u32::from_be_bytes(address)));
+}
+/// Mode 11, app B: one GET to 1.1.1.1:80 under its one-port grant. Reads the
+/// whole bounded response until the peer closes, parses only the status line
+/// and records status (632), peer (640), port (648) and length (456).
+fn internet(session: &mut Session<NativeTransport>, grace: u64) {
+    // The grant is one port: 1.1.1.1:81 is refused by the service before any
+    // packet is sent (counted as rejected), even while the lease is pending.
+    let begin = tick();
+    loop {
+        check(tick() - begin < 1000 + grace, 185);
+        match session.open(INTERNET_PEER, INTERNET_PORT + 1, 300) {
+            Err(Error::Service(Status::Access)) => break,
+            Err(e) if again(e) => yield_now(),
+            _ => fail(186),
+        }
+    }
+    let connection = loop {
+        check(tick() - begin < 1000 + grace, 171);
+        match session.open(INTERNET_PEER, INTERNET_PORT, 700) {
+            Ok(c) => break c,
+            Err(e) if again(e) => yield_now(),
+            Err(_) => fail(172),
+        }
+    };
+    // The same wrong-token probe as every other exchange (counted as rejected).
+    let wrong = Connection::from_id(connection.id() ^ 3).unwrap();
+    check(
+        session.state(wrong) == Err(Error::Service(Status::Stale)),
+        184,
+    );
+    bump(432);
+    let start = tick();
+    let mut response = [0u8; INTERNET_MAX];
+    let (mut sent, mut received, mut close_requested, mut ended) = (0, 0, false, false);
+    let mut out = [0; DATA];
+    loop {
+        check(tick() - start < 1500, 173);
+        let state = session.state(connection).unwrap_or_else(|_| fail(174));
+        if state == ConnectionState::Established && sent < INTERNET_REQUEST.len() {
+            match session.send(connection, &INTERNET_REQUEST[sent..]) {
+                Ok(n) => {
+                    sent += n;
+                    bump(448)
+                }
+                Err(e) if again(e) => {}
+                Err(_) => fail(175),
+            }
+        }
+        if sent > 0
+            && matches!(
+                state,
+                ConnectionState::Established
+                    | ConnectionState::PeerClosed
+                    | ConnectionState::Closing
+            )
+        {
+            match session.receive(connection, &mut out) {
+                Ok(Read::Data(n)) => {
+                    let end = received + n;
+                    check(end <= INTERNET_MAX, 176);
+                    response[received..end].copy_from_slice(&out[..n]);
+                    received = end;
+                    support::put(456, received as u64)
+                }
+                Ok(Read::End) => ended = true,
+                Err(e) if again(e) => {}
+                Err(_) => fail(177),
+            }
+        }
+        // A FIN can arrive with data still buffered (one reply carries at most
+        // DATA bytes); close only once receive reports the end of the stream.
+        if state == ConnectionState::PeerClosed && ended && !close_requested {
+            check(sent == INTERNET_REQUEST.len() && received >= 13, 178);
+            session.close(connection).unwrap_or_else(|_| fail(179));
+            close_requested = true;
+            bump(464);
+        }
+        if matches!(state, ConnectionState::Closed | ConnectionState::TimedOut) {
+            check(state == ConnectionState::Closed && close_requested, 180);
+            break;
+        }
+        yield_now();
+    }
+    // "HTTP/1.x ddd " only; headers and body are not interpreted.
+    let line = &response[..received];
+    check(
+        line.starts_with(b"HTTP/1.") && line[8] == b' ' && line[12] == b' ',
+        181,
+    );
+    let mut status = 0u64;
+    for digit in &line[9..12] {
+        check(digit.is_ascii_digit(), 182);
+        status = status * 10 + u64::from(digit - b'0');
+    }
+    check((100..=599).contains(&status), 183);
+    support::put(632, status);
+    support::put(640, u64::from(u32::from_be_bytes(INTERNET_PEER)));
+    support::put(648, u64::from(INTERNET_PORT));
+    bump(408);
+}
 /// Resolve `name` through the lease DNS server, waiting out `Again` (no
 /// lease yet, ARP or the upstream query pending) for at most `budget` ticks.
 fn resolve(
@@ -836,6 +962,15 @@ const SLIRP_MISSING: &str = "missing.invalid";
 /// (203.0.113.10) before the fresh answer (203.0.113.20).
 const SLIRP_LATE: &str = "late.test";
 const SLIRP_FRESH: [u8; 4] = [203, 0, 113, 20];
+/// Mode 11 (owner decision 2 Dec 2026): the one approved external HTTP
+/// destination, its port and the only request sent there. A redirect or any
+/// other status is recorded, never followed.
+const INTERNET_PEER: [u8; 4] = [1, 1, 1, 1];
+const INTERNET_PORT: u16 = 80;
+const INTERNET_REQUEST: &[u8] =
+    b"GET / HTTP/1.1\r\nHost: 1.1.1.1\r\nUser-Agent: BaryonOS-N02\r\nConnection: close\r\n\r\n";
+/// Bound on the response app B accepts; a longer one fails the case.
+const INTERNET_MAX: usize = 4096;
 /// N02-T6: the lease comes from QEMU's libslirp DHCP server. App A resolves a
 /// public name through the lease DNS server (forwarded by libslirp to the
 /// host's real resolver), records the first answer and the answer count and
@@ -888,6 +1023,9 @@ fn slirp(session: &mut Session<NativeTransport>, slot: usize, first: u16, mode: 
                 resolve(session, SLIRP_MISSING, wait) == Err(Error::Service(Status::NotFound)),
                 163,
             );
+            if mode == 12 {
+                slirp_link(session, wait);
+            }
         }
     } else {
         check(
@@ -895,7 +1033,12 @@ fn slirp(session: &mut Session<NativeTransport>, slot: usize, first: u16, mode: 
             162,
         );
         bump(624);
-        exercise(session, slot, [192, 0, 2, 1], first, Case::Http, None, wait);
+        if mode == 11 {
+            check(first == INTERNET_PORT, 170);
+            internet(session, wait);
+        } else {
+            exercise(session, slot, [192, 0, 2, 1], first, Case::Http, None, wait);
+        }
     }
     session.retire().unwrap_or_else(|_| fail(46));
     check(session.is_closed(), 47);
@@ -941,6 +1084,16 @@ fn run() -> ! {
         }
         check(support::word(112) == 1, 110);
     }
+    if support::word(104) == 13 {
+        // FR-R02 baseline profile: app B starts only after the kernel saw app
+        // A, the designated baseline client, exit.
+        let start = tick();
+        while support::word(112) == 0 {
+            check(tick() - start < 3000, 194);
+            yield_now();
+        }
+        check(support::word(112) == 1, 195);
+    }
     let mut raw = [0; 1514];
     check(
         native::net_receive(NetworkSource::from_handle(send.handle()), &mut raw).is_err(),
@@ -966,7 +1119,7 @@ fn run() -> ! {
         dhcp(&mut session, slot, first)
     }
     let mode = support::word(104);
-    if matches!(mode, 7..=10) {
+    if matches!(mode, 7..=12) {
         slirp(&mut session, slot, first, mode)
     }
     if support::word(104) == 2 {
@@ -1089,6 +1242,15 @@ fn run() -> ! {
         }
     }
     sweep_hold();
+    if support::word(104) == 14 {
+        // FR-R02 slice 4: app A leaks one connecting socket and exits without
+        // retiring, so the kernel's AFTER sample must exceed BASE.
+        session
+            .open([192, 0, 2, 1], first + 4, 300)
+            .unwrap_or_else(|_| fail(196));
+        support::put(528, 1);
+        native::exit(0)
+    }
     session.retire().unwrap_or_else(|_| fail(46));
     check(session.is_closed(), 47);
     support::put(528, 1);

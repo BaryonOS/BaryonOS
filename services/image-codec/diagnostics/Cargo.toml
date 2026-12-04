@@ -8,5 +8,5 @@ publish = false
 [workspace]
 
 [dependencies]
-zune-core = { version = "=0.5.3", default-features = false }
+zune-core = { version = "=0.5.4", default-features = false }
 zune-jpeg = { version = "=0.5.16-rc3", default-features = false }

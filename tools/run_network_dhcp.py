@@ -30,6 +30,14 @@ a scripted resolver instead of dnsmasq: one malformed reply, then a truncated
 one (the guest must report ServerFailure); or a late reply to a timed-out
 query that arrives just before the fresh answer (the guest must report
 Timeout, then only the fresh address).
+`--case slirp-internet` (owner decision of 2 December 2026, #529) lets app B
+send one GET to 1.1.1.1:80, the only external destination, with 1.1.1.1 as the
+only resolver. It runs only on an ephemeral GitHub-hosted runner inside the
+default-deny egress namespace of tools/n02_internet_netns.sh and refuses
+unless its positive and negative egress probes pass. With
+NOS_N02_INTERNET_SIMULATION=1 it instead runs against a loopback alias of
+1.1.1.1 in a private namespace; such a report is labelled as a simulation
+and is never N02 evidence.
 
 `--case route` (N02-T5) runs the dhcp case with the leases as /26 behind
 router 192.0.2.65, so the unchanged grant 192.0.2.1 is off-link: DNS and TCP
@@ -50,6 +58,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -64,19 +73,29 @@ from run_network_service import BOOT, FORBIDDEN, REQUIRED, execute_native, integ
 from network_dhcp_peer import LEASES, ROUTE_MASK, ROUTER_IP, Peer, validate_transcript
 from run_net_link import NETDEV, LinkControl, check_qmp
 import network_slirp_oracle as slirp
+import net_baseline
 
 FEATURE = "test-net-service-dhcp"
 SLIRP_TIMEOUT = "slirp-timeout"
-SLIRP_TRUNCATED, SLIRP_STALE = "slirp-truncated", "slirp-stale"
+SLIRP_TRUNCATED, SLIRP_STALE, SLIRP_LINK = "slirp-truncated", "slirp-stale", "slirp-link"
 # Isolated resolver fixtures and their client modes (kernel offset 104).
-ISOLATED = {SLIRP_TIMEOUT: 8, SLIRP_TRUNCATED: 9, SLIRP_STALE: 10}
-SLIRP_CASES = ("slirp", *ISOLATED)
+ISOLATED = {SLIRP_TIMEOUT: 8, SLIRP_TRUNCATED: 9, SLIRP_STALE: 10, SLIRP_LINK: 12}
+SCRIPTED = (SLIRP_TRUNCATED, SLIRP_STALE, SLIRP_LINK)
+# Cases that drive one QMP link down/up and check the kernel NETLINK stream.
+LINKED = ("link", SLIRP_LINK)
+INTERNET = "slirp-internet"
+SLIRP_CASES = ("slirp", *ISOLATED, INTERNET)
 CASES = {"dhcp": FEATURE, "link": "test-net-service-link", "route": FEATURE, "slirp": "test-net-service-slirp",
-         **{case: "test-net-service-" + case for case in ISOLATED}}
+         **{case: "test-net-service-" + case for case in (*ISOLATED, INTERNET)}}
 SUMMARIES = {"dhcp": "network-dhcp-report.json", "link": "network-dhcp-link-report.json",
              "route": "network-dhcp-route-report.json", "slirp": "network-dhcp-slirp-report.json",
-             **{case: f"network-dhcp-{case}-report.json" for case in ISOLATED}}
+             **{case: f"network-dhcp-{case}-report.json" for case in (*ISOLATED, INTERNET)}}
 LAST_TICK = 6000
+# FR-R02 diagnostic AFTER pairs, pinned from stored slice-2 serial (dhcp 2 runs,
+# slirp 2, link 1): one per app exit while the service lives. The two slirp runs
+# exit A/B in either order, so only the count and position are pinned. Other
+# cases have no stored run yet; net_baseline's positional rule still binds them.
+AFTER_PAIRS = {"dhcp": 2, "link": 2, "slirp": 2}
 OFFSETS = (240, 400, 408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496, 504, 512, 520, 528,
            536, 544, 552, 560, 568, 576, 584, 592, 600, 608, 616, 624, 632, 640, 648, 656, 664)
 # Kernel summary of the one link cycle (link case only), each exactly once.
@@ -179,8 +198,8 @@ def sequence(stdout, case="dhcp"):
     lines = without_acpi_diagnostics(stdout).splitlines()
     # Kernel link events interleave with boot and process output; the link
     # case checks them as their own ordered stream.
-    netlink = [line for line in lines if line.startswith("NETLINK:")] if case == "link" else []
-    if case == "link":
+    netlink = [line for line in lines if line.startswith("NETLINK:")] if case in LINKED else []
+    if case in LINKED:
         lines = [line for line in lines if not line.startswith("NETLINK:")]
     if any(lines.count(marker) != 1 for marker in REQUIRED):
         raise ValueError("Missing/duplicate required native marker")
@@ -193,7 +212,10 @@ def sequence(stdout, case="dhcp"):
         raise ValueError("Native clean ending missing")
     found, network, exit_ticks, entropy, link = {r: {} for r in ROLES}, {}, {}, None, {}
     numeric = re.compile(r"NETSVC:(SERVICE|APP_A|APP_B):([0-9]+):([0-9]{20})")
-    for line in lines[start + len(BOOT) + 1:-3]:
+    body, baseline = net_baseline.parse(lines[start + len(BOOT) + 1:-3])
+    if case in AFTER_PAIRS and len(baseline["after"]) != AFTER_PAIRS[case]:
+        raise ValueError("Diagnostic AFTER pair count differs from the case")
+    for line in body:
         if match := re.fullmatch(r"NETSVC:(APP_A|APP_B)_EXIT_TICKS:([0-9]{20})", line):
             name, value = match.groups()
             if name in exit_ticks:
@@ -213,7 +235,7 @@ def sequence(stdout, case="dhcp"):
             if name not in NETWORK or name in network:
                 raise ValueError("Unknown/duplicate broker observation")
             network[name] = integer(int(value))
-        elif case == "link" and (match := re.fullmatch(r"SYSTEM:NETLINK_([A-Z_]+):([0-9]{20})", line)):
+        elif case in LINKED and (match := re.fullmatch(r"SYSTEM:NETLINK_([A-Z_]+):([0-9]{20})", line)):
             name, value = match.groups()
             if name not in LINK_NAMES or name in link:
                 raise ValueError("Unknown/duplicate kernel link observation")
@@ -225,14 +247,15 @@ def sequence(stdout, case="dhcp"):
         raise ValueError("Incomplete native process, broker, exit or entropy evidence")
     service = found["SERVICE"]
     # libslirp leases once and never withdraws; the other cases lease twice.
-    leases, withdrawals = (1, 0) if case in SLIRP_CASES else (2, 1)
+    once = case in SLIRP_CASES and case != SLIRP_LINK
+    leases, withdrawals = (1, 0) if once else (2, 1)
     if (service[560] != leases or service[568] != withdrawals or service[608] != 0
             or entropy != 8 + 4 * service[600] or not 0 < service[616] <= LAST_TICK
-            or not (service[592] == 0 if case in SLIRP_CASES else 0 < service[592] <= service[616])):
+            or not (service[592] == 0 if once else 0 < service[592] <= service[616])):
         raise ValueError("Native DHCP lease/withdrawal/entropy evidence differs")
     observed = {"processes": {r: {str(k): v for k, v in values.items()} for r, values in found.items()},
-                "network": network, "entropy_bytes": entropy, "exit_ticks": exit_ticks}
-    if case != "link":
+                "network": network, "entropy_bytes": entropy, "exit_ticks": exit_ticks, "baseline": baseline}
+    if case not in LINKED:
         if service[656] or service[664]:
             raise ValueError("The DHCP case observed the link")
         return observed
@@ -316,31 +339,42 @@ def evaluate_slirp(report, oracle, observed, *, case="slirp"):
     if (netdevs != ["none", slirp.arguments(pcap)[7]] or command.count("-object") != 2
             or slirp.arguments(pcap)[9] not in command or any("fwd" in str(item) for item in command)):
         raise ValueError("unexpected QEMU network: only the pinned libslirp netdev and its dump are allowed")
-    if (oracle.get("connections") != 1 or oracle.get("request_ok") is not True
+    internet = case == INTERNET
+    if internet:
+        if oracle.get("connections") != 0 or oracle.get("error") is not None:
+            raise ValueError("The loopback HTTP oracle must stay untouched in the internet case")
+    elif (oracle.get("connections") != 1 or oracle.get("request_ok") is not True
             or oracle.get("response_sent") is not True or oracle.get("error") is not None):
         raise ValueError("Host HTTP oracle did not see exactly app B's exchange: " + str(oracle.get("error")))
     wire, net = report.get("wire") or {}, observed["network"]
     processes = observed["processes"]
     service, app_a = processes["SERVICE"], processes["APP_A"]
-    if (wire.get("other_frames") != 0 or wire.get("other_ip") != 0 or wire.get("foreign") != [] or wire.get("http_syns", 0) < 1
+    allowed = {f"{slirp.DHCP_START}->{slirp.INTERNET_PEER}"} if internet else set()
+    if (wire.get("other_frames") != 0 or wire.get("other_ip") != 0 or not set(wire.get("foreign", [None])) <= allowed
+            or (wire.get("http_syns", 0) != 0 if internet else wire.get("http_syns", 0) < 1)
             or net["NET_TX_COMPLETED"] != wire.get("guest_frames")
             or net["NET_RX_DELIVERED"] != wire.get("slirp_frames")):
         raise ValueError("libslirp wire capture contradicts broker TX/RX counts or scope")
     acks = wire.get("dhcp_acks")
     lease = dict(address=slirp.DHCP_START, router=slirp.HOST, dns=slirp.DNS, mask="255.255.255.0")
-    if (not isinstance(acks, list) or len(acks) != 1 or {k: acks[0].get(k) for k in lease} != lease
+    leases = 2 if case == SLIRP_LINK else 1
+    if (not isinstance(acks, list) or len(acks) != leases or any({k: a.get(k) for k in lease} != lease for a in acks)
             or service["576"] != service["584"] or service["576"] != int(ipaddress.ip_address(slirp.DHCP_START))):
         raise ValueError("Native lease differs from the one libslirp DHCPACK on the wire")
     first = str(ipaddress.ip_address(app_a["656"])) if 0 < app_a["656"] < 2 ** 32 else None
     responses = wire.get("dns_responses", [])
     positive = [r for r in responses if r.get("name") == slirp.NAME]
     negative = [r for r in responses if r.get("name") == slirp.NEGATIVE]
-    if len(positive) != 1 or not any(r.get("rcode") == 0 and r.get("addresses", [None])[:1] == [first]
+    if len(positive) != leases or not any(r.get("rcode") == 0 and r.get("addresses", [None])[:1] == [first]
                                      and app_a["664"] == min(len(r["addresses"]), 8) for r in positive):
         raise ValueError("App A's resolved address/count is not a DNS answer seen on the wire")
-    if service["448"] != (3 if case == SLIRP_STALE else 2):
+    if service["448"] != (3 if case in (SLIRP_STALE, SLIRP_LINK) else 2):
         raise ValueError("The service did not send exactly the fixture's UDP queries")
-    if case in (SLIRP_TRUNCATED, SLIRP_STALE):
+    if internet:
+        evaluate_internet(report, wire, oracle, processes["APP_B"])
+    if case == SLIRP_LINK:
+        check_link_control(report, observed)
+    if case in SCRIPTED:
         evaluate_scripted(wire, oracle, app_a, case)
     elif case == SLIRP_TIMEOUT:
         if (wire.get("dns_queries") != [slirp.NAME, slirp.NEGATIVE] or wire.get("dns_reply_packets") != 1
@@ -358,13 +392,93 @@ def evaluate_slirp(report, oracle, observed, *, case="slirp"):
     return observed
 
 
+def evaluate_internet(report, wire, oracle, app_b):
+    """Mode 11: app B's one exchange with 1.1.1.1:80 as seen on the guest wire."""
+    stream = wire.get("internet") or {}
+    simulation = report.get("simulation") is True
+    if simulation:
+        sim = oracle.get("internet_simulation") or {}
+        if sim.get("error") is not None or sim.get("requests") != [True]:
+            raise ValueError("Simulation did not receive exactly the approved request")
+    else:
+        probes = report.get("egress_probes") or {}
+        if probes.get("passed") is not True:
+            raise ValueError("Egress probes did not pass")
+    # ADR-N02-INTERNET-EGRESS-20261202: exactly one connection carrying exactly the authorized request.
+    if (stream.get("connections") != 1 or stream.get("other") != 0 or stream.get("request_ok") is not True
+            or stream.get("gaps") is not False or stream.get("status") is None
+            or stream["status"] != app_b["632"] or stream.get("bytes") != app_b["456"]
+            or app_b["640"] != int(ipaddress.ip_address(slirp.INTERNET_PEER)) or app_b["648"] != slirp.INTERNET_PORT
+            or (simulation and stream["status"] != 301)):
+        raise ValueError("App B's status, length or peer differs from the 1.1.1.1:80 response on the wire")
+
+
+def internet_gate(directory):
+    """Refuse the real internet case anywhere but inside the default-deny
+    namespace of an ephemeral GitHub-hosted runner; return the probe results."""
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+        raise RuntimeError("slirp-internet runs only on an ephemeral GitHub-hosted runner")
+    # The n02inet namespace holds only loopback and its veth end (tools/n02_internet_netns.sh).
+    if {name for _, name in socket.if_nameindex()} != {"lo", "n02g"}:
+        raise RuntimeError("slirp-internet must run inside the n02inet egress namespace")
+    if Path("/etc/resolv.conf").read_text(encoding="ascii").split() != ["nameserver", slirp.INTERNET_PEER]:
+        raise RuntimeError("slirp-internet needs the n02inet namespace resolver (nameserver 1.1.1.1 only)")
+    probes = slirp.egress_probes()
+    publish_json(directory / "egress-probes.json", probes)
+    if not probes["passed"]:
+        failed = [r["target"] + ": " + r["detail"] for r in probes["results"] if not r["ok"]]
+        raise RuntimeError("egress allowlist probes failed: " + "; ".join(failed))
+    return probes
+
+
+def check_link_control(report, observed):
+    """Mode 12: one private QMP socket, exactly one gated down/up."""
+    command = report.get("command", [])
+    qmp = [command[i + 1] for i, item in enumerate(command[:-1]) if item == "-qmp"]
+    private = f"unix:{Path(report['run_directory']).relative_to(ROOT).as_posix()}/qmp.sock,server=on,wait=off"
+    if qmp != [private] or command.count("-monitor") != 1:
+        raise ValueError("unexpected QEMU monitor: only one private QMP socket is allowed")
+    check_qmp("link", report.get("link_control"), {"toggles": [False, True]})
+
+
+class SlirpLinkHandshake(LinkHandshake):
+    """Mode 12 on_poll hook: down only after app A's NXDOMAIN and app B's HTTP
+    exchange are complete and the wire is quiet; up after the service observed
+    the down edge (the kernel's DOWN_OBSERVED line)."""
+
+    QUIET_S = 0.5
+
+    def __init__(self, resolver, oracle, run_dir, deadline, connect=None):
+        super().__init__(None, run_dir, deadline, connect)
+        self.resolver, self.oracle, self.ready_at = resolver, oracle, None
+
+    def __call__(self, stdout, process):
+        if self.phase == "wait-quiet":
+            ready = "negative" in self.resolver.sent and self.oracle.result.get("response_sent") is True
+            if ready and self.ready_at is None:
+                self.ready_at = time.monotonic()
+            if self.ready_at is not None and time.monotonic() - self.ready_at >= self.QUIET_S:
+                self.toggle(False, process)
+                self.phase = "wait-observed"
+        elif self.phase == "wait-observed" and DOWN_OBSERVED in stdout:
+            self.toggle(True, process)
+            self.phase = "done"
+
+
 def evaluate_scripted(wire, oracle, app_a, case):
     """Modes 9 and 10: bind every scripted reply to the guest query it answers."""
     scripted = oracle.get("scripted_resolver") or {}
     replies = wire.get("dns_replies") or []
     positive = dict(query=0, name=slirp.NAME, parsed=True, truncated=False, rcode=0,
                     addresses=[slirp.FIXTURE_ADDRESS])
-    if case == SLIRP_TRUNCATED:
+    if case == SLIRP_LINK:
+        expected_queries, sent = [slirp.NAME, slirp.NEGATIVE, slirp.NAME], ["positive", "negative", "positive"]
+        expected_replies = [positive,
+                            dict(query=1, name=slirp.NEGATIVE, parsed=True, truncated=False, rcode=3, addresses=[]),
+                            dict(positive, query=2)]
+        fixture = int(ipaddress.ip_address(slirp.FIXTURE_ADDRESS))
+        status = app_a["648"] == fixture and 0 < app_a["632"] <= app_a["640"]
+    elif case == SLIRP_TRUNCATED:
         expected_queries, sent = [slirp.NAME, slirp.NEGATIVE], ["positive", "malformed", "truncated"]
         expected_replies = [positive,
                             dict(query=1, name=slirp.NEGATIVE, parsed=False, truncated=False, rcode=None, addresses=None),
@@ -427,7 +541,7 @@ def run_network_dhcp(*, timeout=90, frozen=None, case="dhcp", parent_namespaces=
                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
-    if case == "link":
+    if case in LINKED:
         command += ["-qmp", f"unix:{rel}/qmp.sock,server=on,wait=off"]
     if (Path(qemu).parent / "share").is_dir():
         command += ["-L", str(Path(qemu).parent / "share")]
@@ -451,6 +565,14 @@ def run_network_dhcp(*, timeout=90, frozen=None, case="dhcp", parent_namespaces=
                            "physical NIC, TCP DNS, DNSSEC or authenticated transport evidence")
                  for fixture, detail in ((SLIRP_TRUNCATED, "one malformed reply, then a truncated reply"),
                                          (SLIRP_STALE, "a late reply to a timed-out query before the fresh answer"))},
+              SLIRP_LINK: ("three actual ring-3 processes; loopback-only private namespace; one QMP set_link "
+                           "down/up of the libslirp netdev withdraws the lease, libslirp DHCP leases again and a "
+                           "fresh query through a scripted resolver answers; host-loopback HTTP oracle; no WAN, "
+                           "physical NIC, Wi-Fi or roaming evidence"),
+              INTERNET: ("three actual ring-3 processes; QEMU libslirp behind a default-deny egress namespace on an "
+                         "ephemeral GitHub-hosted runner; resolver 1.1.1.1 only; one public A lookup and one NXDOMAIN "
+                         "through it; one GET to 1.1.1.1:80 (status recorded, never followed); no physical NIC, "
+                         "TLS, IPv6 or other destination"),
               "route": dhcp_scope + "; one default route via the DHCP router on a synthetic L2 peer (one Python "
                        "process plays router, host and server): no forwarding, TTL, ICMP, static or multiple routes"}
     report = dict(schema_version=1, passed=False, case=case, kernel_feature=feature,
@@ -465,12 +587,20 @@ def run_network_dhcp(*, timeout=90, frozen=None, case="dhcp", parent_namespaces=
         upstream = (stack.enter_context(slirp.silent_resolver(directory, parent_namespaces))
                     if case == SLIRP_TIMEOUT else None)
         scripted = (stack.enter_context(slirp.scripted_resolver(directory, parent_namespaces, ISOLATED[case], timeout))
-                    if case in (SLIRP_TRUNCATED, SLIRP_STALE) else None)
+                    if case in SCRIPTED else None)
+        simulation = None
+        if case == INTERNET and os.environ.get("NOS_N02_INTERNET_SIMULATION") == "1":
+            simulation = stack.enter_context(slirp.internet_simulation(directory, parent_namespaces, timeout))
+            report.update(simulation=True, scope="SIMULATION, not N02 evidence: " + report["scope"])
+        elif case == INTERNET:
+            report["egress_probes"] = internet_gate(directory)
         peer = stack.enter_context(slirp.SlirpOracle(timeout) if case in SLIRP_CASES else Peer(timeout=timeout, case=case))
         command += slirp.arguments(f"{rel}/slirp.pcap") if case in SLIRP_CASES else network_arguments(peer.port)
         begin = time.monotonic()
         if case == "link":
             control = LinkHandshake(peer.machine, directory, begin + timeout)
+        elif case == SLIRP_LINK:
+            control = SlirpLinkHandshake(scripted, peer, directory, begin + timeout)
         try:
             rc, stdout_raw, stderr_raw, timed_out, output_overflow = execute_native(
                 command, env, timeout=timeout, on_poll=control)
@@ -483,9 +613,12 @@ def run_network_dhcp(*, timeout=90, frozen=None, case="dhcp", parent_namespaces=
                       stdout_bytes=len(stdout_raw), stderr_bytes=len(stderr_raw))
         upstream_queries = slirp.upstream_queries(upstream) if upstream is not None else None
         scripted_log = scripted.finish() if scripted is not None else None
+        simulation_log = simulation.finish() if simulation is not None else None
     evidence = peer.finish()
     if scripted_log is not None:
         evidence["scripted_resolver"] = scripted_log
+    if simulation_log is not None:
+        evidence["internet_simulation"] = simulation_log
     if upstream_queries is not None:
         evidence["silent_upstream_queries"] = upstream_queries
     publish_json(directory / "network-peer.json", evidence)
@@ -558,7 +691,8 @@ def main(argv=None):
                              "slirp: one lease, real DNS and HTTP through QEMU's libslirp router; "
                              "slirp-timeout: isolated DNS timeout with a live positive answer and HTTP control; "
                              "slirp-truncated: isolated malformed then truncated reply (ServerFailure); "
-                             "slirp-stale: isolated late reply to a timed-out query is never accepted")
+                             "slirp-stale: isolated late reply to a timed-out query is never accepted; "
+                             "slirp-internet: one GET to 1.1.1.1:80 inside the default-deny egress namespace")
     args = parser.parse_args(argv)
     feature = CASES[args.case]
     # The stable summary never outlives a newer attempt; each run keeps its own run directory.
@@ -575,7 +709,7 @@ def main(argv=None):
         frozen = source_hash()
         if not args.no_build:
             build(None, feature, feature)
-        if args.case in ISOLATED:
+        if args.case in ISOLATED or (args.case == INTERNET and os.environ.get("NOS_N02_INTERNET_SIMULATION") == "1"):
             return run_isolated(args.case, args.timeout, frozen)
         # The dhcp call keeps its original signature.
         extra = {"case": args.case} if args.case != "dhcp" else {}

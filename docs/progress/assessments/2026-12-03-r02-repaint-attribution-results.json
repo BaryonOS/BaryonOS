@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "df93d129765000ee663d05cfe247b888465acd7d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/r02-repaint-attribution-results-20261203",
+  "task": "GOLF R02 row 3 box 2 (#667 issuecomment-7341984541): record the results of the frozen repaint-attribution run (arms M, W, W'; order M W W' W' W M M W' W; local KVM) in a new child directory, without changing PREREGISTRATION.md",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Diagnostic results only: all nine frozen runs counted; compositor share bracket [1.5 %, 14.3 %] of arm M's 491.4 ms per full frame, so the preregistered outcome is L1 (batched replies) first, then L2. Local KVM numbers are not product evidence; nothing is accepted and row 3 box 2 stays open."
+}

@@ -29,9 +29,20 @@ def principal(pid: int) -> bytes:
     return b"NOSPROC1" + pid.to_bytes(8, "little") + bytes(16)
 
 
+# P04 box 1: the stored administrator is the FIXTURE user of the manifest's
+# admin session (NOSUSER1 + user_id, no authentication claim); its PID is
+# still checked as a local probe PID but no longer appears on disk.
+ADMIN_USER = 1
+
+
+def admin_principal(admin_pid: int) -> bytes:
+    principal(admin_pid)
+    return b"NOSUSER1" + ADMIN_USER.to_bytes(8, "little") + bytes(16)
+
+
 def check_snapshot(snapshot: bytes, admin_pid: int, guest_pid: int) -> None:
-    admin, guest = principal(admin_pid), principal(guest_pid)
-    if admin == guest:
+    admin, guest = admin_principal(admin_pid), principal(guest_pid)
+    if admin_pid == guest_pid:
         raise ValueError("admin and guest must be different local principals")
     if len(snapshot) != SNAPSHOT_BYTES:
         raise ValueError("NAS snapshot length")
@@ -129,7 +140,7 @@ def interrupt_snapshot(namespace: bytes, admin_pid: int, guest_pid: int, *,
                        generation: int, revoked_copy: bool) -> bytes:
     """Exact single-namespace snapshot: the Evicted tombstone, or the Revoked
     predecessor that still holds the guest's synthetic ciphertext copy."""
-    admin, guest = principal(admin_pid), principal(guest_pid)
+    admin, guest = admin_principal(admin_pid), principal(guest_pid)
     if admin == guest or len(namespace) != 32 or namespace == bytes(32):
         raise ValueError("invalid interrupted-purge identity")
     expected = bytearray(SNAPSHOT_BYTES)
@@ -224,23 +235,14 @@ RESUME_REVISION = {"offline": (1, INTERRUPT_CONTENT),
                    "resume": (2, bytes((i * 29 + 3) & 0xFF for i in range(32)))}
 
 
-def check_resume_image(image: bytes, admin_pid: int, guest_pid: int, stage: str) -> dict:
-    """One Active namespace (epoch 1, quota 128) whose object 0 holds exactly
-    revision 1 after `offline` or the reconciled revision 2 after `resume`."""
-    if stage not in RESUME_CORE_GENERATION:
-        raise ValueError("unknown offline/resume stage")
-    core = RESUME_CORE_GENERATION[stage]
-    volume = 1 + 2 * (core - 1)
-    (current,) = authority_versions(image, volume, 0, "offline/resume")
-    admin, guest = principal(admin_pid), principal(guest_pid)
-    namespace = current[64:96]
-    if admin == guest or namespace == bytes(32):
-        raise ValueError("invalid offline/resume identity")
-    revision, content = RESUME_REVISION[stage]
+def active_snapshot(namespace: bytes, admin: bytes, guest: bytes, *, generation: int,
+                    revision: int, content: bytes) -> bytes:
+    """Exact single-namespace Active snapshot (epoch 1, quota 128) whose
+    object 0 holds `content` at `revision`; every other byte is cleared."""
     expected = bytearray(SNAPSHOT_BYTES)
     expected[:8] = b"NOSNAS01"
     struct.pack_into("<H", expected, 8, 1)
-    struct.pack_into("<Q", expected, 16, core)
+    struct.pack_into("<Q", expected, 16, generation)
     expected[24:56] = admin
     expected[64:96] = namespace
     expected[96] = 2
@@ -250,7 +252,24 @@ def check_resume_image(image: bytes, admin_pid: int, guest_pid: int, stage: str)
     at = 64 + NS_HEADER
     struct.pack_into("<QH", expected, at, revision, len(content))
     expected[at + 16:at + 16 + len(content)] = content
-    if current != bytes(expected):
+    return bytes(expected)
+
+
+def check_resume_image(image: bytes, admin_pid: int, guest_pid: int, stage: str) -> dict:
+    """One Active namespace (epoch 1, quota 128) whose object 0 holds exactly
+    revision 1 after `offline` or the reconciled revision 2 after `resume`."""
+    if stage not in RESUME_CORE_GENERATION:
+        raise ValueError("unknown offline/resume stage")
+    core = RESUME_CORE_GENERATION[stage]
+    volume = 1 + 2 * (core - 1)
+    (current,) = authority_versions(image, volume, 0, "offline/resume")
+    admin, guest = admin_principal(admin_pid), principal(guest_pid)
+    namespace = current[64:96]
+    if admin == guest or namespace == bytes(32):
+        raise ValueError("invalid offline/resume identity")
+    revision, content = RESUME_REVISION[stage]
+    if current != active_snapshot(namespace, admin, guest, generation=core,
+                                  revision=revision, content=content):
         raise ValueError("offline/resume snapshot, object revision or cleared bytes mismatch")
     return {
         "schema_version": 1,
@@ -271,13 +290,91 @@ def check_resume_image(image: bytes, admin_pid: int, guest_pid: int, stage: str)
     }
 
 
+# P04 (LP-25) revoke window: initialize, invite, accept, commit, revoke = five
+# core publications. The NAS dies after revoke's volume WRITE and before its
+# history PURGE: volume revision 8 (1 + 3 write/purge pairs + 1 write) keeps
+# the Active commit snapshot as history. The repair boot's explicit PURGE (9)
+# and the administrator's Evict (write 10, purge 11) end in the same exact
+# state as the P04-T1 repair: one Evicted tombstone, core 6, no history.
+REVOKE_INTERRUPT_VOLUME_GENERATION = 8
+REVOKE_STAGES = ("revoke_interrupt", "revoke_repair")
+
+
+def check_revoke_window_image(image: bytes, admin_pid: int, guest_pid: int, stage: str) -> dict:
+    """`revoke_interrupt`: the Revoked current still holding the guest's
+    ciphertext plus exactly one retained Active commit snapshot.
+    `revoke_repair`: the exact P04-T1 repaired tombstone and no history.
+    Logical volume state only; no physical erasure is claimed."""
+    if stage not in REVOKE_STAGES:
+        raise ValueError("unknown revoke-window stage")
+    if stage == "revoke_repair":
+        result = check_interrupted_image(image, admin_pid, guest_pid, "repair")
+        result["oracle"] = "NAS-IPC-PROBE-1-revoke-window-revoke_repair"
+        return result
+    generation = INTERRUPT_CORE_GENERATION - 1
+    current, retained = authority_versions(
+        image, REVOKE_INTERRUPT_VOLUME_GENERATION, 1, "revoke-window")
+    namespace = current[64:96]
+    if current != interrupt_snapshot(namespace, admin_pid, guest_pid,
+                                     generation=generation, revoked_copy=True):
+        raise ValueError("revoke-window current is not the exact revoked copy")
+    if retained != active_snapshot(namespace, admin_principal(admin_pid), principal(guest_pid),
+                                   generation=generation - 1, revision=1,
+                                   content=INTERRUPT_CONTENT):
+        raise ValueError("revoke-window retained version is not the exact Active commit")
+    return {
+        "schema_version": 1,
+        "oracle": f"NAS-IPC-PROBE-1-revoke-window-{stage}",
+        "image_sha256": hashlib.sha256(image).hexdigest(),
+        "volume_generation": REVOKE_INTERRUPT_VOLUME_GENERATION,
+        "core_generation": generation,
+        "status": "Revoked",
+        "epoch": 2,
+        "quota": INTERRUPT_QUOTA,
+        "namespace_count": 1,
+        "authority_history_versions": 1,
+        "retained_ciphertext_bytes": 2 * len(INTERRUPT_CONTENT),
+        "scope_canaries_valid": True,
+        "physical_erasure": "not-assessed",
+        "guest_execution": "not-assessed",
+    }
+
+
+# P04 box 5: each fault stage starts on the passing offline image (Active,
+# core 4, volume 7). The volume service answers `Io` before any device or
+# store access, so the oracle sees the state before the faulted operation:
+# PURGE fault = revoke's WRITE landed, its PURGE did not (the exact
+# revoke-window image); COMMIT fault = nothing landed (the exact offline
+# image; streamed but uncommitted data sectors are not authority state). The
+# cold boots on these images reuse the revoke-repair and resume oracles.
+VOLUME_FAULT_ORACLE = {
+    "fault_purge": (check_revoke_window_image, "revoke_interrupt"),
+    "fault_purge_repair": (check_revoke_window_image, "revoke_repair"),
+    "fault_commit": (check_resume_image, "offline"),
+    "fault_commit_resume": (check_resume_image, "resume"),
+}
+
+
+def check_volume_fault_image(image: bytes, admin_pid: int, guest_pid: int, stage: str) -> dict:
+    """The exact logical image a volume-service `Io` at revoke's PURGE or
+    COMMIT must leave, and the exact image after the cold boot on it."""
+    if stage not in VOLUME_FAULT_ORACLE:
+        raise ValueError("unknown volume-fault stage")
+    check, reused = VOLUME_FAULT_ORACLE[stage]
+    result = check(image, admin_pid, guest_pid, reused)
+    result["oracle"] = f"NAS-IPC-PROBE-1-volume-fault-{stage}"
+    result["physical_erasure"] = "not-assessed"
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--admin-pid", type=int, required=True)
     parser.add_argument("--guest-pid", type=int, required=True)
     parser.add_argument("--normal-sha256")
-    parser.add_argument("--stage", choices=sorted(INTERRUPT_VOLUME_GENERATION))
+    parser.add_argument("--stage", choices=sorted((*INTERRUPT_VOLUME_GENERATION, *REVOKE_STAGES,
+                                                   *VOLUME_FAULT_ORACLE)))
     args = parser.parse_args()
     try:
         with args.image.open("rb") as stream:
@@ -289,7 +386,10 @@ def main() -> int:
         if args.stage:
             if args.normal_sha256:
                 raise ValueError("--normal-sha256 applies only to the normal/cold oracle")
-            result = check_interrupted_image(image, args.admin_pid, args.guest_pid, args.stage)
+            check = (check_revoke_window_image if args.stage in REVOKE_STAGES
+                     else check_volume_fault_image if args.stage in VOLUME_FAULT_ORACLE
+                     else check_interrupted_image)
+            result = check(image, args.admin_pid, args.guest_pid, args.stage)
         else:
             result = check_image(image, args.admin_pid, args.guest_pid, args.normal_sha256)
     except (OSError, ValueError) as error:

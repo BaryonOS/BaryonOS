@@ -98,6 +98,10 @@ clean_st:
  mov rax,0x100000006
  cmp rdx,rax
  je abi_ready
+ // native-ai-job with process-memory (L01 R9 slice 3) reports info 7.
+ mov rax,0x100000007
+ cmp rdx,rax
+ je abi_ready
  mov rax,0x10000000a
  cmp rdx,rax
  jne failure

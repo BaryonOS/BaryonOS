@@ -46,7 +46,7 @@ Counts: native 0 → 1, host 0 → 0, none 31 → 30.
 Contract: "Future operations denied; earlier external copies noted separately".
 
 Evidence: `docs/verification/n04-native-revoke-20261105/revoke-report.json`,
-SHA-256 `5ee8097baf6932245c8eee9e66fd1e3e0069c0d77f05aab1c00fed11f6249652` (matches
+SHA-256 `504c153281a5e1658279c8bf7e1d02209e0f6d1b75e9744f554616014693e98e` (matches
 that directory's `SHA256SUMS`). Record fields: `passed: true`, `timed_out: false`,
 `raw_qemu_exit: 33`, `case: revoke`, `kernel_feature: test-net-service-revoke`,
 `source_commit: a2a89daf21ffe3b407919955563bc5d1e72b540c`, `source_sha256:

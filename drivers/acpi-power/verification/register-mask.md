@@ -13,7 +13,7 @@ idempotent. De tweede test controleert dat een afwezige PM1b-bank de primaire
 instelling niet verandert. Geen register wordt werkelijk gelezen/geschreven.
 
 ```sh
-export PATH=/home/simon/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
+export PATH=<home>/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
 export CC=/tmp/nieuw-os-c-toolchain/bin/cc
 export CARGO_TARGET_DIR="$PWD/build/acpi-mask"
 cargo +1.90.0 test --offline --locked --manifest-path drivers/acpi-power/Cargo.toml
@@ -45,8 +45,8 @@ gebruikt. De bestanden waren aanwezig en hun hashes kwamen exact overeen
 met het bewaarde captureverslag:
 
 ```sh
-export NOS_ACPI_FADT=/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/fadt.bin
-export NOS_ACPI_DSDT=/home/simon/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/dsdt.bin
+export NOS_ACPI_FADT=<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/fadt.bin
+export NOS_ACPI_DSDT=<home>/.copilot/session-state/b6c80d1bf5744c2e81c568572bf7c83d/files/h05-fw3/dsdt.bin
 export NOS_ACPI_FADT_ADDRESS=2142736384 NOS_ACPI_DSDT_ADDRESS=2142740480
 cargo +1.90.0 test --offline --locked --manifest-path drivers/acpi-power/Cargo.toml -- --ignored --exact tests::validates_external_qemu_tables_and_rejects_mutations
 ```
@@ -67,3 +67,31 @@ discovery, ACPI-method interpreter of autorisatie bewezen. Geen nieuwe VM-,
 fysieke of menselijke tests; librarybuild is geen uitvoering. Geen nieuw
 criterium/scorepunten; centraal assessment bij integrator.
 Revert van tests/bewijs raakt productiegedrag niet.
+
+## Sanitisation note
+
+Sanitisation note (2026-12-03T10:24Z): the local account's home path was replaced in place
+with the placeholder `<home>/` under the C1 route of the owner sanitisation
+decision (#667 issuecomment-7342729293). Rule R: each home-directory prefix of the local
+account becomes `<home>/`; substitutions: 3. No other byte of the prior content
+changed. This note is appended after it; the bytes before the blank line that
+precedes this heading equal R(original).
+
+Original bytes at base commit `53f26b44668067ce802620d42b4fec9bfa5bca9a`: git blob ID `8df5c5f71b03d29cfffc94aa103e1b3701106061`,
+SHA-256 `e6720fd572ee4e107cdba0cfe42f04014c0323fb94575a5d582f2b1c5c51456b`. The new blob ID and SHA-256 of this file are recorded in
+pull request #770 and its D3 assessment, because a file cannot record its own
+hash.
+
+This file is listed in no `SHA256SUMS` or manifest and no signature or
+accepted criterion cites it. Its original blob ID is named only in five dated
+issue274 inventories, which keep that original blob ID as a statement about
+their own pinned commit; no workflow runs the issue274 checkers:
+
+- `docs/verification/issue274-archive-entrypoints-20261118/coverage.json` (pinned to `221d0322fe4a53070eec72982d8382f4ee1cf47f`)
+- `docs/verification/issue274-combined-language-20261118/coverage.json` (pinned to `2073e4affd8a46a4bd0a1b95bcb06f7c2b0062c2`)
+- `docs/verification/issue274-combined-language-20261118/collector.json` (pinned to `2073e4affd8a46a4bd0a1b95bcb06f7c2b0062c2`)
+- `docs/verification/issue274-hardened-integrity-20261118/output/coverage.json` (pinned to `c99c872d2a93372f1a514495153deaba7517bbd7`)
+- `docs/verification/issue274-language-coverage-20261118/coverage.json` (pinned to `68757cd2a2f313972609f9573f6cc10d45541b85`)
+
+The original bytes verify at base commit `53f26b44668067ce802620d42b4fec9bfa5bca9a` and at each inventory's own
+pin. This is a sanitised file, not the original.

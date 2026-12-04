@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "26f932facc22dd57b9ef84ab54e3c9eb710f6b7c",
+  "assessment_basis": "parent_commit",
+  "branch": "a/golf-3-box3-receipt",
+  "task": "A GOLF-3 box 3 (#667): durable receipt for the landed session-principal evidence (#842)",
+  "previous_score": 46,
+  "criteria": [
+    "A03"
+  ],
+  "summary": "46/100 unchanged. Adds docs/verification/golf-receipts-20261203/golf-3-a03.json in the baryonos.golf-receipt.v1 schema from #845. Source: merge_group run 47181637934, ci.yml#qemu-smoke job 144522223459, artifact qemu-smoke-evidence-reports 15763865619 (expiring 2026-12-06T19:11:02Z). Landed commit 26f932fa equals the merge-group commit, tree b0b41dfa. Hashes: kernel 50640f32, loader 0065fdf6, app a5016e6e, OVMF CODE and VARS, source fingerprint v3 a55deaae, serial 1eee0109 (from the preserve receipt) and stderr (0 bytes). Profile: test-session-principal, normal case. Raw exit 33; six markers once each; artifact_binding_passed true. Retention exception none; attestation not available. R gave GO on the values (#536 issuecomment-7389839705). The receipt validates against the schema. It accepts nothing. Still open: per-negative markers N1-N15, a hosted raw-35 red control and KS1-KS7, so A03 acceptance is unchanged."
+}

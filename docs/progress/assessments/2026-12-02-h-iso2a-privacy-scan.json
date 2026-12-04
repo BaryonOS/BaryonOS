@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "d85ebf8bc05bf6602839429f30a15cbd766a863f",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/h-iso2a-privacy-scan",
+  "task": "Privacy scan for physical evidence and public diffs (ADR-HW-PRIVACY-ISOLATION-20261202 part B, stage 4 of the evidence pipeline), slice ISO-2a",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Tooling only: tools/hw_evidence.py gains a two-tier privacy scan (public rules for any repository text, physical rules for evidence directories) that every record directory must pass before signature checks. No criterion, implementation state or evidence changes; no physical protocol is ready and no physical evidence exists."
+}
