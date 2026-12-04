@@ -1,11 +1,11 @@
 {
   "date": "2026-12-04",
-  "source_commit": "f72d40910334b465d9554004b2cf91f95beeb40e",
+  "source_commit": "279bc919e046e5a632c570e0fc0618fc848993fc",
   "assessment_basis": "parent_commit",
   "branch": "k/ks-session-lifecycle-cases",
   "task": "A03 KS session-end TEST cases (#536): KS4/N8a/N8b, KS5, N5B, N15, Q2/N7 and the I5 issuer-exit expected-negative mutant, following KS1 and KS3.",
   "previous_score": 46,
-  "summary": "46/100 unchanged. On source commit f72d4091, the KS TEST injector binds each D2-D4 negative to the boot volume's never-reused PID, live slot and volume role before dispatch; its runner pins an identity marker. All 15 ordinary task-grant profiles, session-principal normal and the baseline smoke exited raw 33; the dedicated I5 issuer-exit negative exited raw 35 with the required order, no timeout and unchanged seeded image. The task-grant and session-principal runners accepted their results; 15 host oracle, 80 broker and 126 capability-core tests passed (one capability-core test ignored). Full kernel Clippy exited 101 with 17 existing errors outside this diff. I5 issuer fault, KS2, KS6, KS7, product session-service integration, physical hardware, B's exact-head delta recheck and hosted CI/ECC remain open. A03 remains open; this assessment claims no criterion.",
+  "summary": "46/100 unchanged. On source commit 279bc919, the TEST injector still binds D2-D4 negatives to the boot volume never-reused PID, live slot and volume role before dispatch and the runner pins that identity marker. The dedicated I5 issuer-exit route emits an exit-only marker before the fixed KS_ISSUER_ENDED raw-35 terminal marker; the fault hook does not emit that witness. The runner requires the ordered witness and host negatives reject its absence, duplication or reordering, including a fault-shaped raw-35 result. All 16 task-grant native profiles passed their expected raw codes and accepted markers (15 raw 33, I5 raw 35); session-principal normal passed raw 33. Sixteen host oracle tests, 80 broker tests and 126 capability-core tests passed (one capability-core test ignored). SDK Clippy, both format checks, progress check and diff check passed. Kernel all-targets Clippy exited 101 on 17 existing errors outside this diff. I5 issuer fault injection, KS2, KS6, KS7, product session-service integration, physical hardware, B exact-head delta review, hosted CI and ECC disposition remain open. A03 remains open; this assessment claims no criterion.",
   "criteria": [
     "A03"
   ]
