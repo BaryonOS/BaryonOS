@@ -299,7 +299,7 @@ impl LocalBinding {
             Ingress::Guest => self.guest_pid,
             Ingress::Viewer => self.viewer_pid,
         };
-        if actual_sender != expected {
+        if expected == 0 || actual_sender != expected {
             return Err(Error::Denied);
         }
         Ok(Self::principal(expected))

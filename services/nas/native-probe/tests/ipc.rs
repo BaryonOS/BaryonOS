@@ -581,6 +581,19 @@ fn screen_session(pid: u64) -> Option<[u64; 5]> {
 }
 
 #[test]
+fn unbound_viewer_rejects_zero_sender() {
+    let binding = LocalBinding::new(11, 12).unwrap();
+    assert_eq!(
+        binding.caller(Ingress::Viewer, 0).err(),
+        Some(Error::Denied)
+    );
+    assert_eq!(
+        binding.caller(Ingress::Viewer, 13).err(),
+        Some(Error::Denied)
+    );
+}
+
+#[test]
 fn viewer_ingress_runs_only_usage_and_never_changes_state() {
     let mut work = Box::new(Workspace::new());
     let binding = LocalBinding::new(11, 12).unwrap().with_viewer(13).unwrap();
