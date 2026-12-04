@@ -38,8 +38,10 @@ The cause and R03 reproduction remain open. The
 [20-entry package map](../../legal/j20-package-files.json) reconciles every
 top-level file with the exact packager route, manifest digest and selected
 source commit; ten repository files match the packaged bytes. This is a
-file-level map. Complete linked-crate, firmware-module and generated-output
-provenance remains open.
+file-level map. The [exact OVMF parser listing](../../legal/j20-ovmf-modules.json)
+identifies 126 EFI entries (103 distinct names) but reports an unparsed tail;
+module-to-source and linked-library reconciliation remains open. Complete
+linked-crate and generated-output provenance also remains open.
 
 J-10 [F1](../../legal/j10-f1-public-qemu-apt.md) assesses the public
 `ci-qemu-apt-20261111-r2` release; [F2](../../legal/j10-f2-ovmf-source.md)
