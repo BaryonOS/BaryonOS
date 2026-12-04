@@ -430,6 +430,9 @@ fn run() -> Result<(), ()> {
         HELPER => {
             session_probe::helper();
             client.wait(STATUS_GO)?;
+            if support::word(ASK_FLAG) == 1 {
+                client.ask()?;
+            }
             client.call(OP_READ, OBJECT_ONE)?;
             client.call(OP_CLOSE, OBJECT_ONE)?;
             client.wait(STATUS_GO)?;

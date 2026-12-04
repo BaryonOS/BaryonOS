@@ -102,6 +102,8 @@ PROBE = ("TASKGRANT:SESSION_BOOTSTRAP:PASS", "TASKGRANT:SESSION_OF:PASS",
          "TASKGRANT:SESSION_N2:PASS", "TASKGRANT:SESSION_N3:PASS",
          "TASKGRANT:SESSION_ISSUE_ABSENT:PASS")
 ASK_ROUTE = "TASKGRANT:ASK_ROUTE:PASS"
+N7_ASK = "TASKGRANT:N7_OTHER_USER_ASK:PASS"
+ASK_CASES = ("volume-ask", "volume-ask-denied", "volume-ask-timeout")
 # Explicit per volume case: the outcome markers and the case marker.
 VOLUME_CASES = {"volume": (VOLUME_NORMAL, "TASKGRANT:CASE:VOLUME:PASS"),
                 "volume-denied": (DENIED, "TASKGRANT:CASE:VOLUME_DENIED:PASS"),
@@ -109,11 +111,11 @@ VOLUME_CASES = {"volume": (VOLUME_NORMAL, "TASKGRANT:CASE:VOLUME:PASS"),
                                            "TASKGRANT:CASE:VOLUME_SESSION_OBSERVE:PASS"),
                 # A03 slice 1: the owner's grants come from OP_ASK through the
                 # TEST dialog stub (allow or explicit deny), not fixture words.
-                "volume-ask": (VOLUME_NORMAL + (ASK_ROUTE,), "TASKGRANT:CASE:VOLUME_ASK:PASS"),
-                "volume-ask-denied": (DENIED + (ASK_ROUTE,),
+                "volume-ask": (VOLUME_NORMAL + (ASK_ROUTE, N7_ASK), "TASKGRANT:CASE:VOLUME_ASK:PASS"),
+                "volume-ask-denied": (DENIED + (ASK_ROUTE, N7_ASK),
                                       "TASKGRANT:CASE:VOLUME_ASK_DENIED:PASS"),
                 # D3: the silent stub; the deadline is the labelled TEST value.
-                "volume-ask-timeout": (DENIED + (ASK_ROUTE,),
+                "volume-ask-timeout": (DENIED + (ASK_ROUTE, N7_ASK),
                                        "TASKGRANT:CASE:VOLUME_ASK_TIMEOUT:PASS")}
 NUMERIC = re.compile(r"TASKGRANT:[A-Z0-9_]+:[0-9]{20}")
 VOLUME_NUMBERS = frozenset(f"TASKGRANT:{label}:" for label in (
@@ -124,6 +126,7 @@ KS_NUMBERS = frozenset(f"TASKGRANT:{label}:" for label in ("STARTUP_DISK_READS",
 SERVE_CALLS = "TASKGRANT:SESSION_SERVE_CALLS:"
 # Timeout case only: the TEST deadline, printed so the evidence labels it.
 TEST_DEADLINE = "TASKGRANT:ASK_TEST_DEADLINE_TICKS:"
+N7_HELPER_OF = "TASKGRANT:N7_HELPER_SESSION_OF:"
 OWNER = "TASKGRANT:OWNER_COUNTER:"
 HELPER = "TASKGRANT:HELPER_COUNTER:"
 
@@ -202,10 +205,13 @@ def main() -> int:
             raise ValueError("session probe markers outside volume-session-observe")
         expected_numbers = (KS_NUMBERS if ks else
                             VOLUME_NUMBERS | ({SERVE_CALLS} if probe else set())
+                            | ({N7_HELPER_OF} if args.case in ASK_CASES else set())
                             | ({TEST_DEADLINE} if args.case == "volume-ask-timeout" else set())
                             if volume else {OWNER, HELPER})
         if set(numbers) != expected_numbers:
             raise ValueError("unexpected numeric evidence labels")
+        if args.case in ASK_CASES and numbers[N7_HELPER_OF] != 5:
+            raise ValueError("N7 helper session_of count mismatch")
         if structural != required:
             raise ValueError("task-grant evidence sequence mismatch")
         if volume:

@@ -55,6 +55,19 @@ class FixtureProfileTests(unittest.TestCase):
         # The broker and the client (owner, helper and dialog) share one build.
         self.assertEqual(env["NOS_KEYRING_SERVICE_ELF"], env["NOS_SYSTEM_APP_ELF"])
 
+    def test_n7_ask_profiles_pin_the_cross_user_denial(self):
+        import run_task_grant
+
+        self.assertEqual(set(run_task_grant.ASK_CASES), {
+            "volume-ask", "volume-ask-denied", "volume-ask-timeout",
+        })
+        for case, (markers, _) in run_task_grant.VOLUME_CASES.items():
+            if case in run_task_grant.ASK_CASES:
+                self.assertIn(run_task_grant.N7_ASK, markers)
+            else:
+                self.assertNotIn(run_task_grant.N7_ASK, markers)
+        self.assertEqual(run_task_grant.N7_HELPER_OF, "TASKGRANT:N7_HELPER_SESSION_OF:")
+
 
 class KsProfileTests(unittest.TestCase):
     """B I4a/I4b (#536): the KS TEST issuer is a leaf Cargo feature on the non-ask

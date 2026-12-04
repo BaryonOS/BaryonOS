@@ -43,6 +43,8 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
     };
     #[cfg(feature = "test-task-grant-volume-ks")]
     super::system::ks::count(slot, number, rax);
+    #[cfg(feature = "test-task-grant-volume-ask")]
+    super::system::n7_count(state, slot, number, args, rax);
     #[cfg(any(
         feature = "test-task-grant-volume-session-observe",
         feature = "native-system-nas-probe"

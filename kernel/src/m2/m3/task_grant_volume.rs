@@ -31,6 +31,8 @@ use capability_core::{
     BlockScope, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, MAX_PROCESSES, RECV, SEND,
     SESSION_ACTIVE, SESSION_ISSUE, SESSION_OBSERVE,
 };
+#[cfg(feature = "test-task-grant-volume-ask")]
+use core::sync::atomic::{AtomicU64, Ordering};
 
 const BROKER: usize = 0;
 const OWNER: usize = 1;
@@ -75,9 +77,24 @@ const VERDICT: u64 = 184;
 const PROMPTS: u64 = 192;
 const PROMPT_LOG: u64 = 200;
 const SESSION_MISMATCH: u64 = 272;
-/// Owner words in ask mode: the ask flag and its two `OP_ASK` statuses.
+/// Client words in ask mode: the ask flag and `OP_ASK` statuses.
 const ASK_FLAG: u64 = 80;
 const ASK_STATUS: u64 = 344;
+/// Kernel-counted broker `session_of` calls on the helper's manifest PID.
+#[cfg(feature = "test-task-grant-volume-ask")]
+static N7_HELPER_OF: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(feature = "test-task-grant-volume-ask")]
+pub(super) fn n7_count(s: &State, slot: usize, number: u64, args: [u64; 6], rax: i64) {
+    if slot == BROKER
+        && number == session::SESSION_OF
+        && args[1] == s.processes[HELPER].pid
+        && rax == 0
+    {
+        N7_HELPER_OF.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// Broker word: dialog messages the route refused.
 const DIALOG_REFUSED: u64 = 624;
 /// K case only, written by the kernel before start (layout agreed with A on
@@ -468,8 +485,10 @@ pub(super) fn manifest(s: &mut State) {
         ] {
             put(s, DIALOG, offset, value);
         }
-        // The owner asks where the fixture grant words stood.
+        // The owner asks where the fixture grant words stood. N7 also asks
+        // from the helper's different user session after the first GO.
         put(s, OWNER, ASK_FLAG, 1);
+        put(s, HELPER, ASK_FLAG, 1);
     }
     if !DENIED && !ASK {
         // FIXTURE standing in for the trusted dialog: owner, object 1,
@@ -618,13 +637,11 @@ fn entry(pid: u64, op: u64, object: u64, status: u64) -> u64 {
     (pid << 32) | (op << 24) | (object << 16) | status
 }
 
-/// Ask cases (dialog spec sections 5 and 8, D1/D2/D18 subset): the owner's two
-/// `OP_ASK`s in the broker's ask log, cross-checked against the TEST dialog
-/// stub's own prompt log and the owner's received statuses. Allow: both are
-/// prompted and granted. Explicit deny (`verdict` 2): the first is prompted
-/// and denied; the second falls inside the cool-down and is denied with zero
-/// prompts.
-fn ask_evidence(s: &State, owner: ClientEvidence) {
+/// Ask cases (dialog spec sections 5 and 8, D1/D2/D18 and N7 subset): the
+/// owner's two asks surround one cross-user helper ask. The helper is denied
+/// immediately without a prompt or volume call. The TEST dialog log and both
+/// client status words are checked independently of the broker's ask log.
+fn ask_evidence(s: &State, owner: ClientEvidence, helper: ClientEvidence) {
     // Explicit deny and timeout both start the cool-down: the second ask is
     // denied with zero prompts. Only the timeout's prompt log records no verdict.
     let (status, verdict, second) = if ASK_TIMEOUT {
@@ -638,9 +655,10 @@ fn ask_evidence(s: &State, owner: ClientEvidence) {
     let prompt = (owner.pid << 32) | (1 << 16) | (RIGHT_READ << 8) | verdict;
     let prompts = 1 + second;
     for (offset, value) in [
-        (ASK_LOG, 2),
+        (ASK_LOG, 3),
         (ASK_LOG + 8, asked(1)),
-        (ASK_LOG + 16, asked(second)),
+        (ASK_LOG + 16, entry(helper.pid, OP_ASK, 1, NO)),
+        (ASK_LOG + 24, asked(second)),
         (DIALOG_REFUSED, 0),
     ] {
         if word(s, BROKER, offset) != value {
@@ -656,7 +674,18 @@ fn ask_evidence(s: &State, owner: ClientEvidence) {
             && word(s, DIALOG, SESSION_MISMATCH) == 0,
         b"ASK_DIALOG",
     );
-    require(owner.asks == [status; 2], b"ASK_STATUSES");
+    require(
+        owner.asks == [status; 2] && helper.asks == [NO, 0],
+        b"ASK_STATUSES",
+    );
+    #[cfg(feature = "test-task-grant-volume-ask")]
+    {
+        // Four ordinary helper requests each query its binding; the cross-user
+        // ask adds one. Counted in the kernel syscall path, not by ring 3.
+        let helper_of = N7_HELPER_OF.load(Ordering::Relaxed);
+        print_number(b"TASKGRANT:N7_HELPER_SESSION_OF:", helper_of);
+        require(helper_of == 5, b"N7_SESSION_OF");
+    }
 }
 
 pub(super) fn poll(s: &mut State) -> Option<*const u64> {
@@ -724,7 +753,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         fail(b"NO_BASELINE");
     };
     if ASK {
-        ask_evidence(s, owner_evidence);
+        ask_evidence(s, owner_evidence, helper_evidence);
     } else {
         // Condition (b): no ask was logged in the cases without a dialog.
         require(word(s, BROKER, ASK_LOG) == 0, b"ASK_LOG");
@@ -883,7 +912,7 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
         );
     }
     if ASK {
-        serial::write(b"TASKGRANT:ASK_ROUTE:PASS\n");
+        serial::write(b"TASKGRANT:ASK_ROUTE:PASS\nTASKGRANT:N7_OTHER_USER_ASK:PASS\n");
     }
     if ASK_TIMEOUT {
         // Labelled TEST value, not the product deadline (spec section 6).
