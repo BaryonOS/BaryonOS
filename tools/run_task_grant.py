@@ -100,9 +100,10 @@ KS_CASES = {"volume-ks1": (KS1, "TASKGRANT:CASE:VOLUME_KS1:PASS"),
 # B I5: an issuer exit or fault before the case ends is terminal (raw 35).
 KS_ISSUER_ENDED = "TASKGRANT:FAIL:KS_ISSUER_ENDED"
 I5_READY = "TASKGRANT:KS_I5_ISSUER_READY:PASS"
+I5_EXIT = "TASKGRANT:KS_I5_ISSUER_EXIT:OBSERVED"
 I5_CASE = "volume-ks-i5"
 I5_REQUIRED = BOOT + (KS_INJECTED_IDENTITY,) + VOLUME_START + ("TASKGRANT:MANIFEST:PASS",
-                                     I5_READY, KS_ISSUER_ENDED)
+                                     I5_READY, I5_EXIT, KS_ISSUER_ENDED)
 # Only the K case may print these; the other volume cases must not.
 PROBE = ("TASKGRANT:SESSION_BOOTSTRAP:PASS", "TASKGRANT:SESSION_OF:PASS",
          "TASKGRANT:SESSION_N2:PASS", "TASKGRANT:SESSION_N3:PASS",
@@ -150,8 +151,9 @@ def verify_i5_guest(guest: dict) -> None:
             or guest.get("artifact_binding_passed") is not True):
         raise ValueError("I5 expected-red guest outcome or artifact binding mismatch")
     lines = without_acpi_diagnostics(guest.get("stdout", "")).splitlines()
-    if lines.count(I5_READY) != 1 or lines.count(KS_ISSUER_ENDED) != 1:
-        raise ValueError("I5 ready/failure marker missing or duplicated")
+    if (lines.count(I5_READY) != 1 or lines.count(I5_EXIT) != 1
+            or lines.count(KS_ISSUER_ENDED) != 1):
+        raise ValueError("I5 ready/exit/failure marker missing or duplicated")
     if any("PANIC" in line or ("FAIL" in line and line != KS_ISSUER_ENDED) for line in lines):
         raise ValueError("I5 unrelated failure or panic")
     if any(line in ("TASKGRANT:PASS", "M1:PASS")
@@ -227,7 +229,8 @@ def main() -> int:
         if i5:
             verify_i5_guest(guest)
         else:
-            if I5_READY in guest.get("stdout", "") or KS_ISSUER_ENDED in guest.get("stdout", ""):
+            if any(marker in guest.get("stdout", "")
+                   for marker in (I5_READY, I5_EXIT, KS_ISSUER_ENDED)):
                 raise ValueError("I5 marker in a normal task-grant case")
             if guest.get("passed") is not True or guest.get("raw_qemu_exit") != 33:
                 raise ValueError("guest did not pass")

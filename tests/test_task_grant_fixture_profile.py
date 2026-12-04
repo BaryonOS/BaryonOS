@@ -181,12 +181,16 @@ class I5RunnerTests(unittest.TestCase):
         from common import with_acpi_markers
 
         good = list(with_acpi_markers(run_task_grant.I5_REQUIRED))
+        ready = good.index(run_task_grant.I5_READY)
+        witness = good.index(run_task_grant.I5_EXIT)
         for name, markers in (
-            ("missing-ready", good[:-2] + good[-1:]),
+            ("missing-ready", good[:ready] + good[ready + 1:]),
             ("missing-failure", good[:-1]),
-            ("duplicate-ready", good[:-1] + good[-2:]),
+            ("duplicate-ready", good[:ready + 1] + [run_task_grant.I5_READY] + good[ready + 1:]),
+            ("duplicate-exit-witness", good[:witness + 1] + [run_task_grant.I5_EXIT] + good[witness + 1:]),
             ("duplicate-failure", good + good[-1:]),
-            ("reversed", good[:-2] + list(reversed(good[-2:]))),
+            ("reversed-witness-failure", good[:-2] + list(reversed(good[-2:]))),
+            ("witness-before-ready", good[:-3] + [run_task_grant.I5_EXIT, run_task_grant.I5_READY, good[-1]]),
             ("missing-boot", good[1:]),
             ("extra-marker", good + ["TASKGRANT:KS_ISSUER_GATE:PASS"]),
         ):
@@ -196,6 +200,15 @@ class I5RunnerTests(unittest.TestCase):
         early["stdout"] = "TASKGRANT:KS_I5_ISSUER_READY:PASS\n" + early["stdout"]
         with self.assertRaises(ValueError):
             run_task_grant.verify_i5_guest(early)
+
+    def test_fault_after_ready_cannot_pass_as_issuer_exit(self):
+        import run_task_grant
+        from common import with_acpi_markers
+
+        fault = list(with_acpi_markers(run_task_grant.I5_REQUIRED))
+        fault.remove(run_task_grant.I5_EXIT)
+        with self.assertRaises(ValueError):
+            run_task_grant.verify_i5_guest(self.guest(fault))
 
     def test_other_fail_panic_pass_and_numeric_evidence_are_rejected(self):
         import run_task_grant

@@ -590,7 +590,7 @@ pub(super) fn manifest(s: &mut State) {
 pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
     #[cfg(feature = "test-task-grant-volume-ks")]
     if slot == SERVICE {
-        ks::issuer_ended();
+        ks::issuer_exited(s);
     }
     let index = match slot {
         OWNER => 0,
@@ -1229,6 +1229,21 @@ pub(super) mod ks {
             && first == issuer
             && !holds(e, DERIVE, issuer)
             && !holds(e, TRANSFER, issuer)
+    }
+
+    /// B I5: only the armed, ready issuer's zero-code exit gets an exit
+    /// witness. Faults and other exits retain the same terminal failure.
+    pub(super) fn issuer_exited(_s: &State) -> ! {
+        #[cfg(feature = "test-task-grant-volume-ks-i5")]
+        if word(_s, SERVICE, S_I5_READY) == 1
+            && word(_s, SERVICE, S_CUE) == 1
+            && _s.last_event.pid == _s.processes[SERVICE].pid
+            && _s.last_event.vector == 128
+            && _s.last_event.code == 0
+        {
+            serial::write(b"TASKGRANT:KS_I5_ISSUER_EXIT:OBSERVED\n");
+        }
+        issuer_ended()
     }
 
     /// B I5: an issuer exit or fault before the case ends is terminal (raw 35).
