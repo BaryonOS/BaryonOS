@@ -151,6 +151,8 @@ ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load")
 KERNEL_FEATURES += list(ARTIFACT_FEATURES)
 # B02 box 2 slice 1: REL-05 S7 anchor_read over the CRB fixture (own line, same reason).
 KERNEL_FEATURES += ["native-tpm-s7-anchor"]
+# B02 box 2 slice 2: opt-in domain-0 compare-and-extend, still TEST-only.
+KERNEL_FEATURES += ["test-tpm-s7-anchor-extend"]
 
 
 def inspect_elf(path):
@@ -358,7 +360,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if not qsim_report.get("passed") or sha256(output / "qsim-job-native.elf") != qsim_report["binary_sha256"]:
             raise ValueError("Native qsim job executable failed its artifact gate")
         extra_env = {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}
-    elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent", "native-tpm-s7-anchor"):
+    elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
+                           "native-tpm-s7-anchor", "test-tpm-s7-anchor-extend"):
         from build_users import inspect_user
         app_target = TARGET / "ipc-wait-app"
         run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/ipc-wait-probe/build.py")],
@@ -557,9 +560,15 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             extra_env["NOS_M6C_ELF"] = str(build_users("m6c", sdk_runtime=use_sdk,
                 document_session=use_document_session).resolve())
     # B04: a --config rustflags array appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
-    remaps = json.dumps(path_remaps(environment()))
+    remaps = path_remaps(environment())
     for package, target, feature in (("os-loader", "x86_64-unknown-uefi", loader_feature), ("os-kernel", "x86_64-unknown-none", kernel_feature)):
-        args = ["cargo", "+1.100.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={remaps}",
+        flags = remaps
+        if package == "os-kernel" and kernel_feature == "test-tpm-s7-anchor-extend":
+            # update-core brings the same pinned crypto dependencies as the UEFI
+            # loader. This TEST profile needs their portable backend on bare metal.
+            flags = remaps + ["--cfg", 'curve25519_dalek_backend="serial"',
+                              "--cfg", 'sha2_backend="soft"']
+        args = ["cargo", "+1.100.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
                 "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:
             args += ["--features", feature]
@@ -602,7 +611,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["ai_job"] = qsim_report
         elif kernel_feature in ARTIFACT_FEATURES:
             manifest["ai_artifact"] = qsim_report
-        elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent", "native-tpm-s7-anchor"):
+        elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
+                               "native-tpm-s7-anchor", "test-tpm-s7-anchor-extend"):
             manifest["ipc_wait"] = qsim_report
         elif kernel_feature == "test-h03-audio-bootstrap":
             manifest["h03_audio_bootstrap"] = qsim_report
