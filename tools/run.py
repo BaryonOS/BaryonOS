@@ -74,8 +74,15 @@ def _open_directory_beneath_root(path):
 def _fd_sha256(descriptor):
     digest = hashlib.sha256()
     os.lseek(descriptor, 0, os.SEEK_SET)
-    while chunk := os.read(descriptor, 1024 * 1024):
+    remaining = ARTIFACT_IMAGE_BYTES
+    while remaining:
+        chunk = os.read(descriptor, min(1024 * 1024, remaining))
+        if not chunk:
+            raise ValueError("artifact snapshot ended while hashing")
         digest.update(chunk)
+        remaining -= len(chunk)
+    if os.read(descriptor, 1):
+        raise ValueError("artifact snapshot grew while hashing")
     os.lseek(descriptor, 0, os.SEEK_SET)
     return digest.hexdigest()
 
@@ -224,13 +231,13 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             try:
                 os.mkdir(run_dir.name, mode=0o700, dir_fd=run_root)
                 output_dir = os.open(run_dir.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=run_root)
-                try:
-                    artifact_fd, artifact_image_initial = snapshot_artifact_image(artifact_readonly_image, output_dir)
-                    resources.callback(os.close, artifact_fd)
-                finally:
-                    os.close(output_dir)
+                resources.callback(os.close, output_dir)
+                artifact_fd, artifact_image_initial = snapshot_artifact_image(artifact_readonly_image, output_dir)
+                resources.callback(os.close, artifact_fd)
             finally:
                 os.close(run_root)
+            display_run_dir = run_dir
+            run_dir = Path(f"/proc/self/fd/{output_dir}")
             artifact_image = run_dir / "artifact-image.raw"
         else:
             run_dir.mkdir(parents=True)
@@ -277,7 +284,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         shutil.copy2(code, run_dir / "OVMF_CODE.fd")
         # Use paths relative to cwd: drive-letter colons and commas are not passed
         # through QEMU's file-option parser, and the FAT tree cannot change mid-run.
-        run_rel = run_dir.relative_to(ROOT).as_posix()
+        run_rel = str(run_dir) if artifact_fd is not None else run_dir.relative_to(ROOT).as_posix()
         args = [qemu, "-machine", machine, "-accel", f"tcg,thread={tcg_threads}", "-cpu", "qemu64", "-smp", str(cpus), "-m", f"{memory_mib}M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
                 "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={run_rel}/OVMF_CODE.fd",
                 "-drive", f"if=pflash,unit=1,format=raw,file={run_rel}/OVMF_VARS.fd",
@@ -359,7 +366,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
                 timed_out = usb_control["timed_out"]
             else:
                 result = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, timeout=timeout,
-                                        **({"pass_fds": (artifact_fd,)} if artifact_fd is not None else {}))
+                                        **({"pass_fds": (artifact_fd, output_dir)} if artifact_fd is not None else {}))
                 rc, out, err = result.returncode, result.stdout, result.stderr
         except subprocess.TimeoutExpired as exc:
             timed_out, rc, out, err = True, None, exc.stdout or b"", exc.stderr or b""
@@ -380,7 +387,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
                                       data_required=m5_case not in ("no-device", "reset-timeout"))
             artifacts["test-disk.img"] = sha256(disk_path)
         git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
-        report = {"label": label, "started_utc": started, "duration_s": time.monotonic()-start, "timeout_s": timeout, "timed_out": timed_out, "raw_qemu_exit": rc, "expected_exit": expected_exit, "required_markers": list(required_markers), "forbidden_markers": list(forbidden_markers), "passed": is_success(rc, stdout, timed_out, required_markers=required_markers, expected_exit=expected_exit, forbidden_markers=forbidden_markers), "command": args, "qemu_version": version, "profile": f"development-package; {machine}/qemu64/TCG{'' if tcg_threads == 'single' else '-MT'}/{cpus}CPU/{memory_mib}MiB", "base_commit": git.stdout.strip() if git.returncode == 0 else None, "source_fingerprint_version": 3, "source_sha256": source_hash(), "artifact_sha256": artifacts, "firmware_source": [str(code), str(variables)], "run_directory": str(run_dir), "stdout": stdout, "stderr": stderr}
+        report = {"label": label, "started_utc": started, "duration_s": time.monotonic()-start, "timeout_s": timeout, "timed_out": timed_out, "raw_qemu_exit": rc, "expected_exit": expected_exit, "required_markers": list(required_markers), "forbidden_markers": list(forbidden_markers), "passed": is_success(rc, stdout, timed_out, required_markers=required_markers, expected_exit=expected_exit, forbidden_markers=forbidden_markers), "command": args, "qemu_version": version, "profile": f"development-package; {machine}/qemu64/TCG{'' if tcg_threads == 'single' else '-MT'}/{cpus}CPU/{memory_mib}MiB", "base_commit": git.stdout.strip() if git.returncode == 0 else None, "source_fingerprint_version": 3, "source_sha256": source_hash(), "artifact_sha256": artifacts, "firmware_source": [str(code), str(variables)], "run_directory": str(display_run_dir if artifact_fd is not None else run_dir), "stdout": stdout, "stderr": stderr}
         report.update(expected_artifact_sha256=expected_artifacts, artifact_binding_passed=artifact_binding_passed)
         if virtio_rng:
             report["profile"] += "; virtio-rng-pci 00:06.0 for firmware EFI_RNG_PROTOCOL"
@@ -394,10 +401,21 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
                           volume_initial_sha256=seeded_volume_initial,
                           volume_final_sha256=sha256(seeded_volume))
         if artifact_image is not None:
+            directory_bound = False
+            try:
+                current_directory = _open_directory_beneath_root(display_run_dir)
+                try:
+                    current_info, pinned_info = os.fstat(current_directory), os.fstat(output_dir)
+                    directory_bound = (current_info.st_dev, current_info.st_ino) == (pinned_info.st_dev, pinned_info.st_ino)
+                finally:
+                    os.close(current_directory)
+            except OSError:
+                pass
             report.update(artifact_image_initial_sha256=artifact_image_initial,
                           artifact_image_final_sha256=artifact_image_final,
-                          artifact_image_readonly=True)
-            report["passed"] = report["passed"] and artifact_image_initial == artifact_image_final
+                          artifact_image_readonly=True, artifact_run_directory_bound=directory_bound)
+            report["passed"] = (report["passed"] and directory_bound
+                                and artifact_image_initial == artifact_image_final)
         if usb_hid_case is not None:
             report.update(usb_hid_case=usb_hid_case, usb_control=usb_control and {
                 "trace": usb_control["trace"], "error": usb_control["error"]})
