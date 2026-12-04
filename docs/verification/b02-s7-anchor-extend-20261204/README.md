@@ -33,6 +33,8 @@ built the TEST kernel with the same portable `curve25519-dalek=serial` and
 | `python3 -B tools/run_tpm.py --case anchor-unseeded` | 0 | 33 | Existing unseeded refusal profile passed |
 | `python3 -B tools/run_tpm.py --case normal` | 0 | 33 | Existing CRB property/release profile passed |
 | `python3 -B tools/run_tpm.py --case absent` | 0 | 33 | Existing missing-device refusal profile passed |
+| `python3 -B tools/run_ipc_wait.py` | 0 | 33 | Ordinary IPC-wait profile retained its no-feature refusal |
+| `python3 -B tools/run_tpm.py --case loader-hauth` | 0 | 33, 33 | Existing TEST provision/verify two-boot profile passed |
 
 Each native report has `passed: true`, exact source-input SHA-256, expected and
 raw guest exit 33, and `artifact_binding_passed: true`. The positive anchor
@@ -49,13 +51,15 @@ The six report SHA-256 values, in table order, are
 `ddb680ff4db6815ee5cd24259ad59a18626520fb750f285f483f981799ab9245`,
 `1c3133dfd7a1471915fe9fe3a27dd1f8a4bd3d40b77bc91469ba0fd7eceb042f`,
 and `0519d02eaa1fb5f1f1a303c78f16f0daf6eff4f42990afedbd0489981101e73f`.
+The additional IPC-wait and loader-HAUTH report SHA-256 values are
+`f953fe9f2908c13e41578e4d00b83b601c50825ff21028c057d6c83b923cdff4`
+and `afa69c7e6e471675917060f44218e04a66516237ff1939f0551dc5e429d91dcf`.
 Raw local reports and logs are retained under ignored
 `/tmp/b7-4a008947/build/s7/`; the integrated host-test log is
 `/tmp/b-s7-exact-host-tests.log`.
 
-**Not run:** an ordinary IPC-wait native regression, the loader-HAUTH
-two-boot regression, fault-injected ambiguous `NV_Extend` response followed
-by a fresh read, revocation after submission, `TPM_RC_NV_RATE` injection,
+**Not run:** fault-injected ambiguous `NV_Extend` response followed by a fresh
+read, revocation after submission, `TPM_RC_NV_RATE` injection,
 four-write budget exhaustion, domain-1 storage, instance (`0xB2`), signed
 ENROLL/U13c, relay cold restart, stale-image replay, physical hardware, and
 independent human audit. Hosted exact-head checks and K's kernel/lockfile and

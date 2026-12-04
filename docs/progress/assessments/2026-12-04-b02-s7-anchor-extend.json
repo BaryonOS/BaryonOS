@@ -5,5 +5,5 @@
   "branch": "codex/b02-s7-anchor-extend-slice2-20261204",
   "task": "B02 REL-05 S7 TEST domain-0 native compare-and-extend slice",
   "previous_score": 46,
-  "summary": "46/100 unchanged. Exact-source native QEMU/swtpm anchor-extend and stale-expected refusal passed raw exit 33 with artifact binding; the refusal left the full public TPM state unchanged. Four existing TPM cases also passed raw exit 33, and 23 host tests passed. Domain-1 storage, instance, signed enrollment, recovery, ambiguous-response and budget negatives, hosted evidence, and independent review remain open; B02, B04, and REL-05 are not accepted. Evidence: docs/verification/b02-s7-anchor-extend-20261204/README.md."
+  "summary": "46/100 unchanged. Exact-source native QEMU/swtpm anchor-extend and stale-expected refusal passed raw exit 33 with artifact binding; the refusal left the full public TPM state unchanged. Four existing TPM cases, ordinary IPC-wait and both loader-HAUTH boots also passed raw exit 33, and 23 host tests passed. Domain-1 storage, instance, signed enrollment, recovery, ambiguous-response and budget negatives, hosted evidence, and independent review remain open; B02, B04, and REL-05 are not accepted. Evidence: docs/verification/b02-s7-anchor-extend-20261204/README.md."
 }
