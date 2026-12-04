@@ -49,7 +49,8 @@ FEATURES = {"normal": "native-task-grant", "denied": "test-task-grant-denied",
             "volume-ks1-n15": "test-task-grant-volume-ks1-n15",
             "volume-ks3": "test-task-grant-volume-ks3",
             "volume-ks4": "test-task-grant-volume-ks4",
-            "volume-ks5": "test-task-grant-volume-ks5"}
+            "volume-ks5": "test-task-grant-volume-ks5",
+            "volume-ks-i5": "test-task-grant-volume-ks-i5"}
 # A03 KS (#536; B I1a-I1d, A c7389340632): exact kernel counts per slot and call
 # 0xD0-0xD4, then the NoSys answers; slot 2 is kernel-injected, slot 4 not run.
 KS_NEGATIVE = "0,0,1,1,1"
@@ -97,6 +98,9 @@ KS_CASES = {"volume-ks1": (KS1, "TASKGRANT:CASE:VOLUME_KS1:PASS"),
             "volume-ks5": (KS5, "TASKGRANT:CASE:VOLUME_KS5:PASS")}
 # B I5: an issuer exit or fault before the case ends is terminal (raw 35).
 KS_ISSUER_ENDED = "TASKGRANT:FAIL:KS_ISSUER_ENDED"
+I5_READY = "TASKGRANT:KS_I5_ISSUER_READY:PASS"
+I5_CASE = "volume-ks-i5"
+I5_REQUIRED = BOOT + VOLUME_START + ("TASKGRANT:MANIFEST:PASS", I5_READY, KS_ISSUER_ENDED)
 # Only the K case may print these; the other volume cases must not.
 PROBE = ("TASKGRANT:SESSION_BOOTSTRAP:PASS", "TASKGRANT:SESSION_OF:PASS",
          "TASKGRANT:SESSION_N2:PASS", "TASKGRANT:SESSION_N3:PASS",
@@ -136,6 +140,34 @@ def number(line: str, label: str) -> int:
         raise ValueError(f"malformed numeric evidence: {label}")
     return int(match.group(1))
 
+
+def verify_i5_guest(guest: dict) -> None:
+    """Accept only the deliberate issuer-exit failure, never a guest pass."""
+    if (guest.get("raw_qemu_exit") != 35 or guest.get("expected_exit") != 35
+            or guest.get("timed_out") is not False or guest.get("passed") is not True
+            or guest.get("artifact_binding_passed") is not True):
+        raise ValueError("I5 expected-red guest outcome or artifact binding mismatch")
+    lines = without_acpi_diagnostics(guest.get("stdout", "")).splitlines()
+    if lines.count(I5_READY) != 1 or lines.count(KS_ISSUER_ENDED) != 1:
+        raise ValueError("I5 ready/failure marker missing or duplicated")
+    if any("PANIC" in line or ("FAIL" in line and line != KS_ISSUER_ENDED) for line in lines):
+        raise ValueError("I5 unrelated failure or panic")
+    if any(line in ("TASKGRANT:PASS", "M1:PASS")
+           or (line.startswith("TASKGRANT:CASE:VOLUME_KS") and line.endswith(":PASS"))
+           for line in lines):
+        raise ValueError("I5 normal or KS case pass marker")
+    if any(NUMERIC.fullmatch(line) for line in lines):
+        raise ValueError("I5 unexpected numeric evidence")
+    try:
+        start = lines.index(BOOT[0])
+    except ValueError as error:
+        raise ValueError("I5 boot prefix missing") from error
+    if any(line.startswith(("BOOT:", "KERNEL:", "BOOTINFO:", "KS-", "M2:",
+                            "TASKGRANT:", "M1:")) for line in lines[:start]):
+        raise ValueError("I5 marker before boot")
+    if tuple(lines[start:]) != I5_REQUIRED:
+        raise ValueError("I5 boot/ready/issuer-ended sequence mismatch")
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", choices=tuple(FEATURES), required=True)
@@ -158,8 +190,11 @@ def main() -> int:
     manifest = json.loads((BUILD / "manifest.json").read_text())
     if manifest.get("kernel_feature") != feature or manifest.get("source_sha256") != frozen:
         raise ValueError("build the selected current task-grant profile first")
+    i5 = args.case == I5_CASE
     ks = args.case in KS_CASES
-    if ks:
+    if i5:
+        required = I5_REQUIRED
+    elif ks:
         cases, case_marker = KS_CASES[args.case]
         required = (BOOT + VOLUME_START + ("TASKGRANT:MANIFEST:PASS",) + cases
                     + ("TASKGRANT:CLEANUP:PASS", case_marker) + END[1:])
@@ -179,41 +214,44 @@ def main() -> int:
             esp=BUILD / "esp",
             timeout=60,
             required_markers=with_acpi_markers(required),
-            expected_exit=33,
-            forbidden_markers=("FAIL", "PANIC"),
+            expected_exit=35 if i5 else 33,
+            forbidden_markers=("PANIC", "TASKGRANT:PASS", "M1:PASS") if i5 else ("FAIL", "PANIC"),
             expected_kernel_sha256=manifest["kernel"]["sha256"],
             expected_loader_sha256=manifest["loader"]["sha256"],
             volume_variant="seeded-read" if volume else None,
         )
         report["guest"] = guest
-        if ks and KS_ISSUER_ENDED in guest.get("stdout", ""):
-            raise ValueError("I5: the TEST issuer ended before the case ended")
-        if guest.get("passed") is not True or guest.get("raw_qemu_exit") != 33:
-            raise ValueError("guest did not pass")
-        lines = without_acpi_diagnostics(guest["stdout"]).splitlines()
-        start = lines.index(BOOT[0])
-        tail = lines[start:]
         numbers = {}
-        for line in tail:
-            if NUMERIC.fullmatch(line):
-                label = line[:-20]
-                if label in numbers:
-                    raise ValueError(f"duplicate numeric evidence: {label}")
-                numbers[label] = number(line, label)
-        structural = tuple(line for line in tail if not NUMERIC.fullmatch(line))
-        if not probe and set(PROBE) & set(structural):
-            raise ValueError("session probe markers outside volume-session-observe")
-        expected_numbers = (KS_NUMBERS if ks else
-                            VOLUME_NUMBERS | ({SERVE_CALLS} if probe else set())
-                            | ({N7_HELPER_OF} if args.case in ASK_CASES else set())
-                            | ({TEST_DEADLINE} if args.case == "volume-ask-timeout" else set())
-                            if volume else {OWNER, HELPER})
-        if set(numbers) != expected_numbers:
-            raise ValueError("unexpected numeric evidence labels")
-        if args.case in ASK_CASES and numbers[N7_HELPER_OF] != 5:
-            raise ValueError("N7 helper session_of count mismatch")
-        if structural != required:
-            raise ValueError("task-grant evidence sequence mismatch")
+        if i5:
+            verify_i5_guest(guest)
+        else:
+            if I5_READY in guest.get("stdout", "") or KS_ISSUER_ENDED in guest.get("stdout", ""):
+                raise ValueError("I5 marker in a normal task-grant case")
+            if guest.get("passed") is not True or guest.get("raw_qemu_exit") != 33:
+                raise ValueError("guest did not pass")
+            lines = without_acpi_diagnostics(guest["stdout"]).splitlines()
+            start = lines.index(BOOT[0])
+            tail = lines[start:]
+            for line in tail:
+                if NUMERIC.fullmatch(line):
+                    label = line[:-20]
+                    if label in numbers:
+                        raise ValueError(f"duplicate numeric evidence: {label}")
+                    numbers[label] = number(line, label)
+            structural = tuple(line for line in tail if not NUMERIC.fullmatch(line))
+            if not probe and set(PROBE) & set(structural):
+                raise ValueError("session probe markers outside volume-session-observe")
+            expected_numbers = (KS_NUMBERS if ks else
+                                VOLUME_NUMBERS | ({SERVE_CALLS} if probe else set())
+                                | ({N7_HELPER_OF} if args.case in ASK_CASES else set())
+                                | ({TEST_DEADLINE} if args.case == "volume-ask-timeout" else set())
+                                if volume else {OWNER, HELPER})
+            if set(numbers) != expected_numbers:
+                raise ValueError("unexpected numeric evidence labels")
+            if args.case in ASK_CASES and numbers[N7_HELPER_OF] != 5:
+                raise ValueError("N7 helper session_of count mismatch")
+            if structural != required:
+                raise ValueError("task-grant evidence sequence mismatch")
         if volume:
             # Fresh seeds are byte-identical, so equality proves objects 0/1
             # (and everything else on the disk) were never written.
@@ -238,6 +276,10 @@ def main() -> int:
             raise ValueError("source changed during task-grant run")
         if volume:
             report.update(passed=True)
+            if i5:
+                report.update(test_kind="expected_negative", guest_outcome="issuer_ended",
+                              issuer_end_path="exit", issuer_fault_path="NOT_RUN",
+                              criterion_claimed=False)
         else:
             report.update(passed=True, owner_counter=owner_counter, helper_counter=helper_counter)
         del report["error"]

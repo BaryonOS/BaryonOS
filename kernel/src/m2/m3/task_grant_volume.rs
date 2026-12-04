@@ -1103,7 +1103,10 @@ pub(super) mod ks {
     pub(in super::super) const LIVE: [usize; 5] = [BROKER, OWNER, VOLUME, HELPER, SERVICE];
     const CASE_N5B: u64 = 0x5b;
     const CASE_N15: u64 = 0x15;
-    const CASE: u64 = if cfg!(feature = "test-task-grant-volume-ks1-n15") {
+    const CASE_I5: u64 = 0x1f;
+    const CASE: u64 = if cfg!(feature = "test-task-grant-volume-ks-i5") {
+        CASE_I5
+    } else if cfg!(feature = "test-task-grant-volume-ks1-n15") {
         CASE_N15
     } else if cfg!(feature = "test-task-grant-volume-ks1-n5b") {
         CASE_N5B
@@ -1146,6 +1149,8 @@ pub(super) mod ks {
     const S_CODE: u64 = 96;
     const S_VALUE: u64 = 120;
     const S_CASE: u64 = 128;
+    /// I5 TEST service reports it reached the live issuer script before cue.
+    const S_I5_READY: u64 = 152;
     /// Broker word: fixture decisions applied (the KS setup grant).
     const B_FIXTURE: u64 = 144;
     const SESSION_CALLS: [u64; 3] = [
@@ -1265,6 +1270,9 @@ pub(super) mod ks {
         ] {
             put(s, SERVICE, offset, value);
         }
+        if CASE == CASE_I5 {
+            put(s, SERVICE, S_I5_READY, 0);
+        }
         put(s, BROKER, B_CASE, CASE);
         for slot in [OWNER, HELPER] {
             put(s, slot, C_CASE, CASE);
@@ -1287,6 +1295,9 @@ pub(super) mod ks {
     }
 
     pub(super) fn poll(s: &mut State, done: u64) -> Option<*const u64> {
+        if CASE == CASE_I5 {
+            return issuer_exit_mutant(s, done);
+        }
         if CASE == CASE_N15 {
             return empty_retire(s, done);
         }
@@ -1322,6 +1333,35 @@ pub(super) mod ks {
             return None;
         }
         verdict(s, helper)
+    }
+
+    /// I5 negative fixture: confirm the live boot-placed sole issuer before
+    /// allowing its ring-3 exit. The ordinary verdict and teardown stay out
+    /// of this path; observe_exit must terminate with KS_ISSUER_ENDED.
+    fn issuer_exit_mutant(s: &mut State, done: u64) -> Option<*const u64> {
+        if word(s, SERVICE, S_I5_READY) == 0 || word(s, SERVICE, S_CUE) == 1 {
+            return None;
+        }
+        let e = m4::engine();
+        let issuer = issuer();
+        let mut pids = [0; MAX_PROCESSES];
+        let issue = e.right_holders(SESSION_ISSUE, &mut pids);
+        require(
+            done == 0
+                && word(s, SERVICE, S_I5_READY) == 1
+                && word(s, SERVICE, S_CUE) == 0
+                && word(s, SERVICE, S_DONE) == 0
+                && issuer_slot(s, SERVICE)
+                && s.processes[SERVICE].status != Status::Dying
+                && e.process_usage(issuer).map(|usage| usage.handles) == Ok(1)
+                && issue == (1, 1)
+                && pids[0] == issuer
+                && session::retire_kills() == 0,
+            b"KS_I5_READY",
+        );
+        serial::write(b"TASKGRANT:KS_I5_ISSUER_READY:PASS\n");
+        put(s, SERVICE, S_CUE, 1);
+        None
     }
 
     /// N15: the owner exits normally after its first READ, leaving K1 Active

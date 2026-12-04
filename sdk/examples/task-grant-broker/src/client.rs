@@ -44,6 +44,7 @@ const SERVICE: u64 = 4;
 const KS_CASE: u64 = 88;
 const KS_N5B: u64 = 0x5b;
 const KS_N15: u64 = 0x15;
+const KS_I5: u64 = 0x1f;
 /// KS3 owner word: the kernel's cue for its next READ.
 const KS_CUE: u64 = 96;
 /// KS service word: the case its cues belong to.
@@ -224,6 +225,19 @@ fn service() -> Result<(), ()> {
     if issue == 0 || keys.contains(&0) {
         return Err(());
     }
+    if case == KS_I5 {
+        // TEST-only: the kernel checks that this live process is the
+        // boot-placed issuer before it permits one real exit syscall.
+        support::put(152, 1);
+        loop {
+            if support::word(80) == 1 {
+                return Ok(());
+            }
+            support::tick();
+            let now = native::monotonic_ticks().map_err(|_| ())?;
+            native::ipc_wait(&[], now + 1).map_err(|_| ())?;
+        }
+    }
     let mut done = 0;
     loop {
         let cue = support::word(80);
@@ -345,6 +359,7 @@ fn run() -> Result<(), ()> {
     // the broker's own log for the selected profile.
     let ks = support::word(KS_CASE);
     match role {
+        OWNER | HELPER if ks == KS_I5 => park(),
         // N15 needs K1 Active with no bound process: the owner receives its
         // first READ and exits normally before the TEST service is cued.
         OWNER if ks == KS_N15 => {

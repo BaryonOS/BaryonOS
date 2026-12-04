@@ -102,6 +102,7 @@ const KS_LIVE: u64 = 760;
 const KS_CLAIM: u64 = 776;
 const KS_N5B: u64 = 0x5b;
 const KS_N15: u64 = 0x15;
+const KS_I5: u64 = 0x1f;
 const KS_GATE: u64 = 784;
 
 /// A03-T2c-2: volume domain-0 transport over kernel IPC (settings-volume
@@ -710,8 +711,16 @@ fn serve_ks<T: Transport>(
     observe: u64,
 ) -> Result<(), ()> {
     let case = support::word(KS_CASE);
-    if !matches!(case, 1 | 3 | 4 | 5 | KS_N5B | KS_N15) {
+    if !matches!(case, 1 | 3 | 4 | 5 | KS_N5B | KS_N15 | KS_I5) {
         return Err(());
+    }
+    if case == KS_I5 {
+        // The I5 TEST service exits on the kernel's cue. No request or
+        // normal KS verdict is served in this expected-negative profile.
+        loop {
+            support::tick();
+            native::yield_now().map_err(|_| ())?;
+        }
     }
     let requests = ReceiveEndpoint::from_handle(endpoint(56)?);
     let owner_reply = SendEndpoint::from_handle(endpoint(64)?);
