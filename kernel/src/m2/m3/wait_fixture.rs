@@ -49,6 +49,19 @@ pub fn manifest(state: &mut State) {
     for pid in pids {
         e.register(pid).unwrap_or_else(|_| fail(b"REGISTER"));
     }
+    #[cfg(feature = "native-tpm-s7-anchor")]
+    {
+        // The TEST manifest is the only source of domain-0 ANCHOR authority.
+        // Slot 1 stays ungranted; the probe's negative uses that live caller.
+        let anchor = e
+            .create_anchor(pids[0], 0)
+            .unwrap_or_else(|_| fail(b"ANCHOR"));
+        put(state, 0, 512, anchor);
+        put(state, 1, 512, 0);
+        for slot in 0..2 {
+            put(state, slot, 520, 1);
+        }
+    }
     let roots = [
         e.create_endpoint(pids[0]).unwrap_or_else(|_| fail(b"ROOT")),
         e.create_endpoint(pids[1]).unwrap_or_else(|_| fail(b"ROOT")),
