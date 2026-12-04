@@ -58,6 +58,13 @@ lock checksums, two vendored crates compared with upstream and 32 project
 packages audited against the explicit MPL file register. These are candidate
 sets and provenance checks, not a complete image-inclusion map or a licence
 selection.
+The [contributor-history audit](../../legal/j10-contributor-history.json)
+rechecked all 302 candidate project source paths at the selected commit.
+Four distinct Git author identities occur in their history; 58 paths retain
+lines attributed by Git blame to identities other than the source-commit
+author. These are a bounded evidence-request set, not proof of distinct legal
+contributors or of their rights. Rights and copied-material review remain
+open.
 The [SPDX 2.3.1 file-level draft](../../legal/j30-spdx-file-draft.json)
 validates structurally against the pinned official schema and covers all 20
 package files. Its 20 `NOASSERTION` values have explicit
