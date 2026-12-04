@@ -35,6 +35,11 @@ class DestServiceFeatureGate(unittest.TestCase):
         self.assertIn("test-dest-id = []", manifest)
         self.assertNotRegex(manifest, r"(?m)^default\s*=")
 
+    def test_dialog_exists_only_with_the_fixed_id(self):
+        # B's D3: the test-only dialog driver is gated like test-dest-id.
+        lib = (CRATE / "src/lib.rs").read_text(encoding="utf-8")
+        self.assertIn('#[cfg(feature = "test-dest-id")]\npub mod dialog;', lib)
+
 
 class DestEvidenceContract(unittest.TestCase):
     def test_rust_fixed_id_equals_the_oracle_id(self):
