@@ -6,6 +6,9 @@ publish = false
 
 [features]
 native = ["dep:nieuw-os-sdk-runtime"]
+# The unscoped FIXTURE paths (`Broker::handle`, `Broker::trusted_grant`) for
+# the `native-task-grant` broker only; never for a volume profile.
+fixture-profile = []
 
 [dependencies]
 nieuw-os-sdk-runtime = { path = "../../runtime", optional = true }

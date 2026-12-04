@@ -86,6 +86,21 @@ section.
 - No new kernel feature beyond `ipc-wait` is needed for the route itself; the
   session syscalls need the K change named in section 9.
 
+TEST bootstrap and evidence words of slice 1 (byte offsets in each process's
+private startup page; the kernel writes the inputs, ring 3 writes the
+evidence, and the kernel judges it at exit):
+
+| Process | Word | Written by | Meaning |
+|---|---|---|---|
+| Broker | 488 | kernel | pinned dialog PID (0: no dialog route) |
+| Broker | 496 / 504 | kernel | `PROMPT` send and `DECISION` receive slots |
+| Broker | 512 | kernel, only in `test-task-grant-volume-ask-timeout` | TEST deadline in ticks; 0 keeps the product value, any other value can only shorten it (`min` with 12 000) |
+| Broker | 624 | broker | refused `DECISION` messages |
+| Broker | 640, 648.. | broker | ask count, then up to 8 entries `(sender << 32) \| (OP_ASK << 24) \| (object << 16) \| (prompted << 8) \| status` |
+| Owner | 80 | kernel, all ask profiles | `ASK_FLAG`: the owner script sends `OP_ASK` before its first READ and again after CLOSE |
+| Owner | 344, 352 | owner | status of the first and second `OP_ASK` |
+| Dialog stub | 192, 200.. | stub | prompt count, then `(requester << 32) \| (object << 16) \| (rights << 8) \| verdict` per prompt (verdict 0: silent) |
+
 ## 4. Wire format (frozen)
 
 All messages are fixed-size little-endian `u64` words. Each message is checked
@@ -175,8 +190,8 @@ across a lock is answered DENY. The broker never observes `Retiring` directly
 `Closed`). The check runs every round for the in-flight, pending and queued
 entries alike (D19), and again, with the same fields, immediately before a
 commit from a dialog decision. The `unlock_epoch` comparison applies to
-pending entries only: for existing grants `unlock_epoch` stays diagnostic and
-the revision 5 U1 resume rule is unchanged.
+uncommitted (in-flight, pending and queued) entries only: for existing grants
+`unlock_epoch` stays diagnostic and the revision 5 U1 resume rule is unchanged.
 
 **Cancellation (every case answers the app DENIED and starts the cool-down):**
 - deadline reached;
@@ -287,7 +302,7 @@ one-in-flight rule (D16), the keepalive limit (D17), the explicit-deny filter
 so that every non-allow value counts (D18), a three-deny threshold lowered to 2
 (D18), the duration check (D20), the verdict classification so that every
 value other than 2 is treated as allow (D21), or the `unlock_epoch` comparison
-for pending entries (D19, lock and unlock between rounds). Revision 5 M2 (owner
+for uncommitted entries (D19, lock and unlock between rounds). Revision 5 M2 (owner
 check after `PROMPT`) and M5 (commit re-check removed) also apply to this route.
 
 **Host tests** in `sdk/examples/task-grant-broker`: codec round trip and every

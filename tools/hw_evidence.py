@@ -55,7 +55,8 @@ EVIDENCE = ("docs", "verification")
 RECORD_GLOB = "hw-evidence*.json"
 NAMESPACE = "baryonos-hw-evidence"
 PHYSICAL_PROFILE = "HW-FR"
-PROTOCOL_IDS = frozenset({"HW-INV", "H05-S5", "H05-S3", "H02-USB", "H03-AV", "H04-NET", "R03-INSTALL"})
+PROTOCOL_IDS = frozenset({"HW-INV", "H05-S5", "H05-S3", "H02-USB", "H03-AV", "H04-NET", "R03-INSTALL",
+                          "R02-PERF"})
 OWNER_DECISIONS = frozenset({"OD-HW-TARGETS", "OD-HW-BOOT", "OD-HW-DISKS", "OD-HW-CAPTURE", "OD-HW-SIGNERS",
                              "OD-HW-FAMILIES", "OD-HW-PUBLISH", "OD-HW-INV-ROUTE", "OD-HW-POWER"})
 # Minimum protocols each owner decision blocks (docs/drivers/HARDWARE-TARGETS.md). The matrix may list more,
@@ -69,7 +70,8 @@ REQUIRED_BLOCKS = {
 # Accepted records a protocol requires with the same target, source_sha256, source_commit and inventory SHA-256
 # (catalogue preconditions).
 PREREQUISITES = {"HW-INV": (), "H05-S5": ("HW-INV",), "H05-S3": ("HW-INV", "H05-S5"), "H02-USB": ("HW-INV",),
-                 "H03-AV": ("HW-INV",), "H04-NET": ("HW-INV",), "R03-INSTALL": ("HW-INV", "H02-USB", "H05-S5")}
+                 "H03-AV": ("HW-INV",), "H04-NET": ("HW-INV",), "R03-INSTALL": ("HW-INV", "H02-USB", "H05-S5"),
+                 "R02-PERF": ("HW-INV",)}
 # Boot and self-test markers that every profile emits; they never identify a device.
 GENERIC_MARKERS = frozenset({"BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS",
                              "KS-03:PASS", "M1:PASS", "M2:PASS"})
@@ -110,7 +112,16 @@ TOP_KEYS = {"schema", "namespace", "allowed_signers", "scope", "signing", "forbi
 PROTOCOL_KEYS = {"id", "version", "criterion", "fr_rows", "title", "profile", "devices", "image", "status",
                  "blocking_reasons", "markers_implemented", "preconditions", "prerequisites", "steps",
                  "required_markers", "failure_markers", "device_markers", "forbidden_actions", "recovery_route",
-                 "evidence_fields"}
+                 "evidence_fields", "rig"}
+# Measurement rigs a protocol may require; a record carries a rig object exactly when its protocol names one.
+RIG_KINDS = frozenset({"input-to-display"})
+# The R02 rig object (docs/verification/r02-physical-protocol-20261202/PROTOCOL.md sections 2, 4 and 8): only
+# model-level facts and hashes; samples and calibration statistics live in the bound, sanitised results files.
+RIG_KEYS = {"kind", "method", "firmware_sha256", "firmware_source_commit", "usb_interfaces", "usb_speed",
+            "poll_interval_us", "logging", "placements", "armed_after_desktop_marker", "calibration_passed",
+            "results"}
+RIG_METHOD = re.compile(r"r02-physical-protocol(?:-[a-z0-9]+)*-([0-9]{8})")
+RIG_METHOD_FIRST = "20261202"  # the frozen method; later dated amendment directories may supersede it
 # PCI vendors that only appear on emulated or paravirtual hardware.
 HYPERVISOR_PCI_VENDORS = {"1af4": "virtio", "1b36": "QEMU", "1234": "QEMU/Bochs display",
                           "15ad": "VMware", "80ee": "VirtualBox"}
@@ -376,11 +387,12 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
     """
     _require(re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._/~^-]*", base) is not None, f"unsafe revision {base!r}")
     run = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "diff", "--unified=0", "--no-color",
-                          "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMRT", base,
+                          "--no-ext-diff", "--no-textconv", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/",
+                          "--diff-filter=ACMRT", base,
                           "--", *pathspecs],
                          capture_output=True, check=False)
     _require(run.returncode == 0, f"git diff against {base!r} failed")
-    problems, path, label, number, in_hunk = [], "", "", 0, False
+    problems, path, label, number, in_hunk, source = [], "", "", 0, False, ""
 
     def destination(name: str) -> None:
         nonlocal path, label
@@ -396,7 +408,7 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
         except UnicodeDecodeError:
             raw, utf8 = line.decode("utf-8", "replace"), False
         if raw.startswith("diff --git "):
-            in_hunk, path, label = False, "", ""
+            in_hunk, path, label, source = False, "", "", ""
             # "a/P b/P": the name is taken from the header, so a rename-only or binary change is named too; a
             # rename's old name is not scanned (it may be what the change removes), its "rename to" line follows.
             rest = raw[len("diff --git "):]
@@ -416,6 +428,8 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
                 else:
                     problems.extend(f"{label}:{number}: {rule}" for _, rule in scan_text(raw[1:], physical))
                 number += 1
+        elif raw.startswith(("rename from ", "copy from ")):  # the base blob of a renamed or copied file
+            source = _git_unquote(raw.split(" from ", 1)[1])
         elif raw.startswith(("rename to ", "copy to ")):
             destination(_git_unquote(raw.split(" to ", 1)[1]))
         elif raw.startswith(("+++ b/", '+++ "b/')):
@@ -423,29 +437,41 @@ def scan_diff(root: Path, base: str, pathspecs: tuple[str, ...] = PRIVACY_DIFF_P
         elif raw.startswith("Binary files ") and physical:
             problems.append(f"{label}: binary file changed (default deny)")
         elif raw.startswith("Binary files "):
-            problems.extend(f"{label}:{number}: {rule}" for number, rule in _binary_added(root, base, path))
+            problems.extend(f"{label}:{number}: {rule}" for number, rule in _binary_added(root, base, path, source))
     return problems
 
 
-def _blob_lines(data: bytes, errors: str = "replace") -> list[str]:
+# Leading bytes of compressed and image formats (gzip, zip, xz, zstd, PNG, JPEG; WebP is checked separately).
+BINARY_SIGNATURES = (b"\x1f\x8b", b"PK\x03\x04", b"PK\x05\x06", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd",
+                     b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")
+
+
+def _binary_format(data: bytes) -> bool:
+    return data.startswith(BINARY_SIGNATURES) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+
+
+def _blob_lines(data: bytes) -> list[str]:
     """Lines of a blob with NUL bytes dropped, so UTF-16 text of ASCII characters still reads as text."""
-    return data.replace(b"\x00", b"").decode("utf-8", errors).splitlines()
+    return data.replace(b"\x00", b"").decode("utf-8", "replace").splitlines()
 
 
-def _binary_added(root: Path, base: str, path: str) -> list[tuple[int, str]]:
-    """Public-tier (line, rule) hits in the lines the working-tree file adds against its blob at base.
+def _binary_added(root: Path, base: str, path: str, source: str = "") -> list[tuple[int, str]]:
+    """Public-tier (line, rule) hits in the lines the working-tree file adds against its base blob.
 
-    Content that is not text even without NUL bytes (an archive, an image) is skipped: compressed bytes match the
-    public rules by chance (a sanitised .json.gz did), and tools/privacy_diff_scan.py checks those bytes in CI."""
+    The base blob is read at source (the "rename from" or "copy from" path) when the file was renamed or copied.
+    A file that starts with a compressed or image signature is skipped: such bytes match the public rules by chance
+    (a sanitised .json.gz did), and tools/privacy_diff_scan.py checks them in CI. Any other content is scanned with
+    invalid UTF-8 replaced, so one stray byte cannot hide an added line (fail closed: it may over-report)."""
     target = root / path
     try:
         _require(path != "", "binary change without a file name")
-        new = _blob_lines(os.readlink(target).encode() if target.is_symlink() else target.read_bytes(), "strict")
+        data = os.readlink(target).encode() if target.is_symlink() else target.read_bytes()
     except OSError:  # its message would echo a local path
         raise EvidenceError("a changed binary file is unreadable (fail closed)") from None
-    except UnicodeDecodeError:
+    if _binary_format(data):
         return []
-    old = subprocess.run(["git", "-C", str(root), "cat-file", "blob", f"{base}:{path}"], capture_output=True)
+    new = _blob_lines(data)
+    old = subprocess.run(["git", "-C", str(root), "cat-file", "blob", f"{base}:{source or path}"], capture_output=True)
     old_lines = _blob_lines(old.stdout) if old.returncode == 0 else []
     added = [index for tag, _, _, start, end in difflib.SequenceMatcher(None, old_lines, new, autojunk=False)
              .get_opcodes() if tag in ("insert", "replace") for index in range(start, end)]
@@ -577,6 +603,7 @@ def load_protocols(root: Path = ROOT) -> dict[str, dict]:
     for protocol in doc["protocols"]:
         _require(isinstance(protocol, dict) and set(protocol) == PROTOCOL_KEYS, "protocol has unknown or missing keys")
         ident = protocol["id"]
+        _require(protocol["rig"] is None or protocol["rig"] in RIG_KINDS, f"{ident}: unknown rig")
         _require(ident in PROTOCOL_IDS and ident not in protocols, f"unknown or duplicate protocol {ident!r}")
         _require(type(protocol["version"]) is int and protocol["version"] >= 1, f"{ident}: invalid version")
         _require(isinstance(protocol["criterion"], str) and re.fullmatch(r"[A-Z][0-9]{2}", protocol["criterion"]),
@@ -786,6 +813,47 @@ def _sha256_ref(root: Path, record_dir: Path, value: object, label: str) -> byte
     data = _read(path, MAX_LOG)
     _require(hashlib.sha256(data).hexdigest() == value["sha256"], f"{label} SHA-256 mismatch")
     return data
+
+
+def _rig(root: Path, record_dir: Path, rig: object, kind: str) -> list[str]:
+    """Validate a record's rig object (default deny: a closed key set); return the bound results file names."""
+    _require(isinstance(rig, dict) and set(rig) == RIG_KEYS, "rig has unknown or missing keys")
+    _require(rig["kind"] == kind, f"rig kind must be {kind!r}")
+    method = rig["method"]
+    found = RIG_METHOD.fullmatch(method) if isinstance(method, str) else None
+    _require(found is not None and found[1] >= RIG_METHOD_FIRST and (root / "docs/verification" / method).is_dir(),
+             "rig method must name the frozen R02 method directory or a later dated amendment")
+    _require(isinstance(rig["firmware_sha256"], str) and HEX64.fullmatch(rig["firmware_sha256"]) is not None,
+             "rig firmware_sha256 must be a lowercase SHA-256")
+    _require(isinstance(rig["firmware_source_commit"], str)
+             and HEX40.fullmatch(rig["firmware_source_commit"]) is not None,
+             "rig firmware_source_commit must be a full lowercase commit id")
+    _require(rig["usb_interfaces"] == ["hid-keyboard", "hid-mouse"],
+             "rig usb_interfaces must be exactly hid-keyboard and hid-mouse")
+    _require(_member(rig["usb_speed"], {"low", "full", "high"}), "rig usb_speed must be low, full or high")
+    interval = rig["poll_interval_us"]
+    _require(type(interval) is int and 125 <= interval <= 255000
+             and (rig["usb_speed"] == "high" or interval % 1000 == 0),
+             "rig poll_interval_us must be 125..255000, a multiple of 1000 at low and full speed")
+    _require(_member(rig["logging"], {"microsd", "isolated-serial"}), "rig logging must be microsd or isolated-serial")
+    placements = rig["placements"]
+    _require(isinstance(placements, list) and placements and len(set(placements)) == len(placements)
+             and all(isinstance(item, str) and re.fullmatch(r"[A-Z][A-Z0-9-]{0,15}", item) for item in placements),
+             "rig placements must be unique identifiers")
+    _require(rig["armed_after_desktop_marker"] is True and rig["calibration_passed"] is True,
+             "a rig session requires arming after the desktop marker and a passed calibration")
+    results = rig["results"]
+    _require(isinstance(results, list) and results, "rig results must bind at least one sanitised results file")
+    names = [PurePosixPath(_require_ref(item)).name for item in results]
+    _require(len(set(names)) == len(names), "rig results name a file twice")
+    for index, item in enumerate(results):
+        _sha256_ref(root, record_dir, item, f"rig results[{index}]")
+    return names
+
+
+def _require_ref(value: object) -> str:
+    _require(isinstance(value, dict) and isinstance(value.get("path"), str), "rig results entries must be {path, sha256}")
+    return value["path"]
 
 
 def _pci_key(function: object) -> str:
@@ -1198,9 +1266,15 @@ def _validate_record(name: str, root: Path, active: frozenset[str]) -> dict:
         lines = transcript.decode("ascii").splitlines()
     except UnicodeDecodeError as error:
         raise EvidenceError("transcript is not ASCII, so it is not sanitised") from error
-    # Default deny: the directory holds exactly one record, its signature, its two files and an optional README.
+    if protocol["rig"] is None:
+        _require(record["rig"] is None, "rig must be null for a protocol without a measurement rig")
+        results = []
+    else:
+        results = _rig(root, path.parent, record["rig"], protocol["rig"])
+    # Default deny: the directory holds exactly one record, its signature, its two files, the rig's results files
+    # and an optional README.
     allowed = {path.name, path.name + ".sig", "README.md", PurePosixPath(record["inventory"]["path"]).name,
-               PurePosixPath(record["transcript"]["path"]).name}
+               PurePosixPath(record["transcript"]["path"]).name, *results}
     # An allowed name counts only as a regular file: a directory under it would admit unsanitised nested files.
     extra = sorted(entry.name for entry in path.parent.iterdir()
                    if entry.name not in allowed or entry.is_symlink() or not entry.is_file())
@@ -1208,7 +1282,6 @@ def _validate_record(name: str, root: Path, active: frozenset[str]) -> dict:
     for key in ("raw_inventory_sha256", "raw_serial_log_sha256"):
         _require(isinstance(record[key], str) and HEX64.fullmatch(record[key]) is not None,
                  f"{key} must be a lowercase SHA-256")
-    _require(record["rig"] is None, "rig must be null until the rig registration (ISO-2c, R02) defines it")
     _require(_member(record["secure_boot"], {"enabled", "disabled"}), "secure_boot must be enabled or disabled")
     # An unknown inventory state cannot support an enabled claim in any record, whatever its own log shows.
     _require(inventory["secure_boot"] == record["secure_boot"]

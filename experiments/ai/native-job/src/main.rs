@@ -1,5 +1,6 @@
 //! Native ring-3 SSE2 AI job: first exercises two refused requests (over the
-//! context limit, and cancelled mid-decode by a kernel-written signal), then runs
+//! context limit, and cancelled mid-decode by a kernel-written signal) and a
+//! working-memory request over the process quota that the kernel refuses, then runs
 //! the decoder fixture repeatedly under PIT preemption and publishes its result
 //! bits in the private report page.
 //! Built for the hard-float `x86_64-unknown-linux-gnu` ABI as a freestanding
@@ -35,6 +36,14 @@ const CANCEL: usize = 392;
 /// Job outcomes: 1 once the request was refused as required, with no output.
 const CONTEXT_REFUSED: usize = 400;
 const CANCELLED: usize = 408;
+/// R9 slice 3: 1 once the kernel refused growth over the quota (-7), and the
+/// base the kernel returned for the one page it did grant.
+const MEMORY_REFUSED: usize = 416;
+const MEMORY_GROWN: usize = 424;
+/// Mirrors kernel `HEAP` plus its 16 initial heap pages, and `USER_QUOTA`.
+const HEAP_GROWN_BASE: u64 = 0x6000_0000 + 16 * 4096;
+const QUOTA_PAGES: u64 = 2048;
+const QUOTA_REFUSED: i64 = -7;
 /// Budget poll that waits for the kernel's cancel signal: inside the third
 /// token of the four-token prompt (a full request polls 556 times).
 const CANCEL_AT: u32 = 300;
@@ -44,7 +53,7 @@ const MIN_TICKS: u64 = 50;
 const YIELD_EVERY: u64 = 64;
 // The bit dump must fit the 512-byte header and `as_chunks::<2>` must not drop a logit.
 const _: () = assert!(OUTPUT.is_multiple_of(2) && BITS + 8 * (OUTPUT / 2) <= CANCEL_REQUEST);
-const _: () = assert!(CANCELLED + 8 <= 512);
+const _: () = assert!(MEMORY_GROWN + 8 <= 512);
 
 global_asm!(
     r#"
@@ -68,10 +77,14 @@ fn read(offset: usize) -> u64 {
 }
 
 fn call(number: u64) -> Result<u64, i64> {
+    call_with(number, 0)
+}
+
+fn call_with(number: u64, argument: u64) -> Result<u64, i64> {
     let (mut primary, mut secondary) = (number, 0u64);
-    // SAFETY: the native int80 ABI with zero arguments; no memory is passed.
+    // SAFETY: the native int80 ABI with one scalar argument; no memory is passed.
     unsafe {
-        asm!("int 0x80", inout("rax") primary, in("rdi") 0u64, in("rsi") 0u64,
+        asm!("int 0x80", inout("rax") primary, in("rdi") argument, in("rsi") 0u64,
              inout("rdx") secondary, in("r10") 0u64, in("r8") 0u64, in("r9") 0u64,
              options(nostack));
     }
@@ -147,6 +160,32 @@ fn refusals(weights: &Weights) {
         fail(7);
     }
     write(CANCELLED, 1);
+    memory();
+}
+
+/// R9 slice 3: working memory comes only from kernel heap growth (syscall 4).
+/// A request for more pages than the process quota is refused by the kernel
+/// before any frame is allocated, so no decoding starts and nothing is
+/// published; one page within the quota is granted, zeroed and usable.
+fn memory() {
+    if call_with(4, QUOTA_PAGES) != Err(QUOTA_REFUSED) {
+        fail(9);
+    }
+    write(MEMORY_REFUSED, 1);
+    let base = call_with(4, 1).unwrap_or_else(|_| fail(10));
+    let page = base as *mut u64;
+    // SAFETY: the kernel just mapped this private writable page at `base`;
+    // volatile so the zero check and write-back reach the real mapping.
+    let usable = base == HEAP_GROWN_BASE
+        && unsafe { page.add(511).read_volatile() } == 0
+        && unsafe {
+            page.add(511).write_volatile(base);
+            page.add(511).read_volatile()
+        } == base;
+    if !usable {
+        fail(10);
+    }
+    write(MEMORY_GROWN, base);
 }
 
 #[link_section = ".text.entry"]

@@ -7,7 +7,15 @@ from pathlib import Path
 import re
 import shutil
 import struct
-from common import ROOT, BUILD, run_logged, save_json, sha256
+from common import ROOT, BUILD, environment, run_logged, save_json, sha256
+
+
+def path_remaps(env):
+    """B04 option 1: map the checkout and CARGO_HOME to the canonical roots so no host path reaches an ELF."""
+    # Cargo passes registry paths under CARGO_HOME as given (absolute, unresolved); rustc applies the
+    # last matching prefix, so CARGO_HOME stays last in case it lies inside the checkout.
+    cargo_home = Path(env.get("CARGO_HOME") or Path(env.get("HOME") or Path.home()) / ".cargo").absolute()
+    return [f"--remap-path-prefix={ROOT}=/nieuw-os", f"--remap-path-prefix={cargo_home}=/cargo-home"]
 
 
 SDK_DEPENDENCY_ID = "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
@@ -157,12 +165,13 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
     output.parent.mkdir(parents=True, exist_ok=True)
     source = ROOT / f"userspace/{source_stem}.rs"
     linker = ROOT / f"userspace/{linker_name}"
+    remaps = path_remaps(environment())
     args = ["rustc", "+1.100.0", "--edition=2021", "--crate-type=bin", f"--crate-name=os_user_{stem}",
             "--target=x86_64-unknown-none", "-C", "panic=abort", "-C", "opt-level=2",
             "-C", "code-model=small", "-C", "relocation-model=static", "-C", "no-redzone=yes",
             "-C", "linker=rust-lld", "-C", f"link-arg=-T{linker}", "-C", "link-arg=--no-pie",
             "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
-            "--emit=link", "-o", str(output), str(source)]
+            *remaps, "--emit=link", "-o", str(output), str(source)]
     if short_poll:
         args.append("--cfg=nos_m6b_poll_limit")
     if sdk_runtime:
@@ -178,7 +187,7 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
         run_logged(["rustc", "+1.100.0", "--edition=2021", "--crate-name=nieuw_os_sdk_runtime",
                     "--crate-type=rlib", "--target=x86_64-unknown-none", "-C", "panic=abort",
                     "-C", "opt-level=2", "-C", "code-model=small", "-C", "relocation-model=static",
-                    "-C", "no-redzone=yes", "--extern", f"zeroize={zeroize_library}",
+                    "-C", "no-redzone=yes", *remaps, "--extern", f"zeroize={zeroize_library}",
                     str(ROOT / "sdk/runtime/src/lib.rs"),
                     "-o", str(runtime)], "build-sdk-runtime")
         args += ["--cfg=nos_sdk_runtime", "--extern", f"nieuw_os_sdk_runtime={runtime}",
@@ -213,7 +222,7 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
             command = ["rustc", "+1.100.0", "--edition=2021", f"--crate-name={crate}",
                        "--crate-type=rlib", "--target=x86_64-unknown-none", "-C", "panic=abort",
                        "-C", "opt-level=2", "-C", "code-model=small", "-C", "relocation-model=static",
-                       "-C", "no-redzone=yes", "-L", f"dependency={BUILD / 'users'}"]
+                       "-C", "no-redzone=yes", *remaps, "-L", f"dependency={BUILD / 'users'}"]
             dependencies = {
                 "catalog_core": (),
                 "volume_core": ("catalog_core",),

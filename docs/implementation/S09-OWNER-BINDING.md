@@ -258,8 +258,8 @@ last in DELETE's refusal order, after the bound-lane `Busy`:
 - **Owner notice (U requirement, before R8).** An entry that an
   administrator removed is never shown to its owner as if it never existed.
   The owner's next backup view says that an administrator removed N
-  backups, without names. This needs no wire change. S defines the
-  mechanism before R8 production activation; it does not block this design.
+  backups, without names. This needs no wire change; section 6.2 defines
+  the mechanism.
 - **Honest limit (B, Q2-4).** Origin 3 with an all-zero requester is the
   dialog's claim; the service cannot tell an administrator from a
   compromised dialog. The owner notice is a transparency property towards
@@ -271,6 +271,20 @@ last in DELETE's refusal order, after the bound-lane `Busy`:
 
 The service distinguishes only all-zero from nonzero. The dialog derives the
 class from the profile registry of this device:
+
+- **How the dialog learns the class without an owner field *[S decision]*.**
+  META carries no owner field ([S09-CATALOG-V2.md](S09-CATALOG-V2.md) 5.4).
+  The administrator view first reads META without a filter for the set of
+  all entry IDs. It then reads META with the all-zero filter (*unowned*) and
+  with each tombstoned ID of the registry (*removed*). The entry IDs left
+  over are *unknown*. Entries of a live profile of this device are not
+  classified as orphaned; they are omitted from the orphaned classes, which
+  needs one filtered META per live ID. Every pass restarts at cursor 0 and
+  pages to the end. If INFO's sealed-entry count changes between the first
+  and the last pass, or a DELETE ran in between (REMOVE moves indices,
+  catalog v2 5.4 "Cursors"), the dialog discards the result and starts
+  again. This needs no wire change; the cost is one META pass per known ID,
+  with at most 16 entries per destination.
 
 | Class | Condition | Copy (Dutch; English for the record) |
 |---|---|---|
@@ -296,6 +310,51 @@ class from the profile registry of this device:
 - Unowned entries are never restorable in a production profile. Activation
   is TEST-only until the B02 cold-rollback anchoring (#743), so no production
   profile has legitimate v1 entries.
+
+### 6.2 Owner notice mechanism *[S decision; user meaning decided by U, Q2]*
+
+The notice is kept by the trusted dialog in the profile registry of this
+device, not by the destination service.
+
+- **Record before DELETE.** Before it sends an origin-3 DELETE for an entry
+  of a profile that is live on this device (the entry appears in that
+  profile's filtered META pass of 6.1), the administrator flow adds a
+  notice record `{destination ID, entry ID}` to that profile's registry
+  record. The records form a set keyed by that pair: a record is added only
+  if it is absent, acknowledged or not, so an origin-3 DELETE retried after
+  `Unknown`, or resumed on a `deleting` entry, is counted once (B n1 on
+  #811). Entries of the *unowned*, *removed* and *unknown* classes have no
+  live owner here, so no notice is recorded for them.
+- **Count on view.** The owner's next backup view for that destination reads
+  META with the owner's filter. A notice record counts once towards N when
+  its entry ID is absent, or present in state `deleting`: from MARK onward
+  the entry can no longer be bound and its bytes may already be zeroed
+  (catalog v2 5.6 steps 1 and 2), and a `deleting` record never returns to
+  `sealed` (catalog v2 5.3, UPGRADE refused). The view shows "an
+  administrator removed N backups", without names, and the owner
+  acknowledges it. An acknowledged record whose entry is absent is then
+  removed. An acknowledged record whose entry is still `deleting` stays in
+  the set, marked acknowledged: it no longer counts towards N, it keeps the
+  pair present so that a resumed origin-3 DELETE of that entry adds no
+  second record, and it is removed silently once a later view finds the
+  entry absent. A notice record is dropped silently only when its entry is
+  present in state `sealed` (the DELETE failed before MARK or never ran),
+  because nothing was removed. A notice record is never dropped while its
+  entry is `deleting` (B C1 on #811). Whether the view words a `deleting` entry differently
+  from an absent one is user meaning and U's decision; until U decides,
+  both count as removed.
+- **Own DELETE.** When the owner's own origin-1 DELETE of an entry succeeds,
+  the dialog drops that entry's notice record, if any, so that the view never
+  attributes the owner's own removal to an administrator (B n2 on #811).
+- **Why record first.** If the device stops after the MARK commit (catalog
+  v2 5.6 step 1) and before any later step, the notice survives. Recording
+  after the DELETE could lose it; counting on view never reports an entry
+  that is still `sealed`.
+- **Not covered.** A notice for a destination that is not attached when the
+  owner looks is counted at the next view with that destination attached.
+  The recovery route of section 8 does not carry notice records. As section
+  6 (Q2-4) states, an administrator who controls the device can also erase
+  the registry, so the notice is a transparency property, not a guarantee.
 
 ## 7. Remembered VERIFY *[S decision within 3.3]*
 
@@ -410,6 +469,8 @@ collide with the N rows of the destination service.
 | N-O12-14 | BIND with `length` 16 or 32 on an operation lane | `Access` -5 at check 6; no binding; the owner table is unchanged |
 | N-O12-15 | export lane bound for A; A is removed; the lane then sends SEAL | `Access` -5 because the lane is unbound; no record carries A's ID |
 | N-O12-16 | production build: control-lane LIST without a filter | `Access` -5; no reply data; an unfiltered META is still answered without labels |
+| N-O12-17 | administrator view over unowned, removed, unknown and live entries; a DELETE runs between two META passes | each entry lands in exactly one class or is omitted (live); the changed count or DELETE makes the dialog discard and restart; no class is derived from a field the reply does not carry |
+| N-O12-18 | administrator origin-3 DELETEs, in two fixtures because catalog v2 5.2 allows at most one `deleting` record. Fixture 1, three of A's entries: (1) completes; (2) fails before MARK; (3) the device stops after MARK and before REMOVE; the DELETE of (1) retried after an `Unknown` reply; A's view; A acknowledges; the administrator resumes the DELETE of (3), which completes; A's view again. Fixture 2, one of A's entries: (4) the erase fails (`Io` or `Unknown`, 5.6 step 2) and the record stays `deleting`; A's view; A acknowledges; the administrator retries the DELETE of (4) and it fails again; A's view. Separately, A's own origin-1 DELETE of an entry with a notice record | fixture 1: three notice records exist before the DELETEs and neither retry adds one; the first view reports N = 2 (the absent entry (1) and the `deleting` entry (3)); the record of the still-`sealed` entry (2) is dropped without a report; after the acknowledgement only (3)'s record remains, marked acknowledged; the second view reports N = 0 and removes it; fixture 2: the first view reports N = 1; after the acknowledgement (4)'s record remains, marked acknowledged; the retry adds none; the second view reports N = 0 and keeps the record while (4) is `deleting`; A's own DELETE drops its record and adds nothing to N; no notice for unowned, removed or unknown entries |
 
 All rows are host-model rows first. Native rows follow the catalog-v2 route
 ([S09-CATALOG-V2.md](S09-CATALOG-V2.md) 10).

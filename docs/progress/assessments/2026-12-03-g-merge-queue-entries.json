@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "c672beff353f22fcbca848303bf8988f665db372",
+  "assessment_basis": "parent_commit",
+  "branch": "g/merge-queue-entries-20261203",
+  "task": "Record the merge-queue max_entries_to_build changes 3 to 4 (2 Dec) and 4 to 6 (3 Dec, owner approval in the CI chat) with their conditions as a dated amendment to ADR-MERGE-QUEUE-AUTONOMY-20261126",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance record only; no criterion, implementation or evidence changes."
+}

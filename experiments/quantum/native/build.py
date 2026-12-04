@@ -15,7 +15,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from build_users import inspect_user  # noqa: E402
+from build_users import inspect_user, path_remaps  # noqa: E402
 
 
 # GNU objdump can print several legacy/REX prefixes before the real opcode.
@@ -121,7 +121,7 @@ def main() -> None:
         "-C", "code-model=small", "-C", "relocation-model=static", "-C", "no-redzone=yes",
         "-C", "linker=rust-lld", "-C", f"link-arg=-T{HERE / 'linker.ld'}",
         "-C", "link-arg=--no-pie", "-C", "link-arg=--build-id=none",
-        "-C", "link-arg=-zmax-page-size=0x1000",
+        "-C", "link-arg=-zmax-page-size=0x1000", *path_remaps(env),
     ])
     report["rustflags"] = env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
 
