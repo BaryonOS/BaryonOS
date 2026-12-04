@@ -37,7 +37,8 @@ published image, while the kernel and all seven embedded ELF files differ.
 The cause and R03 reproduction remain open. The
 [20-entry package map](../../legal/j20-package-files.json) reconciles every
 top-level file with the exact packager route, manifest digest and selected
-source commit; ten repository files match the packaged bytes. This is a
+source commit; ten repository files and six hash-pinned Ubuntu package inputs
+match the packaged bytes. This is a
 file-level map. The [exact OVMF parser listing](../../legal/j20-ovmf-modules.json)
 identifies 126 EFI entries (103 distinct names) but reports an unparsed tail;
 module-to-source and linked-library reconciliation remains open. Complete

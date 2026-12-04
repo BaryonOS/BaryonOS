@@ -4,6 +4,10 @@
   "outer_artifact_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
   "package_sha256": "ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf",
   "entry_count": 20,
+  "upstream_deb_sha256": {
+    "ovmf": "78a6a3a4ffa666f1cb25e9069e4ec9270b5ceac7987b6eefc2674bd3f58a1473",
+    "seabios": "cac4e59a66c834d19cae751c22ab3a0391c22f78010fd11aa2e3fe630e6bc0e0"
+  },
   "entries": [
     {
       "package_path": "Acceleration.ps1",
@@ -19,18 +23,20 @@
       "sha256": "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083",
       "size_bytes": 3653632,
       "classification": "bundled",
-      "origin": "Ubuntu ovmf",
+      "origin": "Ubuntu ovmf; exact bytes",
       "package_version": "2024.02-2ubuntu0.10",
-      "evidence": "j10-f2-ovmf-source.md"
+      "source_member": "usr/share/OVMF/OVMF_CODE_4M.fd",
+      "evidence": "hash-pinned Ubuntu package payload"
     },
     {
       "package_path": "OVMF_VARS.template.fd",
       "sha256": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e",
       "size_bytes": 540672,
       "classification": "bundled",
-      "origin": "Ubuntu ovmf",
+      "origin": "Ubuntu ovmf; exact bytes",
       "package_version": "2024.02-2ubuntu0.10",
-      "evidence": "j10-f2-ovmf-source.md"
+      "source_member": "usr/share/OVMF/OVMF_VARS_4M.fd",
+      "evidence": "hash-pinned Ubuntu package payload"
     },
     {
       "package_path": "README.md",
@@ -55,18 +61,20 @@
       "sha256": "4eecd8e752efc02c6c0fe87eb92bf66934cb9ea67b0e1bc41e86f8430c8bf8a0",
       "size_bytes": 39424,
       "classification": "bundled",
-      "origin": "Ubuntu seabios",
+      "origin": "Ubuntu seabios; exact bytes",
       "package_version": "1.16.3-2",
-      "evidence": "j00-bundle-redistribution.md"
+      "source_member": "usr/share/seabios/vgabios-stdvga.bin",
+      "evidence": "hash-pinned Ubuntu package payload"
     },
     {
       "package_path": "bios-256k.bin",
       "sha256": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
       "size_bytes": 262144,
       "classification": "bundled",
-      "origin": "Ubuntu seabios",
+      "origin": "Ubuntu seabios; exact bytes",
       "package_version": "1.16.3-2",
-      "evidence": "j00-bundle-redistribution.md"
+      "source_member": "usr/share/seabios/bios-256k.bin",
+      "evidence": "hash-pinned Ubuntu package payload"
     },
     {
       "package_path": "esp/EFI/BOOT/BOOTX64.EFI",
@@ -118,9 +126,10 @@
       "sha256": "0169b5aef666c83efdb7cedab33425a9c17b4937d2cdbd053e87eedd9aa4b645",
       "size_bytes": 18287,
       "classification": "bundled",
-      "origin": "Ubuntu ovmf copyright file",
+      "origin": "Ubuntu ovmf; exact bytes",
       "package_version": "2024.02-2ubuntu0.10",
-      "evidence": "j10-f2-ovmf-source.md"
+      "source_member": "usr/share/doc/ovmf/copyright",
+      "evidence": "hash-pinned Ubuntu package payload"
     },
     {
       "package_path": "licenses/OpenSans-Apache-2.0.txt",
@@ -154,9 +163,10 @@
       "sha256": "58b417317de591441140835ec61a35518441e465e2149aa8580a46e2ac6c18a7",
       "size_bytes": 3349,
       "classification": "bundled",
-      "origin": "Ubuntu seabios copyright file",
+      "origin": "Ubuntu seabios; exact bytes",
       "package_version": "1.16.3-2",
-      "evidence": "j00-bundle-redistribution.md"
+      "source_member": "usr/share/doc/seabios/copyright",
+      "evidence": "hash-pinned Ubuntu package payload"
     },
     {
       "package_path": "licenses/noto-sans-mono-bitmap-MIT.txt",
