@@ -2,14 +2,14 @@
   "spdxVersion": "SPDX-2.3",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "name": "BaryonOS selected Windows QEMU image \u2014 incomplete file and Cargo-candidate inventory",
-  "documentNamespace": "https://github.com/BaryonOS/BaryonOS/spdxdocs/j30-candidate-draft-ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf",
+  "name": "BaryonOS selected Windows QEMU image \u2014 incomplete file and component inventory",
+  "documentNamespace": "https://github.com/BaryonOS/BaryonOS/spdxdocs/j30-noncargo-draft-ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf",
   "creationInfo": {
-    "created": "2026-12-04T08:59:04Z",
+    "created": "2026-12-04T09:02:30Z",
     "creators": [
       "Tool: BaryonOS Specialist J file inventory 1.0"
     ],
-    "comment": "Internal draft; Cargo packages are reachability candidates, while linked inclusion, original licence texts and distribution verdict remain open."
+    "comment": "Internal draft; Cargo packages are reachability candidates, four firmware/font components have exact-byte evidence, and full inclusion, original licence texts and distribution verdict remain open."
   },
   "documentDescribes": [
     "SPDXRef-SelectedImagePackage"
@@ -861,6 +861,68 @@
       "copyrightText": "NOASSERTION",
       "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Local vendor root services/keyring/vendor/hmac-0.13.0; upstream VCS commit 0236c8eb50098dd7f277a71ab89caaeb1e7314df; upstream archive SHA-256 6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f; 6 modified shared files.",
       "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-23825cac34401534",
+      "name": "Ubuntu OVMF firmware",
+      "versionInfo": "2024.02-2ubuntu0.10",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Exact image files match members of the hash-pinned Ubuntu OVMF package. The binary's module-to-source and linked-library reconciliation is incomplete.",
+      "comment": "Exact firmware-file or embedded font-byte evidence exists; component-level licence/notice closure is incomplete.",
+      "packageFileName": "ovmf_2024.02-2ubuntu0.10_all.deb",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "78a6a3a4ffa666f1cb25e9069e4ec9270b5ceac7987b6eefc2674bd3f58a1473"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-94dc75bb0566afb3",
+      "name": "Ubuntu SeaBIOS firmware",
+      "versionInfo": "1.16.3-2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Exact image files match members of the hash-pinned Ubuntu SeaBIOS package. GPL/LGPL text and Corresponding Source conditions remain unmet for this image.",
+      "comment": "Exact firmware-file or embedded font-byte evidence exists; component-level licence/notice closure is incomplete.",
+      "packageFileName": "seabios_1.16.3-2_all.deb",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "cac4e59a66c834d19cae751c22ab3a0391c22f78010fd11aa2e3fe630e6bc0e0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-639346f642ef1e42",
+      "name": "Open Sans raster atlas",
+      "versionInfo": "1.10",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Exact 193017-byte atlas SHA-256 a4e3efa8027d5eba26bea742f7350bda34380cab9d77030d21481cb06c5f2e07 occurs inside the published kernel at offset 460480; source ui/graphics/assets/open-sans-atlas.rle.",
+      "comment": "Exact firmware-file or embedded font-byte evidence exists; component-level licence/notice closure is incomplete."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-a831a4dc3108bdb3",
+      "name": "Noto Sans Mono raster glyph data",
+      "versionInfo": "2.014",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "OFL-1.1",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Three exact glyph resources from noto-sans-mono-bitmap 0.4.0 occur inside the published kernel; upstream TTF SHA-256 56134342e3d5137fbfcb25361039d4a98def7df75db7dd821ef47c3ae03127b6.",
+      "comment": "Exact firmware-file or embedded font-byte evidence exists; component-level licence/notice closure is incomplete."
     }
   ],
   "files": [
@@ -1620,6 +1682,42 @@
       "relatedSpdxElement": "SPDXRef-Component-ce74a6f991fb3521",
       "relationshipType": "OTHER",
       "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-File-0d0acb98dd510f18",
+      "relatedSpdxElement": "SPDXRef-Component-23825cac34401534",
+      "relationshipType": "OTHER",
+      "comment": "Exact image-file bytes match this package's Ubuntu member"
+    },
+    {
+      "spdxElementId": "SPDXRef-File-64c889ea3ac8d886",
+      "relatedSpdxElement": "SPDXRef-Component-23825cac34401534",
+      "relationshipType": "OTHER",
+      "comment": "Exact image-file bytes match this package's Ubuntu member"
+    },
+    {
+      "spdxElementId": "SPDXRef-File-3f3d6bdcf843dc37",
+      "relatedSpdxElement": "SPDXRef-Component-94dc75bb0566afb3",
+      "relationshipType": "OTHER",
+      "comment": "Exact image-file bytes match this package's Ubuntu member"
+    },
+    {
+      "spdxElementId": "SPDXRef-File-43d2a4c7796fa349",
+      "relatedSpdxElement": "SPDXRef-Component-94dc75bb0566afb3",
+      "relationshipType": "OTHER",
+      "comment": "Exact image-file bytes match this package's Ubuntu member"
+    },
+    {
+      "spdxElementId": "SPDXRef-File-5d7aa1d09aa8efed",
+      "relatedSpdxElement": "SPDXRef-Component-639346f642ef1e42",
+      "relationshipType": "OTHER",
+      "comment": "Exact component data bytes were observed embedded inside this image file; this does not assert completeness of transformed assets."
+    },
+    {
+      "spdxElementId": "SPDXRef-File-5d7aa1d09aa8efed",
+      "relatedSpdxElement": "SPDXRef-Component-a831a4dc3108bdb3",
+      "relationshipType": "OTHER",
+      "comment": "Exact component data bytes were observed embedded inside this image file; this does not assert completeness of transformed assets."
     }
   ]
 }

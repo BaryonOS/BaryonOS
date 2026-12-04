@@ -11,7 +11,7 @@ import jsonschema
 
 
 LEGAL = Path(__file__).parents[2] / "legal"
-CREATED_UTC = "2026-12-04T08:59:04Z"
+CREATED_UTC = "2026-12-04T09:02:30Z"
 SCHEMA_SHA256 = "4126dc29f15e92feec92e9622f4939131ad58b125d6f578aa93e980a6e6f3212"
 PACKAGE_ID = "SPDXRef-SelectedImagePackage"
 
@@ -103,6 +103,112 @@ def component_records(source_commit: str) -> tuple[list[dict], list[dict], list[
     return packages, relationships, dispositions
 
 
+def non_cargo_records(package_map: dict) -> tuple[list[dict], list[dict], dict]:
+    assets = json.loads((LEGAL / "j20-assets.json").read_text())
+    if assets["source_commit"] != package_map["source_commit"] or assets["artifact_sha256"] != package_map["outer_artifact_sha256"]:
+        raise ValueError("asset and package evidence belongs to different artifacts")
+    by_path = {item["package_path"]: item for item in package_map["entries"]}
+    specifications = [
+        {
+            "name": "Ubuntu OVMF firmware",
+            "version": "2024.02-2ubuntu0.10",
+            "kind": "firmware",
+            "license_declared": "NOASSERTION",
+            "evidence": "j20-package-files.json; j10-f2-ovmf-source.md; j20-ovmf-modules.json",
+            "members": ["OVMF_CODE.fd", "OVMF_VARS.template.fd"],
+            "archive": "ovmf_2024.02-2ubuntu0.10_all.deb",
+            "archive_sha256": package_map["upstream_deb_sha256"]["ovmf"],
+            "source_info": "Exact image files match members of the hash-pinned Ubuntu OVMF package. The binary's module-to-source and linked-library reconciliation is incomplete.",
+            "next_step": "Map every exact firmware module to source, licence and original text; resolve the unparsed firmware tail and verify notice inclusion.",
+        },
+        {
+            "name": "Ubuntu SeaBIOS firmware",
+            "version": "1.16.3-2",
+            "kind": "firmware",
+            "license_declared": "NOASSERTION",
+            "evidence": "j20-package-files.json; j00-bundle-redistribution.md; j10-f1-public-qemu-apt.md",
+            "members": ["bios-256k.bin", "VGA.rom"],
+            "archive": "seabios_1.16.3-2_all.deb",
+            "archive_sha256": package_map["upstream_deb_sha256"]["seabios"],
+            "source_info": "Exact image files match members of the hash-pinned Ubuntu SeaBIOS package. GPL/LGPL text and Corresponding Source conditions remain unmet for this image.",
+            "next_step": "Owner decides D2; for option A supply the full GPL/LGPL texts, exact source and adjacent directions, then verify availability and rebuilt bytes.",
+        },
+        {
+            "name": "Open Sans raster atlas",
+            "version": assets["open_sans"]["version"],
+            "kind": "font-data",
+            "license_declared": "Apache-2.0",
+            "evidence": "j20-assets.json; j00-bundle-redistribution.md",
+            "members": ["esp/kernel.elf"],
+            "source_info": f"Exact {assets['open_sans']['atlas_bytes']}-byte atlas SHA-256 {assets['open_sans']['atlas_sha256']} occurs inside the published kernel at offset {assets['open_sans']['exact_kernel_offsets'][0]}; source {assets['open_sans']['atlas_source']}.",
+            "next_step": "Correct the package notice's file references through its owner and verify upstream original text and final notice mapping.",
+        },
+        {
+            "name": "Noto Sans Mono raster glyph data",
+            "version": assets["noto_sans_mono_bitmap"]["upstream_ttf_version_from_prior_source_record"].split(";")[0],
+            "kind": "font-data",
+            "license_declared": "OFL-1.1",
+            "evidence": "j20-assets.json; j00-bundle-redistribution.md",
+            "members": ["esp/kernel.elf"],
+            "source_info": f"Three exact glyph resources from noto-sans-mono-bitmap {assets['noto_sans_mono_bitmap']['crate_version']} occur inside the published kernel; upstream TTF SHA-256 {assets['noto_sans_mono_bitmap']['upstream_ttf_sha256']}.",
+            "next_step": "Replace the non-identical OFL copy with original upstream bytes through its file owner; correct 0.3.2 notices for the actual 0.4.0 crate and verify any transformed glyph data.",
+        },
+    ]
+    glyphs = assets["noto_sans_mono_bitmap"]["glyph_resources"]
+    if sum(bool(item["exact_kernel_offsets"]) for item in glyphs) != 3 or not assets["open_sans"]["exact_kernel_offsets"]:
+        raise ValueError("exact font-byte evidence changed")
+    packages = []
+    relationships = []
+    dispositions = []
+    for spec in specifications:
+        spdx_id = component_id(spec["kind"], spec["name"], spec["version"])
+        package = {
+            "SPDXID": spdx_id,
+            "name": spec["name"],
+            "versionInfo": spec["version"],
+            "downloadLocation": "NOASSERTION",
+            "filesAnalyzed": False,
+            "licenseDeclared": spec["license_declared"],
+            "licenseConcluded": "NOASSERTION",
+            "copyrightText": "NOASSERTION",
+            "sourceInfo": spec["source_info"],
+            "comment": "Exact firmware-file or embedded font-byte evidence exists; component-level licence/notice closure is incomplete.",
+        }
+        if "archive" in spec:
+            package["packageFileName"] = spec["archive"]
+            package["checksums"] = [{"algorithm": "SHA256", "checksumValue": spec["archive_sha256"]}]
+        packages.append(package)
+        for path in spec["members"]:
+            if path not in by_path:
+                raise ValueError(f"non-Cargo evidence refers to missing image file {path}")
+            if spec["kind"] == "firmware" and by_path[path].get("package_version") != spec["version"]:
+                raise ValueError(f"firmware version changed for {path}")
+            relationships.append({
+                "spdxElementId": file_id(path),
+                "relatedSpdxElement": spdx_id,
+                "relationshipType": "OTHER",
+                "comment": "Exact image-file bytes match this package's Ubuntu member" if spec["kind"] == "firmware" else "Exact component data bytes were observed embedded inside this image file; this does not assert completeness of transformed assets.",
+            })
+        dispositions.append({
+            "spdx_id": spdx_id,
+            "name": spec["name"],
+            "version": spec["version"],
+            "kind": spec["kind"],
+            "image_classification": "bundled-exact-bytes-with-incomplete-component-review",
+            "license_concluded": "NOASSERTION",
+            "evidence": spec["evidence"],
+            "next_step": spec["next_step"],
+        })
+    record = {
+        "schema": "baryonos.j30-spdx-non-cargo-dispositions.v1",
+        "source_commit": package_map["source_commit"],
+        "package_sha256": package_map["package_sha256"],
+        "entries": dispositions,
+        "model_status": "No separate model file is listed in the 20-entry package; embedded model presence remains unproved either way and needs a source/build inspection.",
+    }
+    return packages, relationships, record
+
+
 def disposition(item: dict) -> dict:
     name = item["package_path"]
     if name in {"OVMF_CODE.fd", "OVMF_VARS.template.fd"}:
@@ -135,7 +241,7 @@ def disposition(item: dict) -> dict:
     }
 
 
-def build() -> tuple[dict, dict, dict]:
+def build() -> tuple[dict, dict, dict, dict]:
     package_map = json.loads((LEGAL / "j20-package-files.json").read_text())
     entries = package_map["entries"]
     if len(entries) != 20 or len({item["package_path"] for item in entries}) != 20:
@@ -144,6 +250,7 @@ def build() -> tuple[dict, dict, dict]:
         raise ValueError("SPDX file identifiers collide")
     dispositions = [disposition(item) for item in entries]
     component_packages, component_relationships, component_dispositions = component_records(package_map["source_commit"])
+    non_cargo_packages, non_cargo_relationships, non_cargo_dispositions = non_cargo_records(package_map)
     disposition_by_name = {item["package_path"]: item for item in dispositions}
     files = []
     relationships = [{"spdxElementId": "SPDXRef-DOCUMENT", "relatedSpdxElement": PACKAGE_ID,
@@ -167,12 +274,12 @@ def build() -> tuple[dict, dict, dict]:
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
-        "name": "BaryonOS selected Windows QEMU image — incomplete file and Cargo-candidate inventory",
-        "documentNamespace": "https://github.com/BaryonOS/BaryonOS/spdxdocs/j30-candidate-draft-" + package_map["package_sha256"],
+        "name": "BaryonOS selected Windows QEMU image — incomplete file and component inventory",
+        "documentNamespace": "https://github.com/BaryonOS/BaryonOS/spdxdocs/j30-noncargo-draft-" + package_map["package_sha256"],
         "creationInfo": {
             "created": CREATED_UTC,
             "creators": ["Tool: BaryonOS Specialist J file inventory 1.0"],
-            "comment": "Internal draft; Cargo packages are reachability candidates, while linked inclusion, original licence texts and distribution verdict remain open.",
+            "comment": "Internal draft; Cargo packages are reachability candidates, four firmware/font components have exact-byte evidence, and full inclusion, original licence texts and distribution verdict remain open.",
         },
         "documentDescribes": [PACKAGE_ID],
         "packages": [{
@@ -188,9 +295,9 @@ def build() -> tuple[dict, dict, dict]:
             "licenseDeclared": "NOASSERTION",
             "copyrightText": "NOASSERTION",
             "comment": "File-level draft only; the Rust, firmware and asset component inventory is incomplete and is not a release approval.",
-        }, *component_packages],
+        }, *component_packages, *non_cargo_packages],
         "files": files,
-        "relationships": relationships + component_relationships,
+        "relationships": relationships + component_relationships + non_cargo_relationships,
     }
     disposition_record = {
         "schema": "baryonos.j30-spdx-dispositions.v1",
@@ -206,7 +313,7 @@ def build() -> tuple[dict, dict, dict]:
         "scope": "55 Cargo-reachable candidate packages; none has final image-inclusion or licence-conclusion status",
         "entries": component_dispositions,
     }
-    return spdx, disposition_record, component_record
+    return spdx, disposition_record, component_record, non_cargo_dispositions
 
 
 def main() -> int:
@@ -214,13 +321,14 @@ def main() -> int:
         print("usage: build_spdx.py --write | --check SCHEMA_FILE", file=sys.stderr)
         return 2
     try:
-        spdx, dispositions, components = build()
+        spdx, dispositions, components, non_cargo = build()
         if sys.argv[1] == "--write":
             if len(sys.argv) != 2:
                 return 2
             (LEGAL / "j30-spdx-file-draft.json").write_text(json.dumps(spdx, indent=2) + "\n")
             (LEGAL / "j30-spdx-dispositions.json").write_text(json.dumps(dispositions, indent=2) + "\n")
             (LEGAL / "j30-spdx-component-dispositions.json").write_text(json.dumps(components, indent=2) + "\n")
+            (LEGAL / "j30-spdx-non-cargo-dispositions.json").write_text(json.dumps(non_cargo, indent=2) + "\n")
         else:
             if len(sys.argv) != 3:
                 return 2
@@ -232,11 +340,12 @@ def main() -> int:
             committed = json.loads((LEGAL / "j30-spdx-file-draft.json").read_text())
             committed_dispositions = json.loads((LEGAL / "j30-spdx-dispositions.json").read_text())
             committed_components = json.loads((LEGAL / "j30-spdx-component-dispositions.json").read_text())
-            if committed != spdx or committed_dispositions != dispositions or committed_components != components:
+            committed_non_cargo = json.loads((LEGAL / "j30-spdx-non-cargo-dispositions.json").read_text())
+            if committed != spdx or committed_dispositions != dispositions or committed_components != components or committed_non_cargo != non_cargo:
                 raise ValueError("SPDX draft or dispositions differ from selected package map")
             jsonschema.validate(committed, schema)
             identifiers = {element["SPDXID"] for element in committed["packages"] + committed["files"]}
-            if len(identifiers) != 76 or len(committed["packages"]) != 56 or len(committed["files"]) != 20:
+            if len(identifiers) != 80 or len(committed["packages"]) != 60 or len(committed["files"]) != 20:
                 raise ValueError("SPDX package or file identifiers are incomplete or duplicated")
             if any(package.get("filesAnalyzed") is not False or "hasFiles" in package
                    for package in committed["packages"][1:]):
@@ -244,12 +353,12 @@ def main() -> int:
             for relation in committed["relationships"]:
                 if relation["spdxElementId"] not in identifiers | {"SPDXRef-DOCUMENT"} or relation["relatedSpdxElement"] not in identifiers:
                     raise ValueError("SPDX relationship has an unknown endpoint")
-            if len([relation for relation in committed["relationships"] if relation["relationshipType"] == "OTHER"]) != 55:
-                raise ValueError("Cargo candidate relationships are incomplete")
+            if len([relation for relation in committed["relationships"] if relation["relationshipType"] == "OTHER"]) != 61:
+                raise ValueError("candidate or non-Cargo component relationships are incomplete")
     except (OSError, KeyError, ValueError, jsonschema.ValidationError, jsonschema.SchemaError) as error:
         print(f"SPDX draft check failed: {error}", file=sys.stderr)
         return 1
-    print(f"SPDX-2.3 draft: {len(spdx['files'])}/20 files, {len(dispositions['entries'])}/20 file dispositions, {len(components['entries'])}/55 Cargo candidates")
+    print(f"SPDX-2.3 draft: {len(spdx['files'])}/20 files, {len(dispositions['entries'])}/20 file dispositions, {len(components['entries'])}/55 Cargo candidates, {len(non_cargo['entries'])}/4 non-Cargo components")
     return 0
 
 

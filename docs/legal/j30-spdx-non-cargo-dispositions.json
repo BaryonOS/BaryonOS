@@ -1,0 +1,48 @@
+{
+  "schema": "baryonos.j30-spdx-non-cargo-dispositions.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "package_sha256": "ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf",
+  "entries": [
+    {
+      "spdx_id": "SPDXRef-Component-23825cac34401534",
+      "name": "Ubuntu OVMF firmware",
+      "version": "2024.02-2ubuntu0.10",
+      "kind": "firmware",
+      "image_classification": "bundled-exact-bytes-with-incomplete-component-review",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j20-package-files.json; j10-f2-ovmf-source.md; j20-ovmf-modules.json",
+      "next_step": "Map every exact firmware module to source, licence and original text; resolve the unparsed firmware tail and verify notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-94dc75bb0566afb3",
+      "name": "Ubuntu SeaBIOS firmware",
+      "version": "1.16.3-2",
+      "kind": "firmware",
+      "image_classification": "bundled-exact-bytes-with-incomplete-component-review",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j20-package-files.json; j00-bundle-redistribution.md; j10-f1-public-qemu-apt.md",
+      "next_step": "Owner decides D2; for option A supply the full GPL/LGPL texts, exact source and adjacent directions, then verify availability and rebuilt bytes."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-639346f642ef1e42",
+      "name": "Open Sans raster atlas",
+      "version": "1.10",
+      "kind": "font-data",
+      "image_classification": "bundled-exact-bytes-with-incomplete-component-review",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j20-assets.json; j00-bundle-redistribution.md",
+      "next_step": "Correct the package notice's file references through its owner and verify upstream original text and final notice mapping."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-a831a4dc3108bdb3",
+      "name": "Noto Sans Mono raster glyph data",
+      "version": "2.014",
+      "kind": "font-data",
+      "image_classification": "bundled-exact-bytes-with-incomplete-component-review",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j20-assets.json; j00-bundle-redistribution.md",
+      "next_step": "Replace the non-identical OFL copy with original upstream bytes through its file owner; correct 0.3.2 notices for the actual 0.4.0 crate and verify any transformed glyph data."
+    }
+  ],
+  "model_status": "No separate model file is listed in the 20-entry package; embedded model presence remains unproved either way and needs a source/build inspection."
+}

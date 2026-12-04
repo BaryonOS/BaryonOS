@@ -74,6 +74,10 @@ The same document now contains [55 Cargo candidate package dispositions](../../l
 linked through explicit `OTHER` relationships that do not assert image
 inclusion. Every candidate still needs a shipped/build-only/outside-profile
 classification and D3 licence election where applicable.
+Four further [firmware and font dispositions](../../legal/j30-spdx-non-cargo-dispositions.json)
+tie exact OVMF and SeaBIOS package members and embedded Open Sans/Noto
+bytes to SPDX metadata packages. Their licence conclusions remain open;
+models have no separate package entry and embedded-model status is unresolved.
 The [J-40 scenario draft](../../legal/j40-distribution-scenarios.md) assigns
 separate internal verdicts to public source, the exact test image and a
 future supported release. The exact test image remains blocked by SeaBIOS;
