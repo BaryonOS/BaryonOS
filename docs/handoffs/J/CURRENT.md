@@ -82,6 +82,13 @@ source packages, but 46 of its 80 named source paths are absent as literal
 paths in each upstream tree. In the selected 1.16.3 source, the LGPL version
 2 ACPI DSDT and dual LGPL/CPL LZMA files have moved under `src/fw/`. Their
 binary inclusion and any extra licence-text duty are unresolved.
+The [ACPI DSDT byte audit](../../verification/j-seabios-acpi-2026-12-04/README.md)
+finds the exact Debian package AML once inside the selected SeaBIOS ROM at
+offset 203336. The pinned source's DSL header names GNU Library GPL version
+2; its original GNU text is preserved in J evidence but absent as exact bytes
+from the selected ZIP. The DSL-to-AML build route is inspected, not
+independently reproduced; the [component judgement](../../legal/j20-seabios-acpi-dsdt.md)
+remains not yet determinable. The whole-image J-00 blockage and D2 persist.
 The [Open Sans regeneration](../../verification/j-open-sans-rebuild-2026-12-04/README.md)
 uses independently retrieved, hash-pinned Debian source fonts and the selected
 generator. Its atlas and formatted table reproduce the selected source bytes;
