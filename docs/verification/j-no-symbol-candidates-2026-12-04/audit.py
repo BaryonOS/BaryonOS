@@ -121,6 +121,13 @@ def collect(source: Path, artifact: Path, cargo: Path, rustc: Path) -> dict:
     loader_rebuild = json.loads((LEGAL / "j20-rebuild-comparison.json").read_text())["top_level_binaries"]["loader"]
     if not loader_rebuild["identical"] or loader_rebuild["published_sha256"] != loader_entry["sha256"]:
         raise ValueError("exact loader build comparison does not match package map")
+    loader_map = json.loads((LEGAL / "j20-loader-map.json").read_text())
+    if (loader_map["source_commit"] != source_commit
+            or loader_map["artifact_sha256"] != identity["artefact"]["github_artifact"]["digest"].removeprefix("sha256:")
+            or loader_map["loader_sha256"] != loader_entry["sha256"]
+            or not loader_map["loader_bytes_equal_published"]
+            or len(loader_map["elf_loader_core_object_rows"]) != 2):
+        raise ValueError("exact loader linker-map evidence differs")
 
     rows = []
     for match in sorted(no_symbols, key=lambda item: item["name"]):
@@ -136,6 +143,9 @@ def collect(source: Path, artifact: Path, cargo: Path, rustc: Path) -> dict:
         elif name == "block-protocol":
             disposition = "build-only"
             basis = "The selected kernel enables native-volume, selecting volume.rs; all four block_protocol imports are confined to inactive M5/M6 or legacy modules, and the exact kernel has no named block_protocol symbol."
+        elif name == "elf-loader-core":
+            disposition = "bundled"
+            basis = "A source-bound linker-map rebuild retains two elf-loader-core object symbols and reproduces the exact published BOOTX64.EFI bytes."
         row = {
             "name": name, "version_candidate": candidate["version"],
             "kind": candidate["kind"], "normal_dependency_parents": parents,
@@ -145,7 +155,7 @@ def collect(source: Path, artifact: Path, cargo: Path, rustc: Path) -> dict:
             path, literal = SOURCE_REFERENCES[name]
             row["source_reference"] = {"path": path, "line": line_for(source, path, literal)}
         rows.append(row)
-    if sum(row["image_classification"] == "unresolved" for row in rows) != 10:
+    if sum(row["image_classification"] == "unresolved" for row in rows) != 9:
         raise ValueError("unexpected classification total")
     return {
         "schema": "baryonos.j20-no-symbol-candidates.v1",
@@ -154,9 +164,9 @@ def collect(source: Path, artifact: Path, cargo: Path, rustc: Path) -> dict:
         "loader_sha256": loader_entry["sha256"],
         "selected_kernel_features": sorted(kernel_features),
         "inactive_block_protocol_source_paths": references,
-        "classifications": {"bundled": 1, "build-only": 1, "unresolved": 10},
+        "classifications": {"bundled": 2, "build-only": 1, "unresolved": 9},
         "candidates": rows,
-        "evidence_limit": "The loader root and a feature-excluded kernel dependency receive bounded classifications. Source imports and Cargo edges do not prove bytes for the ten remaining candidates, particularly type-only and inlined dependencies; no full linker map is available.",
+        "evidence_limit": "The loader root, two retained elf-loader-core symbols in a byte-identical map-enabled rebuild, and a feature-excluded kernel dependency receive bounded classifications. Source imports and Cargo edges do not prove bytes for the nine remaining candidates, particularly type-only and inlined dependencies. The map is not the original CI map.",
     }
 
 
@@ -171,7 +181,7 @@ def main() -> int:
             OUTPUT.write_text(content)
         elif OUTPUT.read_text() != content:
             raise ValueError("no-symbol candidate record differs")
-        print(f"candidates=12 bundled=1 build-only=1 unresolved=10")
+        print(f"candidates=12 bundled=2 build-only=1 unresolved=9")
         return 0
     except (AssertionError, KeyError, OSError, ValueError,
             subprocess.CalledProcessError) as error:

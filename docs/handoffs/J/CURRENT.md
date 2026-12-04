@@ -98,8 +98,10 @@ symbols. These matches narrow inclusion questions but cannot prove candidate
 versions or exclude inlined and stripped code.
 The [twelve no-symbol candidates](../../legal/j20-no-symbol-candidates.json)
 have a separate feature-bound audit. It classifies the exact rebuilt loader
-root as bundled and the selected kernel's inactive `block-protocol` dependency
-as build-only; ten remain unresolved, including type-only and optimized
+root and two retained `elf-loader-core` symbols as bundled, using a
+[byte-identical map-enabled rebuild](../../legal/j20-loader-map.json).
+The selected kernel's inactive `block-protocol` dependency is build-only;
+nine candidates remain unresolved, including type-only and optimized
 dependencies. This narrows the classification gap without asserting absence
 from an empty symbol result.
 Four further [firmware and font dispositions](../../legal/j30-spdx-non-cargo-dispositions.json)

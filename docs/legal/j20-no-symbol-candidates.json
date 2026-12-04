@@ -29,9 +29,9 @@
     "kernel/src/m2_legacy/m3/m6.rs"
   ],
   "classifications": {
-    "bundled": 1,
+    "bundled": 2,
     "build-only": 1,
-    "unresolved": 10
+    "unresolved": 9
   },
   "candidates": [
     {
@@ -121,8 +121,8 @@
           "os-loader"
         ]
       },
-      "image_classification": "unresolved",
-      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion.",
+      "image_classification": "bundled",
+      "basis": "A source-bound linker-map rebuild retains two elf-loader-core object symbols and reproduces the exact published BOOTX64.EFI bytes.",
       "source_reference": {
         "path": "boot/loader/src/main_default.rs",
         "line": 556
@@ -204,5 +204,5 @@
       }
     }
   ],
-  "evidence_limit": "The loader root and a feature-excluded kernel dependency receive bounded classifications. Source imports and Cargo edges do not prove bytes for the ten remaining candidates, particularly type-only and inlined dependencies; no full linker map is available."
+  "evidence_limit": "The loader root, two retained elf-loader-core symbols in a byte-identical map-enabled rebuild, and a feature-excluded kernel dependency receive bounded classifications. Source imports and Cargo edges do not prove bytes for the nine remaining candidates, particularly type-only and inlined dependencies. The map is not the original CI map."
 }
