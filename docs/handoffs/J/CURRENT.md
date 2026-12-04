@@ -58,6 +58,11 @@ lock checksums, two vendored crates compared with upstream and 32 project
 packages audited against the explicit MPL file register. These are candidate
 sets and provenance checks, not a complete image-inclusion map or a licence
 selection.
+The [SPDX 2.3.1 file-level draft](../../legal/j30-spdx-file-draft.json)
+validates structurally against the pinned official schema and covers all 20
+package files. Its 20 `NOASSERTION` values have explicit
+[dispositions](../../legal/j30-spdx-dispositions.json); linked components,
+original upstream texts and distribution permission remain open.
 
 D1 is decided by the project owner: pause the CI upload; CI execution is
 parked. D2 (SeaBIOS remedy), D3 (crate licence election) and D4 (Netherlands
