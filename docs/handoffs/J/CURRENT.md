@@ -22,17 +22,52 @@ J's write set is `docs/handoffs/J/`, `docs/legal/`, new
 `docs/progress/assessments/<date>-j-*.json`. Other paths are read-only.
 Defects in another owner's files are routed to that owner.
 
-## First checkpoint and next work
+## Source-bound evidence and next work
 
 The [J-00 record](../../legal/j00-build-identity.json) identifies the inspected
 Windows QEMU test bundle. The [internal redistribution assessment](../../legal/j00-bundle-redistribution.md)
 applies to that bundle and its documented scenario. J-00 does not constitute a
-reproduction, a release approval, or R03 acceptance. After the first PR lands,
-J-10 starts with the public `ci-qemu-apt-20261111-r2` release (F1), followed by
-F2, F3, the complete crate graph, provenance, contributors and targeted patent
-research. D1 is decided by the project owner: pause the CI upload; CI execution
-is parked. D2 (SeaBIOS remedy), D3 (crate licence election) and D4 (Netherlands
+reproduction, a release approval, or R03 acceptance. The independent
+[recheck](../../verification/j-image-2026-12-03/README.md) verified the
+downloaded artifact's outer and inner hashes, all 20 package entries and seven
+embedded ELF identities. The [build comparison](../../legal/j20-rebuild-comparison.json)
+then built the same source twice in a second environment. Both local outputs
+match each other and the recorded source fingerprint; the loader matches the
+published image, while the kernel and all seven embedded ELF files differ.
+The cause and R03 reproduction remain open.
+
+J-10 [F1](../../legal/j10-f1-public-qemu-apt.md) assesses the public
+`ci-qemu-apt-20261111-r2` release; [F2](../../legal/j10-f2-ovmf-source.md)
+traces the exact OVMF binary to the edk2 source package and OpenSSL 3.0.9;
+[F3](../../legal/j10-f3-artifact-access.md) bounds artifact access. The
+[Cargo candidate graph](../../legal/j10-cargo-candidates.json) identifies 55
+reachable packages, including 21 registry archives verified against their
+lock checksums, two vendored crates compared with upstream and 32 project
+packages audited against the explicit MPL file register. These are candidate
+sets and provenance checks, not a complete image-inclusion map or a licence
+selection.
+
+D1 is decided by the project owner: pause the CI upload; CI execution is
+parked. D2 (SeaBIOS remedy), D3 (crate licence election) and D4 (Netherlands
 jurisdiction assumption) remain owner decisions.
+
+## Open J-50 conditions
+
+| Condition | Owner | Next step |
+| --- | --- | --- |
+| Reproduce the selected image and package hash | J for diagnosis; build owner after GOLF for any product fix | Isolate the cross-environment kernel and six user ELF load-segment differences, then repeat the exact build and package comparison. |
+| Close the component inventory | J | Reconcile every package entry and embedded ELF with the Cargo graph, firmware modules, fonts, assets and model presence; classify bundled, build-only or outside profile. |
+| Decide crate licences and original-text distribution | Project owner for D3; J for evidence; R for release inclusion | Resolve D3, then assemble and validate one SPDX document, original upstream texts and matching notices. |
+| Resolve SeaBIOS source and licence duties in both bundles | Project owner for D2; J for judgement; R/CI for any package action | Record D2 and verify GPL-3.0 section 6 and all applicable licence-copy conditions for each actual distribution. |
+| Complete provenance, contributors and targeted patents | J | Investigate material/source similarity and contributor rights; scan each risky technique with countries, search date, primary records and dispositions. |
+| Make three scenario decisions | J; project owner for D4 and distribution choice | Apply the four verdict forms with jurisdiction and versioned primary authority to public source, test image and supported release. |
+| Obtain independent full-dossier verification | A separate session or human | Re-run the final commands and store a new source-bound J verification record. |
+| Deliver and accept release evidence | R for inclusion; PR guard for R03/EU-06/EU-08 | Transfer one manifest, notice set and inclusion instruction to R after blockers close; link evidence on #849 and await formal PR-guard acceptance without changing the score. |
+
+No selected distribution scenario is presently free of open legal and
+reproduction conditions. Notices owned by other specialists remain read-only
+to J; their defects are recorded for routing without product edits while GOLF
+is open.
 
 ## Resume procedure
 
@@ -44,11 +79,9 @@ paths through hosted Graphify, and preserve other specialists' work. Record a
 source-bound D3 assessment for each J PR. Use the merge queue only after the
 current guard-green procedure and never enable auto-merge.
 
-The bounded first-PR task is to preserve the J-00 identity and distribution
-findings without changing product or release files. Its invariant is that
-unresolved conditions and evidence gaps remain explicit. Its write set is this
-file, `ROADMAP.md`, the three `docs/legal/j00-*` files and one J D3 assessment.
-Acceptance for this documentation step is valid JSON, working local links,
-`git diff --check` and an exact source-bound review of the complete diff.
-Those checks cannot establish firmware composition, legal compliance for a
-different distribution, independent image reproduction or R03 acceptance.
+Each new J step records its goal, invariant, exact write set, acceptance
+commands and evidence limit before editing. A source-bound assessment records
+the unchanged score unless formal acceptance evidence warrants a change by
+the PR guard. The first J PR is the J-00 identity and distribution checkpoint;
+the subsequent J-10/J-20 evidence remains separately reviewable until its
+own draft PR and guard-green queue entry.
