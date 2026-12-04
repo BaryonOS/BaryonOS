@@ -13,7 +13,10 @@ ten copied repository files byte for byte with their packaged entries. The
 every entry. Six firmware or copyright inputs are also byte-equal to members
 of hash-pinned official Ubuntu [`ovmf` 2024.02-2ubuntu0.10](https://archive.ubuntu.com/ubuntu/pool/main/e/edk2/ovmf_2024.02-2ubuntu0.10_all.deb)
 and [`seabios` 1.16.3-2](https://archive.ubuntu.com/ubuntu/pool/main/s/seabios/seabios_1.16.3-2_all.deb)
-packages. Four entries are generated or copied from build output. The Debian
+packages. The synthetic 1 MiB `volume.empty.img` also matches a fresh
+`create_image(..., "empty")` invocation from the selected source commit.
+Three entries remain generated or copied from build output: the package
+manifest, loader and kernel. The Debian
 copyright files are exact package copies, but they do not supply every full
 upstream licence text required for redistribution.
 
@@ -33,5 +36,7 @@ recheck remains in [the earlier receipt](../j-image-2026-12-03/README.md).
 
 **Evidence limit:** File routes and exact copied bytes do not establish which
 Rust code survived linking, the full firmware module graph, original upstream
-licence texts for every component, or a reproduced package hash. Those remain
+licence texts for every component, or a reproduced package hash. The volume
+generator writes a random identity to a sidecar JSON file, which is not part
+of the package; the image bytes are deterministic. Those matters remain
 open J-50 conditions.
