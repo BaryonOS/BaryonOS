@@ -53,7 +53,7 @@ jobs:
       - name: Checkout fixed C3 candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ab80087342485694c62fe8938ac8ed42aa2b1104
+          ref: 2448b2afc46ec668f13bb98103b46583a9913c54
           path: candidate
           persist-credentials: false
       - name: Pinned Python

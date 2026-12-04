@@ -19,7 +19,7 @@ b_tree=$(realpath "$4")
 declare -A trees=([A]="$a_tree" [B]="$b_tree")
 declare -A sources=(
   [A]=e265fc6f2e204f5da1ebf4049fca0dabdd6395f6
-  [B]=ab80087342485694c62fe8938ac8ed42aa2b1104
+  [B]=2448b2afc46ec668f13bb98103b46583a9913c54
 )
 for arm in A B; do
   [[ $(git -C "${trees[$arm]}" rev-parse HEAD) == "${sources[$arm]}" ]]
