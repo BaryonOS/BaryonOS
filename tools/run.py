@@ -62,9 +62,13 @@ def snapshot_artifact_image(image, destination):
     if not parts:
         raise ValueError("artifact image must be a regular file")
     flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
-    directory = os.open(root_absolute, flags | os.O_DIRECTORY)
     try:
-        for part in parts[:-1]:
+        root_parts = root_absolute.relative_to(Path(os.path.abspath(ROOT))).parts
+    except ValueError as exc:
+        raise ValueError("active build/run must be inside the checkout") from exc
+    directory = os.open(ROOT, flags | os.O_DIRECTORY)
+    try:
+        for part in (*root_parts, *parts[:-1]):
             next_directory = os.open(part, flags | os.O_DIRECTORY, dir_fd=directory)
             os.close(directory)
             directory = next_directory
@@ -73,8 +77,16 @@ def snapshot_artifact_image(image, destination):
             before = os.fstat(descriptor)
             if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size != ARTIFACT_IMAGE_BYTES:
                 raise ValueError("artifact image must be a single-link regular 24573-sector TEST file")
-            with os.fdopen(descriptor, "rb", closefd=False) as source, destination.open("xb") as target:
-                shutil.copyfileobj(source, target)
+            remaining = ARTIFACT_IMAGE_BYTES
+            with destination.open("xb") as target:
+                while remaining:
+                    chunk = os.read(descriptor, min(1024 * 1024, remaining))
+                    if not chunk:
+                        raise ValueError("artifact image ended during snapshot")
+                    target.write(chunk)
+                    remaining -= len(chunk)
+                if os.read(descriptor, 1):
+                    raise ValueError("artifact image grew during snapshot")
             after = os.fstat(descriptor)
             if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
                     after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):

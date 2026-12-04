@@ -57,6 +57,28 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.snapshot(self.image)
 
+    def test_build_ancestor_symlink_is_refused(self):
+        relocated = self.root / "relocated"
+        self.build.rename(relocated)
+        self.build.symlink_to(relocated, target_is_directory=True)
+        with self.assertRaises((ValueError, OSError)):
+            self.snapshot(self.image)
+
+    def test_growing_input_is_rejected_with_bounded_snapshot(self):
+        original_read = os.read
+        extended = False
+        def grow_once(fd, count):
+            nonlocal extended
+            chunk = original_read(fd, count)
+            if not extended:
+                extended = True
+                with self.image.open("ab") as f:
+                    f.write(b"extra")
+            return chunk
+        with mock.patch.object(run.os, "read", side_effect=grow_once), self.assertRaises(ValueError):
+            self.snapshot(self.image)
+        self.assertLessEqual((self.root / "snapshot.raw").stat().st_size, run.ARTIFACT_IMAGE_BYTES)
+
     def test_conflicting_fixture_is_refused_before_qemu(self):
         for kwargs in ({"m5_case": "read"}, {"volume_variant": "empty"},
                        {"xhci_case": "noop"}, {"s3_case": "cycles"},
