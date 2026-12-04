@@ -70,6 +70,12 @@ three exact raster-resource inclusions, traces their font and crate sources,
 and records the OFL basis. Its J-50 dossier verdict is conditional on the
 original upstream text and corrected 0.4.0 notice; other suspected material
 and unmatched glyph retention remain open.
+The [SeaBIOS original-text audit](../../verification/j-seabios-texts-2026-12-04/README.md)
+preserves the unmodified GPL-3.0 and LGPL-3.0 texts from both pinned upstream
+tarballs used in the selected image and public QEMU APT release. The texts are
+byte-identical across those source versions. The selected image lacks separate
+full licence files, and preserving them in J evidence does not meet the
+distribution or Corresponding Source conditions. D2 remains open.
 The [Open Sans regeneration](../../verification/j-open-sans-rebuild-2026-12-04/README.md)
 uses independently retrieved, hash-pinned Debian source fonts and the selected
 generator. Its atlas and formatted table reproduce the selected source bytes;
