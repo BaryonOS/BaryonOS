@@ -216,6 +216,85 @@ mod window_session;
     )
 ))]
 compile_error!("native-task-grant-volume is a separate four- or five-process single-CPU profile");
+// B I4 (#536): the KS session-end cases build only on the non-ask volume
+// profile (which already excludes the window session and every probe above),
+// one case per build.
+#[cfg(all(
+    feature = "test-task-grant-volume-ks",
+    any(
+        feature = "test-task-grant-volume-ask",
+        feature = "test-task-grant-volume-session-observe",
+        feature = "test-task-grant-volume-denied",
+        feature = "native-window-session"
+    )
+))]
+compile_error!("the KS session-end cases use the non-ask volume profile only");
+#[cfg(all(
+    feature = "test-task-grant-volume-ks",
+    not(any(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks1-n5b",
+        feature = "test-task-grant-volume-ks1-n15",
+        feature = "test-task-grant-volume-ks3",
+        feature = "test-task-grant-volume-ks4",
+        feature = "test-task-grant-volume-ks5",
+        feature = "test-task-grant-volume-ks-i5"
+    ))
+))]
+compile_error!("choose exactly one KS case");
+#[cfg(any(
+    all(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks3"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks4"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks3",
+        feature = "test-task-grant-volume-ks4"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks5",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1-n5b",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1-n15",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks1-n5b",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks-i5",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks1-n5b",
+            feature = "test-task-grant-volume-ks1-n15",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    )
+))]
+compile_error!("choose exactly one KS case");
 #[cfg(all(
     feature = "native-system-nas-probe",
     any(
@@ -904,6 +983,9 @@ fn process_elf(slot: usize) -> &'static [u8] {
         // A03 slice 1: the task-grant client ELF as the role-3 TEST dialog stub.
         #[cfg(feature = "test-task-grant-volume-ask")]
         4 => KEYRING_SERVICE_ELF,
+        // A03 KS: the same client ELF as the role-4 TEST session service.
+        #[cfg(feature = "test-task-grant-volume-ks")]
+        5 => KEYRING_SERVICE_ELF,
         _ => panic!("system workers are launched by init"),
     }
 }
@@ -1128,7 +1210,17 @@ impl State {
         } else {
             self.amount
         };
-        for slot in 0..initial {
+        // A03 KS (#536): the session service must be registered before the
+        // sessions it opens bind their members, and the engine registers in
+        // rising PID order, so slot 5 spawns second; slot 4 is never spawned.
+        #[cfg(feature = "test-task-grant-volume-ks")]
+        let order = {
+            let _ = initial;
+            [0, 5, 1, 2, 3].into_iter()
+        };
+        #[cfg(not(feature = "test-task-grant-volume-ks"))]
+        let order = 0..initial;
+        for slot in order {
             self.spawn_process(slot);
         }
 
