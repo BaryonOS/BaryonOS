@@ -1,5 +1,12 @@
 //! Fixed QEMU CRB bootstrap experiment, not a product TPM grant or key policy.
 use super::{print_number, serial, Frames, Paging, State, FRAME_COUNT};
+#[cfg(feature = "native-tpm-s7-anchor")]
+use capability_core::anchor_completion::{
+    Authority, Completion, Failure as AnchorFailure, Mailboxes, Operation,
+    Request as AnchorRequest, Work,
+};
+#[cfg(feature = "native-tpm-s7-anchor")]
+use capability_core::Error;
 use core::{
     arch::asm,
     ptr,
@@ -11,6 +18,24 @@ use nieuw_os_tpm_crb::{
 };
 
 const WINDOW: u64 = 0x3f180000;
+/// REL-05 S7 domain 0 (`anchor_domain(0)`) after genesis. Kernel copies of the
+/// update-core values; the slice 1 source tests pin them.
+#[cfg(feature = "native-tpm-s7-anchor")]
+const ANCHOR0: u32 = 0x0100_b310;
+#[cfg(feature = "native-tpm-s7-anchor")]
+const ANCHOR_WRITTEN_ATTRIBUTES: u32 = 0x2204_0044;
+#[cfg(feature = "native-tpm-s7-anchor")]
+const ANCHOR_WRITTEN_NAME: [u8; 34] = [
+    0x00, 0x0b, 0x44, 0x2b, 0x22, 0xe4, 0xb5, 0x4d, 0x20, 0x0b, 0x29, 0xad, 0xf9, 0xce, 0x09, 0x9a,
+    0x38, 0x97, 0x54, 0x07, 0x83, 0x00, 0x34, 0x0b, 0xdc, 0xb3, 0x76, 0x4d, 0x0b, 0x51, 0x60, 0x8d,
+    0x1f, 0x6d,
+];
+/// Anchor operations the slice 1 probe sends to the TPM per boot.
+#[cfg(feature = "native-tpm-s7-anchor")]
+const SERVE_PLAN: u64 = 1;
+/// Fail-closed backstop for the serve exit, well below the wait fixture's 2000 ticks.
+#[cfg(feature = "native-tpm-s7-anchor")]
+const SERVE_TICK_CAP: u64 = 1_500;
 const LIMIT: u64 = 50;
 static CLAIMED: AtomicBool = AtomicBool::new(false);
 static QUARANTINED: AtomicBool = AtomicBool::new(false);
@@ -113,16 +138,28 @@ enum Step {
     Release(Ticket),
     Complete,
     Absent,
+    /// Locality held and Ready between anchor operations.
+    #[cfg(feature = "native-tpm-s7-anchor")]
+    Serve,
+    #[cfg(feature = "native-tpm-s7-anchor")]
+    AnchorPublic(Ticket, Work),
+    #[cfg(feature = "native-tpm-s7-anchor")]
+    AnchorValue(Ticket, Work),
 }
 
 struct Runtime {
     transport: Transport<NativeIo>,
     step: Step,
+    #[cfg(feature = "native-tpm-s7-anchor")]
+    mailboxes: Mailboxes,
+    #[cfg(feature = "native-tpm-s7-anchor")]
+    served: u64,
 }
 
 fn runtime() -> &'static mut Runtime {
     // SAFETY: Initialized once by prepare; KERNEL held, IF=0 during each bounded
-    // selection hook. Borrow ends before scheduling/idle; ISR never uses this.
+    // selection hook or S7 syscall. Borrows end before scheduling/idle; ISR
+    // never uses this state.
     unsafe {
         (&mut *ptr::addr_of_mut!(RUNTIME))
             .as_mut()
@@ -196,6 +233,10 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
         ptr::addr_of_mut!(RUNTIME).write(Some(Runtime {
             transport: Transport::new(io),
             step: Step::Fresh,
+            #[cfg(feature = "native-tpm-s7-anchor")]
+            mailboxes: Mailboxes::new(),
+            #[cfg(feature = "native-tpm-s7-anchor")]
+            served: 0,
         }));
     }
     serial::write(b"TPMCRB:BOUNDS:PASS\n");
@@ -257,11 +298,15 @@ pub fn poll(now: u64) {
                 count: 1, values, ..
             }) if values[0].property == 0x100 && values[0].value == 0x322e3000 => {
                 print_number(b"TPMCRB:FAMILY:", u64::from(values[0].value));
-                Step::Release(
+                #[cfg(feature = "native-tpm-s7-anchor")]
+                let next = Step::Serve;
+                #[cfg(not(feature = "native-tpm-s7-anchor"))]
+                let next = Step::Release(
                     r.transport
                         .release(now, deadline)
                         .unwrap_or_else(|error| failure(error)),
-                )
+                );
+                next
             }
             Poll::Complete(_) => fail(b"FAMILY_RESPONSE"),
         }),
@@ -274,8 +319,191 @@ pub fn poll(now: u64) {
             }
         }),
         Step::Complete | Step::Absent => return,
+        #[cfg(feature = "native-tpm-s7-anchor")]
+        Step::Serve => Ok(serve(r, now, deadline)),
+        #[cfg(feature = "native-tpm-s7-anchor")]
+        Step::AnchorPublic(ticket, work) => Ok(anchor_public(r, ticket, work, now, deadline)),
+        #[cfg(feature = "native-tpm-s7-anchor")]
+        Step::AnchorValue(ticket, work) => Ok(anchor_value(r, ticket, work, now)),
     };
     r.step = outcome.unwrap_or_else(|error| failure(error));
+}
+
+#[cfg(feature = "native-tpm-s7-anchor")]
+fn anchor_index() -> codec::NvIndex {
+    codec::NvIndex::new(ANCHOR0).unwrap_or_else(|_| fail(b"ANCHOR_INDEX"))
+}
+
+/// Delivery ends with the PID or the anchor object (contract §4, S7).
+#[cfg(feature = "native-tpm-s7-anchor")]
+fn is_live(authority: Authority) -> bool {
+    super::m4::engine().check_anchor(authority.pid, authority.handle)
+        == Ok((authority.domain, authority.object_key))
+}
+
+/// Slice 1's only public anchor operation. No user pointer or engine borrow
+/// survives the call; completion state retains only resolved scalar authority.
+#[cfg(feature = "native-tpm-s7-anchor")]
+pub(super) fn anchor_read(state: &State, slot: usize, args: [u64; 6]) -> (i64, u64) {
+    let result = anchor_read_checked(state, slot, args);
+    match result {
+        Ok(value) => (0, value),
+        Err(error) => (error.code(), 0),
+    }
+}
+
+#[cfg(feature = "native-tpm-s7-anchor")]
+fn anchor_read_checked(state: &State, slot: usize, args: [u64; 6]) -> Result<u64, Error> {
+    let phase = args[4];
+    if args[5] != 0 || phase > 1 || phase == 0 && args[1..4].iter().any(|arg| *arg != 0) {
+        return Err(Error::Invalid);
+    }
+    if phase == 1 && args[3] != 32 {
+        return Err(Error::MessageSize);
+    }
+
+    let pid = state.processes[slot].pid;
+    let (domain, object_key) = super::m4::engine().check_anchor(pid, args[0])?;
+    // The TEST profile provisions domain 0 only. No caller-supplied domain is
+    // accepted, even when future profiles create other ANCHOR objects.
+    if domain != 0 {
+        return Err(Error::Access);
+    }
+    let authority = Authority {
+        pid,
+        handle: args[0],
+        domain,
+        object_key,
+    };
+    let now = state.ticks;
+    let r = runtime();
+    if phase == 0 {
+        if r.served >= SERVE_PLAN
+            || matches!(r.step, Step::Release(_) | Step::Complete | Step::Absent)
+        {
+            return Err(Error::Closed);
+        }
+        r.mailboxes.reap(now, is_live);
+        r.mailboxes.submit(authority, AnchorRequest::Read, now)
+    } else {
+        // Check the whole output range before collection; a pending result or
+        // failed operation cannot write through an unchecked user pointer.
+        let plan = super::m4::plan(state, slot, args[2], 32, true)?;
+        r.mailboxes
+            .collect(authority, Operation::Read, args[1], now, |digest| {
+                let mut bytes = [0u8; 320];
+                bytes[..32].copy_from_slice(digest);
+                super::m4::write_plan(&plan, &bytes);
+                Ok(())
+            })
+    }
+}
+
+/// The exit follows the plan, not the apps' exits; the tick cap fails closed in finish().
+#[cfg(feature = "native-tpm-s7-anchor")]
+fn serve(r: &mut Runtime, now: u64, deadline: u64) -> Step {
+    if r.served == SERVE_PLAN || now >= SERVE_TICK_CAP {
+        return Step::Release(
+            r.transport
+                .release(now, deadline)
+                .unwrap_or_else(|error| failure(error)),
+        );
+    }
+    r.mailboxes.reap(now, is_live);
+    let Some(work) = r.mailboxes.begin(0, now, is_live) else {
+        return Step::Serve;
+    };
+    // Slice 1 claims only 0xB0, so no other operation can be queued.
+    if work.request != AnchorRequest::Read {
+        fail(b"ANCHOR_OPERATION");
+    }
+    let mut bytes = [0u8; codec::MAX_COMMAND];
+    let command = codec::encode(
+        Request::NvReadPublicArea {
+            index: anchor_index(),
+        },
+        &mut bytes,
+    )
+    .unwrap_or_else(|_| fail(b"ENCODE"));
+    Step::AnchorPublic(
+        r.transport
+            .execute(&command, now, deadline, 10)
+            .unwrap_or_else(|error| failure(error)),
+        work,
+    )
+}
+
+#[cfg(feature = "native-tpm-s7-anchor")]
+fn anchor_public(r: &mut Runtime, ticket: Ticket, work: Work, now: u64, deadline: u64) -> Step {
+    match r.transport.poll(ticket, now) {
+        Ok(Poll::Pending) => Step::AnchorPublic(ticket, work),
+        Ok(Poll::Complete(Response::NvPublicArea(area)))
+            if area.attributes == ANCHOR_WRITTEN_ATTRIBUTES
+                && area.size == 32
+                && area.auth_policy().is_empty()
+                && area.name == ANCHOR_WRITTEN_NAME =>
+        {
+            let mut bytes = [0u8; codec::MAX_COMMAND];
+            let auth = codec::Password::new(&[]).unwrap_or_else(|_| fail(b"ENCODE"));
+            let command = codec::encode(
+                Request::NvRead {
+                    index: anchor_index(),
+                    auth,
+                    size: 32,
+                    offset: 0,
+                },
+                &mut bytes,
+            )
+            .unwrap_or_else(|_| fail(b"ENCODE"));
+            Step::AnchorValue(
+                r.transport
+                    .execute(&command, now, deadline, 10)
+                    .unwrap_or_else(|error| failure(error)),
+                work,
+            )
+        }
+        // The TPM answered for the handle, but not with the written anchor: squatted or unwritten.
+        Ok(Poll::Complete(_)) => settle(r, work, now, Completion::Failed(AnchorFailure::Corrupt)),
+        Err(error) => settle(r, work, now, unavailable(error)),
+    }
+}
+
+#[cfg(feature = "native-tpm-s7-anchor")]
+fn anchor_value(r: &mut Runtime, ticket: Ticket, work: Work, now: u64) -> Step {
+    match r.transport.poll(ticket, now) {
+        Ok(Poll::Pending) => Step::AnchorValue(ticket, work),
+        Ok(Poll::Complete(Response::Data { len: 32, bytes })) => {
+            let mut value = [0u8; 32];
+            value.copy_from_slice(&bytes[..32]);
+            settle(r, work, now, Completion::Value(value))
+        }
+        Ok(Poll::Complete(_)) => settle(r, work, now, Completion::Failed(AnchorFailure::Corrupt)),
+        Err(error) => settle(r, work, now, unavailable(error)),
+    }
+}
+
+/// Only a TPM response code is an operation result; any other fault stops the fixture.
+#[cfg(feature = "native-tpm-s7-anchor")]
+fn unavailable(error: Failure) -> Completion {
+    match error.fault {
+        Fault::Tpm(_) if error.effect == Effect::Completed => {
+            Completion::Failed(AnchorFailure::Unavailable)
+        }
+        _ => failure(error),
+    }
+}
+
+/// Exactly once per begun Work, also when reap made it Draining.
+#[cfg(feature = "native-tpm-s7-anchor")]
+fn settle(r: &mut Runtime, work: Work, now: u64, completion: Completion) -> Step {
+    if r.mailboxes
+        .complete(work.authority.domain, work.ticket, now, completion)
+        .is_err()
+    {
+        fail(b"ANCHOR_COMPLETE");
+    }
+    r.served += 1;
+    Step::Serve
 }
 
 pub fn finish() {
@@ -285,6 +513,14 @@ pub fn finish() {
         b"TPMCRB:QUARANTINED:",
         u64::from(QUARANTINED.load(Ordering::Acquire)),
     );
+    #[cfg(feature = "native-tpm-s7-anchor")]
+    {
+        let served = runtime().served;
+        print_number(b"TPMCRB:ANCHOR_SERVED:", served);
+        if served != SERVE_PLAN {
+            fail(b"ANCHOR_PLAN");
+        }
+    }
     match runtime().step {
         Step::Complete
             if !cfg!(feature = "test-tpm-crb-absent")
