@@ -834,8 +834,8 @@ fn process_elf(slot: usize) -> &'static [u8] {
 #[cfg(feature = "native-ai-artifact")]
 fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
-        0..=2 => include_bytes!(env!("NOS_AI_ARTIFACT_ELF")),
-        _ => panic!("artifact acceptance has three processes"),
+        slot if slot < ai_artifact::SLOTS => include_bytes!(env!("NOS_AI_ARTIFACT_ELF")),
+        _ => panic!("artifact acceptance has one probe per artifact slot"),
     }
 }
 #[cfg(feature = "native-sdk-app")]
@@ -1094,6 +1094,9 @@ impl State {
         )) {
             2
         } else if cfg!(feature = "milestone-m5") && (14..=16).contains(&m5_case()) {
+            4
+        } else if cfg!(feature = "native-ai-artifact-load") {
+            // ai_artifact::SLOTS: the R3c load sub-feature adds the filler.
             4
         } else if cfg!(feature = "milestone-m4") {
             3
