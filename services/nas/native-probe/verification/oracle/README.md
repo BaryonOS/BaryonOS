@@ -1,7 +1,7 @@
 # TASK-NAS-ORACLE-1 — onafhankelijk schijforakel voor de vaste proef
 
 30 oktober 2026, Europe/Amsterdam. Afzonderlijke leaf
-`simon/nas-native-oracle`, basis `ce52dd6165ba7af3bdcd1533308b556d1927443d`.
+`<user>/nas-native-oracle`, basis `ce52dd6165ba7af3bdcd1533308b556d1927443d`.
 De bevroren #71-bron, NAS-core/service, startupcontract en ELF's worden
 hierdoor **niet** gewijzigd. Deze leaf voegt alleen hosttooling/tests en
 de bijbehorende stap aan de eigen NAS-workflow toe.

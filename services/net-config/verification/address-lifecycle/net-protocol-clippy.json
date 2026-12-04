@@ -1,6 +1,6 @@
 {
   "command": [
-    "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
+    "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/.tools/nieuw-os/cargo/bin/cargo",
     "+1.91.1",
     "clippy",
     "--manifest-path",
@@ -14,7 +14,7 @@
     "-D",
     "warnings"
   ],
-  "cwd": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-musical-happiness/build/native-net-config-worktree",
+  "cwd": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-musical-happiness/build/native-net-config-worktree",
   "started_unix": 1793385147.270715,
   "duration_s": 0.3660266399383545,
   "returncode": 0

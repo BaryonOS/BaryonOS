@@ -160,6 +160,164 @@ An extend is reported as successful only after the prescribed read-back.
 Sources: [cold-freshness anchor](COLD-FRESHNESS-ANCHOR.md) and
 [K's interface review](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7226874939).
 
+### L01 S1 artifact window (`native-ai-artifact` TEST profile)
+
+ADR-L01-ARTIFACT-MAP-20261127 maps one sealed, verified, read-only and
+non-executable artifact (model weights) into a process at PDPT entry 2. The
+four calls below exist only in the `native-ai-artifact` TEST profile and
+return `-2 ENOSYS` in every other profile. `0xA4` and `0xA5` belong to
+the ring-3 fill path (subsection below); only the `native-ai-artifact-load`
+TEST sub-profile dispatches them, and they return `-2` everywhere else,
+including in `native-ai-artifact` alone; `0xA6`–`0xAF` stay reserved and return `-2` in every profile. The existing ABI version applies. The
+`native-ai-artifact` profile dispatches them
+([`ai_artifact.rs`](../../kernel/src/m2/m3/ai_artifact.rs), runner
+`tools/run_ai_artifact.py`) over a kernel-filled synthetic artifact. The reference
+digest is a build-time host SHA-256 of that synthetic pattern; the ring-3 verifier
+computes the SHA-256 of the bytes it reads through `artifact_read` itself
+(sha2 0.10.9, force-soft) and submits that digest with `artifact_verify`, and the
+kernel writes no digest into the verifier. The verifier is trusted (design §4.4,
+V2), and a synthetic artifact shows the verification mechanism, not model
+integrity. The
+[artifact state machine and registry](../../crates/kernel-core/src/artifact.rs)
+and the [rights](../../crates/capability-core/src/lib.rs) are also host-tested.
+
+| No. | Name | Arguments (register order) | Result on success | Right |
+|---|---|---|---|---|
+| `0xA0` | `artifact_map` | handle, output pointer, 16, 0, 0, 0 | 16 bytes `{base: u64, length: u64}` written, RDX=0 | `ARTIFACT_MAP` |
+| `0xA1` | `artifact_verify` | handle, digest pointer, 32, 0, 0, 0 | RDX=0; the artifact is `Verified` | `ARTIFACT_VERIFY` |
+| `0xA2` | `artifact_read` | handle, buffer pointer, length 1–65,536, 0, 0, 0 | RDX=bytes copied, 0 at the end | `ARTIFACT_VERIFY` |
+| `0xA3` | `artifact_unmap` | handle, 0, 0, 0, 0, 0 | RDX=0; PDPT entry 2 is empty | `ARTIFACT_MAP` |
+
+No artifact address, length or offset is accepted from user space: the
+kernel returns base and exact length and keeps the read cursor in the artifact
+state. The only digest from user space is the one the trusted verifier reports
+to `artifact_verify`; the kernel compares it with the reference digest pinned
+in the boot manifest, which never comes from user space. The artifact rights
+(`ARTIFACT_MAP`, `ARTIFACT_VERIFY` and, for the fill path, `ARTIFACT_FILL`) are
+manifest-only and non-delegable, never imply each other, are pairwise never held
+by one process at the same time (`create` refuses with `-5 EACCESS`), are never
+granted as MAP or VERIFY to the process that held one generation's FILL right
+within that generation (the artifact registry refuses it), and are
+granted only to named system principals of the boot manifest, never through an
+application manifest.
+
+Validation order: unused arguments and length → right (`-4`, `-5`, `-6` from
+the capability engine) → binding of the handle to the live artifact
+generation → user buffer (the copy rules above; any pointer range reaching
+`0x80000000`, including the artifact window itself, gives `-3 EFAULT`) →
+artifact state → commit. Every refusal leaves the state, read cursor, link
+count, PDPT entry 2 and the caller's buffer unchanged. The one exception is
+`-32 EMISMATCH`, a verdict rather than a refusal: it moves the artifact to
+`Rejected` and changes nothing else. `artifact_read` checks
+all of up to 17 destination pages before copying a byte.
+
+Artifact-specific codes. K confirmed these numbers and the 16-byte `artifact_map`
+output on 2 December 2026 ([#688 review](https://github.com/BaryonOS/BaryonOS/pull/688#issuecomment-7342587570));
+no other profile assigns them. Because a grant is bound before `Verified`,
+`artifact_map` checks the artifact state again at map time.
+
+| Code | Meaning |
+|---|---|
+| `-10 EREVOKED` | The handle is bound to an earlier artifact generation |
+| `-30 ESTATE` | Wrong artifact state, for example map before `Verified`, read or verify after `Verified` or `Rejected` |
+| `-31 EINCOMPLETE` | `artifact_verify` before the read cursor reached the length |
+| `-32 EMISMATCH` | Digest differs; the artifact is now `Rejected` and never links |
+| `-33 EBUSY` | `artifact_map` while PDPT entry 2 is already linked |
+| `-34 ENOTMAPPED` | `artifact_unmap` without a link |
+
+Link accounting is serial on the single CPU of this profile. Process exit
+and termination unlink a remaining link before the address space is
+destroyed, and closing the `ARTIFACT_MAP` handle unlinks it and drops the
+grant. A separate boot that fires the `Paging::destroy` linked-window
+assertion is waived by K ([#703 review](https://github.com/BaryonOS/BaryonOS/pull/703#issuecomment-7343467266)):
+that path is unreachable behind the unlink in process cleanup. A new artifact generation is refused while a grant bound to the
+previous generation survives, and generations are never reused. Sources:
+[model mapping design](LOCAL-AI-L01-MODEL-MAPPING.md) sections 4–5,
+[K's interface answers](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7219369139)
+and [B's rights review](https://github.com/BaryonOS/BaryonOS/pull/633#issuecomment-7222078227).
+
+#### L01 R3 ring-3 fill path (`native-ai-artifact-load` TEST dispatch)
+
+Status: the policy below is implemented and host-tested in
+[`kernel-core`](../../crates/kernel-core/src/artifact.rs) (fill counter,
+`write`, seal precondition, single fill grant per generation,
+`artifact_write_plan`) and
+[`capability-core`](../../crates/capability-core/src/lib.rs) (`ARTIFACT_FILL`,
+bit `1 << 20`, allocated by K on #777, pairwise exclusion). Since R3c slice 2a (#822), the TEST
+sub-feature `native-ai-artifact-load` dispatches `0xA4` and `0xA5`
+(`fill_write`, `fill_seal` in [`ai_artifact.rs`](../../kernel/src/m2/m3/ai_artifact.rs)):
+the `ARTIFACT_FILL` check first, then the argument words, then the whole
+source plan. The manifest grants no `ARTIFACT_FILL` yet, so the native
+evidence covers the refusal without the right (`Type`, artifact unchanged);
+the ring-3 filler and the loader path follow in slice 2b. The
+`native-ai-artifact` profile alone keeps returning `-2` for `0xA4`–`0xAF`.
+In `native-ai-artifact` the kernel test fill already goes through the same
+bounded fill counter. Decision: implementation addendum of 3 December 2026
+under ADR-L01-ARTIFACT-MAP-20261127.
+
+| No. | Name | Arguments (register order) | Result on success | Right |
+|---|---|---|---|---|
+| `0xA4` | `artifact_write` | handle, source pointer, length 1–65,536, 0, 0, 0 | RDX=bytes written (equal to the length) | `ARTIFACT_FILL` |
+| `0xA5` | `artifact_seal` | handle, 0, 0, 0, 0, 0 | RDX=0; the artifact is `Sealed` | `ARTIFACT_FILL` |
+
+- `artifact_write` works only in `Filling`. It writes at a kernel-held fill
+  counter, with no caller offset. The fill counter is separate from the
+  verifier's read cursor, which stays 0 until `Sealed`.
+- A length of 0, above 65,536, or ending past the artifact length gives
+  `-1 EINVAL`, with nothing copied and the counter unchanged. There is no
+  partial write.
+- The source must lie wholly in the filler's own user pages below
+  `0x80000000`. A guard page, a foreign page, kernel memory or the artifact
+  window gives `-3 EFAULT`, with the counter unchanged. All of up to 17 source
+  pages are checked before a byte is copied.
+- `artifact_seal` is explicit; the last write never seals. It gives
+  `-31 EINCOMPLETE` until the fill counter equals the length, and `-30 ESTATE`
+  outside `Filling`. Before the artifact turns `Sealed`, every frame loses its
+  writable alias, exactly as in S1.
+- One `ARTIFACT_FILL` grant exists per artifact generation, and only in `Empty`
+  or `Filling`. It is never issued again for that generation, also after it was
+  dropped.
+- A filler that exits, faults or loses its grant during `Filling` leaves the
+  artifact to be released. Its frames are freed and zeroed, and a retry starts
+  from a new, empty generation. A partial fill is never resumed.
+- Weight frames are never a DMA target in any state. In R3c the loader reads
+  through the block broker into its private buffer, and the kernel copies from
+  there (B F6). Its block scope is `BLOCK_READ` only, non-delegable, limited to
+  the artifact's LBA extent on a disposable read-only image device (B F8).
+- Validation order: as for `0xA0`–`0xA3`, with the source range in place of the
+  output buffer.
+
+Sources: [B's ruling F1–F8](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376500012),
+[K's conditions](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376628858)
+and [G's addendum ruling](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376660770).
+
+### A03 session principal (`test-session-principal` and `native-task-grant-volume` profiles)
+
+ADR-K-SESSION-PRINCIPAL-20261202 gives the A03 session principal the block
+`0xD0`–`0xDF`. The five calls below exist in the single-CPU
+`test-session-principal` TEST profile. The single-CPU
+`native-task-grant-volume` profile (A03 slice K, #536) has only the
+observer calls `0xD0` and `0xD1`; its manifest binds the sessions, no process
+there holds `SESSION_ISSUE`, and `0xD2`–`0xD4` return `-2 ENOSYS` before
+argument validation. That profile is a QEMU acceptance fixture for the
+observer path, not a product issuer model: the boot manifest, not a
+process, opens and binds the sessions. Every other profile returns
+`-2 ENOSYS` for all five, and every profile does so for the reserved
+numbers `0xD5`–`0xDF`. These
+are syscall numbers in RAX for `int 0x80`; they are unrelated to the LAPIC
+timer IDT vector `0xd0`. The existing ABI version applies. Every unused
+argument must be 0, else `-1 EINVAL`. The engine checks the right on the
+handle; a refused call writes nothing. Output records, refusal codes and the
+native cases are in the [A03 session kernel fixture](A03-SESSION-KERNEL-FIXTURE.md).
+
+| No. | Name | Arguments (register order) | Result on success | Right |
+|---|---|---|---|---|
+| `0xD0` | `session_of` | handle, PID, output pointer, 0, 0, 0 | 40-byte record written, RDX=0 | `SESSION_OBSERVE` |
+| `0xD1` | `session_query` | handle, key, output pointer, 0, 0, 0 | 40-byte record written, RDX=0 | `SESSION_OBSERVE` |
+| `0xD2` | `session_open` | handle, user ID, 0, 0, 0, 0 | RDX=new key | `SESSION_ISSUE` |
+| `0xD3` | `session_set_state` | handle, key, state (1 Active, 2 Locked), 0, 0, 0 | RDX=`unlock_epoch` | `SESSION_ISSUE` |
+| `0xD4` | `session_retire` | handle, key, 0, 0, 0, 0 | RDX=number of bound processes ended | `SESSION_ISSUE` |
+
 ## 5. Capability and IPC model
 
 ### Handles and rights

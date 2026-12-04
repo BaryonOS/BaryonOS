@@ -3,9 +3,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-use baryon_ai_reference_forward::{
-    Bf16, Budget, DecoderLayer, Error, KvCache, LayerConfig, Model, NoCancel,
-};
+use baryon_ai_reference_forward::{Bf16, Budget, DecoderLayer, KvCache, LayerConfig, Model};
+pub use baryon_ai_reference_forward::{Cancel, Error, NoCancel};
 
 pub const CONFIG: LayerConfig = LayerConfig {
     hidden: 8,
@@ -20,6 +19,8 @@ pub const VOCAB: usize = 16;
 pub const LAYERS: usize = 2;
 pub const TOKENS: [u32; 4] = [3, 1, 4, 1];
 pub const STEPS: usize = TOKENS.len();
+/// Fixed KV-cache capacity in tokens; a longer request is refused, never truncated.
+pub const CONTEXT: usize = STEPS;
 /// f32 output words: logits after every prompt token.
 pub const OUTPUT: usize = STEPS * VOCAB;
 
@@ -80,9 +81,23 @@ fn tensor<'a>(rest: &mut &'a [u8], rows: usize, columns: usize) -> Result<Bf16<'
     Bf16::new(rows, columns, head)
 }
 
-/// Run the prompt through the model and return the logits after each token
-/// and the work charged. Every call starts from empty caches.
+/// Run the fixture prompt through the model and return the logits after each
+/// token and the work charged. Every call starts from empty caches.
 pub fn run(weights: &Weights, logits: &mut [f32; OUTPUT]) -> Result<u64, Error> {
+    request(weights, &TOKENS, &NoCancel, logits)
+}
+
+/// Decode `tokens` with cooperative cancellation. A request longer than the
+/// KV capacity is refused with `ContextLimit` before any decoding; a cancel
+/// observed by the budget stops it with `Cancelled`. On any error `logits` is
+/// unchanged, so no partial result can be published. `logits` receives
+/// `tokens.len()` rows.
+pub fn request(
+    weights: &Weights,
+    tokens: &[u32],
+    cancel: &dyn Cancel,
+    logits: &mut [f32],
+) -> Result<u64, Error> {
     let mut rest: &[u8] = &weights.0;
     let mut layer = || -> Result<DecoderLayer<'_>, Error> {
         let mut t = [None; 12];
@@ -126,11 +141,17 @@ pub fn run(weights: &Weights, logits: &mut [f32; OUTPUT]) -> Result<u64, Error> 
         KvCache::new(CONFIG.kv_heads, CONFIG.head_dim, &mut k1, &mut v1)?,
     ];
     let (mut hidden, mut normed, mut scratch) = ([0f32; H], [0f32; H], [0f32; SCRATCH]);
-    let mut staging = [0f32; VOCAB];
-    let mut budget = Budget::new(u64::MAX, &NoCancel);
-    for (position, (&id, out)) in TOKENS
+    if tokens.len() > caches[0].capacity() {
+        return Err(Error::ContextLimit);
+    }
+    if logits.len() != tokens.len() * VOCAB {
+        return Err(Error::Shape);
+    }
+    let (mut staging, mut rows) = ([0f32; VOCAB], [0f32; OUTPUT]);
+    let mut budget = Budget::new(u64::MAX, cancel);
+    for (position, (&id, out)) in tokens
         .iter()
-        .zip(logits.as_chunks_mut::<VOCAB>().0)
+        .zip(rows.as_chunks_mut::<VOCAB>().0)
         .enumerate()
     {
         let len = CONFIG.scratch_len(position + 1).ok_or(Error::Shape)?;
@@ -139,7 +160,7 @@ pub fn run(weights: &Weights, logits: &mut [f32; OUTPUT]) -> Result<u64, Error> 
             position as u32,
             &mut caches,
             &mut hidden,
-            &mut scratch[..len],
+            scratch.get_mut(..len).ok_or(Error::Shape)?,
             &mut budget,
         )?;
         model.logits(
@@ -151,6 +172,8 @@ pub fn run(weights: &Weights, logits: &mut [f32; OUTPUT]) -> Result<u64, Error> 
             &mut budget,
         )?;
     }
+    // Checked slicing keeps a panic path (and its int3 padding) out of the gated ELF.
+    logits.copy_from_slice(rows.get(..logits.len()).ok_or(Error::Shape)?);
     Ok(u64::MAX - budget.remaining())
 }
 
@@ -181,6 +204,84 @@ pub fn digest(logits: &[f32; OUTPUT]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::Cell;
+
+    /// Counts budget polls and reports cancellation from poll `at` (1-based) on.
+    struct TripAt {
+        polls: Cell<u32>,
+        at: u32,
+    }
+
+    impl Cancel for TripAt {
+        fn cancelled(&self) -> bool {
+            self.polls.set(self.polls.get() + 1);
+            self.polls.get() >= self.at
+        }
+    }
+
+    fn polls_of_full_request(w: &Weights) -> u32 {
+        let never = TripAt {
+            polls: Cell::new(0),
+            at: u32::MAX,
+        };
+        request(w, &TOKENS, &never, &mut [0.; OUTPUT]).unwrap();
+        never.polls.get()
+    }
+
+    #[test]
+    fn happy_path_is_pinned_to_the_host_oracle() {
+        // Values of the pre-R9 oracle: the refusal paths must not change them.
+        let mut logits = [0.; OUTPUT];
+        assert_eq!(run(&Weights::new(), &mut logits), Ok(4992));
+        assert_eq!(digest(&logits), 17_951_869_293_258_106_953);
+        assert_eq!(argmax(&logits), [6; STEPS]);
+    }
+
+    #[test]
+    fn over_context_request_is_refused_before_any_decoding() {
+        let w = Weights::new();
+        let never = TripAt {
+            polls: Cell::new(0),
+            at: u32::MAX,
+        };
+        let tokens = [3, 1, 4, 1, 5];
+        let mut out = [7.0f32; (CONTEXT + 1) * VOCAB];
+        assert_eq!(
+            request(&w, &tokens, &never, &mut out),
+            Err(Error::ContextLimit)
+        );
+        assert_eq!(never.polls.get(), 0, "no work before the refusal");
+        assert!(out.iter().all(|v| *v == 7.0), "no partial output");
+        assert_eq!(
+            request(&w, &TOKENS[..CONTEXT], &never, &mut [0.; OUTPUT]),
+            Ok(4992)
+        );
+    }
+
+    #[test]
+    fn mid_decode_cancel_publishes_nothing_and_is_not_success() {
+        let w = Weights::new();
+        let total = polls_of_full_request(&w);
+        // One cancel point per token boundary region, the first and the last poll.
+        for at in [1, total / STEPS as u32 + 1, total / 2, total] {
+            let cancel = TripAt {
+                polls: Cell::new(0),
+                at,
+            };
+            let mut out = [7.0f32; OUTPUT];
+            assert_eq!(
+                request(&w, &TOKENS, &cancel, &mut out),
+                Err(Error::Cancelled),
+                "cancel at poll {at} of {total}"
+            );
+            assert_eq!(cancel.polls.get(), at, "stops at the first cancelled poll");
+            assert!(out.iter().all(|v| *v == 7.0), "no partial output");
+        }
+        // Decoding continues normally after a cancelled request.
+        let mut logits = [0.; OUTPUT];
+        assert_eq!(run(&w, &mut logits), Ok(4992));
+        assert_eq!(digest(&logits), 17_951_869_293_258_106_953);
+    }
 
     #[test]
     fn fixture_is_deterministic_finite_and_nontrivial() {

@@ -197,9 +197,39 @@ jobs:
           coverage xml
       - name: Root Rust host tests
         run: |
-          cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
-          cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --all-targets -- -D warnings
+          cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
+          cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --all-targets -- -D warnings
+          # S09 C3 (P10): lint the no_std library as the native destination profile will link it.
+          cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features --target x86_64-unknown-none -- -D warnings
+          # S09 R5 (#823): the ring-3 destination service, with and without the test-only destination ID.
+          cargo +1.100.0 test --locked -p destination-native --features test-dest-id
+          cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none -- -D warnings
+          cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none --features test-dest-id -- -D warnings
           cargo +1.100.0 fmt --all -- --check
+      - name: S09 R3 destination oracle cross-check (fail closed)
+        # Both directions of the Rust core / Python oracle differential (S09-DESTINATION-SERVICE.md 8.2 R5).
+        # Without these variables the cross-check tests are skipped, so every direction asserts a corpus floor and no skip.
+        env:
+          DEST_ORACLE_OUT: ${{ github.workspace }}/build/dest-oracle
+          DEST_REVERSE_OUT: ${{ github.workspace }}/build/dest-reverse
+          DEST_REVERSE_IN: ${{ github.workspace }}/build/dest-reverse
+        run: |
+          rm -rf "$DEST_ORACLE_OUT" "$DEST_REVERSE_OUT"
+          cargo +1.100.0 test --locked -p destination-core --test oracle_images
+          forward=$(find "$DEST_ORACLE_OUT" -maxdepth 1 -name '*.img' | wc -l)
+          echo "forward corpus: $forward Rust-written images"
+          # Floors are the corpus sizes on 2 December 2026; a smaller corpus or a skipped test fails the step.
+          test "$forward" -ge 30
+          for check in RustCrossCheck ReverseDifferential; do
+            log="$RUNNER_TEMP/dest-$check.log"
+            python3 -B -m unittest -v "tests.test_volume_destination_disk.$check" > "$log" 2>&1 || { cat "$log"; exit 1; }
+            cat "$log"
+            if grep -q 'skipped' "$log"; then echo "::error::$check skipped a test"; exit 1; fi
+          done
+          reverse=$(find "$DEST_REVERSE_OUT" -maxdepth 1 -name '*.img' | wc -l)
+          echo "reverse corpus: $reverse oracle-written images"
+          test "$reverse" -ge 185
+          cargo +1.100.0 test --locked -p destination-core --test reverse_differential
       - name: SDK tests and lint
         run: |
           cargo +1.100.0 test --manifest-path sdk/Cargo.toml --locked
@@ -208,6 +238,9 @@ jobs:
           done
           cargo +1.100.0 clippy --manifest-path sdk/Cargo.toml --locked --all-targets -- -D warnings
           cargo +1.100.0 fmt --manifest-path sdk/Cargo.toml --all -- --check
+          cargo +1.100.0 test --locked --manifest-path sdk/examples/session-probe/Cargo.toml --target-dir "$PWD/target"
+          cargo +1.100.0 clippy --locked --manifest-path sdk/examples/session-probe/Cargo.toml --all-targets --target-dir "$PWD/target" -- -D warnings
+          cargo +1.100.0 fmt --manifest-path sdk/examples/session-probe/Cargo.toml -- --check
           python3 -B sdk/examples/catalog-read/build.py
           python3 -B sdk/examples/volume-docs/build.py
       - name: User allocator and RTC core
@@ -266,6 +299,48 @@ jobs:
         run: c8 report --temp-directory build/coverage-raw/node/raw --reporter cobertura --report-dir build/coverage-raw/node/report
       - name: Native M6c regression build
         run: python3 -B tools/build.py --kernel-feature milestone-m6c
+      - name: Report ADR file validation (advisory)
+        run: |
+          if ! python3 -B -I tools/validate_adrs.py; then
+            echo "::warning title=ADR files (advisory)::ADR file validation reported findings."
+          fi
+
+      - name: Privacy scan of the lines this change adds
+        # Owner decision of 2 December 2026: no personal paths, MAC or private addresses, hardware serials or
+        # key material may be (re)published. Generic patterns only; findings name file, line and rule, never the value.
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        env:
+          SCAN_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$SCAN_BASE"
+          python3 -B -I tools/privacy_diff_scan.py --base "$SCAN_BASE" --head HEAD
+      - name: Commit identities use the noreply or a bot form
+        # Owner decision of 2 December 2026 (#667): no personal e-mail address in any author or committer field.
+        # No real address is embedded: only the noreply and bot forms pass, and a failure names the commit, never
+        # the value. Pull requests only: commits GitHub creates for the queue follow an account-level setting.
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The commits endpoint lists at most 250 commits; a longer pull request is refused, not half-checked.
+          count=$(gh api "repos/$REPO/pulls/$PR" --jq .commits)
+          if [ "$count" -gt 250 ]; then
+            echo "::error::$count commits exceed the 250 this check can list; split the pull request"
+            exit 1
+          fi
+          bad=$(gh api --paginate "repos/$REPO/pulls/$PR/commits" --jq '.[]
+            | select([.commit.author.email, .commit.committer.email]
+              | all(test("\\A[^@\\s]+@users\\.noreply\\.github\\.com\\z") or test("\\Anoreply@github\\.com\\z")) | not)
+            | .sha')
+          if [ -n "$bad" ]; then
+            printf '::error::commit %s has an author or committer address that is not a GitHub noreply or bot form\n' $bad
+            exit 1
+          fi
+          echo "commit identities: all noreply or bot forms"
       - name: Progress consistency and clean tree
         shell: bash
         run: |
@@ -283,7 +358,9 @@ jobs:
           if-no-files-found: error
           path: build/coverage-raw/rust-cobertura.xml
           required-paths: build/coverage-raw/rust-cobertura.xml
-          max-file-bytes: '4194304'
+          # main reached 4,168,034 bytes on 2 Dec 2026 (99.4 % of 4 MiB). Ceiling: 7 MiB
+          # (MAX_TOTAL_BYTES 8 MiB - MAX_FILE_BYTES 1 MiB in tools/ci_evidence.py).
+          max-file-bytes: '6291456'
       - name: Preserve Python coverage artifact
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -463,6 +540,18 @@ jobs:
           NOS_TARGET_DIR="$PWD/target/ci-task-grant-fault" \
           CARGO_TARGET_DIR="$PWD/target/ci-task-grant-fault" \
           python3 -B tools/run_task_grant.py --case fault
+      - name: A03 session principal - native fixture
+        shell: bash
+        run: |
+          rm -rf build/ci-session-principal-normal target/ci-session-principal-normal
+          NOS_BUILD_DIR="$PWD/build/ci-session-principal-normal" \
+          NOS_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+          CARGO_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+          python3 -B tools/build.py --kernel-feature test-session-principal
+          NOS_BUILD_DIR="$PWD/build/ci-session-principal-normal" \
+          NOS_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+          CARGO_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+          python3 -B tools/run_session_principal.py --case normal
       - name: Preserve compact QEMU diagnostics
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -525,6 +614,14 @@ jobs:
             build/ci-sdk-denied/run/native-sdk-app-denied-*/result.json
             build/ci-sdk-denied/run/native-sdk-app-denied-*/serial.txt
             build/ci-sdk-denied/run/native-sdk-app-denied-*/stderr.txt
+            build/ci-session-principal-normal/manifest.json
+            build/ci-session-principal-normal/session-principal-normal.json
+            build/ci-session-principal-normal/logs/*.json
+            build/ci-session-principal-normal/logs/*.stdout.txt
+            build/ci-session-principal-normal/logs/*.stderr.txt
+            build/ci-session-principal-normal/run/session-principal-normal-*/result.json
+            build/ci-session-principal-normal/run/session-principal-normal-*/serial.txt
+            build/ci-session-principal-normal/run/session-principal-normal-*/stderr.txt
             build/ci-task-grant-normal/manifest.json
             build/ci-task-grant-normal/native-task-grant-normal.json
             build/ci-task-grant-normal/logs/*.json

@@ -96,9 +96,9 @@ Keep `build/run/` until capture has checked the raw logs, hashes and images.
 
 ## Working directory and tools
 
-Project root: `C:\Users\simon\OneDrive\Documenten\ChatGPT\Operating System`.
+Project root: `<local-project-checkout>`.
 
-The additional tools are kept separately under `C:\Users\simon\AppData\Local\nieuw-os`:
+The additional tools are kept separately under `C:\Users\<user>\AppData\Local\nieuw-os`:
 
 | Component | Actual setup |
 |---|---|
@@ -295,6 +295,6 @@ The loader dependency `r-efi 7.1.0` provides only UEFI types/constants. Provenan
 
 Keep the source files, Git commits, lockfiles and any evidence reports you want to retain. `build/`, the root `target/` and `experiments/quantum/target/` contain generated files that can be recreated with the commands above. Keep `build/toolchain-provenance.json` and relevant `build/run/` reports if the evidence must remain verifiable later; rebuilding does not reconstruct the old run.
 
-First stop QEMU, the local web server and any running Cargo processes. The separate tool directory `C:\Users\simon\AppData\Local\nieuw-os` can then be removed if desired, after checking the exact path and any downloads/logs still wanted. That removes the project-local compiler/cache/emulator, not the source repository or the existing Visual Studio installation. The development commands will only work again once the required tools are available again. This guide does not perform any removal.
+First stop QEMU, the local web server and any running Cargo processes. The separate tool directory `C:\Users\<user>\AppData\Local\nieuw-os` can then be removed if desired, after checking the exact path and any downloads/logs still wanted. That removes the project-local compiler/cache/emulator, not the source repository or the existing Visual Studio installation. The development commands will only work again once the required tools are available again. This guide does not perform any removal.
 
 No physical disk was used as a VM disk, no firmware was flashed and no NAS configuration was changed. A source rollback is done while preserving work and history, for example via a targeted revert of a later implementation commit; no destructive reset of user work.

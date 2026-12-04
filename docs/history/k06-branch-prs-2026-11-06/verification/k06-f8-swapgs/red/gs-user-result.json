@@ -67,7 +67,7 @@
     "/usr/share/OVMF/OVMF_CODE_4M.fd",
     "/usr/share/OVMF/OVMF_VARS_4M.fd"
   ],
-  "run_directory": "/home/simon/projects/nieuw-os-k06-f8/build/k06-test-smp-gs-user/run/smp-gs-user-bf1044e98a",
+  "run_directory": "<home>/projects/nieuw-os-k06-f8/build/k06-test-smp-gs-user/run/smp-gs-user-bf1044e98a",
   "stdout": "\u001b[2J\u001b[001;001H\u001b[=3h\u001b[2J\u001b[001;001H\u001b[2J\u001b[001;001H\u001b[8;056;240t\u001b[2J\u001b[001;001HBdsDxe: loading Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)\r\nBdsDxe: starting Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)\r\nBOOT:EBS_OK\nKERNEL:ENTRY\nBOOTINFO:OK\nKS-01:PASS\nKS-02:PASS\nACPI:UNAVAILABLE:NO_DMAR\nDEVICE-EXECUTION:BLOCKED:ADAPTER_ABSENT\nKS-03:PASS\nSMP:MADT:CPUS=4:DISABLED=0:HOTPLUG=0\nSMP:AP:1:ONLINE\nSMP:AP:2:ONLINE\nSMP:AP:3:ONLINE\nSMP:ONLINE:4/4\nSMP:SYNC:PASS:CPUS=4\nSMP:IPI:PASS:ROUNDS=3:CPUS=4\nSMP:SHOOTDOWN:PASS:CPUS=4\nSMP:SHOOTDOWN:VISIBLE:CPUS=4\nSMP:PREEMPT:PASS:CPUS=4\nSMP:SPIN:PASS:CPUS=4\nSMP:SCHED:PASS:CPUS=4\nSMP:GS:CR4=104\nSMP:GS:HIJACK\nM2:FAIL:KERNEL_EXCEPTION\n",
   "stderr": "",
   "expected_artifact_sha256": {

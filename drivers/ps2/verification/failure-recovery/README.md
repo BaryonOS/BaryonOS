@@ -43,7 +43,7 @@ geen extra succesvolle epoch op.
 Uitgevoerd vanuit de branchworktree met de bestaande omgeving:
 
 ```sh
-export PATH=/home/simon/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
+export PATH=<home>/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
 export CC=/tmp/nieuw-os-c-toolchain/bin/cc
 export CARGO_TARGET_DIR="$PWD/build/driver-next"
 ```

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/qemu-binary-hash-20261203",
+  "task": "CI GOLF-2 evidence gap (#840 checklist): log the SHA-256 of the qemu-system-x86_64 binary in the pinned QEMU setup",
+  "previous_score": 46,
+  "criteria": [
+    "S09"
+  ],
+  "summary": "46/100 unchanged. The setup-qemu composite action (step 'Pinned QEMU and OVMF') now records sha256sum of the resolved qemu-system-x86_64 binary next to its version, package pins and firmware hashes in the job log and the QEMU environment file, so native receipts such as the M6e job's can bind the emulator binary and not only the package bundle. tools/tests/test_smp_ci.py pins the line. No gate, flag, package pin or firmware changes. It accepts nothing."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "a21bdc8bc510384ad589c6fae06f2a3ca270ad69",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/k-b04-remap-release-20261203",
+  "task": "B04 option 1 path-leak half (#614 issuecomment-7384446596): every native user ELF builder, the quantum and AI job builders and the kernel and loader build remap the checkout to /nieuw-os and CARGO_HOME to /cargo-home; tools/build.py refuses ambient RUSTFLAGS and CARGO_ENCODED_RUSTFLAGS",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Local builds, native gates and a leak scan show no host path in the guest ELF and EFI outputs. B04 stays open: the canonical-root reproduction across independent environments, release-chain activation and independent review remain."
+}

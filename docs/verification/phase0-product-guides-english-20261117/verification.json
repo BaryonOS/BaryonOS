@@ -25,11 +25,11 @@
   "reports": {
     "P0-274-PRODUCT-report.md": {
       "sha256": "bfe6accbdbac1450e42a0865f065c177c72640863b5f852768896eac73687d01",
-      "raw_archive": "/home/simon/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-PRODUCT-report.md"
+      "raw_archive": "<home>/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-PRODUCT-report.md"
     },
     "P0-274-PRODUCT-independent-review.md": {
       "sha256": "63e79a44c6c9d50fc77c0467011ffc49771eaf10139d7e457b6b60be1971e927",
-      "raw_archive": "/home/simon/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-PRODUCT-independent-review.md"
+      "raw_archive": "<home>/projects/baryonos-handoffs/claude-to-codex/phase0-20261117/P0-274-PRODUCT-independent-review.md"
     }
   },
   "progress": {

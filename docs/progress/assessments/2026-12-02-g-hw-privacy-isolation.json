@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "g/owner-levers-privacy-20261202",
+  "task": "Formalise owner decisions G2 (O1-O7) and the binding privacy, hardware-isolation and evidence-publication conditions (ADR-HW-PRIVACY-ISOLATION-20261202)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance record only: owner levers for physical acceptance and binding isolation conditions; no criterion, implementation or evidence changes."
+}

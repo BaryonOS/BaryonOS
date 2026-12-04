@@ -10,14 +10,16 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from build_users import inspect_user
-from common import run_logged, save_json, sha256
+from build_users import inspect_user, path_remaps
+from common import environment, run_logged, save_json, sha256
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target-dir", type=Path, default=ROOT / "target/nas-native")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "build/nas-probe/users")
+    # TEST-only P04 box 5 volume-service fault; only the NAS fault stages pass it.
+    parser.add_argument("--volume-fault", action="store_true")
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     binaries = {}
@@ -30,11 +32,15 @@ def main() -> int:
             "-C", "no-redzone=yes", "-C", "linker=rust-lld",
             "-C", f"link-arg=-T{linker}", "-C", "link-arg=--no-pie",
             "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
+            *path_remaps(environment()),
         ]
         target = args.target_dir.resolve() / binary
+        features = ["native"]
+        if binary == "nas-volume" and args.volume_fault:
+            features.append("test-volume-fault")
         run_logged(
             ["cargo", "build", "--offline", "--locked", "--release",
-             "--manifest-path", str(HERE / "Cargo.toml"), "--features", "native",
+             "--manifest-path", str(HERE / "Cargo.toml"), "--features", ",".join(features),
              "--bin", binary, "--target", "x86_64-unknown-none"],
             f"build-{binary}",
             extra_env={
@@ -47,6 +53,7 @@ def main() -> int:
         destination = args.output_dir.resolve() / f"{binary}.elf"
         shutil.copyfile(built, destination)
         binaries[binary] = {
+            "features": features,
             "path": str(destination),
             "bytes": destination.stat().st_size,
             "sha256": sha256(destination),

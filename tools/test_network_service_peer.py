@@ -20,7 +20,7 @@ from network_service_peer import (ACK, FIN, PSH, RST, SYN, CLIENT_IP, CLIENT_MAC
                                   framed, validate_transcript, SWEEP_PEERS, SWEEP_PORTS, UDP_PROBE_PORTS,
                                   MAX_SWEEP_FRAMES)
 from run_network_service import (BOOT, HELPER_FENCE, HELPER_ROLES, OFFSETS, REVOKE_ROLES, ROLES, ROOT, evaluate, execute_native,
-                                 native_limits, record_streams, sequence)
+                                 leak_sequence, native_limits, record_streams, sequence)
 
 
 def client_ip(payload, protocol=6):
@@ -244,6 +244,8 @@ def native_serial(case="normal"):
                         480: 2 * len(RESPONSES[1]), 488: 2, 512: 4, 520: 1, 536: 1})
     if case == "helper":
         service[440] = 28
+    if case == "baseline":
+        service[536] = 1  # FR-R02 5a: the kernel closed app A's slot handles
     if case == "revoke":
         service.update({440: 19, 448: 1, 456: 1, 464: 6, 472: 3 * len(REQUESTS[1]) + len(REQUESTS[0]),
                         480: 2 * len(RESPONSES[1]), 488: 3, 512: 4, 520: 1, 544: 1, 552: 10})
@@ -272,7 +274,9 @@ def native_serial(case="normal"):
                         "NET_FAULT_STATUS_AFTER": 0, "NET_FAULT_BME_BEFORE": 1, "NET_FAULT_BME_AFTER": 1,
                         "NET_TERMINAL_READS": 1, "NET_TERMINAL_ERROR": 12, "NET_DENIED": 3,
                         "NET_FAULT_RX_ERRORS": 0, "NET_FAULT_RX_ERROR_CODE": 0})
-    lines = [*BOOT, "NETSVC:MANIFEST:PASS"]
+    # FR-R02 slice 2: BASE right after the manifest (stored slice-2 serial).
+    lines = [*BOOT, "NETSVC:MANIFEST:PASS", "NETSVC:BASELINE:HANDLES:00000000000000000006",
+             "NETSVC:BASELINE:SOCKETS:00000000000000000000"]
     if case == "revoke":
         lines.append("NETSVC:REVOKE_TICKS:00000000000000000008")
     if case == "exhaustion":
@@ -281,7 +285,13 @@ def native_serial(case="normal"):
         lines.extend(f"NETSVC:HELPER_FENCE:{offset:020d}:{6 if offset == 440 else 0:020d}" for offset in HELPER_FENCE)
         lines.append("NETSVC:HELPER_RELEASE_TICKS:00000000000000000010")
     roles = HELPER_ROLES if case == "helper" else REVOKE_ROLES if case == "revoke" else ROLES
-    for role in roles:
+    # Real exit order: each client's snapshot, exit tick and AFTER pair while the
+    # service lives, then the service; device reset: the service exits first.
+    app_a_exit = 60 if case == "device-reset" else 30
+    exits = {"HELPER": 20, "APP_A": app_a_exit, "APP_B": 500}
+    order = [r for r in roles if r not in ("SERVICE", "APP_A", "APP_B")] + ["APP_A", "APP_B"]
+    order = ["SERVICE", *order] if case == "device-reset" else [*order, "SERVICE"]
+    for role in order:
         values = service if role == "SERVICE" else app
         if role == "APP_A" and case == "exhaustion":
             values = dict(app)
@@ -302,11 +312,15 @@ def native_serial(case="normal"):
             values = dict.fromkeys(OFFSETS, 0)
             values.update({400: 1, 528: 1, 544: 1, 552: 9})
         lines.extend(f"NETSVC:{role}:{offset}:{values[offset]:020d}" for offset in OFFSETS)
+        if role in exits:
+            lines.append(f"NETSVC:{role}_EXIT_TICKS:{exits[role]:020d}")
+        if role != "SERVICE" and case != "device-reset":
+            handles = 2 if case == "baseline" and role == "APP_B" else 6  # observed 1-2: teardown overlap
+            lines.extend([f"NETSVC:AFTER:HANDLES:{handles:020d}", "NETSVC:AFTER:SOCKETS:00000000000000000000"])
+        if role == "APP_A" and case == "baseline":
+            lines.append("NETSVC:BASELINE:PASS")
     lines.extend(f"SYSTEM:{name}:{value:020d}" for name, value in network.items())
-    if case == "helper":
-        lines.append("NETSVC:HELPER_EXIT_TICKS:00000000000000000020")
-    app_a_exit = 60 if case == "device-reset" else 30
-    lines.extend([f"NETSVC:APP_A_EXIT_TICKS:{app_a_exit:020d}", "NETSVC:APP_B_EXIT_TICKS:00000000000000000500", "NETSVC:ENTROPY_BYTES:00000000000000000008", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
+    lines.extend(["NETSVC:ENTROPY_BYTES:00000000000000000008", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
     return "\n".join(lines) + "\n"
 
 
@@ -1044,6 +1058,118 @@ else:
         for actions in (None, [], [{}] * 1025):
             with self.assertRaises(ProtocolError):
                 validate_transcript({"actions": actions})
+
+
+class BaselineMarkerChecks(unittest.TestCase):
+    """FR-R02 slice 3: diagnostic BASE/AFTER lines at their real serial positions."""
+    PAIR = "NETSVC:AFTER:HANDLES:00000000000000000006\nNETSVC:AFTER:SOCKETS:00000000000000000000\n"
+
+    def test_pairs_are_pinned_per_case(self):
+        self.assertEqual([len(sequence(native_serial(c), c)["baseline"]["after"])
+                          for c in ("normal", "revoke", "device-reset")], [2, 3, 0])
+        good = native_serial("revoke")
+        mutants = {
+            "missing pair": good.replace(self.PAIR, "", 1),
+            "duplicate pair": good.replace(self.PAIR, self.PAIR * 2, 1),
+            "missing BASE": good.replace("NETSVC:BASELINE:HANDLES:00000000000000000006\n", "").replace(
+                "NETSVC:BASELINE:SOCKETS:00000000000000000000\n", ""),
+            "verdict in a diagnostic profile": good.replace(self.PAIR, self.PAIR + "NETSVC:BASELINE:PASS\n", 1),
+            "unreadable record": good.replace("NETSVC:AFTER:HANDLES:00000000000000000006",
+                                              "NETSVC:AFTER:HANDLES:18446744073709551615", 1),
+        }
+        for name, bad in mutants.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                sequence(bad, "revoke")
+        with self.assertRaisesRegex(ValueError, "count differs"):
+            # Two pairs in a device-reset boot would mean the service outlived the reset.
+            sequence(native_serial("normal"), "device-reset")
+    def test_designated_client_passes_only_with_an_equal_sample_first(self):
+        good = native_serial("baseline")
+        self.assertEqual(sequence(good, "baseline")["baseline"]["verdict"], "NETSVC:BASELINE:PASS")
+        # FR-R02 5a: after app A's PASS the kernel closed its slot's two service handles.
+        pair_b = self.PAIR.replace("HANDLES:00000000000000000006", "HANDLES:00000000000000000002")
+        self.assertIn("NETSVC:APP_B_EXIT_TICKS:00000000000000000500\n" + pair_b, good)
+        leak = good.replace(self.PAIR + "NETSVC:BASELINE:PASS\n",
+                            self.PAIR.replace("SOCKETS:00000000000000000000", "SOCKETS:00000000000000000001")
+                            + "NETSVC:BASELINE:PASS\n")
+        mutants = {
+            "no verdict": good.replace("NETSVC:BASELINE:PASS\n", ""),
+            "printed PASS over a leak": leak,
+            "app B exits first": good.replace("NETSVC:APP_A_EXIT_TICKS:00000000000000000030",
+                                              "NETSVC:APP_A_EXIT_TICKS:00000000000000000600"),
+            "verdict after app B": good.replace(self.PAIR + "NETSVC:BASELINE:PASS\n", self.PAIR).replace(
+                "NETSVC:APP_B_EXIT_TICKS:00000000000000000500\n" + pair_b,
+                "NETSVC:APP_B_EXIT_TICKS:00000000000000000500\n" + pair_b + "NETSVC:BASELINE:PASS\n"),
+            "normal serial": native_serial("normal"),
+            "slot handles not closed (service 536 = 0)": good.replace(
+                "NETSVC:SERVICE:536:00000000000000000001", "NETSVC:SERVICE:536:00000000000000000000"),
+        }
+        for name, bad in mutants.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                sequence(bad, "baseline")
+        with self.assertRaisesRegex(ValueError, "diagnostic profile"):
+            sequence(good, "normal")
+
+    def test_baseline_evaluation_uses_the_normal_peer(self):
+        peer = transcript("normal")
+        tx, rx = (peer["counts"][key] for key in ("client_frames", "server_frames"))
+        serial = native_serial("baseline")
+        for key, old, value in (("NETSVC:SERVICE:416", 66, tx), ("NETSVC:SERVICE:424", 65, rx),
+                                ("SYSTEM:NET_TX_SUBMITTED", 66, tx), ("SYSTEM:NET_TX_COMPLETED", 66, tx),
+                                ("SYSTEM:NET_RX_COMPLETED", 65, rx), ("SYSTEM:NET_RX_DELIVERED", 65, rx)):
+            serial = serial.replace(f"{key}:{old:020d}", f"{key}:{value:020d}")
+        report = dict(case="baseline", raw_qemu_exit=33, timed_out=False, kernel_feature="test-net-service-baseline",
+                      qemu_version="QEMU emulator version host-unit-fixture", duration_s=1, timeout_s=90, stdout=serial)
+        self.assertEqual(evaluate(report, peer, case="baseline")["baseline"]["verdict"], "NETSVC:BASELINE:PASS")
+
+
+class BaselineLeakChecks(unittest.TestCase):
+    """FR-R02 slice 4: a leaking designated client must stop the boot with BASELINE_LEAK."""
+
+    @staticmethod
+    def serial(sockets=1, verdict="NETSVC:FAIL:BASELINE_LEAK", handles=6):
+        app = dict.fromkeys(OFFSETS, 0)
+        app.update({400: 1, 528: 1})
+        return "\n".join([*BOOT, "NETSVC:MANIFEST:PASS", "NETSVC:BASELINE:HANDLES:00000000000000000006",
+                          "NETSVC:BASELINE:SOCKETS:00000000000000000000",
+                          *(f"NETSVC:APP_A:{offset}:{value:020d}" for offset, value in app.items()),
+                          "NETSVC:APP_A_EXIT_TICKS:00000000000000000466",
+                          f"NETSVC:AFTER:HANDLES:{handles:020d}", f"NETSVC:AFTER:SOCKETS:{sockets:020d}",
+                          verdict]) + "\n"
+
+    def report(self, stdout, raw=35):
+        return dict(case="baseline-leak", raw_qemu_exit=raw, timed_out=False,
+                    kernel_feature="test-net-service-baseline-leak",
+                    qemu_version="QEMU emulator version host-unit-fixture", duration_s=1, timeout_s=90, stdout=stdout)
+
+    def test_only_the_injected_leak_is_accepted(self):
+        observed = leak_sequence(self.serial())
+        self.assertEqual(observed["baseline"]["verdict"], "NETSVC:FAIL:BASELINE_LEAK")
+        mutants = {
+            "equal counts printed as a leak": self.serial(sockets=0),
+            "two leaked sockets": self.serial(sockets=2),
+            "handle count changed": self.serial(handles=5),
+            "PASS over a leak": self.serial(verdict="NETSVC:BASELINE:PASS"),
+            "late sample": self.serial(verdict="NETSVC:FAIL:BASELINE_LATE_AFTER"),
+            "missing verdict": self.serial().replace("NETSVC:FAIL:BASELINE_LEAK\n", ""),
+            "output after the verdict": self.serial() + "NETSVC:APP_B_EXIT_TICKS:00000000000000000900\n",
+            "app B ran": self.serial().replace("NETSVC:MANIFEST:PASS\n", "NETSVC:MANIFEST:PASS\nNETSVC:APP_B:00000000000000000240:00000000000000000000\n"),
+            "missing snapshot word": self.serial().replace("NETSVC:APP_A:528:00000000000000000001\n", ""),
+            "panic": self.serial() + "PANIC\n",
+        }
+        for name, bad in mutants.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                leak_sequence(bad)
+
+    def test_evaluation_requires_the_kernel_stop_and_a_known_peer_state(self):
+        peer = {"connected": True, "error": "ProtocolError: unexpected local TCP port"}
+        self.assertEqual(evaluate(self.report(self.serial()), peer, case="baseline-leak")["exit_tick"], 466)
+        self.assertEqual(evaluate(self.report(self.serial()), dict(peer, error=None), case="baseline-leak")["exit_tick"], 466)
+        for name, report, bad_peer in (("clean exit", self.report(self.serial(), raw=33), peer),
+                                       ("other peer error", self.report(self.serial()), dict(peer, error="ProtocolError: x")),
+                                       ("no link", self.report(self.serial()), dict(peer, connected=False))):
+            with self.subTest(name), self.assertRaises(ValueError):
+                evaluate(report, bad_peer, case="baseline-leak")
 
 
 if __name__ == "__main__":

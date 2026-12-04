@@ -16,6 +16,11 @@ use nieuw_os_sdk_runtime::{
 };
 const MAGIC: u64 = u64::from_le_bytes(*b"NETSVC01");
 const CONTROL: u64 = u64::from_le_bytes(*b"NETCTL01");
+/// FR-R02 baseline report word: `Service::live_sockets()`. Untrusted for the
+/// kernel, which may only fail a run on it. Published before the ready word,
+/// immediately before every reply send and at the end of every pass, so the
+/// value a client's exit observes is never older than the last reply it got.
+const LIVE_SOCKETS: u64 = 672;
 /// Per-slot resolver caches (~22 KiB) are const-initialised in the image's
 /// data segment, never built on the 64 KiB stack.
 static mut DNS: DnsCache = match DnsCache::new() {
@@ -30,6 +35,8 @@ fn fail(code: u64) -> ! {
 fn handle(offset: u64) -> Handle {
     Handle::from_raw(support::word(offset)).unwrap_or_else(|_| fail(2))
 }
+/// Report word: TX completions the kernel classified across a link edge (-27).
+const TX_EDGE_COMPLETED: u64 = 680;
 fn bump(offset: u64) {
     support::put(offset, support::word(offset).saturating_add(1))
 }
@@ -129,6 +136,18 @@ impl Bridge {
                         .unwrap_or_else(|_| fail(11));
                     self.pending = None;
                     bump(416)
+                }
+                // H04-TXDOWN (#600, ADR-H04-LINK amendment, mapping 3): the
+                // device completed the frame across a link edge. A completion
+                // without a length, never a refusal and never Unknown (that
+                // would quarantine on every link flap).
+                Err(nieuw_os_sdk_runtime::Error::Kernel(native::NET_TX_EDGE)) => {
+                    service
+                        .complete_transmission_at(p.id, tick)
+                        .unwrap_or_else(|_| fail(11));
+                    self.pending = None;
+                    bump(416);
+                    bump(TX_EDGE_COMPLETED)
                 }
                 Err(e) if e.is_again() => {}
                 Err(_) => fail(12),
@@ -366,17 +385,25 @@ fn run() -> ! {
         Ok(address) => address.to_be_bytes(),
         Err(_) => fail(8),
     };
+    // Optional trusted per-slot TCP port count (kernel manifest words only,
+    // never a client message): 0 keeps the legacy five ports, 1..=8 narrows
+    // or widens the grant; anything else stops the service at startup.
+    let count = |offset: u64| match support::word(offset) {
+        0 => 5,
+        n @ 1..=8 => n as u16,
+        _ => fail(8),
+    };
     let destinations = [
         Destination {
             ipv4: ipv4(184),
             tcp_first: port(120),
-            tcp_count: 5,
+            tcp_count: count(200),
             udp_port: port(136),
         },
         Destination {
             ipv4: ipv4(192),
             tcp_first: port(128),
-            tcp_count: 5,
+            tcp_count: count(208),
             udp_port: port(144),
         },
     ];
@@ -443,6 +470,7 @@ fn run() -> ! {
     let mut disabled = [false; 2];
     let mut drain = false;
     let mut revoked_at = 0;
+    support::put(LIVE_SOCKETS, service.live_sockets());
     support::put(400, 1);
     loop {
         bridge.observe_link();
@@ -517,6 +545,8 @@ fn run() -> ! {
             }
             if let Some(reply) = &pending[slot] {
                 let message = Outgoing::new(wire::TAG, reply.bytes()).unwrap_or_else(|_| fail(21));
+                // This pass's step, revoke or other slot may have changed it.
+                support::put(LIVE_SOCKETS, service.live_sockets());
                 match native::send(replies[slot], &message) {
                     Ok(()) => pending[slot] = None,
                     Err(e) if e.is_again() => {}
@@ -593,10 +623,14 @@ fn run() -> ! {
             (536, u64::from(disabled[0]) | (u64::from(disabled[1]) << 1)),
             (544, service.revoked_mask()),
             (552, revoked_at),
+            (LIVE_SOCKETS, service.live_sockets()),
         ] {
             support::put(at, value)
         }
         if service.clean() && pending.iter().all(Option::is_none) && bridge.pending.is_none() {
+            // Shutdown starts here, before any handle closes: an FR-R02 AFTER
+            // sample that sees 528 == 0 cannot overlap the teardown.
+            support::put(528, 1);
             for h in [source.handle(), entropy.handle()] {
                 native::close(h).unwrap_or_else(|_| fail(26));
             }
@@ -610,7 +644,6 @@ fn run() -> ! {
             if let Some((h, _)) = control {
                 native::close(h.handle()).unwrap_or_else(|_| fail(27));
             }
-            support::put(528, 1);
             native::exit(0)
         }
         native::yield_now().unwrap_or_else(|_| fail(28));

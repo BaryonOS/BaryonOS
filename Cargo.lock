@@ -217,7 +217,15 @@ version = "0.1.0"
 dependencies = [
  "capability-core",
  "destination-core",
+ "update-core",
  "volume-core",
+]
+
+[[package]]
+name = "destination-native"
+version = "0.1.0"
+dependencies = [
+ "destination-core",
 ]
 
 [[package]]

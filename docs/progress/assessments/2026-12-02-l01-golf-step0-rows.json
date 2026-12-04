@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "bc12d35f1ef696d773ae172aaecf155c3a5395da",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/l01-golf-step0-20261202",
+  "task": "L01 GOLF step 0 (R0): refresh Specialist L's own L01 delivery_review rows to current main with concrete remaining items; refresh the L resume pointer and remove local paths from two L files",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. L01 stays open: the rows now record the native SSE2 decoder-fixture job, the host engine and tokenizer, the mapping ADR and the landed inactive artifact primitives (#633, #654, #660); there is still no native Qwen inference task, model download path, network-denial probe or native failure-path acceptance.",
+  "criteria": ["L01"]
+}

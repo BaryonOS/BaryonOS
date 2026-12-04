@@ -45,7 +45,7 @@
   "qemu_version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers",
   "source_fingerprint_version": 3,
   "source_sha256": "f4ac627c35c56a0860317cc45e685faebc394dae43fada80ddc2fd5143e42fa8",
-  "run_directory": "/home/simon/projects/BaryonOS-worktrees/bworker-470/build/b470/run/keyring-restart-34c3a6a23f",
+  "run_directory": "<home>/projects/BaryonOS-worktrees/bworker-470/build/b470/run/keyring-restart-34c3a6a23f",
   "kernel_sha256": "56dc1e2ebaf2c981189ea5d2890911ffa956414a47da9e01a721792dede66eef",
   "keyring": {
     "service_sha256": "a102e445bdd7afb659dd5c839d92e4d6b9cdf2a492002306149a708ffa92b2a6",

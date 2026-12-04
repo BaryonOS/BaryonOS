@@ -1,0 +1,84 @@
+{
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "base_commit": "14b7a2f1211879a2b7d1925ac7d1ad3055bda9b8",
+  "kind": "sanitised copy, not the original",
+  "changed_bytes": "local account paths replaced by <home> and <user>; dependent SHA-256 values re-hashed",
+  "files": [
+    {
+      "path": "k06-steps/01-5b-2-kernel-lock-scratch.md",
+      "original_sha256": "19d199c7e5e29dd69485d9942f45be00db7998e0dbc9cc4cb962a565aec57676",
+      "sanitised_sha256": "b320fe96271a3fa48f11f617780ec27532cb24a8ab743b0e63adbdf89066c7d1",
+      "reason": "paths"
+    },
+    {
+      "path": "k06-steps/02-F3-F4-lockdep-context.md",
+      "original_sha256": "406b3997ad76a125945d2bca7505e6b8331727df01294c5ac17d34d34ffce423",
+      "sanitised_sha256": "a177f9c151c0fcf1e16ac328d853095c82da5616bedfdc974f74e6a02fe20c74",
+      "reason": "paths"
+    },
+    {
+      "path": "k06-steps/03-F5-F7-stuck-serial.md",
+      "original_sha256": "9b2a2814cfd939770b59a09390d4e4dd08e9bc28f4f822db64d08ce4b1a44efb",
+      "sanitised_sha256": "f476fcf99e657201b422c6e9928822bebbaf491549b3a43791e7b068396162ad",
+      "reason": "paths"
+    },
+    {
+      "path": "k06-steps/04-F16-F17-block-wake-kill.md",
+      "original_sha256": "48bfed8e1ceff9f76222e1dade566cea2521d5305e60688496a3757f1f8dbdfd",
+      "sanitised_sha256": "18764c3e64c2748baaf084f3113c1b73d6a1eba74ddf784ce164e90992955102",
+      "reason": "paths"
+    },
+    {
+      "path": "k06-steps/05-F19-F15-icr-quarantine.md",
+      "original_sha256": "36d3b0bb767cfab8b8ba0b47897bd0147932e4f7cf48c3e075232ddc6773a073",
+      "sanitised_sha256": "451c4a2f7109ecac379e897295d87ed2a7cc6fc941f3eb2c030ee612aac927a4",
+      "reason": "paths"
+    },
+    {
+      "path": "k06-steps/06-5c-2-bsp-timer-idle.md",
+      "original_sha256": "7ab70a3d9f2ab7c9cb9d88d1b0a1d0a06e07c5d3d1db518bab14fcabfe173e6e",
+      "sanitised_sha256": "62b5135c7b1fa0416d8b5b58aa68ee907fb1e1c42542b628a00315316cee8444",
+      "reason": "paths"
+    },
+    {
+      "path": "k06-steps/07-5e-process-shootdown.md",
+      "original_sha256": "c3c140441f7ccdc4e33eba3e2cba24f47b1c4da9534513e0a4207c2885e934ac",
+      "sanitised_sha256": "65616848539ca9ec96059f8de2d76cd964727ff0ebeeeb89cdabd0054c28f0d6",
+      "reason": "paths"
+    },
+    {
+      "path": "k06-steps/08-5d-2-ring3-on-aps.md",
+      "original_sha256": "f1335944546f59d3a7de213d350daecca23df29dc1bcb50b68df92efa95fdc7c",
+      "sanitised_sha256": "8067b2e09278125b7f3d731387d1c71bfb2104da292bac6b2706d9faa728abf9",
+      "reason": "paths"
+    },
+    {
+      "path": "k06-steps/09-5f-acceptance.md",
+      "original_sha256": "8f8e477ec0ffa0348282a51e4b5566ffb248e7501b1c7733a8affd91377911ba",
+      "sanitised_sha256": "543079d5e5d6c4b7dfb29fca3e93d1efc982e57d67e2846badbc0bc965d14308",
+      "reason": "paths"
+    },
+    {
+      "path": "verification/k06-f8-swapgs/red/SHA256SUMS",
+      "original_sha256": "f48b4b2ace8a520f3a9f7775ec2c35bc16461070dc78dcd6c47bfd0f5f4a8c17",
+      "sanitised_sha256": "6f615c742031ff7537cfff3d9a5c5b5b19e4193de8391dcdbee9fbfe13f98095",
+      "reason": "re-hashed binder"
+    },
+    {
+      "path": "verification/k06-f8-swapgs/red/gs-user-result.json",
+      "original_sha256": "a97eee84308119df3870b9e3b58c3a1e44ddf33ea11a40fd2d6087ac8f37ee13",
+      "sanitised_sha256": "58e0c53ada632681d4bfe6afb882ce953e1913f2a1735336682dce5a76c98644",
+      "reason": "paths"
+    }
+  ],
+  "binder_entries": [
+    {
+      "binder": "verification/k06-f8-swapgs/red/SHA256SUMS",
+      "binds": "verification/k06-f8-swapgs/red/gs-user-result.json",
+      "hash_of": "file",
+      "entries": 1,
+      "old_sha256": "a97eee84308119df3870b9e3b58c3a1e44ddf33ea11a40fd2d6087ac8f37ee13",
+      "new_sha256": "58e0c53ada632681d4bfe6afb882ce953e1913f2a1735336682dce5a76c98644"
+    }
+  ]
+}

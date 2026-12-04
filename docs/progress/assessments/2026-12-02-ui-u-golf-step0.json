@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ui-u-golf-step0-20261202",
+  "task": "UI-U Roadmap Golf step 0 (#667): refresh the U02-U06 delivery_review rows to main 6d1cfe01 with a concrete remaining list per criterion",
+  "previous_score": 43,
+  "criteria": ["U02", "U03", "U04", "U05", "U06"],
+  "summary": "43/100 unchanged; no status or score change. The U02-U06 summaries now list the remaining acceptance items with owners, and the requirement rows whose facts changed since the 24 November inventory carry an updated 2026-12-02 @6d1cfe01 marker. U02: ADR-R02-L1-BUDGETS-20261127 closes the budget decision; acceptance needs a guest timestamp of at least 1 ms (K), a compositor first-commit timestamp (U), a frozen workload (R with U) and physical input-to-display measurement on reference hardware (H, owner decision), because that ADR accepts only physical measurement as product evidence. U03: the service-side Access refusal and the read-only profile assertions exist in source, but the profile is only compiled in CI; a native refusal run, specific denied copy, an unchanged-disk oracle and a hosted run job remain; the History reading order is fixed (#483). U04-U06 are recorded as after wave 1. This assessment changes descriptions only; no test was run for it."
+}

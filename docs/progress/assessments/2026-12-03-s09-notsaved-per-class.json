@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "cf53f988a4581f11ae187e3891e335c9053d9f51",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/s09-notsaved-per-class",
+  "task": "S09: dialog outcome per failure class of a revocation (B's non-blocking #787 note) and the R5 (a) message for both BudgetSpent paths (issue #610)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Specification only: 3.4 rule 3 of docs/implementation/S09-DESTINATION-SERVICE.md gains a per-class outcome table (BudgetSpent, NotSaved, NotSaved unsettled, Conflict, Incomplete, Written, Written unsettled, Done), settles both I and X by a new read (B R3), and limits NotSaved to cases where I is known not to have landed. The host model still returns NotSaved after A1 and follows in its own PR."
+}

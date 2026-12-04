@@ -147,11 +147,11 @@ The order is fixed and every stage is manual or owner-gated today:
 | 5. Owner approval | The owner approves each publication | Owner |
 | 6. Signed public evidence | The owner signs the sanitised record with the separate hardware-evidence key | New `docs/verification/<new-directory>/` |
 
-The format in this document so far (a raw inventory and serial log published
-next to the signed record, each bound by SHA-256) predates part B and stays
-unused until the record format is changed to the sanitised form; no physical
-evidence is published in the meantime. The format change, the scanner and the
-registration of the R02 measurement protocols are tracked on #667.
+The earlier raw-inventory and raw-serial-log publication format is not a
+publication route. The signed sanitised-record format, default-deny sanitiser
+and privacy scan landed in #716; R02 protocol registration landed in #804.
+These tools do not authorise a physical run or publication. Every physical
+protocol remains blocked until its own prerequisites and owner decisions pass.
 
 ### Publication allowlist
 
@@ -257,7 +257,7 @@ preconditions, exact operator, serial and host steps with time limits, required
 and failure serial markers, forbidden actions, a recovery route, the evidence
 fields, the accepted records it requires (`prerequisites`), the transport
 markers that identify each listed device (`device_markers`) and a status. No
-protocol has been executed; all seven are **blocked**:
+protocol has been executed; all eight are **blocked**:
 
 | Protocol | Criterion / rows | Concrete blocking reasons |
 |---|---|---|
@@ -268,6 +268,7 @@ protocol has been executed; all seven are **blocked**:
 | `H03-AV` v2 | H03 / FR-H02 | no HD Audio driver; GOP evidence is QEMU-only; GPU scope undefined; `0xF4` exit |
 | `H04-NET` v1 | H04 / FR-H03 | no e1000e driver; Wi-Fi/Bluetooth excluded pending `OD-HW-FAMILIES`; `0xF4` exit |
 | `R03-INSTALL` v2 | R01 / FR-R03 | no installer image; no NVMe, AHCI or USB mass-storage driver; install-target transport undecided (`OD-HW-DISKS`, `OD-HW-FAMILIES`); physical disk writes not authorised |
+| `R02-PERF` v1 | R02 / FR-R02 | rig firmware and host tests not written; RC-1 identity, display, resolution and refresh undecided; parts not purchased; idle-CPU and memory reporting not implemented; energy budget open; no signed final image |
 
 Version 3 of `HW-INV` adds the `M2:FAIL*` failure marker (H06-T5: the M2 kernel
 exception path of the profile). Version 2 of `HW-INV` adds the read-only `HWINV:ACPI:DMAR=<PRESENT|ABSENT>:DRHD=<n>`

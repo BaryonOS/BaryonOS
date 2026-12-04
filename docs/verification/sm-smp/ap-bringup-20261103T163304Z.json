@@ -31,11 +31,11 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 1.900072813998122,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/smp-single-63f7a55baa",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/smp-single-63f7a55baa",
       "evidence": null,
       "error": null
     }
   ],
   "acceptance_boundary": "AP startup and bounded atomic worker smoke only; not full K06 scheduling, IPC, revoke, exit, cross-CPU TLB, or concurrency acceptance.",
-  "error": "CalledProcessError: Command '['/home/simon/.cargo/bin/cargo', '+1.90.0', 'build', '--locked', '--release', '--target-dir', '/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/target', '-p', 'os-kernel', '--target', 'x86_64-unknown-none', '--features', 'native-smp']' returned non-zero exit status 101."
+  "error": "CalledProcessError: Command '['<home>/.cargo/bin/cargo', '+1.90.0', 'build', '--locked', '--release', '--target-dir', '<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/target', '-p', 'os-kernel', '--target', 'x86_64-unknown-none', '--features', 'native-smp']' returned non-zero exit status 101."
 }

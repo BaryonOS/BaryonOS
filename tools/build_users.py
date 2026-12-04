@@ -7,7 +7,15 @@ from pathlib import Path
 import re
 import shutil
 import struct
-from common import ROOT, BUILD, run_logged, save_json, sha256
+from common import ROOT, BUILD, environment, run_logged, save_json, sha256
+
+
+def path_remaps(env):
+    """B04 option 1: map the checkout and CARGO_HOME to the canonical roots so no host path reaches an ELF."""
+    # Cargo passes registry paths under CARGO_HOME as given (absolute, unresolved); rustc applies the
+    # last matching prefix, so CARGO_HOME stays last in case it lies inside the checkout.
+    cargo_home = Path(env.get("CARGO_HOME") or Path(env.get("HOME") or Path.home()) / ".cargo").absolute()
+    return [f"--remap-path-prefix={ROOT}=/nieuw-os", f"--remap-path-prefix={cargo_home}=/cargo-home"]
 
 
 SDK_DEPENDENCY_ID = "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
@@ -50,6 +58,53 @@ def sdk_dependency_artifact(stdout, build):
                                                  and library.name.endswith(".rlib")):
         raise ValueError("Unexpected zeroize artifact name")
     return library
+
+
+CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index#"
+# Root Cargo.lock closure of sha2 0.10.9 (force-soft, as crates/update-core) for
+# x86_64-unknown-none; generic-array's build script runs version_check on the host.
+SHA2_CLOSURE = ("sha2@0.10.9", "digest@0.10.7", "block-buffer@0.10.4", "crypto-common@0.1.7",
+                "generic-array@0.14.7", "typenum@1.20.1", "cpufeatures@0.2.17", "cfg-if@1.0.5")
+SHA2_HOST_ONLY = ("version_check@0.9.5",)
+
+
+def sha2_dependency_command(root, build):
+    """The artifact verifier's SHA-256: the root lockfile's sha2 0.10.9, no network."""
+    return ["cargo", "+1.100.0", "rustc", "--locked", "--offline", "--release",
+            "--manifest-path", str(root / "Cargo.toml"), "-p", "sha2@0.10.9", "--lib",
+            "--target", "x86_64-unknown-none", "--target-dir", str(build / "sha2-dependency-target"),
+            "--message-format=json", "--", "-C", "panic=abort", "-C", "opt-level=2",
+            "-C", "code-model=small", "-C", "relocation-model=static", "-C", "no-redzone=yes"]
+
+
+def sha2_dependency_artifacts(stdout, build):
+    """Exactly the locked closure's target rlibs from this Cargo invocation, sha2 force-soft only."""
+    messages = [json.loads(line) for line in stdout.splitlines() if line.strip()]
+    if not any(item.get("reason") == "build-finished" and item.get("success") is True for item in messages):
+        raise ValueError("Locked sha2 build did not finish")
+    release = build / "sha2-dependency-target/x86_64-unknown-none/release"
+    found = {}
+    for item in messages:
+        if item.get("reason") != "compiler-artifact":
+            continue
+        package = str(item.get("package_id", ""))
+        name = package.removeprefix(CRATES_IO)
+        if name == package or (name not in SHA2_CLOSURE and name not in SHA2_HOST_ONLY):
+            raise ValueError(f"Unexpected sha2 dependency {package}")
+        if name == "sha2@0.10.9" and item.get("features") != ["force-soft"]:
+            raise ValueError("sha2 must build with exactly the force-soft feature")
+        libraries = [Path(path) for path in item.get("filenames", []) if path.endswith(".rlib")]
+        if name in SHA2_HOST_ONLY or not libraries:
+            continue  # host build-script dependency or a build-script unit
+        if len(libraries) != 1 or name in found:
+            raise ValueError(f"Missing or ambiguous rlib for {name}")
+        library = libraries[0]
+        if ".." in library.parts or not library.is_relative_to(release) or library.is_symlink() or not library.is_file():
+            raise ValueError(f"{name} artifact escaped the isolated target")
+        found[name] = library
+    if set(found) != set(SHA2_CLOSURE):
+        raise ValueError("Incomplete locked sha2 closure")
+    return found
 
 
 def inspect_user(path):
@@ -100,7 +155,9 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
                 "m5": ("m5_probe", "m5_linker.ld", "m5_probe", "manifest-m5.json"),
                 "m6": ("m6_probe", "m6_linker.ld", "m6_probe", "manifest-m6.json"),
                 "m6b": ("m6b_probe", "m6b_linker.ld", "m6b_probe", "manifest-m6b.json"),
-                "m6c": ("m6c_probe", "m6c_linker.ld", "m6c_probe", "manifest-m6c.json")}
+                "m6c": ("m6c_probe", "m6c_linker.ld", "m6c_probe", "manifest-m6c.json"),
+                "artifact": ("artifact_probe", "artifact_linker.ld", "artifact_probe",
+                             "manifest-artifact.json")}
     if kind not in fixtures:
         raise ValueError("unknown synthetic user fixture")
     source_stem, linker_name, stem, manifest_name = fixtures[kind]
@@ -108,12 +165,13 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
     output.parent.mkdir(parents=True, exist_ok=True)
     source = ROOT / f"userspace/{source_stem}.rs"
     linker = ROOT / f"userspace/{linker_name}"
+    remaps = path_remaps(environment())
     args = ["rustc", "+1.100.0", "--edition=2021", "--crate-type=bin", f"--crate-name=os_user_{stem}",
             "--target=x86_64-unknown-none", "-C", "panic=abort", "-C", "opt-level=2",
             "-C", "code-model=small", "-C", "relocation-model=static", "-C", "no-redzone=yes",
             "-C", "linker=rust-lld", "-C", f"link-arg=-T{linker}", "-C", "link-arg=--no-pie",
             "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
-            "--emit=link", "-o", str(output), str(source)]
+            *remaps, "--emit=link", "-o", str(output), str(source)]
     if short_poll:
         args.append("--cfg=nos_m6b_poll_limit")
     if sdk_runtime:
@@ -129,11 +187,27 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
         run_logged(["rustc", "+1.100.0", "--edition=2021", "--crate-name=nieuw_os_sdk_runtime",
                     "--crate-type=rlib", "--target=x86_64-unknown-none", "-C", "panic=abort",
                     "-C", "opt-level=2", "-C", "code-model=small", "-C", "relocation-model=static",
-                    "-C", "no-redzone=yes", "--extern", f"zeroize={zeroize_library}",
+                    "-C", "no-redzone=yes", *remaps, "--extern", f"zeroize={zeroize_library}",
                     str(ROOT / "sdk/runtime/src/lib.rs"),
                     "-o", str(runtime)], "build-sdk-runtime")
         args += ["--cfg=nos_sdk_runtime", "--extern", f"nieuw_os_sdk_runtime={runtime}",
                  "-L", f"dependency={BUILD / 'users'}"]
+    if kind == "artifact":
+        result = run_logged(sha2_dependency_command(ROOT, BUILD), "build-artifact-sha2")
+        selected = sha2_dependency_artifacts(result.stdout, BUILD)
+        sha2_dir = BUILD / "users/artifact-sha2"
+        shutil.rmtree(sha2_dir, ignore_errors=True)
+        sha2_dir.mkdir()
+        sha2_libraries = {}
+        for name, library in selected.items():
+            shutil.copyfile(library, sha2_dir / library.name)
+            if sha256(library) != sha256(sha2_dir / library.name):
+                raise ValueError("sha2 dependency changed while copying")
+            sha2_libraries[name] = sha2_dir / library.name
+        # The default full RELRO makes calls to memcpy/memset go through a .got that
+        # the exactly-one-page DATA segment has no room for; direct calls need none.
+        args += ["-C", "relro-level=off", "--extern", f"sha2={sha2_libraries['sha2@0.10.9']}",
+                 "-L", f"dependency={sha2_dir}"]
     libraries = {}
     if document_session:
         libraries["nieuw_os_sdk_runtime"] = runtime
@@ -148,7 +222,7 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
             command = ["rustc", "+1.100.0", "--edition=2021", f"--crate-name={crate}",
                        "--crate-type=rlib", "--target=x86_64-unknown-none", "-C", "panic=abort",
                        "-C", "opt-level=2", "-C", "code-model=small", "-C", "relocation-model=static",
-                       "-C", "no-redzone=yes", "-L", f"dependency={BUILD / 'users'}"]
+                       "-C", "no-redzone=yes", *remaps, "-L", f"dependency={BUILD / 'users'}"]
             dependencies = {
                 "catalog_core": (),
                 "volume_core": ("catalog_core",),
@@ -170,6 +244,10 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
                 "linker_sha256": sha256(linker), **inspect_user(output)}
     if kind == "m6b":
         manifest["short_poll_test_fixture"] = short_poll
+    if kind == "artifact":
+        manifest["sha2_dependency"] = {"lockfile": "Cargo.lock", "lockfile_sha256": sha256(ROOT / "Cargo.lock"),
+                                       "features": ["force-soft"],
+                                       "rlib_sha256": {name: sha256(path) for name, path in sorted(sha2_libraries.items())}}
     if kind == "m5":
         modules = ("userspace/m5_probe.rs", "userspace/m5_runtime.rs",
                    "services/block/src/wire.rs", "services/block/src/user_service.rs")
@@ -213,5 +291,5 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kind", choices=["probe", "smp-unmap", "ipc", "large", "m5", "m6", "m6b", "m6c"], default="probe")
+    parser.add_argument("--kind", choices=["probe", "smp-unmap", "ipc", "large", "m5", "m6", "m6b", "m6c", "artifact"], default="probe")
     build_users(parser.parse_args().kind)

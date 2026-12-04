@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
+  "assessment_basis": "parent_commit",
+  "branch": "g/adr019-boot-runs-pointer-20261203",
+  "task": "Add a dated pointer under ADR-019 to the sanitised boot-runs copy that replaced docs/verification/boot-runs.json in #740",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. One dated note in docs/DECISIONS.md; no criterion, implementation or evidence changes."
+}

@@ -1,0 +1,208 @@
+{
+  "schema": "baryonos.j00-build-identity.draft.v1",
+  "recorded_utc": "2026-12-03T20:06:14Z",
+  "recorded_by": "Specialist J",
+  "status": "identified and inspected by J (bytes hashed); not reproduced",
+  "provenance_tags": {
+    "source": "derived from the repository at source_commit",
+    "run-report": "printed by the CI job log (packager or evidence output); observed by CI, not by J",
+    "github-api": "GitHub Actions REST API metadata (run, job, artifact)",
+    "j-observed": "hashed or inspected by J from the downloaded artifact bytes"
+  },
+  "candidate": {
+    "name": "NieuwOS-Testversie-Windows-QEMU.zip (Windows QEMU native Materiaal test version)",
+    "distribution_scenario": "downloadable test image (J-40 scenario 2)",
+    "why": "The only existing build that is packaged as a downloadable artefact with its firmware, fonts and licence files; built from main HEAD on push."
+  },
+  "source": {
+    "repository": "BaryonOS/BaryonOS",
+    "source_commit": {
+      "value": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+      "tag": "github-api+run-report",
+      "note": "main HEAD at 2026-12-03T20:01Z (#835)"
+    },
+    "source_sha256_fingerprint": {
+      "value": "552400ef402395da82391c8cce64bb6134cf711b4de1ee94806d46c848483186",
+      "tag": "run-report"
+    }
+  },
+  "build": {
+    "workflow": ".github/workflows/windows-qemu-test-version.yml (name: Windows QEMU native Materiaal test bundle)",
+    "run_id": {
+      "value": 47190811676,
+      "tag": "github-api",
+      "event": "push",
+      "conclusion": "success"
+    },
+    "job_id": {
+      "value": 144555488321,
+      "tag": "github-api"
+    },
+    "profile": {
+      "value": "tools/build.py --kernel-feature native-system-materiaal",
+      "tag": "source+run-report",
+      "loader_feature": "framebuffer (package manifest.json)"
+    },
+    "packager": {
+      "value": "tools/package_windows_qemu.py --ovmf-code $OS_OVMF_CODE --ovmf-vars $OS_OVMF_VARS --seabios-bios bios-256k.bin --vga-rom vgabios-stdvga.bin --ovmf-license/--seabios-license (Debian copyright files) --ovmf-version/--seabios-version (dpkg)",
+      "tag": "source"
+    },
+    "toolchain": {
+      "rustc": "1.100.0 (0ef1bc386 2026-11-09)",
+      "tag": "source(rust-toolchain.toml)+run-report"
+    },
+    "runner_image": {
+      "value": "ubuntu-24.04 / 20261129.29.1",
+      "tag": "run-report"
+    },
+    "host_packages": {
+      "qemu-system-x86": "1:8.2.2+ds-0ubuntu1.18",
+      "ovmf": "2024.02-2ubuntu0.10",
+      "seabios": "1.16.3-2",
+      "tag": "run-report"
+    },
+    "relevant_build_options": {
+      "value": ".cargo/config.toml: uefi /Brepro + /DEBUG:NONE; kernel --build-id=none, static relocation",
+      "tag": "source"
+    }
+  },
+  "artefact": {
+    "github_artifact": {
+      "id": 15768601508,
+      "name": "nieuw-os-windows-qemu-test-version-bundle",
+      "bytes": 2217501,
+      "digest": "sha256:d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
+      "expires_utc": "2026-12-04T19:59:51Z",
+      "tag": "github-api+run-report"
+    },
+    "reports_artifact": {
+      "id": 15768277060,
+      "bytes": 5599,
+      "digest": "sha256:31f76a96a613fb4749f82dafa8adbc862ac16f8a484f83d067f888023e56dec6",
+      "expires_utc": "2026-12-06T19:59:50Z",
+      "tag": "github-api"
+    },
+    "package_zip_sha256": {
+      "value": "ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf",
+      "tag": "run-report"
+    },
+    "files": {
+      "tag": "run-report (packager output)",
+      "esp/kernel.elf": [
+        "486a403b1da4310fadfb010393778ee60398e8e6b7238589bb12eaf6d06fcf9a",
+        2910584
+      ],
+      "esp/EFI/BOOT/BOOTX64.EFI": [
+        "7605019d8060e46a93c8aaed06f5644c7ec5852f315a4934189f17b2176934d2",
+        33280
+      ],
+      "volume.empty.img": [
+        "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
+        1048576
+      ],
+      "OVMF_CODE.fd": [
+        "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083",
+        3653632
+      ],
+      "OVMF_VARS.template.fd": [
+        "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e",
+        540672
+      ],
+      "bios-256k.bin": [
+        "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+        262144
+      ],
+      "VGA.rom": [
+        "4eecd8e752efc02c6c0fe87eb92bf66934cb9ea67b0e1bc41e86f8430c8bf8a0",
+        39424
+      ],
+      "Start-NieuwOS.ps1": [
+        "f3db381890c58d3ec959aaf3815bede6daa3324c122ba6ad141322ecd3caa631",
+        7329
+      ],
+      "Acceleration.ps1": [
+        "e2fbb39fdc2979dff1a597cfa3c99c020bfdc2ee34603eca130371cdb03bf4db",
+        8005
+      ],
+      "README.md": [
+        "d12bda11b32df2cfad60c3cd5ff045947dadd0ef7ee4917ef64b033fba187ec9",
+        6876
+      ],
+      "licenses/OVMF-COPYRIGHT": [
+        "0169b5aef666c83efdb7cedab33425a9c17b4937d2cdbd053e87eedd9aa4b645",
+        18287
+      ],
+      "licenses/SeaBIOS-COPYRIGHT": [
+        "58b417317de591441140835ec61a35518441e465e2149aa8580a46e2ac6c18a7",
+        3349
+      ],
+      "licenses/OpenSans-NOTICE.md": [
+        "f3ee0ff13a7775d229172de16453ef0adbaf1536732a5bcbc98d93960db67077",
+        2356
+      ],
+      "licenses/OpenSans-Apache-2.0.txt": [
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        11358
+      ],
+      "licenses/OpenSans-font-provenance.json": [
+        "924a7f85977bf54270f45107bf7d18220eb4e7b1e4b240af78d3ec0eb803e704",
+        1393
+      ],
+      "licenses/Native-graphics-README.md": [
+        "19f5118393af8d7bc7bc7456f7fb2e81c6ea0c4e77d7987c93cf84980cf439b3",
+        3687
+      ],
+      "licenses/NotoSansMono-NOTICE.md": [
+        "2190e3351dc072edec5fe6660950c98dc367d4a2fc9064629ab62ea18758085e",
+        2790
+      ],
+      "licenses/NotoSansMono-OFL.txt": [
+        "e2e177a32561584d4fc13aaa3cd8e53758a12910f013fe9ca125419111722029",
+        4395
+      ],
+      "licenses/noto-sans-mono-bitmap-MIT.txt": [
+        "d084589aca58e74853c2d03f8a1f7b6f3a13f1fcc4b0c451f30455da09c624b7",
+        1073
+      ]
+    },
+    "cross_check": "OVMF_CODE/OVMF_VARS/VGA.rom/bios-256k.bin hashes equal those in the GOLF-1 receipt (#845, run 47181637934): same pinned host firmware.",
+    "j_observed": {
+      "retrieved_utc": "2026-12-03T20:08:18Z",
+      "method": "gh api repos/BaryonOS/BaryonOS/actions/artifacts/15768601508/zip; sha256sum; unzip into empty directory after path check",
+      "artifact_zip_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2 (= GitHub digest)",
+      "outer_entries": [
+        "NieuwOS-Testversie-Windows-QEMU.zip"
+      ],
+      "package_zip_sha256": "ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf (= run-report)",
+      "package_entries": 20,
+      "per_file": "j00-observed-hashes.txt; 19/19 equal to run-report and to manifest.json files; extra entry manifest.json sha256 f72bd4e78f77ae19da0b7980a3725bac620d89c96f837e76c1ebcbe98ec23d80 (4393 bytes)",
+      "zip_timestamps": "normalised to 1980-01-01, no zip comment",
+      "manifest_json": {
+        "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+        "kernel_feature": "native-system-materiaal",
+        "loader_feature": "framebuffer",
+        "firmware": {
+          "ovmf_package_version": "2024.02-2ubuntu0.10",
+          "seabios_package_version": "1.16.3-2"
+        },
+        "graphics_atlas_sha256": "a4e3efa8027d5eba26bea742f7350bda34380cab9d77030d21481cb06c5f2e07",
+        "qemu": "not bundled; user-supplied, minimum_version 10.2.1"
+      },
+      "kernel_strings_check": "No developer home-directory or Cargo registry paths found in esp/kernel.elf"
+    }
+  },
+  "second_reader_identification": "Run 47190811676 -> artifact 15768601508 (digest d288a6a4...) -> inner NieuwOS-Testversie-Windows-QEMU.zip sha256 ba76b1be... -> per-file hashes above, from source commit 7c42143e with profile native-system-materiaal.",
+  "open": [
+    "No published release image exists (gh release list: only CI QEMU/OVMF package bundle pre-releases ci-qemu-apt-20261111[-r2]).",
+    "Reproduction of this profile from the same commit is not tested by J (R03: independent-environment reproduction open)."
+  ],
+  "out_of_scope_for_this_image": [
+    "Other kernel feature profiles (milestone-m6c, document-session-*, native-window-session-*) and the default profile.",
+    "The ci-qemu-apt-20261111-r2 pre-release (redistributed Ubuntu QEMU/OVMF packages): J-10 finding, not part of this package."
+  ],
+  "early_j10_findings": [
+    "Package redistributes third-party firmware binaries (OVMF 2024.02-2ubuntu0.10, SeaBIOS 1.16.3-2 incl. vgabios-stdvga) with Debian copyright files; corresponding-source obligations to be checked in J-10/J-40.",
+    "Fonts with notices: Open Sans (Apache-2.0), Noto Sans Mono (OFL-1.1), noto-sans-mono-bitmap (MIT).",
+    "Kernel and loader statically link Rust crates; the transitive crate set for this profile must be derived from Cargo.lock + cargo metadata (J-10/J-20)."
+  ]
+}

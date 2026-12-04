@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "bc12d35f1ef696d773ae172aaecf155c3a5395da",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/r-gui-idle-scrub-20261202",
+  "task": "Owner sanitisation decision: removal-only sanitisation of local account paths in evidence group gui-idle-20261102 with in-group re-hash and PROVENANCE",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Forty-one files lose local account paths (eight of them gzip files, sanitised on their decompressed content and recompressed deterministically), four more are binders whose SHA-256 entries were re-hashed (58 entries in total, including decompressed-content hashes); a PROVENANCE record lists original and sanitised hashes and the outside references that keep citing the original. GitHub links and CI-runner paths stay byte-identical. The group supports open criteria U02 and R02 only; no accepted criterion's gate evidence changes, and no regeneration was possible."
+}

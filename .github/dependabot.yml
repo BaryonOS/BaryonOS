@@ -12,6 +12,11 @@ updates:
       - dependencies
     commit-message:
       prefix: "chore(actions)"
+    groups:
+      # CodeQL init and analyze must run the same release; one PR moves both.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
   - package-ecosystem: rust-toolchain
     directory: /
     schedule:
@@ -92,6 +97,7 @@ updates:
       - /sdk/examples/presentation
       - /sdk/examples/random-probe
       - /sdk/examples/search-volume
+      - /sdk/examples/session-probe
       - /sdk/examples/settings-volume
       - /sdk/examples/spreadsheet
       - /sdk/examples/table-editor

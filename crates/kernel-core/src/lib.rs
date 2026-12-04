@@ -17,6 +17,7 @@ pub fn physical_page_fits(address: u64, width: u8) -> bool {
             .is_some_and(|end| end <= 1u64 << width)
 }
 pub mod artifact;
+pub mod cycle;
 pub mod device_execution;
 pub mod user;
 
@@ -72,6 +73,7 @@ pub enum Error {
     Permission,
 }
 pub mod keylock;
+pub mod net_baseline;
 pub mod pressure;
 pub mod smp;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -345,6 +347,18 @@ impl<const N: usize> Frames<N> {
             return Err(Error::Quota);
         }
         Ok(())
+    }
+
+    /// Frames still owned by artifact `(id, generation)`, sealed or not. The
+    /// L01 registry retires a generation only when this is zero.
+    pub fn artifact_frames(&self, id: u16, generation: u32) -> usize {
+        self.owners
+            .iter()
+            .filter(|owner| {
+                matches!(owner, Owner::Artifact { id: i, generation: g, .. }
+                    if *i == id && *g == generation)
+            })
+            .count()
     }
 
     /// Seal every frame of artifact `(id, generation)`: all `pages` frames must exist, be

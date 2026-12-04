@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "0f67421addf5e1fa89a58777d0665fa12d9f596e",
+  "assessment_basis": "parent_commit",
+  "branch": "p/nas-session-admin-box1-20261203",
+  "task": "P04 box 1: bind the NAS administrator to the A03 session principal instead of the process PID",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. The NAS derives its administrator from session_of on the kernel-supplied sender (NOSUSER1 + user_id, Active only) and re-checks key and user right before SetQuota, Revoke and Evict; a guest that is the stored administrator is denied (B3). The kernel manifest boots the NAS as bootstrap SESSION_ISSUE issuer, closes that handle before ring 3 and grants SESSION_OBSERVE. Three read-only refusal stages (admin unbound, admin locked, other user) are added to the NAS gate. User ids are FIXTURE values; no authentication claim. P04 stays open: native retire and mid-run session change stages, remote guests and B6 remain.",
+  "criteria": ["P04"]
+}

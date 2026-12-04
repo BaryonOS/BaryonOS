@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "8421e633b1b4f06e92bcc651b89617f8529d8388",
+  "assessment_basis": "parent_commit",
+  "branch": "s/sanitise-workspace-token-20261203",
+  "task": "Sanitisation: replace the private workspace token in two historical evidence files (B's C1 note on #766), with the receipts provenance binder updated",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Evidence-text sanitisation only: 14 token occurrences replaced by the functional role name project-owner-workspace; the receipts PROVENANCE.json records the new sanitised hash and the previous one. No criterion depends on the changed text; no behaviour changes."
+}
