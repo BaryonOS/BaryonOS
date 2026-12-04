@@ -128,6 +128,42 @@ class KernelEvidence(unittest.TestCase):
         self.assertTrue(fc.check_kernel(self.GOOD.replace(good, swapped)))
 
 
+class FacilityLoss(unittest.TestCase):
+    """The host refuses false endpoint evidence and any disk mutation."""
+
+    @staticmethod
+    def golden(case):
+        negative = lambda code: code & ((1 << 64) - 1)
+        closed = case.endswith("closed")
+        values = {"DEST:IO:READS=": 64, "DEST:IO:WRITES=": 0,
+                  "DEST:IO:FLUSHES=": 1, "DEST:IO:ORDER=": 15,
+                  "DEST:IO:SERVICE_REPLIES=": 1,
+                  "DEST:IO:DIALOG_SENDS=": 3 if closed else 1,
+                  "DEST:FACILITY:PROBE_CODE=": negative(-9) if closed else 0,
+                  "DEST:FACILITY:TRANSITIONS=": 1 if closed else 0,
+                  "DEST:FACILITY:LAST_STATUS=": negative(-5 if closed else -19),
+                  "DEST:FACILITY:AFTER_LOSS=": 2 if closed else 0,
+                  "DEST:FACILITY:HANDLED=": 3 if closed else 1,
+                  "DEST:FACILITY:LATCHED=": 1 if closed else 0,
+                  "DEST:FACILITY:KERNEL_CODE=": negative(-9 if closed else -10)}
+        return "\n".join([f"{key}{value:020d}" for key, value in values.items()]
+                         + [f"DEST:CASE:{case}:PASS"])
+
+    def test_native_receipt_shape_and_mutations(self):
+        for case in ("dest-format-revoke", "dest-format-closed"):
+            output = self.golden(case)
+            with self.subTest(case=case):
+                self.assertEqual(fc.check_loss(case, output, 33, b"disk", b"disk"), [])
+                self.assertTrue(fc.check_loss(case, output, 35, b"disk", b"disk"))
+                self.assertTrue(fc.check_loss(case, output, 33, b"disk", b"Disk"))
+                for line in output.splitlines():
+                    self.assertTrue(fc.check_loss(case, output.replace(line, ""), 33,
+                                                  b"disk", b"disk"), line)
+                with self.assertRaises(ValueError):
+                    fc.check_loss(case, output + "\n" + output.splitlines()[0],
+                                  33, b"disk", b"disk")
+
+
 class RedControl(unittest.TestCase):
     """The dest-format-red stage passes only as red (K reservation, GOLF-2)."""
 

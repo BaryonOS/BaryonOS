@@ -16,7 +16,11 @@ compile_error!("dest-dialog is only for the Nieuw OS x86_64-unknown-none target"
 mod support;
 
 use destination_core::wire::SIZE;
-use destination_native::dialog::{Failure, Script};
+#[cfg(feature = "facility-loss-test")]
+use destination_core::wire::{self, Header};
+#[cfg(not(feature = "facility-loss-test"))]
+use destination_native::dialog::Failure;
+use destination_native::dialog::Script;
 use nieuw_os_sdk_runtime::{native, Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
 
 const SCOPE: u64 = 2040;
@@ -41,43 +45,107 @@ fn fail(code: u64) -> ! {
 pub extern "C" fn _start() -> ! {
     let reply = ReceiveEndpoint::from_handle(handle(support::word(56)));
     let control = SendEndpoint::from_handle(handle(support::word(64)));
-    let mut script = Script::new(SCOPE);
-    while let Some(request) = script.request() {
-        let message = Outgoing::new(TAG, &request).unwrap_or_else(|_| fail(11));
-        if native::send(control, &message).is_err() {
-            fail(11);
-        }
-        let received = (0..POLL_LIMIT)
-            .find_map(|_| native::receive(reply).map_err(|_| native::yield_now()).ok())
-            .unwrap_or_else(|| fail(12));
-        if received.cap_count() != 0 {
-            let _ = native::close_received_caps(&received);
-            fail(14);
-        }
-        let payload = received.payload();
-        if payload.len() != SIZE || received.tag() != TAG {
-            fail(13);
-        }
-        let mut body = [0; SIZE];
-        body.copy_from_slice(payload);
-        match script.reply(&body) {
-            Ok(Some(report)) => {
-                support::put(600, u64::from(report.entries));
-                support::put(608, report.formatted);
-                support::put(616, report.next_free);
+    #[cfg(feature = "facility-loss-test")]
+    {
+        loss_case(reply, control)
+    }
+    #[cfg(not(feature = "facility-loss-test"))]
+    {
+        let mut script = Script::new(SCOPE);
+        while let Some(request) = script.request() {
+            let message = Outgoing::new(TAG, &request).unwrap_or_else(|_| fail(11));
+            if native::send(control, &message).is_err() {
+                fail(11);
             }
-            Ok(None) => {}
-            // T2: the script latched; stop on the first failure.
-            Err(failure) => fail(match failure {
-                Failure::Echo(step) => 16 + u64::from(step),
-                Failure::Status(step, _) => 32 + u64::from(step),
-                Failure::Value(step) => 48 + u64::from(step),
-                Failure::Done => 64,
-            }),
+            let received = (0..POLL_LIMIT)
+                .find_map(|_| native::receive(reply).map_err(|_| native::yield_now()).ok())
+                .unwrap_or_else(|| fail(12));
+            if received.cap_count() != 0 {
+                let _ = native::close_received_caps(&received);
+                fail(14);
+            }
+            let payload = received.payload();
+            if payload.len() != SIZE || received.tag() != TAG {
+                fail(13);
+            }
+            let mut body = [0; SIZE];
+            body.copy_from_slice(payload);
+            match script.reply(&body) {
+                Ok(Some(report)) => {
+                    support::put(600, u64::from(report.entries));
+                    support::put(608, report.formatted);
+                    support::put(616, report.next_free);
+                }
+                Ok(None) => {}
+                // T2: the script latched; stop on the first failure.
+                Err(failure) => fail(match failure {
+                    Failure::Echo(step) => 16 + u64::from(step),
+                    Failure::Status(step, _) => 32 + u64::from(step),
+                    Failure::Value(step) => 48 + u64::from(step),
+                    Failure::Done => 64,
+                }),
+            }
         }
+        support::put(648, 0);
+        support::put(456, 1);
+        support::put(40, 1);
+        native::exit(0)
+    }
+}
+
+/// TEST-only negative dialog. Revoked exits after one checked INFO reply;
+/// Closed keeps the dialog alive after closing its last reply RECV and sends
+/// two later control requests. Neither case sends a mutating operation.
+#[cfg(feature = "facility-loss-test")]
+fn loss_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
+    let mode = support::word(472);
+    if !matches!(mode, 1 | 2) {
+        fail(17);
+    }
+    let mut script = Script::new(SCOPE);
+    let first = script.request().unwrap_or_else(|| fail(17));
+    let message = Outgoing::new(TAG, &first).unwrap_or_else(|_| fail(11));
+    if native::send(control, &message).is_err() {
+        fail(11);
+    }
+    let received = (0..POLL_LIMIT)
+        .find_map(|_| native::receive(reply).map_err(|_| native::yield_now()).ok())
+        .unwrap_or_else(|| fail(12));
+    if received.cap_count() != 0 {
+        let _ = native::close_received_caps(&received);
+        fail(14);
+    }
+    let payload = received.payload();
+    if payload.len() != SIZE || received.tag() != TAG {
+        fail(13);
+    }
+    let mut body = [0; SIZE];
+    body.copy_from_slice(payload);
+    if !matches!(script.reply(&body), Ok(None)) {
+        fail(17);
+    }
+    if mode == 2 {
+        if native::close(reply.handle()).is_err() {
+            fail(18);
+        }
+        for request_id in 2..=3 {
+            let body = wire::encode(&Header::new(wire::INFO, request_id, 0, 0), &[]);
+            let message = Outgoing::new(TAG, &body).unwrap_or_else(|_| fail(11));
+            if native::send(control, &message).is_err() {
+                fail(11);
+            }
+        }
+        for _ in 0..POLL_LIMIT {
+            if support::word(464) == 1 {
+                support::put(648, 0);
+                support::put(40, 1);
+                native::exit(0);
+            }
+            let _ = native::yield_now();
+        }
+        fail(19);
     }
     support::put(648, 0);
-    support::put(456, 1);
     support::put(40, 1);
     native::exit(0)
 }

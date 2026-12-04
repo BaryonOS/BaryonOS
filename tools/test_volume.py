@@ -83,7 +83,9 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         # S09 R5 step 4: FORMAT of the disk-1 destination scope (S09-R5-DEST-FORMAT.md).
         ("dest-format", None),
         # Red control (K reservation): D1 bypassed; must end with raw 35, never green.
-        ("dest-format-red", None)]
+        ("dest-format-red", None),
+        # TEST-only facility loss: read-only INFO, with kernel-owned endpoint evidence.
+        ("dest-format-revoke", None), ("dest-format-closed", None)]
 
 
 def main() -> int:

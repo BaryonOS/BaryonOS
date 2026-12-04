@@ -59,7 +59,8 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
                "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify",
                "install", "install-recover", "install-cut",
                "l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut",
-               "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red")}}
+               "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
+               "dest-format-revoke", "dest-format-closed")}}
 CUT_MARKER = {"cut-data": "VOLUME:CUT:DATA", "cut-table": "VOLUME:CUT:TABLE", "cut-txn": "VOLUME:CUT:TXN",
               "archive-disk-cut": "VOLUME:CUT:ARCHIVE", "install-cut": "VOLUME:CUT:INSTALL",
               "l2-restore-cut": "VOLUME:CUT:L2_RESTORE"}
@@ -74,12 +75,14 @@ CASE_MARKER = {"normal": "NORMAL", "recover": "RECOVER", "recover-cut": "RECOVER
                "install-recover": "INSTALL_RECOVER", "l2-export": "L2_EXPORT", "l2-restore": "L2_RESTORE",
                "l2-corrupt": "L2_CORRUPT", "l2-used": "L2_USED", "recover-l2-cut": "RECOVER_L2_CUT",
                "o13-latch": "O13_LATCH", "o13-latch-0x44": "O13_LATCH_0X44", "k5": "K5",
-               "dest-format": "DEST_FORMAT"}
+               "dest-format": "DEST_FORMAT", "dest-format-revoke": "DEST_FORMAT_REVOKE",
+               "dest-format-closed": "DEST_FORMAT_CLOSED"}
 READ_ONLY = ("recover", "recover-cut", "corrupt", "foreign", "install-recover", "l2-used", "recover-l2-cut")
 # Cases that always start from a fresh image; every other case needs the image
 # its allowed parent left.
 FRESH = ("normal", "cut-data", "cut-table", "cut-txn", "corrupt", "foreign", "install", "install-cut",
-         "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red")
+         "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
+         "dest-format-revoke", "dest-format-closed")
 # Red controls (K reservation, GOLF-2): the stage passes only when the guest
 # fails as specified; a raw exit 33 there is a failure.
 # dest-format-red (B R1 on #840): the D1 bypass lets INFO read the canary at
@@ -292,7 +295,7 @@ def expected_markers(case: str) -> tuple[str, ...]:
     if case in CUT_MARKER:
         return BOOT + ("VOLUME:MANIFEST:PASS", CUT_MARKER[case])
     # The destination stage reports its own case line (S09-R5-DEST-FORMAT.md 6).
-    case_line = "DEST:CASE:dest-format:PASS" if case == "dest-format" else f"VOLUME:CASE:{CASE_MARKER[case]}:PASS"
+    case_line = f"DEST:CASE:{case}:PASS" if case.startswith("dest-format") else f"VOLUME:CASE:{CASE_MARKER[case]}:PASS"
     return BOOT + ("VOLUME:MANIFEST:PASS", "VOLUME:READY", case_line,
                    "VOLUME:RESOURCES:PASS", "VOLUME:PASS", "M1:PASS")
 
@@ -428,7 +431,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         # Disk 0 is the fresh image above; disk 1 a fresh disk of canaries.
         disk1 = disk1_image(DISK1_SECTORS)
         (volume_dir / "archive.img").write_bytes(disk1)
-    elif case in ("dest-format", "dest-format-red"):
+    elif case in ("dest-format", "dest-format-red", "dest-format-revoke", "dest-format-closed"):
         # Disk 1: canaries around the blank destination scope FORMAT requires.
         blank = bytearray(disk1_image(dest_format_check.DISK_SECTORS))
         lo = dest_format_check.SCOPE_FIRST * SECTOR
@@ -553,6 +556,14 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
                 if failures:
                     raise ValueError("; ".join(failures))
                 oracle = {"dest": dest_format_check.markers(out)[0], "volume": volume_disk.analyse(image.read_bytes())}
+            elif case in ("dest-format-revoke", "dest-format-closed"):
+                failures = dest_format_check.check_loss(case, out, rc, disk1, archive_image.read_bytes())
+                if after != before:
+                    failures.append("disk 0 changed during facility-loss stage")
+                if failures:
+                    raise ValueError("; ".join(failures))
+                oracle = {"facility_loss": dest_format_check.markers(out)[0],
+                          "volume": volume_disk.analyse(image.read_bytes())}
             elif case == "k5":
                 oracle = check_k5(evidence, disk1, archive_image.read_bytes())
                 oracle["volume"] = volume_disk.analyse(image.read_bytes())

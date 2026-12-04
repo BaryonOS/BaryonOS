@@ -207,3 +207,38 @@ M6e gate or only `host-quality`.
    - R5 native, R6 and R8 evidence with a committed record under a new
      `docs/verification/` child directory. Artifact and image retention stays
      with CI.
+
+## 11. TEST-only reply-facility loss stages
+
+The `dest-format-revoke` and `dest-format-closed` profiles use fresh blank
+device-1 images and one INFO request before any loss. They use separate,
+mutually exclusive kernel features and compile the dialog's loss sequence only
+with `facility-loss-test`. Neither sends FORMAT, EXPORT, RESTORE or a block
+write. The existing D1 scope and the ordinary `dest-format`/red-control paths
+remain in force. The M6e plan and both hosted stage-count pins contain 39 runs.
+
+The Revoked dialog exits after the INFO reply. Process exit revokes its issued
+reply endpoint. The kernel checks the service SEND handle for `Revoked` (-10)
+once, before the service exits. No later client request runs the service's
+`ReplyProbe`, and this stage makes no service-latch claim. Its final kernel
+counters require 64 block READs, zero WRITEs, one boot FLUSH, one service
+reply and one dialog request; the independent host oracle requires disk 0 and
+disk 1 to be byte-identical to their pre-run images.
+
+The Closed dialog closes its last reply RECV after the first INFO reply and
+sends two later control requests without waiting for replies. The service
+queries `IPC_WAIT` with deadline zero before handling each request. The first
+failed probe must latch facility loss once, with `Closed` (-9); the later
+requests return Access (-5). The kernel checks the real SEND result and the
+reported transition/status, and requires one service reply, three dialog
+requests, 64 READs, zero WRITEs and one boot FLUSH. The host checks these
+lines and both images. Terminal reply-send refusals after loss are restricted
+to BadHandle, Closed and Revoked; no retry or queued payload follows loss.
+
+These are bounded native TEST stages. They do not establish volume-side
+binding teardown: neither stage creates a live operation-lane binding.
+That assertion is **NOT RUN** until an R4-backed native stage seeds a real
+binding and compares its state before and after the endpoint loss. A local
+source mutation of the Closed probe and a kernel revocation-check mutation
+are needed for the final receipt. No S09 criterion is accepted by these
+stages alone.

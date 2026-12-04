@@ -106,6 +106,40 @@ def check_image(before: bytes, after: bytes) -> list[str]:
     return failures
 
 
+def check_loss(case: str, stdout: str, exit_code: int, before: bytes, after: bytes) -> list[str]:
+    """Independent host rule for the two TEST-only facility-loss profiles."""
+    if case not in ("dest-format-revoke", "dest-format-closed"):
+        raise ValueError(f"unknown facility-loss case {case}")
+    problems = [] if exit_code == 33 else [f"raw exit {exit_code}, expected 33"]
+    lines = stdout.splitlines()
+    marker = f"DEST:CASE:{case}:PASS"
+    if lines.count(marker) != 1:
+        problems.append(f"{marker} count {lines.count(marker)}, expected 1")
+    if after != before:
+        problems.append("disk 1 changed after read-only facility-loss request")
+    negative = lambda code: code & ((1 << 64) - 1)
+    common = {"DEST:IO:READS=": 64, "DEST:IO:WRITES=": 0,
+              "DEST:IO:FLUSHES=": 1, "DEST:IO:ORDER=": 0xF,
+              "DEST:IO:SERVICE_REPLIES=": 1,
+              "DEST:IO:DIALOG_SENDS=": 1 if case.endswith("revoke") else 3,
+              "DEST:FACILITY:AFTER_LOSS=": 0 if case.endswith("revoke") else 2,
+              "DEST:FACILITY:KERNEL_CODE=": negative(-10 if case.endswith("revoke") else -9)}
+    if case.endswith("closed"):
+        common.update({"DEST:FACILITY:PROBE_CODE=": negative(-9),
+                       "DEST:FACILITY:TRANSITIONS=": 1,
+                       "DEST:FACILITY:LAST_STATUS=": negative(-5),
+                       "DEST:FACILITY:HANDLED=": 3,
+                       "DEST:FACILITY:LATCHED=": 1})
+    else:
+        common.update({"DEST:FACILITY:PROBE_CODE=": 0,
+                       "DEST:FACILITY:TRANSITIONS=": 0,
+                       "DEST:FACILITY:LAST_STATUS=": negative(-19),
+                       "DEST:FACILITY:HANDLED=": 1,
+                       "DEST:FACILITY:LATCHED=": 0})
+    problems += _compare(stdout, common)
+    return problems
+
+
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)

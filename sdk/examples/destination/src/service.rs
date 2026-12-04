@@ -63,13 +63,24 @@ struct NativeBroker {
 /// the reply SEND handle with deadline 0. C1: any `Ok` mask, 0 (full queue or
 /// no readiness) included, is a live facility; every error, non-kernel ones
 /// included, is loss. Nothing is sent, so no byte reaches the dialog.
-struct ReplyProbe(SendEndpoint);
+struct ReplyProbe {
+    endpoint: SendEndpoint,
+    #[cfg(feature = "facility-loss-test")]
+    last_code: i64,
+}
 
 impl Facility for ReplyProbe {
     fn probe(&mut self) -> Result<(), i32> {
-        match native::ipc_wait(&[WaitCondition::send(self.0)], 0) {
+        match native::ipc_wait(&[WaitCondition::send(self.endpoint)], 0) {
             Ok(_) => Ok(()),
-            Err(error) => Err(code(error) as i32),
+            Err(error) => {
+                let result = code(error);
+                #[cfg(feature = "facility-loss-test")]
+                {
+                    self.last_code = result;
+                }
+                Err(result as i32)
+            }
         }
     }
 }
@@ -168,7 +179,13 @@ fn serve(
     reply: SendEndpoint,
 ) -> ! {
     let mut handled = 0;
-    let mut facility = ReplyProbe(reply);
+    let mut facility = ReplyProbe {
+        endpoint: reply,
+        #[cfg(feature = "facility-loss-test")]
+        last_code: 0,
+    };
+    #[cfg(feature = "facility-loss-test")]
+    let (mut transitions, mut after_loss) = (0u64, 0u64);
     loop {
         if support::word(464) == 1 {
             report(service, handled);
@@ -201,11 +218,32 @@ fn serve(
             entropy: &mut TestId,
             facility: &mut facility,
         };
+        #[cfg(feature = "facility-loss-test")]
+        let was_lost = service.facility_lost();
         let outcome = service.handle(meta, &body, &mut env);
         if outcome.close_caps || message.cap_count() != 0 {
             let _ = native::close_received_caps(&message);
         }
         handled += 1;
+        #[cfg(feature = "facility-loss-test")]
+        {
+            if !was_lost && service.facility_lost() {
+                transitions += 1;
+            }
+            if service.facility_lost() {
+                after_loss += 1;
+            }
+            for (offset, value) in [
+                (656, facility.last_code as u64),
+                (664, transitions),
+                (672, outcome.status as i32 as i64 as u64),
+                (680, after_loss),
+                (688, handled),
+                (696, u64::from(service.facility_lost())),
+            ] {
+                support::put(offset, value);
+            }
+        }
         if let Some(bytes) = outcome.reply {
             send(reply, &bytes, service.facility_lost());
         }
