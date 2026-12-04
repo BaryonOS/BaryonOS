@@ -44,18 +44,38 @@ class NativeTpmTranscriptTests(unittest.TestCase):
         if case == "loader-rng":
             return self.LOADER.replace("RNG:ABSENT", "RNG:PASS") + self.transcript("normal")
         text = test_ipc_wait.NativeWaitTranscriptTests().transcript()
-        values = {"WRITES": 12000 if case == "normal" else 0,
+        values = {"WRITES": 12000 if case != "absent" else 0,
                   "BOUNDS_REJECTED": 7, "QUARANTINED": int(case == "absent")}
-        if case == "normal":
+        if case != "absent":
             values["FAMILY"] = 0x322E3000
         extra = ["TPMCRB:BOUNDS:PASS", "TPMCRB:MAPPING:PASS"]
-        extra += (["TPMCRB:RELEASED:PASS", "TPMCRB:PASS"] if case == "normal"
+        if case in probe.ANCHOR_CASES:
+            extra += ["TPMCRB:ANCHOR_SERVED:00000000000000000001",
+                      f"TPMCRB:ANCHOR_RESULT:{probe.ANCHOR_CASES[case]:020d}",
+                      "TPMCRB:ANCHOR_RESULT:00000000000000000003"]
+        extra += (["TPMCRB:RELEASED:PASS", "TPMCRB:PASS"] if case != "absent"
                   else ["TPMCRB:ABSENT:PASS"])
         return text + "\n".join(extra + [f"TPMCRB:{k}:{v:020d}" for k, v in values.items()]) + "\n"
 
     def test_completed_and_missing_device_cases(self):
         for case in (case for case in probe.FEATURES if (case, 0) not in probe.HALT):
             self.assertEqual(probe.evaluate(self.transcript(case), case)["BOUNDS_REJECTED"], 7)
+
+    def test_anchor_read_requires_one_service_and_distinct_granted_ungranted_results(self):
+        for case in probe.ANCHOR_CASES:
+            good = self.transcript(case)
+            self.assertEqual(probe.evaluate(good, case)["ANCHOR_RESULT"], probe.ANCHOR_CASES[case])
+            for bad in (
+                good.replace("TPMCRB:ANCHOR_SERVED:00000000000000000001\n", ""),
+                good.replace(f"TPMCRB:ANCHOR_RESULT:{probe.ANCHOR_CASES[case]:020d}\n", ""),
+                good.replace("TPMCRB:ANCHOR_RESULT:00000000000000000003\n", ""),
+                good.replace(f"TPMCRB:ANCHOR_RESULT:{probe.ANCHOR_CASES[case]:020d}",
+                             f"TPMCRB:ANCHOR_RESULT:{1 - probe.ANCHOR_CASES[case]:020d}"),
+            ):
+                with self.subTest(case=case, bad=bad), self.assertRaises(ValueError):
+                    probe.evaluate(bad, case)
+            with self.assertRaises(ValueError):
+                probe.evaluate(good, "normal")
 
     def test_loader_probe_records_firmware_facts_and_rejects_gaps(self):
         good = self.transcript("loader-probe")
@@ -388,6 +408,12 @@ class TpmAnchorTemplateTests(unittest.TestCase):
         body = source.split("fn golden_vectors()", 1)[1].split("\n}\n", 1)[0]
         self.assertEqual(re.findall(r'"([0-9a-f]{64})"', body)[:3],
                          [tpm_seed._INSTANCE.hex(), tpm_seed.GENESIS_EVENT.hex(), tpm_seed.GENESIS_CHAIN.hex()])
+
+    def test_native_probe_expects_the_seeded_chain(self):
+        source = (self.root / "sdk/examples/ipc-wait-probe/src/main.rs").read_text()
+        body = source.split("const GENESIS_CHAIN: [u8; 32] = [", 1)[1].split("];", 1)[0]
+        self.assertEqual(bytes(int(value, 16) for value in re.findall(r"0x([0-9a-f]{2})", body)),
+                         tpm_seed.GENESIS_CHAIN)
 
     def test_anchor_names_before_and_after_written_are_the_frozen_rust_names(self):
         source = (self.root / "crates/update-core/tests/trial_tpm_constants.rs").read_text()
