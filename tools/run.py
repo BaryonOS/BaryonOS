@@ -2,6 +2,7 @@
 """Run an isolated, networkless QEMU guest and retain raw evidence."""
 from __future__ import annotations
 import argparse
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 import shutil
@@ -46,13 +47,54 @@ def is_success(returncode, stdout, timed_out=False, *, required_markers=MARKERS,
             and not any(marker in stdout for marker in forbidden_markers))
 
 
+ARTIFACT_IMAGE_BYTES = 24573 * 512
+
+
+def snapshot_artifact_image(image, destination):
+    """Copy one regular TEST image under BUILD/run without following links."""
+    root = BUILD / "run"
+    candidate = Path(os.path.abspath(image))
+    root_absolute = Path(os.path.abspath(root))
+    try:
+        parts = candidate.relative_to(root_absolute).parts
+    except ValueError as exc:
+        raise ValueError("artifact image must be under the active build/run") from exc
+    if not parts:
+        raise ValueError("artifact image must be a regular file")
+    flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
+    directory = os.open(root_absolute, flags | os.O_DIRECTORY)
+    try:
+        for part in parts[:-1]:
+            next_directory = os.open(part, flags | os.O_DIRECTORY, dir_fd=directory)
+            os.close(directory)
+            directory = next_directory
+        descriptor = os.open(parts[-1], flags | os.O_NONBLOCK, dir_fd=directory)
+        try:
+            before = os.fstat(descriptor)
+            if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size != ARTIFACT_IMAGE_BYTES:
+                raise ValueError("artifact image must be a single-link regular 24573-sector TEST file")
+            with os.fdopen(descriptor, "rb", closefd=False) as source, destination.open("xb") as target:
+                shutil.copyfileobj(source, target)
+            after = os.fstat(descriptor)
+            if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                    after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                raise ValueError("artifact image changed while being snapshotted")
+            if destination.stat().st_size != ARTIFACT_IMAGE_BYTES:
+                raise ValueError("artifact image snapshot is incomplete")
+        finally:
+            os.close(descriptor)
+    finally:
+        os.close(directory)
+    return sha256(destination)
+
+
 def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
               expected_exit=33, forbidden_markers=FAIL_MARKERS, m5_case=None, m5_seed=None,
               expected_kernel_sha256=None, expected_loader_sha256=None, memory_mib=256,
               rtc_base=None, tpm_socket=None, cpus=1, tcg_threads="single",
               acpi_tables=(), reboot_on_reset=False, xhci_case=None,
               hid_input_probe=False, vga_rom=None, usb_hid_case=None, s3_case=None,
-              virtio_rng=False, volume_variant=None):
+              virtio_rng=False, volume_variant=None, artifact_readonly_image=None):
     # Defaults keep every existing profile byte-identical (-smp 1, single TCG).
     if type(virtio_rng) is not bool:
         raise ValueError("virtio-rng selection must be boolean")
@@ -92,6 +134,13 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             or reboot_on_reset or xhci_case is not None or hid_input_probe
             or usb_hid_case is not None):
         raise ValueError("ACPI S3 requires the isolated single-CPU QMP fixture")
+    if artifact_readonly_image is not None and (
+            m5_case is not None or volume_variant is not None or hid_input_probe
+            or xhci_case is not None or usb_hid_case is not None or s3_case is not None
+            or tpm_socket is not None or rtc_base is not None or acpi_tables
+            or reboot_on_reset or virtio_rng or cpus != 1 or tcg_threads != "single"
+            or memory_mib != 256):
+        raise ValueError("artifact image requires the isolated single-CPU TEST fixture")
     rtc_arguments = []
     if rtc_base is not None:
         # A controlled UTC calendar, never a host wall-clock fallback.
@@ -116,6 +165,10 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         raise ValueError("ESP must be a generated directory under build/")
     run_dir = BUILD / "run" / f"{label}-{uuid.uuid4().hex[:10]}"
     run_dir.mkdir(parents=True)
+    artifact_image = None
+    if artifact_readonly_image is not None:
+        artifact_image = run_dir / "artifact-image.raw"
+        artifact_image_initial = snapshot_artifact_image(artifact_readonly_image, artifact_image)
     hid_volume = None
     if hid_input_probe:
         from volume_disk import create_image
@@ -194,6 +247,9 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
     if seeded_volume is not None:
         args += ["-drive", f"if=none,id=volume,format=raw,cache=writeback,file={run_rel}/volume.img",
                  "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
+    if artifact_image is not None:
+        args += ["-drive", f"if=none,id=artifact-test,format=raw,readonly=on,file={run_rel}/artifact-image.raw",
+                 "-device", "virtio-blk-pci,drive=artifact-test,id=artifactblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-ARTIFACT-TEST"]
     if reboot_on_reset:
         # Overrides -no-reboot: a reset re-runs firmware (second EBS marker)
         # instead of exiting 0, so raw exit 0 can only mean guest poweroff.
@@ -269,6 +325,12 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         report.update(volume_variant=volume_variant, volume_path=str(seeded_volume),
                       volume_initial_sha256=seeded_volume_initial,
                       volume_final_sha256=sha256(seeded_volume))
+    if artifact_image is not None:
+        artifact_image_final = sha256(artifact_image)
+        report.update(artifact_image_initial_sha256=artifact_image_initial,
+                      artifact_image_final_sha256=artifact_image_final,
+                      artifact_image_readonly=True)
+        report["passed"] = report["passed"] and artifact_image_initial == artifact_image_final
     if usb_hid_case is not None:
         report.update(usb_hid_case=usb_hid_case, usb_control=usb_control and {
             "trace": usb_control["trace"], "error": usb_control["error"]})

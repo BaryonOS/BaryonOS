@@ -1,0 +1,108 @@
+"""R3c TEST image: confinement, exclusive fixture and read-only backend."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import run
+
+
+class ArtifactReadonlyFixtureTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.build = self.root / "build"
+        self.input_dir = self.build / "run" / "input"
+        self.input_dir.mkdir(parents=True)
+        self.image = self.input_dir / "image.raw"
+        with self.image.open("wb") as f:
+            f.truncate(run.ARTIFACT_IMAGE_BYTES)
+        self.root_patch = mock.patch.object(run, "ROOT", self.root)
+        self.build_patch = mock.patch.object(run, "BUILD", self.build)
+        self.root_patch.start()
+        self.build_patch.start()
+        self.addCleanup(self.root_patch.stop)
+        self.addCleanup(self.build_patch.stop)
+
+    def snapshot(self, image):
+        return run.snapshot_artifact_image(image, self.root / "snapshot.raw")
+
+    def test_regular_image_is_snapshotted(self):
+        digest = self.snapshot(self.image)
+        self.assertEqual(digest, run.sha256(self.image))
+        self.assertEqual((self.root / "snapshot.raw").stat().st_size, run.ARTIFACT_IMAGE_BYTES)
+
+    def test_escaping_symlink_hardlink_and_wrong_size_refused(self):
+        outside = self.root / "outside.raw"
+        outside.write_bytes(b"outside")
+        file_link = self.input_dir / "file-link"
+        file_link.symlink_to(self.image)
+        directory_link = self.build / "run" / "dir-link"
+        directory_link.symlink_to(self.input_dir, target_is_directory=True)
+        fifo = self.input_dir / "fifo"
+        os.mkfifo(fifo)
+        hard_link = self.input_dir / "hard-link"
+        os.link(self.image, hard_link)
+        for path in (outside, file_link, directory_link / "image.raw", self.image, self.input_dir, fifo):
+            with self.subTest(path=path), self.assertRaises((ValueError, OSError)):
+                self.snapshot(path)
+        hard_link.unlink()
+        self.image.write_bytes(b"small")
+        with self.assertRaises(ValueError):
+            self.snapshot(self.image)
+
+    def test_conflicting_fixture_is_refused_before_qemu(self):
+        for kwargs in ({"m5_case": "read"}, {"volume_variant": "empty"},
+                       {"xhci_case": "noop"}, {"s3_case": "cycles"},
+                       {"tpm_socket": "socket"}, {"cpus": 2}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                run.run_guest(artifact_readonly_image=self.image, **kwargs)
+
+    def test_guest_command_is_readonly_and_mutation_fails_report(self):
+        esp = self.build / "esp"
+        esp.mkdir()
+        (esp / "kernel.elf").write_bytes(b"kernel")
+        code, variables = self.root / "code.fd", self.root / "vars.fd"
+        code.write_bytes(b"code")
+        variables.write_bytes(b"vars")
+        calls = []
+        def execute(args, **kwargs):
+            if args[0] == "git":
+                return subprocess.CompletedProcess(args, 0, stdout="head\n", stderr="")
+            calls.append(args)
+            snapshot = next(self.build.glob("run/smoke-*/artifact-image.raw"))
+            with snapshot.open("r+b") as f:
+                f.write(b"tamper")
+            return subprocess.CompletedProcess(args, 33, stdout=b"OK\n", stderr=b"")
+        with mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
+             mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
+             mock.patch.object(run, "firmware", return_value=(code, variables)), \
+             mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
+             mock.patch.object(run, "source_hash", return_value="source"), \
+             mock.patch.object(run.subprocess, "check_output", return_value="qemu test"), \
+             mock.patch.object(run.subprocess, "run", side_effect=execute):
+            report = run.run_guest(artifact_readonly_image=self.image, required_markers=("OK",))
+        drive = next(x for x in calls[0] if x.startswith("if=none,id=artifact-test"))
+        self.assertIn("readonly=on", drive)
+        self.assertTrue(any("drive=artifact-test" in x and "addr=0x5" in x for x in calls[0]))
+        self.assertFalse(report["passed"])
+        self.assertNotEqual(report["artifact_image_initial_sha256"], report["artifact_image_final_sha256"])
+
+    @unittest.skipUnless(shutil.which("qemu-io"), "qemu-io unavailable")
+    def test_qemu_readonly_backend_refuses_write(self):
+        before = run.sha256(self.image)
+        result = subprocess.run(["qemu-io", "-r", "-f", "raw", "-c", "write 0 512", str(self.image)],
+                                capture_output=True, text=True, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("read-only", result.stderr.lower())
+        self.assertEqual(before, run.sha256(self.image))
+
+
+if __name__ == "__main__":
+    unittest.main()
