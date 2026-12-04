@@ -170,6 +170,32 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
         self.assertFalse(report["passed"])
         self.assertNotEqual(report["artifact_image_initial_sha256"], report["artifact_image_final_sha256"])
 
+    def test_image_path_swap_fails_even_if_pinned_bytes_unchanged(self):
+        esp = self.build / "esp"
+        esp.mkdir()
+        (esp / "kernel.elf").write_bytes(b"kernel")
+        code, variables = self.root / "code.fd", self.root / "vars.fd"
+        code.write_bytes(b"code")
+        variables.write_bytes(b"vars")
+        def execute(args, **kwargs):
+            if args[0] == "git":
+                return subprocess.CompletedProcess(args, 0, stdout="head\n", stderr="")
+            image = next(self.build.glob("run/smoke-*/artifact-image.raw"))
+            image.rename(image.with_name("moved.raw"))
+            image.write_bytes(b"replacement")
+            return subprocess.CompletedProcess(args, 33, stdout=b"OK\n", stderr=b"")
+        with mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
+             mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
+             mock.patch.object(run, "firmware", return_value=(code, variables)), \
+             mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
+             mock.patch.object(run, "source_hash", return_value="source"), \
+             mock.patch.object(run.subprocess, "check_output", return_value="qemu test"), \
+             mock.patch.object(run.subprocess, "run", side_effect=execute):
+            report = run.run_guest(artifact_readonly_image=self.image, required_markers=("OK",))
+        self.assertEqual(report["artifact_image_initial_sha256"], report["artifact_image_final_sha256"])
+        self.assertFalse(report["artifact_image_path_bound"])
+        self.assertFalse(report["passed"])
+
     def test_run_directory_swap_fails_and_does_not_write_outside(self):
         esp = self.build / "esp"
         esp.mkdir()

@@ -411,10 +411,19 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
                     os.close(current_directory)
             except OSError:
                 pass
+            image_path_bound = False
+            try:
+                path_info = os.stat("artifact-image.raw", dir_fd=output_dir, follow_symlinks=False)
+                image_info = os.fstat(artifact_fd)
+                image_path_bound = (stat.S_ISREG(path_info.st_mode) and path_info.st_nlink == 1
+                                    and (path_info.st_dev, path_info.st_ino) == (image_info.st_dev, image_info.st_ino))
+            except OSError:
+                pass
             report.update(artifact_image_initial_sha256=artifact_image_initial,
                           artifact_image_final_sha256=artifact_image_final,
-                          artifact_image_readonly=True, artifact_run_directory_bound=directory_bound)
-            report["passed"] = (report["passed"] and directory_bound
+                          artifact_image_readonly=True, artifact_run_directory_bound=directory_bound,
+                          artifact_image_path_bound=image_path_bound)
+            report["passed"] = (report["passed"] and directory_bound and image_path_bound
                                 and artifact_image_initial == artifact_image_final)
         if usb_hid_case is not None:
             report.update(usb_hid_case=usb_hid_case, usb_control=usb_control and {
