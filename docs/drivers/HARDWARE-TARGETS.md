@@ -159,14 +159,17 @@ Only these may be published: sanitised, non-personal test results (run-relative
 timings, counts, pass or fail per step, calibration statistics); model-level
 technical specifications of the dedicated test hardware (CPU model, firmware
 vendor and version, display model, refresh rate, resolution, memory size,
-PCI vendor and device identifiers of the families under test); image, source and
-firmware hashes; and verification data signed with the separate project key.
+PCI vendor and device identifiers of the families under test); image and source
+hashes; hashes of public vendor firmware releases or explicitly published,
+non-device-specific firmware images; and verification data signed with the
+separate project key.
 
 Never published, in text, commits, issues, pull requests, artifacts or logs:
 serial numbers; hardware UUIDs; MAC and IP addresses; hostnames; personal
 usernames, file paths and network configurations; raw hardware inventories,
-system logs, firmware dumps and memory dumps; private keys, TPM identities and
-traceable hardware fingerprints (including display EDID serial number and
+system logs, firmware dumps and memory dumps, including hashes of private or
+device-specific firmware state; private keys, TPM identities and traceable
+hardware fingerprints (including display EDID serial number and
 manufacture date); identifiable photographs, metadata or data of personal
 equipment.
 
