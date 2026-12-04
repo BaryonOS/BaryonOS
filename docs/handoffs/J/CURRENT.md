@@ -70,6 +70,12 @@ three exact raster-resource inclusions, traces their font and crate sources,
 and records the OFL basis. Its J-50 dossier verdict is conditional on the
 original upstream text and corrected 0.4.0 notice; other suspected material
 and unmatched glyph retention remain open.
+The [Open Sans regeneration](../../verification/j-open-sans-rebuild-2026-12-04/README.md)
+uses independently retrieved, hash-pinned Debian source fonts and the selected
+generator. Its atlas and formatted table reproduce the selected source bytes;
+the atlas occurs at the recorded offset in the published kernel. This closes
+only that asset's byte-generation question, not the full image reproduction,
+notice, or inclusion obligations.
 The [targeted XChaCha20-Poly1305 patent screen](../../legal/j10-patents-xchacha.md)
 compares three US/EP grant publications with the pinned keyring source. It
 records technical distinctions but no clearance: NL territorial status,
