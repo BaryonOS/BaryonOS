@@ -82,6 +82,11 @@ source packages, but 46 of its 80 named source paths are absent as literal
 paths in each upstream tree. In the selected 1.16.3 source, the LGPL version
 2 ACPI DSDT and dual LGPL/CPL LZMA files have moved under `src/fw/`. The
 LZMA files' binary inclusion and any extra licence-text duty are unresolved.
+The [bounded LZMA linkage audit](../../legal/j20-seabios-lzma.md) confirms
+that the pinned QEMU profile disables Coreboot and that the decoder's named
+symbols are absent from a freshly linked ROM object. That rebuilt ROM differs
+from the published bytes and used a different C toolchain. LZMA inclusion in
+the selected image remains unresolved; no build-only disposition is claimed.
 The [ACPI DSDT byte audit](../../verification/j-seabios-acpi-2026-12-04/README.md)
 finds the exact Debian package AML once inside the selected SeaBIOS ROM at
 offset 203336. The pinned source's DSL header names GNU Library GPL version
