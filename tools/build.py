@@ -143,6 +143,8 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
 KERNEL_FEATURES += ["native-ai-job"]
 # A03 K1c session principal TEST fixture (same reason).
 KERNEL_FEATURES += ["test-session-principal"]
+# H03 row 2 is a separate TEST manifest on the native-sdk-app base.
+KERNEL_FEATURES += ["test-h03-audio-bootstrap"]
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
 ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load")
@@ -363,7 +365,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report = {"app_sha256": sha256(app), "app_elf": inspect_user(app)}
         extra_env = {"NOS_SDK_APP_ELF": str(app.resolve()),
                      "NOS_SDK_SERVICE_ELF": str(app.resolve())}
-    elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied"):
+    elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied", "test-h03-audio-bootstrap"):
         from build_users import inspect_user
         app_target = TARGET / "sdk-app"
         run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/catalog-read/build.py")],
@@ -600,6 +602,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["ai_artifact"] = qsim_report
         elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent"):
             manifest["ipc_wait"] = qsim_report
+        elif kernel_feature == "test-h03-audio-bootstrap":
+            manifest["h03_audio_bootstrap"] = qsim_report
         elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied"):
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):

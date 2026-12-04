@@ -93,8 +93,11 @@ after N's #830; the service's -27 path still lacks a native edge case, and
 G3 remains required before physical H04. K's capless endpoint constructor
 landed through #832 as `e07485f4` on 3 December 2026. H owns the VM-SND-1
 fixture bootstrap in a new cfg-gated kernel file, subject to K and B review.
-The dispatch and three-process roster write set is being confirmed on
-[#564](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7393329436).
+K confirmed H's narrow `m3.rs` TEST dispatch and three-process roster write
+set on [#564](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7393590262).
+The separate H03 bootstrap fixture has source-bound local native boot
+evidence in [h03-audio-bootstrap-20261204](../../verification/h03-audio-bootstrap-20261204/README.md).
+It exits before ring-3 execution; the broker and full IPC/audio cases remain open.
 A03 box 9 independent verification remains gated by #844 landing and the
 hosted box 8 steps. The owner lifted the temporary GOLF-only order on
 3 December 2026 ([decision](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7393417099));
@@ -217,13 +220,13 @@ H may continue its assigned work from the latest handoff.
 
 ## Next executable task
 
-1. H03-T3b row 2 has its engine dependency after #832. Confirm the narrow `m3.rs` dispatch
-   and three-process roster ownership with K and B before editing. Create
-   only the four broker-owned, boot-created capless ingresses and ordinary
-   reply endpoints;
-   then add the broker and native negative cases in separate reviewable
-   slices. The owner-approved attachment refusal and ordinary IPC control
-   remain binding.
+1. Complete review and integration of H03-T3b row 2 on its exact submitted
+   diff: K reviews the TEST manifest adapter and B gives Security Floor GO.
+   Preserve only the four broker-owned, boot-created capless ingresses and
+   ordinary client-owned replies. The current native marker proves boot
+   wiring only. Then implement the ring-3 broker and native negative cases
+   in separate reviewable slices, including ordinary IPC control, saturated
+   data queues, bounded Flush, revocation and cleanup.
 2. For A03 box 9, wait for #844 and the hosted box 8 cases, then
    independently verify A's exact-SHA case manifest under the plan on #564
    (issuecomment-7387080486). Record the source SHA, image hashes, profile,
