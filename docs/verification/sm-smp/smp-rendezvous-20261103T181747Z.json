@@ -17,8 +17,8 @@
       "OS_OVMF_VARS": "/tmp/sm-oom-qemu-root/usr/share/OVMF/OVMF_VARS_4M.fd"
     },
     "tool_paths": {
-      "cargo": "/home/simon/.cargo/bin/cargo",
-      "rustc": "/home/simon/.cargo/bin/rustc",
+      "cargo": "<home>/.cargo/bin/cargo",
+      "rustc": "<home>/.cargo/bin/rustc",
       "cc": "/tmp/nieuw-os-c-toolchain/bin/cc",
       "qemu": "/tmp/sm-oom-qemu-root/usr/bin/qemu-system-x86_64"
     }
@@ -51,7 +51,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 1.8144477140012896,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/smp-single-e36efec560",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/smp-single-e36efec560",
       "evidence": null,
       "error": null
     },
@@ -63,7 +63,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 4.885872424001718,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/smp-2-2fa5af2381",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/smp-2-2fa5af2381",
       "evidence": {
         "cpu_count": 2,
         "logical_apic_ids": [
@@ -89,7 +89,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 28.001015570000163,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/smp-4-08467aa293",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/smp-4-08467aa293",
       "evidence": {
         "cpu_count": 4,
         "logical_apic_ids": [
@@ -123,7 +123,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 5.578528209000069,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/smp-2-6aafb9acf3",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/smp-2-6aafb9acf3",
       "evidence": {
         "cpu_count": 2,
         "logical_apic_ids": [
@@ -151,7 +151,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 4.928707798000687,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/smp-2-cefe4633ad",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/smp-2-cefe4633ad",
       "evidence": {
         "scheduler": {
           "cpu_count": 2,
@@ -185,7 +185,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 3.3889667359981104,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/m3-single-smp-regression-cb2992804c",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/m3-single-smp-regression-cb2992804c",
       "evidence": null,
       "error": null
     },
@@ -197,7 +197,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 29.05770026100072,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/smp-4-54ae2f84c8",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/smp-4-54ae2f84c8",
       "evidence": {
         "cpu_count": 4,
         "logical_apic_ids": [
@@ -235,7 +235,7 @@
       "passed": true,
       "raw_qemu_exit": 33,
       "duration_s": 5.062140123001882,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/smp-2-4a3ab546a1",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/smp-2-4a3ab546a1",
       "evidence": {
         "scheduler": {
           "cpu_count": 2,

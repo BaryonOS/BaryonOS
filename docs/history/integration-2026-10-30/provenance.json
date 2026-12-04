@@ -1,0 +1,103 @@
+{
+  "kind": "sanitised-copy",
+  "statement": "sanitised copy, not the original",
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "procedure": "ADR-SANITISATION-PROCEDURE-20261202, in-place exception",
+  "group": "docs/history/integration-2026-10-30",
+  "base_commit": "6985dcb07a562acf2b6ebaf21a673bab6ae39881",
+  "tool": "docs/history/integration-2026-10-30/sanitise_paths.py",
+  "placeholder_classes": [
+    "<home>"
+  ],
+  "binder": {
+    "path": "docs/history/integration-2026-10-30/sources.json",
+    "original_sha256": "24dd14e5c773e7f38ec3af9a4859bbddec6dda6edc7a06422baf7bd416396378",
+    "original_git_blob": "b57835ecec8f20f0ae18ed719e0bd3d1085f67ac",
+    "sanitised_sha256": "a2162a695ed0f62278eff93f91b8ce5385415279774f72961f9565ad17cdf81f",
+    "sanitised_git_blob": "68493df403ce4ed2f53df777a55c35ecbc321590",
+    "change": "current_overrides entries appended; files[] and existing overrides byte-identical"
+  },
+  "files": [
+    {
+      "path": "docs/history/integration-2026-10-30/main-9a6703d3/docs/PROJECT-STATE.md",
+      "bound_by_sources_json": true,
+      "replacements": 2,
+      "original_sha256": "32b188308f499ab14b4e90b78edffebc2524a5ebc2aa1beb0afd4c00650385ca",
+      "original_git_blob": "2156abfd635e453f56f2e25f5f2eeac48f08c7ca",
+      "sanitised_sha256": "5f267d76c06f72993a45d3e0d1c058a6dd14ef2591be8455b3f077a4cf07af2e",
+      "sanitised_git_blob": "3fc82c587b22041096eeafd4c7be126cb23b234d"
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr65-current-7960e98a/docs/PROJECT-STATE.md",
+      "bound_by_sources_json": true,
+      "replacements": 2,
+      "original_sha256": "a1b6bfa943da217c95f0e3d988e84ae6efb5e94650330e92ea65d6d0e092f233",
+      "original_git_blob": "a4780501b6cf294364a7901999bf2e6258cea2a6",
+      "sanitised_sha256": "9bff9b570a3d430f9e8bcb207caeeabf2ef0074dcfd536cd87243611a7bc511d",
+      "sanitised_git_blob": "c9b5c16238141931ddb2a9166b8bcf7052de77aa"
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr65-main748-0e441a93/docs/PROJECT-STATE.md",
+      "bound_by_sources_json": true,
+      "replacements": 1,
+      "original_sha256": "581035eebd384303d9afcc80e04a7d83e06da49582ed6b4408784bac4535d2ff",
+      "original_git_blob": "01f0717ed507113cd439b53cb1575ccc3bd40cb7",
+      "sanitised_sha256": "9a4f13f8231290d87f30371e92bdcaacc48eeebbe2e9a1af8b7151fea02b75a6",
+      "sanitised_git_blob": "f041daa80c9d02562915daab08b2ef2518e5c77a"
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr65-main94-ec591dd8/docs/PROJECT-STATE.md",
+      "bound_by_sources_json": true,
+      "replacements": 2,
+      "original_sha256": "a86846a40e9d6e6dcfe414011d077b2ee343c545fd20d29be5da99673240b7c8",
+      "original_git_blob": "7880be9072007b73f62b2676249f7750be6119a7",
+      "sanitised_sha256": "110901143287ee8fcc369130b37717bfe23c616228c2ae613932fc46d02c0677",
+      "sanitised_git_blob": "dbff5c59d9c833ce1d47801b1efc0aeb1a974a9b"
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr73-dce3b05a/docs/PROJECT-STATE.md",
+      "bound_by_sources_json": true,
+      "replacements": 1,
+      "original_sha256": "07bf82a4b6c2febcae49916f6b6ad3e153c003a7459ad8b87bf315076e514c41",
+      "original_git_blob": "30adcd46113a006dfc775d0ae6cfbf32c9f2b3a2",
+      "sanitised_sha256": "f8bea78db3f9d375deccf1b4352d0d1fe4274a42a2cd6543b070a044173f0724",
+      "sanitised_git_blob": "087af33fc899f3d338c8b76a4135fc41179a0827"
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr75-c26f57b6/docs/PROJECT-STATE.md",
+      "bound_by_sources_json": true,
+      "replacements": 8,
+      "original_sha256": "d0e5d815b174f691df04152f379dea9b03c27a4dfbe621f3b467d242e25fc457",
+      "original_git_blob": "2972c2ebe359bf97e498979f5f327c3d17a8753e",
+      "sanitised_sha256": "f85fcc0779e4bf0fd74e3fd911ac3edf1b174a23f69b1cd74363d94542debbe7",
+      "sanitised_git_blob": "b167cf3467484275024485020fcbbf1ba780b304"
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr75-c26f57b6/docs/verification/teamleader-delivery-20261030.json",
+      "bound_by_sources_json": true,
+      "replacements": 2,
+      "original_sha256": "20fd7e1583b7a158404f405fa048189efc5be876724ed679aa2106d5e779a897",
+      "original_git_blob": "88ff21f2ec4871d69ab9428472f1f6d33952fc02",
+      "sanitised_sha256": "9109047f769f7d8cc8adebfa3ad39ea79a7ccdf98ddd4c6c3374d17e17710a97",
+      "sanitised_git_blob": "c36795c28869775d969e09295274e727f6a7a5dd"
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr75-c26f57b6/docs/verification/teamleader-management-20261030.json",
+      "bound_by_sources_json": true,
+      "replacements": 3,
+      "original_sha256": "8017750bbe9544348c4c4cb268f20cc1f2c51fc42c02b2bb941dfc980435f658",
+      "original_git_blob": "11c8937d9095d2f0ba247bd37160db6724c00bcf",
+      "sanitised_sha256": "248337ddeeefb5aa0fdb3b4c25ec2bc1cd4c54b3495035cdca758c402cec4c0a",
+      "sanitised_git_blob": "f4383ee1aead167c3f16a0a24ad45540d8d84b2f"
+    },
+    {
+      "path": "docs/history/integration-2026-10-30/pr79-e79e3b17/docs/PROJECT-STATE.md",
+      "bound_by_sources_json": true,
+      "replacements": 1,
+      "original_sha256": "c8cc326dc9c1b4e9ea33ad78ac3988ef197ab971b5a54a63212132f38857dbf6",
+      "original_git_blob": "7bcd43bb7647179070fb8dbe6bd3cb8febfce422",
+      "sanitised_sha256": "a6fb5d9d8a6f917389c6ad9ffd580db38da7245e97a5b7ec24a2f13feb801ad9",
+      "sanitised_git_blob": "3323c28c9da0f2623595d14cb239db5129496916"
+    }
+  ]
+}

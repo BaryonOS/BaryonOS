@@ -20,7 +20,7 @@ def snapshot():
     raw[:8] = b"NOSNAS01"
     struct.pack_into("<H", raw, 8, 1)
     struct.pack_into("<Q", raw, 16, 11)
-    raw[24:56] = b"NOSPROC1" + (11).to_bytes(8, "little") + bytes(16)
+    raw[24:56] = b"NOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
     raw[64:96] = bytes([0xA7]) * 32
     raw[96] = 4
     struct.pack_into("<Q", raw, 104, 2)
@@ -114,7 +114,7 @@ def resume_snapshot(revision, content, core, *, status=2, epoch=1, quota=128, gu
     raw[:8] = b"NOSNAS01"
     struct.pack_into("<H", raw, 8, 1)
     struct.pack_into("<Q", raw, 16, core)
-    raw[24:56] = b"NOSPROC1" + (11).to_bytes(8, "little") + bytes(16)
+    raw[24:56] = b"NOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
     raw[64:96] = NAMESPACE
     raw[96] = status
     struct.pack_into("<Q", raw, 104, epoch)
@@ -228,6 +228,55 @@ class RevokeWindowOracleTests(unittest.TestCase):
                 capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["status"], "Revoked")
+
+
+class VolumeFaultOracleTests(unittest.TestCase):
+    """P04 box 5: an Io before any device or store access leaves the state
+    before the faulted operation; the cold boots reuse existing end states."""
+
+    def test_pre_operation_and_cold_boot_states_pass(self):
+        for stage, image, status, core, volume in [
+            ("fault_purge", revoke_window_image(), "Revoked", 5, 8),
+            ("fault_purge_repair", interrupted_image("repair"), "Evicted", 6, 11),
+            ("fault_commit", resume_image("offline"), "Active", 4, 7),
+            ("fault_commit_resume", resume_image("resume"), "Active", 5, 9),
+        ]:
+            with self.subTest(stage=stage):
+                result = oracle.check_volume_fault_image(image, 11, 12, stage)
+                self.assertEqual((result["status"], result["core_generation"],
+                                  result["volume_generation"], result["physical_erasure"]),
+                                 (status, core, volume, "not-assessed"))
+                self.assertEqual(result["oracle"], f"NAS-IPC-PROBE-1-volume-fault-{stage}")
+
+    def test_a_landed_faulted_operation_or_wrong_stage_is_rejected(self):
+        for stage, image in [
+            # A PURGE that landed despite the Io: no retained Active version.
+            ("fault_purge", interrupted_image("repair", current=resume_snapshot(
+                1, FIRST, 5, status=3, epoch=2), generation=9)),
+            # The pre-fault offline image: revoke's WRITE never landed.
+            ("fault_purge", resume_image("offline")),
+            # A COMMIT that landed despite the Io: a Revoked current.
+            ("fault_commit", revoke_window_image()),
+            ("fault_commit", resume_image("offline", current=(1, FIRST, 5), generation=9)),
+            ("fault_purge_repair", revoke_window_image()),
+            ("fault_commit_resume", resume_image("offline")),
+        ]:
+            with self.subTest(stage=stage), self.assertRaises(ValueError):
+                oracle.check_volume_fault_image(image, 11, 12, stage)
+        for stage in ("revoke_interrupt", "offline", "normal"):
+            with self.subTest(stage=stage), self.assertRaises(ValueError):
+                oracle.check_volume_fault_image(revoke_window_image(), 11, 12, stage)
+
+    def test_cli_accepts_the_volume_fault_stage(self):
+        with tempfile.TemporaryDirectory(prefix="nieuw-os-nas-oracle-") as directory:
+            path = Path(directory) / "volume.img"
+            path.write_bytes(resume_image("offline"))
+            result = subprocess.run(
+                [sys.executable, "-B", str(Path(oracle.__file__)), str(path),
+                 "--admin-pid", "11", "--guest-pid", "12", "--stage", "fault_commit"],
+                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "Active")
 
 
 class InterruptedPurgeOracleTests(unittest.TestCase):

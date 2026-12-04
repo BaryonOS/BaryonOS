@@ -31,7 +31,7 @@
       "passed": false,
       "raw_qemu_exit": 35,
       "duration_s": 1.5874656640007743,
-      "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-spoon/build/run/smp-single-f2815ff398",
+      "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-spoon/build/run/smp-single-f2815ff398",
       "evidence": null,
       "error": null
     }

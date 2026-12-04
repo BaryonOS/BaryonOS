@@ -4,26 +4,51 @@
 //! A03 broker client. One ELF, two processes: role 1 is the owner app, role 2
 //! is a hostile helper that claims the owner's identity in every request,
 //! including a forged RETIRE and a read after the owner has exited.
+//! Role 3 (A03 slice 1 ask cases only) is the TEST dialog stub, see `dialog`.
 //!
 //! Startup words (kernel bootstrap): 0 role, 16 end-by-fault flag (owner, case
 //! `test-task-grant-fault`), 56 reply receive handle, 64 request send handle,
-//! 176 broker PID, 184 owner PID (the claimed actor).
+//! 176 broker PID, 184 owner PID (the claimed actor); 80 ask flag (owner, ask
+//! cases only: `OP_ASK` for READ until close where the fixture grants were).
 //! Local diagnostics: 192.. one reply status per step, 320/328 the bytes of
-//! the last successful read. The kernel checks them against the broker log.
+//! the last successful read, 344.. one status per `OP_ASK` (outside the step
+//! words). The kernel checks them against the broker log.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("task-grant-client is only for the Baryon OS x86_64-unknown-none target");
 
+mod session_probe;
 mod support;
 
-use nieuw_os_sdk_runtime::{native, Handle, ReceiveEndpoint, SendEndpoint};
+use nieuw_os_sdk_runtime::{
+    native, Handle, ReceiveEndpoint, SendEndpoint, WaitCondition, IPC_WAIT_HORIZON_TICKS,
+};
+use nieuw_os_task_grant_broker_example::dialog::{
+    decode_prompt, encode_ask, encode_decision, Decision, OP_ASK, SESSION_ACTIVE, VERDICT_ALLOW,
+    VERDICT_DENY,
+};
 use nieuw_os_task_grant_broker_example::{
-    decode_reply, encode_request, Request, DATA_MAX, OBJECT_ONE, OBJECT_TWO, OP_CLOSE, OP_READ,
-    OP_RETIRE, OP_WRITE, STATUS_GO, STATUS_OK, STATUS_RESUME, TAG,
+    decode_reply, encode_request, Request, DATA_MAX, DURATION_UNTIL_CLOSE, OBJECT_ONE, OBJECT_TWO,
+    OP_CLOSE, OP_READ, OP_RETIRE, OP_WRITE, RIGHT_READ, STATUS_GO, STATUS_OK, STATUS_RESUME, TAG,
 };
 
 const OWNER: u64 = 1;
 const HELPER: u64 = 2;
+const DIALOG: u64 = 3;
+/// Dialog words (kernel bootstrap, ask cases): 56 PROMPT receive, 64 DECISION
+/// send, 72 its `SESSION_OBSERVE` handle, 176 broker PID, 184 scripted verdict
+/// (0: silent, it logs every prompt and never answers; timeout case D3).
+const DIALOG_OBSERVE: u64 = 72;
+const VERDICT: u64 = 184;
+/// Dialog evidence: 192 prompts answered, 200.. one entry per prompt (first
+/// eight), 272 prompts whose session check failed (answered with deny).
+const PROMPTS: u64 = 192;
+const PROMPT_LOG: u64 = 200;
+const PROMPT_LOG_LEN: u64 = 8;
+const SESSION_MISMATCH: u64 = 272;
+/// Owner words (ask cases): the ask flag and the `OP_ASK` statuses.
+const ASK_FLAG: u64 = 80;
+const ASK_STATUS: u64 = 344;
 
 struct Client {
     requests: SendEndpoint,
@@ -31,6 +56,7 @@ struct Client {
     broker: u64,
     claimed_actor: u64,
     step: u64,
+    asks: u64,
 }
 
 // The reply copy below splits the data into two 8-byte words.
@@ -70,6 +96,26 @@ impl Client {
         self.reply()
     }
 
+    /// `OP_ASK` for READ until close on object 1. Its status goes to the ask
+    /// words, not the step words (those stop at 264; 272.. is N2 evidence).
+    fn ask(&mut self) -> Result<(), ()> {
+        let request = Request {
+            op: OP_ASK,
+            object: OBJECT_ONE,
+            claimed_actor: encode_ask(RIGHT_READ, DURATION_UNTIL_CLOSE),
+        };
+        support::send(self.requests, TAG, &encode_request(request))?;
+        let message = support::receive(self.replies)?;
+        if message.cap_count() != 0 || message.sender() != self.broker || message.tag() != TAG {
+            let _ = native::close_received_caps(&message);
+            return Err(());
+        }
+        let (status, _, _) = decode_reply(message.payload()).ok_or(())?;
+        support::put(ASK_STATUS + self.asks * 8, status);
+        self.asks += 1;
+        Ok(())
+    }
+
     fn wait(&mut self, signal: u64) -> Result<(), ()> {
         if self.reply()? == signal {
             Ok(())
@@ -79,15 +125,91 @@ impl Client {
     }
 }
 
+/// TEST dialog stub, not the U-owned trusted dialog: it shows nothing and
+/// asks no user. It answers every well-formed PROMPT from the broker with the
+/// kernel-scripted verdict, after checking the prompt's requester against its
+/// own session record; a mismatch is answered with deny. It never exits: the
+/// kernel ends it with the broker and the volume service.
+fn dialog() -> Result<(), ()> {
+    let handle = |offset| Handle::from_raw(support::word(offset)).map_err(|_| ());
+    let prompts = ReceiveEndpoint::from_handle(handle(56)?);
+    let decisions = SendEndpoint::from_handle(handle(64)?);
+    let observe = support::word(DIALOG_OBSERVE);
+    let broker = support::word(176);
+    let verdict = support::word(VERDICT);
+    if observe == 0 || broker == 0 || !matches!(verdict, 0 | VERDICT_ALLOW | VERDICT_DENY) {
+        return Err(());
+    }
+    loop {
+        support::tick();
+        let message = match native::receive(prompts) {
+            Ok(message) => message,
+            Err(error) if error.is_again() => {
+                // Sleep until a prompt is queued or the wait horizon passes.
+                let now = native::monotonic_ticks().map_err(|_| ())?;
+                native::ipc_wait(
+                    &[WaitCondition::receive(prompts)],
+                    now + IPC_WAIT_HORIZON_TICKS,
+                )
+                .map_err(|_| ())?;
+                continue;
+            }
+            Err(_) => return Err(()),
+        };
+        // Only the broker may prompt; anything else gets no answer.
+        if message.cap_count() != 0 || message.sender() != broker || message.tag() != TAG {
+            let _ = native::close_received_caps(&message);
+            continue;
+        }
+        let Some(prompt) = decode_prompt(message.payload()) else {
+            continue;
+        };
+        let bound = native::session_of(observe, prompt.requester).is_ok_and(|record| {
+            record[0] == prompt.session_key
+                && record[1] == prompt.user
+                && record[2] == SESSION_ACTIVE
+        });
+        if !bound {
+            support::put(SESSION_MISMATCH, support::word(SESSION_MISMATCH) + 1);
+        }
+        let allow = bound && verdict == VERDICT_ALLOW;
+        let decision = Decision {
+            nonce: prompt.nonce,
+            verdict: if allow { VERDICT_ALLOW } else { VERDICT_DENY },
+            rights: if allow { prompt.rights } else { 0 },
+            duration: if allow { prompt.duration } else { 0 },
+        };
+        let answered = support::word(PROMPTS);
+        if answered < PROMPT_LOG_LEN {
+            support::put(
+                PROMPT_LOG + answered * 8,
+                (prompt.requester << 32)
+                    | ((prompt.object & 0xff) << 16)
+                    | ((prompt.rights & 0xff) << 8)
+                    // Silent (0): no verdict was sent.
+                    | if verdict == 0 { 0 } else { decision.verdict },
+            );
+        }
+        support::put(PROMPTS, answered + 1);
+        if verdict != 0 {
+            support::send(decisions, TAG, &encode_decision(&decision))?;
+        }
+    }
+}
+
 fn run() -> Result<(), ()> {
     native::check_abi().map_err(|_| ())?;
     let role = support::word(0);
+    if role == DIALOG {
+        return dialog();
+    }
     let mut client = Client {
         requests: SendEndpoint::from_handle(Handle::from_raw(support::word(64)).map_err(|_| ())?),
         replies: ReceiveEndpoint::from_handle(Handle::from_raw(support::word(56)).map_err(|_| ())?),
         broker: support::word(176),
         claimed_actor: support::word(184),
         step: 0,
+        asks: 0,
     };
     if client.broker == 0 || client.claimed_actor == 0 {
         return Err(());
@@ -96,6 +218,10 @@ fn run() -> Result<(), ()> {
     // the broker's own log for the selected profile.
     match role {
         OWNER => {
+            let asks = support::word(ASK_FLAG) == 1;
+            if asks {
+                client.ask()?;
+            }
             client.call(OP_READ, OBJECT_ONE)?;
             client.call(OP_WRITE, OBJECT_ONE)?;
             client.call(OP_READ, OBJECT_TWO)?;
@@ -103,7 +229,10 @@ fn run() -> Result<(), ()> {
             client.call(OP_READ, OBJECT_ONE)?;
             client.call(OP_CLOSE, OBJECT_ONE)?;
             client.call(OP_READ, OBJECT_ONE)?;
-            // Second fixture grant, then a read after the helper's forged
+            if asks {
+                client.ask()?;
+            }
+            // Second fixture grant (or ask), then a read after the helper's forged
             // RETIRE; ending afterwards closes this process's reply endpoint,
             // which is how the broker learns of the exit (owner option A).
             client.call(OP_READ, OBJECT_ONE)?;
@@ -114,6 +243,7 @@ fn run() -> Result<(), ()> {
             }
         }
         HELPER => {
+            session_probe::helper();
             client.wait(STATUS_GO)?;
             client.call(OP_READ, OBJECT_ONE)?;
             client.call(OP_CLOSE, OBJECT_ONE)?;

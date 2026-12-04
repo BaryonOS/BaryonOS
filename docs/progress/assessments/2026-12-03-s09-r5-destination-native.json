@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "fd41ca4ba1afe2768cceddcfd4eca1f70b5487f6",
+  "assessment_basis": "parent_commit",
+  "branch": "s/r5-destination-native",
+  "task": "S09 R5 step 2 (host part): services/destination-native with the build-tool-gated test-dest-id feature, the FORMAT evidence writer and host tests for the gate, the label and the oracle ID",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Host library and host tests only; no ring-3 binary, no kernel change and no native evidence. No criterion is accepted or reopened."
+}

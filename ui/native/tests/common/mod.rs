@@ -59,6 +59,7 @@ pub struct Host {
     pub drop_commit: bool,
     pub wrong_peer: bool,
     pub requests: Vec<wire::Header>,
+    pub sends: usize,
     pub closed: Vec<u64>,
 }
 impl Host {
@@ -92,6 +93,7 @@ impl Host {
             drop_commit: false,
             wrong_peer: false,
             requests: Vec::new(),
+            sends: 0,
             closed: Vec::new(),
         }))
     }
@@ -158,9 +160,9 @@ impl CoreTransport for Direct<'_> {
 pub struct Port(Rc<RefCell<Host>>);
 impl Transport for Port {
     fn send(&mut self, endpoint: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
-        self.0
-            .borrow_mut()
-            .engine
+        let mut host = self.0.borrow_mut();
+        host.sends += 1;
+        host.engine
             .send(
                 1,
                 endpoint.handle().raw(),

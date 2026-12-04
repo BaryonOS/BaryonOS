@@ -10,14 +10,14 @@ compile_error!("native NAS probe requires Nieuw OS, never host int80");
 #[path = "../../../../sdk/examples/system/src/support.rs"]
 mod support;
 
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use nieuw_os_nas_client::{Client as SyncClient, State};
 use nieuw_os_nas_core::{
     Entropy, Error as NasError, NamespaceStatus, Service, Session, Upload, Workspace, TOKEN_BYTES,
 };
 use nieuw_os_nas_probe::{
-    dispatch, volume_transport, Delivery, Frame, Ingress, LocalBinding, NaspRemote, Op,
-    RequestContext, SIZE, TAG,
+    dispatch, user_principal, volume_transport, Delivery, Frame, Ingress, LocalBinding, NaspRemote,
+    Op, RequestContext, SIZE, TAG,
 };
 use nieuw_os_nas_volume::VolumeStorage;
 use nieuw_os_sdk_runtime::{
@@ -26,6 +26,11 @@ use nieuw_os_sdk_runtime::{
 use volume_core::{client::Client, client::Transport, wire, Status};
 
 const COORD: u64 = TAG + 1;
+/// P04 box 1, NAS words written by the kernel manifest: the NAS's
+/// `SESSION_OBSERVE` handle, and the FIXTURE administrator `user_id` that
+/// `initialize` stores (never taken from whichever process calls first).
+const OBSERVE: u64 = 480;
+const ADMIN_USER: u64 = 488;
 // Written only by the fixture kernel after observing the normal guest exit.
 const GUEST_EXITED: u64 = 200;
 const LIMIT: usize = 500_000;
@@ -44,6 +49,23 @@ const RESUME: u64 = 5;
 /// its history PURGE; boot 2 repairs that image and completes the eviction.
 const REVOKE_INTERRUPT: u64 = 6;
 const REVOKE_REPAIR: u64 = 7;
+/// P04 box 5: on the offline image, a `test-volume-fault` volume service
+/// answers revoke's history PURGE (8) or snapshot COMMIT (9) with `Io`.
+const FAULT_PURGE: u64 = 8;
+const FAULT_COMMIT: u64 = 9;
+/// P04 box 1, on the normal image, read-only: the administrator is unbound
+/// (10), `Locked` (11) or an `Active` session of another FIXTURE user (12).
+const ADMIN_UNBOUND: u64 = 10;
+const ADMIN_LOCKED: u64 = 11;
+const OTHER_USER: u64 = 12;
+/// Refusal stages: administrator word 40 while it waits to be reaped.
+const REFUSED: u64 = 4;
+/// Word 40 = 3 and exit 4: the fixture exit of a NAS that saw the injected
+/// `Io` and is poisoned. Never 0 (success), 1 (step failure) or 2/3.
+const FAULTED: u64 = 3;
+/// Fault stages only: the volume operation whose `Io` reply the NAS must see.
+static FAULT_OPERATION: AtomicU16 = AtomicU16::new(0);
+static FAULT_SEEN: AtomicBool = AtomicBool::new(false);
 // Guest word 216 = 1 only after the fixture kernel observed the NAS exit.
 const NAS_EXITED: u64 = 216;
 // NAS word 208 = 1 only after the repair boot saw `ReopenRequired`, purged the
@@ -88,6 +110,15 @@ fn interrupted() -> ! {
     stack_mark();
     support::put(40, INTERRUPTED);
     native::exit(3)
+}
+
+/// Fault stages only: the NAS saw the injected volume `Io`, answered the
+/// revoke `Unknown` and the administrator's Shutdown `ReopenRequired`. The
+/// poisoned core can never shut down; this fixture exit ends the boot.
+fn volume_faulted() -> ! {
+    stack_mark();
+    support::put(40, FAULTED);
+    native::exit(4)
 }
 
 fn stack_mark() {
@@ -237,10 +268,20 @@ impl Transport for Rpc {
                 left => PURGES_BEFORE_EXIT.store(left - 1, Ordering::Relaxed),
             }
         }
-        volume_transport::exchange(
+        let reply = volume_transport::exchange(
             || send(self.send, wire::TAG, bytes),
             || receive(self.receive, self.peer, wire::TAG),
-        )
+        );
+        let armed = FAULT_OPERATION.load(Ordering::Relaxed);
+        if let Ok(body) = &reply {
+            if armed != 0
+                && wire::header(bytes).operation == armed
+                && wire::header(body).status == Status::Io as i32
+            {
+                FAULT_SEEN.store(true, Ordering::Relaxed);
+            }
+        }
+        reply
     }
 }
 
@@ -258,7 +299,25 @@ fn volume_storage(first_request: u64) -> VolumeStorage<Rpc> {
 }
 
 fn server(mode: u64) -> ! {
-    let recover = matches!(mode, COLD | REPAIR | RESUME | REVOKE_REPAIR);
+    let recover = matches!(
+        mode,
+        COLD | REPAIR
+            | RESUME
+            | REVOKE_REPAIR
+            | FAULT_PURGE
+            | FAULT_COMMIT
+            | ADMIN_UNBOUND
+            | ADMIN_LOCKED
+            | OTHER_USER
+    );
+    FAULT_OPERATION.store(
+        match mode {
+            FAULT_PURGE => wire::PURGE,
+            FAULT_COMMIT => wire::COMMIT,
+            _ => 0,
+        },
+        Ordering::Relaxed,
+    );
     let binding =
         LocalBinding::new(support::word(160), support::word(168)).unwrap_or_else(|_| fail(1));
     check(
@@ -297,13 +356,18 @@ fn server(mode: u64) -> ! {
     } else {
         Service::initialize(
             storage,
-            LocalBinding::principal(binding.admin_pid),
+            user_principal(support::word(ADMIN_USER)).unwrap_or_else(|_| fail(13)),
             &mut entropy,
             work,
         )
     }
     .unwrap_or_else(|_| fail(4));
     support::put(192, 1);
+    // A refusal stage reaps this process, so record the stack depth now too.
+    stack_mark();
+    let observe = support::word(OBSERVE);
+    // The kernel record of the kernel-supplied sender; any refusal is `None`.
+    let session = |sender| native::session_of(observe, sender).ok();
     loop {
         for (ingress, root, reply) in [(Ingress::Administrator, 56, 72), (Ingress::Guest, 64, 80)] {
             bump(8);
@@ -341,6 +405,7 @@ fn server(mode: u64) -> ! {
                 sender: message.sender(),
                 now,
                 recover,
+                session: &session,
             };
             match dispatch(&mut service, &context, &bytes, &mut entropy) {
                 Ok((bytes, shutdown)) => {
@@ -350,6 +415,13 @@ fn server(mode: u64) -> ! {
                         .unwrap_or_else(|_| fail(9));
                     if shutdown {
                         finish();
+                    }
+                    if FAULT_SEEN.load(Ordering::Relaxed)
+                        && matches!(ingress, Ingress::Administrator)
+                        && frame.op == Op::Shutdown
+                        && frame.status == Some(NasError::ReopenRequired)
+                    {
+                        volume_faulted();
                     }
                 }
                 Err(NasError::Denied) => bump(416),
@@ -726,6 +798,86 @@ fn guest_interrupt() -> ! {
     finish()
 }
 
+/// P04 box 5 administrator on the offline image: the namespace is Active with
+/// the guest's 96 bytes. Revoke meets the injected volume `Io` and must come
+/// back `Unknown`, never success; the poisoned NAS then refuses everything,
+/// including Shutdown, with `ReopenRequired`.
+fn admin_fault() -> ! {
+    let mut rpc = Rpc::new(56, 64, 160);
+    let usage = rpc.call(Frame::new(Op::UsageAt, 1), None);
+    check(
+        usage.data[0] == NamespaceStatus::Active as u8
+            && usage.data[4..12] == [96, 0, 0, 0, 0, 0, 0, 0]
+            && usage.revision == 1,
+        120,
+    );
+    let namespace = usage.namespace;
+    send(
+        SendEndpoint::from_handle(handle(72)),
+        COORD,
+        &usage.encode(true).unwrap_or_else(|_| fail(121)),
+    )
+    .unwrap_or_else(|_| fail(122));
+    wait(1);
+    rpc.call(named(Op::Revoke, namespace), Some(NasError::Unknown));
+    rpc.call(named(Op::Usage, namespace), Some(NasError::ReopenRequired));
+    rpc.call(Frame::new(Op::Shutdown, 1), Some(NasError::ReopenRequired));
+    finish()
+}
+
+/// The guest's rights probes run before the fault and change nothing.
+fn guest_fault() -> ! {
+    let mut rpc = Rpc::new(56, 64, 160);
+    let bytes = receive(
+        ReceiveEndpoint::from_handle(handle(80)),
+        support::word(168),
+        COORD,
+    )
+    .unwrap_or_else(|_| fail(40));
+    let announce = Frame::decode(&bytes, true).unwrap_or_else(|_| fail(41));
+    check(announce.op == Op::UsageAt, 42);
+    rpc.call(Frame::new(Op::UsageAt, 1), Some(NasError::Denied));
+    rpc.call(
+        named(Op::Revoke, announce.namespace),
+        Some(NasError::Denied),
+    );
+    check(
+        matches!(
+            native::receive(ReceiveEndpoint::from_handle(handle(56))),
+            Err(Error::Kernel(-5))
+        ),
+        44,
+    );
+    bump(416);
+    notify(1);
+    finish()
+}
+
+/// P04 box 1: one administrator request on the recovered store. Unbound or
+/// `Locked`, the NAS refuses at ingress and never replies; as another user,
+/// the core answers `Denied`. The kernel judges from its own session call log
+/// and reaps this process; it never reaches the bounded failure below.
+fn admin_refused(other_user: bool) -> ! {
+    let mut rpc = Rpc::new(56, 64, 160);
+    stack_mark();
+    if other_user {
+        rpc.call(Frame::new(Op::UsageAt, 1), Some(NasError::Denied));
+        support::put(40, REFUSED);
+    } else {
+        let mut request = Frame::new(Op::UsageAt, 1);
+        request.request = rpc.next;
+        let bytes = request.encode(false).unwrap_or_else(|_| fail(130));
+        // Publish the waiting marker first: the kernel may judge as soon as
+        // the NAS has refused, before this process runs again.
+        support::put(40, REFUSED);
+        send(rpc.send, TAG, &bytes).unwrap_or_else(|_| fail(131));
+    }
+    for _ in 0..LIMIT {
+        native::yield_now().unwrap_or_else(|_| fail(132));
+    }
+    fail(133)
+}
+
 /// Synthetic opaque bytes, not E2EE proof: revision 1 (boot 1), the edit
 /// queued while the NAS is down, and a stale edit from an older base.
 fn synthetic<const N: usize>(mul: usize, add: usize) -> [u8; N] {
@@ -893,7 +1045,7 @@ fn guest_resume(resume: bool) -> ! {
 pub extern "C" fn nas_main() -> ! {
     native::check_abi().unwrap_or_else(|_| fail(97));
     let mode = support::word(112);
-    if mode > REVOKE_REPAIR {
+    if mode > OTHER_USER {
         fail(98);
     }
     let recover = matches!(mode, COLD | REPAIR | REVOKE_REPAIR);
@@ -902,6 +1054,11 @@ pub extern "C" fn nas_main() -> ! {
         (3, INTERRUPT | REVOKE_INTERRUPT) => guest_interrupt(),
         (0, OFFLINE | RESUME) => admin_resume(mode == RESUME),
         (3, OFFLINE | RESUME) => guest_resume(mode == RESUME),
+        (0, FAULT_PURGE | FAULT_COMMIT) => admin_fault(),
+        (0, ADMIN_UNBOUND | ADMIN_LOCKED | OTHER_USER) => admin_refused(mode == OTHER_USER),
+        // The guest has no part in the administrator refusal.
+        (3, ADMIN_UNBOUND | ADMIN_LOCKED | OTHER_USER) => finish(),
+        (3, FAULT_PURGE | FAULT_COMMIT) => guest_fault(),
         (0, _) => admin(recover),
         (1, _) => server(mode),
         (3, _) => guest(recover),

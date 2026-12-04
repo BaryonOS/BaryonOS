@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1b7647efa56c954362ca9717c21e34dc67231b05",
+  "assessment_basis": "parent_commit",
+  "branch": "g/canon-align-20261203",
+  "task": "Align the handoff contract and role contracts with the decisions in force after #705 (guard-only monitoring, non-idle rule, self-contained handoffs, merge wording, BEHIND enqueue pitfall, no CI queue priority, owner-repaired metadata, shared-allocation check, stale role pointers)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance documentation only: docs/handoffs/README.md and twelve specialist role contracts; no criterion, implementation or evidence changes."
+}

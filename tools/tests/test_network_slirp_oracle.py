@@ -217,6 +217,32 @@ class PcapTest(unittest.TestCase):
         self.assertEqual(slirp.dns_answers(payload, slirp.NAME), (0, ["1.2.3.4"]))
 
 
+class BindCaptureTest(unittest.TestCase):
+    """N1: the retained pcap must match the report's hash and parsed summary."""
+
+    def test_only_the_hashed_and_parsed_capture_binds(self):
+        import hashlib
+        data = pcap([syn(), ack(), query(), response(["93.184.215.14"])])
+        other = pcap([syn(), ack()])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "slirp.pcap"
+            path.write_bytes(data)
+            report = dict(wire=slirp.parse_pcap(path), pcap_sha256=hashlib.sha256(data).hexdigest())
+            slirp.bind_capture(report, path)
+            for name, bad in (("other bytes", None), ("hash only", dict(report, wire={})),
+                              ("summary only", dict(report, pcap_sha256="0" * 64))):
+                with self.subTest(name), self.assertRaises(ValueError):
+                    if bad is None:
+                        path.write_bytes(other)
+                        slirp.bind_capture(report, path)
+                        path.write_bytes(data)
+                    else:
+                        slirp.bind_capture(bad, path)
+            path.unlink()
+            with self.assertRaises(OSError):
+                slirp.bind_capture(report, path)
+
+
 class OracleTest(unittest.TestCase):
     def test_silent_resolver_refuses_without_a_private_namespace(self):
         with patch.object(slirp.subprocess, "run") as setup, self.assertRaises(RuntimeError):
@@ -486,6 +512,29 @@ class SlirpRunnerTest(unittest.TestCase):
         self.assertTrue(slirp._internet_stream({(1, 6)}, 1001, segments, 7, request[1:])["gaps"])
         self.assertTrue(slirp._internet_stream({(1, 6)}, 1001, segments + [(1001, b"HTTP/1.1 200")])["gaps"])
         self.assertEqual(slirp._internet_stream(set(), None, {})["status"], None)
+
+    def test_slirp_link_handshake_waits_for_quiet_then_down_observed(self):
+        class Fake:
+            pass
+        resolver, oracle = Fake(), Fake()
+        resolver.sent, oracle.result = ["positive"], dict(response_sent=False)
+        control = runner.SlirpLinkHandshake(resolver, oracle, self.RUN, 0)
+        toggles = []
+        control.toggle = lambda up, process: toggles.append(up)
+        control(b"", None)
+        self.assertEqual((toggles, control.phase), ([], "wait-quiet"))
+        resolver.sent.append("negative")
+        oracle.result["response_sent"] = True
+        control(b"", None)
+        control.ready_at -= control.QUIET_S
+        control(b"", None)
+        self.assertEqual((toggles, control.phase), ([False], "wait-observed"))
+        control(b"NETLINK:QUERY:DOWN:" + b"%020d" % 1 + b"\n", None)
+        self.assertEqual(toggles, [False])
+        control(runner.DOWN_OBSERVED, None)
+        self.assertEqual((toggles, control.phase), ([False, True], "done"))
+        self.assertEqual(runner.ISOLATED["slirp-link"], 12)
+        self.assertEqual(runner.CASES["slirp-link"], "test-net-service-slirp-link")
 
     def test_mutants_are_refused(self):
         first_ack = self.report()["wire"]["dhcp_acks"][0]

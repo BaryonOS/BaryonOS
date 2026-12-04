@@ -1,5 +1,8 @@
-//! Native ring-3 SSE2 AI job: runs the decoder fixture repeatedly under PIT
-//! preemption and publishes its result bits in the private report page.
+//! Native ring-3 SSE2 AI job: first exercises two refused requests (over the
+//! context limit, and cancelled mid-decode by a kernel-written signal) and a
+//! working-memory request over the process quota that the kernel refuses, then runs
+//! the decoder fixture repeatedly under PIT preemption and publishes its result
+//! bits in the private report page.
 //! Built for the hard-float `x86_64-unknown-linux-gnu` ABI as a freestanding
 //! static ELF (no libc, no Linux syscalls); see build.py for the instruction gate.
 #![no_std]
@@ -7,8 +10,11 @@
 #![no_builtins]
 #![deny(unsafe_op_in_unsafe_fn)]
 
-use baryon_ai_native_job::{argmax, digest, run, Weights, OUTPUT};
+use baryon_ai_native_job::{
+    argmax, digest, request, run, Cancel, Error, Weights, CONTEXT, OUTPUT, STEPS, TOKENS, VOCAB,
+};
 use core::arch::{asm, global_asm};
+use core::cell::Cell;
 use core::ffi::c_void;
 use core::mem::MaybeUninit;
 
@@ -23,11 +29,31 @@ const MACS: usize = 104;
 const ARGMAX: usize = 112;
 const DIGEST: usize = 120;
 const BITS: usize = 128;
+/// Job -> kernel: a request is mid-decode and waits for the cancel signal.
+const CANCEL_REQUEST: usize = 384;
+/// Kernel -> job: the cancel signal, written by the observer.
+const CANCEL: usize = 392;
+/// Job outcomes: 1 once the request was refused as required, with no output.
+const CONTEXT_REFUSED: usize = 400;
+const CANCELLED: usize = 408;
+/// R9 slice 3: 1 once the kernel refused growth over the quota (-7), and the
+/// base the kernel returned for the one page it did grant.
+const MEMORY_REFUSED: usize = 416;
+const MEMORY_GROWN: usize = 424;
+/// Mirrors kernel `HEAP` plus its 16 initial heap pages, and `USER_QUOTA`.
+const HEAP_GROWN_BASE: u64 = 0x6000_0000 + 16 * 4096;
+const QUOTA_PAGES: u64 = 2048;
+const QUOTA_REFUSED: i64 = -7;
+/// Budget poll that waits for the kernel's cancel signal: inside the third
+/// token of the four-token prompt (a full request polls 556 times).
+const CANCEL_AT: u32 = 300;
+const MAX_CANCEL_WAIT: u32 = 10_000;
 const MIN_ITERATIONS: u64 = 2000;
 const MIN_TICKS: u64 = 50;
 const YIELD_EVERY: u64 = 64;
 // The bit dump must fit the 512-byte header and `as_chunks::<2>` must not drop a logit.
-const _: () = assert!(OUTPUT.is_multiple_of(2) && BITS + 8 * (OUTPUT / 2) <= 512);
+const _: () = assert!(OUTPUT.is_multiple_of(2) && BITS + 8 * (OUTPUT / 2) <= CANCEL_REQUEST);
+const _: () = assert!(MEMORY_GROWN + 8 <= 512);
 
 global_asm!(
     r#"
@@ -44,11 +70,21 @@ fn write(offset: usize, value: u64) {
     unsafe { ((DATA + offset) as *mut u64).write_volatile(value) }
 }
 
+fn read(offset: usize) -> u64 {
+    // SAFETY: fixed aligned words inside our own private 512-byte report header;
+    // volatile because the kernel observer writes `CANCEL` while we run.
+    unsafe { ((DATA + offset) as *const u64).read_volatile() }
+}
+
 fn call(number: u64) -> Result<u64, i64> {
+    call_with(number, 0)
+}
+
+fn call_with(number: u64, argument: u64) -> Result<u64, i64> {
     let (mut primary, mut secondary) = (number, 0u64);
-    // SAFETY: the native int80 ABI with zero arguments; no memory is passed.
+    // SAFETY: the native int80 ABI with one scalar argument; no memory is passed.
     unsafe {
-        asm!("int 0x80", inout("rax") primary, in("rdi") 0u64, in("rsi") 0u64,
+        asm!("int 0x80", inout("rax") primary, in("rdi") argument, in("rsi") 0u64,
              inout("rdx") secondary, in("r10") 0u64, in("r8") 0u64, in("r9") 0u64,
              options(nostack));
     }
@@ -69,10 +105,94 @@ fn ticks() -> u64 {
     call(3).unwrap_or_else(|_| fail(1))
 }
 
+/// Counts budget polls; at poll `at` it announces it is mid-decode and yields
+/// until the kernel writes the cancel signal, which every later poll reports.
+struct KernelCancel {
+    polls: Cell<u32>,
+    at: u32,
+}
+
+impl KernelCancel {
+    fn new(at: u32) -> Self {
+        Self {
+            polls: Cell::new(0),
+            at,
+        }
+    }
+}
+
+impl Cancel for KernelCancel {
+    fn cancelled(&self) -> bool {
+        let poll = self.polls.get() + 1;
+        self.polls.set(poll);
+        if poll == self.at {
+            write(CANCEL_REQUEST, 1);
+            let mut waits = 0;
+            while read(CANCEL) == 0 {
+                waits += 1;
+                if waits > MAX_CANCEL_WAIT || call(1).is_err() {
+                    fail(8);
+                }
+            }
+        }
+        poll >= self.at && read(CANCEL) != 0
+    }
+}
+
+/// R9 failure paths: each refused request must leave its output untouched.
+fn refusals(weights: &Weights) {
+    let never = KernelCancel::new(u32::MAX);
+    let over: [u32; CONTEXT + 1] = core::array::from_fn(|i| TOKENS[i % STEPS]);
+    let mut long = [0f32; (CONTEXT + 1) * VOCAB];
+    if request(weights, &over, &never, &mut long) != Err(Error::ContextLimit)
+        || never.polls.get() != 0
+        || long.iter().any(|v| v.to_bits() != 0)
+    {
+        fail(6);
+    }
+    write(CONTEXT_REFUSED, 1);
+    let cancel = KernelCancel::new(CANCEL_AT);
+    let mut partial = [0f32; OUTPUT];
+    if request(weights, &TOKENS, &cancel, &mut partial) != Err(Error::Cancelled)
+        || cancel.polls.get() != CANCEL_AT
+        || partial.iter().any(|v| v.to_bits() != 0)
+    {
+        fail(7);
+    }
+    write(CANCELLED, 1);
+    memory();
+}
+
+/// R9 slice 3: working memory comes only from kernel heap growth (syscall 4).
+/// A request for more pages than the process quota is refused by the kernel
+/// before any frame is allocated, so no decoding starts and nothing is
+/// published; one page within the quota is granted, zeroed and usable.
+fn memory() {
+    if call_with(4, QUOTA_PAGES) != Err(QUOTA_REFUSED) {
+        fail(9);
+    }
+    write(MEMORY_REFUSED, 1);
+    let base = call_with(4, 1).unwrap_or_else(|_| fail(10));
+    let page = base as *mut u64;
+    // SAFETY: the kernel just mapped this private writable page at `base`;
+    // volatile so the zero check and write-back reach the real mapping.
+    let usable = base == HEAP_GROWN_BASE
+        && unsafe { page.add(511).read_volatile() } == 0
+        && unsafe {
+            page.add(511).write_volatile(base);
+            page.add(511).read_volatile()
+        } == base;
+    if !usable {
+        fail(10);
+    }
+    write(MEMORY_GROWN, base);
+}
+
 #[link_section = ".text.entry"]
 #[no_mangle]
 pub extern "C" fn _start() -> ! {
     let weights = Weights::new();
+    refusals(&weights);
     let (mut first, mut again) = ([0f32; OUTPUT], [0f32; OUTPUT]);
     let start = ticks();
     write(START_TICKS, start);

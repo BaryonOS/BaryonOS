@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-rows-20261203",
+  "task": "GOLF L01 rows refresh: L01 delivery_review rows re-pinned to main 1264487b with the native evidence of S1 activation (#703), the ring-3 SHA-256 verifier (#775, R3a) and the context-limit and cancellation refusals (#758, R9 slice 1); score, rubric and acceptance unchanged",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. L01 stays open: no ring-3 fill or block-service loader, weight pool, native Qwen inference, model download, network-denial probe or complete native failure-path acceptance.",
+  "criteria": [
+    "L01"
+  ]
+}

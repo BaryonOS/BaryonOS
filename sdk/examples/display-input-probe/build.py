@@ -11,6 +11,7 @@ EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment, sha256
+from build_users import path_remaps
 
 TOOLCHAIN = "1.100.0"
 
@@ -37,7 +38,7 @@ def main() -> int:
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2", "-C", f"linker={linker}",
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
-             f"--remap-path-prefix={ROOT}=/nieuw-os"]
+             *path_remaps(env)]
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-display-input-probe-rust190"))
     target = Path(env["CARGO_TARGET_DIR"])

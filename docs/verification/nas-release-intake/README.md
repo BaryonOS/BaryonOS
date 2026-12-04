@@ -93,8 +93,8 @@ stderr en commandolog zijn ongewijzigd gearchiveerd met `SHA256SUMS`.
 Werkelijk uitgevoerd in de bestaande read-only hostomgeving:
 
 ```sh
-HOST_TOOLS=/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-didactic-spork/.tools/nieuw-os/host-tools
-QEMU_TOOLS=/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu
+HOST_TOOLS=<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-didactic-spork/.tools/nieuw-os/host-tools
+QEMU_TOOLS=<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu
 export PATH="$QEMU_TOOLS:$HOST_TOOLS/usr/bin:$PATH"
 export LD_LIBRARY_PATH="$HOST_TOOLS/usr/lib/x86_64-linux-gnu:$HOST_TOOLS/lib/x86_64-linux-gnu"
 export OS_OVMF_CODE="$HOST_TOOLS/usr/share/OVMF/OVMF_CODE_4M.fd"
@@ -203,8 +203,8 @@ Werkelijk uitgevoerd, exit **0**, log `/tmp/nieuw-os-nas-1219dcd-native.log`
 en identieke archiefkopie `1219dcd/native-command.txt`:
 
 ```sh
-HOST_TOOLS=/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-didactic-spork/.tools/nieuw-os/host-tools
-QEMU_TOOLS=/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-studious-sniffle/.tools/nieuw-os/qemu
+HOST_TOOLS=<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-didactic-spork/.tools/nieuw-os/host-tools
+QEMU_TOOLS=<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/<user>-studious-sniffle/.tools/nieuw-os/qemu
 export PATH="$QEMU_TOOLS/usr/bin:$HOST_TOOLS/usr/bin:$PATH"
 export LD_LIBRARY_PATH="$QEMU_TOOLS/usr/lib/x86_64-linux-gnu:$HOST_TOOLS/usr/lib/x86_64-linux-gnu:$HOST_TOOLS/lib/x86_64-linux-gnu"
 export OS_OVMF_CODE="$HOST_TOOLS/usr/share/OVMF/OVMF_CODE_4M.fd"

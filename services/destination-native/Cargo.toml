@@ -1,0 +1,18 @@
+[package]
+name = "destination-native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# Deterministic test destination ID (O4 (c) option (b), S09-R5-DEST-FORMAT.md
+# section 4). Never on by default. A ring-3 crate cannot see kernel features,
+# so `tools/build.py` (`dest_service_features`) is the gate: it enables this
+# only for a `test-volume-dest-*` profile build and refuses every other one.
+test-dest-id = []
+
+[dependencies]
+destination-core = { path = "../destination" }
