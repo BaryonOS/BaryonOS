@@ -1,0 +1,208 @@
+{
+  "schema": "baryonos.j20-no-symbol-candidates.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "artifact_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
+  "loader_sha256": "7605019d8060e46a93c8aaed06f5644c7ec5852f315a4934189f17b2176934d2",
+  "selected_kernel_features": [
+    "default",
+    "display-input",
+    "fpu-context",
+    "framebuffer",
+    "ipc-wait",
+    "milestone-m2",
+    "milestone-m3",
+    "milestone-m4",
+    "milestone-m5",
+    "milestone-m6a",
+    "monotonic-clock",
+    "native-keyring",
+    "native-supervisor",
+    "native-system",
+    "native-system-display-input",
+    "native-system-materiaal",
+    "native-volume"
+  ],
+  "inactive_block_protocol_source_paths": [
+    "kernel/src/m2/m3/m5.rs",
+    "kernel/src/m2/m3/m6.rs",
+    "kernel/src/m2_legacy/m3/m5.rs",
+    "kernel/src/m2_legacy/m3/m6.rs"
+  ],
+  "classifications": {
+    "bundled": 1,
+    "build-only": 1,
+    "unresolved": 10
+  },
+  "candidates": [
+    {
+      "name": "block-buffer",
+      "version_candidate": "0.12.1",
+      "kind": "registry",
+      "normal_dependency_parents": {
+        "keyring-service": [
+          "cipher",
+          "digest"
+        ]
+      },
+      "image_classification": "unresolved",
+      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+    },
+    {
+      "name": "block-protocol",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "normal_dependency_parents": {
+        "kernel": [
+          "os-kernel"
+        ]
+      },
+      "image_classification": "build-only",
+      "basis": "The selected kernel enables native-volume, selecting volume.rs; all four block_protocol imports are confined to inactive M5/M6 or legacy modules, and the exact kernel has no named block_protocol symbol."
+    },
+    {
+      "name": "cfg-if",
+      "version_candidate": "1.0.5",
+      "kind": "registry",
+      "normal_dependency_parents": {
+        "keyring-service": [
+          "chacha20",
+          "sha2"
+        ]
+      },
+      "image_classification": "unresolved",
+      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+    },
+    {
+      "name": "cmov",
+      "version_candidate": "0.5.4",
+      "kind": "registry",
+      "normal_dependency_parents": {
+        "keyring-service": [
+          "ctutils"
+        ]
+      },
+      "image_classification": "unresolved",
+      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+    },
+    {
+      "name": "cpufeatures",
+      "version_candidate": "0.3.1",
+      "kind": "registry",
+      "normal_dependency_parents": {
+        "keyring-service": [
+          "chacha20",
+          "poly1305",
+          "sha2"
+        ]
+      },
+      "image_classification": "unresolved",
+      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+    },
+    {
+      "name": "ctutils",
+      "version_candidate": "0.4.7",
+      "kind": "registry",
+      "normal_dependency_parents": {
+        "keyring-service": [
+          "digest",
+          "hybrid-array",
+          "universal-hash"
+        ]
+      },
+      "image_classification": "unresolved",
+      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+    },
+    {
+      "name": "elf-loader-core",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "normal_dependency_parents": {
+        "loader": [
+          "os-loader"
+        ]
+      },
+      "image_classification": "unresolved",
+      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion.",
+      "source_reference": {
+        "path": "boot/loader/src/main_default.rs",
+        "line": 556
+      }
+    },
+    {
+      "name": "hybrid-array",
+      "version_candidate": "0.4.15",
+      "kind": "registry",
+      "normal_dependency_parents": {
+        "keyring-service": [
+          "block-buffer",
+          "crypto-common",
+          "hkdf",
+          "hmac",
+          "inout"
+        ]
+      },
+      "image_classification": "unresolved",
+      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+    },
+    {
+      "name": "inout",
+      "version_candidate": "0.2.6",
+      "kind": "registry",
+      "normal_dependency_parents": {
+        "keyring-service": [
+          "aead",
+          "cipher"
+        ]
+      },
+      "image_classification": "unresolved",
+      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+    },
+    {
+      "name": "nieuw-os-catalog-client",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "normal_dependency_parents": {
+        "materiaal-app": [
+          "nieuw-os-document-session",
+          "nieuw-os-input-client",
+          "nieuw-os-materiaal",
+          "nieuw-os-materiaal-app",
+          "nieuw-os-surface-protocol"
+        ]
+      },
+      "image_classification": "unresolved",
+      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion.",
+      "source_reference": {
+        "path": "sdk/examples/materiaal/src/main.rs",
+        "line": 11
+      }
+    },
+    {
+      "name": "os-loader",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "normal_dependency_parents": {
+        "loader": []
+      },
+      "image_classification": "bundled",
+      "basis": "This is the selected loader binary root; the exact published BOOTX64.EFI is package-mapped, hash-checked and equals the source-bound independent loader rebuild."
+    },
+    {
+      "name": "r-efi",
+      "version_candidate": "7.2.0",
+      "kind": "registry",
+      "normal_dependency_parents": {
+        "loader": [
+          "os-loader"
+        ]
+      },
+      "image_classification": "unresolved",
+      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion.",
+      "source_reference": {
+        "path": "boot/loader/src/main_default.rs",
+        "line": 29
+      }
+    }
+  ],
+  "evidence_limit": "The loader root and a feature-excluded kernel dependency receive bounded classifications. Source imports and Cargo edges do not prove bytes for the ten remaining candidates, particularly type-only and inlined dependencies; no full linker map is available."
+}

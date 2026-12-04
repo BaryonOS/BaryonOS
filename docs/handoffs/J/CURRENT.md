@@ -87,14 +87,21 @@ package files. Its 20 `NOASSERTION` values have explicit
 original upstream texts and distribution permission remain open.
 The same document now contains [55 Cargo candidate package dispositions](../../legal/j30-spdx-component-dispositions.json),
 linked through explicit `OTHER` relationships that do not assert image
-inclusion. Every candidate still needs a shipped/build-only/outside-profile
-classification and D3 licence election where applicable.
+inclusion. The candidate set still needs complete
+shipped/build-only/outside-profile classification and D3 licence election
+where applicable.
 The [exact-image symbol screen](../../legal/j20-linked-symbols.json) finds
 direct named symbols for 38 of the 55 candidates across the published kernel
 and seven embedded ELFs. Five more namespaces occur only in another symbol's
 generic type, and 12 have no named match; the stripped UEFI loader has no
 symbols. These matches narrow inclusion questions but cannot prove candidate
 versions or exclude inlined and stripped code.
+The [twelve no-symbol candidates](../../legal/j20-no-symbol-candidates.json)
+have a separate feature-bound audit. It classifies the exact rebuilt loader
+root as bundled and the selected kernel's inactive `block-protocol` dependency
+as build-only; ten remain unresolved, including type-only and optimized
+dependencies. This narrows the classification gap without asserting absence
+from an empty symbol result.
 Four further [firmware and font dispositions](../../legal/j30-spdx-non-cargo-dispositions.json)
 tie exact OVMF and SeaBIOS package members and embedded Open Sans/Noto
 bytes to SPDX metadata packages. Their licence conclusions remain open;
