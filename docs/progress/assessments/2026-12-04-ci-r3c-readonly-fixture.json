@@ -1,10 +1,12 @@
 {
   "date": "2026-12-04",
-  "source_commit": "bab522a797581fac784b82522772433d777e3d27",
+  "source_commit": "404bb1d41005e73eb64f14a41d7b131d44e96e75",
   "assessment_basis": "parent_commit",
   "branch": "codex/ci-r3c-readonly-fixture",
   "task": "CI L01 R3c disposable read-only artifact image fixture (#494)",
   "previous_score": 46,
-  "criteria": ["L01"],
-  "summary": "46/100 unchanged. The opt-in QEMU TEST fixture snapshots a bounded synthetic image under the active build/run tree, attaches the private copy read-only and fails the run if its image hash changes. Host tests check confinement, fixture exclusions, backend write refusal and hash failure. Native artifact loading, independent review, hosted gates and L01 acceptance remain open."
+  "criteria": [
+    "L01"
+  ],
+  "summary": "46/100 unchanged. The opt-in QEMU TEST fixture snapshots a bounded synthetic image under the active build/run tree, attaches the private copy read-only and fails the run if its image hash changes. Host tests check confinement, fixture exclusions, backend write refusal and hash failure. Native artifact loading, independent review, hosted gates and L01 acceptance remain open. Snapshot reads are bounded and path traversal starts at the checkout directory; concurrent growth and build-ancestor symlinks are rejected."
 }
