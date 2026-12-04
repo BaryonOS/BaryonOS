@@ -85,25 +85,7 @@ independent review of the native integration remain open.
 
 ## P3 test-certificate profile
 
-The optional `p3-test` feature enables [`profile::p3`](src/profile/p3.rs) on
-top of B1. The caller supplies the fixture CA, a fixed server DNS name, the
-ALPN, the current
-peer-pin record, and a resolved local identity. The trust store contains the
-one fixture CA supplied by the caller. WebPKI verifies the chain, certificate
-role and validity at the supplied time. Client verification also checks the
-fixed server DNS name. Each side compares the leaf's SPKI SHA-256 with its
-configured pin and requires TLS 1.3 proof of possession.
-
-Keep the returned `PeerGate` with the connection made from its paired
-configuration. Before every application read or write, check the gate with
-the latest trusted peer-pin record and close on refusal or fatal TLS alert.
-A newer generation invalidates an established connection even when the key
-is unchanged. The gate expects the caller to obtain the authoritative record.
-
-Keep the fixture CA out of product trust stores. Here the host tests use
-disposable certificates and a fixed fixture time. Native integration still
-requires the authorized clock, signing identity, RANDOM lease, peer record
-and broker path.
+The optional `p3-test` feature enables the [P3 test-certificate profile](../../docs/implementation/N03-P3-TEST-PEERS.md).
 
 ## Original platform-adapter baseline
 
