@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "bef2a8082edff039e4116c8cf2fe2f90e2442899",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/b02-s7-anchor-read-slice1-20261202",
+  "task": "B02 REL-05 S7 TEST domain-0 native anchor-read slice",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Local QEMU/swtpm seeded and unseeded domain-0 reads passed at raw exit 33, including an ungranted caller and no-feature ENOSYS regressions. Domain-1 storage, extend, instance, signed enrollment, recovery, rollback/replay negatives and hosted evidence remain open; B02, B04 and REL-05 are not accepted. Evidence: docs/verification/b02-s7-anchor-read-20261204/README.md."
+}

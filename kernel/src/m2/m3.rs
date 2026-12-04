@@ -156,7 +156,17 @@ mod qsim_job;
 #[cfg_attr(feature = "native-ipc-wait", path = "m3/wait_fixture.rs")]
 #[cfg_attr(feature = "native-task-grant", path = "m3/task_grant.rs")]
 #[cfg_attr(feature = "test-session-principal", path = "m3/session_fixture.rs")]
+#[cfg_attr(feature = "test-h03-audio-bootstrap", path = "m3/h03_audio.rs")]
 mod sdk_app;
+#[cfg(all(
+    feature = "test-h03-audio-bootstrap",
+    any(
+        feature = "native-ipc-wait",
+        feature = "native-task-grant",
+        feature = "test-session-principal"
+    )
+))]
+compile_error!("the H03 audio bootstrap is a separate TEST fixture");
 // A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), TEST-only for
 // now; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
 #[cfg(any(
@@ -2549,6 +2559,14 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(feature = "ipc-wait")]
         if number == 0x22 {
             let (rax, rdx) = wait::syscall(state, current, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
+        #[cfg(feature = "native-tpm-s7-anchor")]
+        let supervisor_call = supervisor_call || number == 0xB0;
+        #[cfg(feature = "native-tpm-s7-anchor")]
+        if number == 0xB0 {
+            let (rax, rdx) = tpm_fixture::anchor_read(state, current, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
