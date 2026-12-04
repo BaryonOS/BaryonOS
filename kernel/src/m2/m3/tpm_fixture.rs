@@ -2,8 +2,11 @@
 use super::{print_number, serial, Frames, Paging, State, FRAME_COUNT};
 #[cfg(feature = "native-tpm-s7-anchor")]
 use capability_core::anchor_completion::{
-    Authority, Completion, Failure as AnchorFailure, Mailboxes, Request as AnchorRequest, Work,
+    Authority, Completion, Failure as AnchorFailure, Mailboxes, Operation,
+    Request as AnchorRequest, Work,
 };
+#[cfg(feature = "native-tpm-s7-anchor")]
+use capability_core::Error;
 use core::{
     arch::asm,
     ptr,
@@ -155,7 +158,8 @@ struct Runtime {
 
 fn runtime() -> &'static mut Runtime {
     // SAFETY: Initialized once by prepare; KERNEL held, IF=0 during each bounded
-    // selection hook. Borrow ends before scheduling/idle; ISR never uses this.
+    // selection hook or S7 syscall. Borrows end before scheduling/idle; ISR
+    // never uses this state.
     unsafe {
         (&mut *ptr::addr_of_mut!(RUNTIME))
             .as_mut()
@@ -335,6 +339,64 @@ fn anchor_index() -> codec::NvIndex {
 fn is_live(authority: Authority) -> bool {
     super::m4::engine().check_anchor(authority.pid, authority.handle)
         == Ok((authority.domain, authority.object_key))
+}
+
+/// Slice 1's only public anchor operation. No user pointer or engine borrow
+/// survives the call; completion state retains only resolved scalar authority.
+#[cfg(feature = "native-tpm-s7-anchor")]
+pub(super) fn anchor_read(state: &State, slot: usize, args: [u64; 6]) -> (i64, u64) {
+    let result = anchor_read_checked(state, slot, args);
+    match result {
+        Ok(value) => (0, value),
+        Err(error) => (error.code(), 0),
+    }
+}
+
+#[cfg(feature = "native-tpm-s7-anchor")]
+fn anchor_read_checked(state: &State, slot: usize, args: [u64; 6]) -> Result<u64, Error> {
+    let phase = args[4];
+    if args[5] != 0 || phase > 1 || phase == 0 && args[1..4].iter().any(|arg| *arg != 0) {
+        return Err(Error::Invalid);
+    }
+    if phase == 1 && args[3] != 32 {
+        return Err(Error::MessageSize);
+    }
+
+    let pid = state.processes[slot].pid;
+    let (domain, object_key) = super::m4::engine().check_anchor(pid, args[0])?;
+    // The TEST profile provisions domain 0 only. No caller-supplied domain is
+    // accepted, even when future profiles create other ANCHOR objects.
+    if domain != 0 {
+        return Err(Error::Access);
+    }
+    let authority = Authority {
+        pid,
+        handle: args[0],
+        domain,
+        object_key,
+    };
+    let now = state.ticks;
+    let r = runtime();
+    if phase == 0 {
+        if r.served >= SERVE_PLAN
+            || matches!(r.step, Step::Release(_) | Step::Complete | Step::Absent)
+        {
+            return Err(Error::Closed);
+        }
+        r.mailboxes.reap(now, is_live);
+        r.mailboxes.submit(authority, AnchorRequest::Read, now)
+    } else {
+        // Check the whole output range before collection; a pending result or
+        // failed operation cannot write through an unchecked user pointer.
+        let plan = super::m4::plan(state, slot, args[2], 32, true)?;
+        r.mailboxes
+            .collect(authority, Operation::Read, args[1], now, |digest| {
+                let mut bytes = [0u8; 320];
+                bytes[..32].copy_from_slice(digest);
+                super::m4::write_plan(&plan, &bytes);
+                Ok(())
+            })
+    }
 }
 
 /// The exit follows the plan, not the apps' exits; the tick cap fails closed in finish().
