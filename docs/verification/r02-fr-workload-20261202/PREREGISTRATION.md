@@ -83,7 +83,7 @@ about 17:05Z; N's delta check on this PR confirms it).
 | Revoke of a live network grant | access denied | grant stays denied after reconnect | `tools/run_network_service.py --case revoke` (kernel feature `test-net-service-revoke`) | `docs/verification/n04-native-revoke-20261105` |
 
 Integrity checks after each network fault, around every cold start and at shutdown (N):
-the broker handle and socket count is back to baseline (no leak; marker contract `docs/implementation/NET-BROKER-BASELINE-MARKER.md` in N's draft [#779](https://github.com/BaryonOS/BaryonOS/pull/779): slice 1, the count source and host test, is done; slices 2 to 4, the native service word, runner checks and negative native leak case, are not implemented. The contract covers one cycle per boot; a per-cycle baseline for the 24-hour boot is open. The freeze cites the marker for a §3.1 fault row, or for the 24-hour run, only after the slice that covers it has landed); a revoked grant stays
+the broker handle and socket count is back to baseline (no leak; [#779](https://github.com/BaryonOS/BaryonOS/pull/779), landed as `bb33325e`, provides the native baseline marker and positive and negative checks for one designated client per boot; see [the scoped evidence](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7387027902)). Per-cycle re-grant and comparable baseline sampling for the 24-hour boot remain open; the freeze cites the marker for a §3.1 fault row or the 24-hour run only after the slice covering that use has landed. A revoked grant stays
 denied after reconnect; the DHCP lease is re-acquired; no unauthorised frame reaches the
 peer.
 
@@ -250,7 +250,7 @@ texts of S and U applied verbatim. None introduces a number.
 
 These records follow PROTOCOL.md §5 and §6:
 
-- end-of-cycle committed memory, per process and for the kernel frame allocator; K provides the reporting, which is still open (#685 issuecomment-7342614523). The end-of-cycle memory report is taken after step (4), before any shutdown, host kill or injected cut. In the cold-start series, a cycle that a seeded host kill ends before step (4) has no end-of-cycle memory report; this is expected, not a missing record, because the memory rule of PROTOCOL.md §5 is evaluated on the 24-hour run only. In the 24-hour run, an unplanned guest restart does not start a new warm-up or a new high-water mark; it is recorded under section 3.2 (K, [#749 issuecomment-7376091561](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7376091561));
+- end-of-cycle committed memory, per process and for the kernel frame allocator; [#802](https://github.com/BaryonOS/BaryonOS/pull/802), landed as `6fd4c5d4`, provides a TEST-only single-CPU supervisor cycle-memory slice. Reporting on the combined workload profile, including stable unique roles and per-cycle integration, remains open ([dependency status](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7393543139)). The end-of-cycle memory report is taken after step (4), before any shutdown, host kill or injected cut. In the cold-start series, a cycle that a seeded host kill ends before step (4) has no end-of-cycle memory report; this is expected, not a missing record, because the memory rule of PROTOCOL.md §5 is evaluated on the 24-hour run only. In the 24-hour run, an unplanned guest restart does not start a new warm-up or a new high-water mark; it is recorded under section 3.2 (K, [#749 issuecomment-7376091561](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7376091561));
 - lost-input events, crashes and restarts;
 - power, on HW-FR only;
 - a hash check at the end of every cycle and at the end of the run.
@@ -266,8 +266,7 @@ The owner decided on 2 December 2026, 17:01Z ([#667 issuecomment-7352792950](htt
   order (U2); integrity checks per cycle, after relevant fault injections, around cold
   starts and at shutdown (S2); the fault-injection schedule (N2, S1); reproducible
   workloads and measurement methods. They are frozen under section 6 before execution.
-- **Still owner decisions:** any limit value not in ADR-R02-L1-BUDGETS-20261127. Existing
-  performance budgets and acceptance criteria are not lowered.
+- **Budget authority:** ADR-R02-L1-BUDGETS-20261127 sets the tier-1 product targets and delegates profile-bound technical budgets to R with the specified consultations. Owner-reserved changes remain owner decisions; existing performance budgets and acceptance criteria are not lowered.
 
 ## 6. Freeze rule
 
