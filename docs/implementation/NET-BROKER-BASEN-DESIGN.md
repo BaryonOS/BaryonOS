@@ -1,3 +1,17 @@
+---
+title: FR-R02 BASE_n and network slot re-binding
+type: architecture
+created: 2026-12-04
+updated: 2026-12-04
+sources:
+  - code: kernel/src/m2/m3/cycle.rs
+  - code: kernel/src/m2/m3/network.rs
+  - code: kernel/src/m2/m3/network_service.rs
+  - code: sdk/examples/network-service/src/service.rs
+  - code: docs/implementation/NET-BROKER-BASELINE-MARKER.md
+verified_at: a793be24c64e27b5f9ddb21fca0b206fb3928aa3
+---
+
 # FR-R02 BASE_n and network slot re-binding
 
 **Status.** TEST design for exact-contract review. N owns the broker boundary
