@@ -74,3 +74,29 @@ The command exited 0 on 2026-12-04 UTC. **NOT RUN:** D3 licence selection,
 image-linked retention, or inclusion of the original texts in the package.
 A deliberately altered `aead-0.6.1.crate` in an isolated cache was rejected
 with exit 1 (`expected one archive with lock checksum ...; found 0`).
+
+## Vendored crate changes
+
+The [vendored comparison](audit_vendored.py) uses the `hkdf` and `hmac`
+0.13.0 archive checksums returned by the [crates.io version API for
+hkdf](https://crates.io/api/v1/crates/hkdf/0.13.0) and
+[hmac](https://crates.io/api/v1/crates/hmac/0.13.0), retrieved on 2026-12-04
+UTC. Both cached archives matched the primary metadata. The
+[per-file result](../../legal/j10-vendored-crates.json) records the archive
+VCS commits, modified file hashes, omitted upstream files and local additions.
+The two vendored crates retain byte-identical upstream `LICENSE-APACHE` and
+`LICENSE-MIT` files. Both change `Cargo.toml`; `hkdf` changes `src/lib.rs`,
+and `hmac` changes five source files. The reviewed diffs add zeroization of
+temporary key material and conditional `ZeroizeOnDrop` markers. This describes
+the change; it is not a security or legal certification. Upstream tests,
+fixtures and changelogs are omitted from the vendored directories.
+
+```sh
+python3 -B docs/verification/j-crates-2026-12-04/audit_vendored.py \
+  SOURCE_CHECKOUT CARGO_CACHE docs/legal/j10-cargo-candidates.json \
+  docs/legal/j10-vendored-crates.json
+```
+
+The command exited 0 on 2026-12-04 UTC. **NOT RUN:** functional testing of
+the local cryptographic patches, an independent security review, or evidence
+that each modified source file reached the exact image binaries.
