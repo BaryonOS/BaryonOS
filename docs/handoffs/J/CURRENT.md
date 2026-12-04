@@ -34,7 +34,11 @@ embedded ELF identities. The [build comparison](../../legal/j20-rebuild-comparis
 then built the same source twice in a second environment. Both local outputs
 match each other and the recorded source fingerprint; the loader matches the
 published image, while the kernel and all seven embedded ELF files differ.
-The cause and R03 reproduction remain open. The
+The [source-location diagnosis](../../legal/j20-rebuild-path-diagnosis.json)
+shows that the same pinned `desktop-init` source built in another checkout
+location changes Cargo crate metadata and its loadable bytes. This is a
+bounded cause of non-identity, not a complete explanation or an exact
+reproduction of the published kernel. R03 remains open. The
 [20-entry package map](../../legal/j20-package-files.json) reconciles every
 top-level file with the exact packager route, manifest digest and selected
 source commit; ten repository files, six hash-pinned Ubuntu package inputs and
@@ -63,7 +67,7 @@ jurisdiction assumption) remain owner decisions.
 
 | Condition | Owner | Next step |
 | --- | --- | --- |
-| Reproduce the selected image and package hash | J for diagnosis; build owner after GOLF for any product fix | Isolate the cross-environment kernel and six user ELF load-segment differences, then repeat the exact build and package comparison. |
+| Reproduce the selected image and package hash | J for diagnosis; build owner after GOLF for any product fix | Reconcile source-location-dependent Cargo metadata with the six other user ELF differences; after GOLF, evaluate a path-independent build route and repeat the exact kernel and package comparison. |
 | Close the component inventory | J | Reconcile every package entry and embedded ELF with the Cargo graph, firmware modules, fonts, assets and model presence; classify bundled, build-only or outside profile. |
 | Decide crate licences and original-text distribution | Project owner for D3; J for evidence; R for release inclusion | Resolve D3, then assemble and validate one SPDX document, original upstream texts and matching notices. |
 | Resolve SeaBIOS source and licence duties in both bundles | Project owner for D2; J for judgement; R/CI for any package action | Record D2 and verify GPL-3.0 section 6 and all applicable licence-copy conditions for each actual distribution. |
