@@ -7,7 +7,7 @@ sources:
   - code: services/net-tls/src/profile/p3.rs
   - code: services/net-tls/tests/loopback.rs
   - code: docs/DECISIONS.md
-verified_at: a7b981d0695eab06cc2106d972e1759f064c27f6
+verified_at: 33ae9d8ce4873e6fce5f186a49abd70e7380d7a5
 ---
 
 # N03 P3 test-certificate profile
@@ -37,3 +37,9 @@ configured pin and requires TLS 1.3 proof of possession.
 > borrow. Preserve the remaining bytes across reads. Retire a handshake flight
 > only after all of its encoded bytes were transmitted. The host case checks
 > this sequence with NET1-sized fragments and a test peer.
+
+> ⚠️ Keep the leaf signer inside the TLS principal's explicit TEST certificate
+> resolver. Before creating the resolver, derive the leaf SPKI from the signer
+> and require `CertifiedKey::keys_match()` to succeed. `CertifiedKey::new`
+> stores the inputs, so it leaves this check to the caller. The host case
+> exercises both Ed25519 signing roles and the B1 provider's import refusal.
