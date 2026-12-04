@@ -63,6 +63,11 @@ validates structurally against the pinned official schema and covers all 20
 package files. Its 20 `NOASSERTION` values have explicit
 [dispositions](../../legal/j30-spdx-dispositions.json); linked components,
 original upstream texts and distribution permission remain open.
+The [J-40 scenario draft](../../legal/j40-distribution-scenarios.md) assigns
+separate internal verdicts to public source, the exact test image and a
+future supported release. The exact test image remains blocked by SeaBIOS;
+public-source and future-release judgements need further facts. D2–D4 stay
+with the project owner.
 
 D1 is decided by the project owner: pause the CI upload; CI execution is
 parked. D2 (SeaBIOS remedy), D3 (crate licence election) and D4 (Netherlands
