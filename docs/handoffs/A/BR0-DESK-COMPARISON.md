@@ -4,8 +4,8 @@
 **Repository baseline read:** `origin/main` `b1cdcb335812` (3 December 2026).
 **Evidence level:** desk only (public primary documentation, read 3 December 2026).
 No browser source, binary or build was downloaded or executed. No network capture.
-**Direction relayed from the project owner (3 December 2026):** Chromium is the default;
-the final choice belongs to A in consultation with B, N and G.
+**Direction relayed from the project owner (27 November 2026):** Chromium is the default;
+the final choice is delegated to A in consultation with B, N and G [R11].
 **Scope:** the desk-verifiable parts of BR-02, BR-06 and BR-07 of
 `docs/PRIVACY-BROWSER-RESEARCH.md` §7, the BR2 port surface, the media/DRM boundary
 and release channels. BR-01, BR-03, BR-04, BR-05 and BR-08 are NOT RUN (§6).
@@ -64,14 +64,14 @@ no work is in progress elsewhere.
 | Window, surface, input | Ozone: `PlatformWindow`, `SurfaceFactoryOzone`, `InputController`, `OzonePlatform` plus stubbable delegates [C6] | `widget/` backends incl. `gtk`, `headless`, `cocoa`, `android`; `nsIWidget.h` [G10] | Native compositor (SUR1/INP1 channels) [R7] | U01 accepted [R6]; build-contract limits (older baseline, current values unverified): two windows, 1,400,000 px backing store, "no heap or shared app memory" [R7] → **exists, too small** |
 | GPU acceleration | `SurfaceFactoryOzone` with EGL/GLES2 or Skia [C6] | GPU process composites [G8] | none (UEFI GOP / DISPI framebuffer) [R9] | **absent** |
 | Software rendering fallback | Ozone `headless` renders in software only, no GPU [C6]; SwiftShader is a CPU Vulkan implementation [C20]. Automatic WebGL fallback is deprecated; the opt-in fallback is not intended for untrusted content because of JIT risk [C21] | SWGL: "single threaded software rasterizer designed for use by WebRender" [G9] | would run inside the browser's GPU/compositor process | not started |
-| Sockets, DNS, TLS | Network service: "only the lowest-level of networking" (HTTP, sockets, WebSockets) [C10] | Necko [G17]; socket process location: inconsistent sources, unverified | `network-service`, `net-stack` (smoltcp 0.14.0), `net-tls`, `net-broker`, `destination` [R8] | N01, N02 accepted; **N03 (authenticated transport) open; N04 (enforceable network permissions) open** [R6] |
-| Per-destination network permission (LP-23) | engine-agnostic | engine-agnostic | `net-broker` / `destination` + N04 | **open** [R2, R6] |
+| Sockets, DNS, TLS | Network service: "only the lowest-level of networking" (HTTP, sockets, WebSockets) [C10] | Necko [G17]; socket process location: inconsistent sources, unverified | `network-service`, `net-stack` (smoltcp 0.14.0), `net-tls`, and the proposed `net-broker` integration [R8, R12] | N01, N02 accepted; **N03 (authenticated transport) open; N04 (enforceable network permissions) open** [R6] |
+| Per-destination network permission (LP-23) | engine-agnostic | engine-agnostic | `net-broker` with a production policy issuer (proposed N04 integration) [R12] | **open** [R2, R6] |
 | Fonts (enumeration, parsing) | Linux Font Service replaced sandbox IPC for fontconfig [C5] | unverified | none: window session uses "pre-generated glyph images ... without a runtime font parser" [R7] | **absent** |
 | Files, downloads, uploads (portal) | `content` exposes injection points; file chooser is embedder work [C9] | unverified | `objects`, `volume`, `catalog` services [R8]; LP-09: internet-only app must not reach documents [R2] | storage exists; **browser file portal absent** |
 | Clipboard | `ClipboardDelegate` (Ozone) [C6] | unverified | native text clipboard contract [R8] | partial (U02 open) |
-| Time, entropy | engine needs (unverified detail) | (same) | RTC wall-time, `virtio-rng`, keyring random [R8] | B01 accepted [R6] |
+| Time, entropy | engine needs (unverified detail) | (same) | RTC wall-time, `virtio-rng`, keyring random [R8] | B01 key infrastructure accepted [R6]; RTC is not a trusted certificate-time source [R13]; authorized time and identity, native peer verification and the engine-to-OS TLS boundary remain open |
 | Audio, media decode | (not assessed) | RDD/utility decoders, GMP for CDM [G3] | `virtio-snd` driver [R8] | media pipeline **absent** |
-| C/C++ runtime, libc-like layer, dynamic loading | clang + libc++ assumed (unverified detail) | clang + Rust [G7] | none: own static ELF64, "no host libc, TLS or dynamic linker" [R3] | **absent** (largest single gap) |
+| C/C++ runtime, libc-like layer, dynamic loading | clang + libc++ assumed (unverified detail) | clang + Rust [G7] | none: own static ELF64, "no host libc, TLS or dynamic linker" [R3] (TLS here means thread-local storage, not transport security) | **absent** (largest single gap) |
 | Target triple for cross-compilation | GN `target_os` list includes `fuchsia` [C18] | unverified | none | **absent** |
 
 *Analysis.* The gaps marked absent are common to both engines. They do not by
@@ -150,8 +150,11 @@ Discriminating reasons found on the desk:
    against a non-Linux kernel; whether Fuchsia's model resembles Baryon OS closely enough
    to reuse is unverified.*
 Not a discriminator: Chromium's network stack is a separate Mojo service process [C10],
-which maps onto `net-broker` grants, but Gecko's network-process placement is unverified,
-so this cannot be weighed. Gecko was examined less deeply than Chromium in this pass
+which is a candidate seam for `net-broker` grants, but Gecko's network-process placement is unverified,
+so this cannot be weighed. The broker must authenticate the real principal and bind each permitted
+destination and generation across any multiplexing hop; caller-supplied PID, URL or resolved address
+is not authority. BR1 must test an allowed connection, an ungranted redirect or helper request,
+and a retained operation after revocation [R12]. Gecko was examined less deeply than Chromium in this pass
 (no porting guide, embedding API or `widget/headless` source was read); reason 1 rests
 partly on that asymmetry.
 
@@ -172,7 +175,7 @@ Reasons that count against Chromium on the desk:
   port is found by a deeper Gecko pass.
 - CI capacity cannot carry Chromium-scale builds within the recorded budget.
 - The bundled nightly Rust toolchain conflicts with the project's pinned-toolchain rule
-  in a way G cannot accept.
+  without an exception under the applicable project-owner decision and toolchain governance.
 
 **Conditions that would pause both options:** the C/C++ runtime, threads, writable
 shared memory and address-space gaps of §2 are not resolved by K/B; or N03/N04 remain
@@ -209,14 +212,13 @@ open, since a browser without enforceable destination permissions cannot meet LP
    Needs a K/B decision on a bounded, capability-scoped writable mechanism.
 4. **OF-THREADS (sandbox gap: threads).** The earliest contract allows one thread per
    address space [R3]; the current allocator documents one user thread per process [R10].
-5. **OF-RUNTIME.** No libc-like layer, TLS or dynamic linker [R3]; a C/C++ runtime and a
+5. **OF-RUNTIME.** No libc-like layer, thread-local storage or dynamic linker [R3]; a C/C++ runtime and a
    compiler target for Baryon OS are prerequisites for either engine.
 6. **OF-GPU/FONTS.** No GPU driver and no runtime font parser [R7, R9]; first port must
    evaluate a bounded software-rendering path and a font service. SwiftShader WebGL fallback carries the upstream JIT warning [C21]; SWGL is a candidate [G9], not a validated production solution.
 7. **OF-NET.** N03 and N04 open [R6]; the browser network service needs both.
 8. **OF-TRADEMARK.** Mozilla's `LICENSE` grants no rights to Firefox marks [G13];
-   Chromium's licence forbids endorsement use of Google's name [C13]. Branding of a
-   fork needs G review.
+   Chromium's licence forbids endorsement use of Google's name [C13]. The distribution owner must establish the actual trademark and redistribution rights for each selected artifact; no legal clearance is implied.
 9. **OF-SOURCES.** Several Mozilla and Chromium pages were unreachable (§8).
 
 ---
@@ -297,5 +299,8 @@ Baryon OS repository (`origin/main` `b1cdcb335812`):
   `NATIVE-CLIPBOARD.md`; `RTC-WALLTIME.md`; `drivers/` tree
 - [R9] `docs/implementation/GRAPHICS-G0.md`, `NATIVE-DISPI-MODESET.md` (names only)
 - [R10] `docs/implementation/USER-ALLOCATOR.md` (one user thread per process; inspected 3 December 2026)
+- [R11] https://github.com/BaryonOS/BaryonOS/issues/536#issuecomment-7219526385 (owner-decision relay, 27 November 2026)
+- [R12] `docs/DECISIONS.md` ADR-NET-ISSUER-20261125; N consultation https://github.com/BaryonOS/BaryonOS/pull/859#issuecomment-7405353127
+- [R13] `docs/implementation/RTC-WALLTIME.md` (RTC is not trusted certificate time)
 
 This draft implements nothing and closes no criterion; the project score is unchanged.
