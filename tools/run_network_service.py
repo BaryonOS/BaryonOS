@@ -368,7 +368,7 @@ def sequence(stdout, case="normal"):
     fixed = {448: owners, 456: owners, 464: 10 if normal else 6,
              472: 3 * sum(map(len, REQUESTS)) if normal else 3 * len(REQUESTS[1]) + revoke * len(REQUESTS[0]),
              480: 2 * sum(map(len, RESPONSES)) if normal else 2 * len(RESPONSES[1]),
-             488: 4 if normal else 2 + revoke, 496: 3, 504: 0, 536: 1 if case == "client-exit" else 0,
+             488: 4 if normal else 2 + revoke, 496: 3, 504: 0, 536: 1 if case in ("client-exit", "baseline") else 0,
              544: int(revoke)}
     if not revoke:
         fixed[552] = 0
