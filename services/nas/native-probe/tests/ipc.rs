@@ -1,7 +1,9 @@
 use nieuw_os_nas_core::{
     Entropy, Error, NamespaceStatus, Service, Storage, Workspace, SNAPSHOT_BYTES,
 };
-use nieuw_os_nas_probe::{dispatch, Frame, Ingress, LocalBinding, Op, RequestContext, SIZE};
+use nieuw_os_nas_probe::{
+    dispatch, user_principal, Frame, Ingress, LocalBinding, Op, RequestContext, SIZE,
+};
 
 #[derive(Default)]
 struct Memory {
@@ -23,6 +25,12 @@ impl Storage for Memory {
         Ok(())
     }
 }
+/// FIXTURE: sender 11 is bound to an Active A03 session of user 1.
+const ADMIN_USER: u64 = 1;
+fn admin_session(pid: u64) -> Option<[u64; 5]> {
+    (pid == 11).then_some([1 << 32 | 1, ADMIN_USER, 1, 0, 0])
+}
+
 struct Random(u8);
 impl Entropy for Random {
     fn fill(&mut self, out: &mut [u8; 32]) -> Result<(), Error> {
@@ -47,6 +55,7 @@ fn context(binding: &LocalBinding, admin: bool) -> RequestContext<'_> {
         },
         now: 100,
         recover: false,
+        session: &admin_session,
     }
 }
 fn call(
@@ -143,7 +152,7 @@ fn actual_sender_and_ingress_cannot_be_substituted_by_frame_contents() {
     let mut entropy = Random(10);
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(11),
+        user_principal(ADMIN_USER).unwrap(),
         &mut entropy,
         &mut work,
     )
@@ -221,7 +230,7 @@ fn native_probe_workload_preserves_policy_through_encoded_requests_and_recovery(
     let mut entropy = Random(10);
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(11),
+        user_principal(ADMIN_USER).unwrap(),
         &mut entropy,
         &mut work,
     )
@@ -416,7 +425,7 @@ fn reset_monotonic_ticks_never_authorize_an_old_offer_in_recovery_probe() {
     let mut entropy = Random(10);
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(11),
+        user_principal(ADMIN_USER).unwrap(),
         &mut entropy,
         &mut work,
     )
@@ -504,7 +513,7 @@ fn head_reports_only_committed_revisions_to_the_session_owner() {
     let mut entropy = Random(10);
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(11),
+        user_principal(ADMIN_USER).unwrap(),
         &mut entropy,
         &mut work,
     )

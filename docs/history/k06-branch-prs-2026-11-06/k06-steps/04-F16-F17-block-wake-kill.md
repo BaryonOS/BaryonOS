@@ -1,7 +1,7 @@
 # L0-specificatie — K06 F16/F17: blokkeren, wekken en doden over CPU's heen
 
 **Datum:** 6 november 2026 · **Basis:** de head van stap 02 (F3/F4) [nog niet gebouwd]
-**Branch/worktree:** `fix/k06-f16-f17-sched-protocol` in `/home/simon/projects/nieuw-os-k06-f16`
+**Branch/worktree:** `fix/k06-f16-f17-sched-protocol` in `<home>/projects/nieuw-os-k06-f16`
 **Spec:** `K06-SMP.md` §2 (INV-3, INV-5, INV-7), §6.1, §6.3, §6.4; ADR-053 (IPC-wait), ADR-074;
 auditbevindingen F16, F17 en F1 (het `on_cpu`-protocol uit #230 blijft de basis).
 

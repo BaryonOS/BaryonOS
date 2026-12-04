@@ -112,7 +112,7 @@
           "native_execution": false,
           "binaries": {
             "nas-probe": {
-              "path": "/home/simon/projects/nieuw-os-issues/build/nas-native/users/nas/nas-probe.elf",
+              "path": "<home>/projects/nieuw-os-issues/build/nas-native/users/nas/nas-probe.elf",
               "bytes": 95512,
               "sha256": "4c537f45ba933922ac64326b4d97f0b63e6dfbebe9c6c89f0453398e7aec8295",
               "elf": {
@@ -160,7 +160,7 @@
               "zero_fill_bytes": 0
             },
             "nas-volume": {
-              "path": "/home/simon/projects/nieuw-os-issues/build/nas-native/users/nas/nas-volume.elf",
+              "path": "<home>/projects/nieuw-os-issues/build/nas-native/users/nas/nas-volume.elf",
               "bytes": 97736,
               "sha256": "6ec290c902863742cc8cdee632384f57869bef359ddc768b77dd84f39879820a",
               "elf": {
@@ -206,7 +206,7 @@
         }
       },
       "command": [
-        "/home/simon/projects/nieuw-os-b02/.tools/nieuw-os/emulator/usr/bin/qemu-system-x86_64",
+        "<home>/projects/nieuw-os-b02/.tools/nieuw-os/emulator/usr/bin/qemu-system-x86_64",
         "-machine",
         "pc-q35-8.2",
         "-accel",
@@ -251,7 +251,7 @@
       "image": "build/nas-native/run/nas-normal-5824c64111e2485da206ea5c4095f52d/volume.img",
       "platform": {
         "machine": "pc-q35-8.2",
-        "qemu_path": "/home/simon/projects/nieuw-os-b02/.tools/nieuw-os/emulator/usr/bin/qemu-system-x86_64",
+        "qemu_path": "<home>/projects/nieuw-os-b02/.tools/nieuw-os/emulator/usr/bin/qemu-system-x86_64",
         "qemu_sha256": "fa552a45c337a88fe71e1e1af9ebace875f30e88685a6986d9406c92efaf44cb",
         "qemu_version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers",
         "code_sha256": "874f15a7c9110e78a89db159f0f68fc97e9076b74777520de1c235426f758aa7",
@@ -264,7 +264,7 @@
         "vars_template": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
       },
       "before_sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
-      "run_directory": "/home/simon/projects/nieuw-os-issues/build/nas-native/run/nas-normal-5824c64111e2485da206ea5c4095f52d",
+      "run_directory": "<home>/projects/nieuw-os-issues/build/nas-native/run/nas-normal-5824c64111e2485da206ea5c4095f52d",
       "raw_qemu_exit": 33,
       "timed_out": false,
       "duration_s": 5.2380619079995085,
@@ -432,7 +432,7 @@
           "native_execution": false,
           "binaries": {
             "nas-probe": {
-              "path": "/home/simon/projects/nieuw-os-issues/build/nas-native/users/nas/nas-probe.elf",
+              "path": "<home>/projects/nieuw-os-issues/build/nas-native/users/nas/nas-probe.elf",
               "bytes": 95512,
               "sha256": "4c537f45ba933922ac64326b4d97f0b63e6dfbebe9c6c89f0453398e7aec8295",
               "elf": {
@@ -480,7 +480,7 @@
               "zero_fill_bytes": 0
             },
             "nas-volume": {
-              "path": "/home/simon/projects/nieuw-os-issues/build/nas-native/users/nas/nas-volume.elf",
+              "path": "<home>/projects/nieuw-os-issues/build/nas-native/users/nas/nas-volume.elf",
               "bytes": 97736,
               "sha256": "6ec290c902863742cc8cdee632384f57869bef359ddc768b77dd84f39879820a",
               "elf": {
@@ -526,7 +526,7 @@
         }
       },
       "command": [
-        "/home/simon/projects/nieuw-os-b02/.tools/nieuw-os/emulator/usr/bin/qemu-system-x86_64",
+        "<home>/projects/nieuw-os-b02/.tools/nieuw-os/emulator/usr/bin/qemu-system-x86_64",
         "-machine",
         "pc-q35-8.2",
         "-accel",
@@ -569,7 +569,7 @@
       "image": "build/nas-native/run/nas-recover-e44c0dd360354e5f99a7d006738c5be5/volume.img",
       "platform": {
         "machine": "pc-q35-8.2",
-        "qemu_path": "/home/simon/projects/nieuw-os-b02/.tools/nieuw-os/emulator/usr/bin/qemu-system-x86_64",
+        "qemu_path": "<home>/projects/nieuw-os-b02/.tools/nieuw-os/emulator/usr/bin/qemu-system-x86_64",
         "qemu_sha256": "fa552a45c337a88fe71e1e1af9ebace875f30e88685a6986d9406c92efaf44cb",
         "qemu_version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers",
         "code_sha256": "874f15a7c9110e78a89db159f0f68fc97e9076b74777520de1c235426f758aa7",
@@ -582,7 +582,7 @@
         "vars_template": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
       },
       "before_sha256": "77c800cff0a40e5d49e3451b8c88b2cf50bc5bcae0b4be34ada94db4388bd03d",
-      "run_directory": "/home/simon/projects/nieuw-os-issues/build/nas-native/run/nas-recover-e44c0dd360354e5f99a7d006738c5be5",
+      "run_directory": "<home>/projects/nieuw-os-issues/build/nas-native/run/nas-recover-e44c0dd360354e5f99a7d006738c5be5",
       "raw_qemu_exit": 33,
       "timed_out": false,
       "duration_s": 3.647991796002316,

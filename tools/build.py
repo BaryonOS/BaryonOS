@@ -8,7 +8,8 @@ import os
 import shutil
 import struct
 import sys
-from common import ROOT, BUILD, TARGET, run_logged, save_json, sha256, source_hash
+from build_users import path_remaps
+from common import ROOT, BUILD, TARGET, environment, run_logged, save_json, sha256, source_hash
 from gate_contract import M3_CASES, M4_CASES
 from m6c_faults import FAULT_CASES as M6C_FAULT_CASES
 M5_CASES = ("service-errors", "device-rights", "async", "bad-descriptor", "used-id",
@@ -38,15 +39,22 @@ VOLUME_ARCHIVE_CASES = ("archive-export", "archive-restore", "archive-corrupt", 
 VOLUME_L2_CASES = ("l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut")
 # U05-N1 settings app replaces volume-app in these cases (tools/run_settings.py).
 VOLUME_SETTINGS_CASES = ("settings", "settings-recover")
+# S09 R5 destination stages on the device-1 disk (docs/implementation/S09-R5-DEST-FORMAT.md).
+# RED_* stages are red controls: they must fail (raw exit 35) and never count as green.
+VOLUME_DEST_RED_CASES = ("dest-format-red",)
+VOLUME_DEST_NEGATIVE_CASES = ("dest-format-revoke", "dest-format-closed")
+VOLUME_DEST_CASES = ("dest-format", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
 VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
-                *VOLUME_ARCHIVE_CASES, *VOLUME_L2_CASES, *VOLUME_SETTINGS_CASES)
+                *VOLUME_ARCHIVE_CASES, *VOLUME_L2_CASES, *VOLUME_SETTINGS_CASES, *VOLUME_DEST_CASES)
 VOLUME_FEATURES = ("native-volume", *(f"test-volume-{case}" for case in VOLUME_CASES))
 SUPERVISOR_CASES = ("crash", "denied", "parent-exit", "quota", "wait")
 SUPERVISOR_FEATURES = ("native-supervisor", *(f"test-supervisor-{case}" for case in SUPERVISOR_CASES),
                        # K06 5d-2 §4: the same six cases on SMP through an explicit profile.
-                       "native-smp-supervisor", *(f"test-smp-supervisor-{case}" for case in SUPERVISOR_CASES))
+                       "native-smp-supervisor", *(f"test-smp-supervisor-{case}" for case in SUPERVISOR_CASES),
+                       # FR-R02 #749 slice 1: single CPU only.
+                       "test-supervisor-cycle-memory")
 KEYRING_CASES = ("no-device", "stuck", "timeout", "restart", "requester-crash", "no-reset-ack")
 KEYRING_FEATURES = ("native-keyring", *(f"test-keyring-{case}" for case in KEYRING_CASES))
 UPDATE_FEATURES = ("native-update", "test-update-cut", "native-update-policy-probe")
@@ -58,10 +66,60 @@ TCP_SYSTEM_FEATURES = ("native-system-tcp", "test-system-tcp-recover")
 MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "native-memory-peer", "native-memory-oom")
 WINDOW_FEATURES = ("native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "test-window-session-readonly")
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
-NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair")
-TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied")
+# P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
+NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
+NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user")
+TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout")
 RANDOM_FEATURES = ("native-system-random", "test-system-random-sdk", "test-system-random-unknown", "test-system-random-wrong-caller")
 IMAGE_FEATURES = ("native-system-images",)
+# S09 R5 (S09-R5-DEST-FORMAT.md section 4): the reserved destination-stage prefix.
+DEST_PROFILE_PREFIX = "test-volume-dest-"
+DEST_NEGATIVE_FEATURES = frozenset(("test-volume-dest-format-red",
+                                    "test-volume-dest-format-revoke",
+                                    "test-volume-dest-format-closed"))
+
+
+def validate_dest_negative_profile(kernel_feature):
+    """Keep the red and check-1a negative boots separate at the build entry."""
+    parts = tuple(part.strip() for part in (kernel_feature or "").split(","))
+    if DEST_NEGATIVE_FEATURES.intersection(parts) and len(parts) != 1:
+        raise ValueError("dest-format red, revoke and closed require a single-feature build")
+
+
+def dest_service_features(kernel_feature):
+    """Cargo features of services/destination-native for one kernel profile.
+
+    The fixed test destination ID (`test-dest-id`) exists only for a
+    `test-volume-dest-*` profile build; every other profile is refused, since
+    the ring-3 crate cannot see kernel features itself.
+    """
+    if not dest_profile(kernel_feature):
+        raise SystemExit(f"destination-native test-dest-id refused for profile {kernel_feature!r}")
+    return ("test-dest-id",)
+
+
+def dest_example_features(kernel_feature):
+    """The negative ring-3 code is absent from green and red profile builds."""
+    base = "destination-native/" + dest_service_features(kernel_feature)[0]
+    if kernel_feature in ("test-volume-dest-format-revoke", "test-volume-dest-format-closed"):
+        return base + ",facility-loss-test"
+    return base
+
+
+def dest_profile(kernel_feature):
+    name = kernel_feature or ""
+    return name.startswith(DEST_PROFILE_PREFIX) and name != DEST_PROFILE_PREFIX
+
+
+def refuse_dest_dialog(kernel_feature, extra_env, environ):
+    """B's D3: the test-only dest-dialog ELF reaches only a `test-volume-dest-*` kernel.
+
+    Checked in both the builder's own env and the inherited environment, since
+    the kernel build sees their union.
+    """
+    if not dest_profile(kernel_feature) and any(
+            "NOS_DEST_DIALOG_ELF" in env for env in (extra_env or {}, environ)):
+        raise SystemExit(f"NOS_DEST_DIALOG_ELF refused for profile {kernel_feature!r}")
 SYSTEM_CLOCK_FEATURES = ("native-system-clock",)
 POWER_SYSTEM_FEATURES = ("native-system-power", "test-system-power-flush-error", "test-system-power-flush-timeout", "test-system-s3", "test-system-s3-reinit", "test-system-s3-held-completion")
 # H05-T5c: virtio-blk re-init after the wake and its labelled quarantine injections.
@@ -76,7 +134,7 @@ POWER_SYSTEM_FEATURES += LOCK_SYSTEM_FEATURES
 # Every S3 profile builds the S3 TEST init (its LOCK caller); no other profile does.
 # Computed after the LOCK features so the S3 noscrub red control is included.
 S3_SYSTEM_FEATURES = tuple(feature for feature in POWER_SYSTEM_FEATURES if feature.startswith("test-system-s3"))
-NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
+NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-baseline", "test-net-service-baseline-leak", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
 SYSTEM_FEATURES = (*NETWORK_SERVICE_FEATURES, "native-cap-digest-bench", "native-system", "test-system-recover", "native-system-display-input", *NETWORK_SYSTEM_FEATURES, *NETWORK_LINK_FEATURES, *TCP_SYSTEM_FEATURES, *RANDOM_FEATURES, *IMAGE_FEATURES, *SYSTEM_CLOCK_FEATURES)
 SYSTEM_FEATURES += POWER_SYSTEM_FEATURES
 # B02-T4 (ADR-B02-KEY1-RELAY-20261123): the key-state relay cases and the red manifest case.
@@ -125,8 +183,14 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
 KERNEL_FEATURES += ["native-ai-job"]
 # A03 K1c session principal TEST fixture (same reason).
 KERNEL_FEATURES += ["test-session-principal"]
+# H03 row 2 is a separate TEST manifest on the native-sdk-app base.
+KERNEL_FEATURES += ["test-h03-audio-bootstrap"]
 # L01 S1 sealed artifact window (own line, same reason).
-KERNEL_FEATURES += ["native-ai-artifact"]
+# R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
+ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load")
+KERNEL_FEATURES += list(ARTIFACT_FEATURES)
+# B02 box 2 slice 1: REL-05 S7 anchor_read over the CRB fixture (own line, same reason).
+KERNEL_FEATURES += ["native-tpm-s7-anchor"]
 
 
 def inspect_elf(path):
@@ -204,6 +268,11 @@ def ensure_lockfile():
 
 
 def build(loader_feature=None, kernel_feature=None, label="normal", image_version=None):
+    # B04: either variable makes Cargo ignore the --config rustflags below, which drops the host-path remaps.
+    ambient = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in os.environ]
+    if ambient:
+        raise SystemExit(f"Unset {' and '.join(ambient)}: it replaces the kernel and loader rustflags, including the B04 path remaps")
+    validate_dest_negative_profile(kernel_feature)
     ensure_lockfile()
     # Refuse a build whose source differs between the first compile and the manifest.
     # shortcut: equal start and end fingerprints miss an edit reverted mid-build;
@@ -273,7 +342,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     qsim_report = None
     if kernel_feature in NAS_FEATURES:
         from build_nas import build_users as build_nas_users
-        extra_env, qsim_report = build_nas_users()
+        extra_env, qsim_report = build_nas_users(volume_fault=kernel_feature in NAS_VOLUME_FAULT_FEATURES)
     elif kernel_feature in TASK_GRANT_VOLUME_FEATURES:
         from build_task_grant_volume import build_users as build_task_grant_volume_users
         extra_env, qsim_report = build_task_grant_volume_users()
@@ -309,7 +378,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env = {"NOS_FPU_B_ELF": extra_env["NOS_FPU_B_ELF"],
                      "NOS_AI_JOB_ELF": str((output / "ai-job-native.elf").resolve())}
         qsim_report = {"job": job, "canary": canary, "job_elf": inspect_user(output / "ai-job-native.elf")}
-    elif kernel_feature == "native-ai-artifact":
+    elif kernel_feature in ARTIFACT_FEATURES:
         from run_ai_artifact import build_users as build_artifact_users
         extra_env, qsim_report = build_artifact_users()
     elif kernel_feature in ("native-qsim", "native-smp-qsim", "native-smp-m3-soak"):
@@ -330,7 +399,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if not qsim_report.get("passed") or sha256(output / "qsim-job-native.elf") != qsim_report["binary_sha256"]:
             raise ValueError("Native qsim job executable failed its artifact gate")
         extra_env = {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}
-    elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent"):
+    elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent", "native-tpm-s7-anchor"):
         from build_users import inspect_user
         app_target = TARGET / "ipc-wait-app"
         run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/ipc-wait-probe/build.py")],
@@ -339,7 +408,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report = {"app_sha256": sha256(app), "app_elf": inspect_user(app)}
         extra_env = {"NOS_SDK_APP_ELF": str(app.resolve()),
                      "NOS_SDK_SERVICE_ELF": str(app.resolve())}
-    elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied"):
+    elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied", "test-h03-audio-bootstrap"):
         from build_users import inspect_user
         app_target = TARGET / "sdk-app"
         run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/catalog-read/build.py")],
@@ -357,7 +426,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
         from build_users import inspect_user
         app_target = TARGET / "sdk-task-grant"
-        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/task-grant-broker/build.py")],
+        # Only this profile's broker gets the unscoped FIXTURE paths (A03 Q4).
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/task-grant-broker/build.py"),
+                    "--fixture-profile"],
                    "build-task-grant-example", extra_env={"CARGO_TARGET_DIR": str(app_target)})
         app = app_target / "x86_64-unknown-none/release/task-grant-client"
         service = app_target / "x86_64-unknown-none/release/task-grant-broker"
@@ -476,6 +547,18 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_VOLUME_APP_ELF": str(app.resolve()),
             "NOS_VOLUME_SERVICE_ELF": str(service.resolve()),
         }
+        if dest_profile(kernel_feature):
+            # S09 R5: the destination service and the test-only dialog (B's D3);
+            # their Cargo features come only from dest_service_features (G1).
+            dest_target = TARGET / "destination"
+            features = dest_example_features(kernel_feature)
+            run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/destination/build.py"),
+                        "--features", features], "build-destination",
+                       extra_env={"CARGO_TARGET_DIR": str(dest_target)})
+            for name in ("service", "dialog"):
+                binary = dest_target / f"x86_64-unknown-none/release/dest-{name}"
+                qsim_report.update({f"dest_{name}_sha256": sha256(binary), f"dest_{name}_elf": inspect_user(binary)})
+                extra_env[f"NOS_DEST_{name.upper()}_ELF"] = str(binary.resolve())
     elif kernel_feature in SUPERVISOR_FEATURES:
         from build_users import inspect_user
         supervisor_target = TARGET / "supervisor"
@@ -510,11 +593,11 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report.update({f"{name}_elf": inspect_user(path) for name, path in binaries.items()})
         extra_env = {f"NOS_KEYRING_{name.upper()}_ELF": str(path.resolve()) for name, path in binaries.items()}
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
-                           or kernel_feature == "native-ai-artifact"):
+                           or kernel_feature in ARTIFACT_FEATURES):
         from build_users import build_users
         extra_env = {**(extra_env or {}), "NOS_USER_ELF": str(build_users("smp-unmap" if kernel_feature in ("native-smp-m3-unmap", "test-smp-m3-no-shootdown") else "large" if kernel_feature == "test-m3-large-image" else "probe").resolve())}
         if (any(m in kernel_feature for m in ("m4", "m5", "m6a", "m6b", "m6c"))
-                or kernel_feature in ("native-smp-m3-soak", "native-ai-artifact")):
+                or kernel_feature in ("native-smp-m3-soak", *ARTIFACT_FEATURES)):
             extra_env["NOS_IPC_ELF"] = str(build_users("ipc").resolve())
         if any(m in kernel_feature for m in ("m5", "m6a", "m6b", "m6c")):
             extra_env["NOS_M5_ELF"] = str(build_users("m5").resolve())
@@ -526,8 +609,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if "m6c" in kernel_feature:
             extra_env["NOS_M6C_ELF"] = str(build_users("m6c", sdk_runtime=use_sdk,
                 document_session=use_document_session).resolve())
+    refuse_dest_dialog(kernel_feature, extra_env, os.environ)
+    # B04: a --config rustflags array appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
+    remaps = json.dumps(path_remaps(environment()))
     for package, target, feature in (("os-loader", "x86_64-unknown-uefi", loader_feature), ("os-kernel", "x86_64-unknown-none", kernel_feature)):
-        args = ["cargo", "+1.100.0", "build", "--locked", "--release", "--target-dir", str(TARGET), "-p", package, "--target", target]
+        args = ["cargo", "+1.100.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={remaps}",
+                "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:
             args += ["--features", feature]
         if package == "os-kernel" and kernel_feature == "native-update-policy-probe":
@@ -567,10 +654,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["fpu"] = qsim_report
         elif kernel_feature == "native-ai-job":
             manifest["ai_job"] = qsim_report
-        elif kernel_feature == "native-ai-artifact":
+        elif kernel_feature in ARTIFACT_FEATURES:
             manifest["ai_artifact"] = qsim_report
-        elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent"):
+        elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent", "native-tpm-s7-anchor"):
             manifest["ipc_wait"] = qsim_report
+        elif kernel_feature == "test-h03-audio-bootstrap":
+            manifest["h03_audio_bootstrap"] = qsim_report
         elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied"):
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):

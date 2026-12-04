@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "53f26b44668067ce802620d42b4fec9bfa5bca9a",
+  "assessment_basis": "parent_commit",
+  "branch": "g/stack130-delta-check-scope-20261203",
+  "task": "Dated scope note for the historical stack130 authorised-delta check: executed reproducibility results on main, #206, #766 and a reconstructed tree; product-source fingerprint recorded as an open evidence item",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. New dated documentation in a new evidence directory only; no criterion, implementation or hash-bound evidence changes."
+}

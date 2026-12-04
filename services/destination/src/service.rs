@@ -57,10 +57,19 @@ pub trait Entropy {
     fn fill(&mut self, id: &mut [u8; ID]) -> Result<(), Status>;
 }
 
+/// Check 1a probe (2.2, 4.3): the kernel result of checking the service's
+/// SEND handle on the consent facility's control-reply endpoint. Every
+/// result other than `Ok` (`Revoked` -10, `Closed` -9 or any other kernel
+/// error) is loss of the facility.
+pub trait Facility {
+    fn probe(&mut self) -> Result<(), i32>;
+}
+
 pub struct Env<'a, B, V, E> {
     pub broker: &'a mut B,
     pub verifier: &'a mut V,
     pub entropy: &'a mut E,
+    pub facility: &'a mut dyn Facility,
 }
 
 /// Mount state of the instance (2.2 check 7). "Remount pending" exists only
@@ -147,6 +156,9 @@ pub struct Service {
     /// Read-only latch of 2.7, set by any device error on a destination
     /// write or flush; it ends only with the instance (once-per-boot rule).
     safe_path: bool,
+    /// Facility-lost latch of 4.3, set by the loss step of check 1a; only a
+    /// reboot clears it, a later successful probe never does.
+    facility_lost: bool,
     lanes: [Lane; LANES],
     writing: Option<Writing>,
     /// Requests refused by checks 1-6 (`DEST:DENIALS=`, a service report).
@@ -170,6 +182,7 @@ impl Service {
             state: State::Blank,
             selection: Selection::committed(Catalog::formatted([0; ID], scope_sectors)),
             safe_path: false,
+            facility_lost: false,
             lanes: [Lane {
                 binding: None,
                 high_water: 0,
@@ -189,6 +202,13 @@ impl Service {
     }
     pub fn safe_path(&self) -> bool {
         self.safe_path
+    }
+    pub fn facility_lost(&self) -> bool {
+        self.facility_lost
+    }
+    /// True while an export entry is being written (not yet sealed).
+    pub fn writing(&self) -> bool {
+        self.writing.is_some()
     }
     pub fn binding(&self, lane: usize) -> Option<Binding> {
         self.lanes[lane].binding
@@ -246,7 +266,7 @@ impl Service {
             header: Header::new(echo.operation, echo.request_id, echo.epoch, echo.entry),
             data: [0; DATA],
         };
-        let status = match self.checks(meta, body) {
+        let status = match self.checks(meta, body, &mut *env.facility) {
             Err(status) => {
                 self.denials += 1;
                 status
@@ -277,11 +297,32 @@ impl Service {
         }
     }
 
-    /// Checks 1-6 of 2.2, in order. A request that passes them advances the
-    /// lane's high-water mark, whatever check 7 or the operation answers.
-    fn checks(&mut self, meta: Meta, body: &[u8; SIZE]) -> Result<Header, Status> {
+    /// Checks 1-6 of 2.2 (check 1a included), in order. A request that
+    /// passes them advances the lane's high-water mark, whatever check 7 or
+    /// the operation answers.
+    fn checks(
+        &mut self,
+        meta: Meta,
+        body: &[u8; SIZE],
+        facility: &mut dyn Facility,
+    ) -> Result<Header, Status> {
         if meta.cap_count != 0 {
             return Err(Status::Invalid);
+        }
+        // Check 1a (4.3): reads only service state, never a request field. Loss
+        // unbinds every operation lane (which discards the writing entry) and
+        // sets the latch; the volume-side bindings of those lanes are not
+        // modelled here (mechanism with rollout stage R4, 8.2).
+        if !self.facility_lost && facility.probe().is_err() {
+            for lane in 0..LANES {
+                if lane != CONTROL {
+                    self.unbind(lane);
+                }
+            }
+            self.facility_lost = true;
+        }
+        if self.facility_lost {
+            return Err(Status::Access);
         }
         let h = wire::validate(body)?;
         let lane = &self.lanes[meta.lane];

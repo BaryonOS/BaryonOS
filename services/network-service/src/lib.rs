@@ -720,6 +720,16 @@ impl<'a> Service<'a> {
                 .iter()
                 .all(|o| self.stack.state(o.client) == Ok(State::Closed))
     }
+    /// FR-R02 baseline count: owner TCP sockets whose transport state is not
+    /// `Closed` (an unreadable state counts as live, so the check fails closed).
+    /// Read-only; counted directly because `Counters::closed` only counts
+    /// `CloseTcp` requests, not retire, revoke or timeout.
+    pub fn live_sockets(&self) -> u64 {
+        self.owners
+            .iter()
+            .filter(|o| self.stack.state(o.client) != Ok(State::Closed))
+            .count() as u64
+    }
     fn state(&self, index: usize) -> Result<ConnectionState, Fault> {
         let owner = &self.owners[index];
         if owner.timed_out {

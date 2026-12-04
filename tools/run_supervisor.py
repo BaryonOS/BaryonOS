@@ -22,9 +22,11 @@ FEATURE = {"normal": "native-supervisor", "crash": "test-supervisor-crash",
 # K06 5d-2 §4: the same six cases in native-smp-m3 on four vCPUs (multi-thread TCG).
 SMP_FEATURE = {case: "native-smp-supervisor" if case == "normal" else f"test-smp-supervisor-{case}"
                for case in FEATURE}
+# FR-R02 #749 slice 1: the normal flow as one diagnostic cycle, single CPU only.
+FEATURE["cycle-memory"] = "test-supervisor-cycle-memory"
 SMP_CPUS = 4
 CASE_MARKER = {"normal": "NORMAL", "crash": "CRASH", "denied": "DENIED",
-               "parent-exit": "PARENT_EXIT", "quota": "QUOTA", "wait": "WAIT"}
+               "parent-exit": "PARENT_EXIT", "quota": "QUOTA", "wait": "WAIT", "cycle-memory": "NORMAL"}
 MAX_TIMEOUT = 180
 
 # Host-side expectations per case, checked on the kernel's evidence numbers.
@@ -46,10 +48,20 @@ EXPECT = {
 for case in EXPECT:
     if case != "normal":
         EXPECT[case].update(SPARSE_SPAWNS=0, SPARSE_CAP_CHECKS=0)
+EXPECT["cycle-memory"] = dict(EXPECT["normal"])
 
 AT_LEAST = {"normal": {"CLIENT_CLOSED": 1}, "crash": {"CLIENT_CLOSED": 1},
             "denied": {"SPAWN_DENIED": 11, "KILL_ERRORS": 3}, "parent-exit": {"CLIENT_REPLIES": 4},
             "quota": {}, "wait": {"WAIT_IDLE_IRQS": 41}}
+AT_LEAST["cycle-memory"] = dict(AT_LEAST["normal"])
+
+# #749 issuecomment-7382790798: the cycle index is 20 digits, the values unpadded.
+MEM_CYCLE = re.compile(r"MEM:CYCLE:([0-9]{20}):FREE=([0-9]+):BASE=([0-9]+):USED=([0-9]+)")
+MEM_PROC = re.compile(r"MEM:PROC:([0-9]{20}):([0-9]+):ROLE=([0-9]+):COMMITTED=([0-9]+)"
+                      r":KERNEL=([0-9]+):TABLES=([0-9]+)")
+BOOT_MANIFEST_ROLE = (1 << 32) - 1
+# At the client exit: the supervisor, the restarted worker (image 0), the client (1).
+CYCLE_ROLES = [0, 1, BOOT_MANIFEST_ROLE]
 
 
 def numbers(stdout: str) -> dict[str, int]:
@@ -93,6 +105,36 @@ def check_numbers(case: str, found: dict[str, int]) -> None:
         raise ValueError("wait IRQ count exceeds actual monotonic ticks")
 
 
+def check_cycle(case: str, stdout: str) -> dict[str, int]:
+    """Exactly BEGIN 1, then MEM:CYCLE 1 and its MEM:PROC lines; nothing in other cases.
+    An ORDER_FAULT, a second BEGIN (a restart must stay silent) or a stray line rejects."""
+    lines = [line for line in stdout.splitlines() if line.startswith(("CYCLE:", "MEM:"))]
+    if case != "cycle-memory":
+        if lines:
+            raise ValueError(f"cycle lines outside the cycle-memory case: {lines[0]}")
+        return {}
+    one = f"{1:020d}"
+    head = MEM_CYCLE.fullmatch(lines[1]) if len(lines) > 1 else None
+    if lines[:1] != [f"CYCLE:BEGIN:{one}"] or not head or head.group(1) != one:
+        raise ValueError(f"cycle sequence mismatch: {lines[:2]}")
+    free, base, used = (int(value) for value in head.groups()[1:])
+    if used != base - free:
+        raise ValueError(f"USED {used} is not BASE {base} - FREE {free}")
+    procs = [MEM_PROC.fullmatch(line) for line in lines[2:]]
+    if not procs or not all(procs) or any(proc.group(1) != one for proc in procs):
+        raise ValueError(f"cycle sequence mismatch: {lines[2:]}")
+    slots = [int(proc.group(2)) for proc in procs]
+    if slots != sorted(set(slots)):
+        raise ValueError(f"MEM:PROC slots not unique and ordered: {slots}")
+    if sorted(int(proc.group(3)) for proc in procs) != CYCLE_ROLES:
+        raise ValueError(f"MEM:PROC roles mismatch: {[proc.group(3) for proc in procs]}")
+    frames = sum(int(proc.group(group)) for proc in procs for group in (4, 5, 6))
+    # Every used frame belongs to a live process: a frame no process owns is a leak.
+    if used != frames:
+        raise ValueError(f"USED {used} is not the live processes' {frames} frames")
+    return {"MEM_USED": used, "MEM_PROCESSES": len(procs), "MEM_PROCESS_FRAMES": frames}
+
+
 def evaluate(case: str, stdout: str, rc, timed_out: bool, smp: bool = False) -> dict[str, int]:
     """Pure verdict over a transcript; raises ValueError with the first defect."""
     if controlled(stdout, smp) != list(expected_markers(case, smp)):
@@ -103,6 +145,7 @@ def evaluate(case: str, stdout: str, rc, timed_out: bool, smp: bool = False) -> 
         raise ValueError(f"raw exit {rc}, timeout {timed_out}")
     found = numbers(stdout)
     check_numbers(case, found)
+    found.update(check_cycle(case, stdout))
     homes = found.get("SMP_HOMES")
     if smp != (homes is not None):
         raise ValueError("SMP_HOMES evidence must exist exactly on SMP")
@@ -114,7 +157,7 @@ def evaluate(case: str, stdout: str, rc, timed_out: bool, smp: bool = False) -> 
 
 
 def run_supervisor(case: str, *, timeout=MAX_TIMEOUT, smp: bool = False):
-    if case not in FEATURE or not 0 < timeout <= MAX_TIMEOUT:
+    if case not in (SMP_FEATURE if smp else FEATURE) or not 0 < timeout <= MAX_TIMEOUT:
         raise ValueError("unknown K05 case or invalid timeout")
     feature = (SMP_FEATURE if smp else FEATURE)[case]
     frozen = source_hash()

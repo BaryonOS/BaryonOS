@@ -1154,6 +1154,20 @@ Status after phase 3; phase 4 adds no new limit beyond "Selection". Limits marke
   unmodelled Cargo construct on the base; only the last persists, because once
   merged onto `main` it fails the 13 rows on every later tooling-only pull
   request until the construct is modelled.
+- **K11, a gate added to `main` after a head's last run: open, caught in the
+  queue.** A pull request's checks cover the steps its merge ref had when
+  they ran. A gate that lands on `main` later, such as the privacy scan of
+  added lines (2645185a), first judges that head in the merge group, where a
+  finding ejects the entry and rebuilds the groups behind it (#712, run
+  46920220950, 2 December 2026). Before an enqueue whose last CI run is older
+  than a change to `ci.yml#host-quality` on `main`, the owner first merges
+  `main` in, which gives a new head and a fresh run, and only then may run the
+  privacy scan locally:
+  `python3 -B tools/privacy_diff_scan.py --base "$(git merge-base origin/main HEAD)"`
+  (exit 0 means no finding). Scanning before that merge reads the older
+  allowlist of the stale merge base and can report false findings (#692:
+  seven private-ip findings that the merge group did not report). The same
+  applies to any other new gate; the merge group stays the authoritative check.
 
 ## Phases
 

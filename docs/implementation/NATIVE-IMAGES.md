@@ -20,7 +20,7 @@ the MIT notices.
 |---|---|---|
 | zune-png | 0.5.2 / 1.87 | no_std+alloc; defaults, SSE and portable-SIMD disabled |
 | zune-jpeg | **0.5.16-rc3** / 1.77.1 | no_std+alloc; std/x86/neon/arith/portable-SIMD disabled; explicit development RC |
-| zune-core | 0.5.3 / 1.75 | Byte cursor/options; no std/log/serde |
+| zune-core | 0.5.4 / 1.75 | Byte cursor/options; no std/log/serde |
 | zune-inflate | 0.2.54 / no declared MSRV | zlib only, no gzip/std; actually built with Rust 1.90 |
 | simd-adler32 | 0.3.10 / no declared MSRV | Defaults/std/nightly disabled; unknown-none has no SSE2 target feature and selects scalar |
 

@@ -5,13 +5,16 @@
 //! holder and peer slots. It is a bounded command interpreter: the kernel
 //! writes one command into the DATA page, the probe executes it once and
 //! reports raw results. The kernel owns the script and every verdict, so the
-//! probe holds no artifact constant except the public pattern formula.
+//! probe holds no artifact constant except the public pattern formula: as the
+//! verifier it computes the SHA-256 (sha2 0.10.9, force-soft) of the bytes it
+//! read and submits that digest, never a kernel-supplied one.
 //!
 //! DATA (0x40010000): +8 loop counter, +16 kernel canary (never written),
 //! +32 command sequence, +40 number, +48..+88 six arguments, +96 done
-//! sequence, +104..+136 five result words.
+//! sequence, +104..+136 five result words, +0x200..+0x220 own digest.
 use core::arch::{asm, global_asm};
 use core::ptr::{read_volatile, write_volatile};
+use sha2::{Digest, Sha256};
 
 // SAFETY: Minimal entry using the kernel-provided private stack only; the
 // Rust body never returns, and `ud2` stops a broken return.
@@ -45,6 +48,8 @@ static mut artifact_buffer: [u8; 0x12000] = [0; 0x12000];
 static artifact_guard: [u8; 0x1000] = [0x5a; 0x1000];
 
 const DATA: u64 = 0x4001_0000;
+/// The verifier's own digest of the last complete `READALL`.
+const DIGEST: u64 = 0x200;
 
 fn rd(offset: u64) -> u64 {
     // SAFETY: In-page aligned word of this process's own writable DATA page.
@@ -81,6 +86,24 @@ fn byte(address: u64) -> u8 {
     // SAFETY: Address chosen by the kernel script; a fault is the observed
     // outcome of that command, never a probe-side assumption.
     unsafe { read_volatile(address as *const u8) }
+}
+
+/// `[address, address + length)` of this probe's own mapped memory.
+fn bytes(address: u64, length: u64) -> &'static [u8] {
+    // SAFETY: Kernel-chosen, non-null range inside this probe's own mapped
+    // DATA or buffer pages (a fault would be the observed outcome); u8 needs
+    // no alignment; no Rust reference to these pages exists, and the kernel
+    // only writes them inside a system call, before this short-lived borrow.
+    unsafe { core::slice::from_raw_parts(address as *const u8, length as usize) }
+}
+fn words(digest: &[u8]) -> [u64; 4] {
+    let mut out = [0u64; 4];
+    for (word, chunk) in out.iter_mut().zip(digest.chunks_exact(8)) {
+        let mut le = [0u8; 8];
+        le.copy_from_slice(chunk);
+        *word = u64::from_le_bytes(le);
+    }
+    out
 }
 
 fn execute(number: u64, a: [u64; 6]) -> [u64; 5] {
@@ -121,15 +144,27 @@ fn execute(number: u64, a: [u64; 6]) -> [u64; 5] {
             [bad, words, tail, 0, 0]
         }
         // Read the artifact to the end with 0xA2: handle a0, buffer a1,
-        // chunk a2, starting offset a3, length a4.
+        // chunk a2, starting offset a3, length a4. The hash covers the a3
+        // bytes already read to a5 first, then every chunk; at the end the
+        // digest goes to DATA+DIGEST.
         0x1004 => {
             let (mut total, mut calls, mut bad) = (0u64, 0u64, 0u64);
+            let mut hasher = Sha256::new();
+            if a[3] != 0 {
+                hasher.update(bytes(a[5], a[3]));
+            }
             loop {
                 let (rax, rdx) = syscall(0xA2, [a[0], a[1], a[2], 0, 0, 0]);
                 calls += 1;
                 if rax != 0 || rdx == 0 {
+                    if rax == 0 {
+                        for (i, word) in words(&hasher.finalize()).iter().enumerate() {
+                            wr(DIGEST + 8 * i as u64, *word);
+                        }
+                    }
                     return [rax, total, calls, bad, 0];
                 }
+                hasher.update(bytes(a[1], rdx));
                 for i in 0..rdx {
                     bad += u64::from(byte(a[1] + i) != pattern_byte(a[3] + total + i, a[4]));
                 }
@@ -163,6 +198,33 @@ fn execute(number: u64, a: [u64; 6]) -> [u64; 5] {
                 .filter(|i| byte(a[0] + i) != pattern_byte(a[2] + i, a[3]))
                 .count();
             [bad as u64, 0, 0, 0, 0]
+        }
+        // SHA-256 of [a0, a0+a1) as four little-endian words (known answers).
+        0x1009 => {
+            let [w0, w1, w2, w3] = words(&Sha256::digest(bytes(a[0], a[1])));
+            [0, w0, w1, w2, w3]
+        }
+        // Fill the artifact to the end with 0xA4 (R3c 2b, the ring-3 filler):
+        // handle a0, buffer a1, chunk a2, length a3 (multiples of 8). Each
+        // chunk is generated word by word in the private buffer; the last is
+        // exactly the rest, since `artifact_write` never clamps.
+        0x100A => {
+            let (mut total, mut calls) = (0u64, 0u64);
+            while total < a[3] {
+                let n = (a[3] - total).min(a[2]);
+                for i in 0..n / 8 {
+                    // SAFETY: Aligned word inside this probe's own buffer
+                    // range, chosen by the kernel script.
+                    unsafe { write_volatile((a[1] + 8 * i) as *mut u64, pattern(total / 8 + i)) };
+                }
+                let (rax, rdx) = syscall(0xA4, [a[0], a[1], n, 0, 0, 0]);
+                calls += 1;
+                if rax != 0 || rdx != n {
+                    return [rax, total, calls, 0, 0];
+                }
+                total += n;
+            }
+            [0, total, calls, 0, 0]
         }
         // Everything else is one raw system call.
         _ => {

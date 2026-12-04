@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "39d7056e2565104921db3da4971fc6f7fc0e8c4a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/k-legacy-session-guard-20261203",
+  "task": "K1c follow-up (A03, #536): crate-root compile_error! rejecting test-session-principal on the legacy m2 kernel (native-smp-legacy), which never compiles kernel/src/m2/m3.rs; the unreachable legacy arm of the m3.rs guard is removed; host test with two cargo check builds",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Build-time guard only, no runtime path change; no criterion is accepted by this change."
+}

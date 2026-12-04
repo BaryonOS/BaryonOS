@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Reproduce Q01 checks locally; never install tools or use runtime endpoints."""
+"""Reproduce Q01 checks locally; never install tools or use runtime endpoints.
+
+Only argv[0] is sanitised in the report; the stdout/stderr captures are written
+as produced, so a regeneration for publication must run under the neutral mount
+of ADR-SANITISATION-PROCEDURE-20261202.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -17,7 +22,10 @@ OUTPUT = ROOT / "verification"
 
 def recorded_argv(argv: list[str]) -> list[str]:
     """Record the tool name only, so reports never carry a local install path."""
-    return [Path(argv[0]).name, *argv[1:]]
+    if not argv:
+        raise ValueError("argv must name a tool")
+    # Split on both separators: Path() on a POSIX host keeps a Windows path whole.
+    return [argv[0].replace("\\", "/").rsplit("/", 1)[-1], *argv[1:]]
 
 
 def main() -> int:

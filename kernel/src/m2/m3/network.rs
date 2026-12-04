@@ -48,6 +48,9 @@ struct Runtime {
     fault: ResetFault,
     #[cfg(feature = "test-system-net-link")]
     link: link::Link,
+    /// FR-R02 BASE, once sampled (see `baseline`).
+    #[cfg(feature = "native-net-service")]
+    baseline: Option<kernel_core::net_baseline::Counts>,
 }
 static mut RUNTIME: Runtime = Runtime {
     device: None,
@@ -85,6 +88,8 @@ static mut RUNTIME: Runtime = Runtime {
     },
     #[cfg(feature = "test-system-net-link")]
     link: link::Link::NEW,
+    #[cfg(feature = "native-net-service")]
+    baseline: None,
 };
 fn runtime() -> &'static mut Runtime {
     // SAFETY: KERNEL held, IF=0, permanent service stack. No borrow survives
@@ -246,6 +251,8 @@ fn write(plans: &[Option<CopyPlan>; PARTS], bytes: &[u8]) {
     assert_eq!(at, bytes.len());
 }
 pub(super) fn syscall(s: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (i64, u64) {
+    #[cfg(feature = "native-net-service")]
+    baseline::base(s, slot);
     match call(s, slot, number, args) {
         Ok(v) => (0, v),
         Err(code) => {
@@ -525,6 +532,92 @@ pub(super) fn finished() -> bool {
         } else {
             r.reset_acks == 1
         }
+}
+/// FR-R02 broker baseline counts (docs/implementation/NET-BROKER-BASELINE-MARKER.md),
+/// slice 2: sample, print and, for a designated step-(4) client, judge.
+/// Read-only: no path leads back into broker, grant or engine state; serial
+/// output only.
+#[cfg(feature = "native-net-service")]
+pub(super) mod baseline {
+    use super::*;
+    use kernel_core::net_baseline::{verdict, Counts, Verdict};
+    /// The service's `Service::live_sockets()` report word: untrusted data
+    /// that may only fail a run. The handle count is kernel truth.
+    const SOCKETS: u64 = 672;
+    /// The service's shutdown word: set before it closes any handle.
+    const SHUTDOWN: u64 = 528;
+    /// The cycle's one step-(4) client slot, judged by R's (a)-(e) on #749:
+    /// app A in the positive baseline profile (app B is held until A exits);
+    /// every other profile keeps diagnostic AFTER lines only.
+    pub(in super::super) const DESIGNATED: Option<usize> =
+        if cfg!(feature = "test-net-service-baseline") {
+            Some(1)
+        } else {
+            None
+        };
+    fn counts(p: &Process) -> Counts {
+        Counts {
+            handles: m4::engine()
+                .process_usage(p.pid)
+                .ok()
+                .map(|u| u.handles as u64),
+            sockets: read_word(p.physical(DATA + SOCKETS)),
+        }
+    }
+    fn print(handles: &[u8], sockets: &[u8], c: Counts) {
+        // An unreadable engine record prints u64::MAX, never a plausible count;
+        // the verdict treats it as missing.
+        print_number(handles, c.handles.unwrap_or(u64::MAX));
+        print_number(sockets, c.sockets);
+    }
+    /// BASE: the network owner's first NIC syscall after its ready word (400).
+    /// That call is its first network action and precedes, on the same pass,
+    /// its first app receive; a timer poll could see the ready word only after
+    /// a request was already handled.
+    pub(super) fn base(s: &State, slot: usize) {
+        let p = &s.processes[slot];
+        if runtime().baseline.is_some()
+            || runtime().owner.map(|(pid, _, _)| pid) != Some(p.pid)
+            || read_word(p.physical(DATA + 400)) != 1
+        {
+            return;
+        }
+        let base = counts(p);
+        runtime().baseline = Some(base);
+        // A handled app request (432) means a network action preceded BASE.
+        if read_word(p.physical(DATA + 432)) != 0 {
+            serial::write(b"NETSVC:FAIL:BASELINE_LATE\n");
+            serial::exit(0x11)
+        }
+        print(
+            b"NETSVC:BASELINE:HANDLES:",
+            b"NETSVC:BASELINE:SOCKETS:",
+            base,
+        );
+    }
+    /// AFTER: at a client's exit, before its engine record dies. Without BASE
+    /// or once the service is gone (page and record released) there is no
+    /// sample: a diagnostic exit prints nothing, the designated client fails.
+    pub(in super::super) fn after(s: &State, service: usize, client: usize) {
+        let p = &s.processes[service];
+        let live = runtime().baseline.is_some() && p.status != Status::Dead;
+        let after = live.then(|| counts(p));
+        if let Some(c) = after {
+            print(b"NETSVC:AFTER:HANDLES:", b"NETSVC:AFTER:SOCKETS:", c);
+        }
+        if DESIGNATED == Some(client) {
+            let shutdown = if live {
+                read_word(p.physical(DATA + SHUTDOWN))
+            } else {
+                0
+            };
+            let v = verdict(runtime().baseline, after, shutdown);
+            serial::write(v.marker());
+            if v != Verdict::Pass {
+                serial::exit(0x11)
+            }
+        }
+    }
 }
 #[cfg(feature = "test-net-service-device-reset")]
 pub(super) fn arm_device_reset() {

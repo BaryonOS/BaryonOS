@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "source_commit": "30705c64f106bb0627444e4d92025ae6bedcfb30",
+  "source_fingerprint_version": 3,
+  "source_sha256": "10b88438aa23dd52199bd4855556f481839e25e6a66d0eb25275a0f40eef6d7d",
+  "kernel_feature": "test-h03-audio-bootstrap",
+  "profile": "pc-q35-8.2/qemu64/TCG/1CPU/256MiB",
+  "qemu_version": "10.2.1",
+  "started_utc": "2026-12-04T07:57:09.704048+00:00",
+  "duration_s": 1.2220055590000811,
+  "required_markers": ["BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "M2:PASS", "H03:BOOTSTRAP:PASS"],
+  "observed_markers": ["BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "ACPI:UNAVAILABLE:NO_DMAR", "DEVICE-EXECUTION:BLOCKED:ADAPTER_ABSENT", "KS-03:PASS", "M2:PASS", "H03:BOOTSTRAP:PASS"],
+  "raw_qemu_exit": 33,
+  "expected_exit": 33,
+  "timed_out": false,
+  "artifact_binding_passed": true,
+  "passed": true,
+  "artifact_sha256": {
+    "kernel": "b9ea2614ed1c7b81cb7e38add89f7ead0fbe41a10f2ab082bc0ff1e9e3ecfa19",
+    "loader": "0065fdf6899b18282f517e265d33db97743126f744f0e0bc9accf2c09e274625",
+    "ovmf_code": "0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730",
+    "ovmf_vars_template": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+  },
+  "raw_serial_sha256": "ca09577f88512609ba7121b1febd2c0de25ec9141e175621e5c9808829bea7a9",
+  "raw_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

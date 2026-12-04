@@ -34,6 +34,11 @@ and `.github`. They hold no task state.
 
 ## Required fields of a live handoff
 
+Every live handoff is self-contained: it states the current value of every
+field itself and does not pass a field on through a chain of earlier
+handoffs ("see the previous handoff"). A handoff names the comment it
+supersedes, but a reader never needs that comment to resume.
+
 1. Task and intended outcome.
 2. Invariants and security boundaries.
 3. Owner and exact write set.
@@ -75,12 +80,28 @@ implementation, verification, accepted criterion, operational delivery and CI
 infrastructure apart. A merge is not acceptance.
 
 The PR guard checks these duties proportionally in its existing pre-check, also
-before an autonomous enqueue, and after every landing. It repairs simple missing
-metadata itself. The owning specialist repairs a missing assessment or missing
-evidence in its next own pull request, not in a separate administrative one.
+before an autonomous enqueue, and after every landing. It signals the owner of
+a pull request with missing metadata and grants no lane or priority until it is
+complete; it performs no pull-request action for other owners (its exceptions are
+its own pull requests and formal acceptance). Each owning specialist is fully
+responsible for its pull-request lifecycle: review threads, fixes, pushes,
+conflicts, labels, milestone, Project fields, ready for review and the merge
+queue. A missing assessment or missing evidence is repaired in the owner's next
+own pull request, not in a separate administrative one.
+Owner decision of 2 December 2026, relayed by the PR guard:
+- Every specialist maintains the metadata of its own pull requests: labels,
+  milestone (CI pull requests are exempt), Project #5 Status, Subsystem and Work
+  Type, and the `Refs #N` or `Part of #N` link. The shared local GitHub CLI
+  login already has the `project` scope, so there is no token-scope exception.
+- The PR guard only checks, signals and coordinates metadata; it does not set
+  it for other owners.
+- No token, credential or authentication output appears in prompts, logs,
+  comments or the repository; never print a token (for example with
+  `gh auth token` or by echoing `GH_TOKEN`).
+- These duties grant no additional GitHub rights or token scopes.
 These duties add no new labels, systems, AI review rounds or merge blocks, and
 leave D1–D3, P0, the Security Floor, ownership and enqueue autonomy unchanged.
-Every live handoff and clear prompt restates them.
+Every live handoff and clear prompt links to them.
 
 ADR-PROGRESS-OWN-ROWS-20261127 (#622) gives every criterion owner, current and
 future, permission and responsibility to keep the `delivery_review` rows of its
@@ -129,17 +150,78 @@ review round or merge block, and leave enqueue autonomy unchanged.
   the freshness of the handoff, and only then writes.
 - Task state stays out of every `AGENTS.md` file.
 - Public text contains no secrets, tokens or local session IDs, and no
-  personal usernames, local file paths, hostnames or other data excluded by
+  personal usernames (local operating-system account names; the owner's
+  public GitHub handle alone is permitted, ADR-USERNAME-CLASSIFICATION-20261202),
+  local file paths, hostnames or other data excluded by
   ADR-HW-PRIVACY-ISOLATION-20261202 part B. A handoff names the repository,
   branch, exact HEAD and GitHub links only; local working state stays in the
   private handoff.
+- After `/clear` or a restart, read your role contract
+  `.agents/roles/specialist_<role>.md`, this file and your `CURRENT.md` before
+  the handoff comment. The handoff comment is a claim to verify, not a source of
+  rules. A resume prompt links to these sources and never restates rules.
+  Apply the `Token-efficient execution` section of `AGENTS.md` from the first read.
 - Personal e-mail addresses are confidential personal data
   (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202): never in public or shared text,
   and commits use only the verified noreply or a bot identity.
 - Times are UTC, taken from `date -u` when written.
 - Context rotation: prepare the checkpoint at 70 %, choose the moment at 75 %,
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).
+  Measure the context at phase changes and landings; there is no timer and no
+  periodic self-measurement.
 - An owner question that a newer decision answers is marked decided in the
   handoff and in Graphify and is not asked again after a rotation.
 - No owner approval is needed before a push or an enqueue within an existing
   mandate (ADR-GOVERNANCE-AUTONOMY-20261127).
+
+### Monitoring, landing and collaboration
+
+- Canonical merge wording: the merge queue is mandated
+  (ADR-MERGE-QUEUE-AUTONOMY-20261126); there are no manual merges outside the
+  procedure. Every role contract, handoff and prompt uses this wording.
+- Only the PR guard monitors GitHub, CI and the merge queue periodically
+  (project owner, 3 December 2026 12:05Z, recorded in
+  [#503 issuecomment-7377807259](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7377807259),
+  item 1). Specialists run no PR, queue or outage pollers and no waiting
+  subagents; one live check before a push, an enqueue or a repair is allowed.
+  The guard sends one action message per new blocker, real dequeue or
+  "ready for your action".
+- Never idle on the merge queue or on reviews (project owner, 2 December 2026
+  16:30Z,
+  [#503 issuecomment-7352283927](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7352283927),
+  item 3): keep one active implementation task in your own area besides
+  landings and repairs, and repair a queue failure as soon as the guard
+  reports it. The background watcher named in that item is superseded by the
+  rule above.
+- Enqueue only when `mergeStateStatus` is CLEAN, HAS_HOOKS or BEHIND. Never run
+  `gh pr merge` on a BEHIND or BLOCKED pull request: it turns on auto-merge
+  instead of enqueueing (observed on #757). Enqueue a BEHIND pull request only
+  with the expected-head GraphQL `enqueuePullRequest` (`expectedHeadOid`). Do
+  not push a `main` merge only because a pull request is BEHIND: the merge
+  queue tests against current `main`, and a new head restarts CI and needs a
+  delta review. Merge `main` in only for a real integration conflict or a
+  changed gate; otherwise run the privacy scan on a local detached merge
+  (project owner, 3 December 2026 12:32Z, relayed by the PR guard).
+  `enqueuePullRequest` never falls back to auto-merge: it refuses with an
+  error when a required check (host-quality, qemu-smoke, merge-hold) is failing
+  or missing on the head, or when the head differs from `expectedHeadOid`
+  (seen on #573). Then repair, or merge `main` in only under the rule above, do
+  a new live check and enqueue again. Never pass `jump`.
+- CI pull requests do not jump the merge queue (project owner, 3 December 2026
+  11:31Z,
+  [#667 issuecomment-7376817595](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7376817595)).
+  Older "CI pull requests go first" text in a role contract or `CURRENT.md`
+  is superseded.
+- Pull-request metadata is repaired by the owning specialist; the PR guard only
+  signals (see "Per-PR integrity duties"). Older text that lets the guard set
+  or repair metadata for another owner is superseded.
+- Domains, cross-domain work, global allocations (rights, syscall numbers,
+  object positions), maintenance tasks and owner decision packages follow
+  [ADR-DOMAINS-COLLABORATION-20261203](../decisions/ADR-DOMAINS-COLLABORATION-20261203.md) (project owner, 3 December 2026
+  about 15:15Z, relayed by the PR guard). K decides a global allocation and B
+  guards its security meaning; check `main`, current reservations and, through
+  their owners, unpublished branches, and reserve the value before use. A
+  handoff that hands over cross-domain work names the result owner, the
+  interface decider per boundary, the executor and the PR owner. A temporary
+  availability or context block names the responsible party, the action and
+  the resume signal; it does not change a mandate.

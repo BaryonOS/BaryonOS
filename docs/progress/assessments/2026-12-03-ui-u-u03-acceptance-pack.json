@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "849ff6de265802f727cfecbd207802996cbca821",
+  "assessment_basis": "parent_commit",
+  "branch": "ui-u03-acceptance-pack",
+  "task": "UI-U GOLF U03-6 (#667): U03 acceptance pack on CI's receipt for #719; #848 writable rename and commit mapping",
+  "previous_score": 46,
+  "criteria": [
+    "U03"
+  ],
+  "summary": "46/100 unchanged. The pack maps every U03 acceptance element (open, edit, rename, organize; correct permissions; specific deny copy; visible read-only state; correct history and location; refusals that leave stored data unchanged) to evidence: the hosted merge_group run 47180597482 at the landed commit 1f625139 (#719; write 10 phases, cold reopen 4, read-only 9, raw exit 33 each, every phase a full frame match against the host-rendered controller image), host tests and the local negative control. It references CI's receipt (#845, landed as 8dc1f0f2) instead of copying hashes. #848 (landed as 849ff6de, merge_group run 47194241814: write 11, cold 4, read-only 9, raw exit 33 each) adds the native writable rename of a saved document; its commit is shown by SAVE_ACKS=3, revision 5 on the stopped disk and the cold reopen under the new name, as the probe prints no COMMITS word. Stated limits: no native phase shows the read-only mode before a refused action (host test only); compact History and collection-name controls stay with #630 under U05. U03 stays open until the PR guard decides on formal acceptance; no human trial has run (U06). Evidence: docs/verification/u03-acceptance-pack-20261203/README.md."
+}
