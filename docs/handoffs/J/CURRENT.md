@@ -70,6 +70,10 @@ three exact raster-resource inclusions, traces their font and crate sources,
 and records the OFL basis. Its J-50 dossier verdict is conditional on the
 original upstream text and corrected 0.4.0 notice; other suspected material
 and unmatched glyph retention remain open.
+The [targeted XChaCha20-Poly1305 patent screen](../../legal/j10-patents-xchacha.md)
+compares three US/EP grant publications with the pinned keyring source. It
+records technical distinctions but no clearance: NL territorial status,
+complete linked-code mapping and other risky techniques remain open.
 The [SPDX 2.3.1 file-level draft](../../legal/j30-spdx-file-draft.json)
 validates structurally against the pinned official schema and covers all 20
 package files. Its 20 `NOASSERTION` values have explicit
