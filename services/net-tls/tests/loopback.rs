@@ -1294,7 +1294,7 @@ fn p3_requires_chain_name_pin_and_current_generation_before_data() {
     let server_pin = pin(&server, 1);
     let client_pin = pin(&client, 1);
     let wrong_pin = p3::PeerPin::new(NonZeroU64::MIN, [0; 32]);
-    let build = |name: &'static str, server_pin, client_pin, server_identity: &Identity| {
+    let configs = |name: &'static str, server_pin, client_pin, server_identity: &Identity| {
         let (client_config, client_gate) = p3::client_config(
             Box::leak(Box::new(Provider::new(key_service_random(false).0))),
             Arc::new(FixedTestTime),
@@ -1314,15 +1314,26 @@ fn p3_requires_chain_name_pin_and_current_generation_before_data() {
             server_identity.certified(),
         )
         .unwrap();
+        ((client_config, client_gate), (server_config, server_gate))
+    };
+    let build = |name, server_pin, client_pin, server_identity: &Identity| {
+        let ((client, client_gate), (server, server_gate)) =
+            configs(name, server_pin, client_pin, server_identity);
         (
-            handshake_with(client_config, server_config, &[]),
+            handshake_with(client, server, &[]),
             client_gate,
             server_gate,
         )
     };
 
-    let (mut positive, client_gate, server_gate) =
-        build(SERVER_NAME, server_pin, client_pin, &server);
+    let ((client_config, client_gate), (server_config, server_gate)) =
+        configs(SERVER_NAME, server_pin, client_pin, &server);
+    p3_unbuffered_exchange(
+        (client_config.clone(), &client_gate, server_pin),
+        (server_config.clone(), &server_gate, client_pin),
+        pin(&server, 2),
+    );
+    let mut positive = handshake_with(client_config, server_config, &[]);
     assert_eq!(positive.client_error, None);
     assert_eq!(positive.server_error, None);
     assert_eq!(client_gate.accept(&positive.client, server_pin), Ok(()));
@@ -1409,4 +1420,123 @@ fn p3_requires_chain_name_pin_and_current_generation_before_data() {
     );
     assert!(plaintext(&mut unpinned_client.client).is_empty());
     assert!(plaintext(&mut unpinned_client.server).is_empty());
+}
+
+#[cfg(feature = "p3-test")]
+fn p3_unbuffered_exchange(
+    client_fixture: (ClientConfig, &profile::p3::PeerGate, profile::p3::PeerPin),
+    server_fixture: (ServerConfig, &profile::p3::PeerGate, profile::p3::PeerPin),
+    newer_server_pin: profile::p3::PeerPin,
+) {
+    use rustls::client::UnbufferedClientConnection;
+    use rustls::unbuffered::ConnectionState;
+
+    // NET1's 256-byte envelope has a 48-byte header.
+    const NET1_DATA: usize = 208;
+    let (client_config, client_gate, server_pin) = client_fixture;
+    let (server_config, server_gate, client_pin) = server_fixture;
+    let mut client = UnbufferedClientConnection::new(
+        Arc::new(client_config),
+        ServerName::try_from(SERVER_NAME).unwrap(),
+    )
+    .unwrap();
+    let mut server = ServerConnection::new(Arc::new(server_config)).unwrap();
+    let feed_server = |server: &mut ServerConnection, bytes: &[u8]| {
+        for mut fragment in bytes.chunks(NET1_DATA) {
+            let length = fragment.len();
+            assert_eq!(server.read_tls(&mut fragment).unwrap(), length);
+            server.process_new_packets().unwrap();
+        }
+    };
+    let mut encoded = [0; 17_000];
+    let mut outgoing = Vec::new();
+    let mut incoming = Vec::new();
+    let mut from_server = Vec::new();
+    let mut fragments = 0;
+    let mut fragmented_client_flight = false;
+
+    for _ in 0..256 {
+        let status = client.process_tls_records(&mut incoming);
+        let discard = status.discard;
+        let needs_input = match status.state.unwrap() {
+            ConnectionState::EncodeTlsData(mut handshaking) => {
+                let size = handshaking.encode(&mut encoded).unwrap();
+                outgoing.extend_from_slice(&encoded[..size]);
+                false
+            }
+            ConnectionState::TransmitTlsData(handshaking) => {
+                assert!(!outgoing.is_empty());
+                fragmented_client_flight |= outgoing.len() > NET1_DATA;
+                feed_server(&mut server, &outgoing);
+                outgoing.clear();
+                handshaking.done();
+                false
+            }
+            ConnectionState::BlockedHandshake | ConnectionState::WriteTraffic(_) => true,
+            state => panic!("unexpected handshake state: {state:?}"),
+        };
+        incoming.drain(..discard);
+
+        while server.wants_write() {
+            server.write_tls(&mut from_server).unwrap();
+        }
+        if !client.is_handshaking() && !server.is_handshaking() && outgoing.is_empty() {
+            assert!(incoming.is_empty());
+            assert!(from_server.is_empty());
+            break;
+        }
+        if needs_input {
+            assert!(!from_server.is_empty());
+            let end = from_server.len().min(NET1_DATA);
+            incoming.extend(from_server.drain(..end));
+            fragments += 1;
+        }
+    }
+
+    assert!(fragmented_client_flight);
+    assert!(fragments > 1);
+    assert_eq!(client_gate.accept(&client, server_pin), Ok(()));
+    assert_eq!(server_gate.accept(&server, client_pin), Ok(()));
+    let status = client.process_tls_records(&mut incoming);
+    assert_eq!(status.discard, 0);
+    let ConnectionState::WriteTraffic(mut write) = status.state.unwrap() else {
+        panic!("client must be ready to write after both gates accept");
+    };
+    let payload = [0xab; NET1_DATA * 3];
+    let size = write.encrypt(&payload, &mut encoded).unwrap();
+    feed_server(&mut server, &encoded[..size]);
+    let mut received = [0; NET1_DATA * 3];
+    server.reader().read_exact(&mut received).unwrap();
+    assert_eq!(received, payload);
+
+    assert_eq!(server_gate.accept(&server, client_pin), Ok(()));
+    server.writer().write_all(&received).unwrap();
+    while server.wants_write() {
+        server.write_tls(&mut from_server).unwrap();
+    }
+    let mut reply = Vec::new();
+    for fragment in from_server.chunks(NET1_DATA) {
+        assert_eq!(client_gate.accept(&client, server_pin), Ok(()));
+        incoming.extend_from_slice(fragment);
+        let status = client.process_tls_records(&mut incoming);
+        let discard = status.discard;
+        match status.state.unwrap() {
+            ConnectionState::ReadTraffic(mut read) => {
+                while let Some(record) = read.next_record() {
+                    let record = record.unwrap();
+                    assert_eq!(record.discard, 0);
+                    reply.extend_from_slice(record.payload);
+                }
+            }
+            ConnectionState::WriteTraffic(_) => assert!(reply.is_empty()),
+            state => panic!("unexpected application state: {state:?}"),
+        }
+        incoming.drain(..discard);
+    }
+    assert!(incoming.is_empty());
+    assert_eq!(reply, payload);
+    assert_eq!(
+        client_gate.accept(&client, newer_server_pin),
+        Err(Refusal::Peer)
+    );
 }
