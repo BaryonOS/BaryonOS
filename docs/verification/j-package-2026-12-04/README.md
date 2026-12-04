@@ -1,0 +1,34 @@
+# Selected image package-entry provenance
+
+**Source:** `7c42143e63d06b5487a0a48542f97f59f6082bb0`.
+**Artifact:** Actions artifact `15768601508` from run `47190811676`.
+**Recorded:** 2026-12-04 UTC.
+
+`audit_package.py` reopens the exact downloaded outer archive, verifies its
+SHA-256 and the inner package SHA-256 against the [J-00 identity](../../legal/j00-build-identity.json),
+and checks all 20 inner files against `manifest.json`. It reads the two static
+copy tables from the packager at the selected source commit and compares all
+ten copied repository files byte for byte with their packaged entries. The
+[result](../../legal/j20-package-files.json) records the route and SHA-256 for
+every entry. Six firmware or copyright inputs are identified by their
+packager routes and versioned package records; four entries are generated or
+copied from build output. The package record does not claim that every external
+copyright input has independently been recovered from its upstream package.
+
+Executed command (exit 0):
+
+```text
+python3 -B docs/verification/j-package-2026-12-04/audit_package.py SOURCE_CHECKOUT ARTIFACT_ZIP
+```
+
+This command requires the source checkout HEAD to equal the selected commit.
+It also rejects tracked edits in that checkout. Pointing it at the J dossier
+checkout instead of the selected source checkout returned exit 1, as intended.
+The audit's result is checked against the committed JSON record, so either a
+changed package or a changed record is rejected. The independent image-byte
+recheck remains in [the earlier receipt](../j-image-2026-12-03/README.md).
+
+**Evidence limit:** File routes and exact copied bytes do not establish which
+Rust code survived linking, the full firmware module graph, original upstream
+licence texts for every component, or a reproduced package hash. Those remain
+open J-50 conditions.

@@ -34,7 +34,12 @@ embedded ELF identities. The [build comparison](../../legal/j20-rebuild-comparis
 then built the same source twice in a second environment. Both local outputs
 match each other and the recorded source fingerprint; the loader matches the
 published image, while the kernel and all seven embedded ELF files differ.
-The cause and R03 reproduction remain open.
+The cause and R03 reproduction remain open. The
+[20-entry package map](../../legal/j20-package-files.json) reconciles every
+top-level file with the exact packager route, manifest digest and selected
+source commit; ten repository files match the packaged bytes. This is a
+file-level map. Complete linked-crate, firmware-module and generated-output
+provenance remains open.
 
 J-10 [F1](../../legal/j10-f1-public-qemu-apt.md) assesses the public
 `ci-qemu-apt-20261111-r2` release; [F2](../../legal/j10-f2-ovmf-source.md)
