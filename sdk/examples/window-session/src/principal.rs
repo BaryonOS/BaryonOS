@@ -250,6 +250,32 @@ impl<B: AuthBroker, K: SessionCalls> PrincipalBroker<B, K> {
         self.principal.sign_out()
     }
 
+    /// Retire the other session only when one session is active and one locked.
+    /// The trusted caller must cut its input and deny its pending prompts first.
+    pub fn sign_out_other_locked(&mut self) -> Result<u64, Error> {
+        let held = &self.principal.held;
+        if held
+            .iter()
+            .flatten()
+            .filter(|session| session.active)
+            .count()
+            != 1
+            || held
+                .iter()
+                .flatten()
+                .filter(|session| !session.active)
+                .count()
+                != 1
+        {
+            return Err(Error::NoSession);
+        }
+        let index = self
+            .principal
+            .find(|session| !session.active)
+            .ok_or(Error::NoSession)?;
+        self.principal.retire_at(index)
+    }
+
     /// Retire all held sessions when replacing or resetting the trusted flow.
     pub fn retire_all(&mut self) -> Result<(), Error> {
         self.principal.retire_all()

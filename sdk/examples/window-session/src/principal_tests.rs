@@ -251,6 +251,57 @@ fn sign_out_retires_and_the_next_sign_in_gets_a_new_generation() {
 }
 
 #[test]
+fn signing_out_the_other_locked_session_preserves_the_active_session() {
+    let (mut flow, mut b) = (SessionFlow::new(), broker());
+    sign_in(&mut flow, &mut b, 7);
+    flow.lock().unwrap();
+    flow.unlock().unwrap();
+    flow.cancel().unwrap();
+    sign_in(&mut flow, &mut b, 8);
+    let (first, second) = (1 << 32, 1 | 1 << 32);
+    let before = model(&b).log.len();
+    assert_eq!(b.sign_out_other_locked(), Ok(0));
+    assert_eq!(model(&b).live(first), Err(Refusal::Revoked));
+    assert_eq!(model(&b).live(second), Ok(1));
+    assert_eq!(model(&b).slots[1].state, ACTIVE);
+    assert_eq!(b.principal.active(), Some((second, user(8))));
+    assert_eq!(model(&b).log[before..], [Call::Retire(first)]);
+    let before = model(&b).log.len();
+    assert_eq!(b.sign_out_other_locked(), Err(Error::NoSession));
+    assert_eq!(model(&b).log.len(), before);
+}
+
+#[test]
+fn other_locked_sign_out_refuses_ambiguity_and_retries_retirement_failure() {
+    let (mut flow, mut b) = (SessionFlow::new(), broker());
+    sign_in(&mut flow, &mut b, 7);
+    flow.lock().unwrap();
+    flow.unlock().unwrap();
+    flow.cancel().unwrap();
+    sign_in(&mut flow, &mut b, 8);
+    b.principal.kernel.retire_error = Some(Refusal::Other(-5));
+    assert_eq!(
+        b.sign_out_other_locked(),
+        Err(Error::Kernel(Refusal::Other(-5)))
+    );
+    assert_eq!(model(&b).slots.map(|slot| slot.state), [LOCKED, ACTIVE]);
+    b.principal.kernel.retire_error = None;
+    assert_eq!(b.sign_out_other_locked(), Ok(0));
+
+    let (mut flow, mut b) = (SessionFlow::new(), broker());
+    sign_in(&mut flow, &mut b, 7);
+    flow.lock().unwrap();
+    flow.unlock().unwrap();
+    flow.cancel().unwrap();
+    sign_in(&mut flow, &mut b, 8);
+    b.lock().unwrap();
+    let before = model(&b).log.len();
+    assert_eq!(b.sign_out_other_locked(), Err(Error::NoSession));
+    assert_eq!(model(&b).log.len(), before);
+    assert_eq!(model(&b).slots.map(|slot| slot.state), [LOCKED, LOCKED]);
+}
+
+#[test]
 fn stale_generation_is_forgotten_and_never_unlocks() {
     let (mut flow, mut b) = (SessionFlow::new(), broker());
     sign_in(&mut flow, &mut b, 7);
