@@ -65,6 +65,11 @@ lines attributed by Git blame to identities other than the source-commit
 author. These are a bounded evidence-request set, not proof of distinct legal
 contributors or of their rights. Rights and copied-material review remain
 open.
+The [Noto material investigation](../../legal/j10-copying-noto.md) identifies
+three exact raster-resource inclusions, traces their font and crate sources,
+and records the OFL basis. Its J-50 dossier verdict is conditional on the
+original upstream text and corrected 0.4.0 notice; other suspected material
+and unmatched glyph retention remain open.
 The [SPDX 2.3.1 file-level draft](../../legal/j30-spdx-file-draft.json)
 validates structurally against the pinned official schema and covers all 20
 package files. Its 20 `NOASSERTION` values have explicit
