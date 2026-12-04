@@ -2,6 +2,8 @@
 """Run an isolated, networkless QEMU guest and retain raw evidence."""
 from __future__ import annotations
 import argparse
+from contextlib import ExitStack
+import hashlib
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -50,25 +52,47 @@ def is_success(returncode, stdout, timed_out=False, *, required_markers=MARKERS,
 ARTIFACT_IMAGE_BYTES = 24573 * 512
 
 
-def snapshot_artifact_image(image, destination):
-    """Copy one regular TEST image under BUILD/run without following links."""
-    root = BUILD / "run"
-    candidate = Path(os.path.abspath(image))
-    root_absolute = Path(os.path.abspath(root))
+def _open_directory_beneath_root(path):
+    """Open a directory under the checkout without following any component."""
     try:
-        parts = candidate.relative_to(root_absolute).parts
+        parts = Path(os.path.abspath(path)).relative_to(Path(os.path.abspath(ROOT))).parts
+    except ValueError as exc:
+        raise ValueError("directory must be inside the checkout") from exc
+    flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_DIRECTORY
+    directory = os.open(ROOT, flags)
+    try:
+        for part in parts:
+            next_directory = os.open(part, flags, dir_fd=directory)
+            os.close(directory)
+            directory = next_directory
+        return directory
+    except BaseException:
+        os.close(directory)
+        raise
+
+
+def _fd_sha256(descriptor):
+    digest = hashlib.sha256()
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    while chunk := os.read(descriptor, 1024 * 1024):
+        digest.update(chunk)
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    return digest.hexdigest()
+
+
+def snapshot_artifact_image(image, destination_directory):
+    """Snapshot a regular TEST image and return its pinned read-only descriptor."""
+    root = Path(os.path.abspath(BUILD / "run"))
+    try:
+        parts = Path(os.path.abspath(image)).relative_to(root).parts
     except ValueError as exc:
         raise ValueError("artifact image must be under the active build/run") from exc
     if not parts:
         raise ValueError("artifact image must be a regular file")
     flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
+    directory = _open_directory_beneath_root(root)
     try:
-        root_parts = root_absolute.relative_to(Path(os.path.abspath(ROOT))).parts
-    except ValueError as exc:
-        raise ValueError("active build/run must be inside the checkout") from exc
-    directory = os.open(ROOT, flags | os.O_DIRECTORY)
-    try:
-        for part in (*root_parts, *parts[:-1]):
+        for part in parts[:-1]:
             next_directory = os.open(part, flags | os.O_DIRECTORY, dir_fd=directory)
             os.close(directory)
             directory = next_directory
@@ -77,27 +101,41 @@ def snapshot_artifact_image(image, destination):
             before = os.fstat(descriptor)
             if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size != ARTIFACT_IMAGE_BYTES:
                 raise ValueError("artifact image must be a single-link regular 24573-sector TEST file")
-            remaining = ARTIFACT_IMAGE_BYTES
-            with destination.open("xb") as target:
-                while remaining:
-                    chunk = os.read(descriptor, min(1024 * 1024, remaining))
-                    if not chunk:
-                        raise ValueError("artifact image ended during snapshot")
-                    target.write(chunk)
-                    remaining -= len(chunk)
-                if os.read(descriptor, 1):
-                    raise ValueError("artifact image grew during snapshot")
+            output = os.open("artifact-image.raw", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                             0o600, dir_fd=destination_directory)
+            try:
+                identity = os.fstat(output)
+                remaining = ARTIFACT_IMAGE_BYTES
+                with os.fdopen(output, "wb", closefd=False) as target:
+                    while remaining:
+                        chunk = os.read(descriptor, min(1024 * 1024, remaining))
+                        if not chunk:
+                            raise ValueError("artifact image ended during snapshot")
+                        target.write(chunk)
+                        remaining -= len(chunk)
+                    if os.read(descriptor, 1):
+                        raise ValueError("artifact image grew during snapshot")
+            finally:
+                os.close(output)
             after = os.fstat(descriptor)
             if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
                     after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
                 raise ValueError("artifact image changed while being snapshotted")
-            if destination.stat().st_size != ARTIFACT_IMAGE_BYTES:
-                raise ValueError("artifact image snapshot is incomplete")
+            pinned = os.open("artifact-image.raw", flags, dir_fd=destination_directory)
+            pinned_info = os.fstat(pinned)
+            if (identity.st_dev, identity.st_ino, pinned_info.st_size, pinned_info.st_nlink) != (
+                    pinned_info.st_dev, pinned_info.st_ino, ARTIFACT_IMAGE_BYTES, 1):
+                os.close(pinned)
+                raise ValueError("artifact snapshot identity changed")
+            try:
+                return pinned, _fd_sha256(pinned)
+            except BaseException:
+                os.close(pinned)
+                raise
         finally:
             os.close(descriptor)
     finally:
         os.close(directory)
-    return sha256(destination)
 
 
 def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
@@ -176,192 +214,209 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
     if not source.is_relative_to(BUILD.resolve()):
         raise ValueError("ESP must be a generated directory under build/")
     run_dir = BUILD / "run" / f"{label}-{uuid.uuid4().hex[:10]}"
-    run_dir.mkdir(parents=True)
-    artifact_image = None
-    if artifact_readonly_image is not None:
-        artifact_image = run_dir / "artifact-image.raw"
-        artifact_image_initial = snapshot_artifact_image(artifact_readonly_image, artifact_image)
-    hid_volume = None
-    if hid_input_probe:
-        from volume_disk import create_image
-        rom = Path(vga_rom)
-        info = rom.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 1 << 20:
-            raise ValueError("HID VGA ROM must be a bounded regular file")
-        shutil.copy2(rom, run_dir / "VGA.rom")
-        hid_volume = run_dir / "volume.img"
-        create_image(hid_volume, "empty")
-        hid_volume_initial = sha256(hid_volume)
-    seeded_volume = None
-    if volume_variant is not None:
-        # A03-T2c-2: a fresh generated image, attached writable so that only the
-        # guest's read-only enforcement keeps it unchanged.
-        from volume_disk import create_image
-        if (hid_input_probe or m5_case is not None or xhci_case is not None
-                or usb_hid_case is not None):
-            raise ValueError("a seeded volume excludes the HID, M5, xHCI and USB fixtures at 00:05.0")
-        seeded_volume = run_dir / "volume.img"
-        create_image(seeded_volume, volume_variant)
-        seeded_volume_initial = sha256(seeded_volume)
-    disk_path, disk_info = None, None
-    if m5_case is not None:
-        from build import M5_CASES
-        from m5_disk import create_disk
-        if m5_case not in ("read",) + M5_CASES:
-            raise ValueError("Unknown M5 case")
-        disk_path, disk_info = create_disk(run_dir, m5_seed)
-    shutil.copytree(source, run_dir / "esp")
-    expected_artifacts = {}
-    for name, expected in (("esp/kernel.elf", expected_kernel_sha256),
-                           ("esp/EFI/BOOT/BOOTX64.EFI", expected_loader_sha256)):
-        if expected is not None:
-            actual = sha256(run_dir / name)
-            if actual != expected:
-                raise ValueError(f"Snapshotted artifact SHA256 mismatch: {name}; expected={expected}; actual={actual}")
-            expected_artifacts[name] = expected
-    shutil.copy2(variables, run_dir / "OVMF_VARS.template.fd")
-    shutil.copy2(run_dir / "OVMF_VARS.template.fd", run_dir / "OVMF_VARS.fd")
-    shutil.copy2(code, run_dir / "OVMF_CODE.fd")
-    # Use paths relative to cwd: drive-letter colons and commas are not passed
-    # through QEMU's file-option parser, and the FAT tree cannot change mid-run.
-    run_rel = run_dir.relative_to(ROOT).as_posix()
-    args = [qemu, "-machine", machine, "-accel", f"tcg,thread={tcg_threads}", "-cpu", "qemu64", "-smp", str(cpus), "-m", f"{memory_mib}M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
-            "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={run_rel}/OVMF_CODE.fd",
-            "-drive", f"if=pflash,unit=1,format=raw,file={run_rel}/OVMF_VARS.fd",
-            "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{run_rel}/esp",
-            "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"]
-    args += rtc_arguments
-    if virtio_rng:
-        # TEST entropy for firmware EFI_RNG_PROTOCOL (U25); host urandom, rate-bounded.
-        args += ["-object", "rng-random,id=rng0,filename=/dev/urandom",
-                 "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
-    if xhci_case is not None:
-        if xhci_case != "no-dmar":
-            args += ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39"]
-        args += ["-device", "qemu-xhci,id=h02-xhci,bus=pcie.0,addr=0x5,p2=1,p3=1"]
-    if usb_hid_case is not None:
-        port1 = ["-device", "usb-kbd,id=hid-kbd,bus=xhci.0,port=1,usb_version=1"]
-        if usb_hid_case.startswith("refuse-"):
-            from run_usb_hid import refused_device
-            if usb_hid_case == "refuse-storage":
-                # Disposable, zeroed and private to this run; never a host disk.
-                (run_dir / "usb-storage.img").write_bytes(bytes(1 << 20))
-            port1 = refused_device(usb_hid_case, f"{run_rel}/usb-storage.img")
-        args += ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39",
-                 "-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=0x5,p2=2,p3=0", *port1,
-                 "-device", "usb-mouse,id=hid-mouse,bus=xhci.0,port=2,usb_version=1"]
-    if hid_input_probe:
-        args += ["-device", f"VGA,vgamem_mb=16,romfile={run_rel}/VGA.rom",
-                 "-object", "rng-random,id=rng0,filename=/dev/urandom",
-                 "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-                 "-drive", f"if=none,id=volume,format=raw,cache=writeback,file={run_rel}/volume.img",
-                 "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
-    if seeded_volume is not None:
-        args += ["-drive", f"if=none,id=volume,format=raw,cache=writeback,file={run_rel}/volume.img",
-                 "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
-    if artifact_image is not None:
-        args += ["-drive", f"if=none,id=artifact-test,format=raw,readonly=on,file={run_rel}/artifact-image.raw",
-                 "-device", "virtio-blk-pci,drive=artifact-test,id=artifactblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-ARTIFACT-TEST"]
-    if reboot_on_reset:
-        # Overrides -no-reboot: a reset re-runs firmware (second EBS marker)
-        # instead of exiting 0, so raw exit 0 can only mean guest poweroff.
-        args += ["-action", "reboot=reset"]
-    for table in acpi_tables:
-        # Generated firmware-table fixtures only, never host ACPI tables.
-        table = Path(table).resolve(strict=True)
-        if not table.is_relative_to(BUILD.resolve()) or not table.is_file():
-            raise ValueError("ACPI table fixtures must be generated files under this build root")
-        args += ["-acpitable", f"file={table.relative_to(ROOT).as_posix()}"]
-    if tpm_socket is not None:
-        control = Path(tpm_socket).resolve(strict=True)
-        if not control.is_relative_to(BUILD.resolve()) or not control.is_socket():
-            raise ValueError("TPM control must be a generated Unix socket under this build root")
-        args += ["-chardev", f"socket,id=tpmsock,path={control.relative_to(ROOT).as_posix()}",
-                 "-tpmdev", "emulator,id=tpm0,chardev=tpmsock",
-                 "-device", "tpm-crb,tpmdev=tpm0"]
-    if m5_case is not None and m5_case != "no-device":
-        args += ["-drive", f"if=none,id=m5-test,format=raw,readonly=on,file={run_rel}/test-disk.img",
-                 "-device", "virtio-blk-pci,drive=m5-test,id=m5blk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-M5-TEST"]
-    share = Path(qemu).parent / "share"
-    if share.is_dir():
-        args += ["-L", str(share)]
-    version = subprocess.check_output([qemu, "--version"], env=env, text=True).strip()
-    start = time.monotonic()
-    started = datetime.now(timezone.utc).isoformat()
-    timed_out = False
-    usb_control = None
-    s3_control = None
-    try:
-        if s3_case is not None:
-            from run_sleep import controlled_guest as s3_guest
-            s3_control = s3_guest(args, cwd=ROOT, env=env, timeout=timeout,
-                                  run_dir=run_dir, case=s3_case)
-            rc, out, err = (s3_control["returncode"], s3_control["stdout"], s3_control["stderr"])
-            timed_out = s3_control["timed_out"]
-        elif usb_hid_case is not None:
-            from run_usb_hid import controlled_guest
-            usb_control = controlled_guest(args, cwd=ROOT, env=env, timeout=timeout,
-                                           run_dir=run_dir, case=usb_hid_case)
-            rc, out, err = (usb_control["returncode"], usb_control["stdout"], usb_control["stderr"])
-            timed_out = usb_control["timed_out"]
+    with ExitStack() as resources:
+        artifact_image = None
+        artifact_fd = None
+        if artifact_readonly_image is not None:
+            if run_dir.parent != BUILD / "run" or run_dir.name in ("", ".", ".."):
+                raise ValueError("artifact fixture label must be a single path component")
+            run_root = _open_directory_beneath_root(BUILD / "run")
+            try:
+                os.mkdir(run_dir.name, mode=0o700, dir_fd=run_root)
+                output_dir = os.open(run_dir.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=run_root)
+                try:
+                    artifact_fd, artifact_image_initial = snapshot_artifact_image(artifact_readonly_image, output_dir)
+                    resources.callback(os.close, artifact_fd)
+                finally:
+                    os.close(output_dir)
+            finally:
+                os.close(run_root)
+            artifact_image = run_dir / "artifact-image.raw"
         else:
-            result = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, timeout=timeout)
-            rc, out, err = result.returncode, result.stdout, result.stderr
-    except subprocess.TimeoutExpired as exc:
-        timed_out, rc, out, err = True, None, exc.stdout or b"", exc.stderr or b""
-    stdout, stderr = out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
-    (run_dir / "serial.txt").write_bytes(out)
-    (run_dir / "stderr.txt").write_bytes(err)
-    artifacts = {path.relative_to(run_dir).as_posix(): sha256(path) for path in (run_dir / "esp").rglob("*") if path.is_file()}
-    artifacts.update({"OVMF_CODE.fd": sha256(run_dir / "OVMF_CODE.fd"), "OVMF_VARS.template.fd": sha256(run_dir / "OVMF_VARS.template.fd")})
-    if hid_input_probe:
-        artifacts["VGA.rom"] = sha256(run_dir / "VGA.rom")
-    artifact_binding_passed = all(artifacts.get(name) == expected for name, expected in expected_artifacts.items())
-    disk_result = None
-    if disk_info is not None:
-        from m5_disk import verify_disk
-        disk_result = verify_disk(disk_path, disk_info, stdout,
-                                  data_required=m5_case not in ("no-device", "reset-timeout"))
-        artifacts["test-disk.img"] = sha256(disk_path)
-    git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
-    report = {"label": label, "started_utc": started, "duration_s": time.monotonic()-start, "timeout_s": timeout, "timed_out": timed_out, "raw_qemu_exit": rc, "expected_exit": expected_exit, "required_markers": list(required_markers), "forbidden_markers": list(forbidden_markers), "passed": is_success(rc, stdout, timed_out, required_markers=required_markers, expected_exit=expected_exit, forbidden_markers=forbidden_markers), "command": args, "qemu_version": version, "profile": f"development-package; {machine}/qemu64/TCG{'' if tcg_threads == 'single' else '-MT'}/{cpus}CPU/{memory_mib}MiB", "base_commit": git.stdout.strip() if git.returncode == 0 else None, "source_fingerprint_version": 3, "source_sha256": source_hash(), "artifact_sha256": artifacts, "firmware_source": [str(code), str(variables)], "run_directory": str(run_dir), "stdout": stdout, "stderr": stderr}
-    report.update(expected_artifact_sha256=expected_artifacts, artifact_binding_passed=artifact_binding_passed)
-    if virtio_rng:
-        report["profile"] += "; virtio-rng-pci 00:06.0 for firmware EFI_RNG_PROTOCOL"
-    if xhci_case is not None:
-        report.update(xhci_case=xhci_case, dma_scope="isolated QEMU requester 00:05.0; no USB device attached")
-    if hid_input_probe:
-        report.update(hid_input_probe=True, input_scope="synthetic HID through native service IPC; no USB device attached",
-                      volume_initial_sha256=hid_volume_initial, volume_final_sha256=sha256(hid_volume))
-    if seeded_volume is not None:
-        report.update(volume_variant=volume_variant, volume_path=str(seeded_volume),
-                      volume_initial_sha256=seeded_volume_initial,
-                      volume_final_sha256=sha256(seeded_volume))
-    if artifact_image is not None:
-        artifact_image_final = sha256(artifact_image)
-        report.update(artifact_image_initial_sha256=artifact_image_initial,
-                      artifact_image_final_sha256=artifact_image_final,
-                      artifact_image_readonly=True)
-        report["passed"] = report["passed"] and artifact_image_initial == artifact_image_final
-    if usb_hid_case is not None:
-        report.update(usb_hid_case=usb_hid_case, usb_control=usb_control and {
-            "trace": usb_control["trace"], "error": usb_control["error"]})
-        report["passed"] = report["passed"] and usb_control is not None and usb_control["error"] is None
-    if s3_case is not None:
-        report.update(s3_case=s3_case, s3_control=s3_control and {
-            "trace": s3_control["trace"], "events": s3_control["events"],
-            "observations": s3_control["observations"], "error": s3_control["error"]})
-        report["passed"] = report["passed"] and s3_control is not None and s3_control["error"] is None
-    report['passed'] = report['passed'] and artifact_binding_passed
-    if disk_result is not None:
-        report.update(m5_case=m5_case, disk_oracle=disk_result)
-        report["passed"] = report["passed"] and disk_result["passed"]
-        report["profile"] += "; readonly synthetic virtio-blk00:05.0" if m5_case != "no-device" else "; M5 target absent"
-    save_json(run_dir / "result.json", report)
-    print(stdout, end="")
-    print(stderr, end="")
-    print(f"QEMU raw={rc}; expected={expected_exit}; timeout={timed_out}; expectation_pass={report['passed']}; {run_dir}")
-    return report
+            run_dir.mkdir(parents=True)
+        hid_volume = None
+        if hid_input_probe:
+            from volume_disk import create_image
+            rom = Path(vga_rom)
+            info = rom.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 1 << 20:
+                raise ValueError("HID VGA ROM must be a bounded regular file")
+            shutil.copy2(rom, run_dir / "VGA.rom")
+            hid_volume = run_dir / "volume.img"
+            create_image(hid_volume, "empty")
+            hid_volume_initial = sha256(hid_volume)
+        seeded_volume = None
+        if volume_variant is not None:
+            # A03-T2c-2: a fresh generated image, attached writable so that only the
+            # guest's read-only enforcement keeps it unchanged.
+            from volume_disk import create_image
+            if (hid_input_probe or m5_case is not None or xhci_case is not None
+                    or usb_hid_case is not None):
+                raise ValueError("a seeded volume excludes the HID, M5, xHCI and USB fixtures at 00:05.0")
+            seeded_volume = run_dir / "volume.img"
+            create_image(seeded_volume, volume_variant)
+            seeded_volume_initial = sha256(seeded_volume)
+        disk_path, disk_info = None, None
+        if m5_case is not None:
+            from build import M5_CASES
+            from m5_disk import create_disk
+            if m5_case not in ("read",) + M5_CASES:
+                raise ValueError("Unknown M5 case")
+            disk_path, disk_info = create_disk(run_dir, m5_seed)
+        shutil.copytree(source, run_dir / "esp")
+        expected_artifacts = {}
+        for name, expected in (("esp/kernel.elf", expected_kernel_sha256),
+                               ("esp/EFI/BOOT/BOOTX64.EFI", expected_loader_sha256)):
+            if expected is not None:
+                actual = sha256(run_dir / name)
+                if actual != expected:
+                    raise ValueError(f"Snapshotted artifact SHA256 mismatch: {name}; expected={expected}; actual={actual}")
+                expected_artifacts[name] = expected
+        shutil.copy2(variables, run_dir / "OVMF_VARS.template.fd")
+        shutil.copy2(run_dir / "OVMF_VARS.template.fd", run_dir / "OVMF_VARS.fd")
+        shutil.copy2(code, run_dir / "OVMF_CODE.fd")
+        # Use paths relative to cwd: drive-letter colons and commas are not passed
+        # through QEMU's file-option parser, and the FAT tree cannot change mid-run.
+        run_rel = run_dir.relative_to(ROOT).as_posix()
+        args = [qemu, "-machine", machine, "-accel", f"tcg,thread={tcg_threads}", "-cpu", "qemu64", "-smp", str(cpus), "-m", f"{memory_mib}M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
+                "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={run_rel}/OVMF_CODE.fd",
+                "-drive", f"if=pflash,unit=1,format=raw,file={run_rel}/OVMF_VARS.fd",
+                "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{run_rel}/esp",
+                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"]
+        args += rtc_arguments
+        if virtio_rng:
+            # TEST entropy for firmware EFI_RNG_PROTOCOL (U25); host urandom, rate-bounded.
+            args += ["-object", "rng-random,id=rng0,filename=/dev/urandom",
+                     "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
+        if xhci_case is not None:
+            if xhci_case != "no-dmar":
+                args += ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39"]
+            args += ["-device", "qemu-xhci,id=h02-xhci,bus=pcie.0,addr=0x5,p2=1,p3=1"]
+        if usb_hid_case is not None:
+            port1 = ["-device", "usb-kbd,id=hid-kbd,bus=xhci.0,port=1,usb_version=1"]
+            if usb_hid_case.startswith("refuse-"):
+                from run_usb_hid import refused_device
+                if usb_hid_case == "refuse-storage":
+                    # Disposable, zeroed and private to this run; never a host disk.
+                    (run_dir / "usb-storage.img").write_bytes(bytes(1 << 20))
+                port1 = refused_device(usb_hid_case, f"{run_rel}/usb-storage.img")
+            args += ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39",
+                     "-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=0x5,p2=2,p3=0", *port1,
+                     "-device", "usb-mouse,id=hid-mouse,bus=xhci.0,port=2,usb_version=1"]
+        if hid_input_probe:
+            args += ["-device", f"VGA,vgamem_mb=16,romfile={run_rel}/VGA.rom",
+                     "-object", "rng-random,id=rng0,filename=/dev/urandom",
+                     "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+                     "-drive", f"if=none,id=volume,format=raw,cache=writeback,file={run_rel}/volume.img",
+                     "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
+        if seeded_volume is not None:
+            args += ["-drive", f"if=none,id=volume,format=raw,cache=writeback,file={run_rel}/volume.img",
+                     "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
+        if artifact_image is not None:
+            args += ["-drive", f"if=none,id=artifact-test,format=raw,readonly=on,file=/proc/self/fd/{artifact_fd}",
+                     "-device", "virtio-blk-pci,drive=artifact-test,id=artifactblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-ARTIFACT-TEST"]
+        if reboot_on_reset:
+            # Overrides -no-reboot: a reset re-runs firmware (second EBS marker)
+            # instead of exiting 0, so raw exit 0 can only mean guest poweroff.
+            args += ["-action", "reboot=reset"]
+        for table in acpi_tables:
+            # Generated firmware-table fixtures only, never host ACPI tables.
+            table = Path(table).resolve(strict=True)
+            if not table.is_relative_to(BUILD.resolve()) or not table.is_file():
+                raise ValueError("ACPI table fixtures must be generated files under this build root")
+            args += ["-acpitable", f"file={table.relative_to(ROOT).as_posix()}"]
+        if tpm_socket is not None:
+            control = Path(tpm_socket).resolve(strict=True)
+            if not control.is_relative_to(BUILD.resolve()) or not control.is_socket():
+                raise ValueError("TPM control must be a generated Unix socket under this build root")
+            args += ["-chardev", f"socket,id=tpmsock,path={control.relative_to(ROOT).as_posix()}",
+                     "-tpmdev", "emulator,id=tpm0,chardev=tpmsock",
+                     "-device", "tpm-crb,tpmdev=tpm0"]
+        if m5_case is not None and m5_case != "no-device":
+            args += ["-drive", f"if=none,id=m5-test,format=raw,readonly=on,file={run_rel}/test-disk.img",
+                     "-device", "virtio-blk-pci,drive=m5-test,id=m5blk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-M5-TEST"]
+        share = Path(qemu).parent / "share"
+        if share.is_dir():
+            args += ["-L", str(share)]
+        version = subprocess.check_output([qemu, "--version"], env=env, text=True).strip()
+        start = time.monotonic()
+        started = datetime.now(timezone.utc).isoformat()
+        timed_out = False
+        usb_control = None
+        s3_control = None
+        try:
+            if s3_case is not None:
+                from run_sleep import controlled_guest as s3_guest
+                s3_control = s3_guest(args, cwd=ROOT, env=env, timeout=timeout,
+                                      run_dir=run_dir, case=s3_case)
+                rc, out, err = (s3_control["returncode"], s3_control["stdout"], s3_control["stderr"])
+                timed_out = s3_control["timed_out"]
+            elif usb_hid_case is not None:
+                from run_usb_hid import controlled_guest
+                usb_control = controlled_guest(args, cwd=ROOT, env=env, timeout=timeout,
+                                               run_dir=run_dir, case=usb_hid_case)
+                rc, out, err = (usb_control["returncode"], usb_control["stdout"], usb_control["stderr"])
+                timed_out = usb_control["timed_out"]
+            else:
+                result = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, timeout=timeout,
+                                        **({"pass_fds": (artifact_fd,)} if artifact_fd is not None else {}))
+                rc, out, err = result.returncode, result.stdout, result.stderr
+        except subprocess.TimeoutExpired as exc:
+            timed_out, rc, out, err = True, None, exc.stdout or b"", exc.stderr or b""
+        if artifact_fd is not None:
+            artifact_image_final = _fd_sha256(artifact_fd)
+        stdout, stderr = out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+        (run_dir / "serial.txt").write_bytes(out)
+        (run_dir / "stderr.txt").write_bytes(err)
+        artifacts = {path.relative_to(run_dir).as_posix(): sha256(path) for path in (run_dir / "esp").rglob("*") if path.is_file()}
+        artifacts.update({"OVMF_CODE.fd": sha256(run_dir / "OVMF_CODE.fd"), "OVMF_VARS.template.fd": sha256(run_dir / "OVMF_VARS.template.fd")})
+        if hid_input_probe:
+            artifacts["VGA.rom"] = sha256(run_dir / "VGA.rom")
+        artifact_binding_passed = all(artifacts.get(name) == expected for name, expected in expected_artifacts.items())
+        disk_result = None
+        if disk_info is not None:
+            from m5_disk import verify_disk
+            disk_result = verify_disk(disk_path, disk_info, stdout,
+                                      data_required=m5_case not in ("no-device", "reset-timeout"))
+            artifacts["test-disk.img"] = sha256(disk_path)
+        git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+        report = {"label": label, "started_utc": started, "duration_s": time.monotonic()-start, "timeout_s": timeout, "timed_out": timed_out, "raw_qemu_exit": rc, "expected_exit": expected_exit, "required_markers": list(required_markers), "forbidden_markers": list(forbidden_markers), "passed": is_success(rc, stdout, timed_out, required_markers=required_markers, expected_exit=expected_exit, forbidden_markers=forbidden_markers), "command": args, "qemu_version": version, "profile": f"development-package; {machine}/qemu64/TCG{'' if tcg_threads == 'single' else '-MT'}/{cpus}CPU/{memory_mib}MiB", "base_commit": git.stdout.strip() if git.returncode == 0 else None, "source_fingerprint_version": 3, "source_sha256": source_hash(), "artifact_sha256": artifacts, "firmware_source": [str(code), str(variables)], "run_directory": str(run_dir), "stdout": stdout, "stderr": stderr}
+        report.update(expected_artifact_sha256=expected_artifacts, artifact_binding_passed=artifact_binding_passed)
+        if virtio_rng:
+            report["profile"] += "; virtio-rng-pci 00:06.0 for firmware EFI_RNG_PROTOCOL"
+        if xhci_case is not None:
+            report.update(xhci_case=xhci_case, dma_scope="isolated QEMU requester 00:05.0; no USB device attached")
+        if hid_input_probe:
+            report.update(hid_input_probe=True, input_scope="synthetic HID through native service IPC; no USB device attached",
+                          volume_initial_sha256=hid_volume_initial, volume_final_sha256=sha256(hid_volume))
+        if seeded_volume is not None:
+            report.update(volume_variant=volume_variant, volume_path=str(seeded_volume),
+                          volume_initial_sha256=seeded_volume_initial,
+                          volume_final_sha256=sha256(seeded_volume))
+        if artifact_image is not None:
+            report.update(artifact_image_initial_sha256=artifact_image_initial,
+                          artifact_image_final_sha256=artifact_image_final,
+                          artifact_image_readonly=True)
+            report["passed"] = report["passed"] and artifact_image_initial == artifact_image_final
+        if usb_hid_case is not None:
+            report.update(usb_hid_case=usb_hid_case, usb_control=usb_control and {
+                "trace": usb_control["trace"], "error": usb_control["error"]})
+            report["passed"] = report["passed"] and usb_control is not None and usb_control["error"] is None
+        if s3_case is not None:
+            report.update(s3_case=s3_case, s3_control=s3_control and {
+                "trace": s3_control["trace"], "events": s3_control["events"],
+                "observations": s3_control["observations"], "error": s3_control["error"]})
+            report["passed"] = report["passed"] and s3_control is not None and s3_control["error"] is None
+        report['passed'] = report['passed'] and artifact_binding_passed
+        if disk_result is not None:
+            report.update(m5_case=m5_case, disk_oracle=disk_result)
+            report["passed"] = report["passed"] and disk_result["passed"]
+            report["profile"] += "; readonly synthetic virtio-blk00:05.0" if m5_case != "no-device" else "; M5 target absent"
+        save_json(run_dir / "result.json", report)
+        print(stdout, end="")
+        print(stderr, end="")
+        print(f"QEMU raw={rc}; expected={expected_exit}; timeout={timed_out}; expectation_pass={report['passed']}; {run_dir}")
+        return report
 
 
 def run_gate_case(phase, group, *, label=None):

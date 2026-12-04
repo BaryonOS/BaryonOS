@@ -31,12 +31,18 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
         self.addCleanup(self.build_patch.stop)
 
     def snapshot(self, image):
-        return run.snapshot_artifact_image(image, self.root / "snapshot.raw")
+        directory = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            descriptor, digest = run.snapshot_artifact_image(image, directory)
+            os.close(descriptor)
+            return digest
+        finally:
+            os.close(directory)
 
     def test_regular_image_is_snapshotted(self):
         digest = self.snapshot(self.image)
         self.assertEqual(digest, run.sha256(self.image))
-        self.assertEqual((self.root / "snapshot.raw").stat().st_size, run.ARTIFACT_IMAGE_BYTES)
+        self.assertEqual((self.root / "artifact-image.raw").stat().st_size, run.ARTIFACT_IMAGE_BYTES)
 
     def test_escaping_symlink_hardlink_and_wrong_size_refused(self):
         outside = self.root / "outside.raw"
@@ -77,7 +83,7 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
             return chunk
         with mock.patch.object(run.os, "read", side_effect=grow_once), self.assertRaises(ValueError):
             self.snapshot(self.image)
-        self.assertLessEqual((self.root / "snapshot.raw").stat().st_size, run.ARTIFACT_IMAGE_BYTES)
+        self.assertLessEqual((self.root / "artifact-image.raw").stat().st_size, run.ARTIFACT_IMAGE_BYTES)
 
     def test_conflicting_fixture_is_refused_before_qemu(self):
         for kwargs in ({"m5_case": "read"}, {"volume_variant": "empty"},
@@ -85,6 +91,38 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
                        {"tpm_socket": "socket"}, {"cpus": 2}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 run.run_guest(artifact_readonly_image=self.image, **kwargs)
+
+    def test_run_dir_symlink_refused_before_any_directory_creation(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        (self.build / "run").rename(self.build / "old-run")
+        (self.build / "run").symlink_to(outside, target_is_directory=True)
+        esp = self.build / "esp"
+        esp.mkdir()
+        code, variables = self.root / "code.fd", self.root / "vars.fd"
+        code.write_bytes(b"code")
+        variables.write_bytes(b"vars")
+        with mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
+             mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
+             mock.patch.object(run, "firmware", return_value=(code, variables)), \
+             mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
+             self.assertRaises((ValueError, OSError)):
+            run.run_guest(artifact_readonly_image=self.image)
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_snapshot_descriptor_survives_path_swap(self):
+        directory = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            descriptor, digest = run.snapshot_artifact_image(self.image, directory)
+            try:
+                (self.root / "artifact-image.raw").rename(self.root / "original.raw")
+                (self.root / "artifact-image.raw").write_bytes(b"replacement")
+                self.assertEqual(run._fd_sha256(descriptor), digest)
+                self.assertNotEqual(run.sha256(self.root / "artifact-image.raw"), digest)
+            finally:
+                os.close(descriptor)
+        finally:
+            os.close(directory)
 
     def test_guest_command_is_readonly_and_mutation_fails_report(self):
         esp = self.build / "esp"
@@ -97,9 +135,9 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
         def execute(args, **kwargs):
             if args[0] == "git":
                 return subprocess.CompletedProcess(args, 0, stdout="head\n", stderr="")
-            calls.append(args)
-            snapshot = next(self.build.glob("run/smoke-*/artifact-image.raw"))
-            with snapshot.open("r+b") as f:
+            calls.append((args, kwargs))
+            descriptor, = kwargs["pass_fds"]
+            with open(f"/proc/self/fd/{descriptor}", "r+b") as f:
                 f.write(b"tamper")
             return subprocess.CompletedProcess(args, 33, stdout=b"OK\n", stderr=b"")
         with mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
@@ -110,17 +148,23 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
              mock.patch.object(run.subprocess, "check_output", return_value="qemu test"), \
              mock.patch.object(run.subprocess, "run", side_effect=execute):
             report = run.run_guest(artifact_readonly_image=self.image, required_markers=("OK",))
-        drive = next(x for x in calls[0] if x.startswith("if=none,id=artifact-test"))
+        drive = next(x for x in calls[0][0] if x.startswith("if=none,id=artifact-test"))
         self.assertIn("readonly=on", drive)
-        self.assertTrue(any("drive=artifact-test" in x and "addr=0x5" in x for x in calls[0]))
+        self.assertIn(f"file=/proc/self/fd/{calls[0][1]['pass_fds'][0]}", drive)
+        self.assertTrue(any("drive=artifact-test" in x and "addr=0x5" in x for x in calls[0][0]))
         self.assertFalse(report["passed"])
         self.assertNotEqual(report["artifact_image_initial_sha256"], report["artifact_image_final_sha256"])
 
     @unittest.skipUnless(shutil.which("qemu-io"), "qemu-io unavailable")
     def test_qemu_readonly_backend_refuses_write(self):
         before = run.sha256(self.image)
-        result = subprocess.run(["qemu-io", "-r", "-f", "raw", "-c", "write 0 512", str(self.image)],
-                                capture_output=True, text=True, check=False)
+        descriptor = os.open(self.image, os.O_RDONLY)
+        try:
+            result = subprocess.run(["qemu-io", "-r", "-f", "raw", "-c", "write 0 512",
+                                     f"/proc/self/fd/{descriptor}"], pass_fds=(descriptor,),
+                                    capture_output=True, text=True, check=False)
+        finally:
+            os.close(descriptor)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("read-only", result.stderr.lower())
         self.assertEqual(before, run.sha256(self.image))
