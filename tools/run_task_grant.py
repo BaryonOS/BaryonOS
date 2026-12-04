@@ -54,6 +54,7 @@ FEATURES = {"normal": "native-task-grant", "denied": "test-task-grant-denied",
 # A03 KS (#536; B I1a-I1d, A c7389340632): exact kernel counts per slot and call
 # 0xD0-0xD4, then the NoSys answers; slot 2 is kernel-injected, slot 4 not run.
 KS_NEGATIVE = "0,0,1,1,1"
+KS_INJECTED_IDENTITY = "TASKGRANT:KS_INJECTED_IDENTITY:PASS"
 KS1 = (f"TASKGRANT:KS_CALLS:0:2,2,1,1,1:{KS_NEGATIVE}",
        f"TASKGRANT:KS_CALLS:1:{KS_NEGATIVE}:{KS_NEGATIVE}",
        "TASKGRANT:KS_CALLS:2:0,0,0,0,0:0,0,0,0,0",
@@ -100,7 +101,8 @@ KS_CASES = {"volume-ks1": (KS1, "TASKGRANT:CASE:VOLUME_KS1:PASS"),
 KS_ISSUER_ENDED = "TASKGRANT:FAIL:KS_ISSUER_ENDED"
 I5_READY = "TASKGRANT:KS_I5_ISSUER_READY:PASS"
 I5_CASE = "volume-ks-i5"
-I5_REQUIRED = BOOT + VOLUME_START + ("TASKGRANT:MANIFEST:PASS", I5_READY, KS_ISSUER_ENDED)
+I5_REQUIRED = BOOT + (KS_INJECTED_IDENTITY,) + VOLUME_START + ("TASKGRANT:MANIFEST:PASS",
+                                     I5_READY, KS_ISSUER_ENDED)
 # Only the K case may print these; the other volume cases must not.
 PROBE = ("TASKGRANT:SESSION_BOOTSTRAP:PASS", "TASKGRANT:SESSION_OF:PASS",
          "TASKGRANT:SESSION_N2:PASS", "TASKGRANT:SESSION_N3:PASS",
@@ -196,7 +198,7 @@ def main() -> int:
         required = I5_REQUIRED
     elif ks:
         cases, case_marker = KS_CASES[args.case]
-        required = (BOOT + VOLUME_START + ("TASKGRANT:MANIFEST:PASS",) + cases
+        required = (BOOT + (KS_INJECTED_IDENTITY,) + VOLUME_START + ("TASKGRANT:MANIFEST:PASS",) + cases
                     + ("TASKGRANT:CLEANUP:PASS", case_marker) + END[1:])
     elif volume:
         cases, case_marker = VOLUME_CASES[args.case]

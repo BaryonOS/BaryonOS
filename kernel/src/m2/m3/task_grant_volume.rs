@@ -1282,16 +1282,31 @@ pub(super) mod ks {
             // it only to probe D1 with absent and wrong-type observe handles.
             put(s, HELPER, 104, keys[1]);
         }
-        // B I1a-I1c: the unchanged volume ELF cannot call 0xD2-0xD4 itself;
-        // the kernel injects them once, here, through the trap's dispatch
-        // function with slot 2's live identity.
+        // B I1a-I1c: the unchanged volume ELF cannot call 0xD2-0xD4 itself.
+        // Capture its never-reused PID from the trusted boot roster, then
+        // resolve the live volume role again before each kernel injection.
+        // The real trap and this injector both enter session::syscall.
+        let boot_volume_pid = s.processes[VOLUME].pid;
+        require(boot_volume_pid != 0, b"KS_INJECTED_IDENTITY");
         // SAFETY: See above.
         unsafe { ptr::addr_of_mut!(INJECTING).write(true) };
         for number in SESSION_CALLS {
-            let _ = session::syscall(s, VOLUME, number, [0; 6]);
+            let slot = s.processes[..s.amount]
+                .iter()
+                .position(|process| process.pid == boot_volume_pid)
+                .unwrap_or_else(|| fail(b"KS_INJECTED_IDENTITY"));
+            require(
+                slot == VOLUME
+                    && s.processes[slot].status == Status::Ready
+                    && ptr::eq(process_elf(slot), VOLUME_SERVICE_ELF),
+                b"KS_INJECTED_IDENTITY",
+            );
+            let (rax, _) = session::syscall(s, slot, number, [0; 6]);
+            require(rax == Error::NoSys.code(), b"KS_INJECTED_NEGATIVE");
         }
         // SAFETY: See above.
         unsafe { ptr::addr_of_mut!(INJECTING).write(false) };
+        serial::write(b"TASKGRANT:KS_INJECTED_IDENTITY:PASS\n");
     }
 
     pub(super) fn poll(s: &mut State, done: u64) -> Option<*const u64> {
