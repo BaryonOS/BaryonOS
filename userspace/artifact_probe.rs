@@ -204,6 +204,28 @@ fn execute(number: u64, a: [u64; 6]) -> [u64; 5] {
             let [w0, w1, w2, w3] = words(&Sha256::digest(bytes(a[0], a[1])));
             [0, w0, w1, w2, w3]
         }
+        // Fill the artifact to the end with 0xA4 (R3c 2b, the ring-3 filler):
+        // handle a0, buffer a1, chunk a2, length a3 (multiples of 8). Each
+        // chunk is generated word by word in the private buffer; the last is
+        // exactly the rest, since `artifact_write` never clamps.
+        0x100A => {
+            let (mut total, mut calls) = (0u64, 0u64);
+            while total < a[3] {
+                let n = (a[3] - total).min(a[2]);
+                for i in 0..n / 8 {
+                    // SAFETY: Aligned word inside this probe's own buffer
+                    // range, chosen by the kernel script.
+                    unsafe { write_volatile((a[1] + 8 * i) as *mut u64, pattern(total / 8 + i)) };
+                }
+                let (rax, rdx) = syscall(0xA4, [a[0], a[1], n, 0, 0, 0]);
+                calls += 1;
+                if rax != 0 || rdx != n {
+                    return [rax, total, calls, 0, 0];
+                }
+                total += n;
+            }
+            [0, total, calls, 0, 0]
+        }
         // Everything else is one raw system call.
         _ => {
             let (rax, rdx) = syscall(number, a);
