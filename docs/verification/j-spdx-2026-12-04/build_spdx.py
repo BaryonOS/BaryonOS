@@ -105,8 +105,11 @@ def component_records(source_commit: str) -> tuple[list[dict], list[dict], list[
 
 def non_cargo_records(package_map: dict) -> tuple[list[dict], list[dict], dict]:
     assets = json.loads((LEGAL / "j20-assets.json").read_text())
+    model_profile = json.loads((LEGAL / "j20-model-profile.json").read_text())
     if assets["source_commit"] != package_map["source_commit"] or assets["artifact_sha256"] != package_map["outer_artifact_sha256"]:
         raise ValueError("asset and package evidence belongs to different artifacts")
+    if model_profile["source_commit"] != package_map["source_commit"] or model_profile["package_sha256"] != package_map["package_sha256"]:
+        raise ValueError("model profile evidence belongs to another selected package")
     by_path = {item["package_path"]: item for item in package_map["entries"]}
     specifications = [
         {
@@ -204,7 +207,9 @@ def non_cargo_records(package_map: dict) -> tuple[list[dict], list[dict], dict]:
         "source_commit": package_map["source_commit"],
         "package_sha256": package_map["package_sha256"],
         "entries": dispositions,
-        "model_status": "No separate model file is listed in the 20-entry package; embedded model presence remains unproved either way and needs a source/build inspection.",
+        "pinned_model_status": model_profile["pinned_model"]["image_classification"],
+        "pinned_model_evidence": "j20-model-profile.json",
+        "other_model_status": model_profile["other_model_disposition"],
     }
     return packages, relationships, record
 

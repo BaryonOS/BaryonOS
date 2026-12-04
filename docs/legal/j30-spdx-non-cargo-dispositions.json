@@ -44,5 +44,7 @@
       "next_step": "Replace the non-identical OFL copy with original upstream bytes through its file owner; correct 0.3.2 notices for the actual 0.4.0 crate and verify any transformed glyph data."
     }
   ],
-  "model_status": "No separate model file is listed in the 20-entry package; embedded model presence remains unproved either way and needs a source/build inspection."
+  "pinned_model_status": "outside selected profile: the pinned original weight file is not a package entry and the native AI build features are excluded",
+  "pinned_model_evidence": "j20-model-profile.json",
+  "other_model_status": "No other model asset has been identified in the package entries or selected build specifications. Arbitrary compressed, transformed or embedded model data has not been ruled out; inspect exact linked sections and source asset includes before claiming a zero-model inventory."
 }
