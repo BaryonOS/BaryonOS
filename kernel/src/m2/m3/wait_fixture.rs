@@ -129,6 +129,14 @@ pub fn observe_exit(state: &mut State, slot: usize, _counter: u64) {
     } else if word(state, slot, 496) != 17 || word(state, slot, 504) != 16 {
         fail(b"FIFO_OR_REVOKE");
     }
+    #[cfg(feature = "native-tpm-s7-anchor")]
+    {
+        let result = word(state, slot, 528);
+        if word(state, slot, 536) == 0 || (slot == 0 && result > 1) || (slot == 1 && result != 3) {
+            fail(b"ANCHOR_PROBE");
+        }
+        print_number(b"TPMCRB:ANCHOR_RESULT:", result);
+    }
     let e = evidence();
     e.exited[slot] = true;
     e.assertions[slot] = word(state, slot, 408);
