@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "bc12d35f1ef696d773ae172aaecf155c3a5395da",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/model-effort-governance-20261202",
+  "task": "Record the owner decisions on adaptive model and effort governance in AGENTS.md and DECISIONS.md",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance text only. It adds no native, physical or human acceptance evidence and accepts no criterion."
+}
