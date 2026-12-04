@@ -1540,3 +1540,150 @@ fn p3_unbuffered_exchange(
         Err(Refusal::Peer)
     );
 }
+
+#[cfg(feature = "p3-test")]
+mod p3_leaf_signer {
+    use super::{
+        handshake_with, key_service_random, plaintext, pump, webpki_test_ca, FixedTestTime,
+        Identity, ALPN, SERVER_NAME,
+    };
+    use ed25519_dalek::{Signer as _, SigningKey as DalekKey};
+    use nieuw_os_net_tls::{b1::Provider, profile::p3};
+    use rcgen::{CertificateParams, ExtendedKeyUsagePurpose, PublicKeyData, PKCS_ED25519};
+    use rustls::pki_types::{alg_id, DnsName, PrivatePkcs8KeyDer, SubjectPublicKeyInfoDer};
+    use rustls::sign::{public_key_to_spki, CertifiedKey, Signer, SigningKey, SingleCertAndKey};
+    use rustls::{Error, InconsistentKeys, SignatureAlgorithm, SignatureScheme};
+    use sha2::{Digest, Sha256};
+    use std::{io::Write, num::NonZeroU64, sync::Arc};
+    use zeroize::Zeroizing;
+
+    #[derive(Clone)]
+    struct TestLeafSigner(Arc<DalekKey>);
+
+    impl std::fmt::Debug for TestLeafSigner {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter
+                .debug_struct("TestLeafSigner")
+                .finish_non_exhaustive()
+        }
+    }
+
+    impl TestLeafSigner {
+        fn generate() -> Self {
+            let mut secret = Zeroizing::new([0; 32]);
+            aws_lc_rs::rand::fill(&mut secret[..]).unwrap();
+            Self(Arc::new(DalekKey::from_bytes(&secret)))
+        }
+    }
+
+    impl SigningKey for TestLeafSigner {
+        fn choose_scheme(&self, offered: &[SignatureScheme]) -> Option<Box<dyn Signer>> {
+            if offered.contains(&SignatureScheme::ED25519) {
+                Some(Box::new(self.clone()))
+            } else {
+                None
+            }
+        }
+
+        fn public_key(&self) -> Option<SubjectPublicKeyInfoDer<'_>> {
+            let key = self.0.verifying_key();
+            Some(public_key_to_spki(&alg_id::ED25519, key.as_bytes()))
+        }
+
+        fn algorithm(&self) -> SignatureAlgorithm {
+            SignatureAlgorithm::ED25519
+        }
+    }
+
+    impl Signer for TestLeafSigner {
+        fn sign(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
+            Ok(self.0.sign(message).to_bytes().to_vec())
+        }
+
+        fn scheme(&self) -> SignatureScheme {
+            SignatureScheme::ED25519
+        }
+    }
+
+    struct LeafPublicKey([u8; 32]);
+
+    impl PublicKeyData for LeafPublicKey {
+        fn der_bytes(&self) -> &[u8] {
+            &self.0
+        }
+
+        fn algorithm(&self) -> &'static rcgen::SignatureAlgorithm {
+            &PKCS_ED25519
+        }
+    }
+
+    #[test]
+    fn signs_p3_through_explicit_resolvers_with_imports_refused() {
+        let (root, issuer) = webpki_test_ca("BaryonOS disposable signer CA");
+        let server_key = TestLeafSigner::generate();
+        let client_key = TestLeafSigner::generate();
+        assert!(server_key
+            .choose_scheme(&[SignatureScheme::RSA_PSS_SHA256])
+            .is_none());
+
+        let make_certificate = |key: &TestLeafSigner, usage| {
+            let mut params = CertificateParams::new(vec![SERVER_NAME.into()]).unwrap();
+            params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+            params.extended_key_usages = vec![usage];
+            let public = LeafPublicKey(key.0.verifying_key().to_bytes());
+            params.signed_by(&public, &issuer).unwrap().der().clone()
+        };
+        let server_cert = make_certificate(&server_key, ExtendedKeyUsagePurpose::ServerAuth);
+        let client_cert = make_certificate(&client_key, ExtendedKeyUsagePurpose::ClientAuth);
+        let resolver = |cert, key| {
+            let certified = CertifiedKey::new(vec![cert], Arc::new(key));
+            certified.keys_match()?;
+            Ok::<_, Error>(Arc::new(SingleCertAndKey::from(certified)))
+        };
+        assert!(matches!(
+            resolver(server_cert.clone(), client_key.clone()),
+            Err(Error::InconsistentKeys(InconsistentKeys::KeyMismatch))
+        ));
+        let pin = |signer: &TestLeafSigner| {
+            let spki = signer.public_key().unwrap();
+            p3::PeerPin::new(NonZeroU64::MIN, Sha256::digest(spki.as_ref()).into())
+        };
+        let server_pin = pin(&server_key);
+        let client_pin = pin(&client_key);
+        let client_provider = Box::leak(Box::new(Provider::new(key_service_random(false).0)));
+        let server_provider = Box::leak(Box::new(Provider::new(key_service_random(false).0)));
+        let unwanted_import = Identity::generate();
+        assert!(client_provider
+            .crypto_provider()
+            .key_provider
+            .load_private_key(PrivatePkcs8KeyDer::from(unwanted_import.key).into())
+            .is_err());
+        let (client_config, client_gate) = p3::client_config(
+            client_provider,
+            Arc::new(FixedTestTime),
+            ALPN,
+            root.der().clone(),
+            DnsName::try_from(SERVER_NAME).unwrap(),
+            server_pin,
+            resolver(client_cert, client_key).unwrap(),
+        )
+        .unwrap();
+        let (server_config, server_gate) = p3::server_config(
+            server_provider,
+            Arc::new(FixedTestTime),
+            ALPN,
+            root.der().clone(),
+            client_pin,
+            resolver(server_cert, server_key).unwrap(),
+        )
+        .unwrap();
+        let mut outcome = handshake_with(client_config, server_config, &[]);
+        assert_eq!(outcome.client_error, None);
+        assert_eq!(outcome.server_error, None);
+        assert_eq!(client_gate.accept(&outcome.client, server_pin), Ok(()));
+        assert_eq!(server_gate.accept(&outcome.server, client_pin), Ok(()));
+        outcome.client.writer().write_all(b"authenticated").unwrap();
+        pump(&mut outcome);
+        assert_eq!(plaintext(&mut outcome.server), b"authenticated");
+    }
+}
