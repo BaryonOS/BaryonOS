@@ -1,6 +1,6 @@
 {
   "date": "2026-12-04",
-  "source_commit": "313a9727c79e1a7e3ac190371cd9d7f356de6739",
+  "source_commit": "d0f6a77e7b2fd8bea18ddcfddd3190ebd96af0cb",
   "assessment_basis": "parent_commit",
   "branch": "codex/ci-r3c-readonly-fixture",
   "task": "CI L01 R3c disposable read-only artifact image fixture (#494)",
@@ -8,5 +8,5 @@
   "criteria": [
     "L01"
   ],
-  "summary": "46/100 unchanged. The opt-in QEMU TEST fixture snapshots a bounded synthetic image under the active build/run tree, attaches the private copy read-only and fails the run if its image hash changes. Host tests check confinement, fixture exclusions, backend write refusal and hash failure. Native artifact loading, independent review, hosted gates and L01 acceptance remain open. Snapshot reads are bounded and path traversal starts at the checkout directory; concurrent growth and build-ancestor symlinks are rejected. The QEMU image is pinned by a read-only inherited file descriptor and final hash uses that same descriptor; guest-originated negative write remains unproven."
+  "summary": "46/100 unchanged. The opt-in QEMU TEST fixture snapshots a bounded synthetic image under the active build/run tree, attaches the private copy read-only and fails the run if its image hash changes. Host tests check confinement, fixture exclusions, backend write refusal and hash failure. Native artifact loading, independent review, hosted gates and L01 acceptance remain open. Snapshot reads are bounded and path traversal starts at the checkout directory; concurrent growth and build-ancestor symlinks are rejected. The QEMU image is pinned by a read-only inherited file descriptor and final hash uses that same descriptor; guest-originated negative write remains unproven. Output directory and hashing remain descriptor-bound and bounded; path swaps fail the report."
 }
