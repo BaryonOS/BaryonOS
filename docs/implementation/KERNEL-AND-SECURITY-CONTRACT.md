@@ -247,9 +247,10 @@ bit `1 << 20`, allocated by K on #777, pairwise exclusion). Since R3c slice 2a (
 sub-feature `native-ai-artifact-load` dispatches `0xA4` and `0xA5`
 (`fill_write`, `fill_seal` in [`ai_artifact.rs`](../../kernel/src/m2/m3/ai_artifact.rs)):
 the `ARTIFACT_FILL` check first, then the argument words, then the whole
-source plan. The manifest grants no `ARTIFACT_FILL` yet, so the native
-evidence covers the refusal without the right (`Type`, artifact unchanged);
-the ring-3 filler and the loader path follow in slice 2b. The
+source plan. Since R3c slice 2b, the load manifest grants `ARTIFACT_FILL` to
+a fourth named `System` principal (`l01-filler`). The native evidence covers
+the refusals, three aborted fills and a complete ring-3 fill, seal, verify and
+map. The loader path follows in slice 3. The
 `native-ai-artifact` profile alone keeps returning `-2` for `0xA4`–`0xAF`.
 In `native-ai-artifact` the kernel test fill already goes through the same
 bounded fill counter. Decision: implementation addendum of 3 December 2026
@@ -277,9 +278,14 @@ under ADR-L01-ARTIFACT-MAP-20261127.
 - One `ARTIFACT_FILL` grant exists per artifact generation, and only in `Empty`
   or `Filling`. It is never issued again for that generation, also after it was
   dropped.
-- A filler that exits, faults or loses its grant during `Filling` leaves the
-  artifact to be released. Its frames are freed and zeroed, and a retry starts
-  from a new, empty generation. A partial fill is never resumed.
+- A filler that exits, faults or closes its `ARTIFACT_FILL` handle during
+  `Filling` releases that generation at once, also when nothing was written.
+  It turns `Released` in the teardown or close path, so `artifact_read`,
+  `artifact_verify` and `artifact_map` give `-30 ESTATE`. The kernel then frees
+  and zeroes its frames and retires it. The surviving grants of that
+  generation then give `-10 EREVOKED`, and a retry starts from a new, empty
+  generation. A partial fill is never resumed. A filler that leaves after
+  `artifact_seal` changes nothing.
 - Weight frames are never a DMA target in any state. In R3c the loader reads
   through the block broker into its private buffer, and the kernel copies from
   there (B F6). Its block scope is `BLOCK_READ` only, non-delegable, limited to
