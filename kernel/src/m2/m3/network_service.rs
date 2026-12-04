@@ -52,6 +52,10 @@ struct Evidence {
     reset_armed: bool,
     #[cfg(feature = "test-net-service-baseline")]
     baseline_released: bool,
+    /// FR-R02 5a: the service-side (ingress, response) handles the kernel
+    /// granted per app slot at boot. Kernel record; service words can change.
+    #[cfg(feature = "test-net-service-baseline")]
+    slot_handles: [(u64, u64); 2],
 }
 static mut EVIDENCE: Evidence = Evidence {
     snapshots: [None; 4],
@@ -68,6 +72,8 @@ static mut EVIDENCE: Evidence = Evidence {
     reset_armed: false,
     #[cfg(feature = "test-net-service-baseline")]
     baseline_released: false,
+    #[cfg(feature = "test-net-service-baseline")]
+    slot_handles: [(0, 0); 2],
 };
 fn evidence() -> &'static mut Evidence {
     // SAFETY: KERNEL held, IF=0; no borrow survives a scheduling point or cleanup.
@@ -211,6 +217,10 @@ pub(super) fn manifest(s: &mut State) {
                 b"HELPER_AUTHORITY",
             );
         }
+        #[cfg(feature = "test-net-service-baseline")]
+        {
+            evidence().slot_handles[index] = (ingress, response);
+        }
         let at = 56 + index as u64 * 24;
         for (offset, value) in [(at, ingress), (at + 8, response), (at + 16, app)] {
             put(s, 0, offset, value);
@@ -328,6 +338,27 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     // processes deliberately have no Process object, so `false` is expected.
     if slot != 0 {
         network::baseline::after(s, 0, slot);
+    }
+    // FR-R02 5a: `after` returns for the designated client only on PASS, so
+    // the service is live and has not started teardown (word 528 == 0); it
+    // cannot start one while the held app B is unretired. Closing this slot's
+    // two service handles here, after the AFTER sample and before the record
+    // dies, only removes authority; the service's next send or receive fails
+    // and it takes its tolerant retire path (word 536 bit). A wire Retire
+    // alone would keep them until teardown. Other slots keep today's path.
+    #[cfg(feature = "test-net-service-baseline")]
+    if network::baseline::DESIGNATED == Some(slot) {
+        let (ingress, response) = evidence().slot_handles[slot - 1];
+        let service = s.processes[0].pid;
+        for handle in [ingress, response] {
+            require(
+                matches!(
+                    m4::engine().close(service, handle),
+                    Ok(()) | Err(capability_core::Error::BadHandle)
+                ),
+                b"BASELINE_CLOSE",
+            );
+        }
     }
     m4::engine().process_died(s.processes[slot].pid, PROCESS_EXITED, 0);
 }
@@ -809,7 +840,9 @@ fn check_n01(service: &[u64; 21]) {
             && service[14] == 0
             && service[15] >= 2 * udp
             && service[16] >= udp
-            && service[18] == u64::from(departing)
+            // FR-R02 5a: the baseline kernel closes app A's slot, so the
+            // service disables it (word 536 bit 0) like a departing client.
+            && service[18] == u64::from(departing || BASELINE)
             && service[19] == 0
             && service[20] == 0,
         b"SERVICE_EVIDENCE",

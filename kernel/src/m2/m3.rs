@@ -156,7 +156,17 @@ mod qsim_job;
 #[cfg_attr(feature = "native-ipc-wait", path = "m3/wait_fixture.rs")]
 #[cfg_attr(feature = "native-task-grant", path = "m3/task_grant.rs")]
 #[cfg_attr(feature = "test-session-principal", path = "m3/session_fixture.rs")]
+#[cfg_attr(feature = "test-h03-audio-bootstrap", path = "m3/h03_audio.rs")]
 mod sdk_app;
+#[cfg(all(
+    feature = "test-h03-audio-bootstrap",
+    any(
+        feature = "native-ipc-wait",
+        feature = "native-task-grant",
+        feature = "test-session-principal"
+    )
+))]
+compile_error!("the H03 audio bootstrap is a separate TEST fixture");
 // A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), TEST-only for
 // now; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
 #[cfg(any(
