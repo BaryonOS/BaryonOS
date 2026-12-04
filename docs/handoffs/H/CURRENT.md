@@ -87,11 +87,18 @@ path or specific tool is needed to resume.
 
 ### Local work
 
-The live handoff records the TXDOWN branch and its source commit. The
-feature-off baseline waits for K's linker pin on main and precedes any
-TXDOWN source edit. K confirmed [standalone gate feasibility](https://github.com/BaryonOS/BaryonOS/pull/602#issuecomment-7229194974)
-at the patch level. A standalone change would need its own exact-source
-ELF layout checks and native S3 regressions. #602 remains held.
+H04-TXDOWN landed through #696 as `ad1f7a0c` on 2 December 2026. Its
+native evidence is in `docs/verification/h04-txdown-20261202/`. #600 closed
+after N's #830; the service's -27 path still lacks a native edge case, and
+G3 remains required before physical H04. K's capless endpoint constructor
+landed through #832 as `e07485f4` on 3 December 2026. H owns the VM-SND-1
+fixture bootstrap in a new cfg-gated kernel file, subject to K and B review.
+The dispatch and three-process roster write set is being confirmed on
+[#564](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7393329436).
+A03 box 9 independent verification remains gated by #844 landing and the
+hosted box 8 steps. The owner lifted the temporary GOLF-only order on
+3 December 2026 ([decision](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7393417099));
+H may continue its assigned work from the latest handoff.
 
 ### Invariants and reserved values
 
@@ -210,26 +217,20 @@ ELF layout checks and native S3 regressions. #602 remains held.
 
 ## Next executable task
 
-1. Verify K's linker pin is present on `origin/main` and fast-forward the
-   clean H04-TXDOWN branch to that verified head after landing.
-   Capture the feature-off byte-identity baseline before editing.
-   Implement #600 according to issue comments 7219928487, 7222111549 and
-   7222382170, with N review on #529. T5f follows TXDOWN. K-9 follows
-   #602, #634 and TXDOWN.
-2. H03-T3b: coordinate the approved four-endpoint ingress write set with
-   B and K. The [native fixture plan](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7229052695)
-   records the per-endpoint refusals, ordinary IPC control, saturated
-   Flush and revocation observations. After verifying the reviewed ingress
-   path, implement the output-only broker using the AUDIO right and the
-   reserved syscall range. Preserve the transport oracle in §7 and the
-   Security Floor review of mint, use, transfer and revocation.
-3. H05-T5c slices 2–4: slice 2 needs B's LOCK/UNLOCK key erasure
-   (`ADR-KEYRING-LOCK-20261126`, UNLOCK still open); slice 3 is S's
-   post-wake remount; slice 4 is the ring-3 re-grant. Also T5e with B and S,
-   and H05-T5d-P after O5.
-4. Physical H02–H06 work once the owner names a target machine (one
-   bundled request: target identity, signer, wake source, R03 transport,
-   capture equipment).
+1. H03-T3b row 2 has its engine dependency after #832. Confirm the narrow `m3.rs` dispatch
+   and three-process roster ownership with K and B before editing. Create
+   only the four broker-owned, boot-created capless ingresses and ordinary
+   reply endpoints;
+   then add the broker and native negative cases in separate reviewable
+   slices. The owner-approved attachment refusal and ordinary IPC control
+   remain binding.
+2. For A03 box 9, wait for #844 and the hosted box 8 cases, then
+   independently verify A's exact-SHA case manifest under the plan on #564
+   (issuecomment-7387080486). Record the source SHA, image hashes, profile,
+   raw exits and evidence limits.
+3. Continue H02-T6, G-16 USB MSC, H05 T5e/T5f and physical H02–H06 only
+   when the relevant owner decisions, dependent interfaces and execution
+   order permit them. Preserve the Security Floor and D1–D3.
 
 Merge procedure: when every applicable gate is green and no review thread is
 unresolved, mark the PR ready (Project #5 Status In Review). Immediately
