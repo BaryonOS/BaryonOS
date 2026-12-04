@@ -1157,3 +1157,96 @@ fn b1_uses_one_lease_for_rustls_and_key_exchange_and_refuses_key_import() {
         .load_private_key(PrivatePkcs8KeyDer::from(Identity::generate().key).into(),)
         .is_err());
 }
+
+#[cfg(feature = "b1-provider")]
+#[test]
+fn webpki_preflight_uses_b1_for_ed25519_ca_name_and_time() {
+    use rcgen::{
+        date_time_ymd, BasicConstraints, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
+        Issuer, KeyUsagePurpose,
+    };
+    use rustls::{
+        client::{danger::ServerCertVerifier, WebPkiServerVerifier},
+        server::WebPkiClientVerifier,
+        RootCertStore,
+    };
+    use std::time::Duration;
+
+    let make_ca = |name| {
+        let mut params = CertificateParams::default();
+        params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
+        params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
+        params.distinguished_name = DistinguishedName::new();
+        params.distinguished_name.push(DnType::CommonName, name);
+        let key = KeyPair::generate_for(&PKCS_ED25519).unwrap();
+        let cert = params.self_signed(&key).unwrap();
+        (cert, Issuer::new(params, key))
+    };
+    let (root, issuer) = make_ca("BaryonOS disposable trusted CA");
+    let (_, other_issuer) = make_ca("BaryonOS disposable untrusted CA");
+    let leaf_key = KeyPair::generate_for(&PKCS_ED25519).unwrap();
+    let mut params = CertificateParams::new(vec![SERVER_NAME.into()]).unwrap();
+    params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+    params.extended_key_usages = vec![
+        ExtendedKeyUsagePurpose::ServerAuth,
+        ExtendedKeyUsagePurpose::ClientAuth,
+    ];
+    let leaf = params.signed_by(&leaf_key, &issuer).unwrap();
+    let other_leaf = params.signed_by(&leaf_key, &other_issuer).unwrap();
+    params.not_before = date_time_ymd(2020, 1, 1);
+    params.not_after = date_time_ymd(2021, 1, 1);
+    let expired = params.signed_by(&leaf_key, &issuer).unwrap();
+
+    let mut roots = RootCertStore::empty();
+    roots.add(root.der().clone()).unwrap();
+    let roots = Arc::new(roots);
+    let (random, _) = key_service_random(false);
+    let provider = Arc::new(
+        Box::leak(Box::new(nieuw_os_net_tls::b1::Provider::new(random))).crypto_provider(),
+    );
+    let server = WebPkiServerVerifier::builder_with_provider(roots.clone(), provider.clone())
+        .build()
+        .unwrap();
+    let client = WebPkiClientVerifier::builder_with_provider(roots, provider)
+        .build()
+        .unwrap();
+    let now = UnixTime::since_unix_epoch(Duration::from_secs(
+        date_time_ymd(2026, 12, 4)
+            .unix_timestamp()
+            .try_into()
+            .unwrap(),
+    ));
+    let name = ServerName::try_from(SERVER_NAME).unwrap();
+    let other_name = ServerName::try_from("other.peer.test").unwrap();
+
+    assert!(server
+        .verify_server_cert(leaf.der(), &[], &name, &[], now)
+        .is_ok());
+    assert!(client.verify_client_cert(leaf.der(), &[], now).is_ok());
+    assert!(matches!(
+        server.verify_server_cert(leaf.der(), &[], &other_name, &[], now),
+        Err(Error::InvalidCertificate(
+            CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. }
+        ))
+    ));
+    assert!(matches!(
+        server.verify_server_cert(other_leaf.der(), &[], &name, &[], now),
+        Err(Error::InvalidCertificate(CertificateError::UnknownIssuer))
+    ));
+    assert!(matches!(
+        client.verify_client_cert(other_leaf.der(), &[], now),
+        Err(Error::InvalidCertificate(CertificateError::UnknownIssuer))
+    ));
+    assert!(matches!(
+        server.verify_server_cert(expired.der(), &[], &name, &[], now),
+        Err(Error::InvalidCertificate(
+            CertificateError::Expired | CertificateError::ExpiredContext { .. }
+        ))
+    ));
+    assert!(matches!(
+        client.verify_client_cert(expired.der(), &[], now),
+        Err(Error::InvalidCertificate(
+            CertificateError::Expired | CertificateError::ExpiredContext { .. }
+        ))
+    ));
+}
