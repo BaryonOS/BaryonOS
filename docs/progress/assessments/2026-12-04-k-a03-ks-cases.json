@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "c590105fad4fc37d17dc12c2140467fde419ad48",
+  "assessment_basis": "parent_commit",
+  "branch": "k/ks-session-lifecycle-cases",
+  "task": "A03 KS session-end TEST cases (#536): KS4/N8a/N8b, KS5, N5B, N15, Q2/N7 and the I5 issuer-exit expected-negative mutant, following KS1 and KS3.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. On the integrated source commit, the dedicated I5 TEST profile exited raw 35 with the single ordered issuer-ready and issuer-ended markers, no timeout, and an unchanged seeded volume image. All 15 ordinary task-grant profiles and session-principal normal exited raw 33 and were accepted. Host oracle tests passed. I5 exercises issuer exit; issuer fault, KS2, KS6, KS7, product session-service integration, physical hardware and independent B delta review are not established. A03 remains open; this assessment claims no criterion.",
+  "criteria": [
+    "A03"
+  ]
+}
