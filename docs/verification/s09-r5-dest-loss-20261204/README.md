@@ -135,3 +135,26 @@ The four-module host suite passed 166 tests, exit 0, log SHA-256
 `python3 -B tools/progress.py --check` each exited 0 after integration.
 Fresh hosted checks and B's exact-head delta confirmation are required on the
 pushed integrated head. Seeded binding teardown remains **NOT RUN**.
+
+## Second main integration rerun
+
+The PR branch integrated later main `39b0b804aa7d5a532a9041924577d98265ed1324`
+without a content conflict. The S09-specific source and oracle files stayed
+byte-identical to the prior PR head. The integrated source commit is
+`f2b58bd0978a6eb4f36de373a19beae8b09d6ae4`; source-input SHA-256
+`3ae9bf77f19f9a104f3126aac2c49a9852b5355dd3c1aeb6888c7be53332535b`.
+The isolated full M6e rerun passed 39/39 with exit 0. Its report SHA-256 is
+`19aa72cdf3a9fc0c0f65748055e9d44abaefe81eb94c379d7049e58d56c74b46`;
+log SHA-256 `f7a5a763bd7288800a9559c9ce1a05456003738e53a1e78cda55edbb322cf9ec`.
+Revoked and Closed passed with raw QEMU 33, red control only as red with raw
+35, and both loss-stage full device images stayed byte-identical. Revoked
+serial SHA-256 is
+`ff9469b495a25a3ce0d97c0f99699c24ad2237942ae56ffed3d1462d38e58a7c`;
+Closed serial SHA-256 is
+`14cb28443364a517888e2dee618e46b022a0ec411c5390c1d15bfac15e77c805`.
+The four-module host suite passed 166 tests, exit 0, log SHA-256
+`791005a0a1877593069a4838cc4dc389c598ef16a454fa90d47df388887b3cea`.
+`actionlint`, the privacy diff scan, `git diff --check` and
+`python3 -B tools/progress.py --check` each exited 0 after this integration.
+Fresh hosted checks and B's exact-head delta confirmation are required on the
+pushed integrated head. Seeded binding teardown remains **NOT RUN**.
