@@ -76,6 +76,13 @@ generator. Its atlas and formatted table reproduce the selected source bytes;
 the atlas occurs at the recorded offset in the published kernel. This closes
 only that asset's byte-generation question, not the full image reproduction,
 notice, or inclusion obligations.
+The [Open Sans licence case](../../legal/j20-open-sans-license.md) preserves
+the exact Debian source-bundle Apache-2.0 text and checks both TTF name tables.
+The selected ZIP's licence has the same words but different formatting, and
+its packaged notice points to a path absent from the ZIP. The J-50
+original-text and notice-accuracy conditions therefore remain open for the
+UI/release file owners; this is not a standalone Apache-2.0 legal-violation
+finding.
 The [targeted XChaCha20-Poly1305 patent screen](../../legal/j10-patents-xchacha.md)
 compares three US/EP grant publications with the pinned keyring source. It
 records technical distinctions but no clearance: NL territorial status,
