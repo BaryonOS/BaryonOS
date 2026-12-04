@@ -412,8 +412,9 @@ fn anchor_read_checked(state: &State, slot: usize, args: [u64; 6]) -> Result<u64
     }
 }
 
-/// TEST-only domain-0 compare-and-extend. Phase 0 copies both 32-byte inputs
-/// after resolving the live ANCHOR capability; phase 1 consumes only a ticket.
+/// TEST-only domain-0 compare-and-extend. Phase 0 copies the contiguous
+/// 64-byte input after resolving the live ANCHOR capability; phase 1 consumes
+/// only a ticket.
 #[cfg(feature = "test-tpm-s7-anchor-extend")]
 pub(super) fn anchor_extend(state: &State, slot: usize, args: [u64; 6]) -> (i64, u64) {
     match anchor_extend_checked(state, slot, args) {
@@ -428,8 +429,13 @@ fn anchor_extend_checked(state: &State, slot: usize, args: [u64; 6]) -> Result<u
     if args[5] != 0 || phase > 1 {
         return Err(Error::Invalid);
     }
-    if phase == 0 && args[3] != 32 {
-        return Err(Error::MessageSize);
+    if phase == 0 {
+        if args[3] != 0 {
+            return Err(Error::Invalid);
+        }
+        if args[2] != 64 {
+            return Err(Error::MessageSize);
+        }
     }
     if phase == 1 && (args[2] != 0 || args[3] != 0) {
         return Err(Error::Invalid);
@@ -458,14 +464,14 @@ fn anchor_extend_checked(state: &State, slot: usize, args: [u64; 6]) -> Result<u
         return Err(Error::Closed);
     }
 
-    // Both ranges must be entirely caller-owned and readable before either
-    // digest enters the private mailbox. No user pointer survives this call.
-    let expected_plan = super::m4::plan(state, slot, args[1], 32, false)?;
-    let store_plan = super::m4::plan(state, slot, args[2], 32, false)?;
+    // The entire range must be caller-owned and readable before either digest
+    // enters the private mailbox. No user pointer survives this call.
+    let input_plan = super::m4::plan(state, slot, args[1], 64, false)?;
+    let input = super::m4::read_plan(&input_plan);
     let mut expected = [0u8; 32];
     let mut store = [0u8; 32];
-    expected.copy_from_slice(&super::m4::read_plan(&expected_plan)[..32]);
-    store.copy_from_slice(&super::m4::read_plan(&store_plan)[..32]);
+    expected.copy_from_slice(&input[..32]);
+    store.copy_from_slice(&input[32..64]);
     r.mailboxes.reap(now, is_live);
     r.mailboxes
         .submit(authority, AnchorRequest::Extend { expected, store }, now)
