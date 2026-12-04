@@ -70,6 +70,10 @@ validates structurally against the pinned official schema and covers all 20
 package files. Its 20 `NOASSERTION` values have explicit
 [dispositions](../../legal/j30-spdx-dispositions.json); linked components,
 original upstream texts and distribution permission remain open.
+The same document now contains [55 Cargo candidate package dispositions](../../legal/j30-spdx-component-dispositions.json),
+linked through explicit `OTHER` relationships that do not assert image
+inclusion. Every candidate still needs a shipped/build-only/outside-profile
+classification and D3 licence election where applicable.
 The [J-40 scenario draft](../../legal/j40-distribution-scenarios.md) assigns
 separate internal verdicts to public source, the exact test image and a
 future supported release. The exact test image remains blocked by SeaBIOS;
