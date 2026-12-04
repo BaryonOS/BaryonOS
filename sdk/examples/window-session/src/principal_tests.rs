@@ -176,7 +176,7 @@ fn lock_and_unlock_by_the_same_user_keep_the_key() {
     sign_in(&mut flow, &mut b, 7);
     let key = 1 << 32;
     flow.lock().unwrap();
-    b.principal.lock().unwrap();
+    b.lock().unwrap();
     assert_eq!(b.principal.active(), None);
     flow.unlock().unwrap();
     assert_eq!(sign_in(&mut flow, &mut b, 7), Phase::Desktop);
@@ -240,14 +240,14 @@ fn sign_out_retires_and_the_next_sign_in_gets_a_new_generation() {
     let (mut flow, mut b) = (SessionFlow::new(), broker());
     sign_in(&mut flow, &mut b, 7);
     let old = 1 << 32;
-    assert_eq!(b.principal.sign_out(), Ok(0));
+    assert_eq!(b.sign_out(), Ok(0));
     flow.sign_out().unwrap();
     assert_eq!(b.principal.active(), None);
     assert_eq!(sign_in(&mut flow, &mut b, 7), Phase::Desktop);
     assert_eq!(b.principal.active(), Some((2 << 32, user(7))));
     assert_eq!(model(&b).calls_with(old), 1, "the old key is never reused");
-    assert_eq!(b.principal.sign_out(), Ok(0));
-    assert_eq!(b.principal.sign_out(), Err(Error::NoSession));
+    assert_eq!(b.sign_out(), Ok(0));
+    assert_eq!(b.sign_out(), Err(Error::NoSession));
 }
 
 #[test]
@@ -256,7 +256,7 @@ fn stale_generation_is_forgotten_and_never_unlocks() {
     sign_in(&mut flow, &mut b, 7);
     let old = 1 << 32;
     flow.lock().unwrap();
-    b.principal.lock().unwrap();
+    b.lock().unwrap();
     b.principal.kernel.retire_in_kernel(old);
     flow.unlock().unwrap();
     assert_eq!(sign_in(&mut flow, &mut b, 7), Phase::CredentialEntry);
@@ -273,9 +273,9 @@ fn a_session_retired_by_the_kernel_is_gone_at_sign_out() {
     let (mut flow, mut b) = (SessionFlow::new(), broker());
     sign_in(&mut flow, &mut b, 7);
     b.principal.kernel.retire_in_kernel(1 << 32);
-    assert_eq!(b.principal.sign_out(), Ok(0));
+    assert_eq!(b.sign_out(), Ok(0));
     assert_eq!(b.principal.active(), None);
-    assert_eq!(b.principal.lock(), Ok(()));
+    assert_eq!(b.lock(), Ok(()));
     assert_eq!(model(&b).calls_with(1 << 32), 1);
 }
 
@@ -284,9 +284,9 @@ fn a_lock_refused_as_revoked_drops_the_key() {
     let (mut flow, mut b) = (SessionFlow::new(), broker());
     sign_in(&mut flow, &mut b, 7);
     b.principal.kernel.retire_in_kernel(1 << 32);
-    assert_eq!(b.principal.lock(), Err(Error::Revoked));
+    assert_eq!(b.lock(), Err(Error::Revoked));
     assert_eq!(b.principal.active(), None);
-    assert_eq!(b.principal.sign_out(), Err(Error::NoSession));
+    assert_eq!(b.sign_out(), Err(Error::NoSession));
 }
 
 #[test]
@@ -328,10 +328,7 @@ fn replacement_retires_every_held_key_and_keeps_a_failed_one() {
     flow.cancel().unwrap();
     sign_in(&mut flow, &mut b, 8);
     b.principal.kernel.retire_error = Some(Refusal::Other(-5));
-    assert_eq!(
-        b.principal.retire_all(),
-        Err(Error::Kernel(Refusal::Other(-5)))
-    );
+    assert_eq!(b.retire_all(), Err(Error::Kernel(Refusal::Other(-5))));
     assert!(b.principal.active().is_some(), "a failed retire stays held");
     // The same user signing in again must not resume a key marked for
     // retirement: the retry still fails, so the sign-in is refused.
@@ -343,7 +340,7 @@ fn replacement_retires_every_held_key_and_keeps_a_failed_one() {
         .iter()
         .any(|call| matches!(call, Call::SetState(_, ACTIVE) | Call::Open(_))));
     b.principal.kernel.retire_error = None;
-    assert_eq!(b.principal.retire_all(), Ok(()));
+    assert_eq!(b.retire_all(), Ok(()));
     assert_eq!(b.principal.active(), None);
     assert_eq!(model(&b).slots.map(|slot| slot.state), [0, 0]);
     assert_eq!(model(&b).slots.map(|slot| slot.generation), [2, 2]);
@@ -355,7 +352,7 @@ fn an_unlock_refused_for_quota_retires_the_session() {
     sign_in(&mut flow, &mut b, 7);
     let key = 1 << 32;
     flow.lock().unwrap();
-    b.principal.lock().unwrap();
+    b.lock().unwrap();
     // An unlock_epoch that cannot advance answers Quota (K1c).
     b.principal.kernel.unlock_error = Some(Refusal::Quota);
     flow.unlock().unwrap();

@@ -239,6 +239,21 @@ impl<B: AuthBroker, K: SessionCalls> PrincipalBroker<B, K> {
     pub const fn new(auth: B, principal: Principal<K>) -> Self {
         Self { auth, principal }
     }
+
+    /// Lock the active kernel session before presenting the lock screen.
+    pub fn lock(&mut self) -> Result<(), Error> {
+        self.principal.lock()
+    }
+
+    /// Retire the active session after input and pending prompts are cut off.
+    pub fn sign_out(&mut self) -> Result<u64, Error> {
+        self.principal.sign_out()
+    }
+
+    /// Retire all held sessions when replacing or resetting the trusted flow.
+    pub fn retire_all(&mut self) -> Result<(), Error> {
+        self.principal.retire_all()
+    }
 }
 impl<B: AuthBroker, K: SessionCalls> AuthBroker for PrincipalBroker<B, K> {
     fn method_available(&self, account: AccountId, method: AuthMethod) -> bool {
