@@ -65,3 +65,51 @@ and one latch transition. Volume-side binding teardown is **NOT RUN**: these
 stages seed no live operation-lane binding. The hosted M6e run, B's delta
 review, and formal S09 acceptance remain open. No score change follows from
 this local receipt.
+
+## C5 actual SEND-result repair, 2026-12-04
+
+B's exact-head review of the earlier PR head identified that endpoint readiness
+did not establish the result of an actual `SEND`. The TEST kernel now attempts a
+`SEND` after Revoked and records its returned code. For Closed, the destination
+service records both actual reply-`SEND` refusals after its loss latch; the
+kernel also attempts a `SEND` on that handle. The host oracle requires Revoked
+(-10) or Closed (-9), respectively, and the Closed service report requires two
+Closed results. No later client request runs the service after Revoked.
+
+The repaired source commit is `0360ca7e70585761631352adb37ffb9658979c7f`;
+its source-input SHA-256 is
+`fc32b192f1217cf4174867c321bae972fe0aa83ac5f902a98d1212f7d11b7595`.
+The local x86_64 QEMU TCG gate at
+`build/s840-o1/c5-finalgate/volume-gate.json` reports 39/39 passed, exit 0,
+and has SHA-256
+`9a054f926746fae55c1546c4ad4ef725c1297b2bede3ee048b260ef394b761a3`.
+The full gate log SHA-256 is
+`370ef4fac0f8133331eba59acf52b5127b412f6cbac7fbe4bf34eb9d7f77c971`.
+Both loss stages passed with raw QEMU exit 33; the red control passed only as
+red, with raw exit 35. The Revoked serial SHA-256 is
+`ff9469b495a25a3ce0d97c0f99699c24ad2237942ae56ffed3d1462d38e58a7c`;
+the Closed serial SHA-256 is
+`b263248c04bf860556dafbd5a5a2128beb61474ff37d3869245ffc86a07f5f2c`.
+For each loss stage, disk 0 SHA-256 was unchanged at
+`49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266`;
+disk 1 SHA-256 was unchanged at
+`347f28f30833427ef00470e5db62f32472a51b5961071049193d360b752e9c0c`.
+
+Two isolated mutants started from the repaired source commit and modified only
+`Engine::send` in `crates/capability-core/src/lib.rs`, leaving readiness queries
+unchanged. Each built with exit 0 and failed the native runner with exit 1 and
+raw QEMU exit 35:
+
+| Actual SEND mutation | Failure marker | Mutant source-input SHA-256 | Run-log SHA-256 | Serial SHA-256 |
+|---|---|---|---|---|
+| Revoked becomes BadHandle | `VOLUME:FAIL:DEST_REVOKED_SEND` | `769c4599afdd1f15cff6f8d6061681ab3bf6b62885056164c7211c6108ae5556` | `5ae7af15b532aad6e9dbeddd30de7f80698b20db168f8f82fa6d4069a04e1019` | `d40b28b8d35f4031d2996bc177d97096e6f4ba9bbab530ae3aac693daef5c5f2` |
+| Closed becomes BadHandle | `VOLUME:FAIL:DEST_CLOSED_LOSS` | `19b404431020caaa4edaa3a7fd2e77d010c1e79f687ae5b242c9982e67f4a175` | `fb5b9a1658dc40a325df74cf1e02b313355fc41dcb333b206751cbc9ecfbf0ce` | `21f46e9804c639953d3b9107a2eb5bf3d022c2457f36a876ba593` |
+
+The mutants' raw logs are under `/tmp/s840-c5-final-mutants-20261204/`.
+The repaired source passed 166 host tests (exit 0; log SHA-256
+`67149833126cdb26bffe1b8cfe5e96b4913327ad9ab82465744d5185290f6ed6`).
+`python3 -B tools/progress.py --check` passed with exit 0 and score 46/100.
+Hosted M6e on the repaired PR head and B's delta review remain open; the
+earlier hosted run covers only the historical head. Seeded volume-side binding
+teardown remains **NOT RUN** because these profiles create no operation-lane
+binding. This receipt does not accept an S09 criterion or change the score.
