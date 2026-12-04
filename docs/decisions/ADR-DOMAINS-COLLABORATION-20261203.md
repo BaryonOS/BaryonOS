@@ -85,13 +85,12 @@ review exemption or score change.
    availability or context block does not change a mandate: the record names
    the responsible party, the action and the resume signal.
 7. **Observation and time.**
-   - Only the PR guard polls. Specialists keep their pull-request
-     responsibility and one active follow-up task.
-   - The guard alone polls; specialists never wait idle. While a SHA, a
-     review or a landing is pending, a specialist takes its next task that has
-     no active dependency and resumes on the guard's message (owner directive
-     of 3 December 2026 about 15:57Z, relayed by the PR guard session at
-     15:57Z).
+   - Only the PR guard polls; specialists never wait idle. Specialists keep
+     their pull-request responsibility and one active follow-up task. While a
+     SHA, a review or a landing is pending, a specialist takes its next task
+     that has no active dependency and resumes on the guard's message (owner
+     directive of 3 December 2026 about 15:57Z, relayed by the PR guard
+     session at 15:57Z).
    - A guard green means readiness; it is not an approval layer.
    - The guard keeps five states apart: session availability, context,
      progress, pull-request state and criterion acceptance.

@@ -152,6 +152,8 @@ ipc-wait = ["milestone-m4", "monotonic-clock"]
 native-ipc-wait = ["native-sdk-app", "ipc-wait"]
 native-tpm-crb = ["native-ipc-wait", "dep:nieuw-os-tpm-crb"]
 test-tpm-crb-absent = ["native-tpm-crb"]
+# B02 box 2 slice 1: the `0xB0` anchor_read arm over the CRB fixture (REL-05 S7, domain 0).
+native-tpm-s7-anchor = ["native-tpm-crb"]
 # Fallible own-process RW/NX heap suffixes; existing total frame quota.
 process-memory = ["monotonic-clock"]
 # Separate architecture acceptance fixture; no product bootstrap policy.
@@ -182,8 +184,11 @@ test-fpu-wait = ["native-fpu", "ipc-wait"]
 native-qsim = ["milestone-m3"]
 native-qsim-job = ["milestone-m4"]
 # L01: one ring-3 SSE2 AI job plus the fpu-b canary; single CPU, no sleep/wake.
-native-ai-job = ["fpu-context", "monotonic-clock"]
+native-ai-job = ["fpu-context", "monotonic-clock", "process-memory"]
 native-sdk-app = ["milestone-m4"]
+# H03-T3b row 2: TEST-only VM-SND-1 broker/client bootstrap. The four
+# capless ingress endpoints exist only in this manifest profile.
+test-h03-audio-bootstrap = ["native-sdk-app"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
@@ -204,6 +209,13 @@ native-task-grant-volume = ["native-system", "monotonic-clock", "ipc-wait"]
 test-task-grant-volume-denied = ["native-task-grant-volume"]
 # A03 slice K (#536): ring-3 session probes plus the kernel's own call log.
 test-task-grant-volume-session-observe = ["native-task-grant-volume"]
+# A03 slice 1 (#536): a fifth process, the role-3 TEST dialog stub, answers
+# every PROMPT with allow (ask) or deny (ask-denied); no bootstrap grant words.
+test-task-grant-volume-ask = ["native-task-grant-volume"]
+test-task-grant-volume-ask-denied = ["test-task-grant-volume-ask"]
+# D3 timeout: the stub stays silent; broker word 512 is a TEST-only shortened
+# deadline (it can only shorten the 12 000-tick product value).
+test-task-grant-volume-ask-timeout = ["test-task-grant-volume-ask"]
 # K05 process management: supervisor/worker/client ELFs, spawn/kill/status.
 native-supervisor = ["milestone-m4"]
 test-supervisor-crash = ["native-supervisor"]

@@ -1,0 +1,411 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BaryonOS GOLF evidence receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "task",
+    "criteria",
+    "source",
+    "hashes",
+    "run",
+    "results",
+    "diagnostics",
+    "reproduction",
+    "retention",
+    "attestation",
+    "recorded"
+  ],
+  "$defs": {
+    "sha1": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "hashed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "sha256",
+        "source"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source": {
+          "enum": [
+            "run-report",
+            "workflow-independent",
+            "artifact-digest"
+          ]
+        }
+      }
+    }
+  },
+  "properties": {
+    "schema": {
+      "const": "baryonos.golf-receipt.v1"
+    },
+    "task": {
+      "type": "string",
+      "description": "GOLF task, for example GOLF-1 U03"
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pull_request",
+        "head_sha",
+        "landed_commit",
+        "landed_tree",
+        "merge_group_commit",
+        "merge_group_tree",
+        "trees_equal",
+        "link_verified"
+      ],
+      "properties": {
+        "pull_request": {
+          "type": "integer"
+        },
+        "head_sha": {
+          "$ref": "#/$defs/sha1"
+        },
+        "landed_commit": {
+          "$ref": "#/$defs/sha1"
+        },
+        "landed_tree": {
+          "$ref": "#/$defs/sha1"
+        },
+        "merge_group_commit": {
+          "$ref": "#/$defs/sha1"
+        },
+        "merge_group_tree": {
+          "$ref": "#/$defs/sha1"
+        },
+        "trees_equal": {
+          "const": true
+        },
+        "link_verified": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "by",
+            "at",
+            "method"
+          ],
+          "properties": {
+            "by": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "method": {
+              "type": "string",
+              "description": "for example: git rev-parse <landed>^{tree} and <merge-group>^{tree} compared"
+            }
+          }
+        }
+      }
+    },
+    "hashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "images",
+        "artifacts"
+      ],
+      "properties": {
+        "images": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/hashed"
+          },
+          "minItems": 1
+        },
+        "artifacts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "id",
+              "bytes",
+              "sha256",
+              "expires"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "expires": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      }
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event",
+        "run_id",
+        "attempt",
+        "jobs",
+        "toolchain"
+      ],
+      "properties": {
+        "event": {
+          "const": "merge_group"
+        },
+        "run_id": {
+          "type": "integer"
+        },
+        "attempt": {
+          "type": "integer"
+        },
+        "jobs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "execution",
+              "job_id",
+              "conclusion",
+              "profile"
+            ],
+            "properties": {
+              "execution": {
+                "type": "string",
+                "description": "workflow#job[/variant]"
+              },
+              "job_id": {
+                "type": "integer"
+              },
+              "conclusion": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "object",
+                "description": "kernel feature, case flags, QEMU machine and accelerator"
+              }
+            }
+          }
+        },
+        "toolchain": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rust",
+            "qemu",
+            "ovmf",
+            "runner_image"
+          ],
+          "properties": {
+            "rust": {
+              "type": "string"
+            },
+            "qemu": {
+              "type": "string"
+            },
+            "ovmf": {
+              "type": "string"
+            },
+            "runner_image": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "results": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cases",
+        "acceptance"
+      ],
+      "properties": {
+        "cases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "case",
+              "raw_qemu_exit",
+              "passed",
+              "markers"
+            ],
+            "properties": {
+              "case": {
+                "type": "string"
+              },
+              "raw_qemu_exit": {
+                "type": "integer"
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "markers": {
+                "type": "object",
+                "description": "required marker or counter name to the observed value"
+              }
+            }
+          }
+        },
+        "acceptance": {
+          "type": "string",
+          "description": "outcome as stated by the owner and the PR guard, with links; a receipt alone accepts nothing"
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case",
+          "excerpt"
+        ],
+        "properties": {
+          "case": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      }
+    },
+    "reproduction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commands",
+        "bit_reproducible",
+        "note"
+      ],
+      "properties": {
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "bit_reproducible": {
+          "enum": [
+            "verified",
+            "unverified",
+            "not-expected"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "description": "whether a rebuild is expected to reproduce the recorded hashes; reproducible builds (CI-3) are still open"
+        }
+      }
+    },
+    "attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "available",
+        "note"
+      ],
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "recorded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "date",
+        "by"
+      ],
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "by": {
+          "type": "string"
+        }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifacts_expire_at",
+        "exception",
+        "signalled_to_guard_at"
+      ],
+      "properties": {
+        "artifacts_expire_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "exception": {
+          "enum": [
+            "none",
+            "a",
+            "b",
+            "c",
+            "d"
+          ]
+        },
+        "signalled_to_guard_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

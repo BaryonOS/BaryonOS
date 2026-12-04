@@ -17,6 +17,8 @@ use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use volume_core::{service::Service, Status as VolumeStatus};
 
 const ORIGINAL: &str = "een week aan de kust\n\nwe reizen met de trein en fietsen door de duinen\nhet huisje ligt vlak bij zee";
+/// U03 writable rename; still matches the "reis" search of the later legs.
+const RENAMED: &str = "Reisverslag";
 const EDITED: &str = "een week aan de kust\n\nwe vertrekken op zaterdag en nemen de fiets mee\nhet huisje ligt vlak bij zee";
 
 fn key(
@@ -237,6 +239,19 @@ fn native_library_walkthrough_and_cold_controller_oracles() {
                 snapshot(&ui, "library-opened", directory.as_deref());
                 assert_eq!(ui.view().contents, Some(ORIGINAL));
                 assert_eq!(host.borrow_mut().bytes(0), ORIGINAL.as_bytes());
+                // Rename the saved document, then save: the service commits a new
+                // revision under the new name (U03 writable rename).
+                let commits = host.borrow_mut().service.counters.commits;
+                plain(&mut ui, &mut seq, PhysicalKey::F2);
+                text(&mut ui, &mut seq, RENAMED);
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                assert_eq!(ui.view().status, Status::Renamed);
+                assert!(ui.document().is_dirty());
+                save(&mut ui, &mut seq);
+                assert_eq!(ui.view().title, RENAMED.as_bytes());
+                assert_eq!(ui.view().contents, Some(ORIGINAL));
+                assert_eq!(host.borrow_mut().service.counters.commits, commits + 1);
+                snapshot(&ui, "library-renamed-saved", directory.as_deref());
                 drop(ui);
                 // Fresh controller state over the SAME real service/table, not a
                 // seeded UI list. Actual cold VM/disk proof is the runner's job.
@@ -259,6 +274,7 @@ fn native_library_walkthrough_and_cold_controller_oracles() {
                 snapshot(&ui, "library-cold-search", directory.as_deref());
                 plain(&mut ui, &mut seq, PhysicalKey::Enter);
                 assert_eq!(ui.view().contents, Some(ORIGINAL));
+                assert_eq!(ui.view().title, RENAMED.as_bytes());
                 snapshot(&ui, "library-cold-opened", directory.as_deref());
                 key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
                 snapshot(&ui, "library-cold-history", directory.as_deref());
@@ -316,6 +332,15 @@ fn native_readonly_refusal_oracles() {
                 plain(&mut ui, &mut seq, PhysicalKey::Tab);
                 plain(&mut ui, &mut seq, PhysicalKey::Enter);
                 assert_eq!(ui.view().contents, Some(ORIGINAL));
+                plain(&mut ui, &mut seq, PhysicalKey::Escape);
+                ctrl(&mut ui, &mut seq, PhysicalKey::F);
+                text(&mut ui, &mut seq, "reis");
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                plain(&mut ui, &mut seq, PhysicalKey::F2);
+                text(&mut ui, &mut seq, RENAMED);
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                save(&mut ui, &mut seq);
+                assert_eq!(ui.view().title, RENAMED.as_bytes());
             }
             let disk_before = {
                 let mut h = host.borrow_mut();
@@ -401,16 +426,201 @@ fn native_readonly_refusal_oracles() {
             snapshot(&ui, "readonly-rename-save-denied", directory.as_deref());
             // Rename back so the draft is clean and the native app can quit.
             plain(&mut ui, &mut seq, PhysicalKey::F2);
-            text(&mut ui, &mut seq, "Reisnotities");
+            text(&mut ui, &mut seq, RENAMED);
             plain(&mut ui, &mut seq, PhysicalKey::Enter);
             assert!(!ui.document().is_dirty());
-            assert_eq!(ui.view().title, b"Reisnotities");
+            assert_eq!(ui.view().title, RENAMED.as_bytes());
             // Nothing is left to save, so the status must not ask for a save.
             assert_eq!(ui.view().status, Status::Opened);
             snapshot(&ui, "readonly-rename-restored", directory.as_deref());
             assert_eq!(rejected(), 3);
             assert_eq!(host.borrow_mut().service.counters.commits, 0);
             assert_eq!(host.borrow_mut().bytes(0), disk_before);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+/// The client read-only mode must reject edits before reaching the service.
+/// This is a host oracle for a separate native leg, not native evidence.
+#[test]
+fn native_readonly_mode_oracles() {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(|| {
+            use nieuw_os_materiaal::render::{SemanticId, SemanticNode};
+
+            let host = Host::new();
+            let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+            let viewport = Viewport::new(880, 510, Scale::Percent100, 1).unwrap();
+            {
+                // The writable library walkthrough that produced the parent disk.
+                let mut ui = controller(
+                    &host,
+                    EditMode::ReadWrite,
+                    Buffers {
+                        draft: &mut draft,
+                        original: &mut original,
+                        staging: &mut staging,
+                    },
+                );
+                ui.resize(viewport).unwrap();
+                ui.set_compositor_cursor(true).unwrap();
+                ui.refresh().unwrap();
+                let mut seq = 0;
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                plain(&mut ui, &mut seq, PhysicalKey::F2);
+                text(&mut ui, &mut seq, "Reisnotities");
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                text(&mut ui, &mut seq, ORIGINAL);
+                save(&mut ui, &mut seq);
+                ctrl(&mut ui, &mut seq, PhysicalKey::G);
+                text(&mut ui, &mut seq, "Reis");
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                ctrl(&mut ui, &mut seq, PhysicalKey::A);
+                text(&mut ui, &mut seq, EDITED);
+                save(&mut ui, &mut seq);
+                key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
+                plain(&mut ui, &mut seq, PhysicalKey::Tab);
+                plain(&mut ui, &mut seq, PhysicalKey::Tab);
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                assert_eq!(ui.view().contents, Some(ORIGINAL));
+                plain(&mut ui, &mut seq, PhysicalKey::Escape);
+                ctrl(&mut ui, &mut seq, PhysicalKey::F);
+                text(&mut ui, &mut seq, "reis");
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                plain(&mut ui, &mut seq, PhysicalKey::F2);
+                text(&mut ui, &mut seq, RENAMED);
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                save(&mut ui, &mut seq);
+                assert_eq!(ui.view().title, RENAMED.as_bytes());
+            }
+            {
+                let mut h = host.borrow_mut();
+                let h = &mut *h;
+                h.service = Service::recover(EPOCH, true, &mut h.disk).unwrap();
+            }
+            let mut ui = controller(
+                &host,
+                EditMode::ReadOnly,
+                Buffers {
+                    draft: &mut draft,
+                    original: &mut original,
+                    staging: &mut staging,
+                },
+            );
+            ui.resize(Viewport::new(880, 510, Scale::Percent100, 1).unwrap())
+                .unwrap();
+            ui.set_compositor_cursor(true).unwrap();
+            ui.refresh().unwrap();
+            let directory =
+                std::env::var_os("OS_WINDOW_FIXTURE_DIRECTORY").map(std::path::PathBuf::from);
+            let mut seq = 0;
+            snapshot(&ui, "readonly-mode-list", directory.as_deref());
+            ctrl(&mut ui, &mut seq, PhysicalKey::F);
+            text(&mut ui, &mut seq, "reis");
+            plain(&mut ui, &mut seq, PhysicalKey::Enter);
+            assert_eq!(ui.view().contents, Some(ORIGINAL));
+            assert_eq!(ui.view().revision, 5);
+            assert_eq!(ui.view().title, RENAMED.as_bytes());
+            assert!(!ui.view().editable && !ui.view().can_save);
+            snapshot(&ui, "readonly-mode-opened", directory.as_deref());
+            let pixels = |view| {
+                let frame = Frame::new(view);
+                let mut result = Vec::new();
+                let mut tile = [0; TILE_PIXELS];
+                for rect in frame
+                    .tiles()
+                    .filter(|rect| rect.y >= 176 && rect.y < 208 && rect.x < 512)
+                {
+                    let rect = frame.render_tile(rect.x, rect.y, &mut tile).unwrap();
+                    result.extend_from_slice(&tile[..(rect.width * rect.height) as usize]);
+                }
+                result
+            };
+            let readonly_pixels = pixels(ui.view());
+            {
+                // Same disk, content, viewport, input sequence and revision;
+                // only the client mode differs from the intended native leg.
+                let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+                let mut wrong_mode = controller(
+                    &host,
+                    EditMode::ReadWrite,
+                    Buffers {
+                        draft: &mut d,
+                        original: &mut o,
+                        staging: &mut s,
+                    },
+                );
+                wrong_mode
+                    .resize(Viewport::new(880, 510, Scale::Percent100, 1).unwrap())
+                    .unwrap();
+                wrong_mode.set_compositor_cursor(true).unwrap();
+                wrong_mode.refresh().unwrap();
+                let mut wrong_seq = 0;
+                ctrl(&mut wrong_mode, &mut wrong_seq, PhysicalKey::F);
+                text(&mut wrong_mode, &mut wrong_seq, "reis");
+                plain(&mut wrong_mode, &mut wrong_seq, PhysicalKey::Enter);
+                assert_eq!(wrong_mode.view().contents, ui.view().contents);
+                assert_eq!(wrong_mode.view().revision, ui.view().revision);
+                assert_ne!(
+                    pixels(wrong_mode.view()),
+                    readonly_pixels,
+                    "the mode-dependent opening frame must differ"
+                );
+            }
+            let mut nodes = [SemanticNode::EMPTY; 64];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            assert!(!nodes[..count]
+                .iter()
+                .any(|node| node.id == SemanticId::Save && node.actions.activate));
+            let document = nodes[..count]
+                .iter()
+                .find(|node| node.id == SemanticId::Document)
+                .expect("document semantic node");
+            assert!(document.read_only && !document.actions.set_value);
+
+            let before = host.borrow().sends;
+            let rejected = host.borrow().service.counters.rejected;
+            let expected = Error::Storage(StorageError::ReadOnly);
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::X, false),
+                Err(expected)
+            );
+            assert_eq!(host.borrow().sends, before);
+            assert_eq!(host.borrow().service.counters.rejected, rejected);
+            assert!(!ui.document().is_dirty() && !ui.document().is_saving());
+            snapshot(&ui, "readonly-mode-typing-refused", directory.as_deref());
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::S, true),
+                Err(expected)
+            );
+            assert_eq!(host.borrow().sends, before);
+            assert_eq!(host.borrow().service.counters.rejected, rejected);
+            assert!(!ui.document().is_dirty() && !ui.document().is_saving());
+            snapshot(&ui, "readonly-mode-save-refused", directory.as_deref());
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::F2, false),
+                Err(Error::InvalidInput)
+            );
+            assert_eq!(host.borrow().sends, before);
+            assert_eq!(host.borrow().service.counters.rejected, rejected);
+            assert!(!ui.document().is_dirty() && !ui.document().is_saving());
+            snapshot(&ui, "readonly-mode-rename-refused", directory.as_deref());
+            assert_eq!(
+                refused(&mut ui, &mut seq, PhysicalKey::G, true),
+                Err(Error::InvalidInput)
+            );
+            assert_eq!(host.borrow().sends, before);
+            assert_eq!(host.borrow().service.counters.rejected, rejected);
+            assert!(!ui.document().is_dirty() && !ui.document().is_saving());
+            snapshot(&ui, "readonly-mode-organize-refused", directory.as_deref());
+            assert_eq!(ui.view().contents, Some(ORIGINAL));
+            assert!(!ui.document().is_dirty() && !ui.document().is_saving());
+            assert_eq!(host.borrow().sends, before);
+            assert_eq!(host.borrow().service.counters.rejected, rejected);
+            assert_eq!(host.borrow().service.counters.commits, 0);
         })
         .unwrap()
         .join()

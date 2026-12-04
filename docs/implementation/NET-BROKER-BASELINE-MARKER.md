@@ -44,19 +44,26 @@ applies.
 - **BASE_n, n > 1 (24-hour boot, decision (d)): open.** The current service binds exactly
   two app slots at boot, retires a slot for good once its client's endpoints go, and exits
   when both slots are retired, so one boot cannot serve a second cycle's clients. It also
-  closes a retired slot's endpoint handles on a later pass than the client's exit, so a
-  sample at the next cycle's start would read BASE_1 or BASE_1 minus two depending on
-  scheduling. BASE_n therefore needs a slot re-binding design first (N), with a sample point
-  after the previous cycle's retire has completed; the runner then requires
+  keeps a retired slot's two endpoint handles until its own teardown: a wire `Retire` only
+  marks the slot, and the service closes the handles only when a send or receive on them
+  fails. After a normal `Retire` and exit, the service-owned ingress endpoint keeps
+  returning `Again`, so no failure occurs. A native trace (temporary diagnostic patch, not committed, `baseline`
+  profile at `1f2c454e`, app B held 300 ticks) showed the service's handle count at 6 from
+  app A's exit through app B's whole run, falling to 0 only after word 528 was set.
+  BASE_n therefore needs a slot re-binding design first (N), in which the previous
+  cycle's slot handles are closed at a kernel-ordered point, with a sample point
+  after that close; the runner then requires
   BASE_n == BASE_1 for every n. Until then the marker covers the cold-start series only.
 - **AFTER (decision (a)):** at the exit of the cycle's one designated step-(4) client,
   before its engine record dies. At that point no other client of the cycle holds a
   connection. The client contract: it closes every connection and observes a terminal
   state through `State` (`Closed`, or `TimedOut` for a connect that timed out) before it
   exits, so no settle time (a new number) is needed; it keeps its service endpoints open
-  until it exits, because the service retires a slot, and closes that slot's endpoint
-  handles, as soon as the endpoints go. The host tests show that a socket no longer counts
-  as live at the tick on which `State` first reports `TimedOut`.
+  until it exits: if a client endpoint goes earlier, the service closes that slot's two
+  handles only when a later send to the slot's reply endpoint, or a receive, fails, at a
+  pass that depends on scheduling, so the AFTER sample could count either handle set. The
+  host tests show that a socket no longer counts as live at the tick on which `State`
+  first reports `TimedOut`.
 - **Shutdown word (decision (b)):** the service sets report word 528 to 1 before it closes
   any handle of its teardown, and then exits. An AFTER sample that sees 528 != 0 fails as
   `BASELINE_LATE_AFTER` and never passes.
@@ -91,6 +98,10 @@ no socket and keeps its slot, so the sample must equal BASE unless app A leaks. 
 literally one client cannot pass: that client is the last to exit and meets the teardown.
 App B then runs the unchanged normal workload, so the normal checks still apply; the runner
 also requires app A to exit first.
+After app A's PASS (slice 5a), the kernel closes the two service-side handles it granted for
+app A's slot, using its own boot record, and accepts only Ok or BadHandle. The service's next
+receive on that slot fails and it disables the slot, so its word 536 is 1 at exit; app B's
+diagnostic AFTER pair shows the lower handle count.
 
 ## Markers
 
@@ -170,6 +181,7 @@ static image and slot, and may print its PID inside the window (K's offer).
 | 2 | service publishes the count (report word 672) and sets word 528 before its teardown; shared kernel helper in `kernel/src/m2/m3/network.rs` samples BASE_1, prints diagnostic AFTER lines from `network_dhcp.rs` (DHCP, slirp) and `network_service.rs` (link, device reset, revoke), and judges a designated client with `kernel_core::net_baseline::verdict` | implemented on `n/fr-r02-s2-measure-wip`; the slice 3b profile `test-net-service-baseline` designates app A |
 | 3 | runner checks in `tools/run_network_dhcp.py` and `tools/run_network_service.py` that accept the diagnostic lines, with unit tests that reject missing, duplicate, out-of-order and unequal markers; a positive native case with one designated step-(4) client | 3a (shared parser `tools/net_baseline.py`, diagnostic pair counts pinned from stored native serial, unit tests) implemented on the backup branch; 3b (profile `test-net-service-baseline`, runner case `baseline`) implemented there: local native runs pass (raw 33, three before and three after K's review conditions), and a local red control in which app A exits with one connecting socket fails as `BASELINE_LEAK` (raw 35); its CI job is with CI |
 | 4 | negative native case: a client that leaks one socket must fail with `BASELINE_LEAK` | implemented on the backup branch: profile `test-net-service-baseline-leak` (runner case `baseline-leak`), the slice 3b profile in which app A (mode 14) opens one more connection and exits without retiring. The runner passes only if the boot stops at app A's exit with raw 35, AFTER showing BASE's handles and exactly one more socket, and `NETSVC:FAIL:BASELINE_LEAK` as the last line; app B never runs. The leak's SYN may reach the peer first, so the only peer error accepted is `unexpected local TCP port`. Three local native runs: raw 35, `passed=True`; its CI job is with CI |
+| 5a | BASE_n step 1: the kernel closes the designated client's slot handles in `observe_exit`, after the AFTER verdict and before the record dies (`baseline` profile only); the kernel and runner require service word 536 = 1; host test for `retire_slot` after a wire `Retire` | K GO, designated slot only (#779 issuecomment-7386284226). Three local `baseline` runs: raw 33, AFTER 6/0 == BASE 6/0; `baseline-leak` raw 35; `normal` raw 33. Local mutation run with `slot_handles` left at (0, 0): raw 35, `NETSVC:FAIL:SERVICE_EVIDENCE` (no PASS) |
 
 Coverage note: §3.1 requires the check after every network fault row. Until slices 2 to
 4 cover each row, the freeze must not cite this marker for an uncovered row. BASE_n for the

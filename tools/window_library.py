@@ -14,13 +14,17 @@ from run_fpu import load_json, private_path
 import volume_disk
 
 TITLE = "Reisnotities"
+# U03 writable rename: still matches the "reis" search of the cold and read-only legs.
+RENAMED = "Reisverslag"
 COLLECTION = "Reis"
 ORIGINAL = b"een week aan de kust\n\nwe reizen met de trein en fietsen door de duinen\nhet huisje ligt vlak bij zee"
 EDITED = b"een week aan de kust\n\nwe vertrekken op zaterdag en nemen de fiets mee\nhet huisje ligt vlak bij zee"
-PHASES = ("library-empty", "library-named-draft", "library-saved",
-          "library-organized", "library-edited", "library-revision-saved",
-          "library-history", "library-restored", "library-search", "library-opened",
-          "library-cold-list", "library-cold-search", "library-cold-opened", "library-cold-history")
+WRITE_PHASES = ("library-empty", "library-named-draft", "library-saved",
+                "library-organized", "library-edited", "library-revision-saved",
+                "library-history", "library-restored", "library-search", "library-opened",
+                "library-renamed-saved")
+COLD_PHASES = ("library-cold-list", "library-cold-search", "library-cold-opened", "library-cold-history")
+PHASES = WRITE_PHASES + COLD_PHASES
 # U03-T3 part 2: the read-only profile boots the library image and every write is
 # refused by the volume service. Frames come from the host controller over the
 # same service in read-only mode (ui/native/tests/library_native_fixture.rs).
@@ -87,7 +91,7 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
         checkpoint("readonly-renamed", contents=ORIGINAL, dirty=1, saves=0, errors=2)
         key("ctrl", "s")
         checkpoint("readonly-rename-save-denied", contents=ORIGINAL, dirty=1, saves=0, errors=DENIED_ERRORS)
-        key("f2"); text(TITLE); key("ret")
+        key("f2"); text(RENAMED); key("ret")
         checkpoint("readonly-rename-restored", contents=ORIGINAL, dirty=0, saves=0, errors=DENIED_ERRORS)
         return
     if cold:
@@ -121,6 +125,9 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
     checkpoint("library-search", contents=ORIGINAL, dirty=0, saves=2)
     key("ret")
     checkpoint("library-opened", contents=ORIGINAL, dirty=0, saves=2)
+    # Rename the saved document and save: a new revision under the new name.
+    key("f2"); text(RENAMED); key("ret"); key("ctrl", "s")
+    checkpoint("library-renamed-saved", contents=ORIGINAL, dirty=0, saves=3)
 
 
 def disk_oracle(image: bytes) -> dict:
@@ -133,12 +140,11 @@ def disk_oracle(image: bytes) -> dict:
     document = present[0]
     versions = document["versions"]
     if (document["collection"] != 1 or document["tags"] != 0 or document["kind"] != 0
-            or len(versions) != 2 or document["revision"] != 4
-            or versions[0]["name"] != TITLE
-            or bytes.fromhex(versions[0]["content_hex"]) != ORIGINAL
-            or bytes.fromhex(versions[1]["content_hex"]) != EDITED
-            or any(item["name"] != TITLE for item in versions)
-            or (versions[0]["revision"], versions[1]["revision"]) != (4, 3)):
+            or len(versions) != 3 or document["revision"] != 5
+            or [item["name"] for item in versions] != [RENAMED, TITLE, TITLE]
+            or [bytes.fromhex(item["content_hex"]) for item in versions] != [ORIGINAL, ORIGINAL, EDITED]
+            or [item["revision"] for item in versions] != [5, 4, 3]):
+        # Current: the renamed save; history: the restore-as-new-revision, then the edit.
         raise ValueError("Wrong native rename, organization or restore-as-new-revision")
     collections = [item for item in decoded["collections"] if item["present"]]
     if (len(collections) != 1 or collections[0]["domain"] != 0
@@ -147,7 +153,7 @@ def disk_oracle(image: bytes) -> dict:
         raise ValueError("Wrong persisted collection")
     if (any(item["revision"] for item in decoded["objects"][1:])
             or any(item["revision"] for item in decoded["collections"][1:])
-            or decoded["generation"] != 5 or decoded["clocks"] != [5, 0]):
+            or decoded["generation"] != 6 or decoded["clocks"] != [6, 0]):
         raise ValueError("Library touched another document or domain")
     return decoded
 
@@ -203,9 +209,9 @@ def cold_parent(directory: Path, *, source: str, manifest: dict | None = None) -
     if report.get("harness_terminated_process") or report.get("error"):
         raise ValueError("Cold library parent did not finish normally")
     phases = report.get("phases", {})
-    if list(phases) != list(PHASES[:10]):
+    if list(phases) != list(WRITE_PHASES):
         raise ValueError("Cold library parent lacks its complete ordered workload")
-    for name in PHASES[:10]:
+    for name in WRITE_PHASES:
         frame = private_path(directory / (name + ".ppm"), regular=True)
         if (phases[name].get("oracle") != name or frame.stat().st_size > 3 * 1920 * 1080 + 128
                 or phases[name].get("frame_sha256") != sha256(frame)):
