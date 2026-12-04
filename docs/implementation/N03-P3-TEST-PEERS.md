@@ -7,7 +7,7 @@ sources:
   - code: services/net-tls/src/profile/p3.rs
   - code: services/net-tls/tests/loopback.rs
   - code: docs/DECISIONS.md
-verified_at: 7114d14e3a84b5d1c05a3b958d0fa704b703b48a
+verified_at: a7b981d0695eab06cc2106d972e1759f064c27f6
 ---
 
 # N03 P3 test-certificate profile
@@ -31,3 +31,9 @@ configured pin and requires TLS 1.3 proof of possession.
 > disposable certificates and a fixed fixture time. Native integration still
 > requires the authorized clock, signing identity, RANDOM lease, peer record
 > and broker path.
+
+> ⚠️ For an unbuffered Rustls connection, save the returned `discard` count
+> before handling the state and apply it after the state releases its input
+> borrow. Preserve the remaining bytes across reads. Retire a handshake flight
+> only after all of its encoded bytes were transmitted. The host case checks
+> this sequence with NET1-sized fragments and a test peer.
