@@ -104,7 +104,8 @@ to Weergave and Accounts to Gebruikers (there are no vendor accounts) and adds
 Opslag en NAS (pairing, own NAS, receiving and offering space).
 
 **Bestanden**: sidebar Recent · Bureaublad · Documenten · Afbeeldingen ·
-Downloads; Collecties; Plaatsen (Dit apparaat, each paired NAS by its own
+Downloads; Projecten (optional; replaces Collecties, owner decision of 3 December
+2026); Plaatsen (Dit apparaat, each paired NAS by its own
 name); Prullenbak. The inspector shows Versies, Toegang and Opslag.
 
 ## 6. Vocabulary rules
@@ -175,3 +176,8 @@ DESKTOP-SHELL §7 stays authoritative and native strings stay unchanged.
 | Berekening | Rekenmachine / Calculator | `sdk/examples/calculator` |
 | Werkruimte (header) | removed; "Werkruimte n" with multiple workspaces | Veld `shell.rs` |
 | Vergelijken en herstellen | Vergelijken en terugzetten | Materiaal revisions |
+
+The place name is revisited, with projects as its organising unit, in
+[FILES-AND-PROJECTS-NAMING.md](FILES-AND-PROJECTS-NAMING.md). The owner decided on
+3 December 2026: Bestanden / Files with no brand name, and optional Projecten / Projects
+in place of Collecties. Native strings change only in the separate rollout.
