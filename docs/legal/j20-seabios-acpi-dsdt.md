@@ -19,7 +19,11 @@ Library GPL v2.0 text. The text is preserved unchanged in J's dossier from
 the [GNU archive](https://ftp.gnu.org/pub/gnu/Licenses/lgpl-2.0.txt), retrieved
 2026-12-04, SHA-256 `cc535c21133c895b56b374c8a1dc1eb948d99003ed2b47372069456b62f42b24`.
 The [recheck](../verification/j-seabios-acpi-2026-12-04/README.md) records
-the exact commands and limitations.
+the initial exact-byte check. The subsequent [fresh source rebuild](../verification/j-seabios-acpi-rebuild-2026-12-04/README.md)
+using hash-pinned `iasl` 20230628 produced AML **byte-identical** to the
+Debian package and the selected ROM's embedded bytes. The earlier component
+uncertainty due to an unavailable `iasl` is closed. The `.dsc` signer was
+not cryptographically verified; other ROM components remain unmapped.
 
 **Primary licence rule.** The [GNU Library General Public License version
 2, June 1991](https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html),
@@ -29,16 +33,19 @@ specifies conditions for a work linked with the library. Which section applies
 to the compiled DSDT and complete ROM requires a source-to-binary and work
 classification beyond the exact-byte comparison.
 
-**Judgement for this component: not yet determinable.** The exact AML
-inclusion and the source header make LGPL v2.0 a concrete licence branch,
-but `iasl` was unavailable for an independent DSL-to-AML rebuild, and the
-complete ROM work classification and any alternative licence grant have not
-been established. The smallest conservative change if this branch governs
-distribution is to include the original LGPL v2.0 text and the complete
-corresponding SeaBIOS source with clear recipient access instructions, then
-rebuild or otherwise verify the source-to-AML path. Removing SeaBIOS under
-owner D2 option B is the other route. Merely storing the licence text in J's
-dossier does not deliver it to recipients. The **whole selected image remains
-not permitted in this scenario** under the separate, already established
-GPL-3.0/LGPL-3.0 findings in J-00; this component review does not relax that
-verdict.
+**Judgement for this component: not permitted in this scenario.** The exact
+source-to-AML rebuild, package comparison and ROM inclusion establish that
+the compiled DSDT comes from the source carrying the Library GPL v2.0
+notice. The selected distributed ZIP contains neither the exact original
+licence text nor an identified recipient-facing source-access direction for
+this component. Under sections 1 and 4, the required licence copy and
+corresponding source route are not evidenced; section 6 may impose further
+conditions depending on the complete ROM work classification, which remains
+open. The smallest correction under owner D2 option A is to include the
+original Library GPL v2.0 text and complete corresponding source with clear
+recipient access, then verify the applicable section 6 conditions for the
+actual package. Removing SeaBIOS under owner D2 option B is the other route.
+Merely storing the text in J's dossier does not deliver it to recipients.
+The whole-image [J-00 verdict](j00-bundle-redistribution.md) remains **not
+permitted in this scenario**; this finding adds a second identified
+copyleft branch without asserting complete firmware licence coverage.
