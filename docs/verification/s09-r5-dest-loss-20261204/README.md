@@ -113,3 +113,25 @@ Hosted M6e on the repaired PR head and B's delta review remain open; the
 earlier hosted run covers only the historical head. Seeded volume-side binding
 teardown remains **NOT RUN** because these profiles create no operation-lane
 binding. This receipt does not accept an S09 criterion or change the score.
+
+## Main integration rerun
+
+The PR branch integrated `origin/main` at `c931529f43ae02d79a3db57ee3d9962aa64ce2bb`
+without a content conflict. The integrated source commit is
+`476d0eceefa9b0a503beff43d4a17e81c82428a5`; source-input SHA-256
+`7a8ada73dc6dc9500da67a64dd266f96542206547853b58486703e6b1ba8a1e0`.
+The isolated full M6e rerun passed 39/39 with exit 0. Its report SHA-256 is
+`1ec203d3c088577215899b398c2d9964a1b22c8d37b263c1e54eb3dbe5b8368a`;
+log SHA-256 `73697b933da5bf41c7d942ea2add9d5c3aac0fc04763fd7ce2c868a0846d8aa4`.
+Revoked and Closed passed with raw QEMU 33, red control only as red with raw
+35, and both loss-stage full device images stayed byte-identical. Revoked
+serial SHA-256 is
+`95c0bd940815de5b044f415df39320ce5de585184601702d365a0d02903ec467`;
+Closed serial SHA-256 is
+`b263248c04bf860556dafbd5a5a2128beb61474ff37d3869245ffc86a07f5f2c`.
+The four-module host suite passed 166 tests, exit 0, log SHA-256
+`4b3db8ad8157ad3905ae838a33e60eebaa17f50d378bbb8f5c2dd90894fe2426`.
+`actionlint`, the privacy diff scan, `git diff --check` and
+`python3 -B tools/progress.py --check` each exited 0 after integration.
+Fresh hosted checks and B's exact-head delta confirmation are required on the
+pushed integrated head. Seeded binding teardown remains **NOT RUN**.
