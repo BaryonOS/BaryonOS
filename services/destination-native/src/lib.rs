@@ -11,6 +11,9 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "test-dest-id")]
+pub mod dialog;
+
 use core::fmt::{self, Write};
 use destination_core::catalog::Catalog;
 #[cfg(feature = "test-dest-id")]
