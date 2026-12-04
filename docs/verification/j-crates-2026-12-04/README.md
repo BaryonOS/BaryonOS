@@ -48,3 +48,29 @@ python3 -B docs/verification/j-crates-2026-12-04/audit_project_scope.py \
 The command exited 0 on 2026-12-04 UTC. **NOT RUN:** source-level module
 retention, contributor-rights investigation, or an owner decision about files
 outside the explicit register.
+
+## Registry archive identity and original texts
+
+The [registry auditor](audit_registry_archives.py) parsed the six lockfiles at
+the source commit, matched every reachable registry package to an upstream
+`.crate` archive by its lock checksum, and recorded the SHA-256 of every
+root-level `LICENSE*`, `LICENCE*`, `COPYING*` or `NOTICE*` member. The
+[result](../../legal/j10-registry-crates.json) has 21 of 21 checksum matches
+and 40 original licence-text members. `r-efi` 7.2.0 declares `MIT OR
+Apache-2.0 OR LGPL-2.1-or-later` but its archive has no such root-level
+member; its README repeats the choice without supplying a complete text.
+That text must be obtained from the upstream version and included after the
+project owner's D3 choice. The archive SHA and per-member hashes permit an
+independent reader to verify provenance without relying on a mutable cache
+path.
+
+```sh
+python3 -B docs/verification/j-crates-2026-12-04/audit_registry_archives.py \
+  SOURCE_CHECKOUT CARGO_CACHE docs/legal/j10-cargo-candidates.json \
+  docs/legal/j10-registry-crates.json
+```
+
+The command exited 0 on 2026-12-04 UTC. **NOT RUN:** D3 licence selection,
+image-linked retention, or inclusion of the original texts in the package.
+A deliberately altered `aead-0.6.1.crate` in an isolated cache was rejected
+with exit 1 (`expected one archive with lock checksum ...; found 0`).
