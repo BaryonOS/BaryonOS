@@ -722,6 +722,7 @@ fn snapshots(s: &State) {
                 (632, b"SCALE"),
                 (472, b"ERRORS"),
                 (672, b"PROBES"),
+                (680, b"BATCH_TICKS"),
             ][..],
         ),
         (
