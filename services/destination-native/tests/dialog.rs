@@ -161,6 +161,33 @@ fn script_requests_stop_after_the_last_step_and_refuse_extra_replies() {
 }
 
 #[test]
+fn a_failed_reply_latches_the_script() {
+    let mut disk = blank();
+    let mut service = Service::boot(SCOPE, PORTAL, &mut disk);
+    let mut script = Script::new(SCOPE);
+    let request = script.request().unwrap();
+    let meta = Meta {
+        lane: wire::CONTROL,
+        sender_pid: PORTAL,
+        cap_count: 0,
+    };
+    let mut env = Env {
+        broker: &mut disk,
+        verifier: &mut NoVerifier,
+        entropy: &mut TestId,
+        facility: &mut LiveFacility,
+    };
+    let good = service.handle(meta, &request, &mut env).reply.unwrap();
+    let mut bad = good;
+    bad[2] ^= 1;
+    assert_eq!(script.reply(&bad), Err(Failure::Echo(0)));
+    // T2: neither the good reply nor a new request can resume the script.
+    assert_eq!(script.request(), None);
+    assert_eq!(script.reply(&good), Err(Failure::Done));
+    assert_eq!(script.request(), None);
+}
+
+#[test]
 fn a_formatted_scope_fails_step_zero() {
     let mut disk = blank();
     run(&mut disk, |_, _| {}).0.unwrap();

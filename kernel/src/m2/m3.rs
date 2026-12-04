@@ -431,6 +431,7 @@ const UPDATE_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_UPDATE_SERVICE_ELF"))
 #[cfg_attr(feature = "native-net-service", allow(dead_code))]
 const VOLUME_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_VOLUME_SERVICE_ELF"));
 #[cfg(all(feature = "native-volume", not(feature = "native-system")))]
+#[cfg_attr(feature = "test-volume-dest-format", allow(dead_code))]
 const VOLUME_APP_ELF: &[u8] = include_bytes!(env!("NOS_VOLUME_APP_ELF"));
 #[cfg(all(feature = "milestone-m6b", not(feature = "milestone-m6c")))]
 const ELF: &[u8] = include_bytes!(env!("NOS_M6B_ELF"));
@@ -857,6 +858,12 @@ fn process_elf(slot: usize) -> &'static [u8] {
 fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
         0 => VOLUME_SERVICE_ELF,
+        // S09 R5 case 34: the destination service and the test-only dialog (B's D3).
+        #[cfg(feature = "test-volume-dest-format")]
+        1 => include_bytes!(env!("NOS_DEST_SERVICE_ELF")),
+        #[cfg(feature = "test-volume-dest-format")]
+        2 => include_bytes!(env!("NOS_DEST_DIALOG_ELF")),
+        #[cfg(not(feature = "test-volume-dest-format"))]
         1 | 2 => VOLUME_APP_ELF,
         _ => panic!("native volume profile has one service and two apps"),
     }
