@@ -157,6 +157,7 @@ runs:
           fi
           printf 'Runner image: %s / %s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
           qemu-system-x86_64 --version
+          sha256sum "$(command -v qemu-system-x86_64)"
           for package in "${packages[@]}"; do
             dpkg-query -W "${package%%=*}"
           done

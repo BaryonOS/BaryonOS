@@ -530,6 +530,17 @@ impl Dialog {
         Decided::Denied(entry.requester)
     }
 
+    /// A `Decided::Grant` whose final commit failed is answered DENIED, so it
+    /// cools down without counting (section 5; Codex P2 on #841).
+    pub fn commit_failed(&mut self, grant: &Grant, now: u64) {
+        if let Some(c) = self
+            .record(grant.requester, grant.object)
+            .and_then(|i| self.cooldowns[i].as_mut())
+        {
+            c.until = now.saturating_add(COOLDOWN_TICKS);
+        }
+    }
+
     /// One `KEEPALIVE` (U-R1): extends the in-flight deadline to a full period
     /// at most `KEEPALIVE_MAX` times while the session is unchanged. Returns
     /// whether it was accepted; a refused keepalive changes nothing else.
@@ -907,6 +918,24 @@ mod tests {
             )
         );
         assert_eq!(d.pending(), 0);
+    }
+
+    #[test]
+    fn failed_commit_cools_down_without_counting() {
+        let (mut d, nonce) = prompted(READ_UC);
+        let Decided::Grant(grant, _) = allow(&mut d, nonce, RIGHT_READ, DURATION_UNTIL_CLOSE, 1)
+        else {
+            panic!("allow must decide a grant");
+        };
+        d.commit_failed(&grant, 1);
+        // B n-a on #854: the cool-down starts, and the explicit count stays 0.
+        let c = d.cooldowns[d.record(APP, OBJ).unwrap()].unwrap();
+        assert_eq!((c.until, c.explicit), (1 + COOLDOWN_TICKS, 0));
+        assert_eq!(d.ask(APP, OBJ, REV, READ_UC, S, 2), Asked::Denied);
+        assert_ne!(
+            d.ask(APP, OBJ, REV, READ_UC, S, 1 + COOLDOWN_TICKS),
+            Asked::Denied
+        );
     }
 
     #[test]

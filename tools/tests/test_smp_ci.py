@@ -222,6 +222,7 @@ class SmpCiAggregationTests(unittest.TestCase):
             "pc-q35-8.2",
             "pc-q35-10.0",
             "874f15a7c9110e78a89db159f0f68fc97e9076b74777520de1c235426f758aa7",
+            'sha256sum "$(command -v qemu-system-x86_64)"',
         ):
             self.assertIn(required, script)
 

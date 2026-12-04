@@ -341,6 +341,23 @@ impl<T: Transport> Broker<T> {
         )
     }
 
+    /// Commit of a `Decided::Grant` (B n1 and n5 on #841): `fresh` is the
+    /// requester's record re-queried immediately before the commit. It must
+    /// equal the decided session as a whole (key, user and both epochs), so a
+    /// lock, unlock, switch or retirement between decide and commit denies
+    /// and commits nothing.
+    pub fn commit_decided(
+        &mut self,
+        decided: Session,
+        fresh: Option<Session>,
+        grant: &Grant,
+    ) -> Result<(), Error> {
+        if fresh != Some(decided) {
+            return Err(Error::Denied);
+        }
+        self.trusted_grant_in_session(decided, grant)
+    }
+
     /// The re-check of `trusted_grant_in_session`, also for `Dialog::decide`'s
     /// `commit_ok`, so that a failure there denies and cools down (D12).
     pub fn commit_ok(&self, session_user: u64, grant: &Grant) -> bool {
@@ -1511,6 +1528,41 @@ mod tests {
             Err(Error::GrantTableFull)
         );
         assert_eq!(broker.live_grants(OWNER), 0);
+    }
+
+    #[test]
+    fn decided_grant_commits_only_in_the_same_whole_session() {
+        // B n5 on #841: the native commit predicate, tested on the host.
+        let decided = session(USER_A);
+        let grant = dialog_grant(REVISION, RIGHT_READ);
+        let mut broker = setup_owned(CONTENT, DomainOwner::from_startup_word(USER_A)).0;
+        for fresh in [
+            None,
+            Some(Session {
+                switch_epoch: decided.switch_epoch + 1,
+                ..decided
+            }),
+            Some(Session {
+                unlock_epoch: decided.unlock_epoch + 1,
+                ..decided
+            }),
+            Some(Session {
+                key: decided.key + (1 << 32),
+                ..decided
+            }),
+            Some(session(USER_B)),
+        ] {
+            assert_eq!(
+                broker.commit_decided(decided, fresh, &grant),
+                Err(Error::Denied)
+            );
+        }
+        assert_eq!(broker.live_grants(OWNER), 0);
+        assert_eq!(
+            broker.commit_decided(decided, Some(decided), &grant),
+            Ok(())
+        );
+        assert_eq!(broker.live_grants(OWNER), 1);
     }
 
     // A03 box 7 (host): grants bound to the session principal and retired
