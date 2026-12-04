@@ -59,21 +59,29 @@ that upstream `new_from_slice` leaves on the stack. A compile-time
 the build if that wiping chain, or `sha2/zeroize`, is lost. Deep compression
 temporaries and compiler copies stay out of scope, as stated in that README.
 
-Use the profile from the crate directory. The host suite requires the existing
+Run from the crate directory. The host suite requires the existing
 Node/OpenSSL test peer (OpenSSL 3.5 or later).
 
 ```sh
 cargo +1.100.0 test --locked --features b1-provider
-# --config appends to the target rustflags in .cargo/config.toml; RUSTFLAGS would replace them.
-cargo +1.100.0 build --locked --release --target x86_64-unknown-none --features b1-provider \
-  --config 'target.x86_64-unknown-none.rustflags=["--cfg", "curve25519_dalek_backend=\"serial\"", "--cfg", "sha2_backend=\"soft\"", "--cfg", "aes_backend=\"soft\"", "--cfg", "polyval_backend=\"soft\""]'
+cargo +1.100.0 build --locked --release --target x86_64-unknown-none --features b1-provider
 cargo +1.100.0 tree --locked --target x86_64-unknown-none --features b1-provider -e normal,build
 ```
 
-Evidence for this slice is host interoperability, defensive host cases and a
-portable target library build. A linked native service, native entropy and
-certificate validation, trusted time, native identity custody and independent
-security review remain open.
+The service's [Cargo configuration](.cargo/config.toml) appends the four
+portable-backend settings to the inherited x86_64 bare-metal flags.
+Invocations from the repository root may load it explicitly with
+`--config services/net-tls/.cargo/config.toml`. A builder that sets
+`CARGO_ENCODED_RUSTFLAGS` includes the same settings alongside its complete
+linker and code-model flags because Cargo uses the encoded flags in place of
+the target configuration. The build script requires one exact value for
+each setting on bare-metal x86_64 when B1 is enabled. Missing or conflicting
+values fail the build.
+
+Evidence remains host interoperability, defensive host cases and the
+portable target library build. The linked native TLS principal, authorized
+native entropy, identity custody, trusted time, certificate verification and
+independent review of the native integration remain open.
 
 ## Original platform-adapter baseline
 
