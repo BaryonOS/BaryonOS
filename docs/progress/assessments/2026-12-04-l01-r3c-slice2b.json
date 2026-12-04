@@ -1,12 +1,12 @@
 {
   "date": "2026-12-04",
-  "source_commit": "2aa5d092c080d0d30ccc74489d0b0e814c32fe2a",
+  "source_commit": "581122fc28ae412bfeca131b2d3f50433f0435fc",
   "assessment_basis": "parent_commit",
   "branch": "l/l01-r3c-slice2b-postmain-20261203",
   "criteria": [
     "L01"
   ],
-  "task": "L01 R3c slice 2b: the named System filler holds ARTIFACT_FILL only in native-ai-artifact-load; invalid, foreign and delegated fills are refused; loss of FILL on exit, fault or handle close releases and zeroes each partial generation; a new ring-3 fill is sealed, verified and mapped read-only/NX. The base and load QEMU profiles both passed with raw exit 33 at source fingerprint b2a2e0016abce20d9482ec9348d0e325a979791410923a367a6c5577082079ba; targeted and full host checks passed.",
+  "task": "L01 R3c slice 2b: the named System filler holds ARTIFACT_FILL only in native-ai-artifact-load; invalid, foreign and delegated fills are refused; loss of FILL on exit, fault or handle close releases and zeroes each partial generation; a new ring-3 fill is sealed, verified and mapped read-only/NX. The base and load QEMU profiles both passed with raw exit 33 at source fingerprint 1e2683ad8b3f5750c80e6dd0117877a0d849aab6993f8a5c964d9720fdc2f226; targeted and full host checks passed.",
   "previous_score": 46,
   "summary": "46/100 unchanged. L01 remains open: the ring-3 block-service loader, dedicated weight pool, native Qwen inference on new input, model management and download, and network-denial evidence remain. This synthetic profile establishes only the artifact fill lifecycle."
 }
