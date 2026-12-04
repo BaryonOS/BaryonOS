@@ -735,15 +735,21 @@ mod k5_test {
 /// the printed `DEST:*` lines are read-only evidence that grant nothing.
 #[cfg(feature = "test-volume-dest-format")]
 mod dest_test {
-    use super::{fail, print_number, put, runtime, serial, word, Runtime, State};
-    #[cfg(any(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed"))]
+    #[cfg(any(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ))]
     use super::m4;
+    use super::{fail, print_number, put, runtime, serial, word, Runtime, State};
+    #[cfg(any(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ))]
+    use capability_core::Error as CapError;
     use capability_core::{
         BlockScope, Engine, Message, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, DERIVE, RECV, REVOKE,
         SEND, TRANSFER,
     };
-    #[cfg(any(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed"))]
-    use capability_core::Error as CapError;
     use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
     use kernel_core::dest_scope;
     use virtio_core::Operation;
@@ -769,11 +775,17 @@ mod dest_test {
     /// Service words 600..=648, driver words 600..=616 and 648.
     static SERVICE: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
     static DRIVER: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-    #[cfg(any(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed"))]
+    #[cfg(any(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ))]
     static KERNEL_LOSS: AtomicU64 = AtomicU64::new(0);
     /// Probe code, loss transitions, last status, requests after loss,
     /// requests total, and the latched bit; untrusted service reports.
-    #[cfg(any(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed"))]
+    #[cfg(any(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ))]
     static LOSS_REPORT: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
 
     fn endpoint_mask(e: &Engine, pid: u64, handle: u64) -> u64 {
@@ -947,7 +959,10 @@ mod dest_test {
         let negative_mode = 1;
         #[cfg(feature = "test-volume-dest-format-closed")]
         let negative_mode = 2;
-        #[cfg(any(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed"))]
+        #[cfg(any(
+            feature = "test-volume-dest-format-revoke",
+            feature = "test-volume-dest-format-closed"
+        ))]
         for slot in 1..=2 {
             put(s, slot, 472, negative_mode);
         }
@@ -1005,7 +1020,10 @@ mod dest_test {
 
     /// Read-only, kernel-observed endpoint result. The service report is never
     /// used as the authority for Revoked or Closed.
-    #[cfg(any(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed"))]
+    #[cfg(any(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ))]
     fn endpoint_code(s: &State) -> i64 {
         let service = s.processes[1].pid;
         match m4::engine().endpoint_queue_ready(service, SENDS[0].load(Relaxed), SEND) {
@@ -1055,7 +1073,10 @@ mod dest_test {
                 *gates = [0, 0];
             }
         }
-        #[cfg(not(any(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed")))]
+        #[cfg(not(any(
+            feature = "test-volume-dest-format-revoke",
+            feature = "test-volume-dest-format-closed"
+        )))]
         {
             *gates = [u64::from(runtime().apps[1].exited), 0];
         }
@@ -1066,7 +1087,10 @@ mod dest_test {
             for (index, value) in SERVICE.iter().enumerate() {
                 value.store(word(s, 1, 600 + 8 * index as u64), Relaxed);
             }
-            #[cfg(any(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed"))]
+            #[cfg(any(
+                feature = "test-volume-dest-format-revoke",
+                feature = "test-volume-dest-format-closed"
+            ))]
             for (index, value) in LOSS_REPORT.iter().enumerate() {
                 value.store(word(s, 1, 656 + 8 * index as u64), Relaxed);
             }
@@ -1096,8 +1120,10 @@ mod dest_test {
             && r.device_ops[0][1..] == [0, 0]
             && ORDER_BAD.load(Relaxed) == 0
             && replies == expected_replies
-            && (!cfg!(any(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed"))
-                || (ops == [64, 0, 1] && ORDER.load(Relaxed) == FLUSH_NIBBLE))
+            && (!cfg!(any(
+                feature = "test-volume-dest-format-revoke",
+                feature = "test-volume-dest-format-closed"
+            )) || (ops == [64, 0, 1] && ORDER.load(Relaxed) == FLUSH_NIBBLE))
     }
 
     /// B's D4: service and driver values only as kernel-formatted fixed labels.
@@ -1134,7 +1160,10 @@ mod dest_test {
         ] {
             print_number(label, value);
         }
-        #[cfg(any(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed"))]
+        #[cfg(any(
+            feature = "test-volume-dest-format-revoke",
+            feature = "test-volume-dest-format-closed"
+        ))]
         {
             let loss = LOSS_REPORT.each_ref().map(|value| value.load(Relaxed));
             print_number(b"DEST:IO:SERVICE_REPLIES=", REPLIES[0].load(Relaxed));
@@ -1166,9 +1195,18 @@ mod dest_test {
 compile_error!("test-volume-dest-format is a separate boot");
 
 #[cfg(any(
-    all(feature = "test-volume-dest-format-red", feature = "test-volume-dest-format-revoke"),
-    all(feature = "test-volume-dest-format-red", feature = "test-volume-dest-format-closed"),
-    all(feature = "test-volume-dest-format-revoke", feature = "test-volume-dest-format-closed"),
+    all(
+        feature = "test-volume-dest-format-red",
+        feature = "test-volume-dest-format-revoke"
+    ),
+    all(
+        feature = "test-volume-dest-format-red",
+        feature = "test-volume-dest-format-closed"
+    ),
+    all(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ),
 ))]
 compile_error!("dest-format red, revoke and closed are separate TEST boots");
 
