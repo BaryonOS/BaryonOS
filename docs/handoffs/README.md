@@ -154,6 +154,14 @@ derive from or supplement it and are not separate lists. A test version is
 not acceptance: matrix rows, evidence levels and the Security Floor are
 unchanged.
 
+Binding project-owner sharpening of 9 December 2026, relayed by the PR guard:
+the delivery on Friday is the full agreed test release. No specialist slims
+it down on its own initiative, adds a new exclusion, or splits it into "slim
+now, the rest later". Internal builds may be incomplete, but they are never
+presented as the delivery; an incomplete item stays open in the matrix. Routine
+choices that would defer an agreed function or design element are not put to
+the project owner. The owner has chosen a real Frost blur, not a substitute.
+
 ## Rules
 
 - Graphify memory is optional context. Every binding fact must be reproducible
