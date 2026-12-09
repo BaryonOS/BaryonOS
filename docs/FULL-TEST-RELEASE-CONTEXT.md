@@ -28,16 +28,16 @@ and security conditions. UI/app work remains a mandatory integration route.
 
 ## Fixed product and consumer contract
 
-Nieuw OS must support high-quality daily use for communication,
+Baryon OS must support high-quality daily use for communication,
 internet/services, administration/work/study/education, gaming/music/video,
 photography/design/creation and diverse digital skills/accessibility.
 The European alternative and the own kernel are strategic choices, not
 evidence of consumer preference, technical superiority or security.
 Rust remains the primary language where prescribed. No existing host kernel as a replacement.
 Responsible engine/library reuse and host tooling are permitted;
-host functionality does not count as execution by Nieuw OS.
+host functionality does not count as execution by Baryon OS.
 
-Consumer literature provides hypotheses, not already measured Nieuw OS usage:
+Consumer literature provides hypotheses, not already measured Baryon OS usage:
 being able to perform necessary tasks, noticeable benefit, understandable/recoverable
 trying out and switching, met daily expectations, understandable
 privacy/security, and care together with reliability. Research separately
