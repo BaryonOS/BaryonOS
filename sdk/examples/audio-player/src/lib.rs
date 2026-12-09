@@ -81,7 +81,7 @@ impl<'a, S: Sink> Player<'a, S> {
         if wave.sample_rate() != Format::RATE || wave.channels() != Format::CHANNELS {
             return Err(PlayError::Unsupported);
         }
-        let payload = data_chunk(wav).ok_or(PlayError::Wav(WavError::Truncated))?;
+        let payload = wave.samples();
         let period_frames = sink.period_frames();
         if !(1..=MAX_PERIOD_FRAMES).contains(&period_frames) {
             return Err(PlayError::Sink(Error::Invalid));
@@ -175,22 +175,5 @@ impl<'a, S: Sink> Player<'a, S> {
         }
         self.offset += period_bytes.min(rest.len());
         Ok(())
-    }
-}
-
-// shortcut: audio-clip keeps the validated data slice private; replace this
-// walk with `Wave::samples()` once audio-clip exposes it. Runs only after
-// `Wave::parse` validated every chunk bound, so it cannot read out of range.
-fn data_chunk(wav: &[u8]) -> Option<&[u8]> {
-    let mut at = 12usize;
-    loop {
-        let header = wav.get(at..at.checked_add(8)?)?;
-        let length = usize::try_from(u32::from_le_bytes(header[4..8].try_into().ok()?)).ok()?;
-        let body = at + 8;
-        let end = body.checked_add(length)?;
-        if &header[..4] == b"data" {
-            return wav.get(body..end);
-        }
-        at = end.checked_add(length & 1)?;
     }
 }
