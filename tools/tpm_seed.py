@@ -282,6 +282,15 @@ def observe(tpm):
     return facts
 
 
+def shutdown(control: Path):
+    """Stop a swtpm through its control channel; CMD_SHUTDOWN stores the NV state."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stop:
+        stop.settimeout(5)
+        stop.connect(str(control))
+        stop.sendall(struct.pack(">I", 3))
+        stop.recv(4)
+
+
 @contextmanager
 def server(binary, env, directory: Path):
     """A swtpm with a command socket on `directory/state`, fully stopped on exit."""
@@ -307,11 +316,7 @@ def server(binary, env, directory: Path):
             yield tpm
         finally:
             tpm.sock.close()
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stop:
-                stop.settimeout(5)
-                stop.connect(str(control))
-                stop.sendall(struct.pack(">I", 3))  # CMD_SHUTDOWN stores the NV state
-                stop.recv(4)
+            shutdown(control)
     finally:
         try:
             status = process.wait(timeout=5)
