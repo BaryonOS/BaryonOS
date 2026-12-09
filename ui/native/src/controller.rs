@@ -73,6 +73,8 @@ pub enum Focus {
     ContextMenu,
     RecentlyDeleted,
     DeletedItem(usize),
+    /// Deleted footer "Terugzetten": undeletes the selected row.
+    RestoreDeleted,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Status {
@@ -481,6 +483,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.cursor = self
             .cursor
             .filter(|(x, y)| *x < viewport.width() && *y < viewport.height());
+        if let Focus::DeletedItem(index) = self.focus {
+            // Fewer rows may fit: keep the selected row visible.
+            self.focus_deleted(index);
+        }
         self.ensure_caret();
         self.invalidate()
     }
@@ -1126,6 +1132,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 for i in scroll..count.min(scroll + l.deleted_rows()) {
                     visit(Focus::DeletedItem(i), l.deleted_slot(i - scroll), true);
                 }
+                visit(Focus::RestoreDeleted, l.form_restore, count > 0);
                 visit(Focus::FormConfirm, l.form_confirm, count > 0);
             }
             Screen::ConfirmPurge => visit(Focus::FormConfirm, l.form_confirm, true),
@@ -1211,6 +1218,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             SemanticId::DocumentTool => Focus::Tool,
             SemanticId::DocumentMenu => Focus::ContextMenu,
             SemanticId::RecentlyDeleted => Focus::RecentlyDeleted,
+            SemanticId::RestoreDeleted => Focus::RestoreDeleted,
             SemanticId::DeletedItem(object) => Focus::DeletedItem(
                 self.workspace
                     .deleted()
@@ -1261,6 +1269,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Tool => SemanticId::DocumentTool,
             Focus::ContextMenu => SemanticId::DocumentMenu,
             Focus::RecentlyDeleted => SemanticId::RecentlyDeleted,
+            Focus::RestoreDeleted => SemanticId::RestoreDeleted,
             Focus::DeletedItem(index) => SemanticId::DeletedItem(
                 self.workspace
                     .deleted()
@@ -1513,6 +1522,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             Focus::RecentlyDeleted => self.open_deleted(),
             Focus::DeletedItem(index) => self.undelete(index),
+            Focus::RestoreDeleted => self.undelete(self.workspace.selected_deleted),
         }
     }
     fn dismiss_document_menu(&mut self) -> bool {
@@ -1811,12 +1821,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                 for (i, choice) in choices.iter_mut().take(count).enumerate() {
                     *choice = Focus::DeletedItem(i);
                 }
-                choices[count] = Focus::FormCancel;
+                // Visual order: rows, then Terugzetten | Definitief wissen, then Terug.
                 if count > 0 {
+                    choices[count] = Focus::RestoreDeleted;
                     choices[count + 1] = Focus::FormConfirm;
-                    count + 2
+                    choices[count + 2] = Focus::FormCancel;
+                    count + 3
                 } else {
-                    count + 1
+                    choices[0] = Focus::FormCancel;
+                    1
                 }
             }
             Screen::ConfirmPurge => {
@@ -2520,8 +2533,11 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 if input.changed.left() && input.buttons.left() {
                     self.pressed = self.hit(x, y);
-                    if let Some(focus) = self.pressed {
-                        self.focus = focus;
+                    match self.pressed {
+                        // Keep the footer's target equal to the focused row.
+                        Some(Focus::DeletedItem(index)) => self.focus_deleted(index),
+                        Some(focus) => self.focus = focus,
+                        None => {}
                     }
                     if self.pressed == Some(Focus::Document) {
                         self.point_caret(x, y, false);
@@ -2535,7 +2551,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                     let pressed = self.pressed.take();
                     if let Some(pressed) = pressed {
                         if Some(pressed) == self.hit(x, y) {
-                            self.activate(pressed)?;
+                            // A row click only selects; the footer acts on the selection.
+                            if !matches!(pressed, Focus::DeletedItem(_)) {
+                                self.activate(pressed)?;
+                            }
                         }
                     }
                 }

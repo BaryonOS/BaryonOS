@@ -39,6 +39,8 @@ pub struct Layout {
     pub form_input: Rect,
     pub form_confirm: Rect,
     pub form_cancel: Rect,
+    /// Deleted only: "Terugzetten" beside "Definitief wissen" above Terug.
+    pub form_restore: Rect,
     pub preview: Rect,
     pub list_bottom: u32,
     pub list_top: u32,
@@ -143,6 +145,7 @@ impl Layout {
                 width: panel.width / 2 - 20,
                 height: 44,
             },
+            form_restore: Rect::default(),
             preview: Rect {
                 x: panel.x + 16,
                 y: panel.y + 164,
@@ -308,6 +311,15 @@ impl Layout {
             width: panel.width / 2 - 20,
             height: 44,
         };
+        if screen == Screen::Deleted {
+            // Two-row footer: the selection's actions, then Terug at full width.
+            layout.form_restore = Rect {
+                y: layout.form_cancel.y - 48,
+                ..layout.form_cancel
+            };
+            layout.form_confirm.y -= 48;
+            layout.form_cancel.width = panel.width - 32;
+        }
         layout.preview = Rect {
             x: panel.x + 16,
             y: panel.y + if compact { 92 } else { 164 },
@@ -356,7 +368,7 @@ impl Layout {
     }
     pub fn deleted_rows(self) -> usize {
         let top = self.deleted_slot(0).y;
-        ((self.form_cancel.y.saturating_sub(top) + 4) / 48).max(1) as usize
+        ((self.form_confirm.y.saturating_sub(top) + 4) / 48).max(1) as usize
     }
     pub fn text_font(self) -> Font {
         Font::new(Size::Body, Weight::Regular, self.scale == Scale::Percent200)
@@ -1801,6 +1813,29 @@ impl<'a> Frame<'a> {
                         );
                     }
                 }
+                if self.view.screen == Screen::Deleted {
+                    let any = !workspace.deleted().is_empty();
+                    push(
+                        SemanticId::RestoreDeleted,
+                        parent,
+                        Role::Button,
+                        "Terugzetten",
+                        None,
+                        l.form_restore,
+                        Some(Focus::RestoreDeleted),
+                        any,
+                    );
+                    push(
+                        SemanticId::FormConfirm,
+                        parent,
+                        Role::Button,
+                        "Definitief wissen",
+                        None,
+                        l.form_confirm,
+                        Some(Focus::FormConfirm),
+                        any,
+                    );
+                }
                 push(
                     SemanticId::FormCancel,
                     parent,
@@ -1815,20 +1850,16 @@ impl<'a> Frame<'a> {
                     Some(Focus::FormCancel),
                     true,
                 );
-                if matches!(self.view.screen, Screen::Deleted | Screen::ConfirmPurge) {
+                if self.view.screen == Screen::ConfirmPurge {
                     push(
                         SemanticId::FormConfirm,
                         parent,
                         Role::Button,
-                        if self.view.screen == Screen::Deleted {
-                            "Definitief wissen"
-                        } else {
-                            "Definitief verwijderen"
-                        },
+                        "Definitief verwijderen",
                         None,
                         l.form_confirm,
                         Some(Focus::FormConfirm),
-                        self.view.screen == Screen::ConfirmPurge || !workspace.deleted().is_empty(),
+                        true,
                     );
                 }
                 // The footer reads Cancel (left) before Confirm/Restore (right).
@@ -1995,6 +2026,7 @@ pub enum SemanticId {
     RecentlyDeleted,
     DeletedItem(u64),
     DeleteDocument,
+    RestoreDeleted,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SemanticActions {
@@ -2547,6 +2579,13 @@ impl Paint<'_> {
                         palette.muted,
                     );
                 }
+                self.button(
+                    l.form_restore,
+                    "Terugzetten",
+                    view.focus == Focus::RestoreDeleted,
+                    !workspace.deleted().is_empty(),
+                    ButtonStyle::Primary,
+                );
                 let fits = self.measure("Definitief wissen", Size::Body, Weight::Semibold)
                     <= l.form_confirm.width.saturating_sub(16);
                 self.button(

@@ -346,8 +346,13 @@ fn pointer_clicks_open_restore_and_purge() {
         let button = Layout::new(ui.view().viewport).recently_deleted;
         input.click(&mut ui, button);
         assert_eq!(ui.view().screen, Screen::Deleted);
-        let row = Layout::for_screen(ui.view().viewport, Screen::Deleted).deleted_slot(0);
-        input.click(&mut ui, row);
+        let l = Layout::for_screen(ui.view().viewport, Screen::Deleted);
+        // A row click only selects; nothing is restored until a footer action.
+        input.click(&mut ui, l.deleted_slot(0));
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert_eq!(ui.view().focus, Focus::DeletedItem(0));
+        assert_eq!(deleted_names(&ui), ["Boodschappen"]);
+        input.click(&mut ui, l.form_restore);
         assert_eq!(ui.view().screen, Screen::Material);
         assert_eq!(ui.view().status, Status::Undeleted);
         assert_eq!(host.borrow_mut().bytes(1), original);
@@ -357,18 +362,102 @@ fn pointer_clicks_open_restore_and_purge() {
         assert_eq!(ui.view().focus, Focus::Object(1));
         input.press(&mut ui, PhysicalKey::Delete);
         input.click(&mut ui, button);
-        let l = Layout::for_screen(ui.view().viewport, Screen::Deleted);
         input.click(&mut ui, l.form_confirm);
         assert_eq!(ui.view().screen, Screen::ConfirmPurge);
         let confirm = Layout::for_screen(ui.view().viewport, Screen::ConfirmPurge);
         input.click(&mut ui, confirm.form_cancel);
         assert_eq!(ui.view().screen, Screen::Deleted);
         input.click(&mut ui, l.form_confirm);
-        let l = Layout::for_screen(ui.view().viewport, Screen::ConfirmPurge);
-        input.click(&mut ui, l.form_confirm);
+        input.click(&mut ui, confirm.form_confirm);
         assert_eq!(ui.view().screen, Screen::Deleted);
         assert_eq!(ui.view().status, Status::Purged);
         assert!(deleted_names(&ui).is_empty());
+    });
+}
+
+/// Delete both rows, open Recent verwijderd by pointer and select row 1.
+fn select_second_deleted_row_by_click(ui: &mut Controller<'_, Port>, input: &mut Input) -> Layout {
+    for _ in 0..4 {
+        input.press(ui, PhysicalKey::Tab);
+    }
+    input.press(ui, PhysicalKey::Delete);
+    input.press(ui, PhysicalKey::Delete);
+    assert!(names(ui).is_empty());
+    input.click(ui, Layout::new(ui.view().viewport).recently_deleted);
+    assert_eq!(deleted_names(ui), ["Reisnotities", "Boodschappen"]);
+    assert_eq!(ui.view().focus, Focus::DeletedItem(0));
+    let l = Layout::for_screen(ui.view().viewport, Screen::Deleted);
+    input.click(ui, l.deleted_slot(1));
+    assert_eq!(ui.view().screen, Screen::Deleted);
+    assert_eq!(ui.view().focus, Focus::DeletedItem(1));
+    assert_eq!(ui.view().status, Status::Deleted);
+    assert_eq!(deleted_names(ui), ["Reisnotities", "Boodschappen"]);
+    l
+}
+
+#[test]
+fn click_row_one_then_definitief_wissen_purges_row_one() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        let l = select_second_deleted_row_by_click(&mut ui, &mut input);
+        input.click(&mut ui, l.form_confirm);
+        assert_eq!(ui.view().screen, Screen::ConfirmPurge);
+        let confirm = Layout::for_screen(ui.view().viewport, Screen::ConfirmPurge);
+        input.click(&mut ui, confirm.form_confirm);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert_eq!(ui.view().status, Status::Purged);
+        assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+    });
+}
+
+#[test]
+fn click_row_one_then_terugzetten_restores_row_one() {
+    run(|| {
+        let host = seeded();
+        let original = host.borrow_mut().bytes(1);
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        let l = select_second_deleted_row_by_click(&mut ui, &mut input);
+        input.click(&mut ui, l.form_restore);
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert_eq!(ui.view().status, Status::Undeleted);
+        assert_eq!(names(&ui), ["Boodschappen"]);
+        assert_eq!(host.borrow_mut().bytes(1), original);
+        input.alt_r(&mut ui);
+        assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+    });
+}
+
+#[test]
+fn a_failed_delete_keeps_its_failure_visible_after_more_input() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        host.borrow_mut()
+            .seed_named(0, b"Reisnotities", b"Nieuwer werk.");
+        assert!(input
+            .key_with(
+                &mut ui,
+                PhysicalKey::Delete,
+                KeyAction::Press,
+                Default::default()
+            )
+            .is_err());
+        let failed = ui.view().status;
+        assert!(matches!(failed, Status::Failed(_)));
+        // Navigation must not replace the failure with "Geopend" or "Klaar".
+        input.press(&mut ui, PhysicalKey::Tab);
+        input.shift(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert_eq!(ui.view().status, failed);
+        assert!(!ui.document().is_dirty());
+        assert_eq!(host.borrow_mut().bytes(0), b"Nieuwer werk.");
     });
 }
 
@@ -468,5 +557,24 @@ fn read_only_grant_refuses_delete_visibly() {
         assert!(matches!(ui.view().status, Status::Failed(_)));
         ui.refresh().unwrap();
         assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
+    });
+}
+
+#[test]
+fn a_compact_resize_keeps_the_selected_deleted_row_visible() {
+    run(|| {
+        use nieuw_os_materiaal::{Scale, Viewport};
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        select_second_deleted_row_by_click(&mut ui, &mut input);
+        ui.resize(Viewport::new(320, 240, Scale::Percent100, 1).unwrap())
+            .unwrap();
+        assert_eq!(ui.view().focus, Focus::DeletedItem(1));
+        assert_eq!(ui.view().workspace.deleted_scroll(), 1);
+        let l = Layout::for_screen(ui.view().viewport, Screen::Deleted);
+        assert_eq!(l.deleted_rows(), 1);
+        assert!(l.deleted_slot(0).y + 44 <= l.form_restore.y);
+        assert!(l.form_restore.y + 44 <= l.form_cancel.y);
     });
 }

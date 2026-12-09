@@ -79,6 +79,7 @@ pub fn id(id: SemanticId) -> u32 {
         // Same low-24-bit shortcut as `Object`.
         S::DeletedItem(object) => tag(38, object as u32),
         S::DeleteDocument => tag(39, 0),
+        S::RestoreDeleted => tag(40, 0),
     }
 }
 
