@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Map every FFS file in an exact OVMF image to edk2 .inf files by FILE_GUID.
 
-Usage: map_sources.py <OVMF_CODE_4M.fd> <edk2_2024.02.orig.tar.xz> > j20-ovmf-source-map.json
+Usage: map_sources.py <OVMF_CODE_4M.fd> <edk2_2024.02.orig.tar.xz>
+                      <edk2_2024.02-2ubuntu0.10.debian.tar.xz> > j20-ovmf-source-map.json
 Firmware layout: PI spec vol. 3 (FV header, FFS file and section headers).
-Both inputs are pinned to the hashes recorded in docs/legal/j10-f2-ovmf-source.md;
+All inputs are pinned to the hashes recorded in docs/legal/j10-f2-ovmf-source.md;
 any other input exits 1 without output.
 """
 import json, lzma, re, struct, sys, tarfile, uuid, hashlib
 
 FIRMWARE_SHA256 = "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083"
 SOURCE_TAR_SHA256 = "3986e42620845cf799ed2cc863fe97603a433e64842e335fe8f4746d9b3b5b21"
+DEBIAN_TAR_SHA256 = "590bbf0244e81e689ce325304c45fe20ac2d5ad9682470e3bc84352e2b1970fd"
 OPENSSL_VERSION = re.compile(rb"openssl-version\x00(\d+\.\d+\.\d+)\x00")
 LZMA_GUID = uuid.UUID("EE4E5898-3914-4259-9D6E-DC7BD79403CF")
 FFS_PAD = 0xF0
@@ -146,6 +148,21 @@ def fdf_infs(tar_path, root="OvmfPkg/OvmfPkgX64"):
     return listed, overrides
 
 
+def debian_patches(tar_path):
+    """Return [(patch, [touched paths])] in debian/patches/series order."""
+    with tarfile.open(tar_path) as t:
+        read = lambda n: t.extractfile(n).read().decode("utf-8", "replace")
+        series = [l.split()[0] for l in read("debian/patches/series").splitlines()
+                  if l.strip() and not l.startswith("#")]
+        out = []
+        for name in series:
+            # strip "b/" or a versioned top directory such as "openssl-3.0.2/" or "edk2-2024.02/"
+            paths = re.findall(r"^\+\+\+ (?:b/|[A-Za-z0-9]+-[0-9][^/]*/)?(\S+)",
+                               read("debian/patches/" + name), re.M)
+            out.append((name, sorted({x for x in paths if x != "/dev/null"})))
+    return out
+
+
 def flatten(vols, depth=0):
     for v in vols:
         for f in v["files"]:
@@ -154,10 +171,11 @@ def flatten(vols, depth=0):
 
 
 def main():
-    fd, tar = sys.argv[1], sys.argv[2]
+    fd, tar, deb = sys.argv[1], sys.argv[2], sys.argv[3]
     data = open(fd, "rb").read()
     tar_sha = hashlib.sha256(open(tar, "rb").read()).hexdigest()
-    if hashlib.sha256(data).hexdigest() != FIRMWARE_SHA256 or tar_sha != SOURCE_TAR_SHA256:
+    deb_sha = hashlib.sha256(open(deb, "rb").read()).hexdigest()
+    if (hashlib.sha256(data).hexdigest(), tar_sha, deb_sha) != (FIRMWARE_SHA256, SOURCE_TAR_SHA256, DEBIAN_TAR_SHA256):
         sys.exit("input hash differs from the F2 record")
     vols = []
     volumes(data, vols, "flash", scan=True)
@@ -181,15 +199,23 @@ def main():
                      "inf": res, "resolution": how, "guid_candidates": cands,
                      "openssl_version_strings": sorted(f.get("openssl_version", ()))})
     mapped = {r["inf"] for r in rows if r["inf"]}
+    dirs = {i.rsplit("/", 1)[0] + "/": i for i in mapped}
+    patches = []
+    for name, paths in debian_patches(deb):
+        mods = sorted({dirs[d] for x in paths for d in dirs if x.startswith(d)})
+        patches.append({"patch": name, "paths": paths, "mapped_module_dirs_touched": mods})
     print(json.dumps({
         "schema": "baryonos.j20-ovmf-source-map.v1",
         "firmware_sha256": FIRMWARE_SHA256,
         "firmware_source_package": "Ubuntu edk2/ovmf 2024.02-2ubuntu0.10",
         "source_tar": "edk2_2024.02.orig.tar.xz",
         "source_tar_sha256": SOURCE_TAR_SHA256,
+        "debian_tar": "edk2_2024.02-2ubuntu0.10.debian.tar.xz",
+        "debian_tar_sha256": DEBIAN_TAR_SHA256,
+        "debian_patches": patches,
         "evidence_limit": "Maps FFS files to edk2 .inf files by FILE_GUID and the OvmfPkgX64 FDF. "
-                          "It does not apply the Ubuntu Debian patch series, evaluate FDF/DSC build options, "
-                          "resolve statically linked library instances or establish licence compliance.",
+                          "Debian patches are matched by path, not applied; FDF/DSC build options are not evaluated, "
+                          "statically linked library instances are not resolved and licence compliance is not established.",
         "flash_bytes": len(data), "fv_bytes_parsed": scanned,
         "flash_volumes": [{k: v[k] for k in ("offset", "length", "fs_guid")} for v in vols],
         "fdf": "OvmfPkg/OvmfPkgX64.fdf",

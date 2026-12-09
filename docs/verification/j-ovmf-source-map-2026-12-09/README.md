@@ -5,7 +5,8 @@
 (`78a6a3a4…a1473`) in the public
 [`ci-qemu-apt-20261111-r2`](https://github.com/BaryonOS/BaryonOS/releases/tag/ci-qemu-apt-20261111-r2)
 noble tar, and `edk2_2024.02.orig.tar.xz` (`3986e426…b5b21`) from the Ubuntu
-archive. All three hashes equal the [F2](../../legal/j10-f2-ovmf-source.md)
+archive, plus the Ubuntu patch tar `edk2_2024.02-2ubuntu0.10.debian.tar.xz`
+(`590bbf02…0fd`). All four hashes equal the [F2](../../legal/j10-f2-ovmf-source.md)
 record, and the firmware hash equals the J-00 image entry (`j-observed`).
 
 ## Method
@@ -18,7 +19,10 @@ firmware-volume-image sections, and the LZMA GUID-defined section used by
 `!include` files expanded: its `FILE_GUID` overrides resolve GUIDs that no
 `.inf` declares, its listing selects between `.inf` files that share a GUID,
 and its `!if` conditions are recorded but not evaluated. The script supports
-only the section types present in this image and stops on any other.
+only the section types present in this image and stops on any other. Each
+patch in `debian/patches/series` is read for the paths it changes; a path
+inside a mapped module's directory marks that module as patched. Patches are
+matched by path, not applied.
 
 ## Result
 
@@ -47,19 +51,30 @@ only the section types present in this image and stops on any other.
   binary level: OpenSSL 3.0.9 is statically linked into `TlsDxe`. The absence
   of these strings from other modules does not prove that they link no
   OpenSSL code (for example `BaseCryptLib` hash routines).
+- Of the 36 active Debian patches, three change mapped module sources:
+  `Disable-the-Shell-when-SecureBoot-is-enabled.patch` (Shell) and
+  `CVE-2024-38805.patch` and `CVE-2025-2295.patch` (IScsiDxe). Fifteen
+  backport OpenSSL fixes into `CryptoPkg/Library/OpensslLib`, so the TlsDxe
+  OpenSSL is 3.0.9 with Ubuntu backports and still reports `3.0.9`. Three
+  change libraries that modules link (`PlatformInitLib`, `BasePeCoffLib`,
+  `DxeImageVerificationLib`); which modules link them is not resolved.
+  `mbedtls-disable.diff` removes the MbedTls include paths from
+  `CryptoPkg.dec`, and `brotlicompress-disable.diff` changes host BaseTools
+  only. The remaining patches touch build configuration or modules that are
+  not in this binary (ARM, RISC-V, SMM, Secure Boot enrolment and
+  `FirmwarePerformancePei`).
 
 Commands and raw results:
 
 ```text
-python3 -I map_sources.py OVMF_CODE_4M.fd edk2_2024.02.orig.tar.xz > j20-ovmf-source-map.json   exit 0
-python3 -I map_sources.py OVMF_CODE_4M.fd edk2_2024.02.orig.tar.xz | cmp - j20-ovmf-source-map.json  exit 0
-python3 -I map_sources.py OVMF_VARS_4M.fd edk2_2024.02.orig.tar.xz   exit 1 (negative control)
+python3 -I map_sources.py OVMF_CODE_4M.fd ORIG_TAR DEBIAN_TAR > j20-ovmf-source-map.json   exit 0
+python3 -I map_sources.py OVMF_CODE_4M.fd ORIG_TAR DEBIAN_TAR | cmp - j20-ovmf-source-map.json  exit 0
+python3 -I map_sources.py OVMF_VARS_4M.fd ORIG_TAR DEBIAN_TAR   exit 1 (negative control)
 ```
 
 ## Not run and open
 
-The Debian patch series (`edk2_2024.02-2ubuntu0.10.debian.tar.xz`) was not
-applied, so a patched module source can differ from the orig tree. FDF and DSC
+The Debian patch series was matched by path but not applied or rebuilt. FDF and DSC
 build options were not evaluated. Library instances statically linked into
 each module, including `OpensslLib` in the TLS, HTTP, iSCSI and
 `HttpDynamicCommand` modules, are not resolved from the binary beyond the

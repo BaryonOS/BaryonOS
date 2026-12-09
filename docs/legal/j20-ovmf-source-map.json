@@ -4,7 +4,327 @@
  "firmware_source_package": "Ubuntu edk2/ovmf 2024.02-2ubuntu0.10",
  "source_tar": "edk2_2024.02.orig.tar.xz",
  "source_tar_sha256": "3986e42620845cf799ed2cc863fe97603a433e64842e335fe8f4746d9b3b5b21",
- "evidence_limit": "Maps FFS files to edk2 .inf files by FILE_GUID and the OvmfPkgX64 FDF. It does not apply the Ubuntu Debian patch series, evaluate FDF/DSC build options, resolve statically linked library instances or establish licence compliance.",
+ "debian_tar": "edk2_2024.02-2ubuntu0.10.debian.tar.xz",
+ "debian_tar_sha256": "590bbf0244e81e689ce325304c45fe20ac2d5ad9682470e3bc84352e2b1970fd",
+ "debian_patches": [
+  {
+   "patch": "no-stack-protector-all-archs.diff",
+   "paths": [
+    "BaseTools/Conf/tools_def.template"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "brotlicompress-disable.diff",
+   "paths": [
+    "BaseTools/Source/C/GNUmakefile"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "x64-baseline-abi.patch",
+   "paths": [
+    "BaseTools/Conf/tools_def.template"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "Revert-ArmVirtPkg-make-EFI_LOADER_DATA-non-executabl.patch",
+   "paths": [
+    "ArmVirtPkg/ArmVirt.dsc.inc"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "ArmVirtPkg-disable-the-EFI_MEMORY_ATTRIBUTE-protocol.patch",
+   "paths": [
+    "ArmPkg/Drivers/CpuDxe/CpuDxe.c",
+    "ArmPkg/Drivers/CpuDxe/CpuDxe.h",
+    "ArmPkg/Drivers/CpuDxe/CpuDxe.inf"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "mbedtls-disable.diff",
+   "paths": [
+    "CryptoPkg/CryptoPkg.dec"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "0001-MdePkg-BaseLib-RISC-V-Add-FPU-CSR-constants.patch",
+   "paths": [
+    "MdePkg/Include/Register/RiscV64/RiscVEncoding.h"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "0002-UefiCpuPkg-RiscV64-initialize-FPU.patch",
+   "paths": [
+    "UefiCpuPkg/CpuDxeRiscV64/CpuDxe.c",
+    "UefiCpuPkg/CpuDxeRiscV64/CpuDxe.h",
+    "UefiCpuPkg/CpuDxeRiscV64/CpuDxeRiscV64.inf",
+    "UefiCpuPkg/Include/Library/BaseRiscVFpuLib.h",
+    "UefiCpuPkg/Library/BaseRiscVFpuLib/BaseRiscVFpuLib.inf",
+    "UefiCpuPkg/Library/BaseRiscVFpuLib/RiscVFpuCore.S",
+    "UefiCpuPkg/UefiCpuPkg.dec",
+    "UefiCpuPkg/UefiCpuPkg.dsc"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "0003-OvmfPkg-RiscV64-build-BaseRiscVFpuLib.patch",
+   "paths": [
+    "OvmfPkg/RiscVVirt/RiscVVirt.dsc.inc"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "Disable-the-Shell-when-SecureBoot-is-enabled.patch",
+   "paths": [
+    "ShellPkg/Application/Shell/Shell.c"
+   ],
+   "mapped_module_dirs_touched": [
+    "ShellPkg/Application/Shell/Shell.inf"
+   ]
+  },
+  {
+   "patch": "0001-OvmfPkg-Use-user-specified-opt-ovmf-X-PciMmio64Mb-va.patch",
+   "paths": [
+    "OvmfPkg/Include/Library/PlatformInitLib.h",
+    "OvmfPkg/Library/PlatformInitLib/MemDetect.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2023-3446.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/dh/dh_check.c",
+    "CryptoPkg/Library/OpensslLib/openssl/include/openssl/dh.h"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2023-3817.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/dh/dh_check.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2023-5678.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/dh/dh_check.c",
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/dh/dh_err.c",
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/dh/dh_key.c",
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/err/openssl.txt",
+    "CryptoPkg/Library/OpensslLib/openssl/include/crypto/dherr.h",
+    "CryptoPkg/Library/OpensslLib/openssl/include/openssl/dh.h",
+    "CryptoPkg/Library/OpensslLib/openssl/include/openssl/dherr.h"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2023-6237.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/rsa/rsa_sp800_56b_check.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-0727.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/pkcs12/p12_add.c",
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/pkcs12/p12_mutl.c",
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/pkcs12/p12_npas.c",
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/pkcs7/pk7_mime.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-1298.patch",
+   "paths": [
+    "MdeModulePkg/Universal/Acpi/FirmwarePerformanceDataTablePei/FirmwarePerformancePei.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-13176.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/bn/bn_exp.c",
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/ec/ec_lib.c",
+    "CryptoPkg/Library/OpensslLib/openssl/include/crypto/bn.h"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-2511.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/ssl/ssl_lib.c",
+    "CryptoPkg/Library/OpensslLib/openssl/ssl/ssl_sess.c",
+    "CryptoPkg/Library/OpensslLib/openssl/ssl/statem/statem_srvr.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-38796.patch",
+   "paths": [
+    "MdePkg/Library/BasePeCoffLib/BasePeCoff.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-38797-1.patch",
+   "paths": [
+    "SecurityPkg/Library/DxeImageVerificationLib/DxeImageVerificationLib.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-38797-2.patch",
+   "paths": [
+    "SecurityPkg/Library/DxeImageVerificationLib/DxeImageVerificationLib.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-38797-3.patch",
+   "paths": [
+    "SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigImpl.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-38805.patch",
+   "paths": [
+    "NetworkPkg/IScsiDxe/IScsiProto.c"
+   ],
+   "mapped_module_dirs_touched": [
+    "NetworkPkg/IScsiDxe/IScsiDxe.inf"
+   ]
+  },
+  {
+   "patch": "CVE-2024-4741.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/ssl/record/rec_layer_s3.c",
+    "CryptoPkg/Library/OpensslLib/openssl/ssl/record/record.h",
+    "CryptoPkg/Library/OpensslLib/openssl/ssl/ssl_lib.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-5535.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/ssl/ssl_lib.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-6119.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/x509/v3_utl.c",
+    "CryptoPkg/Library/OpensslLib/openssl/test/recipes/25-test_eai_data.t",
+    "CryptoPkg/Library/OpensslLib/openssl/test/recipes/25-test_eai_data/kdc-cert.pem",
+    "CryptoPkg/Library/OpensslLib/openssl/test/recipes/25-test_eai_data/kdc-root-cert.pem",
+    "CryptoPkg/Library/OpensslLib/openssl/test/recipes/25-test_eai_data/kdc.sh"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2024-9143.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/bn/bn_gf2m.c",
+    "CryptoPkg/Library/OpensslLib/openssl/test/ec_internal_test.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2025-2295.patch",
+   "paths": [
+    "NetworkPkg/IScsiDxe/IScsiProto.c"
+   ],
+   "mapped_module_dirs_touched": [
+    "NetworkPkg/IScsiDxe/IScsiDxe.inf"
+   ]
+  },
+  {
+   "patch": "CVE-2025-3770.patch",
+   "paths": [
+    "UefiCpuPkg/PiSmmCpuDxeSmm/X64/SmiEntry.nasm"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "OvmfPkg-Expand-EnrollDefaultKeys-with-Microsoft-2023-keys.patch",
+   "paths": [
+    "OvmfPkg/EnrollDefaultKeys/AuthData.c",
+    "OvmfPkg/EnrollDefaultKeys/EnrollDefaultKeys.c",
+    "OvmfPkg/EnrollDefaultKeys/EnrollDefaultKeys.h"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "OvmfPkg-FirmwareSecvarUpdater-append-Microsoft-2023-CAs-t.patch",
+   "paths": [
+    "ArmVirtPkg/ArmVirtCloudHv.dsc",
+    "ArmVirtPkg/ArmVirtCloudHv.fdf",
+    "ArmVirtPkg/ArmVirtQemu.dsc",
+    "ArmVirtPkg/ArmVirtQemuFvMain.fdf.inc",
+    "ArmVirtPkg/ArmVirtQemuKernel.dsc",
+    "OvmfPkg/Bhyve/BhyveX64.dsc",
+    "OvmfPkg/Bhyve/BhyveX64.fdf",
+    "OvmfPkg/CloudHv/CloudHvX64.dsc",
+    "OvmfPkg/CloudHv/CloudHvX64.fdf",
+    "OvmfPkg/FirmwareSecvarUpdater/CertData.c",
+    "OvmfPkg/FirmwareSecvarUpdater/FirmwareSecvarUpdater.c",
+    "OvmfPkg/FirmwareSecvarUpdater/FirmwareSecvarUpdater.h",
+    "OvmfPkg/FirmwareSecvarUpdater/FirmwareSecvarUpdater.inf",
+    "OvmfPkg/IntelTdx/IntelTdxX64.dsc",
+    "OvmfPkg/IntelTdx/IntelTdxX64.fdf",
+    "OvmfPkg/Microvm/MicrovmX64.dsc",
+    "OvmfPkg/Microvm/MicrovmX64.fdf",
+    "OvmfPkg/OvmfPkgIa32X64.dsc",
+    "OvmfPkg/OvmfPkgIa32X64.fdf",
+    "OvmfPkg/OvmfPkgX64.dsc",
+    "OvmfPkg/OvmfPkgX64.fdf",
+    "OvmfPkg/RiscVVirt/RiscVVirtQemu.dsc",
+    "OvmfPkg/RiscVVirt/RiscVVirtQemu.fdf"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2026-63072.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/cms/cms_kari.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2026-63076.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/crypto/cmp/cmp_protect.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2026-54874.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/ssl/record/rec_layer_d1.c",
+    "CryptoPkg/Library/OpensslLib/openssl/ssl/record/record.h",
+    "CryptoPkg/Library/OpensslLib/openssl/ssl/record/ssl3_record.c"
+   ],
+   "mapped_module_dirs_touched": []
+  },
+  {
+   "patch": "CVE-2026-75803_1.patch",
+   "paths": [
+    "CryptoPkg/Library/OpensslLib/openssl/providers/implementations/ciphers/cipher_aes_ocb.c",
+    "CryptoPkg/Library/OpensslLib/openssl/providers/implementations/ciphers/cipher_chacha20_poly1305.c"
+   ],
+   "mapped_module_dirs_touched": []
+  }
+ ],
+ "evidence_limit": "Maps FFS files to edk2 .inf files by FILE_GUID and the OvmfPkgX64 FDF. Debian patches are matched by path, not applied; FDF/DSC build options are not evaluated, statically linked library instances are not resolved and licence compliance is not established.",
  "flash_bytes": 3653632,
  "fv_bytes_parsed": 3653632,
  "flash_volumes": [

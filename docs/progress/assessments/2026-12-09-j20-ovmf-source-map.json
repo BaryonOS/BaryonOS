@@ -5,5 +5,5 @@
   "branch": "codex/j-ovmf-source-map-20261209",
   "task": "Map every module in the exact OVMF image to its edk2 source module.",
   "previous_score": 46,
-  "summary": "46/100 unchanged. A PI firmware-volume walk of the hash-pinned OVMF_CODE_4M.fd maps all 128 modules to 126 edk2 .inf files by FILE_GUID and the OvmfPkgX64 FDF, closes the earlier unparsed-tail gap, and confirms OpenSSL 3.0.9 in TlsDxe at the binary level. The Debian patch series, evaluated build options, linked libraries, licence reconciliation, D2-D4 and J-50 remain open. No R03/EU-06/EU-08 criterion is accepted or reopened."
+  "summary": "46/100 unchanged. A PI firmware-volume walk of the hash-pinned OVMF_CODE_4M.fd maps all 128 modules to 126 edk2 .inf files by FILE_GUID and the OvmfPkgX64 FDF, closes the earlier unparsed-tail gap, confirms OpenSSL 3.0.9 in TlsDxe at the binary level, and matches the 36 Ubuntu patches to the modules they touch. Evaluated build options, linked libraries, licence reconciliation, D2-D4 and J-50 remain open. No R03/EU-06/EU-08 criterion is accepted or reopened."
 }

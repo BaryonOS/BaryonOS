@@ -76,7 +76,9 @@ The `TlsDxe` image carries the OpenSSL provider parameter
 the binary level for that module (`j-observed`).
 No brotli, oniguruma, mbedtls or libfdt module is present as a separate
 firmware file; whether any of them is statically linked into a module is
-not determined. **Module completeness verdict: the module list is now
+not determined. Ubuntu's 36 active patches include 15 OpenSSL CVE backports
+in `OpensslLib`, a patch that removes the MbedTls include paths and one that
+disables brotli compression in host BaseTools.
+**Module completeness verdict: the module list is now
 determined; third-party licence completeness remains not yet determinable**
-until each module's linked library instances, the Debian patch series and the
-notices are reconciled.
+until each module's linked library instances and the notices are reconciled.
