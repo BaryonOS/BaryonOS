@@ -83,8 +83,9 @@ class WorkflowVerifierTests(unittest.TestCase):
             # A03-T2c-2 adds one task-grant-volume call in nas-core.yml.
             # L01 S1 (#703) and R3c (#822) add native-ai-artifact calls.
             # H04-TXDOWN (#600) adds one net-link-txdown call.
+            # B04-T3 adds one b04-secure-boot-reports call in signed-updates.yml.
             self.assertEqual(sum(check["name"].startswith(prefix)
-                                 for check in report["checks"]), 50)
+                                 for check in report["checks"]), 51)
         self.assertEqual(sum(check["name"].startswith("report-shell:")
                              for check in report["checks"]), 28)
         self.assertEqual(sum(check["name"].startswith("package-check:")
