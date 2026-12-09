@@ -204,8 +204,10 @@ def weights_lines(digest: str, flipped: str) -> list[str]:
         return [f"{w}FILL_CYCLES:#", f"{w}GENERATION:{number(generation)}", f"{w}PAGES:{number(WEIGHT_PAGES)}",
                 f"{w}TABLES:{number(WEIGHT_TABLES)}", f"{w}LENGTH:{number(WEIGHT_LENGTH)}", "AIART:WEIGHTS_FILL_SEAL:PASS"]
 
-    def read(digest: str) -> list[str]:
-        return [f"{w}READ_CALLS:{number(WEIGHT_READ_CALLS)}", f"{w}READ_CYCLES:#", f"{w}VERIFIER_DIGEST:{digest}"]
+    def read(digest: str, verified: bool) -> list[str]:
+        # The unchanged verify handler prints VERIFIED before the profile reports the digest (native preview).
+        return [f"{w}READ_CALLS:{number(WEIGHT_READ_CALLS)}", f"{w}READ_CYCLES:#",
+                *(["AIART:VERIFIED:PASS"] if verified else []), f"{w}VERIFIER_DIGEST:{digest}"]
 
     def released(generation: int) -> list[str]:
         return [f"{w}RELEASED_GENERATION:{number(generation)}", f"{w}ZERO_PAGES:{number(WEIGHT_PAGES)}"]
@@ -214,9 +216,9 @@ def weights_lines(digest: str, flipped: str) -> list[str]:
         f"{w}KERNEL_END:#", f"{w}GENERAL_FREE:#", f"{w}ADMITTED:#", f"{w}HIGHEST:#",
         f"{w}QUOTA:{number(WEIGHT_PAGES)}", f"{w}ADMIT_CYCLES:#", f"{w}RESERVE_CYCLES:#",
         f"{w}DIGEST:REFERENCE:{digest}", "AIART:WEIGHTS_MANIFEST:PASS",
-        *created(1), "AIART:WEIGHTS_MAP_UNVERIFIED_REFUSED:PASS", *read(flipped),
+        *created(1), "AIART:WEIGHTS_MAP_UNVERIFIED_REFUSED:PASS", *read(flipped, False),
         "AIART:WEIGHTS_REJECTED_NOT_MAPPED:PASS", *released(1),
-        f"{w}RESERVE_CYCLES:#", "AIART:WEIGHTS_GENERATION_2_CREATED:PASS", *created(2), *read(digest),
+        f"{w}RESERVE_CYCLES:#", "AIART:WEIGHTS_GENERATION_2_CREATED:PASS", *created(2), *read(digest, True),
         f"AIART:LINK:LINKS:{number(1)}", "AIART:WEIGHTS_VERIFIED_MAPPED:PASS", f"AIART:UNMAP:LINKS:{number(0)}",
         *released(2), f"{w}RELEASES:{number(2)}", f"{w}POOL_FREE:#", "AIART:FREE_FRAMES:#",
         "AIART:WEIGHTS:CLEANUP:PASS", "AIART:WEIGHTS:PASS", "M1:PASS",
