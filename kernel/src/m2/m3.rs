@@ -147,6 +147,8 @@ mod keyring;
 #[cfg(feature = "milestone-m4")]
 mod m4;
 #[cfg(feature = "native-system-net")]
+// The TLS1 TEST roster uses neither the N01 baseline nor the link fixtures.
+#[cfg_attr(feature = "test-net-service-tls1", allow(dead_code))]
 mod network;
 #[cfg(any(feature = "native-qsim", feature = "native-smp-m3-soak"))]
 mod qsim;
@@ -193,10 +195,15 @@ mod supervisor;
 #[cfg_attr(feature = "native-system-nas-probe", path = "m3/nas.rs")]
 #[cfg_attr(feature = "native-task-grant-volume", path = "m3/task_grant_volume.rs")]
 #[cfg_attr(
-    all(feature = "native-net-service", not(feature = "test-net-service-dhcp")),
+    all(
+        feature = "native-net-service",
+        not(feature = "test-net-service-dhcp"),
+        not(feature = "test-net-service-tls1")
+    ),
     path = "m3/network_service.rs"
 )]
 #[cfg_attr(feature = "test-net-service-dhcp", path = "m3/network_dhcp.rs")]
+#[cfg_attr(feature = "test-net-service-tls1", path = "m3/network_tls1.rs")]
 mod system;
 #[cfg(feature = "native-window-session")]
 mod window_session;
@@ -465,7 +472,14 @@ const NET_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_NET_PROBE_ELF"));
 #[cfg(feature = "native-net-service")]
 const NETWORK_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_NETWORK_SERVICE_ELF"));
 #[cfg(feature = "native-net-service")]
+#[cfg_attr(feature = "test-net-service-tls1", allow(dead_code))]
 const NETWORK_CLIENT_ELF: &[u8] = include_bytes!(env!("NOS_NETWORK_CLIENT_ELF"));
+#[cfg(feature = "test-net-service-tls1")]
+const TLS_PRINCIPAL_ELF: &[u8] = include_bytes!(env!("NOS_TLS_PRINCIPAL_ELF"));
+#[cfg(feature = "test-net-service-tls1")]
+const TLS1_CONSUMER_ELF: &[u8] = include_bytes!(env!("NOS_TLS1_CONSUMER_ELF"));
+#[cfg(all(feature = "test-net-service-dhcp", feature = "test-net-service-tls1"))]
+compile_error!("test-net-service-tls1 is a separate roster from the N02 DHCP profiles");
 #[cfg(feature = "native-net-service")]
 const NET_SERVICE_PROCESSES: usize = system::PROCESSES;
 #[cfg(not(feature = "native-net-service"))]
@@ -475,7 +489,12 @@ const HEAP: u64 = 0x60000000;
 // B03: ML-DSA-65 verification in the ring-3 update service needs about
 // 200 KiB of stack; this profile maps 512 KiB instead of the usual 64 KiB.
 // The unmapped guard below the stack stays.
-const STACK: u64 = if cfg!(feature = "native-update") {
+// N03 TLS1 TEST roster: the rustls/ML-KEM handshake gets the same 512 KiB;
+// the roster measures the principal's actual peak and requires headroom.
+const STACK: u64 = if cfg!(any(
+    feature = "native-update",
+    feature = "test-net-service-tls1"
+)) {
     0x7ff7f000
 } else {
     0x7ffef000

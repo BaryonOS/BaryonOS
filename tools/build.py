@@ -135,6 +135,9 @@ POWER_SYSTEM_FEATURES += LOCK_SYSTEM_FEATURES
 # Computed after the LOCK features so the S3 noscrub red control is included.
 S3_SYSTEM_FEATURES = tuple(feature for feature in POWER_SYSTEM_FEATURES if feature.startswith("test-system-s3"))
 NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-baseline", "test-net-service-baseline-leak", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
+# N03 TLS1 slice A TEST roster (K and B decisions on #1017).
+TLS1_FEATURES = ("test-net-service-tls1", "test-net-service-tls1-wrong-cert", "test-net-service-tls1-no-time")
+NETWORK_SERVICE_FEATURES += TLS1_FEATURES
 SYSTEM_FEATURES = (*NETWORK_SERVICE_FEATURES, "native-cap-digest-bench", "native-system", "test-system-recover", "native-system-display-input", *NETWORK_SYSTEM_FEATURES, *NETWORK_LINK_FEATURES, *TCP_SYSTEM_FEATURES, *RANDOM_FEATURES, *IMAGE_FEATURES, *SYSTEM_CLOCK_FEATURES)
 SYSTEM_FEATURES += POWER_SYSTEM_FEATURES
 # B02-T4 (ADR-B02-KEY1-RELAY-20261123): the key-state relay cases and the red manifest case.
@@ -514,7 +517,14 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                     binary.unlink()
                 shutil.copy2(source, binary)
                 binaries[f"network_{name}"] = binary
-        if kernel_feature in RANDOM_FEATURES + IMAGE_FEATURES:
+        if kernel_feature in TLS1_FEATURES:
+            profile = "tls1-no-time" if kernel_feature.endswith("-no-time") else "tls1-fixture"
+            tls_target = TARGET / f"tls-principal-{profile}"
+            run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/tls-principal/build.py"), profile],
+                       "build-tls-principal", extra_env={"CARGO_TARGET_DIR": str(tls_target)})
+            for name, binary in (("tls_principal", "tls-principal"), ("tls1_consumer", "tls1-consumer")):
+                binaries[name] = tls_target / f"x86_64-unknown-none/release/{binary}"
+
             package="random-probe" if kernel_feature in RANDOM_FEATURES else "image-probe"
             probe_target=TARGET / ("random-probe-app" if package=="random-probe" else "system-image-probe")
             run_logged([sys.executable,"-B",str(ROOT / f"sdk/examples/{package}/build.py")],"build-system-"+package,extra_env={"CARGO_TARGET_DIR":str(probe_target)})
@@ -699,6 +709,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             if kernel_feature in NETWORK_SERVICE_FEATURES:
                 manifest["network_service"] = {name: qsim_report[f"network_{name}"]
                                                for name in ("service", "client")}
+            if kernel_feature in TLS1_FEATURES:
+                manifest["tls1"] = {name: qsim_report[name] for name in ("tls_principal", "tls1_consumer")}
             if kernel_feature in RANDOM_FEATURES:
                 manifest["random_probe"] = qsim_report["random_probe"]
             if kernel_feature in IMAGE_FEATURES:
