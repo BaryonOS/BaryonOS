@@ -54,7 +54,7 @@ activation precondition.
 
 | ID | Activation precondition | Evidence | Owner |
 |---|---|---|---|
-| A1 | Every supported rollback build contains the I1 guard: the anti-rollback floor is at or above the guard build, and the fallback slot runs a guard build | signed release record of the floor value and both slot versions | B (update policy), S (guard) |
+| A1 | Device state, checked at runtime before the first upgrade commit on that device: the upgrade runs only when the device's effective anti-rollback floor is at or above the guard build. Invariant 3 then refuses every lower slot or release, so the check also covers the fallback slot; under the REL-05 proposal the upgrade waits until the floor has been raised after health confirmation of a release at or above the guard build. The floor reaches the service only through the trusted boot path (loader handoff, kernel, service), never from a writable store record, wire field or app. An unknown or unreadable floor disables the upgrade, and SEAL keeps writing v1 (fail closed) | host test of the gate (floor below the guard build, unknown floor, floor at the guard build); native case once the floor handoff exists; the guard build's version number, recorded once | B (update policy), S (guard) |
 | A2 | The upgrade is crash-safe at U2 and U3 on the native target | native N-V3 and N-V7 (W6, after the CI owner's pins) | S, CI |
 | A3 | A v1 service that meets a v2 catalog tells the user that a newer OS version is required; it offers no repair, format or retry | U copy review; host test that a future-version `Corrupt` is not presented as damage | U |
 | A4 | SEAL records a real owner ID outside the test profile: the 32-byte BIND carries the ID from the trusted session service ([S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 3); a 16-byte BIND yields owner zero and is accepted only in the test profile | host N-V14 owner rows; U and A03 session-service path | S (service), U (dialog), A (session) |
@@ -86,6 +86,22 @@ tombstoned, and revoked consent stays revoked.
 ## 6. Evidence limits
 
 This note is a plan. A1 depends on the B03 floor mechanism, whose
-health-confirmed form is still an owner proposal. No native, physical or
+health-confirmed form is still an owner proposal, and on a floor handoff
+from the loader to the service that does not exist yet. No native, physical or
 migration evidence exists for the upgrade commit. Physical tests remain
 deferred (owner decision of 9 December 2026).
+
+Open items from the B review of this note (B-965-2, B-965-3):
+
+- **Recovery images.** REL-05 allows authorised recovery above the floor, and
+  P03 and U13 recovery paths may mount destinations. Any recovery or installer
+  image that can mount a destination catalog for writing must contain the I1
+  guard, or must mount destinations read-only. Owners: B (release policy),
+  P (recovery), S (guard).
+- **Other devices of the same owner.** A1 bounds the builds of the device that
+  performs the upgrade. A destination that a second device can mount for
+  writing (a moved external disk, a shared NAS destination) may meet a build
+  without the guard. Before activation, either the destination binding must be
+  shown to prevent a write mount from another device, or A1 must cover every
+  build that can mount the destination for writing. Owner: S, with N for NAS
+  destinations.
