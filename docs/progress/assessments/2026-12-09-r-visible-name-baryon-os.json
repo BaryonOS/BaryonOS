@@ -8,5 +8,5 @@
   "criteria": [
     "R01"
   ],
-  "summary": "46/100 unchanged. Naming correction only: Start-BaryonOS.ps1, launcher function names, README, manifest kind, ZIP names in the packager and both bundle workflows, the window-session title bar and root accessibility label, and the Materiaal Accounts caption. Three ui/native pixel fingerprints were updated for the changed caption. Historical verification and legal records keep the names they observed. No FR row or rubric criterion is accepted."
+  "summary": "46/100 unchanged. Naming correction only: Start-BaryonOS.ps1, launcher function names, README, manifest kind, ZIP names in the packager and both bundle workflows, the window-session title bar and root accessibility label, the Materiaal Accounts caption and the Materiaal compositor title bar. Three ui/native pixel fingerprints were updated for the changed caption. Historical verification and legal records keep the names they observed. No FR row or rubric criterion is accepted."
 }
