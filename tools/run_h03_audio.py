@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the TEST-only H03-T3b audio ingress profiles (row 2 bootstrap, row 3 IPC)."""
+"""Run the TEST-only H03-T3b audio ingress profiles (row 2 bootstrap, row 3 IPC, row 4 full receiver)."""
 from __future__ import annotations
 import argparse
 import json
@@ -7,7 +7,8 @@ from common import BUILD, save_json, source_hash, with_acpi_markers, without_acp
 from run import run_guest
 
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
-FEATURES = {"bootstrap": "test-h03-audio-bootstrap", "ipc": "test-h03-audio-ipc"}
+FEATURES = {"bootstrap": "test-h03-audio-bootstrap", "ipc": "test-h03-audio-ipc",
+            "full": "test-h03-audio-full"}
 IPC = (
     "H03:IPC:MANIFEST:PASS",
     "H03:IPC:BROKER:PASS",
@@ -22,10 +23,22 @@ IPC = (
     "H03:IPC:CLEANUP:PASS",
     "H03:IPC:PASS",
 )
+FULL = (
+    "H03:IPC:MANIFEST:PASS",
+    "H03:IPC:BROKER:PASS",
+    "H03:FULL:SATURATED:PASS",
+    "H03:FULL:REFUSE_ON_FULL:PASS",
+    "H03:FULL:CONTROL_PROGRESS:PASS",
+    "H03:FULL:OTHER_CLIENT:PASS",
+    "H03:FULL:DRAINED:PASS",
+    "H03:FULL:RESUMED:PASS",
+    "H03:IPC:CLEANUP:PASS",
+    "H03:IPC:PASS",
+)
 
 
 def expected(case: str) -> tuple[str, ...]:
-    return BOOT + ("H03:BOOTSTRAP:PASS",) + (IPC if case == "ipc" else ())
+    return BOOT + ("H03:BOOTSTRAP:PASS",) + {"ipc": IPC, "full": FULL}.get(case, ())
 
 
 def main() -> int:

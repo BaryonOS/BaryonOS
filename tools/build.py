@@ -185,6 +185,8 @@ KERNEL_FEATURES += ["test-session-principal"]
 KERNEL_FEATURES += ["test-h03-audio-bootstrap"]
 # H03 row 3: the same manifest plus scripted ring-3 IPC (own line, same reason).
 KERNEL_FEATURES += ["test-h03-audio-ipc"]
+# H03 row 4: saturated data ingress on the same manifest (own line, same reason).
+KERNEL_FEATURES += ["test-h03-audio-full"]
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
 ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load")
@@ -409,7 +411,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env = {"NOS_SDK_APP_ELF": str(app.resolve()),
                      "NOS_SDK_SERVICE_ELF": str(app.resolve())}
     elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied", "test-h03-audio-bootstrap",
-                            "test-h03-audio-ipc"):
+                            "test-h03-audio-ipc", "test-h03-audio-full"):
         from build_users import inspect_user
         app_target = TARGET / "sdk-app"
         run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/catalog-read/build.py")],
@@ -424,7 +426,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_SDK_APP_ELF": str(app.resolve()),
             "NOS_SDK_SERVICE_ELF": str(service.resolve()),
         }
-        if kernel_feature == "test-h03-audio-ipc":
+        if kernel_feature in ("test-h03-audio-ipc", "test-h03-audio-full"):
             # Broker and both clients run the scripted M4 IPC probe.
             from build_users import build_users
             ipc = build_users("ipc")
@@ -669,6 +671,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["h03_audio_bootstrap"] = qsim_report
         elif kernel_feature == "test-h03-audio-ipc":
             manifest["h03_audio_ipc"] = qsim_report
+        elif kernel_feature == "test-h03-audio-full":
+            manifest["h03_audio_full"] = qsim_report
         elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied"):
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
