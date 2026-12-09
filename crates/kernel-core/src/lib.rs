@@ -233,7 +233,20 @@ impl<const N: usize> Frames<N> {
         &mut self,
         owner: Owner,
         output: &mut [u64],
+        zero: impl FnMut(u64),
+    ) -> Result<(), Error> {
+        self.allocate_many_capped(owner, output, zero, ARTIFACT_QUOTA)
+    }
+
+    /// [`Self::allocate_many`] with an artifact page cap other than
+    /// [`ARTIFACT_QUOTA`], for a separately accounted pool such as the
+    /// weight pool.
+    pub(crate) fn allocate_many_capped(
+        &mut self,
+        owner: Owner,
+        output: &mut [u64],
         mut zero: impl FnMut(u64),
+        cap: usize,
     ) -> Result<(), Error> {
         if matches!(owner, Owner::Free | Owner::Reserved | Owner::Dma(_)) {
             return Err(Error::Owner);
@@ -241,7 +254,7 @@ impl<const N: usize> Frames<N> {
         if output.is_empty() {
             return Err(Error::Range);
         }
-        self.artifact_preflight(owner, output.len())?;
+        self.artifact_preflight_capped(owner, output.len(), cap)?;
         if let Owner::User(pid, _) = owner {
             if pid == 0 {
                 return Err(Error::Owner);
@@ -318,6 +331,15 @@ impl<const N: usize> Frames<N> {
     /// global [`ARTIFACT_QUOTA`] across every artifact id; they never count
     /// toward [`USER_QUOTA`].
     fn artifact_preflight(&self, owner: Owner, count: usize) -> Result<(), Error> {
+        self.artifact_preflight_capped(owner, count, ARTIFACT_QUOTA)
+    }
+
+    fn artifact_preflight_capped(
+        &self,
+        owner: Owner,
+        count: usize,
+        cap: usize,
+    ) -> Result<(), Error> {
         let Owner::Artifact {
             id,
             generation,
@@ -342,10 +364,7 @@ impl<const N: usize> Frames<N> {
             .iter()
             .filter(|o| matches!(o, Owner::Artifact { .. }))
             .count();
-        if owned
-            .checked_add(count)
-            .is_none_or(|total| total > ARTIFACT_QUOTA)
-        {
+        if owned.checked_add(count).is_none_or(|total| total > cap) {
             return Err(Error::Quota);
         }
         Ok(())

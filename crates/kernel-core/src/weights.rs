@@ -3,6 +3,10 @@
 //! separately accounted, serves only the artifact owner class, has a hard
 //! quota of `ceil(artifact_length / PAGE)` fixed at creation, and never falls
 //! back to or returns frames into the general pool. Metadata only.
+//!
+//! Phase 1 has one pool-wide quota. The inner id/generation guard admits only
+//! one artifact at a time; a quota per `(id, generation)` for several resident
+//! models is a separate slice with its own kernel-core owner review.
 
 use crate::{Error, FrameAvailability, Frames, Owner, Range, PAGE};
 
@@ -16,7 +20,8 @@ pub struct WeightPool<const N: usize> {
 impl<const N: usize> WeightPool<N> {
     /// Create an empty pool at physical page `base_page`, which must lie at or
     /// above the general pool's `general_pages`; the whole pool must stay
-    /// addressable. The quota is fixed here from the artifact length.
+    /// addressable. The quota is fixed here from the artifact length; inner
+    /// index 0 is never admitted, so `N` must be at least `quota + 1`.
     pub fn new(base_page: u64, general_pages: u64, artifact_length: u64) -> Result<Self, Error> {
         if base_page < general_pages {
             return Err(Error::Overlap);
@@ -29,6 +34,9 @@ impl<const N: usize> WeightPool<N> {
             return Err(Error::Range);
         }
         let quota = usize::try_from(artifact_length.div_ceil(PAGE)).map_err(|_| Error::Range)?;
+        if quota >= N {
+            return Err(Error::Range);
+        }
         Ok(Self {
             base: base_page,
             quota,
@@ -66,7 +74,8 @@ impl<const N: usize> WeightPool<N> {
     }
 
     /// All-or-nothing allocation of `output.len()` frames for one unsealed
-    /// artifact owner, via [`Frames::allocate_many`]. Any other owner class is
+    /// artifact owner, via [`Frames::allocate_many`] capped at [`Self::quota`]
+    /// instead of the general [`crate::ARTIFACT_QUOTA`]. Any other owner class is
     /// refused. `zero` receives physical addresses, once per frame, before the
     /// frame is published; on any error nothing changes.
     pub fn allocate(
@@ -78,16 +87,9 @@ impl<const N: usize> WeightPool<N> {
         if !matches!(owner, Owner::Artifact { .. }) {
             return Err(Error::Owner);
         }
-        let state = self.inner.availability();
-        if (state.managed - state.free)
-            .checked_add(output.len())
-            .is_none_or(|used| used > self.quota)
-        {
-            return Err(Error::Quota);
-        }
         let base = self.base * PAGE;
         self.inner
-            .allocate_many(owner, output, |inner| zero(inner + base))?;
+            .allocate_many_capped(owner, output, |inner| zero(inner + base), self.quota)?;
         for address in output.iter_mut() {
             *address += base;
         }
@@ -126,11 +128,12 @@ impl<const N: usize> WeightPool<N> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Alias, DmaPin, Kind};
+    use crate::{Alias, DmaPin, Kind, ARTIFACT_QUOTA};
 
     const GENERAL: usize = 16;
     const BASE: u64 = 64; // test-only page index above the general pool
     const W: usize = 9; // inner index 0 is never admitted: 8 usable frames
+    const FULL: u64 = (W as u64 - 1) * PAGE; // largest artifact a W pool accepts
 
     fn art(generation: u32) -> Owner {
         Owner::Artifact {
@@ -174,12 +177,15 @@ mod tests {
     fn exhausted_pool_never_falls_back_to_the_general_pool() {
         let g = general();
         let general_before = g.availability();
-        let mut p = weights(64 * PAGE);
-        assert_eq!(p.availability().free, W - 1);
-        let mut out = [0u64; W];
+        // One retained page leaves fewer free frames than the quota.
+        let mut p = WeightPool::<W>::new(BASE, GENERAL as u64, FULL).unwrap();
+        let retained = [Range::pages((BASE + 1) * PAGE, 1).unwrap()];
+        p.admit(Range::pages(0, BASE + W as u64).unwrap(), 7, 8, &retained);
+        assert_eq!(p.availability().free, W - 2);
+        let mut out = [0u64; W - 1];
         assert_eq!(p.allocate(art(1), &mut out, |_| ()), Err(Error::Exhausted));
-        assert_eq!(out, [0; W]);
-        p.allocate(art(1), &mut out[..W - 1], |_| ()).unwrap();
+        assert_eq!(out, [0; W - 1]);
+        p.allocate(art(1), &mut out[..W - 2], |_| ()).unwrap();
         assert_eq!(p.allocate(art(1), &mut [0], |_| ()), Err(Error::Exhausted));
         assert_eq!(g.availability(), general_before);
     }
@@ -191,7 +197,7 @@ mod tests {
             assert!(address < BASE * PAGE);
         }
         assert_eq!(g.owner(BASE * PAGE + PAGE), Err(Error::Range));
-        let mut p = weights(64 * PAGE);
+        let mut p = weights(FULL);
         let mut out = [0u64; W - 1];
         p.allocate(art(1), &mut out, |_| ()).unwrap();
         assert!(out.iter().all(|&a| inside(a) && a != BASE * PAGE));
@@ -208,7 +214,7 @@ mod tests {
 
     #[test]
     fn non_artifact_owners_are_refused_including_dma() {
-        let mut p = weights(64 * PAGE);
+        let mut p = weights(FULL);
         let before = p.availability();
         let dma = Owner::Dma(DmaPin {
             lease: 1,
@@ -244,7 +250,7 @@ mod tests {
 
     #[test]
     fn zero_callback_runs_once_per_page_with_physical_addresses() {
-        let mut p = weights(64 * PAGE);
+        let mut p = weights(FULL);
         let mut seen = [0u8; W];
         let mut out = [0u64; 5];
         p.allocate(art(1), &mut out, |a| {
@@ -322,12 +328,64 @@ mod tests {
             WeightPool::<W>::new(BASE, GENERAL as u64, 0),
             Err(Error::Range)
         ));
-        let max = WeightPool::<W>::new(BASE, 0, u64::MAX).unwrap();
-        assert_eq!(max.quota(), (u64::MAX / PAGE + 1) as usize);
+        assert!(matches!(
+            WeightPool::<W>::new(BASE, 0, u64::MAX),
+            Err(Error::Range)
+        ));
         let p = weights(PAGE);
         for a in [0, BASE * PAGE - PAGE, u64::MAX] {
             assert_eq!(p.owner(a), Err(Error::Range));
         }
+    }
+
+    #[test]
+    fn pool_must_be_sized_quota_plus_one() {
+        assert_eq!(
+            WeightPool::<W>::new(BASE, GENERAL as u64, FULL).map(|p| p.quota()),
+            Ok(W - 1)
+        );
+        for length in [FULL + 1, W as u64 * PAGE] {
+            assert!(matches!(
+                WeightPool::<W>::new(BASE, GENERAL as u64, length),
+                Err(Error::Range)
+            ));
+        }
+    }
+
+    #[test]
+    fn weight_allocation_may_exceed_the_general_artifact_quota() {
+        const COUNT: usize = ARTIFACT_QUOTA + 1;
+        const BIG: usize = COUNT + 1;
+        let mut p = WeightPool::<BIG>::new(BASE, GENERAL as u64, COUNT as u64 * PAGE).unwrap();
+        p.admit(Range::pages(0, BASE + BIG as u64).unwrap(), 7, 8, &[]);
+        let mut out = [0u64; COUNT];
+        p.allocate(art(1), &mut out, |_| ()).unwrap();
+        assert_eq!(p.availability().free, 0);
+        // The same count in a general pool still hits the global artifact quota.
+        let mut g = Frames::<BIG>::new();
+        g.admit(Range::pages(0, BIG as u64).unwrap(), 7, 8, &[]);
+        let mut out = [0u64; COUNT];
+        assert_eq!(g.allocate_many(art(1), &mut out, |_| ()), Err(Error::Quota));
+        assert_eq!(g.availability().free, COUNT);
+    }
+
+    #[test]
+    fn first_and_last_pages_are_owned_and_bounds_fail_closed() {
+        let mut p = weights(FULL);
+        let mut out = [0u64; W - 1];
+        p.allocate(art(1), &mut out, |_| ()).unwrap();
+        let (first, last) = ((BASE + 1) * PAGE, (BASE + W as u64 - 1) * PAGE);
+        assert_eq!((out[0], out[W - 2]), (first, last));
+        assert_eq!((p.owner(first), p.owner(last)), (Ok(art(1)), Ok(art(1))));
+        assert_eq!(p.owner(BASE * PAGE), Ok(Owner::Reserved));
+        // One past the end and below the base never reach another instance.
+        for a in [(BASE + W as u64) * PAGE, BASE * PAGE - PAGE] {
+            assert_eq!(p.owner(a), Err(Error::Range));
+            assert_eq!(p.release(a, art(1), |_| ()), Err(Error::Range));
+        }
+        p.release(last, art(1), |_| ()).unwrap();
+        p.release(first, art(1), |_| ()).unwrap();
+        assert_eq!(p.availability().free, 2);
     }
 
     #[test]
