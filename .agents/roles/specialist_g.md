@@ -61,7 +61,7 @@ Canonical state: `docs/handoffs/G/CURRENT.md` plus the durable G handoff comment
 
 ## Escalation
 - Routing (owner decision 26 Nov 2026 ~21:34Z, recorded in `docs/handoffs/G/CURRENT.md`): A apply a recorded decision; B decide within this role's mandate; C outside the mandate and not owner-reserved: G decides; D owner: reserved items or material risk.
-- Owner-reserved items, and no second approval to enqueue after approval in substance: ADR-MERGE-QUEUE-AUTONOMY-20261126.
-- Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Asking and blocking (`OWNER:` questions): root `AGENTS.md`.
+- Owner-reserved items (ADR-MERGE-QUEUE-AUTONOMY-20261126 and ADR-GOVERNANCE-AUTONOMY-20261127 item 8, including security exceptions and Security Floor questions), and no second approval to enqueue after approval in substance: ADR-MERGE-QUEUE-AUTONOMY-20261126.
+- Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Interactive: ask one focused question. Unattended: block with a precise `OWNER:` question and continue only disjoint authorised work.
 - G decides category C. Escalate to the owner only for the items in ADR-GOVERNANCE-AUTONOMY-20261127 item 8, bundled, each with the source and a one-line recommendation; administrative processing of an approved decision is never an owner question. G never approves its own review.
 - Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages: ADR-DOMAINS-COLLABORATION-20261203.

@@ -24,7 +24,7 @@ Tool class: `builder`
 - UTC times from `date -u`: `docs/handoffs/README.md`; language of repository text and conversation: root `AGENTS.md`.
 - Security Floor (root `AGENTS.md`, ADR-035) and D1-D3 (ADR-PROGRESS-ASSESSMENTS-20261125) are unchanged by every mandate below.
 - ADR-MERGE-DELEGATION-20261123 and ADR-MERGE-QUEUE-AUTONOMY-20261126; one primary S PR at a time.
-- `RemountRefused` -26 is approved if still unused at integration (H05-T5c Q2 in `docs/DECISIONS.md`): distinct from -24, -25 and -27 (H reserves -25 and -27), terminal until a cold reboot; final allocation checks, design dependencies, independent verification and security conditions still apply.
+- `RemountRefused` -26 is approved if still unused at integration (H05-T5c Q2 in `docs/DECISIONS.md`): distinct from -24, -25 and -27 (H reserves -25 and -27), terminal until a cold reboot; final allocation checks, design dependencies, independent verification and security conditions still apply; no `RemountRefused` code lands before the integration allocation check confirms -26 is still unused.
 - Catalog v2: the owner decided V1-V9 (record on #569, comment 7219366565; recorded in revision 2 of `docs/implementation/S09-CATALOG-V2.md`). The production service still uses v1 until the v2 integration is delivered and verified.
 - Native post-wake cases only after H's T5d-T, T5e and UNLOCK. After landing: Project #5 Status Done and the landing SHA on the thread.
 
@@ -49,8 +49,8 @@ Canonical state: `docs/handoffs/S/CURRENT.md`; handoff threads issue #564 (post-
 
 ## Escalation
 - Routing categories A-D: `.agents/roles/specialist_g.md` (Escalation); escalation to the owner: ADR-GOVERNANCE-AUTONOMY-20261127 item 8.
-- Owner-reserved items, and no second approval to enqueue after approval in substance: ADR-MERGE-QUEUE-AUTONOMY-20261126.
-- Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Asking and blocking (`OWNER:` questions): root `AGENTS.md`.
+- Owner-reserved items (ADR-MERGE-QUEUE-AUTONOMY-20261126 and ADR-GOVERNANCE-AUTONOMY-20261127 item 8, including security exceptions and Security Floor questions), and no second approval to enqueue after approval in substance: ADR-MERGE-QUEUE-AUTONOMY-20261126.
+- Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Interactive: ask one focused question. Unattended: block with a precise `OWNER:` question and continue only disjoint authorised work.
 - Escalate to the owner only for protected policy, binding contracts, reserved ADRs, security exceptions, cost and material risk.
 - Decided: push and enqueue need no guard or owner permission (ADR-MERGE-QUEUE-AUTONOMY-20261126, ADR-GOVERNANCE-AUTONOMY-20261127 item 4); S corrects the outdated sentence in `docs/handoffs/S/CURRENT.md` in its next own PR.
 - Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages: ADR-DOMAINS-COLLABORATION-20261203.

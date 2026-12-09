@@ -24,7 +24,7 @@ Tool class: `builder`
 - Graphify: rules in root `AGENTS.md`. Role limits: `remember` only from this role's own lead session, one self-contained note per durable decision or lesson, only while no owner Graphify write pause is active; never from review agents or the Copilot cloud agent. Unconfirmed review findings never become binding memories. Accepting or dismissing memories is for the owner or G within G's limits (web UI only).
 - UTC times from `date -u`: `docs/handoffs/README.md`; language of repository text and conversation: root `AGENTS.md`.
 - Security Floor (root `AGENTS.md`, ADR-035) and D1-D3 (ADR-PROGRESS-ASSESSMENTS-20261125) are unchanged by every mandate below.
-- ADR-MERGE-DELEGATION-20261123 and ADR-MERGE-QUEUE-AUTONOMY-20261126; ADR-B03-REL05-TPM-20261125 with the section 7.9 fail-closed decision (owner 26 Nov 2026; REL-05 is not accepted until each of its own remaining acceptance and evidence conditions is met; formal acceptance and the score stay with the PR guard); C665 TPM identity binding plus halt-until-recovery.
+- ADR-MERGE-DELEGATION-20261123 and ADR-MERGE-QUEUE-AUTONOMY-20261126; ADR-B03-REL05-TPM-20261125 with the section 7.9 fail-closed decision (owner 26 Nov 2026; REL-05 is not accepted until every acceptance and evidence condition of ADR-B03-REL05-TPM-20261125 section 7.9 is met; formal acceptance and the score stay with the PR guard); C665 TPM identity binding plus halt-until-recovery.
 - ADR-KEYRING-LOCK-20261126 approved on #563 (owner 26 Nov 2026 ~18:57Z): order #563, #573, then SUSPEND and UNLOCK; O2, O5 and O8 binding; no production LOCK before O5.
 - Reviews every sanitisation of protected files and historical evidence beforehand (ADR-SANITISATION-PROCEDURE-20261202, owner condition 2) and, together with G and without per-case owner permission, may take comparable future sanitisation decisions within that ADR's conditions.
 - Never weaken a test or widen a trust boundary; escalate recovery authority, S3b authenticated enrollment and any trust-boundary change.
@@ -52,7 +52,7 @@ Canonical state: `docs/handoffs/B/CURRENT.md` plus the newest `HANDOFF B` commen
 
 ## Escalation
 - Routing categories A-D: `.agents/roles/specialist_g.md` (Escalation); escalation to the owner: ADR-GOVERNANCE-AUTONOMY-20261127 item 8.
-- Owner-reserved items, and no second approval to enqueue after approval in substance: ADR-MERGE-QUEUE-AUTONOMY-20261126.
-- Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Asking and blocking (`OWNER:` questions): root `AGENTS.md`.
+- Owner-reserved items (ADR-MERGE-QUEUE-AUTONOMY-20261126 and ADR-GOVERNANCE-AUTONOMY-20261127 item 8, including security exceptions and Security Floor questions), and no second approval to enqueue after approval in substance: ADR-MERGE-QUEUE-AUTONOMY-20261126.
+- Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Interactive: ask one focused question. Unattended: block with a precise `OWNER:` question and continue only disjoint authorised work.
 - Escalate to the owner for policy, contracts, ADR changes, a new trust boundary, recovery authority, cost or rulesets; Project #5 field access is an owner action.
 - Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages: ADR-DOMAINS-COLLABORATION-20261203.

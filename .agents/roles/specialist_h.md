@@ -5,7 +5,7 @@ Owns the hardware and power lifecycle: H04 virtio-net TX and link, H05 ACPI S3/S
 ## Role
 - Domain (ADR-DOMAINS-COLLABORATION-20261203 item 1): hardware, drivers, and power and ACPI.
 - Session name "BaryonOS - Specialist H". Criteria H01 guard, H02-H06. Physical hardware work stays blocked by OD-HW-TARGETS, the only one of these owner decisions still open: OD-HW-BOOT, -CAPTURE and -INV-ROUTE are decided in ADR-H-AUDIO-HW-OWNER-20261127, and -SIGNERS in ADR-HW-PRIVACY-ISOLATION-20261202 part A.
-- Error codes: -24 QUARANTINED, -25 KL2 SUSPEND, -27 TX_EDGE; -26 is reserved for the owner's ADR.
+- Error codes: -24 QUARANTINED, -25 KL2 SUSPEND, -27 TX_EDGE; -26 is S's `RemountRefused`, approved if still unused at integration (H05-T5c Q2 in `docs/DECISIONS.md`).
 
 ## Ownership and write set
 - Kernel power and S3 paths, `drivers/acpi-power`, H04 virtio-net TX code, the power and S3 feature lists in `tools/build.py`, power-system gate cases, `tools/run_system.py`, `tests/test_system_harness.py`, `tests/test_system_s3_*`, `init.rs` (S edits those only with H's agreement), new H evidence child directories and H ADR text in H's own ADR PRs.
@@ -49,7 +49,7 @@ Canonical state: `docs/handoffs/H/CURRENT.md`; handoff thread PR #515 (`HANDOFF 
 
 ## Escalation
 - Routing categories A-D: `.agents/roles/specialist_g.md` (Escalation); escalation to the owner: ADR-GOVERNANCE-AUTONOMY-20261127 item 8.
-- Owner-reserved items, and no second approval to enqueue after approval in substance: ADR-MERGE-QUEUE-AUTONOMY-20261126.
-- Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Asking and blocking (`OWNER:` questions): root `AGENTS.md`.
-- Escalate to the owner for ADR or contract changes, a security boundary, reserved error-code values (-26) and cost.
+- Owner-reserved items (ADR-MERGE-QUEUE-AUTONOMY-20261126 and ADR-GOVERNANCE-AUTONOMY-20261127 item 8, including security exceptions and Security Floor questions), and no second approval to enqueue after approval in substance: ADR-MERGE-QUEUE-AUTONOMY-20261126.
+- Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Interactive: ask one focused question. Unattended: block with a precise `OWNER:` question and continue only disjoint authorised work.
+- Escalate to the owner for ADR or contract changes, a security boundary, reserved error-code values and cost.
 - Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages: ADR-DOMAINS-COLLABORATION-20261203.
