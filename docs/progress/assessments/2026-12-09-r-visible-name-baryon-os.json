@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "3f62c5fa408a3603e87972f5032b07dc81ae6b1c",
+  "assessment_basis": "parent_commit",
+  "branch": "r/visible-name-baryon-os-20261209",
+  "task": "R: replace the outdated visible name with exactly \"Baryon OS\" in the delivery package, launcher, bundle names and native screen and accessibility labels (owner correction #503 c7552679020 item 3; #530)",
+  "previous_score": 46,
+  "criteria": [
+    "R01"
+  ],
+  "summary": "46/100 unchanged. Naming correction only: Start-BaryonOS.ps1, launcher function names, README, manifest kind, ZIP names in the packager and both bundle workflows, the window-session title bar and root accessibility label, and the Materiaal Accounts caption. Three ui/native pixel fingerprints were updated for the changed caption. Historical verification and legal records keep the names they observed. No FR row or rubric criterion is accepted."
+}

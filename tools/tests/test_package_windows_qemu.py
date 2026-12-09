@@ -397,7 +397,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
             inputs[name] = path
         repo = self.root / "repo"
         (repo / "tools/windows-qemu").mkdir(parents=True)
-        (repo / "tools/windows-qemu/Start-NieuwOS.ps1").write_text("launcher")
+        (repo / "tools/windows-qemu/Start-BaryonOS.ps1").write_text("launcher")
         (repo / "tools/windows-qemu/Acceleration.ps1").write_text("acceleration helper")
         (repo / "tools/windows-qemu/README.md").write_text("instructions")
         self.graphics_fixture(repo)

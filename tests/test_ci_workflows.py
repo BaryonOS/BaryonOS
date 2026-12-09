@@ -2047,7 +2047,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertEqual(
             inputs["package-path"],
             "${{ matrix.scale == 1 && "
-            "'build/window-session-ci/evidence/NieuwOS-Venstersessie-Windows-QEMU.zip' || '' }}",
+            "'build/window-session-ci/evidence/BaryonOS-Venstersessie-Windows-QEMU.zip' || '' }}",
         )
         self.assertIn("${{ matrix.scale }}", inputs["name"])
 
