@@ -293,16 +293,28 @@ def granted_volume(raw: bytes) -> bytes:
 # the `normal` disk: normal -> delete -> undelete (exact bytes back), and
 # delete -> purge (history gone; a new save in the same run reuses a freed chunk).
 FR_O03_PARENTS = {"delete": "normal", "undelete": "delete", "purge": "delete"}
-# shortcut: QMP key sequences wait for U's FR-O03 UI slice (Delete, Recently
-# deleted, Restore, Delete permanently); fill them in when those controls land.
-FR_O03_KEYS: dict[str, tuple[tuple[str, ...], ...] | None] = {"delete": None, "undelete": None, "purge": None}
+# U's FR-O03 key contract (Screen Material, existing keys unchanged): Delete on
+# a focused Object row moves it to Recently deleted; Alt+R opens Recently
+# deleted (Escape back); Enter on a row restores and returns to Material;
+# Shift+Delete on a row asks "Definitief verwijderen?" with focus on Cancel,
+# so Tab then Enter confirms. Rows keep deleted() order.
+# shortcut: the Tab counts to the first Object row and to the first Recently
+# deleted row depend on the new toolbar button; None until U's head fixes them.
+FR_O03_ROW_TABS: dict[str, int | None] = {"material": None, "deleted": None}
 
 
 def fr_o03_keys(case: str) -> tuple[tuple[str, ...], ...]:
     require(case in FR_O03_PARENTS, "Unknown FR-O03 case")
-    keys = FR_O03_KEYS[case]
-    require(keys is not None, f"FR-O03 {case}: key sequence pending the UI slice")
-    return keys
+    material, deleted = FR_O03_ROW_TABS["material"], FR_O03_ROW_TABS["deleted"]
+    require(material is not None and deleted is not None, f"FR-O03 {case}: row Tab counts pending the UI slice")
+    if case == "delete":
+        return (("tab",),) * material + (("delete",),)
+    open_deleted = (("alt", "r"),) + (("tab",),) * deleted
+    if case == "undelete":
+        return open_deleted + (("ret",),)
+    # Purge, confirm, back to Material, then a new document is saved.
+    return open_deleted + (("shift", "delete"), ("tab",), ("ret",), ("esc",))
+
 
 
 def fr_o03_check(case: str, before: dict, after: dict, read_before, read_after) -> dict:

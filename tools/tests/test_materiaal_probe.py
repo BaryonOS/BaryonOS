@@ -522,6 +522,10 @@ class FrO03Chain(unittest.TestCase):
             d.fr_o03_check("purge", deleted, fresh, read, read)
         with self.assertRaises(Exception):
             d.fr_o03_keys("delete")
+        with patch.dict(d.FR_O03_ROW_TABS, {"material": 4, "deleted": 1}):
+            self.assertEqual(d.fr_o03_keys("delete")[-1], ("delete",))
+            self.assertEqual(d.fr_o03_keys("undelete"), (("alt", "r"), ("tab",), ("ret",)))
+            self.assertEqual(d.fr_o03_keys("purge")[-4:], (("shift", "delete"), ("tab",), ("ret",), ("esc",)))
         self.assertEqual(d.FR_O03_PARENTS["undelete"], "delete")
 
 
