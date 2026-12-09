@@ -48,7 +48,7 @@ that the bundled owner request covers them together.
 | G3 | `OD-HW-FAMILIES` and `OD-HW-POWER` recorded as decided | DECISIONS.md | Partially decided (USB mass-storage install, power-button wake) |
 | G4 | An image signed with TEST keys whose profile passes the matching QEMU gate | Each protocol's `preconditions` | Per step |
 | G5 | An accepted `HW-INV` record of the target, including the DMAR result | `HW-INV` in `physical-protocols.json` | Blocked by G1 |
-| G6 | DMA containment for every physical device driver that performs DMA | Specialist K candidate step (#886); [DRIVER-ARCHITECTURE.md](../drivers/DRIVER-ARCHITECTURE.md) | Design not yet written |
+| G6 | DMA containment for every physical device driver that performs DMA | K-R1 (#886); [DRIVER-ARCHITECTURE.md](../drivers/DRIVER-ARCHITECTURE.md) | Design not yet written |
 
 ## Execution phases
 
@@ -107,7 +107,7 @@ FR-B05 and FR-O05. All steps use a disposable test machine and test disk.
 
 | ID | Criterion | Physical step | Ready when |
 |---|---|---|---|
-| K-R1 | H06, FR-K03 (candidate) | Real AMD-Vi or VT-d DMA containment for physical DMA-capable devices (#886) | K's design exists. Recorded as a candidate step; K confirms the criterion and protocol. |
+| K-R1 | H06; FR-K02 at the HW-FR level | Real IOMMU DMA containment (#886): device DMA outside the permitted domain produces an IOMMU fault and no memory write, plus a red control run with the IOMMU disabled. The same protocol covers AMD-Vi and VT-d. | K's #886 design exists; K then writes the protocol. Required for every AMD reference target in the supported matrix, otherwise optional; a candidate step until the protocol exists. |
 
 ### Track P: NAS and pairing
 
@@ -179,8 +179,8 @@ replace a required step.
 | A | None: A02–A04 have no physical steps |
 | B | B-R1 to B-R5, B-O1, B-O2 |
 | CI | None |
-| G | Not yet received |
-| K | Candidate K-R1, not yet confirmed |
+| G | None: G has no physical steps |
+| K | K-R1 (criterion confirmed; protocol follows the #886 design) |
 | L | L-O1 |
 | N | N-O1, N-O2 (N01–N04 acceptance is virtual) |
 | P | P-R1 to P-R4, P-O1, P-O2 |
