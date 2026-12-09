@@ -38,6 +38,12 @@ outputs:
 runs:
   using: composite
   steps:
+    # Masking hides the literal runner home only in log lines printed after this step; it does not
+    # rewrite earlier lines, encoded or escaped variants, or artifact contents (the scan below does that).
+    - name: Mask the runner home in later log lines
+      if: ${{ always() }}
+      shell: bash
+      run: echo "::add-mask::$HOME"
     - name: Record bounded evidence before using artifact storage
       id: collect
       if: ${{ always() }}
@@ -55,6 +61,27 @@ runs:
           --required-paths "$EVIDENCE_REQUIRED_PATHS" \
           --max-file-bytes "$EVIDENCE_MAX_FILE_BYTES" \
           --output "$evidence_dir" --status "$CI_TEST_STATUS"
+    # Every upload below requires this step's success, so a finding or scan error uploads nothing.
+    - name: Refuse artifact upload when the evidence holds private data
+      id: privacy-scan
+      if: ${{ always() }}
+      shell: bash
+      env:
+        COLLECT_OUTCOME: ${{ steps.collect.outcome }}
+        COMPACT_PATH: ${{ steps.collect.outputs.path }}
+        FULL_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.full-evidence == 'true' }}
+        EVIDENCE_PATHS: ${{ inputs.path }}
+        EVIDENCE_PACKAGE: ${{ inputs.package-path }}
+      run: |
+        targets=()
+        if [ "$COLLECT_OUTCOME" = success ] && [ -n "$COMPACT_PATH" ]; then targets+=("$COMPACT_PATH"); fi
+        if [ "$FULL_REQUESTED" = true ]; then targets+=("$EVIDENCE_PATHS"); fi
+        if [ "$FULL_REQUESTED" != true ] && [ -n "$EVIDENCE_PACKAGE" ]; then targets+=("$EVIDENCE_PACKAGE"); fi
+        if [ "${#targets[@]}" -eq 0 ]; then
+          echo 'privacy artifact scan: nothing selected for upload'
+          exit 0
+        fi
+        python3 -B "$GITHUB_WORKSPACE/tools/privacy_artifact_scan.py" --runner-home "$HOME" -- "${targets[@]}"
     - name: Require evidence when the original workflow required it
       if: ${{ always() && steps.collect.outcome == 'success' && steps.collect.outputs.has-files != 'true' && inputs.if-no-files-found == 'error' }}
       shell: bash
@@ -80,7 +107,7 @@ runs:
         PY
     - name: Upload compact reports (best effort)
       id: reports
-      if: ${{ always() && steps.collect.outcome == 'success' }}
+      if: ${{ always() && steps.collect.outcome == 'success' && steps.privacy-scan.outcome == 'success' }}
       continue-on-error: true
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
@@ -91,7 +118,7 @@ runs:
         compression-level: 9
     - name: Upload requested full evidence (best effort)
       id: full
-      if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.full-evidence == 'true' }}
+      if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.full-evidence == 'true' && steps.privacy-scan.outcome == 'success' }}
       continue-on-error: true
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
@@ -102,7 +129,7 @@ runs:
         compression-level: 6
     - name: Upload downloadable package (best effort)
       id: package
-      if: ${{ always() && steps.package-check.outputs.present == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.full-evidence == 'true') }}
+      if: ${{ always() && steps.package-check.outputs.present == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.full-evidence == 'true') && steps.privacy-scan.outcome == 'success' }}
       continue-on-error: true
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
@@ -117,6 +144,7 @@ runs:
       env:
         CI_TEST_STATUS: ${{ inputs.job-status }}
         COLLECT_OUTCOME: ${{ steps.collect.outcome }}
+        SCAN_OUTCOME: ${{ steps.privacy-scan.outcome }}
         REPORTS_OUTCOME: ${{ steps.reports.outcome }}
         FULL_OUTCOME: ${{ steps.full.outcome }}
         PACKAGE_OUTCOME: ${{ steps.package.outcome }}
@@ -139,6 +167,7 @@ runs:
                  'Job status before archiving: `' + outcome('CI_TEST_STATUS') + '`.', '',
                  '| Evidence | Storage outcome |', '|---|---|',
                  '| Run log and compact collection | ' + outcome('COLLECT_OUTCOME') + ' |',
+                 '| Privacy scan before upload | ' + outcome('SCAN_OUTCOME') + ' |',
                  '| Compact artifact (3 days) | ' + outcome('REPORTS_OUTCOME') + ' |',
                  '| Full raw artifact (1 day, manual request) | ' + outcome('FULL_OUTCOME') + ' |']
         for key, label in [('REPORTS', 'Compact reports'), ('FULL', 'Full raw evidence')]:
@@ -156,6 +185,8 @@ runs:
                       'Reports and hashes do not replace raw images for independent revalidation. '
                       'The run log contains bounded reports and explicitly labelled excerpts; '
                       'it is not a complete archive.'])
+        if outcome('SCAN_OUTCOME') == 'failure':
+            print('::error::Artifact upload refused: the evidence holds a home path, user name or private key.')
         if outcome('REPORTS_OUTCOME') != 'success':
             print('::warning::Compact artifact unavailable; use the evidence record and excerpts in this run log.')
         if os.environ.get('FULL_REQUESTED') == 'true' and outcome('FULL_OUTCOME') != 'success':
