@@ -106,6 +106,11 @@ struct Owner {
     timed_out: bool,
     retired: bool,
     revoked: bool,
+    /// Held for a subgrant: every data/open operation answers `Access` until
+    /// the policy authority grants one port of a parent (ADR-NET-ISSUER 2A).
+    pending: bool,
+    /// Parent slot of a subgranted helper; its revocation cascades here.
+    parent: Option<usize>,
     udp: [u8; DATA],
     udp_len: Option<usize>,
     neighbor: Option<NeighborSlot>,
@@ -303,6 +308,8 @@ impl<'a> Service<'a> {
                 timed_out: false,
                 retired: false,
                 revoked: false,
+                pending: false,
+                parent: None,
                 udp: [0; DATA],
                 udp_len: None,
                 neighbor: if dhcp_mode {
@@ -578,7 +585,7 @@ impl<'a> Service<'a> {
                             && packet.payload().len() <= DATA
                         {
                             accepted = true;
-                            if owner.revoked {
+                            if owner.revoked || owner.pending || d.udp_port == 0 {
                                 // Well-formed but no longer authorized: a policy
                                 // refusal, kept apart from malformed-frame evidence.
                                 self.counters.rejected = self.counters.rejected.saturating_add(1);
@@ -669,9 +676,20 @@ impl<'a> Service<'a> {
     /// `retire_slot`, a frame already handed to the device stays pinned until
     /// its real completion; revocation never fakes a discard of DMA-live data.
     pub fn revoke(&mut self, slot: usize, now: u64) -> Result<(), Fault> {
+        self.revoke_one(slot, now)?;
+        // Cascade: a subgranted helper never outlives its parent's grant.
+        for child in 0..CLIENTS {
+            if self.owners[child].parent == Some(slot) && !self.owners[child].revoked {
+                self.revoke_one(child, now)?;
+            }
+        }
+        Ok(())
+    }
+    fn revoke_one(&mut self, slot: usize, now: u64) -> Result<(), Fault> {
         self.time(now)?;
         let owner = self.owners.get_mut(slot).ok_or(Fault::Configuration)?;
         owner.revoked = true;
+        owner.pending = false;
         owner.closing = true;
         owner.udp.fill(0);
         owner.udp_len = None;
@@ -710,6 +728,66 @@ impl<'a> Service<'a> {
     }
     pub fn revoked_mask(&self) -> u64 {
         u64::from(self.owners[0].revoked) | u64::from(self.owners[1].revoked) << 1
+    }
+    /// Trusted startup step: holds a fresh slot ungranted until `subgrant`.
+    /// Refused (`false`) for a slot that has already been used or ended.
+    pub fn hold_for_subgrant(&mut self, child: usize, now: u64) -> Result<bool, Fault> {
+        self.time(now)?;
+        let Some(owner) = self.owners.get_mut(child) else {
+            return Ok(false);
+        };
+        if owner.request != 0
+            || owner.active
+            || owner.revoked
+            || owner.retired
+            || owner.pending
+            || owner.parent.is_some()
+        {
+            return Ok(false);
+        }
+        owner.pending = true;
+        Ok(true)
+    }
+    /// Trusted policy-authority notification (ADR-NET-ISSUER-20261125, 2A):
+    /// gives a held helper exactly one TCP port of its parent's destination and
+    /// no UDP. Refused (`false`) for self, depth two, a parent that is revoked,
+    /// retired or held, a child that is not held, or a port outside the
+    /// parent's grant. A revoked or already subgranted child never revives.
+    pub fn subgrant(
+        &mut self,
+        parent: usize,
+        child: usize,
+        tcp_port: u16,
+        now: u64,
+    ) -> Result<bool, Fault> {
+        self.time(now)?;
+        if parent >= CLIENTS || child >= CLIENTS || parent == child {
+            return Ok(false);
+        }
+        let (p, c) = (&self.owners[parent], &self.owners[child]);
+        let d = self.config.destinations[parent];
+        if p.revoked
+            || p.retired
+            || p.pending
+            || p.parent.is_some()
+            || !c.pending
+            || c.revoked
+            || c.retired
+            || tcp_port < d.tcp_first
+            || u32::from(tcp_port) >= u32::from(d.tcp_first) + u32::from(d.tcp_count)
+        {
+            return Ok(false);
+        }
+        self.config.destinations[child] = Destination {
+            ipv4: d.ipv4,
+            tcp_first: tcp_port,
+            tcp_count: 1,
+            udp_port: 0,
+        };
+        let c = &mut self.owners[child];
+        c.pending = false;
+        c.parent = Some(parent);
+        Ok(true)
     }
     pub fn clean(&self) -> bool {
         !self.needs_poll
@@ -791,7 +869,7 @@ impl<'a> Service<'a> {
             self.counters.rejected = self.counters.rejected.saturating_add(1);
             return Ok(refusal(h, Status::Closed));
         }
-        if self.owners[slot].revoked
+        if (self.owners[slot].revoked || self.owners[slot].pending)
             && !matches!(
                 h.operation,
                 Operation::State | Operation::CloseTcp | Operation::Retire
@@ -807,7 +885,7 @@ impl<'a> Service<'a> {
                     h.port < d.tcp_first
                         || u32::from(h.port) >= u32::from(d.tcp_first) + u32::from(d.tcp_count)
                 } else {
-                    h.port != d.udp_port
+                    d.udp_port == 0 || h.port != d.udp_port
                 })
         {
             self.counters.rejected = self.counters.rejected.saturating_add(1);

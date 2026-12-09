@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "612398cc09385d4d42e72ebe991e102fd75044cf",
+  "assessment_basis": "parent_commit",
+  "branch": "n/n04-item4-native",
+  "task": "N04 item 4 native, step 1 of plan #529 c7550125447: held helper slot, policy subgrant of exactly one parent TCP port with no UDP, depth one, cascading parent revocation and no revival in the native network-service owner table (ADR-NET-ISSUER-20261125 decision 2A; B GO c7550942246).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host tests of the native service library only; the NETSUB01 control message, helper client mode, kernel subgrant case, runner and CI job are later steps. N04 stays open."
+}
