@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "7db521a8d",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/u-orbitaal-s0-tokens",
+  "task": "UI-U native Orbitaal S0: generate a native Rust token module from the ds-1.1 design-system source",
+  "previous_score": 46,
+  "criteria": [
+    "U05"
+  ],
+  "summary": "46/100 unchanged. tools/gen_design_tokens.py now also writes the generated ui/graphics/src/tokens.rs (ds-1.1 colours as 0xAARRGGBB per theme dark/light/contrast with contrast_increased and transparency_opaque overrides, lengths as u32) and --check fails on drift of either output. theme.rs adds ORBITAAL_DARK/LIGHT/CONTRAST palettes; MATERIAAL, HIGH_CONTRAST and every consumer are unchanged, so no pixel changes. Host evidence: generator --check, ui/graphics test/clippy -D warnings/fmt and the design-token unittest each exit 0; the contrast-theme text pairs keep >= 7:1 in a unit test. No native run: no consumer uses the module yet (S1 does). No criterion is accepted by this change."
+}
