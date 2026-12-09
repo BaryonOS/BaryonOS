@@ -157,6 +157,9 @@ fn bind(fw: &Firmware, tpm: &Tpm, secret: &mut [u8; MAX_NV_DATA]) -> Result<(), 
         }) if binding == hauth_binding(secret) => {}
         _ => return Err((b"UNBOUND", 0)),
     }
+    // Matching indexes and LREC can be planted by any owner: only bind if this
+    // secret also controls the owner hierarchy, before any lockout change.
+    tpm.owner_proof(fw, &secret[..32])?;
     serial::write(b"LOADER-HAUTH:BOUND\n");
     if permanent & LOCKOUT_AUTH_SET == 0 {
         tpm.command(Request::HierarchyChangeAuth {
@@ -377,16 +380,39 @@ impl Tpm {
         let _ = self.command(Request::FlushContext { session });
     }
 
-    /// `PolicyPCR(13)` with the current value plus `PolicyCommandCode(code)`.
-    fn policy(&self, fw: &Firmware, code: u32) -> Result<PolicySession, Fail> {
+    fn session(&self, fw: &Firmware) -> Result<PolicySession, Fail> {
         let mut nonce = [0u8; 16];
         random(fw, &mut nonce)?;
-        let Response::Session { handle, .. } = self.command(Request::StartPolicySession {
+        match self.command(Request::StartPolicySession {
             nonce_caller: &nonce,
-        })?
-        else {
-            return Err((b"SESSION", 0));
-        };
+        })? {
+            Response::Session { handle, .. } => Ok(handle),
+            _ => Err((b"SESSION", 0)),
+        }
+    }
+
+    /// `PolicySecret(TPM_RH_OWNER)` in a fresh session: changes no TPM state, and
+    /// a wrong ownerAuth is `TPM_RC_BAD_AUTH`, not DA-counted (`after` checks).
+    fn owner_proof(&self, fw: &Firmware, owner_auth: &[u8]) -> Result<(), Fail> {
+        let session = self.session(fw)?;
+        let proof = self.authorized(
+            session,
+            Request::PolicySecret {
+                session,
+                owner_auth: Password::new(owner_auth).map_err(codec_fail)?,
+            },
+        );
+        match proof {
+            Err(f) if f == (&b"TPM_RC"[..], RC_BAD_AUTH) => Err((b"OWNER_MISMATCH", 0)),
+            Err(f) => Err(f),
+            // Fail closed: a loaded session that satisfied the owner secret is an authorisation.
+            Ok(_) => self.command(Request::FlushContext { session }).map(drop),
+        }
+    }
+
+    /// `PolicyPCR(13)` with the current value plus `PolicyCommandCode(code)`.
+    fn policy(&self, fw: &Firmware, code: u32) -> Result<PolicySession, Fail> {
+        let handle = self.session(fw)?;
         self.authorized(handle, Request::PolicyPcr { session: handle, pcr: 13 })?;
         self.authorized(handle, Request::PolicyCommandCode { session: handle, code })?;
         Ok(handle)
