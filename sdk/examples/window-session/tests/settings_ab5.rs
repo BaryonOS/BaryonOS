@@ -250,7 +250,7 @@ fn tab_order_follows_ab5() {
             "Toegankelijkheid",
             "Privacy en beveiliging",
             "Updates",
-            "Over BaryonOS",
+            "Over Baryon OS",
             "Notities beheren",
             "Webvenster beheren",
             "Foto's beheren",

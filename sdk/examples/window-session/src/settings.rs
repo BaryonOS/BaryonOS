@@ -188,7 +188,7 @@ pub enum Target {
     Lock(usize),
 }
 pub const STOPS: usize = 20;
-/// Tab order: search, categories, Over BaryonOS, then per matrix row the
+/// Tab order: search, categories, Over Baryon OS, then per matrix row the
 /// switch before Beheren, then the lock rows.
 pub const ORDER: [Target; STOPS] = [
     Target::Search,
@@ -218,7 +218,7 @@ impl Target {
         match self {
             Target::Search => "Zoek in Instellingen",
             Target::Category(i) => CATEGORIES[i].0,
-            Target::About => "Over BaryonOS",
+            Target::About => "Over Baryon OS",
             Target::Switch => "Assistent gebruiken",
             Target::Manage(i) => APPS[i].manage,
             Target::Lock(i) => LOCK_ROWS[i].0,
@@ -457,7 +457,7 @@ impl Settings {
         }
         let about = HEIGHT as i32 - 74;
         c.fill_rect(r(12, about, 240, 1), k.line);
-        text(c, 24, about + 36, 22, "Over BaryonOS", body, k.muted);
+        text(c, 24, about + 36, 22, "Over Baryon OS", body, k.muted);
 
         // Content pane: --s2 with a rounded top-left corner and a 1 px line.
         let (px, py, pw, ph) = (NAV, BAR, WIDTH - NAV as u32, HEIGHT - BAR as u32);
