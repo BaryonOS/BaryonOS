@@ -24,6 +24,7 @@ SCANNER = ROOT / "tools/privacy_artifact_scan.py"
 ACTION = ROOT / ".github/actions/preserve-evidence/action.yml"
 NAME = "fixture" + "person"  # a synthetic profile name
 PERSONAL = "/" + "home/" + NAME + "/x/kernel.rs"
+BUILDER_HOME = "/" + "home" + "/" + "ci-builder"  # a self-hosted-style runner home
 
 
 def private_key_der() -> bytes:
@@ -110,8 +111,8 @@ class ScannerTests(unittest.TestCase):
         # A self-hosted runner home given by the action is not private either; elsewhere it still is.
         other = self.root / "other"
         other.mkdir()
-        (other / "log.txt").write_text("cwd=/" + "home/ci-builder/work\n")
-        self.assertEqual(scan(other, "--runner-home", "/" + "home/ci-builder").returncode, 0)
+        (other / "log.txt").write_text("cwd=" + BUILDER_HOME + "/work\n")
+        self.assertEqual(scan(other, "--runner-home", BUILDER_HOME).returncode, 0)
         self.assertEqual(scan(other).returncode, 1)
 
     def test_size_cap_and_unreadable_fail_closed(self):
@@ -209,7 +210,7 @@ class ActionStepTests(unittest.TestCase):
                     self.assertEqual(step["continue-on-error"], "true")  # uploads stay best effort
 
     def test_runner_home_evidence_passes_the_step(self):
-        home = "/" + "home/ci-builder"  # a self-hosted-style runner home, passed by the step as $HOME
+        home = BUILDER_HOME  # passed by the step as $HOME
 
         def evidence(directory):
             directory.mkdir(parents=True)
