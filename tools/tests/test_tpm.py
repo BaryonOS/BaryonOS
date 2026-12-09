@@ -536,7 +536,9 @@ class TpmSeedTests(unittest.TestCase):
         for name, permanent, hauth, lrec in (("hauth-defined", 0, "NAME_HAUTH", None),
                                              ("hauth-written", 0, "NAME_HAUTH_WRITTEN", None),
                                              ("lrec-written", 0, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
-                                             ("lockout-cut", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN")):
+                                             ("lockout-cut", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
+                                             # Publicly identical to lockout-cut: only PolicySecret tells them apart.
+                                             ("foreign-planted", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN")):
             with self.subTest(name=name):
                 directory = self.directory / name
                 (directory / "state").mkdir(parents=True)
