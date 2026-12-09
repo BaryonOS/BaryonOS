@@ -10,6 +10,7 @@ import json, lzma, re, struct, sys, tarfile, uuid, hashlib
 
 FIRMWARE_SHA256 = "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083"
 SOURCE_TAR_SHA256 = "3986e42620845cf799ed2cc863fe97603a433e64842e335fe8f4746d9b3b5b21"
+OPENSSL_VERSION = re.compile(rb"openssl-version\x00(\d+\.\d+\.\d+)\x00")
 LZMA_GUID = uuid.UUID("EE4E5898-3914-4259-9D6E-DC7BD79403CF")
 FFS_PAD = 0xF0
 
@@ -41,6 +42,9 @@ def sections(data, out, path):
             sections(lzma.decompress(body[doff:], format=lzma.FORMAT_ALONE), out, path + "/lzma")
         elif stype in (0x10, 0x11, 0x12, 0x13, 0x14, 0x18, 0x19, 0x1B, 0x1C):
             out.setdefault("section_types", []).append(stype)
+            if stype == 0x10:  # PE32: OpenSSL provider parameter "openssl-version"
+                for v in OPENSSL_VERSION.findall(body):
+                    out.setdefault("openssl_version", set()).add(v.decode())
         else:
             raise ValueError(f"unhandled section type {stype:#x} at {path}")
         off = (off + size + 3) & ~3
@@ -174,7 +178,8 @@ def main():
             hit = [c for c in cands if c in listed]
             res, how = (hit[0], "inf-file-guid+fdf") if len(hit) == 1 else (None, "unresolved")
         rows.append({"guid": f["guid"], "ffs_type": f["type"], "ui_name": f.get("name"), "depth": depth,
-                     "inf": res, "resolution": how, "guid_candidates": cands})
+                     "inf": res, "resolution": how, "guid_candidates": cands,
+                     "openssl_version_strings": sorted(f.get("openssl_version", ()))})
     mapped = {r["inf"] for r in rows if r["inf"]}
     print(json.dumps({
         "schema": "baryonos.j20-ovmf-source-map.v1",

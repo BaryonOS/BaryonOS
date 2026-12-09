@@ -41,6 +41,12 @@ only the section types present in this image and stops on any other.
   SCSI drivers, `SecureBootConfigDxe`, and one TPM 1.2 module in an `!else`
   branch. This matches a build without SMM and Secure Boot, but the evaluated
   Ubuntu build flags were not checked.
+- `TlsDxe` is the only module whose PE32 image carries the OpenSSL provider
+  parameter pair `openssl-version` / `3.0.9`, together with many
+  `OpenSSL … method` strings. This confirms F2's source-chain finding at the
+  binary level: OpenSSL 3.0.9 is statically linked into `TlsDxe`. The absence
+  of these strings from other modules does not prove that they link no
+  OpenSSL code (for example `BaseCryptLib` hash routines).
 
 Commands and raw results:
 
@@ -56,6 +62,7 @@ The Debian patch series (`edk2_2024.02-2ubuntu0.10.debian.tar.xz`) was not
 applied, so a patched module source can differ from the orig tree. FDF and DSC
 build options were not evaluated. Library instances statically linked into
 each module, including `OpensslLib` in the TLS, HTTP, iSCSI and
-`HttpDynamicCommand` modules, are not resolved from the binary. Licence and
+`HttpDynamicCommand` modules, are not resolved from the binary beyond the
+`TlsDxe` version string. Licence and
 notice reconciliation per module remains open, as do an independent firmware
 rebuild, native QEMU acceptance and a human legal audit.

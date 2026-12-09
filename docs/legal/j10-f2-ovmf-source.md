@@ -71,6 +71,9 @@ of the exact image, including the tail the 7-Zip listing left open. It maps all
 128 modules to 126 edk2 `.inf` files by `FILE_GUID` and the `OvmfPkgX64.fdf`
 listing, with no unresolved GUID; method and limits are in
 [its verification record](../verification/j-ovmf-source-map-2026-12-09/README.md).
+The `TlsDxe` image carries the OpenSSL provider parameter
+`openssl-version` = `3.0.9`, which confirms the OpenSSL 3.0.9 finding above at
+the binary level for that module (`j-observed`).
 No brotli, oniguruma, mbedtls or libfdt module is present as a separate
 firmware file; whether any of them is statically linked into a module is
 not determined. **Module completeness verdict: the module list is now
