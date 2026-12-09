@@ -28,6 +28,7 @@ struct World {
     connects: usize,
     sends: Vec<Vec<u8>>,
     next_send: Option<LinkEnd>,
+    send_report: Option<usize>,
     next_receive: Option<Result<Received, LinkEnd>>,
     close_notify: usize,
     during_connect: Option<fn(&mut World)>,
@@ -44,6 +45,9 @@ impl Link for FakeLink {
     fn send(&mut self, plaintext: &[u8]) -> Result<usize, LinkEnd> {
         let mut world = self.0.borrow_mut();
         world.sends.push(plaintext.to_vec());
+        if let Some(reported) = world.send_report.take() {
+            return Ok(reported);
+        }
         world.next_send.take().map_or(Ok(plaintext.len()), Err)
     }
     fn receive(&mut self, out: &mut [u8]) -> Result<Received, LinkEnd> {
@@ -324,6 +328,19 @@ fn a_link_reporting_more_than_its_bound_is_ended() {
     assert_eq!(s.receive(A, token, &mut out), Err(Status::Refused));
     assert_eq!(s.state(A, token), Ok(ConnState::Closed));
     assert_eq!(s.send(A, token, b"x"), Err(Status::Closed));
+}
+
+#[test]
+fn a_link_reporting_no_or_excess_send_progress_is_ended() {
+    for reported in [0, 3] {
+        let w = world();
+        let mut s = service(&w, 1, 1);
+        let (token, _) = s.open(A, nz(1)).unwrap();
+        w.borrow_mut().send_report = Some(reported);
+        assert_eq!(s.send(A, token, b"xy"), Err(Status::Refused));
+        assert_eq!(s.state(A, token), Ok(ConnState::Closed));
+        assert_eq!(s.send(A, token, b"x"), Err(Status::Closed));
+    }
 }
 
 #[test]
