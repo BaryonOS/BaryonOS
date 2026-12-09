@@ -320,10 +320,34 @@ def added_lines(base: str, head: str, root: Path = ROOT,
     return lines
 
 
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+
+def _git_out(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+
+
+def commits_in_range(base: str, head: str) -> list[str]:
+    """Commits in head not in base (nor in origin/main when this clone has it), oldest first."""
+    exclude = [] if base == EMPTY_TREE else [f"^{base}"]
+    main = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}"],
+                          cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    if main:
+        exclude.append(f"^{main}")
+    return _git_out("rev-list", "--reverse", head, *exclude, "--").split()
+
+
+def commit_parents(commit: str) -> list[str]:
+    return _git_out("rev-list", "--parents", "-n", "1", commit).split()[1:]
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", required=True, help="exact base commit (CI: the PR or merge-group base tip; locally: git merge-base origin/main HEAD)")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--each-commit", action="store_true",
+                        help="scan every commit in base..head against its parent, so a value added and later "
+                             "deleted inside the range is still found")
     args = parser.parse_args(argv)
     try:
         entries = load_allowlist(ROOT, args.base)
@@ -333,10 +357,23 @@ def main(argv=None) -> int:
               file=sys.stderr)
         return 1
     denylist = load_denylist()
-    files = []
-    findings = [(path, line, rule) for path, line, text in added_lines(args.base, args.head, ROOT, files)
-                for rule in scan_line(path, text, entries, denylist)]
-    findings += [(path, 0, rule) for path, data, added in files for rule in file_findings(path, data, added, entries)]
+
+    def scan_pair(base: str, head: str) -> set[tuple[str, int, str]]:
+        files = []
+        found = {(path, line, rule) for path, line, text in added_lines(base, head, ROOT, files)
+                 for rule in scan_line(path, text, entries, denylist)}
+        return found | {(path, 0, rule) for path, data, added in files
+                        for rule in file_findings(path, data, added, entries)}
+
+    if not args.each_commit:
+        findings = sorted(scan_pair(args.base, args.head))
+    else:
+        findings = []
+        for commit in commits_in_range(args.base, args.head):
+            parents = commit_parents(commit) or [EMPTY_TREE]
+            # A merge only adds what is new against every parent, so merging main in adds nothing here.
+            found = set.intersection(*(scan_pair(parent, commit) for parent in parents))
+            findings += [(f"{commit[:12]}:{path}", line, rule) for path, line, rule in sorted(found)]
     for path, line, rule in findings:
         # Never print the value: the location and rule are enough to fix it. A path that itself holds a
         # value is withheld too, so the log does not republish it.

@@ -347,6 +347,43 @@ def generated_keys() -> list[bytes]:
             rsa_key.private_bytes(der, pkcs8, none), rsa_key.private_bytes(der, sec1, none)]
 
 
+def tracked_file_findings(root: Path, entries: list[dict]) -> list[tuple[str, list[str]]]:
+    """File rules (key files, DER keys, build output by name or magic) over every tracked blob."""
+    paths = subprocess.run(["git", "ls-files", "-z", "-s"], cwd=root, check=True,
+                           capture_output=True).stdout.decode().split("\0")[:-1]
+    # Symlink targets and submodule gitlinks have no file content.
+    files = [(meta.split()[1], path) for meta, path in (entry.split("\t", 1) for entry in paths)
+             if meta.split()[0] not in ("120000", "160000")]
+    out = subprocess.run(["git", "cat-file", "--batch"], cwd=root, check=True, capture_output=True,
+                         input="".join(f"{blob}\n" for blob, _ in files).encode()).stdout
+    found, at = [], 0
+    for _, path in files:
+        header_end = out.index(b"\n", at)
+        size = int(out[at:header_end].split()[2])
+        data, at = out[header_end + 1:header_end + 1 + size], header_end + 2 + size
+        rules = scan.file_findings(path, data, True, entries)
+        if rules:
+            found.append((path, rules))
+    return found
+
+
+class TrackedFiles(unittest.TestCase):
+    def test_no_tracked_key_file_or_build_output(self):
+        entries = scan.load_allowlist(scan.ROOT, "HEAD")
+        self.assertEqual([path for path, _ in tracked_file_findings(scan.ROOT, entries)], [])
+
+    def test_the_check_finds_synthetic_tracked_offenders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = lambda *a, data=None: subprocess.run(["git", *a], cwd=tmp, input=data, check=True,
+                                                       capture_output=True).stdout.decode().strip()
+            run("init", "-q")
+            bad = {"a/k.pem": b"x", "b/lib.rlib": b"x", "c/blob.bin": DER_PKCS8, "d/tool": ELF_OBJECT}
+            for path, data in {**bad, "src/lib.rs": b"fn main() {}\n", "docs/mac.md": b"aa:bb:cc:dd:ee:ff\n"}.items():
+                blob = run("hash-object", "-w", "--stdin", data=data)
+                run("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}")
+            self.assertEqual(sorted(path for path, _ in tracked_file_findings(Path(tmp), [])), sorted(bad))
+
+
 class FileRules(unittest.TestCase):
     def test_der_private_keys_are_found(self):
         for data in generated_keys():
@@ -492,6 +529,47 @@ class PrePushHook(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("docs/a.md:1: home-path", result.stderr)
         self.assertEqual(self.remote_tip("topic"), "")
+
+    def test_a_value_deleted_by_a_later_commit_is_still_refused(self):
+        self.commit({"services/x/target/debug/x.o": ELF_OBJECT, "docs/c.md": f"at {HOME}/y\n".encode()})
+        self.run_git("rm", "-q", "--", "services/x/target/debug/x.o", "docs/c.md")
+        self.run_git("commit", "-q", "-m", "remove")
+        self.commit({"docs/d.md": b"clean\n"})
+        before = self.remote_tip("main")
+        result = self.push("main")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("docs/c.md:1: home-path", result.stderr)
+        self.assertIn("services/x/target/debug/x.o:0: generated-binary", result.stderr)
+        self.assertNotIn(HOME, result.stderr + result.stdout)
+        self.assertEqual(self.remote_tip("main"), before)
+
+    def test_clean_commits_and_a_merge_of_main_push(self):
+        self.run_git("checkout", "-q", "-b", "topic")
+        self.commit({"docs/a.md": b"one\n"})
+        self.commit({"docs/b.md": b"two\n"})
+        self.assertEqual(self.push("topic").returncode, 0)
+        self.run_git("checkout", "-q", "main")
+        self.commit({"docs/m.md": b"on main\n"})
+        self.assertEqual(self.push("main").returncode, 0)
+        self.run_git("checkout", "-q", "topic")
+        self.run_git("merge", "-q", "--no-edit", "main")
+        result = self.push("topic")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_an_evil_merge_is_refused(self):
+        self.run_git("checkout", "-q", "-b", "topic")
+        self.commit({"docs/a.md": b"one\n"})
+        self.run_git("checkout", "-q", "main")
+        self.commit({"docs/m.md": b"on main\n"})
+        self.assertEqual(self.push("main").returncode, 0)
+        self.run_git("checkout", "-q", "topic")
+        self.run_git("merge", "-q", "--no-commit", "main")
+        (self.repo / "docs" / "e.md").write_bytes(f"at {HOME}/z\n".encode())
+        self.run_git("add", "--", "docs/e.md")
+        self.run_git("commit", "-q", "--no-edit")
+        result = self.push("topic")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("docs/e.md:1: home-path", result.stderr)
 
     def test_a_deletion_pushes(self):
         self.run_git("checkout", "-q", "-b", "gone")

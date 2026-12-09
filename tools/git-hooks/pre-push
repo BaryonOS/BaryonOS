@@ -21,7 +21,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     [ -n "$base" ] || base=$(git merge-base "$local_sha" refs/remotes/origin/main </dev/null 2>/dev/null) || base=
     [ -n "$base" ] || base=$empty_tree
     echo "pre-push: privacy scan of $local_ref -> $remote_ref" >&2
-    if ! python3 -B -I "$scanner" --base "$base" --head "$local_sha" </dev/null >&2; then
+    if ! python3 -B -I "$scanner" --each-commit --base "$base" --head "$local_sha" </dev/null >&2; then
         echo "pre-push: refusing to push $local_ref; fix the findings above (see docs/DEVELOPMENT.md)" >&2
         status=1
     fi
