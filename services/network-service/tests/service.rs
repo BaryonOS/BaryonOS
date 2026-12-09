@@ -242,6 +242,49 @@ fn udp_corruption_scope_and_full_slot_preserve_first_datagram() {
         assert_eq!(c.udp_received, 2);
     });
 }
+/// N04: every UDP destination port, from each owner's granted source port and
+/// from an ungranted one. Only each owner's own (source, 45000 + slot) pair is
+/// delivered; nothing else is queued and no probe produces any frame.
+#[test]
+fn every_udp_destination_port_is_closed_except_each_owners_grant() {
+    service!(s, configuration(), {
+        s.poll(0).unwrap();
+        assert!(s.transmission_at(0).unwrap().is_none());
+        let mut frame = [0; 1514];
+        for source_port in [9000, 9001, 9002] {
+            for destination_port in 0..=u16::MAX {
+                let n = build_udp_ipv4(
+                    UdpIpv4Tx {
+                        destination_mac: [2, 0, 0, 0, 0, 7],
+                        source_mac: [2, 0, 0, 0, 0, 1],
+                        source_ipv4: PEER,
+                        destination_ipv4: LOCAL,
+                        source_port,
+                        destination_port,
+                        identification: 1,
+                        ttl: 64,
+                        mtu: 1500,
+                    },
+                    b"sweep",
+                    &mut frame,
+                )
+                .unwrap();
+                s.ingress(&frame[..n], 0).unwrap();
+            }
+        }
+        s.poll(0).unwrap();
+        assert!(
+            s.transmission_at(0).unwrap().is_none(),
+            "no reply to any probe"
+        );
+        let c = s.counters();
+        assert_eq!((c.udp_received, c.dropped_datagrams), (2, 0));
+        assert_eq!(c.malformed_frames, 3 * 65_536 - 2);
+        let p = request(Operation::ReceiveUdp, 1, 0, 0, [0; 4], 0, &[]);
+        assert_eq!(rpc(&mut s, 0, &p, 0).data(), b"sweep");
+        assert_eq!(rpc(&mut s, 1, &p, 0).data(), b"sweep");
+    });
+}
 #[test]
 fn subnet_broadcast_and_network_destination_are_rejected() {
     for last in [0, 255] {

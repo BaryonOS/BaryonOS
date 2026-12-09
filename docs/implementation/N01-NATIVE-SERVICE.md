@@ -188,6 +188,15 @@ datagram with different content. Each app waits 25 actual monotonic ticks
 before receiving. Both first echoes must be preserved; the service counts
 at least four malformed/scope rejections and two drops from full UDP slots.
 
+Unsolicited UDP needs no full native port sweep. Every IPv4 UDP frame is
+consumed in `ingress` before the TCP/IP stack sees it, so no UDP probe can
+cause a reply. A datagram is delivered only when source address, source
+port and destination port `45000 + slot` all match one owner's grant. The
+host test `every_udp_destination_port_is_closed_except_each_owners_grant`
+checks all 65,536 destination ports from both granted source ports and an
+ungranted one. The native N04 sweep then confirms the same code path with
+its 16 service, common and boundary ports.
+
 Apps also check a wrong TCP port, another slot's connection token, old tokens
 after reopen, malformed reserved bytes before SDK startup and a rejected
 raw NIC call with an IPC handle. That final rejection grants no hardware
