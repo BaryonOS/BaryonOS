@@ -1403,9 +1403,13 @@ pub fn zero_weight(pa: u64) {
 }
 #[cfg(feature = "native-ai-artifact-weights")]
 impl Paging {
-    /// K-R4-4 (amended): no present leaf at `va == pa` in this space.
+    /// K-R4-4 (amended): `pa` has no identity alias in this space, i.e. no
+    /// present leaf at `va == pa` that maps `pa`. A present leaf there mapping
+    /// another frame is no alias: the M3 per-process kernel stacks sit at
+    /// virtual 0x3000_0000+, physical weight frames from 1 GiB of RAM up.
     pub fn identity_absent(&self, pa: u64) -> bool {
-        self.leaf(pa) & PRESENT == 0
+        let leaf = self.leaf(pa);
+        leaf & PRESENT == 0 || leaf & ADDRESS != pa
     }
 }
 /// K answer Q4 (K-R4-2): the shared RO/NX directory of the sealed weight
