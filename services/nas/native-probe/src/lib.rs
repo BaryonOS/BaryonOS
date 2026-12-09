@@ -241,11 +241,16 @@ impl Frame {
 pub enum Ingress {
     Administrator,
     Guest,
+    /// P04 box 2 (B RB1-RB3): the LP-21 screen's read-only ingress. Session-
+    /// bound like the administrator, but only Usage and UsageAt run here.
+    Viewer,
 }
 
 pub struct LocalBinding {
     pub admin_pid: u64,
     pub guest_pid: u64,
+    /// Zero: no viewer is bound and the viewer ingress refuses every sender.
+    pub viewer_pid: u64,
 }
 
 pub struct RequestContext<'a> {
@@ -268,7 +273,16 @@ impl LocalBinding {
         Ok(Self {
             admin_pid,
             guest_pid,
+            viewer_pid: 0,
         })
+    }
+
+    /// Binds the one manifest-granted viewer PID (B RB3).
+    pub fn with_viewer(self, viewer_pid: u64) -> Result<Self, Error> {
+        if viewer_pid == 0 || viewer_pid == self.admin_pid || viewer_pid == self.guest_pid {
+            return Err(Error::Invalid);
+        }
+        Ok(Self { viewer_pid, ..self })
     }
 
     /// Process identity in this local probe, not a cryptographic peer identity.
@@ -283,6 +297,7 @@ impl LocalBinding {
         let expected = match ingress {
             Ingress::Administrator => self.admin_pid,
             Ingress::Guest => self.guest_pid,
+            Ingress::Viewer => self.viewer_pid,
         };
         if actual_sender != expected {
             return Err(Error::Denied);
@@ -344,7 +359,8 @@ pub fn dispatch<S: Storage>(
     // session, never the PID. The only `session_of` call site (B N1).
     let session = || (context.session)(context.sender).ok_or(Error::Denied);
     let (caller, ingress_record) = match context.ingress {
-        Ingress::Administrator => {
+        // RB2: the viewer is session-bound exactly like the administrator.
+        Ingress::Administrator | Ingress::Viewer => {
             let record = session()?;
             (session_admin(&record)?, Some(record))
         }
@@ -362,6 +378,13 @@ pub fn dispatch<S: Storage>(
     };
     let mut reply = Frame::new(request.op, request.request);
     let operation = (|| {
+        // RB1: the viewer ingress itself selects the op set; any other op is
+        // a canonical Denied before the core sees it, so nothing changes.
+        if matches!(context.ingress, Ingress::Viewer)
+            && !matches!(request.op, Op::Usage | Op::UsageAt)
+        {
+            return Err(Error::Denied);
+        }
         match request.op {
             Op::Invite => {
                 let invitation = service.invite(

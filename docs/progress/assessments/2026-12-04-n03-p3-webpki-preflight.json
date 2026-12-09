@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "4ef7e57fb7951e78eb690af4d50e6a90cf212813",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/n03-p3-webpki-preflight-20261204",
+  "task": "Verify the B1 provider with host WebPKI certificate chain, DNS identity and validity checks as preparation for N03 P3.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Rust 1.100.0 feature-on suite (47 host tests), formatting and Clippy passed. The host case checks both Ed25519 certificate roles, wrong CA, wrong server name and expired leaves with disposable roots and a fixture timestamp. The P3 pin-generation gate, native time, signing and full native handshake remain open."
+}
