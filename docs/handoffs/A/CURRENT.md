@@ -6,9 +6,18 @@ history, private memory or a specific MCP; Graphify is optional context. Local
 paths are optional convenience only.
 
 - **Live state:** the newest comment beginning with `HANDOFF A` on issue #536.
-  The current one is https://github.com/BaryonOS/BaryonOS/issues/536#issuecomment-7222141699.
-- **Last updated:** 2026-12-02 (UTC), main 6d1cfe01 (see "State 2026-12-02"
+  The last tagged one before this revision is
+  https://github.com/BaryonOS/BaryonOS/issues/536#issuecomment-7390365604,
+  followed by the untagged checkpoint issuecomment-7408343541 (#867 landed).
+- **Last updated:** 2026-12-09 (UTC), main 5d2fe7a1 (see "State 2026-12-09"
   below; the live HANDOFF comment wins over this file).
+- **Role contract:** `.agents/roles/specialist_a.md` on main still lists the
+  A04 engine choice as owner-reserved and forbids every `docs/progress.json`
+  edit. Both sentences are outdated against the owner record below
+  (issuecomment-7219526385) and ADR-PROGRESS-OWN-ROWS-20261127. The G-owned
+  correction is in open PR #836 (head 72a7a033, G routing note #503
+  issuecomment-7544601445). A does not edit the role file; until #836 lands,
+  this file and the owner record are the operative source.
 
 ## Resume procedure
 
@@ -34,6 +43,8 @@ paths are optional convenience only.
   - `tools/run_task_grant.py` and `tools/build_task_grant_volume.py`;
   - the A lines in `tools/build.py` and `tools/run.py`;
   - `docs/handoffs/A/**`;
+  - `sdk/app-management/**` for the A02-T2 host model (owner extension,
+    claimed files in #536 issuecomment-7227073471);
   - A assessment files under `docs/progress/assessments/`.
 - Report the kernel write set on #536 before committing under `kernel/`. S and H
   own `volume.rs`.
@@ -112,11 +123,11 @@ in the next own PR.
 | Criterion | Status | Ledger |
 |---|---|---|
 | A01 SDK and API | accepted | — |
-| A02 install/update | open | A02-T1 verified (host); A02-T2 unblocked (owner 27 Nov); anchor-domain request R1–R7 and Q-B1–Q-B6 sent to B (#536 issuecomment-7222118861); A02-T3 GO with K and B (owner 27 Nov) |
-| A03 permissions | open | T1 host core verified; T2a #531 aa6d1c70; T2b #535 a004e3dc; T2c-1 #583 28e7ee1a; T2c-3 pin #579 95553a22; T2c-2 #593 7ee91d92; T2c-3 exit/fault retirement #635 2f9df421; trusted dialog: interface draft issuecomment-7219926332 with U, B and K design GO; session-principal binding specification `A03-SESSION-PRINCIPAL-SPEC.md` (GOLF A03 box 1, #667 issuecomment-7341956645) landed as #680 `9c9db341` with K, U and B GO (box 2); dialog-route freeze `A03-DIALOG-ROUTE-SPEC.md` (part of box 6): U and K delta reviews folded in (verdict 2 = explicit user deny; K native-step dependency in §9); U, K and B delta reviews folded in (D20, D21 added) |
-| A04 everyday apps | open | A04-T2 BR0 Chromium/Gecko comparison GO (owner 27 Nov); A04-T3 blocked (H03 audio, S09, P01) |
+| A02 install/update | open | A02-T1 verified (host); A02-T2 host fixture: single-source anchor model #650 `2178486c`, multi-source revocation fence #867 `8b2b48e2` (B bounded GO issuecomment-7407496805 on #867); native domain-2 anchor not available (B issuecomment-7405673396: only TEST domain-0 `0xB0` read landed as #862 `39b0b804`; `0xB1` extend in B's #870); A02-T3 GO with K and B (owner 27 Nov), no ADR yet |
+| A03 permissions | open | T1 host core verified; T2a #531 aa6d1c70; T2b #535 a004e3dc; T2c-1 #583 28e7ee1a; T2c-3 pin #579 95553a22; T2c-2 #593 7ee91d92; T2c-3 exit/fault retirement #635 2f9df421; trusted dialog: interface draft issuecomment-7219926332 with U, B and K design GO; session-principal binding specification `A03-SESSION-PRINCIPAL-SPEC.md` (GOLF A03 box 1, #667 issuecomment-7341956645) landed as #680 `9c9db341` with K, U and B GO (box 2); dialog-route freeze `A03-DIALOG-ROUTE-SPEC.md` (part of box 6): U and K delta reviews folded in (verdict 2 = explicit user deny; K native-step dependency in §9); U, K and B delta reviews folded in (D20, D21 added); slice 1 (dialog route, session-bound grants, TEST) #841 `d4c61496`; GOLF-3 box 3 receipt #846 `6c4e2ac6`; n5 commit predicate #854 `caa6d416`; uncounted cool-down pin #855 `a577f9a0` (closes B's n-a from the #854 review). Open: K's KS stack #853 (draft), U's box 4 #844 (draft, I4c/I7/I8 open per U issuecomment-7544558904), H box 9 (manifest issuecomment-7391111633 at `d4c61496`) |
+| A04 everyday apps | open | BR0 desk comparison `docs/handoffs/A/BR0-DESK-COMPARISON.md` landed as #859 `3cb00cb1` with B, N and G bounded consultations; K consultation still open; no engine choice recorded; A04-T3 blocked (H03 audio, S09, P01) |
 
-Score: 43/100, unchanged by A since 25 Nov. Assessments
+Score: 46/100 (main 5d2fe7a1); A claims no criterion. Assessments
 `2026-11-25-a03-volume-read-broker-host.json`,
 `2026-11-26-a03-volume-native.json`,
 `2026-11-27-a03-t2c3-exit-closure.json` and
@@ -195,17 +206,21 @@ Evidence limits:
 
 ## Next safe action
 
-1. A03 trusted dialog: implement the draft (issuecomment-7219926332) only
-   after U answers Q1–Q3 and B answers Q2 and Q5. Until then, make no changes
-   under `kernel/**` or the broker. Deliver the A03 evidence to the PR guard only
-   after the dialog replaces the fixture and independent verification is done.
-2. A02-T2 with B: wait for B's answers to Q-B1–Q-B6 (#536
-   issuecomment-7222118861), in particular the domain allocation and whether
-   A may start the host model of the registry store against
-   `crates/update-core/src/anchor.rs` before S7 lands. Then specify the source
-   registry against `APP-SOURCE-RECOVERY.md`.
+1. A03: follow K's #853 and U's #844. Deliver the A03 evidence (criterion ID
+   and links) to the PR guard only after box 4 and box 9 are closed, the
+   trusted dialog replaces the TEST fixture and independent verification is
+   done. Make no change to `broker.rs`, `lib.rs` or `dialog.rs` while K's
+   stack is open, except fixes B asks for (warn K first).
+2. A02-T2: the next host slice inside `sdk/app-management/**` is install-commit
+   reauthorisation (an install or update commit rechecks the source record,
+   generation and revocation fence at commit time and fails closed). It stays
+   host-only until B's domain-2 manifest grant, provisioning and
+   `0xB0`/`0xB1` service exist (issuecomment-7405673396). Native A02 evidence
+   remains open.
 3. A02-T3 with K and B: draft the `AuthorizedImage` launch ADR.
-4. A04-T2: run the scoped BR0 Chromium/Gecko comparison with B, N and G.
+4. A04: request K's bounded consultation on BR0 §2–§3 (runtime, threads,
+   writable shared memory), then record A's engine choice under the owner
+   record. No browser checkout, download or build without an owner GO.
 
 Report any kernel write set on #536 before committing under `kernel/`.
 
@@ -222,8 +237,10 @@ It reuses the actual `SourceRegistry` snapshot and anchor chain helpers. Eleven
 host tests cover A1/X crash recovery, uncertain extend, stale/foreign and
 unauthenticated fixtures, budget exhaustion, chain-domain separation, missing
 and invalid stores, source generations, transition fencing and revocation
-tombstones. A pending revocation conservatively closes the entire fixture
-registry. The fixture
+tombstones. #867 (`8b2b48e2`) replaced the global close after a confirmed
+revocation with a fence on the exact revoked record and full candidate digest;
+the fixture still closes globally while a result is uncertain (16 fixture
+tests, 64 app-management tests at #867). The fixture
 models authentication as a boolean: it does not verify a MAC, bind a real
 kernel actor, perform disk I/O, instantiate a TPM or establish native domain
 allocation. It does not close A02 or establish product recovery/security.
@@ -234,26 +251,29 @@ escape remain unverified. Review by B and the remaining contract tests are
 needed before a source-management adapter or product claim. A03 ownership-source
 question is issuecomment-7227046940; do not assume its answer.
 
-## State 2026-12-02 (Roadmap Golf, #667)
+## State 2026-12-09 (resume after the 4–9 December pause)
 
-- PR #650 merges main 6d1cfe01 once, which includes CI's impact-catalogue
-  repair (#657). The fixture-nonce repair (611aaf66) passed CodeQL on the
-  previous head a347a7bc. On the merged head, with toolchain 1.100.0:
-  app-management tests 59 pass / 0 fail, clippy and fmt exit 0,
-  serial/soft `x86_64-unknown-none` build exit 0, `ci_impact.py coverage
-  --strict` exit 0 (citation drift warning only), `progress.py --check` exit 0.
-  These are ignored local logs under `build/a02-t2/*-20261202.log`.
-- Golf step 0: #650 also refreshes the A02, A03 and A04 `delivery_review`
-  rows with concrete remaining lists. Score and status are unchanged.
-- The CodeRabbit multi-source revoke thread on #650 is the known open item
-  "multi-source revoke fencing" (#536 issuecomment-7227360867). It is answered
-  and resolved without a push under the review-scope stop.
-- A03 is the Golf wave-1 criterion. The owner direction (#536
-  issuecomment-7227628903) keeps A03 fail-closed TEST-only until a trusted
-  session-principal source exists. A specifies that binding as the next
-  slice, with K (kernel-issued session identity bound to the capability
-  lifecycle), U (the login/lock flow creates and retires it) and B (security
-  GO). The checklist lives on #667 as `GOLF A03`.
-- Next safe action: queue #650 once the exact-head gates are green, then
-  write the A03 session-principal binding specification (docs only) and
-  request K, U and B review.
+- Owner decision 2026-12-03T21:51:54Z (#503 issuecomment-7393417099): all
+  tracks resume; GOLF has no exclusive priority. Track A is complete only
+  when A02, A03 and A04 are formally accepted by the PR guard in
+  `docs/progress.json` with stored evidence; then measure, improve, verify.
+- Landed since 2 Dec: #650 `2178486c`, #841 `d4c61496`, #846 `6c4e2ac6`,
+  #854 `caa6d416`, #855 `a577f9a0`, #859 `3cb00cb1`, #867 `8b2b48e2`.
+  A's landing checks are on #536 (issuecomment-7405107553,
+  issuecomment-7406695402, issuecomment-7408343541).
+- Reviews given by A: #862 merge-context inspection (identical delta,
+  issuecomment-7408355141 on #862); SDK compatibility GO for B's `0xB1` probe
+  hunk in #870 at `eb4a8c15` (issuecomment-7408980310 on #870, owner grant
+  issuecomment-7407306617 on #862).
+- Open A PRs: none. Open PRs A follows: #853 (K), #844 (U), #870 (B), #836 (G).
+- X-C1 (G forward issuecomment-7544543491): this revision restates every
+  required field of `docs/handoffs/README.md` that A owns in this file; the
+  remaining client limits are in the role contract.
+- Enqueue rule in force for A's own PRs: non-draft; `tools/privacy_diff_scan.py`
+  exit 0 on a detached merge with current main; live `mergeStateStatus` CLEAN,
+  `autoMergeRequest` null, 0 unresolved threads, no open run on the head except
+  merge-hold, merge-hold green; then
+  `gh pr merge <N> --squash --match-head-commit <sha>`. Never on BLOCKED, never
+  `--admin`, never auto-merge, never assign Copilot, no force-push, no push to
+  a queued PR.
+- Toolchain on main: `rust-toolchain.toml` pins 1.100.0.
