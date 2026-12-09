@@ -124,6 +124,8 @@ contain it. An older v1-only binary without the guard may still select the
 v1 copy during U2/U3 and overwrite the v2 copy. Compatibility with every
 supported rollback build therefore remains an activation precondition; this
 host guard alone does not make migration or production downgrade safe.
+[S09-CATALOG-V2-UPGRADE-ACTIVATION.md](S09-CATALOG-V2-UPGRADE-ACTIVATION.md)
+proposes the activation preconditions.
 
 Before its first content commit (SEAL, MARK, REMOVE or RECORD, section 5) on a
 mounted v1 catalog, a v2 service commits an **upgrade**: the normalised copy
