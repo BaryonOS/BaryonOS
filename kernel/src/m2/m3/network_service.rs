@@ -400,13 +400,15 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
         _ => b"NETSVC:POLICY:",
     };
     // Snapshot and emit before generic cleanup destroys the process mapping.
-    for (at, value) in OFFSETS.iter().zip(values) {
-        print_field(label, *at, value);
-    }
+    // The subgrant tick goes first: policy 552 must stay the line that the
+    // baseline AFTER pair follows.
     if SUBGRANT && slot != 1 {
         let at = if slot == 0 { 624 } else { 560 };
         evidence().late[slot] = word(s, slot, at);
         print_field(label, at, evidence().late[slot]);
+    }
+    for (at, value) in OFFSETS.iter().zip(values) {
+        print_field(label, *at, value);
     }
     let expected_reset_failure = DEVICE_RESET
         && slot == 0

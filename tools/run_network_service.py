@@ -26,14 +26,15 @@ from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, network_arguments
 from network_service_peer import (Peer, validate_transcript, REQUESTS, RESPONSES, RESET_PROBE,
                                   MAX_FRAMES, PORT_BUDGET, MAX_EXHAUSTION_FRAMES, MAX_SWEEP_FRAMES,
-                                  SWEEP_LIFETIME)
+                                  SWEEP_LIFETIME, SUBGRANT_REQUEST)
 
 FEATURE = "native-net-service"
 FEATURES = {"normal": FEATURE, "client-exit": "test-net-service-client-exit", "revoke": "test-net-service-revoke",
             "device-reset": "test-net-service-device-reset", "exhaustion": "test-net-service-exhaustion",
             "helper": "test-net-service-helper", "ai-deny": "test-net-service-ai-deny",
             "baseline": "test-net-service-baseline",
-            "baseline-leak": "test-net-service-baseline-leak", "port-sweep": "test-net-service-port-sweep"}
+            "baseline-leak": "test-net-service-baseline-leak", "port-sweep": "test-net-service-port-sweep",
+            "subgrant": "test-net-service-subgrant"}
 # Exhaustion must finish before tick 12,000; the other native cases retain
 # their existing inclusive 6,000-tick boundary and 90-second host default.
 EXHAUSTION_TICK_DEADLINE = 12_000
@@ -54,6 +55,10 @@ ROLES = ("SERVICE", "APP_A", "APP_B")
 REVOKE_ROLES = ROLES + ("POLICY",)
 HELPER_ROLES = ROLES + ("HELPER",)
 AI_ROLES = ROLES + ("AI",)
+# N04 item 4: slot 1 is the subgranted helper (no app B); the kernel also
+# reports service 624 and policy/helper 560 (subgrant send/open ticks).
+SUBGRANT_ROLES = ("SERVICE", "APP_A", "HELPER", "POLICY")
+SUBGRANT_EXTRA = {"SERVICE": 624, "POLICY": 560, "HELPER": 560}
 # L01 R8 (LP-05): service words that stay zero until the AI persona has exited,
 # and the persona's refused NIC, IPC and spawn attempts (kernel constants).
 AI_FENCE = (416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496, 544)
@@ -66,9 +71,10 @@ FORBIDDEN = ("FAIL", "PANIC")
 # FR-R02 diagnostic AFTER pairs, pinned from stored slice-2 serial: one per client
 # exit while the service lives (revoke: POLICY, APP_A, APP_B). Device reset: the
 # service exits on the reset ticket before either app sees dead ingress (2 of 2
-# runs), so no pair. Other cases have no stored run yet; net_baseline's positional
+# runs), so no pair. Subgrant: POLICY, HELPER, APP_A (first native run, 9 December
+# 2026). Other cases have no stored run yet; net_baseline's positional
 # rule still binds them.
-AFTER_PAIRS = {"normal": 2, "revoke": 3, "device-reset": 0, "baseline": 2}
+AFTER_PAIRS = {"normal": 2, "revoke": 3, "device-reset": 0, "baseline": 2, "subgrant": 3}
 # The positive FR-R02 case: app B is held until app A, the designated client, exits.
 DESIGNATED = {"baseline": "APP_A"}
 # The baseline profile runs the normal workload, one app after the other.
@@ -272,9 +278,12 @@ def sequence(stdout, case="normal"):
         raise ValueError("Native manifest order differs")
     if lines[-3:] != ["NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"]:
         raise ValueError("Native clean ending missing")
-    revoke, helper, sweep = case in ("revoke", "port-sweep"), case == "helper", case == "port-sweep"
+    sub = case == "subgrant"
+    revoke, helper, sweep = case in ("revoke", "port-sweep", "subgrant"), case == "helper", case == "port-sweep"
     ai = case == "ai-deny"
-    roles = HELPER_ROLES if helper else AI_ROLES if ai else REVOKE_ROLES if revoke else ROLES
+    roles = (SUBGRANT_ROLES if sub else HELPER_ROLES if helper else AI_ROLES if ai
+             else REVOKE_ROLES if revoke else ROLES)
+    sub_ticks, extra = {}, {}
     found, network = {r: {} for r in roles}, {}
     numeric = re.compile(r"NETSVC:(SERVICE|APP_A|APP_B|POLICY|HELPER|AI):([0-9]+):([0-9]{20})")
     revoke_ticks, exhaustion_ticks, helper_ticks = None, None, None
@@ -299,9 +308,16 @@ def sequence(stdout, case="normal"):
                 raise ValueError("AI persona exit outside its case")
             exit_ticks[name] = integer(int(value), 1, last_tick)
             continue
+        sub_match = re.fullmatch(r"NETSVC:(SUBGRANT|SUBGRANT_RELEASE)_TICKS:([0-9]{20})", line) if sub else None
+        if sub_match:
+            name, value = sub_match.groups()
+            if name != ("SUBGRANT", "SUBGRANT_RELEASE")[len(sub_ticks)] or revoke_ticks is not None or exit_ticks:
+                raise ValueError("Duplicate, reordered or late subgrant signal")
+            sub_ticks[name] = integer(int(value), 1, 6000)
+            continue
         revoke_match = re.fullmatch(r"NETSVC:REVOKE_TICKS:([0-9]{20})", line) if revoke else None
         if revoke_match:
-            if revoke_ticks is not None or exit_ticks:
+            if revoke_ticks is not None or exit_ticks or sub and len(sub_ticks) != 2:
                 raise ValueError("Duplicate or late revocation request")
             revoke_ticks = integer(int(revoke_match.group(1)), 1, last_tick if sweep else 6000)
             continue
@@ -366,6 +382,11 @@ def sequence(stdout, case="normal"):
         if match:
             role, offset, value = match.groups()
             offset, value = int(offset), integer(int(value))
+            if sub and SUBGRANT_EXTRA.get(role) == offset:
+                if role in extra:
+                    raise ValueError("Duplicate subgrant observation")
+                extra[role] = value
+                continue
             if (role not in found or offset not in OFFSETS or offset in found[role]
                     or helper and helper_ticks is None):
                 raise ValueError("Unknown/duplicate native process observation")
@@ -379,7 +400,7 @@ def sequence(stdout, case="normal"):
             network[name] = integer(int(value))
             continue
         raise ValueError("Unknown/reordered native evidence: " + line)
-    expected_exits = {"APP_A", "APP_B", "HELPER"} if helper else {"APP_A", "APP_B", "AI"} if ai else {"APP_A", "APP_B"}
+    expected_exits = {"APP_A", "HELPER"} if sub else {"APP_A", "APP_B", "HELPER"} if helper else {"APP_A", "APP_B", "AI"} if ai else {"APP_A", "APP_B"}
     if set(exit_ticks) != expected_exits or case in ("client-exit", "baseline") and exit_ticks["APP_B"] <= exit_ticks["APP_A"]:
         raise ValueError("Missing actual exit ticks or peer did not survive first app")
     if revoke and (revoke_ticks is None or revoke_ticks >= exit_ticks["APP_A"]):
@@ -389,7 +410,7 @@ def sequence(stdout, case="normal"):
         raise ValueError("Port sweeps are not at the quiescent points")
     if entropy != 8:
         raise ValueError("Actual service entropy acquisition missing")
-    if any(set(values) != set(OFFSETS) for values in found.values()):
+    if any(set(values) != set(OFFSETS) for values in found.values()) or sub and set(extra) != set(SUBGRANT_EXTRA):
         raise ValueError("Incomplete native process snapshot")
     if case == "device-reset":
         return dict(reset_sequence(found, network, exit_ticks, entropy), baseline=baseline)
@@ -406,6 +427,10 @@ def sequence(stdout, case="normal"):
              480: 2 * sum(map(len, RESPONSES)) if normal else 2 * len(RESPONSES[1]),
              488: 4 if normal else 2 + revoke, 496: 3, 504: 0, 536: 1 if case in ("client-exit", "baseline") else 0,
              544: int(revoke)}
+    if sub:
+        # No UDP; helper and app A each hold one connection; the cascade revokes both.
+        fixed.update({448: 0, 456: 0, 464: 2, 472: len(REQUESTS[0]) + len(SUBGRANT_REQUEST), 480: 0,
+                      488: 2, 536: 0, 544: 3})
     if not revoke:
         fixed[552] = 0
     if (any(service[k] != v for k, v in fixed.items()) or service[408] < 1
@@ -413,9 +438,9 @@ def sequence(stdout, case="normal"):
             or service[432] < (40 if normal else 20)
             or service[440] < (28 if helper else 22 if normal else 19 if revoke else 13)):
         raise ValueError("Native service reuse/cleanup/authority evidence differs")
-    if service[512] < 4 * owners or service[520] < owners:
+    if not sub and (service[512] < 4 * owners or service[520] < owners):
         raise ValueError("Native fragment/malformed UDP/backpressure proof missing")
-    for role in ROLES[1:]:
+    for role in ("APP_A",) if sub else ROLES[1:]:
         app = found[role]
         if revoke and role == "APP_A":
             # Helper-route and out-of-grant opens denied, one live request,
@@ -465,6 +490,17 @@ def sequence(stdout, case="normal"):
         # One boot-monotonic clock: request <= policy send <= service revoke <= app A sees Closed.
         if not revoke_ticks <= policy[552] <= service[552] <= found["APP_A"][552]:
             raise ValueError("Revocation evidence is not causally ordered")
+    if sub:
+        child = found["HELPER"]
+        # Pinned from the first native run (9 December 2026): one open, the
+        # four attenuated and three post-revocation denials (432), no UDP.
+        exact = dict.fromkeys(OFFSETS, 0)
+        exact.update({400: 1, 424: 1, 432: 7, 440: 1, 480: 1, 528: 1, 544: 2})
+        if (any(child[k] != v for k, v in exact.items() if k != 552)
+                or not (sub_ticks["SUBGRANT"] <= extra["POLICY"] <= extra["SERVICE"] <= extra["HELPER"]
+                        <= sub_ticks["SUBGRANT_RELEASE"] <= revoke_ticks)
+                or not service[552] <= child[552] <= exit_ticks["HELPER"]):
+            raise ValueError("Subgrant, helper open and cascade are not causally ordered")
     expected_net = {"NET_TX_SUBMITTED", "NET_TX_COMPLETED", "NET_RX_COMPLETED", "NET_RX_DELIVERED",
                     "NET_DENIED", "NET_TX_TIMEOUTS", "NET_RESETS", "NET_RESET_ACKS"}
     if set(network) != expected_net:
@@ -483,6 +519,8 @@ def sequence(stdout, case="normal"):
     result = {"processes": {r: {str(k): v for k, v in values.items()} for r, values in found.items()}, "network": network, "entropy_bytes": entropy, "exit_ticks": exit_ticks, "revoke_ticks": revoke_ticks, "baseline": baseline}
     if sweep:
         result.update(sweep_ticks=sweep_ticks)
+    if sub:
+        result.update(subgrant_ticks=sub_ticks, subgrant_extra=extra)
     if helper:
         result.update(helper_release_tick=helper_ticks, helper_fence={str(k): v for k, v in helper_fence.items()})
     if ai:
@@ -607,8 +645,8 @@ def evaluate(report, peer, *, case="normal"):
         undelivered = requests - replies
     if (net["NET_TX_COMPLETED"] != counts["client_frames"]
             or net["NET_RX_DELIVERED"] != counts["server_frames"] - undelivered
-            or counts["udp_requests"] != (2 if case in NORMAL else 1)
-            or any(counts[name] != (2 if case in NORMAL else 1) for name in ("udp_corrupt_sent", "udp_wrong_scope_sent", "udp_echo_sent", "udp_overflow_sent"))):
+            or counts["udp_requests"] != (2 if case in NORMAL else 0 if case == "subgrant" else 1)
+            or any(counts[name] != (2 if case in NORMAL else 0 if case == "subgrant" else 1) for name in ("udp_corrupt_sent", "udp_wrong_scope_sent", "udp_echo_sent", "udp_overflow_sent"))):
         raise ValueError("Actual wire/service/broker counts do not agree")
     return observed
 
@@ -655,7 +693,7 @@ def run_network_service(*, case="normal", timeout=None):
     if (Path(qemu).parent / "share").is_dir():
         command += ["-L", str(Path(qemu).parent / "share")]
     report = dict(schema_version=1, passed=False, case=case, kernel_feature=FEATURES[case],
-                  scope=("four" if case in ("revoke", "helper", "ai-deny", "port-sweep") else "three") + " actual isolated ring-3 processes; bounded IPC TCP/UDP; synthetic localhost Ethernet; no TLS or physical hardware claim",
+                  scope=("four" if case in ("revoke", "helper", "ai-deny", "port-sweep", "subgrant") else "three") + " actual isolated ring-3 processes; bounded IPC TCP/UDP; synthetic localhost Ethernet; no TLS or physical hardware claim",
                   source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                   source_fingerprint_version=3, source_sha256=frozen, manifest=manifest,
                   run_directory=str(directory), timeout_s=timeout, started_utc=datetime.now(timezone.utc).isoformat(),
