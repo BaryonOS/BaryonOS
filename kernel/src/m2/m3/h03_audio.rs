@@ -653,7 +653,7 @@ mod ipc {
             fail(b"BROKER_ROWS");
         }
         verify(state, slot, &p.rows[slot][..p.exit_row]);
-        p.broker_exited = true;
+        p.broker_exited = exit_fence();
         for client in CLIENTS {
             put(state, client, DATA + 96, 1);
         }
@@ -669,7 +669,7 @@ mod ipc {
             // The m3 event/select loop alone schedules; idle observers must not recurse.
             return None;
         }
-        if state.processes[BROKER].status != Status::Dead {
+        if exit_reclaim(state.processes[BROKER].status) != Status::Dead {
             fail(b"LIFECYCLE");
         }
         for client in CLIENTS {
@@ -1154,4 +1154,26 @@ fn route(_state: &mut State, _slot: usize, number: u64, _args: [u64; 6]) -> Opti
         return Some(super::h03_pcm::submit(_state, _slot, _args));
     }
     (number != 0xC0).then_some((Error::NoSys.code(), 0))
+}
+
+/// Row 6 broker exit in B2 order: reject and the bounded fence here
+/// (`snd::exit_fence`), AUDIO Revoked by the exit cleanup, then the reclaim
+/// from `poll` once the broker is Dead. Identities elsewhere; appended for
+/// the K3 note.
+#[cfg(feature = "test-h03-audio-ipc")]
+#[inline(always)]
+fn exit_fence() -> bool {
+    #[cfg(feature = "test-h03-audio-pcm")]
+    super::super::snd::exit_fence();
+    true
+}
+
+#[cfg(feature = "test-h03-audio-ipc")]
+#[inline(always)]
+fn exit_reclaim(status: Status) -> Status {
+    #[cfg(feature = "test-h03-audio-pcm")]
+    if status == Status::Dead {
+        super::super::snd::exit_reclaim();
+    }
+    status
 }

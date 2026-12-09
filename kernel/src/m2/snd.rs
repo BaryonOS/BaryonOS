@@ -1597,3 +1597,39 @@ impl Pcm {
         Ok(true)
     }
 }
+
+/// Row 6 broker exit after `0xC1` traffic (B2). Set once by `exit_fence`;
+/// `true` while a confirmed fence still waits for its reclaim.
+#[cfg(feature = "test-h03-audio-pcm")]
+static mut EXITED: Option<(Pcm, bool)> = None;
+
+/// B2 reject and fence, from the broker's exit before its cleanup. Reject:
+/// the device leaves `PCM`, so `period`, `submit` and `drain` refuse from
+/// here on and no later `0xC0`/`0xC1` reaches it. Fence: bounded by
+/// `FENCE_MS`; a miss quarantines and pins the pool for good.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn exit_fence() {
+    // SAFETY: one CPU, IF=0, inside the exit syscall: no `pcm_state`
+    // reference is live.
+    let Some(mut pcm) = (unsafe { (*core::ptr::addr_of_mut!(PCM)).take() }) else {
+        return;
+    };
+    let fenced = pcm.device.fence(FENCE_MS, b"SND:EXIT:FENCE:ACK\n").is_ok();
+    if !fenced {
+        serial::write(b"SND:EXIT:QUARANTINED\n");
+    }
+    // SAFETY: as above; written once, read only by `exit_reclaim`.
+    unsafe { core::ptr::addr_of_mut!(EXITED).write(Some((pcm, fenced))) };
+}
+
+/// B2 reclaim, after the cleanup revoked AUDIO: the slots return only after
+/// a confirmed fence, once; a quarantined pool is never reclaimed.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn exit_reclaim() {
+    // SAFETY: one CPU, IF=0, from the M3 poll; no other reference exists.
+    if let Some((pcm, pending @ true)) = unsafe { (*core::ptr::addr_of_mut!(EXITED)).as_mut() } {
+        pcm.free = (1 << TX_SLOTS) - 1;
+        *pending = false;
+        serial::write(b"SND:EXIT:RECLAIM\n");
+    }
+}
