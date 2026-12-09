@@ -64,7 +64,7 @@ NETWORK_LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm", "
                          "test-system-net-link-txdown2", "test-system-net-link-txctl")
 TCP_SYSTEM_FEATURES = ("native-system-tcp", "test-system-tcp-recover")
 MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "native-memory-peer", "native-memory-oom")
-WINDOW_FEATURES = ("native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "test-window-session-readonly", "test-window-session-readonly-mode")
+WINDOW_FEATURES = ("native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "test-window-session-readonly", "test-window-session-readonly-mode", "native-window-session-qsim")
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
@@ -281,6 +281,18 @@ def ensure_lockfile():
         run_logged(["cargo", "+1.100.0", "generate-lockfile"], "lockfile")
 
 
+def build_qsim_job_user():
+    """Build and gate the L02 qsim job ELF; return its kernel env and report."""
+    output = BUILD / "users/qsim-job"
+    run_logged([sys.executable, "-B", str(ROOT / "experiments/quantum/native/job/build.py"),
+                "--output-dir", str(output), "--target-dir", str(TARGET / "qsim-job-user")],
+               "build-qsim-job-user")
+    report = json.loads((output / "build-report.json").read_text())
+    if not report.get("passed") or sha256(output / "qsim-job-native.elf") != report["binary_sha256"]:
+        raise ValueError("Native qsim job executable failed its artifact gate")
+    return {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}, report
+
+
 def build(loader_feature=None, kernel_feature=None, label="normal", image_version=None):
     # B04: either variable makes Cargo ignore the --config rustflags below, which drops the host-path remaps.
     ambient = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in os.environ]
@@ -363,6 +375,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif kernel_feature in MATERIAAL_FEATURES:
         from build_materiaal import build_users as build_materiaal_users
         extra_env, qsim_report = build_materiaal_users(probe=kernel_feature not in ("native-system-materiaal", "native-system-session-preview", *WINDOW_FEATURES), window_session=kernel_feature in WINDOW_FEATURES, fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe", "test-window-session-readonly", "test-window-session-readonly-mode"), session_preview=kernel_feature=="native-session-route", hid_probe=kernel_feature=="native-hid-input-probe")
+        if kernel_feature == "native-window-session-qsim":
+            # FR-L04: the unchanged L02 job ELF joins the product session manifest.
+            job_env, qsim_report["qsim_job"] = build_qsim_job_user()
+            extra_env.update(job_env)
     elif kernel_feature == "native-display-probe":
         from run_display_probe import build_users as build_display_users
         extra_env, qsim_report = build_display_users()
@@ -405,14 +421,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             raise ValueError("Native qsim executable failed its artifact gate")
         extra_env = {"NOS_QSIM_ELF": str((output / "qsim-native-probe.elf").resolve())}
     elif kernel_feature == "native-qsim-job":
-        output = BUILD / "users/qsim-job"
-        run_logged([sys.executable, "-B", str(ROOT / "experiments/quantum/native/job/build.py"),
-                    "--output-dir", str(output), "--target-dir", str(TARGET / "qsim-job-user")],
-                   "build-qsim-job-user")
-        qsim_report = json.loads((output / "build-report.json").read_text())
-        if not qsim_report.get("passed") or sha256(output / "qsim-job-native.elf") != qsim_report["binary_sha256"]:
-            raise ValueError("Native qsim job executable failed its artifact gate")
-        extra_env = {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}
+        extra_env, qsim_report = build_qsim_job_user()
     elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
                            "native-tpm-s7-anchor", *S7_EXTEND_FEATURES):
         from build_users import inspect_user
