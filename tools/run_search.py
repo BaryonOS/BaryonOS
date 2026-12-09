@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""U05-T3 native local search runner (case 25 only; draft from step S2).
+"""U05-T3 native local search runner (case 37 only; draft from step S2).
 
 One cold QEMU boot of a test-volume-search build on a blank disposable volume
 image. Both app slots run sdk/examples/search-volume's search-app over their
@@ -13,7 +13,7 @@ own volume domain. A pass needs all of the following:
 - the negative-check mask complete, at least MIN_REQUESTS requests per slot,
   and exactly the two foreign probes per slot in SERVICE:REJECTED.
 
-The runner is NOT runnable before the S3 wiring exists (kernel feature, case 25
+The runner is NOT runnable before the S3 wiring exists (kernel feature, case 37
 in volume.rs including slot B's words in finish(), and the tools/build.py
 override). It also reuses the QEMU launcher of tools/run_settings.py (#436).
 Without these it exits non-zero before any boot. Evidence is local QEMU only;
@@ -143,9 +143,9 @@ def require_wiring(root: Path = ROOT) -> None:
     cargo, volume, build = text("kernel/Cargo.toml"), text("kernel/src/m2/m3/volume.rs"), text("tools/build.py")
     missing = [what for what, ok in (
         (f"kernel/Cargo.toml feature {FEATURE}", f'{FEATURE} = ["native-volume"]' in cargo),
-        ("kernel/src/m2/m3/volume.rs case 25 with marker VOLUME:CASE:SEARCH:PASS",
+        ("kernel/src/m2/m3/volume.rs case 37 with marker VOLUME:CASE:SEARCH:PASS",
          "VOLUME:CASE:SEARCH:PASS" in volume),
-        ("kernel/src/m2/m3/volume.rs finish() printing slot B's words for case 25",
+        ("kernel/src/m2/m3/volume.rs finish() printing slot B's words for case 37",
          "VOLUME:B:RECOVERED_SECOND:" in volume),
         ("tools/build.py VOLUME_SEARCH_CASES and the search-app override",
          "VOLUME_SEARCH_CASES" in build and "search-volume" in build),

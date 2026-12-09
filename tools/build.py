@@ -39,6 +39,8 @@ VOLUME_ARCHIVE_CASES = ("archive-export", "archive-restore", "archive-corrupt", 
 VOLUME_L2_CASES = ("l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut")
 # U05-N1 settings app replaces volume-app in these cases (tools/run_settings.py).
 VOLUME_SETTINGS_CASES = ("settings", "settings-recover")
+# A2 content search app replaces volume-app in this case (kernel case 37, tools/run_search.py).
+VOLUME_SEARCH_CASES = ("search",)
 # S09 R5 destination stages on the device-1 disk (docs/implementation/S09-R5-DEST-FORMAT.md).
 # RED_* stages are red controls: they must fail (raw exit 35) and never count as green.
 VOLUME_DEST_RED_CASES = ("dest-format-red",)
@@ -47,7 +49,7 @@ VOLUME_DEST_CASES = ("dest-format", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIV
 VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
-                *VOLUME_ARCHIVE_CASES, *VOLUME_L2_CASES, *VOLUME_SETTINGS_CASES, *VOLUME_DEST_CASES)
+                *VOLUME_ARCHIVE_CASES, *VOLUME_L2_CASES, *VOLUME_SETTINGS_CASES, *VOLUME_SEARCH_CASES, *VOLUME_DEST_CASES)
 VOLUME_FEATURES = ("native-volume", *(f"test-volume-{case}" for case in VOLUME_CASES))
 SUPERVISOR_CASES = ("crash", "denied", "parent-exit", "quota", "wait")
 SUPERVISOR_FEATURES = ("native-supervisor", *(f"test-supervisor-{case}" for case in SUPERVISOR_CASES),
@@ -636,6 +638,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/settings-volume/build.py")],
                        "build-settings-volume", extra_env={"CARGO_TARGET_DIR": str(settings_target)})
             app = settings_target / "x86_64-unknown-none/release/settings-app"
+        elif kernel_feature in (f"test-volume-{case}" for case in VOLUME_SEARCH_CASES):
+            # A2 search app (own workspace and target dir); same volume service (SEARCH = 24).
+            search_target = TARGET / "search-volume"
+            run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/search-volume/build.py")],
+                       "build-search-volume", extra_env={"CARGO_TARGET_DIR": str(search_target)})
+            app = search_target / "x86_64-unknown-none/release/search-app"
         qsim_report = {
             "app_sha256": sha256(app), "app_elf": inspect_user(app),
             "service_sha256": sha256(service), "service_elf": inspect_user(service),

@@ -46,7 +46,7 @@ The lead decisions B1–B4 define this contract.
 ## Native app (S2, cross-build only)
 
 `search-app` runs as both app slots of the `native-volume` broker profile, one
-per volume domain. It is planned as kernel case 25 (`test-volume-search`, marker
+per volume domain. It is planned as kernel case 37 (`test-volume-search`; case 25 is an S09 archive case on main, marker
 `VOLUME:CASE:SEARCH:PASS`). Case 26 (cold-restart recovery) is deferred (lead
 decision m5). The app does the following:
 
@@ -96,17 +96,12 @@ The app reports these startup words:
 The runner exits before booting until the S3 wiring exists.
 
 `src/main.rs` reuses `../volume-docs/src/support.rs` through `#[path]`; that
-file is byte-identical to the settings-volume copy. There is no `build.py` or
-`linker.ld` in this crate yet; S3 adds them with the `tools/build.py` wiring.
-Until then, the cross-build uses the flags of settings-volume `build.py` with
-`sdk/examples/volume-docs/linker.ld`, which is byte-identical to that copy:
+file is byte-identical to the settings-volume copy. `build.py` and `linker.ld`
+(a copy of `sdk/examples/volume-docs/linker.ld`) build the native ELF with the
+settings-volume flags; `tools/build.py` runs it for `VOLUME_SEARCH_CASES`:
 
 ```sh
-CARGO_ENCODED_RUSTFLAGS="$(printf '%s\x1f' -C code-model=small -C relocation-model=static \
-  -C no-redzone=yes -C linker=rust-lld -C link-arg=-T$PWD/sdk/examples/volume-docs/linker.ld \
-  -C link-arg=--no-pie -C link-arg=--build-id=none -C link-arg=-zmax-page-size=0x1000 | sed 's/\x1f$//')" \
-cargo +1.100.0 build --offline --locked --release --manifest-path $M --features native \
-  --bin search-app --target x86_64-unknown-none --target-dir "$PWD/target"
+python3 -B sdk/examples/search-volume/build.py
 ```
 
 Measured at opt-level 3 (S2, 23 Nov 2026):
