@@ -482,4 +482,47 @@ class SparseFrameCounters(unittest.TestCase):
             d.snapshot_checks(stale,before,"normal")
 
 
+class FrO03Chain(unittest.TestCase):
+    """Skeleton oracle for the FR-O03 cold disk chain (no QEMU)."""
+    def version(self, revision, chunks, name=b"Nieuw document"):
+        return {"revision": revision, "length": len(d.TEXT), "name": name, "chunks": list(chunks)}
+
+    def entry(self, present, current=None, history=()):
+        return {"present": present, "current": current or {"revision": 0, "length": 0, "name": b"", "chunks": []},
+                "history": list(history)}
+
+    def table(self, first, *rest):
+        empty = self.entry(False)
+        return {"entries": [first, *rest] + [empty] * (4 - 1 - len(rest))}
+
+    def test_delete_undelete_purge_chain(self):
+        saved = self.version(1, [7])
+        normal = self.table(self.entry(True, saved))
+        deleted = self.table(self.entry(False, history=[saved]))
+        restored = self.table(self.entry(True, self.version(3, [7])))
+        stored = {(7,): d.TEXT}
+        read = lambda v: stored[tuple(v["chunks"])]
+        self.assertEqual(d.fr_o03_check("delete", normal, deleted, read, read)["history"], 1)
+        self.assertEqual(d.fr_o03_check("undelete", deleted, restored, read, read)["sha256"],
+                         hashlib.sha256(d.TEXT).hexdigest())
+        purged = self.table(self.entry(False), self.entry(True, self.version(1, [7])))
+        self.assertEqual(d.fr_o03_check("purge", deleted, purged, read, read)["reused"], 1)
+
+    def test_chain_refuses_wrong_bytes_no_reuse_and_pending_keys(self):
+        saved = self.version(1, [7])
+        deleted = self.table(self.entry(False, history=[saved]))
+        restored = self.table(self.entry(True, self.version(3, [8])))
+        stored = {(7,): d.TEXT, (8,): d.TEXT[:-1] + b"X"}
+        read = lambda v: stored[tuple(v["chunks"])]
+        with self.assertRaises(Exception):
+            d.fr_o03_check("undelete", deleted, restored, read, read)
+        fresh = self.table(self.entry(False), self.entry(True, self.version(1, [9])))
+        stored[(9,)] = d.TEXT
+        with self.assertRaises(Exception):
+            d.fr_o03_check("purge", deleted, fresh, read, read)
+        with self.assertRaises(Exception):
+            d.fr_o03_keys("delete")
+        self.assertEqual(d.FR_O03_PARENTS["undelete"], "delete")
+
+
 if __name__ == "__main__":unittest.main()

@@ -280,16 +280,64 @@ def validate_qmp(trace: object, directory: Path, case: str) -> None:
                 == json.dumps({"return": {}, "id": request["id"]}, sort_keys=True), "Altered, uncorrelated or failed QMP command")
 
 
+def granted_volume(raw: bytes) -> bytes:
+    """The granted test volume of a disk image; canaries outside it intact."""
+    require(len(raw) == volume.IMAGE_SECTORS * volume.SECTOR, "Wrong generated disk geometry")
+    require(all(raw[i*volume.SECTOR:(i+1)*volume.SECTOR] == volume.canary(i)
+                for i in range(volume.IMAGE_SECTORS) if not volume.FIRST <= i < volume.FIRST+volume.VOLUME_SECTORS),
+            "Write outside granted test volume")
+    return raw[volume.FIRST*volume.SECTOR:(volume.FIRST+volume.VOLUME_SECTORS)*volume.SECTOR]
+
+
+# FR-O03 native leg (skeleton, not yet a selectable case). A cold disk chain on
+# the `normal` disk: normal -> delete -> undelete (exact bytes back), and
+# delete -> purge (history gone; a new save in the same run reuses a freed chunk).
+FR_O03_PARENTS = {"delete": "normal", "undelete": "delete", "purge": "delete"}
+# shortcut: QMP key sequences wait for U's FR-O03 UI slice (Delete, Recently
+# deleted, Restore, Delete permanently); fill them in when those controls land.
+FR_O03_KEYS: dict[str, tuple[tuple[str, ...], ...] | None] = {"delete": None, "undelete": None, "purge": None}
+
+
+def fr_o03_keys(case: str) -> tuple[tuple[str, ...], ...]:
+    require(case in FR_O03_PARENTS, "Unknown FR-O03 case")
+    keys = FR_O03_KEYS[case]
+    require(keys is not None, f"FR-O03 {case}: key sequence pending the UI slice")
+    return keys
+
+
+def fr_o03_check(case: str, before: dict, after: dict, read_before, read_after) -> dict:
+    """Compare the parent disk's table with this run's table (both decoded by
+    volume_disk.choose); read_* return a version's stored bytes."""
+    require(case in FR_O03_PARENTS, "Unknown FR-O03 case")
+    old, new = before["entries"][0], after["entries"][0]
+    others = [i for i in range(1, len(after["entries"])) if after["entries"][i] != before["entries"][i]]
+    if case == "delete":
+        require(old["present"] and not new["present"] and new["history"]
+                and read_after(new["history"][0]) == read_before(old["current"]) == TEXT
+                and new["history"][0]["name"] == old["current"]["name"], "DELETE did not keep the document as history[0]")
+        require(not others, "Another object changed")
+        return {"case": case, "history": len(new["history"]), "sha256": hashlib.sha256(TEXT).hexdigest()}
+    if case == "undelete":
+        require(not old["present"] and old["history"] and new["present"], "UNDELETE did not make the document present")
+        restored = read_after(new["current"])
+        require(restored == read_before(old["history"][0]) == TEXT and new["current"]["name"] == old["history"][0]["name"],
+                "Restored bytes or name differ from the deleted version")
+        require(not others, "Another object changed")
+        return {"case": case, "revision": new["current"]["revision"], "sha256": hashlib.sha256(restored).hexdigest()}
+    freed = volume.unique_chunks(old)
+    require(not old["present"] and freed and not new["present"] and not new["history"], "PURGE left the deleted versions")
+    require(len(others) == 1 and after["entries"][others[0]]["present"], "Expected exactly one new saved document")
+    reused = freed & volume.unique_chunks(after["entries"][others[0]])
+    require(reused, "The new save did not reuse a chunk freed by PURGE")
+    return {"case": case, "freed": len(freed), "reused": len(reused)}
+
+
 def disk_oracle(raw: bytes) -> dict:
     """Reuse the independent volume decoder, but check the actual typed bytes.
     volume.analyse intentionally accepts only its old generated binary fixture;
     do not relabel typed text as that fixture or skip checksums/canaries here.
     """
-    require(len(raw) == volume.IMAGE_SECTORS * volume.SECTOR, "Wrong generated disk geometry")
-    require(all(raw[i*volume.SECTOR:(i+1)*volume.SECTOR] == volume.canary(i)
-                for i in range(volume.IMAGE_SECTORS) if not volume.FIRST <= i < volume.FIRST+volume.VOLUME_SECTORS),
-            "Write outside granted test volume")
-    data = raw[volume.FIRST*volume.SECTOR:(volume.FIRST+volume.VOLUME_SECTORS)*volume.SECTOR]
+    data = granted_volume(raw)
     table = volume.choose(data)
     item = table["entries"][0]
     require(table["generation"] == 1 and table["clocks"] == [1, 0] and item["present"]
