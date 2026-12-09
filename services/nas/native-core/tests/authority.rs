@@ -128,9 +128,18 @@ fn invitation_is_bound_to_recipient_and_expires_at_exact_boundary() {
     let invitation = service
         .invite(ADMIN, ALICE, 100, 100, 10, &mut entropy)
         .unwrap();
+    // FR-P01: an invitation is not reusable for another offer to the same recipient.
+    let other = service
+        .invite(ADMIN, ALICE, 100, 100, 10, &mut entropy)
+        .unwrap();
     let writes = disk.0.borrow().writes;
-    assert_eq!(service.accept(BOB, &invitation, 100), Err(Error::Denied));
     let mut forged = invitation;
+    forged.namespace = other.namespace;
+    assert_eq!(service.accept(ALICE, &forged, 100), Err(Error::Denied));
+    forged.namespace = [0xEE; 32];
+    assert_eq!(service.accept(ALICE, &forged, 100), Err(Error::NotFound));
+    assert_eq!(service.accept(BOB, &invitation, 100), Err(Error::Denied));
+    forged = invitation;
     forged.recipient = BOB;
     assert_eq!(service.accept(BOB, &forged, 100), Err(Error::Denied));
     forged = invitation;
@@ -141,6 +150,8 @@ fn invitation_is_bound_to_recipient_and_expires_at_exact_boundary() {
     assert_eq!(service.accept(ALICE, &forged, 100), Err(Error::Denied));
     assert_eq!(service.accept(ALICE, &invitation, 110), Err(Error::Expired));
     assert_eq!(disk.0.borrow().writes, writes);
+    // The other offer is untouched by the refused cross-offer attempt.
+    service.accept(ALICE, &other, 109).unwrap();
 }
 
 #[test]
