@@ -253,6 +253,26 @@ fn readonly_rename_and_organize_show_the_readonly_refusal() {
             assert_eq!(view.contents, Some("Original"));
             assert!(!ui.document().is_dirty() && !ui.document().is_saving());
             assert_eq!(host.borrow().requests.len(), requests);
+            // The Read tool stays silent, as for Ctrl+S.
+            ui.switch_tool().unwrap();
+            assert_eq!(ui.view().tool, DocumentTool::Read);
+            let status = ui.view().status;
+            let result = ui.deliver(InputEnvelope {
+                epoch: INPUT_EPOCH,
+                sequence: 2,
+                generation: 1,
+                event: Event::Key(KeyboardEvent {
+                    key: physical,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers {
+                        left_control: control,
+                        ..Default::default()
+                    },
+                }),
+            });
+            assert_eq!(result, Err(Error::InvalidInput));
+            assert_eq!(ui.view().status, status);
+            assert_eq!(host.borrow().requests.len(), requests);
         }
     });
 }
