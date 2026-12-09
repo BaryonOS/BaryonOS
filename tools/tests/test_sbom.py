@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import ROOT  # noqa: E402
-from sbom import LICENCE_RECORD, SbomError, build, record_licences  # noqa: E402
+from sbom import FONT_ATLASES, LICENCE_RECORD, SbomError, build, record_licences  # noqa: E402
 
 A = "a" * 64
 B = "b" * 64
@@ -40,10 +40,20 @@ def crate(name: str, version: str, manifest: str) -> bytes:
     return buffer.getvalue()
 
 
+def atlases(source: str = "fonts/F.ttf", digest: str = A) -> dict[str, str]:
+    files = {}
+    for atlas, record in FONT_ATLASES.items():
+        files[atlas] = f"{atlas} rows\n"
+        files[record] = json.dumps({"font": "F", "version": "1", "source": source, "sha256": digest,
+                                    "license": "OFL-1.1",
+                                    "data_sha256": hashlib.sha256(files[atlas].encode()).hexdigest()})
+    return files
+
+
 class Fixture(unittest.TestCase):
     def repo(self, files: dict[str, str]) -> Path:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for path, text in files.items():
+        for path, text in {**atlases(), **files}.items():
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text(text, encoding="utf-8")
         subprocess.run(["git", "init", "-q", str(root)], check=True)
@@ -69,7 +79,7 @@ class Fixture(unittest.TestCase):
             "svc/vendor/upstream/hmac-0.13.0.crate": "upstream archive\n",
         })
         sbom = build(root)
-        refs = [c["bom-ref"] for c in sbom["components"]]
+        refs = [c["bom-ref"] for c in sbom["components"] if c["type"] != "file"]
         self.assertEqual(refs, ["pkg:cargo/cc@1.0.0", "pkg:cargo/zz@2.0.0", "vendored:svc/vendor/hmac-0.13.0"])
         cc = sbom["components"][0]
         self.assertEqual(cc["hashes"], [{"alg": "SHA-256", "content": A}])
@@ -123,6 +133,25 @@ class Fixture(unittest.TestCase):
         with self.assertRaisesRegex(SbomError, "unknown revision"):
             build(self.repo({"Cargo.lock": lock()}), source_commit="no-such-revision")
 
+    def test_font_atlases_carry_hash_verified_sources(self):
+        font = "font bytes\n"
+        good = hashlib.sha256(font.encode()).hexdigest()
+        files = {"Cargo.lock": lock(), **atlases(digest=good), "fonts/F.ttf": font}
+        found = [c for c in build(self.repo(files))["components"] if c["type"] == "file"]
+        self.assertEqual(sorted(c["bom-ref"] for c in found), sorted(f"file:{a}" for a in FONT_ATLASES))
+        for c in found:
+            self.assertEqual(c["licenses"], [{"expression": "OFL-1.1"}])
+            self.assertEqual(c["pedigree"]["ancestors"][0]["hashes"][0]["content"], good)
+            self.assertIn({"name": "baryon:source-verified-in-tree", "value": "fonts/F.ttf"}, c["properties"])
+        # An untracked (host-provided) source is recorded, not verified.
+        props = build(self.repo({"Cargo.lock": lock()}))["components"][0]["properties"]
+        self.assertIn({"name": "baryon:source-verified-in-tree", "value": "none"}, props)
+        atlas = next(iter(FONT_ATLASES))
+        for message, extra in {"differs from its recorded": {"fonts/F.ttf": "other\n"},
+                               "differs from ui/": {atlas: "changed\n"}}.items():
+            with self.subTest(message), self.assertRaisesRegex(SbomError, message):
+                build(self.repo({**files, **extra}))
+
 
     def test_registry_licences_come_from_hash_verified_archives(self):
         cache = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -141,7 +170,7 @@ class Fixture(unittest.TestCase):
         (root / LICENCE_RECORD).write_text(json.dumps(record), encoding="utf-8")
         self.commit(root)
         sbom = build(root)
-        self.assertEqual([c["licenses"] for c in sbom["components"]],
+        self.assertEqual([c["licenses"] for c in sbom["components"] if c["type"] != "file"],
                          [[{"expression": "MIT OR Apache-2.0"}], [{"expression": "Zlib"}]])
         props = {p["name"]: p["value"] for p in sbom["metadata"]["properties"]}
         self.assertEqual(props["baryon:registry-licences-recorded"], "2/2")
@@ -184,6 +213,8 @@ class Checkout(unittest.TestCase):
         # New lockfile entries stay unrecorded until the record is regenerated; none is guessed.
         recorded = [c for c in registry if "licenses" in c]
         self.assertGreater(len(recorded), 100)
+        fonts = {c["name"]: c["licenses"][0]["expression"] for c in first["components"] if c["type"] == "file"}
+        self.assertEqual(fonts, {"open-sans-atlas.rle": "Apache-2.0", "inter-atlas.rle": "OFL-1.1"})
 
 
 if __name__ == "__main__":

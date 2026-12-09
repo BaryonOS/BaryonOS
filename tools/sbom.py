@@ -39,6 +39,11 @@ CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 HEX64 = re.compile(r"[0-9a-f]{64}")
 LICENCE_RECORD = "docs/legal/registry-crate-licences.json"
 LICENCE_SCHEMA = "baryonos.registry-crate-licences.v1"
+# Font atlases ui/graphics embeds, each with the provenance record its generator writes.
+FONT_ATLASES = {
+    "ui/graphics/assets/open-sans-atlas.rle": "ui/graphics/assets/font-provenance.json",
+    "ui/graphics/assets/inter-atlas.rle": "ui/graphics/assets/inter-atlas-provenance.json",
+}
 
 
 class SbomError(ValueError):
@@ -213,11 +218,55 @@ def vendored(tree: Tree) -> list[dict]:
     return components
 
 
+def font_atlases(tree: Tree) -> list[dict]:
+    """Each atlas with the declared licence and hash of every source font its generator recorded."""
+    components = []
+    for atlas, record in FONT_ATLASES.items():
+        if atlas not in tree.files or record not in tree.files:
+            raise SbomError(f"{atlas}: atlas or provenance record {record} is not tracked")
+        meta = json.loads(tree.read(record))
+        digest = hashlib.sha256(tree.read(atlas)).hexdigest()
+        if digest != meta.get("data_sha256"):
+            raise SbomError(f"{atlas}: SHA-256 {digest} differs from {record}")
+        # Open Sans records one source per weight; Inter records a single source at the top level.
+        sources = meta.get("sources") or {"": meta}
+        ancestors, verified = [], []
+        for weight, source in sorted(sources.items()):
+            version, sha, licence = source.get("version"), source.get("sha256"), source.get("license")
+            if not (isinstance(version, str) and isinstance(licence, str) and licence
+                    and isinstance(sha, str) and HEX64.fullmatch(sha)):
+                raise SbomError(f"{record}: source {weight or meta.get('font')} needs version, sha256 and license")
+            path = source.get("source")
+            if path in tree.files:  # a host-provided font cannot be re-hashed from the tree
+                if hashlib.sha256(tree.read(path)).hexdigest() != sha:
+                    raise SbomError(f"{record}: {path} differs from its recorded SHA-256")
+                verified.append(path)
+            ancestors.append({"type": "file", "name": f"{meta.get('font')} {weight}".strip(), "version": version,
+                              "hashes": [{"alg": "SHA-256", "content": sha}],
+                              "licenses": [{"expression": licence}]})
+        properties = [{"name": "baryon:licence-record", "value": record},
+                      {"name": "baryon:source-verified-in-tree", "value": ", ".join(verified) or "none"}]
+        if meta.get("cargo_feature"):
+            properties.append({"name": "baryon:cargo-feature", "value": meta["cargo_feature"]})
+        components.append({
+            "type": "file",
+            "bom-ref": f"file:{atlas}",
+            "name": Path(atlas).name,
+            # A rasterised atlas is a derivative of its source fonts and carries their declared licences.
+            "licenses": [{"expression": " AND ".join(sorted({a["licenses"][0]["expression"] for a in ancestors}))}],
+            "hashes": [{"alg": "SHA-256", "content": digest}],
+            "pedigree": {"ancestors": ancestors},
+            "properties": properties,
+        })
+    return components
+
+
 def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
     tree = Tree(root, source_commit or "HEAD")
     locks = lockfiles(tree)
     registry, first_party = crates(tree, locks, licence_records(tree))
     patched = vendored(tree)
+    atlases = font_atlases(tree)
     first_party -= {(c["name"], c["version"]) for c in patched}
     return {
         "bomFormat": "CycloneDX",
@@ -232,11 +281,12 @@ def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
                 {"name": "baryon:first-party-crates", "value": str(len(first_party))},
                 {"name": "baryon:registry-licences-recorded",
                  "value": f"{sum('licenses' in c for c in registry)}/{len(registry)}"},
-                {"name": "baryon:not-covered", "value": "tools, firmware, fonts, models, non-Cargo third-party "
-                 "source (e.g. experiments/quantum/third-party/, vendor/upstream/ archives)"},
+                {"name": "baryon:not-covered", "value": "tools, firmware, models, design and documentation "
+                 "fonts (ui/design/fonts/, docs/pages/assets/), non-Cargo third-party source (e.g. "
+                 "experiments/quantum/third-party/, vendor/upstream/ archives)"},
             ],
         },
-        "components": registry + patched,
+        "components": registry + patched + atlases,
     }
 
 
