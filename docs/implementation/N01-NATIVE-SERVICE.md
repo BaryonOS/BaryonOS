@@ -82,6 +82,19 @@ that the codec, SDK and grant slices that follow need no new layout.
   `argument` stays the payload length, the payload follows at 64, and its
   limit is `DATA - 16` = 192 B. The trailing-zero rule covers everything after
   the address and payload.
+- **Address classes that alias another family or scope.** For family 6 the
+  decoder refuses the following as `Malformed`, before any grant lookup:
+  IPv4-mapped `::ffff:0:0/96` and IPv4-compatible `::/96` addresses
+  (including the unspecified `::`), because a dual-stack stack would reach an
+  IPv4 destination under IPv6 grant rules; multicast `ff00::/8`, because NET1
+  has no multicast grant; and link-local `fe80::/10`, because the wire form
+  carries no zone or interface index. A link-local destination needs an
+  explicit scope field and its own grant review first. Loopback `::1` follows
+  the IPv4 `127.0.0.0/8` rule: a destination grant that names it is a
+  configuration fault, so a request to `::1` can match no grant and is
+  refused with `Access`. Translated prefixes such as NAT64 `64:ff9b::/96`
+  are ordinary IPv6 destinations from the host's view and need no special
+  case: only an exact grant that names them admits them.
 - **Which operations take family 6.** OpenTcp and SendUdp (destination) and
   Resolve (an AAAA query, with no address and the name at 48). Every other
   operation requires family 0. A reply repeats the request's family byte,
@@ -100,10 +113,11 @@ that the codec, SDK and grant slices that follow need no new layout.
   rules stay as they are. Addresses remain transport data, not peer identity.
 - **Slices after this contract.** (1) Codec: encode and decode with family,
   plus negative tests for families 1–5 and 7–255, a nonzero IPv4 field with
-  family 6, family 6 on the other operations, a 193-byte IPv6 UDP payload and
-  a reply with a mismatched family. (2) Service: refuse family 6 with
-  `Access` before the grant check, plus a host test proving that an IPv4
-  grant does not admit it. (3) IPv6 destination grants in the kernel
+  family 6, family 6 on the other operations, a 193-byte IPv6 UDP payload,
+  a reply with a mismatched family and every refused address class above.
+  (2) Service: refuse family 6 with `Access` before the grant check, plus a
+  host test proving that an IPv4 grant does not admit it, including a mapped
+  address whose embedded IPv4 address matches an IPv4 grant. (3) IPv6 destination grants in the kernel
   manifest (B and K). (4) net-stack `proto-ipv6` and the native
   QEMU/libslirp proof.
 
