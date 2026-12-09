@@ -346,3 +346,5 @@ fn is_zero(address: u64) -> bool {
     }
     true
 }
+// Every retained loader range M2 identity-maps must be trackable by `Frames`.
+const _: () = assert!(FRAME_COUNT as u64 * PAGE == boot_protocol::ALLOCATION_LIMIT);
