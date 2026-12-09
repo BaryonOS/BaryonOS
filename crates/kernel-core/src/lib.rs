@@ -21,6 +21,7 @@ pub mod cycle;
 pub mod dest_scope;
 pub mod device_execution;
 pub mod user;
+pub mod weights;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owner {
