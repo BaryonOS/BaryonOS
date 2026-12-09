@@ -1,4 +1,4 @@
-"""Pre-seeded disposable swtpm states for the negative M1-HAUTH and the S7 anchor-read cases of run_tpm.py (TEST only).
+"""Pre-seeded disposable swtpm states for M1-HAUTH and S7 anchor cases of run_tpm.py (TEST only).
 
 Raw TPM 2.0 commands over a short-lived swtpm `--server` socket on a state
 directory under the build tree, while PCR 13 is at its reset value (the
@@ -52,6 +52,11 @@ ATTR_ANCHOR = TPM_NT_EXTEND | AUTHWRITE | AUTHREAD | NO_DA
 _INSTANCE = hashlib.sha256(b"BARYON-ANCHOR-INSTANCE-V1" + b"\x11" * 32 + b"\x00" + b"\x22" * 32).digest()
 GENESIS_EVENT = hashlib.sha256(b"BARYON-ANCHOR-GENESIS-V1" + b"\x00" + _INSTANCE).digest()
 GENESIS_CHAIN = hashlib.sha256(bytes(32) + GENESIS_EVENT).digest()
+# The fixed TEST store digest sent by the opt-in ring-3 0xB1 probe. The domain
+# byte is part of E(D), not a caller-selected TPM index or raw digest write.
+ANCHOR_STORE = bytes([0x33]) * 32
+ANCHOR_EVENT = hashlib.sha256(b"BARYON-ANCHOR-EXT-V1" + b"\x00" + ANCHOR_STORE).digest()
+ANCHOR_NEXT = hashlib.sha256(GENESIS_CHAIN + ANCHOR_EVENT).digest()
 
 
 def b2(data):
@@ -233,6 +238,14 @@ def anchor_seeded(tpm):
         raise RuntimeError("The anchor seed does not hold the golden genesis chain")
 
 
+def anchor_moved(tpm):
+    """A previously advanced domain-0 chain for the stale-expected refusal."""
+    anchor_seeded(tpm)
+    tpm.ok("NV_Extend", struct.pack(">II", ANCHOR0, ANCHOR0), password(), b2(ANCHOR_EVENT))
+    if tpm.anchor() != ANCHOR_NEXT:
+        raise RuntimeError("The moved anchor seed did not match the TEST chain")
+
+
 def fresh(tpm):
     """No change: a never-provisioned TPM, recorded for the state check."""
 
@@ -248,8 +261,9 @@ SEEDS = {"squat": squat, "foreign-owner": foreign_owner, "owner-squat": owner_sq
          "unbound": unbound, "hauth-defined": hauth_defined, "hauth-written": hauth_written,
          "cut": cut, "lrec-written": lrec_written, "lockout-cut": lockout_cut,
          "fresh": fresh, "clear": clear,
-         # The anchor-read cases: domain 0 at its golden genesis, or not defined at all (as on a fresh TPM).
-         "anchor-seeded": anchor_seeded, "anchor-unseeded": fresh}
+         # The anchor TEST cases: genesis, absent index, or one prior advance.
+         "anchor-seeded": anchor_seeded, "anchor-unseeded": fresh,
+         "anchor-moved": anchor_moved}
 
 
 def observe(tpm):

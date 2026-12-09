@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Files and projects in BaryonOS: name candidates in use</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../system/tokens.css">
+<link rel="stylesheet" href="../../system/components.css">
+<style>
+  body { margin: 0; padding: var(--space-6); font-family: var(--font-family-ui); }
+  header.board { max-width: 72rem; margin-bottom: var(--space-6); }
+  .sim { display: inline-block; padding: var(--space-1) var(--space-3); border: 1px solid currentColor; border-radius: var(--radius-pill); font-size: var(--type-caption-size); }
+  .cand { border-top: 2px solid currentColor; padding-top: var(--space-5); margin-top: var(--space-8); }
+  .cand h2 { margin: 0 0 var(--space-1); font-size: var(--type-title-size); line-height: var(--type-title-line); }
+  .cand > p { margin: 0 0 var(--space-4); max-width: 60rem; }
+  .ctx { display: grid; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); gap: var(--space-5); align-items: start; }
+  figure { margin: 0; }
+  figcaption { font-size: var(--type-caption-size); line-height: var(--type-caption-line); margin-bottom: var(--space-2); }
+  figcaption b { display: block; font-size: var(--type-body-strong-size); }
+  .pane { display: grid; gap: var(--space-3); }
+  .menu-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+  .menu-grid span { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-2); border-radius: var(--radius-item); text-align: center; font-size: var(--type-caption-size); }
+  .menu-grid span[data-focus] { outline: 2px solid currentColor; }
+  /* menu and search panels are narrow: keep lists in the design system's stacked form (below 440 px) */
+  .pane .ds-list { max-width: 26rem; }
+  .group { font-size: var(--type-caption-size); margin: var(--space-2) 0 0; }
+  .crumb { font-size: var(--type-body-dense-size); }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0; }
+  .facts dt { font-weight: var(--font-weight-strong); }
+  .facts dd { margin: 0; }
+  .eq { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .eq .ds-btn { flex: 1 1 0; }
+  .ds-dialog.inline { position: static; display: block; margin: 0; max-width: none; }
+  .en { font-size: var(--type-caption-size); opacity: .8; margin: 0; }
+</style>
+</head>
+<body>
+<header class="board">
+  <p class="sim">Design sketch, not a working OS. No user test: human judgement belongs to the final OS study.</p>
+  <h1 class="ds-t-display">Files and projects in BaryonOS: name candidates in use</h1>
+  <p>Step 3 of the naming assignment of 3 December 2026. Each candidate is shown in the same five places with the same data: the menu, search, open/save, version restore and a permission question. Interface text is Dutch, as in the product; the English form is shown beneath. Vocabulary follows NAMING-AND-IA §6 (Terugzetten, Intrekken, Toestaan tot afsluiten). Internal identifiers are not part of this choice.</p>
+</header>
+<main id="board"></main>
+<script type="module">
+import { icon } from '../../prototype/contract.js'
+
+// One row per candidate; every visible term on the board comes from this table.
+const CANDIDATES = [
+  { id: 'files', name: 'Bestanden', en: 'Files', dock: 'Bestanden', a11y: 'Bestanden', descriptor: '',
+    query: 'bestanden', group: 'Bestanden', note: 'Functional baseline, already accepted for this place in ADR-P-NAMES-1. Projects are a sidebar section inside it.' },
+  { id: 'files-projects', name: 'Bestanden en projecten', en: 'Files and projects', dock: 'Bestanden', a11y: 'Bestanden en projecten', descriptor: '',
+    query: 'projecten', group: 'Bestanden en projecten', note: 'Functional compound. The dock and the menu tile need the short form "Bestanden", so the place has two names.' },
+  { id: 'dossier', name: 'Dossier', en: 'Dossier', dock: 'Dossier', a11y: 'Dossier, bestanden en projecten', descriptor: 'bestanden en projecten',
+    query: 'dossier', group: 'In Dossier', note: 'Brand-style word with a descriptor. A first-time user who types "bestanden" must still find it, so search keywords must include the functional words.' },
+  { id: 'library', name: 'Bibliotheek', en: 'Library', dock: 'Bibliotheek', a11y: 'Bibliotheek', descriptor: '',
+    query: 'bibliotheek', group: 'In Bibliotheek', note: 'Familiar from media apps; reads as books or media more than as active work, and Windows uses Libraries for a different file concept.' },
+]
+
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const label = c => c.descriptor ? `${esc(c.name)} <span class="ds-muted">· ${esc(c.descriptor)}</span>` : esc(c.name)
+const enGroup = c => c.group === c.name ? c.en : `In ${c.en}`
+
+const menu = c => `
+  <div class="ds-field" data-variant="search"><label class="ds-field-label" for="${c.id}-m">BaryonOS-menu</label>
+    <span class="ds-input-wrap"><i data-icon="zoeken"></i><input class="ds-input" type="search" id="${c.id}-m" placeholder="Zoek apps, bestanden en acties"></span></div>
+  <p class="group">Vastgezet</p>
+  <div class="menu-grid" role="list">
+    <span role="listitem" data-focus aria-label="${esc(c.a11y)}"><i data-icon="bestanden"></i>${esc(c.dock)}</span>
+    <span role="listitem"><i data-icon="notities"></i>Notities</span>
+    <span role="listitem"><i data-icon="instellingen"></i>Instellingen</span>
+  </div>
+  <p class="group">Verder waar je was</p>
+  <div class="ds-list" role="listbox" aria-label="Verder waar je was">
+    <div class="ds-row" role="option" aria-selected="false"><i data-icon="note"></i><span class="ds-row-name">Tuinplan</span><span class="ds-row-meta">Project Tuin · ${esc(c.name)}</span></div>
+  </div>
+  <p class="en">EN: Pinned: ${esc(c.dock === c.name ? c.en : 'Files')} · Continue where you left off: Garden plan · Project Garden · ${esc(c.en)}</p>`
+
+const search = c => `
+  <div class="ds-field" data-variant="search"><label class="ds-field-label" for="${c.id}-s">Zoeken</label>
+    <span class="ds-input-wrap"><i data-icon="zoeken"></i><input class="ds-input" type="search" id="${c.id}-s" value="tuin"></span></div>
+  <p class="group">Apps</p>
+  <div class="ds-list" role="listbox" aria-label="Resultaten">
+    <div class="ds-row" role="option" aria-selected="true"><i data-icon="bestanden"></i><span class="ds-row-name">${label(c)}</span><span class="ds-row-meta">App</span></div>
+  </div>
+  <p class="group">${esc(c.group)}</p>
+  <div class="ds-list" role="listbox" aria-label="Resultaten">
+    <div class="ds-row" role="option" aria-selected="false"><i data-icon="coll"></i><span class="ds-row-name">Tuin</span><span class="ds-row-meta">Project · 4 bestanden</span></div>
+    <div class="ds-row" role="option" aria-selected="false"><i data-icon="note"></i><span class="ds-row-name">Tuinplan</span><span class="ds-row-meta">In project Tuin</span></div>
+  </div>
+  <p class="en">Typed to find the place: “${esc(c.query)}”. EN group: ${esc(enGroup(c))}</p>`
+
+const save = c => `
+  <div class="ds-dialog inline" role="dialog" aria-labelledby="${c.id}-sv"><div class="ds-dialog-body">
+    <h3 class="ds-dialog-title" id="${c.id}-sv">Opslaan</h3>
+    <div class="ds-field"><label class="ds-field-label" for="${c.id}-n">Naam</label><span class="ds-input-wrap"><input class="ds-input" id="${c.id}-n" value="Tuinplan"></span></div>
+    <p class="crumb">Opslaan in: <b>${esc(c.name)}</b> › Projecten › Tuin</p>
+    <p class="ds-field-hint">Op dit apparaat en Thuis-NAS · versleuteld</p>
+  </div><div class="ds-dialog-actions"><button class="ds-btn" data-variant="secondary">Annuleren</button><button class="ds-btn" data-variant="primary">Opslaan</button></div></div>
+  <p class="en">EN: Save in: ${esc(c.en)} › Projects › Garden</p>`
+
+const versions = c => `
+  <section class="ds-window" data-state="active" aria-label="${esc(c.a11y)}, actief venster">
+    <header class="ds-window-bar"><i data-icon="bestanden"></i><h4 class="ds-window-title">Tuinplan — ${esc(c.name)}</h4></header>
+    <div class="ds-window-body">
+      <div class="ds-tablist" role="tablist" aria-label="Inspector">
+        <button class="ds-tab" role="tab" aria-selected="true">Versies</button><button class="ds-tab" role="tab" aria-selected="false" tabindex="-1">Toegang</button><button class="ds-tab" role="tab" aria-selected="false" tabindex="-1">Opslag</button>
+      </div>
+      <div class="ds-list" role="listbox" aria-label="Versies">
+        <div class="ds-row" role="option" aria-selected="false"><i data-icon="versies"></i><span class="ds-row-name">Nu</span><span class="ds-row-date">Vandaag <span class="ds-num">09:12</span></span></div>
+        <div class="ds-row" role="option" aria-selected="true"><i data-icon="versies"></i><span class="ds-row-name">Eerdere versie</span><span class="ds-row-date">Gisteren <span class="ds-num">17:40</span></span></div>
+      </div>
+      <p><button class="ds-btn" data-variant="secondary">Vergelijken en terugzetten</button> <button class="ds-btn" data-variant="primary">Deze versie terugzetten</button></p>
+      <p class="ds-field-hint">De huidige versie blijft bewaard in ${esc(c.name)}.</p>
+    </div>
+  </section>
+  <p class="en">EN: Restore this version · The current version stays in ${esc(c.en)}.</p>`
+
+const permission = c => `
+  <div class="ds-dialog inline" role="alertdialog" aria-labelledby="${c.id}-pq"><div class="ds-dialog-body">
+    <p class="ds-field-hint">Vraag van het systeem · getoond boven alle apps</p>
+    <h3 class="ds-dialog-title" id="${c.id}-pq">Tekenen wil project Tuin uit ${esc(c.name)} openen</h3>
+    <dl class="facts"><dt>App</dt><dd>Tekenen</dd><dt>Wat</dt><dd>Project Tuin, 4 bestanden, in ${esc(c.name)}</dd><dt>Waarheen</dt><dd>Blijft op dit apparaat</dd><dt>Hoe lang</dt><dd>Tot de app sluit</dd></dl>
+  </div><div class="ds-dialog-actions eq"><button class="ds-btn" data-variant="secondary">Toestaan tot afsluiten</button><button class="ds-btn" data-variant="secondary">Altijd toestaan</button><button class="ds-btn" data-variant="secondary">Weigeren</button></div></div>
+  <p class="en">EN: Drawing wants to open project Garden from ${esc(c.en)}. Later: Settings › Privacy and security › App permissions › Revoke.</p>`
+
+const CONTEXTS = [['Menu', menu], ['Search', search], ['Open and save', save], ['Version restore', versions], ['Permission question', permission]]
+
+document.getElementById('board').innerHTML = CANDIDATES.map((c, i) => `
+  <section class="cand" aria-labelledby="${c.id}-h">
+    <h2 id="${c.id}-h">${i + 1}. ${esc(c.name)} <span class="ds-muted">/ ${esc(c.en)}</span></h2>
+    <p>${esc(c.note)} Accessible name in the dock: “${esc(c.a11y)}”.</p>
+    <div class="ctx">${CONTEXTS.map(([t, f]) => `<figure><figcaption><b>${t}</b></figcaption><div class="pane">${f(c)}</div></figure>`).join('')}</div>
+  </section>`).join('')
+
+for (const el of document.querySelectorAll('i[data-icon]')) el.replaceWith(icon(el.dataset.icon))
+</script>
+</body>
+</html>

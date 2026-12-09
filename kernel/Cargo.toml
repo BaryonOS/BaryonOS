@@ -159,6 +159,11 @@ native-tpm-crb = ["native-ipc-wait", "dep:nieuw-os-tpm-crb"]
 test-tpm-crb-absent = ["native-tpm-crb"]
 # B02 box 2 slice 1: the `0xB0` anchor_read arm over the CRB fixture (REL-05 S7, domain 0).
 native-tpm-s7-anchor = ["native-tpm-crb"]
+# TEST-only domain-0 compare-and-extend; the release profile has no `0xB1` arm.
+test-tpm-s7-anchor-extend = ["native-tpm-s7-anchor", "dep:update-core"]
+# TEST-only fault injection: the first NV_Extend gets a one-tick deadline, so the
+# CRB transport's timeout path discards its response (ambiguous outcome).
+test-tpm-s7-anchor-ambiguous = ["test-tpm-s7-anchor-extend"]
 # Fallible own-process RW/NX heap suffixes; existing total frame quota.
 process-memory = ["monotonic-clock"]
 # Separate architecture acceptance fixture; no product bootstrap policy.
@@ -194,6 +199,8 @@ native-sdk-app = ["milestone-m4"]
 # H03-T3b row 2: TEST-only VM-SND-1 broker/client bootstrap. The four
 # capless ingress endpoints exist only in this manifest profile.
 test-h03-audio-bootstrap = ["native-sdk-app"]
+# H03-T3b row 3: TEST-only ring-3 request/reply over the same four ingresses.
+test-h03-audio-ipc = ["test-h03-audio-bootstrap"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
@@ -503,6 +510,9 @@ test-volume-archive-ustar = ["native-volume"]
 # S09 test-only second virtio-blk disk (00:06.0); never with native-system.
 test-volume-archive-device = ["native-volume"]
 test-volume-archive-disk-export = ["test-volume-archive-device"]
+# S09 R5 precondition (spec 2.7 "Time source"): the disk-export flow with
+# monotonic-clock (generic syscall 3, ABI 1.6); outside the M6e gate plan.
+test-volume-archive-disk-clock = ["test-volume-archive-disk-export", "monotonic-clock"]
 test-volume-archive-disk-restore = ["test-volume-archive-device"]
 test-volume-archive-disk-absent = ["test-volume-archive-device"]
 test-volume-archive-disk-small = ["test-volume-archive-device"]
@@ -560,6 +570,7 @@ boot-protocol = { path = "../crates/boot-protocol" }
 kernel-core = { path = "../crates/kernel-core" }
 smp-lock = { path = "../crates/smp-lock" }
 capability-core = { path = "../crates/capability-core" }
+update-core = { path = "../crates/update-core", default-features = false, optional = true }
 virtio-core = { path = "../crates/virtio-core" }
 virtio-blk-driver = { path = "../drivers/virtio-blk" }
 virtio-rng-driver = { path = "../drivers/virtio-rng", optional = true }

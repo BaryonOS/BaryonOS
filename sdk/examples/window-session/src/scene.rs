@@ -10,6 +10,8 @@ use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use crate::clipboard::Notice as ClipboardNotice;
 use crate::shell::Shell;
 
+pub mod sem1;
+
 pub const MAX_PIXELS: usize = 1_400_000;
 pub const WINDOWS: usize = 2;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

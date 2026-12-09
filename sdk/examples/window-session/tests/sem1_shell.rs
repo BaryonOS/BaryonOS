@@ -1,0 +1,231 @@
+//! U04 S2: the trusted shell as SEM1 snapshots. Host evidence only: no SEM1
+//! channel, session view, screen reader or native run, and no U04 acceptance.
+use nieuw_os_window_session::{
+    clipboard::Notice,
+    scene::{
+        sem1::{self, Error, MAX_SHELL_NODES},
+        Damage, Scene,
+    },
+    shell::Page,
+};
+use ui_core::semantics::{
+    self as sem, decode, Actions, Assembler, Live, Node, Role, States, CHUNK, MAX_SNAPSHOT_BYTES,
+};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+
+const SIZES: [(u32, u32, u32); 5] = [
+    (800, 500, 1),
+    (1280, 720, 1),
+    (1920, 1080, 1),
+    (1600, 1000, 2),
+    (1920, 1080, 2),
+];
+const PAGES: [Page; 9] = [
+    Page::Lock,
+    Page::Users,
+    Page::Auth,
+    Page::Unlocking,
+    Page::Search,
+    Page::Settings,
+    Page::Session,
+    Page::Capability,
+    Page::Desktop,
+];
+
+fn press(key: PhysicalKey) -> KeyboardEvent {
+    KeyboardEvent {
+        key,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    }
+}
+
+fn nodes(scene: &Scene) -> Vec<Node<'_>> {
+    let mut out = [Node::default(); MAX_SHELL_NODES];
+    let count = scene.sem1_nodes(&mut out).unwrap();
+    out[..count].to_vec()
+}
+
+/// Encodes, reassembles in `CHUNK` pieces and decodes; returns the body.
+fn round_trip(scene: &Scene) -> Vec<u8> {
+    let tree = nodes(scene);
+    let mut body = vec![0; MAX_SNAPSHOT_BYTES];
+    let length = scene.sem1_encode(&mut body).unwrap();
+    body.truncate(length);
+    let mut buffer = vec![0; length];
+    let mut asm = Assembler::new(&mut buffer);
+    asm.begin(1, length as u32).unwrap();
+    for (index, part) in body.chunks(CHUNK).enumerate() {
+        asm.chunk(1, (index * CHUNK) as u32, part).unwrap();
+    }
+    let committed = asm.commit(1).unwrap();
+    let mut decoded = vec![Node::default(); MAX_SHELL_NODES];
+    let count = decode(committed, (scene.width, scene.height), &mut decoded).unwrap();
+    assert_eq!(&decoded[..count], &tree[..]);
+    // Trusted shell nodes advertise no action before the S3 ACT path.
+    assert!(tree.iter().all(|n| n.actions == Actions::NONE));
+    body
+}
+
+fn find<'a>(tree: &'a [Node<'a>], id: u32) -> Option<&'a Node<'a>> {
+    tree.iter().find(|n| n.id == id)
+}
+
+#[test]
+fn every_shell_page_round_trips_at_every_size() {
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        for page in PAGES {
+            scene.shell.open(page);
+            round_trip(&scene);
+            let tree = nodes(&scene);
+            assert_eq!(tree[0].id, sem1::ROOT);
+            let focused = tree
+                .iter()
+                .filter(|n| n.states.contains(States::FOCUSED))
+                .count();
+            if page == Page::Desktop {
+                // App windows own keyboard focus; the shell marks none.
+                assert_eq!(focused, 0);
+                assert!(find(&tree, sem1::PANEL).is_none());
+                assert_eq!(find(&tree, sem1::DOCK).unwrap().role, Role::Toolbar);
+            } else {
+                let panel = find(&tree, sem1::PANEL).unwrap();
+                assert_eq!(panel.role, Role::Dialog);
+                assert!(panel.states.contains(States::MODAL));
+                assert!(find(&tree, sem1::DOCK).is_none());
+                assert!(find(&tree, sem1::FRAME).is_none());
+                let controls = scene.shell.controls(w, h, s).into_iter().flatten().count();
+                assert_eq!(focused, usize::from(controls > 0), "{page:?}");
+                assert_eq!(
+                    tree.iter().filter(|n| n.parent == sem1::PANEL).count(),
+                    controls + if page == Page::Capability { 4 } else { 0 },
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn lock_title_search_query_and_notice_follow_shell_state() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    scene.shell.open(Page::Lock);
+    assert_eq!(find(&nodes(&scene), sem1::PANEL).unwrap().label, "Welkom");
+    scene.shell.set_clock(Some(951_825_600));
+    let clock = scene.shell.clock();
+    let tree = nodes(&scene);
+    assert_eq!(find(&tree, sem1::PANEL).unwrap().label, clock);
+    assert_eq!(find(&tree, sem1::CLOCK).unwrap().label, clock);
+
+    scene.shell.open(Page::Search);
+    for key in [PhysicalKey::R, PhysicalKey::E, PhysicalKey::K] {
+        scene.shell.key(press(key), 1280, 720, 1);
+    }
+    let tree = nodes(&scene);
+    let field = find(&tree, sem1::CONTROL).unwrap();
+    assert_eq!(field.role, Role::TextField);
+    assert_eq!(field.value, Some("rek"));
+    assert!(field.states.contains(States::FOCUSED));
+    round_trip(&scene);
+
+    scene.shell.open(Page::Settings);
+    assert!(find(&nodes(&scene), sem1::NOTICE).is_none());
+    scene.shell.key(press(PhysicalKey::Enter), 1280, 720, 1);
+    let tree = nodes(&scene);
+    let notice = find(&tree, sem1::NOTICE).unwrap();
+    assert_eq!(notice.role, Role::Status);
+    assert_eq!(notice.live, Live::Polite);
+    assert_eq!(notice.label, scene.shell.notice());
+    round_trip(&scene);
+}
+
+#[test]
+fn desktop_frames_dock_and_header_follow_window_state() {
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        let tree = nodes(&scene);
+        let frames: Vec<_> = tree.iter().filter(|n| n.role == Role::Window).collect();
+        assert_eq!(frames.len(), 3, "root and two frames");
+        let focused = scene.focused as u32;
+        let active = find(&tree, sem1::DOCK_ITEM + focused).unwrap();
+        assert!(active.states.contains(States::SELECTED));
+        let other = find(&tree, sem1::DOCK_ITEM + (1 - focused)).unwrap();
+        assert!(!other.states.contains(States::SELECTED));
+        assert_eq!(
+            find(&tree, sem1::HEADER_STATUS).unwrap().label,
+            "Meldingen · Alt+N"
+        );
+
+        scene.minimize(scene.focused, &mut damage).unwrap();
+        let tree = nodes(&scene);
+        assert!(find(&tree, sem1::FRAME + focused).is_none());
+        assert!(!find(&tree, sem1::DOCK_ITEM + focused)
+            .unwrap()
+            .states
+            .contains(States::SELECTED));
+        round_trip(&scene);
+
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.toggle_focus(&mut damage);
+        let tree = nodes(&scene);
+        assert!(find(&tree, sem1::FRAME + scene.focused as u32).is_some());
+        assert!(find(&tree, sem1::FRAME + 1 - scene.focused as u32).is_none());
+        round_trip(&scene);
+
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.retire_leaf(1, &mut damage).unwrap();
+        let tree = nodes(&scene);
+        if let Some(frame) = find(&tree, sem1::FRAME + 1) {
+            assert!(!frame.states.contains(States::ENABLED));
+        }
+        assert!(scene.set_clipboard_notice(Notice::Copied));
+        let tree = nodes(&scene);
+        let status = find(&tree, sem1::HEADER_STATUS).unwrap();
+        assert_eq!(status.label, Notice::Copied.label());
+        assert_eq!(status.live, Live::Polite);
+        round_trip(&scene);
+    }
+}
+
+#[test]
+fn unmodelled_overlays_refuse_the_tree() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut out = [Node::default(); MAX_SHELL_NODES];
+    assert!(scene.palette_open());
+    assert_eq!(scene.sem1_nodes(&mut out), Err(Error::Unsupported));
+    let mut body = vec![0; MAX_SNAPSHOT_BYTES];
+    assert_eq!(scene.sem1_encode(&mut body), Err(Error::Unsupported));
+
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    for action in [KeyAction::Press, KeyAction::Release] {
+        scene
+            .palette_key(
+                KeyboardEvent {
+                    key: PhysicalKey::N,
+                    action,
+                    modifiers: KeyboardModifiers {
+                        left_alt: true,
+                        ..Default::default()
+                    },
+                },
+                &mut damage,
+            )
+            .unwrap();
+    }
+    assert!(scene.notifications_are_open());
+    assert_eq!(scene.sem1_nodes(&mut out), Err(Error::Unsupported));
+}
+
+#[test]
+fn small_outputs_are_refused() {
+    let scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut out = [Node::default(); 3];
+    assert_eq!(scene.sem1_nodes(&mut out), Err(Error::Capacity));
+    let mut body = [0u8; 16];
+    assert_eq!(
+        scene.sem1_encode(&mut body),
+        Err(Error::Semantics(sem::Error::Buffer))
+    );
+}
