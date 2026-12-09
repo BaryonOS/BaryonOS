@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "2c1323fee5d54397c640a4ba97d84e5650a3ce88",
+  "assessment_basis": "parent_commit",
+  "branch": "p/fr-p01-s1-invite-refusal",
+  "task": "R41/FR-P01-S1: native invitation refusals (stage 15)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The native NAS gate gains stage 15. It refuses a forged nonce, the wrong ingress and a replay with canonical Denied, and an intact invite after the product 6000-tick lifetime with Expired, each time with unchanged rows; mutants on accept turn it red. This is local QEMU IPC with PID-based TEST identities; it establishes no network peer identity, no LAN/internet permission and no P01 or FR-P01 acceptance.",
+  "criteria": [
+    "P01"
+  ]
+}
