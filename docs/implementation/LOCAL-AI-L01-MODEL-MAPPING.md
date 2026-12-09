@@ -614,5 +614,30 @@ retained ranges beyond the first only below 2 GiB, and below 1 GiB with
   exhaustion, reclamation on revocation and on process exit, and a
   non-AI process still bounded by `USER_QUOTA`.
 
+B's conditions from the R4a review (#957, issuecomment-7550471747) bind the
+code slices; each slice also needs its own B exact-head review:
+
+- **B-R4-1 (authenticity, R4c):** the digest is verified over the bytes in the
+  weight frames that will be mapped; the AI process gets only a read-only,
+  non-executable mapping and only after verification; no writable alias of a
+  weight frame survives verification, including the kernel's temporary fill
+  mapping above the identity alias. Negative case: a frame changed after load
+  and before mapping is refused, not mapped.
+- **B-R4-2 (no data carry-over, R4b/R4d):** private pages are zero when they
+  pass to the next owner after exit or revocation, and the tail of the last
+  weight page beyond `artifact_length` is zero. One host test and one native
+  check.
+- **B-R4-3 (revocation, R4d):** every mapping of the weight frames is removed
+  before the frames return to the weight pool, and a later access faults.
+  Single-CPU while `native-smp` is excluded; SMP later needs a TLB-shootdown
+  case and a new B review.
+- **B-R4-4 (separation, R4b):** weight frames never enter a general,
+  DMA-capable or driver allocation, and the artifact owner class never draws
+  from the general pool; R4b adds a test that no DMA buffer comes from the
+  weight instance.
+- **B-R4-5 (scope, R4c):** the AI-only profile adds no network, block or
+  launch grant to the AI principal, and `tools/run.py` keeps refusing every
+  other memory size.
+
 Not verified here: native memory figures, the q35 layout at 1,536 MiB, the
 weight-instance metadata size and TCG run time of a 241,235-frame fill.
