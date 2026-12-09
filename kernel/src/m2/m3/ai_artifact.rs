@@ -2454,3 +2454,15 @@ fn finish(s: &mut State) -> ! {
     serial::write(b"AIART:CLEANUP:PASS\nAIART:PASS\nM1:PASS\n");
     serial::exit(0x10)
 }
+
+// L01 R4c: the weight-pool profile replaces the three script entry points;
+// every other profile calls the originals (appended: K-R4-5 byte identity).
+#[cfg(not(feature = "native-ai-artifact-weights"))]
+pub(super) use {manifest as manifest_entry, poll as poll_entry, syscall as syscall_entry};
+#[cfg(feature = "native-ai-artifact-weights")]
+#[path = "ai_artifact_weights.rs"]
+mod weights;
+#[cfg(feature = "native-ai-artifact-weights")]
+pub(super) use weights::{
+    manifest as manifest_entry, poll as poll_entry, syscall as syscall_entry,
+};

@@ -90,14 +90,36 @@ def generation_digests() -> tuple[str, str]:
     return first, second
 
 
-def build_users() -> tuple[dict, dict]:
+# R4c weight-pool profile (kernel `ai_artifact_weights.rs`): a kernel-filled synthetic weight artifact of
+# 65,535 pages with an 8-byte last page, the largest the verifier probe's READALL bound (4,096 calls of
+# 64 KiB) reads in one pass. It mirrors the kernel constants; the pinned model needs 241,235 pages.
+WEIGHT_PAGES = 65_535
+WEIGHT_LENGTH = (WEIGHT_PAGES - 1) * PAGE + 8
+
+
+def weights_digest(length: int = WEIGHT_LENGTH) -> str:
+    """Host SHA-256 of the synthetic pattern over `length` bytes, streamed in 1 MiB chunks."""
+    if length % 8:
+        raise ValueError("Artifact length must be a whole number of words")
+    digest, words, step = hashlib.sha256(), length // 8, 1 << 17
+    for start in range(0, words, step):
+        end = min(start + step, words)
+        digest.update(struct.pack(f"<{end - start}Q", *map(pattern, range(start, end))))
+    return digest.hexdigest()
+
+
+def build_users(weights: bool = False) -> tuple[dict, dict]:
     """Shared builder hook: kernel ELF/digest environment and inspected probe report."""
     from build_users import build_users as build_probe
     probe = private_path(build_probe("artifact").resolve(), regular=True)
     digest = reference_digest()
     report = {"probe_elf": inspect_user(probe), "probe_sha256": sha256(probe),
               "length": LENGTH, "pages": PAGES, "reference_digest": digest}
-    return {"NOS_AI_ARTIFACT_ELF": str(probe), "NOS_AI_ARTIFACT_SHA256": digest}, report
+    env = {"NOS_AI_ARTIFACT_ELF": str(probe), "NOS_AI_ARTIFACT_SHA256": digest}
+    if weights:
+        env["NOS_AI_WEIGHTS_SHA256"] = report["weights_reference_digest"] = weights_digest()
+        report.update(weights_length=WEIGHT_LENGTH, weights_pages=WEIGHT_PAGES)
+    return env, report
 
 
 def number(value: int) -> str:

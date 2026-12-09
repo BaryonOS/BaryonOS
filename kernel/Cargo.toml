@@ -207,6 +207,9 @@ test-h03-audio-full = ["test-h03-audio-ipc"]
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
 native-ai-artifact-load = ["native-ai-artifact"]
+# L01 R4c: separately accounted weight pool above the general pool (AI-only
+# 1,536 MiB guest); kernel-filled synthetic weight artifact, no ring-3 fill.
+native-ai-artifact-weights = ["native-ai-artifact-load"]
 test-sdk-app-denied = ["native-sdk-app"]
 # A03 grant broker; reuses the sdk-app dispatch with a three-process manifest.
 # ipc-wait: the broker probes client reply endpoints (A03-T2c-3, owner option A).

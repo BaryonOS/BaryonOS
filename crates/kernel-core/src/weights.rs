@@ -167,7 +167,16 @@ impl<const N: usize> WeightPool<N> {
         if self.quota == 0 || length.div_ceil(PAGE) != self.quota as u64 {
             return Err(ArtifactError::Frames(Error::Range));
         }
-        registry.create_capped(length, reference, self.quota)
+        // K answer Q1 (#534): the general `create` (cap ARTIFACT_QUOTA) runs
+        // unchanged with a one-page placeholder, so every other refusal is the
+        // same; the still `Empty` object (no frame, grant or fill yet) then
+        // takes the real length. Kept out of artifact.rs: any new item there
+        // changes the other kernel images (K-R4-5).
+        let mut binding = registry.create(PAGE, reference)?;
+        binding.length = length;
+        // `create` just set `live`; refuse rather than return an unbound binding.
+        registry.live.as_mut().ok_or(ArtifactError::State)?.binding = binding;
+        Ok(binding)
     }
 
     /// [`Artifact::seal`] against this pool's frames.

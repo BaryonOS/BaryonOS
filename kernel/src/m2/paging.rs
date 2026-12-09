@@ -1324,3 +1324,212 @@ pub fn physical_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
         result
     }
 }
+// ---- L01 R4c weight pool (`native-ai-artifact-weights`), appended so that
+// every other image stays byte-identical (K-R4-5; K answers on #534). ----
+#[cfg(feature = "native-ai-artifact-weights")]
+use kernel_core::weights::WeightPool;
+/// First physical page of the weight pool: the page right above the general
+/// pool, which never admits a page at or above `FRAME_COUNT`.
+#[cfg(feature = "native-ai-artifact-weights")]
+pub const WEIGHT_BASE: u64 = FRAME_COUNT as u64;
+/// Weight-pool pages, 256 MiB to 1,280 MiB physical; inner index 0 (page
+/// `WEIGHT_BASE`) is never admitted, so frames lie in
+/// `[(WEIGHT_BASE + 1) * PAGE, (WEIGHT_BASE + WEIGHT_FRAMES) * PAGE)`.
+#[cfg(feature = "native-ai-artifact-weights")]
+pub const WEIGHT_FRAMES: usize = 262_144;
+#[cfg(feature = "native-ai-artifact-weights")]
+pub type Weights = WeightPool<WEIGHT_FRAMES>;
+#[cfg(feature = "native-ai-artifact-weights")]
+fn weight_frame(pa: u64) {
+    assert_eq!(pa % PAGE, 0);
+    assert!(
+        ((WEIGHT_BASE + 1) * PAGE..(WEIGHT_BASE + WEIGHT_FRAMES as u64) * PAGE).contains(&pa),
+        "L01: address outside the weight pool"
+    );
+}
+/// K answer Q2: `physical` for one weight frame. Bounded to the weight range;
+/// no `EXECUTABLE` lookup, because the pool admits only artifact owners and
+/// their only leaves are RO/NX, so a weight frame is never executable. Call
+/// it only for a frame in `Filling` or during the allocator's unpublished
+/// zeroing/release transition.
+#[cfg(feature = "native-ai-artifact-weights")]
+pub fn weight_physical<R>(pa: u64, operation: impl FnOnce(*mut u8) -> R) -> R {
+    weight_frame(pa);
+    // SAFETY: Same serialized scratch protocol as `physical`: this CPU's slot
+    // and PTE only (K-2), IF=0 so nothing nests (a busy PTE stops), the PTE is
+    // cleared and invalidated before return. The caller owns the frame in
+    // `Filling` or in the allocator's unpublished transition, so no other
+    // alias writes it; the raw pointer lives only for this callback.
+    unsafe {
+        let (va, entry) = scratch_slot();
+        if entry.read_volatile() != 0 {
+            scratch_busy();
+        }
+        entry.write_volatile(pa | PRESENT | WRITE | NX);
+        invalidate(va);
+        let result = operation(va as *mut u8);
+        entry.write_volatile(0);
+        invalidate(va);
+        result
+    }
+}
+/// K answer Q2: supervisor RO/NX view of one weight frame (fill check,
+/// `artifact_read` copy-out, zero proof).
+#[cfg(feature = "native-ai-artifact-weights")]
+pub fn weight_physical_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
+    weight_frame(pa);
+    // SAFETY: Same serialized scratch lifetime as `weight_physical`; a
+    // supervisor RO/NX alias cannot write the frame or violate W^X.
+    unsafe {
+        let (va, entry) = scratch_slot();
+        if entry.read_volatile() != 0 {
+            scratch_busy();
+        }
+        entry.write_volatile(pa | PRESENT | NX);
+        invalidate(va);
+        let result = operation(va as *const u8);
+        entry.write_volatile(0);
+        invalidate(va);
+        result
+    }
+}
+/// `zero` callback of `WeightPool::allocate`/`release`.
+#[cfg(feature = "native-ai-artifact-weights")]
+pub fn zero_weight(pa: u64) {
+    weight_physical(pa, |p| {
+        // SAFETY: Unpublished or released weight frame; exactly one page.
+        unsafe { ptr::write_bytes(p, 0, PAGE as usize) };
+    });
+}
+#[cfg(feature = "native-ai-artifact-weights")]
+impl Paging {
+    /// K-R4-4 (amended): no present leaf at `va == pa` in this space.
+    pub fn identity_absent(&self, pa: u64) -> bool {
+        self.leaf(pa) & PRESENT == 0
+    }
+}
+/// K answer Q4 (K-R4-2): the shared RO/NX directory of the sealed weight
+/// artifact. Tables come from the general pool as `PageTable(ARTIFACT_ASID)`;
+/// every leaf is recorded only in the weight pool. Layout and flags equal
+/// `build_artifact_tables`, which stays unchanged.
+#[cfg(feature = "native-ai-artifact-weights")]
+pub fn build_weight_tables(
+    frames: &mut Frames<FRAME_COUNT>,
+    weights: &mut Weights,
+    id: u16,
+    generation: u32,
+    pages: &[u64],
+    tables: &mut [u64],
+) -> Result<(u64, usize), kernel_core::Error> {
+    weights.leaf_preflight(id, generation, pages)?;
+    let count = 1 + pages.len().div_ceil(512);
+    if count > tables.len() || pages.len() > 512 * 512 {
+        return Err(kernel_core::Error::Range);
+    }
+    let mut built = 0;
+    let result = (|| {
+        for slot in tables.iter_mut().take(count) {
+            *slot = frames.allocate(Owner::PageTable(ARTIFACT_ASID), zero_dynamic)?;
+            built += 1;
+        }
+        let pd = tables[0];
+        for (i, &pa) in pages.iter().enumerate() {
+            let pt = tables[1 + i / 512];
+            if i % 512 == 0 {
+                write(pd, i / 512, pt | PRESENT | USER | NX);
+            }
+            weights.map_leaf(pa)?;
+            write(pt, i % 512, pa | PRESENT | USER | NX);
+        }
+        Ok(pd)
+    })();
+    match result {
+        Ok(pd) => Ok((pd, count)),
+        Err(e) => {
+            free_weight_tables(frames, weights, &tables[..built], pages);
+            Err(e)
+        }
+    }
+}
+/// `audit_artifact_tables` for the weight directory, plus: the general pool
+/// knows no leaf frame (`Range`), and the kernel space has no `va == pa`
+/// leaf for any of them (K-R4-4 c). Reads go through the scratch window.
+#[cfg(feature = "native-ai-artifact-weights")]
+pub fn audit_weight_tables(
+    frames: &Frames<FRAME_COUNT>,
+    weights: &Weights,
+    kernel: &Paging,
+    id: u16,
+    generation: u32,
+    tables: &[u64],
+    pages: &[u64],
+) {
+    let used = pages.len().div_ceil(512);
+    assert!(!pages.is_empty() && tables.len() == 1 + used);
+    let pd = tables[0];
+    assert_eq!(frames.owner(pd), Ok(Owner::PageTable(ARTIFACT_ASID)));
+    for index in 0..512 {
+        let expected = if index < used {
+            tables[1 + index] | ARTIFACT_LINK_FLAGS
+        } else {
+            0
+        };
+        let entry = read(pd, index);
+        assert_eq!(entry & DIRTY, 0, "L01: weight PD entry dirty");
+        assert_eq!(entry & !ACCESSED, expected, "L01: weight PD entry");
+    }
+    let sealed = Owner::Artifact {
+        id,
+        generation,
+        sealed: true,
+    };
+    let alias = Alias {
+        writable: 0,
+        executable: 0,
+        total: 1,
+    };
+    for (t, &pt) in tables[1..].iter().enumerate() {
+        assert_eq!(frames.owner(pt), Ok(Owner::PageTable(ARTIFACT_ASID)));
+        for slot in 0..512 {
+            let i = t * 512 + slot;
+            let Some(&pa) = pages.get(i) else {
+                assert_eq!(read(pt, slot), 0, "L01: weight PT tail");
+                continue;
+            };
+            let leaf = read(pt, slot);
+            assert_eq!(leaf & DIRTY, 0, "L01: weight leaf dirty");
+            assert_eq!(
+                leaf & !ACCESSED,
+                pa | ARTIFACT_LINK_FLAGS,
+                "L01: weight leaf"
+            );
+            assert_eq!(weights.leaf(pa), Ok((sealed, alias)));
+            assert_eq!(frames.owner(pa), Err(kernel_core::Error::Range));
+            assert!(kernel.identity_absent(pa), "L01: weight identity alias");
+        }
+    }
+}
+/// Drop the leaves recorded by `build_weight_tables` (weight pool) and free
+/// its tables (general pool). Only valid with zero links.
+#[cfg(feature = "native-ai-artifact-weights")]
+pub fn free_weight_tables(
+    frames: &mut Frames<FRAME_COUNT>,
+    weights: &mut Weights,
+    tables: &[u64],
+    pages: &[u64],
+) {
+    for (i, &pa) in pages.iter().enumerate() {
+        let Some(&pt) = tables.get(1 + i / 512) else {
+            break;
+        };
+        if read(pt, i % 512) != 0 {
+            write(pt, i % 512, 0);
+            weights.unmap_leaf(pa).unwrap();
+        }
+    }
+    for &table in tables {
+        frames
+            .free(table, Owner::PageTable(ARTIFACT_ASID), zero_dynamic)
+            .unwrap();
+    }
+}

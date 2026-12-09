@@ -1307,7 +1307,7 @@ impl State {
         #[cfg(feature = "native-sdk-app")]
         sdk_app::manifest(self);
         #[cfg(feature = "native-ai-artifact")]
-        ai_artifact::manifest(self);
+        ai_artifact::manifest_entry(self);
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         supervisor::manifest(self);
         #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
@@ -1678,7 +1678,7 @@ impl State {
             return Some(next);
         }
         #[cfg(feature = "native-ai-artifact")]
-        ai_artifact::poll(state);
+        ai_artifact::poll_entry(state);
         #[cfg(any(feature = "native-qsim", feature = "native-smp-m3-soak"))]
         if let Some(next) = qsim::poll(state) {
             return Some(next);
@@ -2669,7 +2669,7 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = supervisor_call || matches!(number, 0xA0..=0xAF);
         #[cfg(feature = "native-ai-artifact")]
         if matches!(number, 0xA0..=0xAF) {
-            let (rax, rdx) = ai_artifact::syscall(state, current, number, args);
+            let (rax, rdx) = ai_artifact::syscall_entry(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
