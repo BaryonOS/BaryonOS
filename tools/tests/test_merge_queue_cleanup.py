@@ -214,7 +214,7 @@ class RetiredQueueCleanupTests(TestCase):
         for replacement in (None, OTHER_SHA):
             with self.subTest(replacement=replacement):
                 api = FakeApi()
-                api.overrides[NEW_REF] = lambda path, count: (
+                api.overrides[NEW_REF] = lambda path, count, replacement=replacement: (
                     ref() if count == 1 else
                     http_error(path, 404) if replacement is None else ref(NEW_BRANCH, replacement))
                 self.assert_kept(api)
@@ -225,7 +225,7 @@ class RetiredQueueCleanupTests(TestCase):
             for code in (403, 429, 500, 503):
                 with self.subTest(path=path, code=code):
                     api = FakeApi()
-                    api.overrides[path] = lambda endpoint, count: http_error(endpoint, code)
+                    api.overrides[path] = lambda endpoint, count, code=code: http_error(endpoint, code)
                     with self.assertRaises(error.HTTPError):
                         self.apply(api)
                     self.assertEqual(api.posts, [])
@@ -254,8 +254,8 @@ class RetiredQueueCleanupTests(TestCase):
             with self.subTest(initially_closed=initially_closed):
                 api = FakeApi()
                 closed = {**api.pull, "state": "closed"}
-                api.overrides[PULL] = lambda path, count: (
-                    closed if initially_closed or count > 1 else api.pull)
+                api.overrides[PULL] = lambda path, count, initially_closed=initially_closed, closed=closed, pull=api.pull: (
+                    closed if initially_closed or count > 1 else pull)
                 self.assert_kept(api)
 
     def test_absent_older_or_unrelated_ci_witness_is_not_supersession(self):
