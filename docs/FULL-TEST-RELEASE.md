@@ -145,6 +145,33 @@ FR-A03 has a passing native PNG/JPEG decoder test on `844ec40` after a targeted 
 
 The full assignment, stable IDs, required profiles and evidence levels remain unchanged. Exact current execution is recorded at the top of PROJECT-STATE and in WORK-QUEUE; a restricted fixture profile does not replace VM-FR.
 
+<a id="owner-correction-20261209"></a>
+## Owner correction of 9 December 2026: full VM scope and four registrations
+
+Binding project-owner correction of 9 December 2026 (about 13:35Z,
+[issue 503, comment 7552679020](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7552679020)),
+recorded in [ADR-PRODUCT-NAME-20261209](decisions/ADR-PRODUCT-NAME-20261209.md).
+It adds no new requirement and removes none.
+
+- Friday 11 December 2026 remains the delivery target for the full agreed
+  functional VM scope. Deferred physical tests and human or external review do
+  not defer user functions, native couplings or parts of the chosen UI/UX.
+- Every row records four things separately: missing implementation, missing
+  integration, missing executed evidence, and deferred physical (H) or human
+  (A) review. Open H/A evidence never explains a missing app or service.
+- A design, a test fixture or a "not available" message does not replace an
+  agreed user function. The AI product coupling (FR-L01–FR-L03) is open
+  implementation and integration, not an exclusion.
+- Orbitaal applies to the whole system, including the own apps and their full
+  visible workspaces, dialogs, component states, motion and accessibility
+  settings; not only the shell.
+- Each owner maps its own rows to existing code, branch or PR, the missing
+  work, the next verifiable result and the current blocker. No owner reduces
+  the scope unilaterally; infeasibility is reported with remaining work, cause
+  and recovery plan.
+- The visible product name is exactly "Baryon OS". Technical identifiers,
+  historical evidence and the verbatim assignment below keep their wording.
+
 <a id="acceptatiematrix"></a>
 ## Acceptance matrix
 
