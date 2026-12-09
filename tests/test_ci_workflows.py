@@ -806,7 +806,8 @@ class WorkflowContractTests(unittest.TestCase):
         prefix = "build/window-session-ci/"
         self.assertEqual(set(self.preserve_inputs(preserve, {"scale": "1"}, env)["required-paths"].split()), {
             prefix + "evidence/source.json", prefix + "normal/manifest.json",
-            prefix + "evidence/package.json", prefix + "evidence/package.sha256"})
+            prefix + "evidence/package.json", prefix + "evidence/package.sha256",
+            prefix + "normal/window-session-net-report.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
         missing = prefix + "normal/manifest.json"
         result, _, receipt, _ = self.collect_window_fixture(workspace, env, inputs, "missing-normal")
@@ -2669,7 +2670,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertEqual(packaging_gate_problems(self.jobs), [])
         self.assertEqual(job["strategy"]["matrix"]["scale"], ["1", "2"])
         self.assertEqual(job["env"]["NOS_WINDOW_NORMAL_FEATURE"],
-                         "${{ matrix.scale == 2 && 'native-window-session-hidpi' || 'native-window-session' }}")
+                         "${{ matrix.scale == 2 && 'native-window-session-hidpi' || 'native-window-session-net' }}")
         self.assertTrue(job["env"]["NOS_BUILD_DIR"].endswith("/build/window-session-ci/normal"))
         commands = self.runs("normal-and-package")
         self.assertNotIn("probe", commands)
