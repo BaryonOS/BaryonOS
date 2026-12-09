@@ -116,6 +116,7 @@ updates:
       - /services/nas/native-volume
       - /services/net-broker
       - /services/net-config
+      - /services/net-fetch
       - /services/net-protocol
       - /services/net-stack
       - /services/net-tls
