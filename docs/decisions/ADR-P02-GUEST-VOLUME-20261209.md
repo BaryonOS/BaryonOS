@@ -1,11 +1,11 @@
 # ADR-P02-GUEST-VOLUME-20261209 — Guest volume grant for the sealed offline queue in the NAS probe
 
-**Status:** proposed by Specialist P (P02-T3 slice 3). The project owner's GO
+**Status:** accepted; proposed by Specialist P (P02-T3 slice 3). The project owner's GO
 of 27 November 2026 for a "separate minimally privileged encrypted local store
 for the offline guest queue" (#592) and the owner's NAS-anchor decision of
-9 December 2026 (#667 comment 7550151239, item 5) bound this ADR. This ADR
-becomes accepted after a Specialist B review of the permission boundary. It
-changes no criterion score.
+9 December 2026 (#667 comment 7550151239, item 5) bound this ADR. Accepted on
+9 December 2026 after the Specialist B review of the permission boundary
+(#958 comments 7550456715 and 7550623196). It changes no criterion score.
 
 **Problem:** the offline guest queue (#628, #653) must survive a guest restart
 in an encrypted local store. In the native NAS probe
@@ -129,7 +129,12 @@ native boundary built on those answers.
    `QUOTA` leaves domain 0 its `GUARANTEED_FREE` share, and two guest
    generations plus staging fit (C3); the TEST wrapping secret is labelled
    TEST in the image, and the evidence claims no confidentiality at rest
-   against a reader of the disposable disk (C4). Rollback freshness
+   against a reader of the disposable disk (C4); the recovery principal
+   enforces the blob channel itself: exactly one 120-byte message per cold
+   boot, before any key operation, passed only to `RESTORE_PERSISTENT`,
+   everything else refused, and only ok or refused returned. Until the Key
+   Service's write-ahead enforces it, blob-persisted-before-commit is the
+   guest's protocol duty (C6). Rollback freshness
    remains open until the independent B anchor; AEAD with a rewindable
    manifest does not provide it.
 
