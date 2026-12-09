@@ -170,5 +170,34 @@ class SerialParser(unittest.TestCase):
             self.assertFalse(stale.exists())
 
 
+class ReadonlyImage(unittest.TestCase):
+    DISK = {"sha256": "11" * 32, "artifact_sha256": DIGEST}
+    GUEST = {"artifact_image_readonly": True, "artifact_run_directory_bound": True, "artifact_image_path_bound": True,
+             "artifact_image_initial_sha256": "11" * 32, "artifact_image_final_sha256": "11" * 32}
+
+    def test_bound_unchanged_host_image_is_accepted(self):
+        gate.check_artifact_image(dict(self.GUEST), dict(self.DISK), DIGEST)
+
+    def test_missing_unbound_changed_or_foreign_image_is_rejected(self):
+        for key, value in (("artifact_image_readonly", None), ("artifact_run_directory_bound", False),
+                           ("artifact_image_path_bound", False), ("artifact_image_final_sha256", "22" * 32),
+                           ("artifact_image_initial_sha256", "22" * 32)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                gate.check_artifact_image({**self.GUEST, key: value}, dict(self.DISK), DIGEST)
+        both = {**self.GUEST, "artifact_image_initial_sha256": "22" * 32, "artifact_image_final_sha256": "22" * 32}
+        with self.assertRaises(ValueError):
+            gate.check_artifact_image(both, dict(self.DISK), DIGEST)
+        with self.assertRaises(ValueError):
+            gate.check_artifact_image({}, dict(self.DISK), DIGEST)
+        with self.assertRaises(ValueError):
+            gate.check_artifact_image(dict(self.GUEST), {**self.DISK, "artifact_sha256": FLIPPED}, DIGEST)
+
+    def test_host_image_fits_the_readonly_fixture_size(self):
+        import run
+        with tempfile.TemporaryDirectory() as temp:
+            info = gate.create_artifact_disk(Path(temp) / "artifact.img")
+        self.assertEqual(info["bytes"], run.ARTIFACT_IMAGE_BYTES)
+
+
 if __name__ == "__main__":
     unittest.main()

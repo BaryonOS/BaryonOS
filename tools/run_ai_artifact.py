@@ -235,6 +235,17 @@ def validate_build(build: Path, frozen: str, feature: str = FEATURE) -> dict:
             "probe_sha256": report["probe_sha256"]}
 
 
+def check_artifact_image(guest: dict, disk: dict, digest: str) -> None:
+    """Bind the load run to the exact readonly image the host created (run.py artifact fixture fields)."""
+    if disk.get("artifact_sha256") != digest:
+        raise ValueError("Artifact image extent does not hold the reference bytes")
+    if (guest.get("artifact_image_readonly") is not True or guest.get("artifact_run_directory_bound") is not True
+            or guest.get("artifact_image_path_bound") is not True):
+        raise ValueError("Readonly artifact image fixture was not attached and bound")
+    if not guest.get("artifact_image_initial_sha256") == guest.get("artifact_image_final_sha256") == disk.get("sha256"):
+        raise ValueError("Readonly artifact image differs from the host image or changed during the run")
+
+
 def run_ai_artifact(load: bool = False) -> dict:
     feature = LOAD_FEATURE if load else FEATURE
     build = private_path(BUILD).resolve(strict=True)
@@ -249,7 +260,7 @@ def run_ai_artifact(load: bool = False) -> dict:
     if qemu is None:
         raise RuntimeError("Missing QEMU")
     qemu_hash = sha256(Path(qemu))
-    private_path(build / "run")
+    run_root = private_path(build / "run")
     inputs = private_path(build / ("ai-artifact-inputs-" + uuid.uuid4().hex[:10]))
     inputs.mkdir()
     shutil.copyfile(build / "users/artifact_probe.elf", inputs / "artifact_probe.elf")
@@ -265,13 +276,23 @@ def run_ai_artifact(load: bool = False) -> dict:
     try:
         if not all(checks.values()):
             raise ValueError("Source changed while freezing build inputs")
+        # Only the load profile gets the separate readonly virtio-blk image; the base profile stays unchanged.
+        disk = None
+        if load:
+            run_root.mkdir(exist_ok=True)
+            disk = create_artifact_disk(run_root / f"ai-artifact-image-{uuid.uuid4().hex[:10]}.raw")
+            report["artifact_disk"] = disk
         guest = run_guest(feature, timeout=300, required_markers=required, expected_exit=33,
                           forbidden_markers=FORBIDDEN, expected_kernel_sha256=bound["expected"]["esp/kernel.elf"],
-                          expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"])
+                          expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"],
+                          **({"artifact_readonly_image": disk["path"]} if load else {}))
         report["guest"] = guest
         report["raw_qemu_exit"] = guest.get("raw_qemu_exit")
         check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, required)
         checks["guest_exit_command_and_artifacts"] = True
+        if load:
+            check_artifact_image(guest, disk, bound["digest"])
+            checks["readonly_artifact_image_bound_and_unchanged"] = True
         report["observed"] = validate_sequence(guest["stdout"], bound["digest"], bound["flipped"], load)
         checks["serial_sequence_strict"] = True
         checks["after_run_source_unchanged"] = source_hash() == frozen
