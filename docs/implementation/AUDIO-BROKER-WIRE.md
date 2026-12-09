@@ -1,0 +1,73 @@
+# Session audio broker wire (H03, Friday candidate)
+
+Status: proposal for A04 review (A) and Security Floor review (B). Owner: H.
+Scope: the `native-window-session` candidate, playback only, a single client.
+This text defines a contract; no implementation or native evidence exists yet.
+
+## Roles and authority
+
+- **Broker** (ring 3, `services/`): the only holder of the AUDIO object, which the
+  bootstrap manifest issues exactly once (row 5, ADR-H-AUDIO-HW-OWNER-20261127). Only
+  the broker calls `0xC0`/`0xC1`. A client `0xC1` is refused (F19).
+- **Client** (A's player): receives one ordinary IPC endpoint send right to the
+  broker from the session bootstrap. It receives no AUDIO right, no device
+  window, and no shared memory.
+- The broker copies PCM bytes **by value** out of IPC payloads into its own
+  staging period, then into the kernel PCM window. No client pointer, length or
+  offset is ever used as a DMA address. The device only reads the pinned window.
+- **No capture.** There is no microphone path. Every capture or unknown operation
+  returns `NoSys`.
+
+## Format
+
+Only 48 000 Hz, s16le, two channels (4 bytes per frame). There is no resampling
+and no mixing. The period is fixed at 480 frames (10 ms, 1 920 bytes, equal to the
+driver's `FIXTURE_PERIOD_BYTES` and below `MAX_PERIOD_BYTES` = 2 044). The broker
+queues at most `TX_SLOTS` = 4 periods.
+
+## Messages
+
+An IPC payload is at most 256 bytes (`sdk/runtime` `MAX_PAYLOAD`). Byte 0 is the
+opcode. Integers are little-endian. Each reply starts with a status byte.
+
+| Op | Request | Reply on `Ok` | Other statuses |
+| --- | --- | --- | --- |
+| `0x01` OPEN | `rate:u32 = 48000, channels:u8 = 2, format:u8 = 1 (s16le)` | `handle:u32, period_frames:u16 = 480, period_bytes:u16 = 1920, queue_periods:u8 = 4` | `Invalid` for any other format; `Busy` while a stream is open |
+| `0x02` WRITE | `handle:u32, offset:u16, len:u16, data[len]` with `len ≤ 240` | none | `Invalid` if the handle is wrong, `len = 0`, `len % 4 ≠ 0`, `offset ≠ bytes staged so far` or `offset + len > 1920` |
+| `0x03` COMMIT | `handle:u32` | `queued:u8` | `Invalid` if staged ≠ 1 920; `Busy` if 4 periods are queued (staging is kept and the client retries) |
+| `0x04` DRAIN | `handle:u32` | none (queue empty) | `Busy` while periods remain; the client retries |
+| `0x05` CLOSE | `handle:u32` | none | `Invalid` on a second close; queued periods are dropped |
+| `0x06` STAT | `handle:u32` | `queued:u8, submitted:u32, underruns:u32` | `Invalid` for a bad handle |
+
+The status bytes are: `0` Ok, `1` Invalid, `2` Busy, `3` Denied (no stream
+right), `4` Revoked (the stream was taken away, so the client stops), `5` Io
+(device error or quarantine), and `6` NoSys (unknown operation, capture or
+volume).
+
+- **Stop** is CLOSE. Volume is `NoSys` in the candidate.
+- **A short final period** is padded with silence by the client.
+- **Underrun** is a STAT counter, not an error.
+- A request with trailing bytes beyond its defined length is `Invalid`.
+
+## Fail-closed behaviour
+
+- **Broker exit.** The kernel exit fence completes before the window is
+  reclaimed, and the window is zeroed before the pool is reused (row 6, B
+  condition 2). The client's endpoint then reports the peer as gone, and no stale
+  period is played.
+- **Device fault or quarantine.** Every open stream returns `Io` from then on.
+  Nothing is retried silently.
+- **Logs.** Logs carry no PCM bytes, only counters and markers.
+
+## Candidate evidence (planned)
+
+The candidate runs `--av` on the window-session line (virtio-snd 00:08.0 into
+`out.wav`). Pass criteria:
+- the ordered broker markers `AUDIO:BROKER:READY`, `AUDIO:OPEN:PASS`,
+  `AUDIO:COMMIT:<n>`, `AUDIO:DRAIN:PASS` and `AUDIO:CLOSE:PASS`, with raw exit 33;
+- WAV payload ≤ committed bytes, with each frame either silence or the client's
+  block modulo the period.
+
+**Open measurement.** One period takes 8 WRITEs plus 1 COMMIT. Whether TCG IPC sustains
+about 900 messages per second is not measured. If it does not, the fallback is a
+larger single-period payload once the IPC limit allows it, not shared memory.
