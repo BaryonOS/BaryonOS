@@ -918,10 +918,15 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     } else if RESUME {
         [(3, 0), (15, 2), (12, 2), (0, 0)]
     } else if INVITE_REFUSAL {
-        // PROVISIONAL (P sketch, to verify natively before review closes).
-        // Admin: Invite x2, UsageAt; its wrong-ingress Accept is Denied.
-        // Guest: one Accept; forged nonce, replay and Expired are refused.
-        [(3, 1), (4, 6), (1, 5), (0, 0)]
+        // Derived from the stage-15 probe script (K c7546261938 condition 1).
+        // Admin ok 10: Invite A, Invite B, UsageAt 0 and 1 (snapshots),
+        // UsageAt 0 after its own wrong-ingress Accept, after the forged
+        // nonce and after the replay, UsageAt 0 and 1 after the expiry,
+        // Shutdown. Admin errors 1: the wrong-ingress Accept, canonical
+        // Denied. Guest ok 1: Accept A. Guest errors 5: UsageAt and Revoke
+        // rights probes, forged nonce, replay (all Denied), and B Expired.
+        // NAS: the sum of both, (11, 6).
+        [(10, 1), (11, 6), (1, 5), (0, 0)]
     } else if OVERVIEW {
         // The normal flow, plus the screen's 4 UsageAt (2 rows, 2 NotFound),
         // 13 Denied ingress refusals (RB1), then 2 UsageAt and 1 Usage that
@@ -943,6 +948,12 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
                         u64::from(slot == NAS && !OTHER_USER)
                     } else {
                         // The unbound screen adds the NAS's one refusal.
+                        // Stage 15 (K condition 2): the guest's 1 is its
+                        // kernel-refused RECV on the administrator ingress;
+                        // the administrator's wrong-ingress Accept passes the
+                        // sender and session checks and is a canonical Denied
+                        // reply from `accept`, so it counts in `errors`, never
+                        // as a NAS rights refusal.
                         u64::from(slot == GUEST || (OVERVIEW_UNBOUND && slot == NAS))
                     }
                 && words[5] == 0
@@ -1049,6 +1060,11 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     serial::write(b"NAS:CLEANUP:PASS\n");
     // K note 1 on #815: a refusal case passes only after its verdict ran.
     require(!REFUSAL || evidence().refused, b"REFUSAL_UNRUN");
+    if INVITE_REFUSAL {
+        // K condition 4: the measured margin to the 20,000-tick stage limit,
+        // which also bounds the guest's 6000-tick expiry wait.
+        print_number(b"NAS:STAGE_TICKS:", s.ticks);
+    }
     serial::write(if RECOVER {
         b"NAS:CASE:RECOVER:PASS\n"
     } else if INTERRUPT {
