@@ -87,7 +87,8 @@ pub enum Error {
     Position,
     Level,
     /// INV-7: a sensitive node carries a value, selection or range, or
-    /// advertises set-value; or a secure field lacks the sensitive state.
+    /// advertises set-value; a secure field lacks the sensitive state; or
+    /// has-content is set on a non-sensitive node.
     Sensitive,
     Focus,
     /// Assembler: generation 0.
@@ -218,7 +219,11 @@ impl States {
     pub const REQUIRED: Self = Self(1 << 11);
     pub const MODAL: Self = Self(1 << 12);
     pub const SENSITIVE: Self = Self(1 << 13);
-    const ALL: u32 = (1 << 14) - 1;
+    /// A sensitive field holds input, without its value, characters or length
+    /// (INV-7). Valid only together with [`States::SENSITIVE`]; elsewhere the
+    /// value itself shows whether there is content.
+    pub const HAS_CONTENT: Self = Self(1 << 14);
+    const ALL: u32 = (1 << 15) - 1;
     pub fn from_bits(bits: u32) -> Result<Self, Error> {
         ensure(bits & !Self::ALL == 0, Error::States)?;
         Ok(Self(bits))
@@ -357,6 +362,8 @@ pub fn validate(nodes: &[Node], surface: (u32, u32)) -> Result<(), Error> {
             ensure(min <= current && current <= max, Error::Range)?;
         }
         let sensitive = node.states.contains(States::SENSITIVE);
+        let has_content = node.states.contains(States::HAS_CONTENT);
+        ensure(sensitive || !has_content, Error::Sensitive)?;
         if sensitive {
             ensure(node.value.is_none(), Error::Sensitive)?;
             ensure(node.selection.is_none(), Error::Sensitive)?;
