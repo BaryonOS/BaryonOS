@@ -165,14 +165,17 @@ fn withdrawn_offer_is_refused_durably_and_only_admin_can_withdraw() {
         .invite(ADMIN, ALICE, 100, 100, 10, &mut entropy)
         .unwrap();
     let offered = disk.0.borrow().writes;
-    assert_eq!(
-        service.revoke(ALICE, &invitation.namespace),
-        Err(Error::Denied)
-    );
-    assert_eq!(
-        service.evict(ALICE, &invitation.namespace),
-        Err(Error::Denied)
-    );
+    // Neither the invited guest nor an uninvited third user can withdraw it.
+    for caller in [ALICE, BOB] {
+        assert_eq!(
+            service.revoke(caller, &invitation.namespace),
+            Err(Error::Denied)
+        );
+        assert_eq!(
+            service.evict(caller, &invitation.namespace),
+            Err(Error::Denied)
+        );
+    }
     assert_eq!(disk.0.borrow().writes, offered);
     let usage = service.usage(ADMIN, &invitation.namespace).unwrap();
     assert_eq!(usage.status, NamespaceStatus::Offered);
@@ -200,6 +203,10 @@ fn withdrawn_offer_is_refused_durably_and_only_admin_can_withdraw() {
 
     service.evict(ADMIN, &invitation.namespace).unwrap();
     assert_eq!(service.accept(ALICE, &invitation, 100), Err(Error::Denied));
+    assert!(matches!(
+        service.open(ALICE, &invitation.namespace),
+        Err(Error::Denied)
+    ));
     let usage = service.usage(ADMIN, &invitation.namespace).unwrap();
     assert_eq!(usage.status, NamespaceStatus::Evicted);
 }
