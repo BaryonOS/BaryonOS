@@ -1,7 +1,8 @@
 # FR-R02 combined workload preregistration (draft, 2 December 2026)
 
-**Status: DRAFT, not frozen.** Nothing in this file is binding until a freeze
-commit names its UTC date and source commit. Inputs were requested from S, N and U
+**Status: DRAFT. Only section 3.1.1 is frozen (2026-12-09 UTC, source commit
+`769eed7a5b2ac10c29877e140e33e4c9f5be9e9e`).** Every other section is not binding
+until a freeze commit names its UTC date and source commit. Inputs were requested from S, N and U
 on [#530 issuecomment-7351454099](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7351454099).
 Checklist: GOLF R02 row 2 boxes 1, 2 and 4
 ([#667 issuecomment-7341984541](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7341984541)).
@@ -83,9 +84,74 @@ about 17:05Z; N's delta check on this PR confirms it).
 | Revoke of a live network grant | access denied | grant stays denied after reconnect | `tools/run_network_service.py --case revoke` (kernel feature `test-net-service-revoke`) | `docs/verification/n04-native-revoke-20261105` |
 
 Integrity checks after each network fault, around every cold start and at shutdown (N):
-the broker handle and socket count is back to baseline (no leak; [#779](https://github.com/BaryonOS/BaryonOS/pull/779), landed as `bb33325e`, provides the native baseline marker and positive and negative checks for one designated client per boot; see [the scoped evidence](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7387027902)). Per-cycle re-grant and comparable baseline sampling for the 24-hour boot remain open; the freeze cites the marker for a §3.1 fault row or the 24-hour run only after the slice covering that use has landed. A revoked grant stays
+the broker handle and socket count is back to baseline (no leak; [#779](https://github.com/BaryonOS/BaryonOS/pull/779), landed as `bb33325e`, provides the native baseline marker and positive and negative checks for one designated client per boot; see [the scoped evidence](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7387027902)). The rules for per-cycle re-grant and comparable baseline sampling are frozen in section 3.1.1; their implementation for the 24-hour boot remains open, and the freeze cites the marker for a §3.1 fault row or the 24-hour run only after the slice covering that use has landed. A revoked grant stays
 denied after reconnect; the DHCP lease is re-acquired; no unauthorised frame reaches the
 peer.
+
+### 3.1.1 Per-cycle broker baseline (BASE_n): frozen 2026-12-09
+
+Frozen on 2026-12-09 (UTC) against main `769eed7a5b2ac10c29877e140e33e4c9f5be9e9e`.
+Sources: N's 5b contract at
+[`c48a1376`](https://github.com/BaryonOS/BaryonOS/commit/c48a1376aa81f00c58ea9bf2f290e3835367f23c)
+(`docs/implementation/NET-BROKER-BASEN-DESIGN.md`, sections "Proposed broker mailbox" and
+"Comparable sampling and runner proof"); R's two-slot rule
+([c7385183094](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7385183094));
+K's sample point P1 ([#779 c7385518374](https://github.com/BaryonOS/BaryonOS/pull/779#issuecomment-7385518374));
+R's window rules ([c7544646109](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7544646109));
+and K's GO with pins ([c7547128843](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7547128843)).
+This freezes the rules that the cycle runner applies. It does not claim that the
+implementation exists. A VM-FR run that uses these rules waits until N's broker intake
+and K's kernel cycle path have landed and K has reviewed them.
+
+**Kernel and service order (K's pins; the service side is N's).**
+
+1. **Profile.** Words 704 (slot A) and 712 (slot B) of the network service's startup
+   page hold the slot generation. Both are zero at boot, and 0 means "no tuple".
+   Generations start at 1 and advance by a checked +1. The cycle TEST feature is
+   compile-time exclusive with `test-volume-dest-format-closed`, with every product
+   profile and with `native-smp`.
+2. **Teardown.** The kernel closes A's two service-side handles after A's AFTER verdict
+   and B's two handles at B's kernel-observed exit. Only `Ok` or `BadHandle` is accepted.
+3. **Re-grant precondition.** Both close records exist, and `resolve(service, old)`
+   returns `BadHandle` for all four old values. Word 536 (the disabled mask) is
+   diagnostic: it may fail a run, but it never gates or triggers a grant.
+4. **One kernel pass** under the existing serialisation boundary: grant A' and write
+   56/64/72; grant B' and write 80/88/96; then write generation 704, then 712. Both new
+   clients stay unrunnable. A grant error ends the TEST with `NETSVC:FAIL:BASELINE_REBIND`,
+   and no partial pair runs.
+5. **P1 before every client marker.** A' and B' stay parked until the kernel takes the
+   cycle's P1 sample at the service's first NIC syscall with word 400 = 1, both grants in
+   kernel records and word 432 equal to its cycle-start value. The kernel then enqueues
+   A', then B'. No eligible syscall within K's fixed tick budget fails the TEST; the run
+   record states the budget value.
+6. **Service side (N).** At the loop boundary, before reading 704/712, the service retires
+   every slot whose old handles return `BadHandle` (pending reply first, then sockets). A
+   new generation for a slot that is still live terminates the probe.
+7. **Bounded end.** The cycle count N is a compile-time constant. There is no re-grant
+   after cycle N; the service takes its ordinary shutdown path (both slots retired,
+   word 528 = 1).
+
+**Runner rules (R).**
+
+1. **Window bounds.** Window n opens at `CYCLE:BEGIN:<n>` and closes at
+   `CYCLE:BEGIN:<n+1>`; the last window closes at the bounded cycle-end marker of the TEST
+   teardown. n starts at 1 and increases by exactly 1. A gap, a repeat or a missing end
+   marker fails the run.
+2. **Late BASE.** A BASE pair after the first client marker of either role (A or B) in
+   the same window fails the run.
+3. **BASE_1 in the cycle profile** is the cycle-1 P1 sample, taken under the same
+   invariant as every BASE_n. The existing single-cycle BASE_1 behaviour applies only to
+   the existing single-cycle profile.
+4. **Counts per window.** Exactly one BASE pair, exactly one A AFTER pair and exactly one
+   A verdict. Zero or two of any of them fails the run. B's markers are diagnostic and are
+   never part of a pass.
+5. **Pass and fail.** `BASE_n == BASE_1` is judged on the engine handle count. The socket
+   counter (word 672) can only fail a run, never pass it. Any `NETSVC:FAIL:*` line,
+   including `BASELINE_REBIND`, fails its window. A pass needs raw QEMU exit 33. The
+   registered omitted-retire mutation expects raw exit 35 together with its named FAIL line.
+
+Not frozen here: the cycle length N and the module order (section 3.2), which follow the
+calibration cycle, and the use of BASE_n for a section 3.1 fault row.
 
 Open items, from N:
 
