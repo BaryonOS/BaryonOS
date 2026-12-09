@@ -1,6 +1,6 @@
 # Volume content search (SEARCH = 24)
 
-Status: interface design for review by U (UI) and A (app/SDK contract).
+Status: interface design; U GO with conditions U-982-a to U-982-d (folded in); A builds against it.
 No code yet. Matrix rows: FR-A01 and FR-O07 (`docs/FULL-TEST-RELEASE.md`).
 Both stay open; this note does not mark either as done.
 
@@ -37,7 +37,9 @@ defines one read-only volume operation that does.
   - An empty, oversized or non-UTF-8 query, or non-zero padding, is
     `Invalid`.
 - Match: an ASCII case-insensitive substring of the object's name or of its
-  current committed content. The match is limited to these:
+  current committed content. Case folding is ASCII only: `Één` does not
+  match `één`. The UI states the scope as "Zoekt in naam en huidige inhoud"
+  (U-982-a). The match is limited to these:
   - History versions, staged or uncommitted data and other domains are
     never searched.
   - Deleted or purged objects are absent.
@@ -59,7 +61,16 @@ defines one read-only volume operation that does.
 
 `VolumeClient::search(domain, filter, query: &[u8], out: &mut [ListEntry; PER_DOMAIN]) -> Result<(usize, u64), Status>`
 has the same shape as `list_filtered`. Pages are bound by the domain
-generation, so a change between pages gives `Stale`.
+generation. On `Stale` the client restarts once from cursor 0 and returns
+that answer; a second `Stale` is returned as `Stale` (U-982-b). `Io` stays a
+distinct error and is never returned as `Ok` with zero entries (U-982-c).
+After `Access` (revocation) the caller drops any earlier hit ids at once
+(U-982-d).
+
+UI behaviour (U): the name filter stays instant while typing; Enter or an
+explicit "Zoek in inhoud" action calls `search()` and marks content hits in
+the same list. Messages: "De lijst is net veranderd. Zoek opnieuw." for
+`Stale`, "Zoeken is mislukt" for `Io`, never "Geen resultaten" on an error.
 
 ## 5. Protection
 
@@ -78,7 +89,8 @@ no new copy of content.
 | deleted or purged object | absent |
 | revoked endpoint | `Access` |
 | empty, oversized, non-UTF-8 query or non-zero padding | `Invalid` |
-| generation changes between pages | `Stale` |
+| generation changes once between pages | client restarts from 0, answer of the restart |
+| generation changes again during the restart | `Stale` |
 | injected content read or checksum error | `Io`, not an empty result |
 | peer without the operation | `NoSys` |
 | after a cold reopen of the stopped disk | same entries |
