@@ -33,7 +33,8 @@ import volume_disk
 from network_slirp_oracle import namespace_ids
 from run_network_dhcp import require_user_namespace
 
-FEATURE = "native-window-session-net"
+# The -release profile (R, C4) folds green product features onto -net; nothing else is accepted.
+FEATURES = ("native-window-session-net", "native-window-session-release")
 LOADER = "desktop-mode"
 SERIAL_LIMIT = 4 * 1024 * 1024
 # libslirp defaults: 10.0.2.0/24, router 10.0.2.2, first lease 10.0.2.15.
@@ -43,7 +44,10 @@ NETWORK = ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
            "-fw_cfg", "name=opt/org.tianocore/IPv6Support,string=no",
            "-netdev", "user,id=net0,restrict=off,ipv6=off",
            "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile="]
-FAILURE = re.compile(rb"(?:WINDOW|NETSVC|NET):FAIL:[A-Z0-9_]+|PANIC|panicked")
+# Any subsystem failure marker (WINDOW, NET, KEYRING, M1, M5, ...), not only the network ones (B C1).
+FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
+# After the first lease record the session must keep running this long, failure-free (B C1).
+SETTLE_S = 5.0
 
 
 def records(serial: bytes) -> list[dict[str, int]]:
@@ -70,13 +74,18 @@ def evaluate(serial: bytes) -> tuple[bool, str | None]:
     return True, None
 
 
+def mismatches(manifest: dict, frozen: str) -> list[str]:
+    feature = [] if manifest.get("kernel_feature") in FEATURES else ["kernel_feature"]
+    return feature + [name for name, expected in (("loader_feature", LOADER), ("source_sha256", frozen),
+                                                  ("source_fingerprint_version", 3)) if manifest.get(name) != expected]
+
+
 def validate_build(frozen: str) -> dict:
     manifest = load_json(private_path(BUILD / "manifest.json", regular=True))
-    mismatched = [name for name, expected in (("kernel_feature", FEATURE), ("loader_feature", LOADER),
-                                              ("source_sha256", frozen), ("source_fingerprint_version", 3))
-                  if manifest.get(name) != expected]
+    mismatched = mismatches(manifest, frozen)
     if mismatched:
-        raise ValueError(f"Build {FEATURE} from this source first; differing fields: {', '.join(mismatched)}")
+        raise ValueError(f"Build {' or '.join(FEATURES)} from this source first; "
+                         f"differing fields: {', '.join(mismatched)}")
     check_esp(BUILD / "esp", manifest)
     service = private_path(BUILD / "users/network-service/network-service.elf", regular=True)
     kernel = private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes()
@@ -97,7 +106,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     require_isolation(parent_namespaces)
     private_path(BUILD)
     frozen = source_hash()
-    validate_build(frozen)
+    feature = validate_build(frozen)["kernel_feature"]
     env = environment()
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
     code, variables = firmware()
@@ -124,13 +133,15 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
                           "serial=NOS-SYSTEM-TEST", *NETWORK]
-    report = dict(schema_version=1, passed=False, native_gate=False, feature=FEATURE, source_sha256=frozen,
+    report = dict(schema_version=1, passed=False, native_gate=False, feature=feature, source_sha256=frozen,
                   qemu_sha256=sha256(qemu), command=command, run_directory=str(directory), expected=EXPECTED,
                   scope="boot smoke: window session plus resident DHCP service on QEMU user networking "
                         "(libslirp) in a private loopback-only namespace; runner-stopped, no app network path, "
                         "no internet, no hardware",
                   error=None, records=[], raw_qemu_exit=None)
     start = time.monotonic()
+    settled = None
+    alive = False
     with (directory / "stderr.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=stderr)
@@ -139,10 +150,16 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 time.sleep(0.25)
                 path = directory / "serial.txt"
                 serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
-                if evaluate(serial)[0] or FAILURE.search(serial):
+                if FAILURE.search(serial):
+                    break
+                if settled is None and evaluate(serial)[0]:
+                    settled = time.monotonic() + SETTLE_S
+                if settled is not None and time.monotonic() >= settled:
                     break
         finally:
-            if process.poll() is None:
+            # The window session never ends by itself: a QEMU exit means a halt.
+            alive = process.poll() is None
+            if alive:
                 process.terminate()
                 try:
                     process.wait(timeout=10)
@@ -152,7 +169,9 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     path = directory / "serial.txt"
     serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
     passed, error = evaluate(serial)
-    report.update(passed=passed, error=error, records=records(serial),
+    if passed and not (alive and settled is not None and time.monotonic() >= settled):
+        passed, error = False, f"QEMU exited by itself ({process.returncode}) or the run ended before settling"
+    report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3))
     publish_json(BUILD / "window-session-net-report.json", report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "run_directory", "duration_s")}), flush=True)

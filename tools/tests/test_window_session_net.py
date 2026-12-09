@@ -31,10 +31,15 @@ class Verdict(unittest.TestCase):
             self.assertFalse(runner.evaluate(transcript)[0])
 
     def test_failure_marker_wins_over_a_good_record(self):
-        for marker in (b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n", b"NET:FAIL:X\n", b"NETSVC:FAIL:TIMEOUT\n"):
+        # B C1: any subsystem's failure marker after the lease, not only the network ones.
+        for marker in (b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n", b"NET:FAIL:X\n", b"NETSVC:FAIL:TIMEOUT\n",
+                       b"KEYRING:FAIL:UNLOCK\n", b"M5:FAIL\n", b"M1:FAIL:\n"):
             passed, error = runner.evaluate(MANIFESTS + record() + marker)
             self.assertFalse(passed)
             self.assertIn("FAIL", error)
+
+    def test_words_containing_fail_are_not_markers(self):
+        self.assertEqual(runner.evaluate(MANIFESTS + record() + b"NET:FAILOVER:0\nM1:FAILSAFE\n"), (True, None))
 
     def test_no_lease_fails(self):
         self.assertEqual(runner.evaluate(MANIFESTS + STARTING), (False, "no lease record"))
@@ -47,6 +52,15 @@ class Verdict(unittest.TestCase):
         transcript = MANIFESTS + record()[:-len(b"NET:STATUS:END\n")]
         self.assertEqual(runner.records(transcript), [])
         self.assertFalse(runner.evaluate(transcript)[0])
+
+    def test_only_the_net_and_release_profiles_are_accepted(self):
+        good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        for feature in ("native-window-session-net", "native-window-session-release"):
+            self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), [])
+        for feature in ("native-window-session", "native-window-session-release-x", None):
+            self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), ["kernel_feature"])
+        self.assertEqual(runner.mismatches({**good, "kernel_feature": "native-window-session-release"}, "t"),
+                         ["source_sha256"])
 
     def test_network_stays_inside_qemu_user_networking(self):
         netdevs = [runner.NETWORK[i + 1] for i, item in enumerate(runner.NETWORK) if item == "-netdev"]
