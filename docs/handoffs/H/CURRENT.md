@@ -107,12 +107,14 @@ cleanup, with local native evidence in
 [h03-audio-ipc-20261209](../../verification/h03-audio-ipc-20261209/README.md).
 Row 3 has exact-head K and B GO and is queued as #883; K accepts the
 client-owned ordinary endpoints (the broker holds `MAX_OWNED_ENDPOINTS`, 4)
-with a quota follow-up for later rows, and B's non-blocking n1 (compare a1/a2
-in `verify`) is deferred to a later row. H03-T3b row 4
+with a quota follow-up for later rows. H03-T3b row 4
 (`test-h03-audio-full`, branch `claude/h03-audio-full-row4-20261209`, on top
-of row 3) saturates one data ingress: `Again` at `QUEUE_CAPACITY`, `Access`
+of row 3, draft #896) fills the broker's receiver table and shows one- and
+two-cap refusal on every ingress, then saturates one data ingress: `Again` at
+`QUEUE_CAPACITY`, `Access`
 still first on the full lane, Flush and the other client progress, exact drain
-and resumption, with local native evidence in
+and resumption; B's n1 (`verify` compares a1/a2) is folded in. Local native
+evidence is in
 [h03-audio-full-20261209](../../verification/h03-audio-full-20261209/README.md).
 It waits for #883 and exact-head K and B review. PCM output and physical
 audio remain open.
