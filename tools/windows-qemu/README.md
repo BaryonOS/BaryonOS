@@ -73,8 +73,11 @@ loader and firmware to the source version.
 
 The VM uses one vCPU (WHPX when initialisation succeeds, otherwise TCG),
 256 MiB of RAM, a synthetic writable document image and a read-only EFI
-directory. No network device, directly attached host disk, USB pass-through or
-clipboard integration is configured. The `fat:esp` mapping gives the guest
+directory. No directly attached host disk, USB pass-through or clipboard
+integration is configured. Only a `native-window-session-net` bundle gets a
+network device: QEMU user networking (libslirp NAT) through the host's own
+connection, for the guest's DHCP network service; no app has a network path
+yet. Every other bundle starts without a network device. The `fat:esp` mapping gives the guest
 read-only access to the bundle files under `esp\`. The `state\` directory
 contains the writable VM disk, OVMF variables and serial output, but it is not
 mounted as a host directory. This describes only the configured QEMU channels;

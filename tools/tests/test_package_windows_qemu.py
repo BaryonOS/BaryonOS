@@ -73,6 +73,20 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertIn("-S", arguments)
         self.assertEqual(arguments[arguments.index("-nic") + 1], "none")
 
+    def test_launcher_attaches_user_networking_only_for_the_net_profile(self):
+        launcher = (package.ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text()
+        base = launcher[launcher.index("$arguments = @("):launcher.index("if ($network) {\n        $arguments")]
+        self.assertNotIn("-nic", base)
+        self.assertNotIn("-netdev", base)
+        self.assertIn('$network = $manifest.kernel_feature -eq "native-window-session-net"', launcher)
+        self.assertIn('$expectedProcesses = if ($network) { 9 } else { 8 }', launcher)
+        branch = launcher[launcher.index("if ($network) {\n        $arguments"):launcher.index("$configuration = [ordered]@{")]
+        network, offline = branch.split("} else {")
+        self.assertIn('"-netdev", "user,id=net0,restrict=off,ipv6=off"', network)
+        self.assertIn("virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on", network)
+        self.assertNotIn("hostfwd", network)
+        self.assertIn('@("-nic", "none")', offline)
+
     def window_profile(self):
         kernel = bytearray(b"window-kernel")
         apps = []
