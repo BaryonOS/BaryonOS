@@ -268,7 +268,8 @@ class WindowRunnerTests(unittest.TestCase):
         self.assertIsNotNone(activity)
         offsets = [int(value) for value in re.findall(r"word\(s, COMP, (\d+)\)", activity.group(1))]
         # 464/480: frames completed on RETAIN must also produce a sample (#545).
-        expected = {424, 432, 440, 448, 456, 464, 480, 496, 504, 512, 520, 528}
+        # 536: the #589 leaf-retirement mask is a serial marker of its own.
+        expected = {424, 432, 440, 448, 456, 464, 480, 496, 504, 512, 520, 528, 536}
         self.assertEqual(set(offsets), expected)
         self.assertEqual(len(offsets), len(expected))
 
