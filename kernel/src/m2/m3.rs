@@ -3792,3 +3792,17 @@ fn smp_fpu_evidence(state: &State) {
     assert!(saves > 0 && restores > 0);
     print_decimal(b"SMP:M3:FPU:PASS:PROCESSES=", checked);
 }
+// H03-T3b row 6 (K3): the PCM fixture is single-CPU IF0 and owns its device;
+// appended at the end so earlier panic locations stay unchanged.
+#[cfg(all(
+    feature = "test-h03-audio-pcm",
+    any(
+        feature = "native-smp",
+        feature = "native-xhci-probe",
+        feature = "native-virtio-snd-probe",
+        feature = "native-ai-artifact",
+        feature = "native-system",
+        feature = "test-h03-audio-full"
+    )
+))]
+compile_error!("test-h03-audio-pcm is a separate single-CPU IF0 TEST fixture");

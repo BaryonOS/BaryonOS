@@ -90,9 +90,9 @@ compile_error!(
 // K1 (H03-T3b): the transport is internal and only reachable through a profile.
 #[cfg(all(
     feature = "virtio-snd-transport",
-    not(feature = "native-virtio-snd-probe")
+    not(any(feature = "native-virtio-snd-probe", feature = "test-h03-audio-pcm"))
 ))]
-compile_error!("virtio-snd-transport is internal; select native-virtio-snd-probe");
+compile_error!("virtio-snd-transport is internal; select a profile that owns it");
 #[cfg(all(feature = "test-xhci-dma-fault", feature = "test-xhci-no-dmar"))]
 compile_error!("xHCI negative cases require separate boots");
 #[cfg(all(

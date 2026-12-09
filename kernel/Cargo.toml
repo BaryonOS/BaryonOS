@@ -208,6 +208,8 @@ test-h03-audio-ipc = ["test-h03-audio-bootstrap"]
 test-h03-audio-full = ["test-h03-audio-ipc"]
 # H03-T3b row 5: TEST-only AUDIO right (0xC0 audio_status) on the row-3 IPC case.
 test-h03-audio-right = ["test-h03-audio-ipc"]
+# H03-T3b row 6: TEST-only 0xC1 audio_submit through the broker PCM window.
+test-h03-audio-pcm = ["test-h03-audio-right", "virtio-snd-transport"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
