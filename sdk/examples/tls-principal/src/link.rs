@@ -183,11 +183,24 @@ impl<T: Transport> Connector for NetConnector<T> {
             return self.refuse(Refused::Random);
         };
         let (address, port) = self.destination;
-        let opened = self
-            .session
-            .borrow_mut()
-            .open(address, port, self.limits.open_timeout_ticks);
-        let Ok(connection) = opened else {
+        // A refusal that accepted nothing (no lease yet, busy) is asked again
+        // within the poll budget; every other NET1 error refuses the open.
+        let mut connection = None;
+        for _ in 0..self.limits.polls {
+            let opened =
+                self.session
+                    .borrow_mut()
+                    .open(address, port, self.limits.open_timeout_ticks);
+            match opened {
+                Ok(opened) => {
+                    connection = Some(opened);
+                    break;
+                }
+                Err(error) if net1_end(error).is_none() => (self.limits.pause)(),
+                Err(_) => break,
+            }
+        }
+        let Some(connection) = connection else {
             return self.refuse(Refused::Net1Open);
         };
         // From here `Drop` closes the NET1 connection on every refusal.

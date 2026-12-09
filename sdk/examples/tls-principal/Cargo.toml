@@ -30,6 +30,13 @@ required-features = ["native"]
 test = false
 bench = false
 
+[[bin]]
+name = "tls1-consumer"
+path = "src/bin/consumer.rs"
+required-features = ["native", "test-tls1-fixture"]
+test = false
+bench = false
+
 [workspace]
 members = ["."]
 resolver = "2"

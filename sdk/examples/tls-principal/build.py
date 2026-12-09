@@ -79,6 +79,14 @@ def main() -> int:
     result = subprocess.run(command, cwd=ROOT, env=env, check=False)
     if result.returncode:
         return result.returncode
+    extra = {}
+    if profile != "product":
+        consumer = command[:command.index("--bin") + 1] + ["tls1-consumer", *command[-2:]]
+        result = subprocess.run(consumer, cwd=ROOT, env=env, check=False)
+        if result.returncode:
+            return result.returncode
+        extra["NOS_TLS1_CONSUMER_ELF"] = str(Path(env["CARGO_TARGET_DIR"]).resolve()
+                                             / "x86_64-unknown-none/release/tls1-consumer")
     from build_users import inspect_user
     binary = Path(env["CARGO_TARGET_DIR"]).resolve() / "x86_64-unknown-none/release/tls-principal"
     found = test_material(binary.read_bytes())
@@ -86,7 +94,7 @@ def main() -> int:
         # B a2/(2): a product image must hold no TEST fixture, key, CA or verifier.
         print(json.dumps({"passed": False, "test_material_in_product": found}), flush=True)
         return 1
-    print(json.dumps({"passed": True, "extra_env": {"NOS_TLS_PRINCIPAL_ELF": str(binary)},
+    print(json.dumps({"passed": True, "extra_env": {"NOS_TLS_PRINCIPAL_ELF": str(binary), **extra},
                       "tls_principal": {"sha256": sha256(binary), "elf": inspect_user(binary),
                                        "profile": profile, "test_material": found}}),
           flush=True)
