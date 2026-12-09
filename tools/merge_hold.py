@@ -228,6 +228,7 @@ def call(token, url, payload=None):
         except error.HTTPError as exc:  # before OSError: HTTPError is one
             if exc.code < 500 or delay is None:
                 raise
+            exc.close()  # release the 5xx response before retrying
         except OSError:  # RemoteDisconnected, reset, refused, timeout
             if delay is None:
                 raise
