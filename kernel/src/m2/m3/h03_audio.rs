@@ -39,7 +39,7 @@ pub fn manifest(state: &mut State) {
     state.spawn_process_from(CLIENTS[1], SDK_APP_ELF);
     #[cfg(feature = "test-h03-audio-ipc")]
     state.spawn_process_from(CLIENTS[1], H03_IPC_ELF);
-    state.audit();
+    audit(state);
     let broker = state.processes[BROKER].pid;
     let clients = [
         state.processes[CLIENTS[0]].pid,
@@ -1133,4 +1133,13 @@ mod ipc {
             serial::write(b"H03:FULL:RESUMED:PASS\n");
         }
     }
+}
+
+/// Row 6: the broker's PCM window is mapped before the manifest audit.
+/// Appended at the end so earlier panic locations stay unchanged.
+#[inline(always)]
+fn audit(state: &mut State) {
+    #[cfg(feature = "test-h03-audio-pcm")]
+    super::h03_pcm::map_window(state, BROKER);
+    state.audit();
 }

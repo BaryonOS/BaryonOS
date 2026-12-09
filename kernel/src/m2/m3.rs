@@ -3806,3 +3806,6 @@ fn smp_fpu_evidence(state: &State) {
     )
 ))]
 compile_error!("test-h03-audio-pcm is a separate single-CPU IF0 TEST fixture");
+// H03-T3b row 6: the broker PCM window (end of file, see the K3 note above).
+#[cfg(feature = "test-h03-audio-pcm")]
+mod h03_pcm;

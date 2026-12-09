@@ -21,5 +21,6 @@ SECTIONS {
          "IPC read-only boundary ABI changed")
   .bss (NOLOAD) : { *(.bss .bss.*) *(COMMON) } :data
   ASSERT(SIZEOF(.bss) == 0, "IPC fixture has unexpected BSS")
+  ASSERT(. <= 0x40014000, "IPC image overlaps the H03 PCM window")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }
 }
