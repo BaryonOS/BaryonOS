@@ -3,6 +3,7 @@
 //! sign-in is decided only by an [`AuthBroker`] reply and ticket, and a profile
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
+use crate::apps::{Launch, APP_SLOTS};
 use crate::session::{
     Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply,
     Error as FlowError, SessionFlow, UnavailableBroker, MAX_PASSWORD_BYTES,
@@ -23,7 +24,8 @@ const fn opaque(argb: u32) -> u32 {
 /// Raised trusted surface: unfocused controls and the active dock button.
 const RAISED: u32 = opaque(dark::COLOR_SURFACE_RAISED);
 // Trusted dock roles on the Orbitaal dark desktop; contrast is computed in tests.
-// shortcut: opaque glass stands in for frosted glass until the blur lands (S2).
+/// Opaque dock glass: the reduced-transparency path and the fallback until the
+/// compositor has a Frost backdrop (`Scene::refresh_frost`).
 pub const DOCK_BAR: u32 = opaque(dark::transparency_opaque::MATERIAL_GLASS);
 pub const DOCK_HOVER: u32 = P.accent_soft;
 pub const DOCK_ACTIVE: u32 = RAISED;
@@ -37,6 +39,9 @@ pub const DOCK_ITEMS: [(i32, u32, &str, Icon, usize); 3] = [
     (188, 152, "Materiaal", Icon::Folder, 0),
     (360, 172, "Rekenmachine", Icon::Apps, 1),
 ];
+/// Icon-only launcher button: logical x and width. It ends before the
+/// Systeem hit region at the smallest supported width (800 - 180).
+pub const DOCK_LAUNCHER: (i32, u32) = (552, 48);
 /// The native runner reads `page() as u64` as its SHELL number: append new
 /// variants at the end so existing discriminants never change.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -57,6 +62,8 @@ pub enum Page {
     Password,
     Storage,
     Summary,
+    // App launcher (S2): Super+A or the dock button.
+    Launcher,
 }
 const fn onboarding(page: Page) -> bool {
     matches!(
@@ -393,6 +400,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Password => "Wachtwoord",
             Page::Storage => "Opslag",
             Page::Summary => "Samenvatting",
+            Page::Launcher => "Apps",
             _ => "Baryon OS",
         }
     }
@@ -420,6 +428,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Settings => "Lokale bediening, zonder leveranciersaccount.",
             Page::Session => "Openbare VM-testsessie",
             Page::Capability => "Systeemoppervlak · aanvraagvoorbeeld, geen grant",
+            Page::Launcher => "Kies een app om te openen.",
             _ => "",
         }
     }
@@ -716,6 +725,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Session => 400,
             Page::Capability => 432,
             Page::Search => 448,
+            // Back row at 112 + 56 per slot + 16, 44 high, then the notice.
+            Page::Launcher => 112 + 56 * APP_SLOTS.len() as u32 + 16 + 44 + 52,
             _ => 476,
         };
         let h = (height / scale).saturating_sub(112).min(preferred_height);
@@ -862,6 +873,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     10,
                 );
             }
+            Page::Launcher => {
+                for (i, slot) in APP_SLOTS.iter().enumerate() {
+                    add(i, 112 + 56 * i as i32, slot.row(), slot.icon, 40 + i as u8);
+                }
+                let back = APP_SLOTS.len();
+                add(
+                    back,
+                    128 + 56 * back as i32,
+                    "Terug naar werkruimte",
+                    Icon::ChevronLeft,
+                    0,
+                );
+            }
             Page::Desktop | Page::Unlocking => {}
         }
         out
@@ -971,6 +995,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     }
                 }
             }
+            40..=47 => match APP_SLOTS.get(usize::from(action - 40)).map(|a| a.launch) {
+                Some(Launch::Window(index)) if index < self.hidden.len() => {
+                    return self.activate(20 + index as u8)
+                }
+                // Nothing is started: say so instead of failing silently.
+                Some(Launch::Missing { .. }) => {
+                    self.notice.set("Deze app staat niet in deze opstartimage.")
+                }
+                _ => {}
+            },
             20 | 21 => {
                 self.hidden[(action - 20) as usize] = false;
                 self.open(Page::Desktop);
@@ -1014,6 +1048,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.lock();
                 return Effect::take(true, Command::None);
             }
+            // Super+A: the app grid shortcut of GNOME (ADR-058 conventions).
+            if key.modifiers.super_key() && key.key == PhysicalKey::A {
+                self.open(Page::Launcher);
+                return Effect::take(true, Command::None);
+            }
             if key.key == PhysicalKey::F3 {
                 self.open(Page::Search);
                 return Effect::take(true, Command::None);
@@ -1032,9 +1071,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 // Apps may never deliver a complete frame; Escape must cancel.
                 Page::Unlocking => self.lock(),
-                Page::Search | Page::Settings | Page::Session | Page::Capability => {
-                    self.open(Page::Desktop)
-                }
+                Page::Search
+                | Page::Settings
+                | Page::Session
+                | Page::Capability
+                | Page::Launcher => self.open(Page::Desktop),
                 // Escape cancels onboarding like its Annuleren row.
                 page if onboarding(page) => self.open(Page::Users),
                 _ => {}
@@ -1159,6 +1200,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     } else if x < 540 * scale {
                         self.hidden[1] = false;
                         return Effect::take(true, Command::Activate(1));
+                    } else if launcher_hit(x, scale) {
+                        self.open(Page::Launcher);
                     } else if x > width - 180 * scale {
                         self.open(Page::Settings);
                     }
@@ -1193,8 +1236,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.pressed = None;
     }
     pub fn render(&self, c: &mut Canvas<'_>, width: u32, height: u32, scale: u32, focused: usize) {
-        self.render_with_hover(c, width, height, scale, focused, None);
+        self.render_with_hover(c, width, height, scale, focused, None, None);
     }
+    /// `backdrop` is the cached Frost of the dock rectangle (row-major); the
+    /// dock is opaque [`DOCK_BAR`] without one.
+    #[allow(clippy::too_many_arguments)]
     pub fn render_with_hover(
         &self,
         c: &mut Canvas<'_>,
@@ -1203,6 +1249,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         scale: u32,
         focused: usize,
         hovered: Option<usize>,
+        backdrop: Option<(Rect, &[u32])>,
     ) {
         let s = scale as i32;
         let body = Font::new(Size::Body, Weight::Regular, scale == 2);
@@ -1235,7 +1282,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         );
         if self.page == Page::Desktop {
             let y = (height / scale) as i32 - 64;
-            c.fill_rect(r(0, y, width / scale, 64), DOCK_BAR);
+            match backdrop {
+                Some((area, frost)) => blit(c, area, frost),
+                None => c.fill_rect(r(0, y, width / scale, 64), DOCK_BAR),
+            }
+            let (x, w) = DOCK_LAUNCHER;
+            // A 3x3 dot grid, distinct from the 2x2 Apps icon of Rekenmachine.
+            let left = x + (w as i32 - 18) / 2;
+            for i in 0..9 {
+                let dot = r(left + 7 * (i % 3), y + 23 + 7 * (i / 3), 4, 4);
+                c.rounded_rect(dot, scale, DOCK_ICON);
+            }
             for (x, w, label, icon, index) in DOCK_ITEMS {
                 if hovered == Some(index) && focused != index {
                     c.rounded_rect(r(x, y + 8, w, 48), 8 * scale, DOCK_HOVER);
@@ -1421,6 +1478,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             small,
             P.muted,
         );
+    }
+}
+/// Whether physical `x` on the dock row hits the launcher button.
+fn launcher_hit(x: u32, scale: u32) -> bool {
+    let (left, w) = DOCK_LAUNCHER;
+    (left as u32 * scale..(left as u32 + w) * scale).contains(&x)
+}
+/// Copies the part of `area` inside the canvas from row-major `pixels`.
+fn blit(c: &mut Canvas<'_>, area: Rect, pixels: &[u32]) {
+    let b = c.bounds();
+    let (left, top) = (b.x.max(area.x), b.y.max(area.y));
+    let right = (b.x + b.width as i32).min(area.x + area.width as i32);
+    let bottom = (b.y + b.height as i32).min(area.y + area.height as i32);
+    for y in top..bottom {
+        let row = (y - area.y) as usize * area.width as usize;
+        for x in left..right {
+            if let Some(&color) = pixels.get(row + (x - area.x) as usize) {
+                c.pixel(x, y, color);
+            }
+        }
     }
 }
 fn leap(year: u32) -> bool {

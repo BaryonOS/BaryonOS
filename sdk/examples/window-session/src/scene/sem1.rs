@@ -12,7 +12,7 @@
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
 use super::{Scene, APP_NAMES, WINDOWS, WORK_NAMES};
-use crate::shell::{Field, Page, DOCK_ITEMS};
+use crate::shell::{Field, Page, DOCK_ITEMS, DOCK_LAUNCHER};
 use nieuw_os_graphics::{Font, Rect, Size, Weight};
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
 
@@ -36,6 +36,8 @@ pub const DOCK: u32 = 20;
 /// Dock item with index `i` (0, 1 windows; 2 search) is `DOCK_ITEM + i`.
 pub const DOCK_ITEM: u32 = 21;
 pub const SYSTEM: u32 = 24;
+/// Icon-only dock button that opens the app launcher.
+pub const LAUNCHER: u32 = 25;
 pub const PANEL: u32 = 30;
 /// Panel control `i` is `CONTROL + i`.
 pub const CONTROL: u32 = 40;
@@ -163,6 +165,22 @@ impl Scene {
                     ..Node::default()
                 })?;
             }
+            let (x, width) = DOCK_LAUNCHER;
+            out.push(Node {
+                id: LAUNCHER,
+                parent: DOCK,
+                role: Role::Button,
+                states: States::ENABLED,
+                label: "Apps",
+                description: Some("Super+A"),
+                bounds: rect(Rect::new(
+                    x * s as i32,
+                    dock.y + 8 * s as i32,
+                    width * s,
+                    48 * s,
+                ))?,
+                ..Node::default()
+            })?;
             // The drawn label has no box; its hit region is the right dock end.
             out.push(Node {
                 id: SYSTEM,
