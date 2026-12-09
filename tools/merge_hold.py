@@ -116,7 +116,7 @@ import sys
 import tempfile
 import time
 import tomllib
-from urllib import parse, request
+from urllib import error, parse, request
 
 LABEL = "acceptance-pending"
 RELEASE_PREFIX = "acceptance-released: "
@@ -139,6 +139,10 @@ WAIT_CHECKS = ("host-quality", "qemu-smoke")
 AHEAD_CHECKS = WAIT_CHECKS + ("merge-hold",)
 ACTIONS_APP_ID = 15368
 POLL_SECONDS = 60
+# Seconds before the 2nd and 3rd attempt of one API request (#936: one dropped
+# connection after a 24-minute wait cost a queue slot). Worst case per request:
+# 3 x 20 s timeout + 7 s; a run that still overruns hits the job timeout and fails closed.
+RETRY_DELAYS = (2, 5)
 WAIT_SECONDS = 80 * 60
 # Kept back from the merge_group budget for the work after the wait (merge_group_hold); at
 # least one poll interval, because the wait may end one sleep past its deadline.
@@ -201,7 +205,12 @@ def decide(labels, comments, head_sha):
 
 
 def call(token, url, payload=None):
-    """One authenticated API request (GET, or POST with a JSON body)."""
+    """One authenticated API request (GET, or POST of a read-only GraphQL query).
+
+    A dropped connection, a timeout or a 5xx answer is retried after each delay in
+    RETRY_DELAYS; the last failure is raised, so the caller still fails closed.
+    A 4xx answer and a malformed body are raised at once.
+    """
     req = request.Request(
         url,
         data=None if payload is None else json.dumps(payload).encode(),
@@ -212,8 +221,17 @@ def call(token, url, payload=None):
             "User-Agent": "baryon-merge-hold",
         },
     )
-    with request.urlopen(req, timeout=20) as response:
-        return json.load(response)
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            with request.urlopen(req, timeout=20) as response:
+                return json.load(response)
+        except error.HTTPError as exc:  # before OSError: HTTPError is one
+            if exc.code < 500 or delay is None:
+                raise
+        except OSError:  # RemoteDisconnected, reset, refused, timeout
+            if delay is None:
+                raise
+        time.sleep(delay)
 
 
 def fetch_all(token, url):
