@@ -196,13 +196,22 @@ impl Identity {
     }
 }
 
+#[cfg(feature = "b1-provider")]
+fn b1_provider(random: &'static KeyServiceRandom<KeyService, Ticks>) -> CryptoProvider {
+    Box::leak(Box::new(nieuw_os_net_tls::b1::Provider::new(random))).crypto_provider()
+}
+
 /// Library pin of `identity`'s exact certificate and SPKI, Ed25519 only.
 fn pin_of(identity: &Identity) -> Arc<PinnedPeer> {
+    #[cfg(feature = "b1-provider")]
+    let algorithms = b1_provider(key_service_random(false).0).signature_verification_algorithms;
+    #[cfg(not(feature = "b1-provider"))]
+    let algorithms = default_provider().signature_verification_algorithms;
     Arc::new(
         PinnedPeer::new(
             identity.cert.clone(),
             identity.spki.clone().into(),
-            default_provider().signature_verification_algorithms,
+            algorithms,
             vec![SignatureScheme::ED25519],
         )
         .unwrap(),
@@ -242,9 +251,12 @@ impl Side {
             ..Self::profile(key_service_random(false).0)
         }
     }
-    /// The full aws-lc-rs provider (only the RNG swapped): the library profile
-    /// must do the restriction itself.
     fn full_provider(&self) -> CryptoProvider {
+        #[cfg(feature = "b1-provider")]
+        if let Some(random) = self.random.filter(|_| self.profile) {
+            return b1_provider(random);
+        }
+
         let mut provider = default_provider();
         if let Some(random) = self.random {
             provider.secure_random = random;
@@ -1125,4 +1137,553 @@ fn h2_classical_only_openssl_server_gets_no_fallback() {
         "{events:?}"
     );
     assert_ne!(code, 0);
+}
+
+#[cfg(feature = "b1-provider")]
+#[test]
+fn b1_uses_one_lease_for_rustls_and_key_exchange_and_refuses_key_import() {
+    let (rng, sends) = key_service_random(false);
+    let provider = b1_provider(rng);
+    let mut random = [0; 32];
+    provider.secure_random.fill(&mut random).unwrap();
+    assert_eq!(sends.load(Ordering::SeqCst), 1);
+    assert_eq!(provider.kx_groups.len(), 1);
+    let group = provider.kx_groups[0];
+    assert_eq!(group.name(), NamedGroup::X25519MLKEM768);
+    assert_eq!(group.start().unwrap().pub_key().len(), 1216);
+    assert_eq!(sends.load(Ordering::SeqCst), 3);
+    assert!(provider
+        .key_provider
+        .load_private_key(PrivatePkcs8KeyDer::from(Identity::generate().key).into(),)
+        .is_err());
+}
+
+#[cfg(feature = "b1-provider")]
+fn webpki_test_ca(name: &str) -> (rcgen::Certificate, rcgen::Issuer<'static, KeyPair>) {
+    use rcgen::{BasicConstraints, DistinguishedName, DnType, IsCa, Issuer, KeyUsagePurpose};
+
+    let mut params = CertificateParams::default();
+    params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
+    params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
+    params.distinguished_name = DistinguishedName::new();
+    params.distinguished_name.push(DnType::CommonName, name);
+    let key = KeyPair::generate_for(&PKCS_ED25519).unwrap();
+    let cert = params.self_signed(&key).unwrap();
+    (cert, Issuer::new(params, key))
+}
+
+#[cfg(feature = "b1-provider")]
+#[test]
+fn webpki_preflight_uses_b1_for_ed25519_ca_name_and_time() {
+    use rcgen::{date_time_ymd, ExtendedKeyUsagePurpose, KeyUsagePurpose};
+    use rustls::{
+        client::{danger::ServerCertVerifier, WebPkiServerVerifier},
+        server::WebPkiClientVerifier,
+        RootCertStore,
+    };
+    use std::time::Duration;
+
+    let (root, issuer) = webpki_test_ca("BaryonOS disposable trusted CA");
+    let (_, other_issuer) = webpki_test_ca("BaryonOS disposable untrusted CA");
+    let leaf_key = KeyPair::generate_for(&PKCS_ED25519).unwrap();
+    let mut params = CertificateParams::new(vec![SERVER_NAME.into()]).unwrap();
+    params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+    params.extended_key_usages = vec![
+        ExtendedKeyUsagePurpose::ServerAuth,
+        ExtendedKeyUsagePurpose::ClientAuth,
+    ];
+    let leaf = params.signed_by(&leaf_key, &issuer).unwrap();
+    let other_leaf = params.signed_by(&leaf_key, &other_issuer).unwrap();
+    params.not_before = date_time_ymd(2020, 1, 1);
+    params.not_after = date_time_ymd(2021, 1, 1);
+    let expired = params.signed_by(&leaf_key, &issuer).unwrap();
+
+    let mut roots = RootCertStore::empty();
+    roots.add(root.der().clone()).unwrap();
+    let roots = Arc::new(roots);
+    let (random, _) = key_service_random(false);
+    let provider = Arc::new(
+        Box::leak(Box::new(nieuw_os_net_tls::b1::Provider::new(random))).crypto_provider(),
+    );
+    let server = WebPkiServerVerifier::builder_with_provider(roots.clone(), provider.clone())
+        .build()
+        .unwrap();
+    let client = WebPkiClientVerifier::builder_with_provider(roots, provider)
+        .build()
+        .unwrap();
+    let now = UnixTime::since_unix_epoch(Duration::from_secs(
+        date_time_ymd(2026, 12, 4)
+            .unix_timestamp()
+            .try_into()
+            .unwrap(),
+    ));
+    let name = ServerName::try_from(SERVER_NAME).unwrap();
+    let other_name = ServerName::try_from("other.peer.test").unwrap();
+
+    assert!(server
+        .verify_server_cert(leaf.der(), &[], &name, &[], now)
+        .is_ok());
+    assert!(client.verify_client_cert(leaf.der(), &[], now).is_ok());
+    assert!(matches!(
+        server.verify_server_cert(leaf.der(), &[], &other_name, &[], now),
+        Err(Error::InvalidCertificate(
+            CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. }
+        ))
+    ));
+    assert!(matches!(
+        server.verify_server_cert(other_leaf.der(), &[], &name, &[], now),
+        Err(Error::InvalidCertificate(CertificateError::UnknownIssuer))
+    ));
+    assert!(matches!(
+        client.verify_client_cert(other_leaf.der(), &[], now),
+        Err(Error::InvalidCertificate(CertificateError::UnknownIssuer))
+    ));
+    assert!(matches!(
+        server.verify_server_cert(expired.der(), &[], &name, &[], now),
+        Err(Error::InvalidCertificate(
+            CertificateError::Expired | CertificateError::ExpiredContext { .. }
+        ))
+    ));
+    assert!(matches!(
+        client.verify_client_cert(expired.der(), &[], now),
+        Err(Error::InvalidCertificate(
+            CertificateError::Expired | CertificateError::ExpiredContext { .. }
+        ))
+    ));
+}
+
+#[cfg(feature = "p3-test")]
+#[test]
+fn p3_requires_chain_name_pin_and_current_generation_before_data() {
+    use nieuw_os_net_tls::{b1::Provider, profile::p3};
+    use rcgen::{date_time_ymd, ExtendedKeyUsagePurpose, Issuer, KeyUsagePurpose};
+    use rustls::pki_types::DnsName;
+    use sha2::{Digest, Sha256};
+
+    let (root, issuer) = webpki_test_ca("BaryonOS disposable P3 CA");
+    let (_, other_issuer) = webpki_test_ca("BaryonOS unrelated P3 CA");
+    let make_identity = |issuer: &Issuer<'_, KeyPair>, key: &KeyPair, expired: bool| {
+        let mut params = CertificateParams::new(vec![SERVER_NAME.into()]).unwrap();
+        params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+        params.extended_key_usages = vec![
+            ExtendedKeyUsagePurpose::ServerAuth,
+            ExtendedKeyUsagePurpose::ClientAuth,
+        ];
+        if expired {
+            params.not_before = date_time_ymd(2020, 1, 1);
+            params.not_after = date_time_ymd(2021, 1, 1);
+        }
+        let cert = params.signed_by(key, issuer).unwrap();
+        Identity {
+            cert: cert.der().clone(),
+            spki: key.subject_public_key_info(),
+            key: key.serialize_der(),
+            extra: Vec::new(),
+        }
+    };
+    let server_key = KeyPair::generate_for(&PKCS_ED25519).unwrap();
+    let client_key = KeyPair::generate_for(&PKCS_ED25519).unwrap();
+    let server = make_identity(&issuer, &server_key, false);
+    let client = make_identity(&issuer, &client_key, false);
+    let pin = |peer: &Identity, generation| {
+        p3::PeerPin::new(
+            NonZeroU64::new(generation).unwrap(),
+            Sha256::digest(&peer.spki).into(),
+        )
+    };
+    let server_pin = pin(&server, 1);
+    let client_pin = pin(&client, 1);
+    let wrong_pin = p3::PeerPin::new(NonZeroU64::MIN, [0; 32]);
+    let configs = |name: &'static str, server_pin, client_pin, server_identity: &Identity| {
+        let (client_config, client_gate) = p3::client_config(
+            Box::leak(Box::new(Provider::new(key_service_random(false).0))),
+            Arc::new(FixedTestTime),
+            ALPN,
+            root.der().clone(),
+            DnsName::try_from(name).unwrap(),
+            server_pin,
+            client.certified(),
+        )
+        .unwrap();
+        let (server_config, server_gate) = p3::server_config(
+            Box::leak(Box::new(Provider::new(key_service_random(false).0))),
+            Arc::new(FixedTestTime),
+            ALPN,
+            root.der().clone(),
+            client_pin,
+            server_identity.certified(),
+        )
+        .unwrap();
+        ((client_config, client_gate), (server_config, server_gate))
+    };
+    let build = |name, server_pin, client_pin, server_identity: &Identity| {
+        let ((client, client_gate), (server, server_gate)) =
+            configs(name, server_pin, client_pin, server_identity);
+        (
+            handshake_with(client, server, &[]),
+            client_gate,
+            server_gate,
+        )
+    };
+
+    let ((client_config, client_gate), (server_config, server_gate)) =
+        configs(SERVER_NAME, server_pin, client_pin, &server);
+    p3_unbuffered_exchange(
+        (client_config.clone(), &client_gate, server_pin),
+        (server_config.clone(), &server_gate, client_pin),
+        pin(&server, 2),
+    );
+    let mut positive = handshake_with(client_config, server_config, &[]);
+    assert_eq!(positive.client_error, None);
+    assert_eq!(positive.server_error, None);
+    assert_eq!(client_gate.accept(&positive.client, server_pin), Ok(()));
+    assert_eq!(server_gate.accept(&positive.server, client_pin), Ok(()));
+    positive
+        .client
+        .writer()
+        .write_all(b"verified peer")
+        .unwrap();
+    pump(&mut positive);
+    assert_eq!(plaintext(&mut positive.server), b"verified peer");
+    assert_eq!(
+        client_gate.accept(&positive.client, pin(&server, 2)),
+        Err(Refusal::Peer)
+    );
+    assert_eq!(
+        server_gate.accept(&positive.server, pin(&client, 2)),
+        Err(Refusal::Peer)
+    );
+
+    let other_server = make_identity(&other_issuer, &server_key, false);
+    let expired = make_identity(&issuer, &server_key, true);
+    let malformed = Identity {
+        cert: CertificateDer::from(vec![0]),
+        ..make_identity(&issuer, &server_key, false)
+    };
+    let cases = [
+        (
+            "wrong CA with the same leaf key",
+            SERVER_NAME,
+            &other_server,
+            server_pin,
+            CertificateError::UnknownIssuer,
+        ),
+        (
+            "malformed leaf",
+            SERVER_NAME,
+            &malformed,
+            server_pin,
+            CertificateError::BadEncoding,
+        ),
+        (
+            "wrong fixed DNS name",
+            "other.peer.test",
+            &server,
+            server_pin,
+            CertificateError::NotValidForName,
+        ),
+        (
+            "wrong server pin",
+            SERVER_NAME,
+            &server,
+            wrong_pin,
+            CertificateError::ApplicationVerificationFailure,
+        ),
+    ];
+    for (case, name, server_identity, selected_pin, expected) in cases {
+        let (mut refused, _, _) = build(name, selected_pin, client_pin, server_identity);
+        assert_eq!(
+            refused.client_error,
+            Some(Error::InvalidCertificate(expected)),
+            "{case}"
+        );
+        assert!(plaintext(&mut refused.client).is_empty(), "{case}");
+        assert!(plaintext(&mut refused.server).is_empty(), "{case}");
+    }
+
+    let (mut expired_peer, _, _) = build(SERVER_NAME, server_pin, client_pin, &expired);
+    assert!(matches!(
+        expired_peer.client_error,
+        Some(Error::InvalidCertificate(
+            CertificateError::ExpiredContext { .. }
+        ))
+    ));
+    assert!(plaintext(&mut expired_peer.client).is_empty());
+    assert!(plaintext(&mut expired_peer.server).is_empty());
+
+    let (mut unpinned_client, _, _) = build(SERVER_NAME, server_pin, wrong_pin, &server);
+    assert_eq!(
+        unpinned_client.server_error,
+        Some(Error::InvalidCertificate(
+            CertificateError::ApplicationVerificationFailure
+        ))
+    );
+    assert!(plaintext(&mut unpinned_client.client).is_empty());
+    assert!(plaintext(&mut unpinned_client.server).is_empty());
+}
+
+#[cfg(feature = "p3-test")]
+fn p3_unbuffered_exchange(
+    client_fixture: (ClientConfig, &profile::p3::PeerGate, profile::p3::PeerPin),
+    server_fixture: (ServerConfig, &profile::p3::PeerGate, profile::p3::PeerPin),
+    newer_server_pin: profile::p3::PeerPin,
+) {
+    use rustls::client::UnbufferedClientConnection;
+    use rustls::unbuffered::ConnectionState;
+
+    // NET1's 256-byte envelope has a 48-byte header.
+    const NET1_DATA: usize = 208;
+    let (client_config, client_gate, server_pin) = client_fixture;
+    let (server_config, server_gate, client_pin) = server_fixture;
+    let mut client = UnbufferedClientConnection::new(
+        Arc::new(client_config),
+        ServerName::try_from(SERVER_NAME).unwrap(),
+    )
+    .unwrap();
+    let mut server = ServerConnection::new(Arc::new(server_config)).unwrap();
+    let feed_server = |server: &mut ServerConnection, bytes: &[u8]| {
+        for mut fragment in bytes.chunks(NET1_DATA) {
+            let length = fragment.len();
+            assert_eq!(server.read_tls(&mut fragment).unwrap(), length);
+            server.process_new_packets().unwrap();
+        }
+    };
+    let mut encoded = [0; 17_000];
+    let mut outgoing = Vec::new();
+    let mut incoming = Vec::new();
+    let mut from_server = Vec::new();
+    let mut fragments = 0;
+    let mut fragmented_client_flight = false;
+
+    for _ in 0..256 {
+        let status = client.process_tls_records(&mut incoming);
+        let discard = status.discard;
+        let needs_input = match status.state.unwrap() {
+            ConnectionState::EncodeTlsData(mut handshaking) => {
+                let size = handshaking.encode(&mut encoded).unwrap();
+                outgoing.extend_from_slice(&encoded[..size]);
+                false
+            }
+            ConnectionState::TransmitTlsData(handshaking) => {
+                assert!(!outgoing.is_empty());
+                fragmented_client_flight |= outgoing.len() > NET1_DATA;
+                feed_server(&mut server, &outgoing);
+                outgoing.clear();
+                handshaking.done();
+                false
+            }
+            ConnectionState::BlockedHandshake | ConnectionState::WriteTraffic(_) => true,
+            state => panic!("unexpected handshake state: {state:?}"),
+        };
+        incoming.drain(..discard);
+
+        while server.wants_write() {
+            server.write_tls(&mut from_server).unwrap();
+        }
+        if !client.is_handshaking() && !server.is_handshaking() && outgoing.is_empty() {
+            assert!(incoming.is_empty());
+            assert!(from_server.is_empty());
+            break;
+        }
+        if needs_input {
+            assert!(!from_server.is_empty());
+            let end = from_server.len().min(NET1_DATA);
+            incoming.extend(from_server.drain(..end));
+            fragments += 1;
+        }
+    }
+
+    assert!(fragmented_client_flight);
+    assert!(fragments > 1);
+    assert_eq!(client_gate.accept(&client, server_pin), Ok(()));
+    assert_eq!(server_gate.accept(&server, client_pin), Ok(()));
+    let status = client.process_tls_records(&mut incoming);
+    assert_eq!(status.discard, 0);
+    let ConnectionState::WriteTraffic(mut write) = status.state.unwrap() else {
+        panic!("client must be ready to write after both gates accept");
+    };
+    let payload = [0xab; NET1_DATA * 3];
+    let size = write.encrypt(&payload, &mut encoded).unwrap();
+    feed_server(&mut server, &encoded[..size]);
+    let mut received = [0; NET1_DATA * 3];
+    server.reader().read_exact(&mut received).unwrap();
+    assert_eq!(received, payload);
+
+    assert_eq!(server_gate.accept(&server, client_pin), Ok(()));
+    server.writer().write_all(&received).unwrap();
+    while server.wants_write() {
+        server.write_tls(&mut from_server).unwrap();
+    }
+    let mut reply = Vec::new();
+    for fragment in from_server.chunks(NET1_DATA) {
+        assert_eq!(client_gate.accept(&client, server_pin), Ok(()));
+        incoming.extend_from_slice(fragment);
+        let status = client.process_tls_records(&mut incoming);
+        let discard = status.discard;
+        match status.state.unwrap() {
+            ConnectionState::ReadTraffic(mut read) => {
+                while let Some(record) = read.next_record() {
+                    let record = record.unwrap();
+                    assert_eq!(record.discard, 0);
+                    reply.extend_from_slice(record.payload);
+                }
+            }
+            ConnectionState::WriteTraffic(_) => assert!(reply.is_empty()),
+            state => panic!("unexpected application state: {state:?}"),
+        }
+        incoming.drain(..discard);
+    }
+    assert!(incoming.is_empty());
+    assert_eq!(reply, payload);
+    assert_eq!(
+        client_gate.accept(&client, newer_server_pin),
+        Err(Refusal::Peer)
+    );
+}
+
+#[cfg(feature = "p3-test")]
+mod p3_leaf_signer {
+    use super::{
+        handshake_with, key_service_random, plaintext, pump, webpki_test_ca, FixedTestTime,
+        Identity, ALPN, SERVER_NAME,
+    };
+    use ed25519_dalek::{Signer as _, SigningKey as DalekKey};
+    use nieuw_os_net_tls::{b1::Provider, profile::p3};
+    use rcgen::{CertificateParams, ExtendedKeyUsagePurpose, PublicKeyData, PKCS_ED25519};
+    use rustls::pki_types::{alg_id, DnsName, PrivatePkcs8KeyDer, SubjectPublicKeyInfoDer};
+    use rustls::sign::{public_key_to_spki, CertifiedKey, Signer, SigningKey, SingleCertAndKey};
+    use rustls::{Error, InconsistentKeys, SignatureAlgorithm, SignatureScheme};
+    use sha2::{Digest, Sha256};
+    use std::{io::Write, num::NonZeroU64, sync::Arc};
+    use zeroize::Zeroizing;
+
+    #[derive(Clone)]
+    struct TestLeafSigner(Arc<DalekKey>);
+
+    impl std::fmt::Debug for TestLeafSigner {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter
+                .debug_struct("TestLeafSigner")
+                .finish_non_exhaustive()
+        }
+    }
+
+    impl TestLeafSigner {
+        fn generate() -> Self {
+            let mut secret = Zeroizing::new([0; 32]);
+            aws_lc_rs::rand::fill(&mut secret[..]).unwrap();
+            Self(Arc::new(DalekKey::from_bytes(&secret)))
+        }
+    }
+
+    impl SigningKey for TestLeafSigner {
+        fn choose_scheme(&self, offered: &[SignatureScheme]) -> Option<Box<dyn Signer>> {
+            if offered.contains(&SignatureScheme::ED25519) {
+                Some(Box::new(self.clone()))
+            } else {
+                None
+            }
+        }
+
+        fn public_key(&self) -> Option<SubjectPublicKeyInfoDer<'_>> {
+            let key = self.0.verifying_key();
+            Some(public_key_to_spki(&alg_id::ED25519, key.as_bytes()))
+        }
+
+        fn algorithm(&self) -> SignatureAlgorithm {
+            SignatureAlgorithm::ED25519
+        }
+    }
+
+    impl Signer for TestLeafSigner {
+        fn sign(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
+            Ok(self.0.sign(message).to_bytes().to_vec())
+        }
+
+        fn scheme(&self) -> SignatureScheme {
+            SignatureScheme::ED25519
+        }
+    }
+
+    struct LeafPublicKey([u8; 32]);
+
+    impl PublicKeyData for LeafPublicKey {
+        fn der_bytes(&self) -> &[u8] {
+            &self.0
+        }
+
+        fn algorithm(&self) -> &'static rcgen::SignatureAlgorithm {
+            &PKCS_ED25519
+        }
+    }
+
+    #[test]
+    fn signs_p3_through_explicit_resolvers_with_imports_refused() {
+        let (root, issuer) = webpki_test_ca("BaryonOS disposable signer CA");
+        let server_key = TestLeafSigner::generate();
+        let client_key = TestLeafSigner::generate();
+        assert!(server_key
+            .choose_scheme(&[SignatureScheme::RSA_PSS_SHA256])
+            .is_none());
+
+        let make_certificate = |key: &TestLeafSigner, usage| {
+            let mut params = CertificateParams::new(vec![SERVER_NAME.into()]).unwrap();
+            params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+            params.extended_key_usages = vec![usage];
+            let public = LeafPublicKey(key.0.verifying_key().to_bytes());
+            params.signed_by(&public, &issuer).unwrap().der().clone()
+        };
+        let server_cert = make_certificate(&server_key, ExtendedKeyUsagePurpose::ServerAuth);
+        let client_cert = make_certificate(&client_key, ExtendedKeyUsagePurpose::ClientAuth);
+        let resolver = |cert, key| {
+            let certified = CertifiedKey::new(vec![cert], Arc::new(key));
+            certified.keys_match()?;
+            Ok::<_, Error>(Arc::new(SingleCertAndKey::from(certified)))
+        };
+        assert!(matches!(
+            resolver(server_cert.clone(), client_key.clone()),
+            Err(Error::InconsistentKeys(InconsistentKeys::KeyMismatch))
+        ));
+        let pin = |signer: &TestLeafSigner| {
+            let spki = signer.public_key().unwrap();
+            p3::PeerPin::new(NonZeroU64::MIN, Sha256::digest(spki.as_ref()).into())
+        };
+        let server_pin = pin(&server_key);
+        let client_pin = pin(&client_key);
+        let client_provider = Box::leak(Box::new(Provider::new(key_service_random(false).0)));
+        let server_provider = Box::leak(Box::new(Provider::new(key_service_random(false).0)));
+        let unwanted_import = Identity::generate();
+        assert!(client_provider
+            .crypto_provider()
+            .key_provider
+            .load_private_key(PrivatePkcs8KeyDer::from(unwanted_import.key).into())
+            .is_err());
+        let (client_config, client_gate) = p3::client_config(
+            client_provider,
+            Arc::new(FixedTestTime),
+            ALPN,
+            root.der().clone(),
+            DnsName::try_from(SERVER_NAME).unwrap(),
+            server_pin,
+            resolver(client_cert, client_key).unwrap(),
+        )
+        .unwrap();
+        let (server_config, server_gate) = p3::server_config(
+            server_provider,
+            Arc::new(FixedTestTime),
+            ALPN,
+            root.der().clone(),
+            client_pin,
+            resolver(server_cert, server_key).unwrap(),
+        )
+        .unwrap();
+        let mut outcome = handshake_with(client_config, server_config, &[]);
+        assert_eq!(outcome.client_error, None);
+        assert_eq!(outcome.server_error, None);
+        assert_eq!(client_gate.accept(&outcome.client, server_pin), Ok(()));
+        assert_eq!(server_gate.accept(&outcome.server, client_pin), Ok(()));
+        outcome.client.writer().write_all(b"authenticated").unwrap();
+        pump(&mut outcome);
+        assert_eq!(plaintext(&mut outcome.server), b"authenticated");
+    }
 }

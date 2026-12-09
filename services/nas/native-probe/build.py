@@ -10,8 +10,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from build_users import inspect_user
-from common import run_logged, save_json, sha256
+from build_users import inspect_user, path_remaps
+from common import environment, run_logged, save_json, sha256
 
 
 def main() -> int:
@@ -32,6 +32,7 @@ def main() -> int:
             "-C", "no-redzone=yes", "-C", "linker=rust-lld",
             "-C", f"link-arg=-T{linker}", "-C", "link-arg=--no-pie",
             "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
+            *path_remaps(environment()),
         ]
         target = args.target_dir.resolve() / binary
         features = ["native"]

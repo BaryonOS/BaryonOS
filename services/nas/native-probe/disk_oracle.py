@@ -29,9 +29,20 @@ def principal(pid: int) -> bytes:
     return b"NOSPROC1" + pid.to_bytes(8, "little") + bytes(16)
 
 
+# P04 box 1: the stored administrator is the FIXTURE user of the manifest's
+# admin session (NOSUSER1 + user_id, no authentication claim); its PID is
+# still checked as a local probe PID but no longer appears on disk.
+ADMIN_USER = 1
+
+
+def admin_principal(admin_pid: int) -> bytes:
+    principal(admin_pid)
+    return b"NOSUSER1" + ADMIN_USER.to_bytes(8, "little") + bytes(16)
+
+
 def check_snapshot(snapshot: bytes, admin_pid: int, guest_pid: int) -> None:
-    admin, guest = principal(admin_pid), principal(guest_pid)
-    if admin == guest:
+    admin, guest = admin_principal(admin_pid), principal(guest_pid)
+    if admin_pid == guest_pid:
         raise ValueError("admin and guest must be different local principals")
     if len(snapshot) != SNAPSHOT_BYTES:
         raise ValueError("NAS snapshot length")
@@ -129,7 +140,7 @@ def interrupt_snapshot(namespace: bytes, admin_pid: int, guest_pid: int, *,
                        generation: int, revoked_copy: bool) -> bytes:
     """Exact single-namespace snapshot: the Evicted tombstone, or the Revoked
     predecessor that still holds the guest's synthetic ciphertext copy."""
-    admin, guest = principal(admin_pid), principal(guest_pid)
+    admin, guest = admin_principal(admin_pid), principal(guest_pid)
     if admin == guest or len(namespace) != 32 or namespace == bytes(32):
         raise ValueError("invalid interrupted-purge identity")
     expected = bytearray(SNAPSHOT_BYTES)
@@ -252,7 +263,7 @@ def check_resume_image(image: bytes, admin_pid: int, guest_pid: int, stage: str)
     core = RESUME_CORE_GENERATION[stage]
     volume = 1 + 2 * (core - 1)
     (current,) = authority_versions(image, volume, 0, "offline/resume")
-    admin, guest = principal(admin_pid), principal(guest_pid)
+    admin, guest = admin_principal(admin_pid), principal(guest_pid)
     namespace = current[64:96]
     if admin == guest or namespace == bytes(32):
         raise ValueError("invalid offline/resume identity")
@@ -307,7 +318,7 @@ def check_revoke_window_image(image: bytes, admin_pid: int, guest_pid: int, stag
     if current != interrupt_snapshot(namespace, admin_pid, guest_pid,
                                      generation=generation, revoked_copy=True):
         raise ValueError("revoke-window current is not the exact revoked copy")
-    if retained != active_snapshot(namespace, principal(admin_pid), principal(guest_pid),
+    if retained != active_snapshot(namespace, admin_principal(admin_pid), principal(guest_pid),
                                    generation=generation - 1, revision=1,
                                    content=INTERRUPT_CONTENT):
         raise ValueError("revoke-window retained version is not the exact Active commit")

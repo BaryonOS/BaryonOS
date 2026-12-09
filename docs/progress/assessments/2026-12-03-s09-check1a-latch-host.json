@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "da20c2a1b4e80472b5619ffb1037b8c3395204bb",
+  "assessment_basis": "parent_commit",
+  "branch": "s/s09-check1a-latch-host",
+  "task": "S09 2.2 check 1a and the facility-lost latch of 4.3 in the destination host model: N28 check-1a rows, B's n1 on #794 and the N45 host rows (issue #610)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Host model only: services/destination/src/service.rs gets a Facility probe in Env and check 1a between check 1 and check 2. Loss unbinds every operation lane (discarding the writing entry) and sets a latch that only a reboot clears; while latched every request that passes check 1 is Access. tests/facility.rs adds the N28 check-1a pairs with checks 1, 2, 5 and 7 on both lanes, B's n1 (the first request after loss runs the loss step whatever check 3, 4 or 6 would say; a hand-made mutant with 1a below check 6 turns it red), a check-1 refusal that does not probe, and the N45 host rows (a), (b) and (c). The N28 row now classifies the 1a swaps with 3, 4 and 6 as killable on the first request and equivalent only once latched. Volume-side bindings are not modelled before R4; N45 still needs native evidence; nothing is accepted."
+}

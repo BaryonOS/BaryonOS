@@ -156,6 +156,185 @@ fn raw_error(args: [u64; 6], expected: i64, code: u64) {
     check(raw_wait(args) == Err(Error::Kernel(expected)), code);
 }
 
+// S7 uses a TEST-only manifest grant. Keep these assertions separate from the
+// IPC-wait phase counter, mask and assertion word used by every other profile.
+fn anchor_check(condition: bool, code: u64) {
+    if !condition {
+        fail(code);
+    }
+    support::put(536, support::word(536) + 1);
+}
+
+fn raw_anchor(args: [u64; 6]) -> Result<u64, Error> {
+    let mut primary = 0xB0u64;
+    let mut secondary = args[2];
+    // SAFETY: Same int80 register/memory contract as SDK native::ipc_wait.
+    // The kernel validates the entire output range before writing any byte.
+    unsafe {
+        asm!("int 0x80", inout("rax") primary,
+            in("rdi") args[0], in("rsi") args[1], inout("rdx") secondary,
+            in("r10") args[3], in("r8") args[4], in("r9") args[5],
+            options(nostack));
+    }
+    decode_return(primary as i64, secondary)
+}
+
+// The 0xB1 arm exists only in the opt-in S7 TEST profile. Other IPC-wait and
+// 0xB0 profiles must continue to reject it with ENOSYS.
+fn raw_anchor_extend(args: [u64; 6]) -> Result<u64, Error> {
+    let mut primary = 0xB1u64;
+    let mut secondary = args[2];
+    // SAFETY: Same int80 register/memory contract as raw_anchor. The kernel
+    // copies the validated contiguous 64-byte input before retaining a ticket.
+    unsafe {
+        asm!("int 0x80", inout("rax") primary,
+            in("rdi") args[0], in("rsi") args[1], inout("rdx") secondary,
+            in("r10") args[3], in("r8") args[4], in("r9") args[5],
+            options(nostack));
+    }
+    decode_return(primary as i64, secondary)
+}
+
+const GENESIS_CHAIN: [u8; 32] = [
+    0xf5, 0xf4, 0x7a, 0x25, 0x63, 0xaa, 0xe9, 0x7e, 0x4a, 0x3b, 0x11, 0x6d, 0xbd, 0xf4, 0x49, 0xbb,
+    0x78, 0xb8, 0x98, 0x89, 0x47, 0x5f, 0xa9, 0xa2, 0xc6, 0x99, 0x5f, 0x91, 0x83, 0xf2, 0x26, 0x1f,
+];
+
+fn anchor_probe() {
+    // Word 512 is zero in every old profile. The S7 TEST manifest alone puts
+    // a live ANCHOR in slot 0 and mode 1 in both slots.
+    let handle = support::word(512);
+    match (support::word(520), handle) {
+        (0, 0) => {
+            anchor_check(raw_anchor([0; 6]) == Err(Error::Kernel(-2)), 230);
+            anchor_check(raw_anchor_extend([0; 6]) == Err(Error::Kernel(-2)), 249);
+            support::put(528, 2); // ENOSYS in the no-feature profile.
+        }
+        (1, 0) => {
+            anchor_check(raw_anchor([0; 6]) == Err(Error::Kernel(-4)), 231);
+            let extend = raw_anchor_extend([0, u64::MAX, 64, 0, 0, 0]);
+            anchor_check(
+                extend == Err(Error::Kernel(-2)) || extend == Err(Error::Kernel(-4)),
+                250,
+            );
+            support::put(528, 3); // Live caller has no ANCHOR grant.
+        }
+        (1, handle) => match raw_anchor_extend([handle, u64::MAX, 64, 0, 0, 0]) {
+            Err(Error::Kernel(-2)) => anchor_granted(handle),
+            Err(Error::Kernel(-3)) => anchor_extend_granted(handle),
+            _ => fail(251),
+        },
+        _ => fail(232),
+    }
+}
+
+fn anchor_granted(handle: u64) {
+    let mut output = [0xa5u8; 32];
+    let pointer = output.as_mut_ptr() as u64;
+    anchor_check(
+        raw_anchor([handle, 1, 0, 0, 0, 0]) == Err(Error::Kernel(-1)),
+        233,
+    );
+    anchor_check(
+        raw_anchor([handle, 0, 0, 0, 2, 0]) == Err(Error::Kernel(-1)),
+        234,
+    );
+    anchor_check(
+        raw_anchor([handle, 1, pointer, 31, 1, 0]) == Err(Error::Kernel(-11)),
+        235,
+    );
+    anchor_check(
+        raw_anchor([handle, 1, u64::MAX, 32, 1, 0]) == Err(Error::Kernel(-3)),
+        236,
+    );
+    anchor_check(
+        raw_anchor([handle, 1, pointer, 32, 1, 0]) == Err(Error::Kernel(-4)),
+        237,
+    );
+    let ticket = raw_anchor([handle, 0, 0, 0, 0, 0]).unwrap_or_else(|_| fail(238));
+    anchor_check(ticket != 0 && ticket != u64::MAX, 239);
+    anchor_check(
+        raw_anchor([handle, ticket + 1, pointer, 32, 1, 0]) == Err(Error::Kernel(-4)),
+        240,
+    );
+    anchor_check(
+        raw_anchor([handle, ticket, u64::MAX, 32, 1, 0]) == Err(Error::Kernel(-3)),
+        241,
+    );
+    anchor_check(output == [0xa5; 32], 242);
+
+    let end = after(now(), 1000);
+    let status = loop {
+        anchor_check(now() < end, 243);
+        match raw_anchor([handle, ticket, pointer, 32, 1, 0]) {
+            Ok(status) => break status,
+            Err(error) if error.is_again() => {
+                let next = after(now(), 1);
+                anchor_check(must(native::ipc_wait(&[], next), 244) == 0, 244);
+            }
+            Err(_) => fail(245),
+        }
+    };
+    match status {
+        0 => anchor_check(output == GENESIS_CHAIN, 246),
+        1 => anchor_check(output == [0xa5; 32], 247),
+        _ => fail(248),
+    }
+    // The runner distinguishes seeded and unseeded TPM outcomes on this word.
+    support::put(528, status);
+}
+
+fn anchor_extend_granted(handle: u64) {
+    let mut input = [0u8; 64];
+    input[..32].copy_from_slice(&GENESIS_CHAIN);
+    input[32..].fill(0x33);
+    let input_ptr = input.as_ptr() as u64;
+    anchor_check(
+        raw_anchor_extend([handle, input_ptr, 63, 0, 0, 0]) == Err(Error::Kernel(-11)),
+        252,
+    );
+    anchor_check(
+        raw_anchor_extend([handle, input_ptr, 64, 1, 0, 0]) == Err(Error::Kernel(-1)),
+        253,
+    );
+    anchor_check(
+        raw_anchor_extend([handle, u64::MAX, 64, 0, 0, 0]) == Err(Error::Kernel(-3)),
+        254,
+    );
+    anchor_check(
+        raw_anchor_extend([handle, input_ptr, u64::MAX, 0, 0, 0]) == Err(Error::Kernel(-11)),
+        255,
+    );
+    anchor_check(
+        raw_anchor_extend([handle, 1, 0, 0, 1, 0]) == Err(Error::Kernel(-4)),
+        256,
+    );
+    let ticket = raw_anchor_extend([handle, input_ptr, 64, 0, 0, 0]).unwrap_or_else(|_| fail(257));
+    anchor_check(ticket != 0 && ticket != u64::MAX, 258);
+    anchor_check(
+        raw_anchor_extend([handle, ticket + 1, 0, 0, 1, 0]) == Err(Error::Kernel(-4)),
+        259,
+    );
+    let end = after(now(), 1000);
+    let status = loop {
+        anchor_check(now() < end, 260);
+        match raw_anchor_extend([handle, ticket, 0, 0, 1, 0]) {
+            Ok(status) => break status,
+            Err(error) if error.is_again() => {
+                let next = after(now(), 1);
+                anchor_check(must(native::ipc_wait(&[], next), 261) == 0, 261);
+            }
+            Err(_) => fail(262),
+        }
+    };
+    anchor_check(status == 0 || status == 3, 263);
+    anchor_check(
+        raw_anchor_extend([handle, ticket, 0, 0, 1, 0]) == Err(Error::Kernel(-4)),
+        264,
+    );
+    support::put(528, status);
+}
+
 fn negatives(e: &Endpoints) {
     let end = phase(1);
     raw_error([0, 17, end, 0, 0, 0], -1, 120);
@@ -414,6 +593,7 @@ pub extern "C" fn ipc_wait_main() -> ! {
         peer_pid: support::word(176),
     };
     check(e.peer_pid != 0, 6);
+    anchor_probe();
     let expected_mask = match support::word(32) {
         0 => {
             role_zero(&e);

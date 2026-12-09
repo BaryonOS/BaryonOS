@@ -152,6 +152,10 @@ ipc-wait = ["milestone-m4", "monotonic-clock"]
 native-ipc-wait = ["native-sdk-app", "ipc-wait"]
 native-tpm-crb = ["native-ipc-wait", "dep:nieuw-os-tpm-crb"]
 test-tpm-crb-absent = ["native-tpm-crb"]
+# B02 box 2 slice 1: the `0xB0` anchor_read arm over the CRB fixture (REL-05 S7, domain 0).
+native-tpm-s7-anchor = ["native-tpm-crb"]
+# TEST-only domain-0 compare-and-extend; the release profile has no `0xB1` arm.
+test-tpm-s7-anchor-extend = ["native-tpm-s7-anchor", "dep:update-core"]
 # Fallible own-process RW/NX heap suffixes; existing total frame quota.
 process-memory = ["monotonic-clock"]
 # Separate architecture acceptance fixture; no product bootstrap policy.
@@ -182,23 +186,38 @@ test-fpu-wait = ["native-fpu", "ipc-wait"]
 native-qsim = ["milestone-m3"]
 native-qsim-job = ["milestone-m4"]
 # L01: one ring-3 SSE2 AI job plus the fpu-b canary; single CPU, no sleep/wake.
-native-ai-job = ["fpu-context", "monotonic-clock"]
+native-ai-job = ["fpu-context", "monotonic-clock", "process-memory"]
 native-sdk-app = ["milestone-m4"]
+# H03-T3b row 2: TEST-only VM-SND-1 broker/client bootstrap. The four
+# capless ingress endpoints exist only in this manifest profile.
+test-h03-audio-bootstrap = ["native-sdk-app"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
+# L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
+native-ai-artifact-load = ["native-ai-artifact"]
 test-sdk-app-denied = ["native-sdk-app"]
 # A03 grant broker; reuses the sdk-app dispatch with a three-process manifest.
 # ipc-wait: the broker probes client reply endpoints (A03-T2c-3, owner option A).
 native-task-grant = ["native-sdk-app", "ipc-wait"]
 test-task-grant-denied = ["native-task-grant"]
 # A03 session principal (GOLF K-KERNEL K1c): TEST-only single-CPU fixture with
-# a labelled session-service probe; syscalls 0xD0-0xD4 exist only here.
+# a labelled session-service probe; all five syscalls 0xD0-0xD4 exist only
+# here (native-task-grant-volume has 0xD0/0xD1 only).
 test-session-principal = ["native-sdk-app", "ipc-wait"]
 # A03-T2c-3: the owner ends by a ring-3 #UD; its grants must still be retired.
 test-task-grant-fault = ["native-task-grant"]
 # A03-T2c-2: the task-grant broker as sole client of a read-only volume domain 0.
 native-task-grant-volume = ["native-system", "monotonic-clock", "ipc-wait"]
 test-task-grant-volume-denied = ["native-task-grant-volume"]
+# A03 slice K (#536): ring-3 session probes plus the kernel's own call log.
+test-task-grant-volume-session-observe = ["native-task-grant-volume"]
+# A03 slice 1 (#536): a fifth process, the role-3 TEST dialog stub, answers
+# every PROMPT with allow (ask) or deny (ask-denied); no bootstrap grant words.
+test-task-grant-volume-ask = ["native-task-grant-volume"]
+test-task-grant-volume-ask-denied = ["test-task-grant-volume-ask"]
+# D3 timeout: the stub stays silent; broker word 512 is a TEST-only shortened
+# deadline (it can only shorten the 12 000-tick product value).
+test-task-grant-volume-ask-timeout = ["test-task-grant-volume-ask"]
 # K05 process management: supervisor/worker/client ELFs, spawn/kill/status.
 native-supervisor = ["milestone-m4"]
 test-supervisor-crash = ["native-supervisor"]
@@ -206,6 +225,10 @@ test-supervisor-denied = ["native-supervisor"]
 test-supervisor-parent-exit = ["native-supervisor"]
 test-supervisor-quota = ["native-supervisor"]
 test-supervisor-wait = ["native-supervisor", "ipc-wait"]
+# FR-R02 cycle events and end-of-cycle memory lines (#749); diagnostic only,
+# never part of a product profile. Slice 1: the single-CPU K05 normal flow.
+diag-cycle-memory = []
+test-supervisor-cycle-memory = ["native-supervisor", "diag-cycle-memory"]
 # K06 5d-2 §4: the six K05 cases on SMP, admitted only through this explicit profile.
 native-smp-supervisor = ["native-smp-m3", "native-supervisor"]
 test-smp-supervisor-crash = ["native-smp-supervisor", "test-supervisor-crash"]
@@ -259,6 +282,8 @@ test-system-lock-exit = ["test-system-lock"]
 # (not test-system-lock, whose fixture runs on the S5 flow only).
 test-system-s3-lock-noscrub = ["test-system-s3", "native-system-lock"]
 native-system-nas-probe = ["native-system", "monotonic-clock", "ipc-wait"]
+# A new non-recover NAS stage feature must also join the native-smp-legacy
+# compile_error guard's any(...) list at the top of src/main.rs.
 test-system-nas-recover = ["native-system-nas-probe", "test-system-recover"]
 test-system-nas-interrupt = ["native-system-nas-probe"]
 test-system-nas-repair = ["native-system-nas-probe"]
@@ -269,6 +294,17 @@ test-system-nas-revoke-repair = ["native-system-nas-probe"]
 # P04 box 5, TEST-only: the volume service answers revoke's PURGE or COMMIT Io.
 test-system-nas-fault-purge = ["native-system-nas-probe"]
 test-system-nas-fault-commit = ["native-system-nas-probe"]
+# P04 box 1, TEST-only refusal stages (STAGE 10, 11, 12): unbound admin,
+# Locked admin session, and a cold boot as another FIXTURE user. Like the
+# recover stage, each boots a read-only device (test-system-recover).
+test-system-nas-admin-unbound = ["native-system-nas-probe", "test-system-recover"]
+test-system-nas-admin-locked = ["native-system-nas-probe", "test-system-recover"]
+test-system-nas-recover-other-user = ["native-system-nas-probe", "test-system-recover"]
+# P04 box 2, TEST-only (STAGE 13, 14): the normal flow plus the read-only
+# LP-21 screen in slot 4, bound to the administrator session (13) or
+# registered with no session (14). Writable, like the normal stage.
+test-system-nas-overview = ["native-system-nas-probe"]
+test-system-nas-overview-unbound = ["native-system-nas-probe"]
 # Real NIC integration; the base joint profile never probes or maps a NIC.
 native-system-net = ["native-system", "dep:virtio-net-driver"]
 test-system-net-recover = ["native-system-net", "test-system-recover"]
@@ -293,6 +329,10 @@ test-net-service-client-exit = ["native-net-service"]
 test-net-service-revoke = ["native-net-service"]
 # N04: an unregistered helper has only test SEND aliases, never an app grant.
 test-net-service-helper = ["native-net-service"]
+# FR-R02: app B is held until app A, the designated baseline client, has exited.
+test-net-service-baseline = ["native-net-service"]
+# FR-R02 slice 4: app A leaks one connecting socket; the run must stop with BASELINE_LEAK.
+test-net-service-baseline-leak = ["test-net-service-baseline"]
 # N01: actual device-status reset during a published TX, without a new syscall.
 test-net-service-device-reset = ["native-net-service", "virtio-net-driver/test-device-reset"]
 # The idle owner uses the existing bounded wait ABI; other profiles are unchanged.
@@ -475,6 +515,15 @@ test-volume-o13-latch-0x44 = ["test-volume-archive-device"]
 # S09 K5 per-disk admission fixtures (F1, F2) on the device-1 disk: the kernel
 # postpones observing a held lane only; never with the N38 or power profiles.
 test-volume-k5 = ["test-volume-archive-device"]
+# S09 R5 dest-format (docs/implementation/S09-R5-DEST-FORMAT.md): slot 1 the
+# destination service, slot 2 the test-only dest-dialog, on a blank disk-1
+# scope; case 34; never with k5 or the N38 profiles.
+test-volume-dest-format = ["test-volume-archive-device", "monotonic-clock", "ipc-wait"]
+# RED control (K reservation, GOLF-2): bypasses D1 only; its stage must fail with raw exit 35.
+test-volume-dest-format-red = ["test-volume-dest-format"]
+# S09 R5 check-1a native negatives (K reservation): separate TEST-only boots.
+test-volume-dest-format-revoke = ["test-volume-dest-format"]
+test-volume-dest-format-closed = ["test-volume-dest-format"]
 # S09 phase 3 L2 export/restore on the device-1 archive disk (cases 25-28).
 test-volume-l2-export = ["test-volume-archive-device"]
 test-volume-l2-restore = ["test-volume-archive-device"]
@@ -508,6 +557,7 @@ boot-protocol = { path = "../crates/boot-protocol" }
 kernel-core = { path = "../crates/kernel-core" }
 smp-lock = { path = "../crates/smp-lock" }
 capability-core = { path = "../crates/capability-core" }
+update-core = { path = "../crates/update-core", default-features = false, optional = true }
 virtio-core = { path = "../crates/virtio-core" }
 virtio-blk-driver = { path = "../drivers/virtio-blk" }
 virtio-rng-driver = { path = "../drivers/virtio-rng", optional = true }

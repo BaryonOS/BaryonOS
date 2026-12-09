@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "b1cdcb335812234e9648b02a342e543f4db5b7f8",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-r9-s3-20261203",
+  "task": "L01 R9 slice 3 (LP-06): the native AI job's over-quota working-memory request is refused by kernel heap growth (-7) before any frame is allocated, one page is then granted, and the observer checks both from the kernel's own syscall results; score, rubric and acceptance unchanged",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. L01 stays open: no ring-3 block-service loader, weight pool, native Qwen inference, model download, network-denial probe, missing-model case or system-wide memory exhaustion case.",
+  "criteria": [
+    "L01"
+  ]
+}

@@ -174,7 +174,7 @@ review round or merge block, and leave enqueue autonomy unchanged.
 - No owner approval is needed before a push or an enqueue within an existing
   mandate (ADR-GOVERNANCE-AUTONOMY-20261127).
 
-### Monitoring, landing and shared allocations
+### Monitoring, landing and collaboration
 
 - Canonical merge wording: the merge queue is mandated
   (ADR-MERGE-QUEUE-AUTONOMY-20261126); there are no manual merges outside the
@@ -215,10 +215,13 @@ review round or merge block, and leave enqueue autonomy unchanged.
 - Pull-request metadata is repaired by the owning specialist; the PR guard only
   signals (see "Per-PR integrity duties"). Older text that lets the guard set
   or repair metadata for another owner is superseded.
-- Shared allocations: before assigning a new value in a shared numbering space
-  (for example capability rights bits, syscall numbers or domain identifiers),
-  the interface owner compares `main` and the open reservations in open pull
-  requests, and records the chosen value on the pull request. This rule
-  follows the integration finding on #777. Technical interface choices stay
-  with the domain specialists; this rule creates no general architect or
-  review authority and no separate task board.
+- Domains, cross-domain work, global allocations (rights, syscall numbers,
+  object positions), maintenance tasks and owner decision packages follow
+  [ADR-DOMAINS-COLLABORATION-20261203](../decisions/ADR-DOMAINS-COLLABORATION-20261203.md) (project owner, 3 December 2026
+  about 15:15Z, relayed by the PR guard). K decides a global allocation and B
+  guards its security meaning; check `main`, current reservations and, through
+  their owners, unpublished branches, and reserve the value before use. A
+  handoff that hands over cross-domain work names the result owner, the
+  interface decider per boundary, the executor and the PR owner. A temporary
+  availability or context block names the responsible party, the action and
+  the resume signal; it does not change a mandate.

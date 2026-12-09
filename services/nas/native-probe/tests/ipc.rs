@@ -1,7 +1,9 @@
 use nieuw_os_nas_core::{
     Entropy, Error, NamespaceStatus, Service, Storage, Workspace, SNAPSHOT_BYTES,
 };
-use nieuw_os_nas_probe::{dispatch, Frame, Ingress, LocalBinding, Op, RequestContext, SIZE};
+use nieuw_os_nas_probe::{
+    dispatch, user_principal, Frame, Ingress, LocalBinding, Op, RequestContext, SIZE,
+};
 
 #[derive(Default)]
 struct Memory {
@@ -23,6 +25,12 @@ impl Storage for Memory {
         Ok(())
     }
 }
+/// FIXTURE: sender 11 is bound to an Active A03 session of user 1.
+const ADMIN_USER: u64 = 1;
+fn admin_session(pid: u64) -> Option<[u64; 5]> {
+    (pid == 11).then_some([1 << 32 | 1, ADMIN_USER, 1, 0, 0])
+}
+
 struct Random(u8);
 impl Entropy for Random {
     fn fill(&mut self, out: &mut [u8; 32]) -> Result<(), Error> {
@@ -47,6 +55,7 @@ fn context(binding: &LocalBinding, admin: bool) -> RequestContext<'_> {
         },
         now: 100,
         recover: false,
+        session: &admin_session,
     }
 }
 fn call(
@@ -143,7 +152,7 @@ fn actual_sender_and_ingress_cannot_be_substituted_by_frame_contents() {
     let mut entropy = Random(10);
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(11),
+        user_principal(ADMIN_USER).unwrap(),
         &mut entropy,
         &mut work,
     )
@@ -221,7 +230,7 @@ fn native_probe_workload_preserves_policy_through_encoded_requests_and_recovery(
     let mut entropy = Random(10);
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(11),
+        user_principal(ADMIN_USER).unwrap(),
         &mut entropy,
         &mut work,
     )
@@ -416,7 +425,7 @@ fn reset_monotonic_ticks_never_authorize_an_old_offer_in_recovery_probe() {
     let mut entropy = Random(10);
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(11),
+        user_principal(ADMIN_USER).unwrap(),
         &mut entropy,
         &mut work,
     )
@@ -504,7 +513,7 @@ fn head_reports_only_committed_revisions_to_the_session_owner() {
     let mut entropy = Random(10);
     let mut service = Service::initialize(
         Memory::default(),
-        LocalBinding::principal(11),
+        user_principal(ADMIN_USER).unwrap(),
         &mut entropy,
         &mut work,
     )
@@ -554,4 +563,171 @@ fn head_reports_only_committed_revisions_to_the_session_owner() {
     assert_eq!(service_head(&mut service, &guest, 1, None), 0);
     service_head(&mut service, &admin, 0, Some(Error::Stale));
     service_head(&mut service, &guest, u64::MAX, Some(Error::Invalid));
+}
+
+/// FIXTURE: the LP-21 screen is sender 13, in the same Active session user as
+/// the administrator (sender 11) but with its own session key.
+/// Frame is deliberately not Clone; a test copy goes through the codec.
+fn again(frame: &Frame) -> Frame {
+    Frame::decode(&frame.encode(false).unwrap(), false).unwrap()
+}
+
+fn screen_session(pid: u64) -> Option<[u64; 5]> {
+    match pid {
+        11 => admin_session(pid),
+        13 => Some([2 << 32 | 1, ADMIN_USER, 1, 0, 0]),
+        _ => None,
+    }
+}
+
+#[test]
+fn unbound_viewer_rejects_zero_sender() {
+    let binding = LocalBinding::new(11, 12).unwrap();
+    assert_eq!(
+        binding.caller(Ingress::Viewer, 0).err(),
+        Some(Error::Denied)
+    );
+    assert_eq!(
+        binding.caller(Ingress::Viewer, 13).err(),
+        Some(Error::Denied)
+    );
+}
+
+#[test]
+fn viewer_ingress_runs_only_usage_and_never_changes_state() {
+    let mut work = Box::new(Workspace::new());
+    let binding = LocalBinding::new(11, 12).unwrap().with_viewer(13).unwrap();
+    for pid in [0, 11, 12] {
+        assert_eq!(
+            LocalBinding::new(11, 12).unwrap().with_viewer(pid).err(),
+            Some(Error::Invalid)
+        );
+    }
+    let admin = context(&binding, true);
+    let guest = context(&binding, false);
+    let viewer = RequestContext {
+        ingress: Ingress::Viewer,
+        sender: 13,
+        session: &screen_session,
+        ..context(&binding, true)
+    };
+    let mut entropy = Random(30);
+    let mut service = Service::initialize(
+        Memory::default(),
+        user_principal(ADMIN_USER).unwrap(),
+        &mut entropy,
+        &mut work,
+    )
+    .unwrap();
+    let mut invite = Frame::new(Op::Invite, 1);
+    invite.value = 128;
+    let invitation = call(&mut service, &admin, again(&invite), None, &mut entropy);
+    let namespace = invitation.namespace;
+    let mut accept = named(Op::Accept, namespace);
+    accept.value = invitation.value;
+    accept.length = 32;
+    accept.data[..32].copy_from_slice(&invitation.data[..32]);
+    call(&mut service, &guest, again(&accept), None, &mut entropy);
+    let session = call(
+        &mut service,
+        &guest,
+        named(Op::Open, namespace),
+        None,
+        &mut entropy,
+    )
+    .session;
+    let mut stage = Frame::new(Op::Stage, 1);
+    stage.session = session;
+    stage.length = 32;
+    stage.data[..32].fill(0x5a);
+    let upload = call(&mut service, &guest, again(&stage), None, &mut entropy).upload;
+
+    let row = |service: &mut Service<'_, Memory>, context, entropy: &mut Random| {
+        let usage = call(service, context, Frame::new(Op::UsageAt, 1), None, entropy);
+        (
+            usage.namespace,
+            usage.revision,
+            usage.value,
+            usage.length,
+            usage.data,
+        )
+    };
+    let before = row(&mut service, &admin, &mut entropy);
+    assert_eq!(row(&mut service, &viewer, &mut entropy), before);
+    let single = call(
+        &mut service,
+        &viewer,
+        named(Op::Usage, namespace),
+        None,
+        &mut entropy,
+    );
+    assert_eq!((single.namespace, single.length), (namespace, 16));
+
+    // RB1: every other op is refused by the ingress, also well-formed ones.
+    let mut requests = vec![invite, accept, named(Op::Open, namespace), stage];
+    let mut quota = named(Op::SetQuota, namespace);
+    quota.value = 64;
+    requests.extend([
+        quota,
+        named(Op::Revoke, namespace),
+        named(Op::Evict, namespace),
+    ]);
+    requests.push(Frame::new(Op::Shutdown, 1));
+    for op in [Op::Commit, Op::Read, Op::Close, Op::Cancel, Op::Head] {
+        let mut request = Frame::new(op, 1);
+        request.session = session;
+        if matches!(op, Op::Commit | Op::Cancel) {
+            request.upload = upload;
+        }
+        requests.push(request);
+    }
+    assert_eq!(requests.len(), 13);
+    for request in requests {
+        call(
+            &mut service,
+            &viewer,
+            request,
+            Some(Error::Denied),
+            &mut entropy,
+        );
+    }
+    // Nothing ran: same row (quota still 128, upload still reserved), no
+    // second namespace, and the guest's own upload still commits.
+    assert_eq!(row(&mut service, &admin, &mut entropy), before);
+    let mut second = Frame::new(Op::UsageAt, 1);
+    second.value = 1;
+    call(
+        &mut service,
+        &admin,
+        second,
+        Some(Error::NotFound),
+        &mut entropy,
+    );
+    let mut commit = Frame::new(Op::Commit, 1);
+    commit.session = session;
+    commit.upload = upload;
+    call(&mut service, &guest, commit, None, &mut entropy);
+
+    // RB2/RB3: no Active session, the wrong sender, or no bound viewer is
+    // refused before decoding, without a reply.
+    let unbound = RequestContext {
+        session: &admin_session,
+        ..viewer
+    };
+    let unbound_viewer = LocalBinding::new(11, 12).unwrap();
+    let no_viewer = RequestContext {
+        binding: &unbound_viewer,
+        ..viewer
+    };
+    let impostor = RequestContext {
+        sender: 12,
+        ..viewer
+    };
+    let usage = Frame::new(Op::UsageAt, 1).encode(false).unwrap();
+    for context in [&unbound, &no_viewer, &impostor] {
+        assert_eq!(
+            dispatch(&mut service, context, &usage, &mut entropy).err(),
+            Some(Error::Denied)
+        );
+    }
 }

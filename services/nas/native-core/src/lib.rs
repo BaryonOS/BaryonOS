@@ -343,6 +343,11 @@ impl<'a, S: Storage> Service<'a, S> {
         }
     }
 
+    /// Read-only: whether `caller` is the stored administrator principal.
+    pub fn is_administrator(&self, caller: Principal) -> bool {
+        caller == self.work.state.admin
+    }
+
     fn admin(&self, caller: Principal) -> Result<(), Error> {
         self.ready()?;
         if caller == self.work.state.admin {

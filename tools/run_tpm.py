@@ -33,19 +33,28 @@ SEED = {"loader-hauth-squat": (0, "squat"), "loader-hauth-foreign-owner": (0, "f
         "loader-hauth-da-counted": (0, "da-counted"), "loader-hauth-lockout-cut": (0, "lockout-cut"),
         **{f"loader-hauth-cut-{seed}": (0, seed) for seed in ("hauth-defined", "hauth-written", "lrec-written")},
         # REL-05 §7.9: a never-provisioned TPM, and a TPM2_Clear after a provisioning boot.
-        "loader-hauth-unenrolled": (0, "fresh"), "loader-hauth-cleared": (1, "clear")}
+        "loader-hauth-unenrolled": (0, "fresh"), "loader-hauth-cleared": (1, "clear"),
+        "anchor-read": (0, "anchor-seeded"), "anchor-unseeded": (0, "anchor-unseeded"),
+        "anchor-extend": (0, "anchor-seeded"), "anchor-conflict": (0, "anchor-moved")}
+ANCHOR_READ_CASES = {"anchor-read": 0, "anchor-unseeded": 1}
+ANCHOR_EXTEND_CASES = {"anchor-extend": 0, "anchor-conflict": 3}
+ANCHOR_CASES = ANCHOR_READ_CASES | ANCHOR_EXTEND_CASES
 # Seeded power cuts that the loader repairs by provisioning again (MODE:PROVISION on boot 0).
 CUTS = ("loader-hauth-cut-hauth-defined", "loader-hauth-cut-hauth-written", "loader-hauth-cut",
         "loader-hauth-cut-lrec-written")
 FEATURES = {"normal": "native-tpm-crb", "absent": "test-tpm-crb-absent",
             "loader-probe": "native-tpm-crb", "loader-rng": "native-tpm-crb",
             "loader-hauth": "native-tpm-crb", "loader-hauth-no-rng": "native-tpm-crb",
-            **dict.fromkeys(SEED, "native-tpm-crb")}
+            **dict.fromkeys(SEED, "native-tpm-crb"),
+            **dict.fromkeys(ANCHOR_READ_CASES, "native-tpm-s7-anchor"),
+            **dict.fromkeys(ANCHOR_EXTEND_CASES, "test-tpm-s7-anchor-extend")}
 # B03 REL-05 S6 step 1: firmware TCG2/RNG before EBS, then the normal kernel case.
 # loader-hauth (M1-HAUTH BOUND, TEST): the probe, then provisioning on boot 0 and
 # verification on boot 1 of the same swtpm state.
 LOADER = {"loader-probe": "tpm-loader-probe-test", "loader-rng": "tpm-loader-probe-test",
-          **dict.fromkeys(("loader-hauth", "loader-hauth-no-rng", *SEED), "tpm-hauth-provision-test")}
+          **dict.fromkeys(("loader-hauth", "loader-hauth-no-rng",
+                           *(case for case in SEED if case not in ANCHOR_CASES)),
+                          "tpm-hauth-provision-test")}
 BOOTS = {"loader-hauth": 2, "loader-hauth-unbound": 2, "loader-hauth-owner-squat-empty": 2,
          "loader-hauth-lockout-cut": 2, "loader-hauth-cleared": 2, **dict.fromkeys(CUTS, 2)}
 # Cases whose non-halt boots must provision or verify exactly like loader-hauth (or as REPAIRED).
@@ -139,8 +148,9 @@ def markers(case, boot=0):
         return LOADER_MARKERS + ("LOADER-HAUTH:BEGIN",) + HALT[case, boot][1]
     final = ("TPMCRB:ABSENT:PASS",) if case == "absent" else ("TPMCRB:RELEASED:PASS", "TPMCRB:PASS")
     hauth = hauth_markers(case, boot) if case in PROVISIONED else ()
+    anchor = ("TPMCRB:ANCHOR_SERVED:00000000000000000001",) if case in ANCHOR_CASES else ()
     # run.is_success matches in serial order: the loader prints before EBS.
-    return ((LOADER_MARKERS if case in LOADER else ()) + hauth + COMMON + final
+    return ((LOADER_MARKERS if case in LOADER else ()) + hauth + COMMON + anchor + final
             + run_ipc_wait.MARKERS[3:])
 
 
@@ -192,7 +202,16 @@ def evaluate(stdout, case, boot=0):
             result[name] = int(values[0])
     if result["BOUNDS_REJECTED"] != 7:
         raise ValueError("Adapter bounds were not fully exercised")
-    if case == "normal":
+    anchor_results = re.findall(r"^TPMCRB:ANCHOR_RESULT:([0-9]{20})$", stdout, re.M)
+    served = re.findall(r"^TPMCRB:ANCHOR_SERVED:([0-9]{20})$", stdout, re.M)
+    if case in ANCHOR_CASES:
+        if sorted(int(value) for value in anchor_results) != [ANCHOR_CASES[case], 3] or served != ["00000000000000000001"]:
+            raise ValueError("Invalid S7 anchor completion or ungranted-caller result")
+        result["ANCHOR_RESULT"] = ANCHOR_CASES[case]
+        result["ANCHOR_SERVED"] = 1
+    elif anchor_results or served:
+        raise ValueError("S7 anchor evidence in a non-S7 profile")
+    if case != "absent":
         if result["FAMILY"] != 0x322E3000 or result["WRITES"] == 0 or result["QUARANTINED"] != 0:
             raise ValueError("No completed TPM2 property query and release")
         if "TPMCRB:ABSENT:PASS" in stdout:
@@ -228,6 +247,14 @@ def check_state(case, boot, entry):
             raise ValueError("The loader changed the seeded TPM state before halting")
         return
     if seeded is None:
+        return
+    if case in ANCHOR_CASES:
+        expected = seeded
+        if case == "anchor-extend":
+            expected = seeded | {"anchor": seeded["anchor"] | {
+                "sha256": hashlib.sha256(tpm_seed.ANCHOR_NEXT).hexdigest()}}
+        if after != expected:
+            raise ValueError("The S7 anchor changed outside the one expected chain step")
         return
     # A repair sets lockoutAuth only: same HAUTH and LREC, no re-provisioning.
     if (case, boot) in REPAIRED and after != seeded | {"permanent": seeded["permanent"] | 0x4}:
@@ -336,6 +363,18 @@ def run(case):
     report = {"schema_version": 1, "passed": False, "case": case,
               "source_fingerprint_version": 3, "source_sha256": frozen,
               "scope": "fixed QEMU CRB MMIO, property query, release, isolation and missing-device refusal; loader-probe adds read-only firmware TCG2 SubmitCommand and EFI_RNG_PROTOCOL presence before EBS, loader-rng the same with a TEST virtio-rng device; loader-hauth adds TEST M1-HAUTH BOUND provisioning (HAUTH, LREC, ownerAuth, lockoutAuth) and the PCR 13 CLOSED extend in a disposable swtpm state, checked against the firmware TCG2 event log, then a second boot on that state; loader-hauth-no-rng halts after that extend without a firmware RNG and never reaches the kernel; the pre-seeded cases prepare the disposable state with raw swtpm commands first (platform HAUTH squat, foreign ownerAuth, owner HAUTH squat under a foreign or the empty ownerAuth, one DA-counted failure on a removed scratch index, flipped LREC binding after a provisioning boot, power cuts after each provisioning step up to the one between the ownerAuth and lockoutAuth changes, a never-provisioned TPM and a TPM2_Clear after a provisioning boot) and record public state before and after; only boots that pin MODE:PROVISION run the TEST enrollment loader, every other HAUTH boot the verify-only loader, which halts TPM_UNENROLLED with RECOVERY:REQUIRED on an unset ownerAuth; no product keys, genesis, ACCEPTED or antirollback"}
+    if case in ANCHOR_READ_CASES:
+        report["scope"] = ("REL-05 S7 slice 1, TEST-only domain-0 NV_Read through a live ANCHOR "
+                           "grant and private completion; seeded genesis or absent index in a "
+                           "disposable swtpm, with an ungranted caller and no TPM-state mutation. "
+                           "No domain-1 storage, extend, instance, signed enrollment, recovery "
+                           "or product acceptance is established.")
+    elif case in ANCHOR_EXTEND_CASES:
+        report["scope"] = ("REL-05 S7 slice 2, opt-in TEST-only domain-0 compare-and-extend "
+                           "over disposable swtpm, with a stale-expected refusal and ungranted "
+                           "caller. Only one fixed store digest is exercised; no domain-1 storage, "
+                           "instance, signed enrollment, recovery, hardware atomicity or product "
+                           "acceptance is established.")
     save_json(destination, report)
     try:
         report["loader_features"] = [loader(case, boot) for boot in range(BOOTS.get(case, 1))]
