@@ -969,8 +969,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
     let image = user::parse(process_elf(0)).expect("embedded user ELF");
     assert_eq!(image.entry, 0x40000000);
     kernel_enter();
-    // native-smp-m3: `smp::start` already recorded every CPU's slot (K-2).
-    #[cfg(not(feature = "native-smp-m3"))]
+    // native-smp-m3 (`smp::start`) and test-h03-audio-pcm (`snd::run`) already did this (K-2).
+    #[cfg(not(any(feature = "native-smp-m3", feature = "test-h03-audio-pcm")))]
     kernel.begin_scratch(frames);
     #[cfg(feature = "native-tpm-crb")]
     tpm_fixture::prepare(frames, &mut kernel);

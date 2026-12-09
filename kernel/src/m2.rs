@@ -185,7 +185,7 @@ extern "C" fn run() -> ! {
         paging.begin_scratch(frames);
         xhci::run(_discovery, frames, &mut paging);
     }
-    #[cfg(feature = "native-virtio-snd-probe")]
+    #[cfg(feature = "virtio-snd-transport")]
     {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);

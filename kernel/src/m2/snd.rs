@@ -1384,7 +1384,7 @@ fn quarantine(
     serial::write(b"SND:PUBLISH:REFUSED\n");
     device.check_pages(frames, paging)
 }
-
+#[cfg(not(feature = "test-h03-audio-pcm"))]
 pub fn run(frames: &mut Frames<FRAME_COUNT>, paging: &mut paging::Paging, pool: Pool) {
     serial::write(b"SND:BEGIN\n");
     let clock = Clock::calibrate().unwrap_or_else(|_| serial::fail(b"SND_PIT"));
@@ -1425,4 +1425,52 @@ pub fn run(frames: &mut Frames<FRAME_COUNT>, paging: &mut paging::Paging, pool: 
         Ok(()) => serial::write(b"SND:PASS\n"),
         Err(fault) => device.abort(fault),
     }
+}
+
+/// Row 6 (`test-h03-audio-pcm`): the device and its Prepared output stream,
+/// handed to the M3 `0xC1` arm. Empty without the fixture.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub struct Pcm {
+    device: Device,
+    stream: pcm::Stream,
+}
+
+#[cfg(feature = "test-h03-audio-pcm")]
+static mut PCM: Option<Pcm> = None;
+
+/// Row 6 bring-up, IF=0 on one CPU before `m3::start` (B1-c): locate,
+/// attach, initialize, open and configure the stream. Without the fixture
+/// `PCM` stays empty, so every `0xC1` is refused.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn run(frames: &mut Frames<FRAME_COUNT>, paging: &mut paging::Paging, pool: Pool) {
+    serial::write(b"SND:BEGIN\n");
+    let clock = Clock::calibrate().unwrap_or_else(|_| serial::fail(b"SND_PIT"));
+    // SAFETY: CPL0, one CPU with IF=0 before `m3::start`; m3.rs excludes
+    // SMP and the other PCI probes from this profile.
+    let mut pci = Pci(unsafe { Mechanism1::new() });
+    if !matches!(locate(&mut pci), Located::Fixture) {
+        serial::write(b"SND:ABSENT\n");
+        return;
+    }
+    let mut device = Device::attach(pci, frames, paging, pool, clock).unwrap_or_else(|fault| {
+        serial::write(b"SND:FAULT:");
+        serial::write(fault.code());
+        serial::write(b"\n");
+        serial::fail(b"SND")
+    });
+    match device.initialize() {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(fault) => device.abort(fault),
+    }
+    let mut stream = match device.open_stream() {
+        Ok(stream) => stream,
+        Err(fault) => device.abort(fault),
+    };
+    if let Err(fault) = device.configure(&mut stream) {
+        device.abort(fault);
+    }
+    // SAFETY: single CPU, IF=0, before `m3::start`: no other access exists.
+    unsafe { core::ptr::addr_of_mut!(PCM).write(Some(Pcm { device, stream })) };
+    serial::write(b"SND:PCM:READY\n");
 }
