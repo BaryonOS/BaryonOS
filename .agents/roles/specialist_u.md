@@ -31,6 +31,7 @@ Tool class: `builder`
 ## Handoff
 Canonical state: `docs/handoffs/UI-U/CURRENT.md` plus the `HANDOFF U` comment on each landed U PR and the plan comments on the tracking issues (#541, #589).
 - Live handoff: the newest `HANDOFF U` comment; trust rules, required fields, update moments, context rotation and resume checks: `docs/handoffs/README.md`.
+- Continuity: closed development cycle, guard-led resume and controlled reset (owner, 9 December 2026): `docs/handoffs/README.md`, "Specialist continuity and the closed development cycle".
 
 ## Graphify recall
 - "UI-U"

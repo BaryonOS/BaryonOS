@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "43845274fc8b11d8002fed8aa487fe9962a36b94",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/j10-evidence-20261204",
+  "task": "Enumerate EFI modules in the exact OVMF code image and bound parser coverage.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The selected OVMF code hash resolves to a 7-Zip UEFIf listing with 126 EFI entries and 103 distinct names; an unparsed tail and module-to-source/linked-library reconciliation remain open. No R03/EU-06/EU-08 criterion is accepted or reopened."
+}
