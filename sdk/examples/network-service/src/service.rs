@@ -601,22 +601,34 @@ fn run() -> ! {
         bridge.step(&mut service, tick);
         bump(408);
         if dhcp {
-            let address = service
+            let lease = service
                 .dhcp_configuration(tick)
                 .unwrap_or_else(|_| fail(39))
-                .map(|lease| u64::from(u32::from_be_bytes(lease.address)));
+                .map(|lease| {
+                    let gateway = lease.routers().first().copied().unwrap_or([0; 4]);
+                    (lease.address, lease.prefix_len, gateway)
+                });
+            let address = lease.map(|(address, _, _)| u64::from(u32::from_be_bytes(address)));
             if address != leased {
+                // The resident report words (584 current address, 688/696
+                // router and prefix, 704 even when consistent), so the window
+                // session's C4 TEST profiles read the same status record.
+                let (_, prefix, gateway) = lease.unwrap_or(([0; 4], 0, [0; 4]));
+                bump(RESIDENT_SEQUENCE);
+                support::put(584, address.unwrap_or(0));
+                support::put(RESIDENT_GATEWAY, u64::from(u32::from_be_bytes(gateway)));
+                support::put(RESIDENT_PREFIX, u64::from(prefix));
                 if let Some(address) = address {
                     bump(560);
                     if support::word(576) == 0 {
                         support::put(576, address);
                     }
-                    support::put(584, address);
                     support::put(616, tick);
                 } else {
                     bump(568);
                     support::put(592, tick);
                 }
+                bump(RESIDENT_SEQUENCE);
                 leased = address;
             }
             support::put(600, bridge.dhcp.as_ref().map_or(0, |e| e.draws));

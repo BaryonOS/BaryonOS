@@ -23,7 +23,7 @@ const POLICY: usize = 6;
 const CALC: usize = 7;
 /// Boot slots: the eight roles, plus the resident network service when enabled.
 const SLOTS: usize = if cfg!(feature = "native-window-session-net") {
-    9
+    9 + 2 * (cfg!(feature = "test-window-session-net-resolve") as usize)
 } else {
     8
 };
@@ -177,7 +177,7 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         POLICY => include_bytes!(env!("NOS_INPUT_POLICY_ELF")),
         CALC => include_bytes!(env!("NOS_CALCULATOR_ELF")),
         #[cfg(feature = "native-window-session-net")]
-        net::NET => NETWORK_SERVICE_ELF,
+        net::NET..=net::LAST => net::elf(slot),
         _ => panic!("window manifest image outside fixed roles"),
     }
 }
@@ -715,7 +715,7 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         }
         MATERIAL | CALC => require(s.last_event.code == 0, b"APP_EXIT"),
         COMP => {} // Only init may decide whether/when to replace this group.
-        _ => fail(b"CRITICAL_SERVICE_EXIT"),
+        _ => other_exit(s, slot),
     }
 }
 pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64) {
@@ -1135,4 +1135,15 @@ pub(super) fn poll(s: &mut State) {
     );
     serial::write(b"HID:CLEANUP:PASS\nHID:CASE:PASS\nM1:PASS\n");
     serial::exit(0x10)
+}
+
+/// Exit of a slot outside the fixed roles. Only the C4 TEST profiles have
+/// network slots that may exit (window_net.rs); otherwise it is critical.
+#[inline(always)]
+fn other_exit(_s: &State, _slot: usize) {
+    #[cfg(feature = "test-window-session-net-resolve")]
+    if net::exit(_s, _slot) {
+        return;
+    }
+    fail(b"CRITICAL_SERVICE_EXIT")
 }

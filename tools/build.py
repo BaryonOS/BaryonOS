@@ -65,7 +65,9 @@ NETWORK_LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm", "
 TCP_SYSTEM_FEATURES = ("native-system-tcp", "test-system-tcp-recover")
 MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "native-memory-peer", "native-memory-oom")
 # FR-N01 Friday candidate: the window session plus the resident DHCP network service.
-WINDOW_NET_FEATURES = ("native-window-session-net",)
+# C4 TEST profiles add two IPC-only network clients (slots 9 and 10).
+WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-session-net-link")
+WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_NET_CLIENT_FEATURES)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "test-window-session-readonly", "test-window-session-readonly-mode")
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
@@ -387,9 +389,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env, qsim_report = build_materiaal_users(probe=kernel_feature not in ("native-system-materiaal", "native-system-session-preview", *WINDOW_FEATURES), window_session=kernel_feature in WINDOW_FEATURES, fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe", "test-window-session-readonly", "test-window-session-readonly-mode"), session_preview=kernel_feature=="native-session-route", hid_probe=kernel_feature=="native-hid-input-probe")
         if kernel_feature in WINDOW_NET_FEATURES:
             from build_users import inspect_user
-            service = build_network_service()["network_service"]
-            extra_env["NOS_NETWORK_SERVICE_ELF"] = str(service.resolve())
-            qsim_report["network_service"] = {"sha256": sha256(service), "elf": inspect_user(service)}
+            users = build_network_service()
+            for name in ("network_service", "network_client")[:2 if kernel_feature in WINDOW_NET_CLIENT_FEATURES else 1]:
+                extra_env[f"NOS_{name.upper()}_ELF"] = str(users[name].resolve())
+                qsim_report[name] = {"sha256": sha256(users[name]), "elf": inspect_user(users[name])}
     elif kernel_feature == "native-display-probe":
         from run_display_probe import build_users as build_display_users
         extra_env, qsim_report = build_display_users()
