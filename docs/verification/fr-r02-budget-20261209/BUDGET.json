@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "criterion": "R02",
+  "requirement": "FR-R02: one hundred cold starts and 24 hours of combined product use on a stable final image",
+  "owner": "R",
+  "frozen": "Committed before the first measured FR-R02 run. Limits are never relaxed after a run; a change goes into a new dated directory and may only tighten.",
+  "basis": "Set in advance from the product requirement and the 27 Nov 2026 R02-L1 rules (VM numbers are regression guards fixed before measuring, never derived from what a candidate reaches). Owner decision #530 c7553419736: 100 cold starts and the full 24 h on exactly C6; C4's 24 h is regression and reference evidence only.",
+  "scope": "Virtual machine tests only (KVM on the local host). Physical HW-FR/HW-AI acceptance stays open separately. Host timings are not input-to-display latency.",
+  "image": {
+    "input": "The packaged Windows-QEMU product bundle of the candidate, verified against its manifest.json SHA-256 values before the first boot",
+    "launcher_parity": "Machine, CPU, vCPU count, RAM and devices exactly as the bundle launcher; only -accel kvm, -display none, the serial file and a private QMP socket differ",
+    "probe_images": "Not allowed: -probe and TEST features never count for FR-R02"
+  },
+  "cold_starts": {
+    "count": 100,
+    "candidates": [
+      "C3",
+      "C6"
+    ],
+    "state": "One OVMF_VARS and one volume image carried across all boots of a series, created from the bundle templates",
+    "ready_marker": "WINDOW:INITMASK:00000000000000000031 (all initial session processes started)",
+    "guest_failure_markers": [
+      "WINDOW:FAIL:",
+      "PANIC",
+      ":FAIL",
+      "NUL byte in serial"
+    ],
+    "boot_timeout_s": 30,
+    "ready_p95_max_s": 15.0,
+    "percentiles": "nearest-rank over all boots, no outliers removed, no retries; the first failing boot ends the series as FAIL",
+    "required_passes": 100,
+    "stop": {
+      "key": "QMP send-key f10, the product Afsluiten path (CONTROL [9], K #1015); the guest must leave QEMU with raw exit 0 within stop_timeout_s. ACPI system_powerdown is not used: the kernel has no power-button path (K, 9 Dec)",
+      "quit": "QMP quit when the image has no product shutdown; recorded per boot as a host stop, not a clean guest shutdown",
+      "stop_timeout_s": 30
+    },
+    "integrity": "After every stop the volume image is byte-identical to the image before that boot (no user input means no writes) and tools/volume_disk.py analyse() decodes it strictly",
+    "screen": "One QMP screendump after the ready marker; the frame must be a complete bounded P6 image and not a single colour",
+    "isolation": {
+      "cpu_pinning": "Each VM is pinned with taskset to its own host cores; cold-start and 24 h VMs never share cores, disks or output directories",
+      "foreign_load_max": 0.1,
+      "rule": "Mean busy share of the pinned cores not caused by this QEMU process, per boot. Above the limit the series is invalid and is run again without the parallel run; it is never filtered"
+    },
+    "host_resource_log": "Per boot: QEMU VmRSS and VmHWM, utime+stime, ready time, stop time, host load average"
+  },
+  "endurance_24h": {
+    "duration_h": 24,
+    "candidates": {
+      "C4": "regression and reference evidence only",
+      "C6": "acceptance run"
+    },
+    "workload_cycle": "Repeated QMP input on the product image: create, edit, save and reopen documents; search; calculator; lock and unlock; network requests once the network coupling is in the image; a cold restart every 2 h",
+    "data_integrity": "S soak_check(image, previous, confirmed) on the stopped image after every restart; every confirmed save present with exact content_sum and length; any FAIL stops the run",
+    "full_storage": "At least once per run: fill to the quota; the user sees a Full error and no confirmed save is lost",
+    "network_failures": "Agreed with N on 9 Dec: QMP set_link net off for 60 s, then on, every 2 h, no guest hooks. Each cycle must produce a NET:STATUS record with IPV4=0 and WITHDRAWALS+1, then one with the lease restored and LEASES+1 (WITHDRAWALS == LEASES-1), without a restart. If the product link watch is not in the image the leg is reference only and recorded as 'link watch missing', never a pass. The unreachable-resolver leg joins only when a resolving product client is in the image",
+    "memory_growth_after_warmup": "After the first hour, guest used memory and QEMU VmRSS each grow by at most 5 % over the remaining 23 h (least-squares slope)",
+    "guest_resource_readout": "K's product readout (agreed 9 Dec, lands with #1015 before C4): every 10 s of scheduler time one line per live process, RES:<tick>:<free_frames>:<used_frames>:<slot>:<pid>:<cpu_ticks>:<handles>, decimal, 4 KiB frames; lines with one tick form one sample. Without it this row is missing evidence, never passed",
+    "interaction_latency": "p50/p95 per interaction class, nearest-rank; the KVM regression guard of docs/verification/r02-u02-protocol-20261202 applies; tier-1 targets are judged on physical hardware only",
+    "failures_allowed": 0
+  },
+  "release_table": "FR-R02 stays IN PROGRESS until both C6 runs are complete and their raw logs are checked"
+}
