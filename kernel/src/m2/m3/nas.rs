@@ -667,6 +667,7 @@ pub(super) fn manifest(s: &mut State) {
             );
         }
     }
+    guest_volume_words(s, [guest_volume, guest_volume_reply, volume]);
     // #110: the cold guest receives the exact boot-1 pair; a normal guest
     // must start without one, so a normal run can never be fed tokens.
     match (RECOVER, replay::read()) {
@@ -1174,4 +1175,11 @@ fn guest_volume_authority(
             }),
         b"CLIENT_AUTHORITY",
     );
+}
+/// ADR-P02-GUEST-VOLUME-20261209 item 1: guest words 88/96/184 mirror the NAS's
+/// volume client layout (SEND, reply RECV, volume PID), here for domain 1.
+fn guest_volume_words(s: &State, [send, reply, volume]: [u64; 3]) {
+    for (offset, value) in [(88, send), (96, reply), (184, volume)] {
+        put(s, GUEST, offset, value);
+    }
 }
