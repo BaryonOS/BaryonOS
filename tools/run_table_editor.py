@@ -57,7 +57,7 @@ def generate_oracle(directory: Path) -> dict:
     env = environment()
     env.update(CARGO_TARGET_DIR=str(private_path(TARGET / "table-editor-fixture")),
                OS_TABLE_FIXTURE_DIRECTORY=str(directory))
-    command = ["cargo", "+1.90.0", "test", "--offline", "--locked", "--manifest-path", str(MANIFEST),
+    command = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path", str(MANIFEST),
                "--test", "native_fixture"]
     with (directory / "oracle.log").open("xb") as log:
         result = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
