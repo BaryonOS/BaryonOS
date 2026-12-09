@@ -38,6 +38,14 @@ criterion is claimed.
   PR; then R03 item 2 rest (tools, firmware, fonts, models) and item 3 (SBOM
   bound to the image link set and a release build in CI). #825 stays NO-GO
   until option A.
+- **J review gate for R03 item 3** (agreed with J, 9 December 12:06Z): J's
+  election record cites the registry licence record by its SHA-256 on main
+  after landing (signal J if it differs from `76d2cd3f…`). For the reissued
+  OVMF-only bundle R delivers the exact file list with SHA-256, the strace
+  open-set as a raw log (basis for "no SeaBIOS access"), and the OVMF version
+  that actually ships; a version other than 2024.02-2ubuntu0.10 makes J redo
+  the J-20 module and licence reconciliation for that binary. The Linux-host
+  OVMF-only run used the host's OVMF 2025.11, not the bundled build.
 - **Budgets:** tier-1 targets are binding (`ADR-R02-L1-BUDGETS-20261127`);
   profile-bound technical budgets are delegated to R with the recorded
   consultations, frozen before each measurement and never relaxed after a
