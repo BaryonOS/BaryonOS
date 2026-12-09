@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "3f62c5fa408a3603e87972f5032b07dc81ae6b1c",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l04-window-session-qsim-20261209",
+  "criteria": [
+    "L02"
+  ],
+  "task": "FR-L04 Q1+Q3: additive kernel feature native-window-session-qsim runs the existing ring-3 qsim job service (reference circuits, cancellation, work budget, paged results) as two extra processes in the native window session; a job end or failure reclaims only the job; new runner tools/run_window_qsim.py with QEMU evidence (raw exit 33). Default, native-qsim-job, native-window-session and native-window-session-hidpi kernel images byte-identical.",
+  "previous_score": 46,
+  "summary": "Score unchanged. Native coupling of the existing simulator into the desktop session under QEMU; no launcher entry yet (U, Q2), failure paths implemented but not run natively, no CI job yet."
+}
