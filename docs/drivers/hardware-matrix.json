@@ -118,10 +118,11 @@
     {
       "id": "OD-HW-POWER",
       "decision": "Physical power profile: S3 wake source (power button, RTC alarm or keyboard/USB), battery and thermal scope.",
-      "status": "open",
+      "status": "decided",
       "blocks": [
         "H05-S3"
-      ]
+      ],
+      "reference": "ADR-HW-PRIVACY-ISOLATION-20261202"
     }
   ],
   "profiles": [

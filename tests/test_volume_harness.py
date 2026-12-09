@@ -45,7 +45,8 @@ class VolumeStageTables(unittest.TestCase):
         self.assertTrue({"install", "install-recover", "install-cut"} <= cases)
         for case, parent in plan:
             self.assertIn(case, rv.FEATURE)
-            self.assertTrue(case in rv.CUT_MARKER or case in rv.CASE_MARKER, case)
+            # A red control has no pass marker; it is judged by its specified failure (rv.RED).
+            self.assertTrue(case in rv.CUT_MARKER or case in rv.CASE_MARKER or case in rv.RED, case)
             if parent is None:
                 self.assertIn(case, rv.FRESH)
             else:
