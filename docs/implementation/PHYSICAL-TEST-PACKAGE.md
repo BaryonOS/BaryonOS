@@ -185,7 +185,7 @@ replace a required step.
 | N | N-O1, N-O2 (N01–N04 acceptance is virtual) |
 | P | P-R1 to P-R4, P-O1, P-O2 |
 | R | R-R1 to R-R3, R-O1 to R-O3 |
-| S | Not yet received. Storage rows FR-O01 to FR-O08 run in the integrated HW-FR pass; FR-O08 writes a physical target only after specific authorisation. |
+| S | None: S09 runs on host and QEMU. Storage rows FR-O01 to FR-O08 run in the integrated HW-FR pass; FR-O08 writes a physical target only after specific authorisation. |
 | U | U-R1, U-O1, U-O2 |
 
 A track proposes a change by message to Specialist H or by a comment on #564. H
