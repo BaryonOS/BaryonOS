@@ -202,8 +202,10 @@ jobs:
             scale: 1
             probe_feature: native-window-session-probe
             proof: native-window-library-write-proof
-            # 4 x 900 s harness (write, cold, read-only refusal, read-only mode) + 2 x 5 min for the two
-            # read-only profile builds + 5 min setup; owner cap 75 min (#719, #902). Measured leg: ~8 min.
+            # Owner cap 75 min (#719, #902). Four 900 s harness runs (write, cold, read-only refusal,
+            # read-only mode) plus three profile builds and setup exceed 75 min only if every run hits its
+            # deadline; a harness timeout fails the step and skips the rest, so the cap holds. Measured leg
+            # before the mode step: about 6 min; the mode step adds about 2 min.
             timeout: 75
           - leg: switcher-scale1
             mode: switcher
@@ -504,7 +506,8 @@ jobs:
           root = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
           leg = os.environ["NOS_WINDOW_LEG"]
           scale = int(os.environ["NOS_WINDOW_SCALE"])
-          # Each leg owns one build directory; the library leg holds two runs.
+          # Each leg owns one build directory; the library leg holds four runs, the read-only
+          # leaves in their own sibling directories.
           plans = {"native-scale1": {"primary": (1, "native")},
                    "native-scale2": {"primary": (2, "native")},
                    "library": {"primary": (1, "library-write"), "library-cold": (1, "library-cold"),
