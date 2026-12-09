@@ -83,6 +83,10 @@ portable target library build. The linked native TLS principal, authorized
 native entropy, identity custody, trusted time, certificate verification and
 independent review of the native integration remain open.
 
+## P3 test-certificate profile
+
+The optional `p3-test` feature enables the [P3 test-certificate profile](../../docs/implementation/N03-P3-TEST-PEERS.md).
+
 ## Original platform-adapter baseline
 
 Task `TL-NET-TLS-PORT-1`, base `94c8908` plus the unchanged CORE time port
