@@ -27,6 +27,16 @@ withdraws the lease (the status record drops address and router), libslirp
 leases again and app A resolves afresh. Both end with the kernel's own
 WINDOWNET:CASE:PASS and raw QEMU exit 33; they are TEST profiles, not the
 product image.
+
+`--case product-link` and `--case no-nic` boot the product image itself
+(native-window-session-net or -release only) and, like the default case, end
+with a runner stop of a still-running session. product-link: after the first
+libslirp lease, one QMP set_link off, the withdrawn status record (address,
+router and prefix 0, WITHDRAWALS 1), set_link on and the re-lease (LEASES 2);
+the service follows the carrier through syscall 0x74 (FR-R02 link cycle,
+one cycle only). no-nic: QEMU without any NIC (`-nic none`); the service must
+degrade instead of exiting (B C2 on #998): only the all-zero NIC=0 status
+record, no failure marker and QEMU still running after a 10 s settle.
 """
 from __future__ import annotations
 import argparse
@@ -50,13 +60,16 @@ import volume_disk
 import network_slirp_oracle as slirp
 from network_slirp_oracle import namespace_ids
 from run_net_link import check_qmp
-from run_network_dhcp import SLIRP_LINK, SlirpLinkHandshake, evaluate_scripted, require_user_namespace
+from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
+                              require_user_namespace)
 
 # The -release profile (R, C4) folds green product features onto -net; nothing else is accepted.
 FEATURES = ("native-window-session-net", "native-window-session-release")
 # C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
-CASES = {"default": FEATURES, "resolve": ("test-window-session-net-resolve",),
-         "link": ("test-window-session-net-link",)}
+CASES = {"default": FEATURES, "product-link": FEATURES, "no-nic": FEATURES,
+         "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",)}
+# Product-image cases: runner-stopped while the session still runs.
+PRODUCT = ("default", "product-link", "no-nic")
 MODES = {"resolve": 15, "link": 12}
 LOADER = "desktop-mode"
 SERIAL_LIMIT = 4 * 1024 * 1024
@@ -71,6 +84,13 @@ NETWORK = ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
 FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
 # After the first lease record the session must keep running this long, failure-free (B C1).
 SETTLE_S = 5.0
+# no-nic: the degraded service must keep the session alive this long after the NIC=0 record.
+NO_NIC_SETTLE_S = 10.0
+# product-link: the first lease, its withdrawal at the down edge, the re-lease after the up edge.
+PRODUCT_WITHDRAWN = dict(EXPECTED, IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
+PRODUCT_LINK = [EXPECTED, PRODUCT_WITHDRAWN, dict(EXPECTED, LEASES=2, WITHDRAWALS=1)]
+# no-nic: no NIC at all, so the kernel's broker is offline and nothing is ever leased.
+NO_NIC = dict.fromkeys(EXPECTED, 0)
 # N02 address plan (network_slirp_oracle.arguments): lease .15, router .1.
 SLIRP_LEASE = {"NIC": 1, "IPV4": 0xC000020F, "GATEWAY": 0xC0000201, "PREFIX": 24, "LEASES": 1, "WITHDRAWALS": 0}
 WITHDRAWN = {"NIC": 1, "IPV4": 0, "GATEWAY": 0, "PREFIX": 0, "LEASES": 1, "WITHDRAWALS": 1}
@@ -106,6 +126,48 @@ def evaluate(serial: bytes) -> tuple[bool, str | None]:
     return True, None
 
 
+def link_order(serial: bytes) -> None:
+    """One down/up cycle in serial order: the down edge, then the withdrawn
+    record (no stale route kept), then the up edge, then the fresh lease."""
+    events = [line for line in serial.split(b"\n") if line.startswith(b"NETLINK:EVENT:")]
+    if events != LINK_EVENTS:
+        raise ValueError("kernel link events differ from one down/up cycle")
+    blocks = [m.start() for m in re.finditer(rb"NET:STATUS:BEGIN\n", serial)]
+    starts = [at for at, r in zip(blocks, records(serial)) if r.get("LEASES", 0) > 0]
+    down, up = (serial.index(event) for event in LINK_EVENTS[1:])
+    if not starts[0] < down < starts[1] < up < starts[2]:
+        raise ValueError("status records and link edges are out of order")
+
+
+def evaluate_product(case: str, serial: bytes, link_control: dict | None = None) -> tuple[bool, str | None]:
+    """Product-image verdict before the settle; the runner adds the liveness rule."""
+    if case == "default":
+        return evaluate(serial)
+    try:
+        failure = FAILURE.search(serial)
+        if failure:
+            raise ValueError(failure.group().decode(errors="replace"))
+        if b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial:
+            raise ValueError("missing manifest marker")
+        found = records(serial)
+        if case == "no-nic":
+            if NO_NIC not in found or any(r != NO_NIC for r in found):
+                raise ValueError(f"expected only the NIC=0 status record, got {found}")
+            if b"NETLINK:" in serial:
+                raise ValueError("a link line without a NIC")
+            return True, None
+        leased = [r for r in found if r.get("LEASES", 0) > 0]
+        if leased != PRODUCT_LINK:
+            raise ValueError(f"unexpected status records {leased}")
+        if link_control is None:
+            raise ValueError("no QMP link control evidence")
+        check_qmp("link", link_control, {"toggles": [False, True]})
+        link_order(serial)
+    except (ValueError, KeyError, TypeError, IndexError) as error:
+        return False, f"{type(error).__name__}: {error}"
+    return True, None
+
+
 def mismatches(manifest: dict, frozen: str, case: str = "default") -> list[str]:
     feature = [] if manifest.get("kernel_feature") in CASES[case] else ["kernel_feature"]
     return feature + [name for name, expected in (("loader_feature", LOADER), ("source_sha256", frozen),
@@ -123,7 +185,7 @@ def validate_build(frozen: str, case: str = "default") -> dict:
     kernel = private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes()
     if service.read_bytes() not in kernel:
         raise ValueError("The network service ELF is not embedded in this kernel")
-    if case != "default":
+    if case in MODES:
         client = private_path(BUILD / "users/network-service/network-client.elf", regular=True)
         if client.read_bytes() not in kernel:
             raise ValueError("The network client ELF is not embedded in this kernel")
@@ -171,16 +233,7 @@ def evaluate_case(case: str, serial: bytes, raw_exit: int | None, wire: dict, or
                     or not oracle.get("request_ok") or not oracle.get("response_sent")):
                 raise ValueError("app B's one HTTP exchange is missing at the oracle")
             check_qmp("link", link_control, {"toggles": [False, True]})
-            events = [line for line in serial.split(b"\n") if line.startswith(b"NETLINK:EVENT:")]
-            if events != LINK_EVENTS:
-                raise ValueError("kernel link events differ from one down/up cycle")
-            # Serial order: the down edge, then the withdrawn record (no stale
-            # route kept), then the up edge, then the fresh lease.
-            blocks = [m.start() for m in re.finditer(rb"NET:STATUS:BEGIN\n", serial)]
-            starts = [at for at, r in zip(blocks, records(serial)) if r.get("LEASES", 0) > 0]
-            down, up = (serial.index(event) for event in LINK_EVENTS[1:])
-            if not starts[0] < down < starts[1] < up < starts[2]:
-                raise ValueError("status records and link edges are out of order")
+            link_order(serial)
         else:
             scripted = oracle.get("scripted_resolver") or {}
             positive = dict(query=0, name=slirp.NAME, parsed=True, truncated=False, rcode=0,
@@ -239,24 +292,26 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
                           "serial=NOS-SYSTEM-TEST"]
-    if case == "default":
+    if case in ("default", "product-link"):
         command += NETWORK
+    elif case == "no-nic":
+        command += ["-nic", "none"]
     else:
         command += slirp.arguments("slirp.pcap")
-    if case == "link":
+    if case in ("link", "product-link"):
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
-    if case != "default":
+    if case not in PRODUCT:
         return run_case(case, command, directory, env, timeout, parent_namespaces,
                         dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
                              source_sha256=frozen, qemu_sha256=sha256(qemu), command=command,
                              run_directory=str(directory), expected=LEASED[case], scope=SCOPES[case],
                              error=None, records=[], raw_qemu_exit=None))
-    report = dict(schema_version=1, passed=False, native_gate=False, feature=feature, source_sha256=frozen,
-                  qemu_sha256=sha256(qemu), command=command, run_directory=str(directory), expected=EXPECTED,
-                  scope="boot smoke: window session plus resident DHCP service on QEMU user networking "
-                        "(libslirp) in a private loopback-only namespace; runner-stopped, no app network path, "
-                        "no internet, no hardware",
-                  error=None, records=[], raw_qemu_exit=None)
+    report = dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
+                  source_sha256=frozen, qemu_sha256=sha256(qemu), command=command, run_directory=str(directory),
+                  expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC}[case],
+                  scope=PRODUCT_SCOPES[case], error=None, records=[], raw_qemu_exit=None)
+    settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
+    control = ProductLinkHandshake(directory, time.monotonic() + timeout) if case == "product-link" else None
     start = time.monotonic()
     settled = None
     alive = False
@@ -270,10 +325,15 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
                 if FAILURE.search(serial):
                     break
-                if settled is None and evaluate(serial)[0]:
-                    settled = time.monotonic() + SETTLE_S
+                if control is not None:
+                    control(serial, process)
+                evidence = control.evidence() if control is not None else None
+                if settled is None and evaluate_product(case, serial, evidence)[0]:
+                    settled = time.monotonic() + settle
                 if settled is not None and time.monotonic() >= settled:
                     break
+        except (OSError, RuntimeError, ValueError) as error:
+            report["control_error"] = f"{type(error).__name__}: {error}"
         finally:
             # The window session never ends by itself: a QEMU exit means a halt.
             alive = process.poll() is None
@@ -284,16 +344,55 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+            if control is not None:
+                control.close()
     path = directory / "serial.txt"
     serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
-    passed, error = evaluate(serial)
+    link_control = control.evidence() if control is not None else None
+    passed, error = evaluate_product(case, serial, link_control)
+    if report.get("control_error"):
+        passed, error = False, report["control_error"]
     if passed and not (alive and settled is not None and time.monotonic() >= settled):
         passed, error = False, f"QEMU exited by itself ({process.returncode}) or the run ended before settling"
     report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
-                  raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3))
-    publish_json(BUILD / "window-session-net-report.json", report)
-    print(json.dumps({k: report[k] for k in ("passed", "error", "run_directory", "duration_s")}), flush=True)
+                  raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3),
+                  link_control=link_control)
+    name = "window-session-net-report.json" if case == "default" else f"window-session-net-{case}-report.json"
+    publish_json(BUILD / name, report)
+    print(json.dumps({k: report[k] for k in ("passed", "error", "alive_at_stop", "raw_qemu_exit", "run_directory",
+                                             "duration_s")}), flush=True)
     return report
+
+
+PRODUCT_SCOPES = {
+    "default": "boot smoke: window session plus resident DHCP service on QEMU user networking "
+               "(libslirp) in a private loopback-only namespace; runner-stopped, no app network path, "
+               "no internet, no hardware",
+    "product-link": "product image: the default boot smoke plus one QMP set_link off/on of the libslirp netdev; "
+                    "the resident service withdraws and re-acquires its lease through syscall 0x74; "
+                    "runner-stopped, one cycle only (not the FR-R02 24 h run), no internet, no hardware",
+    "no-nic": "product image without any NIC (-nic none): the resident service degrades instead of exiting "
+              "and the session keeps running (B C2 on #998); runner-stopped, no hardware"}
+
+
+class ProductLinkHandshake(LinkHandshake):
+    """product-link poll hook, gated on the kernel's status records only: link
+    off after the first lease, on after the withdrawn record, done at the re-lease."""
+
+    def __init__(self, run_dir, deadline, connect=None):
+        super().__init__(None, run_dir, deadline, connect)
+        self.phase = "wait-lease"
+
+    def __call__(self, serial, process):
+        leased = [r for r in records(serial) if r.get("LEASES", 0) > 0]
+        if self.phase == "wait-lease" and leased[:1] == PRODUCT_LINK[:1]:
+            self.toggle(False, process)
+            self.phase = "wait-withdrawn"
+        elif self.phase == "wait-withdrawn" and leased[1:2] == PRODUCT_LINK[1:2]:
+            self.toggle(True, process)
+            self.phase = "wait-release"
+        elif self.phase == "wait-release" and leased[2:3] == PRODUCT_LINK[2:3]:
+            self.phase = "done"
 
 
 SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profile network service and two IPC-only "
@@ -367,7 +466,8 @@ if __name__ == "__main__":
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--case", choices=tuple(CASES), default="default",
-                        help="default: product boot smoke; resolve/link: C4 TEST profiles ending in raw exit 33")
+                        help="default: product boot smoke; product-link/no-nic: product link cycle and no-NIC "
+                             "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33")
     parser.add_argument("--inside", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.inside:
