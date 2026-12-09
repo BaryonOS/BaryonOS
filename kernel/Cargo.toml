@@ -16,9 +16,12 @@ milestone-m2 = []
 if0-device-window = []
 # H02: isolated single-CPU QEMU VT-d/xHCI DMA gate; no service/IRQ authority.
 native-xhci-probe = ["milestone-m2", "if0-device-window", "dep:pci-core", "dep:driver-core", "dep:nieuw-os-xhci"]
+# Internal: the virtio-snd transport (pinned bounce pool, bring-up, TX path).
+# Not a profile; it grants no device capability. Select a profile below.
+virtio-snd-transport = ["if0-device-window", "dep:pci-core", "dep:nieuw-os-virtio-snd"]
 # H03-T3a: kernel-only virtio-snd PCM output fixture (QEMU virtio-sound-pci at
 # 00:08.0, IF0, polling). No syscall, ring-3 path or capability.
-native-virtio-snd-probe = ["milestone-m2", "if0-device-window", "dep:pci-core", "dep:nieuw-os-virtio-snd"]
+native-virtio-snd-probe = ["milestone-m2", "virtio-snd-transport"]
 test-snd-fence-reinit = ["native-virtio-snd-probe"]
 test-snd-quarantine = ["native-virtio-snd-probe"]
 native-usb-hid-probe = ["native-xhci-probe", "dep:nieuw-os-usb-core"]
