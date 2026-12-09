@@ -1,0 +1,198 @@
+# B03 PCR 13 revival probe, part 1 (O-1): PCR 4 prediction
+# OVMF code image: OVMF_CODE_4M.fd sha256 0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730
+# QEMU machine: pc-q35-10.0
+# loader A: 29696 bytes, file sha256 0065fdf6899b18282f517e265d33db97743126f744f0e0bc9accf2c09e274625, PE32+, NumberOfRvaAndSizes 16, Certificate Table entry (0, 0)
+#   section .text     PointerToRawData 0x00400 SizeOfRawData 26112
+#   section .rdata    PointerToRawData 0x06A00 SizeOfRawData 1536
+#   section .data     PointerToRawData 0x00000 SizeOfRawData 0
+#   section .eh_fram  PointerToRawData 0x07000 SizeOfRawData 512
+#   section .reloc    PointerToRawData 0x07200 SizeOfRawData 512
+# loader B: file offset 0x6A98 in section .rdata: 0x43 'C' -> 0x58 'X' (string LOADER_PANIC)
+# loader B_RET: entry RVA 0x3B80 = file offset 0x2F80 in section .text: 11 bytes -> 48b80e00000000000080c3 (movabs rax, EFI_NOT_FOUND; ret)
+# A: file sha256 0065fdf6899b18282f517e265d33db97743126f744f0e0bc9accf2c09e274625
+#   Authenticode sha1   5eb894d5f9b36d00e2a407fa77020610ea95b4ba
+#   Authenticode sha256 9fa4aeef0ffb114f44ed283c283c76eefc07c3e7fb74f2d3828de29064f88689
+#   Authenticode sha384 d2b73331b5d7c93ced544ea4f35e70294ed4a62d72e4240a962d5394e7ff7ecc9bca5ce2108465d9917e371030a7677a
+#   Authenticode sha512 12d4cdae93945c74e7216d95a6151b7ac5fa84164b54630d425d367d7670597b1449c6eae45754245e7e8f0744dcf55e72d9f1d43adf933ee5cc75a7b465667b
+# B: file sha256 d0a992d15295c6c882c61ddef1132a4b3dac2d4c17b2c5217669f587bb67af02
+#   Authenticode sha1   2c7fff74ccc1146e57dee4fb6fb6c40b24d0d77d
+#   Authenticode sha256 8d50dd91fc5c28fff90e42eb51f04cd9dfea701b56a36f0da8941e94a804643f
+#   Authenticode sha384 0fffb29eebd21583fbe7e08eb0787ea7331b065b939ac72c09304725cec9f6232de4d86b0780cfc1722ac1f2e19d04db
+#   Authenticode sha512 a2314a996678368c753ea98e597c4248af287fe7057aafd830bfa19d6f9675fdd98c72134bb313715fa623c6a20bf67f406b889d31dc50b450c7247ad75f92eb
+# B_RET: file sha256 994645280f15aa5e9fa42096f878a911ca74b4a81592ff0d1494e5cf07e83272
+#   Authenticode sha1   70a4263e5e7e12707eebca8dc1ef3567f118966c
+#   Authenticode sha256 662919f5a2a8ea74fd78f523e8a613c4a8273b4af89e4bd71423e8a4b776d1d8
+#   Authenticode sha384 9c32abf2934113515d8e09b24dfe13e55079738d251799d7b6586eaa8161a45f976faf7988eb22f2d7ddd4c95eed9f6b
+#   Authenticode sha512 25d8595fcd2749da19f5ddd5054fc88b5fa9543460ecede5da692a4c1d1129abb28da447031d277be5c705e3162bebe3de7b0a08affb7535efc2c83fec56c93d
+# predicted event digests (sha256): EV_EFI_ACTION Calling = 3d6772b4f84ed47595d72a2c4c5ffd15f5bb72c7507fe26f2aaee2c69d5633ba; EV_EFI_ACTION Returning = 7044f06303e54fa96c3fcd1a0f11047c03d209074470b1fd60460c9f007e28a6; EV_SEPARATOR 00000000 = df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119
+
+### Run A1: disks in boot order ['A']
+QEMU: qemu-system-x86_64 -machine pc-q35-10.0 -accel tcg -cpu qemu64 -m 256M -nodefaults -display none -nic none -no-reboot -drive if=pflash,unit=0,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,unit=1,format=raw,file=OVMF_VARS.fd -chardev socket,id=chrtpm,path=ctl.sock -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-crb,tpmdev=tpm0 -serial file:serial.txt -device isa-debug-exit,iobase=0xf4,iosize=0x04 -monitor unix:mon.sock,server=on,wait=off -drive if=none,id=esp0,format=raw,readonly=on,file=fat:esp0 -device virtio-blk-pci,drive=esp0,bootindex=1
+QEMU exit status 35, timed out: False
+raw swtpm log (not committed): 70517 bytes, sha256 e8cd119a937260e6798d4db58bb48f5dc73e00274e3978d4d0624d3fb8bea832
+console | BdsDxe: loading Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
+console | BdsDxe: starting Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
+loader serial markers: ['M1:FAIL:KERNEL_OPEN']
+TPM commands decoded: 129; PCR_Extend per PCR: {0: 4, 1: 11, 2: 1, 3: 1, 4: 3, 5: 1, 6: 1, 7: 6}; PCR_Event/EventSequenceComplete used: False
+PCR 4 extends (observed, firmware order):
+  [0] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_EFI_ACTION Calling
+      sha1   cd0fdb4531a6ec41be2753ba042637d6e5f7f256
+      sha256 3d6772b4f84ed47595d72a2c4c5ffd15f5bb72c7507fe26f2aaee2c69d5633ba
+      sha384 77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71
+      sha512 03020279c5ea3676d6630c82a9931343225e8eab81529b65c786aeb6a445d3852a34dd193178f938b6b47345a72d4b647df309c971f7c02f0ede296a136a1086
+  [1] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_SEPARATOR 00000000
+      sha1   9069ca78e7450a285173431b3e52c5c25299e473
+      sha256 df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119
+      sha384 394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0
+      sha512 ec2d57691d9b2d40182ac565032054b7d784ba96b18bcb5be0bb4e70e3fb041eff582c8af66ee50256539f2181d7f9e53627c0189da7e75a4d5ef10ea93b20b3
+  [2] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_EFI_BOOT_SERVICES_APPLICATION A
+      sha1   5eb894d5f9b36d00e2a407fa77020610ea95b4ba
+      sha256 9fa4aeef0ffb114f44ed283c283c76eefc07c3e7fb74f2d3828de29064f88689
+      sha384 d2b73331b5d7c93ced544ea4f35e70294ed4a62d72e4240a962d5394e7ff7ecc9bca5ce2108465d9917e371030a7677a
+      sha512 12d4cdae93945c74e7216d95a6151b7ac5fa84164b54630d425d367d7670597b1449c6eae45754245e7e8f0744dcf55e72d9f1d43adf933ee5cc75a7b465667b
+** CHECK PASS: PCR 4 sequence matches prediction
+final PCR 4 sha1   predicted 21edc771b1453db11f45c8294ebf7b1275fdcbdb
+                   observed  21edc771b1453db11f45c8294ebf7b1275fdcbdb
+final PCR 4 sha256 predicted 00edee3f1bf7ba46ef9e47651beacb9fa130729497a03728923486a5f6bd0fd6
+                   observed  00edee3f1bf7ba46ef9e47651beacb9fa130729497a03728923486a5f6bd0fd6
+final PCR 4 sha384 predicted d544dd3406f8ae37cc1d042280a68bb3e8c2ef25826ab080fd1b61b0c4ff3b10bd05fb1f6e85e411bf290073daa14a99
+                   observed  d544dd3406f8ae37cc1d042280a68bb3e8c2ef25826ab080fd1b61b0c4ff3b10bd05fb1f6e85e411bf290073daa14a99
+final PCR 4 sha512 predicted 4e9d6f9898aa887cb29415598c26f0451738b2ba6ebffacd1b7db73a3f3447b6aa187c161f037727e3ca4a2960e4f6d5b351439041458d6e4c382c7a9b825f38
+                   observed  4e9d6f9898aa887cb29415598c26f0451738b2ba6ebffacd1b7db73a3f3447b6aa187c161f037727e3ca4a2960e4f6d5b351439041458d6e4c382c7a9b825f38
+** CHECK PASS: final PCR 4 equals prediction (all banks)
+
+### Run A2: disks in boot order ['A']
+QEMU: qemu-system-x86_64 -machine pc-q35-10.0 -accel tcg -cpu qemu64 -m 256M -nodefaults -display none -nic none -no-reboot -drive if=pflash,unit=0,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,unit=1,format=raw,file=OVMF_VARS.fd -chardev socket,id=chrtpm,path=ctl.sock -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-crb,tpmdev=tpm0 -serial file:serial.txt -device isa-debug-exit,iobase=0xf4,iosize=0x04 -monitor unix:mon.sock,server=on,wait=off -drive if=none,id=esp0,format=raw,readonly=on,file=fat:esp0 -device virtio-blk-pci,drive=esp0,bootindex=1
+QEMU exit status 35, timed out: False
+raw swtpm log (not committed): 70517 bytes, sha256 109475d3379ba0f103c3d7bfe65bfe4014cf761bcc18725e3409142219937b60
+console | BdsDxe: loading Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
+console | BdsDxe: starting Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
+loader serial markers: ['M1:FAIL:KERNEL_OPEN']
+TPM commands decoded: 129; PCR_Extend per PCR: {0: 4, 1: 11, 2: 1, 3: 1, 4: 3, 5: 1, 6: 1, 7: 6}; PCR_Event/EventSequenceComplete used: False
+PCR 4 extends (observed, firmware order):
+  [0] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_EFI_ACTION Calling
+      sha1   cd0fdb4531a6ec41be2753ba042637d6e5f7f256
+      sha256 3d6772b4f84ed47595d72a2c4c5ffd15f5bb72c7507fe26f2aaee2c69d5633ba
+      sha384 77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71
+      sha512 03020279c5ea3676d6630c82a9931343225e8eab81529b65c786aeb6a445d3852a34dd193178f938b6b47345a72d4b647df309c971f7c02f0ede296a136a1086
+  [1] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_SEPARATOR 00000000
+      sha1   9069ca78e7450a285173431b3e52c5c25299e473
+      sha256 df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119
+      sha384 394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0
+      sha512 ec2d57691d9b2d40182ac565032054b7d784ba96b18bcb5be0bb4e70e3fb041eff582c8af66ee50256539f2181d7f9e53627c0189da7e75a4d5ef10ea93b20b3
+  [2] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_EFI_BOOT_SERVICES_APPLICATION A
+      sha1   5eb894d5f9b36d00e2a407fa77020610ea95b4ba
+      sha256 9fa4aeef0ffb114f44ed283c283c76eefc07c3e7fb74f2d3828de29064f88689
+      sha384 d2b73331b5d7c93ced544ea4f35e70294ed4a62d72e4240a962d5394e7ff7ecc9bca5ce2108465d9917e371030a7677a
+      sha512 12d4cdae93945c74e7216d95a6151b7ac5fa84164b54630d425d367d7670597b1449c6eae45754245e7e8f0744dcf55e72d9f1d43adf933ee5cc75a7b465667b
+** CHECK PASS: PCR 4 sequence matches prediction
+final PCR 4 sha1   predicted 21edc771b1453db11f45c8294ebf7b1275fdcbdb
+                   observed  21edc771b1453db11f45c8294ebf7b1275fdcbdb
+final PCR 4 sha256 predicted 00edee3f1bf7ba46ef9e47651beacb9fa130729497a03728923486a5f6bd0fd6
+                   observed  00edee3f1bf7ba46ef9e47651beacb9fa130729497a03728923486a5f6bd0fd6
+final PCR 4 sha384 predicted d544dd3406f8ae37cc1d042280a68bb3e8c2ef25826ab080fd1b61b0c4ff3b10bd05fb1f6e85e411bf290073daa14a99
+                   observed  d544dd3406f8ae37cc1d042280a68bb3e8c2ef25826ab080fd1b61b0c4ff3b10bd05fb1f6e85e411bf290073daa14a99
+final PCR 4 sha512 predicted 4e9d6f9898aa887cb29415598c26f0451738b2ba6ebffacd1b7db73a3f3447b6aa187c161f037727e3ca4a2960e4f6d5b351439041458d6e4c382c7a9b825f38
+                   observed  4e9d6f9898aa887cb29415598c26f0451738b2ba6ebffacd1b7db73a3f3447b6aa187c161f037727e3ca4a2960e4f6d5b351439041458d6e4c382c7a9b825f38
+** CHECK PASS: final PCR 4 equals prediction (all banks)
+
+### Run B: disks in boot order ['B']
+QEMU: qemu-system-x86_64 -machine pc-q35-10.0 -accel tcg -cpu qemu64 -m 256M -nodefaults -display none -nic none -no-reboot -drive if=pflash,unit=0,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,unit=1,format=raw,file=OVMF_VARS.fd -chardev socket,id=chrtpm,path=ctl.sock -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-crb,tpmdev=tpm0 -serial file:serial.txt -device isa-debug-exit,iobase=0xf4,iosize=0x04 -monitor unix:mon.sock,server=on,wait=off -drive if=none,id=esp0,format=raw,readonly=on,file=fat:esp0 -device virtio-blk-pci,drive=esp0,bootindex=1
+QEMU exit status 35, timed out: False
+raw swtpm log (not committed): 70517 bytes, sha256 f9d8ea36986d72fedb7652c8b6a15ac378868a44465ccbafd45eb42564ae3b09
+console | BdsDxe: loading Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
+console | BdsDxe: starting Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
+loader serial markers: ['M1:FAIL:KERNEL_OPEN']
+TPM commands decoded: 129; PCR_Extend per PCR: {0: 4, 1: 11, 2: 1, 3: 1, 4: 3, 5: 1, 6: 1, 7: 6}; PCR_Event/EventSequenceComplete used: False
+PCR 4 extends (observed, firmware order):
+  [0] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_EFI_ACTION Calling
+      sha1   cd0fdb4531a6ec41be2753ba042637d6e5f7f256
+      sha256 3d6772b4f84ed47595d72a2c4c5ffd15f5bb72c7507fe26f2aaee2c69d5633ba
+      sha384 77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71
+      sha512 03020279c5ea3676d6630c82a9931343225e8eab81529b65c786aeb6a445d3852a34dd193178f938b6b47345a72d4b647df309c971f7c02f0ede296a136a1086
+  [1] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_SEPARATOR 00000000
+      sha1   9069ca78e7450a285173431b3e52c5c25299e473
+      sha256 df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119
+      sha384 394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0
+      sha512 ec2d57691d9b2d40182ac565032054b7d784ba96b18bcb5be0bb4e70e3fb041eff582c8af66ee50256539f2181d7f9e53627c0189da7e75a4d5ef10ea93b20b3
+  [2] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_EFI_BOOT_SERVICES_APPLICATION B
+      sha1   2c7fff74ccc1146e57dee4fb6fb6c40b24d0d77d
+      sha256 8d50dd91fc5c28fff90e42eb51f04cd9dfea701b56a36f0da8941e94a804643f
+      sha384 0fffb29eebd21583fbe7e08eb0787ea7331b065b939ac72c09304725cec9f6232de4d86b0780cfc1722ac1f2e19d04db
+      sha512 a2314a996678368c753ea98e597c4248af287fe7057aafd830bfa19d6f9675fdd98c72134bb313715fa623c6a20bf67f406b889d31dc50b450c7247ad75f92eb
+** CHECK PASS: PCR 4 sequence matches prediction
+final PCR 4 sha1   predicted 7ac91d16e2f3ffdbe23184cbe0673f94e3c2df17
+                   observed  7ac91d16e2f3ffdbe23184cbe0673f94e3c2df17
+final PCR 4 sha256 predicted f232f4c4670737bc297cdbf6be844b63c706a373ea22dfedc07cf425ca6fbf0b
+                   observed  f232f4c4670737bc297cdbf6be844b63c706a373ea22dfedc07cf425ca6fbf0b
+final PCR 4 sha384 predicted cf4f9ee53b4fc88592c32ae661130f825c9980d9bb4e9739973c3193f12f542b3293c4b998c08bd3da1b7e61460fa9e4
+                   observed  cf4f9ee53b4fc88592c32ae661130f825c9980d9bb4e9739973c3193f12f542b3293c4b998c08bd3da1b7e61460fa9e4
+final PCR 4 sha512 predicted 5c7969e5f7219ac6406a1b2684adf52116063fa86e8005175fdd2ebd3ac99a41b20a516e32790394c894a8b96289b7dd7467fb8c29c59ff98b668f340264a7d9
+                   observed  5c7969e5f7219ac6406a1b2684adf52116063fa86e8005175fdd2ebd3ac99a41b20a516e32790394c894a8b96289b7dd7467fb8c29c59ff98b668f340264a7d9
+** CHECK PASS: final PCR 4 equals prediction (all banks)
+
+### Run BRA: disks in boot order ['B_RET', 'A']
+QEMU: qemu-system-x86_64 -machine pc-q35-10.0 -accel tcg -cpu qemu64 -m 256M -nodefaults -display none -nic none -no-reboot -drive if=pflash,unit=0,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,unit=1,format=raw,file=OVMF_VARS.fd -chardev socket,id=chrtpm,path=ctl.sock -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-crb,tpmdev=tpm0 -serial file:serial.txt -device isa-debug-exit,iobase=0xf4,iosize=0x04 -monitor unix:mon.sock,server=on,wait=off -drive if=none,id=esp0,format=raw,readonly=on,file=fat:esp0 -device virtio-blk-pci,drive=esp0,bootindex=1 -drive if=none,id=esp1,format=raw,readonly=on,file=fat:esp1 -device virtio-blk-pci,drive=esp1,bootindex=2
+QEMU exit status 35, timed out: False
+raw swtpm log (not committed): 79677 bytes, sha256 720d9259c5fc450c45d21b548052ced67bad23a1a1fafdd780be5510eb5300fa
+console | BdsDxe: loading Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
+console | BdsDxe: starting Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0)
+console | BdsDxe: failed to start Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x1,0x0): Not Found
+console | BdsDxe: loading Boot0003 "UEFI Misc Device 2" from PciRoot(0x0)/Pci(0x2,0x0)
+console | BdsDxe: starting Boot0003 "UEFI Misc Device 2" from PciRoot(0x0)/Pci(0x2,0x0)
+loader serial markers: ['M1:FAIL:KERNEL_OPEN']
+TPM commands decoded: 145; PCR_Extend per PCR: {0: 4, 1: 12, 2: 1, 3: 1, 4: 6, 5: 1, 6: 1, 7: 6}; PCR_Event/EventSequenceComplete used: False
+PCR 4 extends (observed, firmware order):
+  [0] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_EFI_ACTION Calling
+      sha1   cd0fdb4531a6ec41be2753ba042637d6e5f7f256
+      sha256 3d6772b4f84ed47595d72a2c4c5ffd15f5bb72c7507fe26f2aaee2c69d5633ba
+      sha384 77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71
+      sha512 03020279c5ea3676d6630c82a9931343225e8eab81529b65c786aeb6a445d3852a34dd193178f938b6b47345a72d4b647df309c971f7c02f0ede296a136a1086
+  [1] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_SEPARATOR 00000000
+      sha1   9069ca78e7450a285173431b3e52c5c25299e473
+      sha256 df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119
+      sha384 394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0
+      sha512 ec2d57691d9b2d40182ac565032054b7d784ba96b18bcb5be0bb4e70e3fb041eff582c8af66ee50256539f2181d7f9e53627c0189da7e75a4d5ef10ea93b20b3
+  [2] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_EFI_BOOT_SERVICES_APPLICATION B_RET
+      sha1   70a4263e5e7e12707eebca8dc1ef3567f118966c
+      sha256 662919f5a2a8ea74fd78f523e8a613c4a8273b4af89e4bd71423e8a4b776d1d8
+      sha384 9c32abf2934113515d8e09b24dfe13e55079738d251799d7b6586eaa8161a45f976faf7988eb22f2d7ddd4c95eed9f6b
+      sha512 25d8595fcd2749da19f5ddd5054fc88b5fa9543460ecede5da692a4c1d1129abb28da447031d277be5c705e3162bebe3de7b0a08affb7535efc2c83fec56c93d
+  [3] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_EFI_ACTION Returning
+      sha1   b6ae9742d3936a4291cfed8df775bc4657e368c0
+      sha256 7044f06303e54fa96c3fcd1a0f11047c03d209074470b1fd60460c9f007e28a6
+      sha384 31fddb567dadf4b80770255fa9fde526a6d33dfae40693baf1cb3f8840458e27b60fec855775ec516e6585260d772281
+      sha512 624979ac584b48161fe6a8f18199351e5acff55ba24b258180bb697c3529a04690130bf3a7adad79fca784dd1d4cae7777a13eb482f99d5cd193625672927c94
+  [4] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_EFI_ACTION Calling
+      sha1   cd0fdb4531a6ec41be2753ba042637d6e5f7f256
+      sha256 3d6772b4f84ed47595d72a2c4c5ffd15f5bb72c7507fe26f2aaee2c69d5633ba
+      sha384 77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71
+      sha512 03020279c5ea3676d6630c82a9931343225e8eab81529b65c786aeb6a445d3852a34dd193178f938b6b47345a72d4b647df309c971f7c02f0ede296a136a1086
+  [5] rc=0x000 banks=sha1,sha256,sha384,sha512 -> EV_EFI_BOOT_SERVICES_APPLICATION A
+      sha1   5eb894d5f9b36d00e2a407fa77020610ea95b4ba
+      sha256 9fa4aeef0ffb114f44ed283c283c76eefc07c3e7fb74f2d3828de29064f88689
+      sha384 d2b73331b5d7c93ced544ea4f35e70294ed4a62d72e4240a962d5394e7ff7ecc9bca5ce2108465d9917e371030a7677a
+      sha512 12d4cdae93945c74e7216d95a6151b7ac5fa84164b54630d425d367d7670597b1449c6eae45754245e7e8f0744dcf55e72d9f1d43adf933ee5cc75a7b465667b
+** CHECK PASS: PCR 4 sequence matches prediction
+final PCR 4 sha1   predicted b1c9d1697aee64c4bec67a1fec04b28dbdb17229
+                   observed  b1c9d1697aee64c4bec67a1fec04b28dbdb17229
+final PCR 4 sha256 predicted b9f11c8faf2865a21e719c05352cf12204f59209fd422854d8edbe0d68819273
+                   observed  b9f11c8faf2865a21e719c05352cf12204f59209fd422854d8edbe0d68819273
+final PCR 4 sha384 predicted 7a16f45bdaf914125e2b2e3c1d30855d8cb41e01cb15c28e9be391ab6d94a82413c9d5b151ca6c3f35379bfaaf124a7f
+                   observed  7a16f45bdaf914125e2b2e3c1d30855d8cb41e01cb15c28e9be391ab6d94a82413c9d5b151ca6c3f35379bfaaf124a7f
+final PCR 4 sha512 predicted 83821a4ef7ab2885ec0dab77dd7f26fc5f72c651dc9e1584956dd48549a9b304a9f117959b7db59b1ce26620ea259cc7c6dccd621791737b4290837a5e42fa59
+                   observed  83821a4ef7ab2885ec0dab77dd7f26fc5f72c651dc9e1584956dd48549a9b304a9f117959b7db59b1ce26620ea259cc7c6dccd621791737b4290837a5e42fa59
+** CHECK PASS: final PCR 4 equals prediction (all banks)
+
+INFO A1 and A2 full PCR_Extend streams (all PCRs) identical: True
+
+# SUMMARY
+PASS  A1: observed PCR 4 sequence == predicted ['EV_EFI_ACTION Calling', 'EV_SEPARATOR 00000000', 'EV_EFI_BOOT_SERVICES_APPLICATION A']  ['EV_EFI_ACTION Calling', 'EV_SEPARATOR 00000000', 'EV_EFI_BOOT_SERVICES_APPLICATION A']
+PASS  A1: final PCR 4 (fold of observed extends) == predicted  00edee3f1bf7ba46ef9e47651beacb9fa130729497a03728923486a5f6bd0fd6
+PASS  A2: observed PCR 4 sequence == predicted ['EV_EFI_ACTION Calling', 'EV_SEPARATOR 00000000', 'EV_EFI_BOOT_SERVICES_APPLICATION A']  ['EV_EFI_ACTION Calling', 'EV_SEPARATOR 00000000', 'EV_EFI_BOOT_SERVICES_APPLICATION A']
+PASS  A2: final PCR 4 (fold of observed extends) == predicted  00edee3f1bf7ba46ef9e47651beacb9fa130729497a03728923486a5f6bd0fd6
+PASS  B: observed PCR 4 sequence == predicted ['EV_EFI_ACTION Calling', 'EV_SEPARATOR 00000000', 'EV_EFI_BOOT_SERVICES_APPLICATION B']  ['EV_EFI_ACTION Calling', 'EV_SEPARATOR 00000000', 'EV_EFI_BOOT_SERVICES_APPLICATION B']
+PASS  B: final PCR 4 (fold of observed extends) == predicted  f232f4c4670737bc297cdbf6be844b63c706a373ea22dfedc07cf425ca6fbf0b
+PASS  BRA: observed PCR 4 sequence == predicted ['EV_EFI_ACTION Calling', 'EV_SEPARATOR 00000000', 'EV_EFI_BOOT_SERVICES_APPLICATION B_RET', 'EV_EFI_ACTION Returning', 'EV_EFI_ACTION Calling', 'EV_EFI_BOOT_SERVICES_APPLICATION A']  ['EV_EFI_ACTION Calling', 'EV_SEPARATOR 00000000', 'EV_EFI_BOOT_SERVICES_APPLICATION B_RET', 'EV_EFI_ACTION Returning', 'EV_EFI_ACTION Calling', 'EV_EFI_BOOT_SERVICES_APPLICATION A']
+PASS  BRA: final PCR 4 (fold of observed extends) == predicted  b9f11c8faf2865a21e719c05352cf12204f59209fd422854d8edbe0d68819273
+PASS  A1 and A2 PCR 4 sequences identical (determinism)  
