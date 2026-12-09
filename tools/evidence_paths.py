@@ -21,8 +21,11 @@ manifests and recorded log hashes stay internally consistent. The raw hash of a
 changed file is never published: together with the placeholder text it would let
 a reader confirm a guessed account name.
 
-Only UTF-8 text is rewritten. Binary data, symlinks and special files are left
-alone. Network evidence such as QEMU's slirp addresses or virtual MAC addresses
+Every file that is not a known binary format is treated as text: it is decoded
+as UTF-8 with ``surrogateescape``, so a stray NUL or an invalid byte in a serial
+or firmware log does not exempt the file, and every byte outside a replaced path
+is written back exactly as it was. Known binary formats (recognised by their
+magic bytes), symlinks and special files are left alone. Network evidence such as QEMU's slirp addresses or virtual MAC addresses
 is not touched; this module removes host identity, not test data.
 """
 
@@ -106,14 +109,45 @@ class Scrubber:
         return value
 
     def data(self, data: bytes) -> bytes:
-        """Scrub UTF-8 text; return any other bytes unchanged."""
-        try:
-            text = data.decode("utf-8")
-        except UnicodeDecodeError:
+        """Scrub any non-binary file; a known binary format is returned unchanged."""
+        if is_binary(data):
             return data
-        if "\x00" in text:
-            return data
-        return self.text(text).encode("utf-8")
+        return _encode(self.text(_decode(data)))
+
+
+# Magic bytes of binary formats that are never rewritten. Everything else is text,
+# including logs that contain NUL or invalid UTF-8 bytes.
+BINARY_MAGIC = (
+    b"\x7fELF",            # ELF
+    b"\x1f\x8b",           # gzip
+    b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08",  # zip
+    b"\x89PNG\r\n\x1a\n",  # PNG
+    b"\xfd7zXZ\x00",       # xz
+    b"\x28\xb5\x2f\xfd",   # zstd
+    b"QFI\xfb",            # qcow2
+)
+
+
+def is_binary(data: bytes) -> bool:
+    """Recognise a known binary format; a short text prefix alone never qualifies."""
+    if data.startswith(BINARY_MAGIC):
+        return True
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return True
+    if data[:3] == b"BZh" and data[3:4].isdigit() and data[4:10] == b"1AY&SY":
+        return True  # bzip2 block header
+    if data[:2] == b"MZ" and len(data) >= 0x40:  # PE/COFF: MZ stub plus PE signature
+        offset = int.from_bytes(data[0x3C:0x40], "little")
+        return data[offset:offset + 4] == b"PE\x00\x00"
+    return False
+
+
+def _decode(data: bytes) -> str:
+    return data.decode("utf-8", errors="surrogateescape")
+
+
+def _encode(text: str) -> bytes:
+    return text.encode("utf-8", errors="surrogateescape")
 
 
 def _inside(path: str, root: str) -> bool:
@@ -154,14 +188,14 @@ def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> 
     for _ in range(len(files) + 1):
         progress = False
         for name, data in out.items():
-            try:
-                text = data.decode("utf-8")
-            except UnicodeDecodeError:
+            if is_binary(data):
                 continue
+            text = _decode(data)
             hits = [match for match in HASH.findall(text) if match in current]
             if not hits:
                 continue
-            new = HASH.sub(lambda match: current.get(match.group(0), match.group(0)), text).encode("utf-8")
+            new = HASH.sub(lambda match: current.get(match.group(0), match.group(0)), text)
+            new = _encode(new)
             old_hash, new_hash = _sha(data), _sha(new)
             out[name] = new
             for key, value in current.items():
@@ -219,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     scrubber = Scrubber.for_host()
     if args.command == "filter":
-        sys.stdout.write(scrubber.text(sys.stdin.read()))
+        sys.stdout.buffer.write(scrubber.data(sys.stdin.buffer.read()))
         return 0
     if args.command == "scrub":
         print(report(scrub_tree(args.directory, scrubber)))

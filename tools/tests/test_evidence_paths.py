@@ -104,10 +104,49 @@ class TextScrub(unittest.TestCase):
         out = self.linux(denylist=[host]).text(f"qemu on {host.upper()} ok")
         self.assertEqual(out, "qemu on <redacted> ok")
 
-    def test_binary_is_unchanged(self):
+    def test_log_with_nul_is_scrubbed_and_other_bytes_kept(self):
+        # B1 on #890: serial and firmware captures can contain a stray NUL.
         scrubber = self.linux()
-        for blob in (b"\xff\xfe" + LINUX_ROOT.encode("utf-16-le"), b"\x00" + LINUX_ROOT.encode()):
-            self.assertIs(scrubber.data(blob), blob)
+        log = b"log\x00 " + LINUX_HOME.encode() + b"/projects/x/build/run\n\x00tail"
+        self.assertEqual(scrubber.data(log), b"log\x00 <home>/projects/x/build/run\n\x00tail")
+
+    def test_log_with_invalid_utf8_is_scrubbed_and_other_bytes_kept(self):
+        scrubber = self.linux()
+        log = b"\xff\xc3( " + LINUX_ROOT.encode() + b"/a \x80\xfe\n"
+        self.assertEqual(scrubber.data(log), b"\xff\xc3( <repo>/a \x80\xfe\n")
+
+    def test_known_binary_formats_are_byte_identical(self):
+        scrubber = self.linux()
+        path = LINUX_ROOT.encode()
+        pe = bytearray(b"MZ" + bytes(0x3A) + (0x40).to_bytes(4, "little"))
+        pe += b"PE\x00\x00" + path
+        blobs = [
+            b"\x7fELF\x02\x01\x01" + path,
+            bytes(pe),
+            b"\x1f\x8b\x08\x00" + path,
+            b"PK\x03\x04" + path,
+            b"\x89PNG\r\n\x1a\n" + path,
+            b"RIFF\x10\x00\x00\x00WEBPVP8 " + path,
+            b"\xfd7zXZ\x00" + path,
+            b"\x28\xb5\x2f\xfd" + path,
+            b"BZh91AY&SY" + path,
+            b"QFI\xfb" + path,
+        ]
+        for blob in blobs:
+            with self.subTest(magic=blob[:4]):
+                self.assertTrue(ep.is_binary(blob))
+                self.assertIs(scrubber.data(blob), blob)
+
+    def test_text_that_starts_like_a_magic_prefix_is_still_scrubbed(self):
+        scrubber = self.linux()
+        for prefix in (b"MZ ", b"BZh "):
+            log = prefix + LINUX_ROOT.encode() + b"/a"
+            self.assertEqual(scrubber.data(log), prefix + b"<repo>/a")
+
+    def test_utf16_text_is_not_misread(self):
+        scrubber = self.linux()
+        blob = b"\xff\xfe" + LINUX_ROOT.encode("utf-16-le")
+        self.assertEqual(scrubber.data(blob), blob)
 
     def test_root_home_and_slash_home_are_never_tokens_for_everything(self):
         scrubber = ep.Scrubber(root=LINUX_ROOT, home="/")
@@ -137,6 +176,17 @@ class ArchiveScrub(unittest.TestCase):
             self.assertNotIn(raw, everything)
         self.assertNotIn(USER, everything)
         self.assertGreaterEqual(out.rebound, 3)
+
+    def test_raw_serial_log_hash_is_rebound(self):
+        serial = b"\x00\xffOVMF " + LINUX_ROOT.encode() + b"/build/run/x/vars.fd\nM1:PASS\n"
+        binary = b"\x7fELF" + LINUX_ROOT.encode()
+        sums = f"{sha(serial)}  serial.txt\n{sha(binary)}  kernel.elf\n".encode()
+        out = ep.scrub_archive({"serial.txt": serial, "kernel.elf": binary, "SUMS": sums}, self.scrubber)
+        published = out.files
+        self.assertEqual(published["serial.txt"], b"\x00\xffOVMF <repo>/build/run/x/vars.fd\nM1:PASS\n")
+        self.assertIs(published["kernel.elf"], binary)
+        self.assertEqual(published["SUMS"].decode().split()[0], sha(published["serial.txt"]))
+        self.assertNotIn(sha(serial).encode(), b"".join(published.values()))
 
     def test_unchanged_archive_is_returned_as_is(self):
         files = {"a.txt": b"M1:PASS\n", "b.json": json.dumps({"sha": sha(b"M1:PASS\n")}).encode()}
@@ -184,11 +234,14 @@ class TreeAndCli(unittest.TestCase):
     def test_filter_for_logs_sent_to_an_ai_context(self):
         with unittest.mock.patch.object(ep.Scrubber, "for_host",
                                return_value=ep.Scrubber(root=LINUX_ROOT, home=LINUX_HOME)), \
-                unittest.mock.patch("sys.stdin", io.StringIO(f"error in {LINUX_ROOT}/tools/run.py\n")):
-            output = io.StringIO()
+                unittest.mock.patch("sys.stdin", io.TextIOWrapper(
+                    io.BytesIO(f"error in {LINUX_ROOT}/tools/run.py\x00\n".encode() + b"\xff"))):
+            raw = io.BytesIO()
+            output = io.TextIOWrapper(raw)
             with contextlib.redirect_stdout(output):
                 self.assertEqual(ep.main(["filter"]), 0)
-        self.assertEqual(output.getvalue(), "error in <repo>/tools/run.py\n")
+            output.flush()
+        self.assertEqual(raw.getvalue(), b"error in <repo>/tools/run.py\x00\n\xff")
 
     def test_for_host_uses_the_real_checkout(self):
         with unittest.mock.patch.dict(os.environ, {"HOME": LINUX_HOME}, clear=False):
