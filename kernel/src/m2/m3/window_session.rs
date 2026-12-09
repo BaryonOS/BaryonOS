@@ -21,6 +21,14 @@ const CALC: usize = 7;
 const APPS: [usize; 2] = [MATERIAL, CALC];
 const GROUP: [usize; 3] = [COMP, SOURCE, POLICY];
 const GROUP_IMAGE: u32 = 0x5749_4e31;
+/// INIT report word: 1 = restart after cleanup, any other value = power off.
+#[cfg(not(any(
+    feature = "native-window-session-probe",
+    feature = "native-session-route",
+    feature = "native-smp",
+    feature = "native-hid-input-probe"
+)))]
+const INIT_RESTART_INTENT: u64 = 544;
 // U03 keeps two separate read-only legs: the word-112=0 service-refusal leaf
 // and the word-112=1 client read-only mode leaf. One build is one leg.
 #[cfg(all(
@@ -60,6 +68,13 @@ struct Runtime {
     last_mask: u64,
     last_recovery: u64,
     restarts: u64,
+    #[cfg(not(any(
+        feature = "native-window-session-probe",
+        feature = "native-session-route",
+        feature = "native-smp",
+        feature = "native-hid-input-probe"
+    )))]
+    restart_intent: bool,
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route"
@@ -107,6 +122,13 @@ static mut RUNTIME: Runtime = Runtime {
     last_mask: u64::MAX,
     last_recovery: u64::MAX,
     restarts: 0,
+    #[cfg(not(any(
+        feature = "native-window-session-probe",
+        feature = "native-session-route",
+        feature = "native-smp",
+        feature = "native-hid-input-probe"
+    )))]
+    restart_intent: false,
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route"
@@ -696,6 +718,18 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
             );
             runtime().init_done = true;
             runtime().stop_tick = s.ticks;
+            // Cleanup scrubs and unmaps init's page right after this observer,
+            // so the one read of its restart intent is here; poll acts on it
+            // only after WINDOW:CLEANUP:PASS.
+            #[cfg(not(any(
+                feature = "native-window-session-probe",
+                feature = "native-session-route",
+                feature = "native-smp",
+                feature = "native-hid-input-probe"
+            )))]
+            {
+                runtime().restart_intent = word(s, INIT, INIT_RESTART_INTENT) == 1;
+            }
         }
         MATERIAL | CALC => require(s.last_event.code == 0, b"APP_EXIT"),
         COMP => {} // Only init may decide whether/when to replace this group.
@@ -1022,6 +1056,9 @@ pub(super) fn poll(s: &mut State) {
         // SAFETY: Terminal path on the only CPU; power::off requires IF=0 so
         // nothing runs between its PM1 read and write.
         unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
+        if r.restart_intent {
+            crate::m2::power::reset();
+        }
         crate::m2::power::off();
     }
     serial::exit(0x10)
