@@ -165,6 +165,10 @@ worktree status, ownership and freshness against that comment.
     B proposes the domain id in the B02-T3 implementation PR.
   - P01-T3: B02-T1/T3 and N03-T3 (TLS peer to NAS principal).
   - P03-T2: implementation follows the P03 decision, with B and N.
+    S constraints (#958, 9 Dec): recovery restores the same S09 owner ID
+    through B's route and never mints a new one; a tombstoned ID stays
+    tombstoned; consent revoked in the S09 consent store stays revoked,
+    because recovery starts from the anchored state.
 - Not implemented: a native late-reply stage (host test only), client
   persistence, a real transport, identity, power loss.
 
