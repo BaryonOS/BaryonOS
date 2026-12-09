@@ -1,0 +1,95 @@
+"""Host checks of the FR-L04 window-session qsim runner oracle; never OS execution."""
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import build
+import run_window_qsim as runner
+
+
+def number(label, value):
+    return f"{label}{value:020}"
+
+
+def transcript(**overrides):
+    """A complete accepted serial shape; overrides replace whole lines by key."""
+    parts = {
+        "boot": ["BOOT:EBS_OK", "KERNEL:ENTRY", "M2:PASS"],
+        "manifest": ["WINDOW:MANIFEST:PASS", "QSIMJOB:MANIFEST:PASS"],
+        "early": [number("WINDOW:INITMASK:", 3)],
+        "fields": [number("QSIMJOB:SERVICE_PID:", 9), number("QSIMJOB:CLIENT_PID:", 10),
+                   number("QSIMJOB:SERVICE_MAX_WORK:", 29312), number("QSIMJOB:SERVICE_PEAK_ARENA:", 2560),
+                   number("QSIMJOB:JOB_TICKS:", 42)],
+        "cases": list(runner.JOB_CASES),
+        "cleanup": [number("QSIMJOB:CLEANUP_FRAMES:", 100), "QSIMJOB:CLEANUP:PASS", "QSIMJOB:PASS",
+                    number("QSIMJOB:SESSION_ALIVE_TICKS:", 1), "QSIMJOB:SESSION:ALIVE"],
+        "ready": [runner.SERVICES_READY, number("WINDOW:EXIT_SLOT:", 0)],
+        "extra": [],
+        "end": list(runner.SESSION_END),
+    }
+    parts.update(overrides)
+    return "\n".join(line for part in parts.values() for line in part) + "\n"
+
+
+class WindowQsimOracle(unittest.TestCase):
+    def test_complete_transcript_is_accepted_with_job_evidence(self):
+        observed = runner.validate_serial(transcript())
+        self.assertEqual((observed["service_pid"], observed["client_pid"]), (9, 10))
+        self.assertEqual(observed["job_ticks"], 42)
+        self.assertEqual(observed["session_alive_ticks"], 1)
+
+    def test_job_failure_lost_process_or_session_fault_is_rejected(self):
+        for line in ("QSIMJOB:JOB_FAILED:TIMEOUT", number("QSIMJOB:LEFT_SLOT:", 8),
+                     number("WINDOW:FAULT_SLOT:", 4), number("WINDOW:RESTART_GENERATION:", 2),
+                     "WINDOW:FAIL:CRITICAL_SERVICE_EXIT", "PANIC"):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                runner.validate_serial(transcript(extra=[line]))
+
+    def test_missing_alive_or_session_cleanup_is_rejected(self):
+        without_alive = transcript(cleanup=[number("QSIMJOB:CLEANUP_FRAMES:", 100),
+                                            "QSIMJOB:CLEANUP:PASS", "QSIMJOB:PASS"])
+        with self.assertRaises(ValueError):
+            runner.validate_serial(without_alive)
+        with self.assertRaises(ValueError):
+            runner.validate_serial(transcript(end=["WINDOW:CLEANUP:PASS", "WINDOW:CASE:PASS"]))
+
+    def test_job_after_session_end_or_without_ready_services_is_rejected(self):
+        parts = {"cases": [], "cleanup": [], "ready": [runner.SERVICES_READY], "end": list(runner.SESSION_END)}
+        late = transcript(**parts) + "\n".join(list(runner.JOB_CASES)) + "\n"
+        with self.assertRaises(ValueError):
+            runner.validate_serial(late)
+        with self.assertRaises(ValueError):
+            runner.validate_serial(transcript(ready=[]))
+
+    def test_reordered_or_duplicated_cases_are_rejected(self):
+        cases = list(runner.JOB_CASES)
+        with self.assertRaises(ValueError):
+            runner.validate_serial(transcript(cases=[cases[1], cases[0], *cases[2:]]))
+        with self.assertRaises(ValueError):
+            runner.validate_serial(transcript(cases=cases + [cases[2]]))
+
+    def test_identity_quota_and_deadline_bounds(self):
+        base = [number("QSIMJOB:SERVICE_PID:", 9), number("QSIMJOB:CLIENT_PID:", 10),
+                number("QSIMJOB:SERVICE_MAX_WORK:", 29312), number("QSIMJOB:SERVICE_PEAK_ARENA:", 2560),
+                number("QSIMJOB:JOB_TICKS:", 42)]
+        for index, value in ((0, 1), (1, 9), (2, 0), (3, 65537), (4, runner.JOB_TIMEOUT_TICKS)):
+            changed = list(base)
+            label = changed[index][:-20]
+            changed[index] = number(label, value)
+            with self.subTest(label=label, value=value), self.assertRaises(ValueError):
+                runner.validate_serial(transcript(fields=changed))
+
+    def test_malformed_number_is_rejected(self):
+        with self.assertRaises(ValueError):
+            runner.validate_serial(transcript(fields=["QSIMJOB:SERVICE_PID:9", *[
+                number("QSIMJOB:CLIENT_PID:", 10), number("QSIMJOB:SERVICE_MAX_WORK:", 1),
+                number("QSIMJOB:SERVICE_PEAK_ARENA:", 1), number("QSIMJOB:JOB_TICKS:", 1)]]))
+
+    def test_profile_builds_with_the_product_window_users_and_desktop_loader(self):
+        self.assertIn(runner.FEATURE, build.WINDOW_FEATURES)
+        self.assertIn(runner.FEATURE, build.KERNEL_FEATURES)
+
+
+if __name__ == "__main__":
+    unittest.main()
