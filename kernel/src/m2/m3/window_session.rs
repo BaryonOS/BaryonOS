@@ -21,6 +21,13 @@ const CALC: usize = 7;
 const APPS: [usize; 2] = [MATERIAL, CALC];
 const GROUP: [usize; 3] = [COMP, SOURCE, POLICY];
 const GROUP_IMAGE: u32 = 0x5749_4e31;
+// U03 keeps two separate read-only legs: the word-112=0 service-refusal leaf
+// and the word-112=1 client read-only mode leaf. One build is one leg.
+#[cfg(all(
+    feature = "test-window-session-readonly",
+    feature = "test-window-session-readonly-mode"
+))]
+compile_error!("the U03 service-refusal and client read-only mode leaves are separate profiles");
 const SURFACE_EPOCH: u64 = 0x5355_5200_0000_0001;
 const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // Includes a temporary endpoint root during construction. No budget depends on
@@ -217,9 +224,12 @@ pub(super) fn manifest(s: &mut State) {
     e.close(volume, root).unwrap();
     // U03-T3: the read-only profile downgrades only the service and block grant;
     // Material stays EditMode::ReadWrite so a real save reaches the service.
+    // The separate client read-only mode leaf keeps this same grant and also
+    // starts Material in EditMode::ReadOnly (word 112 below).
     let readonly = cfg!(any(
         feature = "test-system-recover",
-        feature = "test-window-session-readonly"
+        feature = "test-window-session-readonly",
+        feature = "test-window-session-readonly-mode"
     ));
     let block = e
         .create_block_device_with_rights(
@@ -236,7 +246,10 @@ pub(super) fn manifest(s: &mut State) {
             },
         )
         .unwrap();
-    #[cfg(feature = "test-window-session-readonly")]
+    #[cfg(any(
+        feature = "test-window-session-readonly",
+        feature = "test-window-session-readonly-mode"
+    ))]
     require(
         e.check_block(volume, block, BLOCK_READ).is_ok()
             && e.check_block(volume, block, BLOCK_WRITE).is_err()
@@ -309,10 +322,27 @@ pub(super) fn manifest(s: &mut State) {
     for (at, value) in [
         (72, doc_reply),
         (80, app_document),
-        (112, u64::from(cfg!(feature = "test-system-recover"))),
+        (
+            112,
+            u64::from(cfg!(any(
+                feature = "test-system-recover",
+                feature = "test-window-session-readonly-mode"
+            ))),
+        ),
         (168, volume),
     ] {
         put(s, MATERIAL, at, value);
+    }
+    // Read both mode words back from the live process images, not from the
+    // manifest constants. Material refuses a word 112 above 1 at bootstrap.
+    #[cfg(feature = "test-window-session-readonly-mode")]
+    {
+        let client = word(s, MATERIAL, 112);
+        let service = word(s, VOLUME, 120);
+        print_number(b"WINDOW:CLIENT_MODE:MATERIAL_READ_ONLY:", client);
+        print_number(b"WINDOW:CLIENT_MODE:SERVICE_READ_ONLY:", service);
+        require(client == 1 && service == 1, b"READONLY_MODE_BOOTSTRAP");
+        serial::write(b"WINDOW:CLIENT_MODE:BOOTSTRAP:PASS\n");
     }
     let launch = e.create_launch(init, GROUP_IMAGE).unwrap();
     let process = e.create_process(init, s.processes[COMP].pid).unwrap();
@@ -911,7 +941,10 @@ pub(super) fn poll(s: &mut State) {
         b"BROKERS_NOT_IDLE",
     );
     // Read the volume evidence words before the service is torn down.
-    #[cfg(feature = "test-window-session-readonly")]
+    #[cfg(any(
+        feature = "test-window-session-readonly",
+        feature = "test-window-session-readonly-mode"
+    ))]
     {
         require(
             s.processes[VOLUME].status != Status::Dead,
@@ -935,6 +968,18 @@ pub(super) fn poll(s: &mut State) {
             read_only == 1 && commits == 0 && submitted[1..] == [0, 0],
             b"READONLY_MUTATED",
         );
+        // A client in EditMode::ReadOnly refuses mutations locally, so no
+        // mutating request may reach the service. Block reads show that the
+        // BLOCK_READ grant was actually exercised by the live service.
+        #[cfg(feature = "test-window-session-readonly-mode")]
+        {
+            print_number(b"WINDOW:BLOCK:READS:", submitted[0]);
+            require(
+                word(s, VOLUME, 352) == 0 && submitted[0] > 0,
+                b"READONLY_MODE_REQUESTS",
+            );
+            serial::write(b"WINDOW:CLIENT_MODE:READ_ONLY:PASS\n");
+        }
     }
     for role in [COMP, SOURCE, POLICY, KEY, VOLUME] {
         if s.processes[role].status != Status::Dead {
