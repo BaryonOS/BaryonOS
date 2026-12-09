@@ -7,6 +7,7 @@
 /sdk/app-management/target/
 /ui/*/target/
 /services/input-core/target/
+/services/net-tls/target/
 /drivers/rtc/target/
 /services/net-protocol/target/
 /services/nas/*/target/
