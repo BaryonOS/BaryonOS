@@ -1082,6 +1082,11 @@ class WorkflowContractTests(unittest.TestCase):
                         set(permissions.values()), {"read", "none"}
                     )
 
+    def test_codeql_main_scans_are_not_cancelled_by_later_merges(self):
+        """A later main push must not cancel a running main scan; only superseded PR heads are."""
+        self.assertEqual(self.workflows[".github/workflows/codeql.yml"]["concurrency"]["cancel-in-progress"],
+                         "${{ github.event_name == 'pull_request' }}")
+
     def test_codeql_uses_fast_pre_merge_and_extended_main_analysis(self):
         """Keep all languages pre-merge while deferring only extra lower-precision queries."""
         job = self.workflows[".github/workflows/codeql.yml"]["jobs"]["analyze"]

@@ -246,11 +246,13 @@ pub enum Ingress {
     Viewer,
 }
 
+/// Private fields: only `new` and `with_viewer` can establish the nonzero,
+/// pairwise-distinct PIDs that `caller` relies on (B, #873 follow-up).
 pub struct LocalBinding {
-    pub admin_pid: u64,
-    pub guest_pid: u64,
+    admin_pid: u64,
+    guest_pid: u64,
     /// Zero: no viewer is bound and the viewer ingress refuses every sender.
-    pub viewer_pid: u64,
+    viewer_pid: u64,
 }
 
 pub struct RequestContext<'a> {
@@ -285,6 +287,14 @@ impl LocalBinding {
         Ok(Self { viewer_pid, ..self })
     }
 
+    pub fn admin_pid(&self) -> u64 {
+        self.admin_pid
+    }
+
+    pub fn guest_pid(&self) -> u64 {
+        self.guest_pid
+    }
+
     /// Process identity in this local probe, not a cryptographic peer identity.
     pub fn principal(pid: u64) -> Principal {
         let mut bytes = [0; 32];
@@ -299,7 +309,7 @@ impl LocalBinding {
             Ingress::Guest => self.guest_pid,
             Ingress::Viewer => self.viewer_pid,
         };
-        if actual_sender != expected {
+        if expected == 0 || actual_sender != expected {
             return Err(Error::Denied);
         }
         Ok(Self::principal(expected))

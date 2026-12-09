@@ -32,7 +32,9 @@ VOLUME_ARCHIVE_CASES = ("archive-export", "archive-restore", "archive-corrupt", 
                         # S09 O13 N38 slices 1 and 2: kernel write latch on the second disk.
                         "o13-latch", "o13-latch-0x44",
                         # S09 K5 per-disk admission fixtures on the second disk.
-                        "k5")
+                        "k5",
+                        # S09 R5 precondition: archive-disk-export under monotonic-clock.
+                        "archive-disk-clock")
 # S09 phase 3 L2 portal on the device-1 disk (docs/implementation/S09-L2-NATIVE-EXPORT.md).
 VOLUME_L2_CASES = ("l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut")
 # U05-N1 settings app replaces volume-app in these cases (tools/run_settings.py).
@@ -62,11 +64,11 @@ NETWORK_LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm", "
                          "test-system-net-link-txdown2", "test-system-net-link-txctl")
 TCP_SYSTEM_FEATURES = ("native-system-tcp", "test-system-tcp-recover")
 MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "native-memory-peer", "native-memory-oom")
-WINDOW_FEATURES = ("native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "test-window-session-readonly")
+WINDOW_FEATURES = ("native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "test-window-session-readonly", "test-window-session-readonly-mode")
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
-NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user", "test-system-nas-overview", "test-system-nas-overview-unbound")
+NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user", "test-system-nas-overview", "test-system-nas-overview-unbound", "test-system-nas-invite-refusal")
 # A03 KS (#536, B I4b): TEST issuer cases, one case per build, in no product list.
 TASK_GRANT_KS_FEATURES = ("test-task-grant-volume-ks1", "test-task-grant-volume-ks1-n5b", "test-task-grant-volume-ks1-n15", "test-task-grant-volume-ks3", "test-task-grant-volume-ks4", "test-task-grant-volume-ks5", "test-task-grant-volume-ks-i5", "test-task-grant-volume-ks-i5-fault", "test-task-grant-volume-ks-i1a-forged")
 TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout", "test-task-grant-volume-ask-unowned", "test-task-grant-volume-helper-same-session", *TASK_GRANT_KS_FEATURES)
@@ -185,12 +187,19 @@ KERNEL_FEATURES += ["native-ai-job"]
 KERNEL_FEATURES += ["test-session-principal"]
 # H03 row 2 is a separate TEST manifest on the native-sdk-app base.
 KERNEL_FEATURES += ["test-h03-audio-bootstrap"]
+# H03 row 3: the same manifest plus scripted ring-3 IPC (own line, same reason).
+KERNEL_FEATURES += ["test-h03-audio-ipc"]
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
 ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load")
 KERNEL_FEATURES += list(ARTIFACT_FEATURES)
 # B02 box 2 slice 1: REL-05 S7 anchor_read over the CRB fixture (own line, same reason).
 KERNEL_FEATURES += ["native-tpm-s7-anchor"]
+# B02 box 2 slice 2: opt-in domain-0 compare-and-extend, still TEST-only.
+KERNEL_FEATURES += ["test-tpm-s7-anchor-extend"]
+# B02 box 2 slice 3: TEST fault injection for an ambiguous NV_Extend outcome.
+KERNEL_FEATURES += ["test-tpm-s7-anchor-ambiguous"]
+S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous")
 
 
 def inspect_elf(path):
@@ -348,7 +357,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env, qsim_report = build_task_grant_volume_users()
     elif kernel_feature in MATERIAAL_FEATURES:
         from build_materiaal import build_users as build_materiaal_users
-        extra_env, qsim_report = build_materiaal_users(probe=kernel_feature not in ("native-system-materiaal", "native-system-session-preview", *WINDOW_FEATURES), window_session=kernel_feature in WINDOW_FEATURES, fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe", "test-window-session-readonly"), session_preview=kernel_feature=="native-session-route", hid_probe=kernel_feature=="native-hid-input-probe")
+        extra_env, qsim_report = build_materiaal_users(probe=kernel_feature not in ("native-system-materiaal", "native-system-session-preview", *WINDOW_FEATURES), window_session=kernel_feature in WINDOW_FEATURES, fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe", "test-window-session-readonly", "test-window-session-readonly-mode"), session_preview=kernel_feature=="native-session-route", hid_probe=kernel_feature=="native-hid-input-probe")
     elif kernel_feature == "native-display-probe":
         from run_display_probe import build_users as build_display_users
         extra_env, qsim_report = build_display_users()
@@ -399,7 +408,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if not qsim_report.get("passed") or sha256(output / "qsim-job-native.elf") != qsim_report["binary_sha256"]:
             raise ValueError("Native qsim job executable failed its artifact gate")
         extra_env = {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}
-    elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent", "native-tpm-s7-anchor"):
+    elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
+                           "native-tpm-s7-anchor", *S7_EXTEND_FEATURES):
         from build_users import inspect_user
         app_target = TARGET / "ipc-wait-app"
         run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/ipc-wait-probe/build.py")],
@@ -408,7 +418,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report = {"app_sha256": sha256(app), "app_elf": inspect_user(app)}
         extra_env = {"NOS_SDK_APP_ELF": str(app.resolve()),
                      "NOS_SDK_SERVICE_ELF": str(app.resolve())}
-    elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied", "test-h03-audio-bootstrap"):
+    elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied", "test-h03-audio-bootstrap",
+                            "test-h03-audio-ipc"):
         from build_users import inspect_user
         app_target = TARGET / "sdk-app"
         run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/catalog-read/build.py")],
@@ -423,6 +434,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_SDK_APP_ELF": str(app.resolve()),
             "NOS_SDK_SERVICE_ELF": str(service.resolve()),
         }
+        if kernel_feature == "test-h03-audio-ipc":
+            # Broker and both clients run the scripted M4 IPC probe.
+            from build_users import build_users
+            ipc = build_users("ipc")
+            qsim_report.update({"ipc_sha256": sha256(ipc), "ipc_elf": inspect_user(ipc)})
+            extra_env["NOS_IPC_ELF"] = str(ipc.resolve())
     elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
         from build_users import inspect_user
         app_target = TARGET / "sdk-task-grant"
@@ -611,9 +628,15 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                 document_session=use_document_session).resolve())
     refuse_dest_dialog(kernel_feature, extra_env, os.environ)
     # B04: a --config rustflags array appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
-    remaps = json.dumps(path_remaps(environment()))
+    remaps = path_remaps(environment())
     for package, target, feature in (("os-loader", "x86_64-unknown-uefi", loader_feature), ("os-kernel", "x86_64-unknown-none", kernel_feature)):
-        args = ["cargo", "+1.100.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={remaps}",
+        flags = remaps
+        if package == "os-kernel" and kernel_feature in S7_EXTEND_FEATURES:
+            # update-core brings the same pinned crypto dependencies as the UEFI
+            # loader. This TEST profile needs their portable backend on bare metal.
+            flags = remaps + ["--cfg", 'curve25519_dalek_backend="serial"',
+                              "--cfg", 'sha2_backend="soft"']
+        args = ["cargo", "+1.100.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
                 "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:
             args += ["--features", feature]
@@ -656,10 +679,13 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["ai_job"] = qsim_report
         elif kernel_feature in ARTIFACT_FEATURES:
             manifest["ai_artifact"] = qsim_report
-        elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent", "native-tpm-s7-anchor"):
+        elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
+                               "native-tpm-s7-anchor", *S7_EXTEND_FEATURES):
             manifest["ipc_wait"] = qsim_report
         elif kernel_feature == "test-h03-audio-bootstrap":
             manifest["h03_audio_bootstrap"] = qsim_report
+        elif kernel_feature == "test-h03-audio-ipc":
+            manifest["h03_audio_ipc"] = qsim_report
         elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied"):
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):

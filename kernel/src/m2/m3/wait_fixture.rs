@@ -58,9 +58,14 @@ pub fn manifest(state: &mut State) {
             .unwrap_or_else(|_| fail(b"ANCHOR"));
         put(state, 0, 512, anchor);
         put(state, 1, 512, 0);
-        for slot in 0..2 {
-            put(state, slot, 520, 1);
-        }
+        // Mode 2 selects the ambiguous-extend plan in the granted probe only.
+        let mode = if cfg!(feature = "test-tpm-s7-anchor-ambiguous") {
+            2
+        } else {
+            1
+        };
+        put(state, 0, 520, mode);
+        put(state, 1, 520, 1);
     }
     let roots = [
         e.create_endpoint(pids[0]).unwrap_or_else(|_| fail(b"ROOT")),
@@ -132,7 +137,17 @@ pub fn observe_exit(state: &mut State, slot: usize, _counter: u64) {
     #[cfg(feature = "native-tpm-s7-anchor")]
     {
         let result = word(state, slot, 528);
-        if word(state, slot, 536) == 0 || (slot == 0 && result > 1) || (slot == 1 && result != 3) {
+        let valid_primary = if cfg!(feature = "test-tpm-s7-anchor-ambiguous") {
+            result == 3
+        } else if cfg!(feature = "test-tpm-s7-anchor-extend") {
+            matches!(result, 0 | 3)
+        } else {
+            matches!(result, 0 | 1)
+        };
+        if word(state, slot, 536) == 0
+            || (slot == 0 && !valid_primary)
+            || (slot == 1 && result != 3)
+        {
             fail(b"ANCHOR_PROBE");
         }
         print_number(b"TPMCRB:ANCHOR_RESULT:", result);
