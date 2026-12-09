@@ -142,7 +142,7 @@ extern "C" fn run() -> ! {
             paging.map(frames, page, page, page >= rodata_end, page < text_end);
         }
     }
-    for range in &retained[1..] {
+    for range in [retained[1], retained[2], retained[4]] {
         for page in (range.start..range.end).step_by(PAGE as usize) {
             paging.map(
                 frames,
