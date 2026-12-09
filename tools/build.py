@@ -193,7 +193,10 @@ KERNEL_FEATURES += ["native-tpm-s7-anchor"]
 KERNEL_FEATURES += ["test-tpm-s7-anchor-extend"]
 # B02 box 2 slice 3: TEST fault injection for an ambiguous NV_Extend outcome.
 KERNEL_FEATURES += ["test-tpm-s7-anchor-ambiguous"]
-S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous")
+# B02 box 2 slice 4: TEST revocation of the caller's handle before NV_Extend.
+KERNEL_FEATURES += ["test-tpm-s7-anchor-revoke"]
+S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous",
+                      "test-tpm-s7-anchor-revoke")
 
 
 def inspect_elf(path):
