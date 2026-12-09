@@ -20,6 +20,7 @@ import time
 import uuid
 
 from common import BUILD, ROOT, TARGET, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
+from run import session_av_devices
 from build_users import inspect_user
 from run_fpu import private_path, publish, publish_json, load_json
 from run_graphics import QmpPipe, ppm
@@ -551,7 +552,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         library: bool = False, library_parent: Path | None = None,
         calculator_recall: bool = False, calculator_undo: bool = False,
         calculator_result: bool = False, readonly: bool = False,
-        readonly_parent: Path | None = None, readonly_mode: bool = False) -> dict:
+        readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False) -> dict:
     limit = max_harness_timeout(scale, clipboard, workspace)
     if not 30 <= timeout <= limit:
         raise ValueError(f"Timeout must be bounded 30..{limit} seconds at scale {scale} for this mode")
@@ -627,11 +628,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
+    if av:
+        # Opt-in FR-H01/FR-H02 devices at fixed slots 00:07/00:08; the default line is unchanged.
+        command += session_av_devices(".")
     if parent is not None and (parent["qemu_sha256"] != qemu_hash or parent["command"] != command):
         raise ValueError("Cold library emulator or configuration differs from parent")
     start = time.monotonic()
     deadline = start + timeout
-    report = dict(schema_version=1, passed=False, native_gate=False, smoke_only=diagnostic and not library and not readonly,
+    report = dict(schema_version=1, av_devices=av, passed=False, native_gate=False, smoke_only=diagnostic and not library and not readonly,
                   recovery_handshake_only=recovery_handshake, clipboard_requested=clipboard, clipboard_gate=False, source_sha256=frozen,
                   workspace_requested=workspace, workspace_gate=False,
                   document_tools_gate=False, document_menu_gate=False, pointer_leave_gate=False,
@@ -1721,6 +1725,7 @@ if __name__ == "__main__":
     parser.add_argument("--readonly-mode", action="store_true", help="With --readonly: the client read-only mode leaf (U03), where the client refuses edits and the service rejects nothing")
     parser.add_argument("--calculator-recall", action="store_true", help="Only recall/draft restoration, native pixel roundtrips and normal cleanup")
     parser.add_argument("--calculator-undo", action="store_true", help="Only the calculator undo/redo interaction, pixel roundtrips and normal cleanup")
+    parser.add_argument("--av", action="store_true", help="Add the USB keyboard/mouse (xHCI 00:07.0) and virtio-snd (00:08.0, out.wav) devices; no audio or USB claim by itself")
     parser.add_argument("--calculator-result", action="store_true", help="Only explicit current-result selection and clipboard transfer to Material")
     args = parser.parse_args()
     raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom,
@@ -1732,4 +1737,4 @@ if __name__ == "__main__":
                             calculator_recall=args.calculator_recall, calculator_undo=args.calculator_undo,
                             calculator_result=args.calculator_result,
                             readonly=args.readonly, readonly_parent=args.readonly_parent,
-                            readonly_mode=args.readonly_mode)["passed"] else 1)
+                            readonly_mode=args.readonly_mode, av=args.av)["passed"] else 1)
