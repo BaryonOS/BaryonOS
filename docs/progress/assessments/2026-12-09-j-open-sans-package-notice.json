@@ -3,7 +3,7 @@
   "source_commit": "5c37df3d366fdaeb8b37feefe4b5b45dca48e8f0",
   "assessment_basis": "parent_commit",
   "branch": "j/open-sans-package-notice-20261209",
-  "task": "Close the two Open Sans packaging conditions from j20-open-sans-license.md and ship the Inter OFL text that the packaged notice names, for the native Orbitaal test candidate.",
+  "task": "Close the Open Sans and Noto packaging conditions from j20-open-sans-license.md and j10-copying-noto.md and ship the Inter OFL text the packaged notice names, for the native Orbitaal test candidate.",
   "previous_score": 46,
-  "summary": "46/100 unchanged. The Open Sans licence text is now the original 11,323-byte upstream file (sha256 283ea6cc...996b); the packaged notice names paths that exist in the Windows QEMU package; OFL-Inter.txt is packaged at the path the notice names. Host packaging tests pass with negative controls. No criterion is accepted; a package built from this source still needs a J audit, and the human legal audit and D2-D4 remain open."
+  "summary": "46/100 unchanged. The Open Sans licence text is now the original 11,323-byte upstream file (sha256 283ea6cc...996b); the packaged notice names paths that exist in the Windows QEMU package; OFL-Inter.txt is packaged at the path the notice names; the Noto OFL text is the pinned upstream file byte-for-byte and the Noto notice describes crate 0.4.0. Host packaging tests pass with negative controls. No criterion is accepted; a package built from this source still needs a J audit, and the human legal audit and D2-D4 remain open."
 }
