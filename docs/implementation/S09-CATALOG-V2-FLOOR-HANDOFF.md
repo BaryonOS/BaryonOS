@@ -22,16 +22,20 @@ path, loader to kernel to service, and the tests that must fail closed.
 - The kernel receives a `BootInfo` page. A precedent for a bounded,
   versioned extension in that page exists: the ACPI handoff
   (`crates/boot-protocol/src/acpi.rs`, offset 192, 64 bytes, states
-  captured / unavailable / rejected).
+  captured / unavailable / rejected) and the firmware facts
+  (`crates/boot-protocol/src/firmware.rs`, offset 256, 16 bytes).
 - No floor value reaches the kernel or any ring-3 service.
 
 ## 3. Proposed path
 
 1. **Loader (B).** After the floor decision for the selected slot, the
    loader writes a `FloorHandoff` record into the retained `BootInfo` page at
-   the next free extension offset (256 if ACPI keeps 192..256). Fields: magic
-   `NOSFLOR\0`, version 1, size, state (captured / unavailable / rejected),
-   `effective_floor: u64`, `booted_version: u64`, reserved bytes zero.
+   the next free extension offset: 272 on the default profile, after the ACPI
+   handoff (192, 64 bytes) and the firmware facts (256, 16 bytes); the legacy
+   profile uses 256 for SMP information, so B chooses the final offset. Fields
+   (32 bytes): magic `NOSFLOR\0`, version 1, size, state (captured /
+   unavailable / rejected), three reserved bytes, `effective_floor: u64`,
+   `booted_version: u64`. Reserved bytes are zero.
    `effective_floor` is the floor the loader enforced for this boot: under
    ADR-049 the raised value; under REL-05 option A the last confirmed floor,
    never a pending version. A read or size error gives state rejected; the
