@@ -526,8 +526,8 @@ the downloader's network grant would then not be native.
 
 - **N (answered, #918 issuecomment-7547399626).** R7c: one slot
   `Destination` in its narrowest form: the peer's IPv4 address, `tcp_count` 1,
-  `udp_port` 0, bound to the downloader's PID, no N04 policy endpoint; K picks
-  the slot. R7e: a resolver-bound grant in the network service, not a proxy
+  no UDP (see K's C1 on `udp_port` 0), bound to the downloader's PID, no N04
+  policy endpoint; K picked slot 1 (C2). R7e: a resolver-bound grant in the network service, not a proxy
   role: the exact name plus port 443, the service's own resolution within the
   TTL, names listed explicitly in the manifest and no automatic redirects. N
   owns that ADR slice. N adds two R7e blockers: a WebPKI profile with trusted
@@ -536,8 +536,22 @@ the downloader's network grant would then not be native.
 - **B (answered, #918 issuecomment-7547412828).** D3 yes, as content
   identity, under C1–C3. D1 was incomplete; E1–E3 are now folded into D1.
   D2, D4, D5 and the host-policy shape stand.
-- **K.** Do you agree with the merged-manifest approach and its timing after
-  #893, and with passing the network set into `check_manifest` (R7b)?
+- **K (answered, #918 issuecomment-7547753391).** GO on R7b as the separate
+  `check_offline` and on the merged-manifest approach after #893. Binding
+  conditions for R7c:
+  - **Pin.** `networked` is built from the same manifest table that fills the
+    network service's `Configuration.pids`, never from a second list; both
+    `check_manifest` and `check_offline` run on the boot manifest path, where
+    a refusal fails closed.
+  - **C1, UDP.** `new_inner` in the network service refuses `udp_port` 0
+    (`Fault::Configuration`), so N's narrowest form does not start yet.
+    Preferred (a): N adds "0 = no UDP" with a negative test, under B review.
+    Fallback (b): a nonzero port the filler never opens, with the D1 census
+    proving no UDP handle. This design does not treat `udp_port` 0 as working
+    until (a) has landed.
+  - **C2, slots.** Both client slots must be bound (no PID 0, no duplicate
+    PID). The filler takes slot 1; slot 0 keeps the existing
+    `native-net-service` client. Both PIDs go into `networked`.
 
 ## 5. Negative tests the implementation must have
 
