@@ -1363,6 +1363,39 @@ timeout_minutes = 20
 cargo = ["services/net-tls/Cargo.toml", "sdk/examples/tls-principal/Cargo.toml"]
 evidence = []
 
+[[workflow.job]]
+# N03 TLS1 slice A (#1017): TEST time and TEST CA in a loopback-only namespace, QEMU only.
+# Advisory like the N02 loopback-only resolver faults; promotion is a separate owner decision.
+id = "tls1-native"
+needs = ["select"]
+condition = "${{ needs.select.outputs.run-tls1-native == 'true' }}"
+name = "tls1-native (${{ matrix.case }})"
+class = "advisory"
+activation = "automatic"
+timeout_minutes = 30
+# Narrow on purpose: three QEMU legs on every native-scoped change would compete with merge groups.
+cargo = ["services/net-tls/Cargo.toml", "sdk/examples/tls-principal/Cargo.toml"]
+inputs = ["tools/run_tls1.py", "tools/build.py"]
+evidence = []
+
+[[workflow.job.variant]]
+id = "positive"
+check_name = "tls1-native (positive)"
+matrix = { case = "positive" }
+evidence = ["tls1-native-positive-evidence"]
+
+[[workflow.job.variant]]
+id = "wrong-cert"
+check_name = "tls1-native (wrong-cert)"
+matrix = { case = "wrong-cert" }
+evidence = ["tls1-native-wrong-cert-evidence"]
+
+[[workflow.job.variant]]
+id = "no-time"
+check_name = "tls1-native (no-time)"
+matrix = { case = "no-time" }
+evidence = ["tls1-native-no-time-evidence"]
+
 [[workflow]]
 path = ".github/workflows/private-publication-audit.yml"
 owner = "ci-owner"

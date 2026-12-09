@@ -32,6 +32,8 @@ jobs:
     outputs:
       narrowed: ${{ steps.jobs.outputs.narrowed }}
       run-net-tls-quality: ${{ steps.jobs.outputs.run-net-tls-quality }}
+      run-tls1-native: ${{ steps.jobs.outputs.run-tls1-native }}
+      matrix-tls1-native: ${{ steps.jobs.outputs.matrix-tls1-native }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,3 +144,104 @@ jobs:
           python3 -B sdk/examples/tls-principal/build.py
       - name: No generated source changes
         run: git diff --exit-code
+
+  # N03 TLS1 slice A (#1017): one native QEMU case per leg against the host TEST peer.
+  # Loopback-only private namespace, no external egress; tools/tests/test_run_tls1.py runs
+  # in ci.yml host-quality. Evidence limit: TEST time and TEST CA, QEMU/TCG only.
+  tls1-native:
+    name: tls1-native (${{ matrix.case }})
+    needs: select
+    if: ${{ needs.select.outputs.run-tls1-native == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # Variants come from .github/ci-impact.toml through the select job (phase 4).
+      matrix: ${{ fromJSON(needs.select.outputs.matrix-tls1-native) }}
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/tls1-ci/${{ matrix.case }}
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/tls1-ci-native
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/tls1-ci-host
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+      TLS1_CASE: ${{ matrix.case }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned kernel and service compilers
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+      - name: Namespace prerequisites (ephemeral GitHub-hosted runner only)
+        run: |
+          # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor; the runner needs one.
+          if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" != 0 ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          unshare --user --map-root-user --net --mount true
+      - name: Fetch locked inputs before offline native builders
+        run: |
+          cargo +1.100.0 fetch --locked
+          for manifest in \
+            sdk/Cargo.toml \
+            sdk/examples/system/Cargo.toml \
+            sdk/examples/keyring/Cargo.toml \
+            sdk/examples/volume-docs/Cargo.toml \
+            services/network-service/protocol/Cargo.toml \
+            sdk/net-client/Cargo.toml \
+            sdk/examples/network-service/Cargo.toml \
+            services/net-tls/Cargo.toml \
+            sdk/examples/tls-principal/Cargo.toml
+          do
+            cargo +1.100.0 fetch --locked --manifest-path "$manifest"
+          done
+      # The runner first checks that the committed TEST fixture is reproducible
+      # (tls1_test_fixture --check), then builds the TEST peer and the case's kernel.
+      - name: Native TLS1 case in a loopback-only namespace
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: python3 -B -u tools/run_tls1.py --case "$TLS1_CASE"
+      - name: Kernel-ended pass on the checked-out commit
+        run: |
+          python3 -B - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          case = os.environ["TLS1_CASE"]
+          runs = sorted(Path(os.environ["NOS_BUILD_DIR"], "run").glob("tls1-*/result.json"))
+          if len(runs) != 1:
+              raise SystemExit(f"expected exactly one TLS1 run directory, found {len(runs)}")
+          report = json.loads(runs[0].read_text(encoding="utf-8"))
+          for key, wanted in (("case", case), ("passed", True), ("raw_qemu_exit", 33), ("source_commit", head)):
+              if report.get(key) != wanted:
+                  raise SystemExit(f"{runs[0]}: {key}={report.get(key)!r}, expected {wanted!r}")
+          print(json.dumps({key: report[key] for key in ("case", "passed", "raw_qemu_exit", "source_commit")}))
+          PY
+      - name: Preserve tracked source integrity
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+      - name: Preserve compact evidence and report archive availability
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          name: tls1-native-${{ matrix.case }}-evidence
+          required-paths: |
+            build/tls1-ci/${{ matrix.case }}/tls1-${{ matrix.case }}-report.json
+          path: |
+            build/tls1-ci/${{ matrix.case }}/manifest.json
+            build/tls1-ci/${{ matrix.case }}/tls1-${{ matrix.case }}-report.json
+            build/tls1-ci/${{ matrix.case }}/logs/
+            build/tls1-ci/${{ matrix.case }}/run/tls1-*/result.json
+            build/tls1-ci/${{ matrix.case }}/run/tls1-*/serial.txt
+            build/tls1-ci/${{ matrix.case }}/run/tls1-*/stderr.txt
+            build/tls1-ci/${{ matrix.case }}/run/tls1-*/peer.json
+            build/tls1-ci/${{ matrix.case }}/run/tls1-*/slirp.pcap
