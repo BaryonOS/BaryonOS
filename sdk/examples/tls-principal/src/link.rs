@@ -5,7 +5,10 @@
 //! record is ever sent twice; an uncertain NET1 outcome ends the link.
 
 use alloc::{rc::Rc, sync::Arc, vec, vec::Vec};
-use core::{cell::RefCell, num::NonZeroU64};
+use core::{
+    cell::{Cell, RefCell},
+    num::NonZeroU64,
+};
 use nieuw_os_net_client::{
     Connection, ConnectionState as Net1State, Error as Net1Error, Read, Session,
     Status as Net1Status, DATA,
@@ -16,7 +19,6 @@ use nieuw_os_net_tls::{
         p3::{self, PeerGate, PeerPin},
         Refusal,
     },
-    time::CertificateClock,
     tls1::{Authorised, Connector, Link, LinkEnd, Received},
 };
 use nieuw_os_sdk_runtime::Transport;
@@ -24,6 +26,7 @@ use rustls::{
     client::UnbufferedClientConnection,
     pki_types::{CertificateDer, DnsName, ServerName},
     sign::{CertifiedKey, SingleCertAndKey},
+    time_provider::TimeProvider,
     unbuffered::{
         ConnectionState, EncodeError, EncryptError, InsufficientSizeError, UnbufferedStatus,
     },
@@ -90,24 +93,40 @@ pub struct Limits {
     pub pause: fn(),
 }
 
+/// Why the last `connect` refused, for the startup-page diagnostics only.
+#[repr(u64)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Refused {
+    None = 0,
+    Identity = 1,
+    Time = 2,
+    Config = 3,
+    Random = 4,
+    Net1Open = 5,
+    Net1State = 6,
+    Handshake = 7,
+}
+
 pub struct NetConnector<T> {
     session: Rc<RefCell<Session<T>>>,
     destination: ([u8; 4], u16),
     limits: Limits,
     provider: &'static Provider,
-    clock: Arc<CertificateClock>,
+    clock: Arc<dyn TimeProvider>,
     identity: Option<Identity>,
+    refused: Rc<Cell<Refused>>,
 }
 
 impl<T: Transport> NetConnector<T> {
     /// `provider` draws only from its Key Service RANDOM lease and `clock`
-    /// only from the certificate clock; neither has a fallback.
+    /// is the certificate clock (`CertificateClock`, or the verified TEST
+    /// fixture time in the TEST profile); neither has a fallback.
     pub fn new(
         session: Session<T>,
         destination: ([u8; 4], u16),
         limits: Limits,
         provider: &'static Provider,
-        clock: Arc<CertificateClock>,
+        clock: Arc<dyn TimeProvider>,
         identity: Option<Identity>,
     ) -> Self {
         Self {
@@ -117,7 +136,18 @@ impl<T: Transport> NetConnector<T> {
             provider,
             clock,
             identity,
+            refused: Rc::new(Cell::new(Refused::None)),
         }
+    }
+
+    /// The reason of the last refused `connect`, shared for diagnostics.
+    pub fn refused(&self) -> Rc<Cell<Refused>> {
+        self.refused.clone()
+    }
+
+    fn refuse<V>(&self, reason: Refused) -> Option<V> {
+        self.refused.set(reason);
+        None
     }
 }
 
@@ -125,10 +155,15 @@ impl<T: Transport> Connector for NetConnector<T> {
     type Link = NetLink<T>;
 
     fn connect(&mut self, record: NonZeroU64, peer: &Authorised) -> Option<NetLink<T>> {
-        let identity = self.identity.as_ref().filter(|id| id.record == record)?;
+        self.refused.set(Refused::None);
+        let Some(identity) = self.identity.as_ref().filter(|id| id.record == record) else {
+            return self.refuse(Refused::Identity);
+        };
         // Untrusted or missing time refuses before any network effect.
-        self.clock.checked_now().ok()?;
-        let (config, gate) = p3::client_config(
+        if self.clock.current_time().is_none() {
+            return self.refuse(Refused::Time);
+        }
+        let Ok((config, gate)) = p3::client_config(
             self.provider,
             self.clock.clone(),
             &identity.alpn,
@@ -136,21 +171,25 @@ impl<T: Transport> Connector for NetConnector<T> {
             identity.name.clone(),
             peer.pin,
             identity.leaf.clone(),
-        )
-        .ok()?;
+        ) else {
+            return self.refuse(Refused::Config);
+        };
         // Fresh config without resumption or early data; the ClientHello key
         // share draws RANDOM here, so a RANDOM failure refuses before NET1.
-        let tls = UnbufferedClientConnection::new(
+        let Ok(tls) = UnbufferedClientConnection::new(
             Arc::new(config),
             ServerName::DnsName(identity.name.clone()),
-        )
-        .ok()?;
+        ) else {
+            return self.refuse(Refused::Random);
+        };
         let (address, port) = self.destination;
-        let connection = self
+        let opened = self
             .session
             .borrow_mut()
-            .open(address, port, self.limits.open_timeout_ticks)
-            .ok()?;
+            .open(address, port, self.limits.open_timeout_ticks);
+        let Ok(connection) = opened else {
+            return self.refuse(Refused::Net1Open);
+        };
         // From here `Drop` closes the NET1 connection on every refusal.
         let mut link = NetLink {
             session: self.session.clone(),
@@ -163,8 +202,12 @@ impl<T: Transport> Connector for NetConnector<T> {
             plain: Vec::with_capacity(MAX_PLAIN),
             peer_closed: false,
         };
-        link.established()?;
-        link.handshake().ok()?;
+        if link.established().is_none() {
+            return self.refuse(Refused::Net1State);
+        }
+        if link.handshake().is_err() {
+            return self.refuse(Refused::Handshake);
+        }
         Some(link)
     }
 }

@@ -7,6 +7,8 @@
 
 extern crate alloc;
 
+#[cfg(feature = "test-tls1-fixture")]
+pub mod fixture;
 pub mod link;
 
 use core::num::NonZeroU64;
@@ -20,9 +22,9 @@ pub struct FixturePolicy {
 }
 
 impl FixturePolicy {
-    // shortcut: the fixture record delivery path (fw_cfg or an alternative)
-    // awaits K's roster review; until it is provisioned this holds `None` and
-    // every `open` is refused.
+    // The TEST profile provisions the record from the embedded read-only
+    // fixture (K decision on #1017); product builds have no record yet, so
+    // this holds `None` and every `open` is refused.
     pub const fn new(record: Option<(NonZeroU64, Authorised)>) -> Self {
         Self { record }
     }

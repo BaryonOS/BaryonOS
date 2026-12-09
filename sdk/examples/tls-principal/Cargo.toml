@@ -7,6 +7,10 @@ publish = false
 
 [features]
 native = ["dep:nieuw-os-heap-allocator"]
+# TEST only (K and B decisions on #1017): the embedded fixture identity and
+# signed TEST time. Never part of a product image.
+test-tls1-fixture = ["dep:ed25519-dalek", "nieuw-os-sdk-runtime/test-signed-time-fixture"]
+test-tls1-no-time = ["test-tls1-fixture"]
 
 # Versions match services/net-tls/Cargo.lock; linked_list_allocator matches sdk/heap-allocator.
 [dependencies]
@@ -15,6 +19,7 @@ nieuw-os-heap-allocator = { path = "../../heap-allocator", optional = true }
 nieuw-os-keyring-random-client = { path = "../../keyring-random-client" }
 nieuw-os-net-client = { path = "../../net-client" }
 nieuw-os-net-tls = { path = "../../../services/net-tls", features = ["p3-test"] }
+ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["zeroize"], optional = true }
 rustls = { version = "=0.23.46", default-features = false, features = ["custom-provider"] }
 zeroize = { version = "=1.9.2", default-features = false }
 

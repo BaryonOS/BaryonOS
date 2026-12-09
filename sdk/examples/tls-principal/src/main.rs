@@ -13,20 +13,23 @@ use alloc::{boxed::Box, sync::Arc};
 use core::num::NonZeroU64;
 use nieuw_os_heap_allocator::{Arena, UserAllocator};
 use nieuw_os_keyring_random_client::Session as RandomSession;
+#[cfg(feature = "test-tls1-fixture")]
+use nieuw_os_native_tls_principal::fixture;
 use nieuw_os_native_tls_principal::{
-    link::{Limits, NetConnector},
+    link::{Identity, Limits, NetConnector},
     serve, FixturePolicy,
 };
-use nieuw_os_net_client::Session as NetSession;
+use nieuw_os_net_client::{Error as NetError, Session as NetSession, Status as NetStatus};
 use nieuw_os_net_tls::{
     b1::Provider,
     random::{KeyServiceRandom, NativeClock},
     time::{native_reading, CertificateClock},
-    tls1::{Service, SIZE},
+    tls1::{Authorised, Service, SIZE},
 };
 use nieuw_os_sdk_runtime::{
     native, Handle, NativeTransport, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
+use rustls::time_provider::TimeProvider;
 
 #[global_allocator]
 static ALLOCATOR: UserAllocator = UserAllocator::new();
@@ -49,11 +52,114 @@ const REPLY: u64 = 112;
 const CONSUMER: u64 = 120;
 const DESTINATION: u64 = 128;
 const PORT: u64 = 136;
+/// TEST only: one NET1 open to this other port must be refused by the
+/// network service (K negative: another destination).
+const PROBE_PORT: u64 = 144;
 const FAILURE: u64 = 240;
+// Diagnostics on the startup page, read by the kernel TEST fixture.
+#[cfg(feature = "test-tls1-fixture")]
+const FIXTURE_STATUS: u64 = 248;
+#[cfg(feature = "test-tls1-fixture")]
+const TIME_STATUS: u64 = 256;
+const PROBE_RESULT: u64 = 264;
+const REFUSED: u64 = 272;
+const HEAP_HIGH_ENGINE: u64 = 280;
+const HEAP_HIGH_PAYLOAD: u64 = 288;
+const HEAP_USABLE: u64 = 296;
+const SERVED: u64 = 304;
+const READY: u64 = 312;
 const HEAP_PAGES: u64 = 128;
 const POLLS: usize = 100_000;
 const RANDOM_TIMEOUT_TICKS: u64 = 1_000;
 const OPEN_TIMEOUT_TICKS: u32 = 3_000;
+
+/// The read-only TEST blob in this image's own rodata, so the image hash
+/// covers it, with a fixed constant size bound (K decision on #1017).
+#[cfg(all(feature = "test-tls1-fixture", not(feature = "test-tls1-no-time")))]
+const FIXTURE: &[u8] = include_bytes!("../fixtures/TEST-tls1-fixture.bin");
+/// Negative case: the same blob with the time field marked absent.
+#[cfg(all(feature = "test-tls1-fixture", feature = "test-tls1-no-time"))]
+const FIXTURE: &[u8] = include_bytes!("../fixtures/TEST-tls1-fixture-no-time.bin");
+#[cfg(feature = "test-tls1-fixture")]
+const _: () = assert!(FIXTURE.len() <= fixture::MAX);
+/// The dedicated TEST-only time-fixture key (B a1): not B03, not the TLS CA.
+#[cfg(feature = "test-tls1-fixture")]
+const TIME_KEY: &[u8; 32] = include_bytes!("../fixtures/TEST-tls1-time-ed25519.pub");
+
+type Provisioned = (
+    Option<Identity>,
+    Option<(core::num::NonZeroU64, Authorised)>,
+    Arc<dyn TimeProvider>,
+);
+
+/// Product builds: no identity or record, and the certificate clock, which
+/// refuses every currently available time source.
+#[cfg(not(feature = "test-tls1-fixture"))]
+fn provision() -> Provisioned {
+    (None, None, Arc::new(CertificateClock::new(native_reading)))
+}
+
+/// TEST profile: every refusal leaves `open` refused (fail closed).
+#[cfg(feature = "test-tls1-fixture")]
+fn provision() -> Provisioned {
+    let refused: Provisioned = (None, None, Arc::new(CertificateClock::new(native_reading)));
+    let Ok(parsed) = fixture::parse(FIXTURE) else {
+        support::put(FIXTURE_STATUS, 2);
+        return refused;
+    };
+    let Some(identity) = parsed.identity() else {
+        support::put(FIXTURE_STATUS, 3);
+        return refused;
+    };
+    support::put(FIXTURE_STATUS, 1);
+    let clock: Arc<dyn TimeProvider> = match parsed.time(TIME_KEY) {
+        Ok(time) => {
+            support::put(TIME_STATUS, 1);
+            Arc::new(fixture::FixtureTime::new(time))
+        }
+        Err(error) => {
+            support::put(
+                TIME_STATUS,
+                match error {
+                    fixture::TimeError::Missing => 2,
+                    fixture::TimeError::Signature => 3,
+                },
+            );
+            Arc::new(CertificateClock::new(native_reading))
+        }
+    };
+    (Some(identity), Some(parsed.authorised()), clock)
+}
+
+/// TEST negative: the network service must refuse a destination outside the
+/// pinned grant; the session stays usable after this non-terminal refusal.
+fn probe_other_destination(net: &mut NetSession<NativeTransport>, address: [u8; 4]) {
+    if !cfg!(feature = "test-tls1-fixture") {
+        return;
+    }
+    let Ok(port) = u16::try_from(support::word(PROBE_PORT)) else {
+        fail(19)
+    };
+    if port == 0 {
+        return;
+    }
+    let result = match net.open(address, port, OPEN_TIMEOUT_TICKS) {
+        Err(NetError::Service(NetStatus::Access)) => 1,
+        Ok(connection) => {
+            let _ = net.close(connection);
+            2
+        }
+        Err(_) => 3,
+    };
+    support::put(PROBE_RESULT, result);
+}
+
+fn record_usage(served: u64) {
+    let usage = ALLOCATOR.usage();
+    support::put(HEAP_HIGH_ENGINE, usage.high_water_engine as u64);
+    support::put(HEAP_HIGH_PAYLOAD, usage.high_water_payload as u64);
+    support::put(SERVED, served);
+}
 
 fn fail(code: u64) -> ! {
     support::put(FAILURE, code);
@@ -126,7 +232,7 @@ fn run() -> ! {
     )));
     let provider: &'static Provider = Box::leak(Box::new(Provider::new(random)));
 
-    let net = NetSession::new(
+    let mut net = NetSession::new(
         NativeTransport,
         support::word(NET_EPOCH),
         net_peer,
@@ -135,23 +241,21 @@ fn run() -> ! {
         POLLS,
     )
     .unwrap_or_else(|_| fail(13));
+    probe_other_destination(&mut net, destination);
     let limits = Limits {
         open_timeout_ticks: OPEN_TIMEOUT_TICKS,
         polls: POLLS,
         pause,
     };
-    // shortcut: no fixture identity (test CA, peer name, own leaf and signer)
-    // until B's TEST signer design and K's roster deliver it; `connect` refuses.
-    let connector = NetConnector::new(
-        net,
-        (destination, port),
-        limits,
-        provider,
-        Arc::new(CertificateClock::new(native_reading)),
-        None,
-    );
+    let (identity, record, clock) = provision();
+    let connector = NetConnector::new(net, (destination, port), limits, provider, clock, identity);
+    let refused = connector.refused();
     // The boot roster is the owner set until a supervisor endpoint exists.
-    let mut service = Service::new(epoch, &[consumer], 1, connector, FixturePolicy::new(None));
+    let mut service = Service::new(epoch, &[consumer], 1, connector, FixturePolicy::new(record));
+    support::put(HEAP_USABLE, pages.len_bytes());
+    record_usage(0);
+    support::put(READY, 1);
+    let mut served = 0u64;
 
     let ingress = ReceiveEndpoint::from_handle(handles[4]);
     let reply_to = SendEndpoint::from_handle(handles[5]);
@@ -180,6 +284,9 @@ fn run() -> ! {
             message.payload(),
             &mut reply,
         );
+        served += 1;
+        support::put(REFUSED, refused.get() as u64);
+        record_usage(served);
         let outgoing = Outgoing::new(TAG, &reply[..length]).unwrap_or_else(|_| fail(16));
         let mut sent = false;
         for _ in 0..POLLS {

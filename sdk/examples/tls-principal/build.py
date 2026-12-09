@@ -20,7 +20,30 @@ B1_CFGS = ['curve25519_dalek_backend="serial"', 'sha2_backend="soft"',
            'aes_backend="soft"', 'polyval_backend="soft"']
 
 
+FIXTURES = EXAMPLE / "fixtures"
+# Byte patterns that only TEST material contains: the fixture TAG, the time
+# signature context (verifier) and every public TEST key or certificate.
+TEST_MARKERS = (b"BTLS1FX1", b"BARYON-OS TEST-ONLY TLS1 TIME FIXTURE")
+
+
+def test_material(image: bytes) -> list[str]:
+    found = [marker.decode() for marker in TEST_MARKERS if marker in image]
+    for path in sorted(FIXTURES.glob("TEST-tls1-*")):
+        if path.suffix in {".der", ".pub", ".seed"} and path.read_bytes() in image:
+            found.append(path.name)
+    return found
+
+
+# TEST-only profiles (K and B decisions on #1017); never a product image.
+PROFILES = {"product": "native", "tls1-fixture": "native,test-tls1-fixture",
+            "tls1-no-time": "native,test-tls1-no-time"}
+
+
 def main() -> int:
+    profile = sys.argv[1] if len(sys.argv) > 1 else "product"
+    if len(sys.argv) > 2 or profile not in PROFILES:
+        raise ValueError("usage: build.py [product|tls1-fixture|tls1-no-time]")
+    features = PROFILES[profile]
     env = toolchain_environment()
     # common.environment intentionally keeps the kernel's 1.90 linker first.
     # Use the matching app linker explicitly, without changing the shell/default.
@@ -44,11 +67,12 @@ def main() -> int:
              *(arg for cfg in B1_CFGS for arg in ("--cfg", cfg)),
              *path_remaps(env)]
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
-    env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-tls-principal-rust1100"))
+    suffix = "" if profile == "product" else f"-{profile}"
+    env.setdefault("CARGO_TARGET_DIR", str(ROOT / f"build/sdk-tls-principal-rust1100{suffix}"))
     target = Path(env["CARGO_TARGET_DIR"])
     env["CARGO_TARGET_DIR"] = str((ROOT / target).resolve())
     command = ["cargo", f"+{TOOLCHAIN}", "build", "--offline", "--locked", "--release",
-               "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native",
+               "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", features,
                "--bin", "tls-principal", "--target", "x86_64-unknown-none"]
     print(json.dumps({"command": command, "target_dir": env["CARGO_TARGET_DIR"],
                       "app_toolchain": TOOLCHAIN, "linker": str(linker)}), flush=True)
@@ -57,8 +81,14 @@ def main() -> int:
         return result.returncode
     from build_users import inspect_user
     binary = Path(env["CARGO_TARGET_DIR"]).resolve() / "x86_64-unknown-none/release/tls-principal"
+    found = test_material(binary.read_bytes())
+    if profile == "product" and found:
+        # B a2/(2): a product image must hold no TEST fixture, key, CA or verifier.
+        print(json.dumps({"passed": False, "test_material_in_product": found}), flush=True)
+        return 1
     print(json.dumps({"passed": True, "extra_env": {"NOS_TLS_PRINCIPAL_ELF": str(binary)},
-                      "tls_principal": {"sha256": sha256(binary), "elf": inspect_user(binary)}}),
+                      "tls_principal": {"sha256": sha256(binary), "elf": inspect_user(binary),
+                                       "profile": profile, "test_material": found}}),
           flush=True)
     return 0
 

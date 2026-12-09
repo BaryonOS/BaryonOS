@@ -447,6 +447,7 @@ sdk/examples/tcp-probe/test_peer.py
 sdk/examples/tls-principal/Cargo.toml
 sdk/examples/tls-principal/build.py
 sdk/examples/tls-principal/linker.ld
+sdk/examples/tls-principal/src/fixture.rs
 sdk/examples/tls-principal/src/lib.rs
 sdk/examples/tls-principal/src/link.rs
 sdk/examples/tls-principal/src/main.rs
