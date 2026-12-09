@@ -297,6 +297,24 @@ class MountRule(unittest.TestCase):
             self.assertEqual((result["state"], result["slot"]), ("mounted", slot))
             self.assertEqual([c["reason"] for c in result["copies"] if not c["valid"]], ["checksum"])
 
+    def test_future_version_beside_valid_copy_is_corrupt(self):
+        # S09-CATALOG-V2 I1/N-V3: a recognised future-version copy in either
+        # slot, with an intact or torn checksum, refuses the mount; version 0
+        # stays an ordinary invalid copy beside its valid twin.
+        good = copy(records(700))
+        for version in (2, 3):
+            for torn in (False, True):
+                future = patched(good, 8, "<H", version)
+                if torn:
+                    future[200] ^= 0xFF
+                for a, b in ((future, good), (good, future)):
+                    with self.subTest(version=version, torn=torn, slot_a=a is future):
+                        result = dd.mount(image(a, b), SECTORS)
+                        self.assertEqual((result["state"], result["reason"]), ("corrupt", "future-version copy"))
+        zero = patched(good, 8, "<H", 0)
+        result = dd.mount(image(zero, good), SECTORS)
+        self.assertEqual((result["state"], result["slot"]), ("mounted", "B"))
+
     def test_n8_both_damaged_is_corrupt(self):
         good = copy(records(700))
         bad = bytearray(good)
@@ -612,7 +630,9 @@ class ReverseDifferential(unittest.TestCase):
         self.assertGreaterEqual(len(states), 100)
         for name, state in states.items():
             with self.subTest(name):
-                if name.startswith("twice-"):
+                # S09-CATALOG-V2 I1: a future-version copy refuses the mount
+                # even beside a valid twin; every other single-rule copy does not.
+                if name.startswith("twice-") or name in ("bad-a-version", "bad-b-version"):
                     self.assertEqual(state, "state=corrupt")
                 elif name.startswith(("bad-a-", "bad-b-")):
                     self.assertEqual(state, "state=mounted")

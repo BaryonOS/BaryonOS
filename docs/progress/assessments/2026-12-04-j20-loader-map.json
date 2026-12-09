@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "7f3f1e9cecdf641e2867d9c711fa21473dc35fc4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/j10-evidence-20261204",
+  "task": "Rebuild the exact selected UEFI loader with a linker map and classify retained elf-loader-core object code.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The map-enabled loader rebuild preserves the published PE hash and attributes two retained symbols to elf-loader-core. Nine no-symbol Cargo candidates remain unresolved; the full image and package hashes, legal conditions and formal R03/EU-06/EU-08 acceptance remain open."
+}

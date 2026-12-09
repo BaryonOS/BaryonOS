@@ -1,0 +1,135 @@
+{
+  "schema": "baryonos.j20-rebuild-path-diagnosis.v1",
+  "recorded_utc": "2026-12-04T08:40:12Z",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "profile": "native-system-materiaal",
+  "compiler": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "test_design": "Two tracked-clean detached checkouts of the same commit, using the same installed compiler and flag template with location-dependent absolute values; compare desktop-init from each with the published ELF. Target directory changes within location A were separately repeatable. A control reused A's complete rustflags in B.",
+  "elf_comparison": {
+    "images": {
+      "published": {
+        "bytes": 41816,
+        "sha256": "55f8fe63027fc6d323ed28daf87ed5aef65b122010103a21e724b4832b01f548",
+        "load_segments": [
+          {
+            "offset": 4096,
+            "bytes": 6,
+            "sha256": "407f33674faecc53a5f6f090a32f841548069d609e489890ad97f152f576eb1b"
+          },
+          {
+            "offset": 8192,
+            "bytes": 1024,
+            "sha256": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+          },
+          {
+            "offset": 12288,
+            "bytes": 1347,
+            "sha256": "123ddcb40631581f38dc03042de3be86a2eb76b3a189aebb0d273367744907b9"
+          },
+          {
+            "offset": 16384,
+            "bytes": 72,
+            "sha256": "bd8c90baaf18077bd385fa00ce77feb36f6773341a356ca31871453bb7b0bcef"
+          },
+          {
+            "offset": 20480,
+            "bytes": 12917,
+            "sha256": "e34a6ddf0a01bf2c0aa52387119951198815e4f15772d10a0aa3d8e4abf63221"
+          }
+        ]
+      },
+      "location_a": {
+        "bytes": 41832,
+        "sha256": "0c5d379fc6e3d096cd5d744e9f51f9cf7c432215f8ceb80540e029428cf90bdf",
+        "load_segments": [
+          {
+            "offset": 4096,
+            "bytes": 6,
+            "sha256": "407f33674faecc53a5f6f090a32f841548069d609e489890ad97f152f576eb1b"
+          },
+          {
+            "offset": 8192,
+            "bytes": 1024,
+            "sha256": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+          },
+          {
+            "offset": 12288,
+            "bytes": 1347,
+            "sha256": "123ddcb40631581f38dc03042de3be86a2eb76b3a189aebb0d273367744907b9"
+          },
+          {
+            "offset": 16384,
+            "bytes": 72,
+            "sha256": "bd8c90baaf18077bd385fa00ce77feb36f6773341a356ca31871453bb7b0bcef"
+          },
+          {
+            "offset": 20480,
+            "bytes": 12917,
+            "sha256": "e34a6ddf0a01bf2c0aa52387119951198815e4f15772d10a0aa3d8e4abf63221"
+          }
+        ]
+      },
+      "location_b": {
+        "bytes": 41824,
+        "sha256": "be2f310202492550a9131e56280d77eebbff862950fe4ec1e51adb3a473eb2c4",
+        "load_segments": [
+          {
+            "offset": 4096,
+            "bytes": 6,
+            "sha256": "c57d4af17129c07c9e33d29f8e7ab7d054a4ac9e9fec52a853753ae813ce3e79"
+          },
+          {
+            "offset": 8192,
+            "bytes": 1024,
+            "sha256": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+          },
+          {
+            "offset": 12288,
+            "bytes": 1347,
+            "sha256": "123ddcb40631581f38dc03042de3be86a2eb76b3a189aebb0d273367744907b9"
+          },
+          {
+            "offset": 16384,
+            "bytes": 72,
+            "sha256": "1132d4b8e03948629e3afb094f65fa8866082ff4a653b6f791d9a2a8db0b3554"
+          },
+          {
+            "offset": 20480,
+            "bytes": 12917,
+            "sha256": "da793c5ea854a21f5d075a983b3c2609fc0a03b1c7a44feacb93847d0f47907d"
+          }
+        ]
+      }
+    },
+    "pairs": {
+      "published_vs_location_a": {
+        "whole_elf_equal": false,
+        "load_segments_equal": true
+      },
+      "location_a_vs_location_b": {
+        "whole_elf_equal": false,
+        "load_segments_equal": false
+      }
+    }
+  },
+  "cargo_verbose_observation": {
+    "location_a": {
+      "build_exit": 0,
+      "nieuw_os_native_desktop_init_metadata": "27dd73de591b4867",
+      "desktop_init_metadata": "5b35717630a38dc3"
+    },
+    "location_b": {
+      "build_exit": 0,
+      "nieuw_os_native_desktop_init_metadata": "ec051a3b5284efa6",
+      "desktop_init_metadata": "0acef688493e210a"
+    },
+    "location_b_with_a_flags": {
+      "build_exit": 0,
+      "nieuw_os_native_desktop_init_metadata": "ec051a3b5284efa6",
+      "desktop_init_metadata": "0acef688493e210a",
+      "binary_sha256": "8b2270e7bb6c5593ad71c4d67a181394884706517db78863dce3cc79461482d0"
+    }
+  },
+  "inference": "The changed checkout location changes Cargo -C metadata values even when the location-A rustflags are reused at location B. The source path is therefore an observed reproducibility input for this target. It does not alone identify the cause of all published-vs-local differences or establish an exact rebuild of the selected kernel.",
+  "evidence_limit": "The committed script verifies ELF hashes and PT_LOAD segments; Cargo verbose metadata is a source-bound observation requiring a fresh two-location build to independently reproduce. CI used a third checkout and sysroot path."
+}

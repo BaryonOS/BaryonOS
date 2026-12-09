@@ -31,6 +31,7 @@ Tool class: `builder`
 ## Handoff
 Canonical state: `docs/handoffs/S/CURRENT.md`; handoff threads issue #564 (post-wake remount, with H) and #569 (catalog v2).
 - Live handoff: the newest `HANDOFF S` comment; trust rules, required fields, update moments, context rotation and resume checks: `docs/handoffs/README.md`.
+- Continuity: closed development cycle, guard-led resume and controlled reset (owner, 9 December 2026): `docs/handoffs/README.md`, "Specialist continuity and the closed development cycle".
 
 ## Graphify recall
 - "S09"

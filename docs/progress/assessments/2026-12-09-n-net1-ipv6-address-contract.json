@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "35b2c3caeff2a876b14b8f79cd252c7ef09d6487",
+  "assessment_basis": "parent_commit",
+  "branch": "n/net1-ipv6-address-contract",
+  "task": "NET1 IPv6 address extension contract for R75 (documentation only): the family byte at 46, the 16-byte address in the data prefix, the operations that accept family 6, and the family-before-grant refusal order.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Contract only: there is no codec, SDK, service or grant change, and no native evidence. R75 is new scope; G assigns no points before the v3 allocation. N02 stays accepted and N03/N04 stay open."
+}

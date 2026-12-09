@@ -1,7 +1,9 @@
 //! H03-T3b TEST-only trusted boot bindings for the VM-SND-1 audio broker.
 //! Row 2 proves fixture creation and authority separation. Row 3
 //! (`test-h03-audio-ipc`) adds scripted ring-3 request/reply over the same
-//! four ingresses; the PCM output path is a later slice.
+//! four ingresses. Row 4 (`test-h03-audio-full`) saturates one data ingress
+//! and proves Flush progress, drain and resumption; the PCM output path is a
+//! later slice.
 use super::*;
 use capability_core::{Cap, Error, Message, DERIVE, RECV, SEND};
 
@@ -180,6 +182,8 @@ pub fn observe_fault(_state: &mut State, _slot: usize, _context: &[u64; 22], _co
 /// start, then checks every recorded result against its own copy of the
 /// script. The probe only reports actual syscall results.
 #[cfg(feature = "test-h03-audio-ipc")]
+// Row 4 reuses the module and leaves row-3-only items unused.
+#[cfg_attr(feature = "test-h03-audio-full", allow(dead_code, unused_imports))]
 mod ipc {
     use super::*;
     use capability_core::TRANSFER;
@@ -206,6 +210,14 @@ mod ipc {
     const TAG_REPLY: u64 = 0x4803_0003;
     const TAG_XFER: u64 = 0x4803_0004;
     const TAG_DONE: u64 = 0x4803_0005;
+    #[cfg(feature = "test-h03-audio-full")]
+    const FLUSH: u64 = MSG + 0xe00;
+    #[cfg(feature = "test-h03-audio-full")]
+    const FACK: u64 = MSG + 0x400;
+    #[cfg(feature = "test-h03-audio-full")]
+    const TAG_FLUSH: u64 = 0x4803_0006;
+    #[cfg(feature = "test-h03-audio-full")]
+    const TAG_FACK: u64 = 0x4803_0007;
     const ACCESS: i64 = Error::Access.code();
     const BAD_HANDLE: i64 = Error::BadHandle.code();
     const AGAIN: i64 = Error::Again.code();
@@ -215,6 +227,8 @@ mod ipc {
     // ingress node, and the transferred token descends from the broker's own
     // slot, so broker exit revokes both before Closed, Access or BadHandle.
     const REVOKED: i64 = Error::Revoked.code();
+    #[cfg(feature = "test-h03-audio-full")]
+    const QUOTA: i64 = Error::Quota.code();
     const RESOLVE_ARG0: u64 = 1;
     const DYNAMIC_RDX: u64 = 1 << 6;
     const RETRY_AGAIN: u64 = 1 << 8;
@@ -231,27 +245,36 @@ mod ipc {
     struct Row {
         op: u64,
         arg0: u64,
+        arg1: u64,
+        arg2: u64,
         rax: i64,
     }
     const NO_ROW: Row = Row {
         op: 0,
         arg0: 0,
+        arg1: 0,
+        arg2: 0,
         rax: 0,
     };
     struct Plan {
         rows: [[Row; MAX_ROWS]; 3],
         count: [usize; 3],
         ingress: [[u64; LANES]; 2],
+        recv: [[u64; LANES]; 2],
         derive_row: [usize; 2],
         ce2_row: [usize; 2],
         transfer_row: usize,
         exit_row: usize,
         broker_exited: bool,
+        // Row 4 bindings: see `full::Mark`.
+        marks: [usize; 10],
     }
     static mut PLAN: Plan = Plan {
         rows: [[NO_ROW; MAX_ROWS]; 3],
         count: [0; 3],
         ingress: [[0; LANES]; 2],
+        recv: [[0; LANES]; 2],
+        marks: [0; 10],
         derive_row: [0; 2],
         ce2_row: [0; 2],
         transfer_row: 0,
@@ -311,7 +334,13 @@ mod ipc {
             for (j, value) in row.into_iter().enumerate() {
                 put(state, self.slot, ROWS + i as u64 * 80 + j as u64 * 8, value);
             }
-            plan().rows[self.slot][i] = Row { op, arg0: a0, rax };
+            plan().rows[self.slot][i] = Row {
+                op,
+                arg0: a0,
+                arg1: a1,
+                arg2: a2,
+                rax,
+            };
             self.count += 1;
             i
         }
@@ -336,6 +365,7 @@ mod ipc {
         }
     }
 
+    #[cfg(not(feature = "test-h03-audio-full"))]
     pub fn setup(state: &mut State, broker: u64, clients: [u64; 2], b: Bindings) {
         let engine = m4::engine();
         // The broker already owns MAX_OWNED_ENDPOINTS (the four ingresses), so
@@ -490,15 +520,24 @@ mod ipc {
         s.receive(state, b.ingress_recv[1][0], clients[1], TAG_DONE);
         plan().exit_row = s.call(state, 2, 0, 0, 0, 0, 0, 0);
         s.finish(state);
+        // Row 2's 14, two token roots, two token SENDs and the broker token.
+        // Two more endpoints: the client token roots.
+        baseline(state, 8, 14 + 2 + 2 + 1);
+    }
 
+    /// Engine census and frame baseline after scripting, then the manifest marker.
+    fn baseline(state: &mut State, endpoints: usize, handles: usize) {
+        let engine = m4::engine();
         let stats = engine.stats();
         if stats.processes != 3
-            || stats.endpoints != 8
-            // Row 2's 14, two token roots, two token SENDs and the broker token.
-            || stats.handles != 14 + 2 + 2 + 1
+            || stats.endpoints != endpoints
+            || stats.handles != handles
             || stats.queued_messages != 0
             || !engine.check_invariants()
         {
+            print_number(b"H03:IPC:DIAG_ENDPOINTS:", stats.endpoints as u64);
+            print_number(b"H03:IPC:DIAG_HANDLES:", stats.handles as u64);
+            print_number(b"H03:IPC:DIAG_QUEUED:", stats.queued_messages as u64);
             fail(b"IPC_ENGINE_STATE");
         }
         // Frame balance as in the SDK profile: all three processes' frames
@@ -526,6 +565,8 @@ mod ipc {
             let at = ROWS + i as u64 * 80;
             if word(state, slot, at) != row.op
                 || word(state, slot, at + 8) != row.arg0
+                || word(state, slot, at + 16) != row.arg1
+                || word(state, slot, at + 24) != row.arg2
                 || word(state, slot, RESULTS + i as u64 * 16) != row.rax as u64
             {
                 print_number(b"H03:IPC:DIAG_ROW:", (slot as u64) << 8 | i as u64);
@@ -575,11 +616,43 @@ mod ipc {
                 _ => fail(b"CLIENT_FIXTURE"),
             }
         }
-        for (i, client) in CLIENTS.into_iter().enumerate() {
+        for client in CLIENTS {
             if word(state, client, DATA + 40) != p.count[client] as u64 {
                 fail(b"CLIENT_ROWS");
             }
             verify(state, client, &p.rows[client][..p.count[client]]);
+        }
+        judge(state, p);
+
+        for client in CLIENTS {
+            state.audit_process(client);
+            state.processes[client].status = Status::Dying;
+            state.cleanup(client);
+        }
+        let stats = m4::engine().stats();
+        if state.free_count() != state.free_baseline
+            || stats.processes != 0
+            || stats.handles != 0
+            || stats.nodes != 0
+            || stats.endpoints != 0
+            || stats.queued_messages != 0
+            || !m4::engine().check_invariants()
+        {
+            print_number(b"H03:IPC:DIAG_FREE:", state.free_count() as u64);
+            print_number(b"H03:IPC:DIAG_BASELINE:", state.free_baseline as u64);
+            print_number(b"H03:IPC:DIAG_PROCESSES:", stats.processes as u64);
+            print_number(b"H03:IPC:DIAG_HANDLES:", stats.handles as u64);
+            print_number(b"H03:IPC:DIAG_ENDPOINTS:", stats.endpoints as u64);
+            fail(b"CLEANUP");
+        }
+        serial::write(b"H03:IPC:CLEANUP:PASS\nH03:IPC:PASS\n");
+        serial::exit(0x10)
+    }
+
+    /// Row 3: bind every expected-result row to the property it proves.
+    #[cfg(not(feature = "test-h03-audio-full"))]
+    fn judge(state: &State, p: &Plan) {
+        for (i, client) in CLIENTS.into_iter().enumerate() {
             // Each refusal row names the ingress it was sent to.
             for lane in 0..LANES {
                 let refusals = p.rows[client][..p.count[client]]
@@ -610,29 +683,270 @@ mod ipc {
         }
         serial::write(b"H03:IPC:ORDINARY_TRANSFER:PASS\n");
         serial::write(b"H03:IPC:CE1_CLOSED:PASS\nH03:IPC:EXIT_REVOKED:PASS\n");
+    }
 
-        for client in CLIENTS {
-            state.audit_process(client);
-            state.processes[client].status = Status::Dying;
-            state.cleanup(client);
+    #[cfg(feature = "test-h03-audio-full")]
+    use full::judge;
+    #[cfg(feature = "test-h03-audio-full")]
+    pub use full::setup;
+
+    /// H03-T3b row 4: a saturated data ingress keeps resources, control
+    /// (Flush) progress and the other client's delivery, and resumes after
+    /// the broker drains it.
+    #[cfg(feature = "test-h03-audio-full")]
+    mod full {
+        use super::*;
+        use capability_core::QUEUE_CAPACITY;
+
+        // Indexes into `Plan::marks`.
+        const AGAIN_ROW: usize = 0; // client 0: send to the full data ingress
+        const REFUSE_ROW: usize = 1; // client 0: attachment to the full ingress
+        const FLUSH_ROW: usize = 2; // client 0: Flush on its control ingress
+        const RESUME_ROW: usize = 3; // client 0: data send after the drain
+        const BROKER_FLUSH: usize = 4; // broker: receive Flush
+        const OTHER_DATA: usize = 5; // broker: client 1 data before the drain
+        const DRAIN_FIRST: usize = 6; // broker: first of QUEUE_CAPACITY receives
+        const BROKER_RESUME: usize = 7; // broker: receive the resumed data
+        const TABLE_FIRST: usize = 8; // broker: derive refused, table full
+        const TABLE_LAST: usize = 9; // broker: derive refused, still full
+
+        pub fn setup(state: &mut State, broker: u64, clients: [u64; 2], b: Bindings) {
+            let engine = m4::engine();
+            plan().ingress = b.ingress_send;
+            plan().recv = b.ingress_recv;
+            // Transferable attachments: each client's own SEND|TRANSFER token.
+            let mut token_root = [0u64; 2];
+            let mut token_send = [0u64; 2];
+            for (i, client) in clients.into_iter().enumerate() {
+                token_root[i] = engine
+                    .create_endpoint(client)
+                    .unwrap_or_else(|_| fail(b"TOKEN_CREATE"));
+                token_send[i] = engine
+                    .derive(client, token_root[i], SEND | TRANSFER)
+                    .unwrap_or_else(|_| fail(b"TOKEN_SEND"));
+            }
+            // B's full-receiver case: fill every free broker slot, so any
+            // attachment that reached the broker could not be received.
+            let mut filler = 0u64;
+            let mut filled = 0usize;
+            loop {
+                match engine.bootstrap_delegate(clients[0], token_root[0], broker, SEND | DERIVE) {
+                    Ok(handle) => {
+                        if filled == 0 {
+                            filler = handle;
+                        }
+                        filled += 1;
+                    }
+                    Err(Error::Quota) => break,
+                    Err(_) => fail(b"FILL_TABLE"),
+                }
+            }
+            if filled == 0 {
+                fail(b"FILL_TABLE");
+            }
+            for (i, client) in CLIENTS.into_iter().enumerate() {
+                let token = Cap {
+                    handle: token_send[i],
+                    rights: SEND,
+                };
+                message(state, client, ONE_CAP, TAG_CTRL, b"CAP1", &[token]);
+                message(state, client, TWO_CAPS, TAG_CTRL, b"CAP2", &[token, token]);
+                message(state, client, CTRL, TAG_CTRL, b"CTRL", &[]);
+                message(state, client, PCM, TAG_DATA, b"DATA", &[]);
+                message(state, client, FLUSH, TAG_FLUSH, b"FLSH", &[]);
+            }
+
+            // Client 0 fills its data ingress, then must still reach the broker
+            // over control; nothing it sends to the full lane is reserved.
+            let [control, pcm_in] = b.ingress_send[0];
+            let mut s = Script {
+                slot: CLIENTS[0],
+                count: 0,
+            };
+            refuse(state, &mut s, b.ingress_send[0]);
+            for _ in 0..QUEUE_CAPACITY {
+                s.send(state, pcm_in, PCM, 0);
+            }
+            plan().marks[AGAIN_ROW] = s.send(state, pcm_in, PCM, AGAIN);
+            // Capless refusal precedes the full-queue check (CE4 snapshot holds).
+            plan().marks[REFUSE_ROW] = s.send(state, pcm_in, ONE_CAP, ACCESS);
+            plan().marks[FLUSH_ROW] = s.send(state, control, FLUSH, 0);
+            s.receive(state, b.reply_recv[0], broker, TAG_FACK);
+            s.check(state, OUT + 64, data(b"FACK"));
+            plan().marks[RESUME_ROW] = s.send(state, pcm_in, PCM, 0);
+            s.call(state, 0x104, DATA + 96, 1, 0, 0, 0, 0);
+            s.finish(state);
+
+            // Client 1 uses its own lanes while client 0's data lane is full.
+            let mut s = Script {
+                slot: CLIENTS[1],
+                count: 0,
+            };
+            refuse(state, &mut s, b.ingress_send[1]);
+            s.send(state, b.ingress_send[1][0], CTRL, 0);
+            s.send(state, b.ingress_send[1][1], PCM, 0);
+            s.receive(state, b.reply_recv[1], broker, TAG_REPLY);
+            s.check(state, OUT + 64, data(b"RPLY"));
+            s.call(state, 0x104, DATA + 96, 1, 0, 0, 0, 0);
+            s.finish(state);
+
+            message(state, BROKER, REPLY, TAG_REPLY, b"RPLY", &[]);
+            message(state, BROKER, FACK, TAG_FACK, b"FACK", &[]);
+            let mut s = Script {
+                slot: BROKER,
+                count: 0,
+            };
+            plan().marks[TABLE_FIRST] = s.call(state, 0x11, filler, SEND, 0, QUOTA, 0, 0);
+            // Client 0 sends Flush only after its 17th data send saw Again and
+            // the broker does not drain before this receive, so Flush arrives
+            // while the data lane is full.
+            plan().marks[BROKER_FLUSH] = s.call(
+                state,
+                0x21,
+                b.ingress_recv[0][0],
+                OUT,
+                320,
+                0,
+                4,
+                RETRY_AGAIN,
+            );
+            s.check(state, OUT, clients[0]);
+            s.check(state, OUT + 8, TAG_FLUSH);
+            s.receive(state, b.ingress_recv[1][0], clients[1], TAG_CTRL);
+            plan().marks[OTHER_DATA] = s.call(
+                state,
+                0x21,
+                b.ingress_recv[1][1],
+                OUT,
+                320,
+                0,
+                4,
+                RETRY_AGAIN,
+            );
+            s.check(state, OUT, clients[1]);
+            s.send(state, b.reply_send[1], REPLY, 0);
+            // Flush: discard exactly the queued data, no retry, then empty.
+            plan().marks[DRAIN_FIRST] = s.count;
+            for _ in 0..QUEUE_CAPACITY {
+                s.call(state, 0x21, b.ingress_recv[0][1], OUT, 320, 0, 4, 0);
+            }
+            s.call(state, 0x21, b.ingress_recv[0][1], OUT, 320, AGAIN, 0, 0);
+            s.send(state, b.reply_send[0], FACK, 0);
+            plan().marks[BROKER_RESUME] = s.call(
+                state,
+                0x21,
+                b.ingress_recv[0][1],
+                OUT,
+                320,
+                0,
+                4,
+                RETRY_AGAIN,
+            );
+            // Every capless delivery above happened with the table still full.
+            plan().marks[TABLE_LAST] = s.call(state, 0x11, filler, SEND, 0, QUOTA, 0, 0);
+            plan().exit_row = s.call(state, 2, 0, 0, 0, 0, 0, 0);
+            s.finish(state);
+            // Ingresses, reply endpoints and token roots; row 2's 14 handles,
+            // two token roots, two token SENDs and the broker table filler.
+            baseline(state, 8, 14 + 2 + 2 + filled);
         }
-        let stats = m4::engine().stats();
-        if state.free_count() != state.free_baseline
-            || stats.processes != 0
-            || stats.handles != 0
-            || stats.nodes != 0
-            || stats.endpoints != 0
-            || stats.queued_messages != 0
-            || !m4::engine().check_invariants()
-        {
-            print_number(b"H03:IPC:DIAG_FREE:", state.free_count() as u64);
-            print_number(b"H03:IPC:DIAG_BASELINE:", state.free_baseline as u64);
-            print_number(b"H03:IPC:DIAG_PROCESSES:", stats.processes as u64);
-            print_number(b"H03:IPC:DIAG_HANDLES:", stats.handles as u64);
-            print_number(b"H03:IPC:DIAG_ENDPOINTS:", stats.endpoints as u64);
-            fail(b"CLEANUP");
+
+        /// One- and two-cap attachments of a transferable token to both of a
+        /// client's ingresses, refused before any slot, node or queue change.
+        fn refuse(state: &State, s: &mut Script, ingress: [u64; LANES]) {
+            for handle in ingress {
+                s.send(state, handle, ONE_CAP, ACCESS);
+                s.send(state, handle, TWO_CAPS, ACCESS);
+            }
         }
-        serial::write(b"H03:IPC:CLEANUP:PASS\nH03:IPC:PASS\n");
-        serial::exit(0x10)
+
+        fn row(p: &Plan, slot: usize, mark: usize) -> Row {
+            p.rows[slot][p.marks[mark]]
+        }
+        fn is(row: Row, op: u64, arg0: u64, rax: i64) -> bool {
+            row.op == op && row.arg0 == arg0 && row.rax == rax
+        }
+
+        /// Every expected row was already compared with the probe's result;
+        /// this binds each marker to the rows and handles that prove it.
+        pub fn judge(_state: &State, p: &Plan) {
+            // The broker table was full before its first and after its last
+            // receive; every ingress refused a one- and a two-cap attachment.
+            let quota = |mark| {
+                let r = row(p, BROKER, mark);
+                r.op == 0x11 && r.arg1 == SEND && r.rax == QUOTA
+            };
+            if !quota(TABLE_FIRST)
+                || p.marks[TABLE_FIRST] != 0
+                || !quota(TABLE_LAST)
+                || p.marks[TABLE_LAST] + 1 != p.exit_row
+            {
+                fail(b"FULL_TABLE");
+            }
+            for (i, client) in CLIENTS.into_iter().enumerate() {
+                for lane in 0..LANES {
+                    let refused = |at: u64| {
+                        p.rows[client][..p.count[client]]
+                            .iter()
+                            .any(|r| is(*r, 0x20, p.ingress[i][lane], ACCESS) && r.arg1 == at)
+                    };
+                    if !refused(ONE_CAP) || !refused(TWO_CAPS) {
+                        fail(b"FULL_TABLE_REFUSE");
+                    }
+                }
+            }
+            serial::write(b"H03:FULL:RECEIVER_TABLE:PASS\n");
+            let c0 = CLIENTS[0];
+            let [control, pcm_in] = p.ingress[0];
+            // The saturating sends follow the four refusal rows directly.
+            let again = p.marks[AGAIN_ROW];
+            let saturated = again == 2 * LANES + QUEUE_CAPACITY
+                && p.rows[c0][2 * LANES..again]
+                    .iter()
+                    .all(|r| is(*r, 0x20, pcm_in, 0));
+            if !saturated || !is(row(p, c0, AGAIN_ROW), 0x20, pcm_in, AGAIN) {
+                fail(b"FULL_SATURATED");
+            }
+            serial::write(b"H03:FULL:SATURATED:PASS\n");
+            if !is(row(p, c0, REFUSE_ROW), 0x20, pcm_in, ACCESS) {
+                fail(b"FULL_REFUSE");
+            }
+            serial::write(b"H03:FULL:REFUSE_ON_FULL:PASS\n");
+            let first = p.marks[DRAIN_FIRST];
+            if !is(row(p, c0, FLUSH_ROW), 0x20, control, 0)
+                || !is(row(p, BROKER, BROKER_FLUSH), 0x21, p.recv[0][0], 0)
+                || p.marks[BROKER_FLUSH] >= first
+            {
+                fail(b"FULL_CONTROL");
+            }
+            serial::write(b"H03:FULL:CONTROL_PROGRESS:PASS\n");
+            if !is(row(p, BROKER, OTHER_DATA), 0x21, p.recv[1][1], 0)
+                || p.marks[OTHER_DATA] >= first
+            {
+                fail(b"FULL_OTHER_CLIENT");
+            }
+            serial::write(b"H03:FULL:OTHER_CLIENT:PASS\n");
+            let drained = p.rows[BROKER][first..first + QUEUE_CAPACITY]
+                .iter()
+                .all(|r| is(*r, 0x21, p.recv[0][1], 0));
+            if !drained
+                || !is(
+                    p.rows[BROKER][first + QUEUE_CAPACITY],
+                    0x21,
+                    p.recv[0][1],
+                    AGAIN,
+                )
+            {
+                fail(b"FULL_DRAIN");
+            }
+            serial::write(b"H03:FULL:DRAINED:PASS\n");
+            if !is(row(p, c0, RESUME_ROW), 0x20, pcm_in, 0)
+                || !is(row(p, BROKER, BROKER_RESUME), 0x21, p.recv[0][1], 0)
+                || p.marks[BROKER_RESUME] <= first + QUEUE_CAPACITY
+            {
+                fail(b"FULL_RESUME");
+            }
+            serial::write(b"H03:FULL:RESUMED:PASS\n");
+        }
     }
 }

@@ -1,0 +1,588 @@
+{
+  "schema": "baryonos.j10-registry-crates.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "profile": "native-system-materiaal",
+  "lockfile_sha256": {
+    "Cargo.lock": "83bb36efb9dc6f77316e494c217aef3b075f336944cc2f0dc0c8806c8d9966aa",
+    "sdk/Cargo.lock": "1260b82125a8328bd3d2a664af74fa85b1027b72c29ac8aa5553a7a9826dd3d8",
+    "sdk/examples/compositor/Cargo.lock": "061135f92af3e7c09a01e3170ac443651dd6022088fa157800f4af6fd556b86c",
+    "sdk/examples/desktop-init/Cargo.lock": "c0d48cc658755b16fe13c0cafd03c700c963b310c81bdfb9461cf5fa354681c2",
+    "sdk/examples/input-service/Cargo.lock": "75cc7c51a07e49bef68f6825ba6a25e7ad8c855b50f8031601e9842c40d89aaa",
+    "sdk/examples/materiaal/Cargo.lock": "2965dea41bd88db34245f1fddf9a14a87e89cd4b9e86218129dcf31dddc27807"
+  },
+  "packages": [
+    {
+      "name": "aead",
+      "version": "0.6.1",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/aead/0.6.1/download",
+      "archive_sha256": "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "aead-0.6.1/LICENSE-APACHE",
+          "sha256": "b1cf9a3333ca78152b859012cd4a804156e5243e9ca20ad1df7327ba5ea7405c",
+          "bytes": 10850
+        },
+        {
+          "archive_member": "aead-0.6.1/LICENSE-MIT",
+          "sha256": "33b32a251d445c5c03a634e64c53314c55540fc367fabdd45d9b6c8f260c028c",
+          "bytes": 1117
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "block-buffer",
+      "version": "0.12.1",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/block-buffer/0.12.1/download",
+      "archive_sha256": "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "block-buffer-0.12.1/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "block-buffer-0.12.1/LICENSE-MIT",
+          "sha256": "98181e7249d0c01737645ec982499ce99a0f07eb8f7d625b8840d799d10dbc01",
+          "bytes": 1082
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "cfg-if",
+      "version": "1.0.5",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/cfg-if/1.0.5/download",
+      "archive_sha256": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "cfg-if-1.0.5/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "bytes": 10847
+        },
+        {
+          "archive_member": "cfg-if-1.0.5/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "bytes": 1057
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "chacha20",
+      "version": "0.10.2",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/chacha20/0.10.2/download",
+      "archive_sha256": "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "chacha20-0.10.2/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "chacha20-0.10.2/LICENSE-MIT",
+          "sha256": "b8c6939380a400f53e11923d50fcc4dd2fa1ba8339fd9d04cda38a0251b6c9b0",
+          "bytes": 1082
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "chacha20poly1305",
+      "version": "0.11.0",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "Apache-2.0 OR MIT",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/chacha20poly1305/0.11.0/download",
+      "archive_sha256": "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "chacha20poly1305-0.11.0/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "chacha20poly1305-0.11.0/LICENSE-MIT",
+          "sha256": "b8c6939380a400f53e11923d50fcc4dd2fa1ba8339fd9d04cda38a0251b6c9b0",
+          "bytes": 1082
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "cipher",
+      "version": "0.5.2",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/cipher/0.5.2/download",
+      "archive_sha256": "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "cipher-0.5.2/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "cipher-0.5.2/LICENSE-MIT",
+          "sha256": "950d712c518a02fcb7cff96950aee304a1cc5283361712c980ea21e8d6d669a5",
+          "bytes": 1070
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "cmov",
+      "version": "0.5.4",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "Apache-2.0 OR MIT",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/cmov/0.5.4/download",
+      "archive_sha256": "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "cmov-0.5.4/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        },
+        {
+          "archive_member": "cmov-0.5.4/LICENSE-MIT",
+          "sha256": "70c9d40f1f9545c3f133b8a67206e89da850f6468eed072281bb3701514114a9",
+          "bytes": 1082
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "cpufeatures",
+      "version": "0.3.1",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/cpufeatures/0.3.1/download",
+      "archive_sha256": "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "cpufeatures-0.3.1/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "cpufeatures-0.3.1/LICENSE-MIT",
+          "sha256": "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa",
+          "bytes": 1082
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "crypto-common",
+      "version": "0.2.2",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/crypto-common/0.2.2/download",
+      "archive_sha256": "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "crypto-common-0.2.2/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "crypto-common-0.2.2/LICENSE-MIT",
+          "sha256": "d2e7ec5355c96eeade56b09187ceb48a6a30299da3ce7531a66d3d11405ab963",
+          "bytes": 1070
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "ctutils",
+      "version": "0.4.7",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "Apache-2.0 OR MIT",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/ctutils/0.4.7/download",
+      "archive_sha256": "a2376ffd6f96d8a9db59875b4b6b0237d6900b5baf64279714e05493ce64828a",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "ctutils-0.4.7/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        },
+        {
+          "archive_member": "ctutils-0.4.7/LICENSE-MIT",
+          "sha256": "91585c36e4fb9ab4ca0d3dfac5d66d3c0c62cc51f640a0e1196542daf2267eae",
+          "bytes": 1082
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "digest",
+      "version": "0.11.3",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/digest/0.11.3/download",
+      "archive_sha256": "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "digest-0.11.3/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "digest-0.11.3/LICENSE-MIT",
+          "sha256": "af59cea35d7f5e2777a713b8d155d65efa2c339eb43f3c14e868c6ac8506edad",
+          "bytes": 1103
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "hybrid-array",
+      "version": "0.4.15",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/hybrid-array/0.4.15/download",
+      "archive_sha256": "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "hybrid-array-0.4.15/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "hybrid-array-0.4.15/LICENSE-MIT",
+          "sha256": "70c9d40f1f9545c3f133b8a67206e89da850f6468eed072281bb3701514114a9",
+          "bytes": 1082
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "inout",
+      "version": "0.2.6",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/inout/0.2.6/download",
+      "archive_sha256": "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "inout-0.2.6/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "inout-0.2.6/LICENSE-MIT",
+          "sha256": "a07fcacc3c60de4dc0fab10ac9d6aaba7379974e28451c99da7f7df09c25b28c",
+          "bytes": 1115
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "noto-sans-mono-bitmap",
+      "version": "0.4.0",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/noto-sans-mono-bitmap/0.4.0/download",
+      "archive_sha256": "09b7b72dee69e4110d1b91fb8d497c1b74a54082da5738dff84136142c4f767b",
+      "lockfiles": [
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "noto-sans-mono-bitmap-0.4.0/LICENSE",
+          "sha256": "d084589aca58e74853c2d03f8a1f7b6f3a13f1fcc4b0c451f30455da09c624b7",
+          "bytes": 1073
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "poly1305",
+      "version": "0.9.1",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "Apache-2.0 OR MIT",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/poly1305/0.9.1/download",
+      "archive_sha256": "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "poly1305-0.9.1/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "poly1305-0.9.1/LICENSE-MIT",
+          "sha256": "b67acfaaf787b346e1d3bf7654b4fabfd20360fdeb4351cc5e9d624147824527",
+          "bytes": 1082
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "r-efi",
+      "version": "7.2.0",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/r-efi/7.2.0/download",
+      "archive_sha256": "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4",
+      "lockfiles": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "loader"
+      ],
+      "license_text_members": [],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "rand_core",
+      "version": "0.10.1",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/rand_core/0.10.1/download",
+      "archive_sha256": "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "rand_core-0.10.1/LICENSE-APACHE",
+          "sha256": "6df43f6f4b5d4587f3d8d71e45532c688fd168afa5fe89d571cb32fa09c4ef51",
+          "bytes": 10282
+        },
+        {
+          "archive_member": "rand_core-0.10.1/LICENSE-MIT",
+          "sha256": "8b6e9feec03e7c9a5facb26855cecd31662bf989b636bcfe79521bdf8ac863f0",
+          "bytes": 1076
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "sha2",
+      "version": "0.11.1",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/sha2/0.11.1/download",
+      "archive_sha256": "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "sha2-0.11.1/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "sha2-0.11.1/LICENSE-MIT",
+          "sha256": "831e0f43ad0bf014c1c4fec5767aae470434c1d66d6e671be2d823e729063e25",
+          "bytes": 1196
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "typenum",
+      "version": "1.20.1",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/typenum/1.20.1/download",
+      "archive_sha256": "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "typenum-1.20.1/LICENSE",
+          "sha256": "db11fec9946737df39ca3898d9cd8c10ec6f6c3a884a6802b0ad0b81b4e8f23a",
+          "bytes": 17
+        },
+        {
+          "archive_member": "typenum-1.20.1/LICENSE-APACHE",
+          "sha256": "516b24e051bf5630880ebbd55c40a25ce9552ebaf8970a53e8976eb70e522406",
+          "bytes": 10835
+        },
+        {
+          "archive_member": "typenum-1.20.1/LICENSE-MIT",
+          "sha256": "a825bd853ab71619a4923d7b4311221427848070ff44d990da39b0b274c1683f",
+          "bytes": 1083
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "universal-hash",
+      "version": "0.6.1",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "MIT OR Apache-2.0",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/universal-hash/0.6.1/download",
+      "archive_sha256": "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96",
+      "lockfiles": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "universal-hash-0.6.1/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+          "bytes": 10849
+        },
+        {
+          "archive_member": "universal-hash-0.6.1/LICENSE-MIT",
+          "sha256": "efa52eb70a774b62c50cf50f5e57e2625c29d375d09b91132f4f020e47b9944e",
+          "bytes": 1070
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    },
+    {
+      "name": "zeroize",
+      "version": "1.9.2",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "declared_license": "Apache-2.0 OR MIT",
+      "upstream_archive_url": "https://crates.io/api/v1/crates/zeroize/1.9.2/download",
+      "archive_sha256": "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa",
+      "lockfiles": [
+        "sdk/Cargo.lock",
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/desktop-init/Cargo.lock",
+        "sdk/examples/input-service/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "keyring-service",
+        "materiaal-app",
+        "native-compositor",
+        "volume-service"
+      ],
+      "license_text_members": [
+        {
+          "archive_member": "zeroize-1.9.2/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        },
+        {
+          "archive_member": "zeroize-1.9.2/LICENSE-MIT",
+          "sha256": "8c7516d4b27b1e495be5e38b612298b63de48d05f49cdac94f70f3cd70f8864b",
+          "bytes": 1082
+        }
+      ],
+      "disposition": "archive verified; image inclusion and licence choice unresolved"
+    }
+  ],
+  "totals": {
+    "registry_packages": 21,
+    "license_text_members": 40,
+    "packages_without_root_license_member": 1
+  },
+  "evidence_limit": "Lock-matched upstream archives do not prove linked code, licence selection, or distribution of the original texts."
+}

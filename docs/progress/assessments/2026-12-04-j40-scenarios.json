@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "2eea4846183683232d83b0e70b2148649cbd3bd2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/j10-evidence-20261204",
+  "task": "Record three source-bound internal distribution scenario verdicts with primary provisions and explicit blockers.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The S1 public-source and S3 future-release judgements are not yet determinable; the exact S2 test image is not permitted in this scenario because the examined SeaBIOS GPL/LGPL text and source-route duties are unmet. D2-D4, complete component records, exact reproduction and independent verification remain open. No R03/EU-06/EU-08 criterion is accepted or reopened."
+}

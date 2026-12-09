@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "c68a5e30f1a515b462fa47923185f9c25cd92d32",
+  "assessment_basis": "parent_commit",
+  "branch": "p/fr-p01-s5-native-withdrawn",
+  "task": "R41/FR-P01-S5: native withdrawn-offer refusal (stage 15)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Stage 15 of the native NAS gate also offers the guest a third namespace and withdraws it before the guest acts. The guest's intact Accept and its Open of that offer both get canonical Denied, the row stays exactly the offered row with the epoch one higher and Revoked, and the disk oracle requires that tombstone with its invitation and expiry cleared. This is local QEMU IPC with PID-based TEST identities; it establishes no network peer identity, no LAN/internet permission and no P01 or FR-P01 acceptance.",
+  "criteria": [
+    "P01"
+  ]
+}

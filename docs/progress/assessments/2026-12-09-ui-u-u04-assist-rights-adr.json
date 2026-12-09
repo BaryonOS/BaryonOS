@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "35b2c3caeff2a876b14b8f79cd252c7ef09d6487",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/u04-assist-rights-adr",
+  "task": "UI-U U04 slice S3 gate: proposed ADR-U04-ASSIST-RIGHTS-20261209 for the ASSIST_READ and ASSIST_ACT capability objects, for co-signature by K and B (design #812, C1)",
+  "previous_score": 46,
+  "criteria": [
+    "U04"
+  ],
+  "summary": "46/100 unchanged. A proposed ADR records K's Q1 shape and B's binding terms C1 to C5 for the U04 broker rights: two manifest-only, non-delegable capability objects with right bits 22 and 23 allocated by K (21 is AUDIO), the query 0xD5 assist_of under SESSION_OBSERVE, a fixed session binding, a per-request epoch check by the window session, the pre-login grant (Option A with the conditions of K and B, A-1 to A-4), no disclosure of the broker to any other SESSION_OBSERVE holder, provenance tokens for trusted surfaces, the screen-reader key layer, lock-time discard and S3 erasure, and no network, storage or content logs. Documentation only: no kernel code, right bit or syscall exists, and the ADR is not binding until K and B co-sign it. U04 stays open."
+}

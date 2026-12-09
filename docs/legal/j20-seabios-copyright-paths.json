@@ -1,0 +1,197 @@
+{
+  "schema": "baryonos.j20-seabios-copyright-paths.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "selected_artifact_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
+  "packaged_debian_copyright_sha256": "58b417317de591441140835ec61a35518441e465e2149aa8580a46e2ac6c18a7",
+  "selected_licence_paths": [
+    "licenses/Native-graphics-README.md",
+    "licenses/NotoSansMono-NOTICE.md",
+    "licenses/NotoSansMono-OFL.txt",
+    "licenses/OVMF-COPYRIGHT",
+    "licenses/OpenSans-Apache-2.0.txt",
+    "licenses/OpenSans-NOTICE.md",
+    "licenses/OpenSans-font-provenance.json",
+    "licenses/SeaBIOS-COPYRIGHT",
+    "licenses/noto-sans-mono-bitmap-MIT.txt"
+  ],
+  "selected_has_separate_lgpl2_or_cpl_text_file": false,
+  "versions": {
+    "1.16.3-2": {
+      "debian_copyright_sha256": "58b417317de591441140835ec61a35518441e465e2149aa8580a46e2ac6c18a7",
+      "upstream_referenced_paths": 80,
+      "exact_paths_present": 34,
+      "exact_paths_absent": [
+        "src/acpi-dsdt.dsl",
+        "src/acpi.c",
+        "src/ata.c",
+        "src/cmos.h",
+        "src/coreboot.c",
+        "src/disk.h",
+        "src/floppy.c",
+        "src/ioport.h",
+        "src/lzmadecode.c",
+        "src/lzmadecode.h",
+        "src/memmap.c",
+        "src/mptable.c",
+        "src/mtrr.c",
+        "src/paravirt.c",
+        "src/pci.c",
+        "src/pci.h",
+        "src/pci_regs.h",
+        "src/pciinit.c",
+        "src/pic.c",
+        "src/pic.h",
+        "src/pirtable.c",
+        "src/ps2port.c",
+        "src/ramdisk.c",
+        "src/rombios.lds.S",
+        "src/rombios16.lds.S",
+        "src/rombios32seg.lds.S",
+        "src/shadow.c",
+        "src/smbios.c",
+        "src/smm.c",
+        "src/smp.c",
+        "src/usb-hid.c",
+        "src/usb-ohci.c",
+        "src/usb-uhci.c",
+        "src/usb.c",
+        "src/util.c",
+        "tools/buildrom.py",
+        "tools/checkrom.py",
+        "tools/checkstack.py",
+        "tools/checksum.py",
+        "tools/gen-offsets.sh",
+        "tools/layoutrom.py",
+        "tools/readserial.py",
+        "tools/test-gcc.sh",
+        "vgasrc/vga.c",
+        "vgasrc/vgaio.c",
+        "vgasrc/vgatables.c"
+      ],
+      "targeted_references": {
+        "src/acpi-dsdt.dsl": {
+          "copyright_reference": "LGPL-2 reference",
+          "exact_path_exists": false,
+          "single_basename_match": "src/fw/acpi-dsdt.dsl",
+          "matched_source_sha256": "bca313cb98f38ba7f51414d5a282d8a8933229abb43d739257c847121462a20c",
+          "header_licence_markers": {
+            "LGPL-2": true,
+            "LGPL/CPL": false,
+            "special_linking_exception": false
+          }
+        },
+        "src/lzmadecode.c": {
+          "copyright_reference": "LGPL/CPL reference",
+          "exact_path_exists": false,
+          "single_basename_match": "src/fw/lzmadecode.c",
+          "matched_source_sha256": "9fd4aebdbeab3dcec2d557ab12854c1959aae2abd8d50a677f2a4cd89b09fb68",
+          "header_licence_markers": {
+            "LGPL-2": false,
+            "LGPL/CPL": true,
+            "special_linking_exception": true
+          }
+        },
+        "src/lzmadecode.h": {
+          "copyright_reference": "LGPL/CPL reference",
+          "exact_path_exists": false,
+          "single_basename_match": "src/fw/lzmadecode.h",
+          "matched_source_sha256": "8da635b90cb7197951ff940e2b466acfeccd412f473724b5337a5a193c55dc51",
+          "header_licence_markers": {
+            "LGPL-2": false,
+            "LGPL/CPL": true,
+            "special_linking_exception": true
+          }
+        }
+      }
+    },
+    "1.17.0-1ubuntu1": {
+      "debian_copyright_sha256": "58b417317de591441140835ec61a35518441e465e2149aa8580a46e2ac6c18a7",
+      "upstream_referenced_paths": 80,
+      "exact_paths_present": 34,
+      "exact_paths_absent": [
+        "src/acpi-dsdt.dsl",
+        "src/acpi.c",
+        "src/ata.c",
+        "src/cmos.h",
+        "src/coreboot.c",
+        "src/disk.h",
+        "src/floppy.c",
+        "src/ioport.h",
+        "src/lzmadecode.c",
+        "src/lzmadecode.h",
+        "src/memmap.c",
+        "src/mptable.c",
+        "src/mtrr.c",
+        "src/paravirt.c",
+        "src/pci.c",
+        "src/pci.h",
+        "src/pci_regs.h",
+        "src/pciinit.c",
+        "src/pic.c",
+        "src/pic.h",
+        "src/pirtable.c",
+        "src/ps2port.c",
+        "src/ramdisk.c",
+        "src/rombios.lds.S",
+        "src/rombios16.lds.S",
+        "src/rombios32seg.lds.S",
+        "src/shadow.c",
+        "src/smbios.c",
+        "src/smm.c",
+        "src/smp.c",
+        "src/usb-hid.c",
+        "src/usb-ohci.c",
+        "src/usb-uhci.c",
+        "src/usb.c",
+        "src/util.c",
+        "tools/buildrom.py",
+        "tools/checkrom.py",
+        "tools/checkstack.py",
+        "tools/checksum.py",
+        "tools/gen-offsets.sh",
+        "tools/layoutrom.py",
+        "tools/readserial.py",
+        "tools/test-gcc.sh",
+        "vgasrc/vga.c",
+        "vgasrc/vgaio.c",
+        "vgasrc/vgatables.c"
+      ],
+      "targeted_references": {
+        "src/acpi-dsdt.dsl": {
+          "copyright_reference": "LGPL-2 reference",
+          "exact_path_exists": false,
+          "single_basename_match": null,
+          "matched_source_sha256": null,
+          "header_licence_markers": {
+            "LGPL-2": false,
+            "LGPL/CPL": false,
+            "special_linking_exception": false
+          }
+        },
+        "src/lzmadecode.c": {
+          "copyright_reference": "LGPL/CPL reference",
+          "exact_path_exists": false,
+          "single_basename_match": "src/fw/lzmadecode.c",
+          "matched_source_sha256": "9fd4aebdbeab3dcec2d557ab12854c1959aae2abd8d50a677f2a4cd89b09fb68",
+          "header_licence_markers": {
+            "LGPL-2": false,
+            "LGPL/CPL": true,
+            "special_linking_exception": true
+          }
+        },
+        "src/lzmadecode.h": {
+          "copyright_reference": "LGPL/CPL reference",
+          "exact_path_exists": false,
+          "single_basename_match": "src/fw/lzmadecode.h",
+          "matched_source_sha256": "8da635b90cb7197951ff940e2b466acfeccd412f473724b5337a5a193c55dc51",
+          "header_licence_markers": {
+            "LGPL-2": false,
+            "LGPL/CPL": true,
+            "special_linking_exception": true
+          }
+        }
+      }
+    }
+  },
+  "evidence_limit": "The selected copyright is byte-identical to both pinned Debian source copyright files, but some path references are stale against both exact upstream trees. Headers identify LGPL-2 and LGPL/CPL branches at moved source paths in 1.16.3; ACPI DSDT is absent from 1.17.0. The archive comparison does not prove which files entered the selected firmware binary, whether other source files have additional licences, or any legal violation. The selected package has no separately named LGPL-2/CPL text file; exact text-byte presence in arbitrary files was not checked."
+}

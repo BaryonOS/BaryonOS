@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "35b2c3caeff2a876b14b8f79cd252c7ef09d6487",
+  "assessment_basis": "parent_commit",
+  "branch": "r/fr-r01-r04-inputs-20261209",
+  "task": "FR-R01/FR-R04: route the open P, N and B inputs and add the VM-FR machine-shape probe",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. One page routes the open P, N and B inputs per FR-R01 and FR-R04 part to VM-FR or to H's physical package. The new R-owned probe tools/run_vm_fr.py boots the default build on the VM-FR machine shape; it fails with M1:FAIL:IMAGE_RANGE at 8 GiB and 2 GiB and passes at 1 GiB, because the boot protocol keeps every preserved interval below 1 GiB. This is a K and B input, not evidence for any criterion. R01, R02 and R03 stay open.",
+  "criteria": [
+    "R01",
+    "R02",
+    "R03"
+  ]
+}
