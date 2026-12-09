@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import ROOT  # noqa: E402
-from sbom import FONT_ATLASES, LICENCE_RECORD, SbomError, build, bundle, record_licences  # noqa: E402
+from sbom import FONT_ATLASES, FONT_RECORD, LICENCE_RECORD, SbomError, build, bundle, record_licences  # noqa: E402
 
 A = "a" * 64
 B = "b" * 64
@@ -49,6 +49,21 @@ def atlases(source: str = "fonts/F.ttf", digest: str = A) -> dict[str, str]:
                                     "license": "OFL-1.1",
                                     "data_sha256": hashlib.sha256(files[atlas].encode()).hexdigest()})
     return files
+
+
+OFL = "This Font Software is licensed under the SIL Open Font License, Version 1.1.\n"
+
+
+def fonts(**files: str) -> dict[str, str]:
+    """Font files plus a FONT_RECORD row and an OFL notice for each, as the repository keeps them."""
+    out, rows = {}, []
+    for path, text in files.items():
+        stem = Path(path).name.split("[")[0].rsplit(".", 1)[0]
+        notice = f"{Path(path).parent.as_posix()}/OFL-{stem}.txt"
+        out |= {path: text, notice: OFL}
+        rows += [f"| `{Path(path).name}` | x | `{hashlib.sha256(text.encode()).hexdigest()}` |",
+                 f"| `OFL-{stem}.txt` | `{hashlib.sha256(OFL.encode()).hexdigest()}` |"]
+    return {**out, FONT_RECORD: "\n".join(rows) + "\n"}
 
 
 class Fixture(unittest.TestCase):
@@ -137,8 +152,9 @@ class Fixture(unittest.TestCase):
     def test_font_atlases_carry_hash_verified_sources(self):
         font = "font bytes\n"
         good = hashlib.sha256(font.encode()).hexdigest()
-        files = {"Cargo.lock": lock(), **atlases(digest=good), "fonts/F.ttf": font}
-        found = [c for c in build(self.repo(files))["components"] if c["type"] == "file"]
+        files = {"Cargo.lock": lock(), **atlases(digest=good), **fonts(**{"fonts/F.ttf": font})}
+        found = [c for c in build(self.repo(files))["components"]
+                 if c["type"] == "file" and c["bom-ref"] != "file:fonts/F.ttf"]
         self.assertEqual(sorted(c["bom-ref"] for c in found), sorted(f"file:{a}" for a in FONT_ATLASES))
         for c in found:
             self.assertEqual(c["licenses"], [{"expression": "OFL-1.1"}])
@@ -148,11 +164,48 @@ class Fixture(unittest.TestCase):
         props = build(self.repo({"Cargo.lock": lock()}))["components"][0]["properties"]
         self.assertIn({"name": "baryon:source-verified-in-tree", "value": "none"}, props)
         atlas = next(iter(FONT_ATLASES))
-        for message, extra in {"differs from its recorded": {"fonts/F.ttf": "other\n"},
+        for message, extra in {"differs from its recorded": {**fonts(**{"fonts/F.ttf": "other\n"})},
                                "differs from ui/": {atlas: "changed\n"}}.items():
             with self.subTest(message), self.assertRaisesRegex(SbomError, message):
                 build(self.repo({**files, **extra}))
 
+
+    def test_design_fonts_bind_to_the_record_and_their_notice(self):
+        files = {"Cargo.lock": lock(), **fonts(**{"ui/design/fonts/A[wght].ttf": "a\n"})}
+        files |= {"docs/pages/assets/A[wght].ttf": "a\n", "docs/pages/assets/OFL-A.txt": OFL + " \n"}
+        found = {c["bom-ref"]: c for c in build(self.repo(files))["components"] if c["bom-ref"].endswith(".ttf")}
+        self.assertEqual(sorted(found), ["file:docs/pages/assets/A[wght].ttf", "file:ui/design/fonts/A[wght].ttf"])
+        match = {ref: {p["name"]: p["value"] for p in c["properties"]}["baryon:notice-matches-record"]
+                 for ref, c in found.items()}
+        # A copy elsewhere binds by identical bytes; its own notice is reported, not assumed identical.
+        self.assertEqual(match, {"file:docs/pages/assets/A[wght].ttf": "no", "file:ui/design/fonts/A[wght].ttf": "yes"})
+        self.assertTrue(all(c["licenses"] == [{"expression": "OFL-1.1"}] for c in found.values()))
+        for message, extra in {"is not the one": {"ui/design/fonts/A[wght].ttf": "changed\n"},
+                               "no OFL 1.1 notice": {"docs/pages/assets/OFL-A.txt": "Apache-2.0\n"},
+                               "differs from ui/": {"ui/design/fonts/OFL-A.txt": OFL + "edited\n"},
+                               "but no ui/": {FONT_RECORD: None}}.items():
+            with self.subTest(message), self.assertRaisesRegex(SbomError, message):
+                broken = {k: v for k, v in {**files, **extra}.items() if v is not None}
+                build(self.repo(broken))
+
+    def test_build_tools_are_exact_pins(self):
+        req = "# note\nPyYAML==6.0.3 \\\n    --hash=sha256:" + A + " --hash=sha256:" + B + "\n"
+        files = {"Cargo.lock": lock(), "rust-toolchain.toml": '[toolchain]\nchannel = "1.2.3"\n',
+                 ".github/workflows/ci.yml": "x:\n  node-version: 24.0.1\n  run: cargo +1.2.3 test\n",
+                 ".github/actions/py/requirements.txt": req, "docs/package.json": "{}"}
+        refs = {c["bom-ref"]: c for c in build(self.repo(files))["components"]}
+        self.assertEqual(refs["tool:rust@1.2.3"]["properties"][0]["value"], ".github/workflows/ci.yml, rust-toolchain.toml")
+        self.assertIn("tool:node@24.0.1", refs)
+        yaml = refs["pkg:pypi/pyyaml@6.0.3"]
+        self.assertEqual([h["content"] for h in yaml["hashes"]], [A, B])
+        self.assertNotIn("licenses", yaml)
+        for message, extra in {"not an exact version": {"rust-toolchain.toml": '[toolchain]\nchannel = "stable"\n'},
+                               "node pin '24'": {".github/workflows/ci.yml": "node-version: 24\n"},
+                               "exact, hash-pinned": {".github/actions/py/requirements.txt": "PyYAML>=6\n"},
+                               "hash-pinned requirement": {".github/actions/py/requirements.txt": "PyYAML==6.0.3\n"},
+                               "declares Node": {"docs/package.json": '{"dependencies": {"x": "1"}}'}}.items():
+            with self.subTest(message), self.assertRaisesRegex(SbomError, message):
+                build(self.repo({**files, **extra}))
 
     def test_registry_licences_come_from_hash_verified_archives(self):
         cache = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -209,13 +262,17 @@ class Checkout(unittest.TestCase):
         vendored = [c for c in first["components"] if c["bom-ref"].startswith("vendored:")]
         self.assertGreaterEqual(len(vendored), 3)
         self.assertTrue(all(c.get("licenses") and c["pedigree"]["ancestors"] and "purl" not in c for c in vendored))
+        refs = {c["bom-ref"] for c in first["components"]}
+        self.assertTrue({"tool:rust@1.100.0", "tool:python@3.12.12", "tool:node@24.22.1",
+                         "pkg:pypi/pyyaml@6.0.3"} <= refs)
+        self.assertEqual(len([r for r in refs if r.startswith(("file:ui/design/fonts/", "file:docs/pages/assets/"))]), 7)
         registry = [c for c in first["components"] if c["bom-ref"].startswith("pkg:cargo/")]
         self.assertGreater(len(registry), 100)
         # New lockfile entries stay unrecorded until the record is regenerated; none is guessed.
         recorded = [c for c in registry if "licenses" in c]
         self.assertGreater(len(recorded), 100)
-        fonts = {c["name"]: c["licenses"][0]["expression"] for c in first["components"] if c["type"] == "file"}
-        self.assertEqual(fonts, {"open-sans-atlas.rle": "Apache-2.0", "inter-atlas.rle": "OFL-1.1"})
+        atlas = {c["name"]: c["licenses"][0]["expression"] for c in first["components"] if c["name"].endswith(".rle")}
+        self.assertEqual(atlas, {"open-sans-atlas.rle": "Apache-2.0", "inter-atlas.rle": "OFL-1.1"})
 
 
 class Bundle(unittest.TestCase):

@@ -14,7 +14,11 @@ registry crate's licence comes from LICENCE_RECORD: the licence its own Cargo.to
 declares, read from the archive whose SHA-256 equals the lockfile checksum
 (`--record-licences`). A crate missing from that record is marked unrecorded, never
 guessed; a record whose SHA-256 differs from the lockfile is refused.
-Tools, firmware, fonts and models are not covered yet (R03 item 2).
+Build tools enter as the exact versions the repository pins (rust-toolchain.toml, CI
+python-/node-version and cargo +toolchain pins, hash-pinned requirements files);
+the installed binaries are not hashed. Every tracked font file must match the SHA-256
+in FONT_RECORD and carry the OFL notice beside it. Firmware and models are bundle
+scope (`--bundle`).
 Every input is read from the git tree of the recorded commit, never from the
 working tree, so the recorded version binds the hashed content.
 
@@ -66,6 +70,15 @@ BUNDLE_ROLES = {
     "README.md": "first-party documentation", "volume.empty.img": "generated empty volume",
 }
 BUNDLE_NOTICE_DIR = "licenses/"
+# Design and documentation fonts: every tracked font file must match a SHA-256 in this record.
+FONT_RECORD = "ui/design/fonts/FONTS.md"
+FONT_SUFFIXES = {".ttf", ".otf", ".ttc", ".woff", ".woff2"}
+OFL_11 = re.compile(rb"licensed under the SIL Open Font License, Version 1\.1")
+# Exact tool pins in CI: python-/node-version keys and the cargo/rustup toolchain forms.
+TOOL_PIN = re.compile(r"^\s*(python|node)-version:\s*['\"]?([^'\"\s#]+)", re.M)
+RUST_PIN = re.compile(r"(?:cargo\s+\+|--toolchain\s+|toolchain\s+install\s+|toolchain\s*=\s*['\"])(\d+\.\d+\.\d+)")
+EXACT = re.compile(r"\d+\.\d+\.\d+")
+REQUIREMENT = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;]+)")
 MAX_MANIFEST_BYTES = 4 * 1024 * 1024
 
 
@@ -284,12 +297,101 @@ def font_atlases(tree: Tree) -> list[dict]:
     return components
 
 
+def design_fonts(tree: Tree) -> list[dict]:
+    """Every tracked font file, bound by SHA-256 to FONT_RECORD and to the OFL 1.1 notice beside it."""
+    fonts = [path for path in tree.files if Path(path).suffix.lower() in FONT_SUFFIXES and not in_vendor(path)]
+    if not fonts:
+        return []
+    if FONT_RECORD not in tree.files:
+        raise SbomError(f"{len(fonts)} tracked font files but no {FONT_RECORD}")
+    # Table rows name files in backticks and carry one backticked SHA-256: file name -> digest.
+    record = {}
+    for row in tree.read(FONT_RECORD).decode("utf-8").splitlines():
+        cells = row.split("|")
+        digest = re.search(r"`([0-9a-f]{64})`", row)
+        if row.startswith("|") and len(cells) > 2 and digest:
+            record.update(dict.fromkeys(re.findall(r"`([^`]+)`", cells[1]), digest.group(1)))
+    components = []
+    for path in fonts:
+        name, directory = Path(path).name, Path(path).parent
+        digest = hashlib.sha256(tree.read(path)).hexdigest()
+        if record.get(name) != digest:
+            raise SbomError(f"{path}: SHA-256 {digest} is not the one {FONT_RECORD} records for {name}")
+        # shortcut: only OFL 1.1 notices are recognised; extend when a font under another licence lands.
+        notice = (directory / f"OFL-{name.split('[')[0].rsplit('.', 1)[0]}.txt").as_posix()
+        if notice not in tree.files or not OFL_11.search(tree.read(notice)):
+            raise SbomError(f"{path}: no OFL 1.1 notice {notice}")
+        notice_sha = hashlib.sha256(tree.read(notice)).hexdigest()
+        matches = record.get(Path(notice).name) == notice_sha
+        if not matches and directory == Path(FONT_RECORD).parent:
+            raise SbomError(f"{notice}: SHA-256 {notice_sha} differs from {FONT_RECORD}")
+        components.append({
+            "type": "file", "bom-ref": f"file:{path}", "name": name,
+            "licenses": [{"expression": "OFL-1.1"}],
+            "hashes": [{"alg": "SHA-256", "content": digest}],
+            "properties": [{"name": "baryon:licence-record", "value": FONT_RECORD},
+                           {"name": "baryon:licence-notice", "value": notice},
+                           {"name": "baryon:licence-notice-sha256", "value": notice_sha},
+                           {"name": "baryon:notice-matches-record", "value": "yes" if matches else "no"}],
+        })
+    return components
+
+
+def build_tools(tree: Tree) -> list[dict]:
+    """Exact tool versions the repository pins, and its hash-pinned Python packages."""
+    pins: dict[tuple[str, str], set[str]] = {}
+    for path in tree.named("rust-toolchain.toml"):
+        channel = tomllib.loads(tree.read(path).decode("utf-8")).get("toolchain", {}).get("channel")
+        if not (isinstance(channel, str) and EXACT.fullmatch(channel)):
+            raise SbomError(f"{path}: toolchain channel {channel!r} is not an exact version")
+        pins.setdefault(("rust", channel), set()).add(path)
+    for path in tree.files:
+        if not (path.startswith(".github/") and path.endswith((".yml", ".yaml"))):
+            continue
+        text = tree.read(path).decode("utf-8")
+        found = [m.groups() for m in TOOL_PIN.finditer(text)] + [("rust", v) for v in RUST_PIN.findall(text)]
+        for tool, version in found:
+            if not EXACT.fullmatch(version):
+                raise SbomError(f"{path}: {tool} pin {version!r} is not an exact version")
+            pins.setdefault((tool, version), set()).add(path)
+    components = [{"type": "application", "bom-ref": f"tool:{tool}@{version}", "name": tool, "version": version,
+                   "properties": [{"name": "baryon:pinned-in", "value": ", ".join(sorted(files))}]}
+                  for (tool, version), files in sorted(pins.items())]
+    packages: dict[tuple[str, str], dict] = {}
+    for path in tree.files:
+        if in_vendor(path) or not re.fullmatch(r"requirements[^/]*\.txt", Path(path).name):
+            continue
+        for line in tree.read(path).decode("utf-8").replace("\\\n", " ").splitlines():
+            line = line.split(" #")[0].strip()
+            if not line or line.startswith("#"):
+                continue
+            pin, hashes = REQUIREMENT.match(line), re.findall(r"--hash=sha256:([0-9a-f]{64})", line)
+            if not pin or not hashes:
+                raise SbomError(f"{path}: {line!r} is not an exact, hash-pinned requirement")
+            name, version = re.sub(r"[-_.]+", "-", pin.group(1)).lower(), pin.group(2)
+            entry = packages.setdefault((name, version), {
+                "type": "library", "bom-ref": f"pkg:pypi/{name}@{version}", "name": name, "version": version,
+                "purl": f"pkg:pypi/{name}@{version}", "hashes": [], "properties": []})
+            entry["hashes"] = [{"alg": "SHA-256", "content": h}
+                               for h in sorted({h["content"] for h in entry["hashes"]} | set(hashes))]
+            entry["properties"].append({"name": "baryon:pinned-in", "value": path})
+    for path in tree.named("package.json"):
+        declared = json.loads(tree.read(path))
+        if any(declared.get(key) for key in ("dependencies", "devDependencies",
+                                             "optionalDependencies", "peerDependencies")):
+            raise SbomError(f"{path}: declares Node packages, which need a lockfile record first")
+    # Requirements files carry no licence record, so none is asserted (as for unrecorded crates).
+    return components + [packages[key] for key in sorted(packages)]
+
+
 def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
     tree = Tree(root, source_commit or "HEAD")
     locks = lockfiles(tree)
     registry, first_party = crates(tree, locks, licence_records(tree))
     patched = vendored(tree)
     atlases = font_atlases(tree)
+    fonts = design_fonts(tree)
+    tools = build_tools(tree)
     first_party -= {(c["name"], c["version"]) for c in patched}
     return {
         "bomFormat": "CycloneDX",
@@ -304,14 +406,16 @@ def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
                 {"name": "baryon:first-party-crates", "value": str(len(first_party))},
                 {"name": "baryon:registry-licences-recorded",
                  "value": f"{sum('licenses' in c for c in registry)}/{len(registry)}"},
-                {"name": "baryon:not-covered", "value": "build tools (Rust toolchain, Python and Node "
-                 "packages); run-time firmware and model weights, which the repository does not track (bundle "
-                 "scope, R03 item 3); design and documentation fonts (ui/design/fonts/, docs/pages/assets/); "
+                {"name": "baryon:tool-scope", "value": "exact versions pinned in repository records; "
+                 "installed tool binaries are not hashed; no tracked package.json declares Node packages"},
+                {"name": "baryon:not-covered", "value": "run-time firmware and model weights, which the "
+                 "repository does not track (bundle scope, R03 item 3); system packages CI installs "
+                 "through apt (QEMU, OVMF, dnsmasq); licences of the pinned Python packages; "
                  "non-Cargo third-party source (vendor/upstream/ archives); byte identity of the "
                  "experiments/quantum/third-party/ trees with the registry archives recorded for them"},
             ],
         },
-        "components": registry + patched + atlases,
+        "components": registry + patched + atlases + fonts + tools,
     }
 
 
