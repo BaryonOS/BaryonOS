@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "9c585328551628e7f30d021faded6ab16a1b4b91",
+  "assessment_basis": "parent_commit",
+  "branch": "n/n03-tls1-host-slice",
+  "task": "Add the TLS1 host slice in services/net-tls behind p3-test: wire request bounds, status codes and an owner- and epoch-bound service state machine over a link trait.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host prototype only: the TLS1 state machine runs the peer gate before every send and receive, ends on revocation, alerts, NET1 Closed and Uncertain, returns Reauthenticate on a generation change and invalidates tokens across epochs, tested with a scripted link. No Rustls-over-NET1 binding, TLS principal ELF, native handshake, signer provisioning, trusted time or N03 acceptance evidence is added."
+}
