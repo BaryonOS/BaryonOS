@@ -41,14 +41,14 @@ R input with K once VM-FR boots.
 
 | FR-R01 part | Row (rubric) | Open inputs | Route |
 |---|---|---|---|
-| Browser, download | FR-N01/N02 (N01, N02 accepted) | None for VM-FR. IPv6 is N's next slice; DNS over TCP is not claimed. | Physical NIC on an operator network: H02/H04 in H's package. |
-| Browser, download | FR-N03 (N03) | B1 provider on main; native TLS service and handshake from QEMU; entropy lease (N with B); trusted calendar time (N with B, K); P3 peer verification and negatives; review outside N. Current: #879 transport contract (draft), next a TLS1 host slice. | VM-FR with a test peer. |
+| Browser, download | FR-N01/N02 (N01, N02 accepted) | None for VM-FR. IPv6: #925 contract (A GO, B delta GO pending) and #935 (codec and service slices 1–2, draft); native IPv6 waits on slices 3–4. DNS over TCP is not claimed. | Physical NIC on an operator network: H02/H04 in H's package. |
+| Browser, download | FR-N03 (N03) | B1 provider on main; native TLS service and handshake from QEMU; entropy lease (N with B); trusted calendar time (N with B, K); P3 peer verification and negatives; review outside N. Current: #879 transport contract queued; the TLS1 host slice PR opens after #879 lands. | VM-FR with a test peer. |
 | Permissions | FR-N04 (N04) | S5 grant store bound to B's native S7 anchor; durable revocation across a restart; production issuer and permission route (with U); delegated helper; UDP sweep scope. S5 waits on B's S7 (#891 queued, slice 4 local). | VM-FR. |
-| NAS | FR-P01 (P01) | Authenticated two-OS pairing (P with N, B); client encryption with the B02 seal mapping (P with B); native tamper, administrator-capture, crash and rollback tests. Current: #895 queued, #899 and #904 drafts, next the native S2 stage. | VM-FR with a test NAS. |
-| NAS | FR-P02 (P02) | Queue persistence across a guest restart (P with B); authenticated transport for resume and the LAN/internet transition (P with N); the #653 stale-access fix. | VM-FR with test clients. |
-| NAS | FR-P03, FR-P05 (P03) | Enrolment and revocation ADR (P with B, N); rotation with concurrent writers; recovery without escrow. | VM-FR with test clients. |
-| NAS | FR-P04 (P04) | Seven GOLF items; boxes 3, 6 and 7 wait for the N03 chain and TLS1 `accept` (#879). | VM-FR with a test NAS. |
-| NAS | FR-P06 (P01, B02, B06) | Provider adapter over the P01 chain and B02 records. | VM-FR with a test provider. |
+| NAS | FR-P01 (P01) | Authenticated two-OS pairing (P with N, B); client encryption with the B02 seal mapping (P with B); native tamper, administrator-capture, crash and rollback tests. Current (10:25Z): #895 (stage 15) and #899 (S2 host) queued; #904 (S3) and #914 (S4) drafts with B GO; next the native withdrawn-offer slice #931 (S5, stacked on #895). | VM-FR with a test NAS; physical steps (required) in H's package. |
+| NAS | FR-P02 (P02) | Queue persistence across a guest restart (P with B); authenticated transport for resume and the LAN/internet transition (P with N); the #653 stale-access fix. | VM-FR with test clients; physical steps (required) in H's package. |
+| NAS | FR-P03, FR-P05 (P03) | Enrolment and revocation ADR (P with B, N); rotation with concurrent writers; recovery without escrow. | VM-FR with test clients; physical steps in H's package (required for FR-P03, optional for FR-P05). |
+| NAS | FR-P04 (P04) | Seven GOLF items; boxes 3, 6 and 7 wait for the N03 chain and TLS1 `accept` (#879). | VM-FR with a test NAS; physical steps (required) in H's package. |
+| NAS | FR-P06 (P01, B02, B06) | Provider adapter over the P01 chain and B02 records. | VM-FR with a test provider; physical steps (optional) in H's package. |
 | Keys, storage | FR-B01 (B01 accepted) | None for VM-FR. | Physical entropy and TPM: H's package. |
 | Keys, storage | FR-B02 (B02) | Native encrypted records with cold reopen; S7 domain 1 and B02-T3 wiring; the ADR negatives; tamper and KEY1 residuals; hosted evidence. Current: #891 queued, slice 4 local. | VM-FR (swtpm). |
 | Update, recovery | FR-B03 (B03 accepted), R01 | Installed-product upgrade, rollback and preserved-data check, and an independent recovery medium are R inputs (R01), not B inputs. | VM-FR; the practical test is FR-R03 in H's package. |
