@@ -48,16 +48,31 @@ volume).
 - **A short final period** is padded with silence by the client.
 - **Underrun** is a STAT counter, not an error.
 - A request with trailing bytes beyond its defined length is `Invalid`.
+- **Staging after an error** (A-989-a). An `Invalid` WRITE or COMMIT discards
+  the staged bytes, so the client restarts the period at offset 0. A `Busy`
+  COMMIT keeps the staging.
+- **DRAIN never blocks the broker** (A-989-d). The broker answers at once.
+  The client bounds its retry loop at about `queue_periods` × 10 ms × a fixed
+  factor, yielding between tries, and reports `Io` after the bound.
 
 ## Fail-closed behaviour
 
 - **Broker exit.** The kernel exit fence completes before the window is
   reclaimed, and the window is zeroed before the pool is reused (row 6, B
-  condition 2). The client's endpoint then reports the peer as gone, and no stale
-  period is played.
+  condition 2). No stale period is played. The client sees no wire status:
+  `call` on the dead endpoint returns `sdk/runtime` `Error::Kernel(code)`
+  (A-989-b). The exact code is pinned on the broker head by a native
+  negative. The client maps it to `Io` and stops.
 - **Device fault or quarantine.** Every open stream returns `Io` from then on.
   Nothing is retried silently.
 - **Logs.** Logs carry no PCM bytes, only counters and markers.
+
+## Bootstrap (open, A-989-c)
+
+The client reads the broker send right from a fixed bootstrap word, never from a
+payload. H proposes the slot and writes the broker and client manifest lines
+under H's session audio feature. R folds that feature into the window-session
+line. The slot number is fixed on the broker head.
 
 ## Candidate evidence (planned)
 
