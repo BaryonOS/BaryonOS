@@ -22,6 +22,7 @@ of the caller (the evidence directory); raw logs stay in <workdir>.
 import hashlib
 import json
 import os
+import pathlib
 import re
 import shutil
 import socket
@@ -244,7 +245,7 @@ def main(work, repo, loader_a):
     import common
     evidence = os.getcwd()
     work = os.path.abspath(work)
-    a = open(loader_a, "rb").read()
+    a = pathlib.Path(loader_a).read_bytes()
     b, b_patch = make_b(a)
     bret, bret_patch = make_b_ret(a)
     images = {"A": a, "B": b, "B_RET": bret}
@@ -258,7 +259,7 @@ def main(work, repo, loader_a):
 
     code, _ = common.firmware()
     log("# B03 PCR 13 revival probe, part 1 (O-1): PCR 4 prediction")
-    log(f"# OVMF code image: {os.path.basename(str(code))} sha256 {hashlib.sha256(open(code, 'rb').read()).hexdigest()}")
+    log(f"# OVMF code image: {os.path.basename(str(code))} sha256 {hashlib.sha256(pathlib.Path(code).read_bytes()).hexdigest()}")
     log(f"# QEMU machine: {common.qemu_machine()}")
     pe = pe_layout(a)
     log(f"# loader A: {len(a)} bytes, file sha256 {hashlib.sha256(a).hexdigest()}, "
@@ -290,9 +291,9 @@ def main(work, repo, loader_a):
         rc, timed_out, qemu = boot(os.path.join(work, run), disks, common)
         log(f"QEMU: {' '.join(qemu)}")
         log(f"QEMU exit status {rc}, timed out: {timed_out}")
-        raw = open("swtpm.log", "rb").read()
+        raw = pathlib.Path("swtpm.log").read_bytes()
         log(f"raw swtpm log (not committed): {len(raw)} bytes, sha256 {hashlib.sha256(raw).hexdigest()}")
-        serial = re.sub(r"\x1b\[[0-9;=?]*[A-Za-z]", "", open("serial.txt", "rb").read().decode(errors="replace"))
+        serial = re.sub(r"\x1b\[[0-9;=?]*[A-Za-z]", "", pathlib.Path("serial.txt").read_bytes().decode(errors="replace"))
         markers = [ln.strip() for ln in serial.splitlines() if "M1:" in ln]
         bds = [ln.strip() for ln in serial.splitlines() if ln.startswith("BdsDxe:")]
         for ln in bds:

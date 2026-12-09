@@ -24,6 +24,7 @@ Writes transcript-hauth.txt into the caller's current directory.
 import hashlib
 import json
 import os
+import pathlib
 import shutil
 import socket
 import struct
@@ -284,7 +285,7 @@ def attempt(t, keys, label, replay, expected_p4, approved, pcr13=False, signer="
 
 
 def main(work, events_path):
-    events = json.load(open(events_path))
+    events = json.loads(pathlib.Path(events_path).read_text())
     runs = events["runs"]
     fold = {r: bytes.fromhex(runs[r]["pcr4_final_observed"]["sha256"]) for r in ("A1", "B", "BRA")}
     for r in fold:

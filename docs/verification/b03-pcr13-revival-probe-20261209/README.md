@@ -270,6 +270,10 @@ Predicted digests, SHA-256 bank (the other three banks are in
 | `transcript-hauth.txt` | Part 2 output: every command and response in hex (positive twins as response codes only), checks and case table |
 | `SHA256SUMS` | Hashes of the files above |
 
+After the recorded run, five file reads in the two scripts were changed to
+`pathlib` reads that close the file (review hygiene, no behaviour change).
+The transcripts were produced by the scripts at commit `45690dee`.
+
 The raw swtpm logs are not committed. They contain the platform authorization
 value that OVMF set for each disposable TPM (`HierarchyChangeAuth` is present
 in the decoded stream).
