@@ -34,6 +34,7 @@ Tool class: `builder`
 ## Handoff
 Canonical state: `docs/handoffs/K/CURRENT.md`; live handoff thread issue #614 (`HANDOFF K`); shared kernel coordination on #530.
 - Live handoff: the newest `HANDOFF K` comment; trust rules, required fields, update moments, context rotation and resume checks: `docs/handoffs/README.md`.
+- Continuity: closed development cycle, guard-led resume and controlled reset (owner, 9 December 2026): `docs/handoffs/README.md`, "Specialist continuity and the closed development cycle".
 
 ## Graphify recall
 - "K kernel scheduler C3"

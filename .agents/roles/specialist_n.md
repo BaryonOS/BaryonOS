@@ -32,6 +32,7 @@ Tool class: `builder`
 ## Handoff
 Canonical state: `docs/handoffs/N/CURRENT.md` plus the newest `HANDOFF N` comment on issue #529.
 - Live handoff: the newest `HANDOFF N` comment; trust rules, required fields, update moments, context rotation and resume checks: `docs/handoffs/README.md`.
+- Continuity: closed development cycle, guard-led resume and controlled reset (owner, 9 December 2026): `docs/handoffs/README.md`, "Specialist continuity and the closed development cycle".
 
 ## Graphify recall
 - "net-broker durable store"
