@@ -68,16 +68,27 @@ portal app (`build.py` lines 448–464), and passes `NOS_DEST_SERVICE_ELF` and
 **Dialog script for `dest-format`:**
 1. INFO: expect `NotFound` -19 (blank candidate, 2.6).
 2. FORMAT: expect `Ok`.
-3. INFO: expect `Ok`, with sequence 1, 0 entries and `next_free` 16.
-4. Print the reported values, then exit.
+3. INFO: expect `Ok`, with 0 entries, `next_free` 16 (formatted minus free
+   sectors) and formatted count 2040. INFO carries no catalog sequence, so
+   sequence 1 is checked through the disk oracle (section 7) and the
+   service's kernel-formatted `DEST:CATALOG:SEQ=` word, not through INFO.
+4. Exit. A failed reply latches the script (B's T2): no later step runs.
 
 The driver sends no BIND in this stage.
 
 ## 5. Kernel grants and counters
 
 - **Destination service:** BLOCK READ, WRITE and FLUSH on the disk-1 scope,
-  plus RECV on the control lane. It holds no `Entropy` handle.
-- **Dialog driver:** SEND on the control lane and RECV on its reply endpoint.
+  RECV on the control lane, and SEND on the driver's reply endpoint (B's
+  design GO c7386559783, SG1–SG4: no DERIVE, no TRANSFER, built only on the
+  `test-volume-dest-format` manifest path). It holds no `Entropy` handle.
+- **Dialog driver:** SEND on the control lane and RECV on its own reply
+  endpoint, nothing else. Both endpoints carry data-only messages: a reply
+  with an attached handle is refused (SG4).
+- **Masks.** `DEST:HANDLES:*` prints the rights mask of every dest handle:
+  the service's block READ|WRITE|FLUSH, control RECV and reply SEND; the
+  driver's control SEND and reply RECV; and a handle count per process,
+  proven with `stats`/`process_usage` after the originals are closed (SG2).
 - **Scope.** Disk-1 sectors 4..2044 (2040 sectors), so 2.6's formatted count
   is 2040. Sectors 0–3 and 2044–2047 are canaries that the runner checks are
   unchanged. This mirrors device 0's `FIRST_SECTOR` 4.
@@ -99,17 +110,19 @@ The pass needs every one of these, plus the raw QEMU exit code 33:
 | `DEST:NEXT_FREE=` | 16 | service report, checked against the oracle |
 | `DEST:IO:WRITES=` and the write/flush sequence | exactly FORMAT's commit order of 2.7, over sectors 0–7 of the scope only | kernel broker |
 | `DEST:IO:READS=` | FORMAT's full-scope blank scan (2.6) | kernel broker |
-| `DEST:HANDLES=` | service and driver hold exactly the grants of section 5 | kernel `Engine` |
+| `DEST:HANDLES:*` | service and driver hold exactly the grants of section 5 (masks 97/2/1 and 1/2, counts 3 and 2, 14 escape probes refused) | kernel `Engine` |
 | `DEST:DENIALS=` | 0 | service report (supports only, 7) |
 | `DEST:CASE:dest-format:PASS` | present | runner |
 
 ## 7. Host oracle check
 
-Implemented as `tools/dest_format_check.py` (`check_output`, `check_image`;
+Implemented as `tools/dest_format_check.py` (`check_output`, `check_image`,
+`check_kernel` for the kernel-counted lines with the values of `KERNEL`;
 the fixed test ID `DEST-TEST-ONLY\x00\x01`), with host tests in
 `tests/test_volume_dest_format_check.py` covering one good run and each mutation
 below. After the run, `tools/destination_disk.py` parses the disk-1 image with the
 scope (4, 2040) taken from the profile. It requires:
+- an all-zero input scope (2.6), so a reused or pre-formatted image fails;
 - a mounted state, sequence 1, 0 records, `next_free` 16 and formatted count 2040;
 - copies A and B byte-identical, and the destination ID equal to the fixed test ID;
 - scope sectors 8–15 all zero;
@@ -126,9 +139,18 @@ scope (4, 2040) taken from the profile. It requires:
 
 ## 8. Runner and gate
 
-- `tools/run_volume.py`: a case `dest-format` with a blank, writable disk 1
-  of `DISK1_SECTORS` (2048), added to `DISK_CASES` and not to
-  `DISK1_READ_ONLY`.
+- `tools/run_volume.py`: a fresh case `dest-format` with a writable disk 1
+  of 2048 sectors, canaries around the all-zero scope (4, 2040), not in
+  `DISK_CASES` or `DISK1_READ_ONLY`; it is judged by `tools/dest_format_check.py`.
+  Measured on the first native run: READS 8224 = (2040 + 16) × 4 broker reads
+  of 128 bytes, ORDER `0xF0123F4567F`. A red control with D1 bypassed (the
+  relative sector used as absolute) ends with raw exit 35 and
+  `VOLUME:FAIL:APP_RESULT`. No broker refuses the bypass (B R1 on #840): the dest
+  object skips `auth.sector` and the lane checks only device capacity, so INFO's
+  catalog read of relative 0 reaches the canary at disk-1 sector 0 and the dialog
+  stops at step 0 with `DIALOG_FAILURE` 32, before FORMAT writes. `dest_scope::absolute`
+  is therefore the only kernel scope layer for the dest object; the R5 product
+  profile adds a second one.
 - `tools/test_volume.py`: a `PLAN` entry `("dest-format", None)`. It needs a
   fresh disk 0 only so the boot reaches the service.
 - The M6e stage count rises by one. The workstream moves its own stage-count
@@ -168,3 +190,58 @@ M6e gate or only `host-quality`.
    raw exit 33 and the oracle check.
 6. Open a draft PR with the pin moves; B reviews the Security Floor parts (the
    test-ID feature gate, the grants).
+7. Landing record (R's five-field check for GOLF-2). Done in the step-4 PR:
+   each M6e stage records `kernel_feature`, the kernel, loader and ring-3
+   ELF SHA-256 values, and the gate summary carries `source_commit` next to
+   `source_sha256`. M6e runs on `merge_group`, which binds the queue commit.
+   The hosted red control is the M6e stage `dest-format-red` (kernel feature
+   `test-volume-dest-format-red`, reserved by K). It bypasses only D1, the
+   relative sector used as absolute. `run_volume.check_red` accepts the stage
+   only with raw exit 35, `VOLUME:DEST:DIALOG_FAILURE` 32 with `VOLUME:APP_STEP` 0
+   and `VOLUME:FAIL:APP_RESULT` (the pinned lines of `RED`, so a failure for
+   another reason is refused), no pass marker and disk 1 unchanged, and the gate summary marks it `red_control`. A raw 33 there
+   fails. The M6e plan is now 37 runs.
+   Open, for the next code steps:
+   - an R5 product profile, and the native N19/N20 stages (R5/R6 mapping of
+     VOLUME-ENDPOINT-BINDINGS.md 5.1);
+   - R5 native, R6 and R8 evidence with a committed record under a new
+     `docs/verification/` child directory. Artifact and image retention stays
+     with CI.
+
+## 11. TEST-only reply-facility loss stages
+
+The `dest-format-revoke` and `dest-format-closed` profiles use fresh blank
+device-1 images and one INFO request before any loss. They use separate,
+mutually exclusive kernel features and compile the dialog's loss sequence only
+with `facility-loss-test`. Neither sends FORMAT, EXPORT, RESTORE or a block
+write. The existing D1 scope and the ordinary `dest-format`/red-control paths
+remain in force. The M6e plan and both hosted stage-count pins contain 39 runs.
+
+The Revoked dialog exits after the INFO reply. Process exit revokes its issued
+reply endpoint. The kernel attempts one actual `SEND` on the existing service
+handle and requires `Revoked` (-10), before the service exits. An unexpected
+successful SEND fails the TEST stage. No later client request runs the service's
+`ReplyProbe`, and this stage makes no service-latch claim. Its final kernel
+counters require 64 block READs, zero WRITEs, one boot FLUSH, one service
+reply and one dialog request; the independent host oracle requires disk 0 and
+disk 1 to be byte-identical to their pre-run images.
+
+The Closed dialog closes its last reply RECV after the first INFO reply and
+sends two later control requests without waiting for replies. The service
+queries `IPC_WAIT` with deadline zero before handling each request. The first
+failed probe must latch facility loss once, with `Closed` (-9); the later
+requests return Access (-5). The service records both actual reply-SEND
+refusals; the kernel requires both to be `Closed` (-9) and independently
+attempts a SEND on the same handle. It checks the reported transition/status
+and requires one service reply, three dialog
+requests, 64 READs, zero WRITEs and one boot FLUSH. The host checks these
+lines and both images. Terminal reply-send refusals after loss are restricted
+to BadHandle, Closed and Revoked; no retry or queued payload follows loss.
+
+These are bounded native TEST stages. They do not establish volume-side
+binding teardown: neither stage creates a live operation-lane binding.
+That assertion is **NOT RUN** until an R4-backed native stage seeds a real
+binding and compares its state before and after the endpoint loss. A local
+source mutation of the Closed probe and SEND-path mutations of Revoked and
+Closed are recorded in the local receipt. No S09 criterion is accepted by
+these stages alone.

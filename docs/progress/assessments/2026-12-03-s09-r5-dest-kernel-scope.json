@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1924a0d9006971b59b72d521a8f99ef8b0080e94",
+  "assessment_basis": "parent_commit",
+  "branch": "s/r5-dest-format-kernel",
+  "task": "S09 R5 step 4, slice 1 (host part): kernel_core::dest_scope::absolute, the single D1 bound function for the disk-1 destination scope with B's edge tests, and the G1 test that no other Cargo.toml names test-dest-id",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host function and host tests only; no kernel profile, grant, ring-3 binary or native evidence yet. No criterion is accepted or reopened."
+}

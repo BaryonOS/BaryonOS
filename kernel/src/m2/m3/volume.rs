@@ -5,6 +5,8 @@
 //! from the app-reported evidence AND the independent host disk oracle.
 //! Single CPU, IF0; owned snapshots, no retained userspace pointer or DMA alias.
 use super::*;
+// Case 34 replaces the client endpoint wiring, the only RECV/SEND users here.
+#[cfg_attr(feature = "test-volume-dest-format", allow(unused_imports))]
 use capability_core::{
     BlockScope, Engine, Message, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, RECV, SEND,
 };
@@ -174,6 +176,7 @@ struct Runtime {
     roots: [u64; 2],
     replies: [u64; 2],
     client_send: [u64; 2],
+    #[cfg_attr(feature = "test-volume-dest-format", allow(dead_code))]
     client_reply: [u64; 2],
     publications: [u64; 3],
     completions: [u64; 3],
@@ -725,6 +728,498 @@ mod k5_test {
 }
 
 // The K5 holds would corrupt the N38 and power fixtures' evidence.
+/// S09 R5 `dest-format` (case 34, `test-volume-dest-format` only;
+/// docs/implementation/S09-R5-DEST-FORMAT.md, B's D1-D5 and SG1-SG4). Slot 1 is
+/// the destination service, slot 2 the test-only dest-dialog driver. Every
+/// grant of this stage is built here and nowhere else (SG1); the counters and
+/// the printed `DEST:*` lines are read-only evidence that grant nothing.
+#[cfg(feature = "test-volume-dest-format")]
+mod dest_test {
+    #[cfg(any(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ))]
+    use super::m4;
+    use super::{fail, print_number, put, runtime, serial, word, Runtime, State};
+    #[cfg(any(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ))]
+    use capability_core::Error as CapError;
+    use capability_core::{
+        BlockScope, Engine, Message, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, DERIVE, RECV, REVOKE,
+        SEND, TRANSFER,
+    };
+    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use kernel_core::dest_scope;
+    use virtio_core::Operation;
+
+    /// D2: the service's block handle carries exactly these rights.
+    const BLOCK: u64 = BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH;
+    /// The write/flush order nibbles: F a flush, 0-7 a scope sector.
+    const FLUSH_NIBBLE: u64 = 0xF;
+    const ORDER_MAX: u64 = 16;
+
+    static KEY: AtomicU64 = AtomicU64::new(u64::MAX);
+    /// Service send handle, driver send handle.
+    static SENDS: [AtomicU64; 2] = [const { AtomicU64::new(u64::MAX) }; 2];
+    static OPS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+    static ORDER: AtomicU64 = AtomicU64::new(0);
+    static ORDER_LEN: AtomicU64 = AtomicU64::new(0);
+    /// A write outside scope sectors 0-7, or more than ORDER_MAX operations.
+    static ORDER_BAD: AtomicU64 = AtomicU64::new(0);
+    /// Masks: service block, control, reply; driver control, reply; then the
+    /// handle counts of service and driver; then the escape probes refused.
+    static HANDLES: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+    static REPLIES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+    /// Service words 600..=648, driver words 600..=616 and 648.
+    static SERVICE: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+    static DRIVER: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+    #[cfg(any(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ))]
+    static KERNEL_LOSS: AtomicU64 = AtomicU64::new(0);
+    /// Probe code, loss transitions, last status, requests after loss,
+    /// requests total, latched bit, two actual SEND results, and SEND count;
+    /// untrusted service reports checked against the kernel's own SEND result.
+    #[cfg(any(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ))]
+    static LOSS_REPORT: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
+
+    fn endpoint_mask(e: &Engine, pid: u64, handle: u64) -> u64 {
+        [SEND, RECV, DERIVE, TRANSFER, REVOKE]
+            .into_iter()
+            .filter(|bit| e.check_endpoint(pid, handle, *bit).is_ok())
+            .sum()
+    }
+    fn block_mask(e: &Engine, pid: u64, handle: u64) -> u64 {
+        [
+            BLOCK_READ,
+            BLOCK_WRITE,
+            BLOCK_FLUSH,
+            DERIVE,
+            TRANSFER,
+            REVOKE,
+        ]
+        .into_iter()
+        .filter(|bit| e.check_block(pid, handle, *bit).is_ok())
+        .sum()
+    }
+    /// The object behind a handle value in one process, endpoint or block.
+    fn object(e: &Engine, pid: u64, handle: u64) -> Option<u64> {
+        if let Ok(index) = e.endpoint_object(pid, handle) {
+            return Some(index as u64);
+        }
+        e.check_block(pid, handle, 0)
+            .ok()
+            .map(|auth| auth.object_key() | 1 << 63)
+    }
+
+    /// Case 34: the volume service's ingress and reply endpoints are its own,
+    /// so no dest process holds or can be given any of them.
+    pub(super) fn volume_endpoints(e: &mut Engine, service: u64, r: &mut Runtime) {
+        for domain in 0..2 {
+            let ingress = e.create_endpoint(service).unwrap();
+            let reply = e.create_endpoint(service).unwrap();
+            r.roots[domain] = e.derive(service, ingress, RECV).unwrap();
+            r.replies[domain] = e.derive(service, reply, SEND).unwrap();
+            e.close(service, ingress).unwrap();
+            e.close(service, reply).unwrap();
+        }
+    }
+
+    /// The dest grants (B's design GO c7386559783): service block
+    /// READ|WRITE|FLUSH on the D1 scope, RECV on the control endpoint it owns,
+    /// SEND on the driver's reply endpoint; driver SEND on control, RECV on
+    /// its reply endpoint. Nothing else, proven by counts and every rights bit.
+    pub(super) fn grant(s: &mut State, e: &mut Engine, volume: [u64; 5]) {
+        let (owner, service, driver) = (s.processes[0].pid, s.processes[1].pid, s.processes[2].pid);
+        let pids = [owner, service, driver];
+        let usage = |e: &Engine| pids.map(|pid| e.process_usage(pid).unwrap().handles);
+        let (before, held) = (e.stats(), usage(e));
+        // D1: the grant is derived from the one bound function only.
+        let scope = BlockScope {
+            device: dest_scope::DEVICE,
+            first_sector: dest_scope::absolute(0, dest_scope::SECTORS)
+                .unwrap_or_else(|| fail(b"DEST_SCOPE")),
+            sector_count: dest_scope::SECTORS,
+        };
+        match runtime().lanes[1].device.as_ref() {
+            Some(d) if scope.first_sector + scope.sector_count < d.capacity => {}
+            _ => fail(b"DEST_SCOPE"),
+        }
+        let block = e
+            .create_block_device_with_rights(service, scope, BLOCK)
+            .unwrap();
+        let control = e.create_endpoint(service).unwrap();
+        let service_recv = e.derive(service, control, RECV).unwrap();
+        let driver_send = e
+            .bootstrap_delegate(service, control, driver, SEND)
+            .unwrap();
+        e.close(service, control).unwrap();
+        let reply = e.create_endpoint(driver).unwrap();
+        let driver_recv = e.derive(driver, reply, RECV).unwrap();
+        let service_send = e.bootstrap_delegate(driver, reply, service, SEND).unwrap();
+        e.close(driver, reply).unwrap();
+        // SG2: after the originals are closed, exactly one block object, two
+        // endpoints, three service handles and two driver handles were added.
+        let after = e.stats();
+        if (after.block_objects, after.endpoints, after.handles)
+            != (
+                before.block_objects + 1,
+                before.endpoints + 2,
+                before.handles + 5,
+            )
+            || usage(e) != [held[0], held[1] + 3, held[2] + 2]
+        {
+            fail(b"DEST_HANDLE_COUNT");
+        }
+        // D2/SG2/SG3: every rights bit probed; an exact mask refuses the rest
+        // (service RECV, DERIVE, TRANSFER on reply; driver RECV, DERIVE on control).
+        let masks = [
+            block_mask(e, service, block),
+            endpoint_mask(e, service, service_recv),
+            endpoint_mask(e, service, service_send),
+            endpoint_mask(e, driver, driver_send),
+            endpoint_mask(e, driver, driver_recv),
+        ];
+        if masks != [BLOCK, RECV, SEND, SEND, RECV] {
+            fail(b"DEST_HANDLE_RIGHTS");
+        }
+        let auth = e.check_block(service, block, BLOCK).unwrap();
+        if auth.scope() != scope {
+            fail(b"DEST_SCOPE");
+        }
+        // Who may reach which object; every other (process, handle value)
+        // pair must miss it, including the volume service's endpoints (SG3).
+        let control_object = object(e, service, service_recv);
+        let reply_object = object(e, driver, driver_recv);
+        if control_object.is_none()
+            || control_object != object(e, driver, driver_send)
+            || reply_object != object(e, service, service_send)
+            || control_object == reply_object
+        {
+            fail(b"DEST_ENDPOINTS");
+        }
+        let guarded = [
+            (object(e, service, block), [false, true, false]),
+            (control_object, [false, true, true]),
+            (reply_object, [false, true, true]),
+            (object(e, owner, volume[0]), [true, false, false]),
+            (object(e, owner, volume[1]), [true, false, false]),
+            (object(e, owner, volume[2]), [true, false, false]),
+            (object(e, owner, volume[3]), [true, false, false]),
+            (object(e, owner, volume[4]), [true, false, false]),
+        ];
+        let values = [
+            block,
+            service_recv,
+            service_send,
+            driver_send,
+            driver_recv,
+            volume[0],
+            volume[1],
+            volume[2],
+            volume[3],
+            volume[4],
+        ];
+        let mut refused = 0;
+        for (index, pid) in pids.into_iter().enumerate() {
+            for value in values {
+                let reached = object(e, pid, value);
+                for (target, allowed) in guarded {
+                    if target.is_some() && reached == target && !allowed[index] {
+                        fail(b"DEST_ESCAPE");
+                    }
+                }
+                refused += u64::from(reached.is_none());
+            }
+        }
+        for (slot, value) in masks.into_iter().chain([3, 2, refused]).enumerate() {
+            HANDLES[slot].store(value, Relaxed);
+        }
+        KEY.store(auth.object_key(), Relaxed);
+        SENDS[0].store(service_send, Relaxed);
+        SENDS[1].store(driver_send, Relaxed);
+        for (offset, value) in [
+            (48, block),
+            (56, service_recv),
+            (64, service_send),
+            (160, driver),
+        ] {
+            put(s, 1, offset, value);
+        }
+        for (offset, value) in [(56, driver_recv), (64, driver_send), (176, service)] {
+            put(s, 2, offset, value);
+        }
+        // TEST-only mode selector; the ordinary and red profiles leave it 0.
+        #[cfg(feature = "test-volume-dest-format-revoke")]
+        let negative_mode = 1;
+        #[cfg(feature = "test-volume-dest-format-closed")]
+        let negative_mode = 2;
+        #[cfg(any(
+            feature = "test-volume-dest-format-revoke",
+            feature = "test-volume-dest-format-closed"
+        ))]
+        for slot in 1..=2 {
+            put(s, slot, 472, negative_mode);
+        }
+    }
+
+    /// D1: a request on the dest object maps only through `dest_scope::absolute`.
+    pub(super) fn sector(key: u64, relative: u64) -> Option<Result<u64, i64>> {
+        // RED control only: the relative sector used as absolute. No broker
+        // refuses this (the dest object skips auth.sector and the lane checks
+        // only device capacity), so INFO's catalog read of relative 0 reaches
+        // the canary at absolute sector 0 and the dialog fails at step 0 (B R1).
+        #[cfg(feature = "test-volume-dest-format-red")]
+        return (key == KEY.load(Relaxed)).then_some(Ok(relative));
+        #[cfg(not(feature = "test-volume-dest-format-red"))]
+        (key == KEY.load(Relaxed)).then(|| dest_scope::absolute(relative, 1).ok_or(-5))
+    }
+
+    pub(super) fn published(key: u64, op: Operation) {
+        if key != KEY.load(Relaxed) {
+            return;
+        }
+        let (index, nibble) = match op {
+            Operation::Read { .. } => (0, None),
+            Operation::Write { sector } => (
+                1,
+                Some(sector.wrapping_sub(dest_scope::FIRST_SECTOR)).filter(|n| *n < 8),
+            ),
+            Operation::Flush => (2, Some(FLUSH_NIBBLE)),
+        };
+        OPS[index].fetch_add(1, Relaxed);
+        if index == 0 {
+            return;
+        }
+        match nibble {
+            Some(nibble) if ORDER_LEN.load(Relaxed) < ORDER_MAX => {
+                ORDER.store(ORDER.load(Relaxed) << 4 | nibble, Relaxed);
+                ORDER_LEN.fetch_add(1, Relaxed);
+            }
+            _ => {
+                ORDER_BAD.store(1, Relaxed);
+            }
+        }
+    }
+
+    /// SG4: only the granted SEND handles, and never an attached handle.
+    pub(super) fn sent(slot: usize, handle: u64, message: &Message) {
+        if slot == 0 || handle != SENDS[slot - 1].load(Relaxed) {
+            fail(b"DEST_SEND_HANDLE");
+        }
+        if message.cap_count != 0 {
+            fail(b"DEST_CAP_ATTACHED");
+        }
+        REPLIES[slot - 1].fetch_add(1, Relaxed);
+    }
+
+    /// TEST-only actual SEND on the existing service handle, with no new
+    /// client request. A successful SEND is a test failure: no message may be
+    /// published after the reply facility is lost.
+    #[cfg(any(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ))]
+    fn send_code(s: &State) -> i64 {
+        let service = s.processes[1].pid;
+        match m4::engine().send(service, SENDS[0].load(Relaxed), &Message::new()) {
+            Err(error) => error.code(),
+            Ok(()) => 0,
+        }
+    }
+
+    /// TEST gate only: the service exits after the dialog. Closed keeps the
+    /// dialog alive until the service has handled both post-loss requests.
+    pub(super) fn gates(_s: &State, gates: &mut [u64; 2]) {
+        #[cfg(feature = "test-volume-dest-format-revoke")]
+        {
+            if runtime().apps[1].exited {
+                if KERNEL_LOSS.load(Relaxed) == 0 {
+                    let code = send_code(_s);
+                    KERNEL_LOSS.store(code as u64, Relaxed);
+                    if code != CapError::Revoked.code() {
+                        fail(b"DEST_REVOKED_SEND");
+                    }
+                }
+                *gates = [1, 0];
+            } else {
+                *gates = [0, 0];
+            }
+        }
+        #[cfg(feature = "test-volume-dest-format-closed")]
+        {
+            if runtime().apps[1].exited {
+                if KERNEL_LOSS.load(Relaxed) != CapError::Closed.code() as u64 {
+                    fail(b"DEST_CLOSED_GATE");
+                }
+                *gates = [1, 0];
+            } else if word(_s, 1, 720) >= 2 {
+                let code = send_code(_s);
+                KERNEL_LOSS.store(code as u64, Relaxed);
+                if code != CapError::Closed.code()
+                    || word(_s, 1, 656) as i64 != CapError::Closed.code()
+                    || word(_s, 1, 664) != 1
+                    || word(_s, 1, 672) as i64 != -5
+                    || word(_s, 1, 680) != 2
+                    || word(_s, 1, 688) != 3
+                    || word(_s, 1, 696) != 1
+                    || word(_s, 1, 704) as i64 != CapError::Closed.code()
+                    || word(_s, 1, 712) as i64 != CapError::Closed.code()
+                    || word(_s, 1, 720) != 2
+                {
+                    fail(b"DEST_CLOSED_LOSS");
+                }
+                *gates = [0, 1];
+            } else {
+                *gates = [0, 0];
+            }
+        }
+        #[cfg(not(any(
+            feature = "test-volume-dest-format-revoke",
+            feature = "test-volume-dest-format-closed"
+        )))]
+        {
+            *gates = [u64::from(runtime().apps[1].exited), 0];
+        }
+    }
+
+    pub(super) fn snapshot(s: &State, slot: usize) {
+        if slot == 1 {
+            for (index, value) in SERVICE.iter().enumerate() {
+                value.store(word(s, 1, 600 + 8 * index as u64), Relaxed);
+            }
+            #[cfg(any(
+                feature = "test-volume-dest-format-revoke",
+                feature = "test-volume-dest-format-closed"
+            ))]
+            for (index, value) in LOSS_REPORT.iter().enumerate() {
+                value.store(word(s, 1, 656 + 8 * index as u64), Relaxed);
+            }
+        } else if slot == 2 {
+            for (index, offset) in [600, 608, 616, 648].into_iter().enumerate() {
+                DRIVER[index].store(word(s, 2, offset), Relaxed);
+            }
+            if DRIVER[3].load(Relaxed) != 0 {
+                print_number(b"VOLUME:DEST:DIALOG_FAILURE:", DRIVER[3].load(Relaxed));
+            }
+        }
+    }
+
+    /// Kernel-side invariants: every disk-1 operation is the service's, disk 0
+    /// saw no write or flush, the order fit, and each side sent at least once.
+    pub(super) fn io_ok(r: &Runtime) -> bool {
+        let ops = OPS.each_ref().map(|op| op.load(Relaxed));
+        let replies = REPLIES.each_ref().map(|n| n.load(Relaxed));
+        let expected_replies = if cfg!(feature = "test-volume-dest-format-revoke") {
+            [1, 1]
+        } else if cfg!(feature = "test-volume-dest-format-closed") {
+            [1, 3]
+        } else {
+            [3, 3]
+        };
+        r.device_ops[1] == ops
+            && r.device_ops[0][1..] == [0, 0]
+            && ORDER_BAD.load(Relaxed) == 0
+            && replies == expected_replies
+            && (!cfg!(any(
+                feature = "test-volume-dest-format-revoke",
+                feature = "test-volume-dest-format-closed"
+            )) || (ops == [64, 0, 1] && ORDER.load(Relaxed) == FLUSH_NIBBLE))
+    }
+
+    /// B's D4: service and driver values only as kernel-formatted fixed labels.
+    pub(super) fn report() {
+        let service = SERVICE.each_ref().map(|value| value.load(Relaxed));
+        let driver = DRIVER.each_ref().map(|value| value.load(Relaxed));
+        if service[4] == 1 {
+            serial::write(b"DEST:ID:TEST-ONLY\n");
+        }
+        let handles = HANDLES.each_ref().map(|value| value.load(Relaxed));
+        let ops = OPS.each_ref().map(|op| op.load(Relaxed));
+        for (label, value) in [
+            (&b"DEST:CATALOG:SEQ="[..], service[0]),
+            (b"DEST:ENTRIES=", service[1]),
+            (b"DEST:NEXT_FREE=", service[2]),
+            (b"DEST:DENIALS=", service[3]),
+            (b"DEST:FORMATTED=", service[5]),
+            (b"DEST:REQUESTS=", service[6]),
+            (b"DEST:DIALOG:ENTRIES=", driver[0]),
+            (b"DEST:DIALOG:FORMATTED=", driver[1]),
+            (b"DEST:DIALOG:NEXT_FREE=", driver[2]),
+            (b"DEST:IO:READS=", ops[0]),
+            (b"DEST:IO:WRITES=", ops[1]),
+            (b"DEST:IO:FLUSHES=", ops[2]),
+            (b"DEST:IO:ORDER=", ORDER.load(Relaxed)),
+            (b"DEST:HANDLES:SERVICE:BLOCK=", handles[0]),
+            (b"DEST:HANDLES:SERVICE:CONTROL=", handles[1]),
+            (b"DEST:HANDLES:SERVICE:REPLY=", handles[2]),
+            (b"DEST:HANDLES:DRIVER:CONTROL=", handles[3]),
+            (b"DEST:HANDLES:DRIVER:REPLY=", handles[4]),
+            (b"DEST:HANDLES:SERVICE:COUNT=", handles[5]),
+            (b"DEST:HANDLES:DRIVER:COUNT=", handles[6]),
+            (b"DEST:HANDLES:ESCAPE_PROBES=", handles[7]),
+        ] {
+            print_number(label, value);
+        }
+        #[cfg(any(
+            feature = "test-volume-dest-format-revoke",
+            feature = "test-volume-dest-format-closed"
+        ))]
+        {
+            let loss = LOSS_REPORT.each_ref().map(|value| value.load(Relaxed));
+            print_number(b"DEST:IO:SERVICE_REPLIES=", REPLIES[0].load(Relaxed));
+            print_number(b"DEST:IO:DIALOG_SENDS=", REPLIES[1].load(Relaxed));
+            for (label, value) in [
+                (&b"DEST:FACILITY:PROBE_CODE="[..], loss[0]),
+                (b"DEST:FACILITY:TRANSITIONS=", loss[1]),
+                (b"DEST:FACILITY:LAST_STATUS=", loss[2]),
+                (b"DEST:FACILITY:AFTER_LOSS=", loss[3]),
+                (b"DEST:FACILITY:HANDLED=", loss[4]),
+                (b"DEST:FACILITY:LATCHED=", loss[5]),
+                (b"DEST:FACILITY:SEND_FIRST=", loss[6]),
+                (b"DEST:FACILITY:SEND_SECOND=", loss[7]),
+                (b"DEST:FACILITY:SEND_COUNT=", loss[8]),
+                (b"DEST:FACILITY:KERNEL_CODE=", KERNEL_LOSS.load(Relaxed)),
+            ] {
+                print_number(label, value);
+            }
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "test-volume-dest-format",
+    any(
+        feature = "test-volume-k5",
+        feature = "test-volume-o13-latch",
+        feature = "test-volume-o13-latch-0x44",
+        feature = "native-system-power"
+    )
+))]
+compile_error!("test-volume-dest-format is a separate boot");
+
+#[cfg(any(
+    all(
+        feature = "test-volume-dest-format-red",
+        feature = "test-volume-dest-format-revoke"
+    ),
+    all(
+        feature = "test-volume-dest-format-red",
+        feature = "test-volume-dest-format-closed"
+    ),
+    all(
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    ),
+))]
+compile_error!("dest-format red, revoke and closed are separate TEST boots");
+
 #[cfg(all(
     feature = "test-volume-k5",
     any(
@@ -807,6 +1302,13 @@ fn case() -> u64 {
     } else if cfg!(feature = "test-volume-k5") {
         // S09 K5 per-disk admission on the device-1 disk; flow == case.
         33
+    } else if cfg!(feature = "test-volume-dest-format-revoke") {
+        35
+    } else if cfg!(feature = "test-volume-dest-format-closed") {
+        36
+    } else if cfg!(feature = "test-volume-dest-format") {
+        // S09 R5 dest-format: the destination service on the device-1 disk.
+        34
     } else {
         0
     }
@@ -819,7 +1321,7 @@ fn read_only() -> bool {
 /// export) writes only the archive range: the device stays writable, but the
 /// volume service receives READ alone.
 fn service_read_only() -> bool {
-    read_only() || matches!(case(), 7 | 11 | 12 | 13 | 15 | 16)
+    read_only() || matches!(case(), 7 | 11 | 12 | 13 | 15 | 16 | 34..=36)
 }
 /// Portal flow for word 112: the archive-device cases reuse the device-0
 /// flows (the portal addresses its scope relatively); absent (15) and the
@@ -847,7 +1349,7 @@ fn archive_case() -> bool {
 /// Device 1 negotiates writes in the export, too-small, power-cut and L2
 /// export cases; restore, wrong-device, verify and L2 26..=30 attach it read-only.
 fn device1_writable() -> bool {
-    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32)
+    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36)
 }
 fn marker() -> &'static [u8] {
     match case() {
@@ -879,6 +1381,9 @@ fn marker() -> &'static [u8] {
         31 => b"VOLUME:CASE:O13_LATCH:PASS\n",
         32 => b"VOLUME:CASE:O13_LATCH_0X44:PASS\n",
         33 => b"VOLUME:CASE:K5:PASS\n",
+        34 => b"DEST:CASE:dest-format:PASS\n",
+        35 => b"DEST:CASE:dest-format-revoke:PASS\n",
+        36 => b"DEST:CASE:dest-format-closed:PASS\n",
         _ => b"VOLUME:FAIL:CUT_NOT_OBSERVED\n",
     }
 }
@@ -1111,6 +1616,10 @@ pub fn manifest(s: &mut State) {
     let service = s.processes[0].pid;
     let clients = [s.processes[1].pid, s.processes[2].pid];
     let r = runtime();
+    // S09 R5 case 34: no dest process may reach the volume service (SG3).
+    #[cfg(feature = "test-volume-dest-format")]
+    dest_test::volume_endpoints(e, service, r);
+    #[cfg(not(feature = "test-volume-dest-format"))]
     for (domain, client) in clients.into_iter().enumerate() {
         let ingress = e.create_endpoint(service).unwrap();
         let reply = e.create_endpoint(client).unwrap();
@@ -1168,6 +1677,7 @@ pub fn manifest(s: &mut State) {
     ] {
         put(s, 0, offset, value);
     }
+    #[cfg(not(feature = "test-volume-dest-format"))]
     for domain in 0..2 {
         put(s, domain + 1, 56, r.client_reply[domain]);
         put(s, domain + 1, 64, r.client_send[domain]);
@@ -1192,6 +1702,12 @@ pub fn manifest(s: &mut State) {
     if archive_case() {
         archive_grant(s, e, service, clients, block);
     }
+    #[cfg(feature = "test-volume-dest-format")]
+    dest_test::grant(
+        s,
+        e,
+        [r.roots[0], r.roots[1], r.replies[0], r.replies[1], block],
+    );
     if !e.check_invariants() {
         fail(b"MANIFEST_ENGINE");
     }
@@ -1556,7 +2072,15 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             }
             return Err(-5);
         }
-        let sector = auth.sector(a[1]).map_err(|e| e.code())?;
+        // S09 R5 D1: the dest object maps only through dest_scope::absolute.
+        #[cfg(feature = "test-volume-dest-format")]
+        let mapped = dest_test::sector(auth.object_key(), a[1]);
+        #[cfg(not(feature = "test-volume-dest-format"))]
+        let mapped: Option<Result<u64, i64>> = None;
+        let sector = match mapped {
+            Some(sector) => sector?,
+            None => auth.sector(a[1]).map_err(|e| e.code())?,
+        };
         // O13 enforcement: before the input copy, the Policy and any device
         // access, so a latched WRITE changes no counter (N38 (i): -5, not -3).
         if n == 0x42 && runtime().lanes[dev].policy.write_latched(sector) {
@@ -1649,6 +2173,8 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     if r.archive_key == Some(binding.object_key) {
         r.archive_ops[operation_index(op)] += 1;
     }
+    #[cfg(feature = "test-volume-dest-format")]
+    dest_test::published(binding.object_key, op);
     r.lanes[dev].published_at = s.ticks;
     Ok(request.ticket)
 }
@@ -1921,6 +2447,10 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
 }
 
 pub fn sent(_s: &State, slot: usize, handle: u64, _message: &Message) {
+    #[cfg(feature = "test-volume-dest-format")]
+    if slot > 0 {
+        return dest_test::sent(slot, handle, _message);
+    }
     let r = runtime();
     if slot == 0 {
         if handle != r.replies[0] && handle != r.replies[1] {
@@ -1961,6 +2491,8 @@ pub fn observe_exit(s: &mut State, slot: usize) {
         fail(b"SERVICE_EXIT");
     }
     snapshot(s, slot);
+    #[cfg(feature = "test-volume-dest-format")]
+    dest_test::snapshot(s, slot);
     let r = runtime();
     let app = &mut r.apps[slot - 1];
     app.exited = true;
@@ -2005,6 +2537,8 @@ fn barriers(s: &State) {
     }
     #[cfg(feature = "test-volume-k5")]
     k5_test::gates(&mut gates);
+    #[cfg(feature = "test-volume-dest-format")]
+    dest_test::gates(s, &mut gates);
     for slot in 1..3 {
         if s.processes[slot].status != Status::Dead {
             put(s, slot, 464, gates[slot - 1]);
@@ -2166,7 +2700,8 @@ fn finish(s: &mut State) -> ! {
         if !archive {
             fail(b"ARCHIVE_IO");
         }
-        if r.app_device_denials.iter().any(|count| *count == 0) {
+        // Destination profiles' slots hold their own grants; SG3 is proven at the manifest.
+        if !matches!(case(), 34..=36) && r.app_device_denials.iter().any(|count| *count == 0) {
             fail(b"APP_DEVICE_DENIAL_NOT_OBSERVED");
         }
     }
@@ -2318,6 +2853,13 @@ fn finish(s: &mut State) -> ! {
         b"VOLUME:APP_DEVICE_DENIALS:",
         r.app_device_denials[0] + r.app_device_denials[1],
     );
+    #[cfg(feature = "test-volume-dest-format")]
+    {
+        if !dest_test::io_ok(r) {
+            fail(b"DEST_IO");
+        }
+        dest_test::report();
+    }
     serial::write(marker());
     // Resource accounting: release the still-live service, then require the
     // exact frame baseline and an empty capability engine.
