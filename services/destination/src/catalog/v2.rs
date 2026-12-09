@@ -46,6 +46,13 @@ impl CopyV2 {
     }
 }
 
+/// The backup-time encoding rule of S09-CATALOG-V2 4.1, shared by the copy
+/// validator and the SEAL field rule: no negative time, source 0..=2, and
+/// source 0 if and only if time 0.
+pub fn time_valid(time: i64, source: u8) -> bool {
+    time >= 0 && source <= 2 && (source == 0) == (time == 0)
+}
+
 /// Validate a single v2 copy against the actual device scope.
 pub fn decode(bytes: &[u8; COPY], scope_sectors: u64) -> Option<CopyV2> {
     let mut catalog = decode_header(bytes, scope_sectors, VERSION)?;
@@ -81,9 +88,7 @@ pub fn decode(bytes: &[u8; COPY], scope_sectors: u64) -> Option<CopyV2> {
         let verified_sequence = get64(bytes, metadata + 8);
         let time_source = bytes[metadata + 16];
         let state = bytes[metadata + 17];
-        if backup_time < 0
-            || time_source > 2
-            || (time_source == 0) != (backup_time == 0)
+        if !time_valid(backup_time, time_source)
             || state > 1
             || (state == 1 && has_deleting)
             || (verified_sequence != 0
