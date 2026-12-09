@@ -136,3 +136,34 @@ fn encoder_refuses_invalid_or_noncanonical_in_memory_state() {
     input.attributes[1].deleting = true;
     assert!(input.encode(SCOPE).is_none());
 }
+
+/// META record layout of 5.4 (offsets written here from the table, not taken
+/// from the encoder) and the META row of N-V20: the verified sequence is 0 on
+/// an operation lane, the owner never appears, padding is zero.
+/// Kills: a verified field reported on every lane; an owner or state leak;
+/// a swapped field.
+#[test]
+fn meta_record_layout_and_lane_rule() {
+    use destination_core::wire::{meta_record, META_RECORD};
+    let entry = Attributes {
+        backup_time: 0x0102_0304_0506_0708,
+        verified_sequence: 0x1112_1314_1516_1718,
+        time_source: 2,
+        deleting: true,
+        owner: [0xee; 16],
+    };
+    let control = meta_record(0x2122_2324_2526_2728, &entry, true);
+    let mut expected = [0u8; META_RECORD];
+    expected[0..8].copy_from_slice(&0x2122_2324_2526_2728u64.to_le_bytes());
+    expected[8..16].copy_from_slice(&0x0102_0304_0506_0708i64.to_le_bytes());
+    expected[16..24].copy_from_slice(&0x1112_1314_1516_1718u64.to_le_bytes());
+    expected[24] = 2;
+    expected[25] = 1;
+    assert_eq!(control, expected);
+    let operation = meta_record(0x2122_2324_2526_2728, &entry, false);
+    expected[16..24].fill(0);
+    assert_eq!(operation, expected);
+    assert!(!control.contains(&0xee) && !operation.contains(&0xee));
+    let unknown = meta_record(3, &Attributes::default(), true);
+    assert_eq!(unknown[8..], [0; META_RECORD - 8]);
+}
