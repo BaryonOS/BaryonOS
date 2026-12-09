@@ -336,7 +336,10 @@ sdk/examples/image-probe/build.py
 sdk/examples/image-probe/linker.ld
 sdk/examples/image-probe/src/main.rs
 sdk/examples/image-viewer/Cargo.toml
+sdk/examples/image-viewer/build.py
+sdk/examples/image-viewer/linker.ld
 sdk/examples/image-viewer/src/lib.rs
+sdk/examples/image-viewer/src/main.rs
 sdk/examples/image-viewer/tests/viewer.rs
 sdk/examples/input-service/Cargo.toml
 sdk/examples/input-service/build.py
@@ -774,6 +777,7 @@ tools/run_dispi.py
 tools/run_display_probe.py
 tools/run_fpu.py
 tools/run_graphics.py
+tools/run_image_viewer.py
 tools/run_images.py
 tools/run_ipc_wait.py
 tools/run_keyring.py

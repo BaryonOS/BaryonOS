@@ -159,8 +159,8 @@ evidence = ["sdk/examples/calculator/src/main.rs:6", "sdk/examples/calculator/sr
 [[crate_escape]]
 crate = "sdk/examples/image-viewer"
 when = "root"
-inputs = ["services/image-codec/fixtures/**"]
-evidence = ["sdk/examples/image-viewer/tests/viewer.rs:7", "sdk/examples/image-viewer/tests/viewer.rs:8"]
+inputs = ["sdk/examples/calculator/src/bootstrap.rs", "sdk/examples/system/src/support.rs", "services/image-codec/fixtures/**"]
+evidence = ["sdk/examples/image-viewer/src/main.rs:14", "sdk/examples/image-viewer/src/main.rs:11", "sdk/examples/image-viewer/tests/viewer.rs:7", "sdk/examples/image-viewer/tests/viewer.rs:8"]
 
 [[crate_escape]]
 crate = "sdk/examples/image-export"
