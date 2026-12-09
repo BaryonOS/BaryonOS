@@ -78,9 +78,26 @@ impl Layout {
         }
     }
 
-    /// Sectors the range needs for `slots` artifact slots.
-    pub const fn sectors(&self, slots: usize) -> u64 {
-        self.header(slots)
+    /// Sectors the range needs for `slots` artifact slots; `None` when the
+    /// range or one slot's byte length overflows `u64` (a crafted superblock).
+    /// Once this fits, every `header(slot <= slots)` and `slot_bytes` fits too.
+    pub const fn sectors(&self, slots: usize) -> Option<u64> {
+        if self.data_sectors.checked_mul(SECTOR as u64).is_none() {
+            return None;
+        }
+        let Some(journals) = self.journal_sectors.checked_mul(2) else {
+            return None;
+        };
+        let Some(slot) = self.data_sectors.checked_add(1) else {
+            return None;
+        };
+        let Some(data) = slot.checked_mul(slots as u64) else {
+            return None;
+        };
+        match journals.checked_add(1) {
+            Some(head) => head.checked_add(data),
+            None => None,
+        }
     }
 
     const fn header(&self, slot: usize) -> u64 {
@@ -129,7 +146,7 @@ pub struct Disk<M: BlockMedia, const S: usize> {
 /// the range; `attach` never formats (same rule as `Installer::open`).
 pub fn format<M: BlockMedia, const S: usize>(media: M, layout: Layout) -> Result<M, BlockError> {
     let mut disk = Disk::<M, S>::new(media, layout, 1);
-    if layout.data_sectors == 0 || layout.sectors(S) > disk.media.sectors() {
+    if layout.data_sectors == 0 || layout.sectors(S).is_none_or(|n| n > disk.media.sectors()) {
         return Err(BlockError::NotFormatted);
     }
     disk.media
@@ -206,7 +223,7 @@ impl<M: BlockMedia, const S: usize> Disk<M, S> {
         if epoch == 0
             || b != superblock(layout, S)
             || layout.data_sectors == 0
-            || layout.sectors(S) > media.sectors()
+            || layout.sectors(S).is_none_or(|n| n > media.sectors())
         {
             return Err(BlockError::NotFormatted);
         }
@@ -600,7 +617,7 @@ mod tests {
     impl FakeDisk {
         fn new() -> Self {
             Self {
-                durable: std::vec![[0; SECTOR]; LAYOUT.sectors(S) as usize],
+                durable: std::vec![[0; SECTOR]; LAYOUT.sectors(S).unwrap() as usize],
                 pending: Vec::new(),
                 budget: None,
                 ops: 0,
@@ -925,6 +942,39 @@ mod tests {
             format::<_, S>(small, LAYOUT),
             Err(BlockError::NotFormatted)
         ));
+        // B (#944): a crafted superblock with a valid digest whose sizes
+        // overflow is refused, never a panic or a wrapped layout.
+        for huge in [
+            Layout {
+                journal_sectors: u64::MAX / 2 + 1,
+                data_sectors: 1,
+            },
+            Layout {
+                journal_sectors: 1,
+                data_sectors: u64::MAX,
+            },
+            Layout {
+                journal_sectors: 1,
+                data_sectors: u64::MAX / SECTOR as u64 + 1,
+            },
+            // Fits until the final add: 1 + 2 * (MAX / 2) == MAX, plus the slots.
+            Layout {
+                journal_sectors: u64::MAX / 2,
+                data_sectors: 1,
+            },
+        ] {
+            assert_eq!(huge.sectors(S), None);
+            let mut media = formatted();
+            media.durable[0] = superblock(huge, S);
+            assert!(matches!(
+                Disk::<_, S>::attach(media, 1),
+                Err(BlockError::NotFormatted)
+            ));
+            assert!(matches!(
+                format::<_, S>(FakeDisk::new(), huge),
+                Err(BlockError::NotFormatted)
+            ));
+        }
     }
 
     #[test]
