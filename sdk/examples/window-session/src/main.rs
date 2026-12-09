@@ -445,6 +445,11 @@ fn run() -> ! {
                         boot.registry,
                         &Outgoing::new(CONTROL, &[9]).unwrap_or_else(|_| fail(18)),
                     ),
+                    // Init treats [10] like [9] and asks the kernel for a reset (K).
+                    ShellCommand::Restart => send(
+                        boot.registry,
+                        &Outgoing::new(CONTROL, &[10]).unwrap_or_else(|_| fail(18)),
+                    ),
                     _ => {}
                 }
                 let clear = match event {

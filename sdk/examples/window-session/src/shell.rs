@@ -850,13 +850,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(1, 152, "Gebruiker wisselen", Icon::User, 1);
                 add(2, 208, "Snelle instellingen", Icon::Settings, 11);
                 add(3, 264, "Afsluiten", Icon::Power, 12);
-                add(
-                    4,
-                    320,
-                    "Opnieuw starten · nog niet beschikbaar",
-                    Icon::Refresh,
-                    13,
-                );
+                add(4, 320, "Opnieuw opstarten", Icon::Refresh, 13);
             }
             Page::Capability => {
                 add(0, 296, "Annuleren", Icon::Close, 0);
@@ -953,11 +947,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.notice
                     .set("Deze native slice gebruikt geen animaties.");
             }
-            10 | 13 => self
+            10 => self
                 .notice
                 .set("Deze functie is nog niet met een systeemdienst verbonden."),
             11 => self.open(Page::Settings),
             12 => return Command::Shutdown,
+            13 => return Command::Restart,
             15 => self.open(Page::Welcome),
             16 => self.next(),
             17 => self.back(),
@@ -1512,6 +1507,15 @@ mod visual_interaction_tests {
         assert_eq!(shell.query(), "rek");
         assert_eq!(press(&mut shell, PhysicalKey::Enter), Command::Activate(1));
         assert_eq!(shell.page(), Page::Desktop);
+    }
+    #[test]
+    fn session_rows_shut_down_and_restart() {
+        let mut shell = Shell::new(false);
+        shell.open(Page::Session);
+        for (row, command) in [(3, Command::Shutdown), (4, Command::Restart)] {
+            shell.focus = row;
+            assert_eq!(press(&mut shell, PhysicalKey::Enter), command);
+        }
     }
     #[test]
     fn search_tab_reaches_results_and_reverse_tab_returns_to_field() {
