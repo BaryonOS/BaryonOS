@@ -8,8 +8,10 @@ sections 3, 8 and 9 (#812). It carries K's answer to Q1 (#812,
 issuecomment-7384423311) and B's binding terms C1–C5 (#812,
 issuecomment-7385509067) into one record. K's decisions on the right bits, the query and
 the pre-login grant (#928, issuecomment-7547843954) are written into items 2, 5
-and 6. This record becomes accepted only when K and B co-sign it on an exact
-head (C1 d). Until then nothing here is binding,
+and 6. B gave the Security Floor and protected-file GO on `1e87e4db` (#928,
+issuecomment-7547900434), and B's decisions on items 5 and 6 and note n1 are
+written into items 5, 6 and 10. This record becomes accepted only when K and B
+co-sign it on an exact head (C1 d). Until then nothing here is binding,
 and no S3 kernel code, right bit or syscall number exists.
 
 **Context:** U04 slices S1 (SEM1 codec, #824) and S2 (SEM1 producers, #829) are
@@ -64,13 +66,19 @@ code.
    - A separate observer object is not added: as long as the window session is the
      only `SESSION_OBSERVE` holder in the U04 product profile, it would add an
      object range and a bootstrap rule without more isolation.
-   - **Condition:** if that profile has another `SESSION_OBSERVE` holder, B
-     decides whether it may learn the broker's PID. If B says no, the query moves
-     to a separate observer object held only by the window session.
-6. **Pre-login grant (C1 c; K prefers Option A; B co-decides).** The grant before
+   - **No other holder learns it (B).** No other `SESSION_OBSERVE` holder may
+     learn the broker's PID or ASSIST mask: that a session runs assistive
+     technology is health-related personal data. While the window session is the
+     only `SESSION_OBSERVE` holder in the U04 product profile, `0xD5` stays under
+     that right. When the profile gains a second holder, `0xD5` moves to a
+     separate observer object held only by the window session, before that
+     profile ships. A native census asserts exactly one `SESSION_OBSERVE` holder
+     while `0xD5` stays on that right. The window session never logs or forwards
+     the ASSIST mask or the broker's PID (C5).
+6. **Pre-login grant: Option A (C1 c; decided by K and B).** The grant before
    sign-in and on the lock screen is explicit. Its view holds only the trusted
    pre-login surfaces (sign-in, lock, Ctrl+Alt+Delete).
-   - **Option A, preferred by U and K:** a pre-login session record with a second
+   - **Option A, chosen:** a pre-login session record with a second
      broker instance bound to it under items 3 and 4. It adds no right bit and
      reuses the fixed binding and the per-use epoch query. K's conditions:
      - The pre-login record is a separate kind. It has no user ID, can never become
@@ -83,8 +91,30 @@ code.
        per session record.
      - A owns the contract meaning of the new session kind. K writes the kernel
        lines in `session.rs`.
-   - **Option B:** a third object, `ASSIST_PRELOGIN`, valid only while no session
-     on the seat is `Active`. The kernel has no such "seat" predicate today.
+
+     B's conditions (#928, issuecomment-7547900434):
+     - **A-1, invisible to every grant path.** Every A03 task-grant, volume,
+       document and network decision treats a process bound to a pre-login record
+       exactly like an unbound process (`DENIED_NO_SESSION` or the equivalent
+       refusal). Only `0xD5` and the window session's trusted-surface view
+       recognise the kind. Host and native negatives show this.
+     - **A-2, fresh at every LOCK.** Re-entering the lock screen opens a new
+       pre-login record (new generation) and a new broker instance. It never
+       re-binds or revives an earlier pre-login broker, and it cannot read the
+       locked user session behind it: N-A11 holds by binding, not only by
+       filtering.
+     - **A-3, no state carry-over.** At UNLOCK the pre-login broker ends. Nothing
+       it held (speech queue, review cursor, braille line, view) passes to the
+       user-session broker. The only exception is the opt-in AT preferences of
+       item 10, which the session service reads again.
+     - **A-4, A03 invariants unchanged.** The extra session object leaves "at
+       most one `Active` and one `Locked` user session" exactly as it is. Host
+       tests show that no transition takes a pre-login record to `Active`,
+       `Locked` or a user ID.
+   - **Option B, rejected:** a third object, `ASSIST_PRELOGIN`, valid only while no
+     session on the seat is `Active`. It would depend on a global "no session is
+     `Active`" predicate that the kernel lacks and that would be racy around
+     UNLOCK.
 
    Either way, the window session filters the view to trusted surfaces using
    surface ownership, not the tree. The grant ends at UNLOCK, and it never reads
@@ -118,7 +148,10 @@ code.
     its TTS and braille components receive no network or storage capability
     (N-A10). Audio leaves only through the audio broker IPC. Pre-login AT
     preferences are opt-in per user and readable only by the session service and
-    the broker. They are never synced, exported or journaled.
+    the broker. They are never synced, exported or journaled. Because they are
+    readable before sign-in, they are not under the user's content keys. They stay
+    limited to what is needed to start AT (voice, rate, braille table), live in the
+    session service's own storage, and are never per document or per app (B, n1).
 11. **Third-party AT is out of scope.** Version 1 grants `ASSIST_*` only to the
     first-party broker named in the root manifest. Third-party assistive
     technology needs its own owner decision (design section 8.4).
