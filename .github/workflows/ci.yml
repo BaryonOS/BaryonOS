@@ -220,7 +220,7 @@ jobs:
           echo "forward corpus: $forward Rust-written images"
           # Floors are the corpus sizes on 2 December 2026; a smaller corpus or a skipped test fails the step.
           test "$forward" -ge 30
-          for check in RustCrossCheck ReverseDifferential; do
+          for check in RustCrossCheck ReverseDifferential ReverseDifferentialV2; do
             log="$RUNNER_TEMP/dest-$check.log"
             python3 -B -m unittest -v "tests.test_volume_destination_disk.$check" > "$log" 2>&1 || { cat "$log"; exit 1; }
             cat "$log"
@@ -230,6 +230,11 @@ jobs:
           echo "reverse corpus: $reverse oracle-written images"
           test "$reverse" -ge 185
           cargo +1.100.0 test --locked -p destination-core --test reverse_differential
+          # Catalog v2 (S09-CATALOG-V2 8): oracle images in the v2 subdirectory, floor = corpus size on 9 December 2026.
+          reverse_v2=$(find "$DEST_REVERSE_OUT/v2" -maxdepth 1 -name '*.img' | wc -l)
+          echo "reverse v2 corpus: $reverse_v2 oracle-written images"
+          test "$reverse_v2" -ge 190
+          cargo +1.100.0 test --locked -p destination-core --test reverse_differential_v2
       - name: SDK tests and lint
         run: |
           cargo +1.100.0 test --manifest-path sdk/Cargo.toml --locked

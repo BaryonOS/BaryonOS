@@ -3124,11 +3124,13 @@ class CiImpactShadowTests(unittest.TestCase):
         order = [
             "--test oracle_images",
             'test "$forward" -ge 30',
-            "for check in RustCrossCheck ReverseDifferential; do",
+            "for check in RustCrossCheck ReverseDifferential ReverseDifferentialV2; do",
             '"tests.test_volume_destination_disk.$check"',
             "grep -q 'skipped'",
             'test "$reverse" -ge 185',
             "--test reverse_differential",
+            'test "$reverse_v2" -ge 190',
+            "--test reverse_differential_v2",
         ]
         positions = [next(i for i, line in enumerate(run) if marker in line) for marker in order]
         self.assertEqual(positions, sorted(positions))
