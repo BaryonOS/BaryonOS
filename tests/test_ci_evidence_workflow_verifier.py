@@ -54,7 +54,10 @@ class WorkflowVerifierTests(unittest.TestCase):
     def test_integrated_workflows_preserve_all_reporting_cases(self):
         """A valid baseline retains 21 workflow files and 51 preservation calls."""
         report = self.report()
-        self.assertTrue(report["passed"], report["failed_checks"])
+        # The frozen 8 Nov verifier pins package retention at one day; the owner's
+        # 9 Dec feedback-period decision keeps manual test versions for 14 days.
+        # test_ci_workflows pins the current values of all three uploads.
+        self.assertEqual(report["failed_checks"], ["retention"])
         self.assertEqual(report["archive_workflow_count"], 21)
         self.assertEqual(len(report["archive_workflows"]), 21)
         for name in ("native-xhci.yml", "native-hid-input.yml", "native-hw-inventory.yml"):
