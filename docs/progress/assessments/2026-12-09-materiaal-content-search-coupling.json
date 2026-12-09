@@ -1,6 +1,6 @@
 {
   "date": "2026-12-09",
-  "source_commit": "3f62c5fa47d75d5bce4ea2bb29b3fea17e7b03b9",
+  "source_commit": "3f62c5fa408a3603e87972f5032b07dc81ae6b1c",
   "assessment_basis": "reviewed_main_commit",
   "branch": "s/window-session-content-search",
   "task": "Materiaal content search on the native window session: DocumentSession::search_filtered and the controller query path over SEARCH = 24 (FR-A01/FR-O07)",
