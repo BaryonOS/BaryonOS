@@ -9,6 +9,51 @@ The archive was needed because the native swtpm socket path in the long B
 worktree exceeded the Unix socket limit; the runner also correctly refused a
 build directory outside its checkout. Neither failed attempt reached a guest.
 
+## Current-head re-run after the main merge (9 December 2026)
+
+Merge commit `226beb9663bb9763d47fec4e462c178ca33d75a2` brings main
+`5d2fe7a1577c469cb2ad84aae896985fa43144c2` into the branch without conflicts.
+The only main hunks in files this PR also changes are P04's
+`test-system-nas-overview` features in `kernel/Cargo.toml`, `tools/build.py`
+and two slot-4 arms in `kernel/src/m2/m3.rs`. They are compiled out of every
+profile below and do not touch the `0xB1` dispatch, `tpm_fixture.rs`,
+`wait_fixture.rs` or the SDK probe. The full receipt set was then re-run
+sequentially on a `git archive` of the merge commit. Its source-input SHA-256
+is `13cb200d44e4ad87877f0e23339eca3135d1ff14353f529f6a1bada84225cae1`, the
+same value in the S7 build manifest and all eight native reports. The kernel
+SHA-256 in the S7 manifest is
+`87e4b63c82db83f1a51060ac961d763dad09f9e8d875c31833da6a167f0b229d`, with
+three load segments.
+
+| Command | Exit | Raw QEMU | Observation |
+| --- | ---: | ---: | --- |
+| `cargo +1.100.0 metadata --locked --offline --format-version 1` | 0 | — | No lockfile update |
+| `python3 -B -m unittest tools.tests.test_tpm` | 0 | — | 23 host tests |
+| `python3 -B tools/build.py --kernel-feature test-tpm-s7-anchor-extend` | 0 | — | Three ELF load segments |
+| `python3 -B tools/run_tpm.py --case anchor-extend` | 0 | 33 | Result 0, served 1; anchor public SHA-256 `31744b65…` to `f83a11aa…` |
+| `python3 -B tools/run_tpm.py --case anchor-conflict` | 0 | 33 | Result 3, served 1; anchor `f83a11aa…` before and after, report passed |
+| `python3 -B tools/run_tpm.py --case anchor-read` | 0 | 33 | Result 0, served 1; anchor unchanged |
+| `python3 -B tools/run_tpm.py --case anchor-unseeded` | 0 | 33 | Result 1, served 1; anchor absent (`rc` 395) before and after |
+| `python3 -B tools/run_tpm.py --case normal` | 0 | 33 | Existing CRB property/release profile |
+| `python3 -B tools/run_tpm.py --case absent` | 0 | 33 | Existing missing-device refusal profile |
+| `python3 -B tools/run_ipc_wait.py` | 0 | 33 | Ordinary IPC-wait profile |
+| `python3 -B tools/run_tpm.py --case loader-hauth` | 0 | 33, 33 | Provision and verify boots |
+
+Every native report has `passed: true` and `artifact_binding_passed: true`
+for each boot. Report SHA-256 values, in table order:
+`718fe5cbaf09ed1d1c8ad3bc2fd873fe2a8c094280951a668c84c59612a7bf64`,
+`21c230d6339e118c881527df847f20fed2c06260498a8f4f6de03374fe595d17`,
+`c10635f61359e5a8525aa7e64627f5611a0b78e41a8f0d2b798b84716648364d`,
+`422d26b5b47becb11cea7b5c1537497c24f8a1041291649c4a8cd49f05a08423`,
+`533873c97d5d3b47c66208e3066d926472566f0880bac9e8aad3aa58ff2aac76`,
+`2bf7d27381a75cb77a12ba443433ccb4fcadbe4f99825a8916ea582de9521b47`,
+`09e24c5e9d6d80f6475a46b97604fcc9878391adabe01f7fe82690ec5c4d2e50` and
+`e1899f9caf6e5ab831e2faa906224d775a75402f4776ab8284519e8b5c3f31bb`.
+Raw reports and logs remain in the ignored `build/` directory of the
+disposable archive. The "Not run" list below is unchanged. The sections
+that follow record the original 4 December run on `8af1aa69`. They are
+historical for the current head.
+
 The opt-in `test-tpm-s7-anchor-extend` profile adds syscall `0xB1` for domain
 0 only. The kernel checks a live process-bound `ANCHOR` capability and copies
 one validated, contiguous 64-byte caller range into a private mailbox. The

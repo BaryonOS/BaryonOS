@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "226beb9663bb9763d47fec4e462c178ca33d75a2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/b02-s7-anchor-extend-slice2-20261204",
+  "task": "B02 REL-05 S7 TEST domain-0 native compare-and-extend slice",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Main 5d2fe7a1 was merged without conflicts; its only hunks in shared files are compiled-out P04 NAS-overview features. On the merge commit (source fingerprint 13cb200d) the S7 build, 23 host tests, anchor-extend (result 0), stale-expected refusal (result 3, anchor unchanged), anchor read and unseeded, normal, absent, ordinary IPC-wait and both loader-HAUTH boots passed with raw exit 33 and artifact binding. The 4 December run on 8af1aa69 is historical. Domain-1 storage, instance, signed enrollment, recovery, ambiguous-response and budget negatives, hosted evidence and exact-head K/A review remain open; B02, B04 and REL-05 are not accepted. Evidence: docs/verification/b02-s7-anchor-extend-20261204/README.md."
+}
