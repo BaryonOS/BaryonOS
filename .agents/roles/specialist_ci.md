@@ -36,6 +36,7 @@ Tool class: `builder`
 ## Handoff
 Canonical state: `docs/handoffs/CI/CURRENT.md` plus the newest `HANDOFF CI` comment (until the first tagged one exists: the newest "HANDOFF - Specialist CI" comment) on issue #494.
 - Live handoff: the newest `HANDOFF CI` comment; trust rules, required fields, update moments, context rotation and resume checks: `docs/handoffs/README.md`.
+- Continuity: closed development cycle, guard-led resume and controlled reset (owner, 9 December 2026): `docs/handoffs/README.md`, "Specialist continuity and the closed development cycle".
 
 ## Graphify recall
 - "CI merge-hold Pending Failed"

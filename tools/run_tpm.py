@@ -35,10 +35,15 @@ SEED = {"loader-hauth-squat": (0, "squat"), "loader-hauth-foreign-owner": (0, "f
         # REL-05 §7.9: a never-provisioned TPM, and a TPM2_Clear after a provisioning boot.
         "loader-hauth-unenrolled": (0, "fresh"), "loader-hauth-cleared": (1, "clear"),
         "anchor-read": (0, "anchor-seeded"), "anchor-unseeded": (0, "anchor-unseeded"),
-        "anchor-extend": (0, "anchor-seeded"), "anchor-conflict": (0, "anchor-moved")}
+        "anchor-extend": (0, "anchor-seeded"), "anchor-conflict": (0, "anchor-moved"),
+        "anchor-ambiguous": (0, "anchor-seeded")}
 ANCHOR_READ_CASES = {"anchor-read": 0, "anchor-unseeded": 1}
 ANCHOR_EXTEND_CASES = {"anchor-extend": 0, "anchor-conflict": 3}
-ANCHOR_CASES = ANCHOR_READ_CASES | ANCHOR_EXTEND_CASES
+# The injected timeout, a naive retry that conflicts (3) and one fresh read.
+ANCHOR_AMBIGUOUS_CASES = {"anchor-ambiguous": 3}
+ANCHOR_CASES = ANCHOR_READ_CASES | ANCHOR_EXTEND_CASES | ANCHOR_AMBIGUOUS_CASES
+ANCHOR_SERVED = {"anchor-ambiguous": 3}
+ANCHOR_UNKNOWN = "TPMCRB:ANCHOR_EXTEND_UNKNOWN"
 # Seeded power cuts that the loader repairs by provisioning again (MODE:PROVISION on boot 0).
 CUTS = ("loader-hauth-cut-hauth-defined", "loader-hauth-cut-hauth-written", "loader-hauth-cut",
         "loader-hauth-cut-lrec-written")
@@ -47,7 +52,8 @@ FEATURES = {"normal": "native-tpm-crb", "absent": "test-tpm-crb-absent",
             "loader-hauth": "native-tpm-crb", "loader-hauth-no-rng": "native-tpm-crb",
             **dict.fromkeys(SEED, "native-tpm-crb"),
             **dict.fromkeys(ANCHOR_READ_CASES, "native-tpm-s7-anchor"),
-            **dict.fromkeys(ANCHOR_EXTEND_CASES, "test-tpm-s7-anchor-extend")}
+            **dict.fromkeys(ANCHOR_EXTEND_CASES, "test-tpm-s7-anchor-extend"),
+            **dict.fromkeys(ANCHOR_AMBIGUOUS_CASES, "test-tpm-s7-anchor-ambiguous")}
 # B03 REL-05 S6 step 1: firmware TCG2/RNG before EBS, then the normal kernel case.
 # loader-hauth (M1-HAUTH BOUND, TEST): the probe, then provisioning on boot 0 and
 # verification on boot 1 of the same swtpm state.
@@ -148,7 +154,9 @@ def markers(case, boot=0):
         return LOADER_MARKERS + ("LOADER-HAUTH:BEGIN",) + HALT[case, boot][1]
     final = ("TPMCRB:ABSENT:PASS",) if case == "absent" else ("TPMCRB:RELEASED:PASS", "TPMCRB:PASS")
     hauth = hauth_markers(case, boot) if case in PROVISIONED else ()
-    anchor = ("TPMCRB:ANCHOR_SERVED:00000000000000000001",) if case in ANCHOR_CASES else ()
+    # ANCHOR_UNKNOWN is counted in evaluate(): it interleaves with IPCWAIT markers.
+    anchor = ((f"TPMCRB:ANCHOR_SERVED:{ANCHOR_SERVED.get(case, 1):020d}",)
+              if case in ANCHOR_CASES else ())
     # run.is_success matches in serial order: the loader prints before EBS.
     return ((LOADER_MARKERS if case in LOADER else ()) + hauth + COMMON + anchor + final
             + run_ipc_wait.MARKERS[3:])
@@ -205,11 +213,14 @@ def evaluate(stdout, case, boot=0):
     anchor_results = re.findall(r"^TPMCRB:ANCHOR_RESULT:([0-9]{20})$", stdout, re.M)
     served = re.findall(r"^TPMCRB:ANCHOR_SERVED:([0-9]{20})$", stdout, re.M)
     if case in ANCHOR_CASES:
-        if sorted(int(value) for value in anchor_results) != [ANCHOR_CASES[case], 3] or served != ["00000000000000000001"]:
+        if (sorted(int(value) for value in anchor_results) != sorted([ANCHOR_CASES[case], 3])
+                or served != [f"{ANCHOR_SERVED.get(case, 1):020d}"]):
             raise ValueError("Invalid S7 anchor completion or ungranted-caller result")
+        if stdout.splitlines().count(ANCHOR_UNKNOWN) != int(case in ANCHOR_AMBIGUOUS_CASES):
+            raise ValueError("An unknown NV_Extend outcome outside the fault-injected case")
         result["ANCHOR_RESULT"] = ANCHOR_CASES[case]
-        result["ANCHOR_SERVED"] = 1
-    elif anchor_results or served:
+        result["ANCHOR_SERVED"] = ANCHOR_SERVED.get(case, 1)
+    elif anchor_results or served or ANCHOR_UNKNOWN in stdout:
         raise ValueError("S7 anchor evidence in a non-S7 profile")
     if case != "absent":
         if result["FAMILY"] != 0x322E3000 or result["WRITES"] == 0 or result["QUARANTINED"] != 0:
@@ -250,7 +261,7 @@ def check_state(case, boot, entry):
         return
     if case in ANCHOR_CASES:
         expected = seeded
-        if case == "anchor-extend":
+        if case in ("anchor-extend", "anchor-ambiguous"):
             expected = seeded | {"anchor": seeded["anchor"] | {
                 "sha256": hashlib.sha256(tpm_seed.ANCHOR_NEXT).hexdigest()}}
         if after != expected:
@@ -375,6 +386,14 @@ def run(case):
                            "caller. Only one fixed store digest is exercised; no domain-1 storage, "
                            "instance, signed enrollment, recovery, hardware atomicity or product "
                            "acceptance is established.")
+    elif case in ANCHOR_AMBIGUOUS_CASES:
+        report["scope"] = ("REL-05 S7 slice 3, opt-in TEST-only fault injection: the first "
+                           "domain-0 NV_Extend gets a one-tick kernel deadline, so the CRB "
+                           "transport's timeout path discards its response. The kernel reports "
+                           "Unavailable without resubmitting, the caller's naive retry conflicts "
+                           "and a fresh read shows exactly one chain step. No physical timeout, "
+                           "torn NV write, power loss, revocation, NV_RATE, budget exhaustion, "
+                           "domain-1 storage or product acceptance is established.")
     save_json(destination, report)
     try:
         report["loader_features"] = [loader(case, boot) for boot in range(BOOTS.get(case, 1))]

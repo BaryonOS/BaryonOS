@@ -279,6 +279,66 @@ class VolumeFaultOracleTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)["status"], "Active")
 
 
+OFFER = bytes([0xD3]) * 32
+OTHER = bytes([0xE4]) * 32
+
+
+def invite_refusal_snapshot(*, core=4, statuses=(2, 1), nonce=OFFER, expires=6107,
+                            epoch=1, quota=128, guest=12, object_revision=0):
+    """Independent copy of the R41 two-namespace layout (not the oracle's)."""
+    raw = bytearray(17216)
+    raw[:8] = b"NOSNAS01"
+    struct.pack_into("<H", raw, 8, 1)
+    struct.pack_into("<Q", raw, 16, core)
+    raw[24:56] = b"NOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
+    for index, (namespace, status) in enumerate(zip((NAMESPACE, OTHER), statuses)):
+        at = 64 + index * 4288
+        raw[at:at + 32] = namespace
+        raw[at + 32] = status
+        struct.pack_into("<Q", raw, at + 40, epoch)
+        struct.pack_into("<I", raw, at + 48, quota)
+        raw[at + 56:at + 88] = b"NOSPROC1" + guest.to_bytes(8, "little") + bytes(16)
+    at = 64 + 4288
+    raw[at + 88:at + 120] = nonce
+    struct.pack_into("<Q", raw, at + 120, expires)
+    struct.pack_into("<Q", raw, 64 + 128, object_revision)
+    return bytes(raw)
+
+
+def invite_refusal_image(generation=7, retained=None, **changes):
+    return interrupted_image("repair", current=invite_refusal_snapshot(**changes),
+                             retained=retained, generation=generation)
+
+
+class InviteRefusalOracleTests(unittest.TestCase):
+    def test_accepted_and_still_offered_namespaces_pass(self):
+        report = oracle.check_invite_refusal_image(invite_refusal_image(), 11, 12)
+        self.assertEqual((report["core_generation"], report["volume_generation"],
+                          report["status"], report["offer_expires_tick"]),
+                         (4, 7, ["Active", "Offered"], 6107))
+        self.assertNotIn(OFFER.hex(), json.dumps(report))
+
+    def test_published_refusal_or_altered_rows_are_rejected(self):
+        for label, image in [
+            ("extra publication", invite_refusal_image(generation=9, core=5)),
+            ("history kept", invite_refusal_image(retained=invite_refusal_snapshot(core=3))),
+            ("expired offer consumed", invite_refusal_image(statuses=(2, 2))),
+            ("accept lost", invite_refusal_image(statuses=(1, 1))),
+            ("nonce cleared", invite_refusal_image(nonce=bytes(32))),
+            ("nonce is the id", invite_refusal_image(nonce=OTHER)),
+            ("expiry cleared", invite_refusal_image(expires=0)),
+            ("expiry beyond the stage", invite_refusal_image(expires=26000)),
+            ("epoch moved", invite_refusal_image(epoch=2)),
+            ("quota moved", invite_refusal_image(quota=256)),
+            ("other owner", invite_refusal_image(guest=13)),
+            ("object written", invite_refusal_image(object_revision=1)),
+        ]:
+            with self.subTest(label), self.assertRaises(ValueError):
+                oracle.check_invite_refusal_image(image, 11, 12)
+        with self.assertRaises(ValueError):
+            oracle.check_invite_refusal_image(invite_refusal_image(), 11, 11)
+
+
 class InterruptedPurgeOracleTests(unittest.TestCase):
     def test_exact_interrupt_and_repair_states_pass(self):
         interrupt = oracle.check_interrupted_image(interrupted_image("interrupt"), 11, 12, "interrupt")

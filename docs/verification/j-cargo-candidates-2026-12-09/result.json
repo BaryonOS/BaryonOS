@@ -1,0 +1,240 @@
+{
+  "classifications": {
+    "block-buffer": "bundled-inlined",
+    "cfg-if": "build-only-macro",
+    "cmov": "bundled-inlined",
+    "cpufeatures": "macro-expansion-not-separable",
+    "ctutils": "bundled-inlined",
+    "hybrid-array": "bundled-inlined",
+    "inout": "bundled-inlined",
+    "nieuw-os-catalog-client": "bundled-inlined",
+    "r-efi": "bundled-constants"
+  },
+  "instructions": {
+    "keyring-service.elf": {
+      "cpuid": 0,
+      "xgetbv": 0
+    },
+    "materiaal-app.elf": {
+      "cpuid": 0,
+      "xgetbv": 0
+    }
+  },
+  "keyring_debug": {
+    "loaded_sections_identical": true,
+    "rows_bytes": {
+      "block-buffer-0.12.1": {
+        "bytes": 321,
+        "rows": 61
+      },
+      "chacha20-0.10.2": {
+        "bytes": 1563,
+        "rows": 213
+      },
+      "chacha20poly1305-0.11.0": {
+        "bytes": 2427,
+        "rows": 102
+      },
+      "cipher-0.5.2": {
+        "bytes": 411,
+        "rows": 26
+      },
+      "cmov-0.5.4": {
+        "bytes": 55,
+        "rows": 4
+      },
+      "ctutils-0.4.7": {
+        "bytes": 23,
+        "rows": 2
+      },
+      "digest-0.11.3": {
+        "bytes": 670,
+        "rows": 18
+      },
+      "hybrid-array-0.4.15": {
+        "bytes": 258,
+        "rows": 17
+      },
+      "inout-0.2.6": {
+        "bytes": 1252,
+        "rows": 87
+      },
+      "poly1305-0.9.1": {
+        "bytes": 904,
+        "rows": 163
+      },
+      "project:sdk/examples/keyring": {
+        "bytes": 5368,
+        "rows": 485
+      },
+      "project:sdk/runtime": {
+        "bytes": 2786,
+        "rows": 202
+      },
+      "project:services/keyring": {
+        "bytes": 11759,
+        "rows": 871
+      },
+      "project:services/keyring/vendor/hkdf-0.13.0": {
+        "bytes": 775,
+        "rows": 44
+      },
+      "project:services/keyring/vendor/hmac-0.13.0": {
+        "bytes": 1428,
+        "rows": 32
+      },
+      "rand_core-0.10.1": {
+        "bytes": 384,
+        "rows": 20
+      },
+      "sha2-0.11.1": {
+        "bytes": 5253,
+        "rows": 841
+      },
+      "toolchain": {
+        "bytes": 40480,
+        "rows": 3530
+      },
+      "universal-hash-0.6.1": {
+        "bytes": 174,
+        "rows": 20
+      },
+      "zeroize-1.9.2": {
+        "bytes": 998,
+        "rows": 91
+      }
+    }
+  },
+  "map_build_identical": {
+    "keyring-service.elf": true,
+    "materiaal-app.elf": true
+  },
+  "map_candidate_input_bytes": {
+    "keyring-service.elf": {
+      "block-buffer": 0,
+      "cfg-if": 0,
+      "cmov": 0,
+      "cpufeatures": 0,
+      "ctutils": 0,
+      "hybrid-array": 0,
+      "inout": 0,
+      "nieuw-os-catalog-client": 0
+    },
+    "materiaal-app.elf": {
+      "block-buffer": 0,
+      "cfg-if": 0,
+      "cmov": 0,
+      "cpufeatures": 0,
+      "ctutils": 0,
+      "hybrid-array": 0,
+      "inout": 0,
+      "nieuw-os-catalog-client": 0
+    }
+  },
+  "map_linked_crates": {
+    "keyring-service.elf": [
+      "core",
+      "keyring_core",
+      "keyring_service",
+      "nieuw_os_sdk_runtime",
+      "poly1305",
+      "sha2"
+    ],
+    "materiaal-app.elf": [
+      "catalog_core",
+      "core",
+      "materiaal_app",
+      "nieuw_os_document_session",
+      "nieuw_os_graphics",
+      "nieuw_os_input_client",
+      "nieuw_os_input_core",
+      "nieuw_os_materiaal",
+      "nieuw_os_materiaal_app",
+      "nieuw_os_sdk_runtime",
+      "nieuw_os_surface_protocol",
+      "ui_core",
+      "volume_core",
+      "zeroize"
+    ]
+  },
+  "materiaal_debug": {
+    "catalog_client_rows": [
+      {
+        "bytes": 6,
+        "file": "sdk/catalog-client/src/lib.rs",
+        "function": "0x400fe923",
+        "function_bytes_identical": true,
+        "function_size": 258,
+        "start": "0x400fe98a"
+      }
+    ],
+    "text_differing_addresses": [
+      "0x401092a0",
+      "0x401092a1"
+    ],
+    "text_differing_bytes": 2
+  },
+  "published_sha256": {
+    "BOOTX64.EFI": "7605019d8060e46a93c8aaed06f5644c7ec5852f315a4934189f17b2176934d2",
+    "kernel.elf": "486a403b1da4310fadfb010393778ee60398e8e6b7238589bb12eaf6d06fcf9a",
+    "keyring-service.elf": "4bccae8d4b8f195f96dc5c20ae78ce27a6a67e57449fce159d4bffef3d5a4288",
+    "materiaal-app.elf": "f60aadf79ae48d4ccdea237ab2abdab6462a65f74fe4f795c2d683997d029476"
+  },
+  "r_efi_loader": {
+    "guid_halves_found": {
+      "acpi_10": {
+        "data1": 2,
+        "first8": 0,
+        "last8": 0
+      },
+      "acpi_20": {
+        "data1": 2,
+        "first8": 0,
+        "last8": 0
+      },
+      "loaded_image": {
+        "data1": 1,
+        "first8": 1,
+        "last8": 1
+      },
+      "simple_file_system": {
+        "data1": 1,
+        "first8": 1,
+        "last8": 1
+      }
+    },
+    "signatures_found": {
+      "BOOT_SERVICES_SIGNATURE": 0,
+      "RUNTIME_SERVICES_SIGNATURE": 1,
+      "SYSTEM_TABLE_SIGNATURE": 1
+    }
+  },
+  "schema": "baryonos.j-cargo-candidates.v1",
+  "source_checks": {
+    "cfg_if_top_level_items_other_than_macro": 0,
+    "cpufeatures_new_invocations": {
+      "chacha20-0.10.2": [
+        "chacha20-0.10.2/src/lib.rs"
+      ],
+      "poly1305-0.9.1": [
+        "poly1305-0.9.1/src/backend/autodetect.rs"
+      ],
+      "sha2-0.11.1": [
+        "sha2-0.11.1/src/sha256.rs",
+        "sha2-0.11.1/src/sha512.rs"
+      ]
+    },
+    "cpufeatures_none_target_returns_false": true,
+    "source_sha256": {
+      "block-buffer-0.12.1": "1e1f665e68a16b6a18ea547aec36d9855163bd79a27c2b293a7a7708dde68a28",
+      "cfg-if-1.0.5": "2fe40504f7a897ac6b742a85bdf8c4b5b2c6de87cdd72d0cf49fa50585ac9955",
+      "cmov-0.5.4": "7a4205a03b64b6d1f162fe9a9a5c56d542e67819ad5ececda815566af435564c",
+      "cpufeatures-0.3.1": "386edfc4130e2ffada876ad574d15d1cc65e8b32cdfe7d8cf2a61b2e951fb3c3",
+      "ctutils-0.4.7": "da0875dfe89774a99c0946309c5c9a739b8d6fd3c60a3810d998c9c2e52bf513",
+      "hybrid-array-0.4.15": "ded0aca5a6782b27e3b68076c98c259591080c522cef3041aed3ae12fce4b38e",
+      "inout-0.2.6": "8bd7eceb017124dde78619554ded5624731062c976584eee4b5f5e0d1cdd1847",
+      "r-efi-7.2.0": "9a1d23888130c5b0d259c341d1b2d46d4340f551cad8848f49e9a54a83329148"
+    }
+  },
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0"
+}

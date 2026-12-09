@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "65729e216372a22697a5c793991f46572bb486c8",
+  "assessment_basis": "parent_commit",
+  "branch": "b/b02-s7-anchor-ambiguous-20261209",
+  "task": "B02 REL-05 S7 TEST fault-injected ambiguous NV_Extend slice",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Main 6c052f17 was merged once; the seven conflicting files equal the slice 2 squash 15f3c502, so the diff against main is exactly slice 3. On the merge commit (source fingerprint 6f56a0b1) the ambiguous profile built and ran with raw exit 33: one unknown-outcome line, Unavailable without resubmission, a naive retry Conflict (3), three served operations and exactly one chain step. Anchor extend, conflict, read and unseeded, normal, absent, ordinary IPC-wait and both loader-HAUTH boots also passed with artifact binding, and 24 host tests passed. A deterministic TEST injection is not a physical timeout or torn write. Revocation after submission, NV_RATE, budget exhaustion, domain-1 storage, instance, signed enrollment, recovery, hosted evidence and exact-head K/A review remain open; B02, B04 and REL-05 are not accepted. Evidence: docs/verification/b02-s7-anchor-ambiguous-20261209/README.md."
+}

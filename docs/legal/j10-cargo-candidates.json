@@ -1,0 +1,1066 @@
+{
+  "schema": "baryonos.j10-cargo-candidates.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "profile": "native-system-materiaal",
+  "evidence_limit": "Feature-resolved normal Cargo dependency reachability is not proof of linked code; classify against the seven exact embedded ELFs before J-20 acceptance.",
+  "closures": [
+    {
+      "role": "kernel",
+      "manifest": "kernel/Cargo.toml",
+      "target": "x86_64-unknown-none",
+      "feature": "native-system-materiaal",
+      "lock": "Cargo.lock",
+      "reachable_packages": 11
+    },
+    {
+      "role": "loader",
+      "manifest": "boot/loader/Cargo.toml",
+      "target": "x86_64-unknown-uefi",
+      "feature": "framebuffer",
+      "lock": "Cargo.lock",
+      "reachable_packages": 4
+    },
+    {
+      "role": "desktop-init",
+      "manifest": "sdk/examples/desktop-init/Cargo.toml",
+      "target": "x86_64-unknown-none",
+      "feature": "native",
+      "lock": "sdk/examples/desktop-init/Cargo.lock",
+      "reachable_packages": 8
+    },
+    {
+      "role": "keyring-service",
+      "manifest": "sdk/examples/keyring/Cargo.toml",
+      "target": "x86_64-unknown-none",
+      "feature": "native",
+      "lock": "sdk/Cargo.lock",
+      "reachable_packages": 24
+    },
+    {
+      "role": "volume-service",
+      "manifest": "sdk/examples/volume-docs/Cargo.toml",
+      "target": "x86_64-unknown-none",
+      "feature": "native",
+      "lock": "sdk/Cargo.lock",
+      "reachable_packages": 5
+    },
+    {
+      "role": "materiaal-app",
+      "manifest": "sdk/examples/materiaal/Cargo.toml",
+      "target": "x86_64-unknown-none",
+      "feature": "native",
+      "lock": "sdk/examples/materiaal/Cargo.lock",
+      "reachable_packages": 15
+    },
+    {
+      "role": "native-compositor",
+      "manifest": "sdk/examples/compositor/Cargo.toml",
+      "target": "x86_64-unknown-none",
+      "feature": "native",
+      "lock": "sdk/examples/compositor/Cargo.lock",
+      "reachable_packages": 11
+    },
+    {
+      "role": "input-source-and-policy",
+      "manifest": "sdk/examples/input-service/Cargo.toml",
+      "target": "x86_64-unknown-none",
+      "feature": "native",
+      "lock": "sdk/examples/input-service/Cargo.lock",
+      "reachable_packages": 7
+    }
+  ],
+  "packages": [
+    {
+      "name": "block-protocol",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "services/block/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "kernel"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "boot-protocol",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "crates/boot-protocol/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "kernel",
+        "loader"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "capability-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "crates/capability-core/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "kernel"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "catalog-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "services/catalog/Cargo.toml",
+      "evidence_locks": [
+        "sdk/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "materiaal-app",
+        "volume-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "elf-loader-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "crates/elf-loader-core/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "loader"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "kernel-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "crates/kernel-core/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "kernel"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "keyring-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "services/keyring/Cargo.toml",
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-catalog-client",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "sdk/catalog-client/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "materiaal-app"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-display-client",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "sdk/display-client/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock",
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/desktop-init/Cargo.lock",
+        "sdk/examples/input-service/Cargo.lock"
+      ],
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "kernel",
+        "native-compositor"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-document-session",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "sdk/document-session/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "materiaal-app"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-graphics",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "ui/graphics/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-input-client",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "sdk/input-client/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "materiaal-app"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-input-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "services/input-core/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/desktop-init/Cargo.lock",
+        "sdk/examples/input-service/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-keyring-example",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "sdk/examples/keyring/Cargo.toml",
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-materiaal",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "ui/native/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "materiaal-app"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-materiaal-app",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "sdk/examples/materiaal/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "materiaal-app"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-native-compositor",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "sdk/examples/compositor/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/compositor/Cargo.lock"
+      ],
+      "reachable_from": [
+        "native-compositor"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-native-desktop-init",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "sdk/examples/desktop-init/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/desktop-init/Cargo.lock"
+      ],
+      "reachable_from": [
+        "desktop-init"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-native-input-service",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "sdk/examples/input-service/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/desktop-init/Cargo.lock",
+        "sdk/examples/input-service/Cargo.lock"
+      ],
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "native-compositor"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-ps2",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "drivers/ps2/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "kernel"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-sdk-runtime",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "sdk/runtime/Cargo.toml",
+      "evidence_locks": [
+        "sdk/Cargo.lock",
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/desktop-init/Cargo.lock",
+        "sdk/examples/input-service/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "keyring-service",
+        "materiaal-app",
+        "native-compositor",
+        "volume-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-surface-protocol",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "ui/surface-protocol/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-usb-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "drivers/usb/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/desktop-init/Cargo.lock",
+        "sdk/examples/input-service/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "nieuw-os-volume-docs-example",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "sdk/examples/volume-docs/Cargo.toml",
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "volume-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "os-kernel",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "kernel/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "kernel"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "os-loader",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "boot/loader/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "loader"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "smp-lock",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "crates/smp-lock/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "kernel"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "ui-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "crates/ui-core/Cargo.toml",
+      "evidence_locks": [
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/desktop-init/Cargo.lock",
+        "sdk/examples/input-service/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "virtio-blk-driver",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "drivers/virtio-blk/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "kernel"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "virtio-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "crates/virtio-core/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "kernel"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "virtio-rng-driver",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "drivers/virtio-rng/Cargo.toml",
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "kernel"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "volume-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "source": "local",
+      "repository": null,
+      "license_declared": null,
+      "manifest": "services/volume/Cargo.toml",
+      "evidence_locks": [
+        "sdk/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "materiaal-app",
+        "volume-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not applicable: project source at source commit"
+    },
+    {
+      "name": "aead",
+      "version": "0.6.1",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/traits",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "block-buffer",
+      "version": "0.12.1",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/utils",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "cfg-if",
+      "version": "1.0.5",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/rust-lang/cfg-if",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "chacha20",
+      "version": "0.10.2",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/stream-ciphers",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "chacha20poly1305",
+      "version": "0.11.0",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/AEADs",
+      "license_declared": "Apache-2.0 OR MIT",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "cipher",
+      "version": "0.5.2",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/traits",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "cmov",
+      "version": "0.5.4",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/utils",
+      "license_declared": "Apache-2.0 OR MIT",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "cpufeatures",
+      "version": "0.3.1",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/utils",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "crypto-common",
+      "version": "0.2.2",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/traits",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "ctutils",
+      "version": "0.4.7",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/utils",
+      "license_declared": "Apache-2.0 OR MIT",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "digest",
+      "version": "0.11.3",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/traits",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "hybrid-array",
+      "version": "0.4.15",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/hybrid-array",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "inout",
+      "version": "0.2.6",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/utils",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "noto-sans-mono-bitmap",
+      "version": "0.4.0",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/phip1611/noto-sans-mono-bitmap-rs",
+      "license_declared": "MIT",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "poly1305",
+      "version": "0.9.1",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/universal-hashes",
+      "license_declared": "Apache-2.0 OR MIT",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "r-efi",
+      "version": "7.2.0",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/r-efi/r-efi",
+      "license_declared": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      "manifest": null,
+      "evidence_locks": [
+        "Cargo.lock"
+      ],
+      "reachable_from": [
+        "loader"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "rand_core",
+      "version": "0.10.1",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/rust-random/rand_core",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "sha2",
+      "version": "0.11.1",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/hashes",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "typenum",
+      "version": "1.20.1",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/paholg/typenum",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "universal-hash",
+      "version": "0.6.1",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/traits",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "zeroize",
+      "version": "1.9.2",
+      "kind": "registry",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "repository": "https://github.com/RustCrypto/utils",
+      "license_declared": "Apache-2.0 OR MIT",
+      "manifest": null,
+      "evidence_locks": [
+        "sdk/Cargo.lock",
+        "sdk/examples/compositor/Cargo.lock",
+        "sdk/examples/desktop-init/Cargo.lock",
+        "sdk/examples/input-service/Cargo.lock",
+        "sdk/examples/materiaal/Cargo.lock"
+      ],
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "keyring-service",
+        "materiaal-app",
+        "native-compositor",
+        "volume-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against registry archive"
+    },
+    {
+      "name": "hkdf",
+      "version": "0.13.0",
+      "kind": "vendored",
+      "source": "local",
+      "repository": "https://github.com/RustCrypto/KDFs/",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": "services/keyring/vendor/hkdf-0.13.0/Cargo.toml",
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against upstream"
+    },
+    {
+      "name": "hmac",
+      "version": "0.13.0",
+      "kind": "vendored",
+      "source": "local",
+      "repository": "https://github.com/RustCrypto/MACs",
+      "license_declared": "MIT OR Apache-2.0",
+      "manifest": "services/keyring/vendor/hmac-0.13.0/Cargo.toml",
+      "evidence_locks": [
+        "sdk/Cargo.lock"
+      ],
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "image_classification": "unresolved",
+      "local_modifications": "not yet checked against upstream"
+    }
+  ]
+}
