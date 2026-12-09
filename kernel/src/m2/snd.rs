@@ -1433,6 +1433,7 @@ pub fn run(frames: &mut Frames<FRAME_COUNT>, paging: &mut paging::Paging, pool: 
 pub struct Pcm {
     device: Device,
     stream: pcm::Stream,
+    free: u8,
 }
 
 #[cfg(feature = "test-h03-audio-pcm")]
@@ -1471,6 +1472,115 @@ pub fn run(frames: &mut Frames<FRAME_COUNT>, paging: &mut paging::Paging, pool: 
         device.abort(fault);
     }
     // SAFETY: single CPU, IF=0, before `m3::start`: no other access exists.
-    unsafe { core::ptr::addr_of_mut!(PCM).write(Some(Pcm { device, stream })) };
+    unsafe {
+        core::ptr::addr_of_mut!(PCM).write(Some(Pcm {
+            device,
+            stream,
+            free: (1 << TX_SLOTS) - 1,
+        }))
+    };
     serial::write(b"SND:PCM:READY\n");
+}
+
+#[cfg(feature = "test-h03-audio-pcm")]
+fn pcm_state() -> Option<&'static mut Pcm> {
+    // SAFETY: one CPU, IF=0 (B1-c); callers hold the reference only for the
+    // duration of one syscall, so no two references coexist.
+    unsafe { (*core::ptr::addr_of_mut!(PCM)).as_mut() }
+}
+
+/// Row 6: the negotiated period in bytes, or `None` without a device.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn period() -> Option<u32> {
+    pcm_state()?
+        .stream
+        .params()
+        .map(|params| params.period_bytes())
+}
+
+#[cfg(feature = "test-h03-audio-pcm")]
+pub enum Submit {
+    Queued,
+    Again,
+}
+
+/// Row 6 `0xC1` after the caller's checks (spec rev1 steps 5-7). `pa` is
+/// the caller's window page and `offset + len` lies inside it. A device or
+/// protocol fault aborts the profile through the existing fence path.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn submit(pa: u64, offset: u64, len: u64) -> Submit {
+    let pcm = pcm_state().unwrap_or_else(|| serial::fail(b"SND_PCM_STATE"));
+    match pcm.submit(pa, offset, len) {
+        Ok(true) => Submit::Queued,
+        Ok(false) => Submit::Again,
+        Err(fault) => pcm.device.abort(fault),
+    }
+}
+
+#[cfg(feature = "test-h03-audio-pcm")]
+impl Pcm {
+    /// Bounded: at most `TX_SLOTS` TX completions and `EVENTS_PER_POLL`
+    /// events per call.
+    fn reclaim(&mut self) -> Result<(), Fault> {
+        self.device.check_device()?;
+        self.device.poll_events(Some(&mut self.stream))?;
+        for _ in 0..TX_SLOTS {
+            let Some((head, _)) = self.device.take_used(TX)? else {
+                break;
+            };
+            let slot = head / 2;
+            let address = self.device.pool.tx_status(slot)?;
+            let mut status = [0u8; pcm::TX_STATUS_BYTES];
+            for (offset, byte) in status.iter_mut().enumerate() {
+                *byte = self.device.dma.r8(address + offset as u64);
+            }
+            match self.stream.tx_completed(&status)? {
+                pcm::TxCompletion::Ok { .. } => {}
+                pcm::TxCompletion::IoError { .. } => return Err(Fault::TxIo),
+            }
+            self.free |= 1 << slot;
+        }
+        Ok(())
+    }
+
+    /// Reclaim, then a free slot or `Ok(false)` (`Again`); one read of each
+    /// user word through a supervisor RO/NX alias of `pa` (no TOCTOU: nothing
+    /// reads user memory afterwards), publish, and START after the first period.
+    fn submit(&mut self, pa: u64, offset: u64, len: u64) -> Result<bool, Fault> {
+        self.reclaim()?;
+        if self.free == 0 {
+            return Ok(false);
+        }
+        if !self.device.life.may_publish() {
+            return Err(Fault::State);
+        }
+        let slot = self.free.trailing_zeros() as u16;
+        let length = len as usize;
+        let header = self.stream.tx_header(length)?;
+        let chain = queue::tx_chain(&self.device.pool, slot, length)?;
+        let base = self.device.pool.tx_slot(slot)?;
+        let dma = self.device.dma;
+        dma.w32(base, u32::from_le_bytes(header));
+        paging::physical_read(pa, |page| {
+            for at in (0..len).step_by(4) {
+                // SAFETY: `offset + len <= PAGE` and 4-aligned (submit_window).
+                let word = unsafe {
+                    page.add((offset + at) as usize)
+                        .cast::<u32>()
+                        .read_volatile()
+                };
+                dma.w32(base + 4 + at, word);
+            }
+        });
+        dma.w64(self.device.pool.tx_status(slot)?, 0);
+        self.device.place(TX, &chain)?;
+        self.device.notify(TX)?;
+        self.free &= !(1 << slot);
+        if self.stream.state() == pcm::State::Prepared {
+            let request = self.stream.start()?;
+            self.device.stream_control(&mut self.stream, request)?;
+            serial::write(b"SND:START:OK\n");
+        }
+        Ok(true)
+    }
 }

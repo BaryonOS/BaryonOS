@@ -1,8 +1,10 @@
 //! H03-T3b row 6 (`test-h03-audio-pcm`): the broker's one-page PCM window
 //! and its call-time lookup (B1-a). The `0xC1` arm and the M3 transport
 //! bring-up build on these items.
+use super::super::snd;
 use super::*;
-use nieuw_os_virtio_snd::pcm::PCM_WINDOW_LEN;
+use capability_core::Error;
+use nieuw_os_virtio_snd::pcm::{self, PCM_WINDOW_LEN};
 
 /// The first page after the `ipc_probe` image: its text, data and rodata end
 /// at `DATA + 0x4000`, which `userspace/ipc_linker.ld` asserts. Spec rev1's
@@ -39,4 +41,33 @@ pub fn map_window(state: &mut State, slot: usize) {
         serial::exit(0x11);
     }
     serial::write(b"H03:PCM:WINDOW:OK\n");
+}
+
+/// Step 2: `0xC1 audio_submit(handle, offset, len)`, RDX = 0, unused
+/// arguments 0 (spec rev1). `check_audio` inside the CE4 snapshot as for
+/// `0xC0`, then the window range (B1-b) and the B1-a lookup; none of these
+/// changes state. Only `snd::submit` takes a slot, copies and publishes.
+pub fn submit(state: &mut State, slot: usize, args: [u64; 6]) -> (i64, u64) {
+    if args[3..].iter().any(|&arg| arg != 0) {
+        return (Error::Invalid.code(), 0);
+    }
+    let before = m4::observe_authority();
+    let result = m4::engine().check_audio(state.processes[slot].pid, args[0]);
+    let unchanged = before.matches_current();
+    drop(before);
+    assert!(unchanged, "audio_submit changed authority");
+    if let Err(error) = result {
+        return (error.code(), 0);
+    }
+    let (offset, len) = (args[1], args[2]);
+    let Some(pa) = snd::period()
+        .filter(|&period| pcm::submit_window(offset, len, period).is_ok())
+        .and_then(|_| window(&state.processes[slot]))
+    else {
+        return (Error::Invalid.code(), 0);
+    };
+    match snd::submit(pa, offset, len) {
+        snd::Submit::Queued => (0, 0),
+        snd::Submit::Again => (Error::Again.code(), 0),
+    }
 }

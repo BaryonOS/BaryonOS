@@ -183,8 +183,8 @@ pub use ipc::{observe_exit, poll};
 /// rest of the 0xC0-0xCF block is reserved and returns -2.
 #[cfg(feature = "test-h03-audio-right")]
 pub fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (i64, u64) {
-    if number != 0xC0 {
-        return (Error::NoSys.code(), 0);
+    if let Some(result) = route(state, slot, number, args) {
+        return result;
     }
     if args[1..].iter().any(|&arg| arg != 0) {
         return (Error::Invalid.code(), 0);
@@ -1142,4 +1142,16 @@ fn audit(state: &mut State) {
     #[cfg(feature = "test-h03-audio-pcm")]
     super::h03_pcm::map_window(state, BROKER);
     state.audit();
+}
+
+/// Row 6: `0xC0` stays above; `0xC1` goes to `h03_pcm::submit` in the pcm
+/// profile, and every other number returns -2. Appended for the K3 note.
+#[cfg(feature = "test-h03-audio-right")]
+#[inline(always)]
+fn route(_state: &mut State, _slot: usize, number: u64, _args: [u64; 6]) -> Option<(i64, u64)> {
+    #[cfg(feature = "test-h03-audio-pcm")]
+    if number == 0xC1 {
+        return Some(super::h03_pcm::submit(_state, _slot, _args));
+    }
+    (number != 0xC0).then_some((Error::NoSys.code(), 0))
 }
