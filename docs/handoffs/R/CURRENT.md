@@ -42,6 +42,20 @@ criterion is claimed.
   profile-bound technical budgets are delegated to R with the recorded
   consultations, frozen before each measurement and never relaxed after a
   failed one. VM evidence is not physical evidence.
+- **R02-L1/U02 with U:** first frozen cell agreed on #530
+  ([c7550164843](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7550164843)):
+  KVM regression guard, five interactions, p95 ≤ frozen baseline p95 × 1.10,
+  n ≥ 30, baseline from the same host class and workload and never re-recorded
+  after a failure. Numbers wait for K's ≤ 1 ms guest clock.
+- **Owner decisions of 9 December** ([#667 c7550151239](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7550151239)):
+  item 3 (owners J and R): the distribution pause stays; J and R prepare
+  licence texts, notices, the exact Corresponding Source and source access,
+  check existing distributions and repair any shortfall, and investigate an
+  OVMF-only bundle; no new distribution before J has reviewed the bundle.
+  Item 4 (owner J): Apache-2.0 is elected for genuinely dual-licensed crates
+  where allowed, verified per component by J; R's registry licence record is
+  input to that review, not the election itself. Netherlands establishment
+  jurisdiction; project licence unchanged.
 
 ## Roadmap golf checkpoint (2 December 2026; historical)
 
