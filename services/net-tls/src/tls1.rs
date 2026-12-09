@@ -307,7 +307,14 @@ impl<C: Connector, P: Policy> Service<C, P> {
             .connector
             .connect(record, &peer)
             .ok_or(Status::Refused)?;
-        // A refused gate drops the link; nothing was written or read on it.
+        // The record may change during the handshake: gate on the current
+        // policy, as `live` does. A refusal drops the link; nothing was
+        // written or read on it.
+        match self.policy.current(record) {
+            None => return Err(Status::Revoked),
+            Some(now) if now != peer => return Err(Status::Reauthenticate),
+            Some(_) => {}
+        }
         link.gate(peer.pin).map_err(|_| Status::Refused)?;
         self.sequence = sequence;
         self.slots[index] = Some(Slot {

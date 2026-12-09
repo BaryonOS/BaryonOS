@@ -30,6 +30,7 @@ struct World {
     next_send: Option<LinkEnd>,
     next_receive: Option<Result<Received, LinkEnd>>,
     close_notify: usize,
+    during_connect: Option<fn(&mut World)>,
 }
 
 type Shared = Rc<RefCell<World>>;
@@ -65,6 +66,9 @@ impl Connector for FakeConnector {
     fn connect(&mut self, _: NonZeroU64, _: &Authorised) -> Option<FakeLink> {
         let mut world = self.0.borrow_mut();
         world.connects += 1;
+        if let Some(change) = world.during_connect.take() {
+            change(&mut world);
+        }
         world.handshake_ok.then(|| FakeLink(self.0.clone()))
     }
 }
@@ -150,6 +154,22 @@ fn a_revoked_peer_record_is_refused_before_any_handshake() {
     w.borrow_mut().peers.remove(&1);
     assert_eq!(s.open(A, nz(1)), Err(Status::Revoked));
     assert_eq!(w.borrow().connects, 0);
+}
+
+#[test]
+fn a_policy_change_during_the_handshake_refuses_open_without_a_slot() {
+    let w = world();
+    let mut s = service(&w, 1, 1);
+    w.borrow_mut().during_connect = Some(|world| {
+        world.peers.remove(&1);
+    });
+    assert_eq!(s.open(A, nz(1)), Err(Status::Revoked));
+    w.borrow_mut().during_connect = Some(|world| {
+        world.peers.get_mut(&2).unwrap().pin = pin(2);
+    });
+    assert_eq!(s.open(A, nz(2)), Err(Status::Reauthenticate));
+    assert!(w.borrow().sends.is_empty());
+    assert!(s.open(A, nz(2)).is_ok(), "the refused opens used no slot");
 }
 
 #[test]
