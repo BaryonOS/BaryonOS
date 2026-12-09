@@ -708,6 +708,38 @@ fn tpm_error_is_exposed_without_success_normalization_or_retry() {
     assert_eq!(s.borrow().writes(Register::Start, 1), 1);
     assert_eq!(t.phase(), Phase::Ready);
 }
+// B02 box 2 slice 1: the kernel anchor fixture keeps serving after a TPM RC
+// (an undefined anchor index answers NV_ReadPublic with one) and must still be
+// able to release the locality and detach afterwards.
+#[test]
+fn tpm_error_wipes_the_buffer_and_leaves_the_transport_serving_and_releasable() {
+    let (mut t, s) = model();
+    ready(&mut t);
+    s.borrow_mut().auto_response = Some(header(codec::NO_SESSIONS, 10, 0x18B));
+    let mut b = [0; 128];
+    let id = t.execute(&startup(&mut b), 3, 20, 5).unwrap();
+    assert_eq!(
+        t.poll(id, 4),
+        Err(Failure {
+            fault: Fault::Tpm(0x18B),
+            effect: Effect::Completed
+        })
+    );
+    assert!(s.borrow().buffer.iter().all(|x| *x == 0));
+    assert_eq!(t.phase(), Phase::Ready);
+    s.borrow_mut().auto_response = Some(empty());
+    let id = t.execute(&startup(&mut b), 5, 20, 5).unwrap();
+    assert_eq!(t.poll(id, 6), Ok(Poll::Complete(Response::Empty)));
+    s.borrow_mut().auto_response = Some(header(codec::NO_SESSIONS, 10, 0x18B));
+    let id = t.execute(&startup(&mut b), 7, 20, 5).unwrap();
+    assert_eq!(t.poll(id, 8).unwrap_err().fault, Fault::Tpm(0x18B));
+    let release = t.release(9, 30).unwrap();
+    assert!(!t.poll_released(release, 10).unwrap());
+    assert!(t.poll_released(release, 11).unwrap());
+    assert!(t.detach().is_ok());
+    assert_eq!(t.phase(), Phase::Detached);
+    assert_eq!(s.borrow().writes(Register::Start, 1), 3);
+}
 #[test]
 fn locality_and_idle_deadlines_never_fake_ack() {
     let (mut t, s) = model();

@@ -30,6 +30,9 @@ use rustls::{
     ServerConfig, SignatureScheme, SupportedProtocolVersion,
 };
 
+#[cfg(feature = "p3-test")]
+pub mod p3;
+
 static TLS13_ONLY: &[&SupportedProtocolVersion] = &[&rustls::version::TLS13];
 
 /// Why a profile configuration or pin could not be built.
@@ -89,7 +92,17 @@ pub fn client_config(
     identity: Arc<dyn ResolvesClientCert>,
 ) -> Result<ClientConfig, ProfileError> {
     let alpn = alpn_list(alpn)?;
-    let mut config = ClientConfig::builder_with_details(restrict(provider)?, time)
+    build_client(restrict(provider)?, time, alpn, server, identity)
+}
+
+fn build_client(
+    provider: Arc<CryptoProvider>,
+    time: Arc<dyn TimeProvider>,
+    alpn: Vec<Vec<u8>>,
+    server: Arc<dyn ServerCertVerifier>,
+    identity: Arc<dyn ResolvesClientCert>,
+) -> Result<ClientConfig, ProfileError> {
+    let mut config = ClientConfig::builder_with_details(provider, time)
         .with_protocol_versions(TLS13_ONLY)?
         .dangerous()
         .with_custom_certificate_verifier(server)
@@ -109,7 +122,17 @@ pub fn server_config(
     identity: Arc<dyn ResolvesServerCert>,
 ) -> Result<ServerConfig, ProfileError> {
     let alpn = alpn_list(alpn)?;
-    let mut config = ServerConfig::builder_with_details(restrict(provider)?, time)
+    build_server(restrict(provider)?, time, alpn, client, identity)
+}
+
+fn build_server(
+    provider: Arc<CryptoProvider>,
+    time: Arc<dyn TimeProvider>,
+    alpn: Vec<Vec<u8>>,
+    client: Arc<dyn ClientCertVerifier>,
+    identity: Arc<dyn ResolvesServerCert>,
+) -> Result<ServerConfig, ProfileError> {
+    let mut config = ServerConfig::builder_with_details(provider, time)
         .with_protocol_versions(TLS13_ONLY)?
         .with_client_cert_verifier(client)
         .with_cert_resolver(identity);
@@ -291,6 +314,14 @@ pub enum Refusal {
 ///    this gate refuses it. Client data written before the gate already reached
 ///    that server, so nothing may be written or read before the gate passes.
 pub fn accept(state: &CommonState, alpn: &[u8], peer: &PinnedPeer) -> Result<(), Refusal> {
+    check_negotiated(state, alpn)?;
+    match state.peer_certificates() {
+        Some([cert]) if peer.check(cert, &[]).is_ok() => Ok(()),
+        _ => Err(Refusal::Peer),
+    }
+}
+
+fn check_negotiated(state: &CommonState, alpn: &[u8]) -> Result<(), Refusal> {
     if state.is_handshaking() {
         return Err(Refusal::Handshaking);
     }
@@ -308,8 +339,5 @@ pub fn accept(state: &CommonState, alpn: &[u8], peer: &PinnedPeer) -> Result<(),
     if alpn.is_empty() || state.alpn_protocol() != Some(alpn) {
         return Err(Refusal::Alpn);
     }
-    match state.peer_certificates() {
-        Some([cert]) if peer.check(cert, &[]).is_ok() => Ok(()),
-        _ => Err(Refusal::Peer),
-    }
+    Ok(())
 }

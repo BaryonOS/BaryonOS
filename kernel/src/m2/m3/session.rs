@@ -225,22 +225,52 @@ pub(super) mod probe_log {
     /// A03 slice 1 (#536, issuecomment-7384209504): dispatched calls the case
     /// classified as the broker's `serve` session calls with the exact record.
     static mut SERVE_OK: usize = 0;
-    /// P04 box 1 (B5): once the manifest names the one permitted query target,
-    /// every call that is not `session_of` on that target, also past
-    /// `CAPACITY`. Zero target: nothing is counted.
-    static mut TARGET: u64 = 0;
+    /// P04 box 1 (B5) and box 2 (K c7386214864, B n2): once the manifest names
+    /// the bounded set of permitted query targets, every call that is not
+    /// `session_of` on one of them is FOREIGN, counted per calling slot and
+    /// also past `CAPACITY`. No target: nothing is counted.
+    const TARGETS: usize = 2;
+    const SLOTS: usize = 8;
+    static mut TARGET: [u64; TARGETS] = [0; TARGETS];
     static mut FOREIGN: usize = 0;
+    static mut FOREIGN_BY_SLOT: [usize; SLOTS] = [0; SLOTS];
+    /// Per target, also past `CAPACITY`: `session_of` calls on it, and the
+    /// first one's `rax` and record head (key, user, state).
+    static mut HITS: [usize; TARGETS] = [0; TARGETS];
+    static mut FIRST: [Option<(i64, [u64; 3])>; TARGETS] = [None; TARGETS];
 
     #[cfg_attr(not(feature = "native-system-nas-probe"), allow(dead_code))]
-    pub(in super::super) fn watch(target: u64) {
+    pub(in super::super) fn watch(targets: &[u64]) {
+        assert!(targets.len() <= TARGETS && targets.iter().all(|t| *t != 0));
         // SAFETY: See `push`; the manifest runs before any ring-3 instruction.
-        unsafe { *ptr::addr_of_mut!(TARGET) = target }
+        let target = unsafe { &mut *ptr::addr_of_mut!(TARGET) };
+        target[..targets.len()].copy_from_slice(targets);
     }
 
+    /// FOREIGN calls over all slots.
     #[cfg_attr(not(feature = "native-system-nas-probe"), allow(dead_code))]
     pub(in super::super) fn foreign() -> usize {
         // SAFETY: See `push`.
         unsafe { *ptr::addr_of!(FOREIGN) }
+    }
+
+    /// FOREIGN calls made by one slot.
+    #[cfg_attr(not(feature = "native-system-nas-probe"), allow(dead_code))]
+    pub(in super::super) fn foreign_of(slot: usize) -> usize {
+        // SAFETY: See `push`.
+        unsafe { (*ptr::addr_of!(FOREIGN_BY_SLOT))[slot] }
+    }
+
+    /// `session_of` calls on `watch`'s target `index`, and the first one.
+    #[cfg_attr(not(feature = "native-system-nas-probe"), allow(dead_code))]
+    pub(in super::super) fn hits(index: usize) -> (usize, Option<(i64, [u64; 3])>) {
+        // SAFETY: See `push`.
+        unsafe {
+            (
+                (*ptr::addr_of!(HITS))[index],
+                (*ptr::addr_of!(FIRST))[index],
+            )
+        }
     }
 
     pub(super) fn push(
@@ -270,9 +300,25 @@ pub(super) mod probe_log {
                 let serve_ok = *ptr::addr_of!(SERVE_OK);
                 *ptr::addr_of_mut!(SERVE_OK) = serve_ok.saturating_add(1);
             }
-            let target = *ptr::addr_of!(TARGET);
-            if target != 0 && (number != super::SESSION_OF || args[1] != target) {
-                *ptr::addr_of_mut!(FOREIGN) = (*ptr::addr_of!(FOREIGN)).saturating_add(1);
+            let targets = *ptr::addr_of!(TARGET);
+            if targets[0] != 0 {
+                let hit = targets.iter().position(|t| *t != 0 && *t == args[1]);
+                match hit.filter(|_| number == super::SESSION_OF) {
+                    Some(index) => {
+                        let hits = &mut (*ptr::addr_of_mut!(HITS))[index];
+                        *hits = hits.saturating_add(1);
+                        let mut head = [0; 3];
+                        head.copy_from_slice(&record[..3]);
+                        (*ptr::addr_of_mut!(FIRST))[index].get_or_insert((rax, head));
+                    }
+                    None => {
+                        *ptr::addr_of_mut!(FOREIGN) = (*ptr::addr_of!(FOREIGN)).saturating_add(1);
+                        // A slot past SLOTS still counts in the total above.
+                        if let Some(count) = (*ptr::addr_of_mut!(FOREIGN_BY_SLOT)).get_mut(slot) {
+                            *count = count.saturating_add(1);
+                        }
+                    }
+                }
             }
         }
     }

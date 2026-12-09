@@ -156,7 +156,17 @@ mod qsim_job;
 #[cfg_attr(feature = "native-ipc-wait", path = "m3/wait_fixture.rs")]
 #[cfg_attr(feature = "native-task-grant", path = "m3/task_grant.rs")]
 #[cfg_attr(feature = "test-session-principal", path = "m3/session_fixture.rs")]
+#[cfg_attr(feature = "test-h03-audio-bootstrap", path = "m3/h03_audio.rs")]
 mod sdk_app;
+#[cfg(all(
+    feature = "test-h03-audio-bootstrap",
+    any(
+        feature = "native-ipc-wait",
+        feature = "native-task-grant",
+        feature = "test-session-principal"
+    )
+))]
+compile_error!("the H03 audio bootstrap is a separate TEST fixture");
 // A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), TEST-only for
 // now; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
 #[cfg(any(
@@ -500,6 +510,7 @@ const UPDATE_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_UPDATE_SERVICE_ELF"))
 #[cfg_attr(feature = "native-net-service", allow(dead_code))]
 const VOLUME_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_VOLUME_SERVICE_ELF"));
 #[cfg(all(feature = "native-volume", not(feature = "native-system")))]
+#[cfg_attr(feature = "test-volume-dest-format", allow(dead_code))]
 const VOLUME_APP_ELF: &[u8] = include_bytes!(env!("NOS_VOLUME_APP_ELF"));
 #[cfg(all(feature = "milestone-m6b", not(feature = "milestone-m6c")))]
 const ELF: &[u8] = include_bytes!(env!("NOS_M6B_ELF"));
@@ -903,8 +914,8 @@ fn process_elf(slot: usize) -> &'static [u8] {
 #[cfg(feature = "native-ai-artifact")]
 fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
-        0..=2 => include_bytes!(env!("NOS_AI_ARTIFACT_ELF")),
-        _ => panic!("artifact acceptance has three processes"),
+        slot if slot < ai_artifact::SLOTS => include_bytes!(env!("NOS_AI_ARTIFACT_ELF")),
+        _ => panic!("artifact acceptance has one probe per artifact slot"),
     }
 }
 #[cfg(feature = "native-sdk-app")]
@@ -926,6 +937,12 @@ fn process_elf(slot: usize) -> &'static [u8] {
 fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
         0 => VOLUME_SERVICE_ELF,
+        // S09 R5 case 34: the destination service and the test-only dialog (B's D3).
+        #[cfg(feature = "test-volume-dest-format")]
+        1 => include_bytes!(env!("NOS_DEST_SERVICE_ELF")),
+        #[cfg(feature = "test-volume-dest-format")]
+        2 => include_bytes!(env!("NOS_DEST_DIALOG_ELF")),
+        #[cfg(not(feature = "test-volume-dest-format"))]
         1 | 2 => VOLUME_APP_ELF,
         _ => panic!("native volume profile has one service and two apps"),
     }
@@ -973,6 +990,12 @@ fn process_elf(slot: usize) -> &'static [u8] {
         // A03 slice 1: the task-grant client ELF as the role-3 TEST dialog stub.
         #[cfg(feature = "test-task-grant-volume-ask")]
         4 => KEYRING_SERVICE_ELF,
+        // P04 box 2: the NAS probe ELF in its screen role (startup word 120).
+        #[cfg(any(
+            feature = "test-system-nas-overview",
+            feature = "test-system-nas-overview-unbound"
+        ))]
+        4 => SYSTEM_APP_ELF,
         // A03 KS: the same client ELF as the role-4 TEST session service.
         #[cfg(feature = "test-task-grant-volume-ks")]
         5 => KEYRING_SERVICE_ELF,
@@ -1167,6 +1190,9 @@ impl State {
             2
         } else if cfg!(feature = "milestone-m5") && (14..=16).contains(&m5_case()) {
             4
+        } else if cfg!(feature = "native-ai-artifact-load") {
+            // ai_artifact::SLOTS: the R3c load sub-feature adds the filler.
+            4
         } else if cfg!(feature = "milestone-m4") {
             3
         } else if mode() != 0 || self.round >= 2 {
@@ -1189,6 +1215,12 @@ impl State {
             feature = "native-system-images",
             feature = "test-task-grant-volume-ask"
         )) {
+            5
+        } else if cfg!(any(
+            feature = "test-system-nas-overview",
+            feature = "test-system-nas-overview-unbound"
+        )) {
+            // P04 box 2 (K c7386214864): slot 4 is the LP-21 screen.
             5
         } else if cfg!(feature = "native-system") {
             4
@@ -2634,6 +2666,14 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(feature = "ipc-wait")]
         if number == 0x22 {
             let (rax, rdx) = wait::syscall(state, current, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
+        #[cfg(feature = "native-tpm-s7-anchor")]
+        let supervisor_call = supervisor_call || number == 0xB0;
+        #[cfg(feature = "native-tpm-s7-anchor")]
+        if number == 0xB0 {
+            let (rax, rdx) = tpm_fixture::anchor_read(state, current, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }

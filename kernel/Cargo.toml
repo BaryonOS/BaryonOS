@@ -152,6 +152,8 @@ ipc-wait = ["milestone-m4", "monotonic-clock"]
 native-ipc-wait = ["native-sdk-app", "ipc-wait"]
 native-tpm-crb = ["native-ipc-wait", "dep:nieuw-os-tpm-crb"]
 test-tpm-crb-absent = ["native-tpm-crb"]
+# B02 box 2 slice 1: the `0xB0` anchor_read arm over the CRB fixture (REL-05 S7, domain 0).
+native-tpm-s7-anchor = ["native-tpm-crb"]
 # Fallible own-process RW/NX heap suffixes; existing total frame quota.
 process-memory = ["monotonic-clock"]
 # Separate architecture acceptance fixture; no product bootstrap policy.
@@ -184,6 +186,9 @@ native-qsim-job = ["milestone-m4"]
 # L01: one ring-3 SSE2 AI job plus the fpu-b canary; single CPU, no sleep/wake.
 native-ai-job = ["fpu-context", "monotonic-clock", "process-memory"]
 native-sdk-app = ["milestone-m4"]
+# H03-T3b row 2: TEST-only VM-SND-1 broker/client bootstrap. The four
+# capless ingress endpoints exist only in this manifest profile.
+test-h03-audio-bootstrap = ["native-sdk-app"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
@@ -304,6 +309,11 @@ test-system-nas-fault-commit = ["native-system-nas-probe"]
 test-system-nas-admin-unbound = ["native-system-nas-probe", "test-system-recover"]
 test-system-nas-admin-locked = ["native-system-nas-probe", "test-system-recover"]
 test-system-nas-recover-other-user = ["native-system-nas-probe", "test-system-recover"]
+# P04 box 2, TEST-only (STAGE 13, 14): the normal flow plus the read-only
+# LP-21 screen in slot 4, bound to the administrator session (13) or
+# registered with no session (14). Writable, like the normal stage.
+test-system-nas-overview = ["native-system-nas-probe"]
+test-system-nas-overview-unbound = ["native-system-nas-probe"]
 # Real NIC integration; the base joint profile never probes or maps a NIC.
 native-system-net = ["native-system", "dep:virtio-net-driver"]
 test-system-net-recover = ["native-system-net", "test-system-recover"]
@@ -514,6 +524,15 @@ test-volume-o13-latch-0x44 = ["test-volume-archive-device"]
 # S09 K5 per-disk admission fixtures (F1, F2) on the device-1 disk: the kernel
 # postpones observing a held lane only; never with the N38 or power profiles.
 test-volume-k5 = ["test-volume-archive-device"]
+# S09 R5 dest-format (docs/implementation/S09-R5-DEST-FORMAT.md): slot 1 the
+# destination service, slot 2 the test-only dest-dialog, on a blank disk-1
+# scope; case 34; never with k5 or the N38 profiles.
+test-volume-dest-format = ["test-volume-archive-device", "monotonic-clock", "ipc-wait"]
+# RED control (K reservation, GOLF-2): bypasses D1 only; its stage must fail with raw exit 35.
+test-volume-dest-format-red = ["test-volume-dest-format"]
+# S09 R5 check-1a native negatives (K reservation): separate TEST-only boots.
+test-volume-dest-format-revoke = ["test-volume-dest-format"]
+test-volume-dest-format-closed = ["test-volume-dest-format"]
 # S09 phase 3 L2 export/restore on the device-1 archive disk (cases 25-28).
 test-volume-l2-export = ["test-volume-archive-device"]
 test-volume-l2-restore = ["test-volume-archive-device"]

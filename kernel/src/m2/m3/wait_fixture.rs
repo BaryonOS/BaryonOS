@@ -49,6 +49,19 @@ pub fn manifest(state: &mut State) {
     for pid in pids {
         e.register(pid).unwrap_or_else(|_| fail(b"REGISTER"));
     }
+    #[cfg(feature = "native-tpm-s7-anchor")]
+    {
+        // The TEST manifest is the only source of domain-0 ANCHOR authority.
+        // Slot 1 stays ungranted; the probe's negative uses that live caller.
+        let anchor = e
+            .create_anchor(pids[0], 0)
+            .unwrap_or_else(|_| fail(b"ANCHOR"));
+        put(state, 0, 512, anchor);
+        put(state, 1, 512, 0);
+        for slot in 0..2 {
+            put(state, slot, 520, 1);
+        }
+    }
     let roots = [
         e.create_endpoint(pids[0]).unwrap_or_else(|_| fail(b"ROOT")),
         e.create_endpoint(pids[1]).unwrap_or_else(|_| fail(b"ROOT")),
@@ -115,6 +128,14 @@ pub fn observe_exit(state: &mut State, slot: usize, _counter: u64) {
         serial::write(b"IPCWAIT:REVOKED_FULL_QUEUE:PASS\n");
     } else if word(state, slot, 496) != 17 || word(state, slot, 504) != 16 {
         fail(b"FIFO_OR_REVOKE");
+    }
+    #[cfg(feature = "native-tpm-s7-anchor")]
+    {
+        let result = word(state, slot, 528);
+        if word(state, slot, 536) == 0 || (slot == 0 && result > 1) || (slot == 1 && result != 3) {
+            fail(b"ANCHOR_PROBE");
+        }
+        print_number(b"TPMCRB:ANCHOR_RESULT:", result);
     }
     let e = evidence();
     e.exited[slot] = true;
