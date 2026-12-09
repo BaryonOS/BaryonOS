@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "f287136fc1c3183c7ad3838ba92da75b01a91501",
+  "assessment_basis": "parent_commit",
+  "branch": "b/window-session-keylock",
+  "task": "L1 option (a): system LOCK 0x92 in the native-window-session profile behind init's non-delegable POWER handle",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. native-system-lock no longer implies native-system-power; the new native-window-session-keylock profile creates init's non-delegable POWER handle at INIT word 160, so the handle authorises only LOCK 0x92 there, while 0x90 and 0x91 stay undispatched. The window session's poll now latches LOCKED in the same order as system::poll. Builds of the new profile and nine regression profiles exit 0, and the existing power-lock QEMU case passes unchanged. The window init does not call 0x92 yet, so there is no native LOCKED evidence in the window session; FR-S02 and B01 acceptance remain open.",
+  "criteria": [
+    "B01"
+  ]
+}
