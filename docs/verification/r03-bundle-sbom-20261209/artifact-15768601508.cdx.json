@@ -1,0 +1,390 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "bundle:Acceleration.ps1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e2fbb39fdc2979dff1a597cfa3c99c020bfdc2ee34603eca130371cdb03bf4db"
+        }
+      ],
+      "name": "Acceleration.ps1",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "first-party launcher"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:OVMF_CODE.fd",
+      "group": "ovmf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083"
+        }
+      ],
+      "name": "OVMF_CODE.fd",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "firmware"
+        },
+        {
+          "name": "baryon:licence-notice",
+          "value": "licenses/OVMF-COPYRIGHT"
+        }
+      ],
+      "type": "firmware",
+      "version": "2024.02-2ubuntu0.10"
+    },
+    {
+      "bom-ref": "bundle:OVMF_VARS.template.fd",
+      "group": "ovmf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+        }
+      ],
+      "name": "OVMF_VARS.template.fd",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "firmware"
+        },
+        {
+          "name": "baryon:licence-notice",
+          "value": "licenses/OVMF-COPYRIGHT"
+        }
+      ],
+      "type": "firmware",
+      "version": "2024.02-2ubuntu0.10"
+    },
+    {
+      "bom-ref": "bundle:README.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d12bda11b32df2cfad60c3cd5ff045947dadd0ef7ee4917ef64b033fba187ec9"
+        }
+      ],
+      "name": "README.md",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "first-party documentation"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:Start-NieuwOS.ps1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f3db381890c58d3ec959aaf3815bede6daa3324c122ba6ad141322ecd3caa631"
+        }
+      ],
+      "name": "Start-NieuwOS.ps1",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "first-party launcher"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:VGA.rom",
+      "group": "seabios",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4eecd8e752efc02c6c0fe87eb92bf66934cb9ea67b0e1bc41e86f8430c8bf8a0"
+        }
+      ],
+      "name": "VGA.rom",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "firmware"
+        },
+        {
+          "name": "baryon:licence-notice",
+          "value": "licenses/SeaBIOS-COPYRIGHT"
+        }
+      ],
+      "type": "firmware",
+      "version": "1.16.3-2"
+    },
+    {
+      "bom-ref": "bundle:bios-256k.bin",
+      "group": "seabios",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735"
+        }
+      ],
+      "name": "bios-256k.bin",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "firmware"
+        },
+        {
+          "name": "baryon:licence-notice",
+          "value": "licenses/SeaBIOS-COPYRIGHT"
+        }
+      ],
+      "type": "firmware",
+      "version": "1.16.3-2"
+    },
+    {
+      "bom-ref": "bundle:esp/EFI/BOOT/BOOTX64.EFI",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7605019d8060e46a93c8aaed06f5644c7ec5852f315a4934189f17b2176934d2"
+        }
+      ],
+      "name": "esp/EFI/BOOT/BOOTX64.EFI",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "first-party build"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:esp/kernel.elf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "486a403b1da4310fadfb010393778ee60398e8e6b7238589bb12eaf6d06fcf9a"
+        }
+      ],
+      "name": "esp/kernel.elf",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "first-party build"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:licenses/Native-graphics-README.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "19f5118393af8d7bc7bc7456f7fb2e81c6ea0c4e77d7987c93cf84980cf439b3"
+        }
+      ],
+      "name": "licenses/Native-graphics-README.md",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "licence notice"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:licenses/NotoSansMono-NOTICE.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2190e3351dc072edec5fe6660950c98dc367d4a2fc9064629ab62ea18758085e"
+        }
+      ],
+      "name": "licenses/NotoSansMono-NOTICE.md",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "licence notice"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:licenses/NotoSansMono-OFL.txt",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e2e177a32561584d4fc13aaa3cd8e53758a12910f013fe9ca125419111722029"
+        }
+      ],
+      "name": "licenses/NotoSansMono-OFL.txt",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "licence notice"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:licenses/OVMF-COPYRIGHT",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0169b5aef666c83efdb7cedab33425a9c17b4937d2cdbd053e87eedd9aa4b645"
+        }
+      ],
+      "name": "licenses/OVMF-COPYRIGHT",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "licence notice"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:licenses/OpenSans-Apache-2.0.txt",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ],
+      "name": "licenses/OpenSans-Apache-2.0.txt",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "licence notice"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:licenses/OpenSans-NOTICE.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f3ee0ff13a7775d229172de16453ef0adbaf1536732a5bcbc98d93960db67077"
+        }
+      ],
+      "name": "licenses/OpenSans-NOTICE.md",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "licence notice"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:licenses/OpenSans-font-provenance.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "924a7f85977bf54270f45107bf7d18220eb4e7b1e4b240af78d3ec0eb803e704"
+        }
+      ],
+      "name": "licenses/OpenSans-font-provenance.json",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "licence notice"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:licenses/SeaBIOS-COPYRIGHT",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "58b417317de591441140835ec61a35518441e465e2149aa8580a46e2ac6c18a7"
+        }
+      ],
+      "name": "licenses/SeaBIOS-COPYRIGHT",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "licence notice"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:licenses/noto-sans-mono-bitmap-MIT.txt",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d084589aca58e74853c2d03f8a1f7b6f3a13f1fcc4b0c451f30455da09c624b7"
+        }
+      ],
+      "name": "licenses/noto-sans-mono-bitmap-MIT.txt",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "licence notice"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "bundle:volume.empty.img",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266"
+        }
+      ],
+      "name": "volume.empty.img",
+      "properties": [
+        {
+          "name": "baryon:role",
+          "value": "generated empty volume"
+        }
+      ],
+      "type": "file"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "bundle",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf"
+        }
+      ],
+      "name": "NieuwOS-Testversie-Windows-QEMU.zip",
+      "type": "application",
+      "version": "7c42143e63d06b5487a0a48542f97f59f6082bb0"
+    },
+    "properties": [
+      {
+        "name": "baryon:scope",
+        "value": "one Windows QEMU test bundle; closed, classified file list"
+      },
+      {
+        "name": "baryon:source-sha256",
+        "value": "552400ef402395da82391c8cce64bb6134cf711b4de1ee94806d46c848483186"
+      },
+      {
+        "name": "baryon:kernel-feature",
+        "value": "native-system-materiaal"
+      },
+      {
+        "name": "baryon:models",
+        "value": "none: no bundle file has a model role"
+      },
+      {
+        "name": "baryon:not-covered",
+        "value": "crates linked into esp/kernel.elf and BOOTX64.EFI (repository SBOM, a lockfile superset); modules and licences inside the firmware images (J review); the QEMU binary, which the bundle does not ship"
+      }
+    ]
+  },
+  "specVersion": "1.5",
+  "version": 1
+}
