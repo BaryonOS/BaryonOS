@@ -1,5 +1,5 @@
 <a id="nieuw-os--volledige-testrelease"></a>
-# Nieuw OS — full test release
+# Baryon OS — full test release
 
 **Status: in progress; full product acceptance remains open.** This is the
 binding release assignment and acceptance register. A documentation checkpoint,
@@ -9,6 +9,8 @@ an individual milestone or a passing partial VM test does not constitute deliver
 ## Objective, source and progress
 
 The recorded `/goal`, as stated by the project owner, is:
+
+*Editorial note (ADR-PRODUCT-NAME-20261209): the current visible product name is "Baryon OS"; the quotation below keeps its original wording.*
 
 > Realiseer de volledige native testrelease van Nieuw OS volgens docs/FULL-TEST-RELEASE.md. Blijf implementeren, integreren, testen en repareren tot alle verplichte functionele, visuele, beveiligings- en herstelcriteria aantoonbaar slagen op het geleverde releaseimage. Behoud de volledige productomvang en architectuur; vervang ontbrekende functies niet door mocks, verborgen bediening of uitstel. Gebruik beschikbare agents voor onafhankelijk werk. Bewaar bij een harde blokkade of limiet de exacte werkstand en hervatstap. Meld voltooiing uitsluitend met het complete testpakket en herleidbaar acceptatiebewijs.
 
@@ -100,7 +102,7 @@ and run paths. No personal disk, real NAS content, account or physical
 device may be attached without specific authorization. Network/NAS peers are
 bounded protocol-conforming test servers with synthetic data. Host tools
 may build, observe and emulate; they do not perform missing OS client,
-cryptographic, storage, UI or inference functions on behalf of Nieuw OS.
+cryptographic, storage, UI or inference functions on behalf of Baryon OS.
 
 <a id="aftekenmodel"></a>
 ### Sign-off model
@@ -395,6 +397,8 @@ substantively intact through summaries, compaction and handoff.
 
 <a id="oorspronkelijke-opdracht--onverkort"></a>
 ## Original assignment — unabridged
+
+*Editorial note (ADR-PRODUCT-NAME-20261209): the current visible product name is "Baryon OS"; the quotation below keeps its original wording.*
 
 The following quotation from the project owner contains 14 numbered sections.
 The SHA-256 of the exact UTF-8 text between the markers, excluding the
