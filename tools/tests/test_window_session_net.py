@@ -31,10 +31,15 @@ class Verdict(unittest.TestCase):
             self.assertFalse(runner.evaluate(transcript)[0])
 
     def test_failure_marker_wins_over_a_good_record(self):
-        for marker in (b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n", b"NET:FAIL:X\n", b"NETSVC:FAIL:TIMEOUT\n"):
+        # B C1: any subsystem's failure marker after the lease, not only the network ones.
+        for marker in (b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n", b"NET:FAIL:X\n", b"NETSVC:FAIL:TIMEOUT\n",
+                       b"KEYRING:FAIL:UNLOCK\n", b"M5:FAIL\n", b"M1:FAIL:\n"):
             passed, error = runner.evaluate(MANIFESTS + record() + marker)
             self.assertFalse(passed)
             self.assertIn("FAIL", error)
+
+    def test_words_containing_fail_are_not_markers(self):
+        self.assertEqual(runner.evaluate(MANIFESTS + record() + b"NET:FAILOVER:0\nM1:FAILSAFE\n"), (True, None))
 
     def test_no_lease_fails(self):
         self.assertEqual(runner.evaluate(MANIFESTS + STARTING), (False, "no lease record"))

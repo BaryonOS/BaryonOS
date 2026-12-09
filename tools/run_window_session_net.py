@@ -44,7 +44,10 @@ NETWORK = ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
            "-fw_cfg", "name=opt/org.tianocore/IPv6Support,string=no",
            "-netdev", "user,id=net0,restrict=off,ipv6=off",
            "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile="]
-FAILURE = re.compile(rb"(?:WINDOW|NETSVC|NET):FAIL:[A-Z0-9_]+|PANIC|panicked")
+# Any subsystem failure marker (WINDOW, NET, KEYRING, M1, M5, ...), not only the network ones (B C1).
+FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
+# After the first lease record the session must keep running this long, failure-free (B C1).
+SETTLE_S = 5.0
 
 
 def records(serial: bytes) -> list[dict[str, int]]:
@@ -137,6 +140,8 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                         "no internet, no hardware",
                   error=None, records=[], raw_qemu_exit=None)
     start = time.monotonic()
+    settled = None
+    alive = False
     with (directory / "stderr.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=stderr)
@@ -145,10 +150,16 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 time.sleep(0.25)
                 path = directory / "serial.txt"
                 serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
-                if evaluate(serial)[0] or FAILURE.search(serial):
+                if FAILURE.search(serial):
+                    break
+                if settled is None and evaluate(serial)[0]:
+                    settled = time.monotonic() + SETTLE_S
+                if settled is not None and time.monotonic() >= settled:
                     break
         finally:
-            if process.poll() is None:
+            # The window session never ends by itself: a QEMU exit means a halt.
+            alive = process.poll() is None
+            if alive:
                 process.terminate()
                 try:
                     process.wait(timeout=10)
@@ -158,7 +169,9 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     path = directory / "serial.txt"
     serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
     passed, error = evaluate(serial)
-    report.update(passed=passed, error=error, records=records(serial),
+    if passed and not (alive and settled is not None and time.monotonic() >= settled):
+        passed, error = False, f"QEMU exited by itself ({process.returncode}) or the run ended before settling"
+    report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3))
     publish_json(BUILD / "window-session-net-report.json", report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "run_directory", "duration_s")}), flush=True)
