@@ -217,6 +217,33 @@ impl<C: Connector, P: Policy> Service<C, P> {
         }
     }
 
+    /// Admits a new consumer instance. Only the supervisor that started it
+    /// calls this; owner words are per-instance, so a restart registers anew.
+    pub fn register(&mut self, owner: u64) -> Result<(), Status> {
+        if owner == 0 {
+            return Err(Status::Unregistered);
+        }
+        if !self.owners.contains(&owner) {
+            self.owners.push(owner);
+        }
+        Ok(())
+    }
+
+    /// The supervisor's exit notice for one instance: sends `close_notify` on
+    /// its open links and retires every token it held before any successor
+    /// instance is served.
+    pub fn unregister(&mut self, owner: u64) {
+        self.owners.retain(|&o| o != owner);
+        for entry in &mut self.slots {
+            if entry.as_ref().is_some_and(|slot| slot.owner == owner) {
+                if let Some(link) = entry.as_mut().and_then(|slot| slot.link.as_mut()) {
+                    link.close_notify();
+                }
+                *entry = None;
+            }
+        }
+    }
+
     fn registered(&self, owner: u64) -> Result<(), Status> {
         if owner != 0 && self.owners.contains(&owner) {
             Ok(())

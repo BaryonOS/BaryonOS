@@ -268,6 +268,27 @@ fn unregistered_senders_and_foreign_tokens_have_no_effect() {
 }
 
 #[test]
+fn a_restarted_consumer_is_a_new_owner_and_its_predecessor_tokens_are_retired() {
+    const A2: u64 = 0xa2;
+    let w = world();
+    let mut s = service(&w, 1, 2);
+    let (old, _) = s.open(A, nz(1)).unwrap();
+    let (other, _) = s.open(B, nz(1)).unwrap();
+    // Before the supervisor registers the successor it has no effect.
+    assert_eq!(s.open(A2, nz(1)), Err(Status::Unregistered));
+    s.unregister(A);
+    assert_eq!(w.borrow().close_notify, 1);
+    assert_eq!(s.send(A, old, b"x"), Err(Status::Unregistered));
+    assert_eq!(s.register(0), Err(Status::Unregistered));
+    assert_eq!(s.register(A2), Ok(()));
+    assert_eq!(s.send(A2, old, b"x"), Err(Status::InvalidToken));
+    let (new, _) = s.open(A2, nz(1)).unwrap();
+    assert_eq!(new.id() >> 32, old.id() >> 32, "the retired slot is reused");
+    assert_eq!(s.send(A2, new, b"x"), Ok(1));
+    assert_eq!(s.send(B, other, b"x"), Ok(1), "other owners are unaffected");
+}
+
+#[test]
 fn forged_tokens_grant_nothing() {
     let w = world();
     let mut s = service(&w, 1, 2);
