@@ -1322,6 +1322,8 @@ fn subgrant_refuses_unheld_self_depth_two_and_ports_outside_the_parent() {
             );
         }
         assert_eq!(s.subgrant(0, 1, 8082, 0), Ok(true));
+        // B-972-1: the parent that has never sent a request is still refused.
+        assert!(!s.hold_for_subgrant(0, 0).unwrap(), "parent held");
         // Exactly one parent port: no other port, address or UDP.
         for (id, op, address, port, want) in [
             (4, Operation::OpenTcp, PEER, 8083, Status::Access),

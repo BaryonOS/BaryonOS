@@ -733,6 +733,10 @@ impl<'a> Service<'a> {
     /// Refused (`false`) for a slot that has already been used or ended.
     pub fn hold_for_subgrant(&mut self, child: usize, now: u64) -> Result<bool, Fault> {
         self.time(now)?;
+        // B-972-1: a slot that already parents a helper is never held.
+        if self.owners.iter().any(|o| o.parent == Some(child)) {
+            return Ok(false);
+        }
         let Some(owner) = self.owners.get_mut(child) else {
             return Ok(false);
         };
