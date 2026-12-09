@@ -373,7 +373,11 @@ impl Paging {
         plan.last_va = va;
         Ok(())
     }
-    #[cfg(any(feature = "milestone-m5", feature = "native-keyring"))]
+    #[cfg(any(
+        feature = "milestone-m5",
+        feature = "native-keyring",
+        feature = "native-ai-artifact-load"
+    ))]
     pub fn map_mmio(
         &mut self,
         frames: &mut Frames<FRAME_COUNT>,
@@ -513,7 +517,8 @@ impl Paging {
         feature = "native-keyring",
         feature = "native-tpm-crb",
         feature = "native-smp",
-        feature = "if0-device-window"
+        feature = "if0-device-window",
+        feature = "native-ai-artifact-load"
     ))]
     fn map_device_page(
         &mut self,

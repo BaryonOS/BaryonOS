@@ -72,7 +72,9 @@ These hold before any interface detail and are the review target.
 - **INV-7 Secrets never enter the tree.** Password, PIN, recovery-key and similar
   fields publish role and state; never their value, characters, length or echo. A
   `secure-text-field` must carry the `sensitive` state, otherwise the tree is refused.
-  A length-free "has content" state bit is deferred to slice S2 (TODO).
+  The length-free `has-content` state tells AT that a sensitive field holds input;
+  it is refused on a node without `sensitive`. A sensitive field advertises no
+  `set-value` to AT until the S3 provenance rules exist (fail closed, B on #812).
 - **INV-8 No network, no persistence, no logs.** The broker, TTS and braille
   components hold no network capability, write no tree or spoken text to storage, and
   emit no content into the system journal. Counters and error classes without content
@@ -130,7 +132,7 @@ The SEM1 node generalises `SemanticNode`:
 | `id` | u32, opaque, non-zero, unique per surface and generation | replaces `SemanticId`; the app maps its own enum to ids |
 | `parent` | u32 or 0 | 0 only for the surface root; acyclic, parent precedes child |
 | `role` | u8 (table 5.2) | unknown values refused |
-| `states` | u32 bit set | focused, enabled, read-only, selected, checked, mixed, expanded, collapsed, pressed, busy, invalid, required, modal, sensitive |
+| `states` | u32 bit set | focused, enabled, read-only, selected, checked, mixed, expanded, collapsed, pressed, busy, invalid, required, modal, sensitive, has-content (only with sensitive) |
 | `actions` | u8 bit set | activate, set-value, increment, decrement, expand, collapse, scroll-into-view |
 | `label` | UTF-8, ≤ 256 bytes | accessible name |
 | `description` | UTF-8, ≤ 256 bytes, optional | |

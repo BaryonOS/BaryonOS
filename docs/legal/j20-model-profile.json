@@ -1,0 +1,88 @@
+{
+  "schema": "baryonos.j20-model-profile.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "profile": "native-system-materiaal",
+  "package_sha256": "ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf",
+  "package_entries": 20,
+  "total_uncompressed_package_file_bytes": 8563603,
+  "recognized_model_file_entries": [],
+  "selected_feature_closure": [
+    "display-input",
+    "fpu-context",
+    "framebuffer",
+    "ipc-wait",
+    "milestone-m2",
+    "milestone-m3",
+    "milestone-m4",
+    "milestone-m5",
+    "milestone-m6a",
+    "monotonic-clock",
+    "native-keyring",
+    "native-supervisor",
+    "native-system",
+    "native-system-display-input",
+    "native-system-materiaal",
+    "native-volume"
+  ],
+  "excluded_native_ai_features": [
+    "native-ai-job",
+    "native-ai-artifact",
+    "native-ai-artifact-load"
+  ],
+  "selected_user_executables": [
+    {
+      "package": "desktop-init",
+      "binary": "desktop-init",
+      "kernel_env": "NOS_DESKTOP_INIT_ELF"
+    },
+    {
+      "package": "keyring",
+      "binary": "keyring-service",
+      "kernel_env": "NOS_KEYRING_SERVICE_ELF"
+    },
+    {
+      "package": "volume-docs",
+      "binary": "volume-service",
+      "kernel_env": "NOS_VOLUME_SERVICE_ELF"
+    },
+    {
+      "package": "materiaal",
+      "binary": "materiaal-app",
+      "kernel_env": "NOS_MATERIAAL_ELF"
+    },
+    {
+      "package": "compositor",
+      "binary": "native-compositor",
+      "kernel_env": "NOS_COMPOSITOR_ELF"
+    },
+    {
+      "package": "input-service",
+      "binary": "input-source",
+      "kernel_env": "NOS_INPUT_SOURCE_ELF"
+    },
+    {
+      "package": "input-service",
+      "binary": "input-policy",
+      "kernel_env": "NOS_INPUT_POLICY_ELF"
+    }
+  ],
+  "source_checksums": {
+    "kernel_cargo_toml_sha256": "a4ff84b65ab76506d138b592e91a8eac54e65c18c55976dabd91953f0683bc38",
+    "desktop_builder_sha256": "b90cc3cc988efaf8ed47116e042fc53fb0098310e502c75e543c66ce8d490843",
+    "build_dispatcher_sha256": "ffcc0d9c832e06f79b148df424f2685babfaedf2900629137859fbf94ca93a91",
+    "pinned_model_record_sha256": "b06e438537585c0c0eb5c97445a9923ebe8fb0eeb4bc49e122f2b67c0b9d6f81"
+  },
+  "pinned_model": {
+    "name": "Qwen2.5-0.5B-Instruct",
+    "upstream_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+    "source": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/tree/7ae557604adf67be50417f59c2c2f167def9a775",
+    "file": "model.safetensors",
+    "sha256": "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe",
+    "size_bytes": 988097824,
+    "declared_license": "Apache-2.0",
+    "local_modifications": "none in this image: pinned weight file is outside the selected profile",
+    "image_classification": "outside selected profile: the pinned original weight file is not a package entry and the native AI build features are excluded"
+  },
+  "other_model_disposition": "No other model asset has been identified in the package entries or selected build specifications. Arbitrary compressed, transformed or embedded model data has not been ruled out; inspect exact linked sections and source asset includes before claiming a zero-model inventory.",
+  "evidence_limit": "The size bound excludes an exact 988,097,824-byte uncompressed file among 8,563,603 bytes of package entries; it does not exclude compressed/transformed weights. Source profile routing and entry names do not constitute a complete binary-content proof."
+}

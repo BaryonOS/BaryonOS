@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "a5fdbba44b7a8d732d6d2bd814fa7f6f712fadd5",
+  "assessment_basis": "parent_commit",
+  "branch": "fix/u03-readonly-refusal-feedback",
+  "task": "UI-U U03 issue 910: F2 rename and Ctrl+G organize show the visible read-only refusal in a read-only client",
+  "previous_score": 46,
+  "criteria": [
+    "U03"
+  ],
+  "summary": "46/100 unchanged. In EditMode::ReadOnly with the Write tool, begin_rename and begin_organize now set the same Failed(Storage(ReadOnly)) status as a refused Ctrl+S and repaint, instead of returning InvalidInput silently; the Read tool stays silent as for Ctrl+S. A new object_tools regression test shows, for F2 and Ctrl+G from a fresh open, the new status, a new render generation, no screen change, no draft change and no service request; the read-only mode fixture now expects the ReadOnly refusal for both keys. Host evidence on 1.100.0: ui/native tests, clippy -D warnings and fmt, and the Materiaal SDK tests each exit 0. No native run: the read-only mode leg (K 889, CI 902) does not yet walk F2 or Ctrl+G. U03 stays open on limit (3)."
+}

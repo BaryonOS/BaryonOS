@@ -30,7 +30,7 @@ PAIR = re.compile(r"NETSVC:(BASELINE|AFTER):(HANDLES|SOCKETS):([0-9]{20})")
 # A client exit record ends with its exit tick; POLICY prints none, so its
 # record ends with its last snapshot word (offset 552; the runners accept the
 # offset with or without zero padding).
-EXIT = re.compile(r"NETSVC:(APP_A|APP_B|HELPER)_EXIT_TICKS:[0-9]{20}|NETSVC:(POLICY):0*552:[0-9]{20}")
+EXIT = re.compile(r"NETSVC:(APP_A|APP_B|HELPER|AI)_EXIT_TICKS:[0-9]{20}|NETSVC:(POLICY):0*552:[0-9]{20}")
 SERVICE = "NETSVC:SERVICE:"
 
 
