@@ -139,10 +139,13 @@ The [twelve no-symbol candidates](../../legal/j20-no-symbol-candidates.json)
 have a separate feature-bound audit. It classifies the exact rebuilt loader
 root and two retained `elf-loader-core` symbols as bundled, using a
 [byte-identical map-enabled rebuild](../../legal/j20-loader-map.json).
-The selected kernel's inactive `block-protocol` dependency is build-only;
-nine candidates remain unresolved, including type-only and optimized
-dependencies. This narrows the classification gap without asserting absence
-from an empty symbol result.
+The selected kernel's inactive `block-protocol` dependency is build-only.
+The [byte-attribution audit](../../verification/j-cargo-candidates-2026-12-09/README.md)
+classifies the nine remaining candidates against an exact CI-path rebuild:
+seven are bundled (six as inlined code, r-efi as loader constants), cfg-if is
+build-only, and cpufeatures is bundled conservatively because its macro
+expansion cannot be separated from the invoking crates. Line tables are
+file-granular and do not cover constants or type layout.
 Four further [firmware and font dispositions](../../legal/j30-spdx-non-cargo-dispositions.json)
 tie exact OVMF and SeaBIOS package members and embedded Open Sans/Noto
 bytes to SPDX metadata packages. Their licence conclusions remain open;

@@ -29,9 +29,8 @@
     "kernel/src/m2_legacy/m3/m6.rs"
   ],
   "classifications": {
-    "bundled": 2,
-    "build-only": 1,
-    "unresolved": 9
+    "build-only": 2,
+    "bundled": 10
   },
   "candidates": [
     {
@@ -44,8 +43,10 @@
           "digest"
         ]
       },
-      "image_classification": "unresolved",
-      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+      "image_classification": "bundled",
+      "basis": "j-observed: DWARF line-table rows from a rebuild whose loaded sections equal the published bytes attribute inlined code to this crate.",
+      "byte_evidence": "bundled-inlined",
+      "evidence": "docs/verification/j-cargo-candidates-2026-12-09/README.md"
     },
     {
       "name": "block-protocol",
@@ -69,8 +70,10 @@
           "sha2"
         ]
       },
-      "image_classification": "unresolved",
-      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+      "image_classification": "build-only",
+      "basis": "j-observed: the locked source defines only the cfg_if! macro, and no line-table rows reach the published code.",
+      "byte_evidence": "build-only-macro",
+      "evidence": "docs/verification/j-cargo-candidates-2026-12-09/README.md"
     },
     {
       "name": "cmov",
@@ -81,8 +84,10 @@
           "ctutils"
         ]
       },
-      "image_classification": "unresolved",
-      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+      "image_classification": "bundled",
+      "basis": "j-observed: DWARF line-table rows from a rebuild whose loaded sections equal the published bytes attribute inlined code to this crate.",
+      "byte_evidence": "bundled-inlined",
+      "evidence": "docs/verification/j-cargo-candidates-2026-12-09/README.md"
     },
     {
       "name": "cpufeatures",
@@ -95,8 +100,10 @@
           "sha2"
         ]
       },
-      "image_classification": "unresolved",
-      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+      "image_classification": "bundled",
+      "basis": "judgement: cpufeatures::new! expands to constant false on target_os=none (0 cpuid, 0 xgetbv observed); rustc attributes any remaining expanded tokens to the invoking crates, so the crate is treated as bundled conservatively and its notices are kept.",
+      "byte_evidence": "macro-expansion-not-separable",
+      "evidence": "docs/verification/j-cargo-candidates-2026-12-09/README.md"
     },
     {
       "name": "ctutils",
@@ -109,8 +116,10 @@
           "universal-hash"
         ]
       },
-      "image_classification": "unresolved",
-      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+      "image_classification": "bundled",
+      "basis": "j-observed: DWARF line-table rows from a rebuild whose loaded sections equal the published bytes attribute inlined code to this crate.",
+      "byte_evidence": "bundled-inlined",
+      "evidence": "docs/verification/j-cargo-candidates-2026-12-09/README.md"
     },
     {
       "name": "elf-loader-core",
@@ -141,8 +150,10 @@
           "inout"
         ]
       },
-      "image_classification": "unresolved",
-      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+      "image_classification": "bundled",
+      "basis": "j-observed: DWARF line-table rows from a rebuild whose loaded sections equal the published bytes attribute inlined code to this crate.",
+      "byte_evidence": "bundled-inlined",
+      "evidence": "docs/verification/j-cargo-candidates-2026-12-09/README.md"
     },
     {
       "name": "inout",
@@ -154,8 +165,10 @@
           "cipher"
         ]
       },
-      "image_classification": "unresolved",
-      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion."
+      "image_classification": "bundled",
+      "basis": "j-observed: DWARF line-table rows from a rebuild whose loaded sections equal the published bytes attribute inlined code to this crate.",
+      "byte_evidence": "bundled-inlined",
+      "evidence": "docs/verification/j-cargo-candidates-2026-12-09/README.md"
     },
     {
       "name": "nieuw-os-catalog-client",
@@ -170,12 +183,14 @@
           "nieuw-os-surface-protocol"
         ]
       },
-      "image_classification": "unresolved",
-      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion.",
+      "image_classification": "bundled",
+      "basis": "j-observed: DWARF line-table rows from a rebuild whose loaded sections equal the published bytes attribute inlined code to this crate.",
       "source_reference": {
         "path": "sdk/examples/materiaal/src/main.rs",
         "line": 11
-      }
+      },
+      "byte_evidence": "bundled-inlined",
+      "evidence": "docs/verification/j-cargo-candidates-2026-12-09/README.md"
     },
     {
       "name": "os-loader",
@@ -196,13 +211,15 @@
           "os-loader"
         ]
       },
-      "image_classification": "unresolved",
-      "basis": "Normal Cargo reachability and no named symbols do not establish linked bytes or exclusion.",
+      "image_classification": "bundled",
+      "basis": "j-observed: the published BOOTX64.EFI contains the GUID and signature constants the loader takes from this crate; code-level inlining is not determined.",
       "source_reference": {
         "path": "boot/loader/src/main_default.rs",
         "line": 29
-      }
+      },
+      "byte_evidence": "bundled-constants",
+      "evidence": "docs/verification/j-cargo-candidates-2026-12-09/README.md"
     }
   ],
-  "evidence_limit": "The loader root, two retained elf-loader-core symbols in a byte-identical map-enabled rebuild, and a feature-excluded kernel dependency receive bounded classifications. Source imports and Cargo edges do not prove bytes for the nine remaining candidates, particularly type-only and inlined dependencies. The map is not the original CI map."
+  "evidence_limit": "The loader root, two retained elf-loader-core symbols in a byte-identical map-enabled rebuild, and a feature-excluded kernel dependency receive bounded classifications. The nine remaining candidates are classified from an exact CI-path rebuild whose map variant reproduces the published kernel and two app ELFs and whose debug variant attributes line-table rows to crates; line tables are file-granular, omit .rodata and type layout, and cpufeatures is bundled only conservatively. The map is not the original CI map."
 }
