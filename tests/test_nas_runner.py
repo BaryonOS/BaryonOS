@@ -48,7 +48,8 @@ COUNTS = {"normal": [(16, 1), (27, 7), (11, 6)], "recover": [(4, 0), (4, 5), (0,
           "admin_unbound": [(0, 0), (0, 0), (0, 0)], "admin_locked": [(0, 0), (0, 0), (0, 0)],
           "recover_other_user": [(0, 1), (0, 1), (0, 0)],
           "overview": [(16, 1), (32, 22), (11, 6), (5, 15)],
-          "overview_unbound": [(16, 1), (27, 7), (11, 6), (0, 0)]}
+          "overview_unbound": [(16, 1), (27, 7), (11, 6), (0, 0)],
+          "invite_refusal": [(10, 1), (11, 6), (1, 5)]}
 REFUSAL = ("admin_unbound", "admin_locked", "recover_other_user")
 SCREEN = ("overview", "overview_unbound")
 READ_ONLY = ("recover", *REFUSAL)
@@ -57,7 +58,7 @@ STAGE = {"fault_purge_repair": "revoke_repair", "fault_commit_resume": "resume"}
 FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
 
 
-def transcript(case):
+def transcript(case, ticks=7000):
     case = STAGE.get(case, case)
     numbers = [("ADMIN_PID", 1), ("GUEST_PID", 4)]
     for slot, (ok, errors) in zip((1, 0, 3, 4), COUNTS[case]):
@@ -86,6 +87,7 @@ def transcript(case):
                       *[f"NAS:{name}:{value:020d}" for name, value in numbers],
                       *export, "NAS:BROKERS:PASS", *screen, "NAS:SESSION_TARGET:PASS",
                       "NAS:CLEANUP:PASS",
+                      *([f"NAS:STAGE_TICKS:{ticks:020d}"] if case == "invite_refusal" else []),
                       f"NAS:CASE:{case.upper()}:PASS", "M1:PASS"]) + "\n"
 
 
@@ -176,6 +178,41 @@ class NasRunnerTests(unittest.TestCase):
         # A screen stage's evidence never passes as a four-role stage.
         with self.assertRaises(ValueError):
             runner.evaluate("normal", bound, 33, False)
+
+    def test_invite_refusal_needs_its_counts_ticks_and_a_new_disk(self):
+        # R41/FR-P01-S1: a fresh writable disk, no token channel, the derived
+        # counts (K condition 1) and the stage tick count (K condition 4).
+        case = "invite_refusal"
+        self.assertNotIn(case, runner.PARENTS)
+        self.assertNotIn(case, runner.READ_ONLY)
+        self.assertIn(case, runner.NO_HANDOFF)
+        self.assertEqual(runner.FEATURES[case], "test-system-nas-invite-refusal")
+        self.assertEqual(runner.TIMEOUT, {case: 360})
+        serial = transcript(case)
+        self.assertEqual(runner.evaluate(case, serial, 33, False)["stage_ticks"], 7000)
+        ticks = "NAS:STAGE_TICKS:00000000000000007000\n"
+        for bad in (serial.replace(ticks, ""),
+                    serial.replace(ticks, "NAS:STAGE_TICKS:00000000000000005999\n"),
+                    serial.replace(ticks, "NAS:STAGE_TICKS:00000000000000020000\n"),
+                    serial.replace(ticks, "") .replace("NAS:CLEANUP:PASS\n",
+                                                       "NAS:CLEANUP:PASS\n" + ticks * 2),
+                    # A refused Accept that succeeded moves one error to ok.
+                    serial.replace("NAS:RPC_OK:00000000000000000001\n"
+                                   "NAS:RPC_ERRORS:00000000000000000005",
+                                   "NAS:RPC_OK:00000000000000000002\n"
+                                   "NAS:RPC_ERRORS:00000000000000000004"),
+                    # K condition 3: no normal-stage replay or offline markers.
+                    serial.replace("NAS:MANIFEST:PASS\n",
+                                   "NAS:MANIFEST:PASS\nNAS:GUEST_OFFLINE:PASS\n"),
+                    serial.replace("NAS:CASE:INVITE_REFUSAL", "NAS:CASE:NORMAL")):
+            with self.subTest(bad=bad[-60:]):
+                self.assertNotEqual(bad, serial)
+                with self.assertRaises(ValueError):
+                    runner.evaluate(case, bad, 33, False)
+        # The stage's tick line never passes in another stage.
+        with self.assertRaises(ValueError):
+            runner.evaluate("normal", transcript("normal").replace(
+                "NAS:CASE:NORMAL", ticks + "NAS:CASE:NORMAL"), 33, False)
 
     def test_bad_exit_timeout_and_late_failure_rejected(self):
         serial = transcript("normal")
@@ -278,7 +315,7 @@ class NasRunnerTests(unittest.TestCase):
                           "revoke_interrupt", "revoke_repair", "fault_purge",
                           "fault_purge_repair", "fault_commit", "fault_commit_resume",
                           "admin_unbound", "admin_locked", "recover_other_user",
-                          "overview", "overview_unbound"])
+                          "overview", "overview_unbound", "invite_refusal"])
         self.assertEqual(runner.FEATURES["fault_purge"], "test-system-nas-fault-purge")
         self.assertEqual(runner.FEATURES["fault_commit"], "test-system-nas-fault-commit")
         self.assertEqual(runner.FEATURES["fault_purge_repair"], "test-system-nas-revoke-repair")

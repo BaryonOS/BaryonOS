@@ -23,7 +23,8 @@ import volume_disk
 sys.path.insert(0, str(ROOT / "services/nas/native-probe"))
 sys.path.insert(0, str(ROOT / "services/nas/native-probe/tests"))
 from disk_oracle import (check_image as check_nas_disk, check_interrupted_image, check_resume_image,
-                         check_revoke_window_image, check_volume_fault_image, VOLUME_FAULT_ORACLE)
+                         check_revoke_window_image, check_volume_fault_image, VOLUME_FAULT_ORACLE,
+                         check_invite_refusal_image)
 import replay_handoff
 
 FEATURES = {"normal": "native-system-nas-probe", "recover": "test-system-nas-recover",
@@ -46,7 +47,10 @@ FEATURES = {"normal": "native-system-nas-probe", "recover": "test-system-nas-rec
             # P04 box 2 (LP-21): the normal flow on a new disk plus the
             # read-only screen in the administrator session, or unbound.
             "overview": "test-system-nas-overview",
-            "overview_unbound": "test-system-nas-overview-unbound"}
+            "overview_unbound": "test-system-nas-overview-unbound",
+            # R41/FR-P01-S1: native invitation refusals on a new disk (forged
+            # nonce, wrong ingress, replay, and the product 6000-tick expiry).
+            "invite_refusal": "test-system-nas-invite-refusal"}
 # Cases that reuse another stage's kernel feature print that stage's markers.
 STAGE_OF = {"fault_purge_repair": "revoke_repair", "fault_commit_resume": "resume"}
 # Stages that boot their parent's disk read-only and must leave it unchanged.
@@ -62,7 +66,7 @@ VOLUME_FAULT = ("fault_purge", "fault_commit")
 # use no token handoff.
 NO_HANDOFF = ("interrupt", "repair", "offline", "resume", "revoke_interrupt", "revoke_repair",
               "fault_purge", "fault_purge_repair", "fault_commit", "fault_commit_resume",
-              *REFUSAL, *SCREEN)
+              *REFUSAL, *SCREEN, "invite_refusal")
 PARENTS = {"recover": "normal", "repair": "interrupt", "resume": "offline",
            "revoke_repair": "revoke_interrupt", "fault_purge": "offline",
            "fault_purge_repair": "fault_purge", "fault_commit": "offline",
@@ -91,6 +95,15 @@ COUNTS.update(admin_unbound=[(0, 0), (0, 0), (0, 0)], admin_locked=[(0, 0), (0, 
 # unbound screen's one request gets no reply; the NAS counts the refusal.
 COUNTS.update(overview=[(16, 1), (32, 22), (11, 6), (5, 15)],
               overview_unbound=[(16, 1), (27, 7), (11, 6), (0, 0)])
+# R41/FR-P01-S1, derived from the probe script (as in the kernel arm): admin
+# 2 Invite, 7 UsageAt, Shutdown, and one Denied wrong-ingress Accept; guest
+# one Accept, and Denied UsageAt, Revoke, forged nonce, replay, then Expired.
+COUNTS["invite_refusal"] = [(10, 1), (11, 6), (1, 5)]
+# Wall-clock QEMU bound per stage. The invite-refusal guest waits out the
+# 6000-tick product lifetime (about 60 s at 100 Hz) inside the kernel's
+# 20,000-tick stage limit, so it gets an explicit margin (B condition 3).
+TIMEOUT = {"invite_refusal": 360}
+DEFAULT_TIMEOUT = 240
 # #110 private handoff. Token bytes only ever exist in files inside a private
 # 0700 directory outside the checkout; reports, serial and CI artifacts carry
 # at most their SHA-256 (provenance binding, not a credential).
@@ -234,6 +247,7 @@ def safe_serial_evidence(serial: str) -> str:
         "NAS:CASE:RECOVER_OTHER_USER:PASS", "NAS:OVERVIEW_GRANT:PASS",
         "NAS:SCREEN_REFUSED:PASS", "NAS:SCREEN_DONE:PASS", "NAS:SCREEN_SESSION:PASS",
         "NAS:CASE:OVERVIEW:PASS", "NAS:CASE:OVERVIEW_UNBOUND:PASS",
+        "NAS:CASE:INVITE_REFUSAL:PASS",
     }
     failures = {
         "REPLAY_INPUT_ZERO", "REPLAY_INPUT", "REPLAY_INPUT_IN_NORMAL",
@@ -325,6 +339,8 @@ def evaluate(case, serial, raw_exit, timed_out):
               "overview": ("NAS:MANIFEST:PASS", "NAS:GUEST_OFFLINE:PASS", "NAS:SCREEN_DONE:PASS"),
               "overview_unbound": ("NAS:MANIFEST:PASS", "NAS:GUEST_OFFLINE:PASS",
                                    "NAS:SCREEN_REFUSED:PASS", "NAS:SCREEN_DONE:PASS"),
+              # R41: no replay export and no GUEST_OFFLINE flag (K condition 3).
+              "invite_refusal": ("NAS:MANIFEST:PASS",),
               }[STAGE_OF.get(case, case)]
     # P04 box 1: the session bootstrap closes the manifest; the kernel's own
     # session call log is judged right after the brokers (B5). P04 box 2:
@@ -352,6 +368,14 @@ def evaluate(case, serial, raw_exit, timed_out):
             if not match:
                 raise ValueError("Malformed NAS evidence")
             numbers.append((match[1], int(match[2])))
+    stage_ticks = None
+    if case == "invite_refusal":
+        # K condition 4: one tick count, right before the case marker.
+        if not numbers or numbers[-1][0] != "STAGE_TICKS":
+            raise ValueError("Missing NAS stage tick evidence")
+        stage_ticks = numbers.pop()[1]
+        if not 6000 <= stage_ticks < 20000:
+            raise ValueError("NAS stage ticks outside the expiry and timeout bounds")
     slots = (1, 0, 3, 4) if case in SCREEN else (1, 0, 3)
     if (len(numbers) != 6 + 5 * len(slots)
             or [name for name, _ in numbers[:2]] != ["ADMIN_PID", "GUEST_PID"]):
@@ -383,7 +407,10 @@ def evaluate(case, serial, raw_exit, timed_out):
     if ((case in READ_ONLY and (writes or flushes))
             or (case not in READ_ONLY and (not writes or not flushes))):
         raise ValueError("Wrong block mode/completions")
-    return {"admin_pid": admin, "guest_pid": guest, "roles": roles, "brokers": broker}
+    evidence = {"admin_pid": admin, "guest_pid": guest, "roles": roles, "brokers": broker}
+    if stage_ticks is not None:
+        evidence["stage_ticks"] = stage_ticks
+    return evidence
 
 
 def run_case(case, parent=None, handoff=None):
@@ -493,7 +520,7 @@ def run_case(case, parent=None, handoff=None):
                                    "vars_template": sha256(run / "OVMF_VARS.fd")},
                   before_sha256=before, run_directory=str(run))
     start = time.monotonic()
-    raw, stdout, stderr, timed_out = execute_raw(command, env, timeout=240)
+    raw, stdout, stderr, timed_out = execute_raw(command, env, timeout=TIMEOUT.get(case, DEFAULT_TIMEOUT))
     report.update(raw_qemu_exit=raw, timed_out=timed_out,
                   duration_s=time.monotonic() - start, after_sha256=sha256(image))
     try:
@@ -521,6 +548,9 @@ def run_case(case, parent=None, handoff=None):
         elif case in VOLUME_FAULT_ORACLE:
             report["oracle"] = check_volume_fault_image(
                 image.read_bytes(), evidence["admin_pid"], evidence["guest_pid"], case)
+        elif case == "invite_refusal":
+            report["oracle"] = check_invite_refusal_image(
+                image.read_bytes(), evidence["admin_pid"], evidence["guest_pid"])
         elif case in ("offline", "resume"):
             report["oracle"] = check_resume_image(
                 image.read_bytes(), evidence["admin_pid"], evidence["guest_pid"], case)
