@@ -212,6 +212,20 @@ specialist chats (A, B, CI, G, H, J, K, L, N, P, R, S, U).
    existing mandates, physical access, new authority, or an unauthorised
    irreversible action.
 
+Project-wide execution recovery (project owner, 9 December 2026, relayed by
+the PR guard in
+[#585 issuecomment-7549785601](https://github.com/BaryonOS/BaryonOS/pull/585#issuecomment-7549785601),
+item 2) adds to the items above:
+
+- Waiting on a review, CI, the merge queue or a dependency is no reason to be
+  passive while independent executable work exists.
+- Specialists implement, test, push, review, repair and enqueue their own pull
+  requests; the guard coordinates, signals and verifies only.
+- No model or effort switch and no approval question without need; the
+  existing model and effort governance applies.
+- Bot review threads on a pull request in the merge queue are answered,
+  resolved and recorded as a follow-up, without a push.
+
 This mandate grants no new GitHub rights and leaves ownership, D1–D3, the
 Security Floor and enqueue autonomy unchanged.
 
