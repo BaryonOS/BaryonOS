@@ -293,6 +293,26 @@ under ADR-L01-ARTIFACT-MAP-20261127.
 - Validation order: as for `0xA0`–`0xA3`, with the source range in place of the
   output buffer.
 
+R3c slice 3 candidate (native and hosted evidence pending): the opt-in load
+profile's broker discovers only QEMU's fixed primary virtio-blk function
+`00:05.0`, requires its negotiated read-only mode and exactly 24,573 sectors
+of capacity, and offers only `0x40 READ` and `0x41 POLL`. The disposable image
+has four prefix sectors and exactly 24,569 artifact sectors, starting at LBA
+4. The logical length remains `12,578,824` bytes; the final sector's 504 zero
+padding bytes are never copied to the artifact. The kernel grants the named
+filler `BLOCK_READ` on this one extent without `DERIVE`, `TRANSFER`, `WRITE` or
+`FLUSH`. A request beyond the last relative sector or across a 512-byte sector
+boundary is refused before device submission. The ring-3 filler also attempts
+`0x42 WRITE` and `0x43 FLUSH` with its READ-only handle and requires both to
+return `-2` before the first read; the runner must verify the image hash is
+unchanged. Five kernel-owned, pinned pages are the only DMA descriptor targets;
+`POLL` copies a canonical 320-byte reply
+to the filler's private buffer, and the filler copies only its declared data
+bytes into the private `artifact_write` source buffer. A broker error or filler
+death does not invoke `artifact_seal` or resume the partial generation. These
+are implementation claims awaiting the source-bound native gate, not L01
+criterion acceptance.
+
 Sources: [B's ruling F1–F8](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376500012),
 [K's conditions](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376628858)
 and [G's addendum ruling](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376660770).

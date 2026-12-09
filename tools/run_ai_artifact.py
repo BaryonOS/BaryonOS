@@ -36,6 +36,11 @@ FLIP_WORD = LENGTH // 8 - 1  # generation 1: bit 0 of this word flipped (kernel 
 BASE = 0x8000_0000
 READ_CHUNK = 65536
 READ_CALLS = -(-LENGTH // READ_CHUNK) + 1
+ARTIFACT_FIRST_SECTOR = 4
+SECTOR_BYTES = 512
+ARTIFACT_SECTORS = -(-LENGTH // SECTOR_BYTES)
+ARTIFACT_IMAGE_SECTORS = ARTIFACT_FIRST_SECTOR + ARTIFACT_SECTORS
+ARTIFACT_READS = -(-LENGTH // 128)
 USER_QUOTA = 2048
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
 END = ("AIART:CLEANUP:PASS", "AIART:PASS", "M1:PASS")
@@ -81,6 +86,19 @@ def reference_digest(length: int = LENGTH) -> str:
     return hashlib.sha256(artifact_bytes(length)).hexdigest()
 
 
+def create_artifact_disk(path: Path) -> dict:
+    """Place the public TEST artifact in one bounded extent of a new raw image."""
+    data = artifact_bytes()
+    padding = (-len(data)) % SECTOR_BYTES
+    with path.open("xb") as disk:
+        disk.write(bytes(ARTIFACT_FIRST_SECTOR * SECTOR_BYTES))
+        disk.write(data)
+        disk.write(bytes(padding))
+    return {"path": str(path), "sha256": sha256(path), "artifact_sha256": hashlib.sha256(data).hexdigest(),
+            "first_sector": ARTIFACT_FIRST_SECTOR, "sector_count": ARTIFACT_SECTORS,
+            "capacity_sectors": ARTIFACT_IMAGE_SECTORS, "bytes": path.stat().st_size}
+
+
 def generation_digests() -> tuple[str, str]:
     """Host SHA-256 of the exact bytes the kernel fills: (generation 1, generation 2)."""
     first = hashlib.sha256(artifact_bytes(flip_word=FLIP_WORD)).hexdigest()
@@ -123,7 +141,9 @@ def expected_lines(digest: str, flipped: str, load: bool = False) -> list[str]:
     def load_tail(digest: str) -> list[str]:
         """R3c 2b, load only: generation 3 refusals, the F7 aborts (3-5) and the ring-3 refill (6)."""
         return [*FILLING[:6], abort("EXIT"), *released(3), FILLING[6], abort("FAULT"), *fault(4, BASE),
-                *released(4), FILLING[7], abort("CLOSE"), *released(5), FILLING[8], *created(6), FILLING[9],
+                *released(4), FILLING[7], abort("CLOSE"), *released(5), FILLING[8], *created(6),
+                "AIART:BLOCK_RIGHTS_AND_RANGE:PASS", "AIART:BLOCK_WRITE_FLUSH_DENIED:PASS",
+                f"AIART:BLOCK_READS:{number(ARTIFACT_READS)}", FILLING[9],
                 FILLING[10], "AIART:VERIFIED:PASS", f"AIART:VERIFIER_DIGEST:{digest}", f"AIART:LINK:LINKS:{number(1)}",
                 FILLING[11], f"AIART:UNMAP:LINKS:{number(0)}", *released(6)]
 

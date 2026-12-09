@@ -43,6 +43,33 @@ class Pattern(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.artifact_bytes(12)
 
+    def test_disposable_image_contains_only_the_pinned_artifact_extent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "artifact.img"
+            info = gate.create_artifact_disk(path)
+            image = path.read_bytes()
+            start = gate.ARTIFACT_FIRST_SECTOR * gate.SECTOR_BYTES
+            self.assertEqual(image[:start], bytes(start))
+            self.assertEqual(image[start:start + 16], struct.pack("<2Q", gate.pattern(0), gate.pattern(1)))
+            self.assertEqual(image[start + gate.LENGTH - 8:start + gate.LENGTH],
+                             struct.pack("<Q", gate.pattern(gate.LENGTH // 8 - 1)))
+            self.assertEqual(image[start + gate.LENGTH:], bytes((-gate.LENGTH) % gate.SECTOR_BYTES))
+            self.assertEqual(info["artifact_sha256"], hashlib.sha256(image[start:start + gate.LENGTH]).hexdigest())
+            self.assertEqual(info["artifact_sha256"], gate.reference_digest())
+            self.assertEqual(info["sector_count"], 24_569)
+            self.assertEqual(info["capacity_sectors"], 24_573)
+            self.assertEqual(info["bytes"], len(image))
+            self.assertEqual(len(image), info["capacity_sectors"] * gate.SECTOR_BYTES)
+            self.assertEqual(len(image) % gate.SECTOR_BYTES, 0)
+
+    def test_artifact_image_never_overwrites_an_existing_path(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "artifact.img"
+            path.write_bytes(b"existing")
+            with self.assertRaises(FileExistsError):
+                gate.create_artifact_disk(path)
+            self.assertEqual(path.read_bytes(), b"existing")
+
     def test_generation_1_differs_in_exactly_one_bit_and_generation_2_is_the_reference(self):
         good, flipped = gate.artifact_bytes(), gate.artifact_bytes(flip_word=gate.FLIP_WORD)
         diff = [i for i, (x, y) in enumerate(zip(good, flipped)) if x != y]
@@ -119,7 +146,9 @@ class SerialParser(unittest.TestCase):
 
     def test_fill_markers_belong_to_the_load_profile_only(self):
         gate.validate_sequence(fixture(load=True), DIGEST, FLIPPED, load=True)
-        for marker in ("AIART:FILL_REFUSED_WITHOUT_RIGHT:PASS", *gate.FILLING):
+        for marker in ("AIART:FILL_REFUSED_WITHOUT_RIGHT:PASS", *gate.FILLING,
+                       "AIART:BLOCK_RIGHTS_AND_RANGE:PASS", "AIART:BLOCK_WRITE_FLUSH_DENIED:PASS",
+                       f"AIART:BLOCK_READS:{gate.ARTIFACT_READS:020d}"):
             with self.subTest(marker=marker):
                 self.assertNotIn(marker, fixture())
                 self.assertIn(marker, fixture(load=True))
