@@ -154,6 +154,8 @@ native-tpm-crb = ["native-ipc-wait", "dep:nieuw-os-tpm-crb"]
 test-tpm-crb-absent = ["native-tpm-crb"]
 # B02 box 2 slice 1: the `0xB0` anchor_read arm over the CRB fixture (REL-05 S7, domain 0).
 native-tpm-s7-anchor = ["native-tpm-crb"]
+# TEST-only domain-0 compare-and-extend; the release profile has no `0xB1` arm.
+test-tpm-s7-anchor-extend = ["native-tpm-s7-anchor", "dep:update-core"]
 # Fallible own-process RW/NX heap suffixes; existing total frame quota.
 process-memory = ["monotonic-clock"]
 # Separate architecture acceptance fixture; no product bootstrap policy.
@@ -555,6 +557,7 @@ boot-protocol = { path = "../crates/boot-protocol" }
 kernel-core = { path = "../crates/kernel-core" }
 smp-lock = { path = "../crates/smp-lock" }
 capability-core = { path = "../crates/capability-core" }
+update-core = { path = "../crates/update-core", default-features = false, optional = true }
 virtio-core = { path = "../crates/virtio-core" }
 virtio-blk-driver = { path = "../drivers/virtio-blk" }
 virtio-rng-driver = { path = "../drivers/virtio-rng", optional = true }
