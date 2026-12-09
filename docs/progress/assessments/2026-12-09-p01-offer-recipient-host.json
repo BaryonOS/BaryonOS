@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "769eed7a5b2ac10c29877e140e33e4c9f5be9e9e",
+  "assessment_basis": "parent_commit",
+  "branch": "p/fr-p01-s3-offer-recipient",
+  "task": "R41/FR-P01-S3: refuse offers to the administrator itself or the null identity in the NAS core host suite",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The NAS core host suite now refuses an invitation addressed to the administrator itself or to the null principal with Invalid, without a durable write and without drawing entropy. Mutants that drop either recipient check turn the suite red. This is host evidence only; it establishes no native, network peer or LAN/internet evidence and no P01 or FR-P01 acceptance.",
+  "criteria": [
+    "P01"
+  ]
+}

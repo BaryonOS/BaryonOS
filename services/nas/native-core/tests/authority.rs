@@ -434,17 +434,22 @@ fn crash_at_each_eviction_commit_preserves_only_possible_durable_outcome() {
 fn resource_limits_and_invalid_inputs_leave_durable_state_unchanged() {
     let mut work = Box::new(Workspace::new());
     let (mut service, disk, mut entropy) = fixture(&mut work);
-    for (quota, now, lifetime) in [
-        (0, 0, 1),
-        (MAX_QUOTA + 1, 0, 1),
-        (1, 0, 0),
-        (1, u64::MAX, 1),
+    let (writes, drawn) = (disk.0.borrow().writes, entropy.0);
+    // FR-P01: no offer to the administrator itself or to the null identity.
+    for (recipient, quota, now, lifetime) in [
+        (ALICE, 0, 0, 1),
+        (ALICE, MAX_QUOTA + 1, 0, 1),
+        (ALICE, 1, 0, 0),
+        (ALICE, 1, u64::MAX, 1),
+        (ADMIN, 1, 0, 1),
+        (Principal([0; 32]), 1, 0, 1),
     ] {
         assert!(matches!(
-            service.invite(ADMIN, ALICE, quota, now, lifetime, &mut entropy),
+            service.invite(ADMIN, recipient, quota, now, lifetime, &mut entropy),
             Err(Error::Invalid)
         ));
     }
+    assert_eq!((disk.0.borrow().writes, entropy.0), (writes, drawn));
     let invite = pair(&mut service, &mut entropy, ALICE);
     let session = service.open(ALICE, &invite.namespace).unwrap();
     for _ in 1..SESSIONS {
