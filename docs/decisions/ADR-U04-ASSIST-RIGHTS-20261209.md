@@ -6,8 +6,10 @@ the Security Floor) and the U04 design
 [`U04-ACCESSIBILITY-BROKER.md`](../implementation/U04-ACCESSIBILITY-BROKER.md),
 sections 3, 8 and 9 (#812). It carries K's answer to Q1 (#812,
 issuecomment-7384423311) and B's binding terms C1–C5 (#812,
-issuecomment-7385509067) into one record. This record becomes accepted only when
-K and B co-sign it on an exact head (C1 d). Until then nothing here is binding,
+issuecomment-7385509067) into one record. K's decisions on the right bits, the query and
+the pre-login grant (#928, issuecomment-7547843954) are written into items 2, 5
+and 6. This record becomes accepted only when K and B co-sign it on an exact
+head (C1 d). Until then nothing here is binding,
 and no S3 kernel code, right bit or syscall number exists.
 
 **Context:** U04 slices S1 (SEM1 codec, #824) and S2 (SEM1 producers, #829) are
@@ -28,10 +30,14 @@ code.
    or `REVOKE` targets (INV-3, N-A6). They are not rights on the session object, so
    no existing holder of `SESSION_OBSERVE` gains disclosure power. Holding
    `ASSIST_READ` never implies `ASSIST_ACT` (INV-2).
-2. **Right bits (K allocates).** `1 << 20` is taken by `ARTIFACT_FILL`. This ADR
-   proposes `ASSIST_READ = 1 << 21` and `ASSIST_ACT = 1 << 22`. K confirms or
-   replaces both values in the co-sign. They are reserved only once this ADR is
-   accepted, and `KNOWN_RIGHTS` changes in the same kernel change that adds them.
+2. **Right bits (K allocated, #928 issuecomment-7547843954).**
+   `ASSIST_READ = 1 << 22` and `ASSIST_ACT = 1 << 23`. `1 << 20` is
+   `ARTIFACT_FILL`, and `1 << 21` is `AUDIO` (K allocation for H03 row 5, #921).
+   Allocation is append-only, so bit 21 is never reused, even if #921 lands later.
+   The bits are reserved only once this ADR is accepted. The same kernel change then
+   adds both bits to `KNOWN_RIGHTS`, moves the rights-space guard to
+   `(1 << 24) - 1`, and appends the object ranges after `AUDIO_BASE` without moving
+   any earlier base.
 3. **Fixed session binding (C1 a).** At creation the kernel binds the broker
    process to one session, taken from the manifest. One broker instance holds both
    objects for that session only. The binding is written once and can never be
@@ -43,22 +49,42 @@ code.
    subscription began with. The window session repeats the query on every request
    and drops a subscription on any epoch change (N-A5, N-A15). A claim inside a
    payload never counts.
-5. **Query shape (K decides in the co-sign).** U proposes one query under the
-   window session's existing `SESSION_OBSERVE` handle. Given a PID, it returns the
-   `ASSIST_*` rights mask, the bound session key, `unlock_epoch` and
-   `switch_epoch`, or refuses. This needs no new observer object, and it discloses
-   only which process is the broker. The alternative is a separate observer object
-   held by the window session alone. K picks one of the two, assigns the syscall
-   number within K's numbering rules, and records both here before acceptance.
-6. **Pre-login grant (C1 c, B and K decide in the co-sign).** The grant before
-   sign-in and on the lock screen is explicit, and its view holds only the trusted
+5. **Query `0xD5 assist_of` (K, #928 issuecomment-7547843954).** It is a
+   sibling of `0xD0 session_of` in the A03 session-principal block.
+   - Arguments: handle, PID, output pointer, and three zeros. It requires the
+     right `SESSION_OBSERVE`.
+   - It writes a fixed record: the ASSIST mask, the bound session key, the session
+     state, `unlock_epoch` and `switch_epoch`.
+   - The mask is `rights & (ASSIST_READ | ASSIST_ACT)` and nothing more. It never
+     discloses any other right of that PID. The kernel computes it from the fixed
+     binding of item 3, never from a payload.
+   - Refusals follow `0xD0` exactly: the same codes for an unknown or ended PID,
+     every unused argument must be 0, and nothing is written on refusal. The
+     40-byte ABI of `0xD0` is unchanged.
+   - A separate observer object is not added: as long as the window session is the
+     only `SESSION_OBSERVE` holder in the U04 product profile, it would add an
+     object range and a bootstrap rule without more isolation.
+   - **Condition:** if that profile has another `SESSION_OBSERVE` holder, B
+     decides whether it may learn the broker's PID. If B says no, the query moves
+     to a separate observer object held only by the window session.
+6. **Pre-login grant (C1 c; K prefers Option A; B co-decides).** The grant before
+   sign-in and on the lock screen is explicit. Its view holds only the trusted
    pre-login surfaces (sign-in, lock, Ctrl+Alt+Delete).
-   - **Option A, U's preference:** the session service issues a pre-login session
-     record, and a second broker instance is bound to it under items 3 and 4. This
-     adds no right bit and reuses the fixed-binding rule. It depends on the A03
-     session principal being able to issue such a record (A and K).
+   - **Option A, preferred by U and K:** a pre-login session record with a second
+     broker instance bound to it under items 3 and 4. It adds no right bit and
+     reuses the fixed binding and the per-use epoch query. K's conditions:
+     - The pre-login record is a separate kind. It has no user ID, can never become
+       `Active` for a user, and cannot be unlocked into a user session.
+     - Only the `SESSION_ISSUE` holder opens it, and it is retired at UNLOCK. On
+       retirement its bound pre-login broker ends, like the processes bound by
+       `0xD4`.
+     - `MAX_SESSION_OBJECTS` (now 2: one `Active`, one `Locked`) rises by exactly
+       one, for this kind only. The ASSIST object maximum is then one of each kind
+       per session record.
+     - A owns the contract meaning of the new session kind. K writes the kernel
+       lines in `session.rs`.
    - **Option B:** a third object, `ASSIST_PRELOGIN`, valid only while no session
-     on the seat is `Active`.
+     on the seat is `Active`. The kernel has no such "seat" predicate today.
 
    Either way, the window session filters the view to trusted surfaces using
    surface ownership, not the tree. The grant ends at UNLOCK, and it never reads
