@@ -16,7 +16,7 @@ Semibold SHA-256 aa3b0ef53db12e3d45094030cac0e69d384e44cc5978643dd4390041cad546e
 The TTF binaries are not bundled or parsed at runtime. The derived coverage
 atlas retains the copyright/license notices. This is a fixed offline asset,
 not a dynamic external library or a claim of current upstream maintenance.
-Pillow/FreeType generated the asset on the host; neither is linked into Nieuw OS.
+Pillow/FreeType generated the asset on the host; neither is linked into Baryon OS.
 All drawing/vector icon code is original project code; no platform icon set or
 existing OS implementation has been copied.
 

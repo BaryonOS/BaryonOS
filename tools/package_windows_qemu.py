@@ -38,7 +38,7 @@ MAX_FIRMWARE_BYTES = 32 * 1024 * 1024
 MAX_ROM_BYTES = 1024 * 1024
 MAX_LICENSE_BYTES = 1024 * 1024
 PACKAGE_FILES = (
-    ("tools/windows-qemu/Start-NieuwOS.ps1", "Start-NieuwOS.ps1"),
+    ("tools/windows-qemu/Start-BaryonOS.ps1", "Start-BaryonOS.ps1"),
     ("tools/windows-qemu/Acceleration.ps1", "Acceleration.ps1"),
     ("tools/windows-qemu/README.md", "README.md"),
 )
@@ -254,7 +254,7 @@ def package_bundle(
 
     package_manifest = {
         "schema_version": 1,
-        "kind": "Nieuw OS native desktop research QEMU test version",
+        "kind": "Baryon OS native desktop research QEMU test version",
         "scope": (
             f"Own x86_64 UEFI kernel; {manifest['kernel_feature']}; one q35-8.2 CPU, "
             "automatic WHPX initialization probe with explicit TCG fallback, 256 MiB RAM; "
@@ -330,7 +330,7 @@ def package_bundle(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=BUILD)
-    parser.add_argument("--output", type=Path, default=BUILD / "NieuwOS-Testversie-Windows-QEMU.zip")
+    parser.add_argument("--output", type=Path, default=BUILD / "BaryonOS-Testversie-Windows-QEMU.zip")
     parser.add_argument("--ovmf-code", type=Path, required=True)
     parser.add_argument("--ovmf-vars", type=Path, required=True)
     parser.add_argument("--seabios-bios", type=Path, required=True)
