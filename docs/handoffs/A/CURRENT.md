@@ -6,9 +6,8 @@ history, private memory or a specific MCP; Graphify is optional context. Local
 paths are optional convenience only.
 
 - **Live state:** the newest comment beginning with `HANDOFF A` on issue #536.
-  The last tagged one before this revision is
-  https://github.com/BaryonOS/BaryonOS/issues/536#issuecomment-7390365604,
-  followed by the untagged checkpoint issuecomment-7408343541 (#867 landed).
+  The current one is
+  https://github.com/BaryonOS/BaryonOS/issues/536#issuecomment-7544734780.
 - **Last updated:** 2026-12-09 (UTC), main 5d2fe7a1 (see "State 2026-12-09"
   below; the live HANDOFF comment wins over this file).
 - **Role contract:** `.agents/roles/specialist_a.md` on main still lists the
@@ -206,24 +205,34 @@ Evidence limits:
 
 ## Next safe action
 
-1. A03: follow K's #853 and U's #844. Deliver the A03 evidence (criterion ID
-   and links) to the PR guard only after box 4 and box 9 are closed, the
-   trusted dialog replaces the TEST fixture and independent verification is
-   done. Make no change to `broker.rs`, `lib.rs` or `dialog.rs` while K's
-   stack is open, except fixes B asks for (warn K first).
-2. A02-T2: install-commit reauthorisation already exists in the host
-   installer: `Installer::publish` rechecks source state and generation
-   through `check_source` against the live `SourceRegistry`
-   (`sdk/app-management/src/installer.rs`; test
-   `rotation_or_revocation_after_store_commit_prevents_catalog_mutation` in
-   `sdk/app-management/tests/installer.rs`). The open part is the adapter
-   binding: `publish` must take the anchored registry's acceptance state, so
-   that a pending or Unknown revocation of a source closes publish for that
-   source, while independent sources stay open (the #867 fence). Next slice:
-   specify that gate with B, then a host test in `sdk/app-management/**`. It
-   stays host-only until B's domain-2 manifest grant, provisioning and
-   `0xB0`/`0xB1` service exist (issuecomment-7405673396). Native A02
-   evidence remains open.
+1. A03: follow K's #853 and U's #844. A's own open A03 work (N-map
+   issuecomment-7390504354, update issuecomment-7390550354):
+   - the per-negative guest markers and runner cases that K does not own, in
+     one PR stacked on K's KS PR (one writer per file; A stays out of
+     `broker.rs`, `lib.rs`, `dialog.rs` and `client.rs` while K's stack is
+     open, except fixes B asks for, with K warned first);
+   - the hosted red control that must give raw 35, as a request to CI;
+   - N11 stays NOT RUN until A, K and B define a run in which the service
+     dies and the run continues;
+   - a delta case manifest to H for each later landing SHA (the slice 1
+     manifest is issuecomment-7391111633 at `d4c61496`);
+   - N12 native (B issuecomment-7406750798) is part of box 4 with U and K.
+   Deliver the A03 evidence (criterion ID and links) to the PR guard only
+   after box 4 and box 9 are closed, the trusted dialog replaces the TEST
+   fixture and independent verification is done.
+2. A02-T2: two open items remain from the #650 list (issuecomment-7227360867;
+   the multi-source fence closed with #867, B GO issuecomment-7407496805 on
+   #867): (a) bind evidence of a known-unsubmitted command to the exact
+   authenticated intent and candidate (Unknown without that proof still
+   refuses replay); (b) reauthorise the source generation at the actual
+   install commit against the anchored registry. The host installer already
+   rechecks state and generation in `Installer::publish` (`check_source`,
+   test `rotation_or_revocation_after_store_commit_prevents_catalog_mutation`),
+   but not against the anchored registry's acceptance state. Settle the next
+   slice and its order with B, then build it as a host test in
+   `sdk/app-management/**`. It stays host-only until B's domain-2 manifest
+   grant, provisioning and `0xB0`/`0xB1` service exist
+   (issuecomment-7405673396). Native A02 evidence remains open.
 3. A02-T3 with K and B: draft the `AuthorizedImage` launch ADR.
 4. A04: request K's bounded consultation on BR0 §2–§3 (runtime, threads,
    writable shared memory), then record A's engine choice under the owner
@@ -240,8 +249,8 @@ claimed files are recorded in issuecomment-7227073471.
 
 `sdk/app-management/tests/source_registry_anchor.rs` is an executable fixture
 model, not an implementation of source management or authenticated storage.
-It reuses the actual `SourceRegistry` snapshot and anchor chain helpers. Eleven
-host tests cover A1/X crash recovery, uncertain extend, stale/foreign and
+It reuses the actual `SourceRegistry` snapshot and anchor chain helpers. The
+original eleven host tests (#650) cover A1/X crash recovery, uncertain extend, stale/foreign and
 unauthenticated fixtures, budget exhaustion, chain-domain separation, missing
 and invalid stores, source generations, transition fencing and revocation
 tombstones. #867 (`8b2b48e2`) replaced the global close after a confirmed
@@ -273,9 +282,10 @@ question is issuecomment-7227046940; do not assume its answer.
   hunk in #870 at `eb4a8c15` (issuecomment-7408980310 on #870, owner grant
   issuecomment-7407306617 on #862).
 - Open A PRs: none. Open PRs A follows: #853 (K), #844 (U), #870 (B), #836 (G).
-- X-C1 (G forward issuecomment-7544543491): this revision restates every
-  required field of `docs/handoffs/README.md` that A owns in this file; the
-  remaining client limits are in the role contract.
+- X-C1 (G forward issuecomment-7544543491): X-C1 was the cloud-sufficient
+  handoff without local paths. It was resolved by the 27 Nov portable-handoff
+  revision (assessment `2026-11-27-a-handoff-portable.json`); this revision
+  adds no local paths. Nothing remains open for X-C1.
 - Enqueue rule in force for A's own PRs: non-draft; `tools/privacy_diff_scan.py`
   exit 0 on a detached merge with current main; live `mergeStateStatus` CLEAN,
   `autoMergeRequest` null, 0 unresolved threads, no open run on the head except
