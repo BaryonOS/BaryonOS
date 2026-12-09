@@ -38,11 +38,13 @@ criterion is claimed.
   build tools as the exact versions the repository pins, the hash-pinned
   Python packages, a fail-closed check that no tracked `package.json`
   declares Node packages, and every tracked font file bound by SHA-256 to
-  `ui/design/fonts/FONTS.md` with its OFL 1.1 notice). Draft PRs open in that
-  order after #940 lands.
+  `ui/design/fonts/FONTS.md` with its OFL 1.1 notice) and
+  `r/r03-quantum-licences-20261209` (R03 item 2, last part: the
+  `experiments/quantum/third-party/` licence texts bound offline to
+  `docs/legal/quantum-third-party.json`). Draft PRs open in that order after
+  #940 lands.
 - **Next:** after #929, the VM-FR `--memory-mib {2048,8192}` option as a draft
-  PR; R03 item 3 rest after J's repair spec; byte identity of the vendored
-  quantum trees. #825 stays NO-GO until option A.
+  PR; R03 item 3 rest after J's repair spec. #825 stays NO-GO until option A.
 - **J review gate for R03 item 3** (agreed with J, 9 December 12:06Z): J's
   election record cites the registry licence record by its SHA-256 on main
   after landing (signal J if it differs from `76d2cd3f…`). For the reissued

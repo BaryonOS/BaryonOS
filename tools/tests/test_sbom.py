@@ -16,7 +16,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import ROOT  # noqa: E402
-from sbom import FONT_ATLASES, FONT_RECORD, LICENCE_RECORD, SbomError, build, bundle, record_licences  # noqa: E402
+from sbom import (FONT_ATLASES, FONT_RECORD, LICENCE_RECORD, QUANTUM_DIR, QUANTUM_RECORD,  # noqa: E402
+                  SbomError, build, bundle, record_licences, record_quantum)
 
 A = "a" * 64
 B = "b" * 64
@@ -31,13 +32,14 @@ def reg(name: str, version: str, digest: str) -> str:
     return f'name = "{name}"\nversion = "{version}"\n{CRATES_IO}checksum = "{digest}"\n'
 
 
-def crate(name: str, version: str, manifest: str) -> bytes:
+def crate(name: str, version: str, manifest: str, extra: dict[str, str] | None = None) -> bytes:
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
-        data = manifest.encode()
-        info = tarfile.TarInfo(f"{name}-{version}/Cargo.toml")
-        info.size = len(data)
-        archive.addfile(info, io.BytesIO(data))
+        for path, text in {"Cargo.toml": manifest, **(extra or {})}.items():
+            data = text.encode()
+            info = tarfile.TarInfo(f"{name}-{version}/{path}")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
     return buffer.getvalue()
 
 
@@ -255,6 +257,43 @@ class Fixture(unittest.TestCase):
                     record_licences(cache, root)
 
 
+    def test_quantum_licence_texts_bind_to_the_registry_archive(self):
+        texts = {"LICENSE-MIT": "MIT text\n", "LICENSE-APACHE": "Apache text\n"}
+        data = crate("qq", "1.0.0", "[package]\n", texts)
+        cache = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (cache / "qq-1.0.0.crate").write_bytes(data)
+        tree = f"{QUANTUM_DIR}qq-1.0.0/"
+        root = self.repo({"Cargo.lock": lock(reg("qq", "1.0.0", hashlib.sha256(data).hexdigest())),
+                          **{tree + path: text for path, text in texts.items()}})
+        with self.assertRaisesRegex(SbomError, f"no {QUANTUM_RECORD}"):
+            build(root)
+        record = record_quantum(cache, root)
+        self.assertEqual(sorted(record["crates"][0]["files"]), ["LICENSE-APACHE", "LICENSE-MIT"])
+        (root / QUANTUM_RECORD).parent.mkdir(parents=True)
+        (root / QUANTUM_RECORD).write_text(json.dumps(record), encoding="utf-8")
+        self.commit(root)
+        props = {p["name"]: p["value"] for p in build(root)["components"][0]["properties"]}
+        self.assertEqual((props["baryon:licence-texts"], props["baryon:licence-texts-identity"]),
+                         (tree.rstrip("/"), QUANTUM_RECORD))
+        # Any drift of the tracked texts from the record is refused, offline.
+        (root / tree / "LICENSE-MIT").write_text("edited\n", encoding="utf-8")
+        self.commit(root)
+        with self.assertRaisesRegex(SbomError, "tracked files differ"):
+            build(root)
+        with self.assertRaisesRegex(SbomError, "differs from the registry archive"):
+            record_quantum(cache, root)
+        (root / tree / "NOTICE").write_text("extra\n", encoding="utf-8")
+        (root / tree / "LICENSE-MIT").write_text(texts["LICENSE-MIT"], encoding="utf-8")
+        self.commit(root)
+        with self.assertRaisesRegex(SbomError, "not in the registry archive"):
+            record_quantum(cache, root)
+        (root / f"{QUANTUM_DIR}other-2.0.0").mkdir()
+        (root / f"{QUANTUM_DIR}other-2.0.0/LICENSE").write_text("x\n", encoding="utf-8")
+        self.commit(root)
+        with self.assertRaisesRegex(SbomError, "not inside .* locked registry crate"):
+            build(root)
+
+
 class Checkout(unittest.TestCase):
     def test_this_checkout_is_complete_and_deterministic(self):
         first = build(ROOT)
@@ -273,6 +312,8 @@ class Checkout(unittest.TestCase):
         self.assertGreater(len(recorded), 100)
         atlas = {c["name"]: c["licenses"][0]["expression"] for c in first["components"] if c["name"].endswith(".rle")}
         self.assertEqual(atlas, {"open-sans-atlas.rle": "Apache-2.0", "inter-atlas.rle": "OFL-1.1"})
+        bound = [c for c in registry if any(p["name"] == "baryon:licence-texts" for p in c["properties"])]
+        self.assertEqual(len(bound), 11)
 
 
 class Bundle(unittest.TestCase):

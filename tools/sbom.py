@@ -14,6 +14,9 @@ registry crate's licence comes from LICENCE_RECORD: the licence its own Cargo.to
 declares, read from the archive whose SHA-256 equals the lockfile checksum
 (`--record-licences`). A crate missing from that record is marked unrecorded, never
 guessed; a record whose SHA-256 differs from the lockfile is refused.
+The licence texts kept under QUANTUM_DIR must match QUANTUM_RECORD file for file (git
+blob ids, read from the archive whose SHA-256 equals the lockfile checksum,
+`--record-quantum`); the build checks that offline and refuses any drift.
 Build tools enter as the exact versions the repository pins (rust-toolchain.toml, CI
 python-/node-version and cargo +toolchain pins, hash-pinned requirements files);
 the installed binaries are not hashed. Every tracked font file must match the SHA-256
@@ -51,6 +54,9 @@ CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 HEX64 = re.compile(r"[0-9a-f]{64}")
 LICENCE_RECORD = "docs/legal/registry-crate-licences.json"
 LICENCE_SCHEMA = "baryonos.registry-crate-licences.v1"
+QUANTUM_DIR = "experiments/quantum/third-party/"
+QUANTUM_RECORD = "docs/legal/quantum-third-party.json"
+QUANTUM_SCHEMA = "baryonos.quantum-third-party.v1"
 # Font atlases ui/graphics embeds, each with the provenance record its generator writes.
 FONT_ATLASES = {
     "ui/graphics/assets/open-sans-atlas.rle": "ui/graphics/assets/font-provenance.json",
@@ -178,6 +184,17 @@ def crates(tree: Tree, locks: list[str],
     return components, first_party
 
 
+def crate_archive(cache: Path, name: str, version: str, digest: str) -> tarfile.TarFile:
+    """The .crate archive from `cache`, only if its SHA-256 is the lockfile checksum."""
+    try:
+        data = (cache / f"{name}-{version}.crate").read_bytes()
+    except OSError:
+        raise SbomError(f"{name} {version}: no archive in the crate cache") from None
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise SbomError(f"{name} {version}: archive SHA-256 differs from the lockfile")
+    return tarfile.open(fileobj=io.BytesIO(data))
+
+
 def record_licences(cache: Path, root: Path = ROOT, source_commit: str | None = None) -> dict:
     """The declared licence of every registry crate, from its hash-verified archive in `cache`."""
     tree = Tree(root, source_commit or "HEAD")
@@ -186,13 +203,7 @@ def record_licences(cache: Path, root: Path = ROOT, source_commit: str | None = 
     for component in registry:
         name, version, digest = component["name"], component["version"], component["hashes"][0]["content"]
         try:
-            data = (cache / f"{name}-{version}.crate").read_bytes()
-        except OSError:
-            raise SbomError(f"{name} {version}: no archive in the crate cache") from None
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise SbomError(f"{name} {version}: archive SHA-256 differs from the lockfile")
-        try:
-            with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+            with crate_archive(cache, name, version, digest) as archive:
                 manifest = archive.extractfile(f"{name}-{version}/Cargo.toml").read().decode("utf-8")
         except (KeyError, AttributeError, tarfile.TarError):
             raise SbomError(f"{name} {version}: archive has no {name}-{version}/Cargo.toml") from None
@@ -212,6 +223,74 @@ def record_licences(cache: Path, root: Path = ROOT, source_commit: str | None = 
                           "code inside a crate are not reviewed; not a legal assessment.",
         "crates": entries,
     }
+
+
+def git_blob(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def quantum_trees(tree: Tree, registry: list[dict]) -> dict[str, tuple[dict, dict[str, str]]]:
+    """Each QUANTUM_DIR/<name>-<version>/ tree: its registry component and file -> git blob id."""
+    components = {f"{c['name']}-{c['version']}": c for c in registry}
+    trees: dict[str, tuple[dict, dict[str, str]]] = {}
+    for path in tree.files:
+        if not path.startswith(QUANTUM_DIR):
+            continue
+        directory, _, rest = path[len(QUANTUM_DIR):].partition("/")
+        if directory not in components or not rest:
+            raise SbomError(f"{path}: not inside a <name>-<version>/ tree of a locked registry crate")
+        trees.setdefault(directory, (components[directory], {}))[1][rest] = git_blob(tree.read(path))
+    return trees
+
+
+def record_quantum(cache: Path, root: Path = ROOT, source_commit: str | None = None) -> dict:
+    """QUANTUM_RECORD: every licence-text file must be byte-identical to the same path in the archive."""
+    tree = Tree(root, source_commit or "HEAD")
+    registry, _ = crates(tree, lockfiles(tree), {})
+    entries = []
+    for directory, (component, files) in sorted(quantum_trees(tree, registry).items()):
+        name, version, digest = component["name"], component["version"], component["hashes"][0]["content"]
+        try:
+            with crate_archive(cache, name, version, digest) as archive:
+                for path, blob in files.items():
+                    member = archive.extractfile(f"{directory}/{path}")
+                    if member is None or git_blob(member.read()) != blob:
+                        raise SbomError(f"{QUANTUM_DIR}{directory}/{path}: differs from the registry archive")
+        except (KeyError, tarfile.TarError):
+            raise SbomError(f"{QUANTUM_DIR}{directory}: a tracked file is not in the registry archive") from None
+        entries.append({"name": name, "version": version, "sha256": digest, "files": dict(sorted(files.items()))})
+    return {
+        "schema": QUANTUM_SCHEMA,
+        "method": "git blob id of every tracked file under experiments/quantum/third-party/<name>-<version>/, "
+                  "each equal to the same path in the .crate archive whose SHA-256 equals the Cargo.lock "
+                  "checksum; generated by tools/sbom.py --record-quantum",
+        "evidence_limit": "Byte identity with the registry release only; which licence applies to the "
+                          "redistributed binaries is not assessed; not a legal assessment.",
+        "crates": entries,
+    }
+
+
+def quantum_identity(tree: Tree, registry: list[dict]) -> None:
+    """Bind each licence-text tree to its registry component, offline, against QUANTUM_RECORD."""
+    trees = quantum_trees(tree, registry)
+    if not trees:
+        return
+    if QUANTUM_RECORD not in tree.files:
+        raise SbomError(f"{QUANTUM_DIR}: no {QUANTUM_RECORD}")
+    data = json.loads(tree.read(QUANTUM_RECORD))
+    if data.get("schema") != QUANTUM_SCHEMA:
+        raise SbomError(f"{QUANTUM_RECORD}: schema {data.get('schema')!r}, expected {QUANTUM_SCHEMA}")
+    records = {f"{e['name']}-{e['version']}": e for e in data.get("crates", [])}
+    for directory, (component, files) in sorted(trees.items()):
+        record = records.get(directory)
+        if record is None:
+            raise SbomError(f"{QUANTUM_RECORD}: no record for {directory}")
+        if record["sha256"] != component["hashes"][0]["content"]:
+            raise SbomError(f"{QUANTUM_RECORD}: {directory}: SHA-256 differs from the lockfile")
+        if record["files"] != files:
+            raise SbomError(f"{QUANTUM_DIR}{directory}: tracked files differ from {QUANTUM_RECORD}")
+        component["properties"] += [{"name": "baryon:licence-texts", "value": f"{QUANTUM_DIR}{directory}"},
+                                    {"name": "baryon:licence-texts-identity", "value": QUANTUM_RECORD}]
 
 
 def vendored(tree: Tree) -> list[dict]:
@@ -388,6 +467,7 @@ def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
     tree = Tree(root, source_commit or "HEAD")
     locks = lockfiles(tree)
     registry, first_party = crates(tree, locks, licence_records(tree))
+    quantum_identity(tree, registry)
     patched = vendored(tree)
     atlases = font_atlases(tree)
     fonts = design_fonts(tree)
@@ -411,8 +491,7 @@ def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
                 {"name": "baryon:not-covered", "value": "run-time firmware and model weights, which the "
                  "repository does not track (bundle scope, R03 item 3); system packages CI installs "
                  "through apt (QEMU, OVMF, dnsmasq); licences of the pinned Python packages; "
-                 "non-Cargo third-party source (vendor/upstream/ archives); byte identity of the "
-                 "experiments/quantum/third-party/ trees with the registry archives recorded for them"},
+                 "non-Cargo third-party source (vendor/upstream/ archives)"},
             ],
         },
         "components": registry + patched + atlases + fonts + tools,
@@ -494,12 +573,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source-commit", help="git revision to read every input from (default: HEAD)")
     parser.add_argument("--record-licences", type=Path, metavar="CRATE_CACHE",
                         help=f"write the {LICENCE_RECORD} record from this .crate cache instead of the SBOM")
+    parser.add_argument("--record-quantum", type=Path, metavar="CRATE_CACHE",
+                        help=f"write the {QUANTUM_RECORD} record from this .crate cache instead of the SBOM")
     parser.add_argument("--bundle", type=Path, metavar="ZIP",
                         help="describe this Windows QEMU test bundle instead of the repository")
     args = parser.parse_args(argv)
     try:
         data = (record_licences(args.record_licences, source_commit=args.source_commit)
-                if args.record_licences else bundle(args.bundle) if args.bundle
+                if args.record_licences
+                else record_quantum(args.record_quantum, source_commit=args.source_commit)
+                if args.record_quantum else bundle(args.bundle) if args.bundle
                 else build(source_commit=args.source_commit))
         text = json.dumps(data, indent=2, sort_keys=True) + "\n"
     except SbomError as error:

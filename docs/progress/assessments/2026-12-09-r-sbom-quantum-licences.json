@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "57c01d130c800542390973e37eedb4dd640ceb1e",
+  "assessment_basis": "parent_commit",
+  "branch": "r/r03-quantum-licences-20261209",
+  "task": "R03 item 2 (last part): byte identity of the experiments/quantum/third-party/ licence texts with the hash-verified registry archives, recorded and checked offline in the SBOM",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. docs/legal/quantum-third-party.json records, for each of the 11 trees under experiments/quantum/third-party/ (23 licence-text files), the registry crate it belongs to, the Cargo.lock checksum and the git blob id of every tracked file, each equal to the same path in the .crate archive whose SHA-256 equals that checksum (tools/sbom.py --record-quantum; a differing file, a file absent from the archive or an archive with another SHA-256 fails closed). The SBOM build checks the tracked trees against the record offline, without network: a missing record, a record whose SHA-256 differs from the lockfile, any edited, added or removed file, or a tree that is not a locked registry crate fails closed. The matching registry components carry baryon:licence-texts and baryon:licence-texts-identity; the item leaves baryon:not-covered. Measured on this commit: 11/11 trees bound, host tests 12/12. Byte identity with the registry release only; which licence applies to the redistributed binaries is not assessed, and this is no legal assessment. The image link set, CI binding to a release build and R03 item 3 rest remain open. R03 stays open.",
+  "criteria": [
+    "R03"
+  ]
+}
