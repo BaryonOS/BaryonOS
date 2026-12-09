@@ -263,7 +263,7 @@ def safe_serial_evidence(serial: str) -> str:
     }
     number = re.compile(
         r"NAS:(?:ADMIN_PID|GUEST_PID|ROLE_SLOT|RPC_OK|RPC_ERRORS|RIGHTS_DENIED|"
-        r"STACK_TOUCHED|ENTROPY_BYTES|DISK_READS|DISK_WRITES|DISK_FLUSHES|"
+        r"STACK_TOUCHED|ENTROPY_BYTES|DISK_READS|DISK_WRITES|DISK_FLUSHES|STAGE_TICKS|"
         r"ERROR:SLOT|ERROR:STEP|TIMEOUT:SLOT|TIMEOUT:STEP):[0-9]{20}\Z")
     lines = serial.splitlines()
     safe = [

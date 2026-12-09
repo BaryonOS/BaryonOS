@@ -209,6 +209,8 @@ class NasRunnerTests(unittest.TestCase):
                 self.assertNotEqual(bad, serial)
                 with self.assertRaises(ValueError):
                     runner.evaluate(case, bad, 33, False)
+        # The tick line survives the safe-serial filter (an archived run kept it).
+        self.assertIn(ticks, runner.safe_serial_evidence(serial))
         # The stage's tick line never passes in another stage.
         with self.assertRaises(ValueError):
             runner.evaluate("normal", transcript("normal").replace(
