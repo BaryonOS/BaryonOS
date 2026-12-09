@@ -8,13 +8,14 @@ local denylist, a DER private-key check and a key-file name check. ZIP members a
 
 Findings print `path: rule` and never the matched value. Fail closed: a finding, a file over the size
 cap, an unreadable file or any unexpected error exits 1. The CI runner's own home (`--runner-home`,
-for example /home/runner) is not private. MAC, IP and serial rules stay with the diff scan: evidence
-logs legitimately hold version numbers and emulator addresses that those rules would flag.
+for example /home/runner) is not private. MAC addresses, IP addresses and serials fail too (guard and
+owner decision on #948), except the built-in QEMU and documentation values in `_ignored` below.
 """
 
 import argparse
 import glob
 import io
+import ipaddress
 import os
 import re
 import sys
@@ -26,7 +27,35 @@ import privacy_diff_scan as diff_scan  # noqa: E402
 
 # 128 MiB per file or ZIP member, read whole; larger files are refused (fail closed), never skipped.
 MAX_FILE_BYTES = 128 * 1024 * 1024
-TEXT_RULES = ("home-path", "windows-user-path", "macos-user-path", "key-material")
+# Built-in allowlist for evidence, narrower than the diff scan's: QEMU's slirp network, loopback and the
+# documentation ranges (RFC 5737, RFC 3849). Anything else that parses as an address fails.
+ALLOWED_NETWORKS = [ipaddress.ip_network(net) for net in (
+    "10.0.2.0/24", "127.0.0.0/8", "::1/128", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")]
+QEMU_OUI = bytes.fromhex("525400")
+# The fixed locally administered MAC that tools/run_*.py give QEMU's virtio-net device.
+QEMU_FIXTURE_MACS = {"020000000007"}
+# Known synthetic serials in committed evidence, beyond the diff scan's placeholder/test/qemu values.
+FIXTURE_SERIALS: set[str] = set()
+
+
+def _ignored(rule: str, value: str) -> bool:
+    if rule == "mac-address":
+        digits = re.sub("[^0-9a-f]", "", value.lower())
+        return bytes.fromhex(digits)[:3] == QEMU_OUI or digits in QEMU_FIXTURE_MACS
+    if rule == "private-ip":
+        try:
+            address = ipaddress.ip_address(value if ":" in value else ".".join(str(int(o)) for o in value.split(".")))
+        except ValueError:
+            return True  # versions and other dotted numbers are not addresses
+        if any(address in network for network in ALLOWED_NETWORKS):
+            return True
+        # QEMU's default IPv6 link-local address: fe80::/64 with the EUI-64 of a 52:54:00 MAC.
+        packed = address.packed
+        return (address in ipaddress.ip_network("fe80::/64") and packed[8:11] == bytes.fromhex("505400")
+                and packed[11:13] == b"\xff\xfe")
+    if rule == "serial-field":
+        return diff_scan._ignored(rule, value) or value in FIXTURE_SERIALS
+    return diff_scan._ignored(rule, value)
 KEY_FILE_NAME = re.compile(r"(?i)\.(?:der|pem|key|p8|pk8|p12|pfx|seed)$|^\.env")
 # DER private keys at the start of a file: PKCS#8 (version 0/1, then an AlgorithmIdentifier), PKCS#1 RSA
 # (version 0, then the modulus INTEGER) and SEC1 EC (version 1, then the private-key OCTET STRING).
@@ -56,13 +85,12 @@ class Scanner:
     def _text_rules(self, label: str, text: str) -> set[str]:
         if self.runner_home:
             text = text.replace(self.runner_home, "/home/runner")
-        # The diff scan's own tables and ignore/allowlist logic, limited to TEXT_RULES: running its IP, MAC
-        # and serial patterns as well (scan_line) made a 50 MB evidence tree about three times slower.
+        # The diff scan's own rule tables and reviewed allowlist, with the evidence ignore list above.
         found = set()
-        for rule in TEXT_RULES:
-            for match in (m for pattern in diff_scan.RULES[rule] for m in pattern.finditer(text)):
+        for rule, patterns in diff_scan.RULES.items():
+            for match in (m for pattern in patterns for m in pattern.finditer(text)):
                 value = match.group(1) if match.groups() else match.group(0)
-                if not diff_scan._ignored(rule, value) and not diff_scan._allowed(self.entries, rule, label, value):
+                if not _ignored(rule, value) and not diff_scan._allowed(self.entries, rule, label, value):
                     found.add(rule)
                     break
         lowered = text.lower()

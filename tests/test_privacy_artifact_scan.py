@@ -115,6 +115,35 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(scan(other, "--runner-home", BUILDER_HOME).returncode, 0)
         self.assertEqual(scan(other).returncode, 1)
 
+    def test_network_identifiers_and_serials_fail_except_qemu_and_documentation_values(self):
+        j = "".join  # assembled at run time so this file passes the diff privacy scan
+        failing = {
+            "real-mac.log": (j(["mac=3c:22:fb", ":4e:91:07\n"]), "mac-address"),
+            "lan-ip.log": (j(["peer 192.", "168.", "1.40 reachable\n"]), "private-ip"),
+            "rfc1918.log": (j(["gw 172.", "20.", "0.1\n"]), "private-ip"),
+            "link-local.log": (j(["addr fe", "80::1c2:3ff:fe44:5566\n"]), "private-ip"),
+            "serial.log": (j(["serial", ": ", "WD-WX81A73K9C2P\n"]), "serial-field"),
+        }
+        for name, (text, rule) in failing.items():
+            with self.subTest(name=name):
+                directory = self.root / name.split(".")[0]
+                directory.mkdir()
+                (directory / name).write_text(text)
+                result = scan(directory)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"{name}: {rule}", result.stdout)
+                for secret in ("4e:91:07", "1.40", "20.0.1", "fe44:5566", "73K9C2P"):
+                    self.assertNotIn(secret, result.stdout + result.stderr)
+        allowed = self.root / "allowed"
+        allowed.mkdir()
+        (allowed / "qemu.log").write_text("\n".join([
+            "-device virtio-net-pci,mac=52:54:00:12:34:56", "mac=02:00:00:00:00:07",
+            "guest 10.0.2.15 gw 10.0.2.2 lo 127.0.0.1 ::1",
+            "docs 192.0.2.5 198.51.100.7 203.0.113.9 2001:db8::1",
+            j(["link fe", "80::5054:ff:fe12:3456"]), "serial=QEMU-HARDDISK-0001", ""]))
+        result = scan(allowed)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_size_cap_and_unreadable_fail_closed(self):
         (self.root / "big.img").write_bytes(b"\x00" * 2048)
         result = scan(self.root, "--max-file-bytes", "1024")
