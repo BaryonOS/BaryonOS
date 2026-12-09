@@ -1,0 +1,389 @@
+{
+  "schema": "baryonos.j10-contributor-history.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "profile": "native-system-materiaal",
+  "basis": "302 candidate paths in j10-project-license-scope.json at the selected source commit",
+  "candidate_paths": 302,
+  "history_identity_count": 4,
+  "identities": [
+    {
+      "label": "source-head-identity",
+      "representative_commit": "0256d5ca9ce9b101e7e56576c8ccda7cd6eb09c2",
+      "history_commit_count": 118,
+      "candidate_paths_touched": 296,
+      "current_lines_in_other_touched_paths": 43838
+    },
+    {
+      "label": "history-identity-1",
+      "representative_commit": "09238416543417ae03b2d80e6767f386e82e6f21",
+      "history_commit_count": 40,
+      "candidate_paths_touched": 49,
+      "current_lines_in_other_touched_paths": 9458
+    },
+    {
+      "label": "history-identity-2",
+      "representative_commit": "5456296bbe5d0497a4a59388e421ad78945566d5",
+      "history_commit_count": 1,
+      "candidate_paths_touched": 1,
+      "current_lines_in_other_touched_paths": 45
+    },
+    {
+      "label": "history-identity-3",
+      "representative_commit": "b42c6e00d823615f51d90a043ebe2c8fb983bc4a",
+      "history_commit_count": 5,
+      "candidate_paths_touched": 9,
+      "current_lines_in_other_touched_paths": 86
+    }
+  ],
+  "paths_with_history_from_other_identities": [
+    "boot/loader/Cargo.toml",
+    "boot/loader/src/main_default.rs",
+    "boot/loader/src/serial.rs",
+    "boot/loader/src/tpm_hauth.rs",
+    "boot/loader/src/tpm_probe.rs",
+    "crates/capability-core/src/anchor_completion.rs",
+    "crates/capability-core/src/lib.rs",
+    "crates/capability-core/src/snapshot_tests.rs",
+    "crates/capability-core/src/tests.rs",
+    "crates/kernel-core/src/artifact.rs",
+    "crates/kernel-core/src/keylock.rs",
+    "crates/kernel-core/src/lib.rs",
+    "crates/kernel-core/src/user.rs",
+    "drivers/usb/src/boot.rs",
+    "kernel/Cargo.toml",
+    "kernel/src/m2/arch.rs",
+    "kernel/src/m2/m3.rs",
+    "kernel/src/m2/m3/ai_artifact.rs",
+    "kernel/src/m2/m3/ai_job.rs",
+    "kernel/src/m2/m3/fpu.rs",
+    "kernel/src/m2/m3/keyring.rs",
+    "kernel/src/m2/m3/m4.rs",
+    "kernel/src/m2/m3/nas.rs",
+    "kernel/src/m2/m3/network.rs",
+    "kernel/src/m2/m3/network_dhcp.rs",
+    "kernel/src/m2/m3/network_service.rs",
+    "kernel/src/m2/m3/session.rs",
+    "kernel/src/m2/m3/session_fixture.rs",
+    "kernel/src/m2/m3/system.rs",
+    "kernel/src/m2/m3/system_lock.rs",
+    "kernel/src/m2/m3/task_grant.rs",
+    "kernel/src/m2/m3/task_grant_volume.rs",
+    "kernel/src/m2/m3/volume.rs",
+    "kernel/src/m2/m3/window_session.rs",
+    "kernel/src/m2/paging.rs",
+    "kernel/src/main.rs",
+    "sdk/document-session/src/volume.rs",
+    "sdk/examples/compositor/Cargo.toml",
+    "sdk/examples/compositor/src/chrome.rs",
+    "sdk/examples/keyring/Cargo.toml",
+    "sdk/examples/keyring/src/service.rs",
+    "sdk/examples/materiaal/linker.ld",
+    "sdk/examples/materiaal/src/lib.rs",
+    "sdk/examples/materiaal/src/main.rs",
+    "sdk/examples/volume-docs/src/app.rs",
+    "sdk/runtime/src/lib.rs",
+    "sdk/runtime/src/native.rs",
+    "services/keyring/Cargo.toml",
+    "services/keyring/src/lib.rs",
+    "services/keyring/src/persistent.rs",
+    "services/keyring/src/random.rs",
+    "services/keyring/src/records.rs",
+    "services/volume/src/lib.rs",
+    "services/volume/src/service.rs",
+    "ui/native/Cargo.toml",
+    "ui/native/src/controller.rs",
+    "ui/native/src/render.rs",
+    "ui/surface-protocol/src/client.rs"
+  ],
+  "paths_with_current_lines_from_other_identities": [
+    "boot/loader/Cargo.toml",
+    "boot/loader/src/main_default.rs",
+    "boot/loader/src/serial.rs",
+    "boot/loader/src/tpm_hauth.rs",
+    "boot/loader/src/tpm_probe.rs",
+    "crates/capability-core/src/anchor_completion.rs",
+    "crates/capability-core/src/lib.rs",
+    "crates/capability-core/src/snapshot_tests.rs",
+    "crates/capability-core/src/tests.rs",
+    "crates/kernel-core/src/artifact.rs",
+    "crates/kernel-core/src/keylock.rs",
+    "crates/kernel-core/src/lib.rs",
+    "crates/kernel-core/src/user.rs",
+    "drivers/usb/src/boot.rs",
+    "kernel/Cargo.toml",
+    "kernel/src/m2/arch.rs",
+    "kernel/src/m2/m3.rs",
+    "kernel/src/m2/m3/ai_artifact.rs",
+    "kernel/src/m2/m3/ai_job.rs",
+    "kernel/src/m2/m3/fpu.rs",
+    "kernel/src/m2/m3/keyring.rs",
+    "kernel/src/m2/m3/m4.rs",
+    "kernel/src/m2/m3/nas.rs",
+    "kernel/src/m2/m3/network.rs",
+    "kernel/src/m2/m3/network_dhcp.rs",
+    "kernel/src/m2/m3/network_service.rs",
+    "kernel/src/m2/m3/session.rs",
+    "kernel/src/m2/m3/session_fixture.rs",
+    "kernel/src/m2/m3/system.rs",
+    "kernel/src/m2/m3/system_lock.rs",
+    "kernel/src/m2/m3/task_grant.rs",
+    "kernel/src/m2/m3/task_grant_volume.rs",
+    "kernel/src/m2/m3/volume.rs",
+    "kernel/src/m2/m3/window_session.rs",
+    "kernel/src/m2/paging.rs",
+    "kernel/src/main.rs",
+    "sdk/document-session/src/volume.rs",
+    "sdk/examples/compositor/Cargo.toml",
+    "sdk/examples/compositor/src/chrome.rs",
+    "sdk/examples/keyring/Cargo.toml",
+    "sdk/examples/keyring/src/service.rs",
+    "sdk/examples/materiaal/linker.ld",
+    "sdk/examples/materiaal/src/lib.rs",
+    "sdk/examples/materiaal/src/main.rs",
+    "sdk/examples/volume-docs/src/app.rs",
+    "sdk/runtime/src/lib.rs",
+    "sdk/runtime/src/native.rs",
+    "services/keyring/Cargo.toml",
+    "services/keyring/src/lib.rs",
+    "services/keyring/src/persistent.rs",
+    "services/keyring/src/random.rs",
+    "services/keyring/src/records.rs",
+    "services/volume/src/lib.rs",
+    "services/volume/src/service.rs",
+    "ui/native/Cargo.toml",
+    "ui/native/src/controller.rs",
+    "ui/native/src/render.rs",
+    "ui/surface-protocol/src/client.rs"
+  ],
+  "current_line_counts_by_path": {
+    "boot/loader/Cargo.toml": {
+      "history-identity-1": 9,
+      "history-identity-3": 1,
+      "source-head-identity": 34
+    },
+    "boot/loader/src/main_default.rs": {
+      "history-identity-1": 9,
+      "source-head-identity": 819
+    },
+    "boot/loader/src/serial.rs": {
+      "history-identity-1": 9,
+      "source-head-identity": 100
+    },
+    "boot/loader/src/tpm_hauth.rs": {
+      "history-identity-1": 524
+    },
+    "boot/loader/src/tpm_probe.rs": {
+      "history-identity-1": 199
+    },
+    "crates/capability-core/src/anchor_completion.rs": {
+      "history-identity-1": 659
+    },
+    "crates/capability-core/src/lib.rs": {
+      "history-identity-1": 767,
+      "source-head-identity": 3923
+    },
+    "crates/capability-core/src/snapshot_tests.rs": {
+      "history-identity-1": 1,
+      "source-head-identity": 225
+    },
+    "crates/capability-core/src/tests.rs": {
+      "history-identity-1": 658,
+      "source-head-identity": 2038
+    },
+    "crates/kernel-core/src/artifact.rs": {
+      "history-identity-1": 802,
+      "source-head-identity": 342
+    },
+    "crates/kernel-core/src/keylock.rs": {
+      "history-identity-1": 70
+    },
+    "crates/kernel-core/src/lib.rs": {
+      "history-identity-1": 119,
+      "source-head-identity": 716
+    },
+    "crates/kernel-core/src/user.rs": {
+      "history-identity-1": 133,
+      "source-head-identity": 476
+    },
+    "drivers/usb/src/boot.rs": {
+      "history-identity-2": 45,
+      "source-head-identity": 172
+    },
+    "kernel/Cargo.toml": {
+      "history-identity-1": 57,
+      "source-head-identity": 488
+    },
+    "kernel/src/m2/arch.rs": {
+      "history-identity-1": 26,
+      "source-head-identity": 828
+    },
+    "kernel/src/m2/m3.rs": {
+      "history-identity-1": 188,
+      "source-head-identity": 3532
+    },
+    "kernel/src/m2/m3/ai_artifact.rs": {
+      "history-identity-1": 1264,
+      "source-head-identity": 496
+    },
+    "kernel/src/m2/m3/ai_job.rs": {
+      "history-identity-1": 295,
+      "source-head-identity": 68
+    },
+    "kernel/src/m2/m3/fpu.rs": {
+      "history-identity-1": 16,
+      "source-head-identity": 336
+    },
+    "kernel/src/m2/m3/keyring.rs": {
+      "history-identity-1": 139,
+      "source-head-identity": 1655
+    },
+    "kernel/src/m2/m3/m4.rs": {
+      "history-identity-1": 15,
+      "source-head-identity": 1139
+    },
+    "kernel/src/m2/m3/nas.rs": {
+      "history-identity-1": 80,
+      "source-head-identity": 792
+    },
+    "kernel/src/m2/m3/network.rs": {
+      "history-identity-1": 253,
+      "source-head-identity": 1200
+    },
+    "kernel/src/m2/m3/network_dhcp.rs": {
+      "history-identity-1": 146,
+      "source-head-identity": 400
+    },
+    "kernel/src/m2/m3/network_service.rs": {
+      "history-identity-1": 6,
+      "source-head-identity": 832
+    },
+    "kernel/src/m2/m3/session.rs": {
+      "history-identity-1": 108,
+      "source-head-identity": 148
+    },
+    "kernel/src/m2/m3/session_fixture.rs": {
+      "history-identity-1": 245
+    },
+    "kernel/src/m2/m3/system.rs": {
+      "history-identity-1": 212,
+      "source-head-identity": 1675
+    },
+    "kernel/src/m2/m3/system_lock.rs": {
+      "history-identity-1": 502
+    },
+    "kernel/src/m2/m3/task_grant.rs": {
+      "history-identity-1": 106,
+      "source-head-identity": 338
+    },
+    "kernel/src/m2/m3/task_grant_volume.rs": {
+      "history-identity-1": 533,
+      "source-head-identity": 205
+    },
+    "kernel/src/m2/m3/volume.rs": {
+      "history-identity-1": 171,
+      "source-head-identity": 2655
+    },
+    "kernel/src/m2/m3/window_session.rs": {
+      "history-identity-1": 7,
+      "source-head-identity": 1066
+    },
+    "kernel/src/m2/paging.rs": {
+      "history-identity-1": 174,
+      "source-head-identity": 1147
+    },
+    "kernel/src/main.rs": {
+      "history-identity-1": 1,
+      "source-head-identity": 385
+    },
+    "sdk/document-session/src/volume.rs": {
+      "history-identity-1": 6,
+      "source-head-identity": 1112
+    },
+    "sdk/examples/compositor/Cargo.toml": {
+      "history-identity-3": 1,
+      "source-head-identity": 39
+    },
+    "sdk/examples/compositor/src/chrome.rs": {
+      "history-identity-3": 3,
+      "source-head-identity": 227
+    },
+    "sdk/examples/keyring/Cargo.toml": {
+      "history-identity-1": 2,
+      "source-head-identity": 26
+    },
+    "sdk/examples/keyring/src/service.rs": {
+      "history-identity-1": 6,
+      "source-head-identity": 822
+    },
+    "sdk/examples/materiaal/linker.ld": {
+      "history-identity-1": 3,
+      "source-head-identity": 23
+    },
+    "sdk/examples/materiaal/src/lib.rs": {
+      "history-identity-1": 59,
+      "source-head-identity": 717
+    },
+    "sdk/examples/materiaal/src/main.rs": {
+      "history-identity-1": 5,
+      "source-head-identity": 354
+    },
+    "sdk/examples/volume-docs/src/app.rs": {
+      "history-identity-1": 87,
+      "source-head-identity": 1814
+    },
+    "sdk/runtime/src/lib.rs": {
+      "history-identity-1": 71,
+      "source-head-identity": 333
+    },
+    "sdk/runtime/src/native.rs": {
+      "history-identity-1": 54,
+      "source-head-identity": 518
+    },
+    "services/keyring/Cargo.toml": {
+      "history-identity-3": 12,
+      "source-head-identity": 18
+    },
+    "services/keyring/src/lib.rs": {
+      "history-identity-3": 42,
+      "source-head-identity": 576
+    },
+    "services/keyring/src/persistent.rs": {
+      "history-identity-3": 10,
+      "source-head-identity": 399
+    },
+    "services/keyring/src/random.rs": {
+      "history-identity-3": 1,
+      "source-head-identity": 239
+    },
+    "services/keyring/src/records.rs": {
+      "history-identity-3": 15,
+      "source-head-identity": 162
+    },
+    "services/volume/src/lib.rs": {
+      "history-identity-1": 9,
+      "source-head-identity": 144
+    },
+    "services/volume/src/service.rs": {
+      "history-identity-1": 380,
+      "source-head-identity": 1693
+    },
+    "ui/native/Cargo.toml": {
+      "history-identity-3": 1,
+      "source-head-identity": 33
+    },
+    "ui/native/src/controller.rs": {
+      "history-identity-1": 33,
+      "source-head-identity": 2302
+    },
+    "ui/native/src/render.rs": {
+      "history-identity-1": 132,
+      "source-head-identity": 3457
+    },
+    "ui/surface-protocol/src/client.rs": {
+      "history-identity-1": 108,
+      "source-head-identity": 600
+    }
+  },
+  "disposition": "Git history and blame do not establish contributor consent, assignment, originality or licence authority. Obtain source/rights evidence for the listed paths; replace material whose provenance cannot be shown.",
+  "evidence_limit": "Candidate Cargo reachability can overcount the image. Non-head Git identities may be bots or authorised contributors; source-head identity also does not prove legal ownership. Renames, copied material and AI-assisted origin require separate evidence."
+}

@@ -42,6 +42,14 @@
 //! one entry per ask (sender, op, object, prompted flag at bit 8, status),
 //! 624 dialog messages refused; 512 a TEST-only shortened prompt deadline
 //! (timeout case; it can only shorten the product value).
+//! A03 KS (`test-task-grant-volume-ks*` builds only, #536): a non-zero
+//! kernel-written word 720 selects `serve_ks` instead of the fixed script.
+//! The broker then also sweeps after each served request. Words: 728 step
+//! flag, 736/744/752 grants retired at use, by the sweep and by
+//! `retire_process`, 760/768 live grants after probe gates 1 and 2 (KS1) or
+//! after steps (a) and (b) (KS3/KS4). KS5 word 776 records the actual
+//! request's forged claimed actor without granting it authority. N5B word
+//! 784 is a kernel-controlled gate before dequeuing a pre-retirement READ.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("task-grant-broker is only for the Baryon OS x86_64-unknown-none target");
@@ -51,6 +59,7 @@ mod support;
 
 use nieuw_os_sdk_runtime::{
     native, Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
+    IPC_WAIT_HORIZON_TICKS,
 };
 use nieuw_os_task_grant_broker_example::dialog::{
     encode_prompt, Decided, Denials, Dialog, Grant, Session, OP_ASK,
@@ -83,6 +92,18 @@ const DECISION_RECV: u64 = 504;
 const TEST_DEADLINE: u64 = 512;
 const DIALOG_REFUSED: u64 = 624;
 const ASK_LOG: u64 = 640;
+/// KS words (K c7389702357 item 7); gate word 16 stays 0 in KS.
+const KS_CASE: u64 = 720;
+const KS_STEP: u64 = 728;
+const KS_AT_USE: u64 = 736;
+const KS_SWEPT: u64 = 744;
+const KS_GONE: u64 = 752;
+const KS_LIVE: u64 = 760;
+const KS_CLAIM: u64 = 776;
+const KS_N5B: u64 = 0x5b;
+const KS_N15: u64 = 0x15;
+const KS_I5: u64 = 0x1f;
+const KS_GATE: u64 = 784;
 
 /// A03-T2c-2: volume domain-0 transport over kernel IPC (settings-volume
 /// pattern). Replies count only from the volume service PID; nothing is resent.
@@ -471,6 +492,9 @@ fn run() -> Result<(), ()> {
     for _ in 0..100_000 {
         if support::word(416) == 1 {
             session_probe::broker()?;
+            if support::word(KS_CASE) != 0 {
+                return serve_ks(broker, owner, helper, observe);
+            }
             return serve(broker, owner, helper, Some(observe));
         }
         support::tick();
@@ -613,6 +637,210 @@ fn serve<T: Transport>(
             _ => {}
         }
     }
+    support::put(40, 1);
+    Ok(())
+}
+
+/// Grant-retirement note section 2 item 2: one `session_query` per live
+/// session-bound grant; none when no grant is live.
+fn sweep<T: Transport>(broker: &mut Broker<T>, observe: u64) {
+    let retired = broker.sweep(|key| native::session_query(observe, key).ok());
+    support::put(KS_SWEPT, support::word(KS_SWEPT) + retired);
+}
+
+/// One request from `expected` on the session path, logged at `index` like
+/// `serve`, then the sweep. Grants retired at use are the sender's live
+/// grants lost during the decision (KS sends READ requests only).
+fn serve_one<T: Transport>(
+    broker: &mut Broker<T>,
+    observe: u64,
+    requests: ReceiveEndpoint,
+    (expected, reply): (u64, SendEndpoint),
+    index: u64,
+) -> Result<(), ()> {
+    let message = support::receive(requests)?;
+    let sender = message.sender();
+    let request = if message.cap_count() == 0 && message.tag() == TAG {
+        decode_request(message.payload())
+    } else {
+        let _ = native::close_received_caps(&message);
+        None
+    };
+    let Some(request) = request.filter(|_| sender == expected) else {
+        return Err(());
+    };
+    support::put(KS_CLAIM, request.claimed_actor);
+    if request.claimed_actor != sender {
+        bump(216);
+    }
+    let before = broker.live_grants(sender);
+    let calls = support::word(VOLUME_CALLS);
+    let (status, data, length) = decide(broker, Some(observe), sender, request);
+    support::put(VOLUME_LOG + index * 8, support::word(VOLUME_CALLS) - calls);
+    let lost = before.saturating_sub(broker.live_grants(sender));
+    support::put(KS_AT_USE, support::word(KS_AT_USE) + lost);
+    match (status, request.op) {
+        (STATUS_OK, OP_READ) => bump(192),
+        (STATUS_DENIED, _) => bump(200),
+        _ => {}
+    }
+    support::put(
+        LOG + index * 8,
+        (sender << 32) | (request.op << 24) | ((request.object & 0xff) << 16) | status,
+    );
+    deliver(
+        broker,
+        sender,
+        reply,
+        &encode_reply(status, &data[..length]),
+    )?;
+    sweep(broker, observe);
+    Ok(())
+}
+
+/// A03 KS script, selected by kernel word 720. KS1 sign-out (A c7389340632,
+/// client-gone first per K c7389702357, exactly 4 broker session calls):
+/// (a) the owner's READ on the setup grant, then the sweep; (b) the step flag
+/// lets the kernel cue the TEST service's `session_retire(K1)`, which reaps
+/// the owner. KS1 receives no message for (b). N5B holds a second capless
+/// owner READ in the queue until after that reap and grant retirement.
+fn serve_ks<T: Transport>(
+    mut broker: Broker<T>,
+    owner: u64,
+    helper: u64,
+    observe: u64,
+) -> Result<(), ()> {
+    let case = support::word(KS_CASE);
+    if !matches!(case, 1 | 3 | 4 | 5 | KS_N5B | KS_N15 | KS_I5) {
+        return Err(());
+    }
+    if case == KS_I5 {
+        // The I5 TEST service exits on the kernel's cue. No request or
+        // normal KS verdict is served in this expected-negative profile.
+        loop {
+            support::tick();
+            native::yield_now().map_err(|_| ())?;
+        }
+    }
+    let requests = ReceiveEndpoint::from_handle(endpoint(56)?);
+    let owner_reply = SendEndpoint::from_handle(endpoint(64)?);
+    let helper_reply = SendEndpoint::from_handle(endpoint(72)?);
+    // B I1: the broker's own issuer calls; the kernel gate answers NoSys.
+    let _ = native::session_open(0, 0);
+    let _ = native::session_set_state(0, 0, 0);
+    let _ = native::session_retire(0, 0);
+    apply_fixture(&mut broker, 96, Some(observe))?;
+    if matches!(case, 3 | 4) {
+        return lock_unlock(
+            broker,
+            (owner, owner_reply),
+            (helper, helper_reply),
+            observe,
+            requests,
+        );
+    }
+    if case == 5 {
+        return forged_identity(
+            broker,
+            (owner, owner_reply),
+            (helper, helper_reply),
+            observe,
+            requests,
+        );
+    }
+    serve_one(&mut broker, observe, requests, (owner, owner_reply), 0)?;
+    support::put(KS_LIVE, broker.live_grants(owner));
+    support::put(KS_STEP, 1);
+    let (gone, code) = wait_client_gone([(helper, helper_reply), (owner, owner_reply)])?;
+    if gone != owner {
+        return Err(());
+    }
+    support::put(EXIT_CODE, code as u64);
+    support::put(EXIT_PID, gone);
+    support::put(KS_GONE, broker.retire_process(owner).map_err(|_| ())?);
+    sweep(&mut broker, observe);
+    support::put(KS_LIVE + 8, broker.live_grants(owner));
+    if case == KS_N5B {
+        // The kernel has pinned the queued owner request both before and
+        // after session_retire, and opens this gate only after the owner has
+        // been reaped. The capless request keeps its original sender PID.
+        while support::word(KS_GATE) == 0 {
+            support::tick();
+            let now = native::monotonic_ticks().map_err(|_| ())?;
+            native::ipc_wait(&[], now + 1).map_err(|_| ())?;
+        }
+        serve_one(&mut broker, observe, requests, (owner, owner_reply), 1)?;
+        support::put(KS_STEP, 2);
+    }
+    deliver(
+        &mut broker,
+        helper,
+        helper_reply,
+        &encode_reply(STATUS_GO, &[]),
+    )?;
+    support::put(40, 1);
+    Ok(())
+}
+
+/// KS3/KS4: the kernel cues each owner READ after verifying the service's
+/// session transition. Each request is followed by a sweep before the next
+/// cue. KS3 retains the Locked grant; KS4 retires it after a peer switch.
+fn lock_unlock<T: Transport>(
+    mut broker: Broker<T>,
+    owner: (u64, SendEndpoint),
+    (helper, helper_reply): (u64, SendEndpoint),
+    observe: u64,
+    requests: ReceiveEndpoint,
+) -> Result<(), ()> {
+    for step in 0..2 {
+        // Each READ follows a kernel cue that takes ticks, longer than the
+        // spin of `support::receive`: sleep until the request is queued.
+        while native::ipc_wait(
+            &[WaitCondition::receive(requests)],
+            native::monotonic_ticks().map_err(|_| ())? + IPC_WAIT_HORIZON_TICKS,
+        )
+        .map_err(|_| ())?
+            == 0
+        {}
+        serve_one(&mut broker, observe, requests, owner, step)?;
+        support::put(KS_LIVE + step * 8, broker.live_grants(owner.0));
+        support::put(KS_STEP, step + 1);
+    }
+    deliver(
+        &mut broker,
+        helper,
+        helper_reply,
+        &encode_reply(STATUS_GO, &[]),
+    )?;
+    support::put(40, 1);
+    Ok(())
+}
+
+/// KS5: the helper's real sender PID and user-2 session remain authoritative
+/// even though the request claims the owner PID. The owner grant survives.
+fn forged_identity<T: Transport>(
+    mut broker: Broker<T>,
+    owner: (u64, SendEndpoint),
+    helper: (u64, SendEndpoint),
+    observe: u64,
+    requests: ReceiveEndpoint,
+) -> Result<(), ()> {
+    while native::ipc_wait(
+        &[WaitCondition::receive(requests)],
+        native::monotonic_ticks().map_err(|_| ())? + IPC_WAIT_HORIZON_TICKS,
+    )
+    .map_err(|_| ())?
+        == 0
+    {}
+    serve_one(&mut broker, observe, requests, helper, 0)?;
+    support::put(KS_LIVE, broker.live_grants(owner.0));
+    support::put(KS_STEP, 1);
+    deliver(
+        &mut broker,
+        helper.0,
+        helper.1,
+        &encode_reply(STATUS_GO, &[]),
+    )?;
     support::put(40, 1);
     Ok(())
 }

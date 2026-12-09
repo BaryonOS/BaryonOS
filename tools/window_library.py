@@ -32,15 +32,23 @@ READONLY_PHASES = ("readonly-list", "readonly-opened", "readonly-organize-denied
                    "readonly-edited", "readonly-save-denied", "readonly-restored",
                    "readonly-renamed", "readonly-rename-save-denied", "readonly-rename-restored")
 READONLY_FEATURE = "test-window-session-readonly"
+# U03 client read-only mode (#889): the client refuses edits itself, so no write
+# reaches the service. F2 and Ctrl+G refusals present no new frame, so their
+# ERRORS (3, 4) first appear on the frame after Esc (U trace, #494 c7547113082).
+READONLY_MODE_PHASES = ("readonly-mode-list", "readonly-mode-opened",
+                        "readonly-mode-typing-refused", "readonly-mode-save-refused")
+# No host frame exists for the list after Esc; it is checked by counters only.
+READONLY_MODE_ERRORS = 4
+READONLY_MODE_FEATURE = "test-window-session-readonly-mode"
 WRITABLE_FEATURE = "native-window-session-probe"
 # One refused organize, one refused content save and one refused rename-then-save,
 # each one controller error and one service rejection (a rename alone is draft-only).
 DENIED_ERRORS = 3
 
 
-def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
+def walkthrough(*, key, wait, cold: bool, readonly: bool = False, readonly_mode: bool = False) -> None:
     """Real keys only. Every checkpoint requires its entire exact app image."""
-    def checkpoint(name, *, contents=None, dirty=None, saves=None, errors=0):
+    def checkpoint(name, *, contents=None, dirty=None, saves=None, errors=0, oracle=True):
         def ready(raw, state):
             if not all(state.values()):
                 return False
@@ -55,7 +63,7 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
                 return False
             return ((dirty is None or current["DIRTY"] == dirty)
                     and (saves is None or current["SAVE_ACKS"] == saves))
-        return wait(name, ready, name)
+        return wait(name, ready, name if oracle else None)
 
     def text(value):
         for character in value:
@@ -70,6 +78,19 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
             else:
                 raise ValueError("Unsupported synthetic test character")
 
+    if readonly_mode:
+        # Each refusal is local to the client: ERRORS rises, the draft stays clean.
+        checkpoint("readonly-mode-list", dirty=0, saves=0)
+        key("ctrl", "f"); text("reis"); key("ret")
+        checkpoint("readonly-mode-opened", contents=ORIGINAL, dirty=0, saves=0)
+        key("x")
+        checkpoint("readonly-mode-typing-refused", contents=ORIGINAL, dirty=0, saves=0, errors=1)
+        key("ctrl", "s")
+        checkpoint("readonly-mode-save-refused", contents=ORIGINAL, dirty=0, saves=0, errors=2)
+        key("f2"); key("ctrl", "g"); key("esc")
+        checkpoint("readonly-mode-rename-organize-refused", dirty=0, saves=0,
+                   errors=READONLY_MODE_ERRORS, oracle=False)
+        return
     if readonly:
         # Every write below is a real keystroke the volume service must refuse; the
         # document on disk stays the parent's restored revision (disk_oracle).
@@ -260,7 +281,7 @@ def readonly_counters(raw: bytes) -> dict:
     return found
 
 
-def readonly_oracle(raw: bytes, parent: dict, image: bytes) -> dict:
+def readonly_oracle(raw: bytes, parent: dict, image: bytes, *, mode: bool = False) -> dict:
     """Kernel counters read back from the live volume service and the stopped disk.
 
     The disk comparison is independent of the guest: it hashes the stopped image
@@ -272,16 +293,25 @@ def readonly_oracle(raw: bytes, parent: dict, image: bytes) -> dict:
     expected = {"WINDOW:VOLUME:READ_ONLY": 1, "WINDOW:VOLUME:COMMITS": 0,
                 "WINDOW:VOLUME:UNKNOWN": 0, "WINDOW:VOLUME:UNCERTAIN": 0,
                 "WINDOW:BLOCK:WRITES": 0, "WINDOW:BLOCK:FLUSHES": 0}
+    # Client mode: nothing may reach the service, so it rejects nothing.
+    rejected = 0 if mode else DENIED_ERRORS
+    if mode:
+        expected.update({"WINDOW:CLIENT_MODE:MATERIAL_READ_ONLY": 1, "WINDOW:CLIENT_MODE:SERVICE_READ_ONLY": 1})
+        for marker in (b"WINDOW:CLIENT_MODE:BOOTSTRAP:PASS\n", b"WINDOW:CLIENT_MODE:READ_ONLY:PASS\n"):
+            if marker not in raw:
+                raise ValueError("Missing client read-only marker " + marker.decode("ascii").strip())
+        if not counters.get("WINDOW:BLOCK:READS"):
+            raise ValueError("The client read-only run never read the volume")
     wrong = {name: {"expected": value, "actual": counters.get(name)}
              for name, value in expected.items() if counters.get(name) != value}
     if wrong:
         raise ValueError("Read-only kernel counters differ from the refusal oracle: " + repr(wrong))
-    if counters.get("WINDOW:VOLUME:REJECTED") != DENIED_ERRORS:
+    if counters.get("WINDOW:VOLUME:REJECTED") != rejected:
         raise ValueError("The volume service did not refuse exactly the attempted writes: "
-                         f"REJECTED={counters.get('WINDOW:VOLUME:REJECTED')}, expected {DENIED_ERRORS}")
+                         f"REJECTED={counters.get('WINDOW:VOLUME:REJECTED')}, expected {rejected}")
     if image != parent["image"] or sha256_bytes(image) != parent["volume_sha256"]:
         raise ValueError("A refused write changed the disk image")
     disk_oracle(image)
     return {"counters": {name: counters[name] for name in sorted(counters)
-                         if name.startswith(("WINDOW:VOLUME:", "WINDOW:BLOCK:"))},
-            "disk_sha256": parent["volume_sha256"], "denied_errors": DENIED_ERRORS}
+                         if name.startswith(("WINDOW:VOLUME:", "WINDOW:BLOCK:", "WINDOW:CLIENT_MODE:"))},
+            "disk_sha256": parent["volume_sha256"], "denied_errors": rejected}

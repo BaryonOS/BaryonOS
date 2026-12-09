@@ -1,0 +1,25 @@
+{
+  "build_profile": "QEMU=y ROM_SIZE=256",
+  "compiled_object_symbols": [
+    "LzmaDecode",
+    "LzmaDecodeProperties"
+  ],
+  "component": "SeaBIOS 1.16.3-2 LZMA decoder in bios-256k.bin",
+  "coreboot": false,
+  "coreboot_flash": false,
+  "linked_rom_object_symbols": [],
+  "published_rom_lzma_inclusion": "not yet determinable",
+  "published_rom_sha256": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+  "rebuilt_rom_matches_published": false,
+  "rebuilt_rom_sha256": "f8fc879aba6ddb0612cdbcf20284fc5646b1d86d3967581a1b9e218c425caac0",
+  "source_call_sites": [
+    {
+      "line": 287,
+      "path": "src/fw/coreboot.c"
+    },
+    {
+      "line": 306,
+      "path": "src/fw/coreboot.c"
+    }
+  ]
+}

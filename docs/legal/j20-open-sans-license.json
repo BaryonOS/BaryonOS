@@ -1,0 +1,44 @@
+{
+  "schema": "baryonos.j20-open-sans-license.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "artifact_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
+  "upstream_source": {
+    "package": "Debian fonts-open-sans 1.11-2",
+    "licence_url": "https://sources.debian.org/data/main/f/fonts-open-sans/1.11-2/Apache%20License.txt",
+    "copyright_url": "https://sources.debian.org/data/main/f/fonts-open-sans/1.11-2/debian/copyright",
+    "licence_sha256": "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b",
+    "licence_bytes": 11323,
+    "preserved_original_path": "docs/legal/j20-open-sans-apache-source.txt"
+  },
+  "font_name_tables": {
+    "regular": {
+      "sha256": "e64e508b2aa2880f907e470c4550980ec4c0694d103a43f36150ac3f93189bee",
+      "copyright": "Digitized data copyright © 2010-2011, Google Corporation.",
+      "version": "Version 1.10",
+      "licence": "Licensed under the Apache License, Version 2.0",
+      "licence_url": "http://www.apache.org/licenses/LICENSE-2.0"
+    },
+    "semibold": {
+      "sha256": "aa3b0ef53db12e3d45094030cac0e69d384e44cc5978643dd4390041cad546e2",
+      "copyright": "Digitized data copyright © 2011, Google Corporation.",
+      "version": "Version 1.10",
+      "licence": "Licensed under the Apache License, Version 2.0",
+      "licence_url": "http://www.apache.org/licenses/LICENSE-2.0"
+    }
+  },
+  "package_licence": {
+    "path": "licenses/OpenSans-Apache-2.0.txt",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "bytes": 11358,
+    "byte_identical_to_original": false,
+    "word_sequence_identical_to_original": true
+  },
+  "package_notice": {
+    "path": "licenses/OpenSans-NOTICE.md",
+    "sha256": "f3ee0ff13a7775d229172de16453ef0adbaf1536732a5bcbc98d93960db67077",
+    "referenced_licence_path": "licenses/Apache-2.0.txt",
+    "referenced_path_present": false,
+    "actual_licence_path": "licenses/OpenSans-Apache-2.0.txt"
+  },
+  "evidence_limit": "This checks the two exact Open Sans TTFs and selected ZIP. The copy differs from Debian's source licence only in formatting, so byte inequality alone does not establish an Apache-2.0 section 4 violation. The notice link is absent from the ZIP. A corrected package and all other component duties remain unverified."
+}

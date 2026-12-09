@@ -286,51 +286,72 @@ class VolumeFaultOracleTests(unittest.TestCase):
 
 OFFER = bytes([0xD3]) * 32
 OTHER = bytes([0xE4]) * 32
+WITHDRAWN = bytes([0xF5]) * 32
 
 
-def invite_refusal_snapshot(*, core=4, statuses=(2, 1), nonce=OFFER, expires=6107,
-                            epoch=1, quota=128, guest=12, object_revision=0):
-    """Independent copy of the R41 two-namespace layout (not the oracle's)."""
+def invite_refusal_snapshot(*, core=6, statuses=(2, 1, 3), nonce=OFFER, expires=6107,
+                            epoch=1, quota=128, guest=12, object_revision=0,
+                            withdrawn_epoch=2, withdrawn_nonce=bytes(32),
+                            withdrawn_expires=0, withdrawn_id=WITHDRAWN):
+    """Independent copy of the R41 three-namespace layout (not the oracle's):
+    A Active, B Offered, and the S5 withdrawn offer C."""
     raw = bytearray(17216)
     raw[:8] = b"NOSNAS01"
     struct.pack_into("<H", raw, 8, 1)
     struct.pack_into("<Q", raw, 16, core)
     raw[24:56] = b"NOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
-    for index, (namespace, status) in enumerate(zip((NAMESPACE, OTHER), statuses)):
+    epochs = (epoch, epoch, withdrawn_epoch)
+    for index, (namespace, status) in enumerate(zip((NAMESPACE, OTHER, withdrawn_id), statuses)):
         at = 64 + index * 4288
         raw[at:at + 32] = namespace
         raw[at + 32] = status
-        struct.pack_into("<Q", raw, at + 40, epoch)
+        struct.pack_into("<Q", raw, at + 40, epochs[index])
         struct.pack_into("<I", raw, at + 48, quota)
         raw[at + 56:at + 88] = b"NOSPROC1" + guest.to_bytes(8, "little") + bytes(16)
     at = 64 + 4288
     raw[at + 88:at + 120] = nonce
     struct.pack_into("<Q", raw, at + 120, expires)
+    at = 64 + 2 * 4288
+    raw[at + 88:at + 120] = withdrawn_nonce
+    struct.pack_into("<Q", raw, at + 120, withdrawn_expires)
     struct.pack_into("<Q", raw, 64 + 128, object_revision)
     return bytes(raw)
 
 
-def invite_refusal_image(generation=7, retained=None, **changes):
+def invite_refusal_image(generation=11, retained=None, **changes):
     return interrupted_image("repair", current=invite_refusal_snapshot(**changes),
                              retained=retained, generation=generation)
 
 
 class InviteRefusalOracleTests(unittest.TestCase):
-    def test_accepted_and_still_offered_namespaces_pass(self):
+    def test_accepted_offered_and_withdrawn_namespaces_pass(self):
         report = oracle.check_invite_refusal_image(invite_refusal_image(), 11, 12)
         self.assertEqual((report["core_generation"], report["volume_generation"],
-                          report["status"], report["offer_expires_tick"]),
-                         (4, 7, ["Active", "Offered"], 6107))
+                          report["status"], report["epoch"], report["offer_expires_tick"]),
+                         (6, 11, ["Active", "Offered", "Revoked"], [1, 1, 2], 6107))
         self.assertNotIn(OFFER.hex(), json.dumps(report))
 
     def test_published_refusal_or_altered_rows_are_rejected(self):
         for label, image in [
-            ("extra publication", invite_refusal_image(generation=9, core=5)),
-            ("history kept", invite_refusal_image(retained=invite_refusal_snapshot(core=3))),
-            ("expired offer consumed", invite_refusal_image(statuses=(2, 2))),
-            ("accept lost", invite_refusal_image(statuses=(1, 1))),
+            ("extra publication", invite_refusal_image(generation=13, core=7)),
+            ("withdrawal not published", invite_refusal_image(generation=9, core=5,
+                                                               statuses=(2, 1, 1),
+                                                               withdrawn_epoch=1)),
+            ("history kept", invite_refusal_image(retained=invite_refusal_snapshot(core=5))),
+            ("expired offer consumed", invite_refusal_image(statuses=(2, 2, 3))),
+            ("accept lost", invite_refusal_image(statuses=(1, 1, 3))),
+            # R41/FR-P01-S5: the withdrawn offer accepted, kept, or half-cleared.
+            ("withdrawn offer accepted", invite_refusal_image(statuses=(2, 1, 2))),
+            ("withdrawal undone", invite_refusal_image(statuses=(2, 1, 1))),
+            ("withdrawn offer evicted", invite_refusal_image(statuses=(2, 1, 4))),
+            ("withdrawal epoch kept", invite_refusal_image(withdrawn_epoch=1)),
+            ("withdrawn nonce kept", invite_refusal_image(withdrawn_nonce=OFFER)),
+            ("withdrawn expiry kept", invite_refusal_image(withdrawn_expires=6107)),
+            ("withdrawn id reused", invite_refusal_image(withdrawn_id=OTHER)),
+            ("withdrawn row missing", invite_refusal_image(withdrawn_id=bytes(32))),
             ("nonce cleared", invite_refusal_image(nonce=bytes(32))),
             ("nonce is the id", invite_refusal_image(nonce=OTHER)),
+            ("nonce is another id", invite_refusal_image(nonce=WITHDRAWN)),
             ("expiry cleared", invite_refusal_image(expires=0)),
             ("expiry beyond the stage", invite_refusal_image(expires=26000)),
             ("epoch moved", invite_refusal_image(epoch=2)),

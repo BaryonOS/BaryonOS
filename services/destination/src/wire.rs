@@ -159,3 +159,28 @@ pub fn validate(body: &[u8; SIZE]) -> Result<Header, Status> {
         Err(Status::Invalid)
     }
 }
+
+/// Catalog v2 control operations (S09-CATALOG-V2 5.4); not admitted by
+/// [`validate`] until the service writes v2.
+pub const DELETE: u16 = 12;
+pub const RECORD_VERIFY: u16 = 14;
+
+/// DELETE origins in `count` (S09-CATALOG-V2 6): the user confirmed the entry
+/// in the trusted dialog, a retention policy, administrator space management.
+pub const ORIGIN_USER: u32 = 1;
+pub const ORIGIN_POLICY: u32 = 2;
+pub const ORIGIN_ADMIN: u32 = 3;
+
+/// Check 2 field rules of DELETE and RECORD-VERIFY at feature level 2
+/// (S09-CATALOG-V2 5.4, 6). `false` is `Invalid` -1; any other operation is
+/// `false`. DELETE carries the requester owner ID as its 16 data bytes.
+pub fn control_v2_fields(h: &Header) -> bool {
+    let common = h.entry != 0 && h.offset == 0 && h.name_length == 0 && h.aux == 0;
+    match h.operation {
+        DELETE => {
+            common && h.length as usize == ID && (ORIGIN_USER..=ORIGIN_ADMIN).contains(&h.count)
+        }
+        RECORD_VERIFY => common && h.length == 0 && h.count == 0,
+        _ => false,
+    }
+}

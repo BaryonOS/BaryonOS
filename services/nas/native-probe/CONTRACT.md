@@ -476,8 +476,8 @@ FR-P01 requires an old, reused or expired invitation to be refused. The
 host suite (`native-core/tests/authority.rs`) covers each refusal; stage 15
 (`test-system-nas-invite-refusal`, a writable new disk, four slots, no
 token channel) repeats them natively. The administrator invites the guest
-twice: A, then B. Each invitation keeps the product lifetime of 6000
-monotonic ticks. The administrator snapshots both rows with `UsageAt` and
+three times: A, B and, for R41/FR-P01-S5, C. Each invitation keeps the
+product lifetime of 6000 monotonic ticks. The administrator snapshots both rows with `UsageAt` and
 compares them after every refusal: the status, epoch, quota and usage must
 not move.
 
@@ -496,21 +496,36 @@ not move.
    the expiry, and presents B intact; the result is `Expired`. The
    administrator waits for that with `ipc_wait` on its coordination RECV,
    never by yield count, then requires B's row to be unchanged.
+5. Withdrawn offer (S5; host twin in #899): the administrator revokes C
+   while it is still `Offered`, before the guest acts. Its row must then be
+   exactly the offered row with the epoch one higher and `Revoked`. The
+   guest presents C exactly as delivered: `Accept` gives `Denied` and
+   `Open` gives `Denied`. The administrator re-reads C after the guest's
+   refusals and at the end; the row does not move.
 
-Counts (administrator, NAS, guest): (10, 1), (11, 6), (1, 5). The guest's
+Counts (administrator, NAS, guest): (16, 1), (17, 8), (1, 7). The guest's
 one `RIGHTS_DENIED` is its refused RECV on the administrator ingress; the
 wrong-ingress Accept is a reply, not a NAS rights refusal. The kernel
 prints `NAS:STAGE_TICKS` before the case marker, and the runner requires
 6000 <= ticks < 20000 (the stage limit) and gives the stage a 360 s QEMU
-bound instead of 240 s. The disk oracle requires core generation 4 and
-volume revision 7: refusals publish nothing. A is `Active`, B is `Offered`,
-and every byte is exact except B's random nonce and expiry tick, which are
-checked by structure.
+bound instead of 240 s. The disk oracle requires core generation 6 and
+volume revision 11: the three invitations, C's withdrawal and A's accept
+publish; refusals publish nothing. A is `Active`, B is `Offered`, C is
+`Revoked` with epoch 2 and its invitation and expiry cleared, and every
+byte is exact except B's random nonce and expiry tick, which are checked by
+structure.
 
 Mutation control: weakening a check in `accept` (owner, nonce, status or
 the expiry comparison) turns the stage red, because the reply status
 differs from the expected one. The exact `now >= expires` boundary stays a
-host test; native QEMU cannot hit a single tick reliably.
+host test; native QEMU cannot hit a single tick reliably. For C, a
+withdrawal that skips `Offered` rows fails the administrator's row check
+(step 172), and an `open` that admits `Revoked` fails the guest (step 96).
+The refusal of C's `Accept` is overdetermined: the withdrawal clears the
+nonce and expiry, and `VolumeStorage::replace` validates every snapshot
+before it writes, so a `Revoked` row that keeps them is never published
+(such a mutant failed the administrator's `Revoke`, step 96, with core
+generation 4). No single-condition mutant of `accept` turns that call green.
 
 Evidence limit: local QEMU IPC with PID-based TEST identities. The
 "incorrect peer" over the network, separate LAN/internet permission and

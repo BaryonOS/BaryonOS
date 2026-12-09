@@ -5,12 +5,14 @@
 //! Input is immutable driver-owned bytes beginning at the destination MAC,
 //! without FCS. Link padding may be stripped or present to the 60-byte Ethernet
 //! minimum; it is exposed separately, never included in the UDP payload.
-//! Only IPv4 IHL=5, unfragmented UDP is supported. This is not a network stack.
+//! Only IPv4 IHL=5, unfragmented UDP is supported; `ndisc` separately parses
+//! IPv6 Router Advertisements. This is not a network stack.
 //! The Internet checksum detects some errors; it does not authenticate a peer.
 
 pub mod arp;
 pub mod dhcp;
 pub mod dns;
+pub mod ndisc;
 pub mod resolver;
 
 pub const ETHERNET_HEADER_BYTES: usize = 14;

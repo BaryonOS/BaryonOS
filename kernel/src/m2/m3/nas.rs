@@ -919,14 +919,16 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         [(3, 0), (15, 2), (12, 2), (0, 0)]
     } else if INVITE_REFUSAL {
         // Derived from the stage-15 probe script (K c7546261938 condition 1).
-        // Admin ok 10: Invite A, Invite B, UsageAt 0 and 1 (snapshots),
-        // UsageAt 0 after its own wrong-ingress Accept, after the forged
-        // nonce and after the replay, UsageAt 0 and 1 after the expiry,
-        // Shutdown. Admin errors 1: the wrong-ingress Accept, canonical
-        // Denied. Guest ok 1: Accept A. Guest errors 5: UsageAt and Revoke
-        // rights probes, forged nonce, replay (all Denied), and B Expired.
-        // NAS: the sum of both, (11, 6).
-        [(10, 1), (11, 6), (1, 5), (0, 0)]
+        // Admin ok 16: Invite A, Invite B, UsageAt 0 and 1 (snapshots),
+        // S5's Invite C, UsageAt 2, Revoke C and UsageAt 2 (withdrawn),
+        // UsageAt 0 after its own wrong-ingress Accept, UsageAt 0 and 2
+        // after the forged nonce and C refusals, UsageAt 0 after the replay,
+        // UsageAt 0, 1 and 2 after the expiry, Shutdown. Admin errors 1: the
+        // wrong-ingress Accept, canonical Denied. Guest ok 1: Accept A. Guest
+        // errors 7: UsageAt and Revoke rights probes, forged nonce, S5's
+        // Accept and Open of the withdrawn C, replay (all Denied), and B
+        // Expired. NAS: the sum of both, (17, 8).
+        [(16, 1), (17, 8), (1, 7), (0, 0)]
     } else if OVERVIEW {
         // The normal flow, plus the screen's 4 UsageAt (2 rows, 2 NotFound),
         // 13 Denied ingress refusals (RB1), then 2 UsageAt and 1 Usage that

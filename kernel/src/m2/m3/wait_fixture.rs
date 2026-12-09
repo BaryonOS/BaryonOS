@@ -58,9 +58,12 @@ pub fn manifest(state: &mut State) {
             .unwrap_or_else(|_| fail(b"ANCHOR"));
         put(state, 0, 512, anchor);
         put(state, 1, 512, 0);
-        // Mode 2 selects the ambiguous-extend plan in the granted probe only.
+        // Modes 2 and 3 select the ambiguous-extend and revocation plans in
+        // the granted probe only.
         let mode = if cfg!(feature = "test-tpm-s7-anchor-ambiguous") {
             2
+        } else if cfg!(feature = "test-tpm-s7-anchor-revoke") {
+            3
         } else {
             1
         };
@@ -139,6 +142,9 @@ pub fn observe_exit(state: &mut State, slot: usize, _counter: u64) {
         let result = word(state, slot, 528);
         let valid_primary = if cfg!(feature = "test-tpm-s7-anchor-ambiguous") {
             result == 3
+        } else if cfg!(feature = "test-tpm-s7-anchor-revoke") {
+            // Probe-level: the revoked ticket was never delivered.
+            result == 5
         } else if cfg!(feature = "test-tpm-s7-anchor-extend") {
             matches!(result, 0 | 3)
         } else {
