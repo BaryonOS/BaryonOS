@@ -2,6 +2,7 @@
 //! floating point, runtime font parser or document/storage dependency.
 #![no_std]
 #![forbid(unsafe_code)]
+pub mod blur;
 pub mod damage;
 
 #[cfg(not(feature = "inter-atlas"))]
