@@ -131,7 +131,9 @@ native-window-session-probe = ["native-window-session"]
 # the ring-3 network service in its resident DHCP profile (manifest word 176 = 3)
 # on the real virtio-net NIC. The service receives no client or control channel;
 # the kernel only reads its lease report into a read-only status record.
-native-window-session-net = ["native-window-session", "native-system-tcp"]
+# FR-R02: the product profile also follows the NIC carrier (native-net-link),
+# so the service withdraws and re-acquires its lease across a link down/up.
+native-window-session-net = ["native-window-session", "native-system-tcp", "native-net-link"]
 # C4 (FR-N01/N02, TEST only): the same window session, but the service runs its
 # N02 client profile (word 176 = 1) and slots 9 and 10 hold two IPC-only
 # clients. App A resolves through libslirp DNS under its UDP/53 grant and gets
@@ -356,9 +358,14 @@ test-system-nas-invite-refusal = ["native-system-nas-probe"]
 # Real NIC integration; the base joint profile never probes or maps a NIC.
 native-system-net = ["native-system", "dep:virtio-net-driver"]
 test-system-net-recover = ["native-system-net", "test-system-recover"]
-# H04-T3 test profile: read-only link query 0x74, per-tick link polling and
-# fail-closed -23 refusal of TX/RX while down; QMP set_link in the runner.
-test-system-net-link = ["native-system-net"]
+# Product link watch (FR-R02): kernel-owned virtio-net link state, per-tick
+# link polling, fail-closed -23 refusal of TX/RX while down and the read-only
+# owner query 0x74, which returns only (epoch, up). No probe markers, storm,
+# TX hold or QMP logic; those stay in the test profiles below.
+native-net-link = ["native-system-net"]
+# H04-T3 test profile: the product link watch plus the probe evidence and the
+# 8-transition storm budget; QMP set_link in the runner.
+test-system-net-link = ["native-net-link"]
 # H04-T3: handshaked toggles exhaust the transition budget and latch a reset.
 test-system-net-link-storm = ["test-system-net-link"]
 # H04-TXDOWN (ADR-H04-LINK-20261119 amendment): the first accepted TX of the
