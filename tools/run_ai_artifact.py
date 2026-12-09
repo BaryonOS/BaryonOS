@@ -3,6 +3,8 @@
 
 `--load` runs the R3c sub-feature `native-ai-artifact-load` instead: the same sequence plus
 the ring-3 fill syscalls 0xA4/0xA5, which the base profile keeps reserved (-2).
+`--weights` runs the R4c profile `native-ai-artifact-weights`: a kernel-filled synthetic
+weight artifact of 65,535 pages from the separately accounted weight pool in a 1,536 MiB guest.
 
 ADR-L01-ARTIFACT-MAP-20261127, design `docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md`
 section 5 (native tests 7-16) and the contract rows 0xA0-0xA3. This runner is the
@@ -14,6 +16,7 @@ requires the verifier's reported digests to equal them.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 from pathlib import Path
 import re
@@ -23,11 +26,12 @@ import uuid
 
 from common import ROOT, BUILD, environment, qemu_machine, regular_files_below, save_json, sha256, source_hash, without_acpi_diagnostics
 from build_users import inspect_user
-from run import run_guest
+from run import AI_MEMORY_MIB, run_guest
 from run_fpu import FORBIDDEN, check_guest_run, load_json, private_path, publish_json
 
 FEATURE = "native-ai-artifact"
 LOAD_FEATURE = "native-ai-artifact-load"
+WEIGHTS_FEATURE = "native-ai-artifact-weights"
 PAGE = 4096
 PAGES = 3072
 LENGTH = (PAGES - 1) * PAGE + 8
@@ -97,15 +101,32 @@ WEIGHT_PAGES = 65_535
 WEIGHT_LENGTH = (WEIGHT_PAGES - 1) * PAGE + 8
 
 
-def weights_digest(length: int = WEIGHT_LENGTH) -> str:
+WEIGHT_TABLES = 1 + -(-WEIGHT_PAGES // 512)
+WEIGHT_READ_CALLS = -(-WEIGHT_LENGTH // READ_CHUNK) + 1
+WEIGHTS_SCOPE = ("Opt-in native-ai-artifact-weights TEST profile (L01 R4c): a separately accounted weight pool is "
+                 "admitted from the firmware map above the general pool; the kernel fills a synthetic 65,535-page "
+                 "artifact (no model bytes) through it; generation 1 carries one flipped bit, is read and hashed "
+                 "in ring 3, rejected and never mapped; generation 2 verifies against the build-time host SHA-256 "
+                 "reference, maps read-only/NX into the holder, is scanned including the zero tail, unmapped, "
+                 "released, zeroed and returned to the pool. Evidence limits: QEMU TCG qemu64, one CPU, 1,536 MiB; "
+                 "no physical hardware, SMP, sleep/wake, performance, real-model or inference claim.")
+
+
+@functools.cache
+def weights_digest(length: int = WEIGHT_LENGTH, flip_word: int | None = None) -> str:
     """Host SHA-256 of the synthetic pattern over `length` bytes, streamed in 1 MiB chunks."""
     if length % 8:
         raise ValueError("Artifact length must be a whole number of words")
     digest, words, step = hashlib.sha256(), length // 8, 1 << 17
     for start in range(0, words, step):
         end = min(start + step, words)
-        digest.update(struct.pack(f"<{end - start}Q", *map(pattern, range(start, end))))
+        digest.update(struct.pack(f"<{end - start}Q", *(pattern(i) ^ (i == flip_word) for i in range(start, end))))
     return digest.hexdigest()
+
+
+def weights_digests() -> tuple[str, str]:
+    """(generation 1, generation 2) of the weights profile: kernel FLIP is the last word."""
+    return weights_digest(flip_word=WEIGHT_LENGTH // 8 - 1), weights_digest()
 
 
 def build_users(weights: bool = False) -> tuple[dict, dict]:
@@ -175,7 +196,34 @@ def expected_lines(digest: str, flipped: str, load: bool = False) -> list[str]:
     ]
 
 
-def validate_sequence(stdout: str, digest: str, flipped: str, load: bool = False) -> dict:
+def weights_lines(digest: str, flipped: str) -> list[str]:
+    """Exact serial sequence of `ai_artifact_weights.rs` after M2:PASS; '#' marks a checked free number."""
+    w = "AIART:WEIGHTS:"
+
+    def created(generation: int) -> list[str]:
+        return [f"{w}FILL_CYCLES:#", f"{w}GENERATION:{number(generation)}", f"{w}PAGES:{number(WEIGHT_PAGES)}",
+                f"{w}TABLES:{number(WEIGHT_TABLES)}", f"{w}LENGTH:{number(WEIGHT_LENGTH)}", "AIART:WEIGHTS_FILL_SEAL:PASS"]
+
+    def read(digest: str) -> list[str]:
+        return [f"{w}READ_CALLS:{number(WEIGHT_READ_CALLS)}", f"{w}READ_CYCLES:#", f"{w}VERIFIER_DIGEST:{digest}"]
+
+    def released(generation: int) -> list[str]:
+        return [f"{w}RELEASED_GENERATION:{number(generation)}", f"{w}ZERO_PAGES:{number(WEIGHT_PAGES)}"]
+
+    return [
+        f"{w}KERNEL_END:#", f"{w}GENERAL_FREE:#", f"{w}ADMITTED:#", f"{w}HIGHEST:#",
+        f"{w}QUOTA:{number(WEIGHT_PAGES)}", f"{w}ADMIT_CYCLES:#", f"{w}RESERVE_CYCLES:#",
+        f"{w}DIGEST:REFERENCE:{digest}", "AIART:WEIGHTS_MANIFEST:PASS",
+        *created(1), "AIART:WEIGHTS_MAP_UNVERIFIED_REFUSED:PASS", *read(flipped),
+        "AIART:WEIGHTS_REJECTED_NOT_MAPPED:PASS", *released(1),
+        f"{w}RESERVE_CYCLES:#", "AIART:WEIGHTS_GENERATION_2_CREATED:PASS", *created(2), *read(digest),
+        f"AIART:LINK:LINKS:{number(1)}", "AIART:WEIGHTS_VERIFIED_MAPPED:PASS", f"AIART:UNMAP:LINKS:{number(0)}",
+        *released(2), f"{w}RELEASES:{number(2)}", f"{w}POOL_FREE:#", "AIART:FREE_FRAMES:#",
+        "AIART:WEIGHTS:CLEANUP:PASS", "AIART:WEIGHTS:PASS", "M1:PASS",
+    ]
+
+
+def validate_sequence(stdout: str, digest: str, flipped: str, load: bool = False, weights: bool = False) -> dict:
     """Strict serial parser: exact order, exact values, nothing extra."""
     if not isinstance(stdout, str) or len(stdout) > 128 * 1024 or any(word in stdout for word in FORBIDDEN):
         raise ValueError("Malformed or failed native serial output")
@@ -188,7 +236,7 @@ def validate_sequence(stdout: str, digest: str, flipped: str, load: bool = False
     if any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|AIART:)", line) for line in lines[:start]):
         raise ValueError("Unexpected marker before EBS")
     observed = lines[start:]
-    expected = list(BOOT) + expected_lines(digest, flipped, load)
+    expected = list(BOOT) + (weights_lines(digest, flipped) if weights else expected_lines(digest, flipped, load))
     if len(observed) != len(expected):
         raise ValueError(f"Expected {len(expected)} native lines after EBS, observed {len(observed)}")
     free = {}
@@ -201,6 +249,14 @@ def validate_sequence(stdout: str, digest: str, flipped: str, load: bool = False
             free[label] = int(match.group(1))
         elif line != want:
             raise ValueError(f"Missing, reordered or unexpected marker (expected {want})")
+    if weights:
+        admitted, pool_free = free["AIART:WEIGHTS:ADMITTED:"], free["AIART:WEIGHTS:POOL_FREE:"]
+        if admitted < WEIGHT_PAGES or pool_free != admitted or free["AIART:FREE_FRAMES:"] == 0:
+            raise ValueError("Weight pool short, not fully returned, or no free general frames")
+        return {"weights_admitted": admitted, "weights_pool_free_after_cleanup": pool_free,
+                "weights_highest_frame": free["AIART:WEIGHTS:HIGHEST:"],
+                "free_frames_after_cleanup": free["AIART:FREE_FRAMES:"], "artifact_bytes": WEIGHT_LENGTH,
+                "artifact_pages": WEIGHT_PAGES, "read_calls": WEIGHT_READ_CALLS}
     private = free["AIART:HOLDER_PRIVATE_FRAMES:"]
     frames = free["AIART:FREE_FRAMES:"]
     if not 0 < private < USER_QUOTA or frames == 0:
@@ -219,9 +275,14 @@ def validate_build(build: Path, frozen: str, feature: str = FEATURE) -> dict:
     probe = private_path(build / "users/artifact_probe.elf", regular=True)
     report = manifest.get("ai_artifact")
     flipped, digest = generation_digests()
+    if feature == WEIGHTS_FEATURE:
+        flipped, digest = weights_digests()
+        if (not isinstance(report, dict) or report.get("weights_reference_digest") != digest
+                or report.get("weights_length") != WEIGHT_LENGTH or report.get("weights_pages") != WEIGHT_PAGES):
+            raise ValueError("Unbound, stale or malformed weights build report")
     if (not isinstance(report, dict) or report.get("probe_sha256") != sha256(probe)
             or report.get("probe_elf") != inspect_user(probe) or report.get("length") != LENGTH
-            or report.get("pages") != PAGES or report.get("reference_digest") != digest):
+            or report.get("pages") != PAGES or report.get("reference_digest") != reference_digest()):
         raise ValueError("Unbound, stale or malformed artifact probe build report")
     kernel_bytes = private_path(build / "esp/kernel.elf", regular=True).read_bytes()
     if probe.read_bytes() not in kernel_bytes:
@@ -237,8 +298,10 @@ def validate_build(build: Path, frozen: str, feature: str = FEATURE) -> dict:
             "probe_sha256": report["probe_sha256"]}
 
 
-def run_ai_artifact(load: bool = False) -> dict:
-    feature = LOAD_FEATURE if load else FEATURE
+def run_ai_artifact(load: bool = False, weights: bool = False) -> dict:
+    if load and weights:
+        raise ValueError("Choose one artifact sub-feature")
+    feature = WEIGHTS_FEATURE if weights else LOAD_FEATURE if load else FEATURE
     build = private_path(BUILD).resolve(strict=True)
     if not build.is_relative_to(ROOT):
         raise ValueError("NOS_BUILD_DIR must be inside the checkout")
@@ -257,24 +320,27 @@ def run_ai_artifact(load: bool = False) -> dict:
     shutil.copyfile(build / "users/artifact_probe.elf", inputs / "artifact_probe.elf")
     save_json(inputs / "build-manifest.json", bound["manifest"])
     checks = {"before_launch_source_unchanged": source_hash() == frozen}
-    report = {"schema_version": 1, "scope": LOAD_SCOPE if load else SCOPE, "kernel_feature": feature, "passed": False, "checks": checks,
+    report = {"schema_version": 1, "scope": WEIGHTS_SCOPE if weights else LOAD_SCOPE if load else SCOPE, "kernel_feature": feature, "passed": False, "checks": checks,
               "source_fingerprint_version": 3, "source_sha256": frozen,
               "reference_digest": bound["digest"], "expected_verifier_digests":
-              {"generation_1": bound["flipped"], "generation_2": bound["digest"]}, "artifact_length": LENGTH,
+              {"generation_1": bound["flipped"], "generation_2": bound["digest"]}, "artifact_length": WEIGHT_LENGTH if weights else LENGTH,
               "probe_sha256": bound["probe_sha256"], "qemu_entry_path": qemu, "qemu_entry_sha256": qemu_hash,
               "inputs_directory": str(inputs)}
-    required = BOOT + ("AIART:MANIFEST:PASS",) + END
+    required = (BOOT + ("AIART:WEIGHTS_MANIFEST:PASS", "AIART:WEIGHTS:PASS", "M1:PASS") if weights
+                else BOOT + ("AIART:MANIFEST:PASS",) + END)
     try:
         if not all(checks.values()):
             raise ValueError("Source changed while freezing build inputs")
-        guest = run_guest(feature, timeout=300, required_markers=required, expected_exit=33,
+        guest = run_guest(feature, timeout=600 if weights else 300, required_markers=required, expected_exit=33,
+                          memory_mib=AI_MEMORY_MIB if weights else 256,
                           forbidden_markers=FORBIDDEN, expected_kernel_sha256=bound["expected"]["esp/kernel.elf"],
                           expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"])
         report["guest"] = guest
         report["raw_qemu_exit"] = guest.get("raw_qemu_exit")
-        check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, required)
+        check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, required,
+                        AI_MEMORY_MIB if weights else 256)
         checks["guest_exit_command_and_artifacts"] = True
-        report["observed"] = validate_sequence(guest["stdout"], bound["digest"], bound["flipped"], load)
+        report["observed"] = validate_sequence(guest["stdout"], bound["digest"], bound["flipped"], load, weights)
         checks["serial_sequence_strict"] = True
         checks["after_run_source_unchanged"] = source_hash() == frozen
         checks["qemu_entry_unchanged"] = sha256(Path(qemu)) == qemu_hash
@@ -292,10 +358,12 @@ def run_ai_artifact(load: bool = False) -> dict:
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--load", action="store_true", help=f"run the {LOAD_FEATURE} sub-feature")
-    load = parser.parse_args().load
-    result = run_ai_artifact(load)
-    feature = LOAD_FEATURE if load else FEATURE
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--load", action="store_true", help=f"run the {LOAD_FEATURE} sub-feature")
+    group.add_argument("--weights", action="store_true", help=f"run the {WEIGHTS_FEATURE} sub-feature")
+    arguments = parser.parse_args()
+    result = run_ai_artifact(arguments.load, arguments.weights)
+    feature = WEIGHTS_FEATURE if arguments.weights else LOAD_FEATURE if arguments.load else FEATURE
     print(f"{feature} passed={result['passed']} raw_qemu_exit={result.get('raw_qemu_exit')} "
           f"result={BUILD / f'{feature}-result.json'}" + (f" error={result['error']}" if "error" in result else ""))
     raise SystemExit(0 if result["passed"] else 1)

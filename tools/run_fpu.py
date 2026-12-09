@@ -193,7 +193,7 @@ def validate_guest(report: dict, bound: dict, frozen: str, machine: str, qemu: s
 
 
 def check_guest_run(report: dict, bound: dict, frozen: str, machine: str, qemu: str, build: Path,
-                    required: tuple[str, ...]) -> None:
+                    required: tuple[str, ...], memory_mib: int = 256) -> None:
     """Exit, command, snapshot and serial-artifact binding shared with run_ai_job."""
     if (type(report.get("raw_qemu_exit")) is not int or report["raw_qemu_exit"] != 33
             or report.get("timed_out") is not False or report.get("passed") is not True
@@ -205,7 +205,7 @@ def check_guest_run(report: dict, bound: dict, frozen: str, machine: str, qemu: 
     if not directory.is_relative_to((build / "run").resolve()) or not directory.is_relative_to(ROOT):
         raise ValueError("VM evidence escaped its private build root")
     relative = directory.relative_to(ROOT).as_posix()
-    expected_command = [qemu, "-machine", machine, "-accel", "tcg,thread=single", "-cpu", "qemu64", "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
+    expected_command = [qemu, "-machine", machine, "-accel", "tcg,thread=single", "-cpu", "qemu64", "-smp", "1", "-m", f"{memory_mib}M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
         "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={relative}/OVMF_CODE.fd",
         "-drive", f"if=pflash,unit=1,format=raw,file={relative}/OVMF_VARS.fd",
         "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{relative}/esp",
@@ -213,7 +213,7 @@ def check_guest_run(report: dict, bound: dict, frozen: str, machine: str, qemu: 
     if (Path(qemu).parent / "share").is_dir():
         expected_command += ["-L", str(Path(qemu).parent / "share")]
     if (report.get("command") != expected_command
-            or report.get("profile") != f"development-package; {machine}/qemu64/TCG/1CPU/256MiB"
+            or report.get("profile") != f"development-package; {machine}/qemu64/TCG/1CPU/{memory_mib}MiB"
             or not isinstance(report.get("qemu_version"), str) or not report["qemu_version"].startswith("QEMU emulator version ")):
         raise ValueError("VM machine, CPU, RAM, network or command mismatch")
     artifacts = report.get("artifact_sha256", {})

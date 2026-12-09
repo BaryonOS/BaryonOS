@@ -105,6 +105,12 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
                 run.run_guest(artifact_readonly_image=self.image,
                               memory_mib=run.AI_MEMORY_MIB, **kwargs)
 
+    def test_weights_profile_memory_stays_single_cpu(self):
+        # L01 R4c: the kernel-filled weights profile may use 1536 MiB without an image, on one CPU only.
+        for kwargs in ({"cpus": 2}, {"tcg_threads": "multi"}):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, "1536 MiB"):
+                run.run_guest("native-ai-artifact-weights", memory_mib=run.AI_MEMORY_MIB, **kwargs)
+
     def test_other_memory_sizes_refused_with_artifact_image(self):
         for memory in (128, 512, 1024, 1535, 1537, 2048, True, "1536", 1536.0):
             with self.subTest(memory=memory), self.assertRaises(ValueError):

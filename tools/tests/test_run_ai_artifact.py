@@ -143,3 +143,57 @@ class SerialParser(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def weights_fixture(admitted=70000, pool_free=70000, free=40000, edit=None):
+    boot = list(gate.BOOT)
+    at = boot.index("KS-02:PASS") + 1
+    boot[at:at] = [EXPECTED_ACPI_MARKER, DEVICE_EXECUTION_MARKER]
+    values = {"AIART:WEIGHTS:ADMITTED:": admitted, "AIART:WEIGHTS:POOL_FREE:": pool_free, "AIART:FREE_FRAMES:": free}
+    lines = [line[:-1] + f"{values.get(line[:-1], 7):020d}" if line.endswith(":#") else line
+             for line in gate.weights_lines(DIGEST, FLIPPED)]
+    if edit:
+        edit(lines)
+    return "\n".join(boot + lines) + "\n"
+
+
+class WeightsProfile(unittest.TestCase):
+    """L01 R4c: the kernel-filled weight-pool profile (host parser only, no native evidence)."""
+
+    def test_layout_mirrors_the_kernel_constants(self):
+        self.assertEqual(gate.WEIGHT_LENGTH, 65534 * 4096 + 8)
+        self.assertEqual(gate.WEIGHT_TABLES, 129)
+        self.assertEqual(gate.WEIGHT_READ_CALLS, 4097)
+        self.assertLessEqual(-(-gate.WEIGHT_LENGTH // gate.READ_CHUNK), 4096)  # kernel READALL bound
+
+    def test_weights_digest_matches_the_artifact_bytes(self):
+        for length, flip in ((24, None), (24, 2), (4096 * 3 + 8, 1536)):
+            with self.subTest(length=length, flip=flip):
+                self.assertEqual(gate.weights_digest(length, flip),
+                                 hashlib.sha256(gate.artifact_bytes(length, flip)).hexdigest())
+
+    def test_complete_weights_fixture_only_tests_the_parser(self):
+        observed = gate.validate_sequence(weights_fixture(), DIGEST, FLIPPED, weights=True)
+        self.assertEqual(observed["weights_admitted"], 70000)
+        self.assertEqual(observed["read_calls"], 4097)
+
+    def test_weights_counterexamples_are_rejected(self):
+        def drop(marker):
+            return lambda lines: lines.remove(marker)
+        bad = [weights_fixture(admitted=gate.WEIGHT_PAGES - 1, pool_free=gate.WEIGHT_PAGES - 1),
+               weights_fixture(pool_free=69999), weights_fixture(free=0),
+               weights_fixture(edit=drop("AIART:WEIGHTS_MAP_UNVERIFIED_REFUSED:PASS")),
+               weights_fixture(edit=drop("AIART:WEIGHTS_REJECTED_NOT_MAPPED:PASS")),
+               weights_fixture(edit=drop(f"AIART:UNMAP:LINKS:{0:020d}")),
+               weights_fixture().replace(f"AIART:WEIGHTS:VERIFIER_DIGEST:{FLIPPED}", f"AIART:WEIGHTS:VERIFIER_DIGEST:{DIGEST}"),
+               weights_fixture().replace(f"QUOTA:{gate.WEIGHT_PAGES:020d}", f"QUOTA:{gate.WEIGHT_PAGES + 1:020d}"),
+               weights_fixture(edit=lambda lines: lines.append("M1:PASS"))]
+        for stdout in bad:
+            with self.assertRaises(ValueError):
+                gate.validate_sequence(stdout, DIGEST, FLIPPED, weights=True)
+        with self.assertRaises(ValueError):  # the base parser never accepts the weights sequence
+            gate.validate_sequence(weights_fixture(), DIGEST, FLIPPED)
+
+    def test_load_and_weights_are_exclusive(self):
+        with self.assertRaises(ValueError):
+            gate.run_ai_artifact(load=True, weights=True)
