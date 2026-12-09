@@ -270,6 +270,41 @@ fn n4_write_paths_refuse_out_of_region() {
     assert_eq!(disk.writes, 2);
 }
 
+/// N-V10 (I3, host half): the region path writes only inside its region and
+/// never below sector 16. Entry case: a CREATE reservation `[100, 200)` in a
+/// gap below the tail refuses `region_end`; erase case: the extent `[300,
+/// 302)` refuses one sector on either side; both refuse sectors 0-15 even
+/// when the region covers them. Nothing reaches the device.
+/// Kills: the v1 `>= max(16, next_free)` rule alone, which with `next_free`
+/// 100 admits sectors 200, 299 and 302.
+#[test]
+fn n_v10_region_write_path_stays_inside_its_region() {
+    let mut disk = SimDisk::new(400);
+    let data = [0x5a; SECTOR];
+    for (region, sector) in [
+        (100..200, 200),
+        (100..200, 99),
+        (300..302, 299),
+        (300..302, 302),
+        (0..400, 0),
+        (0..400, 15),
+    ] {
+        assert_eq!(
+            device::write_within(&mut disk, region.clone(), sector, &data),
+            Err(Status::Access),
+            "region write at {sector} in {region:?}"
+        );
+    }
+    assert_eq!(disk.writes, 0);
+    for (region, sector) in [(100..200, 100), (100..200, 199), (300..302, 301)] {
+        assert_eq!(
+            device::write_within(&mut disk, region, sector, &data),
+            Ok(())
+        );
+    }
+    assert_eq!(disk.writes, 3);
+}
+
 /// N4 (service): an export after a sealed entry writes only at or beyond
 /// the committed `next_free`; the sealed extent and sectors 0-15 stay
 /// byte-identical until SEAL's catalog writes.
