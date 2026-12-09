@@ -83,6 +83,8 @@ non-canonical padding, invalid IDs and invalid ABI intervals.
 The standalone `sdk/app-management` crate separates the immutable read-handle
 contract from the write transaction. Both are host/target contracts; there is
 not yet a persistent store adapter or native installer.
+A design proposal for both is in
+[A02-NATIVE-INSTALLER.md](A02-NATIVE-INSTALLER.md) (not implemented).
 
 `ArtifactRef` contains `artifact_id[32]` and `immutable_generation:u64`.
 `ArtifactDescriptor` combines that reference with `length:u64` and `sha256[32]`.
@@ -135,6 +137,13 @@ added. Valid package verification under a temporary selected key does not by
 itself establish persistent installer authority. The document-volume client
 is not an authoritative app store while its current authentication/rollback
 boundary is insufficient; this crate does not write to it.
+
+Open product requirement (B verdict on #924, Q4): the native installer's
+persistent store does not detect whole-medium rollback. Restoring an older
+valid medium can reinstate a removed or superseded app version. The product
+installer must bind its store generation to a platform monotonic counter, in
+its own S7 anchor domain with its own ADR. See
+[A02-NATIVE-INSTALLER.md](A02-NATIVE-INSTALLER.md) section 9.
 
 ### Install/update/remove catalogue (contract model)
 

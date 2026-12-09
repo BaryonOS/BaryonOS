@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "140c4b711681ca259d2dee18343555af95722379",
+  "assessment_basis": "parent_commit",
+  "branch": "k/ks-session-lifecycle-cases",
+  "task": "A03 KS1/KS3/KS4/KS5 (#536): gated TEST session issuer and per-case leaf features. KS1 retires the owner session; KS3 denies while locked and serves after unlock; KS4 switches to the peer session and back with separate N8a/N8b markers and retirement by switch epoch; KS5 denies a user-2 helper's forged owner claim before volume access. Exact broker, service and helper syscall counts are pinned in the native fixtures. The helper's two D1 negatives fail at handle validation and do not establish stale-generation rejection.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. QEMU TEST-profile evidence for KS1, KS3, KS4/N8a/N8b and KS5 with a TEST issuer, not the product session service. N5B and I5 await A's contract answers; N15 and Q2 have not been implemented. KS2, KS6 and KS7 remain NOT RUN. A03 stays open; no criterion is accepted by this change.",
+  "criteria": [
+    "A03"
+  ]
+}

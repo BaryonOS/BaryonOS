@@ -26,11 +26,13 @@ import yaml
 
 DEFAULT_BASELINE = "338bec8ca34ba8eb2451eb660a0f1790c194efd2"
 # The library leg is the only window leg with extra proofs: the cold reopen and,
-# since U03-4 (#667), the read-only refusal of the same parent image.
+# since U03-4 (#667), the read-only refusal and the client read-only mode of the same parent image.
 WINDOW_LIBRARY_PROOFS = {
     ("window-library-cold-proof", "Preserve complete library cold proof",
      "${{ always() && matrix.mode == 'library' }}"),
     ("window-library-readonly-proof", "Preserve complete library read-only proof",
+     "${{ always() && matrix.mode == 'library' }}"),
+    ("window-library-readonly-mode-proof", "Preserve complete library read-only mode proof",
      "${{ always() && matrix.mode == 'library' }}"),
 }
 

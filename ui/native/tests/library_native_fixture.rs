@@ -602,7 +602,7 @@ fn native_readonly_mode_oracles() {
             snapshot(&ui, "readonly-mode-save-refused", directory.as_deref());
             assert_eq!(
                 refused(&mut ui, &mut seq, PhysicalKey::F2, false),
-                Err(Error::InvalidInput)
+                Err(expected)
             );
             assert_eq!(host.borrow().sends, before);
             assert_eq!(host.borrow().service.counters.rejected, rejected);
@@ -610,7 +610,7 @@ fn native_readonly_mode_oracles() {
             snapshot(&ui, "readonly-mode-rename-refused", directory.as_deref());
             assert_eq!(
                 refused(&mut ui, &mut seq, PhysicalKey::G, true),
-                Err(Error::InvalidInput)
+                Err(expected)
             );
             assert_eq!(host.borrow().sends, before);
             assert_eq!(host.borrow().service.counters.rejected, rejected);
