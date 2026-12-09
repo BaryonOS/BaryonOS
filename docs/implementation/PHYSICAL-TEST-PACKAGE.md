@@ -31,7 +31,9 @@ The following rules apply to every step:
    authorisation value enters a step, a log or a prompt.
 5. Public evidence follows the publication allowlist: no MAC addresses, serial
    numbers, device identifiers, network prefixes or addresses, router identities,
-   hostnames, usernames or local paths. Device models stay out of public text.
+   hostnames, usernames or local paths. Device identifiers include a TPM's
+   endorsement key, its certificate, any value derived from them, and the TPM
+   vendor or firmware version string. Device models stay out of public text.
    Physical evidence is published only signed and owner-approved
    ([HARDWARE-TARGETS.md](../drivers/HARDWARE-TARGETS.md), publication allowlist;
    `docs/drivers/physical-protocols.json`, sanitisation).
@@ -98,11 +100,11 @@ FR-B05 and FR-O05. All steps use a disposable test machine and test disk.
 
 | ID | Criterion | Physical step | Ready when |
 |---|---|---|---|
-| B-R1 | FR-B01 (B01, B02) | Native entropy broker with the profile's physical source: source used, health test, fail-closed behaviour when the source is absent or stuck (no silent fallback), and a key create, seal, recover and revoke cycle | Native physical RNG support exists. Until then the expected result is the recorded refusal. |
-| B-R2 | FR-O05 (B02, REL-05 S7) | Physical TPM 2.0 over CRB: the equivalent of the `normal` and `absent` TPM cases; S7 anchor read, compare-and-extend, ambiguous extend and revoke-after-submit on a dedicated TEST NV index; the absent-TPM case halts until recovery. Persistent authenticated volume: seal, cold reopen, and refusal of tamper, replay and rollback. | B02 items 1–4 pass natively in QEMU. Needs an owner-approved test TPM and a recorded reset route, because the step writes persistent TPM NV state. |
-| B-R3 | FR-B02 (B04) | Secure Boot chain: enrol TEST anchors in custom mode with a recorded reversal route; boot the TEST-signed image; refuse a modified kernel, a modified image, a bad signature, an unknown key, a rotation and a trust failure | B04 items 1–3 pass in QEMU. Changes firmware key state, so the owner approves that machine. |
+| B-R1 | FR-B01 (B01, B02) | Native entropy broker with the profile's physical source: source used, health test, fail-closed behaviour when the source is absent or stuck (no silent fallback), and a key create, seal, recover and revoke cycle | Native physical RNG support exists. Until the native broker has a physical-source path, B-R1 stays not started; a recorded refusal is not entropy evidence. |
+| B-R2 | FR-O05 (B02, REL-05 S7) | Physical TPM 2.0 over CRB: the equivalent of the `normal` and `absent` TPM cases; S7 anchor read, compare-and-extend, ambiguous extend and revoke-after-submit on a dedicated TEST NV index; the absent-TPM case halts until recovery. Persistent authenticated volume: seal, cold reopen, and refusal of tamper, replay and rollback. | B02 items 1–4 pass natively in QEMU. Needs an owner-approved test TPM and a recorded reset route, because the step writes persistent TPM NV state. The reset route is a TPM clear through firmware to a known state before the first and after the last step, so no TEST NV index or lockout state outlives the run. Before and after each boot, only the public state that the swtpm runner records is kept: permanent flags, lockout counter, the TEST NV index's public area and the anchor value (rule 5). |
+| B-R3 | FR-B02 (B04) | Secure Boot chain: enrol TEST anchors in custom mode with a recorded reversal route; boot the TEST-signed image; refuse a modified kernel, a modified image, a bad signature, an unknown key, a rotation and a trust failure | B04 items 1–3 pass in QEMU. Changes firmware key state, so the owner approves that machine. Before any enrolment: verify and record the reversal route (restore factory keys) on that machine; prefer a machine whose display and storage need no signed option ROM; if an option-ROM certificate must stay in `db` for the machine to start, record `db` and `dbx` by hash, and use an unknown key that is provably absent from `db`. The TEST chain negatives are unchanged. |
 | B-R4 | FR-B03 (B03) | Signed update from slot A to slot B on the physical disk; power cut at every critical phase; downgrade refused; recovery boot to the previous valid slot; user data preserved | Native update and recovery boot pass in QEMU; H-R5 |
-| B-R5 | FR-B04 (B06) | The applicable LP scenarios on physical hardware with whole-scenario egress capture on wired Ethernet: no telemetry, no silent cloud or relay fallback, local AI with no network authority (HW-AI) | B06 items 1–4 pass natively; H-R4 |
+| B-R5 | FR-B04 (B06) | The applicable LP scenarios on physical hardware with whole-scenario egress capture on wired Ethernet: no telemetry, no silent cloud or relay fallback, local AI with no network authority (HW-AI) | B06 items 1–4 pass natively; H-R4. The capture is taken inline or at the isolated test peer, so every frame the test computer sends is captured. Only a sanitised summary (destination classes, counts, verdict) is published; the raw capture stays private under the signed-evidence rule. |
 
 ### Track K: kernel
 
@@ -160,7 +162,7 @@ replace a required step.
 
 | ID | Track | Criterion | Experiment | Condition |
 |---|---|---|---|---|
-| B-O1 | B | FR-B05 (B05) | Physical run of only those invariants the external reviewer selects as hardware-dependent, for example DMA or IOMMU containment | Becomes required only if the reviewer requires it |
+| B-O1 | B | FR-B05 (B05) | Physical run of only those invariants the external reviewer selects as hardware-dependent, for example DMA or IOMMU containment | Becomes required only if the reviewer requires it, and then for FR-B05 only; a selected DMA or IOMMU invariant inherits G5 and G6 |
 | B-O2 | B | B01 | Throughput and health-test statistics of virtio-rng compared with the physical source | Diagnostic only |
 | N-O1 | N | R75 row 1 | IPv6 interoperability on a wired home router: router advertisement, an RFC 7217 global address, RDNSS, one DNS lookup and one HTTP fetch | After the virtual proof and H-R4. No prefix, address or router identity is published. |
 | N-O2 | N | N03 | One N03 TLS1 session to a paired NAS peer over the physical LAN, plus one revoked-peer refusal | After P-R1. Redacted counts and PASS markers only. |
