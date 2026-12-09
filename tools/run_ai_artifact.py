@@ -141,9 +141,10 @@ def expected_lines(digest: str, flipped: str, load: bool = False) -> list[str]:
     def load_tail(digest: str) -> list[str]:
         """R3c 2b, load only: generation 3 refusals, the F7 aborts (3-5) and the ring-3 refill (6)."""
         return [*FILLING[:6], abort("EXIT"), *released(3), FILLING[6], abort("FAULT"), *fault(4, BASE),
-                *released(4), FILLING[7], abort("CLOSE"), *released(5), FILLING[8], *created(6),
+                *released(4), FILLING[7], abort("CLOSE"), *released(5), FILLING[8],
+                # The block-backed fill runs before the seal, which prints created(6).
                 "AIART:BLOCK_RIGHTS_AND_RANGE:PASS", "AIART:BLOCK_WRITE_FLUSH_DENIED:PASS",
-                f"AIART:BLOCK_READS:{number(ARTIFACT_READS)}", FILLING[9],
+                f"AIART:BLOCK_READS:{number(ARTIFACT_READS)}", *created(6), FILLING[9],
                 FILLING[10], "AIART:VERIFIED:PASS", f"AIART:VERIFIER_DIGEST:{digest}", f"AIART:LINK:LINKS:{number(1)}",
                 FILLING[11], f"AIART:UNMAP:LINKS:{number(0)}", *released(6)]
 
@@ -288,7 +289,7 @@ def run_ai_artifact(load: bool = False) -> dict:
                           **({"artifact_readonly_image": disk["path"]} if load else {}))
         report["guest"] = guest
         report["raw_qemu_exit"] = guest.get("raw_qemu_exit")
-        check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, required)
+        check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, required, artifact_image=load)
         checks["guest_exit_command_and_artifacts"] = True
         if load:
             check_artifact_image(guest, disk, bound["digest"])
