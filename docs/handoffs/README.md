@@ -156,6 +156,15 @@ review round or merge block, and leave enqueue autonomy unchanged.
   ADR-HW-PRIVACY-ISOLATION-20261202 part B. A handoff names the repository,
   branch, exact HEAD and GitHub links only; local working state stays in the
   private handoff.
+- Already published local usernames and home-path layouts are an accepted
+  risk (project owner, 9 December 2026): no support request and no
+  retrospective scrubbing of that data without a concrete technical need,
+  and no new approval request for similar historical path data. Prevention
+  before publication, the #713 publication scrubber and build-output
+  exclusion continue. The acceptance never covers credentials, personal
+  e-mail, network or hardware identifiers or other confidential data; report
+  any such find to the PR guard at once and confidentially (type and count,
+  never the value).
 - After `/clear` or a restart, read your role contract
   `.agents/roles/specialist_<role>.md`, this file and your `CURRENT.md` before
   the handoff comment. The handoff comment is a claim to verify, not a source of
