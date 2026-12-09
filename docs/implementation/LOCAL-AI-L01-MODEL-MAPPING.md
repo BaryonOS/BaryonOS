@@ -393,7 +393,8 @@ for sections 4.1–4.5; section 4.7 now adds them as the L01 R7 design.
 
 ### 4.7 Model download and installation (L01 R7, design, 9 December 2026)
 
-**Status.** Design only. No code, no native profile and no evidence. It needs
+**Status.** Design plus the R7b host-policy function and its host test. No
+native profile and no native evidence. It needs
 review by N (network grant), B (artifact authenticity, Security Floor) and K
 (manifests, slots, profile). This section records no owner decision. Sections
 4.1–4.5 and ADR-L01-ARTIFACT-MAP-20261127 stay unchanged.
@@ -456,7 +457,7 @@ TCP port range) that a trusted manifest binds to a PID
 **Host policy shape (proposal for K and B).** The existing
 `kernel_core::artifact::check_manifest(entries)` refuses one principal
 holding two artifact roles. D2 needs one more input: the principals that hold
-a network client slot. Proposed rule: refuse the manifest if any `Map` or
+a network client slot. Rule (R7b): refuse the manifest if any `Map` or
 `Verify` principal appears in that set. A `Fill` principal may appear there,
 and the block-broker loader of R3c simply does not. The LP-07 denials (D1) are
 native manifest assertions, in the style of `APP_AUTHORITY` in
@@ -466,12 +467,14 @@ personal-data rights.
 **Slices.**
 
 1. **R7a (this section).** Design and review requests. No code.
-2. **R7b, host policy.** Extend `check_manifest` with the network set as
-   above, plus host tests: Map+net, Verify+net and duplicate entries are
-   refused; Fill+net and a manifest without net are accepted. Files:
-   `crates/kernel-core/src/artifact.rs` and its tests; callers in
-   `kernel/src/m2/m3/ai_artifact.rs` pass an empty set until R7c. Review: K
-   and B.
+2. **R7b, host policy (implemented with R7a).** A separate
+   `kernel_core::artifact::check_offline(entries, networked)` refuses a `Map`
+   or `Verify` principal in the network set with `ArtifactError::Exclusive`,
+   and accepts a `Fill` principal there. It is a new function rather than a
+   new `check_manifest` parameter, and it reuses `Exclusive`, so
+   `kernel/src/m2/m3/ai_artifact.rs` (open in #893) is untouched. The native
+   manifest calls it from R7c on. Host test:
+   `manifest_keeps_map_and_verify_offline`. Review: K and B.
 3. **R7c, native loopback download.** A new profile combines
    `native-ai-artifact-load` with `native-net-service`. The filler is a
    network client whose single destination is the synthetic host peer. It

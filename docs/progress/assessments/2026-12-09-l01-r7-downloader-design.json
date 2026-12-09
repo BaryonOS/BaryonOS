@@ -6,7 +6,7 @@
   "criteria": [
     "L01"
   ],
-  "task": "L01 R7a: design-only section 4.7 in docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md for separate model download and installation. It sets out invariants D1-D5 (downloader = ARTIFACT_FILL plus one network destination with no personal-data, MAP or VERIFY authority; consumers stay offline; downloaded bytes are untrusted until the existing seal/verify/digest path; fail closed with no fallback; download is not an update), a proposed host-policy extension of kernel_core::artifact::check_manifest, slices R7b-R7e with their blockers, and review questions to N, B and K.",
+  "task": "L01 R7a/R7b: section 4.7 in docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md for separate model download and installation. It sets out invariants D1-D5 (downloader = ARTIFACT_FILL plus one network destination with no personal-data, MAP or VERIFY authority; consumers stay offline; downloaded bytes are untrusted until the existing seal/verify/digest path; fail closed with no fallback; download is not an update), the host-policy function kernel_core::artifact::check_offline (MAP/VERIFY principals never hold a network slot) with host test manifest_keeps_map_and_verify_offline, slices R7b-R7e with their blockers, and review questions to N, B and K.",
   "previous_score": 46,
-  "summary": "46/100 unchanged. Design only: no code, profile or evidence. R7 closes only when the real pinned artifact is installed natively (R7c-R7e); R7d and R7e are blocked on a write-side model store, native TLS, name-bound destinations and the R4 weight pool."
+  "summary": "46/100 unchanged. Design plus one host-policy function; no native profile or evidence. R7 closes only when the real pinned artifact is installed natively (R7c-R7e); R7d and R7e are blocked on a write-side model store, native TLS, name-bound destinations and the R4 weight pool."
 }
