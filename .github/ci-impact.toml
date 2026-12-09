@@ -133,6 +133,12 @@ inputs = ["ui/native/src/design.rs", "ui/prototype/tokens.css"]
 evidence = ["sdk/examples/calculator/src/render.rs:9", "ui/native/src/design.rs:3"]
 
 [[crate_escape]]
+crate = "sdk/examples/tls-principal"
+when = "root"
+inputs = ["sdk/examples/system/src/support.rs"]
+evidence = ["sdk/examples/tls-principal/src/main.rs:9"]
+
+[[crate_escape]]
 crate = "sdk/examples/calculator"
 when = "root"
 inputs = ["sdk/examples/system/src/support.rs", "sdk/examples/window-session/src/probe.rs"]
@@ -1353,8 +1359,8 @@ needs = ["select"]
 condition = "${{ needs.select.outputs.run-net-tls-quality == 'true' }}"
 class = "rwa"
 activation = "automatic"
-timeout_minutes = 15
-cargo = ["services/net-tls/Cargo.toml"]
+timeout_minutes = 20
+cargo = ["services/net-tls/Cargo.toml", "sdk/examples/tls-principal/Cargo.toml"]
 evidence = []
 
 [[workflow]]
