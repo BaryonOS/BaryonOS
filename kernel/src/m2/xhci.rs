@@ -19,7 +19,7 @@ use pci_core::{ConfigError, PciConfigAccess};
 #[cfg(feature = "native-usb-hid-probe")]
 mod usb;
 
-const MMIO: u64 = 0x3f210000;
+const MMIO: u64 = super::paging::XHCI_MMIO;
 const POLLS: usize = 1_000_000;
 const QEMU_ID: u32 = 0x000d_1b36;
 const COMMAND: u8 = 4;
@@ -265,7 +265,7 @@ fn prepare(
     let bar = found.bar0();
     serial::hex(b"XHCI-DIAG:BAR_BASE:", bar.base());
     serial::hex(b"XHCI-DIAG:BAR_BYTES:", bar.size());
-    if bar.size() > 0x10000 || bar.base() < 0x80000000 {
+    if bar.size() > super::paging::XHCI_BYTES || bar.base() < 0x80000000 {
         return Err(Error::Profile);
     }
     if let Some(unit) = discovery.native_dma_unit(address.device, address.function) {
