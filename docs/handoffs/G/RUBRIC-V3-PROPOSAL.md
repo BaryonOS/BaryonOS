@@ -15,6 +15,9 @@ same-version consent of the specialists and the guard.
   paths as the 4 December baseline `c931529f`; 23 criteria are accepted for
   46 of 100 points. The mappings below therefore still apply. They cite the
   commit each was made at.
+- R75 was refined at main `32f46a2a5` (9 December 2026) from N's scope
+  proposal (#585 comment 7545087111) and G's mapping (#585 comment
+  7546456688). The register was unchanged.
 - Inventory: 51 rubric-v2 criteria, 62 functional-requirement (FR) rows and
   9 complete user tasks (UC) from `docs/FULL-TEST-RELEASE.md` and
   `docs/FULL-TEST-RELEASE-CONTEXT.md`, and 43 historical route IDs.
@@ -314,7 +317,7 @@ This joins the [historical route inventory](https://github.com/BaryonOS/BaryonOS
 | D11: UC06 own bundled title or scope decision | A | UC06, COMP01 | Small bundled game with local multiplayer and controller in scope; external-game compatibility outside current 100%; Named implementation owner/task, supported configuration and source-bound functional proof. |
 | R68: Multilingual text and input (shaping, IME, RTL, fonts, locale) | U | gap-A, audit:INTERNATIONALIZATION | Multilingual input is in scope.; U selects supported script/input set within mandate; native composition/focus and negative cases are needed. |
 | R70: Audit log and visible service errors | K | audit:K-SERVICES | FR-A10 requires real system information, scoped logs, redaction and offline help; the detailed relay also requires diagnostic export/retention/deletion.; Identify the concrete audit-log contract and ownership before treating every proposed logging feature as mandatory; prove no secrets or ungranted access. |
-| R75: Daily networking extras (IPv6, captive portal, VPN/proxy, diagnostics) | N | gap-H | IPv6 and captive-portal detection are in scope; VPN/proxy are outside current 100% but deferred.; Native authorised connections/portal failure and relevant physical interface evidence; N02's accepted slirp receipt does not prove IPv6. |
+| R75: Daily networking extras (IPv6, captive-portal detection, network diagnostics) | N | gap-H | IPv6, captive-portal detection and network diagnostics are in scope; VPN/proxy are outside current 100% (ADR-RELEASE-SCOPE-20261203 item 5) and stay deferred. Mapping of N's scope proposal: #585 comment 7546456688 (proposed as one new N criterion, accepted only when all three native proofs pass; phone hotspot stays under R06). | Native authorised IPv6 connection, portal detection and diagnostics proofs, plus relevant physical interface evidence; N02's accepted slirp receipt does not prove IPv6, and IPv6 is new scope, not a reopening of N02. |
 | R80: Archive tool | A | (directive) | Everyday desktop actions are in scope; [A's recorded choice](https://github.com/BaryonOS/BaryonOS/issues/536#issuecomment-7386783116) is ZIP create/extract with zip-slip and zip-bomb negatives.; Native user route, bounded extraction and negative oracle remain to be established. |
 
 R67 and R76 are deferred from the current 100%; other mixed rows have deferred sub-scope as specified by the release ADR. This table does not prove that the 43 routes exhaust all mandatory functions or that a route deserves a separate score. The 216-row research inventory, owner-relayed workflows, point allocation and explicit consent require their own reconciliation.
