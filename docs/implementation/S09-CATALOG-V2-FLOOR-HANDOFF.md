@@ -35,8 +35,13 @@ path, loader to kernel to service, and the tests that must fail closed.
    profile graphics at 128, the ACPI handoff at 192 (64 bytes) and the
    firmware facts at 256 (16 bytes); on the legacy profile the SMP extension
    at 192 and the SMP information at 256 plus its size. 272 alone is not
-   acceptable because it lies inside the legacy SMP information. A host test
-   asserts the non-overlap on both profiles (B-979-3). Fields (32 bytes):
+   acceptable because it lies inside the legacy SMP information (256..312).
+   `FLOOR_OFFSET` and `FLOOR_SIZE` are defined once in `boot-protocol` (for
+   example 320, 8-byte aligned); const asserts check them against every
+   existing extension and `FLOOR_OFFSET + FLOOR_SIZE <= PAGE_SIZE`
+   (B-979-3, K-979-1). The loader zeroes the whole `BootInfo` page, so an
+   older loader's page reads as an absent record; B confirms this with a host
+   test (K-979-2). Fields (32 bytes):
    magic `NOSFLOR\0`, version 1, size, state (captured / unavailable /
    rejected), three reserved bytes, `effective_floor: u64`,
    `booted_version: u64`. Reserved bytes are zero.
@@ -52,21 +57,31 @@ path, loader to kernel to service, and the tests that must fail closed.
    reads it under ADR-049; unavailable is reserved for profiles without the
    signed-slot floor path. Both disable the upgrade (B-979-5). A read or size
    error gives state rejected; the loader's own boot decision is unchanged.
-2. **Kernel (K).** Before the first ring-3 process starts, the kernel
-   validates magic, version, size, state and zero reserved bytes, rejects a
-   record with `booted_version < effective_floor` (B-979-2), and copies
-   the two values into kernel-owned memory once. A missing or invalid record
+2. **Kernel (K).** On the bootstrap processor, before any application
+   processor or ring-3 process starts, the kernel copies the 32 bytes into a
+   local buffer and validates the copy, not the page. It accepts only an exact
+   match: magic `NOSFLOR\0`, version 1, size 32, a known state and zero
+   reserved bytes, so both loader/kernel skew directions fail closed. It also
+   rejects a non-captured state with non-zero value fields, and a captured
+   record with `effective_floor > booted_version` (B-979-2, K-979-2). The
+   result is stored once in a write-once kernel static,
+   `Unknown | Known { floor, booted }` (K-979-3). A missing or invalid record
    becomes "floor unknown". The `BootInfo` page is never mapped into user
    space, and no system call sets or changes the value.
-3. **Kernel to service.** The kernel gives the destination service the value
-   read-only at service start, in the grant that starts the service, not on a
-   lane that another process can write. The value is kernel-written startup
-   data present before the service's first instruction, with no IPC path.
-   For now only the destination service receives it; the update service does
-   not need it (B-979-6). The grant itself depends on K's answer in section 6.
+3. **Kernel to service.** At process construction, before the first
+   schedule, the kernel writes a `NOSFLOR1` startup record (state, floor,
+   booted version) from the kernel static into the destination service's own
+   startup data page with `put` (`kernel/src/m2/m3/system.rs`; precedent: the
+   key service's `NOSRNG01` record). That page is the service's own writable
+   data page, not a read-only mapping: it is written only by the kernel at
+   start and by the service itself, and no other process can write it. A
+   service restart rewrites the record from the same static; it is never
+   carried over. There is no IPC path. For now only the destination service
+   receives it; the update service does not need it (B-979-6, K-979-4).
 4. **Service (S).** One helper: the upgrade is allowed only when the build is
    an activating build, the floor is known, and `effective_floor >=
-   GUARD_BUILD`. `GUARD_BUILD` is a constant in the service in the loader's
+   GUARD_BUILD`. The helper reads the startup record once at start, before it
+   handles any IPC, and never re-reads the page. `GUARD_BUILD` is a constant in the service in the loader's
    anti-rollback domain; the guard build's release record states it. Every other case keeps SEAL on v1.
    No store record, wire field, portal or app input reaches the helper.
 
@@ -95,9 +110,9 @@ Host, `boot-protocol`:
 | wrong magic, version or size | rejected, floor unknown |
 | unknown state value | rejected |
 | non-zero reserved bytes | rejected |
-| state unavailable or rejected with a non-zero floor field | floor unknown; the field is ignored |
+| state not captured with a non-zero value field | rejected, floor unknown |
+| captured with `effective_floor > booted_version` | rejected, floor unknown |
 | record absent (older loader, extension area zero) | floor unknown |
-| `booted_version < effective_floor` | rejected, floor unknown |
 | `FloorHandoff` offset against every extension of both profiles | no overlap |
 
 Host, destination service gate:
@@ -120,12 +135,17 @@ Kernel and native (QEMU, after implementation):
 | `FLOOR_WRITE` fails | loader stops the boot as today; no record is written |
 | corrupted record in the `BootInfo` page | kernel reports floor unknown; upgrade disabled |
 | a ring-3 process tries to read the `BootInfo` page or to set the floor | fault or refusal; value unchanged |
+| a fixture flips a record byte in the `BootInfo` page after the kernel copy | the destination's startup record keeps the copied value |
+| a service that is not named | no `NOSFLOR1` record; that offset stays zero |
+| destination restart | the rewritten record equals the boot-time copy |
 | REL-05 option A: pending version above guard, confirmed floor below | upgrade disabled until the confirmed floor reaches guard |
 
 ## 6. Open items
 
 - B: answered in review c7551966801 (B-979-1 to B-979-6, folded in above);
   B fixes the offset value in the `boot-protocol` PR.
-- K: name the start-time grant that carries boot facts to a service.
+- K: answered in review c7551985022 (K-979-1 to K-979-5, folded in above).
+  Order: B fixes the offset and semantics in the `boot-protocol` PR; then K
+  implements validation, copy and the startup record as its own small PR.
 - B-965-2 and B-965-3 stay open as recorded in the activation note.
 - Not run: everything; this is a design note.
