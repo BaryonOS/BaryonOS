@@ -1393,7 +1393,7 @@ activation = "automatic"
 timeout_minutes = 30
 # Narrow on purpose: three QEMU legs on every native-scoped change would compete with merge groups.
 cargo = ["services/net-tls/Cargo.toml", "sdk/examples/tls-principal/Cargo.toml"]
-inputs = ["tools/run_tls1.py", "tools/build.py"]
+inputs = ["tools/run_tls1.py", "tools/build.py", "kernel/src/m2/m3/network_tls1.rs", "sdk/examples/network-service/**"]
 evidence = []
 
 [[workflow.job.variant]]
