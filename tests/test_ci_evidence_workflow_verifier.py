@@ -52,11 +52,11 @@ class WorkflowVerifierTests(unittest.TestCase):
                     if check["name"] == key)
 
     def test_integrated_workflows_preserve_all_reporting_cases(self):
-        """A valid baseline retains 21 workflow files and 49 preservation calls."""
+        """A valid baseline retains 22 workflow files and 51 preservation calls."""
         report = self.report()
         self.assertTrue(report["passed"], report["failed_checks"])
-        self.assertEqual(report["archive_workflow_count"], 21)
-        self.assertEqual(len(report["archive_workflows"]), 21)
+        self.assertEqual(report["archive_workflow_count"], 22)
+        self.assertEqual(len(report["archive_workflows"]), 22)
         for name in ("native-xhci.yml", "native-hid-input.yml", "native-hw-inventory.yml"):
             self.assertIn(".github/workflows/" + name, report["archive_workflows"])
         self.assertEqual(report["local_snapshot_baseline"], self.baseline)
@@ -83,8 +83,9 @@ class WorkflowVerifierTests(unittest.TestCase):
             # A03-T2c-2 adds one task-grant-volume call in nas-core.yml.
             # L01 S1 (#703) and R3c (#822) add native-ai-artifact calls.
             # H04-TXDOWN (#600) adds one net-link-txdown call.
+            # N03 TLS1 (#1017) adds one tls1-native workflow/preservation invocation.
             self.assertEqual(sum(check["name"].startswith(prefix)
-                                 for check in report["checks"]), 50)
+                                 for check in report["checks"]), 51)
         self.assertEqual(sum(check["name"].startswith("report-shell:")
                              for check in report["checks"]), 28)
         self.assertEqual(sum(check["name"].startswith("package-check:")

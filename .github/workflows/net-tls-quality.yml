@@ -233,6 +233,8 @@ jobs:
         uses: ./.github/actions/preserve-evidence
         with:
           job-status: ${{ job.status }}
+          # Compact-only gate: this workflow exposes no full-evidence dispatch selector.
+          full-evidence: 'false'
           name: tls1-native-${{ matrix.case }}-evidence
           required-paths: |
             build/tls1-ci/${{ matrix.case }}/tls1-${{ matrix.case }}-report.json
