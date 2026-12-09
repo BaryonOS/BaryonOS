@@ -200,6 +200,12 @@ const GENESIS_CHAIN: [u8; 32] = [
     0x78, 0xb8, 0x98, 0x89, 0x47, 0x5f, 0xa9, 0xa2, 0xc6, 0x99, 0x5f, 0x91, 0x83, 0xf2, 0x26, 0x1f,
 ];
 
+/// SHA-256(GENESIS_CHAIN || E(0, [0x33; 32])), tools/tpm_seed.py ANCHOR_NEXT.
+const ANCHOR_NEXT: [u8; 32] = [
+    0xba, 0x92, 0x9e, 0xe8, 0x19, 0xc9, 0x9d, 0x8f, 0x0f, 0xb0, 0x1b, 0xce, 0xc7, 0xe0, 0xff, 0x99,
+    0x9f, 0x4e, 0x8b, 0x3d, 0x65, 0x10, 0x79, 0xad, 0x12, 0x7a, 0xdd, 0x6b, 0x75, 0xcd, 0x7d, 0x96,
+];
+
 fn anchor_probe() {
     // Word 512 is zero in every old profile. The S7 TEST manifest alone puts
     // a live ANCHOR in slot 0 and mode 1 in both slots.
@@ -224,6 +230,7 @@ fn anchor_probe() {
             Err(Error::Kernel(-3)) => anchor_extend_granted(handle),
             _ => fail(251),
         },
+        (2, handle) if handle != 0 => anchor_ambiguous(handle),
         _ => fail(232),
     }
 }
@@ -333,6 +340,51 @@ fn anchor_extend_granted(handle: u64) {
         264,
     );
     support::put(528, status);
+}
+
+/// Submits one S7 operation and collects its status within the delivery lifetime.
+fn anchor_wait(
+    call: fn([u64; 6]) -> Result<u64, Error>,
+    submit: [u64; 6],
+    output: u64,
+    code: u64,
+) -> u64 {
+    let ticket = call(submit).unwrap_or_else(|_| fail(code));
+    let length = if output == 0 { 0 } else { 32 };
+    let end = after(now(), 1000);
+    loop {
+        anchor_check(now() < end, code);
+        match call([submit[0], ticket, output, length, 1, 0]) {
+            Ok(status) => return status,
+            Err(error) if error.is_again() => {
+                let next = after(now(), 1);
+                anchor_check(must(native::ipc_wait(&[], next), code) == 0, code);
+            }
+            Err(_) => fail(code),
+        }
+    }
+}
+
+/// TEST fault injection hides whether the first NV_Extend ran. The kernel
+/// reports Unavailable without retrying; a naive caller retry is a new
+/// compare-and-extend that conflicts, and a fresh read shows one advance.
+fn anchor_ambiguous(handle: u64) {
+    let mut input = [0u8; 64];
+    input[..32].copy_from_slice(&GENESIS_CHAIN);
+    input[32..].fill(0x33);
+    let submit = [handle, input.as_ptr() as u64, 64, 0, 0, 0];
+    anchor_check(anchor_wait(raw_anchor_extend, submit, 0, 265) == 1, 266);
+    let retry = anchor_wait(raw_anchor_extend, submit, 0, 267);
+    anchor_check(retry == 3, 268);
+    let mut output = [0xa5u8; 32];
+    let read = anchor_wait(
+        raw_anchor,
+        [handle, 0, 0, 0, 0, 0],
+        output.as_mut_ptr() as u64,
+        269,
+    );
+    anchor_check(read == 0 && output == ANCHOR_NEXT, 270);
+    support::put(528, retry);
 }
 
 fn negatives(e: &Endpoints) {

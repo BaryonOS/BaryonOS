@@ -61,6 +61,10 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
                "l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut",
                "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
                "dest-format-revoke", "dest-format-closed")}}
+# S09 R5 precondition (spec 2.7 "Time source"): a profile case that runs another
+# case's flow and checks under its own kernel feature; not part of the gate PLAN.
+FLOW = {"archive-disk-clock": "archive-disk-export"}
+FEATURE["archive-disk-clock"] = "test-volume-archive-disk-clock"
 CUT_MARKER = {"cut-data": "VOLUME:CUT:DATA", "cut-table": "VOLUME:CUT:TABLE", "cut-txn": "VOLUME:CUT:TXN",
               "archive-disk-cut": "VOLUME:CUT:ARCHIVE", "install-cut": "VOLUME:CUT:INSTALL",
               "l2-restore-cut": "VOLUME:CUT:L2_RESTORE"}
@@ -367,16 +371,18 @@ def execute(args, env, *, cut_marker=None, timeout=MAX_TIMEOUT, on_line=None):
 def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT):
     if case not in FEATURE or not 0 < timeout <= MAX_TIMEOUT:
         raise ValueError("unknown M6e case or invalid timeout")
+    feature, profile = FEATURE[case], case
+    case = FLOW.get(case, case)
     frozen = source_hash()
     manifest = json.loads((BUILD / "manifest.json").read_text())
-    if manifest.get("kernel_feature") != FEATURE[case] or manifest.get("source_sha256") != frozen:
-        raise ValueError(f"build {FEATURE[case]} from the current source first")
+    if manifest.get("kernel_feature") != feature or manifest.get("source_sha256") != frozen:
+        raise ValueError(f"build {feature} from the current source first")
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
     code, variables = firmware()
-    run_dir = BUILD / "run" / f"volume-{case}-{uuid.uuid4().hex[:10]}"
+    run_dir = BUILD / "run" / f"volume-{profile}-{uuid.uuid4().hex[:10]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(BUILD / "esp", run_dir / "esp")
     shutil.copy2(variables, run_dir / "OVMF_VARS.fd")
@@ -497,7 +503,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     archive_after = sha256(archive_image) if archive_image else None
     if archive_image:
         shutil.copy2(archive_image, run_dir / "archive.after.img")
-    report = dict(schema_version=1, case=case, kernel_feature=FEATURE[case], started_utc=started,
+    report = dict(schema_version=1, case=case, profile=profile, kernel_feature=feature, started_utc=started,
                   duration_s=duration, timeout_s=timeout, timed_out=timed_out, raw_qemu_exit=rc,
                   host_kill=killed, running_before_kill=running, command=args,
                   qemu_version=subprocess.check_output([qemu, "--version"], text=True).strip(),
@@ -578,7 +584,8 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     save_json(run_dir / "result.json", report)
-    save_json(volume_dir / "last-stage.json", dict(case=case, passed=report["passed"],
+    # The profile, not its flow: a FLOW image is never the parent of a gate stage.
+    save_json(volume_dir / "last-stage.json", dict(case=profile, passed=report["passed"],
               run_directory=str(run_dir), after_sha256=after, archive_after_sha256=archive_after,
               source_sha256=frozen))
     print(f"M6e {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
