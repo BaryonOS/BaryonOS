@@ -422,28 +422,48 @@ TCP port range) that a trusted manifest binds to a PID
 
 **Invariants.**
 
-- **D1. Role split.** The downloader is a separate manifest principal. It
-  holds exactly two things: `ARTIFACT_FILL` for one artifact generation, and
-  one network client slot whose `Destination` names exactly the pinned source.
-  It holds no `ARTIFACT_MAP`, no `ARTIFACT_VERIFY`, no `BLOCK_READ` outside
-  the model-store extent (once one exists), no volume or document, keyring,
-  NAS, launch or entropy handle, and no IPC route to a service that holds any
-  of them. These are the LP-07 denials.
+- **D1. Role split (exact allow-list, B E1–E3).** The downloader is a
+  separate manifest principal. Its handles are exactly `ARTIFACT_FILL` for one
+  artifact generation, one network client slot whose `Destination` names
+  exactly the pinned source (with `helper = None` and no N04 alias), and its own
+  endpoints. A native handle census by count and kind asserts this, as
+  `AI_HANDLES` does in R8 (#905); a deny-list alone can never be shown
+  complete. For LP-07 this means in particular: no `ARTIFACT_MAP` or
+  `ARTIFACT_VERIFY`, no `DISPLAY`, `INPUT`, `SESSION_ISSUE`,
+  `SESSION_OBSERVE`, `PROCESS`, keyring, NAS, launch or entropy handle, no
+  volume or document handle, no block read outside the model-store extent, and
+  no block or volume write outside that extent (once one exists). IPC is closed
+  in both directions: no SEND route exists between the downloader and the
+  inference principal or the AI broker either way, the downloader has no route
+  to a service holding any of the denied rights, and no principal that holds
+  personal data holds a SEND alias to the downloader's endpoints, so context
+  cannot be pushed to it.
 - **D2. Consumers stay offline.** No `ARTIFACT_MAP` or `ARTIFACT_VERIFY`
   principal holds a network slot or `ARTIFACT_FILL`. The FILL/VERIFY/MAP
   exclusion (section 4.5) already separates the filler from the verifier and
   the consumer. D2 adds the network dimension. R8 (#905) shows the denial
   natively for a TEST persona; R5 must repeat it for the real inference
   principal.
-- **D3. Untrusted bytes until verified.** Downloaded bytes have no authority.
-  Only the existing path makes them usable: the fill ends at `Sealed`, the
-  separate verifier hashes the sealed frames, and the kernel compares the
-  result with the pinned reference digest. Nothing the downloader controls can
-  change the reference. It is built into the OS image, and the B03 update
-  signature authenticates that image. This proves content identity against
-  the pin (revision `7ae55760`, SHA-256 of `model.safetensors`), not publisher
-  authority. B to confirm that this counts as the artifact-authenticity
-  requirement of R7.
+- **D3. Untrusted bytes until verified (B GO with C1–C3).** Downloaded bytes
+  have no authority. Only the existing path makes them usable: the fill ends at
+  `Sealed`, the separate verifier hashes the sealed frames, and the kernel
+  compares the result with the pinned reference digest. This authenticates
+  content identity ("exactly the bytes this OS release pinned"), not publisher
+  authority. The B03 signature of the image carries the authority.
+  - **C1.** The pin is read-only data of the B03-signed image. No manifest,
+    file, network reply or user input adds or replaces a pin at runtime; a new
+    model pin arrives only through a signed update. Any other pin source (for
+    example a user-selected model) is a new trust boundary that needs its own
+    B review and ADR.
+  - **C2.** The pin is (revision `7ae55760`, exact byte length, SHA-256 of
+    `model.safetensors`). The fill refuses more than the pinned length and
+    seals only at exactly that length.
+  - **C3.** The verifier stays in the trusted base, which is acceptable only
+    while the FILL/VERIFY/MAP separation of section 4.5 holds and the verifier
+    reads the sealed frames itself. Verification proves identity, not safety:
+    the inference side still parses `model.safetensors` with a bounded parser
+    (LP-07, "treat model files as untrusted"). The licence check in the same
+    LP-07 text is not part of authenticity and stays an open L item.
 - **D4. Fail closed, no fallback.** A refused connection, a short or
   oversized transfer, or a digest mismatch ends in an explicit error. The
   artifact goes to `Rejected` and is released and zeroed. A retry is a new
@@ -480,8 +500,8 @@ personal-data rights.
    network client whose single destination is the synthetic host peer. It
    fetches the synthetic artifact over loopback TCP, writes it with `0xA4`,
    seals it, and the verifier and holder follow as in `run_ai_artifact.py
-   --load`. The fence asserts the D1 denials on the filler's handles and the
-   R8 counters for the holder. A red control flips one byte in the peer's
+   --load`. The fence asserts the D1 handle census and the two-way IPC
+   closure for the filler, and the R8 counters for the holder. A red control flips one byte in the peer's
    stream and must stop at the digest mismatch. This needs K for the merged
    manifest and slot counts (`PROCESSES`, `SLOTS`, `CLIENTS = 2`) and starts
    only after #893 releases the `m3.rs` writer window.
@@ -513,8 +533,9 @@ the downloader's network grant would then not be native.
   owns that ADR slice. N adds two R7e blockers: a WebPKI profile with trusted
   time, and a bulk transfer path, because 320-byte IPC means about 3 million
   round trips for the artifact.
-- **B.** Does D3 (a pinned digest inside the signed image) satisfy artifact
-  authenticity for R7? Is the D1 denial list complete for LP-07?
+- **B (answered, #918 issuecomment-7547412828).** D3 yes, as content
+  identity, under C1–C3. D1 was incomplete; E1–E3 are now folded into D1.
+  D2, D4, D5 and the host-policy shape stand.
 - **K.** Do you agree with the merged-manifest approach and its timing after
   #893, and with passing the network set into `check_manifest` (R7b)?
 
