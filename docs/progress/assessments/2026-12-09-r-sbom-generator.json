@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "fbcb04d6fdbddd69e420168cc60541400db46d35",
+  "assessment_basis": "parent_commit",
+  "branch": "r/sbom-generator-20261209",
+  "task": "R03 item 1: machine-readable SBOM generator for crates and vendored patches",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. tools/sbom.py emits a deterministic CycloneDX 1.5 SBOM from repository records: every crates.io package in the 73 tracked project Cargo.lock files (SHA-256 from the lockfile, the referencing lockfiles listed) and the three vendored patched crates with their recorded licence and a tracked-file digest. It fails closed on a checksum mismatch, an unknown source, a lockfile version other than 4 or a vendored crate without a licence field. The SBOM is a lockfile superset, not an image link set; registry crate licences are unrecorded; tools, firmware, fonts and models are not covered; there is no CI binding to a release build. R03 stays open.",
+  "criteria": [
+    "R03"
+  ]
+}
