@@ -48,6 +48,15 @@ class Verdict(unittest.TestCase):
         self.assertEqual(runner.records(transcript), [])
         self.assertFalse(runner.evaluate(transcript)[0])
 
+    def test_only_the_net_and_release_profiles_are_accepted(self):
+        good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        for feature in ("native-window-session-net", "native-window-session-release"):
+            self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), [])
+        for feature in ("native-window-session", "native-window-session-release-x", None):
+            self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), ["kernel_feature"])
+        self.assertEqual(runner.mismatches({**good, "kernel_feature": "native-window-session-release"}, "t"),
+                         ["source_sha256"])
+
     def test_network_stays_inside_qemu_user_networking(self):
         netdevs = [runner.NETWORK[i + 1] for i, item in enumerate(runner.NETWORK) if item == "-netdev"]
         self.assertEqual(netdevs, ["user,id=net0,restrict=off,ipv6=off"])
