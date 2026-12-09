@@ -1,0 +1,380 @@
+//! Keyboard table editing on top of [`Table`]: a cursor, a draft cell, typed
+//! columns and explicit refusals. Row 0 is the literal header row and is always
+//! text. Column kinds are app state only; the CSV file does not store them yet.
+use crate::{Error, Limits, Table};
+use alloc::{string::String, vec::Vec};
+use core::fmt::Write;
+use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Text,
+    /// Decimal with at most two fraction digits, stored canonically as `-?d+.dd`.
+    Number,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Value<'a> {
+    Empty,
+    /// Hundredths, so `12.50` is `1250`.
+    Number(i64),
+    Text(&'a str),
+}
+
+enum Change {
+    None,
+    View,
+    Content,
+}
+
+/// Why an action changed nothing. Shown to the user until the next action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    NotANumber,
+    NumberTooLarge,
+    Table(Error),
+}
+
+/// Limits for the native shell: small enough for its private arena.
+pub const NATIVE_LIMITS: Limits = Limits {
+    input_bytes: 64 * 1024,
+    output_bytes: 128 * 1024,
+    text_bytes: 32 * 1024,
+    field_bytes: 32,
+    rows: 256,
+    columns: 16,
+};
+
+/// Parse `-?[0-9]+(.[0-9]{1,2})?` into hundredths.
+pub fn parse_number(text: &str) -> Result<i64, Refusal> {
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let decimal = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    if !decimal(whole) || (digits.contains('.') && !decimal(fraction)) || fraction.len() > 2 {
+        return Err(Refusal::NotANumber);
+    }
+    let mut value: i64 = 0;
+    for byte in whole
+        .bytes()
+        .chain(fraction.bytes())
+        .chain(core::iter::repeat_n(b'0', 2 - fraction.len()))
+    {
+        value = value
+            .checked_mul(10)
+            .and_then(|v| v.checked_add(i64::from(byte - b'0')))
+            .ok_or(Refusal::NumberTooLarge)?;
+    }
+    Ok(if negative { -value } else { value })
+}
+
+/// Canonical text of hundredths: `-12.05`, `0.00`.
+pub fn format_number(hundredths: i64, out: &mut impl Write) -> core::fmt::Result {
+    let sign = if hundredths < 0 { "-" } else { "" };
+    let magnitude = hundredths.unsigned_abs();
+    write!(out, "{sign}{}.{:02}", magnitude / 100, magnitude % 100)
+}
+
+pub struct Editor {
+    table: Table,
+    kinds: Vec<Kind>,
+    row: usize,
+    column: usize,
+    draft: Option<String>,
+    refusal: Option<Refusal>,
+    generation: u64,
+    edits: u64,
+    refusals: u64,
+}
+
+impl Editor {
+    /// Number columns must already hold canonical numbers below the header row.
+    pub fn new(table: Table, kinds: Vec<Kind>) -> Result<Self, Refusal> {
+        if kinds.len() != table.columns() {
+            return Err(Refusal::Table(Error::CellOutOfBounds));
+        }
+        for row in 1..table.rows() {
+            for (column, kind) in kinds.iter().enumerate() {
+                let text = table.cell(row, column).unwrap_or("");
+                if *kind == Kind::Number && !text.is_empty() {
+                    parse_number(text)?;
+                }
+            }
+        }
+        Ok(Self {
+            table,
+            kinds,
+            row: 0,
+            column: 0,
+            draft: None,
+            refusal: None,
+            generation: 1,
+            edits: 0,
+            refusals: 0,
+        })
+    }
+
+    /// Built-in demonstration content; the shell labels it as an unsaved sample.
+    pub fn sample() -> Result<Self, Refusal> {
+        let csv = b"Item,Qty,Price\nPaper,2.00,4.50\nPens,10.00,1.20\nInk,1.00,23.00\n";
+        let table = Table::import(csv, NATIVE_LIMITS).map_err(Refusal::Table)?;
+        Self::new(table, [Kind::Text, Kind::Number, Kind::Number].to_vec())
+    }
+
+    pub fn table(&self) -> &Table {
+        &self.table
+    }
+    pub fn kind(&self, column: usize) -> Option<Kind> {
+        self.kinds.get(column).copied()
+    }
+    pub fn cursor(&self) -> (usize, usize) {
+        (self.row, self.column)
+    }
+    pub fn draft(&self) -> Option<&str> {
+        self.draft.as_deref()
+    }
+    pub fn refusal(&self) -> Option<Refusal> {
+        self.refusal
+    }
+    /// Starts at 1 and changes with every visible change.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+    pub fn edits(&self) -> u64 {
+        self.edits
+    }
+    pub fn refusals(&self) -> u64 {
+        self.refusals
+    }
+
+    pub fn value(&self, row: usize, column: usize) -> Option<Value<'_>> {
+        let text = self.table.cell(row, column)?;
+        Some(if text.is_empty() {
+            Value::Empty
+        } else if row > 0 && self.kinds[column] == Kind::Number {
+            parse_number(text).map_or(Value::Text(text), Value::Number)
+        } else {
+            Value::Text(text)
+        })
+    }
+
+    /// Commit `text` to a cell through its column type. A refusal changes nothing.
+    pub fn set(&mut self, row: usize, column: usize, text: &str) -> Result<(), Refusal> {
+        let kind = self
+            .kind(column)
+            .ok_or(Refusal::Table(Error::CellOutOfBounds))?;
+        let mut canonical = String::new();
+        let text = if row > 0 && kind == Kind::Number && !text.is_empty() {
+            let _ = format_number(parse_number(text)?, &mut canonical);
+            canonical.as_str()
+        } else {
+            text
+        };
+        self.table
+            .set_cell(row, column, text)
+            .map_err(Refusal::Table)
+    }
+
+    /// One key from the focused-app input stream. Releases are ignored;
+    /// Ctrl/Alt/Super combinations other than the documented ones are left alone.
+    pub fn key(&mut self, event: KeyboardEvent) {
+        if !matches!(event.action, KeyAction::Press | KeyAction::Repeat) {
+            return;
+        }
+        let m = event.modifiers;
+        let (shift, control, alt) = (m.shift(), m.control(), m.alt() || m.super_key());
+        let result = if self.draft.is_some() {
+            self.editing_key(event.key, shift, control, alt)
+        } else {
+            self.navigation_key(event.key, shift, control, alt)
+        };
+        match result {
+            Ok(Change::None) => return,
+            Ok(Change::View) => self.refusal = None,
+            Ok(Change::Content) => {
+                self.refusal = None;
+                self.edits += 1;
+            }
+            Err(refusal) => {
+                self.refusal = Some(refusal);
+                self.refusals += 1;
+            }
+        }
+        self.generation += 1;
+    }
+
+    fn editing_key(
+        &mut self,
+        key: PhysicalKey,
+        shift: bool,
+        control: bool,
+        alt: bool,
+    ) -> Result<Change, Refusal> {
+        match key {
+            PhysicalKey::Enter | PhysicalKey::KeypadEnter => {
+                let text = self.draft.take().unwrap_or_default();
+                match self.set(self.row, self.column, &text) {
+                    Ok(()) => Ok(Change::Content),
+                    Err(refusal) => {
+                        // Keep the draft so the user can correct it.
+                        self.draft = Some(text);
+                        Err(refusal)
+                    }
+                }
+            }
+            PhysicalKey::Escape => {
+                self.draft = None;
+                Ok(Change::View)
+            }
+            PhysicalKey::Backspace => Ok(match self.draft.as_mut().and_then(String::pop) {
+                Some(_) => Change::View,
+                None => Change::None,
+            }),
+            _ if control || alt => Ok(Change::None),
+            _ => {
+                let limit = self.table.limits.field_bytes;
+                let Some(draft) = self.draft.as_mut() else {
+                    return Ok(Change::None);
+                };
+                match character(key, shift) {
+                    Some(_) if draft.len() >= limit => Err(Refusal::Table(Error::FieldLimit)),
+                    Some(byte) => {
+                        draft.push(char::from(byte));
+                        Ok(Change::View)
+                    }
+                    None => Ok(Change::None),
+                }
+            }
+        }
+    }
+
+    fn navigation_key(
+        &mut self,
+        key: PhysicalKey,
+        shift: bool,
+        control: bool,
+        alt: bool,
+    ) -> Result<Change, Refusal> {
+        use PhysicalKey::*;
+        let (rows, columns) = (self.table.rows(), self.table.columns());
+        let (row, column) = (self.row, self.column);
+        let table = |result: Result<(), Error>| result.map_err(Refusal::Table);
+        match (key, shift, control, alt) {
+            (Up, false, false, false) => self.row = row.saturating_sub(1),
+            (Down, false, false, false) => self.row = (row + 1).min(rows.saturating_sub(1)),
+            (Left, false, false, false) => self.column = column.saturating_sub(1),
+            (Right, false, false, false) => {
+                self.column = (column + 1).min(columns.saturating_sub(1))
+            }
+            (Home, false, false, false) => self.column = 0,
+            (End, false, false, false) => self.column = columns.saturating_sub(1),
+            (Enter | KeypadEnter | F2, false, false, false) if rows > 0 => {
+                let current = self.table.cell(row, column).unwrap_or("");
+                // Cells beyond the draft budget are never truncated silently.
+                if current.len() > self.table.limits.field_bytes {
+                    return Err(Refusal::Table(Error::FieldLimit));
+                }
+                self.draft = Some(draft(self.table.limits.field_bytes, current)?);
+                return Ok(Change::View);
+            }
+            (Delete, false, false, false) if rows > 0 => {
+                self.set(row, column, "")?;
+                return Ok(Change::Content);
+            }
+            (Insert, false, false, false) => {
+                let at = if rows == 0 { 0 } else { row + 1 };
+                table(self.table.insert_row(at))?;
+                self.row = at;
+                return Ok(Change::Content);
+            }
+            (Insert, true, false, false) => {
+                let at = if columns == 0 { 0 } else { column + 1 };
+                self.kinds
+                    .try_reserve(1)
+                    .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
+                table(self.table.insert_column(at))?;
+                self.kinds.insert(at, Kind::Text);
+                self.column = at;
+                return Ok(Change::Content);
+            }
+            (Delete, false, true, false) => {
+                table(self.table.delete_row(row))?;
+                self.row = row.min(self.table.rows().saturating_sub(1));
+                return Ok(Change::Content);
+            }
+            (Delete, true, false, false) => {
+                table(self.table.delete_column(column))?;
+                self.kinds.remove(column);
+                self.column = column.min(self.table.columns().saturating_sub(1));
+                return Ok(Change::Content);
+            }
+            (key, shift, false, false) if rows > 0 => {
+                return match character(key, shift) {
+                    Some(byte) => {
+                        let first = [byte];
+                        let first = core::str::from_utf8(&first).unwrap_or("");
+                        self.draft = Some(draft(self.table.limits.field_bytes, first)?);
+                        Ok(Change::View)
+                    }
+                    None => Ok(Change::None),
+                };
+            }
+            _ => return Ok(Change::None),
+        }
+        Ok(if (self.row, self.column) == (row, column) {
+            Change::None
+        } else {
+            Change::View
+        })
+    }
+}
+
+/// The draft owns its full budget up front, so typing never reallocates.
+fn draft(limit: usize, initial: &str) -> Result<String, Refusal> {
+    let mut draft = String::new();
+    draft
+        .try_reserve_exact(limit)
+        .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
+    draft.push_str(initial);
+    Ok(draft)
+}
+
+/// US-layout printable subset that the 5x7 shell font can show.
+fn character(key: PhysicalKey, shift: bool) -> Option<u8> {
+    use PhysicalKey::*;
+    const LETTERS: [PhysicalKey; 26] = [
+        A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+    ];
+    const DIGITS: [PhysicalKey; 10] = [
+        Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+    ];
+    if let Some(at) = LETTERS.iter().position(|k| *k == key) {
+        let base = if shift { b'A' } else { b'a' };
+        return Some(base + at as u8);
+    }
+    if shift {
+        return match key {
+            Minus => Some(b'_'),
+            Equal => Some(b'+'),
+            Digit1 => Some(b'!'),
+            Digit9 => Some(b'('),
+            Digit0 => Some(b')'),
+            Semicolon => Some(b':'),
+            _ => None,
+        };
+    }
+    if let Some(at) = DIGITS.iter().position(|k| *k == key) {
+        return Some(b'0' + at as u8);
+    }
+    match key {
+        Space => Some(b' '),
+        Minus => Some(b'-'),
+        Period => Some(b'.'),
+        Comma => Some(b','),
+        Slash => Some(b'/'),
+        Equal => Some(b'='),
+        _ => None,
+    }
+}

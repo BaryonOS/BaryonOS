@@ -1,0 +1,292 @@
+//! FR-A14 first step (A-FMT-1): typed keyboard editing, row/column operations,
+//! explicit refusals, bounded size and the shared pixel view. Host-only; the
+//! native evidence is tools/run_table_editor.py --smoke.
+use nieuw_os_table_editor::editor::{
+    format_number, parse_number, Editor, Kind, Refusal, Value, NATIVE_LIMITS,
+};
+use nieuw_os_table_editor::render::{self, Frame};
+use nieuw_os_table_editor::{Error, Limits, Table};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+
+fn press(editor: &mut Editor, key: PhysicalKey, modifiers: KeyboardModifiers) {
+    editor.key(KeyboardEvent {
+        key,
+        action: KeyAction::Press,
+        modifiers,
+    });
+}
+fn keys(editor: &mut Editor, keys: &[PhysicalKey]) {
+    for key in keys {
+        press(editor, *key, KeyboardModifiers::default());
+    }
+}
+fn shift() -> KeyboardModifiers {
+    KeyboardModifiers {
+        left_shift: true,
+        ..Default::default()
+    }
+}
+fn control() -> KeyboardModifiers {
+    KeyboardModifiers {
+        left_control: true,
+        ..Default::default()
+    }
+}
+fn export(editor: &Editor) -> String {
+    String::from_utf8(editor.table().export().unwrap()).unwrap()
+}
+
+use PhysicalKey::*;
+
+#[test]
+fn numbers_parse_strictly_and_format_canonically() {
+    for (text, hundredths) in [
+        ("0", 0),
+        ("12", 1200),
+        ("12.5", 1250),
+        ("12.05", 1205),
+        ("-0.01", -1),
+        ("92233720368547758.07", i64::MAX),
+    ] {
+        assert_eq!(parse_number(text), Ok(hundredths), "{text}");
+        let mut out = String::new();
+        format_number(hundredths, &mut out).unwrap();
+        assert_eq!(parse_number(&out), Ok(hundredths), "{out}");
+    }
+    let mut out = String::new();
+    format_number(-1205, &mut out).unwrap();
+    assert_eq!(out, "-12.05");
+    for text in [
+        "", "-", ".5", "5.", "1.234", "+1", "1e3", "1,5", " 1", "1 ", "--1", "x",
+    ] {
+        assert_eq!(parse_number(text), Err(Refusal::NotANumber), "{text:?}");
+    }
+    assert_eq!(
+        parse_number("92233720368547758.08"),
+        Err(Refusal::NumberTooLarge)
+    );
+}
+
+#[test]
+fn keyboard_edit_commits_typed_values_and_round_trips_through_csv() {
+    let mut editor = Editor::sample().unwrap();
+    assert_eq!((editor.table().rows(), editor.table().columns()), (4, 3));
+    assert_eq!(editor.value(0, 1), Some(Value::Text("Qty")));
+    assert_eq!(editor.value(1, 2), Some(Value::Number(450)));
+    let start = editor.generation();
+    // Typing starts a draft; Enter commits through the Number column type.
+    keys(&mut editor, &[Down, Down, Right, Digit1, Digit2, Enter]);
+    assert_eq!(editor.cursor(), (2, 1));
+    assert_eq!(editor.draft(), None);
+    assert_eq!(editor.table().cell(2, 1), Some("12.00"));
+    assert_eq!(editor.value(2, 1), Some(Value::Number(1200)));
+    assert_eq!((editor.edits(), editor.refusals()), (1, 0));
+    assert!(editor.generation() > start);
+    // Text column: shift gives capitals; Enter on a cell edits its current text.
+    keys(
+        &mut editor,
+        &[Left, Enter, Backspace, Backspace, Backspace, Backspace],
+    );
+    press(&mut editor, M, shift());
+    keys(&mut editor, &[A, R, K, E, R, S, Enter]);
+    assert_eq!(editor.table().cell(2, 0), Some("Markers"));
+    let csv = export(&editor);
+    assert_eq!(
+        csv,
+        "Item,Qty,Price\r\nPaper,2.00,4.50\r\nMarkers,12.00,1.20\r\nInk,1.00,23.00\r\n"
+    );
+    let reopened = Table::import(csv.as_bytes(), NATIVE_LIMITS).unwrap();
+    let reopened = Editor::new(reopened, vec![Kind::Text, Kind::Number, Kind::Number]).unwrap();
+    assert_eq!(export(&reopened), csv);
+    // Releases and unrelated modifier combinations change nothing.
+    let generation = editor.generation();
+    editor.key(KeyboardEvent {
+        key: Digit5,
+        action: KeyAction::Release,
+        modifiers: KeyboardModifiers::default(),
+    });
+    press(&mut editor, Digit5, control());
+    assert_eq!((editor.generation(), editor.draft()), (generation, None));
+}
+
+#[test]
+fn invalid_input_is_refused_visibly_and_changes_nothing() {
+    let mut editor = Editor::sample().unwrap();
+    let before = export(&editor);
+    keys(&mut editor, &[Down, Right, Right, X, Enter]);
+    assert_eq!(editor.refusal(), Some(Refusal::NotANumber));
+    assert_eq!(editor.draft(), Some("x"), "draft kept for correction");
+    assert_eq!((editor.edits(), editor.refusals()), (0, 1));
+    assert_eq!(export(&editor), before);
+    // Escape drops the draft and the notice; the cell keeps its old value.
+    keys(&mut editor, &[Escape]);
+    assert_eq!((editor.refusal(), editor.draft()), (None, None));
+    assert_eq!(editor.table().cell(1, 2), Some("4.50"));
+    // Direct commits use the same checks.
+    assert_eq!(editor.set(1, 1, "1.234"), Err(Refusal::NotANumber));
+    assert_eq!(
+        editor.set(1, 1, "99999999999999999999"),
+        Err(Refusal::NumberTooLarge)
+    );
+    assert_eq!(
+        editor.set(9, 0, "x"),
+        Err(Refusal::Table(Error::CellOutOfBounds))
+    );
+    assert_eq!(export(&editor), before);
+    // The header row is always text, also in a Number column.
+    editor.set(0, 1, "Quantity").unwrap();
+    // Existing number columns must hold numbers.
+    let table = Table::import(b"A\nnope\n", NATIVE_LIMITS).unwrap();
+    assert!(matches!(
+        Editor::new(table, vec![Kind::Number]),
+        Err(Refusal::NotANumber)
+    ));
+    let table = Table::import(b"A\n", NATIVE_LIMITS).unwrap();
+    assert!(Editor::new(table, vec![Kind::Text, Kind::Text]).is_err());
+}
+
+#[test]
+fn draft_is_bounded_by_the_cell_limit() {
+    let mut editor = Editor::sample().unwrap();
+    keys(&mut editor, &[Down]);
+    for _ in 0..NATIVE_LIMITS.field_bytes {
+        keys(&mut editor, &[Z]);
+    }
+    assert_eq!(editor.refusal(), None);
+    keys(&mut editor, &[Z]);
+    assert_eq!(editor.refusal(), Some(Refusal::Table(Error::FieldLimit)));
+    assert_eq!(editor.draft().unwrap().len(), NATIVE_LIMITS.field_bytes);
+    keys(&mut editor, &[Enter]);
+    assert_eq!(
+        editor.table().cell(1, 0).unwrap().len(),
+        NATIVE_LIMITS.field_bytes
+    );
+}
+
+#[test]
+fn rows_and_columns_insert_and_delete_with_cursor_and_types() {
+    let mut editor = Editor::sample().unwrap();
+    keys(&mut editor, &[Down, Insert]);
+    assert_eq!(editor.cursor(), (2, 0));
+    assert_eq!(editor.table().rows(), 5);
+    assert_eq!(editor.table().cell(2, 0), Some(""));
+    keys(&mut editor, &[Right]);
+    press(&mut editor, Insert, shift());
+    assert_eq!(editor.cursor(), (2, 2));
+    assert_eq!(editor.kind(2), Some(Kind::Text));
+    assert_eq!(editor.kind(3), Some(Kind::Number));
+    keys(&mut editor, &[P, Enter]);
+    assert_eq!(
+        export(&editor),
+        "Item,Qty,\"\",Price\r\nPaper,2.00,\"\",4.50\r\n\"\",\"\",p,\"\"\r\nPens,10.00,\"\",1.20\r\nInk,1.00,\"\",23.00\r\n"
+    );
+    press(&mut editor, Delete, shift());
+    press(&mut editor, Delete, control());
+    assert_eq!(editor.kind(2), Some(Kind::Number));
+    assert_eq!(editor.edits(), 5);
+    assert_eq!(
+        export(&editor),
+        "Item,Qty,Price\r\nPaper,2.00,4.50\r\nPens,10.00,1.20\r\nInk,1.00,23.00\r\n"
+    );
+    // Delete without modifiers clears only the cell.
+    keys(&mut editor, &[Delete]);
+    assert_eq!(editor.table().cell(2, 2), Some(""));
+    assert_eq!(editor.value(2, 2), Some(Value::Empty));
+}
+
+#[test]
+fn table_row_and_column_operations_keep_budgets_and_refuse_at_limits() {
+    let limits = Limits {
+        rows: 2,
+        columns: 2,
+        text_bytes: 4,
+        ..Limits::default()
+    };
+    let mut table = Table::import(b"ab\n", limits).unwrap();
+    assert_eq!(table.insert_row(5), Err(Error::CellOutOfBounds));
+    table.insert_row(0).unwrap();
+    assert_eq!(table.insert_row(0), Err(Error::RowLimit));
+    table.insert_column(1).unwrap();
+    assert_eq!(table.insert_column(0), Err(Error::ColumnLimit));
+    table.set_cell(0, 1, "cd").unwrap();
+    assert_eq!(table.set_cell(0, 0, "e"), Err(Error::TextLimit));
+    table.delete_column(1).unwrap();
+    table.set_cell(0, 0, "ef").unwrap();
+    assert_eq!(table.delete_column(0), Err(Error::LastColumn));
+    assert_eq!(table.delete_column(1), Err(Error::CellOutOfBounds));
+    table.delete_row(1).unwrap();
+    assert_eq!(table.delete_row(1), Err(Error::CellOutOfBounds));
+    table.set_cell(0, 0, "ghij").unwrap();
+    assert_eq!(table.export().unwrap(), b"ghij\r\n");
+    // A zero-row table gets a column with its first row.
+    let mut empty = Table::import(b"", limits).unwrap();
+    empty.insert_row(0).unwrap();
+    assert_eq!((empty.rows(), empty.columns()), (1, 1));
+    empty.delete_row(0).unwrap();
+    assert_eq!(empty.export().unwrap(), b"");
+}
+
+#[test]
+fn large_table_fills_to_the_native_row_limit_then_refuses_clearly() {
+    let mut editor = Editor::sample().unwrap();
+    while editor.table().rows() < NATIVE_LIMITS.rows {
+        keys(&mut editor, &[Insert]);
+        assert_eq!(editor.refusal(), None);
+    }
+    keys(&mut editor, &[Digit7, Enter]);
+    // Each Insert lands below the cursor, so the three sample rows stay last.
+    let row = editor.cursor().0;
+    assert_eq!(row, NATIVE_LIMITS.rows - 4);
+    keys(&mut editor, &[Insert]);
+    assert_eq!(editor.refusal(), Some(Refusal::Table(Error::RowLimit)));
+    assert_eq!(editor.table().rows(), NATIVE_LIMITS.rows);
+    for _ in editor.table().columns()..NATIVE_LIMITS.columns {
+        press(&mut editor, Insert, shift());
+    }
+    press(&mut editor, Insert, shift());
+    assert_eq!(editor.refusal(), Some(Refusal::Table(Error::ColumnLimit)));
+    let csv = editor.table().export().unwrap();
+    assert!(csv.len() <= NATIVE_LIMITS.output_bytes);
+    let reopened = Table::import(&csv, NATIVE_LIMITS).unwrap();
+    assert_eq!(reopened.rows(), NATIVE_LIMITS.rows);
+    assert_eq!(reopened.cell(row, 0), Some("7"));
+    assert_eq!(reopened.cell(NATIVE_LIMITS.rows - 1, 0), Some("Ink"));
+    // The view scrolls so the cursor row stays visible at the bottom.
+    let frame = Frame::new(&editor, 320, 484, 1);
+    // 37 data bands below the letter band; the cursor sits in the last one.
+    let bottom = 24 + 12 * 37 + 6;
+    assert!((24..320).any(|x| frame.pixel(x, bottom) == render::CURSOR));
+}
+
+#[test]
+fn view_marks_the_sample_cursor_and_refusals_deterministically() {
+    let mut editor = Editor::sample().unwrap();
+    let draw = |editor: &Editor, scale| {
+        let frame = Frame::new(editor, 320 * scale, 484 * scale, scale);
+        let mut pixels = vec![0u32; (320 * 484 * scale * scale) as usize];
+        frame.tile(0, 0, 320 * scale, 484 * scale, &mut pixels);
+        pixels
+    };
+    let first = draw(&editor, 1);
+    assert_eq!(first, draw(&editor, 1));
+    assert_eq!(first[0], render::TITLE_BACKGROUND);
+    assert!(
+        first[..320 * 12].contains(&render::TITLE_TEXT),
+        "sample label drawn"
+    );
+    // Cursor starts on A1, the header cell under the column-letter band.
+    let a1 = (24 + 12 + 1) * 320 + 24 + 1;
+    assert_eq!(first[a1 as usize], render::CURSOR);
+    // Scale 2 doubles each logical pixel.
+    let doubled = draw(&editor, 2);
+    assert_eq!(doubled[(2 * (37 * 640) + 2 * 25) as usize], render::CURSOR);
+    keys(&mut editor, &[Down, Right, X, Enter]);
+    let refused = draw(&editor, 1);
+    assert!(refused[320 * 12..320 * 24].contains(&render::REFUSED));
+    assert!(!first[320 * 12..320 * 24].contains(&render::REFUSED));
+    // A partial tile writes only its own pixels.
+    let frame = Frame::new(&editor, 320, 484, 1);
+    let mut tile = [7u32; 256];
+    frame.tile(312, 480, 8, 4, &mut tile);
+    assert!(tile[32..].iter().all(|pixel| *pixel == 7));
+}

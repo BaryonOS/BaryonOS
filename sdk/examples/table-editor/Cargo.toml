@@ -10,11 +10,30 @@ resolver = "2"
 
 [features]
 host-cli = []
+# Native ring-3 shell only (A-FMT-1 format-app slot); the host library is unchanged.
+native = ["dep:nieuw-os-surface-protocol", "dep:nieuw-os-sdk-runtime",
+          "dep:nieuw-os-input-client", "dep:nieuw-os-heap-allocator"]
+
+[dependencies]
+ui-core = { path = "../../../crates/ui-core" }
+nieuw-os-surface-protocol = { path = "../../../ui/surface-protocol", features = ["client"], optional = true }
+nieuw-os-sdk-runtime = { path = "../../runtime", optional = true }
+nieuw-os-input-client = { path = "../../input-client", optional = true }
+nieuw-os-heap-allocator = { path = "../../heap-allocator", optional = true }
 
 [[bin]]
 name = "table-csv"
 path = "src/main.rs"
 required-features = ["host-cli"]
 
+[[bin]]
+name = "table-editor-app"
+path = "src/app.rs"
+required-features = ["native"]
+test = false
+bench = false
+
 [profile.release]
 panic = "abort"
+codegen-units = 1
+lto = false
