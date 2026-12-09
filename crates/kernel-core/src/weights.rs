@@ -19,11 +19,17 @@ pub struct WeightPool<const N: usize> {
 
 impl<const N: usize> WeightPool<N> {
     /// Create an empty pool at physical page `base_page`, which must lie at or
-    /// above the general pool's `general_pages`; the whole pool must stay
+    /// above the general pool, whose size comes from its type `Frames<G>` so
+    /// a call site cannot pass a wrong page count (B-R4b-1: disjointness of
+    /// the two pools is the isolation invariant). The whole pool must stay
     /// addressable. The quota is fixed here from the artifact length; inner
     /// index 0 is never admitted, so `N` must be at least `quota + 1`.
-    pub fn new(base_page: u64, general_pages: u64, artifact_length: u64) -> Result<Self, Error> {
-        if base_page < general_pages {
+    pub fn new<const G: usize>(
+        base_page: u64,
+        _general: &Frames<G>,
+        artifact_length: u64,
+    ) -> Result<Self, Error> {
+        if base_page < G as u64 {
             return Err(Error::Overlap);
         }
         base_page
@@ -148,7 +154,7 @@ mod tests {
         p
     }
     fn weights(length: u64) -> WeightPool<W> {
-        let mut p = WeightPool::new(BASE, GENERAL as u64, length).unwrap();
+        let mut p = WeightPool::new(BASE, &general(), length).unwrap();
         p.admit(Range::pages(0, BASE + W as u64 + 4).unwrap(), 7, 8, &[]);
         p
     }
@@ -178,7 +184,7 @@ mod tests {
         let g = general();
         let general_before = g.availability();
         // One retained page leaves fewer free frames than the quota.
-        let mut p = WeightPool::<W>::new(BASE, GENERAL as u64, FULL).unwrap();
+        let mut p = WeightPool::<W>::new(BASE, &general(), FULL).unwrap();
         let retained = [Range::pages((BASE + 1) * PAGE, 1).unwrap()];
         p.admit(Range::pages(0, BASE + W as u64).unwrap(), 7, 8, &retained);
         assert_eq!(p.availability().free, W - 2);
@@ -202,7 +208,7 @@ mod tests {
         p.allocate(art(1), &mut out, |_| ()).unwrap();
         assert!(out.iter().all(|&a| inside(a) && a != BASE * PAGE));
         // Firmware ranges and retained ranges stay in physical coordinates.
-        let mut q = WeightPool::<W>::new(BASE, GENERAL as u64, PAGE).unwrap();
+        let mut q = WeightPool::<W>::new(BASE, &general(), PAGE).unwrap();
         let retained = [Range::pages((BASE + 2) * PAGE, 1).unwrap()];
         q.admit(Range::pages(PAGE, BASE + 3).unwrap(), 7, 8, &retained);
         assert_eq!(q.owner((BASE + 1) * PAGE), Ok(Owner::Free));
@@ -313,23 +319,23 @@ mod tests {
     #[test]
     fn construction_overflow_and_addresses_below_base_fail_closed() {
         assert!(matches!(
-            WeightPool::<W>::new(u64::MAX, 0, PAGE),
+            WeightPool::<W>::new(u64::MAX, &Frames::<0>::new(), PAGE),
             Err(Error::Range)
         ));
         assert!(matches!(
-            WeightPool::<W>::new(u64::MAX / PAGE, 0, PAGE),
+            WeightPool::<W>::new(u64::MAX / PAGE, &Frames::<0>::new(), PAGE),
             Err(Error::Range)
         ));
         assert!(matches!(
-            WeightPool::<W>::new(BASE, BASE + 1, PAGE),
+            WeightPool::<W>::new(BASE, &Frames::<{ BASE as usize + 1 }>::new(), PAGE),
             Err(Error::Overlap)
         ));
         assert!(matches!(
-            WeightPool::<W>::new(BASE, GENERAL as u64, 0),
+            WeightPool::<W>::new(BASE, &general(), 0),
             Err(Error::Range)
         ));
         assert!(matches!(
-            WeightPool::<W>::new(BASE, 0, u64::MAX),
+            WeightPool::<W>::new(BASE, &Frames::<0>::new(), u64::MAX),
             Err(Error::Range)
         ));
         let p = weights(PAGE);
@@ -341,12 +347,12 @@ mod tests {
     #[test]
     fn pool_must_be_sized_quota_plus_one() {
         assert_eq!(
-            WeightPool::<W>::new(BASE, GENERAL as u64, FULL).map(|p| p.quota()),
+            WeightPool::<W>::new(BASE, &general(), FULL).map(|p| p.quota()),
             Ok(W - 1)
         );
         for length in [FULL + 1, W as u64 * PAGE] {
             assert!(matches!(
-                WeightPool::<W>::new(BASE, GENERAL as u64, length),
+                WeightPool::<W>::new(BASE, &general(), length),
                 Err(Error::Range)
             ));
         }
@@ -356,7 +362,7 @@ mod tests {
     fn weight_allocation_may_exceed_the_general_artifact_quota() {
         const COUNT: usize = ARTIFACT_QUOTA + 1;
         const BIG: usize = COUNT + 1;
-        let mut p = WeightPool::<BIG>::new(BASE, GENERAL as u64, COUNT as u64 * PAGE).unwrap();
+        let mut p = WeightPool::<BIG>::new(BASE, &general(), COUNT as u64 * PAGE).unwrap();
         p.admit(Range::pages(0, BASE + BIG as u64).unwrap(), 7, 8, &[]);
         let mut out = [0u64; COUNT];
         p.allocate(art(1), &mut out, |_| ()).unwrap();
@@ -397,5 +403,30 @@ mod tests {
         );
         // About 9 MiB for 262,144 frames: at most 36 bytes per frame.
         assert!(per_frame <= 36, "{per_frame} bytes per frame");
+    }
+
+    #[test]
+    fn both_pools_built_from_the_same_constants_stay_disjoint() {
+        // B-R4b-1: the general pool's size reaches `new` only through its type.
+        const G: usize = GENERAL;
+        let mut g = Frames::<G>::new();
+        g.admit(Range::pages(0, G as u64).unwrap(), 7, 8, &[]);
+        assert!(matches!(
+            WeightPool::<W>::new(G as u64 - 1, &g, PAGE),
+            Err(Error::Overlap)
+        ));
+        let mut p = WeightPool::<W>::new(G as u64, &g, FULL).unwrap();
+        p.admit(Range::pages(0, G as u64 + W as u64).unwrap(), 7, 8, &[]);
+        let mut out = [0u64; W - 1];
+        p.allocate(art(1), &mut out, |_| ()).unwrap();
+        let top = (G as u64 + W as u64) * PAGE;
+        assert!(out.iter().all(|&a| (G as u64 * PAGE..top).contains(&a)));
+        while let Ok(address) = g.allocate(Owner::Kernel, |_| ()) {
+            assert!(address < G as u64 * PAGE);
+            assert_eq!(p.owner(address), Err(Error::Range));
+        }
+        for &a in &out {
+            assert_eq!(g.owner(a), Err(Error::Range));
+        }
     }
 }
