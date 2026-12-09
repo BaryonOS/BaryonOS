@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "bfc79c0107224452a5c23f20d8153d6904f0c93d",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/golf-receipts-20261203",
+  "task": "CI GOLF receipts (#667): durable text receipts for landed GOLF evidence, first receipt GOLF-1 U03 (#719)",
+  "previous_score": 46,
+  "criteria": [
+    "U03"
+  ],
+  "summary": "46/100 unchanged. Adds docs/verification/golf-receipts-20261203/ with a README (owner retention decision of 3 December 19:00 UTC, receipt content), a JSON schema and the first receipt for #719 from merge_group run 47180597482 (library job 144518594704): landed commit 1f625139 equals the merge-group commit with tree f7bab7fb, SHA-256 of kernels, loader, volume, serial logs and the four artifacts (expiring 2026-12-06T19:09Z), toolchain, raw exits 33/33/33 with 10/4/9 phases, read-only counters REJECTED 3, READ_ONLY 1, block writes, flushes and commits 0, parent and read-only disk hashes equal, reproduction commands with bit_reproducible unverified (CI-3 open), retention exception none and attestation not available. The receipt validates against the schema. It accepts nothing: U03 acceptance stays with U and the PR guard. No workflow or code changes."
+}

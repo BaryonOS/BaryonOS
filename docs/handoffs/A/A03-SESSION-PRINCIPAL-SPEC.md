@@ -134,8 +134,11 @@ K allocates the bits at implementation time from the next free bits on
 - `SESSION_ISSUE`: manifest-only, non-delegable, one holder. Granted by kernel
   bootstrap to the trusted session service only.
 - `SESSION_OBSERVE`: manifest-only, non-delegable. Granted by kernel bootstrap
-  to the task-grant broker and, later, to the dialog service. It reveals the
-  session record of a PID or key and nothing else.
+  to the task-grant broker, later to the dialog service, and to the NAS service
+  for its administrator ingress only (P04). A holder queries only the
+  kernel-supplied sender PID of a request it is serving, or the key that query
+  returned; never a PID or key taken from a payload. It reveals the session
+  record of a PID or key and nothing else.
 
 ### 4.3 Operations
 
@@ -336,7 +339,7 @@ domain has exactly one owner (issuecomment-7342095101).
 - A domain with no recorded owner, owner 0, or an administrator or system
   owner denies every user session with zero prompts.
 - A `user_id` is never reissued to a different profile while any domain
-  still records it as owner.
+  records it as owner or a NAS records it as administrator.
 - **Claim limit:** ownership is per volume domain only. The acceptance record
   states that the following are not claimed:
   - shared or mixed-owner volumes;

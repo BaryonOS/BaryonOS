@@ -16,8 +16,8 @@ use nieuw_os_nas_core::{
     Entropy, Error as NasError, NamespaceStatus, Service, Session, Upload, Workspace, TOKEN_BYTES,
 };
 use nieuw_os_nas_probe::{
-    dispatch, volume_transport, Delivery, Frame, Ingress, LocalBinding, NaspRemote, Op,
-    RequestContext, SIZE, TAG,
+    dispatch, user_principal, volume_transport, Delivery, Frame, Ingress, LocalBinding, NaspRemote,
+    Op, RequestContext, SIZE, TAG,
 };
 use nieuw_os_nas_volume::VolumeStorage;
 use nieuw_os_sdk_runtime::{
@@ -26,6 +26,11 @@ use nieuw_os_sdk_runtime::{
 use volume_core::{client::Client, client::Transport, wire, Status};
 
 const COORD: u64 = TAG + 1;
+/// P04 box 1, NAS words written by the kernel manifest: the NAS's
+/// `SESSION_OBSERVE` handle, and the FIXTURE administrator `user_id` that
+/// `initialize` stores (never taken from whichever process calls first).
+const OBSERVE: u64 = 480;
+const ADMIN_USER: u64 = 488;
 // Written only by the fixture kernel after observing the normal guest exit.
 const GUEST_EXITED: u64 = 200;
 const LIMIT: usize = 500_000;
@@ -48,6 +53,23 @@ const REVOKE_REPAIR: u64 = 7;
 /// answers revoke's history PURGE (8) or snapshot COMMIT (9) with `Io`.
 const FAULT_PURGE: u64 = 8;
 const FAULT_COMMIT: u64 = 9;
+/// P04 box 1, on the normal image, read-only: the administrator is unbound
+/// (10), `Locked` (11) or an `Active` session of another FIXTURE user (12).
+const ADMIN_UNBOUND: u64 = 10;
+const ADMIN_LOCKED: u64 = 11;
+const OTHER_USER: u64 = 12;
+/// P04 box 2 (LP-21; B RB1-RB3, K c7386214864): the normal flow plus the
+/// read-only screen (role 4) in the administrator session (13), or
+/// registered with no session (14).
+const OVERVIEW: u64 = 13;
+const OVERVIEW_UNBOUND: u64 = 14;
+/// Screen stages, NAS words written by the kernel manifest: the overview
+/// ingress RECV, the SEND to the screen's reply endpoint, the screen PID.
+const OVERVIEW_RECV: u64 = 496;
+const SCREEN_REPLY: u64 = 504;
+const SCREEN_PID: u64 = 512;
+/// Refusal stages: administrator word 40 while it waits to be reaped.
+const REFUSED: u64 = 4;
 /// Word 40 = 3 and exit 4: the fixture exit of a NAS that saw the injected
 /// `Io` and is poisoned. Never 0 (success), 1 (step failure) or 2/3.
 const FAULTED: u64 = 3;
@@ -289,7 +311,14 @@ fn volume_storage(first_request: u64) -> VolumeStorage<Rpc> {
 fn server(mode: u64) -> ! {
     let recover = matches!(
         mode,
-        COLD | REPAIR | RESUME | REVOKE_REPAIR | FAULT_PURGE | FAULT_COMMIT
+        COLD | REPAIR
+            | RESUME
+            | REVOKE_REPAIR
+            | FAULT_PURGE
+            | FAULT_COMMIT
+            | ADMIN_UNBOUND
+            | ADMIN_LOCKED
+            | OTHER_USER
     );
     FAULT_OPERATION.store(
         match mode {
@@ -301,6 +330,24 @@ fn server(mode: u64) -> ! {
     );
     let binding =
         LocalBinding::new(support::word(160), support::word(168)).unwrap_or_else(|_| fail(1));
+    // RB1: the overview ingress is a third RECV of this process; the endpoint
+    // a request arrived on, never a request field, selects its op set.
+    let viewer = matches!(mode, OVERVIEW | OVERVIEW_UNBOUND);
+    let binding = if viewer {
+        // Bound in the unbound stage too, so the refusal there is the
+        // kernel's session answer, not the PID pin.
+        binding
+            .with_viewer(support::word(SCREEN_PID))
+            .unwrap_or_else(|_| fail(14))
+    } else {
+        binding
+    };
+    let ingresses = [
+        (Ingress::Administrator, 56, 72),
+        (Ingress::Guest, 64, 80),
+        (Ingress::Viewer, OVERVIEW_RECV, SCREEN_REPLY),
+    ];
+    let ingresses = &ingresses[..if viewer { 3 } else { 2 }];
     check(
         core::mem::size_of::<Workspace>() <= memory::INITIAL_HEAP_BYTES as usize
             && memory::HEAP_BASE.is_multiple_of(core::mem::align_of::<Workspace>() as u64),
@@ -337,15 +384,20 @@ fn server(mode: u64) -> ! {
     } else {
         Service::initialize(
             storage,
-            LocalBinding::principal(binding.admin_pid),
+            user_principal(support::word(ADMIN_USER)).unwrap_or_else(|_| fail(13)),
             &mut entropy,
             work,
         )
     }
     .unwrap_or_else(|_| fail(4));
     support::put(192, 1);
+    // A refusal stage reaps this process, so record the stack depth now too.
+    stack_mark();
+    let observe = support::word(OBSERVE);
+    // The kernel record of the kernel-supplied sender; any refusal is `None`.
+    let session = |sender| native::session_of(observe, sender).ok();
     loop {
-        for (ingress, root, reply) in [(Ingress::Administrator, 56, 72), (Ingress::Guest, 64, 80)] {
+        for &(ingress, root, reply) in ingresses {
             bump(8);
             let message = match native::receive(ReceiveEndpoint::from_handle(handle(root))) {
                 Ok(message) => message,
@@ -381,6 +433,7 @@ fn server(mode: u64) -> ! {
                 sender: message.sender(),
                 now,
                 recover,
+                session: &session,
             };
             match dispatch(&mut service, &context, &bytes, &mut entropy) {
                 Ok((bytes, shutdown)) => {
@@ -828,6 +881,144 @@ fn guest_fault() -> ! {
     finish()
 }
 
+/// P04 box 1: one administrator request on the recovered store. Unbound or
+/// `Locked`, the NAS refuses at ingress and never replies; as another user,
+/// the core answers `Denied`. The kernel judges from its own session call log
+/// and reaps this process; it never reaches the bounded failure below.
+/// Screen stages: the kernel sets word 200 only after it observed the guest
+/// exit, so the guest's commit is in the rows and, since the administrator's
+/// revoke and evict wait for this process, no row changes meanwhile.
+fn wait_guest_exit(step: u64) {
+    for _ in 0..LIMIT {
+        if support::word(GUEST_EXITED) == 1 {
+            return;
+        }
+        native::yield_now().unwrap_or_else(|_| fail(step));
+    }
+    fail(step)
+}
+fn usage_at(rpc: &mut Rpc, index: u64, status: Option<NasError>) -> Frame {
+    let mut request = Frame::new(Op::UsageAt, 1);
+    request.value = index;
+    rpc.call(request, status)
+}
+fn same_row(a: &Frame, b: &Frame) -> bool {
+    (a.namespace, a.revision, a.value, a.length, a.data)
+        == (b.namespace, b.revision, b.value, b.length, b.data)
+}
+
+/// P04 box 2 (LP-21): the read-only screen in the administrator session. Its
+/// only handles are SEND on the overview ingress and its reply RECV (K).
+fn screen() -> ! {
+    wait_guest_exit(140);
+    let mut rpc = Rpc::new(56, 64, 160);
+    // The 16-byte rows (U P-1): the evicted first namespace, the guest's
+    // committed one (quota 128), and two empty slots.
+    let rows = [usage_at(&mut rpc, 0, None), usage_at(&mut rpc, 1, None)];
+    for index in 2..4 {
+        usage_at(&mut rpc, index, Some(NasError::NotFound));
+    }
+    check(
+        rows.iter().all(|row| row.length == 16)
+            && rows[0].data[0] == NamespaceStatus::Evicted as u8
+            && rows[0].data[4..12] == [0; 8]
+            && rows[1].data[0] == NamespaceStatus::Active as u8
+            && rows[1].value == 128
+            && rows[1].data[4..12] == [0, 0, 0, 0, 32, 0, 0, 0],
+        141,
+    );
+    // RB1: every other op, each well formed, is refused by the ingress.
+    let namespace = rows[1].namespace;
+    let token: [u8; TOKEN_BYTES] = synthetic(7, 1);
+    for op in [
+        Op::Invite,
+        Op::Accept,
+        Op::Open,
+        Op::Stage,
+        Op::Commit,
+        Op::Read,
+        Op::SetQuota,
+        Op::Revoke,
+        Op::Evict,
+        Op::Shutdown,
+        Op::Close,
+        Op::Cancel,
+        Op::Head,
+    ] {
+        let mut request = Frame::new(op, 1);
+        if matches!(
+            op,
+            Op::Accept | Op::Open | Op::SetQuota | Op::Revoke | Op::Evict
+        ) {
+            request.namespace = namespace;
+        }
+        if matches!(
+            op,
+            Op::Stage | Op::Commit | Op::Read | Op::Close | Op::Cancel | Op::Head
+        ) {
+            request.session = token;
+        }
+        if matches!(op, Op::Commit | Op::Cancel) {
+            request.upload = token;
+        }
+        if matches!(op, Op::Invite | Op::SetQuota) {
+            request.value = 64;
+        }
+        if matches!(op, Op::Accept | Op::Stage) {
+            request.length = 32;
+            request.data[..32].fill(0x5a);
+        }
+        rpc.call(request, Some(NasError::Denied));
+    }
+    // Nothing changed: the same rows, and the single-row Usage agrees.
+    check(
+        same_row(&usage_at(&mut rpc, 0, None), &rows[0])
+            && same_row(&usage_at(&mut rpc, 1, None), &rows[1])
+            && same_row(&rpc.call(named(Op::Usage, namespace), None), &rows[1]),
+        142,
+    );
+    finish()
+}
+
+/// P04 box 2 (RB2): the same SEND outside any session gets no reply; the
+/// kernel reaps this process once the NAS has refused it.
+fn screen_unbound() -> ! {
+    wait_guest_exit(143);
+    let rpc = Rpc::new(56, 64, 160);
+    stack_mark();
+    let mut request = Frame::new(Op::UsageAt, 1);
+    request.request = rpc.next;
+    let bytes = request.encode(false).unwrap_or_else(|_| fail(144));
+    // Publish the waiting marker first, as `admin_refused` does.
+    support::put(40, REFUSED);
+    send(rpc.send, TAG, &bytes).unwrap_or_else(|_| fail(145));
+    for _ in 0..LIMIT {
+        native::yield_now().unwrap_or_else(|_| fail(146));
+    }
+    fail(147)
+}
+
+fn admin_refused(other_user: bool) -> ! {
+    let mut rpc = Rpc::new(56, 64, 160);
+    stack_mark();
+    if other_user {
+        rpc.call(Frame::new(Op::UsageAt, 1), Some(NasError::Denied));
+        support::put(40, REFUSED);
+    } else {
+        let mut request = Frame::new(Op::UsageAt, 1);
+        request.request = rpc.next;
+        let bytes = request.encode(false).unwrap_or_else(|_| fail(130));
+        // Publish the waiting marker first: the kernel may judge as soon as
+        // the NAS has refused, before this process runs again.
+        support::put(40, REFUSED);
+        send(rpc.send, TAG, &bytes).unwrap_or_else(|_| fail(131));
+    }
+    for _ in 0..LIMIT {
+        native::yield_now().unwrap_or_else(|_| fail(132));
+    }
+    fail(133)
+}
+
 /// Synthetic opaque bytes, not E2EE proof: revision 1 (boot 1), the edit
 /// queued while the NAS is down, and a stale edit from an older base.
 fn synthetic<const N: usize>(mul: usize, add: usize) -> [u8; N] {
@@ -995,7 +1186,7 @@ fn guest_resume(resume: bool) -> ! {
 pub extern "C" fn nas_main() -> ! {
     native::check_abi().unwrap_or_else(|_| fail(97));
     let mode = support::word(112);
-    if mode > FAULT_COMMIT {
+    if mode > OVERVIEW_UNBOUND {
         fail(98);
     }
     let recover = matches!(mode, COLD | REPAIR | REVOKE_REPAIR);
@@ -1005,7 +1196,12 @@ pub extern "C" fn nas_main() -> ! {
         (0, OFFLINE | RESUME) => admin_resume(mode == RESUME),
         (3, OFFLINE | RESUME) => guest_resume(mode == RESUME),
         (0, FAULT_PURGE | FAULT_COMMIT) => admin_fault(),
+        (0, ADMIN_UNBOUND | ADMIN_LOCKED | OTHER_USER) => admin_refused(mode == OTHER_USER),
+        // The guest has no part in the administrator refusal.
+        (3, ADMIN_UNBOUND | ADMIN_LOCKED | OTHER_USER) => finish(),
         (3, FAULT_PURGE | FAULT_COMMIT) => guest_fault(),
+        (4, OVERVIEW) => screen(),
+        (4, OVERVIEW_UNBOUND) => screen_unbound(),
         (0, _) => admin(recover),
         (1, _) => server(mode),
         (3, _) => guest(recover),

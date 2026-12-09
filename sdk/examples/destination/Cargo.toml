@@ -1,0 +1,34 @@
+[package]
+name = "nieuw-os-destination-example"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# S09 R5 dest-format (docs/implementation/S09-R5-DEST-FORMAT.md): the ring-3
+# destination service and the test-only dialog driver of kernel case 34.
+# Built only by tools/build.py for a `test-volume-dest-*` profile; the fixed
+# test ID comes from `dest_service_features` on the command line as
+# the fixed-ID feature flag (B's G1), never from here.
+[features]
+native = []
+# Only the two opt-in facility-loss profiles may build the negative dialog.
+facility-loss-test = []
+
+[dependencies]
+nieuw-os-sdk-runtime = { path = "../../runtime" }
+destination-core = { path = "../../../services/destination" }
+destination-native = { path = "../../../services/destination-native" }
+
+[[bin]]
+name = "dest-service"
+path = "src/service.rs"
+required-features = ["native"]
+test = false
+bench = false
+
+[[bin]]
+name = "dest-dialog"
+path = "src/dialog.rs"
+required-features = ["native"]
+test = false
+bench = false

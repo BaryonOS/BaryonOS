@@ -104,6 +104,108 @@ implemented; no code emits that marker. Its replacement is the read-only
 with `HWINV:` markers. The profile exists and is tested in QEMU only; see
 [HW-INV measurement package](#hw-inv-measurement-package).
 
+## Physical isolation and publication (ADR-HW-PRIVACY-ISOLATION-20261202, part B)
+
+These binding conditions apply to every physical hardware test, specialist, agent
+and workflow. The ADR text prevails over this summary; no schedule or privacy
+choice relaxes them, and they are part of the Security Floor's protection of
+unshared data. Nothing below authorises a physical action: every physical
+action still needs the project owner.
+
+### Isolation
+
+- **Target.** Only a dedicated test computer is a reference configuration (RC-1,
+  RC-2). The project owner's daily personal computer is never one. It may serve
+  only as an additional, local, isolated test configuration after separate
+  permission for that test, never as an official configuration and never with
+  published results.
+- **Storage and firmware.** No access to personal disks, partitions, EFI system
+  partitions, TPM keys or user data. No change to BIOS or firmware settings,
+  Secure Boot, a bootloader or an existing operating system without explicit
+  permission (this is the `no-firmware-settings-save`, `no-bootorder-change`,
+  `no-secure-boot-key-change`, `removable-media-only`, `no-internal-disk-access`
+  and `no-personal-data` baseline of every protocol).
+- **Network and CI.** No self-hosted GitHub Actions runner on the owner's personal
+  computer or home server. No inbound connection, port forwarding, SSH exposure,
+  tunnel, remote execution or external management interface on the test machine,
+  the logging machine or any test rig. No automatic connection between public CI
+  workflows and private infrastructure. Physical tests run locally on isolated
+  hardware, preferably on a separate network segment (the existing
+  `isolated-test-network` forbidden action). Test results are never uploaded
+  automatically.
+
+### Evidence pipeline
+
+The order is fixed and every stage is manual or owner-gated today:
+
+| Stage | Rule | Where the data lives |
+|---|---|---|
+| 1. Local isolated execution | Only on the isolated test hardware, by the owner as the only operator | Test machine and the isolated logging computer |
+| 2. Private evidence storage | Raw serial logs, inventories, rig and power logs, photographs | Private storage outside the repository, never in a branch, artifact or issue |
+| 3. Sanitisation | Default-deny: a sanitiser emits only the allowlisted fields below and drops everything else; it does not redact raw logs | Local |
+| 4. Secret and privacy scan | A scan of the sanitised files for the excluded classes below | Local, then CI on the diff |
+| 5. Owner approval | The owner approves each publication | Owner |
+| 6. Signed public evidence | The owner signs the sanitised record with the separate hardware-evidence key | New `docs/verification/<new-directory>/` |
+
+The earlier raw-inventory and raw-serial-log publication format is not a
+publication route. The signed sanitised-record format, default-deny sanitiser
+and privacy scan landed in #716; R02 protocol registration landed in #804.
+These tools do not authorise a physical run or publication. Every physical
+protocol remains blocked until its own prerequisites and owner decisions pass.
+
+### Publication allowlist
+
+Only these may be published: sanitised, non-personal test results (run-relative
+timings, counts, pass or fail per step, calibration statistics); model-level
+technical specifications of the dedicated test hardware (CPU model, firmware
+vendor and version, display model, refresh rate, resolution, memory size,
+PCI vendor and device identifiers of the families under test); image and source
+hashes; hashes of public vendor firmware releases or explicitly published,
+non-device-specific firmware images; and verification data signed with the
+separate project key.
+
+Never published, in text, commits, issues, pull requests, artifacts or logs:
+serial numbers; hardware UUIDs; MAC and IP addresses; hostnames; personal
+usernames, file paths and network configurations; raw hardware inventories,
+system logs, firmware dumps and memory dumps, including hashes of private or
+device-specific firmware state; private keys, TPM identities and traceable
+hardware fingerprints (including display EDID serial number and
+manufacture date); identifiable photographs, metadata or data of personal
+equipment.
+
+### Sanitised copies of existing evidence (PROVENANCE)
+
+Where an existing evidence directory under `docs/verification/` or a driver
+directory must be sanitised, the preferred route is a new child directory
+regenerated in an isolated, sanitised environment. Otherwise a sanitised copy
+carries a `PROVENANCE` record in the same directory:
+
+- the file name and the SHA-256 of the original before sanitisation, and the
+  SHA-256 after;
+- the classes of removed values, each replaced by a fixed placeholder
+  (`<MAC>`, `<IPV4>`, `<IPV6>`, `<HOSTNAME>`, `<USER>`, `<PATH>`, `<SERIAL>`,
+  `<UUID>`), never the removed values themselves;
+- the date, the person or tool that made the copy and the reviewer (B reviews
+  protected files beforehand);
+- the statement that the copy is a removal-only redaction and is not the
+  original.
+
+A `SHA256SUMS` or manifest in the same directory is regenerated only with the
+official tool, and the old and new digests are recorded in the `PROVENANCE`
+record. History is neither rewritten nor force-pushed.
+
+### Owner decisions after 2 December 2026
+
+`OD-HW-POWER` (power button as the S3 wake source; battery and thermal stay in
+H05 scope, so a battery-powered second configuration is required) is decided.
+The signer policy (owner only, separate key) is decided, but `OD-HW-SIGNERS`
+stays open until the owner registers the key.
+The install transport of `OD-HW-FAMILIES` is USB mass storage; the Wi-Fi,
+Bluetooth and GPU scope follow Specialist H's proposal and the owner's approval,
+so the entry stays open. `OD-HW-TARGETS` is direction-only (an Intel RC-1 first)
+and stays open until a concrete configuration is approved. `OD-HW-PUBLISH` is
+tightened to the allowlist above.
+
 ## HW-INV measurement package
 
 `python3 -B tools/build.py --kernel-feature native-hw-inventory` builds the
@@ -158,7 +260,7 @@ preconditions, exact operator, serial and host steps with time limits, required
 and failure serial markers, forbidden actions, a recovery route, the evidence
 fields, the accepted records it requires (`prerequisites`), the transport
 markers that identify each listed device (`device_markers`) and a status. No
-protocol has been executed; all seven are **blocked**:
+protocol has been executed; all eight are **blocked**:
 
 | Protocol | Criterion / rows | Concrete blocking reasons |
 |---|---|---|
@@ -169,6 +271,7 @@ protocol has been executed; all seven are **blocked**:
 | `H03-AV` v2 | H03 / FR-H02 | no HD Audio driver; GOP evidence is QEMU-only; GPU scope undefined; `0xF4` exit |
 | `H04-NET` v1 | H04 / FR-H03 | no e1000e driver; Wi-Fi/Bluetooth excluded pending `OD-HW-FAMILIES`; `0xF4` exit |
 | `R03-INSTALL` v2 | R01 / FR-R03 | no installer image; no NVMe, AHCI or USB mass-storage driver; install-target transport undecided (`OD-HW-DISKS`, `OD-HW-FAMILIES`); physical disk writes not authorised |
+| `R02-PERF` v1 | R02 / FR-R02 | rig firmware and host tests not written; RC-1 identity, display, resolution and refresh undecided; parts not purchased; idle-CPU and memory reporting not implemented; energy budget open; no signed final image |
 
 Version 3 of `HW-INV` adds the `M2:FAIL*` failure marker (H06-T5: the M2 kernel
 exception path of the profile). Version 2 of `HW-INV` adds the read-only `HWINV:ACPI:DMAR=<PRESENT|ABSENT>:DRHD=<n>`
@@ -256,9 +359,12 @@ protocol exists for the same target, source hash, source commit and inventory
 digest (`precondition unmet`). Allowed-signers entries must carry a public-key
 blob with exactly the layout of their key type.
 
-[hw-allowed-signers](hw-allowed-signers) deliberately lists **no key**
-(`OD-HW-SIGNERS`). Until the project owner adds one, every record is rejected
-(fail closed) and the check output says so. A signature binds the record to a
+[hw-allowed-signers](hw-allowed-signers) deliberately lists **no key**.
+The signer policy is decided (the project owner is the only operator and signer,
+with a separate hardware-evidence key; ADR-HW-PRIVACY-ISOLATION-20261202), but
+`OD-HW-SIGNERS` stays open in the matrix until the owner registers that key: the
+checker refuses a decided entry while no signer is listed. Until then every record
+is rejected (fail closed) and the check output says so. A signature binds the record to a
 key holder; it does not prove that the described physical run took place.
 
 ## Machine-checked inventory

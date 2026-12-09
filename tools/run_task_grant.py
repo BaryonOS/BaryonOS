@@ -4,7 +4,9 @@
 Cases `volume`/`volume-denied` (A03-T2c-2) run the broker as sole client of a
 read-only volume domain 0 over a fresh `seeded-read` image attached writable;
 the image must be byte-identical to a fresh seed afterwards. Case `fault`
-(A03-T2c-3) ends the owner by a ring-3 #UD; its grants must still be retired."""
+(A03-T2c-3) ends the owner by a ring-3 #UD; its grants must still be retired.
+Case `volume-session-observe` (A03 slice K, #536) is the `volume` flow plus the
+session probes, judged by the kernel from its own call log."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -30,11 +32,37 @@ VOLUME_NORMAL = ("TASKGRANT:VOLUME_READ_OK:PASS", "TASKGRANT:OWNER_READ:PASS",
                  "TASKGRANT:EXIT_RETIRES:PASS")
 FEATURES = {"normal": "native-task-grant", "denied": "test-task-grant-denied",
             "fault": "test-task-grant-fault",
-            "volume": "native-task-grant-volume", "volume-denied": "test-task-grant-volume-denied"}
+            "volume": "native-task-grant-volume", "volume-denied": "test-task-grant-volume-denied",
+            "volume-session-observe": "test-task-grant-volume-session-observe",
+            "volume-ask": "test-task-grant-volume-ask",
+            "volume-ask-denied": "test-task-grant-volume-ask-denied",
+            "volume-ask-timeout": "test-task-grant-volume-ask-timeout"}
+# Only the K case may print these; the other volume cases must not.
+PROBE = ("TASKGRANT:SESSION_BOOTSTRAP:PASS", "TASKGRANT:SESSION_OF:PASS",
+         "TASKGRANT:SESSION_N2:PASS", "TASKGRANT:SESSION_N3:PASS",
+         "TASKGRANT:SESSION_ISSUE_ABSENT:PASS")
+ASK_ROUTE = "TASKGRANT:ASK_ROUTE:PASS"
+# Explicit per volume case: the outcome markers and the case marker.
+VOLUME_CASES = {"volume": (VOLUME_NORMAL, "TASKGRANT:CASE:VOLUME:PASS"),
+                "volume-denied": (DENIED, "TASKGRANT:CASE:VOLUME_DENIED:PASS"),
+                "volume-session-observe": (VOLUME_NORMAL,
+                                           "TASKGRANT:CASE:VOLUME_SESSION_OBSERVE:PASS"),
+                # A03 slice 1: the owner's grants come from OP_ASK through the
+                # TEST dialog stub (allow or explicit deny), not fixture words.
+                "volume-ask": (VOLUME_NORMAL + (ASK_ROUTE,), "TASKGRANT:CASE:VOLUME_ASK:PASS"),
+                "volume-ask-denied": (DENIED + (ASK_ROUTE,),
+                                      "TASKGRANT:CASE:VOLUME_ASK_DENIED:PASS"),
+                # D3: the silent stub; the deadline is the labelled TEST value.
+                "volume-ask-timeout": (DENIED + (ASK_ROUTE,),
+                                       "TASKGRANT:CASE:VOLUME_ASK_TIMEOUT:PASS")}
 NUMERIC = re.compile(r"TASKGRANT:[A-Z0-9_]+:[0-9]{20}")
 VOLUME_NUMBERS = frozenset(f"TASKGRANT:{label}:" for label in (
     "VOLUME_STARTUP_READ_SECTORS", "VOLUME_READ_SECTORS", "VOLUME_CALLS", "VOLUME_REJECTED",
     "STARTUP_DISK_READS", "DISK_READS"))
+# K case only: the kernel's own count of the broker's serve session calls.
+SERVE_CALLS = "TASKGRANT:SESSION_SERVE_CALLS:"
+# Timeout case only: the TEST deadline, printed so the evidence labels it.
+TEST_DEADLINE = "TASKGRANT:ASK_TEST_DEADLINE_TICKS:"
 OWNER = "TASKGRANT:OWNER_COUNTER:"
 HELPER = "TASKGRANT:HELPER_COUNTER:"
 
@@ -50,6 +78,7 @@ def main() -> int:
     args = parser.parse_args()
     feature = FEATURES[args.case]
     volume = args.case.startswith("volume")
+    probe = args.case == "volume-session-observe"
     frozen = source_hash()
     report = {
         "schema_version": 1,
@@ -66,11 +95,11 @@ def main() -> int:
     if manifest.get("kernel_feature") != feature or manifest.get("source_sha256") != frozen:
         raise ValueError("build the selected current task-grant profile first")
     if volume:
-        cases = VOLUME_NORMAL if args.case == "volume" else DENIED
-        case_marker = "TASKGRANT:CASE:VOLUME:PASS" if args.case == "volume" else "TASKGRANT:CASE:VOLUME_DENIED:PASS"
-        required = (BOOT + VOLUME_START + ("TASKGRANT:MANIFEST:PASS",) + cases
-                    + ("TASKGRANT:DENIED_NO_VOLUME_REQUEST:PASS", "TASKGRANT:CLEANUP:PASS", case_marker)
-                    + END[1:])
+        cases, case_marker = VOLUME_CASES[args.case]
+        required = (BOOT + VOLUME_START + PROBE[:1 if probe else 0] + ("TASKGRANT:MANIFEST:PASS",)
+                    + (PROBE[1:4] if probe else ()) + cases
+                    + ("TASKGRANT:DENIED_NO_VOLUME_REQUEST:PASS",) + (PROBE[4:] if probe else ())
+                    + ("TASKGRANT:CLEANUP:PASS", case_marker) + END[1:])
     else:
         expected_cases = {"normal": NORMAL, "denied": DENIED,
                           "fault": NORMAL + ("TASKGRANT:FAULT_RETIRES:PASS",)}[args.case]
@@ -101,7 +130,12 @@ def main() -> int:
                     raise ValueError(f"duplicate numeric evidence: {label}")
                 numbers[label] = number(line, label)
         structural = tuple(line for line in tail if not NUMERIC.fullmatch(line))
-        if set(numbers) != (VOLUME_NUMBERS if volume else {OWNER, HELPER}):
+        if not probe and set(PROBE) & set(structural):
+            raise ValueError("session probe markers outside volume-session-observe")
+        expected_numbers = (VOLUME_NUMBERS | ({SERVE_CALLS} if probe else set())
+                            | ({TEST_DEADLINE} if args.case == "volume-ask-timeout" else set())
+                            if volume else {OWNER, HELPER})
+        if set(numbers) != expected_numbers:
             raise ValueError("unexpected numeric evidence labels")
         if structural != required:
             raise ValueError("task-grant evidence sequence mismatch")
@@ -115,6 +149,11 @@ def main() -> int:
             if not (guest["volume_initial_sha256"] == guest["volume_final_sha256"] == fresh_sha):
                 raise ValueError("seeded volume image changed or differs from a fresh seed")
             report.update(numbers=numbers, volume_sha256=fresh_sha)
+            if TEST_DEADLINE in numbers:
+                if numbers[TEST_DEADLINE] != 300:
+                    raise ValueError("unexpected TEST deadline")
+                # Labelled: a shortened TEST value, never the 12 000-tick product deadline.
+                report.update(test_deadline_ticks=numbers[TEST_DEADLINE], test_deadline_label="TEST")
         else:
             owner_counter = numbers[OWNER]
             helper_counter = numbers[HELPER]

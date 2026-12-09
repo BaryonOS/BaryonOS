@@ -21,6 +21,8 @@ use volume_core::{wire, Status};
 
 pub mod dialog;
 
+use dialog::{decode_ask, Asked, Dialog, Grant, Session, OP_ASK};
+
 /// Message tag of every broker request and reply ("A3TG").
 pub const TAG: u64 = 0x4133_5447;
 /// Request: operation, object id, claimed actor PID (three little-endian u64).
@@ -44,6 +46,11 @@ pub const STATUS_BAD_REQUEST: u64 = 3;
 pub const STATUS_GO: u64 = 4;
 /// Broker-to-owner ordering signal: the helper's phase is served.
 pub const STATUS_RESUME: u64 = 5;
+/// Host-only, not yet on the native wire: session principal revision 5
+/// section 5 step 1 (`session_of` reports the sender unbound). It is decided
+/// before any prompt and reveals nothing about the user. Every other session
+/// failure, including a non-`Active` state, answers `STATUS_DENIED`.
+pub const STATUS_DENIED_NO_SESSION: u64 = 6;
 
 /// Kernel errors on a client's reply endpoint (owned by that client).
 const REVOKED: i64 = -10;
@@ -97,7 +104,8 @@ fn get(bytes: &[u8], index: usize) -> u64 {
     u64::from_le_bytes(word)
 }
 
-/// Rejects a wrong length or unknown operation.
+/// Rejects a wrong length or unknown operation. `OP_ASK` decodes (R6), but
+/// only `Broker::ask_in_session` acts on it; `handle` denies it.
 pub fn decode_request(payload: &[u8]) -> Option<Request> {
     if payload.len() != REQUEST_SIZE {
         return None;
@@ -107,7 +115,11 @@ pub fn decode_request(payload: &[u8]) -> Option<Request> {
         object: get(payload, 1),
         claimed_actor: get(payload, 2),
     };
-    matches!(request.op, OP_READ | OP_WRITE | OP_CLOSE | OP_RETIRE).then_some(request)
+    matches!(
+        request.op,
+        OP_READ | OP_WRITE | OP_CLOSE | OP_RETIRE | OP_ASK
+    )
+    .then_some(request)
 }
 
 pub fn encode_request(request: Request) -> [u8; REQUEST_SIZE] {
@@ -190,6 +202,9 @@ pub use scope::DomainOwner;
 
 const HANDLES: usize = 4;
 
+/// One issued grant: holder, object, core handle and bound session.
+type Entry = (Actor, Object, Handle, Option<Session>);
+
 pub struct Broker<T: Transport> {
     /// Sole client of volume domain 0; only STAT and READ are ever sent.
     volume: Client<T>,
@@ -197,8 +212,10 @@ pub struct Broker<T: Transport> {
     /// Mirror of the core's registered objects with each one's exact length
     /// at that revision (`Client::read` needs it), indexed like `OBJECTS`.
     registered: [Option<(Object, usize)>; 2],
-    /// Broker-side index of issued grants: holder, object and core handle.
-    handles: [Option<(Actor, Object, Handle)>; HANDLES],
+    /// Broker-side index of issued grants: holder, object, core handle and the
+    /// session the grant is bound to (spec revision 5 section 5: key, user,
+    /// `switch_epoch`). `None` only for the unscoped test/fixture entry.
+    handles: [Option<Entry>; HANDLES],
     /// Owner of volume domain 0, fixed at construction.
     owner: DomainOwner,
 }
@@ -238,6 +255,10 @@ impl<T: Transport> Broker<T> {
 
     /// FIXTURE: stands in for the trusted permission dialog (U-owned, not
     /// built). Only the trusted bootstrap may call this, never a request.
+    /// Public only for host tests and the `fixture-profile` build of the
+    /// `native-task-grant` broker; the volume broker commits through
+    /// `trusted_grant_in_session`.
+    #[cfg(any(test, feature = "fixture-profile"))]
     pub fn trusted_grant(
         &mut self,
         pid: u64,
@@ -245,6 +266,18 @@ impl<T: Transport> Broker<T> {
         revision: u64,
         rights: u64,
         duration: u64,
+    ) -> Result<(), Error> {
+        self.grant_bound(pid, object, revision, rights, duration, None)
+    }
+
+    fn grant_bound(
+        &mut self,
+        pid: u64,
+        object: u64,
+        revision: u64,
+        rights: u64,
+        duration: u64,
+        session: Option<Session>,
     ) -> Result<(), Error> {
         if pid == 0 || rights & !(RIGHT_READ | RIGHT_WRITE | RIGHT_EXPORT) != 0 {
             return Err(Error::Denied);
@@ -277,15 +310,89 @@ impl<T: Transport> Broker<T> {
             },
             duration,
         )?;
-        self.handles[slot] = Some((holder, object, handle));
+        self.handles[slot] = Some((holder, object, handle, session));
         Ok(())
+    }
+
+    /// Commit of a dialog decision (dialog spec section 5; B condition on
+    /// #723): re-checks, immediately before the commit, that `session_user`
+    /// (the user of the requester's re-queried `Active` session) is the
+    /// domain owner, that `grant.revision` is still the object's registered
+    /// revision, and that no `RIGHT_EXPORT` is granted (Security Floor item
+    /// 4). Any mismatch is `Error::Denied` and commits nothing.
+    /// `trusted_grant` stays the unscoped FIXTURE entry of `apply_fixture`.
+    /// The grant is bound to `session` (key, user, `switch_epoch`) and is
+    /// retired once the requester's session no longer `resumes` it.
+    pub fn trusted_grant_in_session(
+        &mut self,
+        session: Session,
+        grant: &Grant,
+    ) -> Result<(), Error> {
+        if !self.commit_ok(session.user, grant) {
+            return Err(Error::Denied);
+        }
+        self.grant_bound(
+            grant.requester,
+            grant.object,
+            grant.revision,
+            grant.rights,
+            grant.duration,
+            Some(session),
+        )
+    }
+
+    /// Commit of a `Decided::Grant` (B n1 and n5 on #841): `fresh` is the
+    /// requester's record re-queried immediately before the commit. It must
+    /// equal the decided session as a whole (key, user and both epochs), so a
+    /// lock, unlock, switch or retirement between decide and commit denies
+    /// and commits nothing.
+    pub fn commit_decided(
+        &mut self,
+        decided: Session,
+        fresh: Option<Session>,
+        grant: &Grant,
+    ) -> Result<(), Error> {
+        if fresh != Some(decided) {
+            return Err(Error::Denied);
+        }
+        self.trusted_grant_in_session(decided, grant)
+    }
+
+    /// The re-check of `trusted_grant_in_session`, also for `Dialog::decide`'s
+    /// `commit_ok`, so that a failure there denies and cools down (D12).
+    pub fn commit_ok(&self, session_user: u64, grant: &Grant) -> bool {
+        let current = Object {
+            id: grant.object,
+            revision: grant.revision,
+        };
+        self.owner.admits(session_user)
+            && self.object(grant.object) == Some(current)
+            && grant.rights & RIGHT_EXPORT == 0
+    }
+
+    /// D13: whether live grants of `sender` on the currently registered
+    /// object `id` already authorize every right in `rights`. Zero rights,
+    /// `RIGHT_EXPORT` and unknown bits are never covered.
+    pub fn covers(&self, sender: u64, id: u64, rights: u64) -> bool {
+        let Some(object) = self.object(id) else {
+            return false;
+        };
+        let actor = actor(sender);
+        rights != 0
+            && rights & !(RIGHT_READ | RIGHT_WRITE) == 0
+            && [
+                (RIGHT_READ, Operation::Read),
+                (RIGHT_WRITE, Operation::Write),
+            ]
+            .into_iter()
+            .all(|(bit, operation)| rights & bit == 0 || self.permitted(actor, object, operation))
     }
 
     /// Frees index entries whose core grant no longer authorizes anything
     /// (closed, revoked or retired). Live session grants keep their entry.
     fn reclaim(&mut self) {
         for slot in &mut self.handles {
-            if let Some((holder, object, handle)) = *slot {
+            if let Some((holder, object, handle, _)) = *slot {
                 let live = [Operation::Read, Operation::Write, Operation::Export]
                     .into_iter()
                     .any(|operation| {
@@ -375,7 +482,7 @@ impl<T: Transport> Broker<T> {
                 }
             }
         }
-        for (_, object, handle) in self.handles.iter().flatten() {
+        for (_, object, handle, _) in self.handles.iter().flatten() {
             if object.id == granted.id {
                 // A stale handle is already dead; nothing else to retire.
                 let _ = self.grants.revoke(*handle);
@@ -385,7 +492,7 @@ impl<T: Transport> Broker<T> {
     }
 
     fn permitted(&self, actor: Actor, object: Object, operation: Operation) -> bool {
-        self.handles.iter().flatten().any(|(_, _, handle)| {
+        self.handles.iter().flatten().any(|(_, _, handle, _)| {
             self.grants
                 .authorize(*handle, actor, object, operation)
                 .is_ok()
@@ -398,7 +505,7 @@ impl<T: Transport> Broker<T> {
         self.handles
             .iter()
             .flatten()
-            .filter(|(holder, object, handle)| {
+            .filter(|(holder, object, handle, _)| {
                 *holder == actor
                     && [Operation::Read, Operation::Write, Operation::Export]
                         .into_iter()
@@ -422,28 +529,137 @@ impl<T: Transport> Broker<T> {
         Ok(before - after)
     }
 
-    /// Session-scoped request path (A03 specification, section 5 step 3).
-    /// `session_user` must be the kernel-reported user of the sender's
-    /// `Active` session, never a request field. The owner check runs first: a
-    /// mismatch, or owner 0, denies before any object or grant lookup, prompt
-    /// or transport call. Not enforced natively yet: the native bin still
-    /// calls `handle` until the kernel writes the owner word and session
-    /// records exist.
+    /// Revokes every entry for which `retire` holds; returns how many live
+    /// grants were revoked.
+    fn revoke_where(&mut self, mut retire: impl FnMut(Actor, Option<Session>) -> bool) -> u64 {
+        let mut retired = 0;
+        for (holder, object, handle, bound) in self.handles.iter().flatten() {
+            let live = [Operation::Read, Operation::Write, Operation::Export]
+                .into_iter()
+                .any(|operation| {
+                    self.grants
+                        .authorize(*handle, *holder, *object, operation)
+                        .is_ok()
+                });
+            if live && retire(*holder, *bound) && self.grants.revoke(*handle).is_ok() {
+                retired += 1;
+            }
+        }
+        self.reclaim();
+        retired
+    }
+
+    /// Spec section 5 step 4 (grant-retirement note section 2 item 1):
+    /// `sender`'s session-bound grants whose session does not `resume` the
+    /// sender's current `Active` session are retired before any decision.
+    fn retire_unbound(&mut self, sender: u64, current: Session) -> u64 {
+        let sender = actor(sender);
+        self.revoke_where(|holder, bound| {
+            holder == sender && bound.is_some_and(|b| !b.resumes(current))
+        })
+    }
+
+    /// Grant-retirement note section 2 item 2: on each `SESSION_OBSERVE`
+    /// poll, `query` returns the raw `session_query` record of a bound key
+    /// (`None` for `Revoked` or any error). Every session-bound grant whose
+    /// session does not `survive` that result is retired; `Locked` keeps its
+    /// grants (U1). Returns the grants retired.
+    pub fn sweep(&mut self, mut query: impl FnMut(u64) -> Option<[u64; 5]>) -> u64 {
+        self.revoke_where(|_, bound| bound.is_some_and(|b| !b.survives(query(b.key))))
+    }
+
+    /// Session-scoped request path (session principal revision 5, section 5
+    /// steps 1–3 and 5). `session` is the sender's kernel session record
+    /// (`Session::from_record` of `session_of`), never a request field; `None`
+    /// (not `Active`) denies everything, CLOSE included (stricter than step
+    /// 2). The owner check runs next: a mismatch, or owner 0, denies before
+    /// any object or grant lookup, prompt or transport call. An OK reply is
+    /// sent only if `recheck` (`session_query` of the key, taken immediately
+    /// before the reply) still `resumes` the session: same key, user and
+    /// `switch_epoch`; `unlock_epoch` is not compared (U1). The native volume
+    /// broker serves every request here, with the owner from kernel word 472.
     pub fn handle_in_session(
         &mut self,
         sender: u64,
-        session_user: u64,
+        session: Option<Session>,
         request: Request,
+        recheck: impl FnOnce() -> Option<Session>,
     ) -> (u64, [u8; DATA_MAX], usize) {
-        if !self.owner.admits(session_user) {
-            return (STATUS_DENIED, [0; DATA_MAX], 0);
+        const DENIED: (u64, [u8; DATA_MAX], usize) = (STATUS_DENIED, [0; DATA_MAX], 0);
+        let Some(session) = session.filter(|s| self.owner.admits(s.user)) else {
+            return DENIED;
+        };
+        self.retire_unbound(sender, session);
+        let reply = self.decide(sender, request);
+        if reply.0 == STATUS_OK && !recheck().is_some_and(|now| session.resumes(now)) {
+            return DENIED;
         }
-        self.handle(sender, request)
+        reply
     }
 
-    /// Decides one request. `sender` must be the kernel-supplied sender PID.
-    /// Returns the reply status, data and data length (as `decode_reply`).
+    /// `OP_ASK` (dialog spec section 5), in the spec order: no `Active`
+    /// session, then the owner scope (section 2 item 7), then a malformed ask
+    /// word (`STATUS_BAD_REQUEST`), then step 3 (`RIGHT_EXPORT`, zero rights,
+    /// unknown duration), then an unregistered object, all answer before the
+    /// covering check and with zero prompts. A covering grant (step 4, D13)
+    /// answers `STATUS_OK` with zero prompts, subject to the same `recheck`
+    /// as `handle_in_session`. Otherwise `dialog.ask` decides steps 5–7.
+    /// Returns the status to answer now, or `None` when the reply is deferred
+    /// because the entry was queued.
+    pub fn ask_in_session(
+        &mut self,
+        dialog: &mut Dialog,
+        sender: u64,
+        session: Option<Session>,
+        request: Request,
+        now: u64,
+        recheck: impl FnOnce() -> Option<Session>,
+    ) -> Option<u64> {
+        let Some(session) = session.filter(|s| self.owner.admits(s.user)) else {
+            return Some(STATUS_DENIED);
+        };
+        self.retire_unbound(sender, session);
+        if request.op != OP_ASK {
+            return Some(STATUS_DENIED);
+        }
+        let Some((rights, duration)) = decode_ask(request.claimed_actor) else {
+            return Some(STATUS_BAD_REQUEST);
+        };
+        if dialog::ask_refused(rights, duration) {
+            return Some(STATUS_DENIED);
+        }
+        let Some(object) = self.object(request.object) else {
+            return Some(STATUS_DENIED);
+        };
+        if self.covers(sender, object.id, rights) {
+            let resumed = recheck().is_some_and(|now| session.resumes(now));
+            return Some(if resumed { STATUS_OK } else { STATUS_DENIED });
+        }
+        match dialog.ask(
+            sender,
+            object.id,
+            object.revision,
+            request.claimed_actor,
+            session,
+            now,
+        ) {
+            Asked::Queued => None,
+            Asked::BadRequest => Some(STATUS_BAD_REQUEST),
+            Asked::Denied => Some(STATUS_DENIED),
+        }
+    }
+
+    /// Decides one request without session or owner scope. `sender` must be
+    /// the kernel-supplied sender PID. Returns the reply status, data and data
+    /// length (as `decode_reply`). `OP_ASK` is always DENIED here. B's
+    /// condition (no public bypass): public only for host tests and the
+    /// `fixture-profile` build of the `native-task-grant` broker.
+    #[cfg(any(test, feature = "fixture-profile"))]
     pub fn handle(&mut self, sender: u64, request: Request) -> (u64, [u8; DATA_MAX], usize) {
+        self.decide(sender, request)
+    }
+
+    fn decide(&mut self, sender: u64, request: Request) -> (u64, [u8; DATA_MAX], usize) {
         const DENIED: (u64, [u8; DATA_MAX], usize) = (STATUS_DENIED, [0; DATA_MAX], 0);
         const OK: (u64, [u8; DATA_MAX], usize) = (STATUS_OK, [0; DATA_MAX], 0);
         let actor = actor(sender);
@@ -534,6 +750,7 @@ mod tests {
     use std::{cell::RefCell, rc::Rc, vec, vec::Vec};
 
     use super::*;
+    use dialog::Decided;
     use volume_core::{service::Service, table::Table, Disk, SECTOR, VOLUME_SECTORS};
 
     #[test]
@@ -746,6 +963,27 @@ mod tests {
     const USER_A: u64 = 0x0a;
     const USER_B: u64 = 0x0b;
 
+    /// An `Active` session of `user`; distinct epochs (R1).
+    fn session(user: u64) -> Session {
+        Session {
+            key: 0x21,
+            user,
+            unlock_epoch: 1,
+            switch_epoch: 5,
+        }
+    }
+
+    /// `handle_in_session` with an unchanged session at the reply re-check.
+    fn in_session(
+        broker: &mut Broker<Recorder>,
+        sender: u64,
+        user: u64,
+        request: Request,
+    ) -> (u64, [u8; DATA_MAX], usize) {
+        let s = session(user);
+        broker.handle_in_session(sender, Some(s), request, || Some(s))
+    }
+
     /// A broker owned by `owner` with a live READ grant on object 1 for OWNER,
     /// so every deny below is decided by the owner check alone.
     fn owned_granted(owner: u64) -> Broker<Recorder> {
@@ -777,8 +1015,12 @@ mod tests {
     #[test]
     fn owner_session_is_served() {
         let mut broker = owned_granted(USER_A);
-        let (status, data, length) =
-            broker.handle_in_session(OWNER, USER_A, request(OP_READ, OBJECT_ONE, OWNER));
+        let (status, data, length) = in_session(
+            &mut broker,
+            OWNER,
+            USER_A,
+            request(OP_READ, OBJECT_ONE, OWNER),
+        );
         assert_eq!((status, &data[..length]), (STATUS_OK, &CONTENT[..]));
     }
 
@@ -788,7 +1030,7 @@ mod tests {
         for op in [OP_READ, OP_WRITE, OP_CLOSE, OP_RETIRE] {
             for object in [OBJECT_ONE, OBJECT_TWO, 99] {
                 assert_eq!(
-                    broker.handle_in_session(OWNER, USER_B, request(op, object, OWNER)),
+                    in_session(&mut broker, OWNER, USER_B, request(op, object, OWNER)),
                     (STATUS_DENIED, [0; DATA_MAX], 0)
                 );
             }
@@ -804,9 +1046,13 @@ mod tests {
         for mut broker in [owned_granted(0), granted()] {
             for user in [0, USER_A, USER_B] {
                 assert_eq!(
-                    broker
-                        .handle_in_session(OWNER, user, request(OP_READ, OBJECT_ONE, OWNER))
-                        .0,
+                    in_session(
+                        &mut broker,
+                        OWNER,
+                        user,
+                        request(OP_READ, OBJECT_ONE, OWNER)
+                    )
+                    .0,
                     STATUS_DENIED
                 );
             }
@@ -822,19 +1068,27 @@ mod tests {
         // change nothing: the owner comes only from the startup word.
         for op in [OP_READ, OP_WRITE, OP_CLOSE, OP_RETIRE, USER_B] {
             let _ = broker.handle(OWNER, request(op, USER_B, USER_B));
-            let _ = broker.handle_in_session(OWNER, USER_B, request(op, USER_B, USER_B));
+            let _ = in_session(&mut broker, OWNER, USER_B, request(op, USER_B, USER_B));
         }
         assert_eq!(broker.owner, DomainOwner::from_startup_word(USER_A));
         assert_eq!(
-            broker
-                .handle_in_session(OWNER, USER_B, request(OP_READ, OBJECT_ONE, OWNER))
-                .0,
+            in_session(
+                &mut broker,
+                OWNER,
+                USER_B,
+                request(OP_READ, OBJECT_ONE, OWNER)
+            )
+            .0,
             STATUS_DENIED
         );
         assert_eq!(
-            broker
-                .handle_in_session(OWNER, USER_A, request(OP_READ, OBJECT_ONE, OWNER))
-                .0,
+            in_session(
+                &mut broker,
+                OWNER,
+                USER_A,
+                request(OP_READ, OBJECT_ONE, OWNER)
+            )
+            .0,
             STATUS_OK
         );
     }
@@ -989,7 +1243,10 @@ mod tests {
         let mut long = [0u8; REQUEST_SIZE + 1];
         long[..REQUEST_SIZE].copy_from_slice(&good);
         assert_eq!(decode_request(&long), None);
-        for op in [0, 5, u64::MAX] {
+        // R6: OP_ASK (5) now decodes; 6 is the first unknown operation.
+        let ask = request(OP_ASK, OBJECT_ONE, dialog::encode_ask(RIGHT_READ, 1));
+        assert_eq!(decode_request(&encode_request(ask)), Some(ask));
+        for op in [0, 6, u64::MAX] {
             assert_eq!(
                 decode_request(&encode_request(request(op, OBJECT_ONE, OWNER))),
                 None
@@ -1002,6 +1259,548 @@ mod tests {
         let mut oversized = reply;
         oversized[8..16].copy_from_slice(&17u64.to_le_bytes());
         assert_eq!(decode_reply(&oversized), None);
+    }
+
+    // A03 box 6, native slice 1 host preparation: OP_ASK step order, the
+    // covering check, the reply re-check and the dialog commit re-check.
+
+    const ASK_READ: u64 = dialog::encode_ask(RIGHT_READ, DURATION_UNTIL_CLOSE);
+    const DIALOG_PIN: u64 = 9;
+
+    fn ask(
+        broker: &mut Broker<Recorder>,
+        d: &mut Dialog,
+        user: Option<u64>,
+        object: u64,
+        word: u64,
+    ) -> Option<u64> {
+        let s = user.map(session);
+        broker.ask_in_session(d, OWNER, s, request(OP_ASK, object, word), 0, || s)
+    }
+
+    #[test]
+    fn unscoped_handle_denies_ask_even_with_a_grant() {
+        let mut broker = granted();
+        for word in [ASK_READ, OWNER] {
+            assert_eq!(
+                broker.handle(OWNER, request(OP_ASK, OBJECT_ONE, word)),
+                (STATUS_DENIED, [0; DATA_MAX], 0)
+            );
+        }
+        assert_eq!(ops(&broker), [wire::STAT, wire::STAT]);
+        assert_eq!(broker.live_grants(OWNER), 1);
+    }
+
+    #[test]
+    fn ask_owner_scope_precedes_export_covering_and_prompt() {
+        // N7 on the dialog route: a non-owner, a missing session or a
+        // non-ASK op is DENIED with zero prompts, whatever the ask word.
+        let mut broker = owned_granted(USER_A);
+        let mut d = Dialog::new(1, DIALOG_PIN);
+        let export = dialog::encode_ask(RIGHT_READ | RIGHT_EXPORT, DURATION_UNTIL_CLOSE);
+        for word in [ASK_READ, export, 1 << 16] {
+            for user in [Some(USER_B), Some(0), None] {
+                assert_eq!(
+                    ask(&mut broker, &mut d, user, OBJECT_ONE, word),
+                    Some(STATUS_DENIED)
+                );
+            }
+        }
+        let s = Some(session(USER_A));
+        assert_eq!(
+            broker.ask_in_session(
+                &mut d,
+                OWNER,
+                s,
+                request(OP_READ, OBJECT_ONE, ASK_READ),
+                0,
+                || s
+            ),
+            Some(STATUS_DENIED)
+        );
+        assert_eq!((d.pending(), d.next_prompt()), (0, None));
+        assert_eq!(ops(&broker), [wire::STAT, wire::STAT]);
+    }
+
+    #[test]
+    fn ask_export_is_denied_before_the_covering_check() {
+        // D11 before D13: a live grant that even includes EXPORT never turns
+        // an export ask into OK, and nothing is prompted.
+        let mut broker = setup_owned(CONTENT, DomainOwner::from_startup_word(USER_A)).0;
+        broker
+            .trusted_grant(
+                OWNER,
+                OBJECT_ONE,
+                REVISION,
+                RIGHT_READ | RIGHT_EXPORT,
+                DURATION_UNTIL_CLOSE,
+            )
+            .unwrap();
+        // covers() itself never covers export, unknown bits or an unknown object.
+        assert!(broker.covers(OWNER, OBJECT_ONE, RIGHT_READ));
+        for rights in [RIGHT_EXPORT, RIGHT_READ | RIGHT_EXPORT, RIGHT_READ | 8] {
+            assert!(!broker.covers(OWNER, OBJECT_ONE, rights));
+        }
+        assert!(!broker.covers(OWNER, 99, RIGHT_READ));
+        let mut d = Dialog::new(1, DIALOG_PIN);
+        for rights in [RIGHT_EXPORT, RIGHT_READ | RIGHT_EXPORT] {
+            let word = dialog::encode_ask(rights, DURATION_UNTIL_CLOSE);
+            assert_eq!(
+                ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, word),
+                Some(STATUS_DENIED)
+            );
+        }
+        // Zero rights and an unknown duration are step 3 as well.
+        for word in [
+            dialog::encode_ask(0, DURATION_UNTIL_CLOSE),
+            dialog::encode_ask(RIGHT_READ, 3),
+        ] {
+            assert_eq!(
+                ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, word),
+                Some(STATUS_DENIED)
+            );
+        }
+        assert_eq!(d.pending(), 0);
+    }
+
+    #[test]
+    fn ask_malformed_word_and_unknown_object() {
+        let mut broker = owned_granted(USER_A);
+        let mut d = Dialog::new(1, DIALOG_PIN);
+        assert_eq!(
+            ask(
+                &mut broker,
+                &mut d,
+                Some(USER_A),
+                OBJECT_ONE,
+                ASK_READ | 1 << 16
+            ),
+            Some(STATUS_BAD_REQUEST)
+        );
+        assert_eq!(
+            ask(&mut broker, &mut d, Some(USER_A), 99, ASK_READ),
+            Some(STATUS_DENIED)
+        );
+        assert_eq!(d.pending(), 0);
+    }
+
+    #[test]
+    fn covering_grant_answers_without_a_prompt() {
+        // D13, with the U1 reply re-check.
+        let mut broker = owned_granted(USER_A);
+        let mut d = Dialog::new(1, DIALOG_PIN);
+        assert_eq!(
+            ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, ASK_READ),
+            Some(STATUS_OK)
+        );
+        assert_eq!((d.pending(), d.next_prompt()), (0, None));
+        let s = session(USER_A);
+        let ask_read = request(OP_ASK, OBJECT_ONE, ASK_READ);
+        let unlocked = Session {
+            unlock_epoch: 2,
+            ..s
+        };
+        assert_eq!(
+            broker.ask_in_session(&mut d, OWNER, Some(s), ask_read, 0, || Some(unlocked)),
+            Some(STATUS_OK)
+        );
+        let switched = Session {
+            switch_epoch: 6,
+            ..s
+        };
+        for recheck in [Some(switched), None] {
+            assert_eq!(
+                broker.ask_in_session(&mut d, OWNER, Some(s), ask_read, 0, || recheck),
+                Some(STATUS_DENIED)
+            );
+        }
+        // Not covered: another holder, more rights, another object.
+        let read_write = dialog::encode_ask(RIGHT_READ | RIGHT_WRITE, DURATION_UNTIL_CLOSE);
+        assert!(!broker.covers(HELPER, OBJECT_ONE, RIGHT_READ));
+        assert!(!broker.covers(OWNER, OBJECT_ONE, RIGHT_READ | RIGHT_WRITE));
+        assert!(!broker.covers(OWNER, OBJECT_TWO, RIGHT_READ));
+        assert!(!broker.covers(OWNER, OBJECT_ONE, 0));
+        assert_eq!(
+            ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, read_write),
+            None
+        );
+        assert_eq!(d.pending(), 1);
+        assert_eq!(ops(&broker), [wire::STAT, wire::STAT]);
+    }
+
+    #[test]
+    fn reply_recheck_ignores_unlock_epoch_only() {
+        // R3: an OK READ reply resumes after a same-user lock and unlock, and
+        // is withheld on any other change.
+        let s = session(USER_A);
+        let mut broker = owned_granted(USER_A);
+        let read_one = request(OP_READ, OBJECT_ONE, OWNER);
+        let unlocked = Session {
+            unlock_epoch: 2,
+            ..s
+        };
+        let (status, data, length) =
+            broker.handle_in_session(OWNER, Some(s), read_one, || Some(unlocked));
+        assert_eq!((status, &data[..length]), (STATUS_OK, &CONTENT[..]));
+        for recheck in [
+            Some(Session {
+                switch_epoch: 6,
+                ..s
+            }),
+            Some(Session { key: 0x22, ..s }),
+            Some(Session { user: USER_B, ..s }),
+            None,
+        ] {
+            assert_eq!(
+                broker.handle_in_session(OWNER, Some(s), read_one, || recheck),
+                (STATUS_DENIED, [0; DATA_MAX], 0)
+            );
+        }
+        // No Active session: denied before any transport call.
+        let before = ops(&broker).len();
+        assert_eq!(
+            broker
+                .handle_in_session(OWNER, None, read_one, || Some(s))
+                .0,
+            STATUS_DENIED
+        );
+        assert_eq!(ops(&broker).len(), before);
+    }
+
+    fn dialog_grant(revision: u64, rights: u64) -> Grant {
+        Grant {
+            requester: OWNER,
+            object: OBJECT_ONE,
+            revision,
+            rights,
+            duration: DURATION_UNTIL_CLOSE,
+        }
+    }
+
+    #[test]
+    fn dialog_commit_rechecks_owner_revision_and_export() {
+        let mut broker = setup_owned(CONTENT, DomainOwner::from_startup_word(USER_A)).0;
+        for (user, grant) in [
+            (USER_B, dialog_grant(REVISION, RIGHT_READ)),
+            (0, dialog_grant(REVISION, RIGHT_READ)),
+            (USER_A, dialog_grant(REVISION + 1, RIGHT_READ)),
+            (USER_A, dialog_grant(REVISION, RIGHT_READ | RIGHT_EXPORT)),
+            (
+                USER_A,
+                Grant {
+                    object: 99,
+                    ..dialog_grant(REVISION, RIGHT_READ)
+                },
+            ),
+        ] {
+            assert_eq!(
+                broker.trusted_grant_in_session(session(user), &grant),
+                Err(Error::Denied)
+            );
+        }
+        assert_eq!(broker.live_grants(OWNER), 0);
+        let grant = dialog_grant(REVISION, RIGHT_READ);
+        assert_eq!(
+            broker.trusted_grant_in_session(session(USER_A), &grant),
+            Ok(())
+        );
+        assert_eq!(broker.live_grants(OWNER), 1);
+        // Owner 0 commits nothing.
+        let mut unowned = setup_with(CONTENT).0;
+        assert_eq!(
+            unowned.trusted_grant_in_session(session(USER_A), &grant),
+            Err(Error::Denied)
+        );
+    }
+
+    #[test]
+    fn failed_commit_after_an_allow_commits_nothing() {
+        // A Decided::Grant whose commit fails (grant table full) must be
+        // answered DENIED by the caller; the error is surfaced, not swallowed.
+        let mut broker = setup_owned(CONTENT, DomainOwner::from_startup_word(USER_A)).0;
+        for _ in 0..HANDLES {
+            broker
+                .trusted_grant(HELPER, OBJECT_ONE, REVISION, RIGHT_READ, DURATION_SESSION)
+                .unwrap();
+        }
+        assert_eq!(
+            broker.trusted_grant_in_session(session(USER_A), &dialog_grant(REVISION, RIGHT_READ)),
+            Err(Error::GrantTableFull)
+        );
+        assert_eq!(broker.live_grants(OWNER), 0);
+    }
+
+    #[test]
+    fn decided_grant_commits_only_in_the_same_whole_session() {
+        // B n5 on #841: the native commit predicate, tested on the host.
+        let decided = session(USER_A);
+        let grant = dialog_grant(REVISION, RIGHT_READ);
+        let mut broker = setup_owned(CONTENT, DomainOwner::from_startup_word(USER_A)).0;
+        for fresh in [
+            None,
+            Some(Session {
+                switch_epoch: decided.switch_epoch + 1,
+                ..decided
+            }),
+            Some(Session {
+                unlock_epoch: decided.unlock_epoch + 1,
+                ..decided
+            }),
+            Some(Session {
+                key: decided.key + (1 << 32),
+                ..decided
+            }),
+            Some(session(USER_B)),
+        ] {
+            assert_eq!(
+                broker.commit_decided(decided, fresh, &grant),
+                Err(Error::Denied)
+            );
+        }
+        assert_eq!(broker.live_grants(OWNER), 0);
+        assert_eq!(
+            broker.commit_decided(decided, Some(decided), &grant),
+            Ok(())
+        );
+        assert_eq!(broker.live_grants(OWNER), 1);
+    }
+
+    // A03 box 7 (host): grants bound to the session principal and retired
+    // with it (A03-GRANT-RETIREMENT-NOTE.md section 2).
+    fn bound_broker() -> (Broker<Recorder>, Session) {
+        let mut broker = setup_owned(CONTENT, DomainOwner::from_startup_word(USER_A)).0;
+        let s = session(USER_A);
+        broker
+            .trusted_grant_in_session(s, &dialog_grant(REVISION, RIGHT_READ))
+            .unwrap();
+        (broker, s)
+    }
+
+    fn read_in(broker: &mut Broker<Recorder>, current: Option<Session>) -> u64 {
+        let read_one = request(OP_READ, OBJECT_ONE, OWNER);
+        broker
+            .handle_in_session(OWNER, current, read_one, || current)
+            .0
+    }
+
+    #[test]
+    fn bound_grant_is_honoured_in_its_own_session() {
+        let (mut broker, s) = bound_broker();
+        assert_eq!(read_in(&mut broker, Some(s)), STATUS_OK);
+        assert_eq!(broker.live_grants(OWNER), 1);
+    }
+
+    #[test]
+    fn switch_or_reused_key_retires_the_grant_at_use() {
+        for changed in [
+            // Another session became Active in between (KS4).
+            |s: Session| Session {
+                switch_epoch: s.switch_epoch + 1,
+                ..s
+            },
+            // Same slot, next generation after a completed retirement (KS2).
+            |s: Session| Session {
+                key: s.key + (1 << 32),
+                ..s
+            },
+        ] {
+            let (mut broker, s) = bound_broker();
+            assert_eq!(read_in(&mut broker, Some(changed(s))), STATUS_DENIED);
+            assert_eq!(broker.live_grants(OWNER), 0);
+            // Retired, not suspended: the original session does not revive it.
+            assert_eq!(read_in(&mut broker, Some(s)), STATUS_DENIED);
+        }
+    }
+
+    #[test]
+    fn stale_covering_grant_never_answers_an_ask() {
+        // B n3 on #841: a grant from before a switch must not cover an ask in
+        // the same key after it; the ask path retires it before step 4.
+        let (mut broker, s) = bound_broker();
+        let mut d = Dialog::new(1, DIALOG_PIN);
+        let switched = Session {
+            switch_epoch: s.switch_epoch + 1,
+            ..s
+        };
+        let ask_read = request(OP_ASK, OBJECT_ONE, ASK_READ);
+        let answer = broker.ask_in_session(&mut d, OWNER, Some(switched), ask_read, 0, || {
+            Some(switched)
+        });
+        assert_ne!(answer, Some(STATUS_OK));
+        assert_eq!(broker.live_grants(OWNER), 0);
+    }
+
+    #[test]
+    fn lock_denies_without_retiring_and_unlock_resumes() {
+        let (mut broker, s) = bound_broker();
+        // Locked: `session_of` yields no Active record (KS3).
+        assert_eq!(read_in(&mut broker, None), STATUS_DENIED);
+        assert_eq!(broker.live_grants(OWNER), 1);
+        // Unlock advances only `unlock_epoch` (U1).
+        let unlocked = Session {
+            unlock_epoch: s.unlock_epoch + 1,
+            ..s
+        };
+        assert_eq!(read_in(&mut broker, Some(unlocked)), STATUS_OK);
+    }
+
+    #[test]
+    fn sweep_retires_dead_or_switched_sessions_and_keeps_locked_ones() {
+        let s = session(USER_A);
+        let record =
+            |state: u64, s: Session| Some([s.key, s.user, state, s.unlock_epoch, s.switch_epoch]);
+        let cases: [(Option<[u64; 5]>, u64); 7] = [
+            (None, 1), // Revoked: sign-out (KS1), reused slot (KS2), forged key
+            (record(dialog::SESSION_ACTIVE, s), 0),
+            (
+                record(
+                    dialog::SESSION_LOCKED,
+                    Session {
+                        unlock_epoch: 9,
+                        ..s
+                    },
+                ),
+                0,
+            ),
+            (
+                record(
+                    dialog::SESSION_ACTIVE,
+                    Session {
+                        switch_epoch: 6,
+                        ..s
+                    },
+                ),
+                1,
+            ),
+            (
+                record(
+                    dialog::SESSION_LOCKED,
+                    Session {
+                        switch_epoch: 6,
+                        ..s
+                    },
+                ),
+                1,
+            ),
+            (record(3, s), 1), // Retiring
+            (
+                record(dialog::SESSION_ACTIVE, Session { user: USER_B, ..s }),
+                1,
+            ),
+        ];
+        for (result, retired) in cases {
+            let (mut broker, _) = bound_broker();
+            // An unscoped (test/fixture) grant is never swept.
+            broker
+                .trusted_grant(HELPER, OBJECT_TWO, REVISION, RIGHT_READ, DURATION_SESSION)
+                .unwrap();
+            let mut queried = Vec::new();
+            assert_eq!(
+                broker.sweep(|key| {
+                    queried.push(key);
+                    result
+                }),
+                retired
+            );
+            assert_eq!(queried, [s.key]);
+            assert_eq!(broker.live_grants(OWNER), 1 - retired);
+            assert_eq!(broker.live_grants(HELPER), 1);
+        }
+    }
+
+    #[test]
+    fn dialog_denials_reach_the_app_as_denied() {
+        // D15 and a closed route (pin 0) through ask_in_session.
+        let mut broker = owned_granted(USER_A);
+        let read_write = dialog::encode_ask(RIGHT_READ | RIGHT_WRITE, DURATION_UNTIL_CLOSE);
+        let mut d = Dialog::new(1, DIALOG_PIN);
+        assert_eq!(
+            ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, read_write),
+            None
+        );
+        assert_eq!(
+            ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, read_write),
+            Some(STATUS_DENIED)
+        );
+        assert_eq!(d.pending(), 1);
+        let mut closed = Dialog::new(1, 0);
+        assert_eq!(
+            ask(
+                &mut broker,
+                &mut closed,
+                Some(USER_A),
+                OBJECT_ONE,
+                read_write
+            ),
+            Some(STATUS_DENIED)
+        );
+        assert_eq!(closed.pending(), 0);
+    }
+
+    #[test]
+    fn failed_commit_recheck_in_decide_denies_and_cools() {
+        // D12 with the broker predicate: a revision moved after the prompt.
+        let broker = setup_owned(CONTENT, DomainOwner::from_startup_word(USER_A)).0;
+        let s = session(USER_A);
+        let mut d = Dialog::new(1, DIALOG_PIN);
+        assert_eq!(
+            d.ask(OWNER, OBJECT_ONE, REVISION + 1, ASK_READ, s, 0),
+            Asked::Queued
+        );
+        let nonce = d.next_prompt().unwrap().nonce;
+        d.sent(0);
+        let decision = dialog::encode_decision(&dialog::Decision {
+            nonce,
+            verdict: dialog::VERDICT_ALLOW,
+            rights: RIGHT_READ,
+            duration: DURATION_UNTIL_CLOSE,
+        });
+        let commit = |g: &Grant| broker.commit_ok(s.user, g);
+        assert_eq!(
+            d.decide(DIALOG_PIN, &decision, 1, |_| Some(s), commit),
+            Decided::Denied(OWNER)
+        );
+        // The pair cooled down: an immediate re-ask makes no prompt.
+        assert_eq!(
+            d.ask(OWNER, OBJECT_ONE, REVISION, ASK_READ, s, 2),
+            Asked::Denied
+        );
+        assert!(!broker.commit_ok(USER_B, &dialog_grant(REVISION, RIGHT_READ)));
+        assert!(broker.commit_ok(USER_A, &dialog_grant(REVISION, RIGHT_READ)));
+    }
+
+    #[test]
+    fn dialog_allow_commits_then_covers() {
+        // D1 then D13 on the host: ask, prompt, allow, commit, covered ask.
+        let mut broker = setup_owned(CONTENT, DomainOwner::from_startup_word(USER_A)).0;
+        let mut d = Dialog::new(1, DIALOG_PIN);
+        let s = session(USER_A);
+        assert_eq!(
+            ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, ASK_READ),
+            None
+        );
+        let prompt = d.next_prompt().unwrap();
+        assert_eq!((prompt.requester, prompt.user), (OWNER, USER_A));
+        d.sent(0);
+        let decision = dialog::encode_decision(&dialog::Decision {
+            nonce: prompt.nonce,
+            verdict: dialog::VERDICT_ALLOW,
+            rights: RIGHT_READ,
+            duration: DURATION_UNTIL_CLOSE,
+        });
+        let commit = |g: &Grant| broker.commit_ok(s.user, g);
+        let Decided::Grant(grant, decided) =
+            d.decide(DIALOG_PIN, &decision, 1, |_| Some(s), commit)
+        else {
+            panic!("allow did not decide a grant");
+        };
+        assert_eq!(decided, s);
+        assert_eq!(broker.trusted_grant_in_session(decided, &grant), Ok(()));
+        assert_eq!(
+            ask(&mut broker, &mut d, Some(USER_A), OBJECT_ONE, ASK_READ),
+            Some(STATUS_OK)
+        );
+        assert_eq!((d.pending(), d.next_prompt()), (0, None));
     }
 
     // A03-T2c-1: READ of real volume objects through the broker.

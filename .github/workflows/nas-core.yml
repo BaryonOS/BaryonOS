@@ -227,6 +227,54 @@ jobs:
           NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-denied" \
           CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-denied" \
           python3 -B tools/run_task_grant.py --case volume-denied
+      - name: A03 task-grant broker - volume session observe
+        shell: bash
+        run: |
+          rm -rf build/ci-task-grant-volume-session-observe target/ci-task-grant-volume-session-observe
+          NOS_BUILD_DIR="$PWD/build/ci-task-grant-volume-session-observe" \
+          NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-session-observe" \
+          CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-session-observe" \
+          python3 -B tools/build.py --kernel-feature test-task-grant-volume-session-observe
+          NOS_BUILD_DIR="$PWD/build/ci-task-grant-volume-session-observe" \
+          NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-session-observe" \
+          CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-session-observe" \
+          python3 -B tools/run_task_grant.py --case volume-session-observe
+      - name: A03 task-grant broker - volume ask (TEST dialog allow)
+        shell: bash
+        run: |
+          rm -rf build/ci-task-grant-volume-ask target/ci-task-grant-volume-ask
+          NOS_BUILD_DIR="$PWD/build/ci-task-grant-volume-ask" \
+          NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask" \
+          CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask" \
+          python3 -B tools/build.py --kernel-feature test-task-grant-volume-ask
+          NOS_BUILD_DIR="$PWD/build/ci-task-grant-volume-ask" \
+          NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask" \
+          CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask" \
+          python3 -B tools/run_task_grant.py --case volume-ask
+      - name: A03 task-grant broker - volume ask denied
+        shell: bash
+        run: |
+          rm -rf build/ci-task-grant-volume-ask-denied target/ci-task-grant-volume-ask-denied
+          NOS_BUILD_DIR="$PWD/build/ci-task-grant-volume-ask-denied" \
+          NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask-denied" \
+          CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask-denied" \
+          python3 -B tools/build.py --kernel-feature test-task-grant-volume-ask-denied
+          NOS_BUILD_DIR="$PWD/build/ci-task-grant-volume-ask-denied" \
+          NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask-denied" \
+          CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask-denied" \
+          python3 -B tools/run_task_grant.py --case volume-ask-denied
+      - name: A03 task-grant broker - volume ask timeout (TEST deadline)
+        shell: bash
+        run: |
+          rm -rf build/ci-task-grant-volume-ask-timeout target/ci-task-grant-volume-ask-timeout
+          NOS_BUILD_DIR="$PWD/build/ci-task-grant-volume-ask-timeout" \
+          NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask-timeout" \
+          CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask-timeout" \
+          python3 -B tools/build.py --kernel-feature test-task-grant-volume-ask-timeout
+          NOS_BUILD_DIR="$PWD/build/ci-task-grant-volume-ask-timeout" \
+          NOS_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask-timeout" \
+          CARGO_TARGET_DIR="$PWD/target/ci-task-grant-volume-ask-timeout" \
+          python3 -B tools/run_task_grant.py --case volume-ask-timeout
       - name: Preserve tracked source integrity
         run: |
           git diff --exit-code
@@ -257,3 +305,35 @@ jobs:
             build/ci-task-grant-volume-denied/run/native-task-grant-volume-denied-*/result.json
             build/ci-task-grant-volume-denied/run/native-task-grant-volume-denied-*/serial.txt
             build/ci-task-grant-volume-denied/run/native-task-grant-volume-denied-*/stderr.txt
+            build/ci-task-grant-volume-session-observe/manifest.json
+            build/ci-task-grant-volume-session-observe/native-task-grant-volume-session-observe.json
+            build/ci-task-grant-volume-session-observe/logs/*.json
+            build/ci-task-grant-volume-session-observe/logs/*.stdout.txt
+            build/ci-task-grant-volume-session-observe/logs/*.stderr.txt
+            build/ci-task-grant-volume-session-observe/run/native-task-grant-volume-session-observe-*/result.json
+            build/ci-task-grant-volume-session-observe/run/native-task-grant-volume-session-observe-*/serial.txt
+            build/ci-task-grant-volume-session-observe/run/native-task-grant-volume-session-observe-*/stderr.txt
+            build/ci-task-grant-volume-ask/manifest.json
+            build/ci-task-grant-volume-ask/native-task-grant-volume-ask.json
+            build/ci-task-grant-volume-ask/logs/*.json
+            build/ci-task-grant-volume-ask/logs/*.stdout.txt
+            build/ci-task-grant-volume-ask/logs/*.stderr.txt
+            build/ci-task-grant-volume-ask/run/native-task-grant-volume-ask-*/result.json
+            build/ci-task-grant-volume-ask/run/native-task-grant-volume-ask-*/serial.txt
+            build/ci-task-grant-volume-ask/run/native-task-grant-volume-ask-*/stderr.txt
+            build/ci-task-grant-volume-ask-denied/manifest.json
+            build/ci-task-grant-volume-ask-denied/native-task-grant-volume-ask-denied.json
+            build/ci-task-grant-volume-ask-denied/logs/*.json
+            build/ci-task-grant-volume-ask-denied/logs/*.stdout.txt
+            build/ci-task-grant-volume-ask-denied/logs/*.stderr.txt
+            build/ci-task-grant-volume-ask-denied/run/native-task-grant-volume-ask-denied-*/result.json
+            build/ci-task-grant-volume-ask-denied/run/native-task-grant-volume-ask-denied-*/serial.txt
+            build/ci-task-grant-volume-ask-denied/run/native-task-grant-volume-ask-denied-*/stderr.txt
+            build/ci-task-grant-volume-ask-timeout/manifest.json
+            build/ci-task-grant-volume-ask-timeout/native-task-grant-volume-ask-timeout.json
+            build/ci-task-grant-volume-ask-timeout/logs/*.json
+            build/ci-task-grant-volume-ask-timeout/logs/*.stdout.txt
+            build/ci-task-grant-volume-ask-timeout/logs/*.stderr.txt
+            build/ci-task-grant-volume-ask-timeout/run/native-task-grant-volume-ask-timeout-*/result.json
+            build/ci-task-grant-volume-ask-timeout/run/native-task-grant-volume-ask-timeout-*/serial.txt
+            build/ci-task-grant-volume-ask-timeout/run/native-task-grant-volume-ask-timeout-*/stderr.txt
