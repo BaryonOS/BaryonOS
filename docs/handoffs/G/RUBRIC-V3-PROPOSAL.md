@@ -29,11 +29,15 @@ same-version consent of the specialists and the guard.
    until every route has a traceable scope and result owner (see open items).
 2. Binding per-capability suite staging and proof (U, issue #541,
    comment 7405634955).
-3. The scope-table source behind ADR-RELEASE-SCOPE-20261203 item 3
-   (asked on #503, comment 7405513953).
-4. Result owners: the proposed owners below are input for the PR guard's
-   task records (#503, comment 7406207725), not assignments. The FR-R01 and
-   FR-R04 integrated-release owner is open (#503, comment 7406471154).
+3. ADR-RELEASE-SCOPE-20261203 item 3 has no durable scope-table source
+   (PR guard, 9 December 2026, answering #503 comment 7405513953). It stays
+   open as one owner question in the #667 decision package and does not
+   block the rest of this proposal.
+4. Result owners: the PR guard accepts the proposed route owners below as
+   the default result owners (answering #503 comment 7406207725); a track
+   owner may object on its own issue, and until then they stand. The FR-R01
+   and FR-R04 integrated-release result is assigned to R, which coordinates
+   the inputs from P, N and B (answering #503 comment 7406471154).
 5. Same-version consent of all specialists and the guard, then a versioned
    decision. Only after that does the guard apply rubric v3, showing old and
    new scores and preserving accepted evidence.
