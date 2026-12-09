@@ -76,12 +76,14 @@ class WindowsQemuPackageTests(unittest.TestCase):
 
     def test_launcher_attaches_user_networking_only_for_the_net_profile(self):
         launcher = (package.ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text()
-        base = launcher[launcher.index("$arguments = @("):launcher.index("if ($network) {\n        $arguments")]
+        start = launcher.index("$arguments = @(")
+        split = launcher.index("    if ($network) {", start)
+        base = launcher[start:split]
         self.assertNotIn("-nic", base)
         self.assertNotIn("-netdev", base)
         self.assertIn('$network = $manifest.kernel_feature -eq "native-window-session-net"', launcher)
         self.assertIn('$expectedProcesses = if ($network) { 9 } else { 8 }', launcher)
-        branch = launcher[launcher.index("if ($network) {\n        $arguments"):launcher.index("$configuration = [ordered]@{")]
+        branch = launcher[split:launcher.index("$configuration = [ordered]@{")]
         network, offline = branch.split("} else {")
         # Tested equals delivered: the exact argument list of the native runner's NETWORK.
         self.assertEqual(re.findall(r'"([^"]+)"', network[network.index("@("):]), [
