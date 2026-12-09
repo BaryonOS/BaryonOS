@@ -30,8 +30,9 @@ const SWEEP_FRAMES: u64 = 65_535 + SWEEP_UDP;
 const SWEEP_SETTLE: u64 = 50;
 const HELPER: bool = cfg!(feature = "test-net-service-helper");
 /// L01 R8 (LP-05): slot 3 is a client-ELF persona standing in for the AI
-/// process (tag NETAI001, not an `ai_artifact` manifest principal). It holds no endpoint, alias, network, entropy, block or launch capability and
-/// tries direct NIC access, delegation over forged IPC handles and a spawn.
+/// process (tag NETAI001, not an `ai_artifact` manifest principal). It starts
+/// with no handle (`AI_HANDLES`); its own endpoint carries no network or launch
+/// authority. It tries direct NIC access, delegation over forged IPC handles and a spawn.
 const AI_DENY: bool = cfg!(feature = "test-net-service-ai-deny");
 /// Refused 0x70/0x72 calls: six forged handles on receive, one forged send and
 /// a send plus a receive on the persona's own (non-network) endpoint.
@@ -163,7 +164,9 @@ pub(super) fn manifest(s: &mut State) {
                 || REVOKE
                 || DEVICE_RESET
                 || EXHAUSTION
-                || cfg!(feature = "test-net-service-client-exit"))),
+                || cfg!(feature = "test-net-service-client-exit")
+                // Also covers the link and slirp families, which imply dhcp.
+                || cfg!(feature = "test-net-service-dhcp"))),
         b"AI_DENY_PROFILE",
     );
     let ids = [s.processes[0].pid, s.processes[1].pid, s.processes[2].pid];

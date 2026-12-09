@@ -8,5 +8,5 @@
   ],
   "task": "L01 R8 (LP-05) native network-denial probe: new test profile test-net-service-ai-deny. A client-ELF persona standing in for the AI process (tag NETAI001, not bound to an ai_artifact manifest principal), holding no handle, tries direct NIC receive/send, delegated IPC sends and spawns with the exact numeric values of live handles in the service's and app A's tables, plus its own endpoint. The kernel fence, before the apps are released, requires TX submissions 0, 9 refused NIC calls, 7 refused spawns, no queued message and untouched service counters; the synthetic peer transcript must equal the normal case. Local QEMU: ai-deny raw exit 33; two red controls (a real SEND grant) stop with raw exit 35.",
   "previous_score": 46,
-  "summary": "46/100 unchanged. L01 remains open. This probe uses a client-ELF persona, not the inference ELF or its manifest principal, and has no CI job yet; the dedicated weight pool, native Qwen inference on new input, model management and download remain."
+  "summary": "46/100 unchanged. L01 remains open. This probe uses a client-ELF persona, not the inference ELF or its manifest principal; net-broker-quality.yml runs it as --case ai-deny; the dedicated weight pool, native Qwen inference on new input, model management and download remain."
 }
