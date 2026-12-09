@@ -2496,8 +2496,12 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         """Swapping the library write and cold phase counts must fail."""
         write = 'len(report["phases"]) == 11'
         six = 'len(report["phases"]) == 6'
-        self.assertEqual((self.text.count(write), self.text.count(six)), (1, 1))
-        swapped = self.text.replace(write, "@@WRITE@@").replace(six, write).replace("@@WRITE@@", six)
+        # Anchored on the cold step's own preceding line: other steps may also pin six phases.
+        cold = ('assert report["library_cold"] is True and report["native_gate"] is False\n'
+                '          assert report["raw_qemu_exit"] == 33 and ')
+        self.assertEqual((self.text.count(write), self.text.count(cold + six)), (1, 1))
+        swapped = (self.text.replace(write, "@@WRITE@@").replace(cold + six, cold + write)
+                   .replace("@@WRITE@@", six))
         jobs = yaml.load(swapped, Loader=UniqueKeyLoader)["jobs"]
         problems = window_step_problems(jobs)
         self.assertIn("library-write.txt: assert report[\"raw_qemu_exit\"] == 33 and " + write, problems)
