@@ -1,8 +1,7 @@
 """Privacy coverage of the root .gitignore.
 
-Regression guard for an incident in which `git add -A` staged an un-ignored
-cargo `target/` directory (local home paths and generated test keys) into a
-public pull request. The tests use only local git; no network is needed.
+Guards that build output, temporary files, key material and environment files
+cannot be staged by `git add -A`. The tests use only local git; no network is needed.
 """
 
 from __future__ import annotations
@@ -18,6 +17,14 @@ ROOT = Path(__file__).resolve().parents[1]
 # Tracked evidence logs predate this guard and are matched by the generic `*.log`
 # rule on purpose: un-ignoring them would let `git add -A` stage new local logs.
 ALLOWED_TRACKED_IGNORE_PATTERNS = {"*.log"}
+
+
+BUILD_OUTPUT_SEGMENTS = {"target", ".fingerprint", "incremental"}
+
+
+def build_output_paths(paths: list[str]) -> list[str]:
+    """Paths with a cargo build-output directory segment; artefacts (.o, .rlib, .rmeta, .d) lie below one."""
+    return [p for p in paths if BUILD_OUTPUT_SEGMENTS.intersection(p.split("/")[:-1])]
 
 
 def git(*args: str, cwd: Path = ROOT, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
@@ -57,6 +64,21 @@ class GitignorePrivacyTest(unittest.TestCase):
             patterns.setdefault(source.split(":", 2)[2], []).append(path)
         unexpected = {p: paths[:5] for p, paths in patterns.items() if p not in ALLOWED_TRACKED_IGNORE_PATTERNS}
         self.assertEqual(unexpected, {}, "tracked files hidden by ignore rules")
+
+    def test_no_build_output_is_tracked(self) -> None:
+        self.assertEqual(build_output_paths(git("ls-files").stdout.splitlines()), [])
+
+    def test_build_output_check_fails_on_a_tracked_target_path(self) -> None:
+        tmp = Path(tempfile.mkdtemp(prefix="gitignore-privacy-index-"))
+        try:
+            self.assertEqual(git("init", "-q", cwd=tmp).returncode, 0)
+            blob = git("hash-object", "-w", "--stdin", cwd=tmp, stdin="x").stdout.strip()
+            bad = ["crates/a/target/debug/deps/liba.rlib", "b/.fingerprint/f.d", "c/incremental/x.o"]
+            for path in [*bad, "src/lib.rs"]:
+                self.assertEqual(git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", cwd=tmp).returncode, 0)
+            self.assertEqual(build_output_paths(git("ls-files", cwd=tmp).stdout.splitlines()), sorted(bad))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_git_add_all_does_not_stage_target_output_or_keys(self) -> None:
         tmp = Path(tempfile.mkdtemp(prefix="gitignore-privacy-"))
