@@ -188,9 +188,12 @@ datagram with different content. Each app waits 25 actual monotonic ticks
 before receiving. Both first echoes must be preserved; the service counts
 at least four malformed/scope rejections and two drops from full UDP slots.
 
-Unsolicited UDP needs no full native port sweep. Every IPv4 UDP frame is
-consumed in `ingress` before the TCP/IP stack sees it, so no UDP probe can
-cause a reply. A datagram is delivered only when source address, source
+Unsolicited UDP needs no full native port sweep. In a static configuration
+every IPv4 UDP frame is consumed in `ingress` before the TCP/IP stack sees
+it; with DHCP, only server-to-client DHCP datagrams (source port 67,
+destination port 68) reach the DHCP client first, and every other UDP frame
+is consumed. The stack is built without UDP sockets, so this filter is what
+keeps UDP silent: no UDP probe can cause a reply. A datagram is delivered only when source address, source
 port and destination port `45000 + slot` all match one owner's grant. The
 host test `every_udp_destination_port_is_closed_except_each_owners_grant`
 checks all 65,536 destination ports from both granted source ports and an
