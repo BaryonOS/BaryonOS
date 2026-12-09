@@ -295,6 +295,18 @@ fn a_restarted_consumer_is_a_new_owner_and_its_predecessor_tokens_are_retired() 
 }
 
 #[test]
+fn a_link_reporting_more_than_its_bound_is_ended() {
+    let w = world();
+    let mut s = service(&w, 1, 1);
+    let (token, _) = s.open(A, nz(1)).unwrap();
+    w.borrow_mut().next_receive = Some(Ok(Received::Data(5)));
+    let mut out = [0; 4];
+    assert_eq!(s.receive(A, token, &mut out), Err(Status::Refused));
+    assert_eq!(s.state(A, token), Ok(ConnState::Closed));
+    assert_eq!(s.send(A, token, b"x"), Err(Status::Closed));
+}
+
+#[test]
 fn forged_tokens_grant_nothing() {
     let w = world();
     let mut s = service(&w, 1, 2);

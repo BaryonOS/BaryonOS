@@ -292,6 +292,8 @@ impl<C: Connector, P: Policy> Service<C, P> {
         }
     }
 
+    /// The sequence is never reused within an epoch: after `u32::MAX` opens
+    /// every further `open` is `Busy` until a cold restart starts a new epoch.
     pub fn open(&mut self, owner: u64, record: NonZeroU64) -> Result<(Token, Principal), Status> {
         self.registered(owner)?;
         let peer = self.policy.current(record).ok_or(Status::Revoked)?;
@@ -360,6 +362,8 @@ impl<C: Connector, P: Policy> Service<C, P> {
                 slot.end(Status::Closed);
                 Ok(Received::End)
             }
+            // A link that reports more than the bound it was given is broken.
+            Ok(Received::Data(n)) if n > bound => Err(slot.end(Status::Refused)),
             Ok(data) => Ok(data),
             Err(end) => Err(slot.end(link_status(end))),
         }
