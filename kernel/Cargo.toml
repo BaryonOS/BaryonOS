@@ -191,6 +191,8 @@ native-sdk-app = ["milestone-m4"]
 # H03-T3b row 2: TEST-only VM-SND-1 broker/client bootstrap. The four
 # capless ingress endpoints exist only in this manifest profile.
 test-h03-audio-bootstrap = ["native-sdk-app"]
+# H03-T3b row 3: TEST-only ring-3 request/reply over the same four ingresses.
+test-h03-audio-ipc = ["test-h03-audio-bootstrap"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.

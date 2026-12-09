@@ -388,9 +388,14 @@ const SOAK_IPC_ELF: &[u8] = include_bytes!(env!("NOS_IPC_ELF"));
 #[cfg(feature = "native-qsim-job")]
 const ELF: &[u8] = include_bytes!(env!("NOS_QSIM_JOB_ELF"));
 #[cfg(feature = "native-sdk-app")]
+#[cfg_attr(feature = "test-h03-audio-ipc", allow(dead_code))]
 const SDK_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_SDK_SERVICE_ELF"));
 #[cfg(feature = "native-sdk-app")]
+#[cfg_attr(feature = "test-h03-audio-ipc", allow(dead_code))]
 const SDK_APP_ELF: &[u8] = include_bytes!(env!("NOS_SDK_APP_ELF"));
+// H03-T3b row 3: broker and both clients run the scripted IPC probe.
+#[cfg(feature = "test-h03-audio-ipc")]
+const H03_IPC_ELF: &[u8] = include_bytes!(env!("NOS_IPC_ELF"));
 #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
 const SUPERVISOR_ELF: &[u8] = include_bytes!(env!("NOS_SUPERVISOR_ELF"));
 #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
@@ -839,12 +844,19 @@ fn process_elf(slot: usize) -> &'static [u8] {
         _ => panic!("artifact acceptance has one probe per artifact slot"),
     }
 }
-#[cfg(feature = "native-sdk-app")]
+#[cfg(all(feature = "native-sdk-app", not(feature = "test-h03-audio-ipc")))]
 fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
         0 => SDK_SERVICE_ELF,
         1 => SDK_APP_ELF,
         _ => panic!("native SDK profile has only service and app"),
+    }
+}
+#[cfg(feature = "test-h03-audio-ipc")]
+fn process_elf(slot: usize) -> &'static [u8] {
+    match slot {
+        0..=2 => H03_IPC_ELF,
+        _ => panic!("H03 IPC profile has a broker and two clients"),
     }
 }
 #[cfg(feature = "native-update")]
