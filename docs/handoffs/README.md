@@ -178,6 +178,14 @@ review round or merge block, and leave enqueue autonomy unchanged.
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).
   Measure the context at phase changes and landings; there is no timer and no
   periodic self-measurement.
+- Staggered rotation (project owner, 9 December 2026): the 400k operational
+  budget and the 70/75/80/85 % thresholds stay. From 65–70 % a specialist
+  plans its handoff at the next natural boundary (a push, landing or finished
+  box) instead of rotating at a fixed point. The PR guard keeps specialists
+  from stalling for a reset at the same time, gives priority to specialists
+  that unblock other tracks, and owns every resume prompt. No early reset that costs
+  more tokens than it saves; model and effort changes still need the owner's
+  approval.
 - An owner question that a newer decision answers is marked decided in the
   handoff and in Graphify and is not asked again after a rotation.
 - No owner approval is needed before a push or an enqueue within an existing
