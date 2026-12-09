@@ -13,7 +13,7 @@ Evidence limit: licences are read from source headers and licence files only.
 Library instances linked into each module are not resolved, the Debian patch
 series is not applied, and no human legal judgement is made.
 """
-import argparse, fnmatch, hashlib, io, json, posixpath, re, sys, tarfile
+import argparse, fnmatch, hashlib, json, posixpath, re, sys, tarfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
