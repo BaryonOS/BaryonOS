@@ -95,6 +95,30 @@ class FixtureProfileTests(unittest.TestCase):
         self.assertIn("(OWNER_WORD, DOMAIN_OWNER)", kernel)
         self.assertIn("word(s, BROKER, OWNER_WORD) == DOMAIN_OWNER", kernel)
 
+    def test_n9_helper_same_session_is_an_exclusive_plain_leaf(self):
+        """N9 (#536): the helper joins the owner's session on the plain profile;
+        the normal markers stay, plus one marker that belongs to this case."""
+        import tomllib
+        import build
+        import run_task_grant
+
+        leaf = "test-task-grant-volume-helper-same-session"
+        cargo = tomllib.loads((ROOT / "kernel/Cargo.toml").read_text(encoding="utf-8"))["features"]
+        self.assertEqual(cargo[leaf], ["native-task-grant-volume"])
+        self.assertIn(leaf, build.TASK_GRANT_VOLUME_FEATURES)
+        self.assertEqual(run_task_grant.FEATURES["volume-helper-same-session"], leaf)
+        self.assertNotIn("volume-helper-same-session", run_task_grant.ASK_CASES)
+        markers, case_marker = run_task_grant.VOLUME_CASES["volume-helper-same-session"]
+        self.assertEqual(markers, run_task_grant.VOLUME_NORMAL + (run_task_grant.N9,))
+        self.assertEqual(case_marker, "TASKGRANT:CASE:VOLUME_HELPER_SAME_SESSION:PASS")
+        holders = [case for case, (case_markers, _) in run_task_grant.VOLUME_CASES.items()
+                   if run_task_grant.N9 in case_markers]
+        self.assertEqual(holders, ["volume-helper-same-session"])
+        kernel = (ROOT / "kernel/src/m2/m3/task_grant_volume.rs").read_text(encoding="utf-8")
+        self.assertIn("let helper_key = if SAME_SESSION { key_o } else { key_h };", kernel)
+        self.assertIn('b"TASKGRANT:N9_OWNER_LIVE_AT_HELPER_EXIT:"', kernel)
+        self.assertEqual(run_task_grant.N9_OWNER_LIVE, "TASKGRANT:N9_OWNER_LIVE_AT_HELPER_EXIT:")
+
 
 class KsProfileTests(unittest.TestCase):
     """B I4a/I4b (#536): the KS TEST issuer is a leaf Cargo feature on the non-ask

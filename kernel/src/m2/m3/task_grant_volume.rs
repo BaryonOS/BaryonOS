@@ -61,6 +61,20 @@ const UNOWNED: bool = cfg!(feature = "test-task-grant-volume-ask-unowned");
     )
 ))]
 compile_error!("choose exactly one task-grant volume ask case");
+/// N9 (#536): the non-ask profile with the helper bound to the owner's
+/// session. Same user, same session record, other PID: every helper request is
+/// still denied, because a grant binds the kernel-supplied sender PID.
+const SAME_SESSION: bool = cfg!(feature = "test-task-grant-volume-helper-same-session");
+#[cfg(all(
+    feature = "test-task-grant-volume-helper-same-session",
+    any(
+        feature = "test-task-grant-volume-ask",
+        feature = "test-task-grant-volume-denied",
+        feature = "test-task-grant-volume-session-observe",
+        feature = "test-task-grant-volume-ks"
+    )
+))]
+compile_error!("N9 runs on the plain volume profile only");
 /// Broker word 512, written only in the D3 profile: a TEST deadline of 300
 /// ticks (about 3 s), never the 12 000-tick product value (spec section 6).
 const TEST_DEADLINE_WORD: u64 = 512;
@@ -317,7 +331,9 @@ pub(super) fn manifest(s: &mut State) {
     e.register_in_session(owner, issuer, issue, key_o)
         .unwrap_or_else(|_| fail(b"REGISTER"));
     e.register(volume).unwrap_or_else(|_| fail(b"REGISTER"));
-    e.register_in_session(helper, issuer, issue, key_h)
+    // N9: `key_h` stays open without members; the broker's exit retires it.
+    let helper_key = if SAME_SESSION { key_o } else { key_h };
+    e.register_in_session(helper, issuer, issue, helper_key)
         .unwrap_or_else(|_| fail(b"REGISTER"));
     // The dialog is a trusted service, bound to no session; it registers last.
     let dialog = if ASK {
@@ -554,7 +570,12 @@ pub(super) fn manifest(s: &mut State) {
     };
     require(
         record(owner) == Ok((key_o, OWNER_USER, SESSION_ACTIVE, 0, 1))
-            && record(helper) == Ok((key_h, HELPER_USER, SESSION_ACTIVE, 0, 0))
+            && record(helper)
+                == if SAME_SESSION {
+                    record(owner)
+                } else {
+                    Ok((key_h, HELPER_USER, SESSION_ACTIVE, 0, 0))
+                }
             && record(volume) == Err(Error::Type)
             && (!ASK || record(dialog) == Err(Error::Type))
             // B condition 5: the planted value aliases no live helper slot,
@@ -616,6 +637,9 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
         }
     };
     require(!evidence().clients[index].exited, b"DUPLICATE_EXIT");
+    if SAME_SESSION && slot == HELPER {
+        same_session_exit(s);
+    }
     let mut statuses = [0u64; 10];
     for (i, status) in statuses.iter_mut().enumerate() {
         *status = word(s, slot, 192 + i as u64 * 8);
@@ -635,6 +659,32 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
     require(
         slot != OWNER || word(s, BROKER, 152) == 0,
         b"RETIRED_BEFORE_END",
+    );
+}
+
+/// N9 (B): the helper's exit, before its cleanup, leaves the shared session
+/// Active. While the owner is still live it stays bound to `key_o` and the
+/// broker has not yet retired its grant, so the helper's denials ran against a
+/// target that a live owner grant covered.
+fn same_session_exit(s: &State) {
+    let [observe, key_o, _] = evidence().session;
+    let e = m4::engine();
+    let broker = s.processes[BROKER].pid;
+    let active = |r: Result<capability_core::SessionRecord, Error>| {
+        r.map(|r| (r.key, r.state)) == Ok((key_o, SESSION_ACTIVE))
+    };
+    let owner_live = !evidence().clients[0].exited;
+    print_number(
+        b"TASKGRANT:N9_OWNER_LIVE_AT_HELPER_EXIT:",
+        owner_live as u64,
+    );
+    require(
+        active(e.session_query(broker, observe, key_o))
+            && active(e.session_of(broker, observe, s.processes[HELPER].pid))
+            && (!owner_live
+                || active(e.session_of(broker, observe, s.processes[OWNER].pid))
+                    && word(s, BROKER, 152) == 0),
+        b"N9_HELPER_EXIT",
     );
 }
 
@@ -939,6 +989,10 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
         // Both routes denied (ask above, READ in the log) with zero prompts.
         serial::write(b"TASKGRANT:N7A_UNOWNED_DENIED:PASS\n");
     }
+    if SAME_SESSION {
+        // The unchanged log above: same session and user, other PID, denied.
+        serial::write(b"TASKGRANT:N9_SAME_SESSION_HELPER_DENIED:PASS\n");
+    }
     if ASK_TIMEOUT {
         // Labelled TEST value, not the product deadline (spec section 6).
         print_number(b"TASKGRANT:ASK_TEST_DEADLINE_TICKS:", TEST_DEADLINE);
@@ -986,6 +1040,8 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
         b"TASKGRANT:CASE:VOLUME_ASK:PASS\n"
     } else if DENIED {
         b"TASKGRANT:CASE:VOLUME_DENIED:PASS\n"
+    } else if SAME_SESSION {
+        b"TASKGRANT:CASE:VOLUME_HELPER_SAME_SESSION:PASS\n"
     } else if OBSERVE_CASE {
         b"TASKGRANT:CASE:VOLUME_SESSION_OBSERVE:PASS\n"
     } else {
