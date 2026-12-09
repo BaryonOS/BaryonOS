@@ -80,13 +80,16 @@ The [SeaBIOS copyright-path audit](../../verification/j-seabios-copyright-2026-1
 finds that the selected copyright file exactly matches both pinned Debian
 source packages, but 46 of its 80 named source paths are absent as literal
 paths in each upstream tree. In the selected 1.16.3 source, the LGPL version
-2 ACPI DSDT and dual LGPL/CPL LZMA files have moved under `src/fw/`. The
-LZMA files' binary inclusion and any extra licence-text duty are unresolved.
-The [bounded LZMA linkage audit](../../legal/j20-seabios-lzma.md) confirms
-that the pinned QEMU profile disables Coreboot and that the decoder's named
-symbols are absent from a freshly linked ROM object. That rebuilt ROM differs
-from the published bytes and used a different C toolchain. LZMA inclusion in
-the selected image remains unresolved; no build-only disposition is claimed.
+2 ACPI DSDT and dual LGPL/CPL LZMA files have moved under `src/fw/`.
+The [exact SeaBIOS rebuild audit](../../verification/j-seabios-rom-rebuild-2026-12-09/README.md)
+reproduces the selected `bios-256k.bin` and `VGA.rom` byte for byte with the
+toolchain recorded by Launchpad build 27035009; SeaBIOS compiles with `cc`,
+which must also resolve to the pinned GCC 13. In those source-bound objects
+the LZMA decoder has no symbol, section, code address or inlined instance,
+with positive controls. The [LZMA assessment](../../legal/j20-seabios-lzma.md)
+therefore classifies the decoder as build-only source for the distributed
+SeaBIOS bytes; it stays in any SeaBIOS Corresponding Source, and the J-00
+verdict and D2 are unchanged.
 The [ACPI DSDT byte audit](../../verification/j-seabios-acpi-2026-12-04/README.md)
 finds the exact Debian package AML once inside the selected SeaBIOS ROM at
 offset 203336. The pinned source's DSL header names GNU Library GPL version

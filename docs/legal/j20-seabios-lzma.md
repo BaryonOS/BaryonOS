@@ -15,23 +15,40 @@ and `ROM_SIZE=256`. `j-observed`: a fresh build of that profile sets
 `CONFIG_COREBOOT=0` and `CONFIG_COREBOOT_FLASH=0`. Its decoder object
 defines `LzmaDecode` and `LzmaDecodeProperties`, but its linked `rom.o`
 contains neither named symbol. The [bounded audit](../verification/j-seabios-lzma-2026-12-04/README.md)
-records the commands and hashes. The rebuilt ROM differs from the exact
-published ROM, so this is not a binary inclusion result for the selected
-image.
+of 2026-12-04 could not bind that result to the published bytes because its
+rebuild differed. `j-observed` on 2026-12-09: with the toolchain recorded by
+Launchpad build 27035009 (GCC 13.2.0-7ubuntu1 for both `cc` and `gcc`,
+binutils 2.41-7ubuntu1), the [exact rebuild audit](../verification/j-seabios-rom-rebuild-2026-12-09/README.md)
+reproduces the published `bios-256k.bin` and `VGA.rom` byte for byte. In those
+source-bound objects the decoder is compiled into the whole-program unit but
+has no symbol, section, code address or inlined instance, its only caller
+`ulzma` is discarded, the standalone decoder object is on no link line, and
+neither published file contains any `Lzma` string. Positive controls confirm
+that each test detects present code.
 
-**Primary licence source.** The pinned upstream decoder header states the
-dual LGPL/CPL selection and linking exception. If the decoder is present in
-the distributed image, the applicable version, original text and obligations
-must be established from the exact source and chosen licence before release.
-No licence choice or exemption follows solely from a disabled config in a
-nonidentical rebuild.
+**Primary licence source.** The pinned SeaBIOS 1.16.3-2 `src/fw/lzmadecode.c`
+header (LZMA SDK 4.40, dated 2006-05-01; source package hashes in
+[`j20-seabios-acpi-rebuild.json`](j20-seabios-acpi-rebuild.json), read
+2026-12-09) offers the GNU LGPL, without a version number, or the Common Public License
+at the recipient's choice, plus a linking exception. Under either licence the
+conditions examined here attach to distribution of the decoder's code, for
+example LGPL-2.1 sections 4 to 6 (object or executable form of the Library)
+and CPL-1.0 section 3 (distribution in object code form). Where no decoder code
+is distributed, those conditions are not triggered for the distributed
+file. The Dutch Auteurswet 1912, article 12 (reproduction and making
+available, consolidated text on wetten.overheid.nl, read 2026-12-09), is the
+provisional basis for why a licence is needed at all; its application stays
+provisional until D4.
 
-**Judgement: not yet determinable.** The decoder's status in the published
-ROM remains unresolved. The smallest evidence step is an exact full-ROM
-rebuild using a pinned matching C toolchain, or a separately validated
-source-to-published-byte disassembly that establishes the decoder's presence
-or absence. If present, record the selected LGPL or CPL path and provide its
-original text and applicable source conditions. The [J-00 whole-image
+**Judgement: permitted in this scenario, as far as the LZMA decoder is
+concerned.** The decoder is build-only source for the distributed SeaBIOS
+bytes of the selected image: no LZMA decoder code is distributed in
+`bios-256k.bin` or `VGA.rom`, so the LGPL/CPL binary-distribution conditions
+of `lzmadecode.c` do not attach to those files. The file remains part of the
+SeaBIOS source tree, so any Corresponding Source supplied for SeaBIOS under
+D2 option A carries it with its own licence header. This judgement is limited
+to the two examined files and the selected image; another SeaBIOS build
+profile or version needs its own check. The [J-00 whole-image
 judgement](j00-bundle-redistribution.md) remains **not permitted in this
-scenario** on independently established SeaBIOS grounds. D2 remains with
+scenario** on independently established SeaBIOS grounds, and D2 remains with
 the project owner.
