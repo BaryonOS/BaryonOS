@@ -633,6 +633,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         // Name and content through SEARCH (24). Any error keeps the local name
         // filter below; only a service without SEARCH (NoSys) stays silent.
         let query = (self.workspace.query, self.workspace.query_len);
+        if self.status == Status::SearchNamesOnly {
+            self.status = self.idle_status;
+        }
         if query.1 > 0 {
             match self.document.search_filtered(
                 self.workspace.filter,
@@ -640,15 +643,14 @@ impl<'a, T: Transport> Controller<'a, T> {
                 &mut self.objects,
             ) {
                 Ok(count) => {
-                    if self.status == Status::SearchNamesOnly {
-                        self.status = self.idle_status;
-                    }
                     self.object_count = count;
                     self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
                     return;
                 }
                 Err(StorageError::Service(volume_core::Status::NoSys)) => {}
-                Err(_) => self.status = Status::SearchNamesOnly,
+                // Only a quiet status is replaced; errors and results win.
+                Err(_) if self.status == self.idle_status => self.status = Status::SearchNamesOnly,
+                Err(_) => {}
             }
             self.objects.fill(ListEntry::EMPTY);
         }

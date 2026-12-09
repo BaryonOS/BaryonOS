@@ -302,6 +302,19 @@ fn a_failed_content_search_shows_name_matches_and_says_so() {
         ui.set_search_query("reis").unwrap();
         assert_eq!(ui.view().objects.len(), 2, "name and content match");
         assert_eq!(ui.view().status, Status::Ready);
+        // Clearing the query after a failed search clears the notice.
+        host.borrow_mut().disk.fail_reads = true;
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().status, Status::SearchNamesOnly);
+        ui.set_search_query("").unwrap();
+        assert_eq!(ui.view().status, Status::Ready);
+        // A failed search never hides a status that is not quiet.
+        ui.set_search_query("").unwrap();
+        assert!(ui.open(1).is_err(), "the content read fails");
+        let failed = ui.view().status;
+        assert!(matches!(failed, Status::Failed(_)), "{failed:?}");
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().status, failed);
     });
 }
 
