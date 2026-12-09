@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Host tests for the N03 TLS1 TEST runner verdict and the principal's
+product-image TEST-material check; no QEMU or native evidence."""
+from __future__ import annotations
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import run_tls1 as runner
+
+
+def principal_build():
+    spec = importlib.util.spec_from_file_location("tls_principal_build", ROOT / "sdk/examples/tls-principal/build.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def serial(case, **overrides):
+    values = {"ERROR_CODE": 0, "FIXTURE": 1, "TIME": 2 if case == "no-time" else 1, "PROBE": 1,
+              "REFUSED": runner.REFUSED[case], "STACK_PEAK": 47048, "STACK_MAPPED": 524288}
+    values.update(overrides)
+    lines = list(runner.required(case)[:-2])
+    lines += [f"TLS1:PRINCIPAL:{name}:{value:020d}" for name, value in values.items()]
+    lines += ["TLS1:PASS", "M1:PASS"]
+    return "\n".join(lines) + "\n"
+
+
+PEERS = {
+    "positive": dict(case="genuine", connections=1, client_leaf_exact=True, alpn=True, request_exact=True,
+                     close_notify=True, suite="Some(TLS13_AES_256_GCM_SHA384)", group="Some(X25519MLKEM768)",
+                     probe_connections=0, exchange=True),
+    "wrong-cert": dict(case="other-ca", connections=1, probe_connections=0, exchange=False),
+    "no-time": dict(case="genuine", connections=0, probe_connections=0, exchange=False),
+}
+
+
+class Verdict(unittest.TestCase):
+    def test_each_case_passes_only_with_its_own_evidence(self):
+        for case in runner.CASES:
+            with self.subTest(case=case):
+                observed = runner.evaluate(case, 33, False, serial(case), PEERS[case])
+                self.assertEqual(observed["principal"]["REFUSED"], runner.REFUSED[case])
+                for other in runner.CASES:
+                    if other != case:
+                        with self.assertRaises(ValueError):
+                            runner.evaluate(other, 33, False, serial(case), PEERS[case])
+
+    def test_raw_exit_timeout_and_forbidden_lines_fail(self):
+        text = serial("positive")
+        for raw, timed_out in ((35, False), (0, False), (33, True)):
+            with self.assertRaises(ValueError):
+                runner.evaluate("positive", raw, timed_out, text, PEERS["positive"])
+        with self.assertRaises(ValueError):
+            runner.evaluate("positive", 33, False, text + "TLS1:FAIL:TIMEOUT\n", PEERS["positive"])
+        with self.assertRaises(ValueError):
+            runner.evaluate("positive", 33, False, text.replace("TLS1:PASS\n", ""), PEERS["positive"])
+
+    def test_probe_connection_missing_measurement_and_duplicates_fail(self):
+        with self.assertRaises(ValueError):
+            runner.evaluate("positive", 33, False, serial("positive"), dict(PEERS["positive"], probe_connections=1))
+        with self.assertRaises(ValueError):
+            runner.evaluate("positive", 33, False, serial("positive", STACK_PEAK=0), PEERS["positive"])
+        with self.assertRaises(ValueError):
+            runner.evaluate("positive", 33, False, serial("positive", PROBE=3), PEERS["positive"])
+        duplicate = serial("positive") + "TLS1:PRINCIPAL:PROBE:00000000000000000001\n"
+        with self.assertRaises(ValueError):
+            runner.evaluate("positive", 33, False, duplicate, PEERS["positive"])
+
+    def test_positive_requires_the_exact_exchange_and_hybrid_group(self):
+        for change in (dict(close_notify=False), dict(client_leaf_exact=False), dict(group="Some(X25519)"),
+                       dict(exchange=False)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                runner.evaluate("positive", 33, False, serial("positive"), dict(PEERS["positive"], **change))
+
+
+class ProductImage(unittest.TestCase):
+    def test_test_material_is_detected_and_a_clean_image_is_not(self):
+        build = principal_build()
+        fixtures = ROOT / "sdk/examples/tls-principal/fixtures"
+        self.assertEqual(build.test_material(b"\0" * 4096), [])
+        for name in ("TEST-tls1-ca.der", "TEST-tls1-time-ed25519.pub", "TEST-tls1-principal.der"):
+            with self.subTest(name=name):
+                image = b"\0" * 64 + (fixtures / name).read_bytes() + b"\0" * 64
+                self.assertEqual(build.test_material(image), [name])
+        self.assertEqual(build.test_material(b"..BTLS1FX1.."), ["BTLS1FX1"])
+
+
+if __name__ == "__main__":
+    unittest.main()
