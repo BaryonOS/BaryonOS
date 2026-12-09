@@ -42,6 +42,7 @@ Tool class: `coordinator`
 ## Handoff
 Canonical state: `docs/handoffs/G/CURRENT.md` plus the durable G handoff comment on PR #585.
 - Live handoff: the newest `HANDOFF G` comment; trust rules, required fields, update moments, context rotation and resume checks: `docs/handoffs/README.md`.
+- Continuity: closed development cycle, guard-led resume and controlled reset (owner, 9 December 2026): `docs/handoffs/README.md`, "Specialist continuity and the closed development cycle".
 
 ## Graphify recall
 - "GR-01 escalation list owner reserved"

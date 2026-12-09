@@ -33,6 +33,7 @@ Tool class: `builder`
 ## Handoff
 Canonical state: `docs/handoffs/B/CURRENT.md` plus the newest `HANDOFF B` comment (until the first tagged one exists: the newest "HANDOFF - specialist B" comment) on the active B PR, else issue #564 (B01-LOCK, H05-T5d) or the REL-05 PR.
 - Live handoff: the newest `HANDOFF B` comment; trust rules, required fields, update moments, context rotation and resume checks: `docs/handoffs/README.md`.
+- Continuity: closed development cycle, guard-led resume and controlled reset (owner, 9 December 2026): `docs/handoffs/README.md`, "Specialist continuity and the closed development cycle".
 
 ## Graphify recall
 - "REL-05 M1-HAUTH TPM_UNENROLLED"

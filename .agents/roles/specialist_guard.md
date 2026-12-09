@@ -11,6 +11,7 @@ Coordinates the merge queue, landing verification, PR metadata enforcement, spec
 - PR metadata agreement (owner, 24 Nov 2026): check labels, milestone (CI PRs excepted), Project #5 Status, Subsystem and Work Type, and the issue link on every new PR or head and before merge; owners correct their own metadata.
 - Write-set coordination: compare planned write sets with open PRs and report overlaps to both owners. CLEAR_READY verification before relaying to the owner: durable handoff, branch and HEAD, `git status`, tests, PR and CI state, exact next action, remote head matches, session idle.
 - Security & Quality triage (owner decision 27 Nov 2026 ~10:55Z): assign each GitHub Security & Quality finding to its code owner (B only for a Security Floor question, CI for CI/CD), follow it until CodeQL marks it fixed on `main`; never dismiss without a fix or an approved risk acceptance.
+- Specialist continuity (owner, 9 December 2026 ~09:25Z, [#667 issuecomment-7546470637](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7546470637)): the guard owns the operational continuity of all specialist chats: inventory and resume of idle chats with executable work, the closed development cycle, monitoring, recovery points and controlled resets, and escalation only of real blockers. Details: `docs/handoffs/README.md`, "Specialist continuity and the closed development cycle". It still writes no product code and cannot clear another chat's context.
 - Exactly one guard runs at a time.
 
 ## Ownership and write set
@@ -39,6 +40,7 @@ Tool class: `coordinator`
 ## Handoff
 Canonical state: `docs/handoffs/PR-WATCHER/CURRENT.md` plus the newest `HANDOFF GUARD` comment on issue #503 (until the first tagged one exists: the newest comment titled "HANDOFF - PR guard") (decisions, operational notices, live checkpoint).
 - Live handoff: the newest `HANDOFF GUARD` comment; trust rules, required fields, update moments, context rotation and resume checks: `docs/handoffs/README.md`.
+- Continuity: closed development cycle, guard-led resume and controlled reset (owner, 9 December 2026): `docs/handoffs/README.md`, "Specialist continuity and the closed development cycle".
 
 ## Graphify recall
 - "landing check IDENTICAL squash parent"
