@@ -1,0 +1,27 @@
+{
+  "schema": "baryonos.j20-loader-map.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "artifact_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
+  "loader_sha256": "7605019d8060e46a93c8aaed06f5644c7ec5852f315a4934189f17b2176934d2",
+  "loader_bytes_equal_published": true,
+  "profile": "native-system-materiaal",
+  "loader_feature": "framebuffer",
+  "cargo_version": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+  "rustc_version": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "map_sha256": "a455a0cf0cdd200f2680222f1088d6efe890f86f8d8c222bd2153cef16eff198",
+  "public_symbol_rows": 34,
+  "elf_loader_core_object_rows": [
+    {
+      "symbol": "_RNvCs1986qZaBZQY_15elf_loader_core5parse",
+      "virtual_address": "0000000140005210",
+      "object": "libelf_loader_core-bdf3c9d34c6f31c5:elf_loader_core-bdf3c9d34c6f31c5.elf_loader_core.d5ceabf688b9922-cgu.0.rcgu.o"
+    },
+    {
+      "symbol": "_RNvMCs1986qZaBZQY_15elf_loader_coreNtB2_8LoadPlan8segments",
+      "virtual_address": "0000000140006560",
+      "object": "libelf_loader_core-bdf3c9d34c6f31c5:elf_loader_core-bdf3c9d34c6f31c5.elf_loader_core.d5ceabf688b9922-cgu.0.rcgu.o"
+    }
+  ],
+  "r_efi_object_rows": 0,
+  "evidence_limit": "A source-bound map-enabled rebuild yields the published loader PE bytes and attributes two retained public symbols to elf-loader-core. The map is not the original CI map. No r-efi object row does not exclude type, constant, macro or inlined contributions. The different kernel and userspace ELF outputs remain unresolved."
+}

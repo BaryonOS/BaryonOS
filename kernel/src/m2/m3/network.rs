@@ -678,6 +678,19 @@ fn link_refused(_r: &Runtime) -> u64 {
     #[cfg(not(feature = "test-net-service-link"))]
     0
 }
+/// L01 R8: the AI persona's refused NIC calls (zero in every other profile).
+fn ai_deny_attempts() -> u64 {
+    #[cfg(feature = "test-net-service-ai-deny")]
+    return super::system::AI_NET_ATTEMPTS;
+    #[cfg(not(feature = "test-net-service-ai-deny"))]
+    0
+}
+/// L01 R8 fence: (TX submissions, refused calls) observed by the broker.
+#[cfg(feature = "test-net-service-ai-deny")]
+pub(super) fn ai_fence() -> (u64, u64) {
+    let r = runtime();
+    (r.tx_submitted, r.denied)
+}
 pub(super) fn print_and_check(tx: u64, rx: u64) {
     let r = runtime();
     assert_eq!(
@@ -707,6 +720,7 @@ pub(super) fn print_and_check(tx: u64, rx: u64) {
                 // Each app, plus the N04 policy process, proves it has no NIC.
                 2 + u64::from(cfg!(feature = "test-net-service-revoke"))
                     + u64::from(cfg!(feature = "test-net-service-helper"))
+                    + ai_deny_attempts()
                     + link_refused(r)
             } else {
                 1

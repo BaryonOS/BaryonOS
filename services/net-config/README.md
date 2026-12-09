@@ -320,3 +320,32 @@ entropy draw/frames on backpressure, bounded bad-source rejection,
 real model probes, automatic T1/T2 and reacquire after expiry. No native
 event loop, entropy grant, sleep/resume or device fence evidence.
 Primarily read: RFC2131sections3.7,4.1,4.4.1and4.4.5.
+
+## IPv6 row-1 host slice (R75 row 1)
+
+`services/net-protocol/src/ndisc.rs` parses Router Advertisements (RFC 4861
+section 6.1.2 validity, Prefix Information, MTU and RFC 8106 RDNSS options)
+with fixed bounds. `src/slaac.rs` holds the per-attachment SLAAC state:
+RFC 4862 section 5.5.3 prefix processing including the two-hour rule, RFC 7217
+stable-privacy interface identifiers for link-local and global addresses,
+RFC 5453 reserved-identifier skipping, the `IDGEN_RETRIES` DAD bound, one
+default router and at most three RDNSS servers with their lifetimes.
+
+Design choices:
+
+- smoltcp's `proto-ipv6-slaac` feature is **not** used. In smoltcp 0.14.0,
+  `sync_slaac_state` forms every address with `Ipv6Cidr::from_link_prefix`,
+  which is EUI-64 from the MAC address, and `ndisc_rs_egress` unwraps the
+  link-local address. The project rule is that global addresses never use
+  EUI-64 (RFC 8064), so address formation stays in this crate.
+- RFC 7217 F() is a caller-supplied keyed PRF (`StablePrf`). The secret key
+  stays inside that implementation; its entropy route belongs to B and is an
+  open question on the R75 mapping.
+- Router Advertisements are unauthenticated on-link input with DHCPv4-level
+  trust. A learned prefix, router or DNS server grants no destination or
+  process right; N04 grants still decide every connection.
+
+Not in this slice: enabling `proto-ipv6` in `services/net-stack`, Router
+Solicitation and Neighbor Solicitation (DAD) egress, the network-service
+wiring, the NET1 16-byte address extension and the native QEMU/libslirp
+IPv6 proof. These host tests are not native acceptance evidence.

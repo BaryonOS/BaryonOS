@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "e3851ee7d0ac7fabd5eaeb148f2c4df0e16c75e6",
+  "assessment_basis": "parent_commit",
+  "branch": "n/n-ipv6-row1-host-slice",
+  "task": "IPv6 row-1 host slice for R75: Router Advertisement and RDNSS parsing plus RFC 4862 SLAAC state with RFC 7217 stable-privacy identifiers.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host-only delivery evidence for R75 row 1, which is new scope (N02 stays accepted; G assigns no points before the v3 allocation). Adds a bounded RA parser in net-protocol and per-attachment SLAAC state in net-config; smoltcp proto-ipv6-slaac stays off because it forms EUI-64 addresses. No net-stack proto-ipv6 enablement, RS/NS egress, network-service wiring, NET1 address extension or native QEMU IPv6 proof is added."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "d9ac8c7e618bba68cc833461982435e8737bb7ae",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/j10-evidence-20261204",
+  "task": "Investigate the identifiable Noto Sans Mono raster-material inclusion, source correspondence and licence basis in the selected image.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Three exact Noto glyph resources are traced to the lock-verified 0.4.0 crate and a pinned upstream font; the case has a scenario-bound conditional dossier verdict because the selected package lacks the original byte-identical OFL text and has a stale 0.3.2 notice. This does not close the full copying, inventory or R03/EU-06/EU-08 criteria."
+}
