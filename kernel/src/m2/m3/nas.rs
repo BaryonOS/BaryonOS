@@ -524,10 +524,10 @@ pub(super) fn manifest(s: &mut State) {
     let (guest_coord, admin_coord_send) = channel(e, guest, admin);
     let (volume_ingress, nas_volume) = channel(e, volume, nas);
     let (volume_reply, volume_reply_send) = channel(e, nas, volume);
-    let (volume_other, unused_send) = channel(e, volume, admin);
-    e.close(admin, unused_send).unwrap();
-    let (unused_reply, volume_other_reply) = channel(e, admin, volume);
-    e.close(admin, unused_reply).unwrap();
+    let (volume_other, guest_volume) = channel(e, volume, guest); // ADR-P02-GUEST-VOLUME
+    let (guest_volume_reply, volume_other_reply) = channel(e, guest, volume);
+    let ends = [volume_other, volume_ingress];
+    guest_volume_authority(e, [guest, volume], [guest_volume, guest_volume_reply], ends);
     // P04 box 2 (B RB1, RB3; K): the NAS's third RECV ingress. The screen
     // holds SEND only, so derive and transfer fail their right checks.
     let [overview_ingress, overview_send, screen_reply, nas_screen_reply] = if SCREEN_STAGE {
@@ -1151,4 +1151,27 @@ fn refusal(s: &mut State) {
     );
     serial::write(b"NAS:ADMIN_REFUSED:PASS\n");
     evidence().refused = true;
+}
+/// ADR-P02-GUEST-VOLUME-20261209 item 1, guest `CLIENT_AUTHORITY`: the guest's
+/// only new pair reaches the domain-1 volume ingress, never the NAS's domain-0
+/// ingress, and neither handle carries an entropy, block, launch or network right.
+fn guest_volume_authority(
+    e: &capability_core::Engine,
+    [guest, volume]: [u64; 2],
+    [send, reply]: [u64; 2],
+    [domain1, domain0]: [u64; 2],
+) {
+    let target = e.endpoint_object(guest, send).ok();
+    require(
+        target.is_some()
+            && target == e.endpoint_object(volume, domain1).ok()
+            && target != e.endpoint_object(volume, domain0).ok()
+            && [send, reply].iter().all(|&h| {
+                e.check_entropy(guest, h).is_err()
+                    && e.check_block(guest, h, BLOCK_READ).is_err()
+                    && e.check_launch(guest, h).is_err()
+                    && e.check_network(guest, h).is_err()
+            }),
+        b"CLIENT_AUTHORITY",
+    );
 }
