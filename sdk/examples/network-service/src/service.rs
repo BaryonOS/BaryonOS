@@ -69,10 +69,23 @@ struct Entropy {
     source: EntropySource,
     draws: u64,
 }
+const BUSY_YIELDS: u32 = 10_000;
 impl RandomSource for Entropy {
     type Error = ();
     fn random_u32(&mut self) -> Result<u32, ()> {
-        let ticket = native::entropy_request(self.source, 4).map_err(|_| ())?;
+        // The broker serves one request at a time; another holder's pending
+        // draw (EAGAIN) is waited out for a bounded number of yields.
+        let mut ticket = native::entropy_request(self.source, 4);
+        for _ in 0..BUSY_YIELDS {
+            match ticket {
+                Err(error) if error.is_again() => {
+                    native::yield_now().map_err(|_| ())?;
+                    ticket = native::entropy_request(self.source, 4);
+                }
+                _ => break,
+            }
+        }
+        let ticket = ticket.map_err(|_| ())?;
         let mut bytes = [0; 4];
         native::entropy_wait(self.source, ticket, &mut bytes, 100_000).map_err(|_| ())?;
         self.draws += 1;
