@@ -40,8 +40,8 @@ const WORK_ALIASES: [&[&str]; WINDOWS] = [
 const MOVE_HINT: &str =
     "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
 const MOVE_HINT_SHORT: &str = "Verplaatsen · Enter · Esc";
-/// Veld text on the trusted header (0x18242f); contrast is covered by tests.
-pub const HEADER_TEXT: u32 = 0xc5ccc9;
+/// Veld text on the trusted header (Orbitaal panel); contrast is covered by tests.
+pub const HEADER_TEXT: u32 = theme::ORBITAAL_DARK.muted;
 /// Keys that always reach the trusted shell or the outer native routes.
 /// Shift+F10 remains the application context-menu chord.
 pub fn trusted_shell_key(key: KeyboardEvent) -> bool {
@@ -1703,7 +1703,7 @@ impl Scene {
                 }
             }
         }
-        let palette = theme::MATERIAAL;
+        let palette = theme::ORBITAAL_DARK;
         theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), palette);
         let s = self.scale;
         let font = Font::new(Size::Body, Weight::Semibold, s == 2);
@@ -1729,9 +1729,9 @@ impl Scene {
                 ),
                 10 * s,
                 if index == self.focused {
-                    palette.border
+                    nieuw_os_graphics::tokens::dark::COLOR_LINE_STRONG & 0x00ff_ffff
                 } else {
-                    theme::SHELL_LINE
+                    palette.border
                 },
             );
             c.rounded_rect(
@@ -1903,7 +1903,7 @@ impl Scene {
             return Ok(());
         }
         let r = self.switcher_bounds();
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
         c.fill_rect(r, p.border);
@@ -2007,7 +2007,7 @@ impl Scene {
         {
             return;
         }
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let r = self.notifications_bounds();
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
@@ -2095,7 +2095,7 @@ impl Scene {
         if !self.window_menu_is_open() || !self.window_menu_paint_bounds().intersects(c.bounds()) {
             return;
         }
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let r = self.window_menu_bounds();
         let s = self.scale;
         c.soft_shadow(r, 12 * s, theme::SHADOW, 40)
@@ -2148,7 +2148,7 @@ impl Scene {
         if !self.palette_is_open() || !self.palette_paint_bounds().intersects(c.bounds()) {
             return;
         }
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let r = self.palette_bounds();
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);

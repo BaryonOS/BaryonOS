@@ -1,17 +1,28 @@
 //! Compositor-owned navigation for the disposable VM. No account service,
 //! keyring unlock, device authentication or kernel capability is fabricated.
 use crate::session::{Account, AccountId, SessionFlow, UnavailableBroker};
+use nieuw_os_graphics::theme::{Palette, ORBITAAL_DARK};
+use nieuw_os_graphics::tokens::dark;
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect, Size, Weight};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
-// Trusted dock roles on main's dark desktop; contrast is computed in tests.
-pub const DOCK_BAR: u32 = 0xf2f1ec;
-pub const DOCK_HOVER: u32 = 0xe3ede8;
-pub const DOCK_ACTIVE: u32 = 0xffffff;
-pub const DOCK_TEXT: u32 = 0x20262d;
-pub const DOCK_ICON: u32 = 0x30434b;
-pub const DOCK_ACCENT: u32 = 0x14655e;
-pub const DOCK_MARKER: u32 = 0x5c6570;
+/// Orbitaal dark (default) roles of the trusted shell.
+const P: Palette = ORBITAAL_DARK;
+/// Opaque `0xRRGGBB` of an Orbitaal token that has no `Palette` field.
+const fn opaque(argb: u32) -> u32 {
+    argb & 0x00ff_ffff
+}
+/// Raised trusted surface: unfocused controls and the active dock button.
+const RAISED: u32 = opaque(dark::COLOR_SURFACE_RAISED);
+// Trusted dock roles on the Orbitaal dark desktop; contrast is computed in tests.
+// shortcut: opaque glass stands in for frosted glass until the blur lands (S2).
+pub const DOCK_BAR: u32 = opaque(dark::transparency_opaque::MATERIAL_GLASS);
+pub const DOCK_HOVER: u32 = P.accent_soft;
+pub const DOCK_ACTIVE: u32 = RAISED;
+pub const DOCK_TEXT: u32 = P.text;
+pub const DOCK_ICON: u32 = P.muted;
+pub const DOCK_ACCENT: u32 = P.accent;
+pub const DOCK_MARKER: u32 = opaque(dark::COLOR_LINE_STRONG);
 /// Dock buttons: logical x, width, label, icon and index (0, 1 windows; 2 search).
 pub const DOCK_ITEMS: [(i32, u32, &str, Icon, usize); 3] = [
     (16, 152, "Zoeken", Icon::Search, 2),
@@ -129,7 +140,7 @@ impl Shell {
             Page::Settings => "Snelle instellingen",
             Page::Session => "Sessie",
             Page::Capability => "Toegang tot materiaal",
-            _ => "Nieuw OS",
+            _ => "BaryonOS",
         }
     }
     /// Panel subtitle of the current page.
@@ -655,27 +666,27 @@ impl Shell {
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
         let r = |x: i32, y: i32, w: u32, h: u32| Rect::new(x * s, y * s, w * scale, h * scale);
-        c.fill_rect(Rect::new(0, 0, width, 44 * scale), 0x18242f);
-        c.text(24 * s, 12 * s, "Nieuw OS", bold, 0xf4f4ef);
-        c.text(136 * s, 12 * s, "Werkruimte", body, 0xc5ccc9);
+        c.fill_rect(Rect::new(0, 0, width, 44 * scale), P.background);
+        c.text(24 * s, 12 * s, "BaryonOS", bold, P.text);
+        c.text(136 * s, 12 * s, "Werkruimte", body, P.muted);
         c.text(
             (width / scale) as i32 * s - 216 * s,
             12 * s,
             "Offline",
             small,
-            0xd6d9d6,
+            P.muted,
         );
         c.text(
             (width / scale) as i32 * s - 128 * s,
             10 * s,
             self.clock(),
             bold,
-            0xf4f4ef,
+            P.text,
         );
         c.icon(
             Rect::new(width as i32 - 42 * s, 13 * s, 18 * scale, 18 * scale),
             Icon::User,
-            0xf4f4ef,
+            P.text,
             scale,
         );
         if self.page == Page::Desktop {
@@ -722,7 +733,10 @@ impl Shell {
         }
         // Opaque trusted layer is painted after all app pixels; apps never
         // receive its hit targets, labels, badge or input queue.
-        c.fill_rect(Rect::new(0, 44 * s, width, height - 44 * scale), 0x18242f);
+        c.fill_rect(
+            Rect::new(0, 44 * s, width, height - 44 * scale),
+            P.desktop_start,
+        );
         let p = self.panel(width, height, scale);
         if self.page == Page::Lock {
             let clock = Font::display(scale == 2);
@@ -733,7 +747,7 @@ impl Shell {
             };
             let clock_y = p.y + 40 * s;
             let date_y = clock_y + clock.height() as i32 + 16 * s;
-            c.text(p.x + 28 * s, clock_y, text, clock, 0xf2f1ec);
+            c.text(p.x + 28 * s, clock_y, text, clock, P.text);
             c.text(
                 p.x + 28 * s,
                 date_y + 30 * s,
@@ -743,22 +757,22 @@ impl Shell {
                     "Datum en tijd nog niet beschikbaar"
                 },
                 body,
-                0xc5ccc9,
+                P.muted,
             );
             if self.clock_valid {
-                c.text(p.x + 28 * s, date_y, self.date(), body, 0xc5ccc9);
+                c.text(p.x + 28 * s, date_y, self.date(), body, P.muted);
             }
             c.text(
                 p.x + 28 * s,
                 date_y + 74 * s,
                 "Je werk heeft een eigen plek.",
                 title,
-                0xf2f1ec,
+                P.text,
             );
         } else {
-            c.rounded_rect(p, 12 * scale, 0xf2f1ec);
-            c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, 0x20262d);
-            c.text(p.x + 28 * s, p.y + 76 * s, self.detail(), body, 0x5c6570);
+            c.rounded_rect(p, 12 * scale, P.surface);
+            c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, P.text);
+            c.text(p.x + 28 * s, p.y + 76 * s, self.detail(), body, P.muted);
             if self.page == Page::Capability {
                 for (n, label) in [
                     "Programma: Materiaal",
@@ -774,7 +788,7 @@ impl Shell {
                         p.y + (120 + n as i32 * 34) * s,
                         label,
                         body,
-                        0x20262d,
+                        P.text,
                     );
                 }
             }
@@ -789,15 +803,19 @@ impl Shell {
             c.rounded_rect(
                 b,
                 8 * scale,
-                if i == self.focus { 0xffffff } else { 0xe6e8e7 },
+                if i == self.focus {
+                    P.accent_soft
+                } else {
+                    RAISED
+                },
             );
             if i == self.focus {
-                c.stroke_rounded_rect(b, 8 * scale, 3 * scale, 0x275dad);
+                c.stroke_rounded_rect(b, 8 * scale, 3 * scale, P.accent);
             }
             c.icon(
                 Rect::new(b.x + 12 * s, b.y + 12 * s, 20 * scale, 20 * scale),
                 control.icon,
-                0x30434b,
+                P.muted,
                 scale,
             );
             let mut label = if control.action == 14 && !self.query().is_empty() {
@@ -822,15 +840,15 @@ impl Shell {
                 label,
                 body,
                 if control.action == 14 && self.query().is_empty() {
-                    0x5c6570
+                    P.muted
                 } else {
-                    0x20262d
+                    P.text
                 },
             );
             if control.action == 14 && i == self.focus {
                 let caret = b.x + 46 * s + body.measure(label) as i32;
                 if !self.query().is_empty() {
-                    c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, 0x20262d);
+                    c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, P.text);
                 }
             }
         }
@@ -840,13 +858,13 @@ impl Shell {
                 p.y + p.height as i32 - 22 * s,
                 self.notice,
                 small,
-                0xa13b32,
+                opaque(dark::COLOR_DANGER),
             );
         }
         c.icon(
             r(24, (height / scale) as i32 - 34, 16, 16),
             Icon::Shield,
-            0xc5ccc9,
+            P.muted,
             scale,
         );
         c.text(
@@ -854,7 +872,7 @@ impl Shell {
             height as i32 - 34 * s,
             "VM-preview · schermbediening is geen accountbeveiliging",
             small,
-            0xc5ccc9,
+            P.muted,
         );
     }
 }
@@ -1008,5 +1026,44 @@ mod visual_interaction_tests {
         assert_eq!(effect, Effect::take(true, Command::None));
         assert_eq!(shell.page(), Page::Search);
         assert_eq!(shell.focus, 1);
+    }
+}
+#[cfg(test)]
+mod orbitaal_contrast {
+    use super::*;
+    fn luminance(color: u32) -> f64 {
+        let linear = |shift: u32| {
+            let c = f64::from((color >> shift) & 255) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+    }
+    fn ratio(a: u32, b: u32) -> f64 {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+    #[test]
+    fn shell_text_and_lines_meet_wcag_on_orbitaal_surfaces() {
+        // Header, lock/backdrop, panel, controls (unfocused, focused) and dock.
+        let surfaces = [
+            P.background,
+            P.desktop_start,
+            P.surface,
+            RAISED,
+            P.accent_soft,
+            DOCK_BAR,
+        ];
+        for bg in surfaces {
+            for text in [P.text, P.muted, opaque(dark::COLOR_DANGER)] {
+                assert!(ratio(text, bg) >= 4.5, "text {text:06x} on {bg:06x}");
+            }
+            for line in [P.accent, DOCK_ICON, DOCK_MARKER] {
+                assert!(ratio(line, bg) >= 3.0, "line {line:06x} on {bg:06x}");
+            }
+        }
     }
 }
