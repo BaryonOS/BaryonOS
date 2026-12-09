@@ -68,14 +68,22 @@ existing network and RANDOM profiles stay unchanged.
 
 TLS1 follows NET1 discipline: fixed ingress and reply endpoints, the
 kernel-authenticated sender as owner, no caller-supplied reply handle, and
-tokens bound to owner and service epoch. Constructing a token value grants
-nothing.
+tokens bound to owner and service epoch. The owner is the
+kernel-authenticated process identity of the calling consumer instance; a
+restarted consumer is a new owner and cannot use tokens of the previous
+instance. Constructing a token value grants nothing.
+
+`peer_record` identifies exactly one authorised peer. The issuing pairing
+authority assigns it, keeps it stable across key rotation (rotation advances
+`generation` only) and never reuses it after revocation. TLS1 refuses a
+revoked `peer_record`. Consumers may therefore key per-peer state on it.
 
 | Operation | Result |
 | --- | --- |
 | `open(peer_record)` | `AuthenticatedConnection` token and `Principal { peer_record, role, generation, leaf_spki_sha256 }`, or a refusal |
 | `send(token, plaintext)` | Bytes accepted, or a terminal status |
 | `receive(token, buffer)` | Plaintext bytes, `End`, or a terminal status |
+| `accept(listener)` | Later slice: token and `Principal` of the incoming peer, under the same invariants as `open` |
 | `state(token)` | Open, closed or reauthentication required |
 | `close(token)` | Sends `close_notify` when possible and retires the token |
 
@@ -98,6 +106,11 @@ Invariants:
   authenticated manifest and must not equate it with the local ingress
   principal used for ticket routing (`Remote::caller()`).
 
+`accept` serves the NAS role, in which the remote guest connects. It requires
+a NET1 inbound listen operation that does not exist yet. That operation needs
+an explicit per-port grant under N04 and B review; no administration port is
+opened automatically. Until then, TLS1 offers the client role only.
+
 ## Required native evidence
 
 The positive case runs the TEST profile in QEMU with a host test peer over
@@ -114,6 +127,7 @@ delivery and no grant widening:
 | NET1 grant revoked during a connection | Connection ends; later `open` refused |
 | Token from an earlier epoch after cold restart | Refused; new `open` performs a full handshake |
 | TLS1 request from an unregistered sender | Refused without effect on other owners |
+| `accept` from a guest with a revoked `peer_record` | Refused before any `Principal` is returned |
 | Leaf key does not match its certificate | Resolver not published; `open` refused |
 
 The existing network and RANDOM profiles are rerun unchanged. Image layout,
@@ -123,9 +137,10 @@ heap and stack use, and out-of-memory behaviour are measured on the exact ELF.
 
 | Owner | Delivers |
 | --- | --- |
-| N | TLS principal ELF, TLS1 service and client, native positive and refusal cases |
+| N | TLS principal ELF, TLS1 service and client, NET1 inbound listen for `accept`, native positive and refusal cases |
 | K | Opt-in TEST roster and kernel profile, bootstrap of the RANDOM endpoint, ELF layout review |
 | B | Exclusive RANDOM and network grants review, TEST signer provisioning and custody, authorised native time |
+| B and P (P03 device authority) | Stable, never-reused `peer_record` assignment and revocation |
 | P | Consumer binding of `Principal` into the NAS manifest; quota, eviction and restart oracles |
 | CI | Hosted P3 host and library build coverage (#494) |
 
