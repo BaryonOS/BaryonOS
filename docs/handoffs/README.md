@@ -164,6 +164,17 @@ review round or merge block, and leave enqueue autonomy unchanged.
 - Personal e-mail addresses are confidential personal data
   (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202): never in public or shared text,
   and commits use only the verified noreply or a bot identity.
+- Stage only named paths (`git add <path>…`); never `git add -A`, `git add .`
+  or `git commit -a`. Before every push, draft pull requests included, read
+  `git diff --cached --stat` and run
+  `python3 -B tools/privacy_diff_scan.py --base "$(git merge-base origin/main HEAD)"`;
+  push only on exit 0. Build output (`target/`, `build/`) is never committed;
+  a new workspace adds its `target/` to `.gitignore` in the same change.
+  Cause: on 9 December 2026 about 10:24Z a draft pull request (#932, closed,
+  branch deleted, replaced by #934) pushed about 2,565 build files, 160 of
+  them with local home paths, through `git add -A`. The server-side pull
+  request ref stays reachable until GitHub Support purges it; that purge is a
+  project-owner action.
 - Times are UTC, taken from `date -u` when written.
 - Context rotation: prepare the checkpoint at 70 %, choose the moment at 75 %,
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).
