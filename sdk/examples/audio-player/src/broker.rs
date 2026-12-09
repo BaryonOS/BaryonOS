@@ -1,7 +1,7 @@
 //! `Sink` over the session audio broker wire, behind a small IPC transport so
 //! host tests drive it with a fake broker. The client holds one send right to
 //! the broker and nothing else: no AUDIO right, no window, no shared memory.
-use crate::wire::{self, MAX_PAYLOAD, MAX_WRITE, PERIOD_BYTES};
+use crate::wire::{self, MAX_PAYLOAD, MAX_QUEUE_PERIODS, MAX_WRITE, PERIOD_BYTES};
 use crate::{Error, Format, Sink};
 
 /// Broker send right in the session bootstrap words; read from there, never
@@ -20,12 +20,18 @@ pub fn broker_slot() -> Result<usize, Error> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CallFailed;
 
+/// DRAIN gives up this long after the first DRAIN: a full queue of 10 ms
+/// periods, four times over (AUDIO-BROKER-WIRE.md).
+pub const DRAIN_BOUND_MS: u64 = MAX_QUEUE_PERIODS as u64 * 10 * 4;
+
 pub trait Transport {
     /// One synchronous call on the broker send right. Writes the reply into
     /// `reply` and returns its length.
     fn call(&mut self, request: &[u8], reply: &mut [u8; MAX_PAYLOAD]) -> Result<usize, CallFailed>;
     /// Give up the CPU between retries.
     fn yield_now(&mut self);
+    /// Monotonic milliseconds; only differences are used.
+    fn now_ms(&mut self) -> u64;
 }
 
 pub struct BrokerSink<T: Transport> {
@@ -73,7 +79,10 @@ impl<T: Transport> BrokerSink<T> {
             let mut request = [0u8; MAX_PAYLOAD];
             for (index, chunk) in period.chunks(MAX_WRITE).enumerate() {
                 let len = wire::write_request(handle, index * MAX_WRITE, chunk, &mut request)?;
-                self.call(&request[..len], wire::decode_empty)?;
+                // WRITE is never Busy on the wire: a Busy reply is a protocol error.
+                if let Err(error) = self.call(&request[..len], wire::decode_empty) {
+                    return Err(self.protocol(error));
+                }
             }
             self.staged = true;
         }
@@ -84,6 +93,15 @@ impl<T: Transport> BrokerSink<T> {
         // The broker keeps the staging only on a Busy COMMIT.
         self.staged = matches!(result, Err(Error::Busy));
         result.map(|_| ())
+    }
+
+    /// A Busy where the wire allows none is `Io` and stops the sink.
+    fn protocol(&mut self, error: Error) -> Error {
+        if error == Error::Busy {
+            self.stopped = true;
+            return Error::Io;
+        }
+        error
     }
 
     fn retry_later(&mut self, result: Result<(), Error>) -> Result<(), Error> {
@@ -122,14 +140,24 @@ impl<T: Transport> Sink for BrokerSink<T> {
         self.retry_later(result)
     }
 
-    /// `Busy` while periods remain queued; yields so the player's bounded
-    /// retry loop does not spin.
+    /// Retries `Busy` with a yield between tries until the queue is empty or
+    /// [`DRAIN_BOUND_MS`] has passed since the first DRAIN, then `Io`. Never
+    /// returns `Busy`, so the player's own retry bound does not apply here.
     fn drain(&mut self, handle: u32) -> Result<(), Error> {
-        let result = self.call(
-            &wire::handle_request(wire::OP_DRAIN, handle),
-            wire::decode_empty,
-        );
-        self.retry_later(result)
+        let start = self.transport.now_ms();
+        loop {
+            let result = self.call(
+                &wire::handle_request(wire::OP_DRAIN, handle),
+                wire::decode_empty,
+            );
+            if result != Err(Error::Busy) {
+                return result;
+            }
+            if self.transport.now_ms().saturating_sub(start) >= DRAIN_BOUND_MS {
+                return Err(Error::Io);
+            }
+            self.transport.yield_now();
+        }
     }
 
     fn close(&mut self, handle: u32) -> Result<(), Error> {

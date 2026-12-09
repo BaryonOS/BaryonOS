@@ -32,7 +32,13 @@ the broker bootstrap slot is pending (A-989-c), so `broker_slot()` returns
   COMMIT. Length rules are checked before a request is sent.
 - An `Invalid` WRITE or COMMIT restarts the period at offset 0 once, then
   `Invalid` is reported. A `Busy` COMMIT keeps the staging: the player's
-  retry sends only COMMIT. `Busy` from COMMIT or DRAIN yields first.
+  retry sends only COMMIT. `Busy` from COMMIT yields first.
+- WRITE is never `Busy` on the wire: a `Busy` WRITE is a protocol error,
+  reported as `Io`, and stops the adapter.
+- DRAIN retries `Busy` itself, with a yield between tries, until the queue is
+  empty or `DRAIN_BOUND_MS` (160 ms) of monotonic time has passed since the
+  first DRAIN; then `Io`. The clock comes from the transport, so host tests use
+  a fake clock. The player's `DRAIN_RETRIES` bound applies to other sinks.
 - Replies are checked for their exact length and status; a short, long,
   empty or unknown-status reply, an OPEN reply with another period shape, or
   a queue above four periods is `Io`.

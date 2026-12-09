@@ -1,9 +1,11 @@
 //! Broker adapter against a fake broker that follows AUDIO-BROKER-WIRE.md.
 use std::collections::HashMap;
 
-use nieuw_os_audio_player::broker::{broker_slot, BrokerSink, CallFailed, Transport};
+use nieuw_os_audio_player::broker::{
+    broker_slot, BrokerSink, CallFailed, Transport, DRAIN_BOUND_MS,
+};
 use nieuw_os_audio_player::wire::{self, MAX_PAYLOAD, PERIOD_BYTES};
-use nieuw_os_audio_player::{Error, Format, PlayError, Player, Sink, BUSY_RETRIES, DRAIN_RETRIES};
+use nieuw_os_audio_player::{Error, Format, PlayError, Player, Sink, BUSY_RETRIES};
 
 const HANDLE: u32 = 0x1234_5678;
 const WRITES_PER_PERIOD: usize = PERIOD_BYTES / wire::MAX_WRITE;
@@ -22,6 +24,9 @@ struct FakeBroker {
     /// The kernel call fails from this request on (broker exit).
     dead_from: Option<usize>,
     yields: usize,
+    /// Fake monotonic clock; each yield advances it by `tick_ms` (at least 1).
+    clock_ms: u64,
+    tick_ms: u64,
 }
 
 impl FakeBroker {
@@ -140,6 +145,10 @@ impl Transport for FakeBroker {
 
     fn yield_now(&mut self) {
         self.yields += 1;
+        self.clock_ms += self.tick_ms.max(1);
+    }
+    fn now_ms(&mut self) -> u64 {
+        self.clock_ms
     }
 }
 
@@ -149,6 +158,9 @@ impl Transport for &mut FakeBroker {
     }
     fn yield_now(&mut self) {
         (**self).yield_now();
+    }
+    fn now_ms(&mut self) -> u64 {
+        (**self).now_ms()
     }
 }
 
@@ -160,6 +172,9 @@ impl Transport for Liar {
         Ok(MAX_PAYLOAD + 1)
     }
     fn yield_now(&mut self) {}
+    fn now_ms(&mut self) -> u64 {
+        0
+    }
 }
 
 fn wav(rate: u32, channels: u16, bits: u16, data: &[u8]) -> Vec<u8> {
@@ -381,8 +396,39 @@ fn drain_busy_is_retried_with_yields_then_io() {
     };
     let (result, broker) = play(broker, &pcm(2 * PERIOD_BYTES));
     assert_eq!(result, Err(PlayError::Sink(Error::Io)));
-    assert_eq!(broker.count(wire::OP_DRAIN), 1 + DRAIN_RETRIES as usize);
+    // One DRAIN per 1 ms yield from t=0 up to and including t=160.
+    assert_eq!(broker.count(wire::OP_DRAIN), 1 + DRAIN_BOUND_MS as usize);
     assert_eq!(*broker.ops().last().unwrap(), wire::OP_CLOSE);
+}
+
+#[test]
+fn drain_bound_is_monotonic_time_not_a_try_count() {
+    assert_eq!(DRAIN_BOUND_MS, 160);
+    // A slow scheduler: 50 ms per yield. Tries at 0, 50, 100, 150 and 200 ms.
+    let broker = FakeBroker {
+        stalled: true,
+        tick_ms: 50,
+        ..FakeBroker::default()
+    };
+    let (result, broker) = play(broker, &pcm(2 * PERIOD_BYTES));
+    assert_eq!(result, Err(PlayError::Sink(Error::Io)));
+    assert_eq!(broker.count(wire::OP_DRAIN), 5);
+    assert_eq!(broker.yields, 4);
+    assert_eq!(*broker.ops().last().unwrap(), wire::OP_CLOSE);
+}
+
+#[test]
+fn busy_write_is_a_protocol_error_and_stops_the_sink() {
+    // Request 1 is the first WRITE of period one.
+    let broker = FakeBroker {
+        overrides: [(1, vec![wire::STATUS_BUSY])].into(),
+        ..FakeBroker::default()
+    };
+    let (result, broker) = play(broker, &pcm(2 * PERIOD_BYTES));
+    assert_eq!(result, Err(PlayError::Sink(Error::Io)));
+    assert_eq!(broker.requests.len(), 2); // OPEN, WRITE; nothing after Io
+    assert_eq!(broker.yields, 0);
+    assert!(broker.played.is_empty());
 }
 
 #[test]
