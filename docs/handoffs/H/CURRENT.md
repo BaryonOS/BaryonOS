@@ -95,9 +95,22 @@ landed through #832 as `e07485f4` on 3 December 2026. H owns the VM-SND-1
 fixture bootstrap in a new cfg-gated kernel file, subject to K and B review.
 K confirmed H's narrow `m3.rs` TEST dispatch and three-process roster write
 set on [#564](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7393590262).
-The separate H03 bootstrap fixture has source-bound local native boot
-evidence in [h03-audio-bootstrap-20261204](../../verification/h03-audio-bootstrap-20261204/README.md).
-It exits before ring-3 execution; the broker and full IPC/audio cases remain open.
+The separate H03 bootstrap fixture landed through #860 as `b812ef32` on
+4 December 2026 after exact-head K and B source GO. The landing tree matches
+the reviewed patch tree; source-bound local native boot evidence is in
+[h03-audio-bootstrap-20261204](../../verification/h03-audio-bootstrap-20261204/README.md).
+It exits before ring-3 execution. H03-T3b row 3 (`test-h03-audio-ipc`,
+branch `claude/h03-audio-ipc-row3-20261209`) adds scripted ring-3
+request/reply over the four ingresses: per-ingress refusal, CE2 derived-handle
+refusal, ordinary-IPC transfer, CE1 `Closed` and post-exit `Revoked`, and
+cleanup, with local native evidence in
+[h03-audio-ipc-20261209](../../verification/h03-audio-ipc-20261209/README.md).
+It waits for exact-head K and B review. The broker already holds
+`MAX_OWNED_ENDPOINTS` (4), so a broker-owned ordinary endpoint needs a K
+interface decision. Full-receiver and Flush negatives, PCM output and physical
+audio remain open.
+The H04 TXDOWN hosted job landed through #833 as `c931529f` on the same day;
+the service's native -27 edge case and physical H04 remain open.
 A03 box 9 independent verification remains gated by #844 landing and the
 hosted box 8 steps. The owner lifted the temporary GOLF-only order on
 3 December 2026 ([decision](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7393417099));
@@ -146,6 +159,9 @@ H may continue its assigned work from the latest handoff.
   The implementation requires an exact shared write set and GO from
   both K and B on the diff. See the
   [broker boundary](../../../drivers/virtio-snd/TRANSPORT.md#ring-3-broker-boundary-proposal-no-implementation).
+- X-C2 (Copilot cloud-agent limits, moved here from the role file by #836):
+  H's reply on whether H work fits those limits (TCG only, 59-minute session,
+  no local scratch or Graphify OAuth) is still open.
 - K measures whether #602 (C3 scheduler) slows the H04-T3 net-link gates
   (27–52 % on hosted TCG; #602 issuecomment-7218963989); #602 is held until
   the cause is known.
@@ -220,13 +236,12 @@ H may continue its assigned work from the latest handoff.
 
 ## Next executable task
 
-1. Complete review and integration of H03-T3b row 2 on its exact submitted
-   diff: K reviews the TEST manifest adapter and B gives Security Floor GO.
-   Preserve only the four broker-owned, boot-created capless ingresses and
-   ordinary client-owned replies. The current native marker proves boot
-   wiring only. Then implement the ring-3 broker and native negative cases
-   in separate reviewable slices, including ordinary IPC control, saturated
-   data queues, bounded Flush, revocation and cleanup.
+1. Implement the first bounded ring-3 H03-T3b broker/client IPC slice on a
+   fresh branch from the #860 landing. Preserve only the four broker-owned,
+   boot-created capless ingresses and ordinary client-owned replies. Add
+   native negatives and an ordinary IPC control; the #860 marker proves boot
+   wiring only. Keep saturated data queues, bounded Flush, revocation,
+   cleanup and PCM in separately reviewable slices with K and B review.
 2. For A03 box 9, wait for #844 and the hosted box 8 cases, then
    independently verify A's exact-SHA case manifest under the plan on #564
    (issuecomment-7387080486). Record the source SHA, image hashes, profile,

@@ -16,7 +16,9 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Only superseded PR heads are cancelled. A cancelled main scan uploads an "unsuccessful
+  # execution" status, and the ~12-minute Rust analysis would otherwise rarely finish on main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analyze:

@@ -38,6 +38,7 @@ import threading
 import time
 import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_accel, qemu_machine, save_json, sha256, source_hash
+import dest_format_check
 import volume_archive
 import volume_disk
 
@@ -58,7 +59,12 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
                "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify",
                "install", "install-recover", "install-cut",
                "l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut",
-               "o13-latch", "o13-latch-0x44", "k5")}}
+               "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
+               "dest-format-revoke", "dest-format-closed")}}
+# S09 R5 precondition (spec 2.7 "Time source"): a profile case that runs another
+# case's flow and checks under its own kernel feature; not part of the gate PLAN.
+FLOW = {"archive-disk-clock": "archive-disk-export"}
+FEATURE["archive-disk-clock"] = "test-volume-archive-disk-clock"
 CUT_MARKER = {"cut-data": "VOLUME:CUT:DATA", "cut-table": "VOLUME:CUT:TABLE", "cut-txn": "VOLUME:CUT:TXN",
               "archive-disk-cut": "VOLUME:CUT:ARCHIVE", "install-cut": "VOLUME:CUT:INSTALL",
               "l2-restore-cut": "VOLUME:CUT:L2_RESTORE"}
@@ -72,12 +78,22 @@ CASE_MARKER = {"normal": "NORMAL", "recover": "RECOVER", "recover-cut": "RECOVER
                "archive-disk-verify": "ARCHIVE_DISK_VERIFY", "install": "INSTALL",
                "install-recover": "INSTALL_RECOVER", "l2-export": "L2_EXPORT", "l2-restore": "L2_RESTORE",
                "l2-corrupt": "L2_CORRUPT", "l2-used": "L2_USED", "recover-l2-cut": "RECOVER_L2_CUT",
-               "o13-latch": "O13_LATCH", "o13-latch-0x44": "O13_LATCH_0X44", "k5": "K5"}
+               "o13-latch": "O13_LATCH", "o13-latch-0x44": "O13_LATCH_0X44", "k5": "K5",
+               "dest-format": "DEST_FORMAT", "dest-format-revoke": "DEST_FORMAT_REVOKE",
+               "dest-format-closed": "DEST_FORMAT_CLOSED"}
 READ_ONLY = ("recover", "recover-cut", "corrupt", "foreign", "install-recover", "l2-used", "recover-l2-cut")
 # Cases that always start from a fresh image; every other case needs the image
 # its allowed parent left.
 FRESH = ("normal", "cut-data", "cut-table", "cut-txn", "corrupt", "foreign", "install", "install-cut",
-         "o13-latch", "o13-latch-0x44", "k5")
+         "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
+         "dest-format-revoke", "dest-format-closed")
+# Red controls (K reservation, GOLF-2): the stage passes only when the guest
+# fails as specified; a raw exit 33 there is a failure.
+# dest-format-red (B R1 on #840): the D1 bypass lets INFO read the canary at
+# disk-1 absolute sector 0, so the dialog's first reply is not NotFound:
+# DIALOG_FAILURE 32 (Status at step 0), before FORMAT writes anything.
+RED = {"dest-format-red": ("VOLUME:DEST:DIALOG_FAILURE:00000000000000000032",
+                           "VOLUME:APP_STEP:00000000000000000000", "VOLUME:FAIL:APP_RESULT")}
 ALLOWED_PARENTS = frozenset({
     ("recover", "normal"), ("recover-cut", "cut-data"),
     ("recover-cut", "cut-table"), ("recover-cut", "cut-txn"),
@@ -282,14 +298,16 @@ def numbers(stdout: str) -> dict[str, int]:
 def expected_markers(case: str) -> tuple[str, ...]:
     if case in CUT_MARKER:
         return BOOT + ("VOLUME:MANIFEST:PASS", CUT_MARKER[case])
-    return BOOT + ("VOLUME:MANIFEST:PASS", "VOLUME:READY", f"VOLUME:CASE:{CASE_MARKER[case]}:PASS",
+    # The destination stage reports its own case line (S09-R5-DEST-FORMAT.md 6).
+    case_line = f"DEST:CASE:{case}:PASS" if case.startswith("dest-format") else f"VOLUME:CASE:{CASE_MARKER[case]}:PASS"
+    return BOOT + ("VOLUME:MANIFEST:PASS", "VOLUME:READY", case_line,
                    "VOLUME:RESOURCES:PASS", "VOLUME:PASS", "M1:PASS")
 
 
 def controlled(stdout: str) -> list[str]:
     keep = BOOT + ("VOLUME:MANIFEST:PASS", "VOLUME:READY", "VOLUME:RESOURCES:PASS", "VOLUME:PASS", "M1:PASS")
     return [line for line in stdout.splitlines()
-            if line in keep or line.startswith(("VOLUME:CASE:", "VOLUME:CUT:"))]
+            if line in keep or line.startswith(("VOLUME:CASE:", "VOLUME:CUT:", "DEST:CASE:"))]
 
 
 def execute(args, env, *, cut_marker=None, timeout=MAX_TIMEOUT, on_line=None):
@@ -353,16 +371,18 @@ def execute(args, env, *, cut_marker=None, timeout=MAX_TIMEOUT, on_line=None):
 def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT):
     if case not in FEATURE or not 0 < timeout <= MAX_TIMEOUT:
         raise ValueError("unknown M6e case or invalid timeout")
+    feature, profile = FEATURE[case], case
+    case = FLOW.get(case, case)
     frozen = source_hash()
     manifest = json.loads((BUILD / "manifest.json").read_text())
-    if manifest.get("kernel_feature") != FEATURE[case] or manifest.get("source_sha256") != frozen:
-        raise ValueError(f"build {FEATURE[case]} from the current source first")
+    if manifest.get("kernel_feature") != feature or manifest.get("source_sha256") != frozen:
+        raise ValueError(f"build {feature} from the current source first")
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
     code, variables = firmware()
-    run_dir = BUILD / "run" / f"volume-{case}-{uuid.uuid4().hex[:10]}"
+    run_dir = BUILD / "run" / f"volume-{profile}-{uuid.uuid4().hex[:10]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(BUILD / "esp", run_dir / "esp")
     shutil.copy2(variables, run_dir / "OVMF_VARS.fd")
@@ -416,6 +436,13 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     elif case in ("o13-latch", "o13-latch-0x44", "k5"):
         # Disk 0 is the fresh image above; disk 1 a fresh disk of canaries.
         disk1 = disk1_image(DISK1_SECTORS)
+        (volume_dir / "archive.img").write_bytes(disk1)
+    elif case in ("dest-format", "dest-format-red", "dest-format-revoke", "dest-format-closed"):
+        # Disk 1: canaries around the blank destination scope FORMAT requires.
+        blank = bytearray(disk1_image(dest_format_check.DISK_SECTORS))
+        lo = dest_format_check.SCOPE_FIRST * SECTOR
+        blank[lo:lo + dest_format_check.SCOPE_SECTORS * SECTOR] = bytes(dest_format_check.SCOPE_SECTORS * SECTOR)
+        disk1 = bytes(blank)
         (volume_dir / "archive.img").write_bytes(disk1)
     elif case in RESTORED:
         # Source loss: a fresh image that holds only the exported archive range.
@@ -476,7 +503,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     archive_after = sha256(archive_image) if archive_image else None
     if archive_image:
         shutil.copy2(archive_image, run_dir / "archive.after.img")
-    report = dict(schema_version=1, case=case, kernel_feature=FEATURE[case], started_utc=started,
+    report = dict(schema_version=1, case=case, profile=profile, kernel_feature=feature, started_utc=started,
                   duration_s=duration, timeout_s=timeout, timed_out=timed_out, raw_qemu_exit=rc,
                   host_kill=killed, running_before_kill=running, command=args,
                   qemu_version=subprocess.check_output([qemu, "--version"], text=True).strip(),
@@ -484,58 +511,81 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
                   parent_case=parent, volume_directory=str(volume_dir), before_sha256=before, after_sha256=after,
                   archive_before_sha256=archive_before, archive_after_sha256=archive_after,
                   archive_flip=archive_flip, run_directory=str(run_dir), kernel_sha256=manifest["kernel"]["sha256"],
+                  loader_sha256=manifest["loader"]["sha256"],
+                  ring3_sha256={key: value for key, value in (manifest.get("volume_docs") or {}).items()
+                                if key.endswith("_sha256")},
                   volume_docs=manifest.get("volume_docs"), stdout=out, stderr=err, passed=False)
     try:
-        expected = expected_markers(case)
-        if controlled(out) != list(expected):
-            raise ValueError(f"marker sequence mismatch: {controlled(out)}")
-        if any(marker in line for line in out.splitlines() for marker in FAILURES):
-            raise ValueError("failure marker present")
-        if case in CUT_MARKER:
-            if not (killed and running and not timed_out):
-                raise ValueError("cut was not followed by a real host kill of a live guest")
-        elif rc != 33 or timed_out:
-            raise ValueError(f"raw exit {rc}, timeout {timed_out}")
-        if case in READ_ONLY and after != before:
-            raise ValueError("read-only case changed the image")
-        evidence = numbers(out)
-        oracle = None
-        if case in DISK_CASES:
-            oracle = check_disk(case, before_bytes, image.read_bytes(),
-                                disk1, archive_image.read_bytes() if archive_image else None,
-                                evidence, archive_reference)
-        elif case in ("corrupt", "foreign"):
-            try:
-                volume_disk.analyse(image.read_bytes())
-                raise ValueError(f"oracle accepted the {case} fixture")
-            except ValueError as error:
-                if "accepted" in str(error):
-                    raise
-                oracle = {"refused": str(error)}
-        elif case in INSTALL_CASES or (case, parent) == ("recover-cut", "install-cut"):
-            oracle = analyse_v3(image.read_bytes())
-            check_install(case, oracle, evidence)
-        elif case == "o13-latch":
-            oracle = check_latch(out, evidence, disk1, archive_image.read_bytes())
-            oracle["volume"] = volume_disk.analyse(image.read_bytes())
-        elif case == "o13-latch-0x44":
-            oracle = check_latch_0x44(out, evidence, disk1, archive_image.read_bytes())
-            oracle["volume"] = volume_disk.analyse(image.read_bytes())
-        elif case == "k5":
-            oracle = check_k5(evidence, disk1, archive_image.read_bytes())
-            oracle["volume"] = volume_disk.analyse(image.read_bytes())
-        elif case.startswith("archive-"):
-            oracle = check_archive(case, before_bytes, image.read_bytes(), evidence, archive_reference)
+        if case in RED:
+            evidence, oracle = numbers(out), check_red(case, rc, timed_out, out, disk1, archive_image.read_bytes())
+            report["red_control"] = True
         else:
-            oracle = volume_disk.analyse(image.read_bytes())
-            check_state(case, oracle, evidence, parent)
+            expected = expected_markers(case)
+            if controlled(out) != list(expected):
+                raise ValueError(f"marker sequence mismatch: {controlled(out)}")
+            if any(marker in line for line in out.splitlines() for marker in FAILURES):
+                raise ValueError("failure marker present")
+            if case in CUT_MARKER:
+                if not (killed and running and not timed_out):
+                    raise ValueError("cut was not followed by a real host kill of a live guest")
+            elif rc != 33 or timed_out:
+                raise ValueError(f"raw exit {rc}, timeout {timed_out}")
+            if case in READ_ONLY and after != before:
+                raise ValueError("read-only case changed the image")
+            evidence = numbers(out)
+            oracle = None
+            if case in DISK_CASES:
+                oracle = check_disk(case, before_bytes, image.read_bytes(),
+                                    disk1, archive_image.read_bytes() if archive_image else None,
+                                    evidence, archive_reference)
+            elif case in ("corrupt", "foreign"):
+                try:
+                    volume_disk.analyse(image.read_bytes())
+                    raise ValueError(f"oracle accepted the {case} fixture")
+                except ValueError as error:
+                    if "accepted" in str(error):
+                        raise
+                    oracle = {"refused": str(error)}
+            elif case in INSTALL_CASES or (case, parent) == ("recover-cut", "install-cut"):
+                oracle = analyse_v3(image.read_bytes())
+                check_install(case, oracle, evidence)
+            elif case == "o13-latch":
+                oracle = check_latch(out, evidence, disk1, archive_image.read_bytes())
+                oracle["volume"] = volume_disk.analyse(image.read_bytes())
+            elif case == "o13-latch-0x44":
+                oracle = check_latch_0x44(out, evidence, disk1, archive_image.read_bytes())
+                oracle["volume"] = volume_disk.analyse(image.read_bytes())
+            elif case == "dest-format":
+                failures = (dest_format_check.check_output(out, rc) + dest_format_check.check_kernel(out)
+                            + dest_format_check.check_reported(out)
+                            + dest_format_check.check_image(disk1, archive_image.read_bytes()))
+                if failures:
+                    raise ValueError("; ".join(failures))
+                oracle = {"dest": dest_format_check.markers(out)[0], "volume": volume_disk.analyse(image.read_bytes())}
+            elif case in ("dest-format-revoke", "dest-format-closed"):
+                failures = dest_format_check.check_loss(case, out, rc, disk1, archive_image.read_bytes())
+                if after != before:
+                    failures.append("disk 0 changed during facility-loss stage")
+                if failures:
+                    raise ValueError("; ".join(failures))
+                oracle = {"facility_loss": dest_format_check.markers(out)[0],
+                          "volume": volume_disk.analyse(image.read_bytes())}
+            elif case == "k5":
+                oracle = check_k5(evidence, disk1, archive_image.read_bytes())
+                oracle["volume"] = volume_disk.analyse(image.read_bytes())
+            elif case.startswith("archive-"):
+                oracle = check_archive(case, before_bytes, image.read_bytes(), evidence, archive_reference)
+            else:
+                oracle = volume_disk.analyse(image.read_bytes())
+                check_state(case, oracle, evidence, parent)
         report.update(evidence=evidence, oracle=oracle, passed=source_hash() == frozen)
         if not report["passed"]:
             raise ValueError("source changed during run")
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     save_json(run_dir / "result.json", report)
-    save_json(volume_dir / "last-stage.json", dict(case=case, passed=report["passed"],
+    # The profile, not its flow: a FLOW image is never the parent of a gate stage.
+    save_json(volume_dir / "last-stage.json", dict(case=profile, passed=report["passed"],
               run_directory=str(run_dir), after_sha256=after, archive_after_sha256=archive_after,
               source_sha256=frozen))
     print(f"M6e {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
@@ -610,6 +660,22 @@ def check_latch_0x44(stdout: str, evidence: dict[str, int], disk1_before: bytes,
     if changed != [3, 12] or LATCH_REFUSED in disk1_after:
         raise ValueError(f"device 1 changed outside the admitted WRITEs: sectors {changed[:8]}")
     return {"events": expected, "latch": {label: evidence[label] for label in LATCH44_EVIDENCE}}
+
+
+def check_red(case: str, rc: int, timed_out: bool, out: str, disk1_before: bytes, disk1_after: bytes) -> dict:
+    """A red control passes only when the guest fails exactly as specified: raw
+    exit 35, every pinned failure line of RED (so a failure for another reason
+    is refused), no pass marker, and disk 1 unchanged because the dialog stops
+    before FORMAT writes."""
+    lines = out.splitlines()
+    if rc != 35 or timed_out:
+        raise ValueError(f"red control: raw exit {rc}, timeout {timed_out}, expected 35")
+    missing = [line for line in RED[case] if line not in lines]
+    if missing or "DEST:CASE:dest-format:PASS" in lines or "VOLUME:PASS" in lines:
+        raise ValueError(f"red control: missing {missing} or a pass marker present")
+    if disk1_after != disk1_before:
+        raise ValueError("red control: disk 1 changed although the dialog stops before FORMAT")
+    return {"red": list(RED[case])}
 
 
 def check_k5(evidence: dict[str, int], disk1_before: bytes, disk1_after: bytes) -> dict:

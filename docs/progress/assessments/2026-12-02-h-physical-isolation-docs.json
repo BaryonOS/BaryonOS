@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "source_commit": "d7743678dce5d2be27fe08c36e66a8f9a22508b5",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/h-physical-isolation",
+  "task": "Physical hardware isolation, publication allowlist and PROVENANCE convention in the hardware-evidence documentation (ADR-HW-PRIVACY-ISOLATION-20261202 part B), slice ISO-1",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Documentation and owner-decision bookkeeping only: the isolation and publication conditions are written into HARDWARE-TARGETS.md and OD-HW-POWER is recorded as decided. No criterion, implementation or evidence changes; no physical protocol is ready."
+}

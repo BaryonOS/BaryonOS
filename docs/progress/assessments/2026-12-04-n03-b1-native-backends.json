@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "a577f9a0ed43225e9639f1e2b78c141485434bfd",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/n03-b1-native-backends-20261204",
+  "task": "Pin and require the four portable B1 backend settings in the x86_64 bare-metal net-tls build (N03 F3).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Locked host tests passed (41 default and 46 B1), as did formatting, feature-on Clippy and bare-metal release library builds. Each missing setting and a conflicting Dalek selection produced the expected compile failure. The linked native TLS principal, authorized entropy, identity custody, trusted time and full peer verification remain open."
+}

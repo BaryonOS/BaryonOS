@@ -52,7 +52,8 @@ class LegacySessionGuardTests(unittest.TestCase):
     def test_nas_profile_on_the_legacy_kernel_hits_the_guard(self):
         for stage in ("native-system-nas-probe", "test-system-nas-recover",
                       "test-system-nas-admin-unbound", "test-system-nas-admin-locked",
-                      "test-system-nas-recover-other-user"):
+                      "test-system-nas-recover-other-user",
+                      "test-system-nas-overview", "test-system-nas-overview-unbound"):
             with self.subTest(stage=stage):
                 result = self.check(f"{stage},native-smp-legacy")
                 self.assertNotEqual(result.returncode, 0, result.stdout)

@@ -168,6 +168,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "destination-core"
+version = "0.1.0"
+
+[[package]]
+name = "destination-native"
+version = "0.1.0"
+dependencies = [
+ "destination-core",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -333,6 +344,15 @@ version = "0.1.0"
 dependencies = [
  "catalog-core",
  "nieuw-os-catalog-client",
+ "nieuw-os-sdk-runtime",
+]
+
+[[package]]
+name = "nieuw-os-destination-example"
+version = "0.1.0"
+dependencies = [
+ "destination-core",
+ "destination-native",
  "nieuw-os-sdk-runtime",
 ]
 

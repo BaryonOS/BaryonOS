@@ -8,6 +8,7 @@ mod input;
 mod keyboard;
 mod mouse;
 mod routing;
+pub mod semantics;
 pub use input::{EditResult, KeyCode, KeyEvent, Keyboard, Modifiers, TextLine};
 pub use keyboard::{
     KeyAction, KeyboardError, KeyboardEvent, KeyboardModifiers, PhysicalKey, Set1Keyboard,

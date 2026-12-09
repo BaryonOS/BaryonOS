@@ -45,7 +45,8 @@ class VolumeStageTables(unittest.TestCase):
         self.assertTrue({"install", "install-recover", "install-cut"} <= cases)
         for case, parent in plan:
             self.assertIn(case, rv.FEATURE)
-            self.assertTrue(case in rv.CUT_MARKER or case in rv.CASE_MARKER, case)
+            # A red control has no pass marker; it is judged by its specified failure (rv.RED).
+            self.assertTrue(case in rv.CUT_MARKER or case in rv.CASE_MARKER or case in rv.RED, case)
             if parent is None:
                 self.assertIn(case, rv.FRESH)
             else:
@@ -58,6 +59,12 @@ class VolumeStageTables(unittest.TestCase):
         self.assertFalse(set(rv.INSTALL_CASES) & set(build.VOLUME_ARCHIVE_CASES))
         self.assertEqual(rv.expected_markers("install-cut")[-1], "VOLUME:CUT:INSTALL")
         self.assertIn("install-recover", rv.READ_ONLY)
+        # S09 R5 clock profile: reruns a gate flow under its own feature, outside PLAN.
+        for profile, flow in rv.FLOW.items():
+            self.assertIn(flow, cases)
+            self.assertNotIn(profile, cases)
+            self.assertIn(profile, build.VOLUME_ARCHIVE_CASES)
+            self.assertFalse(any(profile in pair for pair in rv.ALLOWED_PARENTS))
 
 
 if __name__ == "__main__":
