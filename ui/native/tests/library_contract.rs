@@ -235,7 +235,7 @@ fn collection_success_followed_by_stale_object_failure_is_truthful_and_nonreplay
 }
 
 #[test]
-fn filtered_creation_uses_the_entire_domain_and_search_reads_real_names_only() {
+fn filtered_creation_uses_the_entire_domain_and_search_reads_names_and_content() {
     run(|| {
         let host = Host::new();
         let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -260,6 +260,9 @@ fn filtered_creation_uses_the_entire_domain_and_search_reads_real_names_only() {
         assert_eq!(ui.view().objects.len(), 1);
         ui.set_search_query("onbekend").unwrap();
         assert!(ui.view().objects.is_empty());
+        // "one" occurs only in the content of "Reisnotities" (SEARCH, 24).
+        ui.set_search_query("one").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
         assert_eq!(mutations(&host.borrow()), before);
         ui.create().unwrap();
         assert_eq!(ui.document().draft().unwrap().object, 1);

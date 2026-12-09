@@ -610,6 +610,21 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn filter_query(&mut self) {
         self.objects.fill(ListEntry::EMPTY);
         self.object_count = 0;
+        // Name and content through SEARCH (24); a service without it (NoSys)
+        // or any error keeps the local name filter below.
+        let query = (self.workspace.query, self.workspace.query_len);
+        if query.1 > 0 {
+            if let Ok(count) = self.document.search_filtered(
+                self.workspace.filter,
+                &query.0[..query.1],
+                &mut self.objects,
+            ) {
+                self.object_count = count;
+                self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
+                return;
+            }
+            self.objects.fill(ListEntry::EMPTY);
+        }
         for entry in &self.unfiltered[..self.unfiltered_count] {
             if self.workspace.matches(&entry.name[..entry.name_length]) {
                 self.objects[self.object_count] = *entry;
