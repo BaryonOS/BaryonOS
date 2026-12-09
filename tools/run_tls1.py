@@ -216,6 +216,14 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
     return report
 
 
+# Runs inside the private namespace; the run's verdict is the exit status.
+CHILD = "\n".join([
+    "import sys",
+    "from run_tls1 import run_tls1",
+    "r = run_tls1(sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5:])",
+    "sys.exit(0 if r['passed'] else 1)",
+])
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--case", choices=tuple(CASES), default="positive")
@@ -238,10 +246,7 @@ def main(argv=None):
     if probe.returncode:
         raise RuntimeError("user namespace unavailable: " + probe.stderr.strip())
     command = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
-               "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", "-c",
-               "import sys\nfrom run_tls1 import run_tls1\n"
-               "r = run_tls1(sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5:])\n"
-               "sys.exit(0 if r['passed'] else 1)",
+               "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", "-c", CHILD,
                args.case, str(args.timeout), frozen, tools["peer"], *slirp.namespace_ids()]
     print(json.dumps({"fixture_check": tools["fixture_check"]}))
     return subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60, check=False).returncode
