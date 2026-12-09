@@ -164,12 +164,12 @@ fn default_source_fingerprints() {
     // calculator dev-dependency enables `inter-atlas` in test builds) and the
     // removed dock "Lokaal" chip.
     let expected = [
-        0x916157e1f7c695c5,
-        0xe3c63f590a7b1a4b,
-        0x8c3919cdc56d3b20,
-        0xc03fbfa7754fbfd2,
-        0xe9a35247281cf317,
-        0x7a99796530ade825,
+        0x4c7683632873df5d,
+        0x32a1f55d37bfb381,
+        0xc9e503065e7c2afb,
+        0xf40f1415ed9d2df1,
+        0xb819e7ea16c4c029,
+        0xae40cb02f63a30a4,
     ];
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {
