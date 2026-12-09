@@ -1,6 +1,6 @@
 {
   "date": "2026-12-09",
-  "source_commit": "6e4aaf5e0",
+  "source_commit": "6e4aaf5e0b3a003a20bd1dbdceec9b763e4825ab",
   "assessment_basis": "parent_commit",
   "branch": "p/u-orbitaal-s7-settings",
   "task": "P with UI-U native Orbitaal S7: ab5 privacy settings page (category navigation, place access matrix, lock card) in sdk/examples/window-session",
