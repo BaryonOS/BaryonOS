@@ -83,6 +83,8 @@ non-canonical padding, invalid IDs and invalid ABI intervals.
 The standalone `sdk/app-management` crate separates the immutable read-handle
 contract from the write transaction. Both are host/target contracts; there is
 not yet a persistent store adapter or native installer.
+A design proposal for both is in
+[A02-NATIVE-INSTALLER.md](A02-NATIVE-INSTALLER.md) (not implemented).
 
 `ArtifactRef` contains `artifact_id[32]` and `immutable_generation:u64`.
 `ArtifactDescriptor` combines that reference with `length:u64` and `sha256[32]`.
