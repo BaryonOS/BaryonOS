@@ -140,7 +140,7 @@ impl Shell {
             Page::Settings => "Snelle instellingen",
             Page::Session => "Sessie",
             Page::Capability => "Toegang tot materiaal",
-            _ => "BaryonOS",
+            _ => "Baryon OS",
         }
     }
     /// Panel subtitle of the current page.
@@ -667,7 +667,7 @@ impl Shell {
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
         let r = |x: i32, y: i32, w: u32, h: u32| Rect::new(x * s, y * s, w * scale, h * scale);
         c.fill_rect(Rect::new(0, 0, width, 44 * scale), P.background);
-        c.text(24 * s, 12 * s, "BaryonOS", bold, P.text);
+        c.text(24 * s, 12 * s, "Baryon OS", bold, P.text);
         c.text(136 * s, 12 * s, "Werkruimte", body, P.muted);
         c.text(
             (width / scale) as i32 * s - 216 * s,
