@@ -48,6 +48,7 @@ FEATURES = {"normal": "native-task-grant", "denied": "test-task-grant-denied",
             "volume-ask": "test-task-grant-volume-ask",
             "volume-ask-denied": "test-task-grant-volume-ask-denied",
             "volume-ask-timeout": "test-task-grant-volume-ask-timeout",
+            "volume-ask-unowned": "test-task-grant-volume-ask-unowned",
             "volume-ks1": "test-task-grant-volume-ks1",
             "volume-ks1-n5b": "test-task-grant-volume-ks1-n5b",
             "volume-ks1-n15": "test-task-grant-volume-ks1-n15",
@@ -136,7 +137,9 @@ PROBE = ("TASKGRANT:SESSION_BOOTSTRAP:PASS", "TASKGRANT:SESSION_OF:PASS",
          "TASKGRANT:SESSION_ISSUE_ABSENT:PASS")
 ASK_ROUTE = "TASKGRANT:ASK_ROUTE:PASS"
 N7_ASK = "TASKGRANT:N7_OTHER_USER_ASK:PASS"
-ASK_CASES = ("volume-ask", "volume-ask-denied", "volume-ask-timeout")
+# N7a (B1): no recorded domain owner; exclusive to volume-ask-unowned.
+N7A = "TASKGRANT:N7A_UNOWNED_DENIED:PASS"
+ASK_CASES = ("volume-ask", "volume-ask-denied", "volume-ask-timeout", "volume-ask-unowned")
 # Explicit per volume case: the outcome markers and the case marker.
 VOLUME_CASES = {"volume": (VOLUME_NORMAL, "TASKGRANT:CASE:VOLUME:PASS"),
                 "volume-denied": (DENIED, "TASKGRANT:CASE:VOLUME_DENIED:PASS"),
@@ -149,7 +152,10 @@ VOLUME_CASES = {"volume": (VOLUME_NORMAL, "TASKGRANT:CASE:VOLUME:PASS"),
                                       "TASKGRANT:CASE:VOLUME_ASK_DENIED:PASS"),
                 # D3: the silent stub; the deadline is the labelled TEST value.
                 "volume-ask-timeout": (DENIED + (ASK_ROUTE, N7_ASK),
-                                       "TASKGRANT:CASE:VOLUME_ASK_TIMEOUT:PASS")}
+                                       "TASKGRANT:CASE:VOLUME_ASK_TIMEOUT:PASS"),
+                # N7a: broker word 472 = 0; both owner routes denied, zero prompts.
+                "volume-ask-unowned": (DENIED + (ASK_ROUTE, N7_ASK, N7A),
+                                       "TASKGRANT:CASE:VOLUME_ASK_UNOWNED:PASS")}
 NUMERIC = re.compile(r"TASKGRANT:[A-Z0-9_]+:[0-9]{20}")
 VOLUME_NUMBERS = frozenset(f"TASKGRANT:{label}:" for label in (
     "VOLUME_STARTUP_READ_SECTORS", "VOLUME_READ_SECTORS", "VOLUME_CALLS", "VOLUME_REJECTED",

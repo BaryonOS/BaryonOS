@@ -216,6 +216,9 @@ test-task-grant-volume-ask-denied = ["test-task-grant-volume-ask"]
 # D3 timeout: the stub stays silent; broker word 512 is a TEST-only shortened
 # deadline (it can only shorten the 12 000-tick product value).
 test-task-grant-volume-ask-timeout = ["test-task-grant-volume-ask"]
+# N7a (B1, #536): the ask profile with broker word 472 = 0 (no recorded
+# domain owner); every owner ask and READ is denied with zero prompts.
+test-task-grant-volume-ask-unowned = ["test-task-grant-volume-ask"]
 # A03 KS (#536; B I1-I8 c7390334175): the non-ask volume profile plus a
 # labelled TEST session service in slot 5, the single SESSION_ISSUE holder.
 # Each case is one gated build (tools/build.py), never in a product list.

@@ -62,7 +62,7 @@ class FixtureProfileTests(unittest.TestCase):
         import run_task_grant
 
         self.assertEqual(set(run_task_grant.ASK_CASES), {
-            "volume-ask", "volume-ask-denied", "volume-ask-timeout",
+            "volume-ask", "volume-ask-denied", "volume-ask-timeout", "volume-ask-unowned",
         })
         for case, (markers, _) in run_task_grant.VOLUME_CASES.items():
             if case in run_task_grant.ASK_CASES:
@@ -70,6 +70,30 @@ class FixtureProfileTests(unittest.TestCase):
             else:
                 self.assertNotIn(run_task_grant.N7_ASK, markers)
         self.assertEqual(run_task_grant.N7_HELPER_OF, "TASKGRANT:N7_HELPER_SESSION_OF:")
+
+    def test_n7a_unowned_is_an_exclusive_ask_leaf(self):
+        """B1 (#536): N7a changes only the owner word; its marker belongs to one
+        case, which also requires both deny markers and the N7 helper denial."""
+        import tomllib
+        import build
+        import run_task_grant
+
+        leaf = "test-task-grant-volume-ask-unowned"
+        cargo = tomllib.loads((ROOT / "kernel/Cargo.toml").read_text(encoding="utf-8"))["features"]
+        self.assertEqual(cargo[leaf], ["test-task-grant-volume-ask"])
+        self.assertIn(leaf, build.TASK_GRANT_VOLUME_FEATURES)
+        self.assertEqual(run_task_grant.FEATURES["volume-ask-unowned"], leaf)
+        markers, case_marker = run_task_grant.VOLUME_CASES["volume-ask-unowned"]
+        self.assertEqual(markers, run_task_grant.DENIED + (run_task_grant.ASK_ROUTE, run_task_grant.N7_ASK,
+                                                           run_task_grant.N7A))
+        self.assertEqual(case_marker, "TASKGRANT:CASE:VOLUME_ASK_UNOWNED:PASS")
+        holders = [case for case, (case_markers, _) in run_task_grant.VOLUME_CASES.items()
+                   if run_task_grant.N7A in case_markers]
+        self.assertEqual(holders, ["volume-ask-unowned"])
+        kernel = (ROOT / "kernel/src/m2/m3/task_grant_volume.rs").read_text(encoding="utf-8")
+        self.assertIn("const DOMAIN_OWNER: u64 = if UNOWNED { 0 } else { OWNER_USER };", kernel)
+        self.assertIn("(OWNER_WORD, DOMAIN_OWNER)", kernel)
+        self.assertIn("word(s, BROKER, OWNER_WORD) == DOMAIN_OWNER", kernel)
 
 
 class KsProfileTests(unittest.TestCase):
