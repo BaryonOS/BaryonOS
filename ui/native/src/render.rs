@@ -1200,7 +1200,7 @@ impl<'a> Frame<'a> {
                 id: SemanticId::Window,
                 parent: None,
                 role: Role::Window,
-                label: "Nieuw OS",
+                label: "BaryonOS",
                 bounds: self.view.viewport.bounds(),
                 enabled: true,
                 ..SemanticNode::EMPTY
@@ -2819,7 +2819,7 @@ impl Paint<'_> {
                         x,
                         y + 370,
                         if desktop.page() == Page::Accounts {
-                            "Nieuw OS · Horizon"
+                            "BaryonOS · Horizon"
                         } else if desktop.is_guest() {
                             "Gast (VM-test) · uitsluitend testgegevens"
                         } else {
@@ -3076,19 +3076,6 @@ impl Paint<'_> {
                 self.stroke(bar, glass_edge, 28);
                 self.rim(bar, 28);
                 let controls = desktop.controls(viewport);
-                if bar.width > 228 {
-                    // Privacy as light, not as a prompt: a calm mint glow. Not a control.
-                    let pinned = controls[2].map_or(bar, |(_, r, _)| r);
-                    let chip = Rect {
-                        x: pinned.x + 52,
-                        y: bar.y + 14,
-                        width: 104,
-                        height: 28,
-                    };
-                    self.glass(chip, private, 30, 14);
-                    self.orb(chip.x + 10, chip.y + 9, 10, private);
-                    self.small(chip.x + 30, chip.y + 6, "Lokaal", private);
-                }
                 for (target, r, _) in controls.into_iter().flatten().take(4) {
                     let focused = desktop.focus() == target;
                     match target {
