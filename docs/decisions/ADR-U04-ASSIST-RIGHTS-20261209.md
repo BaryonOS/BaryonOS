@@ -1,6 +1,6 @@
 # ADR-U04-ASSIST-RIGHTS-20261209 — `ASSIST_READ` and `ASSIST_ACT` rights for the U04 accessibility broker
 
-**Status:** proposed. Drafted by Specialist U on 9 December 2026 under
+**Status:** accepted. Drafted by Specialist U on 9 December 2026 under
 ADR-U-OWNER-20261127 (the owner's authorisation of the first-party broker under
 the Security Floor) and the U04 design
 [`U04-ACCESSIBILITY-BROKER.md`](../implementation/U04-ACCESSIBILITY-BROKER.md),
@@ -10,9 +10,11 @@ issuecomment-7385509067) into one record. K's decisions on the right bits, the q
 the pre-login grant (#928, issuecomment-7547843954) are written into items 2, 5
 and 6. B gave the Security Floor and protected-file GO on `1e87e4db` (#928,
 issuecomment-7547900434), and B's decisions on items 5 and 6 and note n1 are
-written into items 5, 6 and 10. This record becomes accepted only when K and B
-co-sign it on an exact head (C1 d). Until then nothing here is binding,
-and no S3 kernel code, right bit or syscall number exists.
+written into items 5, 6 and 10. K and B co-signed the exact head `e57158b2`
+(C1 d): K in #928 issuecomment-7548074715, and B in issuecomment-7547900434 with
+the delta confirmation issuecomment-7548097804. The later edit only changes this
+status and item 6's wording (B, n3). The right bits and `0xD5` exist only once the
+S3 kernel change that implements this ADR lands.
 
 **Context:** U04 slices S1 (SEM1 codec, #824) and S2 (SEM1 producers, #829) are
 authority-free and on main. Slice S3 adds the native SEM1 channel, the broker
@@ -116,7 +118,7 @@ code.
      `Active`" predicate that the kernel lacks and that would be racy around
      UNLOCK.
 
-   Either way, the window session filters the view to trusted surfaces using
+   The window session filters the view to trusted surfaces using
    surface ownership, not the tree. The grant ends at UNLOCK, and it never reads
    the user session behind a lock screen (N-A11).
 7. **Trusted surfaces and provenance (C2).** `ASSIST_ACT` alone cannot approve an
