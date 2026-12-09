@@ -92,6 +92,7 @@ MUTANTS = [
     ("version-stat-prefix", SERVICE, "selector > Self::prefix(entry)", "selector > entry.history_count", "rust"),
     # FR-O03: an absent slot names only the version its DELETE pushed.
     ("version-stat-deleted-older", SERVICE, "!entry.present && selector == 1 &&", "!entry.present &&", "rust"),
+    ("version-stat-deleted-present", SERVICE, "let deleted = !entry.present && selector", "let deleted = selector", "rust"),
     ("version-stat-reply-revision", CLIENT,
      "        wire::VERSION_STAT if request.name_length == 0 => {\n"
      "            let (created, modified) = (get64(body, 64), get64(body, 72));\n"

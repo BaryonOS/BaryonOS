@@ -233,8 +233,18 @@ fn exported_archives_verify_and_match_the_committed_differential_fixtures() {
         files.push((name, bytes));
     }
     // Slot 1 (RENAME gap) and slot 4 (DELETE gap) each lose one version.
-    let (result, _) = export(&mut service, &mut disk, 1);
+    let (result, bytes) = export(&mut service, &mut disk, 1);
     assert_eq!(result.omitted, 2);
+    // Slot 2 is deleted, not purged: VERSION_STAT names its deleted version
+    // to the own domain (FR-O03), yet the archive record stays content-free
+    // and nameless (R2).
+    let archive = &result.archive;
+    let tombstone = archive.objects[..archive.object_count]
+        .iter()
+        .find(|o| o.slot == 2)
+        .unwrap();
+    assert!(!tombstone.present && tombstone.version_count == 0);
+    assert!(!bytes.windows(3).any(|w| w == b"weg"), "no deleted name");
     assert_eq!(service.table(), &table, "export mutates nothing");
     let text = manifest.join("\n") + "\n";
     let dir = fixture_dir();
