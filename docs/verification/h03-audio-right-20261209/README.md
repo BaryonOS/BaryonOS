@@ -1,7 +1,8 @@
 # H03-T3b row 5: TEST-only AUDIO right and `0xC0 audio_status`
 
-Source: `00198c2dc3` on `claude/h03-audio-right-row5-20261209`, stacked on
-the row-4 head `a67aa945` (#896). The contract is
+Source: `de6b56b4` on `claude/h03-audio-right-row5-20261209`: main after #896
+(`56390676`) merged once into the row-5 branch. The row-5 delta against main has the
+same `git patch-id --stable` as `a67aa945..eae21c42` (`991aed48`). The contract is
 [ADR-H-AUDIO-HW-OWNER-20261127](../../DECISIONS.md#adr-h-audio-hw-owner-20261127)
 B1/B2: one manifest-only, non-delegable AUDIO output right, held only by the
 ring-3 audio broker, with no DMA, MMIO or device access. The slice
@@ -47,7 +48,7 @@ them, which removes the row-3 profile's `dead_code` warning.
 | Check | Result |
 | --- | --- |
 | `python3 -B tools/build.py --kernel-feature test-h03-audio-right`, then `run_h03_audio.py --case right` | exit 0; exact ordered marker sequence; raw QEMU exit 33 |
-| The same for `full`, `ipc` and `bootstrap` (controls) | exit 0 each; raw QEMU exit 33; same source fingerprint `d683df80` |
+| The same for `full`, `ipc` and `bootstrap` (controls) | exit 0 each; raw QEMU exit 33; same source fingerprint `3c860537`; all four kernel images byte-identical to the pre-merge run |
 | Mutation: `audio_status` returns success without `check_audio` | caught; client 1 row 0 returned 0 instead of `Type`, raw 35 (on `276ead65`, not committed) |
 | Mutation: `AUDIO_RIGHTS` includes `TRANSFER` | caught; broker row 3 returned -5 instead of `Invalid`, raw 35 (on `276ead65`, not committed) |
 | Rebuild of `test-h03-audio-right` on `276ead65` | kernel image byte-identical across two builds |

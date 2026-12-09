@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "source_commit": "00198c2dc3af52d646a25ee7759f1443a2451340",
+  "source_commit": "de6b56b42f5597d59d560afa25dbe604e6f4b8e8",
   "source_fingerprint_version": 3,
-  "source_sha256": "d683df80891d70d80d2e4c2ddb7139b2b246771ae48de4e1f459973045d7b2d9",
+  "source_sha256": "3c860537752b829323ccb951c69e5b95f38769e3aaf4c54940c96a2568a0e3c8",
   "kernel_feature": "test-h03-audio-right",
   "runner": "tools/run_h03_audio.py --case right",
   "profile": "development-package; pc-q35-8.2/qemu64/TCG/1CPU/256MiB",
   "qemu_version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers",
-  "started_utc": "2026-12-09T10:06:32.045635+00:00",
-  "duration_s": 1.2481171480003468,
+  "started_utc": "2026-12-09T11:13:33.912739+00:00",
+  "duration_s": 1.3181259780012624,
   "observed_markers": [
     "BOOT:EBS_OK",
     "KERNEL:ENTRY",
@@ -61,7 +61,7 @@
     {
       "case": "bootstrap",
       "kernel_feature": "test-h03-audio-bootstrap",
-      "source_sha256": "d683df80891d70d80d2e4c2ddb7139b2b246771ae48de4e1f459973045d7b2d9",
+      "source_sha256": "3c860537752b829323ccb951c69e5b95f38769e3aaf4c54940c96a2568a0e3c8",
       "passed": true,
       "raw_qemu_exit": 33,
       "kernel_sha256": "54594f49a6818ceef336d1e7dc026ab544cc9e797802def6c6be58fbf441db71"
@@ -69,7 +69,7 @@
     {
       "case": "ipc",
       "kernel_feature": "test-h03-audio-ipc",
-      "source_sha256": "d683df80891d70d80d2e4c2ddb7139b2b246771ae48de4e1f459973045d7b2d9",
+      "source_sha256": "3c860537752b829323ccb951c69e5b95f38769e3aaf4c54940c96a2568a0e3c8",
       "passed": true,
       "raw_qemu_exit": 33,
       "kernel_sha256": "e4458f9cae5131739e6e79d8470f1a4b5982d08f87954c4e4c7d4b8547c6649d"
@@ -77,7 +77,7 @@
     {
       "case": "full",
       "kernel_feature": "test-h03-audio-full",
-      "source_sha256": "d683df80891d70d80d2e4c2ddb7139b2b246771ae48de4e1f459973045d7b2d9",
+      "source_sha256": "3c860537752b829323ccb951c69e5b95f38769e3aaf4c54940c96a2568a0e3c8",
       "passed": true,
       "raw_qemu_exit": 33,
       "kernel_sha256": "30604d1510272c8287ef87b4e0373f49daf2eea2a5e18729eadabc567d3c469b"
