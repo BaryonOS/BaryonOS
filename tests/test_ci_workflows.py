@@ -1018,6 +1018,14 @@ class WorkflowContractTests(unittest.TestCase):
                       preserve["with"]["path"].splitlines())
 
         system = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]
+        # Hosted TPM cases: CRB normal/absent plus the three B02 S7 anchor cases (#891).
+        tpm, = [step for step in system["steps"] if "tools/run_tpm.py" in step.get("run", "")]
+        self.assertEqual(re.findall(r"tools/run_tpm\.py --case (\S+)", tpm["run"]),
+                         ["normal", "absent", "anchor-extend", "anchor-conflict", "anchor-ambiguous"])
+        self.assertTrue(tpm["env"]["NOS_BUILD_DIR"].endswith("/build/tpm-ci"))
+        preserve_tpm, = [step for step in system["steps"]
+                         if step.get("uses") == "./.github/actions/preserve-evidence"]
+        self.assertIn("build/tpm-ci/tpm-*-report.json", preserve_tpm["with"]["path"].splitlines())
         tcp_steps = [step for step in system["steps"]
                      if "tools/test_tcp_system.py" in step.get("run", "")]
         self.assertEqual([step["run"] for step in tcp_steps], [
