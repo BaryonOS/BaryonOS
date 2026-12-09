@@ -9,6 +9,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 FEATURE = "test-h03-audio-bootstrap"
+IPC_FEATURE = "test-h03-audio-ipc"
+H03_FEATURES = {FEATURE, IPC_FEATURE}
 sys.path.insert(0, str(ROOT / "tools"))
 
 
@@ -16,6 +18,7 @@ class H03BootstrapIsolationTests(unittest.TestCase):
     def test_only_the_h03_test_profile_selects_capless_bootstrap(self) -> None:
         features = tomllib.loads((ROOT / "kernel/Cargo.toml").read_text())["features"]
         self.assertEqual(features[FEATURE], ["native-sdk-app"])
+        self.assertEqual(features[IPC_FEATURE], [FEATURE])
 
         def reaches_h03(name: str, seen: set[str]) -> bool:
             if name == FEATURE:
@@ -25,19 +28,17 @@ class H03BootstrapIsolationTests(unittest.TestCase):
             seen.add(name)
             return any(reaches_h03(dep, seen) for dep in features.get(name, ()) if dep in features)
 
-        for name in features:
-            if name != FEATURE:
-                self.assertFalse(reaches_h03(name, set()), name)
+        # CE3: exactly the two H03 TEST features reach the capless constructor.
+        self.assertEqual({name for name in features if reaches_h03(name, set())}, H03_FEATURES)
 
         spec = importlib.util.spec_from_file_location("h03_build_profiles", ROOT / "tools/build.py")
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        self.assertIn(FEATURE, module.KERNEL_FEATURES)
-        self.assertEqual(module.KERNEL_FEATURES.count(FEATURE), 1)
-        for profile in module.KERNEL_FEATURES:
-            if profile != FEATURE:
-                self.assertFalse(reaches_h03(profile, set()), profile)
+        for feature in H03_FEATURES:
+            self.assertEqual(module.KERNEL_FEATURES.count(feature), 1)
+        self.assertEqual({profile for profile in module.KERNEL_FEATURES
+                          if reaches_h03(profile, set())}, H03_FEATURES)
 
         kernel = ROOT / "kernel/src"
         callers = [path.relative_to(ROOT).as_posix() for path in kernel.rglob("*.rs")
