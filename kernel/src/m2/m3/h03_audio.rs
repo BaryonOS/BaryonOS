@@ -186,6 +186,9 @@ pub fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (
     if number != 0xC0 {
         return (Error::NoSys.code(), 0);
     }
+    if args[1..].iter().any(|&arg| arg != 0) {
+        return (Error::Invalid.code(), 0);
+    }
     let before = m4::observe_authority();
     let result = m4::engine().check_audio(state.processes[slot].pid, args[0]);
     let unchanged = before.matches_current();
@@ -766,6 +769,7 @@ mod ipc {
         const RESERVED: usize = 1;
         const DERIVE_ROW: usize = 2;
         const TRANSFER_ROW: usize = 3;
+        const UNUSED_ROW: usize = 4;
         const CLIENT_ROWS: usize = 6;
 
         /// Kernel bootstrap is the only issuer (B C2); a second create is
@@ -797,9 +801,10 @@ mod ipc {
             s.call(state, 0xC0, 0, 0, 0, BAD_HANDLE, 0, 0);
         }
 
-        /// Broker status, a reserved number, then derive and an ordinary-IPC
-        /// attachment of the AUDIO handle. The attachment uses its own tag, so
-        /// client 0's next receive on that endpoint proves it was not queued.
+        /// Broker status, a reserved number, a nonzero unused argument, then
+        /// derive and an ordinary-IPC attachment of the AUDIO handle. The
+        /// attachment uses its own tag, so client 0's next receive on that
+        /// endpoint proves it was not queued.
         pub fn broker_rows(state: &State, s: &mut Script, ordinary: u64) {
             let audio = plan().audio;
             let cap = Cap {
@@ -809,6 +814,7 @@ mod ipc {
             message(state, BROKER, AUDIO_CAP, TAG_AUDIO, b"AUDI", &[cap]);
             plan().marks[STATUS] = s.call(state, 0xC0, audio, 0, 0, 0, 0, 0);
             plan().marks[RESERVED] = s.call(state, 0xC1, audio, 0, 0, NOSYS, 0, 0);
+            plan().marks[UNUSED_ROW] = s.call(state, 0xC0, audio, 1, 0, INVALID, 0, 0);
             plan().marks[DERIVE_ROW] = s.call(state, 0x11, audio, AUDIO, 0, INVALID, 0, 0);
             plan().marks[TRANSFER_ROW] = s.send(state, ordinary, AUDIO_CAP, INVALID);
         }
@@ -818,7 +824,10 @@ mod ipc {
             let is = |r: Row, op: u64, arg1: u64, rax: i64| {
                 r.op == op && r.arg0 == p.audio && r.arg1 == arg1 && r.rax == rax
             };
-            if !is(row(STATUS), 0xC0, 0, 0) || !is(row(RESERVED), 0xC1, 0, NOSYS) {
+            if !is(row(STATUS), 0xC0, 0, 0)
+                || !is(row(RESERVED), 0xC1, 0, NOSYS)
+                || !is(row(UNUSED_ROW), 0xC0, 1, INVALID)
+            {
                 fail(b"STATUS_BINDING");
             }
             serial::write(b"H03:RIGHT:BROKER_STATUS:PASS\n");

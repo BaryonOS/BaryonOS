@@ -324,6 +324,32 @@ native cases are in the [A03 session kernel fixture](A03-SESSION-KERNEL-FIXTURE.
 | `0xD3` | `session_set_state` | handle, key, state (1 Active, 2 Locked), 0, 0, 0 | RDX=`unlock_epoch` | `SESSION_ISSUE` |
 | `0xD4` | `session_retire` | handle, key, 0, 0, 0, 0 | RDX=number of bound processes ended | `SESSION_ISSUE` |
 
+### H03-T3b AUDIO right (`test-h03-audio-right` profile)
+
+ADR-H-AUDIO-HW-OWNER-20261127 B1/B2 gives the audio output right the rights
+bit `AUDIO = 1 << 21` and the syscall block `0xC0`–`0xCF` (row 5 spec,
+[#564](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7547082468)).
+The single-CPU TEST profile `test-h03-audio-right` (row 3's IPC case plus the
+right) has `0xC0` only. The boot manifest is the only issuer: it creates one
+AUDIO object for the ring-3 broker through `create_audio`, and a second create
+returns `-7 Quota`. The right carries no `DERIVE`, `TRANSFER` or `REVOKE`, so
+`derive`, `bootstrap_delegate` and attachment to a message are refused with
+`-1 EINVAL`; close and broker exit end the object. AUDIO grants no DMA, MMIO,
+port I/O or device memory. Every other profile returns `-2 ENOSYS` for
+`0xC0`, and every profile does so for the reserved numbers `0xC1`–`0xCF`
+(PCM submit is a later row). The existing ABI version applies. Every unused
+argument must be 0, else `-1 EINVAL`.
+
+| No. | Name | Arguments (register order) | Result on success | Right |
+|---|---|---|---|---|
+| `0xC0` | `audio_status` | handle, 0, 0, 0, 0, 0 | RAX=0, RDX=0 | `AUDIO` |
+
+`audio_status` checks the handle through the engine only. A handle of another
+type returns `Type`, an unknown handle `BadHandle`. Every result, including
+success, leaves authority and queues unchanged; the kernel asserts this with
+the CE4 authority snapshot around the call. Native cases are in
+[h03-audio-right-20261209](../verification/h03-audio-right-20261209/README.md).
+
 ## 5. Capability and IPC model
 
 ### Handles and rights
