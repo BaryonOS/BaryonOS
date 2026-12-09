@@ -8,6 +8,7 @@ All inputs are pinned to the hashes recorded in docs/legal/j10-f2-ovmf-source.md
 any other input exits 1 without output.
 """
 import json, lzma, re, struct, sys, tarfile, uuid, hashlib
+from pathlib import Path
 
 FIRMWARE_SHA256 = "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083"
 SOURCE_TAR_SHA256 = "3986e42620845cf799ed2cc863fe97603a433e64842e335fe8f4746d9b3b5b21"
@@ -172,9 +173,9 @@ def flatten(vols, depth=0):
 
 def main():
     fd, tar, deb = sys.argv[1], sys.argv[2], sys.argv[3]
-    data = open(fd, "rb").read()
-    tar_sha = hashlib.sha256(open(tar, "rb").read()).hexdigest()
-    deb_sha = hashlib.sha256(open(deb, "rb").read()).hexdigest()
+    data = Path(fd).read_bytes()
+    tar_sha = hashlib.sha256(Path(tar).read_bytes()).hexdigest()
+    deb_sha = hashlib.sha256(Path(deb).read_bytes()).hexdigest()
     if (hashlib.sha256(data).hexdigest(), tar_sha, deb_sha) != (FIRMWARE_SHA256, SOURCE_TAR_SHA256, DEBIAN_TAR_SHA256):
         sys.exit("input hash differs from the F2 record")
     vols = []
