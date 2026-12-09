@@ -341,7 +341,7 @@ def generated_keys() -> list[bytes]:
     der, pkcs8, sec1 = serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, \
         serialization.PrivateFormat.TraditionalOpenSSL
     none = serialization.NoEncryption()
-    ec_key, rsa_key = ec.generate_private_key(ec.SECP256R1()), rsa.generate_private_key(65537, 1024)
+    ec_key, rsa_key = ec.generate_private_key(ec.SECP256R1()), rsa.generate_private_key(65537, 2048)
     return [DER_PKCS8, ed25519.Ed25519PrivateKey.generate().private_bytes(der, pkcs8, none),
             ec_key.private_bytes(der, pkcs8, none), ec_key.private_bytes(der, sec1, none),
             rsa_key.private_bytes(der, pkcs8, none), rsa_key.private_bytes(der, sec1, none)]
@@ -367,7 +367,7 @@ class FileRules(unittest.TestCase):
             cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
                     .serial_number(1).not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1))
                     .sign(key, hashes.SHA256()))
-            rsa_public = rsa.generate_private_key(65537, 1024).public_key()
+            rsa_public = rsa.generate_private_key(65537, 2048).public_key()
             samples += [cert.public_bytes(serialization.Encoding.DER),
                         key.public_key().public_bytes(serialization.Encoding.DER,
                                                       serialization.PublicFormat.SubjectPublicKeyInfo),
