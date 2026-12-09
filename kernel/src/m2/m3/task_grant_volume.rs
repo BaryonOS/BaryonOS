@@ -27,6 +27,8 @@
 //! sessions; the broker holds `SESSION_OBSERVE` only. See `mod ks`.
 //! This module replaces `system` via a path attribute in m3.rs.
 use super::*;
+#[cfg(feature = "test-task-grant-volume-ask")]
+use capability_core::Message;
 use capability_core::{
     BlockScope, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, MAX_PROCESSES, RECV, SEND,
     SESSION_ACTIVE, SESSION_ISSUE, SESSION_OBSERVE,
@@ -121,9 +123,26 @@ const SESSION_MISMATCH: u64 = 272;
 /// Client words in ask mode: the ask flag and `OP_ASK` statuses.
 const ASK_FLAG: u64 = 80;
 const ASK_STATUS: u64 = 344;
-/// Kernel-counted broker `session_of` calls on the helper's manifest PID.
+/// Kernel-counted broker `session_of` calls on the helper's manifest PID,
+/// split by path (B n1 on #920). The request path is the first query after
+/// each received helper message (one per request, `decide` or `ask`); every
+/// other one is a dialog re-query (`Dialog::tick`, `decide`, the commit),
+/// whose number depends on how many PIT ticks pass before the DECISION.
 #[cfg(feature = "test-task-grant-volume-ask")]
 static N7_HELPER_OF: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "test-task-grant-volume-ask")]
+static N7_HELPER_DIALOG_OF: AtomicU64 = AtomicU64::new(0);
+/// Sender PID of the broker's last kernel-delivered message, while no
+/// helper query has followed it yet; 0 once one has.
+#[cfg(feature = "test-task-grant-volume-ask")]
+static N7_LAST_FROM: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(feature = "test-task-grant-volume-ask")]
+pub(super) fn n7_received(slot: usize, message: &Message) {
+    if slot == BROKER {
+        N7_LAST_FROM.store(message.sender_pid, Ordering::Relaxed);
+    }
+}
 
 #[cfg(feature = "test-task-grant-volume-ask")]
 pub(super) fn n7_count(s: &State, slot: usize, number: u64, args: [u64; 6], rax: i64) {
@@ -132,7 +151,12 @@ pub(super) fn n7_count(s: &State, slot: usize, number: u64, args: [u64; 6], rax:
         && args[1] == s.processes[HELPER].pid
         && rax == 0
     {
-        N7_HELPER_OF.fetch_add(1, Ordering::Relaxed);
+        if N7_LAST_FROM.swap(0, Ordering::Relaxed) == s.processes[HELPER].pid {
+            &N7_HELPER_OF
+        } else {
+            &N7_HELPER_DIALOG_OF
+        }
+        .fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -784,16 +808,13 @@ fn ask_evidence(s: &State, owner: ClientEvidence, helper: ClientEvidence) {
         // ask adds one. Counted in the kernel syscall path, not by ring 3.
         let helper_of = N7_HELPER_OF.load(Ordering::Relaxed);
         print_number(b"TASKGRANT:N7_HELPER_SESSION_OF:", helper_of);
-        // N9 ask: the dialog decision and commit query the helper's binding
-        // again, a tick-dependent number of times; one per request still holds.
-        require(
-            if ASK_SAME {
-                helper_of >= 5
-            } else {
-                helper_of == 5
-            },
-            b"N7_SESSION_OF",
+        // N9 ask: `Dialog::tick`, the decision and the commit re-query the
+        // helper's binding a tick-dependent number of times, counted apart.
+        print_number(
+            b"TASKGRANT:N7_HELPER_DIALOG_SESSION_OF:",
+            N7_HELPER_DIALOG_OF.load(Ordering::Relaxed),
         );
+        require(helper_of == 5, b"N7_SESSION_OF");
     }
 }
 

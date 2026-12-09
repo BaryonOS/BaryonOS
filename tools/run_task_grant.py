@@ -184,6 +184,8 @@ SERVE_CALLS = "TASKGRANT:SESSION_SERVE_CALLS:"
 # Timeout case only: the TEST deadline, printed so the evidence labels it.
 TEST_DEADLINE = "TASKGRANT:ASK_TEST_DEADLINE_TICKS:"
 N7_HELPER_OF = "TASKGRANT:N7_HELPER_SESSION_OF:"
+# Ask cases: the dialog path's own count, recorded, not bounded (tick-dependent).
+N7_HELPER_DIALOG_OF = "TASKGRANT:N7_HELPER_DIALOG_SESSION_OF:"
 # N9 only: 1 when the owner was still live as the helper exited.
 N9_OWNER_LIVE = "TASKGRANT:N9_OWNER_LIVE_AT_HELPER_EXIT:"
 OWNER = "TASKGRANT:OWNER_COUNTER:"
@@ -305,16 +307,15 @@ def main() -> int:
                 raise ValueError("session probe markers outside volume-session-observe")
             expected_numbers = (KS_NUMBERS if ks else
                                 VOLUME_NUMBERS | ({SERVE_CALLS} if probe else set())
-                                | ({N7_HELPER_OF} if args.case in ASK_CASES else set())
+                                | ({N7_HELPER_OF, N7_HELPER_DIALOG_OF} if args.case in ASK_CASES else set())
                                 | ({TEST_DEADLINE} if args.case == "volume-ask-timeout" else set())
                                 | ({N9_OWNER_LIVE} if args.case in N9_CASES else set())
                                 if volume else {OWNER, HELPER})
             if set(numbers) != expected_numbers:
                 raise ValueError("unexpected numeric evidence labels")
-            # N9 ask: the dialog decision re-queries the helper's binding a
-            # tick-dependent number of times; one query per request still holds.
-            n7_ok = (lambda n: n >= 5) if args.case == "volume-ask-helper-same-session" else (lambda n: n == 5)
-            if args.case in ASK_CASES and not n7_ok(numbers[N7_HELPER_OF]):
+            # The request path queries the helper's binding exactly once per
+            # request; the dialog path's re-queries are counted apart (B n1).
+            if args.case in ASK_CASES and numbers[N7_HELPER_OF] != 5:
                 raise ValueError("N7 helper session_of count mismatch")
             if structural != required:
                 raise ValueError("task-grant evidence sequence mismatch")

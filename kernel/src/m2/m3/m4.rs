@@ -317,6 +317,8 @@ fn dispatch(
                 assert!(bytes[64 + length as usize..].iter().all(|byte| *byte == 0));
                 #[cfg(all(feature = "milestone-m6a", not(feature = "native-system")))]
                 super::m5::received(state, slot, args[0], &message);
+                #[cfg(feature = "test-task-grant-volume-ask")]
+                super::system::n7_received(slot, &message);
                 Ok(length)
             }
         }

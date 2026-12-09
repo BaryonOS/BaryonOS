@@ -74,6 +74,8 @@ class FixtureProfileTests(unittest.TestCase):
             else:
                 self.assertNotIn(run_task_grant.N7_ASK, markers)
         self.assertEqual(run_task_grant.N7_HELPER_OF, "TASKGRANT:N7_HELPER_SESSION_OF:")
+        self.assertEqual(run_task_grant.N7_HELPER_DIALOG_OF,
+                         "TASKGRANT:N7_HELPER_DIALOG_SESSION_OF:")
 
     def test_n7a_unowned_is_an_exclusive_ask_leaf(self):
         """B1 (#536): N7a changes only the owner word; its marker belongs to one
