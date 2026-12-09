@@ -2,8 +2,9 @@
 
 pub const PAGE_SIZE: u64 = 4096;
 pub const ADDRESS_LIMIT: u64 = 1 << 30;
-/// Bound for the firmware-placed loader image only: the kernel never maps,
-/// reads or frees it, so the x86-64 physical-address ceiling (52 bits) applies.
+/// Wire bound for the firmware-placed loader image only (x86-64 physical-address
+/// ceiling, 52 bits). This fixes M1 only: the M2+ kernels still identity-map every
+/// retained range, and `map_kind` stops above 2 GiB (1 GiB with `native-smp`).
 pub const LOADER_LIMIT: u64 = 1 << 52;
 pub const KERNEL_START: u64 = 0x0200_0000;
 pub const KERNEL_LEN: u64 = 0x0100_0000;
