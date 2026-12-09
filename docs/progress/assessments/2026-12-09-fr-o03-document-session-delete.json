@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "b31bd2e02db6416e5ff28e78c51ae52bcc09f5e4",
+  "assessment_basis": "branch_head",
+  "branch": "s/document-session-delete",
+  "task": "FR-O03 document-session API: delete, Recently deleted list, undelete and purge over the volume service, with a narrow VERSION_STAT change that names only the version a DELETE pushed",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. DocumentSession gains delete (DELETE 7), deleted() (own slots whose DELETE kept content, with name and deletion stamp), undelete (RESTORE 10 selector 1, then reload) and purge (PURGE 11, deleted slots only). VERSION_STAT now answers selector 1 on an own absent slot with history; older versions stay unnamed (R2), another domain gets Access, a purged slot NotFound, and archive output is unchanged because archive writers ask absent slots for selector 0 only. Host tests only. Open: B Security Floor review of the widened read path, U's Materiaal UI, the native runner leg (delete, cold reopen, restore, exact bytes; purge, save, chunk reuse) and FR-O03 acceptance."
+}
