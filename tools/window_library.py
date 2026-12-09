@@ -33,11 +33,12 @@ READONLY_PHASES = ("readonly-list", "readonly-opened", "readonly-organize-denied
                    "readonly-renamed", "readonly-rename-save-denied", "readonly-rename-restored")
 READONLY_FEATURE = "test-window-session-readonly"
 # U03 client read-only mode (#889): the client refuses edits itself, so no write
-# reaches the service. shortcut: stops after the refused save because the native
-# ERRORS after F2 and Ctrl+G are not yet traced by U; add the rename/organize
-# frames (already in the host oracle) once U publishes those values.
+# reaches the service. F2 and Ctrl+G refusals present no new frame, so their
+# ERRORS (3, 4) first appear on the frame after Esc (U trace, #494 c7547113082).
 READONLY_MODE_PHASES = ("readonly-mode-list", "readonly-mode-opened",
                         "readonly-mode-typing-refused", "readonly-mode-save-refused")
+# No host frame exists for the list after Esc; it is checked by counters only.
+READONLY_MODE_ERRORS = 4
 READONLY_MODE_FEATURE = "test-window-session-readonly-mode"
 WRITABLE_FEATURE = "native-window-session-probe"
 # One refused organize, one refused content save and one refused rename-then-save,
@@ -47,7 +48,7 @@ DENIED_ERRORS = 3
 
 def walkthrough(*, key, wait, cold: bool, readonly: bool = False, readonly_mode: bool = False) -> None:
     """Real keys only. Every checkpoint requires its entire exact app image."""
-    def checkpoint(name, *, contents=None, dirty=None, saves=None, errors=0):
+    def checkpoint(name, *, contents=None, dirty=None, saves=None, errors=0, oracle=True):
         def ready(raw, state):
             if not all(state.values()):
                 return False
@@ -62,7 +63,7 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False, readonly_mode:
                 return False
             return ((dirty is None or current["DIRTY"] == dirty)
                     and (saves is None or current["SAVE_ACKS"] == saves))
-        return wait(name, ready, name)
+        return wait(name, ready, name if oracle else None)
 
     def text(value):
         for character in value:
@@ -86,6 +87,9 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False, readonly_mode:
         checkpoint("readonly-mode-typing-refused", contents=ORIGINAL, dirty=0, saves=0, errors=1)
         key("ctrl", "s")
         checkpoint("readonly-mode-save-refused", contents=ORIGINAL, dirty=0, saves=0, errors=2)
+        key("f2"); key("ctrl", "g"); key("esc")
+        checkpoint("readonly-mode-rename-organize-refused", dirty=0, saves=0,
+                   errors=READONLY_MODE_ERRORS, oracle=False)
         return
     if readonly:
         # Every write below is a real keystroke the volume service must refuse; the

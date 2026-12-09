@@ -224,15 +224,17 @@ class LibraryEvidenceTests(unittest.TestCase):
     def test_readonly_mode_walkthrough_refuses_locally_and_keeps_the_draft_clean(self):
         phases, keys, predicates = [], [], {}
 
+        oracles = []
+
         def wait(name, predicate, oracle):
-            self.assertEqual(name, oracle)
             phases.append(name)
+            oracles.append(oracle)
             predicates[name] = predicate
 
         library.walkthrough(key=lambda *chord: keys.append(chord), wait=wait, cold=False, readonly_mode=True)
-        self.assertEqual(tuple(phases), library.READONLY_MODE_PHASES)
-        self.assertNotIn(("f2",), keys)  # F2/Ctrl+G ERRORS are not traced natively yet
-        self.assertNotIn(("ctrl", "g"), keys)
+        self.assertEqual(tuple(phases[:4]), library.READONLY_MODE_PHASES)
+        self.assertEqual(oracles, list(library.READONLY_MODE_PHASES) + [None])  # no host frame after Esc
+        self.assertEqual(keys[-3:], [("f2",), ("ctrl", "g"), ("esc",)])
         self.assertNotIn(("f10",), keys)
 
         def state(errors, dirty, contents=library.ORIGINAL):
@@ -249,6 +251,13 @@ class LibraryEvidenceTests(unittest.TestCase):
         saved = predicates["readonly-mode-save-refused"]
         self.assertTrue(saved(b"", state(2, 0)))
         self.assertFalse(saved(b"", state(1, 0)))
+        # F2/Ctrl+G show no frame: ERRORS 3 is never a checkpoint, 4 appears after Esc.
+        listed = predicates["readonly-mode-rename-organize-refused"]
+        self.assertFalse(listed(b"", state(3, 0)))
+        self.assertTrue(listed(b"", state(library.READONLY_MODE_ERRORS, 0)))
+        self.assertFalse(listed(b"", state(library.READONLY_MODE_ERRORS, 1)))
+        with self.assertRaises(ValueError):
+            listed(b"", state(library.READONLY_MODE_ERRORS + 1, 0))
 
     def test_readonly_mode_oracle_needs_client_mode_no_service_refusal_and_reads(self):
         serial = b"".join(b"WINDOW:%s:%020d\n" % (name.encode(), value) for name, value in (
