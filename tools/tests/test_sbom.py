@@ -10,12 +10,13 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import ROOT  # noqa: E402
-from sbom import FONT_ATLASES, LICENCE_RECORD, SbomError, build, record_licences  # noqa: E402
+from sbom import FONT_ATLASES, LICENCE_RECORD, SbomError, build, bundle, record_licences  # noqa: E402
 
 A = "a" * 64
 B = "b" * 64
@@ -215,6 +216,47 @@ class Checkout(unittest.TestCase):
         self.assertGreater(len(recorded), 100)
         fonts = {c["name"]: c["licenses"][0]["expression"] for c in first["components"] if c["type"] == "file"}
         self.assertEqual(fonts, {"open-sans-atlas.rle": "Apache-2.0", "inter-atlas.rle": "OFL-1.1"})
+
+
+class Bundle(unittest.TestCase):
+    FILES = {"OVMF_CODE.fd": b"code", "OVMF_VARS.template.fd": b"vars", "bios-256k.bin": b"bios",
+             "VGA.rom": b"vga", "licenses/OVMF-COPYRIGHT": b"o", "licenses/SeaBIOS-COPYRIGHT": b"s",
+             "esp/kernel.elf": b"k", "esp/EFI/BOOT/BOOTX64.EFI": b"l", "Start-NieuwOS.ps1": b"p"}
+
+    def zip(self, files: dict[str, bytes], edit=lambda manifest: None) -> Path:
+        manifest = {"source_commit": "c" * 40, "source_sha256": A, "kernel_feature": "f",
+                    "firmware": {"ovmf_package_version": "2024.02-2ubuntu0.10", "seabios_package_version": "1.16.3-2"},
+                    "files": {n: {"sha256": hashlib.sha256(d).hexdigest(), "size_bytes": len(d)} for n, d in files.items()}}
+        edit(manifest)
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "bundle.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in {**files, "manifest.json": json.dumps(manifest).encode()}.items():
+                archive.writestr(name, data)
+        return path
+
+    def test_full_and_ovmf_only_bundles(self):
+        sbom = bundle(self.zip(self.FILES))
+        firmware = {c["name"]: (c["group"], c["version"]) for c in sbom["components"] if c["type"] == "firmware"}
+        self.assertEqual(firmware["OVMF_CODE.fd"], ("ovmf", "2024.02-2ubuntu0.10"))
+        self.assertEqual(firmware["VGA.rom"], ("seabios", "1.16.3-2"))
+        self.assertEqual(len(sbom["components"]), len(self.FILES))
+        self.assertEqual(sbom["metadata"]["component"]["version"], "c" * 40)
+        ovmf_only = {n: d for n, d in self.FILES.items() if "SeaBIOS" not in n and n not in ("bios-256k.bin", "VGA.rom")}
+        sbom = bundle(self.zip(ovmf_only, lambda m: m["firmware"].pop("seabios_package_version")))
+        self.assertEqual({c["group"] for c in sbom["components"] if c["type"] == "firmware"}, {"ovmf"})
+
+    def test_fails_closed(self):
+        cases = {
+            "unclassified": self.zip({**self.FILES, "model.gguf": b"weights"}),
+            "hash": self.zip(self.FILES, lambda m: m["files"]["VGA.rom"].update(sha256=B)),
+            "unlisted": self.zip(self.FILES, lambda m: m["files"].pop("esp/kernel.elf")),
+            "version": self.zip(self.FILES, lambda m: m["firmware"].pop("seabios_package_version")),
+            "notice": self.zip({n: d for n, d in self.FILES.items() if n != "licenses/OVMF-COPYRIGHT"}),
+            "commit": self.zip(self.FILES, lambda m: m.update(source_commit="HEAD")),
+        }
+        for case, path in cases.items():
+            with self.subTest(case), self.assertRaises(SbomError):
+                bundle(path)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,13 @@ guessed; a record whose SHA-256 differs from the lockfile is refused.
 Tools, firmware, fonts and models are not covered yet (R03 item 2).
 Every input is read from the git tree of the recorded commit, never from the
 working tree, so the recorded version binds the hashed content.
+
+`--bundle ZIP` instead describes one Windows QEMU test bundle (R03 item 3): every
+entry, hashed from the ZIP, must match its manifest.json record exactly, and every
+file must carry a role in BUNDLE_ROLES. An unclassified file (model weights, say)
+fails closed, so the closed, classified file list is what shows the bundle ships
+no model. Firmware takes its package version from the manifest and names its
+licence notice; no SPDX licence is asserted for it before J's review.
 """
 from __future__ import annotations
 
@@ -29,6 +36,7 @@ import subprocess
 import sys
 import tarfile
 import tomllib
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -44,6 +52,21 @@ FONT_ATLASES = {
     "ui/graphics/assets/open-sans-atlas.rle": "ui/graphics/assets/font-provenance.json",
     "ui/graphics/assets/inter-atlas.rle": "ui/graphics/assets/inter-atlas-provenance.json",
 }
+# Every file tools/package_windows_qemu.py may put in a bundle, by role.
+FIRMWARE = {  # file -> (package, manifest firmware version key, licence notice)
+    "OVMF_CODE.fd": ("ovmf", "ovmf_package_version", "licenses/OVMF-COPYRIGHT"),
+    "OVMF_VARS.template.fd": ("ovmf", "ovmf_package_version", "licenses/OVMF-COPYRIGHT"),
+    "bios-256k.bin": ("seabios", "seabios_package_version", "licenses/SeaBIOS-COPYRIGHT"),
+    "VGA.rom": ("seabios", "seabios_package_version", "licenses/SeaBIOS-COPYRIGHT"),
+}
+BUNDLE_ROLES = {
+    **{name: "firmware" for name in FIRMWARE},
+    "esp/kernel.elf": "first-party build", "esp/EFI/BOOT/BOOTX64.EFI": "first-party build",
+    "Start-NieuwOS.ps1": "first-party launcher", "Acceleration.ps1": "first-party launcher",
+    "README.md": "first-party documentation", "volume.empty.img": "generated empty volume",
+}
+BUNDLE_NOTICE_DIR = "licenses/"
+MAX_MANIFEST_BYTES = 4 * 1024 * 1024
 
 
 class SbomError(ValueError):
@@ -292,16 +315,88 @@ def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
     }
 
 
+def bundle(path: Path) -> dict:
+    """CycloneDX SBOM of one Windows QEMU test bundle; see the module docstring."""
+    try:
+        data = path.read_bytes()
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except (OSError, zipfile.BadZipFile) as error:
+        raise SbomError(f"{path.name}: unreadable ZIP ({error})") from error
+    entries: dict[str, zipfile.ZipInfo] = {}
+    for info in archive.infolist():
+        if info.is_dir() or info.filename in entries:
+            raise SbomError(f"{path.name}: directory or duplicate entry {info.filename!r}")
+        entries[info.filename] = info
+    if "manifest.json" not in entries or entries["manifest.json"].file_size > MAX_MANIFEST_BYTES:
+        raise SbomError(f"{path.name}: missing or oversized manifest.json")
+    try:
+        manifest = json.loads(archive.read("manifest.json"))
+        files, firmware = dict(manifest["files"]), dict(manifest["firmware"])
+        commit, source = manifest["source_commit"], manifest["source_sha256"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise SbomError(f"{path.name}: malformed manifest.json") from error
+    if not (isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit)
+            and isinstance(source, str) and HEX64.fullmatch(source)):
+        raise SbomError(f"{path.name}: manifest lacks a source commit or source SHA-256")
+    names = set(entries) - {"manifest.json"}
+    if set(files) != names:
+        raise SbomError(f"{path.name}: ZIP entries and manifest files differ: {sorted(names ^ set(files))}")
+    components = []
+    for name in sorted(names):
+        info, record = entries[name], files[name]
+        role = "licence notice" if name.startswith(BUNDLE_NOTICE_DIR) else BUNDLE_ROLES.get(name)
+        if role is None or (role == "licence notice" and info.file_size > 1024 * 1024):
+            raise SbomError(f"{path.name}: unclassified file {name!r}; a model or other component needs a role first")
+        if not isinstance(record, dict) or record.get("size_bytes") != info.file_size:
+            raise SbomError(f"{path.name}: {name} size differs from its manifest record")
+        digest = hashlib.sha256(archive.read(info)).hexdigest()
+        if record.get("sha256") != digest:
+            raise SbomError(f"{path.name}: {name} SHA-256 differs from its manifest record")
+        component = {"type": "file", "bom-ref": f"bundle:{name}", "name": name,
+                     "hashes": [{"alg": "SHA-256", "content": digest}],
+                     "properties": [{"name": "baryon:role", "value": role}]}
+        if name in FIRMWARE:
+            package, key, notice = FIRMWARE[name]
+            version = firmware.get(key)
+            if not (isinstance(version, str) and version) or notice not in names:
+                raise SbomError(f"{path.name}: {name} lacks its {key} or {notice}")
+            component.update(type="firmware", group=package, version=version)
+            component["properties"].append({"name": "baryon:licence-notice", "value": notice})
+        components.append(component)
+    return {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.5",
+        "version": 1,
+        "metadata": {
+            "component": {"type": "application", "bom-ref": "bundle", "name": path.name, "version": commit,
+                          "hashes": [{"alg": "SHA-256", "content": hashlib.sha256(data).hexdigest()}]},
+            "properties": [
+                {"name": "baryon:scope", "value": "one Windows QEMU test bundle; closed, classified file list"},
+                {"name": "baryon:source-sha256", "value": source},
+                {"name": "baryon:kernel-feature", "value": str(manifest.get("kernel_feature", ""))},
+                {"name": "baryon:models", "value": "none: no bundle file has a model role"},
+                {"name": "baryon:not-covered", "value": "crates linked into esp/kernel.elf and BOOTX64.EFI "
+                 "(repository SBOM, a lockfile superset); modules and licences inside the firmware images "
+                 "(J review); the QEMU binary, which the bundle does not ship"},
+            ],
+        },
+        "components": components,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--output", type=Path, help="write the SBOM here instead of stdout")
     parser.add_argument("--source-commit", help="git revision to read every input from (default: HEAD)")
     parser.add_argument("--record-licences", type=Path, metavar="CRATE_CACHE",
                         help=f"write the {LICENCE_RECORD} record from this .crate cache instead of the SBOM")
+    parser.add_argument("--bundle", type=Path, metavar="ZIP",
+                        help="describe this Windows QEMU test bundle instead of the repository")
     args = parser.parse_args(argv)
     try:
         data = (record_licences(args.record_licences, source_commit=args.source_commit)
-                if args.record_licences else build(source_commit=args.source_commit))
+                if args.record_licences else bundle(args.bundle) if args.bundle
+                else build(source_commit=args.source_commit))
         text = json.dumps(data, indent=2, sort_keys=True) + "\n"
     except SbomError as error:
         print(f"sbom: {error}", file=sys.stderr)
