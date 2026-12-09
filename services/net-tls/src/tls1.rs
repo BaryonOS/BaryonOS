@@ -219,13 +219,16 @@ impl<C: Connector, P: Policy> Service<C, P> {
 
     /// Admits a new consumer instance. Only the supervisor that started it
     /// calls this; owner words are per-instance, so a restart registers anew.
+    /// An identity that is still registered is refused, so a reused identity
+    /// can never inherit live tokens.
     pub fn register(&mut self, owner: u64) -> Result<(), Status> {
         if owner == 0 {
             return Err(Status::Unregistered);
         }
-        if !self.owners.contains(&owner) {
-            self.owners.push(owner);
+        if self.owners.contains(&owner) {
+            return Err(Status::Refused);
         }
+        self.owners.push(owner);
         Ok(())
     }
 

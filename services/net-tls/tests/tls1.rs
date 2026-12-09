@@ -280,7 +280,13 @@ fn a_restarted_consumer_is_a_new_owner_and_its_predecessor_tokens_are_retired() 
     assert_eq!(w.borrow().close_notify, 1);
     assert_eq!(s.send(A, old, b"x"), Err(Status::Unregistered));
     assert_eq!(s.register(0), Err(Status::Unregistered));
+    assert_eq!(
+        s.register(B),
+        Err(Status::Refused),
+        "a live identity is never re-admitted"
+    );
     assert_eq!(s.register(A2), Ok(()));
+    assert_eq!(s.register(A2), Err(Status::Refused));
     assert_eq!(s.send(A2, old, b"x"), Err(Status::InvalidToken));
     let (new, _) = s.open(A2, nz(1)).unwrap();
     assert_eq!(new.id() >> 32, old.id() >> 32, "the retired slot is reused");
