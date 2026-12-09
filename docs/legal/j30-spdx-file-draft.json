@@ -1,0 +1,1723 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "BaryonOS selected Windows QEMU image \u2014 incomplete file and component inventory",
+  "documentNamespace": "https://github.com/BaryonOS/BaryonOS/spdxdocs/j30-noncargo-draft-ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf",
+  "creationInfo": {
+    "created": "2026-12-04T09:02:30Z",
+    "creators": [
+      "Tool: BaryonOS Specialist J file inventory 1.0"
+    ],
+    "comment": "Internal draft; Cargo packages are reachability candidates, four firmware/font components have exact-byte evidence, and full inclusion, original licence texts and distribution verdict remain open."
+  },
+  "documentDescribes": [
+    "SPDXRef-SelectedImagePackage"
+  ],
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-SelectedImagePackage",
+      "name": "NieuwOS-Testversie-Windows-QEMU.zip",
+      "packageFileName": "NieuwOS-Testversie-Windows-QEMU.zip",
+      "versionInfo": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": true,
+      "hasFiles": [
+        "SPDXRef-File-fe8d1496facfeaa6",
+        "SPDXRef-File-0d0acb98dd510f18",
+        "SPDXRef-File-64c889ea3ac8d886",
+        "SPDXRef-File-b335630551682c19",
+        "SPDXRef-File-22986f5d19feec9d",
+        "SPDXRef-File-43d2a4c7796fa349",
+        "SPDXRef-File-3f3d6bdcf843dc37",
+        "SPDXRef-File-1eab642beca5a24c",
+        "SPDXRef-File-5d7aa1d09aa8efed",
+        "SPDXRef-File-e37beb5a3d1b098d",
+        "SPDXRef-File-558d2868792349ca",
+        "SPDXRef-File-ad763bc4f41e8a36",
+        "SPDXRef-File-3790abc48ece203d",
+        "SPDXRef-File-2542b99bc3d8fafc",
+        "SPDXRef-File-db42661d4914736b",
+        "SPDXRef-File-fbe7036494a22cf0",
+        "SPDXRef-File-402e6c9a2328a52e",
+        "SPDXRef-File-80a967b8d67cd557",
+        "SPDXRef-File-ffa5b716b5a57837",
+        "SPDXRef-File-0580ac6aeff3e318"
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "File-level draft only; the Rust, firmware and asset component inventory is incomplete and is not a release approval."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-0c461702dd7574db",
+      "name": "block-protocol",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from kernel; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest services/block/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-aa6026056f323bb3",
+      "name": "boot-protocol",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from kernel, loader; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest crates/boot-protocol/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-8bc59aab9d4f1767",
+      "name": "capability-core",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from kernel; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest crates/capability-core/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-89de226aa663c556",
+      "name": "catalog-core",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from materiaal-app, volume-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest services/catalog/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-a20ad2019c914a35",
+      "name": "elf-loader-core",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from loader; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest crates/elf-loader-core/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-29c68e8451ff5374",
+      "name": "kernel-core",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from kernel; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest crates/kernel-core/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-f656cde964f2f553",
+      "name": "keyring-core",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest services/keyring/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-2b321c962fdeda8e",
+      "name": "nieuw-os-catalog-client",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from materiaal-app; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest sdk/catalog-client/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-8acc8389232d63c7",
+      "name": "nieuw-os-display-client",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from desktop-init, input-source-and-policy, kernel, native-compositor; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest sdk/display-client/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-2a10d1d786603872",
+      "name": "nieuw-os-document-session",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from materiaal-app; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest sdk/document-session/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-768841f7f57f305d",
+      "name": "nieuw-os-graphics",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from materiaal-app, native-compositor; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest ui/graphics/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-d052904225d97625",
+      "name": "nieuw-os-input-client",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from materiaal-app; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest sdk/input-client/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-2b5386cce67978d4",
+      "name": "nieuw-os-input-core",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from desktop-init, input-source-and-policy, materiaal-app, native-compositor; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest services/input-core/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-bc93861331e77c48",
+      "name": "nieuw-os-keyring-example",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest sdk/examples/keyring/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-7e48dfbbdb2923ce",
+      "name": "nieuw-os-materiaal",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from materiaal-app; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest ui/native/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-ede59eda6d037d08",
+      "name": "nieuw-os-materiaal-app",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from materiaal-app; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest sdk/examples/materiaal/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-92bbcb8222da2737",
+      "name": "nieuw-os-native-compositor",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from native-compositor; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest sdk/examples/compositor/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-921c3a571a633da4",
+      "name": "nieuw-os-native-desktop-init",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from desktop-init; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest sdk/examples/desktop-init/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-60234903e02ba486",
+      "name": "nieuw-os-native-input-service",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from desktop-init, input-source-and-policy, native-compositor; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest sdk/examples/input-service/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-e2d2000b0003ba3c",
+      "name": "nieuw-os-ps2",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from kernel; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest drivers/ps2/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-1dd0f6285880c92e",
+      "name": "nieuw-os-sdk-runtime",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from desktop-init, input-source-and-policy, keyring-service, materiaal-app, native-compositor, volume-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest sdk/runtime/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-e55d123d5c27a66e",
+      "name": "nieuw-os-surface-protocol",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from materiaal-app, native-compositor; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest ui/surface-protocol/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-5203f3695676d632",
+      "name": "nieuw-os-usb-core",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from desktop-init, input-source-and-policy, materiaal-app, native-compositor; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest drivers/usb/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-de57f13918b28d2c",
+      "name": "nieuw-os-volume-docs-example",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from volume-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest sdk/examples/volume-docs/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-f036ebd575c16178",
+      "name": "os-kernel",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from kernel; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest kernel/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-2e31a85ab414a4b4",
+      "name": "os-loader",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from loader; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest boot/loader/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-8a01700ed79a2ae4",
+      "name": "smp-lock",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from kernel; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest crates/smp-lock/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-d626764a7eeb1a43",
+      "name": "ui-core",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from desktop-init, input-source-and-policy, materiaal-app, native-compositor; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest crates/ui-core/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-7ecc63651a1510cd",
+      "name": "virtio-blk-driver",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from kernel; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest drivers/virtio-blk/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-bbab90d9e382c6d7",
+      "name": "virtio-core",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from kernel; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest crates/virtio-core/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-e40c6dcef09e772e",
+      "name": "virtio-rng-driver",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from kernel; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest drivers/virtio-rng/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-62bd6a246f775031",
+      "name": "volume-core",
+      "versionInfo": "0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from materiaal-app, volume-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Project manifest services/volume/Cargo.toml.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-918d6e61406a88db",
+      "name": "aead",
+      "versionInfo": "0.6.1",
+      "downloadLocation": "https://crates.io/api/v1/crates/aead/0.6.1/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "aead-0.6.1.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-63b891049df00e6c",
+      "name": "block-buffer",
+      "versionInfo": "0.12.1",
+      "downloadLocation": "https://crates.io/api/v1/crates/block-buffer/0.12.1/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "block-buffer-0.12.1.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-e17e62d993c1ccb9",
+      "name": "cfg-if",
+      "versionInfo": "1.0.5",
+      "downloadLocation": "https://crates.io/api/v1/crates/cfg-if/1.0.5/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "cfg-if-1.0.5.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-250e3952d264ef99",
+      "name": "chacha20",
+      "versionInfo": "0.10.2",
+      "downloadLocation": "https://crates.io/api/v1/crates/chacha20/0.10.2/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "chacha20-0.10.2.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-8f159d16d9af7a60",
+      "name": "chacha20poly1305",
+      "versionInfo": "0.11.0",
+      "downloadLocation": "https://crates.io/api/v1/crates/chacha20poly1305/0.11.0/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0 OR MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "chacha20poly1305-0.11.0.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-9a4ee7ad20f62957",
+      "name": "cipher",
+      "versionInfo": "0.5.2",
+      "downloadLocation": "https://crates.io/api/v1/crates/cipher/0.5.2/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "cipher-0.5.2.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-b5dadbe3649dc0b8",
+      "name": "cmov",
+      "versionInfo": "0.5.4",
+      "downloadLocation": "https://crates.io/api/v1/crates/cmov/0.5.4/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0 OR MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "cmov-0.5.4.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-6bcba01c75677ae1",
+      "name": "cpufeatures",
+      "versionInfo": "0.3.1",
+      "downloadLocation": "https://crates.io/api/v1/crates/cpufeatures/0.3.1/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "cpufeatures-0.3.1.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-7ab7daa16286d59f",
+      "name": "crypto-common",
+      "versionInfo": "0.2.2",
+      "downloadLocation": "https://crates.io/api/v1/crates/crypto-common/0.2.2/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "crypto-common-0.2.2.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-18e6cbd311677fef",
+      "name": "ctutils",
+      "versionInfo": "0.4.7",
+      "downloadLocation": "https://crates.io/api/v1/crates/ctutils/0.4.7/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0 OR MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "ctutils-0.4.7.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a2376ffd6f96d8a9db59875b4b6b0237d6900b5baf64279714e05493ce64828a"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-9617559df875e487",
+      "name": "digest",
+      "versionInfo": "0.11.3",
+      "downloadLocation": "https://crates.io/api/v1/crates/digest/0.11.3/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "digest-0.11.3.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-77b76709a649a4c0",
+      "name": "hybrid-array",
+      "versionInfo": "0.4.15",
+      "downloadLocation": "https://crates.io/api/v1/crates/hybrid-array/0.4.15/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "hybrid-array-0.4.15.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-c357b60cfa957aeb",
+      "name": "inout",
+      "versionInfo": "0.2.6",
+      "downloadLocation": "https://crates.io/api/v1/crates/inout/0.2.6/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "inout-0.2.6.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-a34a0e1bbb891fcc",
+      "name": "noto-sans-mono-bitmap",
+      "versionInfo": "0.4.0",
+      "downloadLocation": "https://crates.io/api/v1/crates/noto-sans-mono-bitmap/0.4.0/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from materiaal-app, native-compositor; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "noto-sans-mono-bitmap-0.4.0.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "09b7b72dee69e4110d1b91fb8d497c1b74a54082da5738dff84136142c4f767b"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-e4d3e4818084d762",
+      "name": "poly1305",
+      "versionInfo": "0.9.1",
+      "downloadLocation": "https://crates.io/api/v1/crates/poly1305/0.9.1/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0 OR MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "poly1305-0.9.1.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-4e0ff8c93ad71847",
+      "name": "r-efi",
+      "versionInfo": "7.2.0",
+      "downloadLocation": "https://crates.io/api/v1/crates/r-efi/7.2.0/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from loader; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "r-efi-7.2.0.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-98d67792332aa3b4",
+      "name": "rand_core",
+      "versionInfo": "0.10.1",
+      "downloadLocation": "https://crates.io/api/v1/crates/rand_core/0.10.1/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "rand_core-0.10.1.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-b508e22a31d41d18",
+      "name": "sha2",
+      "versionInfo": "0.11.1",
+      "downloadLocation": "https://crates.io/api/v1/crates/sha2/0.11.1/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "sha2-0.11.1.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-ee7c5e66681dab69",
+      "name": "typenum",
+      "versionInfo": "1.20.1",
+      "downloadLocation": "https://crates.io/api/v1/crates/typenum/1.20.1/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "typenum-1.20.1.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-e403549f1379a04e",
+      "name": "universal-hash",
+      "versionInfo": "0.6.1",
+      "downloadLocation": "https://crates.io/api/v1/crates/universal-hash/0.6.1/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "universal-hash-0.6.1.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-5e9981117d9637da",
+      "name": "zeroize",
+      "versionInfo": "1.9.2",
+      "downloadLocation": "https://crates.io/api/v1/crates/zeroize/1.9.2/download",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0 OR MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from desktop-init, input-source-and-policy, keyring-service, materiaal-app, native-compositor, volume-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved.",
+      "packageFileName": "zeroize-1.9.2.crate",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-ab136960c1b198f2",
+      "name": "hkdf",
+      "versionInfo": "0.13.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Local vendor root services/keyring/vendor/hkdf-0.13.0; upstream VCS commit bfb3b209abeeaa02277935b167e06bac320b2773; upstream archive SHA-256 4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018; 2 modified shared files.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-ce74a6f991fb3521",
+      "name": "hmac",
+      "versionInfo": "0.13.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Cargo-reachable from keyring-service; source commit 7c42143e63d06b5487a0a48542f97f59f6082bb0. Local vendor root services/keyring/vendor/hmac-0.13.0; upstream VCS commit 0236c8eb50098dd7f277a71ab89caaeb1e7314df; upstream archive SHA-256 6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f; 6 modified shared files.",
+      "comment": "Cargo dependency-closure candidate only; actual image inclusion and final licence choice are unresolved."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-23825cac34401534",
+      "name": "Ubuntu OVMF firmware",
+      "versionInfo": "2024.02-2ubuntu0.10",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Exact image files match members of the hash-pinned Ubuntu OVMF package. The binary's module-to-source and linked-library reconciliation is incomplete.",
+      "comment": "Exact firmware-file or embedded font-byte evidence exists; component-level licence/notice closure is incomplete.",
+      "packageFileName": "ovmf_2024.02-2ubuntu0.10_all.deb",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "78a6a3a4ffa666f1cb25e9069e4ec9270b5ceac7987b6eefc2674bd3f58a1473"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-94dc75bb0566afb3",
+      "name": "Ubuntu SeaBIOS firmware",
+      "versionInfo": "1.16.3-2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Exact image files match members of the hash-pinned Ubuntu SeaBIOS package. GPL/LGPL text and Corresponding Source conditions remain unmet for this image.",
+      "comment": "Exact firmware-file or embedded font-byte evidence exists; component-level licence/notice closure is incomplete.",
+      "packageFileName": "seabios_1.16.3-2_all.deb",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "cac4e59a66c834d19cae751c22ab3a0391c22f78010fd11aa2e3fe630e6bc0e0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Component-639346f642ef1e42",
+      "name": "Open Sans raster atlas",
+      "versionInfo": "1.10",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Exact 193017-byte atlas SHA-256 a4e3efa8027d5eba26bea742f7350bda34380cab9d77030d21481cb06c5f2e07 occurs inside the published kernel at offset 460480; source ui/graphics/assets/open-sans-atlas.rle.",
+      "comment": "Exact firmware-file or embedded font-byte evidence exists; component-level licence/notice closure is incomplete."
+    },
+    {
+      "SPDXID": "SPDXRef-Component-a831a4dc3108bdb3",
+      "name": "Noto Sans Mono raster glyph data",
+      "versionInfo": "2.014",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "OFL-1.1",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "sourceInfo": "Three exact glyph resources from noto-sans-mono-bitmap 0.4.0 occur inside the published kernel; upstream TTF SHA-256 56134342e3d5137fbfcb25361039d4a98def7df75db7dd821ef47c3ae03127b6.",
+      "comment": "Exact firmware-file or embedded font-byte evidence exists; component-level licence/notice closure is incomplete."
+    }
+  ],
+  "files": [
+    {
+      "SPDXID": "SPDXRef-File-fe8d1496facfeaa6",
+      "fileName": "./Acceleration.ps1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e2fbb39fdc2979dff1a597cfa3c99c020bfdc2ee34603eca130371cdb03bf4db"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "project-file-licence-scope-open: J checks the exact source file against the explicit MPL file register and contributor rights before the final declaration."
+    },
+    {
+      "SPDXID": "SPDXRef-File-0d0acb98dd510f18",
+      "fileName": "./OVMF_CODE.fd",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "firmware-module-and-original-text-review-open: J maps exact firmware modules to versioned edk2 source and original licence texts; R includes the approved set after GOLF."
+    },
+    {
+      "SPDXID": "SPDXRef-File-64c889ea3ac8d886",
+      "fileName": "./OVMF_VARS.template.fd",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "firmware-module-and-original-text-review-open: J maps exact firmware modules to versioned edk2 source and original licence texts; R includes the approved set after GOLF."
+    },
+    {
+      "SPDXID": "SPDXRef-File-b335630551682c19",
+      "fileName": "./README.md",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d12bda11b32df2cfad60c3cd5ff045947dadd0ef7ee4917ef64b033fba187ec9"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "project-file-licence-scope-open: J checks the exact source file against the explicit MPL file register and contributor rights before the final declaration."
+    },
+    {
+      "SPDXID": "SPDXRef-File-22986f5d19feec9d",
+      "fileName": "./Start-NieuwOS.ps1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "f3db381890c58d3ec959aaf3815bede6daa3324c122ba6ad141322ecd3caa631"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "project-file-licence-scope-open: J checks the exact source file against the explicit MPL file register and contributor rights before the final declaration."
+    },
+    {
+      "SPDXID": "SPDXRef-File-43d2a4c7796fa349",
+      "fileName": "./VGA.rom",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4eecd8e752efc02c6c0fe87eb92bf66934cb9ea67b0e1bc41e86f8430c8bf8a0"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "SeaBIOS-D2-and-full-GNU-texts-open: Project owner decides D2; J verifies GPL-3.0 section 6 and full GNU text/source inclusion before distribution."
+    },
+    {
+      "SPDXID": "SPDXRef-File-3f3d6bdcf843dc37",
+      "fileName": "./bios-256k.bin",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "SeaBIOS-D2-and-full-GNU-texts-open: Project owner decides D2; J verifies GPL-3.0 section 6 and full GNU text/source inclusion before distribution."
+    },
+    {
+      "SPDXID": "SPDXRef-File-1eab642beca5a24c",
+      "fileName": "./esp/EFI/BOOT/BOOTX64.EFI",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "7605019d8060e46a93c8aaed06f5644c7ec5852f315a4934189f17b2176934d2"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "linked-component-classification-open: J reconciles linked crates and embedded assets with source and licence records; R reproduces the package after GOLF."
+    },
+    {
+      "SPDXID": "SPDXRef-File-5d7aa1d09aa8efed",
+      "fileName": "./esp/kernel.elf",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "486a403b1da4310fadfb010393778ee60398e8e6b7238589bb12eaf6d06fcf9a"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "linked-component-classification-open: J reconciles linked crates and embedded assets with source and licence records; R reproduces the package after GOLF."
+    },
+    {
+      "SPDXID": "SPDXRef-File-e37beb5a3d1b098d",
+      "fileName": "./licenses/Native-graphics-README.md",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "19f5118393af8d7bc7bc7456f7fb2e81c6ea0c4e77d7987c93cf84980cf439b3"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "notice-and-original-text-review-open: J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "SPDXID": "SPDXRef-File-558d2868792349ca",
+      "fileName": "./licenses/NotoSansMono-NOTICE.md",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "2190e3351dc072edec5fe6660950c98dc367d4a2fc9064629ab62ea18758085e"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "notice-and-original-text-review-open: J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "SPDXID": "SPDXRef-File-ad763bc4f41e8a36",
+      "fileName": "./licenses/NotoSansMono-OFL.txt",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e2e177a32561584d4fc13aaa3cd8e53758a12910f013fe9ca125419111722029"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "upstream-original-text-mismatch: File owner replaces the copy with the exact upstream OFL text after GOLF; J verifies bytes and notices."
+    },
+    {
+      "SPDXID": "SPDXRef-File-3790abc48ece203d",
+      "fileName": "./licenses/OVMF-COPYRIGHT",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0169b5aef666c83efdb7cedab33425a9c17b4937d2cdbd053e87eedd9aa4b645"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "notice-and-original-text-review-open: J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "SPDXID": "SPDXRef-File-2542b99bc3d8fafc",
+      "fileName": "./licenses/OpenSans-Apache-2.0.txt",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "notice-and-original-text-review-open: J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "SPDXID": "SPDXRef-File-db42661d4914736b",
+      "fileName": "./licenses/OpenSans-NOTICE.md",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "f3ee0ff13a7775d229172de16453ef0adbaf1536732a5bcbc98d93960db67077"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "notice-and-original-text-review-open: J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "SPDXID": "SPDXRef-File-fbe7036494a22cf0",
+      "fileName": "./licenses/OpenSans-font-provenance.json",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "924a7f85977bf54270f45107bf7d18220eb4e7b1e4b240af78d3ec0eb803e704"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "notice-and-original-text-review-open: J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "SPDXID": "SPDXRef-File-402e6c9a2328a52e",
+      "fileName": "./licenses/SeaBIOS-COPYRIGHT",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "58b417317de591441140835ec61a35518441e465e2149aa8580a46e2ac6c18a7"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "SeaBIOS-D2-and-full-GNU-texts-open: Project owner decides D2; J verifies GPL-3.0 section 6 and full GNU text/source inclusion before distribution."
+    },
+    {
+      "SPDXID": "SPDXRef-File-80a967b8d67cd557",
+      "fileName": "./licenses/noto-sans-mono-bitmap-MIT.txt",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d084589aca58e74853c2d03f8a1f7b6f3a13f1fcc4b0c451f30455da09c624b7"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "notice-and-original-text-review-open: J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "SPDXID": "SPDXRef-File-ffa5b716b5a57837",
+      "fileName": "./manifest.json",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "f72bd4e78f77ae19da0b7980a3725bac620d89c96f837e76c1ebcbe98ec23d80"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "generated-file-licence-scope-open: J classifies the generated data's licence and source references in the final package."
+    },
+    {
+      "SPDXID": "SPDXRef-File-0580ac6aeff3e318",
+      "fileName": "./volume.empty.img",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoInFiles": [
+        "NOASSERTION"
+      ],
+      "copyrightText": "NOASSERTION",
+      "licenseComments": "generated-file-licence-scope-open: J classifies the generated data's licence and source references in the final package."
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relatedSpdxElement": "SPDXRef-SelectedImagePackage",
+      "relationshipType": "DESCRIBES"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-fe8d1496facfeaa6",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-0d0acb98dd510f18",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-64c889ea3ac8d886",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-b335630551682c19",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-22986f5d19feec9d",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-43d2a4c7796fa349",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-3f3d6bdcf843dc37",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-1eab642beca5a24c",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-5d7aa1d09aa8efed",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-e37beb5a3d1b098d",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-558d2868792349ca",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-ad763bc4f41e8a36",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-3790abc48ece203d",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-2542b99bc3d8fafc",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-db42661d4914736b",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-fbe7036494a22cf0",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-402e6c9a2328a52e",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-80a967b8d67cd557",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-ffa5b716b5a57837",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-File-0580ac6aeff3e318",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-0c461702dd7574db",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-aa6026056f323bb3",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-8bc59aab9d4f1767",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-89de226aa663c556",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-a20ad2019c914a35",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-29c68e8451ff5374",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-f656cde964f2f553",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-2b321c962fdeda8e",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-8acc8389232d63c7",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-2a10d1d786603872",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-768841f7f57f305d",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-d052904225d97625",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-2b5386cce67978d4",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-bc93861331e77c48",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-7e48dfbbdb2923ce",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-ede59eda6d037d08",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-92bbcb8222da2737",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-921c3a571a633da4",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-60234903e02ba486",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-e2d2000b0003ba3c",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-1dd0f6285880c92e",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-e55d123d5c27a66e",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-5203f3695676d632",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-de57f13918b28d2c",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-f036ebd575c16178",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-2e31a85ab414a4b4",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-8a01700ed79a2ae4",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-d626764a7eeb1a43",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-7ecc63651a1510cd",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-bbab90d9e382c6d7",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-e40c6dcef09e772e",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-62bd6a246f775031",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-918d6e61406a88db",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-63b891049df00e6c",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-e17e62d993c1ccb9",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-250e3952d264ef99",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-8f159d16d9af7a60",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-9a4ee7ad20f62957",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-b5dadbe3649dc0b8",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-6bcba01c75677ae1",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-7ab7daa16286d59f",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-18e6cbd311677fef",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-9617559df875e487",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-77b76709a649a4c0",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-c357b60cfa957aeb",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-a34a0e1bbb891fcc",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-e4d3e4818084d762",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-4e0ff8c93ad71847",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-98d67792332aa3b4",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-b508e22a31d41d18",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-ee7c5e66681dab69",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-e403549f1379a04e",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-5e9981117d9637da",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-ab136960c1b198f2",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-SelectedImagePackage",
+      "relatedSpdxElement": "SPDXRef-Component-ce74a6f991fb3521",
+      "relationshipType": "OTHER",
+      "comment": "Cargo normal-dependency reachability candidate for this build profile; whether this component is contained in the selected image is not yet determined."
+    },
+    {
+      "spdxElementId": "SPDXRef-File-0d0acb98dd510f18",
+      "relatedSpdxElement": "SPDXRef-Component-23825cac34401534",
+      "relationshipType": "OTHER",
+      "comment": "Exact image-file bytes match this package's Ubuntu member"
+    },
+    {
+      "spdxElementId": "SPDXRef-File-64c889ea3ac8d886",
+      "relatedSpdxElement": "SPDXRef-Component-23825cac34401534",
+      "relationshipType": "OTHER",
+      "comment": "Exact image-file bytes match this package's Ubuntu member"
+    },
+    {
+      "spdxElementId": "SPDXRef-File-3f3d6bdcf843dc37",
+      "relatedSpdxElement": "SPDXRef-Component-94dc75bb0566afb3",
+      "relationshipType": "OTHER",
+      "comment": "Exact image-file bytes match this package's Ubuntu member"
+    },
+    {
+      "spdxElementId": "SPDXRef-File-43d2a4c7796fa349",
+      "relatedSpdxElement": "SPDXRef-Component-94dc75bb0566afb3",
+      "relationshipType": "OTHER",
+      "comment": "Exact image-file bytes match this package's Ubuntu member"
+    },
+    {
+      "spdxElementId": "SPDXRef-File-5d7aa1d09aa8efed",
+      "relatedSpdxElement": "SPDXRef-Component-639346f642ef1e42",
+      "relationshipType": "OTHER",
+      "comment": "Exact component data bytes were observed embedded inside this image file; this does not assert completeness of transformed assets."
+    },
+    {
+      "spdxElementId": "SPDXRef-File-5d7aa1d09aa8efed",
+      "relatedSpdxElement": "SPDXRef-Component-a831a4dc3108bdb3",
+      "relationshipType": "OTHER",
+      "comment": "Exact component data bytes were observed embedded inside this image file; this does not assert completeness of transformed assets."
+    }
+  ]
+}

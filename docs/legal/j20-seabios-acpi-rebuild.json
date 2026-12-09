@@ -1,0 +1,22 @@
+{
+  "schema": "baryonos.j20-seabios-acpi-rebuild.v1",
+  "selected_source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "selected_artifact_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
+  "sea_bios_debian_source_hashes": {
+    "dsc": "1a95960c0f7e5c5a4c04bed1b5c3359b7518099b15a4ab8e8d37f50b8c3f6b36",
+    "orig": "374dd8f6938e1673b084de4b2964514f7f9fd1b60eca1c12066c484d26286272",
+    "debian": "237583c39828f9f5f7bb6f40ba2321f632911ea9891ddc79f54d5e4f0c7b726d"
+  },
+  "sea_bios_binary_deb_sha256": "cac4e59a66c834d19cae751c22ab3a0391c22f78010fd11aa2e3fe630e6bc0e0",
+  "iasl_package_url": "https://archive.ubuntu.com/ubuntu/pool/universe/a/acpica-unix/acpica-tools_20230628-1_amd64.deb",
+  "iasl_package_sha256": "1282c3e0f5f3e53759350e98e68b96bf31d1f381aaf1e0abdbd750f7a131841c",
+  "iasl_version": "20230628",
+  "upstream_generated_hex_removed_before_build": true,
+  "rebuilt_aml_sha256": "c47c3b72cc85165f35756f261a10c5b93286d29d63536c8cade37734728542fe",
+  "debian_package_aml_sha256": "c47c3b72cc85165f35756f261a10c5b93286d29d63536c8cade37734728542fe",
+  "rebuilt_aml_matches_package_exactly": true,
+  "aml_size_bytes": 4585,
+  "selected_rom_sha256": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+  "rebuilt_aml_offset_in_selected_rom": 203336,
+  "evidence_limit": "A fresh extraction of pinned SeaBIOS 1.16.3-2 source, with its shipped generated DSDT hex removed, regenerated acpi-dsdt.aml using hash-pinned Ubuntu iasl 20230628. The AML exactly matches the pinned Debian binary package and occurs once in the selected ROM. The DSC OpenPGP signature was not validated; the whole ROM was not rebuilt. This does not deliver licence texts or corresponding source to recipients or establish full firmware licence coverage."
+}

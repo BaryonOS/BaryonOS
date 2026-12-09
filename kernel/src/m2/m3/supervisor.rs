@@ -290,6 +290,12 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
     }
 }
 
+/// L01 R8 fence: refused spawns, read by the network-service fixture.
+#[cfg(feature = "test-net-service-ai-deny")]
+pub(super) fn spawn_denied() -> u64 {
+    evidence().spawn_denied
+}
+
 /// Authority and capacity are checked completely before any frame, PID,
 /// node or object is taken; after that point a failure is a kernel invariant
 /// violation and stops the run rather than leaving a half-built process.

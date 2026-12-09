@@ -22,17 +22,163 @@ J's write set is `docs/handoffs/J/`, `docs/legal/`, new
 `docs/progress/assessments/<date>-j-*.json`. Other paths are read-only.
 Defects in another owner's files are routed to that owner.
 
-## First checkpoint and next work
+## Source-bound evidence and next work
 
 The [J-00 record](../../legal/j00-build-identity.json) identifies the inspected
 Windows QEMU test bundle. The [internal redistribution assessment](../../legal/j00-bundle-redistribution.md)
 applies to that bundle and its documented scenario. J-00 does not constitute a
-reproduction, a release approval, or R03 acceptance. After the first PR lands,
-J-10 starts with the public `ci-qemu-apt-20261111-r2` release (F1), followed by
-F2, F3, the complete crate graph, provenance, contributors and targeted patent
-research. D1 is decided by the project owner: pause the CI upload; CI execution
-is parked. D2 (SeaBIOS remedy), D3 (crate licence election) and D4 (Netherlands
+reproduction, a release approval, or R03 acceptance. The independent
+[recheck](../../verification/j-image-2026-12-03/README.md) verified the
+downloaded artifact's outer and inner hashes, all 20 package entries and seven
+embedded ELF identities. The [build comparison](../../legal/j20-rebuild-comparison.json)
+then built the same source twice in a second environment. Both local outputs
+match each other and the recorded source fingerprint; the loader matches the
+published image, while the kernel and all seven embedded ELF files differ.
+The [source-location diagnosis](../../legal/j20-rebuild-path-diagnosis.json)
+shows that the same pinned `desktop-init` source built in another checkout
+location changes Cargo crate metadata and its loadable bytes. This is a
+bounded cause of non-identity, not a complete explanation or an exact
+reproduction of the published kernel. R03 remains open. The
+[20-entry package map](../../legal/j20-package-files.json) reconciles every
+top-level file with the exact packager route, manifest digest and selected
+source commit; ten repository files, six hash-pinned Ubuntu package inputs and
+the freshly generated empty volume match the packaged bytes. This is a
+file-level map. The [exact OVMF parser listing](../../legal/j20-ovmf-modules.json)
+identifies 126 EFI entries (103 distinct names) but reports an unparsed tail;
+module-to-source and linked-library reconciliation remains open. Complete
+linked-crate and generated-output provenance also remains open.
+
+J-10 [F1](../../legal/j10-f1-public-qemu-apt.md) assesses the public
+`ci-qemu-apt-20261111-r2` release; [F2](../../legal/j10-f2-ovmf-source.md)
+traces the exact OVMF binary to the edk2 source package and OpenSSL 3.0.9;
+[F3](../../legal/j10-f3-artifact-access.md) bounds artifact access. The
+[Cargo candidate graph](../../legal/j10-cargo-candidates.json) identifies 55
+reachable packages, including 21 registry archives verified against their
+lock checksums, two vendored crates compared with upstream and 32 project
+packages audited against the explicit MPL file register. These are candidate
+sets and provenance checks, not a complete image-inclusion map or a licence
+selection.
+The [contributor-history audit](../../legal/j10-contributor-history.json)
+rechecked all 302 candidate project source paths at the selected commit.
+Four distinct Git author identities occur in their history; 58 paths retain
+lines attributed by Git blame to identities other than the source-commit
+author. These are a bounded evidence-request set, not proof of distinct legal
+contributors or of their rights. Rights and copied-material review remain
+open.
+The [Noto material investigation](../../legal/j10-copying-noto.md) identifies
+three exact raster-resource inclusions, traces their font and crate sources,
+and records the OFL basis. Its J-50 dossier verdict is conditional on the
+original upstream text and corrected 0.4.0 notice; other suspected material
+and unmatched glyph retention remain open.
+The [SeaBIOS original-text audit](../../verification/j-seabios-texts-2026-12-04/README.md)
+preserves the unmodified GPL-3.0 and LGPL-3.0 texts from both pinned upstream
+tarballs used in the selected image and public QEMU APT release. The texts are
+byte-identical across those source versions. The selected image lacks separate
+full licence files, and preserving them in J evidence does not meet the
+distribution or Corresponding Source conditions. D2 remains open.
+The [SeaBIOS copyright-path audit](../../verification/j-seabios-copyright-2026-12-04/README.md)
+finds that the selected copyright file exactly matches both pinned Debian
+source packages, but 46 of its 80 named source paths are absent as literal
+paths in each upstream tree. In the selected 1.16.3 source, the LGPL version
+2 ACPI DSDT and dual LGPL/CPL LZMA files have moved under `src/fw/`.
+The [exact SeaBIOS rebuild audit](../../verification/j-seabios-rom-rebuild-2026-12-09/README.md)
+reproduces the selected `bios-256k.bin` and `VGA.rom` byte for byte with the
+toolchain recorded by Launchpad build 27035009; SeaBIOS compiles with `cc`,
+which must also resolve to the pinned GCC 13. In those source-bound objects
+the LZMA decoder has no symbol, section, code address or inlined instance,
+with positive controls. The [LZMA assessment](../../legal/j20-seabios-lzma.md)
+therefore classifies the decoder as build-only source for the distributed
+SeaBIOS bytes; it stays in any SeaBIOS Corresponding Source, and the J-00
+verdict and D2 are unchanged.
+The [ACPI DSDT byte audit](../../verification/j-seabios-acpi-2026-12-04/README.md)
+finds the exact Debian package AML once inside the selected SeaBIOS ROM at
+offset 203336. The pinned source's DSL header names GNU Library GPL version
+2; its original GNU text is preserved in J evidence but absent as exact bytes
+from the selected ZIP. An [exact historical `iasl` rebuild](../../verification/j-seabios-acpi-rebuild-2026-12-04/README.md)
+independently confirms the source transformation:
+the pinned DSL yields the exact Debian package AML and selected ROM bytes.
+The [component's current-image verdict](../../legal/j20-seabios-acpi-dsdt.md)
+is not permitted in this scenario
+because the original Library GPL v2.0 text and a recipient-facing source
+route are not evidenced in the ZIP. The whole-image J-00 blockage and D2
+persist; other firmware components remain unmapped.
+The [Open Sans regeneration](../../verification/j-open-sans-rebuild-2026-12-04/README.md)
+uses independently retrieved, hash-pinned Debian source fonts and the selected
+generator. Its atlas and formatted table reproduce the selected source bytes;
+the atlas occurs at the recorded offset in the published kernel. This closes
+only that asset's byte-generation question, not the full image reproduction,
+notice, or inclusion obligations.
+The [Open Sans licence case](../../legal/j20-open-sans-license.md) preserves
+the exact Debian source-bundle Apache-2.0 text and checks both TTF name tables.
+The selected ZIP's licence has the same words but different formatting, and
+its packaged notice points to a path absent from the ZIP. The J-50
+original-text and notice-accuracy conditions therefore remain open for the
+UI/release file owners; this is not a standalone Apache-2.0 legal-violation
+finding.
+The [targeted XChaCha20-Poly1305 patent screen](../../legal/j10-patents-xchacha.md)
+compares three US/EP grant publications with the pinned keyring source. It
+records technical distinctions but no clearance: NL territorial status,
+complete linked-code mapping and other risky techniques remain open.
+The [SPDX 2.3.1 file-level draft](../../legal/j30-spdx-file-draft.json)
+validates structurally against the pinned official schema and covers all 20
+package files. Its 20 `NOASSERTION` values have explicit
+[dispositions](../../legal/j30-spdx-dispositions.json); linked components,
+original upstream texts and distribution permission remain open.
+The same document now contains [55 Cargo candidate package dispositions](../../legal/j30-spdx-component-dispositions.json),
+linked through explicit `OTHER` relationships that do not assert image
+inclusion. The candidate set still needs complete
+shipped/build-only/outside-profile classification and D3 licence election
+where applicable.
+The [exact-image symbol screen](../../legal/j20-linked-symbols.json) finds
+direct named symbols for 38 of the 55 candidates across the published kernel
+and seven embedded ELFs. Five more namespaces occur only in another symbol's
+generic type, and 12 have no named match; the stripped UEFI loader has no
+symbols. These matches narrow inclusion questions but cannot prove candidate
+versions or exclude inlined and stripped code.
+The [twelve no-symbol candidates](../../legal/j20-no-symbol-candidates.json)
+have a separate feature-bound audit. It classifies the exact rebuilt loader
+root and two retained `elf-loader-core` symbols as bundled, using a
+[byte-identical map-enabled rebuild](../../legal/j20-loader-map.json).
+The selected kernel's inactive `block-protocol` dependency is build-only.
+The [byte-attribution audit](../../verification/j-cargo-candidates-2026-12-09/README.md)
+classifies the nine remaining candidates against an exact CI-path rebuild:
+seven are bundled (six as inlined code, r-efi as loader constants), cfg-if is
+build-only, and cpufeatures is bundled conservatively because its macro
+expansion cannot be separated from the invoking crates. Line tables are
+file-granular and do not cover constants or type layout.
+Four further [firmware and font dispositions](../../legal/j30-spdx-non-cargo-dispositions.json)
+tie exact OVMF and SeaBIOS package members and embedded Open Sans/Noto
+bytes to SPDX metadata packages. Their licence conclusions remain open;
+the [model-profile audit](../../legal/j20-model-profile.json) classifies the
+specifically pinned Qwen2.5-0.5B-Instruct weight file outside this profile.
+Other possible embedded model data remain unresolved.
+The [J-40 scenario draft](../../legal/j40-distribution-scenarios.md) assigns
+separate internal verdicts to public source, the exact test image and a
+future supported release. The exact test image remains blocked by SeaBIOS;
+public-source and future-release judgements need further facts. D2–D4 stay
+with the project owner.
+
+D1 is decided by the project owner: pause the CI upload; CI execution is
+parked. D2 (SeaBIOS remedy), D3 (crate licence election) and D4 (Netherlands
 jurisdiction assumption) remain owner decisions.
+
+## Open J-50 conditions
+
+| Condition | Owner | Next step |
+| --- | --- | --- |
+| Reproduce the selected image and package hash | J for diagnosis; build owner after GOLF for any product fix | Reconcile source-location-dependent Cargo metadata with the six other user ELF differences; after GOLF, evaluate a path-independent build route and repeat the exact kernel and package comparison. |
+| Close the component inventory | J | Reconcile every package entry and embedded ELF with the Cargo graph, firmware modules, fonts, assets and model presence; classify bundled, build-only or outside profile. |
+| Decide crate licences and original-text distribution | Project owner for D3; J for evidence; R for release inclusion | Resolve D3, then assemble and validate one SPDX document, original upstream texts and matching notices. |
+| Resolve SeaBIOS source and licence duties in both bundles | Project owner for D2; J for judgement; R/CI for any package action | Record D2 and verify GPL-3.0 section 6 and all applicable licence-copy conditions for each actual distribution. |
+| Complete provenance, contributors and targeted patents | J | Investigate material/source similarity and contributor rights; scan each risky technique with countries, search date, primary records and dispositions. |
+| Make three scenario decisions | J; project owner for D4 and distribution choice | Apply the four verdict forms with jurisdiction and versioned primary authority to public source, test image and supported release. |
+| Obtain independent full-dossier verification | A separate session or human | Re-run the final commands and store a new source-bound J verification record. |
+| Deliver and accept release evidence | R for inclusion; PR guard for R03/EU-06/EU-08 | Transfer one manifest, notice set and inclusion instruction to R after blockers close; link evidence on #849 and await formal PR-guard acceptance without changing the score. |
+
+No selected distribution scenario is presently free of open legal and
+reproduction conditions. Notices owned by other specialists remain read-only
+to J; their defects are recorded for routing without product edits while GOLF
+is open.
 
 ## Resume procedure
 
@@ -44,11 +190,9 @@ paths through hosted Graphify, and preserve other specialists' work. Record a
 source-bound D3 assessment for each J PR. Use the merge queue only after the
 current guard-green procedure and never enable auto-merge.
 
-The bounded first-PR task is to preserve the J-00 identity and distribution
-findings without changing product or release files. Its invariant is that
-unresolved conditions and evidence gaps remain explicit. Its write set is this
-file, `ROADMAP.md`, the three `docs/legal/j00-*` files and one J D3 assessment.
-Acceptance for this documentation step is valid JSON, working local links,
-`git diff --check` and an exact source-bound review of the complete diff.
-Those checks cannot establish firmware composition, legal compliance for a
-different distribution, independent image reproduction or R03 acceptance.
+Each new J step records its goal, invariant, exact write set, acceptance
+commands and evidence limit before editing. A source-bound assessment records
+the unchanged score unless formal acceptance evidence warrants a change by
+the PR guard. The first J PR is the J-00 identity and distribution checkpoint;
+the subsequent J-10/J-20 evidence remains separately reviewable until its
+own draft PR and guard-green queue entry.

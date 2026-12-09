@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "a5fdbba44b7a8d732d6d2bd814fa7f6f712fadd5",
+  "assessment_basis": "parent_commit",
+  "branch": "p/fr-p01-s4-cross-namespace",
+  "task": "R41/FR-P01-S4: an invitation cannot be reused for another offer to the same recipient in the NAS core host suite",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The NAS core host suite now shows that an invitation presented with another offer's namespace for the same recipient is Denied and an unknown namespace is NotFound, without a durable write, and that the other offer remains acceptable. A mutant that resolves the offer from the caller instead of the invitation namespace passes the previous suite and fails the new one. This is host evidence only; it establishes no native, network peer or LAN/internet evidence and no P01 or FR-P01 acceptance.",
+  "criteria": [
+    "P01"
+  ]
+}

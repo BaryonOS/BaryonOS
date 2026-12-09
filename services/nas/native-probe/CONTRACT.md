@@ -102,7 +102,7 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 80 | guest coordination RECV | guest reply SEND | admin coordination RECV |
 | 88 | 0 | volume SEND | 0 |
 | 96 | 0 | volume reply RECV | 0 |
-| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9, admin unbound 10, admin locked 11, recover other user 12 | same | same |
+| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9, admin unbound 10, admin locked 11, recover other user 12, overview 13, unbound overview 14, invite refusal 15 | same | same |
 | 208 | 0 | repair: 1 after `finish_cleanup` | 0 |
 | 120 | 0 | 1 | 3 |
 | 160 | NAS PID | admin PID | NAS PID |
@@ -469,6 +469,52 @@ Evidence limit: a fixture screen role in the probe ELF, not U's native
 screen process; FIXTURE `user_id`; no human or hardware evidence. Actions
 (`SetQuota`, `Revoke`, `Evict`) stay with slot 1 until the trusted dialog of
 box 6 (RB4).
+
+## Native invitation refusals (R41/FR-P01-S1)
+
+FR-P01 requires an old, reused or expired invitation to be refused. The
+host suite (`native-core/tests/authority.rs`) covers each refusal; stage 15
+(`test-system-nas-invite-refusal`, a writable new disk, four slots, no
+token channel) repeats them natively. The administrator invites the guest
+twice: A, then B. Each invitation keeps the product lifetime of 6000
+monotonic ticks. The administrator snapshots both rows with `UsageAt` and
+compares them after every refusal: the status, epoch, quota and usage must
+not move.
+
+1. Wrong ingress: the administrator sends the guest's exact Accept for A on
+   the administrator ingress. Sender and session checks pass; the core
+   refuses a caller that is not the owner, so the result is a canonical
+   `Denied` reply and A stays `Offered`.
+2. Forged nonce: the guest's Accept for A with one nonce byte flipped and
+   the expiry intact gives `Denied`; A stays `Offered`.
+3. Replay: the guest accepts A once, then replays the identical Accept and
+   gets `Denied`. A is `Active` with nothing staged; `Accept` opens no
+   session.
+4. Expiry (B c7545472773, option b): the guest sleeps on the kernel
+   monotonic clock (`ipc_wait` chunks through `clock::sleep_until`) until
+   B's expiry tick. It re-reads the clock, requires it to be at or after
+   the expiry, and presents B intact; the result is `Expired`. The
+   administrator waits for that with `ipc_wait` on its coordination RECV,
+   never by yield count, then requires B's row to be unchanged.
+
+Counts (administrator, NAS, guest): (10, 1), (11, 6), (1, 5). The guest's
+one `RIGHTS_DENIED` is its refused RECV on the administrator ingress; the
+wrong-ingress Accept is a reply, not a NAS rights refusal. The kernel
+prints `NAS:STAGE_TICKS` before the case marker, and the runner requires
+6000 <= ticks < 20000 (the stage limit) and gives the stage a 360 s QEMU
+bound instead of 240 s. The disk oracle requires core generation 4 and
+volume revision 7: refusals publish nothing. A is `Active`, B is `Offered`,
+and every byte is exact except B's random nonce and expiry tick, which are
+checked by structure.
+
+Mutation control: weakening a check in `accept` (owner, nonce, status or
+the expiry comparison) turns the stage red, because the reply status
+differs from the expected one. The exact `now >= expires` boundary stays a
+host test; native QEMU cannot hit a single tick reliably.
+
+Evidence limit: local QEMU IPC with PID-based TEST identities. The
+"incorrect peer" over the network, separate LAN/internet permission and
+FR-P01 acceptance stay open (N03, #879).
 
 ## Exact boot-1 token replay — leaf requirement, root binding still open
 

@@ -79,6 +79,7 @@ OBSERVE, RECALL, CLASSIFY, ABSTRACT, VALIDATE, REMEMBER, APPLY, MEASURE, CORRECT
 | Owner decisions and operational history | issue #503 (PR guard) and #494 (CI) |
 | Durable G handoff and newer handoff notes | comments on PR #585 (first: issuecomment-7204907599) |
 | Specialist role contracts | `.agents/roles/specialist_*.md` (G-C1) |
+| Rubric v3 working proposal (not a decision) | `docs/handoffs/G/RUBRIC-V3-PROPOSAL.md` |
 | Volatile working state (pilot cases, scores, drafts) | local scratch of the G session, never committed; an addition only, never the canonical state |
 
 Live state (branch, HEAD, open items, owner questions) is never kept here
