@@ -504,9 +504,15 @@ the downloader's network grant would then not be native.
 
 **Questions.**
 
-- **N.** Is one slot `Destination` the right grant form for the downloader in
-  R7c? Which form should name-bound destinations take for R7e: a resolver-bound
-  grant in the network service, or a separate proxy role?
+- **N (answered, #918 issuecomment-7547399626).** R7c: one slot
+  `Destination` in its narrowest form: the peer's IPv4 address, `tcp_count` 1,
+  `udp_port` 0, bound to the downloader's PID, no N04 policy endpoint; K picks
+  the slot. R7e: a resolver-bound grant in the network service, not a proxy
+  role: the exact name plus port 443, the service's own resolution within the
+  TTL, names listed explicitly in the manifest and no automatic redirects. N
+  owns that ADR slice. N adds two R7e blockers: a WebPKI profile with trusted
+  time, and a bulk transfer path, because 320-byte IPC means about 3 million
+  round trips for the artifact.
 - **B.** Does D3 (a pinned digest inside the signed image) satisfy artifact
   authenticity for R7? Is the D1 denial list complete for LP-07?
 - **K.** Do you agree with the merged-manifest approach and its timing after
