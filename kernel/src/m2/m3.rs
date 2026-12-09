@@ -2585,6 +2585,14 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
+        #[cfg(feature = "test-tpm-s7-anchor-extend")]
+        let supervisor_call = supervisor_call || number == 0xB1;
+        #[cfg(feature = "test-tpm-s7-anchor-extend")]
+        if number == 0xB1 {
+            let (rax, rdx) = tpm_fixture::anchor_extend(state, current, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
         #[cfg(feature = "milestone-m4")]
         if number >= 0x10
             && !supervisor_call

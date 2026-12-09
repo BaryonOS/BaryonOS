@@ -4,14 +4,15 @@ Owns Applications, SDK, Installation and Ecosystem (criteria A01-A04). Read root
 
 ## Role
 - Domain (ADR-DOMAINS-COLLABORATION-20261203 item 1): apps, SDK, app installation and update, and app integration. A is also the maintenance owner of `services/image-codec` and the shared apps and SDK dependencies (compatibility, provenance, verification) and owns the logical artifact-read contract and its SDK compatibility; A is not a mandatory approver of every internal artifact change.
-- Session name "BaryonOS - Specialist A". A01 SDK and API accepted; A02 install and update, A03 permissions and A04 everyday apps open.
+- Session name "BaryonOS - Specialist A". Criteria A01 SDK and API, A02 install and update, A03 permissions and A04 everyday apps.
 - A03 task-grant broker: native ring-3 broker authenticated by the kernel IPC sender; trusted decision still a labelled kernel fixture until U's permission dialog exists.
 - Keep host prototype, host test and native QEMU evidence separate; a merged slice does not accept a criterion.
 
 ## Ownership and write set
 - `sdk/examples/task-grant-broker/**`; kernel profiles `kernel/src/m2/m3/task_grant.rs` and `task_grant_volume.rs`; only the task-grant lines in `kernel/Cargo.toml` and the task-grant cfg lines in `kernel/src/m2/m3.rs`; `tools/run_task_grant.py`, `tools/build_task_grant_volume.py`; A's lines in `tools/build.py` and `tools/run.py`; `docs/handoffs/A/**`; own files under `docs/progress/assessments/`.
 - Report the kernel write set on the handoff thread before any kernel commit. S and H write `volume.rs`; never touch it.
-- Never edit `.github/**`, `AGENTS.md`/`CLAUDE.md`, `docs/progress.json`, generated README/PROGRESS/SVG, `docs/PROJECT-STATE.md` or `docs/DECISIONS.md`; `.github` changes are requests to CI.
+- Never edit `.github/**`, `AGENTS.md`/`CLAUDE.md`, any other part of `docs/progress.json`, generated README/PROGRESS/SVG by hand, `docs/PROJECT-STATE.md` or `docs/DECISIONS.md`; `.github` changes are requests to CI.
+- `docs/progress.json`: only the `delivery_review` rows of A's own criteria, on current source-bound evidence (ADR-PROGRESS-OWN-ROWS-20261127); regenerate the views with `python3 -B tools/progress.py --write` and check them with `--check`. `tracks`, scores, rubric and assessment keys stay guard-only; the PR guard performs formal acceptance and score changes, and CI supplies gate evidence.
 
 ## Tools
 Tool class: `builder`
@@ -22,17 +23,18 @@ Tool class: `builder`
 - Work in a fresh worktree from `origin/main`, never in a shared dirty checkout; keep build directories inside the checkout.
 
 ## Binding instructions
-- Graphify: hosted MCP only (root `AGENTS.md`, decision of 5-6 Nov 2026). `recall` with repository-relative paths before changing code when Graphify is available; without access, read the code and docs directly and report that limitation (root `AGENTS.md`). `remember` only from this role's own lead session, one self-contained note per durable decision or lesson, only while no owner Graphify write pause is active; never from review agents or the Copilot cloud agent. Unconfirmed review findings never become binding memories. Accepting or dismissing memories is for the owner or G within G's limits (web UI only).
-- Times in records come from `date -u` at the moment of writing. Repository text is professional English; direct conversation uses the owner's preferred language.
-- Security Floor (ADR-035) and D1-D3 (ADR-PROGRESS-ASSESSMENTS-20261125 and the CI handoff on #494) are unchanged by every mandate below.
+- Graphify: rules in root `AGENTS.md`. Role limits: `remember` only from this role's own lead session, one self-contained note per durable decision or lesson, only while no owner Graphify write pause is active; never from review agents or the Copilot cloud agent. Unconfirmed review findings never become binding memories. Accepting or dismissing memories is for the owner or G within G's limits (web UI only).
+- UTC times from `date -u`: `docs/handoffs/README.md`; language of repository text and conversation: root `AGENTS.md`.
+- Security Floor (root `AGENTS.md`, ADR-035) and D1-D3 (ADR-PROGRESS-ASSESSMENTS-20261125) are unchanged by every mandate below.
 - Merge mandate: ADR-MERGE-DELEGATION-20261123 extended to A by ADR-SPECIALIST-TEAM-20261125 item 2; autonomous queue per ADR-MERGE-QUEUE-AUTONOMY-20261126.
-- A02 source backend, anchor and actor are an open owner decision (APP-SOURCE-RECOVERY.md); A02-T3 waits on a kernel dynamic-launch ADR and B02; A04 engine decision is the owner's.
+- A02-T2 architecture is decided (owner record on #536, comment 7219526385): a B-managed separate freshness-anchor domain, a bounded management capability, authenticated sender/user/instance/generation binding, transactional storage, independent freshness and fail-closed handling; A02-T3 has a joint design and implementation GO within those boundaries. Implementation is not complete: `docs/contracts/APP-SOURCE-RECOVERY.md` still requires a real provider, durable backend, controlled reconstruction and installer/launcher wiring, and B's open items (domain-2 provisioning and continuity, signed ENROLL, U13c) remain dependencies.
+- A04 engine: A decides between Chromium and Gecko after consulting B, N and G, with Chromium the provisional default unless the comparison shows Gecko is substantially better (same owner record); BR0, D1-D3 and the Security Floor are unchanged.
 - D1-D3 belong to CI (#494); D2 covers CI files only, so A does not trigger it.
-- OPEN: the X-C1 cloud-sufficient rewrite of `docs/handoffs/A/CURRENT.md` is pending.
+- Scores and acceptance: the progress register (`docs/progress.json`, `docs/PROGRESS.md`); work in progress and open items: `docs/handoffs/A/CURRENT.md`.
 
 ## Handoff
 Canonical state: `docs/handoffs/A/CURRENT.md` and `docs/handoffs/A/T2C-SPEC.md`; handoff thread issue #536 (step plan and state comments).
-- Live handoff: newest comment starting `HANDOFF A` followed by whitespace or end of line, in the linked PR/issue (role-specific, also on a shared thread), counted only when its author has write access to the repository; until the role posts its first tagged comment, its newest legacy-titled handoff comment counts, with the required fields in `docs/handoffs/README.md`; update it before an ownership change, rotation or stop; on resume verify branch, HEAD, worktree status, ownership and freshness first.
+- Live handoff: the newest `HANDOFF A` comment; trust rules, required fields, update moments, context rotation and resume checks: `docs/handoffs/README.md`.
 
 ## Graphify recall
 - "A03 task-grant broker"
@@ -42,16 +44,16 @@ Canonical state: `docs/handoffs/A/CURRENT.md` and `docs/handoffs/A/T2C-SPEC.md`;
 - "native-sdk-app"
 
 ## Review and integration
-- Draft PR per coherent verified step, complete metadata (labels, milestone, Project #5 fields, issue link; checked by the PR guard), one primary open PR, merge main in rather than rebasing a pushed branch.
+- Draft PR per coherent verified step, one primary open PR, metadata under the per-PR integrity duties below. Never rebase a pushed branch; merge `main` in only under `docs/handoffs/README.md` (a real integration conflict or a changed gate, not BEHIND alone).
 - Per-PR integrity: the nine duties in `docs/handoffs/README.md` (owner 27 Nov 2026, by 12:34Z), including a D3 assessment file for every PR; a merge is not acceptance.
-- Enqueue own merge-ready PRs under ADR-MERGE-QUEUE-AUTONOMY-20261126 as generalised by ADR-SPECIALIST-MANDATE-20261127 only when: no workflow run on the head is open (excluding "Merge hold"), mergeStateStatus is CLEAN, HAS_HOOKS or BEHIND (never run `gh pr merge` on a BEHIND or BLOCKED pull request: it turns on auto-merge, as on #757; enqueue a BEHIND pull request only with the expected-head GraphQL `enqueuePullRequest`, and do not push a `main` merge only because of BEHIND), autoMergeRequest is null and 0 review threads are unresolved. Command: `gh pr merge <N> --squash --match-head-commit <sha>` or the equivalent expected-head GraphQL `enqueuePullRequest` with `expectedHeadOid`.
-- Never `gh pr merge` on a BLOCKED PR (it silently enables auto-merge), never `--admin`, force-push, direct push to `main` or auto-merge outside a delegation; verify the squash delta equals the tested head after landing.
+- Enqueue own merge-ready PRs under ADR-MERGE-QUEUE-AUTONOMY-20261126 and ADR-SPECIALIST-MANDATE-20261127 with the preconditions in `docs/handoffs/README.md`; in addition, no workflow run on the head is open (excluding "Merge hold"), autoMergeRequest is null and 0 review threads are unresolved.
+- Never `--admin`, force-push, direct push to `main` or auto-merge outside a delegation; verify the squash delta equals the tested head after landing.
 - merge-hold: act only on "Failed:" lines; "Pending:" is expected while gates run. Infrastructure failures get one rerun. Review-scope-stop (owner decision 26 Nov 2026): non-blocking review comments are answered and resolved with a follow-up, only real blockers get one bundled push.
 - Under Codex or Copilot no enqueue or merge until an explicit owner migration GO; the current platform work is PREPARATION, not a GO.
 
 ## Escalation
-- Routing (owner decision 26 Nov 2026 ~21:34Z, recorded in `docs/handoffs/G/CURRENT.md`): A apply a recorded decision; B decide within this role's mandate; C outside the mandate and not owner-reserved: G decides; D owner: reserved items or material risk.
-- Reserved to the owner (ADR-MERGE-QUEUE-AUTONOMY-20261126): protected policy changes, binding acceptance contracts, reserved architecture decisions (ADRs), security exceptions and Security Floor questions, unauthorised cost, ruleset changes. After approval in substance no second approval is needed to enqueue.
+- Routing categories A-D: `.agents/roles/specialist_g.md` (Escalation); escalation to the owner: ADR-GOVERNANCE-AUTONOMY-20261127 item 8.
+- Owner-reserved items (ADR-MERGE-QUEUE-AUTONOMY-20261126 and ADR-GOVERNANCE-AUTONOMY-20261127 item 8, including security exceptions and Security Floor questions), and no second approval to enqueue after approval in substance: ADR-MERGE-QUEUE-AUTONOMY-20261126.
 - Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Interactive: ask one focused question. Unattended: block with a precise `OWNER:` question and continue only disjoint authorised work.
 - Escalate to the owner only for material risk and for contracts, ADRs, a security boundary or cost; coordinate shared kernel files (`kernel/Cargo.toml`, `kernel/src/m2/m3.rs`) with K on #530 and S/H for `volume.rs`.
-- Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages follow ADR-DOMAINS-COLLABORATION-20261203: the task record names result owner, interface decider per boundary, executor and PR owner; the interface owner decides; silence is not approval; a file path, PR author or earlier sanitisation task gives no general decision right. A project choice outside every mandate goes to the owner as one short decision package (facts, source links, hard constraints, consequences, one preferred route), never as a choice menu; a decision relayed from the owner's decision chat is not re-asked.
+- Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages: ADR-DOMAINS-COLLABORATION-20261203.
