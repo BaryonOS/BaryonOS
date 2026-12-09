@@ -1,7 +1,7 @@
 # Volume content search (SEARCH = 24)
 
-Status: interface design; U GO with conditions U-982-a to U-982-d (folded in); A builds against it.
-No code yet. Matrix rows: FR-A01 and FR-O07 (`docs/FULL-TEST-RELEASE.md`).
+Status: S code landed on this branch (service, wire, client, kernel case 37);
+U GO with conditions U-982-a to U-982-d (folded in); A builds the native app against it. Matrix rows: FR-A01 and FR-O07 (`docs/FULL-TEST-RELEASE.md`).
 Both stay open; this note does not mark either as done.
 
 ## 1. Purpose
@@ -95,10 +95,31 @@ no new copy of content.
 | peer without the operation | `NoSys` |
 | after a cold reopen of the stopped disk | same entries |
 
+Host tests: `services/volume/tests/search.rs` covers every row above. The
+older peer is a stub transport, because one test binary cannot build the
+service both with and without the `content-search` feature. The NAS native
+crates build `volume-core` without default features, so they answer `NoSys`.
+
 Native proof: a library-leg phase that saves a document, searches one
 content word, opens the hit, and repeats the search after the cold reopen.
-The kernel case number and markers are given to A when the case exists.
 
-## 7. Not run
+## 7. Kernel case
 
-Everything; this is a design note.
+- Feature `test-volume-search` (implies `native-volume`) selects case 37.
+- Success marker `VOLUME:CASE:SEARCH:PASS`. As in the settings cases, the
+  slot B result words `VOLUME:B:RECOVERED_COLLECTION:` and
+  `VOLUME:B:RECOVERED_SECOND:` are printed; their meaning is defined by A's
+  search app and checked by `tools/run_search.py`.
+- `tools/build.py` must list the case (`VOLUME_SEARCH_CASES`) and build the
+  search app for it; that is A's part. Until then `--kernel-feature
+  test-volume-search` is refused by the argument parser.
+
+## 8. Executed and not run
+
+- Executed: `cargo test`, `clippy -D warnings` (default features and
+  `--no-default-features`) and `fmt --check` for `volume-core`. A native
+  build of the `test-volume-search` profile, with a temporary local
+  `tools/build.py` entry that was not committed, compiled the kernel. The
+  volume service `.text` is 52,405 bytes, under the 64 KiB app bound.
+- Not run: any QEMU boot of case 37; A's search app and runner; hosted CI;
+  the native-window-session phase.

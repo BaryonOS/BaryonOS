@@ -178,6 +178,7 @@ const fn reads(operation: u16) -> bool {
             | wire::DOMAIN_STAT
             | wire::VERSION_STAT
     ) || cfg!(feature = "l2-install") && operation == wire::PROVENANCE_STAT
+        || cfg!(feature = "content-search") && operation == wire::SEARCH
 }
 
 /// The operation class of a binding (3.3 step 2), a pure function of the
@@ -737,6 +738,7 @@ impl Service {
                 | wire::DOMAIN_STAT
                 | wire::VERSION_STAT
                 | wire::PROVENANCE_STAT
+                | wire::SEARCH
         );
         let rule = match binding {
             Binding::CreateOnly(id) if mutating => self.create_only_rule(domain, id, &request),
@@ -755,6 +757,8 @@ impl Service {
                 wire::ABORT => self.abort(domain, &request),
                 wire::READ => self.read(&request, disk),
                 wire::LIST => Ok(self.list(domain, &request)),
+                #[cfg(feature = "content-search")]
+                wire::SEARCH => self.search(domain, &request, body, disk),
                 wire::COLLECTION_STAT => Ok(self.collection_stat(domain, &request)),
                 wire::TRANSACT => self.transact(domain, &request, body, disk),
                 wire::COLLECTION => self.collection(domain, &request, body, disk),
@@ -1620,6 +1624,130 @@ impl Service {
         // Echo the filter so the client can bind pages to one query.
         body[48..52].copy_from_slice(&(filter as u32).to_le_bytes());
         body
+    }
+}
+
+/// ASCII case-insensitive substring matcher fed in pieces (KMP), so a match
+/// may span content chunks without a second buffer.
+#[cfg(feature = "content-search")]
+struct Finder {
+    query: [u8; NAME],
+    length: usize,
+    fail: [u8; NAME],
+    state: usize,
+}
+
+#[cfg(feature = "content-search")]
+impl Finder {
+    /// `query` is 1..=NAME bytes (validated with the request).
+    fn new(query: &[u8]) -> Self {
+        let mut finder = Self {
+            query: [0; NAME],
+            length: query.len(),
+            fail: [0; NAME],
+            state: 0,
+        };
+        for (to, from) in finder.query.iter_mut().zip(query) {
+            *to = from.to_ascii_lowercase();
+        }
+        let mut k = 0;
+        for i in 1..finder.length {
+            while k > 0 && finder.query[i] != finder.query[k] {
+                k = usize::from(finder.fail[k - 1]);
+            }
+            if finder.query[i] == finder.query[k] {
+                k += 1;
+            }
+            finder.fail[i] = k as u8;
+        }
+        finder
+    }
+
+    /// Feed the next bytes of one text; true once the query occurred.
+    fn feed(&mut self, bytes: &[u8]) -> bool {
+        for byte in bytes {
+            let byte = byte.to_ascii_lowercase();
+            while self.state > 0 && self.query[self.state] != byte {
+                self.state = usize::from(self.fail[self.state - 1]);
+            }
+            if self.query[self.state] == byte {
+                self.state += 1;
+                if self.state == self.length {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+/// SEARCH (VOLUME-CONTENT-SEARCH.md section 3): no index, no side copy; each
+/// page reads at most the current versions of the domain through `load`.
+#[cfg(feature = "content-search")]
+impl Service {
+    fn search(
+        &mut self,
+        domain: usize,
+        request: &Header,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> Outcome {
+        let filter = request.count as usize;
+        let query = wire::data(body, request.length as usize);
+        let mut data = [0; wire::LIST_ENTRY * wire::LIST_MAX];
+        let mut count = 0;
+        let mut next = PER_DOMAIN as u64;
+        for index in request.aux as usize..PER_DOMAIN {
+            let object = domain * PER_DOMAIN + index;
+            let entry = self.table.entries[object];
+            if !entry.present || filter != 0 && usize::from(entry.collection) + 1 != filter {
+                continue;
+            }
+            if count == wire::LIST_MAX {
+                // A page may end before the next hit; the cursor resumes there.
+                next = index as u64;
+                break;
+            }
+            let version = entry.current;
+            let mut finder = Finder::new(query);
+            let mut found = finder.feed(&version.name[..version.name_length]);
+            let mut chunk = 0;
+            while !found && chunk * CHUNK < version.length {
+                // Fail closed: an unreadable or corrupt chunk is Io, never "no match".
+                self.load(&version, object, chunk, disk)
+                    .map_err(|(status, _)| (device(status), 0))?;
+                let used = core::cmp::min(CHUNK, version.length - chunk * CHUNK);
+                found = finder.feed(&self.cache.bytes[..used]);
+                chunk += 1;
+            }
+            if !found {
+                continue;
+            }
+            wire::encode_list_entry(
+                &wire::ListEntry {
+                    object: object as u64,
+                    revision: entry.revision,
+                    length: version.length,
+                    name_length: version.name_length,
+                    name: version.name,
+                    collection: entry.collection,
+                    history_count: entry.history_count as u8,
+                },
+                &mut data[count * wire::LIST_ENTRY..(count + 1) * wire::LIST_ENTRY],
+            );
+            count += 1;
+        }
+        let mut reply = reply(
+            request,
+            self.epoch,
+            self.table.domain_generation(domain),
+            next,
+            count as u32,
+            &data[..count * wire::LIST_ENTRY],
+        );
+        // Echo the filter so the client binds pages to one query, as LIST.
+        reply[48..52].copy_from_slice(&(filter as u32).to_le_bytes());
+        Ok(reply)
     }
 }
 

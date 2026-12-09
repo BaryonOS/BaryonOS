@@ -340,6 +340,9 @@ fn n19c_classifier_is_an_exact_allow_list() {
     if l2 {
         reads.push(wire::PROVENANCE_STAT);
     }
+    if cfg!(feature = "content-search") {
+        reads.push(wire::SEARCH);
+    }
     let mut creates = vec![
         wire::BEGIN,
         wire::APPEND,
@@ -371,7 +374,7 @@ fn n19c_classifier_is_an_exact_allow_list() {
             );
         }
     }
-    assert!(reads.iter().chain(&creates).all(|op| *op <= wire::LAST));
+    assert!(reads.iter().chain(&creates).all(|op| wire::served(*op)));
 }
 
 // --- N19: ReadOnly refuses every mutating operation ----------------------------

@@ -65,6 +65,16 @@ pub const LAST: u16 = if cfg!(feature = "l2-install") {
 } else {
     VERSION_STAT
 };
+/// Read-only: ASCII case-insensitive search of the caller's own domain in
+/// object names and current committed content (VOLUME-CONTENT-SEARCH.md).
+pub const SEARCH: u16 = 24;
+
+/// Whether this peer serves `operation`; every other code is NoSys. Explicit,
+/// because `LAST` depends on the `l2-install` feature and SEARCH lies above it.
+pub const fn served(operation: u16) -> bool {
+    STAT <= operation && operation <= LAST
+        || cfg!(feature = "content-search") && operation == SEARCH
+}
 
 /// INSTALL_BEGIN manifest: three object origins, then one record per version.
 pub const MANIFEST_HEAD: usize = 24;
@@ -331,7 +341,7 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
     if u16::from_le_bytes([body[0], body[1]]) != VERSION || body[4..8] != [0; 4] {
         return Err(Status::Invalid);
     }
-    if !(STAT..=LAST).contains(&h.operation) {
+    if !served(h.operation) {
         return Err(Status::NoSys);
     }
     if h.epoch != epoch || h.status != 0 || h.request_id == 0 {
@@ -368,6 +378,16 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
             base && h.revision == 0
                 && length == 0
                 && h.name_length == 0
+                && h.count as usize <= COLLECTIONS + 1
+                && h.aux < PER_DOMAIN as u64
+        }
+        // The query (1..=NAME bytes of UTF-8) travels as data, its length in
+        // `name_length`; `count` and `aux` are the LIST filter and cursor.
+        SEARCH => {
+            base && h.revision == 0
+                && h.name_length as usize == length
+                && (1..=NAME).contains(&length)
+                && core::str::from_utf8(&body[64..64 + length]).is_ok()
                 && h.count as usize <= COLLECTIONS + 1
                 && h.aux < PER_DOMAIN as u64
         }

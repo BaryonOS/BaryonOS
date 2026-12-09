@@ -576,6 +576,8 @@ test-volume-recover-l2-cut = ["test-volume-archive-device"]
 # U05-N1 settings persistence through the volume service (own app ELF).
 test-volume-settings = ["native-volume"]
 test-volume-settings-recover = ["native-volume"]
+# SEARCH (24) content search through the volume service (case 37; own app ELF).
+test-volume-search = ["native-volume"]
 
 # B03 signed updates: generic broker over the slot store, one ring-3 update
 # service; the kernel's own version comes from the build env NOS_IMAGE_VERSION.

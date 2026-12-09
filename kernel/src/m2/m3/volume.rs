@@ -1306,6 +1306,10 @@ fn case() -> u64 {
         35
     } else if cfg!(feature = "test-volume-dest-format-closed") {
         36
+    } else if cfg!(feature = "test-volume-search") {
+        // SEARCH (24) content search: A's search app in both app slots
+        // (VOLUME-CONTENT-SEARCH.md); results judged by tools/run_search.py.
+        37
     } else if cfg!(feature = "test-volume-dest-format") {
         // S09 R5 dest-format: the destination service on the device-1 disk.
         34
@@ -1384,6 +1388,7 @@ fn marker() -> &'static [u8] {
         34 => b"DEST:CASE:dest-format:PASS\n",
         35 => b"DEST:CASE:dest-format-revoke:PASS\n",
         36 => b"DEST:CASE:dest-format-closed:PASS\n",
+        37 => b"VOLUME:CASE:SEARCH:PASS\n",
         _ => b"VOLUME:FAIL:CUT_NOT_OBSERVED\n",
     }
 }
@@ -2772,8 +2777,8 @@ fn finish(s: &mut State) -> ! {
         if index == 0 {
             print_number(b"VOLUME:A:RECOVERED_COLLECTION:", app.recovered_collection);
             print_number(b"VOLUME:A:RECOVERED_SECOND:", app.recovered_second);
-        } else if matches!(case(), 23 | 24) {
-            // Settings cases: slot B's encoded value and status words.
+        } else if matches!(case(), 23 | 24 | 37) {
+            // Settings and search cases: slot B's result words.
             print_number(b"VOLUME:B:RECOVERED_COLLECTION:", app.recovered_collection);
             print_number(b"VOLUME:B:RECOVERED_SECOND:", app.recovered_second);
         }
