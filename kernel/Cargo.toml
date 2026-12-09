@@ -201,6 +201,8 @@ native-sdk-app = ["milestone-m4"]
 test-h03-audio-bootstrap = ["native-sdk-app"]
 # H03-T3b row 3: TEST-only ring-3 request/reply over the same four ingresses.
 test-h03-audio-ipc = ["test-h03-audio-bootstrap"]
+# H03-T3b row 4: TEST-only full-receiver case on the same ingresses.
+test-h03-audio-full = ["test-h03-audio-ipc"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
