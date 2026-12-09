@@ -271,6 +271,41 @@ fn filtered_creation_uses_the_entire_domain_and_search_reads_names_and_content()
 }
 
 #[test]
+fn a_failed_content_search_shows_name_matches_and_says_so() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut()
+            .seed_named(0, b"Boodschappen", b"reis later");
+        host.borrow_mut().seed_named(1, b"Reisnotities", b"duinen");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        // SEARCH fails with an I/O error on the content read (cold cache):
+        // name matches only, and the notice.
+        host.borrow_mut().disk.fail_reads = true;
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
+        let first = ui.view().objects[0];
+        assert_eq!(&first.name[..first.name_length], b"Reisnotities");
+        assert_eq!(ui.view().status, Status::SearchNamesOnly);
+        assert!(nieuw_os_materiaal::render::status_label(ui.view().status).contains("alleen namen"));
+        // A later search that works finds the content match and clears the notice.
+        host.borrow_mut().disk.fail_reads = false;
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().objects.len(), 2, "name and content match");
+        assert_eq!(ui.view().status, Status::Ready);
+    });
+}
+
+#[test]
 fn history_readonly_preview_does_not_advertise_or_perform_a_restore() {
     run(|| {
         let host = Host::new();

@@ -74,15 +74,28 @@ pub enum Status {
     ReadOnly,
     Opened,
     Dirty,
-    Saving { completed: usize, total: usize },
-    Saved { revision: u64 },
+    Saving {
+        completed: usize,
+        total: usize,
+    },
+    Saved {
+        revision: u64,
+    },
     Cancelled,
     Renamed,
-    Organized { revision: u64 },
-    Restored { revision: u64 },
-    RestoreRefreshFailed { revision: u64 },
+    Organized {
+        revision: u64,
+    },
+    Restored {
+        revision: u64,
+    },
+    RestoreRefreshFailed {
+        revision: u64,
+    },
     NeedsSave,
     PreviewUnavailable,
+    /// SEARCH failed (not NoSys): the list shows name matches only.
+    SearchNamesOnly,
     CollectionSavedAssignmentFailed,
     InputLost,
     ClipboardCopied,
@@ -202,6 +215,8 @@ pub struct Controller<'a, T> {
     tool: DocumentTool,
     focus: Focus,
     status: Status,
+    /// Ready or ReadOnly: what a cleared search notice returns to.
+    idle_status: Status,
     objects: [ListEntry; PER_DOMAIN],
     unfiltered: [ListEntry; PER_DOMAIN],
     unfiltered_count: usize,
@@ -262,6 +277,11 @@ impl<'a, T: Transport> Controller<'a, T> {
                 Focus::Refresh
             },
             status: if mode == EditMode::ReadWrite {
+                Status::Ready
+            } else {
+                Status::ReadOnly
+            },
+            idle_status: if mode == EditMode::ReadWrite {
                 Status::Ready
             } else {
                 Status::ReadOnly
@@ -610,18 +630,25 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn filter_query(&mut self) {
         self.objects.fill(ListEntry::EMPTY);
         self.object_count = 0;
-        // Name and content through SEARCH (24); a service without it (NoSys)
-        // or any error keeps the local name filter below.
+        // Name and content through SEARCH (24). Any error keeps the local name
+        // filter below; only a service without SEARCH (NoSys) stays silent.
         let query = (self.workspace.query, self.workspace.query_len);
         if query.1 > 0 {
-            if let Ok(count) = self.document.search_filtered(
+            match self.document.search_filtered(
                 self.workspace.filter,
                 &query.0[..query.1],
                 &mut self.objects,
             ) {
-                self.object_count = count;
-                self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
-                return;
+                Ok(count) => {
+                    if self.status == Status::SearchNamesOnly {
+                        self.status = self.idle_status;
+                    }
+                    self.object_count = count;
+                    self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
+                    return;
+                }
+                Err(StorageError::Service(volume_core::Status::NoSys)) => {}
+                Err(_) => self.status = Status::SearchNamesOnly,
             }
             self.objects.fill(ListEntry::EMPTY);
         }
