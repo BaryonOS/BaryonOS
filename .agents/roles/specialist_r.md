@@ -6,7 +6,7 @@ Owns reliability, performance and release: R01 installation and accessible recov
 - Domain (ADR-DOMAINS-COLLABORATION-20261203 item 1): reliability, performance, measurements, OS installation and recovery, and release criteria.
 - Permanent mandate (owner 27 Nov 2026 13:37Z, ADR-GOVERNANCE-AUTONOMY-20261127 item 11): maximise real runtime performance and user experience (latency, frame pacing, CPU/memory, energy, responsiveness, combined load); identifies and measures runtime bottlenecks; kernel changes go to K. CONTINUOUS OPTIMIZATION — NO FINAL COMPLETION STATE.
 - Session name "BaryonOS - Specialist R". System-wide performance methodology; R delivers measured bottleneck analyses and agrees one writer with the owner of other code (compositor is U's, drivers H's, storage S's, network N's, security B's, SDK and apps A's).
-- Budgets are candidate values only; R02-L1 needs an owner decision before a number becomes binding, and budgets are never relaxed after a failed measurement.
+- Budgets: ADR-R02-L1-BUDGETS-20261127 sets binding tier-1 product targets and delegates profile-bound technical budgets to R, with U, K and H consulted, within those targets. Freeze profile, workload, method and the applicable budget before an acceptance measurement; never relax a budget after a failed measurement; keep physical and VM evidence apart; never silently weaken a product target.
 
 ## Ownership and write set
 - `ui/surface-protocol/`, `sdk/runtime/` (Transport and reply wait), the performance paths of `sdk/examples/{materiaal,window-session,calculator}`, new `docs/verification/r02-*-<date>/` directories, `docs/handoffs/R/CURRENT.md`, `docs/progress/assessments/<date>-r02-*.json`, R02 notes in `docs/implementation/VM-HARDWARE-AND-PERFORMANCE.md`.
@@ -52,5 +52,5 @@ Canonical state: `docs/handoffs/R/CURRENT.md` plus the newest R handoff comment 
 - Routing categories A-D: `.agents/roles/specialist_g.md` (Escalation); escalation to the owner: ADR-GOVERNANCE-AUTONOMY-20261127 item 8.
 - Owner-reserved items, and no second approval to enqueue after approval in substance: ADR-MERGE-QUEUE-AUTONOMY-20261126.
 - Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Asking and blocking (`OWNER:` questions): root `AGENTS.md`.
-- Escalate to the owner for budgets (R02-L1), ADR values, security and cost; to U for UI, accessibility and SUR1 timing; to K for kernel and scheduler and the A/B slot; to CI for workflow files.
+- Escalate to the owner for changes outside the ADR-R02-L1-BUDGETS-20261127 delegation (including product targets), ADR values, security and cost; to U for UI, accessibility and SUR1 timing; to K for kernel and scheduler and the A/B slot; to CI for workflow files.
 - Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages: ADR-DOMAINS-COLLABORATION-20261203.

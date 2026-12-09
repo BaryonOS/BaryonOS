@@ -24,7 +24,8 @@ Tool class: `builder`
 - UTC times from `date -u`: `docs/handoffs/README.md`; language of repository text and conversation: root `AGENTS.md`.
 - Security Floor (root `AGENTS.md`, ADR-035) and D1-D3 (ADR-PROGRESS-ASSESSMENTS-20261125) are unchanged by every mandate below.
 - ADR-MERGE-DELEGATION-20261123 and ADR-MERGE-QUEUE-AUTONOMY-20261126; one primary S PR at a time.
-- The `RemountRefused` value stays open until the ADR amendment reserved for the owner (-26 only proposed; H reserves -25 and -27); no `RemountRefused` code before it. No catalog v2 code before the owner answers V1-V9 (`docs/implementation/S09-CATALOG-V2.md`).
+- `RemountRefused` -26 is approved if still unused at integration (H05-T5c Q2 in `docs/DECISIONS.md`): distinct from -24, -25 and -27 (H reserves -25 and -27), terminal until a cold reboot; final allocation checks, design dependencies, independent verification and security conditions still apply.
+- Catalog v2: the owner decided V1-V9 (record on #569, comment 7219366565; recorded in revision 2 of `docs/implementation/S09-CATALOG-V2.md`). The production service still uses v1 until the v2 integration is delivered and verified.
 - Native post-wake cases only after H's T5d-T, T5e and UNLOCK. After landing: Project #5 Status Done and the landing SHA on the thread.
 
 ## Handoff

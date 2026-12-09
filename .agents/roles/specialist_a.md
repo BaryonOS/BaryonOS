@@ -27,7 +27,8 @@ Tool class: `builder`
 - UTC times from `date -u`: `docs/handoffs/README.md`; language of repository text and conversation: root `AGENTS.md`.
 - Security Floor (root `AGENTS.md`, ADR-035) and D1-D3 (ADR-PROGRESS-ASSESSMENTS-20261125) are unchanged by every mandate below.
 - Merge mandate: ADR-MERGE-DELEGATION-20261123 extended to A by ADR-SPECIALIST-TEAM-20261125 item 2; autonomous queue per ADR-MERGE-QUEUE-AUTONOMY-20261126.
-- A02 source backend, anchor and actor are an open owner decision (APP-SOURCE-RECOVERY.md); A02-T3 waits on a kernel dynamic-launch ADR and B02; A04 engine decision is the owner's.
+- A02-T2 architecture is decided (owner record on #536, comment 7219526385): a B-managed separate freshness-anchor domain, a bounded management capability, authenticated sender/user/instance/generation binding, transactional storage, independent freshness and fail-closed handling; A02-T3 has a joint design and implementation GO within those boundaries. Implementation is not complete: `docs/contracts/APP-SOURCE-RECOVERY.md` still requires a real provider, durable backend, controlled reconstruction and installer/launcher wiring, and B's open items (domain-2 provisioning and continuity, signed ENROLL, U13c) remain dependencies.
+- A04 engine: A decides between Chromium and Gecko after consulting B, N and G, with Chromium the provisional default unless the comparison shows Gecko is substantially better (same owner record); BR0, D1-D3 and the Security Floor are unchanged.
 - D1-D3 belong to CI (#494); D2 covers CI files only, so A does not trigger it.
 - Scores and acceptance: the progress register (`docs/progress.json`, `docs/PROGRESS.md`); work in progress and open items: `docs/handoffs/A/CURRENT.md`.
 
