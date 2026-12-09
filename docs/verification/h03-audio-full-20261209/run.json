@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "source_commit": "58e7644703d1eed819ecd5e2a88f8970465516fe",
+  "source_fingerprint_version": 3,
+  "source_sha256": "7350a8853cd7379ce2441fa6a34e775780b84fa076317f48b50dde3714f5cf61",
+  "kernel_feature": "test-h03-audio-full",
+  "runner": "tools/run_h03_audio.py --case full",
+  "profile": "development-package; pc-q35-10.0/qemu64/TCG/1CPU/256MiB",
+  "qemu_version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers",
+  "started_utc": "2026-12-09T09:30:50.766957+00:00",
+  "duration_s": 1.2883634160007205,
+  "observed_markers": [
+    "BOOT:EBS_OK",
+    "KERNEL:ENTRY",
+    "BOOTINFO:OK",
+    "KS-01:PASS",
+    "KS-02:PASS",
+    "ACPI:UNAVAILABLE:NO_DMAR",
+    "DEVICE-EXECUTION:BLOCKED:ADAPTER_ABSENT",
+    "KS-03:PASS",
+    "M2:PASS",
+    "H03:BOOTSTRAP:PASS",
+    "H03:IPC:MANIFEST:PASS",
+    "H03:IPC:BROKER:PASS",
+    "H03:FULL:SATURATED:PASS",
+    "H03:FULL:REFUSE_ON_FULL:PASS",
+    "H03:FULL:CONTROL_PROGRESS:PASS",
+    "H03:FULL:OTHER_CLIENT:PASS",
+    "H03:FULL:DRAINED:PASS",
+    "H03:FULL:RESUMED:PASS",
+    "H03:IPC:CLEANUP:PASS",
+    "H03:IPC:PASS"
+  ],
+  "exact_marker_sequence_passed": true,
+  "raw_qemu_exit": 33,
+  "expected_exit": 33,
+  "timed_out": false,
+  "artifact_binding_passed": true,
+  "passed": true,
+  "artifact_sha256": {
+    "kernel": "e65316f0ad132eae8a848bbf662acf29ec2f18860ed4731f474971999fe2b37a",
+    "loader": "0065fdf6899b18282f517e265d33db97743126f744f0e0bc9accf2c09e274625",
+    "ovmf_code": "0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730",
+    "ovmf_vars_template": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+  },
+  "user_elf_sha256": {
+    "app_sha256": "60b3137ea57167b3ac2b4ef6c3b4a316e08fe19c1ed9e8a1dca7a3fa93fe52da",
+    "service_sha256": "2df7c854308f0130bfa2aa74402e6fcc2c964b80868c9db9c03d9a6fe2564fac",
+    "ipc_sha256": "1ba5bbba7e386e145e7ac88a2d83934f62887d31c3ec22fc4bcca108b810e434"
+  },
+  "raw_serial_sha256": "a4bc229ca910e87ac99b4f0950cde163f1bef87c5230a05ba1ba877dd76a7cac",
+  "raw_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "controls": [
+    {
+      "case": "bootstrap",
+      "kernel_feature": "test-h03-audio-bootstrap",
+      "source_sha256": "7350a8853cd7379ce2441fa6a34e775780b84fa076317f48b50dde3714f5cf61",
+      "passed": true,
+      "raw_qemu_exit": 33,
+      "kernel_sha256": "159e5e5fa81c7ef0bc052b5bf1300dce1257e7d8941125235569e073d2fb46b0"
+    },
+    {
+      "case": "ipc",
+      "kernel_feature": "test-h03-audio-ipc",
+      "source_sha256": "7350a8853cd7379ce2441fa6a34e775780b84fa076317f48b50dde3714f5cf61",
+      "passed": true,
+      "raw_qemu_exit": 33,
+      "kernel_sha256": "171098c37ddd2a080417be8414c52d54c05f7f00265aa2c190aaf151a7c56220"
+    }
+  ]
+}
