@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "8014aa35b7198bb9579148a25dd6d9908e447773",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/j10-evidence-20261204",
+  "task": "Reproduce the selected image's SeaBIOS ROM and VGA ROM exactly and classify the LZMA decoder.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. With the Launchpad-recorded toolchain, the selected bios-256k.bin and VGA.rom are rebuilt byte for byte, and the LZMA decoder is build-only source for those bytes, with positive controls. The J-00 whole-image verdict, D2-D4 and J-50 remain open. No R03/EU-06/EU-08 criterion is accepted or reopened."
+}

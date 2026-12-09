@@ -1,0 +1,32 @@
+{
+  "schema": "baryonos.j20-open-sans-regeneration.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "artifact_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
+  "package_sha256": "ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf",
+  "font_inputs": {
+    "regular": {
+      "source_url": "https://sources.debian.org/data/main/f/fonts-open-sans/1.11-2/OpenSans-Regular.ttf",
+      "sha256": "e64e508b2aa2880f907e470c4550980ec4c0694d103a43f36150ac3f93189bee",
+      "bytes": 217360
+    },
+    "semibold": {
+      "source_url": "https://sources.debian.org/data/main/f/fonts-open-sans/1.11-2/OpenSans-Semibold.ttf",
+      "sha256": "aa3b0ef53db12e3d45094030cac0e69d384e44cc5978643dd4390041cad546e2",
+      "bytes": 221328
+    }
+  },
+  "generator_path": "ui/graphics/scripts/generate_font.py",
+  "generator_sha256": "0595c48acada83f7b351edf5bf0d33ae0064f2976307e5847204f6aad1d405ee",
+  "generator_change": "temporary copy only: replace both fixed font-directory literals with the disposable directory; repository source is unchanged",
+  "pillow_version": "12.1.1",
+  "freetype_version": "2.14.2",
+  "rustfmt_version": "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)",
+  "generated_atlas_sha256": "a4e3efa8027d5eba26bea742f7350bda34380cab9d77030d21481cb06c5f2e07",
+  "generated_atlas_bytes": 193017,
+  "generated_formatted_table_sha256": "65f52768f2719b5a23bd0499a44d4472b5558f85e8cc93c69e8125eb88bc2950",
+  "provenance_equal_excluding_font_source_paths": true,
+  "exact_published_kernel_offsets": [
+    460480
+  ],
+  "evidence_limit": "The selected Open Sans atlas and formatted Rust table reproduce from these pinned font bytes and tool versions. This does not reproduce the whole image, clear notice defects, or prove future toolchain equivalence."
+}
