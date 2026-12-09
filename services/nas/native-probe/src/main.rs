@@ -1,7 +1,7 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
-//! One acceptance ELF, three isolated manifest roles. Code possession is not
+//! One acceptance ELF, isolated manifest roles. Code possession is not
 //! authority: only the role-specific kernel-granted endpoints authorize use.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
@@ -79,6 +79,8 @@ const SCREEN_REPLY: u64 = 504;
 const SCREEN_PID: u64 = 512;
 /// Refusal stages: administrator word 40 while it waits to be reaped.
 const REFUSED: u64 = 4;
+/// Recovery principal (role 5) word 40 once its startup handles are checked.
+const RECOVERY_WAITING: u64 = 5;
 /// Word 40 = 3 and exit 4: the fixture exit of a NAS that saw the injected
 /// `Io` and is poisoned. Never 0 (success), 1 (step failure) or 2/3.
 const FAULTED: u64 = 3;
@@ -1372,6 +1374,25 @@ fn guest_resume(resume: bool) -> ! {
     finish()
 }
 
+/// Role 5, the user-side recovery principal (ADR-P02-GUEST-VOLUME-20261209
+/// item 4): words 56/64 its KEY1 administrative SEND and reply RECV, 72/80
+/// its blob SEND to the guest and blob RECV. It never exits.
+/// shortcut: it only drains its blob channel and never uses the KEY1 handles;
+/// the 120-byte blob relay and RESTORE_PERSISTENT come in step 3b.
+fn recovery() -> ! {
+    for at in [56, 64, 72] {
+        handle(at);
+    }
+    let blob = ReceiveEndpoint::from_handle(handle(80));
+    support::put(40, RECOVERY_WAITING);
+    loop {
+        if let Ok(message) = native::receive(blob) {
+            let _ = native::close_received_caps(&message);
+        }
+        let _ = native::yield_now();
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn nas_main() -> ! {
     native::check_abi().unwrap_or_else(|_| fail(97));
@@ -1397,6 +1418,7 @@ pub extern "C" fn nas_main() -> ! {
         (0, _) => admin(recover),
         (1, _) => server(mode),
         (3, _) => guest(recover),
+        (5, _) => recovery(),
         _ => fail(99),
     }
 }

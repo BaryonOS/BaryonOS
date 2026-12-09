@@ -57,11 +57,29 @@ Proposed slots, still to be bound by the root integrator:
 | 0 | NAS / `nas-probe.elf` | two RECV ingresses, two SEND replies, SEND/RECV to own volume domain, entropy source, `SESSION_OBSERVE` (P04 box 1) |
 | 1 | administrator / `nas-probe.elf` | SEND to NAS admin ingress, RECV on own NAS reply, SEND/RECV to guest coordination |
 | 2 | existing volume service / `nas-volume.elf` | scoped block READ/WRITE/FLUSH (cold READ-only), two own RECV ingresses and fixed SEND replies |
-| 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination, SEND/RECV to volume domain 1 only (ADR-P02-GUEST-VOLUME-20261209) |
+| 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination, SEND/RECV to volume domain 1 only (ADR-P02-GUEST-VOLUME-20261209), SEND to the queue-only Key Service's KEY1 `app` ingress and RECV on its reply, SEND/RECV blob pair with the recovery principal |
 | 4 | screen / `nas-probe.elf` (P04 box 2 stages only) | SEND only to the NAS overview ingress, RECV on own NAS reply; nothing else |
+| 4 (5 in P04 box 2 stages) | queue-only Key Service / unmodified Key Service ELF | entropy source, RECV on the KEY1 `app` ingress (domain 0) and on a domain-1 ingress that no process can send to, SEND reply to the guest, RECV on the administrative ingress, SEND reply to the recovery principal |
+| 5 (6 in P04 box 2 stages) | user-side recovery principal / `nas-probe.elf` | SEND to the Key Service's administrative ingress, RECV on its own reply, SEND/RECV blob pair with the guest; nothing else |
 
 In the P04 box 2 stages the NAS (slot 0) also holds a third RECV ingress, the
 overview ingress, and a SEND to the screen's reply endpoint.
+
+Key custody (ADR-P02-GUEST-VOLUME-20261209 item 4): the queue-only Key
+Service and the recovery principal follow the probe roles in every stage, so
+the existing slots and PIDs keep their numbers; neither has a session and
+neither exits, and the kernel reaps both after the stage like the volume
+service. The guest is the Key Service's single manifest `app` PID and uses only
+its domain-0 ingress for `SEAL_RECORD`/`UNSEAL_RECORD`. Only the recovery
+principal holds the administrative KEY1 SEND (ADR-051 `EXPORT_PERSISTENT`/
+`RESTORE_PERSISTENT`); give the NAS, administrator, volume service, guest and
+screen no handle to that ingress. The recovery principal holds no NAS, volume,
+network, launch, block or entropy handle. Its blob pair with the guest carries
+only the wrapped 120-byte key-state blob. Before the session bootstrap the
+kernel checks every process's complete handle set by its free-slot count and
+both directions of this custody, and emits `NAS:KEY_CUSTODY:PASS`. In this
+step the recovery principal only drains its blob channel; the blob relay, the
+sealed round trip and the restore stages follow in a later step.
 
 Only the trusted kernel manifest mints/delegates these existing
 process-bound capabilities. No NAS/guest request can create capabilities.
@@ -74,7 +92,7 @@ NAS owns volume domain 0, object 0. The second volume ingress remains
 isolated; assign a different manifest PID and close unused delegated
 SEND handles before start. Give the administrator no volume grant; give the
 guest only the domain-1 volume pair; give neither a block, entropy, launch or
-network grant. Handles are slot/generation **within one process**; equal numbers
+network grant. The Key Service alone holds an entropy source besides the NAS. Handles are slot/generation **within one process**; equal numbers
 in different processes are no proof of identity or delegation.
 
 For the guest, `LocalBinding` makes a public `NOSPROC1 + PID` principal
@@ -99,27 +117,42 @@ zero. The existing volume service uses its **own unmodified** layout, except
 that the kernel writes VOLUME word 112 in every stage (0, or the fault
 stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 
-| Offset | Administrator (role 0) | NAS (role 1) | Guest (role 3) |
-|---|---|---|---|
-| 32 | 1 | 1 | 1 |
-| 48 | 0 | entropy handle | 0 |
-| 56 | NAS admin SEND | admin RECV | NAS guest SEND |
-| 64 | own NAS reply RECV | guest RECV | own NAS reply RECV |
-| 72 | guest coordination SEND | admin reply SEND | admin coordination SEND |
-| 80 | guest coordination RECV | guest reply SEND | admin coordination RECV |
-| 88 | 0 | volume SEND | domain-1 volume SEND |
-| 96 | 0 | volume reply RECV | domain-1 volume reply RECV |
-| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9, admin unbound 10, admin locked 11, recover other user 12, overview 13, unbound overview 14, invite refusal 15 | same | same |
-| 208 | 0 | repair: 1 after `finish_cleanup` | 0 |
-| 120 | 0 | 1 | 3 |
-| 160 | NAS PID | admin PID | NAS PID |
-| 168 | guest PID | guest PID | admin PID |
-| 176 | own PID | own PID | own PID |
-| 184 | 0 | volume PID | volume PID |
-| 200 | guest-exit observation | 0 | 0 |
-| 216 | 0 | 0 | offline: NAS-exit observation |
-| 480 | 0 | `SESSION_OBSERVE` handle | 0 |
-| 488 | 0 | administrator `user_id` (fixture 1) | 0 |
+| Offset | Administrator (role 0) | NAS (role 1) | Guest (role 3) | Recovery principal (role 5) |
+|---|---|---|---|---|
+| 32 | 1 | 1 | 1 | 1 |
+| 48 | 0 | entropy handle | 0 | 0 |
+| 56 | NAS admin SEND | admin RECV | NAS guest SEND | KEY1 administrative SEND |
+| 64 | own NAS reply RECV | guest RECV | own NAS reply RECV | own KEY1 reply RECV |
+| 72 | guest coordination SEND | admin reply SEND | admin coordination SEND | blob SEND to the guest |
+| 80 | guest coordination RECV | guest reply SEND | admin coordination RECV | blob RECV from the guest |
+| 88 | 0 | volume SEND | domain-1 volume SEND | 0 |
+| 96 | 0 | volume reply RECV | domain-1 volume reply RECV | 0 |
+| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9, admin unbound 10, admin locked 11, recover other user 12, overview 13, unbound overview 14, invite refusal 15 | same | same | same |
+| 208 | 0 | repair: 1 after `finish_cleanup` | 0 | 0 |
+| 120 | 0 | 1 | 3 | 5 |
+| 160 | NAS PID | admin PID | NAS PID | Key Service PID |
+| 168 | guest PID | guest PID | admin PID | guest PID |
+| 176 | own PID | own PID | own PID | own PID |
+| 184 | 0 | volume PID | volume PID | 0 |
+| 200 | guest-exit observation | 0 | 0 | 0 |
+| 216 | 0 | 0 | offline: NAS-exit observation | 0 |
+| 480 | 0 | `SESSION_OBSERVE` handle | 0 | 0 |
+| 488 | 0 | administrator `user_id` (fixture 1) | 0 | 0 |
+| 520 | 0 | 0 | KEY1 `app` SEND (domain 0) | 0 |
+| 528 | 0 | 0 | KEY1 reply RECV | 0 |
+| 536 | 0 | 0 | Key Service PID | 0 |
+| 544 | 0 | 0 | blob SEND to the recovery principal | 0 |
+| 552 | 0 | 0 | blob RECV from the recovery principal | 0 |
+| 560 | 0 | 0 | recovery principal PID | 0 |
+
+The recovery principal sets word 40 to 5 once its four handles are checked,
+then waits; it never exits. The queue-only Key Service uses its own unmodified
+layout: 48 entropy, 56 domain-0 (`app`) ingress RECV, 80 domain-1 ingress RECV
+(no sender), 88 reply SEND to the guest, 96 administrative ingress RECV, 104
+administrative reply SEND, 160 guest PID, 168 recovery principal PID, 176 own
+PID; words 112 and 120 stay 0 (no requester-crash case, no RANDOM ingress). At
+the end of every stage the kernel requires its state word 192 to be 1 (Ready)
+and its administrative counter word 384 to be 0 before it reaps both.
 
 In the normal fixture, only kernel `observe_exit(GUEST)` sets admin word 200
 from 0 to 1 and emits `NAS:GUEST_OFFLINE:PASS`. The administrator never writes

@@ -529,6 +529,10 @@ const SYSTEM_INIT_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_INIT_ELF"));
 #[cfg(all(feature = "native-system", not(feature = "native-system-materiaal")))]
 #[cfg_attr(feature = "native-net-service", allow(dead_code))]
 const SYSTEM_APP_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_APP_ELF"));
+/// ADR-P02-GUEST-VOLUME-20261209 item 4: the unmodified Key Service ELF for the
+/// NAS probe's queue-only instance; slot 1 holds the administrator role there.
+#[cfg(feature = "native-system-nas-probe")]
+const NAS_KEY_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_NAS_KEY_SERVICE_ELF"));
 #[cfg(all(
     feature = "native-system",
     not(feature = "native-system-materiaal"),
@@ -1013,6 +1017,12 @@ fn process_elf(slot: usize) -> &'static [u8] {
         // A03 KS: the same client ELF as the role-4 TEST session service.
         #[cfg(feature = "test-task-grant-volume-ks")]
         5 => KEYRING_SERVICE_ELF,
+        // ADR-P02-GUEST-VOLUME-20261209 item 4: the queue-only Key Service and
+        // the NAS probe ELF in its recovery-principal role (startup word 120).
+        #[cfg(feature = "native-system-nas-probe")]
+        slot if slot == system::KEYS => NAS_KEY_SERVICE_ELF,
+        #[cfg(feature = "native-system-nas-probe")]
+        slot if slot == system::RECOVERY => SYSTEM_APP_ELF,
         _ => panic!("system workers are launched by init"),
     }
 }
@@ -1236,8 +1246,12 @@ impl State {
             feature = "test-system-nas-overview",
             feature = "test-system-nas-overview-unbound"
         )) {
-            // P04 box 2 (K c7386214864): slot 4 is the LP-21 screen.
-            5
+            // P04 box 2 (K c7386214864): slot 4 is the LP-21 screen; slots 5
+            // and 6 the queue-only Key Service and recovery principal.
+            7
+        } else if cfg!(feature = "native-system-nas-probe") {
+            // ADR-P02-GUEST-VOLUME-20261209 item 4: slots 4 and 5.
+            6
         } else if cfg!(feature = "native-system") {
             4
         } else if cfg!(feature = "native-supervisor") {

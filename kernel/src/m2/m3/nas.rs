@@ -1,8 +1,8 @@
 //! Local NAS acceptance manifest, not a network/E2EE or release manifest.
 use super::*;
 use capability_core::{
-    BlockScope, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, MAX_PROCESSES, PROCESS_EXITED, RECV,
-    SEND, SESSION_ACTIVE, SESSION_ISSUE, SESSION_LOCKED, SESSION_OBSERVE,
+    BlockScope, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, MAX_PROCESSES, MAX_SLOTS,
+    PROCESS_EXITED, RECV, SEND, SESSION_ACTIVE, SESSION_ISSUE, SESSION_LOCKED, SESSION_OBSERVE,
 };
 
 // P04 box 1: the NAS (slot 0) is the bootstrap session issuer, so it registers
@@ -100,9 +100,22 @@ const OVERVIEW: bool = cfg!(feature = "test-system-nas-overview");
 const OVERVIEW_UNBOUND: bool = cfg!(feature = "test-system-nas-overview-unbound");
 const SCREEN_STAGE: bool = OVERVIEW || OVERVIEW_UNBOUND;
 const SCREEN: usize = 4;
-const SLOTS: usize = if SCREEN_STAGE { 5 } else { 4 };
+/// ADR-P02-GUEST-VOLUME-20261209 item 4, every stage: the queue-only Key
+/// Service instance (unmodified Key Service ELF) and the user-side recovery
+/// principal (probe role 5) follow the probe roles, so existing slots and
+/// PIDs keep their numbers. Neither exits; both are reaped like the volume.
+pub(super) const KEYS: usize = if SCREEN_STAGE { 5 } else { 4 };
+pub(super) const RECOVERY: usize = KEYS + 1;
+const SLOTS: usize = RECOVERY + 1;
 /// The probe roles in expectation order; the volume service is not one.
 const ROLES: [usize; 4] = [ADMIN, NAS, GUEST, SCREEN];
+const ROLE_COUNT: usize = if SCREEN_STAGE { 4 } else { 3 };
+/// Recovery principal word 40 while it waits on its blob channel.
+const RECOVERY_WAITING: u64 = 5;
+/// Key Service evidence words (its own layout): state (1 = Ready) and the
+/// administrative requests it has seen.
+const KEY_STATE: u64 = 192;
+const KEY_ADMIN_SEEN: u64 = 384;
 #[cfg(all(
     feature = "test-system-nas-overview",
     any(
@@ -458,11 +471,13 @@ pub(super) fn manifest(s: &mut State) {
                 .all(|p| p.status == Status::Dead),
         b"MANIFEST_STATE",
     );
-    let [admin, nas, volume, guest] = [
+    let [admin, nas, volume, guest, keys, recovery] = [
         s.processes[ADMIN].pid,
         s.processes[NAS].pid,
         s.processes[VOLUME].pid,
         s.processes[GUEST].pid,
+        s.processes[KEYS].pid,
+        s.processes[RECOVERY].pid,
     ];
     let e = m4::engine();
     // K2 decision (#667 c7384111209): the issuer registers before the admin.
@@ -516,6 +531,10 @@ pub(super) fn manifest(s: &mut State) {
     } else {
         0
     };
+    // ADR-P02-GUEST-VOLUME item 4: no session; their PIDs follow the screen's.
+    for pid in [keys, recovery] {
+        e.register(pid).unwrap();
+    }
     let (admin_ingress, admin_send) = channel(e, nas, admin);
     let (guest_ingress, guest_send) = channel(e, nas, guest);
     let (admin_reply, nas_admin_reply) = channel(e, admin, nas);
@@ -528,6 +547,22 @@ pub(super) fn manifest(s: &mut State) {
     let (guest_volume_reply, volume_other_reply) = channel(e, guest, volume);
     let ends = [volume_other, volume_ingress];
     guest_volume_authority(e, [guest, volume], [guest_volume, guest_volume_reply], ends);
+    // ADR-P02-GUEST-VOLUME item 4: the guest is the queue-only Key Service's
+    // single `app` PID (domain-0 ingress); its domain-1 ingress has no sender.
+    // Only the recovery principal holds the administrative SEND; it and the
+    // guest share one channel pair for the wrapped key-state blob.
+    let (key_app, guest_key) = channel(e, keys, guest);
+    let (guest_key_reply, key_reply) = channel(e, guest, keys);
+    let key_unused = {
+        let root = e.create_endpoint(keys).unwrap();
+        let receive = e.derive(keys, root, RECV).unwrap();
+        e.close(keys, root).unwrap();
+        receive
+    };
+    let (key_admin, recovery_admin) = channel(e, keys, recovery);
+    let (recovery_reply, key_admin_reply) = channel(e, recovery, keys);
+    let (guest_blob, recovery_blob_send) = channel(e, guest, recovery);
+    let (recovery_blob, guest_blob_send) = channel(e, recovery, guest);
     // P04 box 2 (B RB1, RB3; K): the NAS's third RECV ingress. The screen
     // holds SEND only, so derive and transfer fail their right checks.
     let [overview_ingress, overview_send, screen_reply, nas_screen_reply] = if SCREEN_STAGE {
@@ -704,6 +739,121 @@ pub(super) fn manifest(s: &mut State) {
     ] {
         put(s, VOLUME, offset, value);
     }
+    let key_entropy = e.create_entropy(keys).unwrap();
+    // The Key Service's own unmodified layout: word 112 stays 0 (never its
+    // requester-crash case), word 120 stays 0 (no RANDOM ingress).
+    for (offset, value) in [
+        (32, 1),
+        (48, key_entropy),
+        (56, key_app),
+        (80, key_unused),
+        (88, key_reply),
+        (96, key_admin),
+        (104, key_admin_reply),
+        (160, guest),
+        (168, recovery),
+        (176, keys),
+    ] {
+        put(s, KEYS, offset, value);
+    }
+    // Role 5 mirrors the administrator/guest layout: KEY1 admin pair at
+    // 56/64, blob pair at 72/80.
+    let recovery_held = [
+        recovery_admin,
+        recovery_reply,
+        recovery_blob_send,
+        recovery_blob,
+    ];
+    for (offset, value) in [
+        (32, 1),
+        (56, recovery_admin),
+        (64, recovery_reply),
+        (72, recovery_blob_send),
+        (80, recovery_blob),
+        (112, STAGE),
+        (120, 5),
+        (160, keys),
+        (168, guest),
+        (176, recovery),
+    ] {
+        put(s, RECOVERY, offset, value);
+    }
+    for (offset, value) in [
+        (520, guest_key),
+        (528, guest_key_reply),
+        (536, keys),
+        (544, guest_blob_send),
+        (552, guest_blob),
+        (560, recovery),
+    ] {
+        put(s, GUEST, offset, value);
+    }
+    let held: [(u64, &[u64]); 7] = [
+        (
+            nas,
+            &[
+                entropy,
+                admin_ingress,
+                guest_ingress,
+                nas_admin_reply,
+                nas_guest_reply,
+                nas_volume,
+                volume_reply,
+                overview_ingress,
+                nas_screen_reply,
+            ][..if SCREEN_STAGE { 9 } else { 7 }],
+        ),
+        (
+            admin,
+            &[admin_send, admin_reply, admin_coord_send, admin_coord],
+        ),
+        (
+            volume,
+            &[
+                block,
+                volume_ingress,
+                volume_reply_send,
+                volume_other,
+                volume_other_reply,
+            ],
+        ),
+        (
+            guest,
+            &[
+                guest_send,
+                guest_reply,
+                guest_coord_send,
+                guest_coord,
+                guest_volume,
+                guest_volume_reply,
+                guest_key,
+                guest_key_reply,
+                guest_blob_send,
+                guest_blob,
+            ],
+        ),
+        (
+            keys,
+            &[
+                key_entropy,
+                key_app,
+                key_unused,
+                key_reply,
+                key_admin,
+                key_admin_reply,
+            ],
+        ),
+        (recovery, &recovery_held),
+        (screen, &[overview_send, screen_reply]),
+    ];
+    key_custody_authority(
+        e,
+        &held[..if SCREEN_STAGE { 7 } else { 6 }],
+        [keys, recovery, guest],
+        [key_admin, key_app, key_unused],
+        recovery_held,
+        [guest_key, guest_blob, guest_blob_send],
+    );
     // Strictly after the closure: the NAS never holds both session rights.
     let observe =
         session::grant_observe(s, NAS, OBSERVE_WORD).unwrap_or_else(|_| fail(b"SESSION_OBSERVE"));
@@ -886,7 +1036,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         serial::write(b"NAS:SCREEN_REFUSED:PASS\n");
         screen_done(s);
     }
-    if ROLES[..SLOTS - 1]
+    if ROLES[..ROLE_COUNT]
         .iter()
         .any(|slot| evidence().roles[*slot].is_none())
     {
@@ -939,7 +1089,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         // Normal; the unbound screen's one request gets no reply (RB2).
         [(16, 1), (27, 7), (11, 6), (0, 0)]
     };
-    for (slot, (ok, errors)) in ROLES[..SLOTS - 1].iter().copied().zip(expected) {
+    for (slot, (ok, errors)) in ROLES[..ROLE_COUNT].iter().copied().zip(expected) {
         let words = evidence().roles[slot].unwrap();
         require(
             words[1] == 0
@@ -976,6 +1126,17 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
             && word(s, VOLUME, 376) == 0
             && word(s, VOLUME, VOLUME_ATTEMPTS) == u64::from(FAULT),
         b"VOLUME_STATE",
+    );
+    // ADR-P02-GUEST-VOLUME item 4, step 3a: both started and wait; no KEY1
+    // request is sent yet, so the Key Service has seen no administrative one.
+    require(
+        s.processes[KEYS].status != Status::Dead
+            && word(s, KEYS, KEY_STATE) == 1
+            && word(s, KEYS, KEY_ADMIN_SEEN) == 0
+            && s.processes[RECOVERY].status != Status::Dead
+            && word(s, RECOVERY, 40) == RECOVERY_WAITING
+            && word(s, RECOVERY, 240) == 0,
+        b"KEY_SERVICE_STATE",
     );
     let (entropy, _, entropy_idle) = keyring::broker_summary();
     let (published, completed, block_idle) = m5::broker_summary();
@@ -1031,8 +1192,10 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         serial::write(b"NAS:SCREEN_SESSION:PASS\n");
     }
     serial::write(b"NAS:SESSION_TARGET:PASS\n");
-    s.processes[VOLUME].status = Status::Dying;
-    s.cleanup(VOLUME);
+    for slot in [VOLUME, KEYS, RECOVERY] {
+        s.processes[slot].status = Status::Dying;
+        s.cleanup(slot);
+    }
     let stats = m4::engine().stats();
     require(
         stats.processes == 0
@@ -1182,4 +1345,64 @@ fn guest_volume_words(s: &State, [send, reply, volume]: [u64; 3]) {
     for (offset, value) in [(88, send), (96, reply), (184, volume)] {
         put(s, GUEST, offset, value);
     }
+}
+/// ADR-P02-GUEST-VOLUME-20261209 item 5(d), both directions. `held` lists the
+/// manifest handles of every process; the free-slot equation proves each list
+/// complete. Only the recovery principal holds a SEND to the administrative
+/// KEY1 ingress (the Key Service holds its RECV, nobody else any handle). The
+/// recovery principal holds exactly that SEND, its own reply RECV and the blob
+/// pair with the guest. The guest holds exactly its NAS, coordination and
+/// domain-1 volume handles, the KEY1 `app` SEND (domain 0, never the unused
+/// domain-1 or the administrative ingress), the KEY1 reply and the blob pair.
+fn key_custody_authority(
+    e: &capability_core::Engine,
+    held: &[(u64, &[u64])],
+    [keys, recovery, guest]: [u64; 3],
+    [admin_recv, app_recv, unused_recv]: [u64; 3],
+    [admin_send, reply, blob_send, blob_recv]: [u64; 4],
+    [guest_key, guest_blob, guest_blob_send]: [u64; 3],
+) {
+    let object = |pid, handle| e.endpoint_object(pid, handle).ok();
+    let admin = object(keys, admin_recv);
+    let functional = |pid, h| {
+        e.check_entropy(pid, h).is_ok()
+            || e.check_block(pid, h, BLOCK_READ).is_ok()
+            || e.check_launch(pid, h).is_ok()
+            || e.check_network(pid, h).is_ok()
+    };
+    let mut admin_senders = 0;
+    let mut complete = admin.is_some();
+    for &(pid, handles) in held {
+        complete &= e.available_slots(pid) == MAX_SLOTS - 1 - handles.len();
+        for &h in handles {
+            if object(pid, h) == admin {
+                let send = e.check_endpoint(pid, h, SEND).is_ok();
+                complete &= (pid == recovery && h == admin_send && send)
+                    || (pid == keys && h == admin_recv && !send);
+                admin_senders += usize::from(send);
+            }
+        }
+        if pid == recovery || pid == guest {
+            complete &= handles.iter().all(|&h| !functional(pid, h));
+        }
+    }
+    let app = object(keys, app_recv);
+    require(
+        complete
+            && admin_senders == 1
+            && held.iter().any(|&(pid, h)| pid == recovery && h.len() == 4)
+            && object(recovery, reply).is_some()
+            && e.check_endpoint(recovery, reply, SEND).is_err()
+            && object(recovery, blob_send).is_some()
+            && object(recovery, blob_send) == object(guest, guest_blob)
+            && object(recovery, blob_recv) == object(guest, guest_blob_send)
+            && e.check_endpoint(recovery, blob_send, SEND).is_ok()
+            && e.check_endpoint(recovery, blob_recv, SEND).is_err()
+            && app.is_some()
+            && object(guest, guest_key) == app
+            && app != admin
+            && app != object(keys, unused_recv),
+        b"KEY_CUSTODY",
+    );
+    serial::write(b"NAS:KEY_CUSTODY:PASS\n");
 }
