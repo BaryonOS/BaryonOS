@@ -849,14 +849,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 shell_key("ret"); shell_page("calculator", 4)
                 if comp(observed_serial()).get("FOCUSED") != 1:
                     raise ValueError("Search did not activate the correct native app")
-                shell_key("compose"); shell_page("session-menu", 8)
+                shell_key("compose"); shell_page("session-menu", 7)
                 shell_key("tab"); shell_key("tab"); shell_key("ret"); shell_page("settings", 6)
                 shell_key("esc"); shell_page("desktop-again", 4)
                 shell_key("meta_l", "l"); shell_page("covered", 0)
                 shell_key("ret"); shell_page("users-return", 1)
                 shell_key("ret"); shell_page("guest-return", 2)
                 shell_key("ret"); shell_page("desktop-return", 4)
-                shell_key("compose"); shell_page("shutdown-menu", 8)
+                shell_key("compose"); shell_page("shutdown-menu", 7)
                 for _ in range(3): shell_key("tab")
                 control.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 1})
                 report["blocked_app_keys_before"] = before
