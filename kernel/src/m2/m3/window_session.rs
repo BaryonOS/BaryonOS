@@ -1010,6 +1010,20 @@ pub(super) fn poll(s: &mut State) {
     print_number(b"WINDOW:LIVE_PROCESSES:", stats.processes as u64);
     print_number(b"WINDOW:LIVE_HANDLES:", stats.handles as u64);
     serial::write(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n");
+    // Product images carry no isa-debug-exit device (R #995): power off through
+    // the validated S5 plan once every process and broker is gone. Gate profiles
+    // keep the raw-33 debug exit; a missing plan falls through to it as well.
+    #[cfg(not(any(
+        feature = "native-window-session-probe",
+        feature = "native-session-route",
+        feature = "native-smp"
+    )))]
+    {
+        // SAFETY: Terminal path on the only CPU; power::off requires IF=0 so
+        // nothing runs between its PM1 read and write.
+        unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
+        crate::m2::power::off();
+    }
     serial::exit(0x10)
 }
 

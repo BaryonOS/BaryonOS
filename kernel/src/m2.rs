@@ -14,7 +14,8 @@ pub(crate) mod paging;
 #[cfg(any(
     feature = "native-acpi-s5",
     feature = "native-system-power",
-    feature = "acpi-s3-core"
+    feature = "acpi-s3-core",
+    feature = "acpi-s5-core"
 ))]
 pub(crate) mod power;
 #[cfg(any(feature = "native-rtc", feature = "native-system-clock"))]

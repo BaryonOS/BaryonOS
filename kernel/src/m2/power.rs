@@ -6,10 +6,18 @@
 //! in `native-system-power` only init's non-delegable POWER capability can,
 //! and only behind the storage gate in m3/system.rs (ADR-076). The plan never
 //! leaves the kernel. SCI_EN/ACPI-mode switching via SMI_CMD is not performed.
-#[cfg(any(feature = "native-acpi-s5", feature = "native-system-power"))]
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
 use crate::serial;
 use boot_protocol::acpi::PhysicalRead;
-#[cfg(any(feature = "native-acpi-s5", feature = "native-system-power"))]
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
 use core::fmt::Write;
 use core::{arch::asm, ptr};
 use nieuw_os_acpi_power::{
@@ -225,9 +233,17 @@ fn extract(
     }
 }
 
-#[cfg(any(feature = "native-acpi-s5", feature = "native-system-power"))]
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
 struct Serial;
-#[cfg(any(feature = "native-acpi-s5", feature = "native-system-power"))]
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
 impl Write for Serial {
     fn write_str(&mut self, text: &str) -> core::fmt::Result {
         serial::write(text.as_bytes());
@@ -258,7 +274,16 @@ pub(crate) fn ready() -> bool {
     matches!(unsafe { *ptr::addr_of!(STATE) }, State::Ready(_))
 }
 
-#[cfg(any(feature = "native-acpi-s5", feature = "native-system-power"))]
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
+// Window-session gate profiles (probe, session route, SMP) keep the debug exit.
+#[cfg_attr(
+    not(any(feature = "native-acpi-s5", feature = "native-system-power")),
+    allow(dead_code)
+)]
 /// Powers off through S5 when the snapshot validated; otherwise reports why
 /// and returns without any port I/O, so the caller's normal exit stays visible.
 /// Callers run with IF=0 on the only CPU, so nothing runs between their
