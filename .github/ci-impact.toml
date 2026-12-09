@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 33
+revision = 34
 
 [policy]
 mode = "select"
@@ -1175,11 +1175,11 @@ max_parallel = 5
 input_sets = ["native"]
 evidence = []
 variant = [
-  { id = "native-scale1", check_name = "native-window-session (native-scale1)", matrix = { leg = "native-scale1", mode = "native", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-scale-1-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-scale-1-proof", "native-window-session-native-scale1-evidence"] },
-  { id = "native-scale2", check_name = "native-window-session (native-scale2)", matrix = { leg = "native-scale2", mode = "native", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-scale-2-proof", timeout = 60 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-scale-2-proof", "native-window-session-native-scale2-evidence"] },
-  { id = "library", check_name = "native-window-session (library)", matrix = { leg = "library", mode = "library", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-library-write-proof", timeout = 75 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-write-proof", "native-window-session-library-evidence"] },
-  { id = "switcher-scale1", check_name = "native-window-session (switcher-scale1)", matrix = { leg = "switcher-scale1", mode = "switcher", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-switcher-scale1-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-session-switcher-scale1-evidence", "native-window-switcher-scale1-proof"] },
-  { id = "switcher-scale2", check_name = "native-window-session (switcher-scale2)", matrix = { leg = "switcher-scale2", mode = "switcher", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-switcher-scale2-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-session-switcher-scale2-evidence", "native-window-switcher-scale2-proof"] },
+  { id = "native-scale1", check_name = "native-window-session (native-scale1)", matrix = { leg = "native-scale1", mode = "native", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-scale-1-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-scale-1-proof", "native-window-session-native-scale1-evidence"] },
+  { id = "native-scale2", check_name = "native-window-session (native-scale2)", matrix = { leg = "native-scale2", mode = "native", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-scale-2-proof", timeout = 60 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-scale-2-proof", "native-window-session-native-scale2-evidence"] },
+  { id = "library", check_name = "native-window-session (library)", matrix = { leg = "library", mode = "library", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-library-write-proof", timeout = 75 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-library-write-proof", "native-window-session-library-evidence"] },
+  { id = "switcher-scale1", check_name = "native-window-session (switcher-scale1)", matrix = { leg = "switcher-scale1", mode = "switcher", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-switcher-scale1-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-switcher-scale1-evidence", "native-window-switcher-scale1-proof"] },
+  { id = "switcher-scale2", check_name = "native-window-session (switcher-scale2)", matrix = { leg = "switcher-scale2", mode = "switcher", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-switcher-scale2-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-switcher-scale2-evidence", "native-window-switcher-scale2-proof"] },
 ]
 
 [[workflow.job]]
