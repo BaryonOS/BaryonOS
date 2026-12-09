@@ -1254,8 +1254,10 @@ impl Service {
     /// Selector 0: the stamps of any own slot (present or not). Selector
     /// `s >= 1`: the name of history version `s` of a present object, only if
     /// current, history[0], .., history[s - 1] have consecutive revisions. A
-    /// gap may hide a DELETE (S09-ARCHIVE-V2 section 3), so versions behind it,
-    /// and every version of an absent slot, stay unnamed (R2).
+    /// gap may hide a DELETE (S09-ARCHIVE-V2 section 3), so versions behind it
+    /// stay unnamed (R2). An absent slot names only `s == 1`, the version its
+    /// DELETE pushed (FR-O03 "Recently deleted"); its older versions stay
+    /// unnamed. Archives ask absent slots for selector 0 only.
     fn version_stat(&self, request: &Header) -> Outcome {
         let entry = &self.table.entries[request.object as usize];
         if entry.revision != request.revision {
@@ -1280,7 +1282,8 @@ impl Service {
                 &data,
             ));
         }
-        if !entry.present || selector > Self::prefix(entry) {
+        let deleted = !entry.present && selector == 1 && entry.history_count > 0;
+        if !deleted && (!entry.present || selector > Self::prefix(entry)) {
             return Err((Status::NotFound, entry.revision));
         }
         let version = &entry.history[selector - 1];

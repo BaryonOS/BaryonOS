@@ -77,8 +77,13 @@ reply); `name_length` = selector `s`, 0..=HISTORY; `length`, `count`, `aux` 0.
 2. `s == 0` (any slot, present or absent): reply `revision` = entry revision,
    `count` = present flag (0/1), `length` = 16, data = `created` u64 (0..8),
    `modified` u64 (8..16); `name_length`, `aux` 0.
-3. `s ≥ 1` and the entry is **absent** → `NotFound` with the entry revision.
-   No version field of a deleted-but-unpurged version is returned (R2).
+3. `s ≥ 1` and the entry is **absent** → `NotFound` with the entry revision,
+   except `s == 1` while `history_count > 0`: that names the version the
+   slot's DELETE pushed (FR-O03 "Recently deleted", 9 December 2026; Security
+   Floor review by B). No other version field of a deleted-but-unpurged slot
+   is returned, and archive writers still ask absent slots for `s == 0` only,
+   so archive content is unchanged (R2). The selector stays under the
+   domain check of 2.3.
 4. `s > history_count` → `NotFound` with the entry revision.
 4a. (Review change 1, option (a).) `s ≥ 1` unless current → history[0] →
    … → history[s − 1] have **consecutive revisions** (each step exactly 1)
@@ -89,8 +94,8 @@ reply); `name_length` = selector `s`, 0..=HISTORY; `length`, `count`, `aux` 0.
    rule therefore never names a version from before a DELETE, also after the
    slot was re-created by a COMMIT (which keeps the pre-delete history,
    `table.rs:199-206`). It is conservative: a RENAME or META gap hides the
-   older versions too. With this rule step 3 is implied (an absent entry's
-   current revision is 0); it is kept as explicit defence in depth.
+   older versions too. With this rule step 3 is implied for every
+   selector except the step-3 exception; it is kept as explicit defence in depth.
 5. Otherwise, for `v = history[s - 1]`: reply `revision` = entry revision,
    `aux` = `v.revision`, `name_length` = `length` = `v.name_length`, data =
    the name bytes; `count` 0. Length and checksum stay with STAT; `aux` lets
