@@ -180,6 +180,7 @@ The integrated candidate is an internal integration step towards the delivery of
 | Frosted surfaces (Frost) | FR-U04 | missing | No backdrop blur in the image. | Real backdrop blur `frosted_rounded_rect` in `ui/graphics` (L). Native KVM frame-budget check in the candidate (R). |
 | Permissions, denials and recovery | FR-K03, FR-U03 | partial | The unsaved-change guard and the calculator's error state work. The probe route passes its fault-injection and recovery phases. | Denial and revocation routes in the product image were not exercised (B with A). |
 | Distribution of the package | FR-R04 | partial | The ZIP is built from main. The licence audit fails on the Open Sans, Inter and Noto texts until #983 lands. Dispatched ZIPs are kept for 14 days once #985 lands. | Licence texts (J, #983). Retention (CI, #985). |
+| Endurance and cold starts | FR-R02 | IN PROGRESS | Not run on candidate 2. The budget file and the cold-start and 24 h runners are being built (#530 c7553279125). | R, decided by the project owner (#530 c7553419736). C3: 100-cold-start loop. C4: 24 h as regression and reference evidence. C6: 100 cold starts and the full 24 h, ending Sat ~09:00Z. Stays IN PROGRESS until the C6 runs are complete and verified. HW-FR stays open separately. |
 
 Not run on candidate 2: the Windows launcher on a Windows host, the 200 % profile, hosted CI runs, physical hardware and human review.
 
