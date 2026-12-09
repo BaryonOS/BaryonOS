@@ -20,7 +20,6 @@ import uuid
 from common import BUILD, ROOT, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
 from build_users import inspect_user
 from run_fpu import private_path, publish, publish_json, load_json
-from run_graphics import ppm
 from run_system import check_esp, check_image
 from run_window_session import CALCULATOR_BODY, InputTimedQmp, crop, numbers, serial, snapshots
 import volume_disk
