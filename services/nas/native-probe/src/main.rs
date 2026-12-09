@@ -971,7 +971,10 @@ fn admin_invite_refusal() -> ! {
     let mut create = Frame::new(Op::Invite, 1);
     create.value = 128;
     let b = rpc.call(create, None);
-    check(a.namespace != b.namespace && a.data[..32] != b.data[..32], 152);
+    check(
+        a.namespace != b.namespace && a.data[..32] != b.data[..32],
+        152,
+    );
     let row_a = usage_at(&mut rpc, 0, None);
     let row_b = usage_at(&mut rpc, 1, None);
     check(offered(&row_a, &a) && offered(&row_b, &b), 153);
