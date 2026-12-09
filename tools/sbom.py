@@ -9,8 +9,11 @@ one any project build resolves, so it is skipped.
 shortcut: a lockfile lists a superset of what an image links (dev and unused
 optional dependencies included); restrict to the per-image link set with
 `cargo tree` when the SBOM is bound to a release build (R03 item 3).
-Licences come only from records in this repository: Cargo.lock carries none for
-registry crates, so those are marked unrecorded, never guessed (R03 item 2).
+Licences come only from records in this repository. Cargo.lock carries none, so a
+registry crate's licence comes from LICENCE_RECORD: the licence its own Cargo.toml
+declares, read from the archive whose SHA-256 equals the lockfile checksum
+(`--record-licences`). A crate missing from that record is marked unrecorded, never
+guessed; a record whose SHA-256 differs from the lockfile is refused.
 Tools, firmware, fonts and models are not covered yet (R03 item 2).
 Every input is read from the git tree of the recorded commit, never from the
 working tree, so the recorded version binds the hashed content.
@@ -19,10 +22,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import subprocess
 import sys
+import tarfile
 import tomllib
 from pathlib import Path
 
@@ -32,6 +37,8 @@ from common import ROOT  # noqa: E402
 
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 HEX64 = re.compile(r"[0-9a-f]{64}")
+LICENCE_RECORD = "docs/legal/registry-crate-licences.json"
+LICENCE_SCHEMA = "baryonos.registry-crate-licences.v1"
 
 
 class SbomError(ValueError):
@@ -72,7 +79,24 @@ def lock_packages(tree: Tree, lock: str) -> list[dict]:
     return data.get("package", [])
 
 
-def crates(tree: Tree, locks: list[str]) -> tuple[list[dict], set[tuple[str, str]]]:
+def lockfiles(tree: Tree) -> list[str]:
+    locks = [lock for lock in tree.named("Cargo.lock") if not in_vendor(lock)]
+    if not locks:
+        raise SbomError("no tracked Cargo.lock")
+    return locks
+
+
+def licence_records(tree: Tree) -> dict[tuple[str, str], dict]:
+    if LICENCE_RECORD not in tree.files:
+        return {}
+    data = json.loads(tree.read(LICENCE_RECORD))
+    if data.get("schema") != LICENCE_SCHEMA:
+        raise SbomError(f"{LICENCE_RECORD}: schema {data.get('schema')!r}, expected {LICENCE_SCHEMA}")
+    return {(c["name"], c["version"]): c for c in data["crates"]}
+
+
+def crates(tree: Tree, locks: list[str],
+           licences: dict[tuple[str, str], dict]) -> tuple[list[dict], set[tuple[str, str]]]:
     """One component per (name, version); the checksum must agree across lockfiles."""
     seen: dict[tuple[str, str], dict] = {}
     first_party: set[tuple[str, str]] = set()
@@ -92,17 +116,61 @@ def crates(tree: Tree, locks: list[str]) -> tuple[list[dict], set[tuple[str, str
             if entry["checksum"] != digest:
                 raise SbomError(f"{lock}: {key[0]} {key[1]}: checksum differs from {entry['locks'][0]}")
             entry["locks"].append(lock)
-    components = [{
-        "type": "library",
-        "bom-ref": f"pkg:cargo/{name}@{version}",
-        "name": name,
-        "version": version,
-        "purl": f"pkg:cargo/{name}@{version}",
-        "hashes": [{"alg": "SHA-256", "content": entry["checksum"]}],
-        "properties": [{"name": "baryon:licence-record", "value": "unrecorded"}]
-        + [{"name": "baryon:lockfile", "value": lock} for lock in entry["locks"]],
-    } for (name, version), entry in sorted(seen.items())]
+    components = []
+    for (name, version), entry in sorted(seen.items()):
+        record = licences.get((name, version))
+        if record and record["sha256"] != entry["checksum"]:
+            raise SbomError(f"{LICENCE_RECORD}: {name} {version}: SHA-256 differs from the lockfile")
+        component = {
+            "type": "library",
+            "bom-ref": f"pkg:cargo/{name}@{version}",
+            "name": name,
+            "version": version,
+            "purl": f"pkg:cargo/{name}@{version}",
+            "hashes": [{"alg": "SHA-256", "content": entry["checksum"]}],
+            "properties": [{"name": "baryon:licence-record", "value": LICENCE_RECORD if record else "unrecorded"}]
+            + [{"name": "baryon:lockfile", "value": lock} for lock in entry["locks"]],
+        }
+        if record:
+            component["licenses"] = [{"expression": record["license"]}]
+        components.append(component)
     return components, first_party
+
+
+def record_licences(cache: Path, root: Path = ROOT, source_commit: str | None = None) -> dict:
+    """The declared licence of every registry crate, from its hash-verified archive in `cache`."""
+    tree = Tree(root, source_commit or "HEAD")
+    registry, _ = crates(tree, lockfiles(tree), {})
+    entries = []
+    for component in registry:
+        name, version, digest = component["name"], component["version"], component["hashes"][0]["content"]
+        try:
+            data = (cache / f"{name}-{version}.crate").read_bytes()
+        except OSError:
+            raise SbomError(f"{name} {version}: no archive in the crate cache") from None
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise SbomError(f"{name} {version}: archive SHA-256 differs from the lockfile")
+        try:
+            with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+                manifest = archive.extractfile(f"{name}-{version}/Cargo.toml").read().decode("utf-8")
+        except (KeyError, AttributeError, tarfile.TarError):
+            raise SbomError(f"{name} {version}: archive has no {name}-{version}/Cargo.toml") from None
+        declared = tomllib.loads(manifest).get("package", {}).get("license")
+        if not isinstance(declared, str) or not declared:
+            raise SbomError(f"{name} {version}: no license field (license-file needs a manual record)")
+        if "/" in declared and re.search(r"[()]|\bAND\b|\bWITH\b", declared):
+            raise SbomError(f"{name} {version}: ambiguous legacy licence {declared!r}")
+        entries.append({"name": name, "version": version, "sha256": digest, "license_declared": declared,
+                        # crates.io reads the deprecated "/" separator as OR; CycloneDX needs SPDX.
+                        "license": re.sub(r"\s*/\s*", " OR ", declared)})
+    return {
+        "schema": LICENCE_SCHEMA,
+        "method": "license field of the crate's own Cargo.toml, read from the .crate archive whose "
+                  "SHA-256 equals the Cargo.lock checksum; generated by tools/sbom.py --record-licences",
+        "evidence_limit": "Declared licence only: licence texts, NOTICE files and bundled third-party "
+                          "code inside a crate are not reviewed; not a legal assessment.",
+        "crates": entries,
+    }
 
 
 def vendored(tree: Tree) -> list[dict]:
@@ -147,10 +215,8 @@ def vendored(tree: Tree) -> list[dict]:
 
 def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
     tree = Tree(root, source_commit or "HEAD")
-    locks = [lock for lock in tree.named("Cargo.lock") if not in_vendor(lock)]
-    if not locks:
-        raise SbomError("no tracked Cargo.lock")
-    registry, first_party = crates(tree, locks)
+    locks = lockfiles(tree)
+    registry, first_party = crates(tree, locks, licence_records(tree))
     patched = vendored(tree)
     first_party -= {(c["name"], c["version"]) for c in patched}
     return {
@@ -164,6 +230,8 @@ def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
                 {"name": "baryon:scope", "value": "repository lockfile superset; not an image link set"},
                 {"name": "baryon:lockfiles", "value": str(len(locks))},
                 {"name": "baryon:first-party-crates", "value": str(len(first_party))},
+                {"name": "baryon:registry-licences-recorded",
+                 "value": f"{sum('licenses' in c for c in registry)}/{len(registry)}"},
                 {"name": "baryon:not-covered", "value": "tools, firmware, fonts, models, non-Cargo third-party "
                  "source (e.g. experiments/quantum/third-party/, vendor/upstream/ archives)"},
             ],
@@ -176,9 +244,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--output", type=Path, help="write the SBOM here instead of stdout")
     parser.add_argument("--source-commit", help="git revision to read every input from (default: HEAD)")
+    parser.add_argument("--record-licences", type=Path, metavar="CRATE_CACHE",
+                        help=f"write the {LICENCE_RECORD} record from this .crate cache instead of the SBOM")
     args = parser.parse_args(argv)
     try:
-        text = json.dumps(build(source_commit=args.source_commit), indent=2, sort_keys=True) + "\n"
+        data = (record_licences(args.record_licences, source_commit=args.source_commit)
+                if args.record_licences else build(source_commit=args.source_commit))
+        text = json.dumps(data, indent=2, sort_keys=True) + "\n"
     except SbomError as error:
         print(f"sbom: {error}", file=sys.stderr)
         return 1

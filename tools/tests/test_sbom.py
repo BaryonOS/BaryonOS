@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import ROOT  # noqa: E402
-from sbom import SbomError, build  # noqa: E402
+from sbom import LICENCE_RECORD, SbomError, build, record_licences  # noqa: E402
 
 A = "a" * 64
 B = "b" * 64
@@ -26,6 +28,16 @@ def lock(*packages: str) -> str:
 
 def reg(name: str, version: str, digest: str) -> str:
     return f'name = "{name}"\nversion = "{version}"\n{CRATES_IO}checksum = "{digest}"\n'
+
+
+def crate(name: str, version: str, manifest: str) -> bytes:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        data = manifest.encode()
+        info = tarfile.TarInfo(f"{name}-{version}/Cargo.toml")
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
 
 
 class Fixture(unittest.TestCase):
@@ -112,6 +124,54 @@ class Fixture(unittest.TestCase):
             build(self.repo({"Cargo.lock": lock()}), source_commit="no-such-revision")
 
 
+    def test_registry_licences_come_from_hash_verified_archives(self):
+        cache = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        archives = {("cc", "1.0.0"): crate("cc", "1.0.0", '[package]\nlicense = "MIT/Apache-2.0"\n'),
+                    ("zz", "2.0.0"): crate("zz", "2.0.0", '[package]\nlicense = "Zlib"\n')}
+        for (name, version), data in archives.items():
+            (cache / f"{name}-{version}.crate").write_bytes(data)
+        cc, zz = (hashlib.sha256(data).hexdigest() for data in archives.values())
+        root = self.repo({"Cargo.lock": lock(reg("cc", "1.0.0", cc), reg("zz", "2.0.0", zz))})
+        record = record_licences(cache, root)
+        self.assertEqual([(c["name"], c["license_declared"], c["license"], c["sha256"]) for c in record["crates"]],
+                         [("cc", "MIT/Apache-2.0", "MIT OR Apache-2.0", cc), ("zz", "Zlib", "Zlib", zz)])
+        # Without the record nothing is guessed; with it the licence is attached.
+        self.assertNotIn("licenses", build(root)["components"][0])
+        (root / LICENCE_RECORD).parent.mkdir(parents=True)
+        (root / LICENCE_RECORD).write_text(json.dumps(record), encoding="utf-8")
+        self.commit(root)
+        sbom = build(root)
+        self.assertEqual([c["licenses"] for c in sbom["components"]],
+                         [[{"expression": "MIT OR Apache-2.0"}], [{"expression": "Zlib"}]])
+        props = {p["name"]: p["value"] for p in sbom["metadata"]["properties"]}
+        self.assertEqual(props["baryon:registry-licences-recorded"], "2/2")
+        # A record that names other bytes than the lockfile is refused.
+        record["crates"][1]["sha256"] = A
+        (root / LICENCE_RECORD).write_text(json.dumps(record), encoding="utf-8")
+        self.commit(root)
+        with self.assertRaisesRegex(SbomError, "differs from the lockfile"):
+            build(root)
+
+    def test_licence_record_rejects_unverified_archives(self):
+        good = crate("cc", "1.0.0", '[package]\nlicense = "MIT"\n')
+        cases = {
+            "no archive": None,
+            "archive SHA-256 differs": crate("cc", "1.0.0", '[package]\nlicense = "GPL-3.0"\n'),
+            "no license field": crate("cc", "1.0.0", '[package]\nlicense-file = "LICENSE"\n'),
+            "ambiguous legacy": crate("cc", "1.0.0", '[package]\nlicense = "MIT/Apache-2.0 AND BSD-3-Clause"\n'),
+            "has no cc-1.0.0/Cargo.toml": crate("other", "1.0.0", "[package]\n"),
+        }
+        for message, data in cases.items():
+            with self.subTest(message):
+                cache = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                if data is not None:
+                    (cache / "cc-1.0.0.crate").write_bytes(data)
+                digest = hashlib.sha256(good if message == "archive SHA-256 differs" else data or good).hexdigest()
+                root = self.repo({"Cargo.lock": lock(reg("cc", "1.0.0", digest))})
+                with self.assertRaisesRegex(SbomError, message):
+                    record_licences(cache, root)
+
+
 class Checkout(unittest.TestCase):
     def test_this_checkout_is_complete_and_deterministic(self):
         first = build(ROOT)
@@ -121,6 +181,9 @@ class Checkout(unittest.TestCase):
         self.assertTrue(all(c.get("licenses") and c["pedigree"]["ancestors"] and "purl" not in c for c in vendored))
         registry = [c for c in first["components"] if c["bom-ref"].startswith("pkg:cargo/")]
         self.assertGreater(len(registry), 100)
+        # New lockfile entries stay unrecorded until the record is regenerated; none is guessed.
+        recorded = [c for c in registry if "licenses" in c]
+        self.assertGreater(len(recorded), 100)
 
 
 if __name__ == "__main__":
