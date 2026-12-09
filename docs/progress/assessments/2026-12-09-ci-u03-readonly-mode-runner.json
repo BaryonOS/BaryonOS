@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "6317309c2939f0bf4312b528e86116ad6c949f7b",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/u03-readonly-mode-runner-20261209",
+  "task": "U03 client read-only mode runner leg for the #889 TEST leaf (#494).",
+  "previous_score": 46,
+  "criteria": ["U03"],
+  "summary": "46/100 unchanged. The window-session runner gains --readonly-mode: four host-oracle frames, local client refusals with a clean draft, and a kernel oracle requiring client-mode words, zero service rejections, commits, writes and flushes, reads > 0 and an unchanged disk. F2 and Ctrl+G stay unpinned until U traces them. No hosted leg yet; U03 stays open."
+}
