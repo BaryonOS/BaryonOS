@@ -138,6 +138,13 @@ itself establish persistent installer authority. The document-volume client
 is not an authoritative app store while its current authentication/rollback
 boundary is insufficient; this crate does not write to it.
 
+Open product requirement (B verdict on #924, Q4): the native installer's
+persistent store does not detect whole-medium rollback. Restoring an older
+valid medium can reinstate a removed or superseded app version. The product
+installer must bind its store generation to a platform monotonic counter, in
+its own S7 anchor domain with its own ADR. See
+[A02-NATIVE-INSTALLER.md](A02-NATIVE-INSTALLER.md) section 9.
+
 ### Install/update/remove catalogue (contract model)
 
 `catalog::InstallCatalog<N>` is a bounded in-memory state model above the

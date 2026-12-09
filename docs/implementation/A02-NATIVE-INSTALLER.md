@@ -186,9 +186,47 @@ Each slice is one draft PR from `main`, not stacked.
 - **Q7 (CI):** One new non-required native job for the nine cases. CI would
   get a runtime estimate after S2.
 
+### 8.1 B verdict (GO on Q1–Q4, #924 c7547876960 at `1a45ea3e`)
+
+The conditions below are binding on the slices.
+
+- **Q1-a.** The manifest grants exactly one `BlockAuthorization` to the
+  installer, for a range that overlaps no other granted scope. The `install`
+  case asserts the installer's handle census by count and kind: one block
+  scope, one endpoint, and no file, NAS, network, keyring or admin handle.
+- **Q1-b.** The on-disk catalogue is not an authority: its SHA-256 values
+  give consistency, not authenticity. Item (3) re-runs `verify_executable`
+  over the exact slot bytes before any `exec` and refuses on mismatch. Its
+  entry case rewrites the slot bytes and the catalogue digest consistently
+  offline and shows that launch is refused. Option C must not need a
+  journal format change.
+- **Q2-a/b/c.** A public TEST key only, whose private half is a public
+  QEMU-only fixture in the style of `tools/update-keys/TEST-*`. It is compiled
+  only under the installer TEST feature, with a `compile_error!` against
+  product features and a build-gate host test. Its key ID lies in a TEST
+  namespace that any non-TEST `SourceRegistry` refuses. The `refusals` case
+  adds an unknown key, a TEST-signed package with one flipped byte, and a
+  truncated package. Each is refused, and the catalogue stays unchanged.
+- **Q3-a.** A host test (S1) shows that the journal and catalogue bytes are
+  identical for the same committed state under different epochs.
+- **Q3-b.** After an installer restart, a request bound to the old epoch is
+  refused before any journal write (the `refusals` stale-epoch row).
+- **Q3-c.** When the counter is exhausted, restarts stop (fail closed); it
+  never wraps. K confirms the page offset (Q5).
+- **Q4.** This is a recorded residual for TEST: restoring an older valid
+  medium can bring back a removed or superseded app version (see section 9).
+
 ## 9. Not claimed
 
 This document is a design. It establishes no native install, update, removal
 or recovery, no launch path, no persistent trust in publishers and no A02
 acceptance. Physical hardware is out of scope (owner decision on #667,
 c7547262867).
+
+**Residual (Q4).** Whole-medium rollback is not detected. Restoring an older
+valid medium can bring back a removed or superseded app version, which is an
+app downgrade. This is an open product requirement: the product installer
+must bind its store generation to a platform monotonic counter, in its own S7
+anchor domain with its own ADR under ADR-B02-T3-ANCHOR-20261127, and not by
+reusing domain 0 or 1. Until then, no product or A02 acceptance claim covers
+rollback.
