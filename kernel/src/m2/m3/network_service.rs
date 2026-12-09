@@ -29,19 +29,34 @@ const SWEEP_FRAMES: u64 = 65_535 + SWEEP_UDP;
 /// Ticks after a sweep's last probe arrived before the next phase may start.
 const SWEEP_SETTLE: u64 = 50;
 const HELPER: bool = cfg!(feature = "test-net-service-helper");
+/// L01 R8 (LP-05): slot 3 is a client-ELF persona standing in for the AI
+/// process (tag NETAI001, not an `ai_artifact` manifest principal). It holds no endpoint, alias, network, entropy, block or launch capability and
+/// tries direct NIC access, delegation over forged IPC handles and a spawn.
+const AI_DENY: bool = cfg!(feature = "test-net-service-ai-deny");
+/// Refused 0x70/0x72 calls: six forged handles on receive, one forged send and
+/// a send plus a receive on the persona's own (non-network) endpoint.
+pub(super) const AI_NET_ATTEMPTS: u64 = 9;
+/// Refused 0x20 sends on the six forged handle values.
+const AI_IPC_ATTEMPTS: u64 = 6;
+/// Refused 0x50 spawns: six forged image handles and the own endpoint.
+const AI_SPAWN_ATTEMPTS: u64 = 7;
+/// Service words that must still be zero when the persona has exited: wire
+/// TX/RX (416/424) and every request, rejection, owner and backend counter.
+const AI_FENCE: [u64; 11] = [416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496];
 const BASELINE: bool = cfg!(feature = "test-net-service-baseline");
 const DEVICE_RESET: bool = cfg!(feature = "test-net-service-device-reset");
 const EXHAUSTION: bool = cfg!(feature = "test-net-service-exhaustion");
 // Full 12,768-pair workload: CI QEMU 8.2 reached 10,867 pairs by tick 6,000.
 // This aggregate fixture deadline does not change any socket or IPC deadline.
 const EXHAUSTION_TICK_DEADLINE: u64 = 12_000;
-pub(super) const PROCESSES: usize = if REVOKE || HELPER { 4 } else { 3 };
+pub(super) const PROCESSES: usize = if REVOKE || HELPER || AI_DENY { 4 } else { 3 };
 struct Evidence {
     snapshots: [Option<[u64; 21]>; 4],
     kernel_tables: usize,
     exits: [u64; 4],
     revoke_requested: u64,
     helper_released: u64,
+    ai_released: u64,
     exhaustion_released: u64,
     sweep_settle: u64,
     sweep_pre_released: u64,
@@ -63,6 +78,7 @@ static mut EVIDENCE: Evidence = Evidence {
     exits: [0; 4],
     revoke_requested: 0,
     helper_released: 0,
+    ai_released: 0,
     exhaustion_released: 0,
     sweep_settle: 0,
     sweep_pre_released: 0,
@@ -100,7 +116,7 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
         0 => NETWORK_SERVICE_ELF,
         1 | 2 => NETWORK_CLIENT_ELF,
-        3 if REVOKE || HELPER => NETWORK_CLIENT_ELF,
+        3 if REVOKE || HELPER || AI_DENY => NETWORK_CLIENT_ELF,
         _ => panic!("N01 starts one service and two clients (plus an N04 test process)"),
     }
 }
@@ -139,6 +155,16 @@ pub(super) fn manifest(s: &mut State) {
                 .iter()
                 .all(|p| p.status == Status::Dead),
         b"MANIFEST_STATE",
+    );
+    require(
+        !(AI_DENY
+            && (HELPER
+                || BASELINE
+                || REVOKE
+                || DEVICE_RESET
+                || EXHAUSTION
+                || cfg!(feature = "test-net-service-client-exit"))),
+        b"AI_DENY_PROFILE",
     );
     let ids = [s.processes[0].pid, s.processes[1].pid, s.processes[2].pid];
     let [service, app_a, app_b] = ids;
@@ -182,6 +208,14 @@ pub(super) fn manifest(s: &mut State) {
             put(s, 3, at, value);
         }
     }
+    let ai = AI_DENY.then_some(s.processes[3].pid);
+    if let Some(pid) = ai {
+        e.register(pid).unwrap();
+        for (at, value) in [(32, u64::from_le_bytes(*b"NETAI001")), (40, EPOCH)] {
+            put(s, 3, at, value);
+        }
+    }
+    let mut forged = [0; 6];
     let network = e.create_network(service).unwrap();
     let key = e.check_network(service, network).unwrap();
     network::bind(service, network, key);
@@ -221,6 +255,10 @@ pub(super) fn manifest(s: &mut State) {
         {
             evidence().slot_handles[index] = (ingress, response);
         }
+        if index == 0 {
+            // Exact numeric values of live handles in other processes' tables.
+            forged = [network, entropy, send, reply, ingress, response];
+        }
         let at = 56 + index as u64 * 24;
         for (offset, value) in [(at, ingress), (at + 8, response), (at + 16, app)] {
             put(s, 0, offset, value);
@@ -237,7 +275,7 @@ pub(super) fn manifest(s: &mut State) {
             (96, 9000 + index as u64),
             (
                 104,
-                if HELPER {
+                if HELPER || AI_DENY {
                     5
                 } else if BASELINE && index != 0 {
                     13
@@ -275,6 +313,25 @@ pub(super) fn manifest(s: &mut State) {
             b"FOREIGN_HANDLE",
         );
     }
+    if let Some(pid) = ai {
+        // Numbers only: a value from another process's table is no authority.
+        for (index, value) in forged.into_iter().enumerate() {
+            put(s, 3, 48 + index as u64 * 8, value);
+            require(
+                value != 0
+                    && e.check_network(pid, value).is_err()
+                    && e.check_entropy(pid, value).is_err()
+                    && e.check_launch(pid, value).is_err()
+                    && e.check_block(pid, value, capability_core::BLOCK_READ)
+                        .is_err(),
+                b"AI_AUTHORITY",
+            );
+        }
+        require(
+            e.process_usage(pid).map(|usage| usage.handles) == Ok(0),
+            b"AI_HANDLES",
+        );
+    }
     require(e.check_invariants(), b"ENGINE");
     let releasable: usize = s.processes[..PROCESSES]
         .iter()
@@ -304,6 +361,7 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
         1 => b"NETSVC:APP_A:",
         2 => b"NETSVC:APP_B:",
         _ if HELPER => b"NETSVC:HELPER:",
+        _ if AI_DENY => b"NETSVC:AI:",
         _ => b"NETSVC:POLICY:",
     };
     // Snapshot and emit before generic cleanup destroys the process mapping.
@@ -333,6 +391,10 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     }
     if HELPER && slot == 3 {
         print_number(b"NETSVC:HELPER_EXIT_TICKS:", s.ticks);
+    }
+    if AI_DENY && slot == 3 {
+        require(evidence().ai_released == 0, b"AI_LATE_EXIT");
+        print_number(b"NETSVC:AI_EXIT_TICKS:", s.ticks);
     }
     // This records status for runtime-spawned children. The bootstrap
     // processes deliberately have no Process object, so `false` is expected.
@@ -403,6 +465,10 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
                 put(s, slot, 112, 1);
             }
         }
+    }
+    #[cfg(feature = "test-net-service-ai-deny")]
+    if evidence().ai_released == 0 {
+        ai_fence(s);
     }
     // FR-R02 baseline: app B may start only after app A's exit (and so its
     // verdict), so the designated client's AFTER sample sees an idle peer
@@ -521,6 +587,9 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         check_n01(&service);
         if HELPER {
             check_helper(&service);
+        }
+        if AI_DENY {
+            check_ai();
         }
     }
     network::print_and_check(service[3], service[4]);
@@ -807,6 +876,62 @@ fn check_helper(service: &[u64; 21]) {
             && helper[20] <= e.helper_released
             && e.exits[1..].iter().all(|tick| *tick >= e.helper_released),
         b"HELPER_CAUSALITY",
+    );
+}
+/// LP-05 fence: the registered apps wait until the persona has exited. The
+/// verdict uses kernel counters and service memory, never the persona's report.
+#[cfg(feature = "test-net-service-ai-deny")]
+fn ai_fence(s: &mut State) {
+    require(
+        s.processes[..3].iter().all(|p| p.status != Status::Dead),
+        b"AI_EARLY_EXIT",
+    );
+    if evidence().snapshots[3].is_none() {
+        return;
+    }
+    for at in AI_FENCE.into_iter().chain([544]) {
+        let value = word(s, 0, at);
+        require(value == 0, b"AI_SERVICE_EFFECT");
+        print_field(b"NETSVC:AI_FENCE:", at, value);
+    }
+    let (submitted, denied) = network::ai_fence();
+    let spawn_denied = supervisor::spawn_denied();
+    let queued = m4::engine().stats().queued_messages as u64;
+    print_number(b"NETSVC:AI_TX_SUBMITTED:", submitted);
+    print_number(b"NETSVC:AI_NET_DENIED:", denied);
+    print_number(b"NETSVC:AI_SPAWN_DENIED:", spawn_denied);
+    print_number(b"NETSVC:AI_QUEUED:", queued);
+    require(submitted == 0, b"AI_WIRE_TX");
+    require(denied == AI_NET_ATTEMPTS, b"AI_NET_DENIED");
+    require(spawn_denied == AI_SPAWN_ATTEMPTS, b"AI_SPAWN_DENIED");
+    require(queued == 0, b"AI_QUEUED");
+    evidence().ai_released = s.ticks.max(1);
+    print_number(b"NETSVC:AI_RELEASE_TICKS:", s.ticks.max(1));
+    for slot in 1..3 {
+        put(s, slot, 112, 1);
+    }
+}
+fn check_ai() {
+    let e = evidence();
+    let ai = e.snapshots[3].unwrap();
+    for (index, at) in OFFSETS.iter().enumerate() {
+        let expected = match at {
+            400 | 528 => 1,
+            408 => AI_NET_ATTEMPTS,
+            416 => AI_IPC_ATTEMPTS,
+            424 => AI_SPAWN_ATTEMPTS,
+            544 => AI_NET_ATTEMPTS + AI_IPC_ATTEMPTS + AI_SPAWN_ATTEMPTS,
+            552 => continue,
+            _ => 0,
+        };
+        require(ai[index] == expected, b"AI_EVIDENCE");
+    }
+    require(
+        ai[20] > 0
+            && ai[20] <= e.exits[3]
+            && e.exits[3] <= e.ai_released
+            && e.exits[1..3].iter().all(|tick| *tick >= e.ai_released),
+        b"AI_CAUSALITY",
     );
 }
 fn check_full_app(app: &[u64; 21]) {
