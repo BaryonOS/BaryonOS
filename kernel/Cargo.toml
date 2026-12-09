@@ -305,6 +305,9 @@ test-system-nas-recover-other-user = ["native-system-nas-probe", "test-system-re
 # registered with no session (14). Writable, like the normal stage.
 test-system-nas-overview = ["native-system-nas-probe"]
 test-system-nas-overview-unbound = ["native-system-nas-probe"]
+# R41/FR-P01-S1, TEST-only (STAGE 15): native invitation refusals (forged
+# nonce, wrong ingress, replay, expiry). Writable, not a recover stage.
+test-system-nas-invite-refusal = ["native-system-nas-probe"]
 # Real NIC integration; the base joint profile never probes or maps a NIC.
 native-system-net = ["native-system", "dep:virtio-net-driver"]
 test-system-net-recover = ["native-system-net", "test-system-recover"]

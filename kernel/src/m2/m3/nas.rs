@@ -118,7 +118,8 @@ const ROLES: [usize; 4] = [ADMIN, NAS, GUEST, SCREEN];
         feature = "test-system-nas-admin-unbound",
         feature = "test-system-nas-admin-locked",
         feature = "test-system-nas-recover-other-user",
-        feature = "test-system-nas-overview-unbound"
+        feature = "test-system-nas-overview-unbound",
+        feature = "test-system-nas-invite-refusal"
     )
 ))]
 compile_error!("test-system-nas-overview excludes every other NAS stage feature");
@@ -137,10 +138,34 @@ compile_error!("test-system-nas-overview excludes every other NAS stage feature"
         feature = "test-system-nas-admin-unbound",
         feature = "test-system-nas-admin-locked",
         feature = "test-system-nas-recover-other-user",
-        feature = "test-system-nas-overview"
+        feature = "test-system-nas-overview",
+        feature = "test-system-nas-invite-refusal"
     )
 ))]
 compile_error!("test-system-nas-overview-unbound excludes every other NAS stage feature");
+/// R41/FR-P01-S1, TEST-only (15): native invitation refusals on a writable
+/// image. Not a `REFUSAL` stage: those are read-only administrator refusals.
+const INVITE_REFUSAL: bool = cfg!(feature = "test-system-nas-invite-refusal");
+#[cfg(all(
+    feature = "test-system-nas-invite-refusal",
+    any(
+        feature = "test-system-nas-recover",
+        feature = "test-system-nas-interrupt",
+        feature = "test-system-nas-repair",
+        feature = "test-system-nas-offline",
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-revoke-repair",
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-fault-commit",
+        feature = "test-system-nas-admin-unbound",
+        feature = "test-system-nas-admin-locked",
+        feature = "test-system-nas-recover-other-user",
+        feature = "test-system-nas-overview",
+        feature = "test-system-nas-overview-unbound"
+    )
+))]
+compile_error!("test-system-nas-invite-refusal excludes every other NAS stage feature");
 const _: () = assert!(
     RECOVER as u8
         + INTERRUPT as u8
@@ -156,6 +181,7 @@ const _: () = assert!(
         + OTHER_USER as u8
         + OVERVIEW as u8
         + OVERVIEW_UNBOUND as u8
+        + INVITE_REFUSAL as u8
         <= 1,
     "each NAS stage feature excludes every other NAS stage feature"
 );
@@ -190,11 +216,12 @@ const NORMAL: bool = !(RECOVER
     || REVOKE_INTERRUPT
     || REVOKE_REPAIR
     || FAULT
-    || SCREEN_STAGE);
+    || SCREEN_STAGE
+    || INVITE_REFUSAL);
 /// Role startup word 112: 0 normal, 1 cold, 2 interrupt, 3 repair,
 /// 4 offline, 5 resume, 6 revoke interrupt, 7 revoke repair, 8 purge fault,
 /// 9 commit fault, 10 unbound admin, 11 locked admin, 12 other user,
-/// 13 overview screen, 14 unbound overview screen.
+/// 13 overview screen, 14 unbound overview screen, 15 invite refusal.
 const STAGE: u64 = if RECOVER {
     1
 } else if INTERRUPT {
@@ -223,6 +250,8 @@ const STAGE: u64 = if RECOVER {
     13
 } else if OVERVIEW_UNBOUND {
     14
+} else if INVITE_REFUSAL {
+    15
 } else {
     0
 };
@@ -888,6 +917,11 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         [(3, 0), (8, 2), (5, 2), (0, 0)]
     } else if RESUME {
         [(3, 0), (15, 2), (12, 2), (0, 0)]
+    } else if INVITE_REFUSAL {
+        // PROVISIONAL (P sketch, to verify natively before review closes).
+        // Admin: Invite x2, UsageAt; its wrong-ingress Accept is Denied.
+        // Guest: one Accept; forged nonce, replay and Expired are refused.
+        [(3, 1), (4, 6), (1, 5), (0, 0)]
     } else if OVERVIEW {
         // The normal flow, plus the screen's 4 UsageAt (2 rows, 2 NotFound),
         // 13 Denied ingress refusals (RB1), then 2 UsageAt and 1 Usage that
@@ -1043,6 +1077,8 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"NAS:CASE:OVERVIEW:PASS\n"
     } else if OVERVIEW_UNBOUND {
         b"NAS:CASE:OVERVIEW_UNBOUND:PASS\n"
+    } else if INVITE_REFUSAL {
+        b"NAS:CASE:INVITE_REFUSAL:PASS\n"
     } else {
         b"NAS:CASE:NORMAL:PASS\n"
     });
