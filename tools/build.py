@@ -524,7 +524,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                        "build-tls-principal", extra_env={"CARGO_TARGET_DIR": str(tls_target)})
             for name, binary in (("tls_principal", "tls-principal"), ("tls1_consumer", "tls1-consumer")):
                 binaries[name] = tls_target / f"x86_64-unknown-none/release/{binary}"
-
+        if kernel_feature in RANDOM_FEATURES + IMAGE_FEATURES:
             package="random-probe" if kernel_feature in RANDOM_FEATURES else "image-probe"
             probe_target=TARGET / ("random-probe-app" if package=="random-probe" else "system-image-probe")
             run_logged([sys.executable,"-B",str(ROOT / f"sdk/examples/{package}/build.py")],"build-system-"+package,extra_env={"CARGO_TARGET_DIR":str(probe_target)})
