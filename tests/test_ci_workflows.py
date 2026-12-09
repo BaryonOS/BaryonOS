@@ -2458,6 +2458,10 @@ FETCH_MANIFESTS = {
     "sdk/Cargo.toml", "sdk/examples/materiaal/Cargo.toml", "sdk/examples/input-service/Cargo.toml",
     "sdk/examples/window-session/Cargo.toml", "sdk/examples/calculator/Cargo.toml",
     "ui/graphics/Cargo.toml", "ui/native/Cargo.toml", "ui/surface-protocol/Cargo.toml",
+    # native-window-session-net (scale-1 leg, #1014) also needs the network-service closures.
+    "sdk/examples/system/Cargo.toml", "sdk/examples/keyring/Cargo.toml",
+    "sdk/examples/volume-docs/Cargo.toml", "services/network-service/protocol/Cargo.toml",
+    "sdk/net-client/Cargo.toml", "sdk/examples/network-service/Cargo.toml",
 }
 
 
