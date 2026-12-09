@@ -3,9 +3,8 @@
 Judges the stage's serial output and the disk-1 image before and after the run,
 independently of the Rust service: the image goes through the
 `destination_disk` oracle's mount rule, and the bytes outside the two catalog
-copies are compared with the blank input. Kernel-counted lines (`DEST:IO:*`,
-`DEST:HANDLES=`) are not judged here; their exact values come with the kernel
-profile (note section 5) and join this rule then.
+copies are compared with the blank input. `check_kernel` judges the lines the
+kernel profile counts itself (`DEST:IO:*`, `DEST:HANDLES:*`, note section 5).
 """
 from __future__ import annotations
 
@@ -25,6 +24,21 @@ assert len(TEST_ID) == dd.ID
 SCOPE_FIRST, SCOPE_SECTORS, DISK_SECTORS = 4, 2040, 2048
 EXPECTED = {"DEST:CATALOG:SEQ=": 1, "DEST:ENTRIES=": 0, "DEST:NEXT_FREE=": dd.DATA_START, "DEST:DENIALS=": 0}
 FLAGS = ("DEST:ID:TEST-ONLY", "DEST:CASE:dest-format:PASS")
+# Kernel-counted evidence (note section 5). READS: the blank check reads all
+# 2040 scope sectors and the mount check the 16-sector catalog area, each
+# sector as four 128-byte broker reads: (2040 + 16) * 4. ORDER, one nibble per
+# operation: FLUSH, copy A sectors 0-3, FLUSH, copy B sectors 4-7, FLUSH.
+# Masks: block READ|WRITE|FLUSH; control RECV/SEND; reply SEND/RECV.
+KERNEL = {"DEST:IO:READS=": (SCOPE_SECTORS + 16) * 4, "DEST:IO:WRITES=": 8, "DEST:IO:FLUSHES=": 3,
+          "DEST:IO:ORDER=": 0xF0123F4567F, "DEST:HANDLES:SERVICE:BLOCK=": 97,
+          "DEST:HANDLES:SERVICE:CONTROL=": 2, "DEST:HANDLES:SERVICE:REPLY=": 1,
+          "DEST:HANDLES:DRIVER:CONTROL=": 1, "DEST:HANDLES:DRIVER:REPLY=": 2,
+          "DEST:HANDLES:SERVICE:COUNT=": 3, "DEST:HANDLES:DRIVER:COUNT=": 2,
+          "DEST:HANDLES:ESCAPE_PROBES=": 14}
+# Ring-3 values the kernel prints under its own labels (D4, B R2 on #840): the
+# service's and the dialog's report words, not kernel counts.
+REPORTED = {"DEST:FORMATTED=": SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": SCOPE_SECTORS,
+            "DEST:DIALOG:ENTRIES=": 0, "DEST:DIALOG:NEXT_FREE=": dd.DATA_START}
 
 
 def markers(stdout: str) -> tuple[dict[str, int], set[str]]:
@@ -51,12 +65,27 @@ def check_output(stdout: str, exit_code: int) -> list[str]:
     return failures
 
 
+def _compare(stdout: str, expected: dict[str, int]) -> list[str]:
+    numbers, _ = markers(stdout)
+    return [f"{key} is {numbers.get(key)}, expected {want}"
+            for key, want in expected.items() if numbers.get(key) != want]
+
+
+def check_kernel(stdout: str) -> list[str]:
+    return _compare(stdout, KERNEL)
+
+
+def check_reported(stdout: str) -> list[str]:
+    return _compare(stdout, REPORTED)
+
+
 def check_image(before: bytes, after: bytes) -> list[str]:
     S = dd.SECTOR
     if len(before) != DISK_SECTORS * S or len(after) != len(before):
         return [f"image size {len(after)} / {len(before)}, expected {DISK_SECTORS * S}"]
     lo, hi = SCOPE_FIRST * S, (SCOPE_FIRST + SCOPE_SECTORS) * S
-    failures = []
+    # 2.6: FORMAT needs an all-zero scope; a reused image would pass unchanged.
+    failures = [] if dd._zero(before[lo:hi]) else ["input scope not blank before FORMAT"]
     if after[:lo] != before[:lo] or after[hi:] != before[hi:]:
         failures.append("canary sectors outside the scope changed")
     scope = after[lo:hi]
@@ -77,6 +106,43 @@ def check_image(before: bytes, after: bytes) -> list[str]:
     return failures
 
 
+def check_loss(case: str, stdout: str, exit_code: int, before: bytes, after: bytes) -> list[str]:
+    """Independent host rule for the two TEST-only facility-loss profiles."""
+    if case not in ("dest-format-revoke", "dest-format-closed"):
+        raise ValueError(f"unknown facility-loss case {case}")
+    problems = [] if exit_code == 33 else [f"raw exit {exit_code}, expected 33"]
+    lines = stdout.splitlines()
+    marker = f"DEST:CASE:{case}:PASS"
+    if lines.count(marker) != 1:
+        problems.append(f"{marker} count {lines.count(marker)}, expected 1")
+    if after != before:
+        problems.append("disk 1 changed after read-only facility-loss request")
+    negative = lambda code: code & ((1 << 64) - 1)
+    common = {"DEST:IO:READS=": 64, "DEST:IO:WRITES=": 0,
+              "DEST:IO:FLUSHES=": 1, "DEST:IO:ORDER=": 0xF,
+              "DEST:IO:SERVICE_REPLIES=": 1,
+              "DEST:IO:DIALOG_SENDS=": 1 if case.endswith("revoke") else 3,
+              "DEST:FACILITY:AFTER_LOSS=": 0 if case.endswith("revoke") else 2,
+              "DEST:FACILITY:SEND_FIRST=": 0 if case.endswith("revoke") else negative(-9),
+              "DEST:FACILITY:SEND_SECOND=": 0 if case.endswith("revoke") else negative(-9),
+              "DEST:FACILITY:SEND_COUNT=": 0 if case.endswith("revoke") else 2,
+              "DEST:FACILITY:KERNEL_CODE=": negative(-10 if case.endswith("revoke") else -9)}
+    if case.endswith("closed"):
+        common.update({"DEST:FACILITY:PROBE_CODE=": negative(-9),
+                       "DEST:FACILITY:TRANSITIONS=": 1,
+                       "DEST:FACILITY:LAST_STATUS=": negative(-5),
+                       "DEST:FACILITY:HANDLED=": 3,
+                       "DEST:FACILITY:LATCHED=": 1})
+    else:
+        common.update({"DEST:FACILITY:PROBE_CODE=": 0,
+                       "DEST:FACILITY:TRANSITIONS=": 0,
+                       "DEST:FACILITY:LAST_STATUS=": negative(-19),
+                       "DEST:FACILITY:HANDLED=": 1,
+                       "DEST:FACILITY:LATCHED=": 0})
+    problems += _compare(stdout, common)
+    return problems
+
+
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
@@ -85,7 +151,8 @@ if __name__ == "__main__":
     parser.add_argument("serial", type=Path)
     parser.add_argument("exit_code", type=int)
     args = parser.parse_args()
-    problems = (check_output(args.serial.read_text(errors="replace"), args.exit_code)
+    serial = args.serial.read_text(errors="replace")
+    problems = (check_output(serial, args.exit_code) + check_kernel(serial) + check_reported(serial)
                 + check_image(args.before.read_bytes(), args.after.read_bytes()))
     for problem in problems:
         print(f"FAIL {problem}")

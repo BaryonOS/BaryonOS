@@ -49,6 +49,9 @@ compile_error!("native-task-grant-volume exists only in the current m2 kernel");
     )
 ))]
 compile_error!("B01-T2 keyring fixtures are only for the native-keyring profile");
+// The kernel contract refuses a combined S7 + legacy build; the arm exists only in the current m2 kernel.
+#[cfg(all(feature = "native-tpm-s7-anchor", feature = "native-smp-legacy"))]
+compile_error!("native-tpm-s7-anchor (REL-05 S7) cannot be combined with native-smp-legacy");
 mod memory;
 mod serial;
 #[cfg(all(

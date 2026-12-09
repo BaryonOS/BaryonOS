@@ -117,15 +117,16 @@ class SerialParser(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.validate_sequence(fixture(flipped=DIGEST), DIGEST, DIGEST)
 
-    def test_fill_refusal_marker_belongs_to_the_load_profile_only(self):
-        marker = "AIART:FILL_REFUSED_WITHOUT_RIGHT:PASS"
-        self.assertNotIn(marker, fixture())
-        self.assertIn(marker, fixture(load=True))
+    def test_fill_markers_belong_to_the_load_profile_only(self):
         gate.validate_sequence(fixture(load=True), DIGEST, FLIPPED, load=True)
-        for stdout, load in ((fixture(), True), (fixture(load=True), False),
-                             (fixture(load=True, edit=lambda lines: lines.remove(marker)), True)):
-            with self.assertRaises(ValueError):
-                gate.validate_sequence(stdout, DIGEST, FLIPPED, load=load)
+        for marker in ("AIART:FILL_REFUSED_WITHOUT_RIGHT:PASS", *gate.FILLING):
+            with self.subTest(marker=marker):
+                self.assertNotIn(marker, fixture())
+                self.assertIn(marker, fixture(load=True))
+                for stdout, load in ((fixture(), True), (fixture(load=True), False),
+                                     (fixture(load=True, edit=lambda lines: lines.remove(marker)), True)):
+                    with self.assertRaises(ValueError):
+                        gate.validate_sequence(stdout, DIGEST, FLIPPED, load=load)
 
     def test_failure_before_the_guarded_run_removes_an_earlier_result(self):
         with tempfile.TemporaryDirectory() as temp:

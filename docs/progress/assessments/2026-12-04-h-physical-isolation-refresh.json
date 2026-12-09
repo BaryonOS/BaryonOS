@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "97f3c20291bbf9192ac7a0ca69b3af044af9e17a",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/h-physical-isolation",
+  "task": "Refresh physical-isolation documentation after the sanitised record, privacy scan and R02 protocol registration landed; update the H handoff after H03 bootstrap and TXDOWN CI landings.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. This branch corrects documentation and status only. No physical protocol has been executed or accepted, no H criterion has been formally accepted, and the H03 bootstrap still exits before ring 3."
+}

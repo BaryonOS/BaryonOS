@@ -1241,3 +1241,45 @@ fn live_socket_count_returns_to_baseline_after_connect_timeout_and_retire() {
         assert_eq!(s.live_sockets(), 0);
     });
 }
+
+#[test]
+fn retire_slot_after_wire_retire_is_idempotent_and_keeps_the_count() {
+    // FR-R02 5a: the kernel closes the designated client's slot handles after
+    // its exit, so the service's next receive fails and it calls
+    // `retire_slot` on a slot the client already retired over the wire.
+    service!(s, configuration(), {
+        let open = rpc(
+            &mut s,
+            0,
+            &request(Operation::OpenTcp, 1, 0, 300, PEER, 8080, &[]),
+            0,
+        );
+        assert_eq!(open.status(), Status::Ok);
+        assert_eq!(
+            rpc(
+                &mut s,
+                0,
+                &request(Operation::Retire, 2, 0, 0, [0; 4], 0, &[]),
+                1
+            )
+            .status(),
+            Status::Ok
+        );
+        s.poll(2).unwrap();
+        assert_eq!((s.retired_mask(), s.live_sockets()), (1, 0));
+        s.retire_slot(0, 3).unwrap();
+        s.poll(4).unwrap();
+        assert_eq!((s.retired_mask(), s.live_sockets()), (1, 0));
+        // The other slot is untouched and still serves.
+        assert_eq!(
+            rpc(
+                &mut s,
+                1,
+                &request(Operation::OpenTcp, 1, 0, 300, PEER, 8090, &[]),
+                4
+            )
+            .status(),
+            Status::Ok
+        );
+    });
+}

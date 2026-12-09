@@ -32,7 +32,7 @@ pub enum Failure {
     Status(u8, i32),
     /// Status as expected, but a reported value is wrong.
     Value(u8),
-    /// A reply arrived after the script ended.
+    /// A reply arrived after the script ended, or after an earlier failure.
     Done,
 }
 
@@ -48,6 +48,8 @@ const STEPS: [(u16, Status); 3] = [
     (wire::FORMAT, Status::Ok),
     (wire::INFO, Status::Ok),
 ];
+/// The latched state after a failed reply: past every step.
+const FAILED: u8 = u8::MAX;
 
 impl Script {
     /// `scope` is the formatted sector count the profile grants (2040).
@@ -65,7 +67,17 @@ impl Script {
     }
 
     /// Check the reply to the last request. `Ok(Some(_))` after the last step.
+    /// A failure latches (B's T2): every later `request()` is `None` and every
+    /// later `reply()` is `Err(Done)`, so a caller cannot resend and continue.
     pub fn reply(&mut self, body: &[u8; SIZE]) -> Result<Option<Report>, Failure> {
+        let result = self.check(body);
+        if result.is_err() {
+            self.step = FAILED;
+        }
+        result
+    }
+
+    fn check(&mut self, body: &[u8; SIZE]) -> Result<Option<Report>, Failure> {
         let step = self.step;
         let Some(&(operation, expected)) = STEPS.get(step as usize) else {
             return Err(Failure::Done);
