@@ -13,8 +13,9 @@ import os
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
+
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -167,7 +168,7 @@ class TreeAndCli(unittest.TestCase):
 
     def test_check_reports_the_file_but_never_the_value(self):
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.object(ep.Scrubber, "for_host",
+                unittest.mock.patch.object(ep.Scrubber, "for_host",
                                   return_value=ep.Scrubber(root=LINUX_ROOT, home=LINUX_HOME)):
             path = Path(tmp) / "r.json"
             path.write_text(LINUX_ROOT + "/build")
@@ -181,16 +182,16 @@ class TreeAndCli(unittest.TestCase):
                 self.assertEqual(ep.main(["check", str(path)]), 0)
 
     def test_filter_for_logs_sent_to_an_ai_context(self):
-        with mock.patch.object(ep.Scrubber, "for_host",
+        with unittest.mock.patch.object(ep.Scrubber, "for_host",
                                return_value=ep.Scrubber(root=LINUX_ROOT, home=LINUX_HOME)), \
-                mock.patch("sys.stdin", io.StringIO(f"error in {LINUX_ROOT}/tools/run.py\n")):
+                unittest.mock.patch("sys.stdin", io.StringIO(f"error in {LINUX_ROOT}/tools/run.py\n")):
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 self.assertEqual(ep.main(["filter"]), 0)
         self.assertEqual(output.getvalue(), "error in <repo>/tools/run.py\n")
 
     def test_for_host_uses_the_real_checkout(self):
-        with mock.patch.dict(os.environ, {"HOME": LINUX_HOME}, clear=False):
+        with unittest.mock.patch.dict(os.environ, {"HOME": LINUX_HOME}, clear=False):
             os.environ.pop("USERPROFILE", None)
             os.environ.pop("PRIVACY_SCAN_DENYLIST", None)
             scrubber = ep.Scrubber.for_host()
