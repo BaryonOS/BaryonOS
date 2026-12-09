@@ -53,8 +53,10 @@ LIMITATIONS = [
     "TEST keys and synthetic fixtures only; no real documents, accounts, keys or personal data.",
     "No confidentiality-at-rest claim for the data disk.",
     "QEMU only; not hardware evidence.",
-    "Packaging does not boot the image; a pass needs raw QEMU exit 33 and the exact NAS marker "
-    "sequence that tools/test_nas.py checks.",
+    (
+        "Packaging does not boot the image; a pass needs raw QEMU exit 33 and the exact NAS marker "
+        "sequence that tools/test_nas.py checks."
+    ),
 ]
 
 
