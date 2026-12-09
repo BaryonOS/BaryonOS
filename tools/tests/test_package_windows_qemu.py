@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -82,9 +83,14 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertIn('$expectedProcesses = if ($network) { 9 } else { 8 }', launcher)
         branch = launcher[launcher.index("if ($network) {\n        $arguments"):launcher.index("$configuration = [ordered]@{")]
         network, offline = branch.split("} else {")
-        self.assertIn('"-netdev", "user,id=net0,restrict=off,ipv6=off"', network)
-        self.assertIn("virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on", network)
-        self.assertNotIn("hostfwd", network)
+        # Tested equals delivered: the exact argument list of the native runner's NETWORK.
+        self.assertEqual(re.findall(r'"([^"]+)"', network[network.index("@("):]), [
+            "-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv4Support,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv6Support,string=no",
+            "-netdev", "user,id=net0,restrict=off,ipv6=off",
+            "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile=",
+        ])
         self.assertIn('@("-nic", "none")', offline)
 
     def window_profile(self):

@@ -145,7 +145,12 @@ try {
     )
     # QEMU user networking (libslirp NAT) only for the -net profile; every other profile stays without a NIC.
     if ($network) {
+        # Same arguments as the native runner (tools/run_window_session_net.py NETWORK): OVMF's own
+        # virtio-net and IP stack stay off so only the guest's DHCP service uses the NIC.
         $arguments += @(
+            "-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv4Support,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv6Support,string=no",
             "-netdev", "user,id=net0,restrict=off,ipv6=off",
             "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile="
         )
