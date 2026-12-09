@@ -21,14 +21,14 @@ STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 
 class Verdict(unittest.TestCase):
     def test_expected_lease_after_startup_record_passes(self):
-        serial = MANIFESTS + STARTING + record()
-        self.assertEqual(runner.evaluate(serial), (True, None))
-        self.assertEqual(runner.records(serial)[-1]["IPV4"], 0x0A00020F)
+        transcript = MANIFESTS + STARTING + record()
+        self.assertEqual(runner.evaluate(transcript), (True, None))
+        self.assertEqual(runner.records(transcript)[-1]["IPV4"], 0x0A00020F)
 
     def test_missing_manifest_marker_fails(self):
         for missing in (b"NET:MANIFEST:PASS\n", b"WINDOW:MANIFEST:PASS\n"):
-            serial = MANIFESTS.replace(missing, b"") + record()
-            self.assertFalse(runner.evaluate(serial)[0])
+            transcript = MANIFESTS.replace(missing, b"") + record()
+            self.assertFalse(runner.evaluate(transcript)[0])
 
     def test_failure_marker_wins_over_a_good_record(self):
         for marker in (b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n", b"NET:FAIL:X\n", b"NETSVC:FAIL:TIMEOUT\n"):
@@ -44,9 +44,9 @@ class Verdict(unittest.TestCase):
             self.assertFalse(runner.evaluate(MANIFESTS + record(**wrong) + record())[0], wrong)
 
     def test_truncated_record_is_ignored(self):
-        serial = MANIFESTS + record()[:-len(b"NET:STATUS:END\n")]
-        self.assertEqual(runner.records(serial), [])
-        self.assertFalse(runner.evaluate(serial)[0])
+        transcript = MANIFESTS + record()[:-len(b"NET:STATUS:END\n")]
+        self.assertEqual(runner.records(transcript), [])
+        self.assertFalse(runner.evaluate(transcript)[0])
 
     def test_network_stays_inside_qemu_user_networking(self):
         netdevs = [runner.NETWORK[i + 1] for i, item in enumerate(runner.NETWORK) if item == "-netdev"]
