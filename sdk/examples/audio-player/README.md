@@ -3,9 +3,12 @@
 Task A-AUD-1. `no_std`, `forbid(unsafe_code)`, no allocation in this crate
 (the `audio-clip` dependency links `alloc` but its parser does not allocate).
 
-**Evidence level: host tests only.** No broker, no IPC, no native QEMU case
-yet. The real `Sink` adapter follows once the session audio broker interface
-(Specialist H) is final; only that adapter may change then.
+**Evidence level: host tests only.** The broker adapter (`src/broker.rs`)
+and its wire module (`src/wire.rs`) follow
+`docs/implementation/AUDIO-BROKER-WIRE.md` and are tested against a fake
+broker (`tests/broker.rs`). There is no native transport and no QEMU case:
+the broker bootstrap slot is pending (A-989-c), so `broker_slot()` returns
+`NoSys` until H fixes the bootstrap word.
 
 ## Behaviour
 
@@ -23,12 +26,21 @@ yet. The real `Sink` adapter follows once the session audio broker interface
 - End of data: drain, then close. `stop()` closes at the period boundary
   without draining. An empty data chunk submits nothing, drains and closes.
 
-## Adapter contract (draft, broker H #989, not implemented here)
+## Broker adapter
 
-The adapter must restart a period from offset 0 once after an `Invalid`
-WRITE/COMMIT (then report `Invalid`), retry only COMMIT on `Busy`, map a
-runtime `Error::Kernel(_)` after broker exit to `Io`, and take the bootstrap
-slot as a constructor parameter, never a constant.
+- One period is eight WRITEs of 240 bytes at offsets 0, 240, ... then one
+  COMMIT. Length rules are checked before a request is sent.
+- An `Invalid` WRITE or COMMIT restarts the period at offset 0 once, then
+  `Invalid` is reported. A `Busy` COMMIT keeps the staging: the player's
+  retry sends only COMMIT. `Busy` from COMMIT or DRAIN yields first.
+- Replies are checked for their exact length and status; a short, long,
+  empty or unknown-status reply, an OPEN reply with another period shape, or
+  a queue above four periods is `Io`.
+- A failed kernel call (broker exit) is `Io`. After `Io` or `Revoked` the
+  adapter sends nothing more, not even CLOSE.
+- The broker send right comes from the bootstrap word
+  `BROKER_BOOTSTRAP_SLOT`, never from a payload; the transport is the only
+  native piece still to write.
 
 ## Checks
 

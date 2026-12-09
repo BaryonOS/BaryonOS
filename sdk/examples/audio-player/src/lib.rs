@@ -1,8 +1,11 @@
-//! Audio player client behind a thin `Sink` adapter. Host model only: no
-//! broker wire constants, no device, file or network rights. Only a `Sink`
-//! implementation changes when the session audio broker fixes its IPC shape.
+//! Audio player client behind a thin `Sink` adapter. `broker` implements the
+//! adapter over the session audio broker wire (`wire`); no device, file or
+//! network rights. The native transport waits for the bootstrap slot.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
+
+pub mod broker;
+pub mod wire;
 
 use nieuw_os_audio_clip::{Error as WavError, Wave};
 
