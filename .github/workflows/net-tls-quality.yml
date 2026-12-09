@@ -111,6 +111,10 @@ jobs:
         run: cargo +1.100.0 test --locked --manifest-path services/net-tls/Cargo.toml --features b1-provider
       - name: TLS adapter Clippy (b1-provider)
         run: cargo +1.100.0 clippy --locked --manifest-path services/net-tls/Cargo.toml --all-targets --features b1-provider -- -D warnings
+      - name: Locked TLS adapter host tests (p3-test)
+        run: cargo +1.100.0 test --locked --manifest-path services/net-tls/Cargo.toml --features p3-test
+      - name: TLS adapter Clippy (p3-test)
+        run: cargo +1.100.0 clippy --locked --manifest-path services/net-tls/Cargo.toml --all-targets --features p3-test -- -D warnings
       - name: TLS adapter baremetal library (b1-provider)
         # --config appends the portable-backend cfgs to .cargo/config.toml's target rustflags;
         # RUSTFLAGS would replace them (code model, red zone).

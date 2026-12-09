@@ -528,6 +528,16 @@ class WorkflowContractTests(unittest.TestCase):
         # one byte over it must now be retained.
         self.assert_coverage_report_retained("Rust", 4 * 1024 * 1024 + 1, 6 * 1024 * 1024)
 
+    def test_net_tls_feature_suites_run_in_the_hosted_gate(self):
+        """p3-test suites (loopback, TLS1) exist only behind the feature; without these steps no gate runs them."""
+        runs = [step.get("run", "") for step in
+                self.workflows[".github/workflows/net-tls-quality.yml"]["jobs"]["net-tls-quality"]["steps"]]
+        manifest = "--manifest-path services/net-tls/Cargo.toml"
+        for feature in ("b1-provider", "p3-test"):
+            self.assertIn(f"cargo +1.100.0 test --locked {manifest} --features {feature}", runs)
+            self.assertIn(f"cargo +1.100.0 clippy --locked {manifest} --all-targets --features {feature} -- -D warnings",
+                          runs)
+
     def test_python_coverage_report_survives_the_actual_collection_step(self):
         self.assert_coverage_report_retained("Python", 1057659, 2 * 1024 * 1024)
 

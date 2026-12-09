@@ -1,0 +1,1 @@
+{"$message_type":"unused_extern","lint_level":"force-warn","unused_extern_names":["aes_gcm","aws_lc_rs","ed25519_dalek","hmac","ml_kem","nieuw_os_keyring_random_client","rcgen","sha2","spin","webpki","x25519_dalek","zeroize"]}
