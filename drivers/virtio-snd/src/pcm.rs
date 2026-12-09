@@ -56,24 +56,6 @@ pub const MAX_BUFFER_BYTES: u32 = MAX_PERIOD_BYTES * MAX_PERIODS;
 const _: () = assert!(MAX_PERIOD_BYTES.is_multiple_of(FRAME_BYTES));
 /// F17: repeated invalid events are not ignored forever.
 pub const MAX_INVALID_EVENTS: u32 = 8;
-/// H03-T3b `0xC1`: the broker's fixed one-page PCM window in its DATA region.
-/// One page and at most one period, so a valid copy never crosses a page.
-pub const PCM_WINDOW_LEN: u64 = 0x1000;
-const _: () = assert!(MAX_PERIOD_BYTES as u64 <= PCM_WINDOW_LEN);
-
-/// Checks one `0xC1` submit before any user byte is read: `len` is exactly
-/// the negotiated period, `offset` is 4-byte aligned and the overflow-checked
-/// end stays inside the window.
-pub fn submit_window(offset: u64, len: u64, period_bytes: u32) -> Result<(), Error> {
-    if len == 0 || len != u64::from(period_bytes) || !offset.is_multiple_of(4) {
-        return Err(Error::Range);
-    }
-    match offset.checked_add(len) {
-        Some(end) if end <= PCM_WINDOW_LEN => Ok(()),
-        Some(_) => Err(Error::Range),
-        None => Err(Error::Overflow),
-    }
-}
 // One STOP yields at most `MAX_PERIODS + 1` stale events, which must fit the
 // stale budget, so a well-behaved device never storms on a single STOP.
 const _: () = assert!(MAX_PERIODS < MAX_INVALID_EVENTS);
@@ -666,6 +648,25 @@ fn u32_at(bytes: &[u8], offset: usize) -> Result<u32, Error> {
     Ok(u32::from_le_bytes(
         raw.try_into().map_err(|_| Error::Length)?,
     ))
+}
+
+/// H03-T3b `0xC1`: the broker's fixed one-page PCM window in its DATA region.
+/// One page and at most one period, so a valid copy never crosses a page.
+pub const PCM_WINDOW_LEN: u64 = 0x1000;
+const _: () = assert!(MAX_PERIOD_BYTES as u64 <= PCM_WINDOW_LEN);
+
+/// Checks one `0xC1` submit before any user byte is read: `len` is exactly
+/// the negotiated period, `offset` is 4-byte aligned and the overflow-checked
+/// end stays inside the window.
+pub fn submit_window(offset: u64, len: u64, period_bytes: u32) -> Result<(), Error> {
+    if len == 0 || len != u64::from(period_bytes) || !offset.is_multiple_of(4) {
+        return Err(Error::Range);
+    }
+    match offset.checked_add(len) {
+        Some(end) if end <= PCM_WINDOW_LEN => Ok(()),
+        Some(_) => Err(Error::Range),
+        None => Err(Error::Overflow),
+    }
 }
 
 #[cfg(test)]
