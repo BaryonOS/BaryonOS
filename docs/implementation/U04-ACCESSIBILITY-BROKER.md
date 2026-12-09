@@ -103,8 +103,14 @@ These hold before any interface detail and are the review target.
 - **Broker:** a first-party ring-3 service holding `ASSIST-READ` and `ASSIST-ACT` for
   one session. It turns tree changes into events (section 7), keeps the review cursor,
   verbosity and rate settings, and drives the outputs. Screen-reader commands arrive as
-  a dedicated keyboard layer routed by the compositor to the broker while the screen
-  reader is on (the same routing path as other focus, not a key logger).
+  a dedicated keyboard layer that the compositor routes while the screen reader is on.
+  The layer is not a key logger (B, C3 on #812):
+  - only keys pressed with the screen-reader modifier, and the explicit pass-through
+    command, reach the broker;
+  - every other key goes straight to the focused surface;
+  - while a `secure-text-field` has focus, no character key reaches the broker at all.
+    Echo of typed characters comes only from `ValueChanged`, which carries no value for
+    `sensitive` nodes (INV-7).
 - **Outputs:** TTS and braille run inside the broker's trust domain (same image or a
   first-party child with no extra rights). Audio leaves only through H's audio broker
   IPC.
@@ -170,7 +176,9 @@ identity.
   existing receive buffers and limits apply.
 - **Snapshot:** `BEGIN(generation, byte_count)`, ordered `CHUNK`s with
   exact offsets, `COMMIT`. The compositor makes the new tree visible only after a
-  complete, validated commit; a newer generation replaces an unfinished one.
+  complete, validated commit; a newer generation replaces an unfinished one. It
+  decodes into scratch memory and swaps the stored tree only after the decode
+  succeeds, so a refused commit leaves the previous tree untouched (N-A2; B, n2).
 - **Delta:** `UPDATE(generation, base_generation)` with changed nodes and removed ids,
   accepted only on top of the committed base; otherwise the compositor requests a full
   snapshot.
@@ -226,7 +234,7 @@ is product evidence.
 | `ASSIST-ACT` | same | `ACT` requests for advertised actions on current-generation nodes | raw key, pointer or text injection; actions on trusted surfaces outside 8.3 |
 
 Both are manifest-only and non-delegable (INV-3). K's answer to Q1 (#812,
-issuecomment-7384423311), pending B's co-decision and an ADR:
+issuecomment-7384423311), co-decided by B (issuecomment-7385509067):
 - two new capability objects, one per right, each with its own right bit, on the
   manifest-only, non-delegable console-source pattern; not rights on the session
   object, because the session is a kernel record rather than a handle-held object and
@@ -234,7 +242,23 @@ issuecomment-7384423311), pending B's co-decision and an ADR:
 - session scope comes from binding the broker process to its session and checking on
   every use that the session is Active with unchanged unlock and switch epochs;
 - for `ACT`, the compositor verifies the sender through a read-only kernel query.
-No kernel code is written before the ADR.
+
+B's binding terms (C1), to be carried into the ADR:
+- **Fixed binding.** The kernel sets the broker's session binding at creation, from
+  the manifest. One broker instance holds the objects for one session; the binding can
+  never be re-pointed at another session. The objects are never `DERIVE`, `TRANSFER`
+  or `REVOKE` targets and are not rights on the session object.
+- **READ is checked like ACT.** The window session serves the session view and event
+  subscriptions only after the same read-only query shows `ASSIST-READ`, session state
+  `Active` and an unchanged `unlock_epoch`/`switch_epoch` pair. It re-checks on every
+  request and drops the subscription on any epoch change. A payload claim never counts.
+- **Explicit pre-login grant.** The pre-login grant of section 9 is named in the ADR:
+  either a binding to the pre-login (greeter/lock) session record or a separate
+  object. Its view contains only the trusted pre-login surfaces, it ends at UNLOCK
+  (N-A11), and it never covers the user session behind a lock screen.
+- **ADR first.** K and B co-sign the ADR before any S3 kernel code; the right bit
+  (`1<<21`) is reserved there, not before. ADR-U-OWNER-20261127 already authorises the
+  broker under the Security Floor; third-party AT (8.4) keeps its own owner decision.
 
 ### 8.2 User control
 
@@ -253,10 +277,30 @@ S09 consent dialogs) are drawn by system services, not applications.
   complete them; secret fields use `secure-text-field` (INV-7).
 - Only the first-party broker may act on them. A future third-party AT never receives
   `ASSIST-ACT` for a trusted surface; consent decisions stay with the user.
-- A consent or permission decision taken through the broker is recorded as taken by
-  keyboard/AT input, the same class as a key press, so A's dialog logic needs no
-  separate AT path: the A03 DECISION is authenticated only by the pinned dialog
-  process and the nonce, and its codec has no modality field (A on #812).
+- **Input provenance (B, C2a).** A screen-reader decision must be as strong as a key
+  press, never the broker's own decision: `ASSIST-ACT` alone cannot approve an A03
+  permission prompt or an S09 consent dialog. The window session forwards a
+  non-navigation action (activate, set-value, increment, decrement, expand, collapse)
+  to a trusted surface only with a provenance token. The window session issues that
+  token itself, for a physical input event it received and routed to the AT layer.
+  The token is single-use, short-lived, and bound to the target surface, node and the
+  dialog's current generation or nonce. Navigation (focus, scroll-into-view) needs no
+  token. Braille routing keys reach the same trusted input path, never directly from
+  the HID interface to the broker, before they can decide anything (S5, with H). The
+  window session enforces this before delivery, so A's dialog logic needs no separate
+  AT path: the A03 DECISION is authenticated only by the pinned dialog process and the
+  nonce, and its codec has no modality field (A on #812).
+- **No AT set-value on sensitive fields before S3 (B, n1).** Until the S3 provenance
+  rules exist, set-value fails closed on a sensitive field: producers advertise none,
+  and the SEM1 validator refuses `set-value` and `range` on any `sensitive` node, so an
+  untrusted app tree cannot offer them either (#824, K1 and K2).
+- **Trusted-surface cue (B, C2b).** INV-6 stops an app from describing another
+  surface, but an app can publish its own tree with role `alert-dialog` and a label
+  that copies a consent prompt. The broker therefore marks trusted surfaces with a cue
+  that no SEM1 content can produce: an earcon on focus or window change into a trusted
+  surface, and a reserved braille marker that is escaped when it appears in app text.
+  The window session sets the "trusted" attribute from surface ownership, never from
+  the tree.
 - The A03 more-time action (KEEPALIVE, bounded by the dialog's own limit) is an
   advertised action of the dialog node, so it is reachable through the broker path
   like any other dialog action.
@@ -275,15 +319,35 @@ trusted surfaces, revocation, and the Security Floor; it needs an owner decision
 - **Content handling:** INV-7 and INV-8. Spoken text goes to the audio broker as PCM
   in the assistive-speech stream class; the audio broker must not log or expose
   stream content (U requirement on #564).
-- **Lock:** the broker's session view, speech queue, review cursor content and braille
-  line are session plaintext. They join the "UI and session plaintext" share of
-  B01-LOCK OQ1 that U accepted: they are cleared within the bounded LOCK deadline, or
-  LOCK (S3) refuses with a visible reason. The grant is revoked by the epoch change
-  (INV-4).
+Lock has two separate requirements (B, C4):
+
+- **At LOCK (disclosure, effective at once):** the epoch change revokes the grant
+  (INV-4). Before the lock surface is shown, the broker stops output and discards the
+  session's speech queue, review-cursor content, braille line and session view, and
+  the audio broker drops any assistive-speech PCM still queued. A queued announcement
+  spoken after LOCK would disclose session content to whoever is at the locked device.
+  This does not depend on S3.
+- **Before a product S3 (OQ1 erasure):** the broker's memory that held session
+  plaintext, including utterance text and PCM in the broker's domain, is zeroised; the
+  broker then reports clean, otherwise S3 refuses with a visible reason. This is U's
+  "UI and session plaintext" share of the B01-LOCK OQ1 split. The assistive-speech PCM
+  inside the audio broker belongs in the same split, under H's or U's share, to be
+  settled there. The per-owner split and its "report clean in time" deadline are still
+  open pending K's agreement (ADR-KEYRING-LOCK-20261126, workstream agreements of 27
+  November 2026); this design names no deadline of its own.
 - **Before UNLOCK:** the broker serves only the trees of the pre-login trusted
-  surfaces from the session service, under a pre-login grant that ends at UNLOCK.
-  User AT preferences readable before sign-in (on/off, rate, braille table) are stored
-  per user without content and are the only per-user data used there.
+  surfaces from the session service, under the explicit pre-login grant of 8.1 that
+  ends at UNLOCK.
+- **Pre-login AT preferences (B, C5).** Whether someone uses a screen reader or
+  braille is health-related personal data. Per-user preferences readable before
+  sign-in (on/off, rate, braille table):
+  - are opt-in per user ("also use at sign-in");
+  - live in a system-scope record that only the session service and the first-party
+    broker can read, never apps or other users' sessions;
+  - are never synced to a NAS or an external provider, never exported and never
+    journaled.
+  The device-level shortcut on the sign-in and lock screens works without any
+  per-user record.
 - **No telemetry:** no usage reporting of AT on/off or of commands.
 
 ## 10. Output chains
@@ -349,10 +413,15 @@ here.
 | N-A5 | `ACT` or read without `ASSIST-*`, or with the previous session epoch | refused by the compositor |
 | N-A6 | Attempt to duplicate or transfer `ASSIST-*` | refused by the capability engine |
 | N-A7 | Secure field value, characters or length in the tree, events, speech or braille | absent; tests read every output |
-| N-A8 | Read after LOCK; broker buffers after LOCK | refused; buffers cleared within the deadline or S3 refuses |
+| N-A8a | Read or output after LOCK: queued speech, assistive PCM, braille line, review cursor | read refused; nothing spoken or shown after LOCK; queues discarded before the lock surface appears |
+| N-A8b | S3 while the broker has not reported clean | S3 refused with a visible reason |
 | N-A9 | Event flood from one surface | coalesced; one `Resync`; other surfaces unaffected |
 | N-A10 | Network or storage access from broker, TTS or braille component | no such capability present |
-| N-A11 | Pre-login grant after UNLOCK | revoked |
+| N-A11 | Pre-login grant after UNLOCK; pre-login grant reading the user session behind a lock screen | revoked; refused |
+| N-A12 | Decision on a trusted surface with no provenance token, a replayed token, a token for another node or surface, or a token from a previous epoch | refused; no dialog state change |
+| N-A13 | App tree that mimics a consent dialog (role `alert-dialog`, copied label, reserved braille marker in its text) | no trusted-surface earcon; the marker is escaped |
+| N-A14 | Typing into a focused secure field with the screen reader on | no broker input or output holds a character |
+| N-A15 | Subscription held across an epoch change; READ with a payload claim but no `ASSIST-READ` | subscription dropped; read refused |
 
 ### 11.2 Native oracles
 
@@ -377,23 +446,23 @@ follows from this design.
 |---|---|---|---|
 | S1 | SEM1 node model, encoder/decoder and validation as a module of `crates/ui-core` (existing `no_std`, `forbid(unsafe_code)` workspace member); host tests incl. N-A2, N-A3, N-A7 at codec level | none: pure data, no capability, syscall or IPC | this design's review; B confirms S1 may proceed in parallel |
 | S2 | Materiaal and window-session produce SEM1 trees; host model of compositor store and event derivation (N-A4, N-A9) | none | S1 |
-| S3 | SEM1 native channel, `ASSIST-*` rights, broker service, action path (N-A1, N-A5, N-A6, N-A8, N-A11) | new capability; Security Floor | B and K review, ADR |
+| S3 | SEM1 native channel, `ASSIST-*` rights, broker service, action path, provenance tokens, trusted-surface cue, screen-reader key routing (N-A1, N-A5, N-A6, N-A8a, N-A8b, N-A11 to N-A15) | new capability; Security Floor | ADR co-signed by K and B before any kernel code (C1) |
 | S4 | Speech via audio broker | AUDIO via IPC only | H03-T3b audio broker on main; engine choice |
-| S5 | Braille presentation and virtual cell sink; HID device above H02 | HID per H | H02; table choice |
+| S5 | Braille presentation and virtual cell sink; HID device above H02; routing keys through the trusted input path (C2a) | HID per H | H02; table choice |
 | S6 | Native task-flow evidence; human tests | — | U06 |
 
 ## 13. Open questions
 
 | # | For | Question |
 |---|---|---|
-| Q1 | K, B | `ASSIST-READ`/`ASSIST-ACT` as a new capability object kind or as scoped rights on the session object? **K on #812: two new objects with session binding and an epoch check per use (8.1); B co-decides.** |
-| Q2 | B | Is the trusted-surface rule in 8.3 sufficient for consent dialogs, or must an AT-taken decision be distinguishable to the dialog? |
-| Q3 | B | Confirm the broker's buffers belong to the OQ1 "UI and session plaintext" share, and the deadline that applies. |
+| Q1 | K, B | `ASSIST-READ`/`ASSIST-ACT` as a new capability object kind or as scoped rights on the session object? **K on #812: two new objects with session binding and an epoch check per use; B co-decided with binding terms C1 (8.1).** |
+| Q2 | B | Is the trusted-surface rule in 8.3 sufficient for consent dialogs, or must an AT-taken decision be distinguishable to the dialog? **B on #812: not sufficient as first written; input provenance tokens and a trusted-surface cue (C2, 8.3). The dialog itself needs no modality field.** |
+| Q3 | B | Confirm the broker's buffers belong to the OQ1 "UI and session plaintext" share, and the deadline that applies. **B on #812: yes; purge at LOCK is separate and immediate, the OQ1 deadline is still open (C4, section 9).** |
 | Q4 | H | Audio broker interface. **Answered by H on #812 (issuecomment-7384361511): confirmed with five conditions (10.1); latency split revised (7).** |
 | Q5 | H | Braille device grant. **Answered by H on #812: per-interface grant without `ASSIST` accepted; report-protocol HID is new H02 work; USB serial and RS-232 later (10.2).** |
 | Q6 | A | Announcement behaviour for the A03 dialog states. **Answered by A on #812: GO; assertive announcements, KEEPALIVE reachable through the broker path, prompt fields only (8.3).** |
 | Q7 | U (research) | TTS engine and braille table candidates against 10.1/10.2 criteria, with primary-source licence and language checks. |
-| Q8 | B | May slice S1 (authority-free, host-only) proceed before this design is accepted? *B, 3 December 2026: in principle not a B gate; formal confirmation in B's review.* |
+| Q8 | B | May slice S1 (authority-free, host-only) proceed before this design is accepted? **B on #812: yes; S1 is not a B gate, provided the decoder is total on arbitrary bytes, shown by a property or fuzz-style test; B reviews the S1 decoder.** |
 
 ## 14. What this document does not claim
 

@@ -3,6 +3,7 @@
 Owns the complete UI/UX assignment (criteria U02-U06 as one workstream) and guards the accepted U01. Read root `AGENTS.md`, the directory `AGENTS.md` files for every path you change, and `.agents/skills/development-loop/SKILL.md`. This contract grants no permissions; actual boundaries come from rulesets, credentials and sandboxes.
 
 ## Role
+- Domain (ADR-DOMAINS-COLLABORATION-20261203 item 1): UI and UX, trusted interactions, accessibility and user trials. U keeps the user-facing meaning of shared interfaces.
 - Session name "BaryonOS - Specialist U (UI/UX)". Preserved scope: approved identity, Orbitaal and reference set, product ambition, UX-E/F/G and the creative and productivity suite S0-S10 (suite codes are not storage criteria S01-S09).
 - ADR-058: setup, login, desktop, taskbar, start menu, windows and shortcuts follow familiar conventions on the project's own kernel. U06 needs real users; AI review does not replace them.
 
@@ -50,3 +51,4 @@ Canonical state: `docs/handoffs/UI-U/CURRENT.md` plus the `HANDOFF U` comment on
 - Reserved to the owner (ADR-MERGE-QUEUE-AUTONOMY-20261126): protected policy changes, binding acceptance contracts, reserved architecture decisions (ADRs), security exceptions and Security Floor questions, unauthorised cost, ruleset changes. After approval in substance no second approval is needed to enqueue.
 - Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Interactive: ask one focused question. Unattended: block with a precise `OWNER:` question and continue only disjoint authorised work.
 - Escalate to the owner only for policy, contracts, ADRs, the Security Floor, cost, rulesets or material risk.
+- Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages follow ADR-DOMAINS-COLLABORATION-20261203: the task record names result owner, interface decider per boundary, executor and PR owner; the interface owner decides; silence is not approval; a file path, PR author or earlier sanitisation task gives no general decision right. A project choice outside every mandate goes to the owner as one short decision package (facts, source links, hard constraints, consequences, one preferred route), never as a choice menu; a decision relayed from the owner's decision chat is not re-asked.

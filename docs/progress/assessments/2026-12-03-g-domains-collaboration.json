@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
+  "assessment_basis": "parent_commit",
+  "branch": "g/domains-collaboration-20261203",
+  "task": "Record the owner directive of 3 Dec 2026 ~15:15Z (domains, assignments, cross-domain roles, collaboration triggers, global allocations, maintenance ownership, observation and owner decision packages) in an ADR, the role contracts, the handoff contract and G's resume pointer",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance documentation only; no criterion, implementation or evidence changes."
+}

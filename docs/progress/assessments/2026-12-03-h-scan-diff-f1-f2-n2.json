@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "c371bf9e345770f1c9546e4a3a8bc88465094a9f",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/h-scan-diff-f1-f2-n2",
+  "task": "Privacy scan and sanitiser follow-ups F1, F2 and N2 from #773: stray-byte and renamed -diff blobs in --scan-diff, and a canary test for raw text in sanitise() messages",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Tooling and tests only: the public blob tier of --scan-diff scans with invalid UTF-8 replaced and skips only compressed or image signatures, reads a renamed or copied file's base blob at its source path, and a canary test guards sanitise() refusals and output against raw text. No criterion, implementation state or evidence changes."
+}

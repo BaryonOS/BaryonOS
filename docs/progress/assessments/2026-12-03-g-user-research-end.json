@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "c672beff353f22fcbca848303bf8988f665db372",
+  "assessment_basis": "parent_commit",
+  "branch": "g/user-research-end-20261203",
+  "task": "Record the owner decision of 3 Dec 2026 16:20Z (human user research once, near the end of the roadmap) as ADR-USER-RESEARCH-END-20261203 and prepare the versioned amendment of U03, U04, U05, U06 and the PROGRESS.md evidence-level rule",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Governance decision only; no criterion is accepted and no points are granted on the new basis until the amendment lands.",
+  "criteria": [
+    "U03",
+    "U04",
+    "U05",
+    "U06"
+  ]
+}

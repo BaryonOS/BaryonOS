@@ -64,17 +64,65 @@ pub const fn encode_ask(rights: u64, duration: u64) -> u64 {
     rights | (duration << 8)
 }
 
+/// `state` word of a kernel session record that is `Active` (session
+/// principal revision 5, 4.1: `Free` 0, `Active` 1, `Locked` 2, `Retiring` 3).
+pub const SESSION_ACTIVE: u64 = 1;
+/// `state` word of a `Locked` session (`capability-core` `SESSION_LOCKED`).
+pub const SESSION_LOCKED: u64 = 2;
+
 /// Kernel session record of one requester, as `session_query` reports it for
-/// an `Active` session. Any other result is `None` at the call sites.
+/// an `Active` session. Any other result is `None` at the call sites. Fields
+/// follow the wire order of `from_record`, without the state word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Session {
     pub key: u64,
     pub user: u64,
-    pub switch_epoch: u64,
     pub unlock_epoch: u64,
+    pub switch_epoch: u64,
 }
 
 impl Session {
+    /// Decodes the five words of `session_of` / `session_query` in wire order
+    /// `[key, user_id, state, unlock_epoch, switch_epoch]` (revision 5, 4.3).
+    /// `None` unless the state is `Active`, the key is bound (nonzero) and
+    /// the user is nonzero.
+    pub const fn from_record(record: [u64; 5]) -> Option<Self> {
+        let [key, user, state, unlock_epoch, switch_epoch] = record;
+        if state != SESSION_ACTIVE || key == 0 || user == 0 {
+            return None;
+        }
+        Some(Self {
+            key,
+            user,
+            unlock_epoch,
+            switch_epoch,
+        })
+    }
+
+    /// Revision 5 U1 resume rule for existing grants and data replies: the
+    /// same key, user and `switch_epoch`. `unlock_epoch` is diagnostic here, so
+    /// a same-user lock and unlock resumes. Pending entries compare the whole
+    /// record instead (dialog spec section 5, D19).
+    pub fn resumes(self, current: Session) -> bool {
+        self.key == current.key
+            && self.user == current.user
+            && self.switch_epoch == current.switch_epoch
+    }
+
+    /// Sweep rule of the grant-retirement note (section 2 item 2): a grant
+    /// bound to `self` survives a raw `session_query(self.key)` result only if
+    /// it is `Active` or `Locked` with the same key, user and `switch_epoch`.
+    /// `None` (`Revoked` or any error) never survives. Locked keeps the grant
+    /// (U1); requests are still denied while Locked.
+    pub fn survives(self, record: Option<[u64; 5]>) -> bool {
+        record.is_some_and(|[key, user, state, _, switch_epoch]| {
+            matches!(state, SESSION_ACTIVE | SESSION_LOCKED)
+                && key == self.key
+                && user == self.user
+                && switch_epoch == self.switch_epoch
+        })
+    }
+
     /// The principal whose end lifts the session-wide refusal (section 6).
     fn principal(self) -> (u64, u64) {
         (self.key, self.user)
@@ -194,6 +242,12 @@ const fn duration_rank(code: u64) -> Option<u8> {
     }
 }
 
+/// Section 5 step 3: `RIGHT_EXPORT`, zero rights or an unknown duration code
+/// is DENIED with zero prompts.
+pub(crate) const fn ask_refused(rights: u64, duration: u64) -> bool {
+    rights == 0 || rights & RIGHT_EXPORT != 0 || duration_rank(duration).is_none()
+}
+
 /// The allow validator of section 5: non-empty, a subset of the request,
 /// never `RIGHT_EXPORT` (checked on its own, even where the subset check would
 /// also refuse it: B Q2, D10), and a known duration no longer than requested.
@@ -232,8 +286,11 @@ pub enum Decided {
     Refused,
     /// Answer `requester` DENIED; the cool-down has started.
     Denied(u64),
-    /// Commit through `trusted_grant`, then answer `STATUS_OK`.
-    Grant(Grant),
+    /// Commit through `trusted_grant_in_session`, then answer `STATUS_OK`.
+    /// The session is the one the dialog decided in (`entry.session`); the
+    /// caller commits only if the requester's fresh record still equals it
+    /// (spec section 5, B n1 on #841) and binds the grant to exactly it.
+    Grant(Grant, Session),
 }
 
 /// Requesters to answer DENIED, in table order.
@@ -263,6 +320,9 @@ struct Cooldown {
     until: u64,
     explicit: u8,
     principal: (u64, u64),
+    /// The requester exited (`requester_gone`). PIDs are never reused within
+    /// a boot, so its counts protect nothing once the cool-down is over.
+    exited: bool,
 }
 
 pub struct Dialog {
@@ -278,28 +338,45 @@ pub struct Dialog {
     cooldowns: [Option<Cooldown>; COOLDOWNS],
     /// Messages refused by a wire, sender, nonce or keepalive check.
     pub refused: u64,
+    /// `DEADLINE_TICKS` unless shortened by `with_test_deadline`.
+    deadline_ticks: u64,
 }
 
 impl Dialog {
-    /// `pin` must come from kernel bootstrap words, never from IPC. Pin 0
-    /// leaves the route closed: every `ask` is denied.
+    /// `pin` must come from kernel bootstrap words, never from IPC. Pin 0, or
+    /// a boot epoch too wide for the nonce's high bits (it would be truncated
+    /// silently), leaves the route closed: every `ask` is denied.
     pub fn new(epoch: u64, pin: u64) -> Self {
         Self {
             pin,
             epoch,
             counter: 0,
             seq: 0,
-            gone: pin == 0,
+            gone: pin == 0 || epoch >> (u64::BITS - COUNTER_BITS) != 0,
             in_flight: None,
             pending: [None; PENDING],
             cooldowns: [None; COOLDOWNS],
             refused: 0,
+            deadline_ticks: DEADLINE_TICKS,
         }
     }
 
-    /// Section 5 steps 3, 5, 6 and 7 for a requester whose session (steps 1–2),
-    /// owner scope and covering-grant check (step 4) the caller has already
-    /// decided. `requester` is the kernel-supplied sender PID.
+    /// TEST profiles only (spec section 6, "TEST timing"): a deadline from a
+    /// kernel-written word, so a hosted TCG run of the timeout case stays
+    /// bounded. It can only shorten the product value; 0 keeps it. Evidence
+    /// that uses it labels the value as TEST, never as the product deadline.
+    pub fn with_test_deadline(mut self, ticks: u64) -> Self {
+        if ticks != 0 {
+            self.deadline_ticks = ticks.min(DEADLINE_TICKS);
+        }
+        self
+    }
+
+    /// Section 5 steps 3, 5, 6 and 7. The caller decides steps 1–2 (session)
+    /// and the owner scope first, then step 3 (`ask_refused`), then step 4
+    /// (covering grant), in the spec order; `Broker::ask_in_session` does.
+    /// Step 3 is repeated here so no caller can reach a prompt without it.
+    /// `requester` is the kernel-supplied sender PID.
     pub fn ask(
         &mut self,
         requester: u64,
@@ -312,7 +389,7 @@ impl Dialog {
         let Some((rights, duration)) = decode_ask(ask) else {
             return Asked::BadRequest;
         };
-        if rights == 0 || rights & RIGHT_EXPORT != 0 || duration_rank(duration).is_none() {
+        if ask_refused(rights, duration) {
             return Asked::Denied;
         }
         if self.gone
@@ -381,8 +458,23 @@ impl Dialog {
     /// The `PROMPT` send succeeded: its deadline starts now.
     pub fn sent(&mut self, now: u64) {
         if let Some(entry) = self.in_flight.and_then(|i| self.pending[i].as_mut()) {
-            entry.deadline = Some(now.saturating_add(DEADLINE_TICKS));
+            entry.deadline = Some(now.saturating_add(self.deadline_ticks));
         }
+    }
+
+    /// The `PROMPT` send failed with an error other than Revoked or Closed
+    /// (those go to `dialog_closed`): the unsent in-flight entry would
+    /// otherwise stay in flight with no deadline and block every later
+    /// prompt. It is denied (fail closed) and cools down without counting.
+    /// Returns the requester to answer DENIED.
+    pub fn send_failed(&mut self, now: u64) -> Option<u64> {
+        let slot = self.in_flight?;
+        if self.pending[slot]?.deadline.is_some() {
+            return None;
+        }
+        let entry = self.finish(slot)?;
+        self.cool(&entry, false, now);
+        Some(entry.requester)
     }
 
     /// The prompted entry addressed by `nonce`, if it is live and unexpired.
@@ -432,10 +524,21 @@ impl Dialog {
             && current(entry.requester) == Some(entry.session)
             && commit_ok(&grant)
         {
-            return Decided::Grant(grant);
+            return Decided::Grant(grant, entry.session);
         }
         self.cool(&entry, verdict == Verdict::ExplicitDeny, now);
         Decided::Denied(entry.requester)
+    }
+
+    /// A `Decided::Grant` whose final commit failed is answered DENIED, so it
+    /// cools down without counting (section 5; Codex P2 on #841).
+    pub fn commit_failed(&mut self, grant: &Grant, now: u64) {
+        if let Some(c) = self
+            .record(grant.requester, grant.object)
+            .and_then(|i| self.cooldowns[i].as_mut())
+        {
+            c.until = now.saturating_add(COOLDOWN_TICKS);
+        }
     }
 
     /// One `KEEPALIVE` (U-R1): extends the in-flight deadline to a full period
@@ -455,7 +558,7 @@ impl Dialog {
                     && current(entry.requester) == Some(entry.session) =>
             {
                 entry.keepalives += 1;
-                entry.deadline = Some(now.saturating_add(DEADLINE_TICKS));
+                entry.deadline = Some(now.saturating_add(self.deadline_ticks));
                 true
             }
             _ => {
@@ -499,11 +602,19 @@ impl Dialog {
     }
 
     /// The requester's reply endpoint reported Revoked or Closed: its entry is
-    /// dropped, so a late decision is refused as stale.
-    pub fn requester_gone(&mut self, pid: u64) {
+    /// dropped, so a late decision is refused as stale, and its cool-down
+    /// starts without counting (section 5: every cancellation cools down).
+    /// Every record of `pid` becomes reclaimable once its cool-down is over.
+    pub fn requester_gone(&mut self, pid: u64, now: u64) {
         for slot in 0..PENDING {
-            if self.pending[slot].is_some_and(|e| e.requester == pid) {
+            if let Some(entry) = self.pending[slot].filter(|e| e.requester == pid) {
                 self.finish(slot);
+                self.cool(&entry, false, now);
+            }
+        }
+        for c in self.cooldowns.iter_mut().flatten() {
+            if c.requester == pid {
+                c.exited = true;
             }
         }
     }
@@ -541,8 +652,11 @@ impl Dialog {
     }
 
     /// Finds or frees a record for the pair. A record is reusable only when
-    /// its cool-down is over, it holds no session-wide refusal and no pending
-    /// entry has reserved it.
+    /// its cool-down is over, no pending entry has reserved it, and it holds
+    /// no explicit deny of a live requester: reuse never resets a live pair's
+    /// count, and a record with a session-wide refusal is reclaimed once its
+    /// requester has exited (a dead PID never asks again). A full table
+    /// denies (fail closed).
     fn reserve(&mut self, requester: u64, object: u64, now: u64) -> bool {
         if self.record(requester, object).is_some() {
             return true;
@@ -552,7 +666,7 @@ impl Dialog {
             None => true,
             Some(c) => {
                 now >= c.until
-                    && c.explicit < EXPLICIT_DENY_LIMIT
+                    && (c.explicit == 0 || c.exited)
                     && !pending
                         .iter()
                         .flatten()
@@ -568,6 +682,7 @@ impl Dialog {
             until: 0,
             explicit: 0,
             principal: (0, 0),
+            exited: false,
         });
         true
     }
@@ -602,11 +717,12 @@ mod tests {
     const OTHER: u64 = 4;
     const OBJ: u64 = 1;
     const REV: u64 = 1;
+    /// Distinct epochs, so a decode that swaps them is caught (R1).
     const S: Session = Session {
         key: 0x11,
         user: 7,
-        switch_epoch: 1,
         unlock_epoch: 1,
+        switch_epoch: 5,
     };
     const READ_UC: u64 = encode_ask(RIGHT_READ, DURATION_UNTIL_CLOSE);
 
@@ -790,15 +906,36 @@ mod tests {
         let out = allow(&mut d, nonce, RIGHT_READ, DURATION_UNTIL_CLOSE, 1);
         assert_eq!(
             out,
-            Decided::Grant(Grant {
-                requester: APP,
-                object: OBJ,
-                revision: REV,
-                rights: RIGHT_READ,
-                duration: DURATION_UNTIL_CLOSE,
-            })
+            Decided::Grant(
+                Grant {
+                    requester: APP,
+                    object: OBJ,
+                    revision: REV,
+                    rights: RIGHT_READ,
+                    duration: DURATION_UNTIL_CLOSE,
+                },
+                S
+            )
         );
         assert_eq!(d.pending(), 0);
+    }
+
+    #[test]
+    fn failed_commit_cools_down_without_counting() {
+        let (mut d, nonce) = prompted(READ_UC);
+        let Decided::Grant(grant, _) = allow(&mut d, nonce, RIGHT_READ, DURATION_UNTIL_CLOSE, 1)
+        else {
+            panic!("allow must decide a grant");
+        };
+        d.commit_failed(&grant, 1);
+        // B n-a on #854: the cool-down starts, and the explicit count stays 0.
+        let c = d.cooldowns[d.record(APP, OBJ).unwrap()].unwrap();
+        assert_eq!((c.until, c.explicit), (1 + COOLDOWN_TICKS, 0));
+        assert_eq!(d.ask(APP, OBJ, REV, READ_UC, S, 2), Asked::Denied);
+        assert_ne!(
+            d.ask(APP, OBJ, REV, READ_UC, S, 1 + COOLDOWN_TICKS),
+            Asked::Denied
+        );
     }
 
     #[test]
@@ -810,7 +947,7 @@ mod tests {
         assert_eq!(d.refused, 1);
         assert!(matches!(
             allow(&mut d, nonce, RIGHT_READ, 1, 1),
-            Decided::Grant(_)
+            Decided::Grant(_, _)
         ));
         // D5/D6: the nonce was consumed.
         assert_eq!(allow(&mut d, nonce, RIGHT_READ, 1, 2), Decided::Refused);
@@ -976,6 +1113,26 @@ mod tests {
     }
 
     #[test]
+    fn test_deadline_only_shortens_and_denies_at_its_end() {
+        for (ticks, expected) in [(0, DEADLINE_TICKS), (300, 300), (u64::MAX, DEADLINE_TICKS)] {
+            let mut d = Dialog::new(1, PIN).with_test_deadline(ticks);
+            assert_eq!(d.ask(APP, OBJ, REV, READ_UC, S, 0), Asked::Queued);
+            let nonce = d.next_prompt().expect("prompt").nonce;
+            d.sent(0);
+            assert_eq!(d.deadline(), Some(expected));
+            // A keepalive extends by the same (shortened) period only.
+            assert!(d.keepalive(PIN, &encode_keepalive(nonce), 1, active));
+            assert_eq!(d.deadline(), Some(1 + expected));
+            assert_eq!(d.tick(expected, active), [None; PENDING]);
+            assert_eq!(d.tick(1 + expected, active)[0], Some(APP));
+            assert_eq!(
+                allow(&mut d, nonce, RIGHT_READ, 1, 1 + expected),
+                Decided::Refused
+            );
+        }
+    }
+
+    #[test]
     fn keepalive_and_decision_refused_before_send_and_after_expiry() {
         let mut d = Dialog::new(1, PIN);
         d.ask(APP, OBJ, REV, READ_UC, S, 0);
@@ -1008,7 +1165,7 @@ mod tests {
         );
         assert!(matches!(
             allow(&mut d, first.nonce, RIGHT_READ, 1, 1),
-            Decided::Grant(_)
+            Decided::Grant(_, _)
         ));
         let second = d.next_prompt().unwrap();
         assert_eq!(second.requester, OTHER);
@@ -1050,9 +1207,131 @@ mod tests {
     fn requester_exit_makes_a_late_decision_stale() {
         // D8.
         let (mut d, nonce) = prompted(READ_UC);
-        d.requester_gone(APP);
+        d.requester_gone(APP, 1);
         assert_eq!(d.pending(), 0);
         assert_eq!(allow(&mut d, nonce, RIGHT_READ, 1, 1), Decided::Refused);
+        // B note: the cancellation starts the cool-down, uncounted.
+        let c = d.cooldowns[d.record(APP, OBJ).unwrap()].unwrap();
+        assert_eq!((c.until, c.explicit), (1 + COOLDOWN_TICKS, 0));
+    }
+
+    #[test]
+    fn session_record_decodes_in_wire_order() {
+        // [key, user, state, unlock_epoch, switch_epoch]; S's epochs differ,
+        // so swapping them fails this equality.
+        let record = [
+            S.key,
+            S.user,
+            SESSION_ACTIVE,
+            S.unlock_epoch,
+            S.switch_epoch,
+        ];
+        assert_eq!(Session::from_record(record), Some(S));
+        let swapped = [
+            S.key,
+            S.user,
+            SESSION_ACTIVE,
+            S.switch_epoch,
+            S.unlock_epoch,
+        ];
+        assert_ne!(Session::from_record(swapped), Some(S));
+        assert_ne!(S.unlock_epoch, S.switch_epoch);
+    }
+
+    #[test]
+    fn session_record_other_than_active_or_unbound_is_none() {
+        for state in [0, 2, 3, 4, u64::MAX] {
+            let record = [S.key, S.user, state, S.unlock_epoch, S.switch_epoch];
+            assert_eq!(Session::from_record(record), None);
+        }
+        assert_eq!(
+            Session::from_record([0, S.user, SESSION_ACTIVE, 1, 5]),
+            None
+        );
+        assert_eq!(Session::from_record([S.key, 0, SESSION_ACTIVE, 1, 5]), None);
+    }
+
+    #[test]
+    fn resume_ignores_unlock_epoch_only() {
+        // U1: same key, user and switch_epoch resume after lock and unlock.
+        assert!(S.resumes(Session {
+            unlock_epoch: 2,
+            ..S
+        }));
+        for changed in [
+            Session { key: 0x12, ..S },
+            Session { user: 8, ..S },
+            Session {
+                switch_epoch: 6,
+                ..S
+            },
+        ] {
+            assert!(!S.resumes(changed));
+        }
+    }
+
+    #[test]
+    fn unsent_prompt_is_denied_and_unblocks_the_queue() {
+        // B note: a send failure other than Revoked/Closed fails closed.
+        let mut d = Dialog::new(1, PIN);
+        d.ask(APP, OBJ, REV, READ_UC, S, 0);
+        d.ask(OTHER, OBJ, REV, READ_UC, S, 0);
+        let nonce = d.next_prompt().unwrap().nonce;
+        assert_eq!(d.send_failed(3), Some(APP));
+        assert_eq!(allow(&mut d, nonce, RIGHT_READ, 1, 3), Decided::Refused);
+        let c = d.cooldowns[d.record(APP, OBJ).unwrap()].unwrap();
+        assert_eq!((c.until, c.explicit), (3 + COOLDOWN_TICKS, 0));
+        // The queue moves on; a sent prompt is not cancelled by this path.
+        assert_eq!(d.next_prompt().unwrap().requester, OTHER);
+        d.sent(3);
+        assert_eq!(d.send_failed(4), None);
+        assert_eq!(d.pending(), 1);
+        assert_eq!(Dialog::new(1, PIN).send_failed(0), None);
+    }
+
+    #[test]
+    fn epoch_wider_than_the_nonce_field_closes_the_route() {
+        // B note: `epoch << COUNTER_BITS` must not truncate silently.
+        let widest = (1u64 << (u64::BITS - COUNTER_BITS)) - 1;
+        assert_eq!(
+            Dialog::new(widest, PIN).ask(APP, OBJ, REV, READ_UC, S, 0),
+            Asked::Queued
+        );
+        for epoch in [widest + 1, u64::MAX] {
+            let mut d = Dialog::new(epoch, PIN);
+            assert_eq!(d.ask(APP, OBJ, REV, READ_UC, S, 0), Asked::Denied);
+            assert_eq!(d.next_prompt(), None);
+        }
+    }
+
+    #[test]
+    fn counted_records_are_kept_while_live_and_reclaimed_after_exit() {
+        // B note: records with counts are never reused for a live requester
+        // (no count reset), and a refused pair's record is reclaimed once its
+        // requester has exited.
+        let mut d = Dialog::new(1, PIN);
+        for (i, record) in d.cooldowns.iter_mut().enumerate() {
+            *record = Some(Cooldown {
+                requester: 100 + i as u64,
+                object: OBJ,
+                until: 0,
+                explicit: if i == 0 { 1 } else { EXPLICIT_DENY_LIMIT },
+                principal: S.principal(),
+                exited: false,
+            });
+        }
+        assert_eq!(d.ask(APP, OBJ, REV, READ_UC, S, 1), Asked::Denied);
+        assert_eq!(d.pending(), 0);
+        // The pair with one counted deny keeps its count while it lives.
+        assert_eq!(d.ask(100, OBJ, REV, READ_UC, S, 1), Asked::Queued);
+        assert_eq!(d.cooldowns[0].unwrap().explicit, 1);
+        // An exited requester's refusal record is reclaimed (its cool-down,
+        // until 0, is over).
+        d.requester_gone(101, 1);
+        assert_eq!(d.ask(APP, OBJ, REV, READ_UC, S, 2), Asked::Queued);
+        assert_eq!(d.record(101, OBJ), None);
+        let c = d.cooldowns[d.record(APP, OBJ).unwrap()].unwrap();
+        assert_eq!((c.explicit, c.exited), (0, false));
     }
 
     #[test]

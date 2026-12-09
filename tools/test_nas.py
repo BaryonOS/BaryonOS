@@ -37,20 +37,37 @@ FEATURES = {"normal": "native-system-nas-probe", "recover": "test-system-nas-rec
             "fault_purge": "test-system-nas-fault-purge",
             "fault_purge_repair": "test-system-nas-revoke-repair",
             "fault_commit": "test-system-nas-fault-commit",
-            "fault_commit_resume": "test-system-nas-resume"}
+            "fault_commit_resume": "test-system-nas-resume",
+            # P04 box 1: read-only cold boots on the normal image whose
+            # administrator is unbound, Locked, or another FIXTURE user.
+            "admin_unbound": "test-system-nas-admin-unbound",
+            "admin_locked": "test-system-nas-admin-locked",
+            "recover_other_user": "test-system-nas-recover-other-user",
+            # P04 box 2 (LP-21): the normal flow on a new disk plus the
+            # read-only screen in the administrator session, or unbound.
+            "overview": "test-system-nas-overview",
+            "overview_unbound": "test-system-nas-overview-unbound"}
 # Cases that reuse another stage's kernel feature print that stage's markers.
 STAGE_OF = {"fault_purge_repair": "revoke_repair", "fault_commit_resume": "resume"}
+# Stages that boot their parent's disk read-only and must leave it unchanged.
+READ_ONLY = ("recover", "admin_unbound", "admin_locked", "recover_other_user")
+# P04 box 1: only the NAS's ingress refusal counts as a denied right there.
+REFUSAL = ("admin_unbound", "admin_locked", "recover_other_user")
+# P04 box 2: the stages with the screen role in slot 4.
+SCREEN = ("overview", "overview_unbound")
 # The only stages whose nas-volume must carry the TEST-only volume fault.
 VOLUME_FAULT = ("fault_purge", "fault_commit")
 # Each non-root stage boots on its passing same-source parent's exact disk.
 # P04-T1 interrupt/repair, P02-T3 offline/resume and the P04 revoke window
 # use no token handoff.
 NO_HANDOFF = ("interrupt", "repair", "offline", "resume", "revoke_interrupt", "revoke_repair",
-              "fault_purge", "fault_purge_repair", "fault_commit", "fault_commit_resume")
+              "fault_purge", "fault_purge_repair", "fault_commit", "fault_commit_resume",
+              *REFUSAL, *SCREEN)
 PARENTS = {"recover": "normal", "repair": "interrupt", "resume": "offline",
            "revoke_repair": "revoke_interrupt", "fault_purge": "offline",
            "fault_purge_repair": "fault_purge", "fault_commit": "offline",
-           "fault_commit_resume": "fault_commit"}
+           "fault_commit_resume": "fault_commit", "admin_unbound": "normal",
+           "admin_locked": "normal", "recover_other_user": "normal"}
 # Expected (ok, error) RPC replies for administrator, NAS and guest. Cold: the
 # exact-token COMMIT replay adds one Stale reply at NAS and guest. Interrupt
 # (P04-T1, LP-25): the NAS dies before answering evict. Repair: no replay.
@@ -65,6 +82,15 @@ COUNTS = {"normal": [(16, 1), (27, 7), (11, 6)], "recover": [(4, 0), (4, 5), (0,
           "fault_purge": [(1, 3), (1, 5), (0, 2)], "fault_commit": [(1, 3), (1, 5), (0, 2)]}
 COUNTS["fault_purge_repair"] = COUNTS["revoke_repair"]
 COUNTS["fault_commit_resume"] = COUNTS["resume"]
+# One administrator UsageAt: never answered when unbound or Locked, a Denied
+# reply for another user's Active session.
+COUNTS.update(admin_unbound=[(0, 0), (0, 0), (0, 0)], admin_locked=[(0, 0), (0, 0), (0, 0)],
+              recover_other_user=[(0, 1), (0, 1), (0, 0)])
+# P04 box 2, then the screen: 4 UsageAt (2 rows, 2 NotFound), 13 Denied
+# ingress refusals (RB1), 2 UsageAt and 1 Usage equal to the first rows. The
+# unbound screen's one request gets no reply; the NAS counts the refusal.
+COUNTS.update(overview=[(16, 1), (32, 22), (11, 6), (5, 15)],
+              overview_unbound=[(16, 1), (27, 7), (11, 6), (0, 0)])
 # #110 private handoff. Token bytes only ever exist in files inside a private
 # 0700 directory outside the checkout; reports, serial and CI artifacts carry
 # at most their SHA-256 (provenance binding, not a credential).
@@ -203,6 +229,11 @@ def safe_serial_evidence(serial: str) -> str:
         "NAS:CASE:OFFLINE:PASS", "NAS:CASE:RESUME:PASS", "NAS:REVOKE_INTERRUPTED:PASS",
         "NAS:CASE:REVOKE_INTERRUPT:PASS", "NAS:CASE:REVOKE_REPAIR:PASS",
         "NAS:VOLUME_FAULT:PASS", "NAS:CASE:FAULT_PURGE:PASS", "NAS:CASE:FAULT_COMMIT:PASS",
+        "NAS:SESSION_BOOTSTRAP:PASS", "NAS:SESSION_TARGET:PASS", "NAS:ADMIN_REFUSED:PASS",
+        "NAS:CASE:ADMIN_UNBOUND:PASS", "NAS:CASE:ADMIN_LOCKED:PASS",
+        "NAS:CASE:RECOVER_OTHER_USER:PASS", "NAS:OVERVIEW_GRANT:PASS",
+        "NAS:SCREEN_REFUSED:PASS", "NAS:SCREEN_DONE:PASS", "NAS:SCREEN_SESSION:PASS",
+        "NAS:CASE:OVERVIEW:PASS", "NAS:CASE:OVERVIEW_UNBOUND:PASS",
     }
     failures = {
         "REPLAY_INPUT_ZERO", "REPLAY_INPUT", "REPLAY_INPUT_IN_NORMAL",
@@ -210,6 +241,11 @@ def safe_serial_evidence(serial: str) -> str:
         "PROCESS_FAULT", "UNEXPECTED_EVENT", "TIMEOUT", "NAS_READY", "OFFLINE_FLAG",
         "INTERRUPT_RESULT", "ADMIN_EXITED", "ADMIN_NOT_WAITING", "REPAIR_STATE",
         "NAS_EXIT_FLAG", "VOLUME_FAULT_RESULT",
+        "SESSION_PID_ORDER", "SESSION_ISSUE", "SESSION_OPEN", "SESSION_BIND", "SESSION_LOCK", "SESSION_ISSUE_CLOSE",
+        "SESSION_ISSUE_CLOSED", "SESSION_OBSERVE", "SESSION_BOOTSTRAP", "SESSION_TARGET",
+        "ENGINE_CLEANUP", "REFUSAL_EXITED", "SESSION_REFUSAL", "REFUSAL_UNRUN", "CLIENT_AUTHORITY",
+        "SCREEN_PID_ORDER", "SCREEN_REGISTER", "OVERVIEW_GRANT", "SCREEN_RESULT",
+        "SCREEN_SESSION",
     }
     number = re.compile(
         r"NAS:(?:ADMIN_PID|GUEST_PID|ROLE_SLOT|RPC_OK|RPC_ERRORS|RIGHTS_DENIED|"
@@ -282,14 +318,31 @@ def evaluate(case, serial, raw_exit, timed_out):
               "revoke_interrupt": ("NAS:MANIFEST:PASS", "NAS:REVOKE_INTERRUPTED:PASS"),
               "revoke_repair": ("NAS:MANIFEST:PASS",),
               "fault_purge": ("NAS:MANIFEST:PASS", "NAS:VOLUME_FAULT:PASS"),
-              "fault_commit": ("NAS:MANIFEST:PASS", "NAS:VOLUME_FAULT:PASS")}[STAGE_OF.get(case, case)]
-    expected = (*BOOT, *middle, "NAS:BROKERS:PASS", "NAS:CLEANUP:PASS",
-                f"NAS:CASE:{STAGE_OF.get(case, case).upper()}:PASS", "M1:PASS")
+              "fault_commit": ("NAS:MANIFEST:PASS", "NAS:VOLUME_FAULT:PASS"),
+              **{refusal: ("NAS:MANIFEST:PASS", "NAS:ADMIN_REFUSED:PASS") for refusal in REFUSAL},
+              # P04 box 2: the screen reads after the guest exit; only its
+              # exit (or reaping) releases the administrator.
+              "overview": ("NAS:MANIFEST:PASS", "NAS:GUEST_OFFLINE:PASS", "NAS:SCREEN_DONE:PASS"),
+              "overview_unbound": ("NAS:MANIFEST:PASS", "NAS:GUEST_OFFLINE:PASS",
+                                   "NAS:SCREEN_REFUSED:PASS", "NAS:SCREEN_DONE:PASS"),
+              }[STAGE_OF.get(case, case)]
+    # P04 box 1: the session bootstrap closes the manifest; the kernel's own
+    # session call log is judged right after the brokers (B5). P04 box 2:
+    # the screen's grant is checked before the bootstrap, its session calls
+    # before the target check.
+    grant = ("NAS:OVERVIEW_GRANT:PASS",) if case in SCREEN else ()
+    middle = tuple(marker for line in middle for marker in (
+        (*grant, "NAS:SESSION_BOOTSTRAP:PASS", line) if line == "NAS:MANIFEST:PASS" else (line,)))
+    screen = ("NAS:SCREEN_SESSION:PASS",) if case in SCREEN else ()
+    expected = (*BOOT, *middle, "NAS:BROKERS:PASS", *screen, "NAS:SESSION_TARGET:PASS",
+                "NAS:CLEANUP:PASS", f"NAS:CASE:{STAGE_OF.get(case, case).upper()}:PASS", "M1:PASS")
     controlled = [line for line in serial.splitlines()
                   if line in BOOT or line == "M1:PASS"
                   or line.startswith(("NAS:MANIFEST:", "NAS:BROKERS:", "NAS:CLEANUP:", "NAS:CASE:",
                                       "NAS:REPLAY_", "NAS:GUEST_OFFLINE:", "NAS:PURGE_",
-                                      "NAS:NAS_OFFLINE:", "NAS:REVOKE_", "NAS:VOLUME_"))]
+                                      "NAS:NAS_OFFLINE:", "NAS:REVOKE_", "NAS:VOLUME_",
+                                      "NAS:SESSION_", "NAS:ADMIN_REFUSED:", "NAS:OVERVIEW_",
+                                      "NAS:SCREEN_"))]
     if controlled != list(expected):
         raise ValueError("NAS marker sequence differs")
     numbers = []
@@ -299,20 +352,26 @@ def evaluate(case, serial, raw_exit, timed_out):
             if not match:
                 raise ValueError("Malformed NAS evidence")
             numbers.append((match[1], int(match[2])))
-    if len(numbers) != 21 or [name for name, _ in numbers[:2]] != ["ADMIN_PID", "GUEST_PID"]:
+    slots = (1, 0, 3, 4) if case in SCREEN else (1, 0, 3)
+    if (len(numbers) != 6 + 5 * len(slots)
+            or [name for name, _ in numbers[:2]] != ["ADMIN_PID", "GUEST_PID"]):
         raise ValueError("Missing or duplicated NAS evidence")
     admin, guest = (value for _, value in numbers[:2])
     if not admin or not guest or admin == guest:
         raise ValueError("Invalid actual caller identities")
     counts = COUNTS[case]
     roles = []
-    for index, (slot, (ok, errors)) in enumerate(zip((0, 1, 3), counts)):
+    # Administrator, NAS and guest; the NAS is slot 0 since P04 box 1; the
+    # screen is slot 4 in the P04 box 2 stages.
+    for index, (slot, (ok, errors)) in enumerate(zip(slots, counts, strict=True)):
         group = numbers[2 + index * 5:7 + index * 5]
         if [name for name, _ in group] != [
                 "ROLE_SLOT", "RPC_OK", "RPC_ERRORS", "RIGHTS_DENIED", "STACK_TOUCHED"]:
             raise ValueError("NAS role evidence order differs")
         values = [value for _, value in group]
-        if values[:4] != [slot, ok, errors, int(slot == 3)] or not 1 <= values[4] <= 65536:
+        denied = int(slot == 0 and case in ("admin_unbound", "admin_locked")) if case in REFUSAL \
+            else int(slot == 3 or (slot == 0 and case == "overview_unbound"))
+        if values[:4] != [slot, ok, errors, denied] or not 1 <= values[4] <= 65536:
             raise ValueError("NAS role assertion differs")
         roles.append(dict(group))
     broker = dict(numbers[-4:])
@@ -321,8 +380,8 @@ def evaluate(case, serial, raw_exit, timed_out):
     if broker["ENTROPY_BYTES"] <= 0 or broker["DISK_READS"] <= 0:
         raise ValueError("No actual entropy/disk completion")
     writes, flushes = broker["DISK_WRITES"], broker["DISK_FLUSHES"]
-    if ((case == "recover" and (writes or flushes))
-            or (case != "recover" and (not writes or not flushes))):
+    if ((case in READ_ONLY and (writes or flushes))
+            or (case not in READ_ONLY and (not writes or not flushes))):
         raise ValueError("Wrong block mode/completions")
     return {"admin_pid": admin, "guest_pid": guest, "roles": roles, "brokers": broker}
 
@@ -385,7 +444,7 @@ def run_case(case, parent=None, handoff=None):
         raise ValueError("Copied NAS firmware differs from the frozen platform")
     check_immutable(run, manifest, platform, code, variables)
     relative = run.relative_to(ROOT).as_posix()
-    readonly = "on" if case == "recover" else "off"
+    readonly = "on" if case in READ_ONLY else "off"
     command = [
         qemu, "-machine", platform["machine"], "-accel", "tcg,thread=single", "-cpu", "qemu64",
         "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none",

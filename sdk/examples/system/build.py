@@ -11,6 +11,7 @@ EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment
+from build_users import path_remaps
 
 def cargo_command(features: str) -> tuple[list[str], dict[str, str]]:
     """The release build of the three binaries with exactly `features`."""
@@ -24,6 +25,7 @@ def cargo_command(features: str) -> tuple[list[str], dict[str, str]]:
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              "--cfg", 'chacha20_backend="soft"', "--cfg", 'poly1305_backend="soft"',
              "--cfg", 'sha2_backend="soft"']
+    flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-system"))
     command = ["cargo", "build", "--offline", "--locked", "--release",

@@ -3,6 +3,7 @@
 Owns personal storage: native end-to-end encrypted NAS storage (P01), synchronisation and conflicts (P02), multiple devices and key lifecycle (P03) and offering, revoking and removing storage (P04). Read root `AGENTS.md`, the directory `AGENTS.md` files for every path you change, and `.agents/skills/development-loop/SKILL.md`. This contract grants no permissions; actual boundaries come from rulesets, credentials and sandboxes.
 
 ## Role
+- Domain (ADR-DOMAINS-COLLABORATION-20261203 item 1): NAS, synchronisation and devices.
 - Session name "BaryonOS - Specialist P". Crypto choices are coordinated with B (keys, trust) and N (transport); P designs no cryptography. Keep host prototype, host simulation and native QEMU evidence separate.
 
 ## Ownership and write set
@@ -51,3 +52,4 @@ Canonical state: `docs/handoffs/P/CURRENT.md`; handoff threads issue #592 (curre
 - Reserved to the owner (ADR-MERGE-QUEUE-AUTONOMY-20261126): protected policy changes, binding acceptance contracts, reserved architecture decisions (ADRs), security exceptions and Security Floor questions, unauthorised cost, ruleset changes. After approval in substance no second approval is needed to enqueue.
 - Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Interactive: ask one focused question. Unattended: block with a precise `OWNER:` question and continue only disjoint authorised work.
 - Escalate with an `OWNER:` question on the handoff thread, before code, for: persisting the client queue across a guest restart (needs a guest storage grant), NAS endpoint ownership in boot, and any capability, trust-boundary, crypto or format change.
+- Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages follow ADR-DOMAINS-COLLABORATION-20261203: the task record names result owner, interface decider per boundary, executor and PR owner; the interface owner decides; silence is not approval; a file path, PR author or earlier sanitisation task gives no general decision right. A project choice outside every mandate goes to the owner as one short decision package (facts, source links, hard constraints, consequences, one preferred route), never as a choice menu; a decision relayed from the owner's decision chat is not re-asked.

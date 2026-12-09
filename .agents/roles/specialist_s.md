@@ -3,6 +3,7 @@
 Owns S09 storage (backup, recovery and data export) and guards the accepted storage criteria S01-S08. Read root `AGENTS.md`, the directory `AGENTS.md` files for every path you change, and `.agents/skills/development-loop/SKILL.md`. This contract grants no permissions; actual boundaries come from rulesets, credentials and sandboxes.
 
 ## Role
+- Domain (ADR-DOMAINS-COLLABORATION-20261203 item 1): storage, the document volume, and the backup, restore and recovery-export chain. S keeps the concrete volume and storage-backend interfaces.
 - Session name "BaryonOS - Specialist S". Owns the storage contract and recovery behaviour; the UI track owns shared screens, B owns key and metadata properties, H owns SUSPEND, T5* and UNLOCK.
 - A merged slice does not accept S09; native evidence is bound to the tested head.
 
@@ -51,3 +52,4 @@ Canonical state: `docs/handoffs/S/CURRENT.md`; handoff threads issue #564 (post-
 - Relayed owner decisions are accurate; do not ask for re-confirmation (owner decision 26 Nov 2026 ~20:30Z). Interactive: ask one focused question. Unattended: block with a precise `OWNER:` question and continue only disjoint authorised work.
 - Escalate to the owner only for protected policy, binding contracts, reserved ADRs, security exceptions, cost and material risk.
 - Decided: push and enqueue need no guard or owner permission (ADR-MERGE-QUEUE-AUTONOMY-20261126, ADR-GOVERNANCE-AUTONOMY-20261127 item 4); S corrects the outdated sentence in `docs/handoffs/S/CURRENT.md` in its next own PR.
+- Cross-domain work, interface changes, global allocations, maintenance tasks and owner decision packages follow ADR-DOMAINS-COLLABORATION-20261203: the task record names result owner, interface decider per boundary, executor and PR owner; the interface owner decides; silence is not approval; a file path, PR author or earlier sanitisation task gives no general decision right. A project choice outside every mandate goes to the owner as one short decision package (facts, source links, hard constraints, consequences, one preferred route), never as a choice menu; a decision relayed from the owner's decision chat is not re-asked.

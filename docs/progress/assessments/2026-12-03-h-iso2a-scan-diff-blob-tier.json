@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/h-iso2a-scan-diff-blob-tier",
+  "task": "Privacy scan follow-up from the #712 review (#773 item 1): the public tier of hw_evidence.py --scan-diff no longer depends on git's diff presentation",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Tooling only: --scan-diff runs without text conversion, and in the public tier a file git shows as binary through a -diff attribute is scanned blob by blob with added-line semantics; non-text bytes stay silent there and remain rejected in the physical tier. No criterion, implementation state or evidence changes."
+}

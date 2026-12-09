@@ -14,13 +14,13 @@ DIGEST = "ab" * 32
 FLIPPED = "ef" * 32
 
 
-def fixture(digest=DIGEST, flipped=FLIPPED, private=300, free=49062, edit=None):
+def fixture(digest=DIGEST, flipped=FLIPPED, private=300, free=49062, edit=None, load=False):
     boot = list(gate.BOOT)
     at = boot.index("KS-02:PASS") + 1
     boot[at:at] = [EXPECTED_ACPI_MARKER, DEVICE_EXECUTION_MARKER]
     values = {"AIART:HOLDER_PRIVATE_FRAMES:#": f"AIART:HOLDER_PRIVATE_FRAMES:{private:020d}",
               "AIART:FREE_FRAMES:#": f"AIART:FREE_FRAMES:{free:020d}"}
-    lines = [values.get(line, line) for line in gate.expected_lines(digest, flipped)]
+    lines = [values.get(line, line) for line in gate.expected_lines(digest, flipped, load)]
     if edit:
         edit(lines)
     return "\n".join(["noise before handoff"] + boot + lines) + "\n"
@@ -116,6 +116,17 @@ class SerialParser(unittest.TestCase):
                 gate.validate_sequence(bad, DIGEST, FLIPPED)
         with self.assertRaises(ValueError):
             gate.validate_sequence(fixture(flipped=DIGEST), DIGEST, DIGEST)
+
+    def test_fill_markers_belong_to_the_load_profile_only(self):
+        gate.validate_sequence(fixture(load=True), DIGEST, FLIPPED, load=True)
+        for marker in ("AIART:FILL_REFUSED_WITHOUT_RIGHT:PASS", *gate.FILLING):
+            with self.subTest(marker=marker):
+                self.assertNotIn(marker, fixture())
+                self.assertIn(marker, fixture(load=True))
+                for stdout, load in ((fixture(), True), (fixture(load=True), False),
+                                     (fixture(load=True, edit=lambda lines: lines.remove(marker)), True)):
+                    with self.assertRaises(ValueError):
+                        gate.validate_sequence(stdout, DIGEST, FLIPPED, load=load)
 
     def test_failure_before_the_guarded_run_removes_an_earlier_result(self):
         with tempfile.TemporaryDirectory() as temp:

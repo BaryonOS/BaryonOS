@@ -64,19 +64,23 @@ class SerialParser(unittest.TestCase):
                 gate.validate_sequence(bad, ORACLE)
 
     def test_missing_or_reordered_refusal_markers_are_rejected(self):
-        # R9: a run without both refusal outcomes, or with them out of order, is no pass.
+        # R9: a run without all three refusal outcomes, or with them out of order, is no pass.
         text = fixture()
         for bad in (text.replace("AIJOB:RUN1:REFUSED:CONTEXT_LIMIT\n", ""),
                     text.replace("AIJOB:RUN2:CANCELLED\n", ""),
                     text.replace("AIJOB:RUN1:REFUSED:CONTEXT_LIMIT\nAIJOB:RUN1:CANCELLED\n",
                                  "AIJOB:RUN1:CANCELLED\nAIJOB:RUN1:REFUSED:CONTEXT_LIMIT\n"),
-                    text.replace("AIJOB:RUN2:CANCELLED\n", "AIJOB:RUN2:CANCELLED\nAIJOB:RUN2:CANCELLED\n")):
+                    text.replace("AIJOB:RUN2:CANCELLED\n", "AIJOB:RUN2:CANCELLED\nAIJOB:RUN2:CANCELLED\n"),
+                    text.replace("AIJOB:RUN1:REFUSED:MEMORY_QUOTA\n", ""),
+                    text.replace("AIJOB:RUN2:CANCELLED\nAIJOB:RUN2:REFUSED:MEMORY_QUOTA\n",
+                                 "AIJOB:RUN2:REFUSED:MEMORY_QUOTA\nAIJOB:RUN2:CANCELLED\n")):
             with self.subTest(bad=bad[-80:]), self.assertRaises(ValueError):
                 gate.validate_sequence(bad, ORACLE)
 
     def test_required_markers_include_both_refusals_per_run(self):
         for marker in ("AIJOB:RUN1:REFUSED:CONTEXT_LIMIT", "AIJOB:RUN1:CANCELLED",
-                       "AIJOB:RUN2:REFUSED:CONTEXT_LIMIT", "AIJOB:RUN2:CANCELLED"):
+                       "AIJOB:RUN2:REFUSED:CONTEXT_LIMIT", "AIJOB:RUN2:CANCELLED",
+                       "AIJOB:RUN1:REFUSED:MEMORY_QUOTA", "AIJOB:RUN2:REFUSED:MEMORY_QUOTA"):
             self.assertIn(marker, gate.REQUIRED)
         self.assertFalse(any(word in marker for marker in gate.REQUIRED for word in gate.FORBIDDEN))
         # run_guest matches REQUIRED in serial order against the complete fixture.

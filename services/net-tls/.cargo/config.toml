@@ -1,0 +1,9 @@
+# The x86_64 bare-metal B1 provider uses portable cryptography backends.
+# Cargo appends this array to the inherited target rustflags.
+[target.x86_64-unknown-none]
+rustflags = [
+  "--cfg", 'curve25519_dalek_backend="serial"',
+  "--cfg", 'sha2_backend="soft"',
+  "--cfg", 'aes_backend="soft"',
+  "--cfg", 'polyval_backend="soft"',
+]

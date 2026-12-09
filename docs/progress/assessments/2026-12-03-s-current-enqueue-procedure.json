@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "b904f44e99a32d59e222ea501d36ef98a7fca869",
+  "assessment_basis": "parent_commit",
+  "branch": "s/current-enqueue-procedure-20261203",
+  "task": "S handoff pointer: replace the outdated push/enqueue sentence in docs/handoffs/S/CURRENT.md with the current procedure (enqueue only after the PR guard's green on the exact head, guard-only polling, privacy diff scan on a local detached merge) and drop the one-primary-PR and expired Copilot-quota lines",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Handoff documentation only; no code, specification or evidence change. No criterion is accepted or reopened."
+}
