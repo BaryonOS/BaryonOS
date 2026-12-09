@@ -1,9 +1,9 @@
 {
   "date": "2026-12-09",
-  "source_commit": "df4dd1f92dcc3b0aa1a8a63c81b3a17aa632b6d2",
+  "source_commit": "52c514bae2b73421853871c48fe86d5579709f81",
   "assessment_basis": "parent_commit",
   "branch": "b/b02-s7-anchor-revoke-20261209",
   "task": "B02 REL-05 S7 TEST revocation after submission slice",
   "previous_score": 46,
-  "summary": "46/100 unchanged. Stacked on the slice 3 head 1fe2547b (#891). On source fingerprint fcbad4d3 the revocation profile built and ran with raw exit 33: the kernel closed the caller's ANCHOR handle after the compare read, the live-authority check refused NV_Extend, collection and new requests on the closed handle answered -4, one operation was served and the TPM state was identical before and after. An always-live mutant at the mutation boundary is caught only by the runner's swtpm state check. Ambiguous, extend, conflict, read, unseeded, normal, absent, ordinary IPC-wait and both loader-HAUTH boots also passed with artifact binding, and 27 host tests passed. Racing, queued and post-write revocation, transport cancellation, NV_RATE, budget exhaustion, domain-1 storage, hosted evidence and K/A review remain open; B02, B04 and REL-05 are not accepted. Evidence: docs/verification/b02-s7-anchor-revoke-20261209/README.md."
+  "summary": "46/100 unchanged. Slice 4 code df4dd1f9 on the slice 3 head 1fe2547b (#891, landed as 35b2c3ca), merged once with main 35b2c3ca. On source fingerprint 0cef540f at the merge commit 52c514ba the revocation profile built and ran with raw exit 33: the kernel closed the caller's ANCHOR handle after the compare read, the live-authority check refused NV_Extend, collection and new requests on the closed handle answered -4, one operation was served and the TPM state was identical before and after. An always-live mutant at the mutation boundary is caught only by the runner's swtpm state check. Ambiguous, extend, conflict, read, unseeded, normal, absent, ordinary IPC-wait and both loader-HAUTH boots also passed with artifact binding, and 27 host tests passed. Racing, queued and post-write revocation, transport cancellation, NV_RATE, budget exhaustion, domain-1 storage, hosted evidence and K/A review remain open; B02, B04 and REL-05 are not accepted. Evidence: docs/verification/b02-s7-anchor-revoke-20261209/README.md."
 }

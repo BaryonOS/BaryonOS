@@ -35,10 +35,9 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
   on #667; work that closes no box waits. Box 2 runs in TEST slices on
   domain 0: slice 1 (anchor read) landed as #862 `39b0b804`, slice 2
   (compare-and-extend) as #870 `15f3c502`, and slice 3 (fault-injected
-  ambiguous `NV_Extend`) is the open B PR #891. Slice 4 (TEST revocation
-  after submission, with A's `anchor_wait` nits n1-n3) is prepared on
-  `b/b02-s7-anchor-revoke-20261209`, stacked on the #891 head; it opens as a
-  PR only after #891 lands. Box 2 stays open until storage domain 1 is
+  ambiguous `NV_Extend`) as #891 `35b2c3ca`. Slice 4 (TEST revocation
+  after submission, with A's `anchor_wait` nits n1-n3) is the draft B PR from
+  `b/b02-s7-anchor-revoke-20261209`, merged once with main `35b2c3ca`. Box 2 stays open until storage domain 1 is
   served.
 - #665 (Golf step 0 B rows and the U13c TEST staging route) has landed.
 - B is the protected-file reviewer for sanitisation (owner condition 2,

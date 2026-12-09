@@ -1,10 +1,12 @@
 # B02 REL-05 S7 slice 4: TEST revocation after submission (9 December 2026)
 
 This is a native TEST slice, not B02, B04 or REL-05 acceptance. The tested
-source is commit `df4dd1f92dcc3b0aa1a8a63c81b3a17aa632b6d2` on `b/b02-s7-anchor-revoke-20261209`, stacked on
-the slice 3 head `1fe2547ba6afa4bf50ab4fbf518650534b160229` (#891). Every
+source is the merge commit `52c514bae2b73421853871c48fe86d5579709f81` on `b/b02-s7-anchor-revoke-20261209`:
+the slice 4 code commit `df4dd1f92dcc3b0aa1a8a63c81b3a17aa632b6d2`, stacked on the slice 3 head
+`1fe2547ba6afa4bf50ab4fbf518650534b160229` (#891, landed as `35b2c3ca`), merged once with main
+`35b2c3cae` without a rebase. The merge adds exactly the slice 4 delta to main. Every
 report and the build manifest carry the same source-input SHA-256,
-`fcbad4d39e8da21875ca4e4e2d76e92ab72539c2820e5f481537ecf42da38907`. The
+`0cef540f48a9afead07a6cc2b7d1f5c94ec41498184bf010982a33a39e6bf710`. The
 documentation commit on top changes no source input.
 
 ## Change under test
@@ -40,7 +42,7 @@ documentation commit on top changes no source input.
 | --- | ---: | ---: | --- |
 | `python3 -B -m unittest tools.tests.test_ipc_wait tools.tests.test_tpm` | 0 | — | 27 host tests |
 | `cargo +1.100.0 fmt --manifest-path sdk/examples/ipc-wait-probe/Cargo.toml -- --check` | 0 | — | No diff |
-| `python3 -B tools/build.py --kernel-feature test-tpm-s7-anchor-revoke` | 0 | — | Kernel `9807dfe1…`, reproduced by a second build |
+| `python3 -B tools/build.py --kernel-feature test-tpm-s7-anchor-revoke` | 0 | — | Kernel `7992a027…`, reproduced by a second build |
 | `python3 -B tools/run_tpm.py --case anchor-revoke` | 0 | 33 | One revocation line, served 1, result 5; anchor `31744b65…` before and after |
 | `python3 -B tools/run_tpm.py --case anchor-ambiguous` | 0 | 33 | Results {3, 3}, served 3; anchor `31744b65…` to `f83a11aa…`, one step |
 | `python3 -B tools/run_tpm.py --case anchor-extend` | 0 | 33 | Result 0, served 1; anchor `31744b65…` to `f83a11aa…` |
@@ -58,16 +60,16 @@ attributes, name and value, permanent flags, lockout counter, HAUTH and LREC)
 is identical before and after the boot.
 
 Report SHA-256 values, in table order from `anchor-revoke`:
-`dea52653d331eae87102d1cb8d06633859a2168f403d3bc344aaeaf631581f6a`,
-`2adc004c307a85efc0bd51f73b33e21e2caf36e4b8561d4c5681d655d8f9dd87`,
-`ea67a4b183963f785d2b7c7f6f827bbf3746974d5b50822142793ea30683516a`,
-`b634f6f88b32a078bc3450a149f81359b62b830b7e9d6aa4c03c1ddb5c044e2f`,
-`ee29afda3490b882863fd207171dc54934850e930319d0a29256b026f3915ff1`,
-`1691b2ebb2bed48f6dd2a51c517996aa7c49cc8af1f486f9b67a333ef0ade611`,
-`2b98f246dd502d774a8d73567f9d3a7f4374dbdcccd4534230d6ea29438f4c67`,
-`200be1d26925c3017d5c798fb3b35db1e6295019787592f1af460bbbbdb2644a`,
-`5bcb2109119857998742a169875f4a540916468a5fe59003fb37bad8bdf3e2aa` and
-`9c079a21f403efa8bad8302c3cfd82b5c332b0bf0b88c7ad851bc7c5a74c6c61`.
+`bbee79ee81784cf3e1b836a8b5166a17557bba71d880b456e66db64915037a19`,
+`8e94efa600ce0793e7a613893f3b6a81dbe76165c0a83a7383abeab7ad06c4ae`,
+`5c8996b19b39f9ec3821b0c6a15e2f56035506ef08d313b5437f0e7a6cb02c8b`,
+`810e809e274b11646424684b64f548db6c430c5d248af21e7b4f495b3fc9a31b`,
+`a2e8d7ec2c4c4d4dcda0acbacdbf995056cdc27f197fd29d71b7d07037c3cf7a`,
+`154e06fb2f3e2d9703a4cc01cc5d1ab48dbfe6f836218d386afdd1ca7404f526`,
+`ea9ffa4c170f87875aa4bd294dd9b2bfc9fa20dca6e4346c4dc642945ae0352f`,
+`867636ca80c9421fd5c50a4263a49ffd93be206c185e2826bec4054e35270505`,
+`2bf83f735232f88652a2dc00b308f9f1e9880793e1db69d6d083d4b71d3f1659` and
+`62b21b97ec17e86f5d73a6305d065b4ba30006531341e4261e84c809b74715cd`.
 Raw reports and logs remain in the ignored `build/` directory of the
 disposable worktree.
 
