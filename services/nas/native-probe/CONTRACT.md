@@ -57,7 +57,7 @@ Proposed slots, still to be bound by the root integrator:
 | 0 | NAS / `nas-probe.elf` | two RECV ingresses, two SEND replies, SEND/RECV to own volume domain, entropy source, `SESSION_OBSERVE` (P04 box 1) |
 | 1 | administrator / `nas-probe.elf` | SEND to NAS admin ingress, RECV on own NAS reply, SEND/RECV to guest coordination |
 | 2 | existing volume service / `nas-volume.elf` | scoped block READ/WRITE/FLUSH (cold READ-only), two own RECV ingresses and fixed SEND replies |
-| 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination, SEND/RECV to volume domain 1 only (ADR-P02-GUEST-VOLUME-20261209), SEND to the queue-only Key Service's KEY1 `app` ingress and RECV on its reply, SEND/RECV blob pair with the recovery principal |
+| 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination, SEND/RECV to volume domain 1 only (ADR-P02-GUEST-VOLUME-20261209), SEND to the queue-only Key Service's KEY1 `app` ingress, one shared RECV for the KEY1 reply and the blob (option b), SEND for the blob to the recovery principal |
 | 4 | screen / `nas-probe.elf` (P04 box 2 stages only) | SEND only to the NAS overview ingress, RECV on own NAS reply; nothing else |
 | 4 (5 in P04 box 2 stages) | queue-only Key Service / unmodified Key Service ELF | entropy source, RECV on the KEY1 `app` ingress (domain 0) and on a domain-1 ingress that no process can send to, SEND reply to the guest, RECV on the administrative ingress, SEND reply to the recovery principal |
 | 5 (6 in P04 box 2 stages) | user-side recovery principal / `nas-probe.elf` | SEND to the Key Service's administrative ingress, RECV on its own reply, SEND/RECV blob pair with the guest; nothing else |
@@ -80,6 +80,24 @@ kernel checks every process's complete handle set by its free-slot count and
 both directions of this custody, and emits `NAS:KEY_CUSTODY:PASS`. In this
 step the recovery principal only drains its blob channel; the blob relay, the
 sealed round trip and the restore stages follow in a later step.
+
+Shared guest RECV (K/B option b, #592 addenda 2 and 4): the guest owns four
+RECV endpoints (`MAX_OWNED_ENDPOINTS`), so the KEY1 reply and the blob arrive
+on one guest RECV (word 528). Its only SEND holders are the Key Service (its
+word 88) and the recovery principal (its word 72), two distinct processes; the
+custody check counts them before the bootstrap. The guest learns both expected
+PIDs only from the kernel-written words 536 and 560. Binding rules for the
+step that first receives on it: demultiplex on the kernel-stamped sender PID
+and the message shape only, never a payload field (B-P02-1); a message from
+any other PID, or of the wrong shape for its sender, is dropped and counted,
+never served; an entry is invalid once its process exits, and the guest then
+fails closed until a fresh bootstrap record (B-P02-2); at most one blob per
+custody operation, never echoed, logged or forwarded, and a second blob in
+flight is dropped and counted (B-P02-3); the KEY1 reply is drained before a
+blob, so a blob flood cannot starve it. Native negatives with that step: a
+third-process spoof is dropped, a blob flood does not starve the KEY1 reply,
+and the recovery principal exiting mid-operation fails closed with no partial
+custody state (B-P02-4).
 
 Only the trusted kernel manifest mints/delegates these existing
 process-bound capabilities. No NAS/guest request can create capabilities.
@@ -139,10 +157,10 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 480 | 0 | `SESSION_OBSERVE` handle | 0 | 0 |
 | 488 | 0 | administrator `user_id` (fixture 1) | 0 | 0 |
 | 520 | 0 | 0 | KEY1 `app` SEND (domain 0) | 0 |
-| 528 | 0 | 0 | KEY1 reply RECV | 0 |
+| 528 | 0 | 0 | shared RECV: KEY1 reply and blob from the recovery principal (option b) | 0 |
 | 536 | 0 | 0 | Key Service PID | 0 |
 | 544 | 0 | 0 | blob SEND to the recovery principal | 0 |
-| 552 | 0 | 0 | blob RECV from the recovery principal | 0 |
+| 552 | 0 | 0 | 0 (no separate blob RECV) | 0 |
 | 560 | 0 | 0 | recovery principal PID | 0 |
 
 The recovery principal sets word 40 to 5 once its four handles are checked,

@@ -549,10 +549,20 @@ pub(super) fn manifest(s: &mut State) {
     guest_volume_authority(e, [guest, volume], [guest_volume, guest_volume_reply], ends);
     // ADR-P02-GUEST-VOLUME item 4: the guest is the queue-only Key Service's
     // single `app` PID (domain-0 ingress); its domain-1 ingress has no sender.
-    // Only the recovery principal holds the administrative SEND; it and the
-    // guest share one channel pair for the wrapped key-state blob.
+    // Only the recovery principal holds the administrative SEND. K/B option
+    // (b), #592 addenda 2 and 4: one guest-owned RECV takes both the KEY1
+    // reply and the wrapped key-state blob; its only SEND holders are the Key
+    // Service and the recovery principal, so the guest demultiplexes on the
+    // kernel-stamped sender PID (words 536/560) and message shape.
     let (key_app, guest_key) = channel(e, keys, guest);
-    let (guest_key_reply, key_reply) = channel(e, guest, keys);
+    let (guest_key_reply, key_reply, recovery_blob_send) = {
+        let root = e.create_endpoint(guest).unwrap();
+        let receive = e.derive(guest, root, RECV).unwrap();
+        let keys_send = e.bootstrap_delegate(guest, root, keys, SEND).unwrap();
+        let recovery_send = e.bootstrap_delegate(guest, root, recovery, SEND).unwrap();
+        e.close(guest, root).unwrap();
+        (receive, keys_send, recovery_send)
+    };
     let key_unused = {
         let root = e.create_endpoint(keys).unwrap();
         let receive = e.derive(keys, root, RECV).unwrap();
@@ -561,7 +571,6 @@ pub(super) fn manifest(s: &mut State) {
     };
     let (key_admin, recovery_admin) = channel(e, keys, recovery);
     let (recovery_reply, key_admin_reply) = channel(e, recovery, keys);
-    let (guest_blob, recovery_blob_send) = channel(e, guest, recovery);
     let (recovery_blob, guest_blob_send) = channel(e, recovery, guest);
     // P04 box 2 (B RB1, RB3; K): the NAS's third RECV ingress. The screen
     // holds SEND only, so derive and transfer fail their right checks.
@@ -783,7 +792,6 @@ pub(super) fn manifest(s: &mut State) {
         (528, guest_key_reply),
         (536, keys),
         (544, guest_blob_send),
-        (552, guest_blob),
         (560, recovery),
     ] {
         put(s, GUEST, offset, value);
@@ -829,7 +837,6 @@ pub(super) fn manifest(s: &mut State) {
                 guest_key,
                 guest_key_reply,
                 guest_blob_send,
-                guest_blob,
             ],
         ),
         (
@@ -852,7 +859,7 @@ pub(super) fn manifest(s: &mut State) {
         [keys, recovery, guest],
         [key_admin, key_app, key_unused],
         recovery_held,
-        [guest_key, guest_blob, guest_blob_send],
+        [guest_key, guest_key_reply, guest_blob_send, key_reply],
     );
     // Strictly after the closure: the NAS never holds both session rights.
     let observe =
@@ -1353,14 +1360,17 @@ fn guest_volume_words(s: &State, [send, reply, volume]: [u64; 3]) {
 /// recovery principal holds exactly that SEND, its own reply RECV and the blob
 /// pair with the guest. The guest holds exactly its NAS, coordination and
 /// domain-1 volume handles, the KEY1 `app` SEND (domain 0, never the unused
-/// domain-1 or the administrative ingress), the KEY1 reply and the blob pair.
+/// domain-1 or the administrative ingress), one shared RECV for the KEY1 reply
+/// and the blob (option b) and its blob SEND. That shared RECV has exactly two
+/// SEND holders, the Key Service and the recovery principal, which are
+/// distinct processes (K condition 4).
 fn key_custody_authority(
     e: &capability_core::Engine,
     held: &[(u64, &[u64])],
     [keys, recovery, guest]: [u64; 3],
     [admin_recv, app_recv, unused_recv]: [u64; 3],
     [admin_send, reply, blob_send, blob_recv]: [u64; 4],
-    [guest_key, guest_blob, guest_blob_send]: [u64; 3],
+    [guest_key, shared, guest_blob_send, key_reply]: [u64; 4],
 ) {
     let object = |pid, handle| e.endpoint_object(pid, handle).ok();
     let admin = object(keys, admin_recv);
@@ -1371,10 +1381,16 @@ fn key_custody_authority(
             || e.check_network(pid, h).is_ok()
     };
     let mut admin_senders = 0;
-    let mut complete = admin.is_some();
+    let shared_object = object(guest, shared);
+    let mut shared_senders = 0;
+    let mut complete = admin.is_some() && shared_object.is_some();
     for &(pid, handles) in held {
         complete &= e.available_slots(pid) == MAX_SLOTS - 1 - handles.len();
         for &h in handles {
+            if object(pid, h) == shared_object && e.check_endpoint(pid, h, SEND).is_ok() {
+                complete &= (pid == keys && h == key_reply) || (pid == recovery && h == blob_send);
+                shared_senders += 1;
+            }
             if object(pid, h) == admin {
                 let send = e.check_endpoint(pid, h, SEND).is_ok();
                 complete &= (pid == recovery && h == admin_send && send)
@@ -1394,7 +1410,11 @@ fn key_custody_authority(
             && object(recovery, reply).is_some()
             && e.check_endpoint(recovery, reply, SEND).is_err()
             && object(recovery, blob_send).is_some()
-            && object(recovery, blob_send) == object(guest, guest_blob)
+            && shared_senders == 2
+            && keys != recovery
+            && e.check_endpoint(guest, shared, SEND).is_err()
+            && object(recovery, blob_send) == shared_object
+            && object(keys, key_reply) == shared_object
             && object(recovery, blob_recv) == object(guest, guest_blob_send)
             && e.check_endpoint(recovery, blob_send, SEND).is_ok()
             && e.check_endpoint(recovery, blob_recv, SEND).is_err()
