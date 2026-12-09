@@ -83,6 +83,19 @@ native boundary built on those answers.
    secret) goes only to a new, manifest-pinned **user-side recovery
    principal**, confined to that queue-only instance. The NAS administrator,
    the NAS, the guest, the volume service and the transport receive neither.
+   - **Key-state blob carrier and order (B1).** The recovery principal holds
+     no storage right. It and the guest share one channel pair (recovery
+     SEND to guest RECV, guest SEND to recovery RECV), which carries only
+     the wrapped 120-byte `EXPORT_PERSISTENT` blob of ADR-051. After the
+     Key Service allocates the queue key state, the recovery principal
+     exports it and sends the wrapped blob to the guest. The guest stores
+     it in its own domain-1 object. The order is strict: blob `PERSISTED`
+     (durable commit confirmed), then ciphertext commit, then manifest
+     publish. The guest refuses to commit ciphertext under a key allocation
+     whose blob is not persisted. At a cold boot the guest reads the blob
+     and sends it back. The recovery principal calls `RESTORE_PERSISTENT`,
+     and only then can the guest unseal. The guest sees only wrapped bytes,
+     and it never holds the administrative SEND or the wrapping secret.
    - TEST fixture: the recovery principal uses a synthetic TEST secret inside
      the disposable image; no production key exists. The product path binds
      the wrapping to the TPM where supported (B with K, within the existing
@@ -103,8 +116,20 @@ native boundary built on those answers.
    (c) An in-boot sealed round trip, a cross-boot restore through the
    recovery principal, and refusal stages for a revoked grant and a foreign
    or reordered chunk, with source-bound QEMU evidence (raw exit 33).
-   (d) The recovery principal's manifest pinning gets its own negative
-   check (no other process holds the administrative SEND). Rollback freshness
+   (d) Negative checks in both directions: no other process holds the
+   administrative SEND; the recovery principal holds only that SEND, its
+   reply and the blob channel pair (no NAS, volume, network, launch, block
+   or entropy handle); the guest's rights are the domain-1 volume pair, the
+   blob channel pair, its KEY1 `app` ingress and its existing NAS and
+   coordination handles. Conditions from the B review (#958 comment
+   7550456715) for the implementing pull request: the `RecordContext`
+   mapping is restored from, or derived deterministically from, the
+   authenticated manifest, and a collision refuses and never reuses a value
+   (C2); a native stage shows the shared-pool bound both ways: domain 1 at
+   `QUOTA` leaves domain 0 its `GUARANTEED_FREE` share, and two guest
+   generations plus staging fit (C3); the TEST wrapping secret is labelled
+   TEST in the image, and the evidence claims no confidentiality at rest
+   against a reader of the disposable disk (C4). Rollback freshness
    remains open until the independent B anchor; AEAD with a rewindable
    manifest does not provide it.
 
@@ -118,8 +143,9 @@ survive a guest restart, contrary to the owner GO).
 
 **Security Floor:** no isolation, capability check, key isolation or
 protection of unshared data is relaxed. The new rights are a scoped
-volume ingress for the guest and a confined administrative SEND for the
-user-side recovery principal, checked by the kernel's endpoint objects and the volume
+volume ingress for the guest, a confined administrative SEND for the
+user-side recovery principal, and one channel pair between them that carries
+only the wrapped key-state blob, checked by the kernel's endpoint objects and the volume
 service's ingress-derived domain.
 
 **Rollback:** revert the implementing pull request. The guest returns to
