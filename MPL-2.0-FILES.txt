@@ -782,6 +782,7 @@ tools/run_dispi.py
 tools/run_display_probe.py
 tools/run_fpu.py
 tools/run_graphics.py
+tools/run_image_viewer.py
 tools/run_images.py
 tools/run_ipc_wait.py
 tools/run_keyring.py
