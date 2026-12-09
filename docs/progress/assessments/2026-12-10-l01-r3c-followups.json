@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-r3c-followups-20261209",
+  "criteria": [
+    "L01"
+  ],
+  "task": "L01 R3c follow-up (B non-blocking nit on #893, c7549659128): the two PinnedImageCommand tests in tools/tests/test_run_ai_artifact.py create their build/ parent directory, so they no longer fail with FileNotFoundError in a fresh checkout. K n3 (a kernel counter for refused IPC sends) is not included: it needs a hook in kernel/src/m2/m3.rs, whose writer window is coordinated with H.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. L01 remains open. Test-hygiene change only; no new L01 capability or evidence."
+}
