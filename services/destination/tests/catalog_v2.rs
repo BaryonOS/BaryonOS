@@ -167,3 +167,31 @@ fn meta_record_layout_and_lane_rule() {
     let unknown = meta_record(3, &Attributes::default(), true);
     assert_eq!(unknown[8..], [0; META_RECORD - 8]);
 }
+
+/// N-V14 and the SEAL rows of N-V20 (field half): the feature-level-2 SEAL
+/// accepts time and source only under 4.1, and the v1 form (both 0) stores
+/// "unknown". Kills: a SEAL that stores an unchecked source; each dropped
+/// clause of the shared 4.1 rule (negative time, source > 2, source 0 with
+/// time != 0, source != 0 with time 0).
+#[test]
+fn seal_time_fields_follow_the_shared_4_1_rule() {
+    use destination_core::wire::{seal_time, Header, SEAL};
+    let seal = |aux: u64, count: u32| {
+        let mut h = Header::new(SEAL, 1, 1, 7);
+        (h.aux, h.count) = (aux, count);
+        seal_time(&h)
+    };
+    assert_eq!(seal(0, 0), Some((0, 0)));
+    assert_eq!(seal(1_765_000_000, 1), Some((1_765_000_000, 1)));
+    assert_eq!(seal(i64::MAX as u64, 2), Some((i64::MAX, 2)));
+    for (aux, count) in [
+        (1_765_000_000, 0),
+        (1_765_000_000, 3),
+        (1_765_000_000, 256 + 1),
+        (0, 1),
+        ((-1i64) as u64, 1),
+        (i64::MIN as u64, 2),
+    ] {
+        assert_eq!(seal(aux, count), None, "aux {aux:#x} count {count}");
+    }
+}
