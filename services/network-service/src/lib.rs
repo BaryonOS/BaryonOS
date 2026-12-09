@@ -37,8 +37,8 @@ pub struct Destination {
     pub ipv4: [u8; 4],
     pub tcp_first: u16,
     pub tcp_count: u16,
-    /// 0 = no UDP: SendUdp and ReceiveUdp get Access and no datagram is
-    /// accepted for this slot.
+    /// 0 = no UDP (never "any port"): SendUdp, ReceiveUdp and Resolve get
+    /// Access and no datagram is accepted for this slot.
     pub udp_port: u16,
 }
 #[derive(Clone, Copy)]
@@ -803,7 +803,12 @@ impl<'a> Service<'a> {
             return Ok(refusal(h, Status::Access));
         }
         let d = self.config.destinations[slot];
-        if matches!(h.operation, Operation::SendUdp | Operation::ReceiveUdp) && d.udp_port == 0 {
+        // udp_port 0 is "no UDP", never "any port": refuse before any comparison.
+        if matches!(
+            h.operation,
+            Operation::SendUdp | Operation::ReceiveUdp | Operation::Resolve
+        ) && d.udp_port == 0
+        {
             self.counters.rejected = self.counters.rejected.saturating_add(1);
             return Ok(refusal(h, Status::Access));
         }

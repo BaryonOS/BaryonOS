@@ -1293,6 +1293,7 @@ fn udp_port_zero_grants_no_udp_and_accepts_no_datagram() {
             (1, Operation::SendUdp, 0, &b"u"[..]),
             (2, Operation::SendUdp, 9000, &b"u"[..]),
             (3, Operation::ReceiveUdp, 0, &[][..]),
+            (4, Operation::Resolve, 0, &b"example.org"[..]),
         ] {
             let address = if op == Operation::SendUdp {
                 PEER
@@ -1305,11 +1306,13 @@ fn udp_port_zero_grants_no_udp_and_accepts_no_datagram() {
         // A datagram from source port 0 (valid on the wire) is not taken as
         // the slot's grant.
         s.ingress(&datagram(0, 0, b"zero"), 0).unwrap();
+        s.ingress(&datagram(1, 0, b"zero"), 0).unwrap();
         let c = s.counters();
-        assert_eq!(c.rejected, before.rejected + 3);
+        assert_eq!(c.rejected, before.rejected + 4);
+        assert_eq!(c.malformed_frames, before.malformed_frames + 2);
         assert_eq!((c.sent, c.udp_received), (before.sent, before.udp_received));
         // TCP and the other slot's UDP are unaffected.
-        let open = request(Operation::OpenTcp, 4, 0, 300, PEER, 8080, &[]);
+        let open = request(Operation::OpenTcp, 5, 0, 300, PEER, 8080, &[]);
         assert_eq!(rpc(&mut s, 0, &open, 0).status(), Status::Ok);
         s.ingress(&datagram(1, 9001, b"other"), 0).unwrap();
         let p = request(Operation::ReceiveUdp, 1, 0, 0, [0; 4], 0, &[]);
