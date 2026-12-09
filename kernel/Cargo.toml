@@ -128,6 +128,11 @@ native-system-session-preview = ["native-system-materiaal"]
 native-window-session = ["native-system-materiaal"]
 native-window-session-probe = ["native-window-session"]
 test-window-session-readonly = ["native-window-session-probe"]
+# U03 client read-only mode (G #585 (a')): the same BLOCK_READ-only volume
+# grant plus Materiaal bootstrap word 112 = 1 (EditMode::ReadOnly). It does not
+# imply test-window-session-readonly, which stays the word-112=0 service-refusal
+# leg and its negative control.
+test-window-session-readonly-mode = ["native-window-session-probe"]
 native-hid-input-probe = ["native-window-session"]
 native-window-session-hidpi = ["native-window-session"]
 native-window-session-hidpi-probe = ["native-window-session-probe", "native-window-session-hidpi"]
@@ -197,6 +202,8 @@ native-sdk-app = ["milestone-m4"]
 # H03-T3b row 2: TEST-only VM-SND-1 broker/client bootstrap. The four
 # capless ingress endpoints exist only in this manifest profile.
 test-h03-audio-bootstrap = ["native-sdk-app"]
+# H03-T3b row 3: TEST-only ring-3 request/reply over the same four ingresses.
+test-h03-audio-ipc = ["test-h03-audio-bootstrap"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
@@ -506,6 +513,9 @@ test-volume-archive-ustar = ["native-volume"]
 # S09 test-only second virtio-blk disk (00:06.0); never with native-system.
 test-volume-archive-device = ["native-volume"]
 test-volume-archive-disk-export = ["test-volume-archive-device"]
+# S09 R5 precondition (spec 2.7 "Time source"): the disk-export flow with
+# monotonic-clock (generic syscall 3, ABI 1.6); outside the M6e gate plan.
+test-volume-archive-disk-clock = ["test-volume-archive-disk-export", "monotonic-clock"]
 test-volume-archive-disk-restore = ["test-volume-archive-device"]
 test-volume-archive-disk-absent = ["test-volume-archive-device"]
 test-volume-archive-disk-small = ["test-volume-archive-device"]
