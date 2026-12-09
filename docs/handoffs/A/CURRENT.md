@@ -211,12 +211,19 @@ Evidence limits:
    trusted dialog replaces the TEST fixture and independent verification is
    done. Make no change to `broker.rs`, `lib.rs` or `dialog.rs` while K's
    stack is open, except fixes B asks for (warn K first).
-2. A02-T2: the next host slice inside `sdk/app-management/**` is install-commit
-   reauthorisation (an install or update commit rechecks the source record,
-   generation and revocation fence at commit time and fails closed). It stays
-   host-only until B's domain-2 manifest grant, provisioning and
-   `0xB0`/`0xB1` service exist (issuecomment-7405673396). Native A02 evidence
-   remains open.
+2. A02-T2: install-commit reauthorisation already exists in the host
+   installer: `Installer::publish` rechecks source state and generation
+   through `check_source` against the live `SourceRegistry`
+   (`sdk/app-management/src/installer.rs`; test
+   `rotation_or_revocation_after_store_commit_prevents_catalog_mutation` in
+   `sdk/app-management/tests/installer.rs`). The open part is the adapter
+   binding: `publish` must take the anchored registry's acceptance state, so
+   that a pending or Unknown revocation of a source closes publish for that
+   source, while independent sources stay open (the #867 fence). Next slice:
+   specify that gate with B, then a host test in `sdk/app-management/**`. It
+   stays host-only until B's domain-2 manifest grant, provisioning and
+   `0xB0`/`0xB1` service exist (issuecomment-7405673396). Native A02
+   evidence remains open.
 3. A02-T3 with K and B: draft the `AuthorizedImage` launch ADR.
 4. A04: request K's bounded consultation on BR0 §2–§3 (runtime, threads,
    writable shared memory), then record A's engine choice under the owner
