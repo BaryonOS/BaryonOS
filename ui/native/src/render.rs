@@ -1217,7 +1217,7 @@ impl<'a> Frame<'a> {
                 id: SemanticId::Window,
                 parent: None,
                 role: Role::Window,
-                label: "BaryonOS",
+                label: "Baryon OS",
                 bounds: self.view.viewport.bounds(),
                 enabled: true,
                 ..SemanticNode::EMPTY
@@ -2824,7 +2824,7 @@ impl Paint<'_> {
                         x,
                         y + 370,
                         if desktop.page() == Page::Accounts {
-                            "BaryonOS · Horizon"
+                            "Baryon OS · Horizon"
                         } else if desktop.is_guest() {
                             "Gast (VM-test) · uitsluitend testgegevens"
                         } else {
@@ -3237,7 +3237,7 @@ impl Paint<'_> {
         self.glass(line(r.x + inset, r.width - 2 * inset), LIGHT, 46, 0);
         self.glass(line(r.x + r.width / 4, r.width / 2), RIM, 70, 0);
     }
-    /// The Nieuw OS mark: an eclipse of light rising over a dark horizon.
+    /// The Baryon OS mark: an eclipse of light rising over a dark horizon.
     fn horizon_mark(&mut self, r: Rect, focused: bool) {
         if self.high_contrast {
             let p = self.palette;

@@ -166,10 +166,10 @@ fn default_source_fingerprints() {
     let expected = [
         0x4c7683632873df5d,
         0x32a1f55d37bfb381,
-        0xc9e503065e7c2afb,
+        0x435781a8abac4a43,
         0xf40f1415ed9d2df1,
-        0xb819e7ea16c4c029,
-        0xae40cb02f63a30a4,
+        0x50b3171e979bc60c,
+        0xd000772e026bb5ef,
     ];
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {

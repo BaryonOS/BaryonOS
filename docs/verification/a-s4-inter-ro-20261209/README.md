@@ -75,7 +75,7 @@ report). Enabling `inter-atlas` for window-session removes the mismatch.
 - The dock's mint "Lokaal" privacy chip is removed (DESIGN-SYSTEM.md O-P3,
   CONCEPTS.md MF2).
 - Visible product name: the desktop overlay's semantic window label and the
-  accounts footer read "BaryonOS" instead of "Nieuw OS". Crate names and
+  accounts footer read "Baryon OS" instead of "Nieuw OS". Crate names and
   identifiers are unchanged.
 - `ui/native/tests/high_contrast.rs::default_source_fingerprints`: all six
   frozen default-pixel hashes changed once (Inter in test builds and the
