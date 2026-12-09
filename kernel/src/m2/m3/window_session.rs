@@ -363,6 +363,22 @@ pub(super) fn manifest(s: &mut State) {
     ] {
         put(s, INIT, at, value);
     }
+    // L1 option (a): init's POWER handle authorises only LOCK 0x92 here;
+    // POWER_OFF and SUSPEND stay undispatched without native-system-power.
+    #[cfg(feature = "native-system-lock")]
+    {
+        let power = e.create_power(init).unwrap();
+        // Non-delegable by type, as in the S5 system manifest.
+        let invalid = Error::Invalid;
+        require(
+            e.derive(init, power, capability_core::POWER) == Err(invalid)
+                && e.bootstrap_delegate(init, power, app, capability_core::POWER) == Err(invalid)
+                && e.check_delegation(init, power, capability_core::POWER) == Err(invalid)
+                && e.create_power(init).is_err(),
+            b"POWER_DELEGATION",
+        );
+        put(s, INIT, 160, power);
+    }
     construct_group(s);
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
     runtime().baseline = s.free_count()
@@ -884,6 +900,10 @@ fn snapshots(s: &State) {
 pub(super) fn poll(s: &mut State) {
     keyring::broker_tick(s);
     m5::broker_tick(s);
+    // Same order as system::poll: a 0x92 latches only in a later kernel
+    // entry, once m3_restore has scrubbed and verified the service stack.
+    #[cfg(feature = "native-system-lock")]
+    system::latch();
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
     if r.sample_tick != s.ticks {
