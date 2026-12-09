@@ -336,7 +336,10 @@ sdk/examples/image-probe/build.py
 sdk/examples/image-probe/linker.ld
 sdk/examples/image-probe/src/main.rs
 sdk/examples/image-viewer/Cargo.toml
+sdk/examples/image-viewer/build.py
+sdk/examples/image-viewer/linker.ld
 sdk/examples/image-viewer/src/lib.rs
+sdk/examples/image-viewer/src/main.rs
 sdk/examples/image-viewer/tests/viewer.rs
 sdk/examples/input-service/Cargo.toml
 sdk/examples/input-service/build.py
