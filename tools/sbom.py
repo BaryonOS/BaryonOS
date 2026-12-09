@@ -281,9 +281,11 @@ def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
                 {"name": "baryon:first-party-crates", "value": str(len(first_party))},
                 {"name": "baryon:registry-licences-recorded",
                  "value": f"{sum('licenses' in c for c in registry)}/{len(registry)}"},
-                {"name": "baryon:not-covered", "value": "tools, firmware, models, design and documentation "
-                 "fonts (ui/design/fonts/, docs/pages/assets/), non-Cargo third-party source (e.g. "
-                 "experiments/quantum/third-party/, vendor/upstream/ archives)"},
+                {"name": "baryon:not-covered", "value": "build tools (Rust toolchain, Python and Node "
+                 "packages); run-time firmware and model weights, which the repository does not track (bundle "
+                 "scope, R03 item 3); design and documentation fonts (ui/design/fonts/, docs/pages/assets/); "
+                 "non-Cargo third-party source (vendor/upstream/ archives); byte identity of the "
+                 "experiments/quantum/third-party/ trees with the registry archives recorded for them"},
             ],
         },
         "components": registry + patched + atlases,
