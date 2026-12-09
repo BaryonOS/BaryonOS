@@ -7,10 +7,14 @@ mod common;
 
 use common::*;
 use destination_core::{
-    catalog::{self, Catalog, Mount, Record},
+    catalog::{
+        self,
+        v2::{Attributes, CopyV2},
+        Catalog, Mount, Record,
+    },
     device, fnv64,
     service::State,
-    wire, Status, FNV_OFFSET, SECTOR,
+    wire, Status, FNV_OFFSET, MAX_ENTRIES, SECTOR,
 };
 
 /// Independent encoder: (id, first, length, label) records.
@@ -408,6 +412,61 @@ fn mount_rule_single_and_identical_copies() {
     assert_eq!(selection.target(), 0);
     assert_eq!(selection.catalog.entries().len(), 2);
     let _ = (e1, e2);
+}
+
+/// V2 downgrade boundary: a v1 service must not replace a recognised v2
+/// copy in the mixed U2/U3 window, even if that copy's checksum was torn.
+#[test]
+fn future_version_beside_v1_fails_closed_without_writes() {
+    let (base, _, _, _) = two_entry_image();
+    let catalog = catalog::decode(&copy_of(&base, 0), SECTORS).unwrap();
+    let v2 = CopyV2 {
+        catalog,
+        attributes: [Attributes::default(); MAX_ENTRIES],
+    }
+    .encode(SECTORS)
+    .unwrap();
+    for version in [2u16, 3] {
+        for slot in 0..2 {
+            for valid_checksum in [false, true] {
+                let mut image = base.clone();
+                let mut future = v2;
+                future[8..10].copy_from_slice(&version.to_le_bytes());
+                if version != 2 {
+                    resum(&mut future);
+                }
+                if !valid_checksum {
+                    future[2047] ^= 1;
+                }
+                if version == 2 && valid_checksum {
+                    assert!(catalog::v2::decode(&future, SECTORS).is_some());
+                }
+                put_copy(&mut image, slot, &future);
+                let mut h = H::cold(image);
+                assert_eq!(
+                    h.svc.state(),
+                    State::Corrupt,
+                    "version {version}, slot {slot}, checksum {valid_checksum}"
+                );
+                assert_eq!(h.info().0, Status::Corrupt);
+                assert_eq!(h.control(req(wire::FORMAT), &[]).status, Status::Corrupt);
+                assert_eq!(
+                    h.disk.writes, 0,
+                    "version {version}, slot {slot}, checksum {valid_checksum}"
+                );
+            }
+        }
+    }
+
+    // An unrelated invalid copy still permits the ordinary single-copy
+    // recovery path; the new refusal is restricted to future versions.
+    let mut image = base;
+    let mut unrelated = copy_of(&image, 0);
+    unrelated[8..10].copy_from_slice(&0u16.to_le_bytes());
+    put_copy(&mut image, 0, &unrelated);
+    let h = H::cold(image);
+    assert_eq!(h.svc.state(), State::Mounted);
+    assert_eq!(h.disk.writes, 0);
 }
 
 /// N8: catalog damage, blank candidate and catalog read errors.

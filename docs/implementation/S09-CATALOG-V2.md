@@ -60,11 +60,14 @@ Not in scope:
 
 The v1 invariants stay. v2 adds or restates these:
 
-- **I1 Fail closed across versions.** A service never writes a catalog
-  version that it cannot validate, and a service that meets a version it does
-  not know writes nothing. A v1 service already refuses a v2 copy: `decode`
-  requires version 1 (`services/destination/src/catalog.rs:134` *[main]*), so
-  two v2 copies mount as `Corrupt` under v1 and v1 writes nothing.
+- **I1 Fail closed on a recognised future version.** A service emits only
+  catalog copies in a version it understands. A v1 service that sees the
+  destination magic with a version above 1 writes nothing, even when the
+  other copy is valid v1 or the future-version checksum is damaged (3.3).
+  A zero version beside a valid v1 copy follows the existing
+  damaged-copy recovery rule; it is not a future-version downgrade. The v1
+  decoder itself still accepts only version 1
+  (`services/destination/src/catalog.rs` *[main]*).
 - **I2 No rollback across a version change.** A v1 service may meet one valid
   v1 copy and one v2 copy (a crash inside the upgrade commit). Whatever it
   mounts must not lose a committed entry or free a committed extent. Section
@@ -113,9 +116,14 @@ the v1 mount rule, unchanged, and reports every entry as "date unknown"
 
 ### 3.3 Upgrade commit
 
-The mixed-copy downgrade behaviour described below remains a design item.
-The legacy overwrite in the U2/U3 window must be reconciled with V2 and I1
-before migration or mount integration.
+The current v1 mount implementation treats either copy with the destination
+magic and a version above 1 as a fail-closed `Corrupt` mount, even if that
+copy's checksum is damaged. It does not select a valid v1 twin and later
+overwrite the future-version slot. This guard applies only to builds that
+contain it. An older v1-only binary without the guard may still select the
+v1 copy during U2/U3 and overwrite the v2 copy. Compatibility with every
+supported rollback build therefore remains an activation precondition; this
+host guard alone does not make migration or production downgrade safe.
 
 Before its first content commit (SEAL, MARK, REMOVE or RECORD, section 5) on a
 mounted v1 catalog, a v2 service commits an **upgrade**: the normalised copy
@@ -129,15 +137,17 @@ copy (sequence n) with the same records, `next_free` and next entry ID.
 
 - A v2 service mounts that pair under the v2 mount rule (5.3): the higher copy
   is the lower one normalised at sequence + 1, the UPGRADE transition.
-- A v1 service mounts only the v1 copy, which has the same content (I2). Its
-  next commit targets the slot it sees as invalid, the v2 one, and writes v1
-  there again. No entry is lost and no extent is freed.
+- A v1 service with the future-version guard returns `Corrupt` and writes
+  nothing (I1). The v1 copy still has the same content (I2), but the guarded
+  v1 service does not make it writable while a v2 header is present. Older
+  unguarded binaries are subject to the activation precondition above.
 
 A combined upgrade-and-content commit is not permitted. With it, the window
 would hold a v2 copy one record ahead (or one record behind, after a
-deletion) beside a v1 copy, and a v1 service would mount the v1 copy and
-reserve sectors that the v2 copy lists: the N8 hazard across versions. N-V3
-kills the combined commit.
+deletion) beside a v1 copy. An older unguarded v1 service could mount the
+v1 copy and reserve sectors that the v2 copy lists: the N8 hazard across
+versions. The current v1 guard refuses that pair, while N-V3 must also kill
+the combined commit in the v2 transition check.
 
 After barrier U3 both copies are v2, and a v1 service mounts `Corrupt` and
 writes nothing (I1). That downgrade costs availability, not data. A rollback
@@ -519,7 +529,7 @@ owner's stage-count pins (O6).
 |---|---|---|---|---|
 | N-V1 | I1 | two v2 copies, v1 service | `Corrupt`, no write | a v1 decoder that ignores the version |
 | N-V2 | v2 on v1 | two identical v1 copies, v2 service | mounted; META source 0 for every entry; no write at mount | an upgrade written at mount |
-| N-V3 | I2, 3.3 | crash after upgrade barrier U2 (v2 *n*+1, v1 *n*); mount with v1 and with v2 | v1: mounts the v1 copy, entries and `next_free` equal; v2: mounts *H*; the combined upgrade-and-SEAL mutant leaves a v1 mount that reserves a listed extent | a combined upgrade and content commit |
+| N-V3 | I1, I2, 3.3 | crash after upgrade barrier U2 (v2 *n*+1, v1 *n*); mount with the guarded v1 service and with v2 | guarded v1: `Corrupt`, no write, including a torn v2 checksum; v2: mounts *H* with entries and `next_free` equal to the v1 copy; an older unguarded v1 binary remains an activation compatibility risk | a v1 mount that ignores a recognised future-version header; a combined upgrade and content commit in the v2 transition check |
 | N-V4 | 5.2 | v2 copies with: overlapping extents; an extent ending past `formatted`; `next_free` ≠ highest end; two `deleting`; time ≠ 0 with source 0; source 3; negative time; verified sequence below the sealing sequence or above the copy's; non-zero padding; a non-zero metadata or owner entry at index ≥ count | each invalid | each dropped clause |
 | N-V5 | 5.2 | valid copy with a gap and a newer entry below an older extent | valid | a v2 validator that keeps "ascending first sector" or contiguity |
 | N-V6 | 5.3 mount | valid pairs: *H* two commits ahead; *H* = REMOVE of *L* but with a second record dropped; *H* = MARK of two records; *H* = SEAL with next entry ID + 2; both v2 with *H* = *L* with metadata zeroed (an UPGRADE between v2 copies); *H* v1 at *L* v2's sequence + 1 | `Corrupt` each; the legitimate one-transition pair of each kind (UPGRADE only from v1, SYNC between v2) mounts *H* | the v1 prefix rule kept for v2 (it accepts the first case); a rule that accepts any shorter *H*; UPGRADE accepted between v2 copies |
