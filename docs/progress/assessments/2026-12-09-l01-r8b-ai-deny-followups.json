@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "7ee7d42f672bb17f2556d002104ed537c3f41bb6",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-r8b-ai-deny-followups-20261209",
+  "criteria": [
+    "L01"
+  ],
+  "task": "L01 R8b: follow-ups to the L01 R8 ai-deny probe (#905). N3: the kernel picks six distinct forged handle values (NIC, entropy, then app A's and app B's route handles) and prints them as NETSVC:AI_FORGED; the persona and the runner require six distinct non-zero values. K n4: the persona pins each refusal code (BadHandle -4 for the 19 forged calls, Type -6 for the 3 own-endpoint calls); a mismatch can only fail the run. N4: reproducible red control test-net-service-ai-deny-leak / --case ai-deny-leak, in which the persona holds one real SEND alias and ignores every result, and the run must stop with NETSVC:FAIL:AI_SERVICE_EFFECT and raw exit 35. K n3 (a kernel counter for refused IPC sends) is not included: it needs a hook in kernel/src/m2/m3.rs after m4::syscall.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. L01 remains open. This strengthens the existing R8 evidence (distinct forged values, pinned error codes, a reproducible red control); it adds no new L01 capability. The CI step for ai-deny-leak is left to a CI lead."
+}
