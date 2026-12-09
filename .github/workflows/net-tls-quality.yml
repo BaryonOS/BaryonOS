@@ -118,5 +118,16 @@ jobs:
           cargo +1.100.0 build --locked --release --target x86_64-unknown-none
           --manifest-path services/net-tls/Cargo.toml --features b1-provider
           --config 'target.x86_64-unknown-none.rustflags=["--cfg", "curve25519_dalek_backend=\"serial\"", "--cfg", "sha2_backend=\"soft\"", "--cfg", "aes_backend=\"soft\"", "--cfg", "polyval_backend=\"soft\""]'
+      # N03 P3 leaf (#494 c7407283775): host and library build coverage only; native TLS, the
+      # approved TEST signer/roster and trusted time remain separate evidence.
+      - name: Locked TLS adapter host tests (p3-test)
+        run: cargo +1.100.0 test --locked --manifest-path services/net-tls/Cargo.toml --features p3-test
+      - name: TLS adapter Clippy (p3-test)
+        run: cargo +1.100.0 clippy --locked --manifest-path services/net-tls/Cargo.toml --all-targets --features p3-test -- -D warnings
+      - name: TLS adapter baremetal library (p3-test)
+        run: >-
+          cargo +1.100.0 build --locked --release --target x86_64-unknown-none
+          --manifest-path services/net-tls/Cargo.toml --features p3-test
+          --config 'target.x86_64-unknown-none.rustflags=["--cfg", "curve25519_dalek_backend=\"serial\"", "--cfg", "sha2_backend=\"soft\"", "--cfg", "aes_backend=\"soft\"", "--cfg", "polyval_backend=\"soft\""]'
       - name: No generated source changes
         run: git diff --exit-code
