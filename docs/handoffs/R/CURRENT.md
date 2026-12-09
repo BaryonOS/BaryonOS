@@ -31,15 +31,18 @@ criterion is claimed.
   FR-R01/FR-R04 inputs and VM-FR probe,
   [#940](https://github.com/BaryonOS/BaryonOS/pull/940) R03 item 1 SBOM
   generator.
-- **This branch:** R03 item 2, first part: hash-verified declared licences for
-  every registry crate (`docs/legal/registry-crate-licences.json`,
-  `tools/sbom.py --record-licences`; coverage 0/298 → 298/298), and the two
-  embedded font atlases (Open Sans default, Inter behind `inter-atlas`) as
-  file components bound to their provenance records.
+- **Stacked branches (no PR yet):** `r/r03-crate-licences-20261209` (R03
+  item 2 part 1: hash-verified registry crate licences and the two font
+  atlases), `r/r03-bundle-sbom-20261209` (R03 item 3: `--bundle` SBOM of the
+  Windows QEMU test bundle) and `r/r03-tools-fonts-20261209` (R03 item 2 rest:
+  build tools as the exact versions the repository pins, the hash-pinned
+  Python packages, a fail-closed check that no tracked `package.json`
+  declares Node packages, and every tracked font file bound by SHA-256 to
+  `ui/design/fonts/FONTS.md` with its OFL 1.1 notice). Draft PRs open in that
+  order after #940 lands.
 - **Next:** after #929, the VM-FR `--memory-mib {2048,8192}` option as a draft
-  PR; then R03 item 2 rest (tools, firmware, fonts, models) and item 3 (SBOM
-  bound to the image link set and a release build in CI). #825 stays NO-GO
-  until option A.
+  PR; R03 item 3 rest after J's repair spec; byte identity of the vendored
+  quantum trees. #825 stays NO-GO until option A.
 - **J review gate for R03 item 3** (agreed with J, 9 December 12:06Z): J's
   election record cites the registry licence record by its SHA-256 on main
   after landing (signal J if it differs from `76d2cd3f…`). For the reissued
