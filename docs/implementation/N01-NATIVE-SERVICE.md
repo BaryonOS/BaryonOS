@@ -35,7 +35,9 @@ merged source.
 - Kernel bootstrap binds two actual app PIDs and, per app, a separate RECV
   and fixed SEND reply endpoint. Untrusted requests supply no PID/reply capability.
 - Each app may use only its bootstrap-selected IPv4 address and five TCP
-  ports, plus one UDP port. Apps receive no NetworkSource/Entropy.
+  ports, plus at most one UDP port. UDP port 0 means no UDP: SendUdp and
+  ReceiveUdp get Access and no datagram is accepted for that app. Apps
+  receive no NetworkSource/Entropy.
 - One TCP socket per app, 4096-B RX/TX, at most 208 B of data per IPC. UDP has
   one 208-B receive slot per app; backpressure does not overwrite the old
   datagram.
