@@ -284,6 +284,7 @@ mod ipc {
         rows: [[Row; MAX_ROWS]; 3],
         count: [usize; 3],
         ingress: [[u64; LANES]; 2],
+        #[cfg(feature = "test-h03-audio-full")]
         recv: [[u64; LANES]; 2],
         derive_row: [usize; 2],
         ce2_row: [usize; 2],
@@ -291,6 +292,7 @@ mod ipc {
         exit_row: usize,
         broker_exited: bool,
         // Row 4 bindings: see `full::Mark`; row 5: see `right`.
+        #[cfg(any(feature = "test-h03-audio-full", feature = "test-h03-audio-right"))]
         marks: [usize; 10],
         #[cfg(feature = "test-h03-audio-right")]
         audio: u64,
@@ -301,7 +303,9 @@ mod ipc {
         rows: [[NO_ROW; MAX_ROWS]; 3],
         count: [0; 3],
         ingress: [[0; LANES]; 2],
+        #[cfg(feature = "test-h03-audio-full")]
         recv: [[0; LANES]; 2],
+        #[cfg(any(feature = "test-h03-audio-full", feature = "test-h03-audio-right"))]
         marks: [0; 10],
         derive_row: [0; 2],
         ce2_row: [0; 2],
