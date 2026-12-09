@@ -86,6 +86,8 @@ independent review of the native integration remain open.
 ## P3 test-certificate profile
 
 The optional `p3-test` feature enables the [P3 test-certificate profile](../../docs/implementation/N03-P3-TEST-PEERS.md).
+The proposed native TLS principal and its consumer interface are specified in
+the [N03 native authenticated transport contract](../../docs/implementation/N03-NATIVE-TRANSPORT.md).
 
 ## Original platform-adapter baseline
 

@@ -50,9 +50,11 @@ class NativeTpmTranscriptTests(unittest.TestCase):
             values["FAMILY"] = 0x322E3000
         extra = ["TPMCRB:BOUNDS:PASS", "TPMCRB:MAPPING:PASS"]
         if case in probe.ANCHOR_CASES:
-            extra += ["TPMCRB:ANCHOR_SERVED:00000000000000000001",
+            extra += [f"TPMCRB:ANCHOR_SERVED:{probe.ANCHOR_SERVED.get(case, 1):020d}",
                       f"TPMCRB:ANCHOR_RESULT:{probe.ANCHOR_CASES[case]:020d}",
                       "TPMCRB:ANCHOR_RESULT:00000000000000000003"]
+            if case in probe.ANCHOR_AMBIGUOUS_CASES:
+                extra.insert(0, probe.ANCHOR_UNKNOWN)
         extra += (["TPMCRB:RELEASED:PASS", "TPMCRB:PASS"] if case != "absent"
                   else ["TPMCRB:ABSENT:PASS"])
         return text + "\n".join(extra + [f"TPMCRB:{k}:{v:020d}" for k, v in values.items()]) + "\n"
@@ -66,7 +68,7 @@ class NativeTpmTranscriptTests(unittest.TestCase):
             good = self.transcript(case)
             self.assertEqual(probe.evaluate(good, case)["ANCHOR_RESULT"], probe.ANCHOR_CASES[case])
             for bad in (
-                good.replace("TPMCRB:ANCHOR_SERVED:00000000000000000001\n", ""),
+                good.replace(f"TPMCRB:ANCHOR_SERVED:{probe.ANCHOR_SERVED.get(case, 1):020d}\n", ""),
                 good.replace(f"TPMCRB:ANCHOR_RESULT:{probe.ANCHOR_CASES[case]:020d}\n", ""),
                 good.replace("TPMCRB:ANCHOR_RESULT:00000000000000000003\n", ""),
                 good.replace(f"TPMCRB:ANCHOR_RESULT:{probe.ANCHOR_CASES[case]:020d}",
@@ -77,6 +79,25 @@ class NativeTpmTranscriptTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 probe.evaluate(good, "normal")
 
+    def test_ambiguous_extend_requires_one_unknown_outcome_three_services_and_a_conflict(self):
+        good = self.transcript("anchor-ambiguous")
+        self.assertEqual(probe.FEATURES["anchor-ambiguous"], "test-tpm-s7-anchor-ambiguous")
+        result = probe.evaluate(good, "anchor-ambiguous")
+        self.assertEqual((result["ANCHOR_RESULT"], result["ANCHOR_SERVED"]), (3, 3))
+        for bad in (
+            good.replace(probe.ANCHOR_UNKNOWN + "\n", ""),
+            good.replace(probe.ANCHOR_UNKNOWN, probe.ANCHOR_UNKNOWN + "\n" + probe.ANCHOR_UNKNOWN),
+            good.replace("TPMCRB:ANCHOR_SERVED:00000000000000000003",
+                         "TPMCRB:ANCHOR_SERVED:00000000000000000004"),
+            good.replace("TPMCRB:ANCHOR_RESULT:00000000000000000003\n", "", 1),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                probe.evaluate(bad, "anchor-ambiguous")
+        # The unknown-outcome marker is fault-injection evidence only.
+        extend = self.transcript("anchor-extend")
+        with self.assertRaises(ValueError):
+            probe.evaluate(probe.ANCHOR_UNKNOWN + "\n" + extend, "anchor-extend")
+
     def test_extend_state_accepts_only_one_domain_zero_chain_step(self):
         seeded = {"anchor": {"attributes": tpm_seed.ATTR_ANCHOR | tpm_seed.WRITTEN,
                              "name": "frozen-name",
@@ -86,7 +107,11 @@ class NativeTpmTranscriptTests(unittest.TestCase):
             "sha256": hashlib.sha256(tpm_seed.ANCHOR_NEXT).hexdigest()}}
         probe.check_state("anchor-extend", 0, {"seeded": seeded, "after": advanced})
         probe.check_state("anchor-conflict", 0, {"seeded": seeded, "after": seeded})
-        for case, after in (("anchor-extend", seeded),
+        probe.check_state("anchor-ambiguous", 0, {"seeded": seeded, "after": advanced})
+        twice = seeded | {"anchor": seeded["anchor"] | {"sha256": hashlib.sha256(
+            hashlib.sha256(tpm_seed.ANCHOR_NEXT + tpm_seed.ANCHOR_EVENT).digest()).hexdigest()}}
+        for case, after in (("anchor-ambiguous", seeded), ("anchor-ambiguous", twice),
+                            ("anchor-extend", seeded),
                             ("anchor-extend", advanced | {"hauth": {"rc": 0}}),
                             ("anchor-conflict", advanced)):
             with self.subTest(case=case, after=after), self.assertRaises(ValueError):

@@ -1,0 +1,902 @@
+{
+  "schema": "baryonos.j20-linked-symbols.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "artifact_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
+  "package_sha256": "ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf",
+  "method": "nm -C --defined-only on exact SHA-256-checked kernel, seven embedded ELFs and stripped UEFI PE; distinguish leading package/target namespace:: from other generic symbol mentions",
+  "executables": [
+    {
+      "role": "kernel",
+      "format": "ELF64",
+      "sha256": "486a403b1da4310fadfb010393778ee60398e8e6b7238589bb12eaf6d06fcf9a",
+      "defined_symbol_count": 384
+    },
+    {
+      "role": "loader-uefi",
+      "format": "PE32+",
+      "sha256": "7605019d8060e46a93c8aaed06f5644c7ec5852f315a4934189f17b2176934d2",
+      "defined_symbol_count": 0
+    },
+    {
+      "role": "desktop-init",
+      "format": "ELF64",
+      "sha256": "55f8fe63027fc6d323ed28daf87ed5aef65b122010103a21e724b4832b01f548",
+      "defined_symbol_count": 65
+    },
+    {
+      "role": "keyring-service",
+      "format": "ELF64",
+      "sha256": "4bccae8d4b8f195f96dc5c20ae78ce27a6a67e57449fce159d4bffef3d5a4288",
+      "defined_symbol_count": 115
+    },
+    {
+      "role": "volume-service",
+      "format": "ELF64",
+      "sha256": "506c69b14e50ab9c01850d89ece3873e1fe99dd0a09d61f71b8bd852d3768aa6",
+      "defined_symbol_count": 146
+    },
+    {
+      "role": "materiaal-app",
+      "format": "ELF64",
+      "sha256": "f60aadf79ae48d4ccdea237ab2abdab6462a65f74fe4f795c2d683997d029476",
+      "defined_symbol_count": 383
+    },
+    {
+      "role": "native-compositor",
+      "format": "ELF64",
+      "sha256": "2c5d0bc54b5358c723e0a16fff0b068e9efbebf235c091923ce824f993a4739b",
+      "defined_symbol_count": 100
+    },
+    {
+      "role": "input-source",
+      "format": "ELF64",
+      "sha256": "8e5b6e013609b6da039d11057d30949852237821357b34f037b6f0f1c327ec65",
+      "defined_symbol_count": 66
+    },
+    {
+      "role": "input-policy",
+      "format": "ELF64",
+      "sha256": "56f57a7bbb1117ff2426613946b89e34e96b578ef5cfd4a890ec546fa58b4d89",
+      "defined_symbol_count": 121
+    }
+  ],
+  "candidate_count": 55,
+  "candidates_with_direct_symbols": 38,
+  "candidates_with_only_other_mentions": 5,
+  "packages": [
+    {
+      "name": "block-protocol",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "block_protocol"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "boot-protocol",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "boot_protocol"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "kernel": 22
+      },
+      "other_symbol_mentions_by_executable": {
+        "kernel": 1
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "capability-core",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "capability_core"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "kernel": 49
+      },
+      "other_symbol_mentions_by_executable": {
+        "kernel": 4
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "catalog-core",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "catalog_core"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "volume-service": 2,
+        "materiaal-app": 2
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "elf-loader-core",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "elf_loader_core"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "kernel-core",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "kernel_core"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "kernel": 9
+      },
+      "other_symbol_mentions_by_executable": {
+        "kernel": 11
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "keyring-core",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "keyring_core"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "keyring-service": 38
+      },
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 3
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-catalog-client",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_catalog_client"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-display-client",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_display_client"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "kernel": 6,
+        "native-compositor": 7,
+        "input-source": 7
+      },
+      "other_symbol_mentions_by_executable": {
+        "native-compositor": 1
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-document-session",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_document_session"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "materiaal-app": 16
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-graphics",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_graphics"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "materiaal-app": 24
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-input-client",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_input_client"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "materiaal-app": 14
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-input-core",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_input_core"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "materiaal-app": 4,
+        "native-compositor": 1,
+        "input-source": 1,
+        "input-policy": 23
+      },
+      "other_symbol_mentions_by_executable": {
+        "input-policy": 2
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-keyring-example",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "keyring_app",
+        "keyring_service",
+        "nieuw_os_keyring_example"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "keyring-service": 8
+      },
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 12
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-materiaal",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_materiaal"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "materiaal-app": 136
+      },
+      "other_symbol_mentions_by_executable": {
+        "materiaal-app": 5
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-materiaal-app",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "materiaal_app",
+        "nieuw_os_materiaal_app"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "materiaal-app": 15
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-native-compositor",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "native_compositor",
+        "nieuw_os_native_compositor"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "native-compositor": 21
+      },
+      "other_symbol_mentions_by_executable": {
+        "native-compositor": 2
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-native-desktop-init",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "desktop_controller",
+        "desktop_init",
+        "nieuw_os_native_desktop_init"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "desktop-init": 19
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-native-input-service",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "input_hid_source",
+        "input_policy",
+        "input_source",
+        "nieuw_os_native_input_service"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "desktop-init": 6,
+        "native-compositor": 5,
+        "input-source": 15,
+        "input-policy": 23
+      },
+      "other_symbol_mentions_by_executable": {
+        "desktop-init": 1,
+        "native-compositor": 1
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-ps2",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_ps2"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "kernel": 2
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-sdk-runtime",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_sdk_runtime"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "desktop-init": 20,
+        "keyring-service": 10,
+        "volume-service": 26,
+        "materiaal-app": 30,
+        "native-compositor": 20,
+        "input-source": 23,
+        "input-policy": 20
+      },
+      "other_symbol_mentions_by_executable": {
+        "materiaal-app": 73,
+        "native-compositor": 1
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-surface-protocol",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_surface_protocol"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "materiaal-app": 19,
+        "native-compositor": 19
+      },
+      "other_symbol_mentions_by_executable": {
+        "materiaal-app": 1,
+        "native-compositor": 1
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-usb-core",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_usb_core"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "input-policy": 8
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "nieuw-os-volume-docs-example",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "nieuw_os_volume_docs_example",
+        "volume_app",
+        "volume_service"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "volume-service": 9
+      },
+      "other_symbol_mentions_by_executable": {
+        "volume-service": 16
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "os-kernel",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "os_kernel"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "kernel": 114
+      },
+      "other_symbol_mentions_by_executable": {
+        "kernel": 9
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "os-loader",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "os_loader"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "smp-lock",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "smp_lock"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "kernel": 2
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "ui-core",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "ui_core"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "input-policy": 11
+      },
+      "other_symbol_mentions_by_executable": {
+        "materiaal-app": 1
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "virtio-blk-driver",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "virtio_blk_driver"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "kernel": 6
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "virtio-core",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "virtio_core"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "kernel": 22
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "virtio-rng-driver",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "virtio_rng_driver"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "kernel": 5
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "volume-core",
+      "version_candidate": "0.1.0",
+      "kind": "project-source",
+      "namespaces": [
+        "volume_core"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "volume-service": 83,
+        "materiaal-app": 21
+      },
+      "other_symbol_mentions_by_executable": {
+        "volume-service": 6,
+        "materiaal-app": 2
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "aead",
+      "version_candidate": "0.6.1",
+      "kind": "registry",
+      "namespaces": [
+        "aead"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 2
+      },
+      "symbol_evidence": "other-symbol-mentions-only",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "block-buffer",
+      "version_candidate": "0.12.1",
+      "kind": "registry",
+      "namespaces": [
+        "block_buffer"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "cfg-if",
+      "version_candidate": "1.0.5",
+      "kind": "registry",
+      "namespaces": [
+        "cfg_if"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "chacha20",
+      "version_candidate": "0.10.2",
+      "kind": "registry",
+      "namespaces": [
+        "chacha20"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "keyring-service": 1
+      },
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 8
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "chacha20poly1305",
+      "version_candidate": "0.11.0",
+      "kind": "registry",
+      "namespaces": [
+        "chacha20poly1305"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "keyring-service": 3
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "cipher",
+      "version_candidate": "0.5.2",
+      "kind": "registry",
+      "namespaces": [
+        "cipher"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "keyring-service": 5
+      },
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 4
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "cmov",
+      "version_candidate": "0.5.4",
+      "kind": "registry",
+      "namespaces": [
+        "cmov"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "cpufeatures",
+      "version_candidate": "0.3.1",
+      "kind": "registry",
+      "namespaces": [
+        "cpufeatures"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "crypto-common",
+      "version_candidate": "0.2.2",
+      "kind": "registry",
+      "namespaces": [
+        "crypto_common"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 2
+      },
+      "symbol_evidence": "other-symbol-mentions-only",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "ctutils",
+      "version_candidate": "0.4.7",
+      "kind": "registry",
+      "namespaces": [
+        "ctutils"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "digest",
+      "version_candidate": "0.11.3",
+      "kind": "registry",
+      "namespaces": [
+        "digest"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 2
+      },
+      "symbol_evidence": "other-symbol-mentions-only",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "hybrid-array",
+      "version_candidate": "0.4.15",
+      "kind": "registry",
+      "namespaces": [
+        "hybrid_array"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "inout",
+      "version_candidate": "0.2.6",
+      "kind": "registry",
+      "namespaces": [
+        "inout"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "noto-sans-mono-bitmap",
+      "version_candidate": "0.4.0",
+      "kind": "registry",
+      "namespaces": [
+        "noto_sans_mono_bitmap"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "native-compositor": 3
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "poly1305",
+      "version_candidate": "0.9.1",
+      "kind": "registry",
+      "namespaces": [
+        "poly1305"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "keyring-service": 4
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "r-efi",
+      "version_candidate": "7.2.0",
+      "kind": "registry",
+      "namespaces": [
+        "r_efi"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "none-observed",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "rand_core",
+      "version_candidate": "0.10.1",
+      "kind": "registry",
+      "namespaces": [
+        "rand_core"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "keyring-service": 1
+      },
+      "other_symbol_mentions_by_executable": {},
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "sha2",
+      "version_candidate": "0.11.1",
+      "kind": "registry",
+      "namespaces": [
+        "sha2"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "keyring-service": 2
+      },
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 8
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "typenum",
+      "version_candidate": "1.20.1",
+      "kind": "registry",
+      "namespaces": [
+        "typenum"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 2
+      },
+      "symbol_evidence": "other-symbol-mentions-only",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "universal-hash",
+      "version_candidate": "0.6.1",
+      "kind": "registry",
+      "namespaces": [
+        "universal_hash"
+      ],
+      "direct_defined_symbol_counts_by_executable": {},
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 2
+      },
+      "symbol_evidence": "other-symbol-mentions-only",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "zeroize",
+      "version_candidate": "1.9.2",
+      "kind": "registry",
+      "namespaces": [
+        "zeroize"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "desktop-init": 1,
+        "volume-service": 1,
+        "materiaal-app": 1,
+        "native-compositor": 1,
+        "input-source": 1,
+        "input-policy": 1
+      },
+      "other_symbol_mentions_by_executable": {
+        "desktop-init": 1,
+        "keyring-service": 3,
+        "volume-service": 1,
+        "materiaal-app": 4,
+        "native-compositor": 1,
+        "input-source": 1,
+        "input-policy": 1
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "hkdf",
+      "version_candidate": "0.13.0",
+      "kind": "vendored",
+      "namespaces": [
+        "hkdf"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "keyring-service": 6
+      },
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 1
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    },
+    {
+      "name": "hmac",
+      "version_candidate": "0.13.0",
+      "kind": "vendored",
+      "namespaces": [
+        "hmac"
+      ],
+      "direct_defined_symbol_counts_by_executable": {
+        "keyring-service": 2
+      },
+      "other_symbol_mentions_by_executable": {
+        "keyring-service": 6
+      },
+      "symbol_evidence": "direct-named-symbols",
+      "image_classification": "unresolved"
+    }
+  ],
+  "evidence_limit": "Direct named symbols are positive namespace evidence but do not alone prove package version or licence. Generic mentions are weaker. Absence of names is not absence of linked or inlined code; all final image classifications remain unresolved."
+}

@@ -174,6 +174,38 @@ review round or merge block, and leave enqueue autonomy unchanged.
 - No owner approval is needed before a push or an enqueue within an existing
   mandate (ADR-GOVERNANCE-AUTONOMY-20261127).
 
+### Specialist continuity and the closed development cycle
+
+Owner decision of 9 December 2026 ~09:25Z, relayed by the PR guard and
+recorded in [#667 issuecomment-7546470637](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7546470637). The PR guard owns the operational continuity of all
+specialist chats (A, B, CI, G, H, J, K, L, N, P, R, S, U).
+
+1. **Inventory and resume.** The guard tracks each chat's execution state and
+   resumes every idle specialist that has executable work. A prompt or report
+   is not a resumption; only execution that has actually started counts.
+2. **Closed development cycle.** Every specialist runs: reconcile, pick the
+   next task, implement, test, commit and open or update the PR, record the
+   result, continue. An open PR, a running CI job or the merge queue is never
+   a reason to stop.
+3. **Monitoring.** The guard watches for stopped chats, context limits, stuck
+   workers, cleared dependencies, new executable work, needless waiting and
+   regressions, with event-driven checks and the existing watcher. This does
+   not lift the rule that only the guard polls GitHub, CI and the queue.
+4. **Recovery point.** Every specialist keeps one durable, current recovery
+   point: its live handoff. Near the context limit the guard arranges a
+   controlled reset and a resumption from that handoff. The guard cannot
+   clear another chat's context; a reset still needs the owner's `/clear`.
+5. **Ownership and parallelism.** The guard coordinates; specialists
+   implement. No duplicate or artificial work. A specialist is idle only with
+   a verifiable reason, which it sends to the guard.
+6. **Escalation.** The guard escalates to the owner only for a blocker it
+   cannot resolve itself, an architecture or product decision outside
+   existing mandates, physical access, new authority, or an unauthorised
+   irreversible action.
+
+This mandate grants no new GitHub rights and leaves ownership, D1–D3, the
+Security Floor and enqueue autonomy unchanged.
+
 ### Monitoring, landing and collaboration
 
 - Canonical merge wording: the merge queue is mandated
@@ -193,6 +225,13 @@ review round or merge block, and leave enqueue autonomy unchanged.
   landings and repairs, and repair a queue failure as soon as the guard
   reports it. The background watcher named in that item is superseded by the
   rule above.
+- merge-hold: judge the newest run on the exact head plus `mergeStateStatus`;
+  an older CANCELLED sibling from the same cancel-in-progress group is not
+  re-run and does not block (G decision of 9 December 2026, category C, on the
+  CI finding in
+  [#494 issuecomment-7546756799](https://github.com/BaryonOS/BaryonOS/issues/494#issuecomment-7546756799);
+  evidence #876, CLEAN with CANCELLED and SUCCESS). A failed newest run still
+  blocks.
 - Enqueue only when `mergeStateStatus` is CLEAN, HAS_HOOKS or BEHIND. Never run
   `gh pr merge` on a BEHIND or BLOCKED pull request: it turns on auto-merge
   instead of enqueueing (observed on #757). Enqueue a BEHIND pull request only

@@ -32,6 +32,7 @@ Tool class: `builder`
 ## Handoff
 Canonical state: `docs/handoffs/R/CURRENT.md` plus the newest R handoff comment on issue #530 or the open R PR.
 - Live handoff: the newest `HANDOFF R` comment; trust rules, required fields, update moments, context rotation and resume checks: `docs/handoffs/README.md`.
+- Continuity: closed development cycle, guard-led resume and controlled reset (owner, 9 December 2026): `docs/handoffs/README.md`, "Specialist continuity and the closed development cycle".
 
 ## Graphify recall
 - "R02"

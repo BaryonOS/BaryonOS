@@ -1,0 +1,148 @@
+{
+  "schema": "baryonos.j30-spdx-dispositions.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "package_sha256": "ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf",
+  "scope": "All 20 package files; component licences and final distribution remain open",
+  "entries": [
+    {
+      "package_path": "Acceleration.ps1",
+      "sha256": "e2fbb39fdc2979dff1a597cfa3c99c020bfdc2ee34603eca130371cdb03bf4db",
+      "license_concluded": "NOASSERTION",
+      "status": "project-file-licence-scope-open",
+      "next_step": "J checks the exact source file against the explicit MPL file register and contributor rights before the final declaration."
+    },
+    {
+      "package_path": "OVMF_CODE.fd",
+      "sha256": "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083",
+      "license_concluded": "NOASSERTION",
+      "status": "firmware-module-and-original-text-review-open",
+      "next_step": "J maps exact firmware modules to versioned edk2 source and original licence texts; R includes the approved set after GOLF."
+    },
+    {
+      "package_path": "OVMF_VARS.template.fd",
+      "sha256": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e",
+      "license_concluded": "NOASSERTION",
+      "status": "firmware-module-and-original-text-review-open",
+      "next_step": "J maps exact firmware modules to versioned edk2 source and original licence texts; R includes the approved set after GOLF."
+    },
+    {
+      "package_path": "README.md",
+      "sha256": "d12bda11b32df2cfad60c3cd5ff045947dadd0ef7ee4917ef64b033fba187ec9",
+      "license_concluded": "NOASSERTION",
+      "status": "project-file-licence-scope-open",
+      "next_step": "J checks the exact source file against the explicit MPL file register and contributor rights before the final declaration."
+    },
+    {
+      "package_path": "Start-NieuwOS.ps1",
+      "sha256": "f3db381890c58d3ec959aaf3815bede6daa3324c122ba6ad141322ecd3caa631",
+      "license_concluded": "NOASSERTION",
+      "status": "project-file-licence-scope-open",
+      "next_step": "J checks the exact source file against the explicit MPL file register and contributor rights before the final declaration."
+    },
+    {
+      "package_path": "VGA.rom",
+      "sha256": "4eecd8e752efc02c6c0fe87eb92bf66934cb9ea67b0e1bc41e86f8430c8bf8a0",
+      "license_concluded": "NOASSERTION",
+      "status": "SeaBIOS-D2-and-full-GNU-texts-open",
+      "next_step": "Project owner decides D2; J verifies GPL-3.0 section 6 and full GNU text/source inclusion before distribution."
+    },
+    {
+      "package_path": "bios-256k.bin",
+      "sha256": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+      "license_concluded": "NOASSERTION",
+      "status": "SeaBIOS-D2-and-full-GNU-texts-open",
+      "next_step": "Project owner decides D2; J verifies GPL-3.0 section 6 and full GNU text/source inclusion before distribution."
+    },
+    {
+      "package_path": "esp/EFI/BOOT/BOOTX64.EFI",
+      "sha256": "7605019d8060e46a93c8aaed06f5644c7ec5852f315a4934189f17b2176934d2",
+      "license_concluded": "NOASSERTION",
+      "status": "linked-component-classification-open",
+      "next_step": "J reconciles linked crates and embedded assets with source and licence records; R reproduces the package after GOLF."
+    },
+    {
+      "package_path": "esp/kernel.elf",
+      "sha256": "486a403b1da4310fadfb010393778ee60398e8e6b7238589bb12eaf6d06fcf9a",
+      "license_concluded": "NOASSERTION",
+      "status": "linked-component-classification-open",
+      "next_step": "J reconciles linked crates and embedded assets with source and licence records; R reproduces the package after GOLF."
+    },
+    {
+      "package_path": "licenses/Native-graphics-README.md",
+      "sha256": "19f5118393af8d7bc7bc7456f7fb2e81c6ea0c4e77d7987c93cf84980cf439b3",
+      "license_concluded": "NOASSERTION",
+      "status": "notice-and-original-text-review-open",
+      "next_step": "J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "package_path": "licenses/NotoSansMono-NOTICE.md",
+      "sha256": "2190e3351dc072edec5fe6660950c98dc367d4a2fc9064629ab62ea18758085e",
+      "license_concluded": "NOASSERTION",
+      "status": "notice-and-original-text-review-open",
+      "next_step": "J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "package_path": "licenses/NotoSansMono-OFL.txt",
+      "sha256": "e2e177a32561584d4fc13aaa3cd8e53758a12910f013fe9ca125419111722029",
+      "license_concluded": "NOASSERTION",
+      "status": "upstream-original-text-mismatch",
+      "next_step": "File owner replaces the copy with the exact upstream OFL text after GOLF; J verifies bytes and notices."
+    },
+    {
+      "package_path": "licenses/OVMF-COPYRIGHT",
+      "sha256": "0169b5aef666c83efdb7cedab33425a9c17b4937d2cdbd053e87eedd9aa4b645",
+      "license_concluded": "NOASSERTION",
+      "status": "notice-and-original-text-review-open",
+      "next_step": "J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "package_path": "licenses/OpenSans-Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "license_concluded": "NOASSERTION",
+      "status": "notice-and-original-text-review-open",
+      "next_step": "J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "package_path": "licenses/OpenSans-NOTICE.md",
+      "sha256": "f3ee0ff13a7775d229172de16453ef0adbaf1536732a5bcbc98d93960db67077",
+      "license_concluded": "NOASSERTION",
+      "status": "notice-and-original-text-review-open",
+      "next_step": "J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "package_path": "licenses/OpenSans-font-provenance.json",
+      "sha256": "924a7f85977bf54270f45107bf7d18220eb4e7b1e4b240af78d3ec0eb803e704",
+      "license_concluded": "NOASSERTION",
+      "status": "notice-and-original-text-review-open",
+      "next_step": "J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "package_path": "licenses/SeaBIOS-COPYRIGHT",
+      "sha256": "58b417317de591441140835ec61a35518441e465e2149aa8580a46e2ac6c18a7",
+      "license_concluded": "NOASSERTION",
+      "status": "SeaBIOS-D2-and-full-GNU-texts-open",
+      "next_step": "Project owner decides D2; J verifies GPL-3.0 section 6 and full GNU text/source inclusion before distribution."
+    },
+    {
+      "package_path": "licenses/noto-sans-mono-bitmap-MIT.txt",
+      "sha256": "d084589aca58e74853c2d03f8a1f7b6f3a13f1fcc4b0c451f30455da09c624b7",
+      "license_concluded": "NOASSERTION",
+      "status": "notice-and-original-text-review-open",
+      "next_step": "J checks this copied notice or text against upstream originals and the final component manifest; file owner fixes discrepancies."
+    },
+    {
+      "package_path": "manifest.json",
+      "sha256": "f72bd4e78f77ae19da0b7980a3725bac620d89c96f837e76c1ebcbe98ec23d80",
+      "license_concluded": "NOASSERTION",
+      "status": "generated-file-licence-scope-open",
+      "next_step": "J classifies the generated data's licence and source references in the final package."
+    },
+    {
+      "package_path": "volume.empty.img",
+      "sha256": "49c40c316234e2e4e4c8dd681a057b1b36611648896dcacba1794263b711c266",
+      "license_concluded": "NOASSERTION",
+      "status": "generated-file-licence-scope-open",
+      "next_step": "J classifies the generated data's licence and source references in the final package."
+    }
+  ]
+}

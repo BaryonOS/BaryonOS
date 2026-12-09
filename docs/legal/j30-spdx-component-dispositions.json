@@ -1,0 +1,558 @@
+{
+  "schema": "baryonos.j30-spdx-component-dispositions.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "package_sha256": "ba76b1becb46fefc2698af4930b9e9ff5d24fcb135b69478db181f6e2c6c7dbf",
+  "scope": "55 Cargo-reachable candidate packages; none has final image-inclusion or licence-conclusion status",
+  "entries": [
+    {
+      "spdx_id": "SPDXRef-Component-0c461702dd7574db",
+      "name": "block-protocol",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-aa6026056f323bb3",
+      "name": "boot-protocol",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-8bc59aab9d4f1767",
+      "name": "capability-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-89de226aa663c556",
+      "name": "catalog-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-a20ad2019c914a35",
+      "name": "elf-loader-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-29c68e8451ff5374",
+      "name": "kernel-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-f656cde964f2f553",
+      "name": "keyring-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-2b321c962fdeda8e",
+      "name": "nieuw-os-catalog-client",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-8acc8389232d63c7",
+      "name": "nieuw-os-display-client",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-2a10d1d786603872",
+      "name": "nieuw-os-document-session",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-768841f7f57f305d",
+      "name": "nieuw-os-graphics",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-d052904225d97625",
+      "name": "nieuw-os-input-client",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-2b5386cce67978d4",
+      "name": "nieuw-os-input-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-bc93861331e77c48",
+      "name": "nieuw-os-keyring-example",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-7e48dfbbdb2923ce",
+      "name": "nieuw-os-materiaal",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-ede59eda6d037d08",
+      "name": "nieuw-os-materiaal-app",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-92bbcb8222da2737",
+      "name": "nieuw-os-native-compositor",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-921c3a571a633da4",
+      "name": "nieuw-os-native-desktop-init",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-60234903e02ba486",
+      "name": "nieuw-os-native-input-service",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-e2d2000b0003ba3c",
+      "name": "nieuw-os-ps2",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-1dd0f6285880c92e",
+      "name": "nieuw-os-sdk-runtime",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-e55d123d5c27a66e",
+      "name": "nieuw-os-surface-protocol",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-5203f3695676d632",
+      "name": "nieuw-os-usb-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-de57f13918b28d2c",
+      "name": "nieuw-os-volume-docs-example",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-f036ebd575c16178",
+      "name": "os-kernel",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-2e31a85ab414a4b4",
+      "name": "os-loader",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-8a01700ed79a2ae4",
+      "name": "smp-lock",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-d626764a7eeb1a43",
+      "name": "ui-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-7ecc63651a1510cd",
+      "name": "virtio-blk-driver",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-bbab90d9e382c6d7",
+      "name": "virtio-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-e40c6dcef09e772e",
+      "name": "virtio-rng-driver",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-62bd6a246f775031",
+      "name": "volume-core",
+      "version": "0.1.0",
+      "kind": "project-source",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-cargo-candidates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; resolve explicit MPL file scope and contributor rights."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-918d6e61406a88db",
+      "name": "aead",
+      "version": "0.6.1",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-63b891049df00e6c",
+      "name": "block-buffer",
+      "version": "0.12.1",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-e17e62d993c1ccb9",
+      "name": "cfg-if",
+      "version": "1.0.5",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-250e3952d264ef99",
+      "name": "chacha20",
+      "version": "0.10.2",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-8f159d16d9af7a60",
+      "name": "chacha20poly1305",
+      "version": "0.11.0",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-9a4ee7ad20f62957",
+      "name": "cipher",
+      "version": "0.5.2",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-b5dadbe3649dc0b8",
+      "name": "cmov",
+      "version": "0.5.4",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-6bcba01c75677ae1",
+      "name": "cpufeatures",
+      "version": "0.3.1",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-7ab7daa16286d59f",
+      "name": "crypto-common",
+      "version": "0.2.2",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-18e6cbd311677fef",
+      "name": "ctutils",
+      "version": "0.4.7",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-9617559df875e487",
+      "name": "digest",
+      "version": "0.11.3",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-77b76709a649a4c0",
+      "name": "hybrid-array",
+      "version": "0.4.15",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-c357b60cfa957aeb",
+      "name": "inout",
+      "version": "0.2.6",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-a34a0e1bbb891fcc",
+      "name": "noto-sans-mono-bitmap",
+      "version": "0.4.0",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-e4d3e4818084d762",
+      "name": "poly1305",
+      "version": "0.9.1",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-4e0ff8c93ad71847",
+      "name": "r-efi",
+      "version": "7.2.0",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-98d67792332aa3b4",
+      "name": "rand_core",
+      "version": "0.10.1",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-b508e22a31d41d18",
+      "name": "sha2",
+      "version": "0.11.1",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-ee7c5e66681dab69",
+      "name": "typenum",
+      "version": "1.20.1",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-e403549f1379a04e",
+      "name": "universal-hash",
+      "version": "0.6.1",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-5e9981117d9637da",
+      "name": "zeroize",
+      "version": "1.9.2",
+      "kind": "registry",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-registry-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; apply D3 and verify original text and notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-ab136960c1b198f2",
+      "name": "hkdf",
+      "version": "0.13.0",
+      "kind": "vendored",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-vendored-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; review local patch obligations, D3 and original text/notice inclusion."
+    },
+    {
+      "spdx_id": "SPDXRef-Component-ce74a6f991fb3521",
+      "name": "hmac",
+      "version": "0.13.0",
+      "kind": "vendored",
+      "image_classification": "unresolved",
+      "license_concluded": "NOASSERTION",
+      "evidence": "j10-vendored-crates.json",
+      "next_step": "Prove linked inclusion or classify build-only/outside profile; review local patch obligations, D3 and original text/notice inclusion."
+    }
+  ]
+}

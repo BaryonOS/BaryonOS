@@ -21,7 +21,9 @@ use nieuw_os_nas_probe::{
 };
 use nieuw_os_nas_volume::VolumeStorage;
 use nieuw_os_sdk_runtime::{
-    entropy::EntropySource, memory, native, Error, Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
+    clock::{self, TimerCancellation, TimerRegistration, WaitOutcome},
+    entropy::EntropySource,
+    memory, native, Error, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
 };
 use volume_core::{client::Client, client::Transport, wire, Status};
 
@@ -63,6 +65,13 @@ const OTHER_USER: u64 = 12;
 /// registered with no session (14).
 const OVERVIEW: u64 = 13;
 const OVERVIEW_UNBOUND: u64 = 14;
+/// R41/FR-P01-S1 (B c7545472773): native invitation refusals on a fresh
+/// writable store: forged nonce, wrong ingress, replay and expiry.
+const INVITE_REFUSAL: u64 = 15;
+/// Invite-refusal stage: the absolute bound on one coordination wait, in
+/// monotonic ticks. It covers the 6000-tick product invitation lifetime;
+/// the kernel stage timeout (20,000 ticks) fails the boot before it.
+const REFUSAL_WAIT: u64 = 9000;
 /// Screen stages, NAS words written by the kernel manifest: the overview
 /// ingress RECV, the SEND to the screen's reply endpoint, the screen PID.
 const OVERVIEW_RECV: u64 = 496;
@@ -131,6 +140,7 @@ fn volume_faulted() -> ! {
     native::exit(4)
 }
 
+#[inline(never)]
 fn stack_mark() {
     let stack: u64;
     // SAFETY: Read the current stack register only; no memory or flags changed.
@@ -161,12 +171,14 @@ fn check(ok: bool, step: u64) {
         fail(step);
     }
 }
+#[inline(never)]
 fn bump(at: u64) {
     support::put(
         at,
         support::word(at).checked_add(1).unwrap_or_else(|| fail(90)),
     );
 }
+#[inline(never)]
 fn handle(at: u64) -> Handle {
     Handle::from_raw(support::word(at)).unwrap_or_else(|_| fail(91))
 }
@@ -200,6 +212,7 @@ fn publish_replay_token(offset: u64, token: &[u8; TOKEN_BYTES]) {
         support::put(offset + start as u64, u64::from_le_bytes(bytes));
     }
 }
+#[inline(never)]
 fn send(to: SendEndpoint, tag: u64, bytes: &[u8]) -> Result<(), Error> {
     let message = Outgoing::new(tag, bytes)?;
     for _ in 0..LIMIT {
@@ -212,6 +225,7 @@ fn send(to: SendEndpoint, tag: u64, bytes: &[u8]) -> Result<(), Error> {
     }
     Err(Error::Kernel(-13))
 }
+#[inline(never)]
 fn receive<const N: usize>(from: ReceiveEndpoint, peer: u64, tag: u64) -> Result<[u8; N], Error> {
     for _ in 0..LIMIT {
         bump(8);
@@ -255,6 +269,7 @@ impl Rpc {
         send(self.send, tag, bytes)?;
         receive(self.receive, self.peer, tag)
     }
+    #[inline(never)]
     fn call(&mut self, mut request: Frame, status: Option<NasError>) -> Frame {
         request.request = self.next;
         self.next = self.next.checked_add(1).unwrap_or_else(|| fail(92));
@@ -460,9 +475,11 @@ fn server(mode: u64) -> ! {
     }
 }
 
+#[inline(never)]
 fn notify(op: u8) {
     send(SendEndpoint::from_handle(handle(72)), COORD, &[op]).unwrap_or_else(|_| fail(20));
 }
+#[inline(never)]
 fn wait(op: u8) {
     let bytes: [u8; 1] = receive(
         ReceiveEndpoint::from_handle(handle(80)),
@@ -472,6 +489,7 @@ fn wait(op: u8) {
     .unwrap_or_else(|_| fail(21));
     check(bytes == [op], 22);
 }
+#[inline(never)]
 fn named(op: Op, namespace: [u8; 32]) -> Frame {
     let mut frame = Frame::new(op, 1);
     frame.namespace = namespace;
@@ -897,14 +915,153 @@ fn wait_guest_exit(step: u64) {
     }
     fail(step)
 }
+#[inline(never)]
 fn usage_at(rpc: &mut Rpc, index: u64, status: Option<NasError>) -> Frame {
     let mut request = Frame::new(Op::UsageAt, 1);
     request.value = index;
     rpc.call(request, status)
 }
+#[inline(never)]
 fn same_row(a: &Frame, b: &Frame) -> bool {
     (a.namespace, a.revision, a.value, a.length, a.data)
         == (b.namespace, b.revision, b.value, b.length, b.data)
+}
+
+/// Invite-refusal stage: wait for the peer's one-byte coordination message on
+/// handle 80 with `ipc_wait`, never by yield count, since the guest's expiry
+/// wait outlasts `receive`'s yield bound. Each chunk stays within the kernel
+/// wait horizon (`clock::wait_until`).
+fn wait_long(op: u8) {
+    let endpoint = ReceiveEndpoint::from_handle(handle(80));
+    let now = native::monotonic_ticks().unwrap_or_else(|_| fail(150));
+    let cancellation = TimerCancellation::new();
+    let timer = TimerRegistration::at(
+        now.checked_add(REFUSAL_WAIT).unwrap_or_else(|| fail(150)),
+        &cancellation,
+    );
+    match clock::wait_until(&[WaitCondition::receive(endpoint)], &timer) {
+        Ok(WaitOutcome::Ready(_)) => wait(op),
+        _ => fail(151),
+    }
+}
+/// The guest's `Accept` of `invitation`, as it was delivered to it.
+#[inline(never)]
+fn accept_of(invitation: &Frame) -> Frame {
+    let mut accept = named(Op::Accept, invitation.namespace);
+    accept.value = invitation.value;
+    accept.length = 32;
+    accept.data[..32].copy_from_slice(&invitation.data[..32]);
+    accept
+}
+#[inline(never)]
+fn offered(row: &Frame, invitation: &Frame) -> bool {
+    row.namespace == invitation.namespace
+        && row.data[0] == NamespaceStatus::Offered as u8
+        && row.data[4..12] == [0; 8]
+}
+
+/// R41/FR-P01-S1, administrator: two offers to the guest, A (accepted, then
+/// replayed) and B (left to expire). After each refusal the row is compared
+/// with its snapshot: nothing changed (B condition: status and state).
+fn admin_invite_refusal() -> ! {
+    let mut rpc = Rpc::new(56, 64, 160);
+    let mut create = Frame::new(Op::Invite, 1);
+    create.value = 128;
+    let a = rpc.call(create, None);
+    let mut create = Frame::new(Op::Invite, 1);
+    create.value = 128;
+    let b = rpc.call(create, None);
+    check(
+        a.namespace != b.namespace && a.data[..32] != b.data[..32],
+        152,
+    );
+    let row_a = usage_at(&mut rpc, 0, None);
+    let row_b = usage_at(&mut rpc, 1, None);
+    check(offered(&row_a, &a) && offered(&row_b, &b), 153);
+    // Wrong ingress: the guest's exact invite on the administrator ingress.
+    // The caller is the administrator user, not the owner: canonical Denied.
+    rpc.call(accept_of(&a), Some(NasError::Denied));
+    check(same_row(&usage_at(&mut rpc, 0, None), &row_a), 154);
+    for invitation in [&a, &b] {
+        send(
+            SendEndpoint::from_handle(handle(72)),
+            COORD,
+            &invitation.encode(true).unwrap_or_else(|_| fail(155)),
+        )
+        .unwrap_or_else(|_| fail(155));
+    }
+    // 1: the guest's forged-nonce Accept was refused.
+    wait(1);
+    check(same_row(&usage_at(&mut rpc, 0, None), &row_a), 156);
+    notify(2);
+    // 3: the guest accepted A once, and its replay was refused.
+    wait(3);
+    let active = usage_at(&mut rpc, 0, None);
+    check(
+        active.namespace == a.namespace
+            && active.revision == row_a.revision
+            && active.value == row_a.value
+            && active.data[0] == NamespaceStatus::Active as u8
+            && active.data[4..12] == [0; 8],
+        157,
+    );
+    // 4: B expired; only then are the final rows read.
+    wait_long(4);
+    check(same_row(&usage_at(&mut rpc, 0, None), &active), 158);
+    check(same_row(&usage_at(&mut rpc, 1, None), &row_b), 159);
+    rpc.call(Frame::new(Op::Shutdown, 1), None);
+    finish()
+}
+
+/// R41/FR-P01-S1, guest: the forged nonce, the one valid Accept, its replay,
+/// and the expiry of the separate invite B on the kernel monotonic clock.
+fn guest_invite_refusal() -> ! {
+    let mut rpc = Rpc::new(56, 64, 160);
+    let mut invitations = [Frame::new(Op::Invite, 1), Frame::new(Op::Invite, 1)];
+    for (at, invitation) in invitations.iter_mut().enumerate() {
+        let bytes = receive(
+            ReceiveEndpoint::from_handle(handle(80)),
+            support::word(168),
+            COORD,
+        )
+        .unwrap_or_else(|_| fail(160 + at as u64));
+        *invitation = Frame::decode(&bytes, true).unwrap_or_else(|_| fail(162));
+        check(invitation.op == Op::Invite, 163);
+    }
+    let [a, b] = invitations;
+    // The guest rights probes of every guest: no administrator authority.
+    rpc.call(Frame::new(Op::UsageAt, 1), Some(NasError::Denied));
+    rpc.call(named(Op::Revoke, a.namespace), Some(NasError::Denied));
+    check(
+        matches!(
+            native::receive(ReceiveEndpoint::from_handle(handle(56))),
+            Err(Error::Kernel(-5))
+        ),
+        164,
+    );
+    bump(416);
+    // Forged nonce: one byte flipped, the same namespace and expiry.
+    let mut forged = accept_of(&a);
+    forged.data[0] ^= 1;
+    rpc.call(forged, Some(NasError::Denied));
+    notify(1);
+    wait(2);
+    rpc.call(accept_of(&a), None);
+    // Replay of the accepted invite: the row is Active, so Denied.
+    rpc.call(accept_of(&a), Some(NasError::Denied));
+    notify(3);
+    // Expiry (B option b): sleep on the same monotonic clock the NAS reads,
+    // then present B intact. `accept` checks `now >= expires`.
+    let cancellation = TimerCancellation::new();
+    match clock::sleep_until(&TimerRegistration::at(b.value, &cancellation)) {
+        Ok(WaitOutcome::TimedOut) => {}
+        _ => fail(165),
+    }
+    let observed = native::monotonic_ticks().unwrap_or_else(|_| fail(166));
+    check(observed >= b.value, 167);
+    rpc.call(accept_of(&b), Some(NasError::Expired));
+    notify(4);
+    finish()
 }
 
 /// P04 box 2 (LP-21): the read-only screen in the administrator session. Its
@@ -1186,7 +1343,7 @@ fn guest_resume(resume: bool) -> ! {
 pub extern "C" fn nas_main() -> ! {
     native::check_abi().unwrap_or_else(|_| fail(97));
     let mode = support::word(112);
-    if mode > OVERVIEW_UNBOUND {
+    if mode > INVITE_REFUSAL {
         fail(98);
     }
     let recover = matches!(mode, COLD | REPAIR | REVOKE_REPAIR);
@@ -1202,6 +1359,8 @@ pub extern "C" fn nas_main() -> ! {
         (3, FAULT_PURGE | FAULT_COMMIT) => guest_fault(),
         (4, OVERVIEW) => screen(),
         (4, OVERVIEW_UNBOUND) => screen_unbound(),
+        (0, INVITE_REFUSAL) => admin_invite_refusal(),
+        (3, INVITE_REFUSAL) => guest_invite_refusal(),
         (0, _) => admin(recover),
         (1, _) => server(mode),
         (3, _) => guest(recover),
