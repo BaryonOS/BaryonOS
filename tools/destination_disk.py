@@ -178,6 +178,11 @@ def mount(area: bytes, sectors: int, unreadable: frozenset | set = frozenset()) 
     copies = [check_copy(raw, sectors) for raw in raws]
     result["copies"] = [{"slot": SLOTS[i], "valid": c is not None, "reason": why,
                          "sequence": c["sequence"] if c else None} for i, (c, why) in enumerate(copies)]
+    # S09-CATALOG-V2 I1 (owner V2): the destination magic with a version above
+    # this one in either slot refuses the mount, whatever its checksum, so a
+    # v1 writer never selects its twin and overwrites a future-version copy.
+    if any(raw[:len(MAGIC)] == MAGIC and struct.unpack_from("<H", raw, 8)[0] > VERSION for raw in raws):
+        return dict(result, state="corrupt", reason="future-version copy")
     valid = [i for i, (c, _) in enumerate(copies) if c is not None]
     if len(valid) == 1:
         chosen = valid[0]

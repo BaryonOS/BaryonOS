@@ -16,6 +16,8 @@ use nieuw_os_tpm_crb::{
     codec::{self, Request, Response},
     transport::{self, Effect, Failure, Fault, Io, IoError, Poll, Register, Ticket, Transport},
 };
+#[cfg(feature = "test-tpm-s7-anchor-extend")]
+use update_core::anchor;
 
 const WINDOW: u64 = 0x3f180000;
 /// REL-05 S7 domain 0 (`anchor_domain(0)`) after genesis. Kernel copies of the
@@ -30,12 +32,24 @@ const ANCHOR_WRITTEN_NAME: [u8; 34] = [
     0x38, 0x97, 0x54, 0x07, 0x83, 0x00, 0x34, 0x0b, 0xdc, 0xb3, 0x76, 0x4d, 0x0b, 0x51, 0x60, 0x8d,
     0x1f, 0x6d,
 ];
-/// Anchor operations the slice 1 probe sends to the TPM per boot.
-#[cfg(feature = "native-tpm-s7-anchor")]
+/// Anchor operations the selected S7 TEST probe sends to the TPM per boot.
+#[cfg(all(
+    feature = "native-tpm-s7-anchor",
+    not(feature = "test-tpm-s7-anchor-ambiguous")
+))]
 const SERVE_PLAN: u64 = 1;
+/// The ambiguous extend, the caller's naive retry and one fresh read.
+#[cfg(feature = "test-tpm-s7-anchor-ambiguous")]
+const SERVE_PLAN: u64 = 3;
+/// Fault injection is armed for the first NV_Extend of the boot only.
+#[cfg(feature = "test-tpm-s7-anchor-ambiguous")]
+static AMBIGUOUS_ARMED: AtomicBool = AtomicBool::new(true);
 /// Fail-closed backstop for the serve exit, well below the wait fixture's 2000 ticks.
 #[cfg(feature = "native-tpm-s7-anchor")]
 const SERVE_TICK_CAP: u64 = 1_500;
+/// TCG TPM 2.0 Part 2: TPM_RC_NV_RATE = RC_WARN (0x900) + 0x020.
+#[cfg(feature = "test-tpm-s7-anchor-extend")]
+const TPM_RC_NV_RATE: u32 = 0x920;
 const LIMIT: u64 = 50;
 static CLAIMED: AtomicBool = AtomicBool::new(false);
 static QUARANTINED: AtomicBool = AtomicBool::new(false);
@@ -145,6 +159,10 @@ enum Step {
     AnchorPublic(Ticket, Work),
     #[cfg(feature = "native-tpm-s7-anchor")]
     AnchorValue(Ticket, Work),
+    #[cfg(feature = "test-tpm-s7-anchor-extend")]
+    AnchorExtend(Ticket, Work),
+    #[cfg(feature = "test-tpm-s7-anchor-extend")]
+    AnchorReadback(Ticket, Work),
 }
 
 struct Runtime {
@@ -325,6 +343,10 @@ pub fn poll(now: u64) {
         Step::AnchorPublic(ticket, work) => Ok(anchor_public(r, ticket, work, now, deadline)),
         #[cfg(feature = "native-tpm-s7-anchor")]
         Step::AnchorValue(ticket, work) => Ok(anchor_value(r, ticket, work, now)),
+        #[cfg(feature = "test-tpm-s7-anchor-extend")]
+        Step::AnchorExtend(ticket, work) => Ok(anchor_extended(r, ticket, work, now, deadline)),
+        #[cfg(feature = "test-tpm-s7-anchor-extend")]
+        Step::AnchorReadback(ticket, work) => Ok(anchor_readback(r, ticket, work, now)),
     };
     r.step = outcome.unwrap_or_else(|error| failure(error));
 }
@@ -399,6 +421,71 @@ fn anchor_read_checked(state: &State, slot: usize, args: [u64; 6]) -> Result<u64
     }
 }
 
+/// TEST-only domain-0 compare-and-extend. Phase 0 copies the contiguous
+/// 64-byte input after resolving the live ANCHOR capability; phase 1 consumes
+/// only a ticket.
+#[cfg(feature = "test-tpm-s7-anchor-extend")]
+pub(super) fn anchor_extend(state: &State, slot: usize, args: [u64; 6]) -> (i64, u64) {
+    match anchor_extend_checked(state, slot, args) {
+        Ok(value) => (0, value),
+        Err(error) => (error.code(), 0),
+    }
+}
+
+#[cfg(feature = "test-tpm-s7-anchor-extend")]
+fn anchor_extend_checked(state: &State, slot: usize, args: [u64; 6]) -> Result<u64, Error> {
+    let phase = args[4];
+    if args[5] != 0 || phase > 1 {
+        return Err(Error::Invalid);
+    }
+    if phase == 0 {
+        if args[3] != 0 {
+            return Err(Error::Invalid);
+        }
+        if args[2] != 64 {
+            return Err(Error::MessageSize);
+        }
+    }
+    if phase == 1 && (args[2] != 0 || args[3] != 0) {
+        return Err(Error::Invalid);
+    }
+    let pid = state.processes[slot].pid;
+    let (domain, object_key) = super::m4::engine().check_anchor(pid, args[0])?;
+    if domain != 0 {
+        return Err(Error::Access);
+    }
+    let authority = Authority {
+        pid,
+        handle: args[0],
+        domain,
+        object_key,
+    };
+    let now = state.ticks;
+    if phase == 1 {
+        return runtime()
+            .mailboxes
+            .collect(authority, Operation::Extend, args[1], now, |_| Ok(()));
+    }
+
+    let r = runtime();
+    if r.served >= SERVE_PLAN || matches!(r.step, Step::Release(_) | Step::Complete | Step::Absent)
+    {
+        return Err(Error::Closed);
+    }
+
+    // The entire range must be caller-owned and readable before either digest
+    // enters the private mailbox. No user pointer survives this call.
+    let input_plan = super::m4::plan(state, slot, args[1], 64, false)?;
+    let input = super::m4::read_plan(&input_plan);
+    let mut expected = [0u8; 32];
+    let mut store = [0u8; 32];
+    expected.copy_from_slice(&input[..32]);
+    store.copy_from_slice(&input[32..64]);
+    r.mailboxes.reap(now, is_live);
+    r.mailboxes
+        .submit(authority, AnchorRequest::Extend { expected, store }, now)
+}
+
 /// The exit follows the plan, not the apps' exits; the tick cap fails closed in finish().
 #[cfg(feature = "native-tpm-s7-anchor")]
 fn serve(r: &mut Runtime, now: u64, deadline: u64) -> Step {
@@ -413,8 +500,11 @@ fn serve(r: &mut Runtime, now: u64, deadline: u64) -> Step {
     let Some(work) = r.mailboxes.begin(0, now, is_live) else {
         return Step::Serve;
     };
-    // Slice 1 claims only 0xB0, so no other operation can be queued.
-    if work.request != AnchorRequest::Read {
+    // Only read, or the opt-in TEST compare-and-extend, reaches the TPM.
+    if !matches!(work.request, AnchorRequest::Read)
+        && !(cfg!(feature = "test-tpm-s7-anchor-extend")
+            && matches!(work.request, AnchorRequest::Extend { .. }))
+    {
         fail(b"ANCHOR_OPERATION");
     }
     let mut bytes = [0u8; codec::MAX_COMMAND];
@@ -475,7 +565,126 @@ fn anchor_value(r: &mut Runtime, ticket: Ticket, work: Work, now: u64) -> Step {
         Ok(Poll::Complete(Response::Data { len: 32, bytes })) => {
             let mut value = [0u8; 32];
             value.copy_from_slice(&bytes[..32]);
+            #[cfg(feature = "test-tpm-s7-anchor-extend")]
+            if let AnchorRequest::Extend { expected, store } = work.request {
+                if value != expected {
+                    return settle(r, work, now, Completion::Failed(AnchorFailure::Conflict));
+                }
+                // KERNEL/IF0 remains held from the compare through command
+                // submission. Charge the per-domain budget before this one
+                // irreversible attempt, never on a stale expected value.
+                if let Err(error) = r.mailboxes.may_submit_extend(work, now, is_live) {
+                    return settle(r, work, now, Completion::Failed(error));
+                }
+                let event = anchor::extend_event(0, &store);
+                let mut bytes = [0u8; codec::MAX_COMMAND];
+                let auth = codec::Password::new(&[]).unwrap_or_else(|_| fail(b"ENCODE"));
+                let command = codec::encode(
+                    Request::NvExtend {
+                        index: anchor_index(),
+                        auth,
+                        data: &event,
+                    },
+                    &mut bytes,
+                )
+                .unwrap_or_else(|_| fail(b"ENCODE"));
+                // TEST fault injection: a one-tick deadline lets the transport's
+                // own timeout path discard the response of an executed command.
+                let ticks = if cfg!(feature = "test-tpm-s7-anchor-ambiguous") && ambiguous_armed() {
+                    1
+                } else {
+                    LIMIT
+                };
+                let deadline = now
+                    .checked_add(ticks)
+                    .unwrap_or_else(|| fail(b"CLOCK_OVERFLOW"));
+                return Step::AnchorExtend(
+                    r.transport
+                        .execute(&command, now, deadline, 10)
+                        .unwrap_or_else(|error| failure(error)),
+                    work,
+                );
+            }
             settle(r, work, now, Completion::Value(value))
+        }
+        Ok(Poll::Complete(_)) => settle(r, work, now, Completion::Failed(AnchorFailure::Corrupt)),
+        Err(error) => settle(r, work, now, unavailable(error)),
+    }
+}
+
+/// A lost or ambiguous NV_Extend response is never retried. The next explicit
+/// read determines whether the TPM advanced; success requires a second read.
+#[cfg(feature = "test-tpm-s7-anchor-extend")]
+fn anchor_extended(r: &mut Runtime, ticket: Ticket, work: Work, now: u64, deadline: u64) -> Step {
+    match r.transport.poll(ticket, now) {
+        Ok(Poll::Pending) => Step::AnchorExtend(ticket, work),
+        Ok(Poll::Complete(Response::Empty)) => {
+            let mut bytes = [0u8; codec::MAX_COMMAND];
+            let auth = codec::Password::new(&[]).unwrap_or_else(|_| fail(b"ENCODE"));
+            let command = codec::encode(
+                Request::NvRead {
+                    index: anchor_index(),
+                    auth,
+                    size: 32,
+                    offset: 0,
+                },
+                &mut bytes,
+            )
+            .unwrap_or_else(|_| fail(b"ENCODE"));
+            Step::AnchorReadback(
+                r.transport
+                    .execute(&command, now, deadline, 10)
+                    .unwrap_or_else(|error| failure(error)),
+                work,
+            )
+        }
+        Ok(Poll::Complete(_)) => settle(r, work, now, Completion::Failed(AnchorFailure::Corrupt)),
+        Err(error)
+            if error.effect == Effect::Completed && error.fault == Fault::Tpm(TPM_RC_NV_RATE) =>
+        {
+            settle(r, work, now, Completion::Failed(AnchorFailure::RateLimited))
+        }
+        // A run-time timeout or cancellation leaves the transport ready but the
+        // TPM effect unknown: the extend may have been applied. Report
+        // Unavailable and never resubmit; the caller's next read reconciles.
+        Err(error)
+            if error.effect == Effect::Unknown
+                && matches!(error.fault, Fault::Timeout | Fault::Cancelled) =>
+        {
+            serial::write(b"TPMCRB:ANCHOR_EXTEND_UNKNOWN\n");
+            settle(r, work, now, Completion::Failed(AnchorFailure::Unavailable))
+        }
+        Err(error) => settle(r, work, now, unavailable(error)),
+    }
+}
+
+#[cfg(feature = "test-tpm-s7-anchor-extend")]
+fn ambiguous_armed() -> bool {
+    #[cfg(feature = "test-tpm-s7-anchor-ambiguous")]
+    {
+        AMBIGUOUS_ARMED.swap(false, Ordering::AcqRel)
+    }
+    #[cfg(not(feature = "test-tpm-s7-anchor-ambiguous"))]
+    {
+        false
+    }
+}
+
+#[cfg(feature = "test-tpm-s7-anchor-extend")]
+fn anchor_readback(r: &mut Runtime, ticket: Ticket, work: Work, now: u64) -> Step {
+    match r.transport.poll(ticket, now) {
+        Ok(Poll::Pending) => Step::AnchorReadback(ticket, work),
+        Ok(Poll::Complete(Response::Data { len: 32, bytes })) => {
+            let AnchorRequest::Extend { expected, store } = work.request else {
+                fail(b"ANCHOR_OPERATION");
+            };
+            let expected_after = anchor::chain_after(0, &expected, &store);
+            let completion = if bytes[..32] == expected_after[..] {
+                Completion::Extended
+            } else {
+                Completion::Failed(AnchorFailure::Corrupt)
+            };
+            settle(r, work, now, completion)
         }
         Ok(Poll::Complete(_)) => settle(r, work, now, Completion::Failed(AnchorFailure::Corrupt)),
         Err(error) => settle(r, work, now, unavailable(error)),

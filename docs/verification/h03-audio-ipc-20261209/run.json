@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "source_commit": "449b3b6059a3e7f6d850f7b0df7e78463e3956e4",
+  "source_fingerprint_version": 3,
+  "source_sha256": "65d193476ef23b709150f10e3ad76a333797f2c83c7b97a0405b0ceb0d279ad7",
+  "kernel_feature": "test-h03-audio-ipc",
+  "runner": "tools/run_h03_audio.py --case ipc",
+  "profile": "pc-q35-10.0/qemu64/TCG/1CPU/256MiB",
+  "qemu_version": "10.2.1",
+  "started_utc": "2026-12-09T08:35:50.438398+00:00",
+  "duration_s": 1.2581884649998756,
+  "observed_markers": [
+    "BOOT:EBS_OK",
+    "KERNEL:ENTRY",
+    "BOOTINFO:OK",
+    "KS-01:PASS",
+    "KS-02:PASS",
+    "ACPI:UNAVAILABLE:NO_DMAR",
+    "DEVICE-EXECUTION:BLOCKED:ADAPTER_ABSENT",
+    "KS-03:PASS",
+    "M2:PASS",
+    "H03:BOOTSTRAP:PASS",
+    "H03:IPC:MANIFEST:PASS",
+    "H03:IPC:BROKER:PASS",
+    "H03:IPC:REFUSE:C0:L0:PASS",
+    "H03:IPC:REFUSE:C0:L1:PASS",
+    "H03:IPC:REFUSE:C1:L0:PASS",
+    "H03:IPC:REFUSE:C1:L1:PASS",
+    "H03:IPC:CE2_DERIVED:PASS",
+    "H03:IPC:ORDINARY_TRANSFER:PASS",
+    "H03:IPC:CE1_CLOSED:PASS",
+    "H03:IPC:EXIT_REVOKED:PASS",
+    "H03:IPC:CLEANUP:PASS",
+    "H03:IPC:PASS"
+  ],
+  "exact_marker_sequence_passed": true,
+  "raw_qemu_exit": 33,
+  "expected_exit": 33,
+  "timed_out": false,
+  "artifact_binding_passed": true,
+  "passed": true,
+  "artifact_sha256": {
+    "kernel": "32752f41a15b75f78b1d7bdfa993253aa7608eeda13f44b3834c3be3931b9293",
+    "loader": "0065fdf6899b18282f517e265d33db97743126f744f0e0bc9accf2c09e274625",
+    "ovmf_code": "0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730",
+    "ovmf_vars_template": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+  },
+  "user_elf_sha256": {
+    "app_sha256": "13ba9413f8fc0c59e7df04a52ed64bccf9284ee3fb5da59e92d9e2fac1314269",
+    "service_sha256": "8b30ad011664f06659f07ca7cca37ac13a44cc742281affcb355a9ac5df571c5",
+    "ipc_sha256": "1ba5bbba7e386e145e7ac88a2d83934f62887d31c3ec22fc4bcca108b810e434"
+  },
+  "raw_serial_sha256": "48aa4d0560a5ba186f9dd40426573c3ebd605b971ca8e1541f90c9f150f1af03",
+  "raw_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "controls": [
+    {
+      "case": "bootstrap",
+      "kernel_feature": "test-h03-audio-bootstrap",
+      "source_sha256": "65d193476ef23b709150f10e3ad76a333797f2c83c7b97a0405b0ceb0d279ad7",
+      "passed": true,
+      "raw_qemu_exit": 33,
+      "kernel_sha256": "848ca87ae00dfba770774544a66175f39e856b0971b0effd532ad054b4b11d48"
+    },
+    {
+      "case": "normal",
+      "kernel_feature": "native-sdk-app",
+      "source_sha256": "65d193476ef23b709150f10e3ad76a333797f2c83c7b97a0405b0ceb0d279ad7",
+      "passed": true,
+      "raw_qemu_exit": 33,
+      "kernel_sha256": "b0138ffac634dc549bac0bbce04adf33f7e398c31582d84c0fb84ead0852d53a"
+    }
+  ]
+}

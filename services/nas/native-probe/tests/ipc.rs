@@ -49,9 +49,9 @@ fn context(binding: &LocalBinding, admin: bool) -> RequestContext<'_> {
             Ingress::Guest
         },
         sender: if admin {
-            binding.admin_pid
+            binding.admin_pid()
         } else {
-            binding.guest_pid
+            binding.guest_pid()
         },
         now: 100,
         recover: false,
@@ -578,6 +578,19 @@ fn screen_session(pid: u64) -> Option<[u64; 5]> {
         13 => Some([2 << 32 | 1, ADMIN_USER, 1, 0, 0]),
         _ => None,
     }
+}
+
+#[test]
+fn unbound_viewer_rejects_zero_sender() {
+    let binding = LocalBinding::new(11, 12).unwrap();
+    assert_eq!(
+        binding.caller(Ingress::Viewer, 0).err(),
+        Some(Error::Denied)
+    );
+    assert_eq!(
+        binding.caller(Ingress::Viewer, 13).err(),
+        Some(Error::Denied)
+    );
 }
 
 #[test]
