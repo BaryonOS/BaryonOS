@@ -194,3 +194,67 @@ fn blank_area_over_data_is_never_auto_formatted() {
     assert_eq!(h.disk.writes, 0);
     assert_eq!(h.disk.durable, before);
 }
+
+/// B-W1-1 (a): with a v2-sourced mount, every opcode on the control lane
+/// and on export, verify and restore lanes, plus a full CREATE, APPEND and
+/// SEAL attempt, leaves the device unwritten. Kills: the gate refusal or
+/// the commit-path refusal alone missing an admitted write.
+#[test]
+fn v2_mount_admits_no_device_write_for_any_opcode() {
+    let (base, lower, e1) = two_entries();
+    let copy = upgraded(&lower, lower.sequence + 1);
+    let mut image = base;
+    put_copy(&mut image, 0, &copy);
+    let mut h = H::cold(image.clone());
+    assert_eq!(h.bind(1, wire::BIND_EXPORT, 0), Status::Ok);
+    assert_eq!(h.bind(2, wire::BIND_VERIFY, e1), Status::Ok);
+    assert_eq!(h.bind(3, wire::BIND_RESTORE, e1), Status::Ok);
+    for operation in 0..=15u16 {
+        let mut header = req(operation);
+        header.entry = e1;
+        h.control(header, &[]);
+        for lane in 1..4 {
+            h.portal(lane, header, &[1; 64]);
+        }
+    }
+    let mut create = req(wire::CREATE);
+    create.name_length = 1;
+    assert_ne!(h.portal(1, create, b"z").status, Status::Ok);
+    assert_ne!(h.append(1, 1, 0, &[7; 64]).status, Status::Ok);
+    assert_ne!(h.seal(1, 1, 64).status, Status::Ok);
+    assert_eq!(h.disk.writes, 0);
+    assert_eq!(h.disk.durable, image);
+}
+
+/// B-W1-1 (b): a torn v2 copy beside a valid v1 copy mounts the v1 copy,
+/// and the next commit targets the torn slot first; with the mirror write
+/// cut off, the v1 copy stays byte-identical. Kills: a commit that writes
+/// the valid slot first after this mount.
+#[test]
+fn torn_v2_mount_commits_into_the_torn_slot_first() {
+    let (base, lower, _) = two_entries();
+    let mut torn = upgraded(&lower, lower.sequence + 1);
+    torn[2047] ^= 1;
+    for slot in 0..2usize {
+        let mut image = base.clone();
+        put_copy(&mut image, slot, &torn);
+        let kept = copy_of(&image, 1 - slot);
+        let mut h = H::cold(image);
+        assert_eq!(h.svc.state(), State::Mounted, "slot {slot}");
+        let other = (1 - slot) as u64 * catalog::COPY_SECTORS;
+        h.disk.fault(move |op, _| match op {
+            Op::Write(sector) if (other..other + catalog::COPY_SECTORS).contains(&sector) => {
+                Some(Fault::code(-12))
+            }
+            _ => None,
+        });
+        assert_eq!(h.bind(1, wire::BIND_EXPORT, 0), Status::Ok);
+        let bytes = archive(3, 1, 200, 9);
+        let entry = h.write_all(1, &bytes);
+        assert_ne!(h.seal(1, entry, bytes.len() as u64).status, Status::Ok);
+        h.disk.fault = None;
+        assert_eq!(copy_of(&h.disk.durable, 1 - slot), kept, "slot {slot}");
+        let written = catalog::decode(&copy_of(&h.disk.durable, slot), SECTORS).unwrap();
+        assert_eq!(written.sequence, lower.sequence + 1, "slot {slot}");
+    }
+}

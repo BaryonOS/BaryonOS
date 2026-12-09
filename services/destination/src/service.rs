@@ -703,9 +703,10 @@ impl Service {
         };
         // Steps 4-5: target slot, barrier 2, other slot, barrier 3.
         let target = self.selection.target();
-        let written = write_copy(env.broker, target, &bytes)
+        let written = self
+            .write_copy(env.broker, target, &bytes)
             .and_then(|()| device::flush(env.broker))
-            .and_then(|()| write_copy(env.broker, 1 - target, &bytes))
+            .and_then(|()| self.write_copy(env.broker, 1 - target, &bytes))
             .and_then(|()| device::flush(env.broker));
         if written.is_err() {
             return Err(self.catalog_failure(env.broker, lane, writing.id, &committed, &checked));
@@ -857,6 +858,25 @@ impl Service {
 
     /// FORMAT of a blank scope only (2.6): full-scope read first, then copy A,
     /// flush, copy B, flush. A write or flush failure is the failed-mount state.
+    /// The only catalog write path. B-W1-1: a v2-mounted catalog is never
+    /// overwritten with a v1 copy, whatever the gate admitted.
+    fn write_copy<B: Broker>(
+        &self,
+        broker: &mut B,
+        slot: usize,
+        bytes: &[u8; COPY],
+    ) -> Result<(), Status> {
+        if self.v2_mounted {
+            return Err(Status::Access);
+        }
+        for index in 0..COPY_SECTORS as usize {
+            let mut sector = [0; SECTOR];
+            sector.copy_from_slice(&bytes[index * SECTOR..(index + 1) * SECTOR]);
+            device::write_catalog(broker, slot as u64 * COPY_SECTORS + index as u64, &sector)?;
+        }
+        Ok(())
+    }
+
     fn format<B: Broker, V: Verifier, E: Entropy>(
         &mut self,
         env: &mut Env<'_, B, V, E>,
@@ -874,9 +894,10 @@ impl Service {
         let fresh = Catalog::formatted(id, self.scope);
         let bytes = fresh.encode();
         let mut broker = device::Watch::new(&mut *env.broker);
-        let written = write_copy(&mut broker, 0, &bytes)
+        let written = self
+            .write_copy(&mut broker, 0, &bytes)
             .and_then(|()| device::flush(&mut broker))
-            .and_then(|()| write_copy(&mut broker, 1, &bytes))
+            .and_then(|()| self.write_copy(&mut broker, 1, &bytes))
             .and_then(|()| device::flush(&mut broker));
         if let Err(status) = written {
             self.state = State::Failed {
@@ -904,15 +925,6 @@ fn permitted(binding: &Binding, h: &Header) -> bool {
         (Kind::Verify, wire::VERIFY) | (Kind::Restore, wire::READ) => h.entry == binding.entry,
         _ => false,
     }
-}
-
-fn write_copy<B: Broker>(broker: &mut B, slot: usize, bytes: &[u8; COPY]) -> Result<(), Status> {
-    for index in 0..COPY_SECTORS as usize {
-        let mut sector = [0; SECTOR];
-        sector.copy_from_slice(&bytes[index * SECTOR..(index + 1) * SECTOR]);
-        device::write_catalog(broker, slot as u64 * COPY_SECTORS + index as u64, &sector)?;
-    }
-    Ok(())
 }
 
 /// Stream an extent through the verifier. Returns the summary, the last
