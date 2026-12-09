@@ -3,7 +3,7 @@
 //! Host slice: the machine is generic over the authenticated link, so host
 //! tests drive every refusal row; the native binding later supplies Rustls over
 //! one NET1 session. A token value grants nothing: every use is checked against
-//! the kernel-authenticated owner, the service epoch and a per-open serial.
+//! the kernel-authenticated owner, the service epoch and a per-open sequence.
 //! Client role only; `accept` waits for a NET1 inbound listen.
 
 use crate::profile::{p3::PeerPin, Refusal};
@@ -158,7 +158,7 @@ pub trait Policy {
 
 struct Slot<L> {
     owner: u64,
-    serial: u32,
+    sequence: u32,
     record: NonZeroU64,
     pin: PeerPin,
     link: Option<L>,
@@ -192,7 +192,7 @@ pub struct Service<C: Connector, P> {
     epoch: NonZeroU64,
     owners: Vec<u64>,
     slots: Vec<Option<Slot<C::Link>>>,
-    serial: u32,
+    sequence: u32,
     connector: C,
     policy: P,
 }
@@ -211,7 +211,7 @@ impl<C: Connector, P: Policy> Service<C, P> {
             epoch,
             owners: owners.to_vec(),
             slots,
-            serial: 0,
+            sequence: 0,
             connector,
             policy,
         }
@@ -234,7 +234,9 @@ impl<C: Connector, P: Policy> Service<C, P> {
         self.slots
             .get_mut(index)
             .and_then(Option::as_mut)
-            .filter(|slot| slot.owner == owner && u64::from(slot.serial) == token.id & 0xffff_ffff)
+            .filter(|slot| {
+                slot.owner == owner && u64::from(slot.sequence) == token.id & 0xffff_ffff
+            })
             .ok_or(Status::InvalidToken)
     }
 
@@ -268,17 +270,17 @@ impl<C: Connector, P: Policy> Service<C, P> {
             .iter()
             .position(Option::is_none)
             .ok_or(Status::Busy)?;
-        let serial = self.serial.checked_add(1).ok_or(Status::Busy)?;
+        let sequence = self.sequence.checked_add(1).ok_or(Status::Busy)?;
         let link = self
             .connector
             .connect(record, &peer)
             .ok_or(Status::Refused)?;
         // A refused gate drops the link; nothing was written or read on it.
         link.gate(peer.pin).map_err(|_| Status::Refused)?;
-        self.serial = serial;
+        self.sequence = sequence;
         self.slots[index] = Some(Slot {
             owner,
-            serial,
+            sequence,
             record,
             pin: peer.pin,
             link: Some(link),
@@ -286,7 +288,7 @@ impl<C: Connector, P: Policy> Service<C, P> {
         });
         let token = Token {
             epoch: self.epoch.get(),
-            id: (index as u64) << 32 | u64::from(serial),
+            id: (index as u64) << 32 | u64::from(sequence),
         };
         let principal = Principal {
             peer_record: record,
