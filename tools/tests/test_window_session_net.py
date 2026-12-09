@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Host tests for the window-session network smoke verdict; no QEMU or native evidence."""
+from __future__ import annotations
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import run_window_session_net as runner  # noqa: E402
+
+
+def record(**fields: int) -> bytes:
+    values = {**runner.EXPECTED, **fields}
+    body = b"".join(b"NET:STATUS:%s:%020d\n" % (key.encode(), value) for key, value in values.items())
+    return b"NET:STATUS:BEGIN\n" + body + b"NET:STATUS:END\n"
+
+
+MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n"
+STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
+
+
+class Verdict(unittest.TestCase):
+    def test_expected_lease_after_startup_record_passes(self):
+        serial = MANIFESTS + STARTING + record()
+        self.assertEqual(runner.evaluate(serial), (True, None))
+        self.assertEqual(runner.records(serial)[-1]["IPV4"], 0x0A00020F)
+
+    def test_missing_manifest_marker_fails(self):
+        for missing in (b"NET:MANIFEST:PASS\n", b"WINDOW:MANIFEST:PASS\n"):
+            serial = MANIFESTS.replace(missing, b"") + record()
+            self.assertFalse(runner.evaluate(serial)[0])
+
+    def test_failure_marker_wins_over_a_good_record(self):
+        for marker in (b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n", b"NET:FAIL:X\n", b"NETSVC:FAIL:TIMEOUT\n"):
+            passed, error = runner.evaluate(MANIFESTS + record() + marker)
+            self.assertFalse(passed)
+            self.assertIn("FAIL", error)
+
+    def test_no_lease_fails(self):
+        self.assertEqual(runner.evaluate(MANIFESTS + STARTING), (False, "no lease record"))
+
+    def test_first_lease_must_match_exactly(self):
+        for wrong in (dict(GATEWAY=0), dict(IPV4=0x0A000210), dict(PREFIX=16), dict(NIC=0), dict(WITHDRAWALS=1)):
+            self.assertFalse(runner.evaluate(MANIFESTS + record(**wrong) + record())[0], wrong)
+
+    def test_truncated_record_is_ignored(self):
+        serial = MANIFESTS + record()[:-len(b"NET:STATUS:END\n")]
+        self.assertEqual(runner.records(serial), [])
+        self.assertFalse(runner.evaluate(serial)[0])
+
+    def test_network_stays_inside_qemu_user_networking(self):
+        netdevs = [runner.NETWORK[i + 1] for i, item in enumerate(runner.NETWORK) if item == "-netdev"]
+        self.assertEqual(netdevs, ["user,id=net0,restrict=off,ipv6=off"])
+        self.assertNotIn("hostfwd", " ".join(runner.NETWORK))
+
+
+if __name__ == "__main__":
+    unittest.main()

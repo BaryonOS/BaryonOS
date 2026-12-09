@@ -7,6 +7,9 @@ use capability_core::{
     BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
+#[cfg(feature = "native-window-session-net")]
+#[path = "window_net.rs"]
+mod net;
 #[path = "window_retirement.rs"]
 mod retirement;
 
@@ -18,6 +21,12 @@ const COMP: usize = 4;
 const SOURCE: usize = 5;
 const POLICY: usize = 6;
 const CALC: usize = 7;
+/// Boot slots: the eight roles, plus the resident network service when enabled.
+const SLOTS: usize = if cfg!(feature = "native-window-session-net") {
+    9
+} else {
+    8
+};
 const APPS: [usize; 2] = [MATERIAL, CALC];
 const GROUP: [usize; 3] = [COMP, SOURCE, POLICY];
 const GROUP_IMAGE: u32 = 0x5749_4e31;
@@ -167,6 +176,8 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         SOURCE => include_bytes!(env!("NOS_INPUT_SOURCE_ELF")),
         POLICY => include_bytes!(env!("NOS_INPUT_POLICY_ELF")),
         CALC => include_bytes!(env!("NOS_CALCULATOR_ELF")),
+        #[cfg(feature = "native-window-session-net")]
+        net::NET => NETWORK_SERVICE_ELF,
         _ => panic!("window manifest image outside fixed roles"),
     }
 }
@@ -200,7 +211,10 @@ fn close_recorded(e: &mut Engine, pid: u64, handle: u64) {
 
 pub(super) fn manifest(s: &mut State) {
     require(
-        s.amount == MAX && s.processes[..8].iter().all(|p| p.status != Status::Dead),
+        s.amount == MAX
+            && s.processes[..SLOTS]
+                .iter()
+                .all(|p| p.status != Status::Dead),
         b"BOOT_PROCESSES",
     );
     let [init, key, volume, app, _, _, _, calc] = core::array::from_fn(|i| s.processes[i].pid);
@@ -364,9 +378,11 @@ pub(super) fn manifest(s: &mut State) {
         put(s, INIT, at, value);
     }
     construct_group(s);
+    #[cfg(feature = "native-window-session-net")]
+    net::manifest(s);
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
     runtime().baseline = s.free_count()
-        + s.processes[..8]
+        + s.processes[..SLOTS]
             .iter()
             .map(|p| {
                 p.count + p.kernel_frames.len() + p.paging.as_ref().unwrap().owned_table_count()
@@ -884,6 +900,8 @@ fn snapshots(s: &State) {
 pub(super) fn poll(s: &mut State) {
     keyring::broker_tick(s);
     m5::broker_tick(s);
+    #[cfg(feature = "native-window-session-net")]
+    net::poll(s);
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
     if r.sample_tick != s.ticks {
@@ -981,6 +999,8 @@ pub(super) fn poll(s: &mut State) {
             serial::write(b"WINDOW:CLIENT_MODE:READ_ONLY:PASS\n");
         }
     }
+    #[cfg(feature = "native-window-session-net")]
+    net::finish(s);
     for role in [COMP, SOURCE, POLICY, KEY, VOLUME] {
         if s.processes[role].status != Status::Dead {
             let pid = s.processes[role].pid;

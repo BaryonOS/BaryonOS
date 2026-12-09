@@ -73,7 +73,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertIn("-S", arguments)
         self.assertEqual(arguments[arguments.index("-nic") + 1], "none")
 
-    def window_profile(self):
+    def window_profile(self, feature=None):
         kernel = bytearray(b"window-kernel")
         apps = []
         for name in package.WINDOW_APP_NAMES:
@@ -82,7 +82,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
             (self.apps_dir / (name + ".elf")).write_bytes(data)
             apps.append({"name": name, "sha256": hashlib.sha256(data).hexdigest(), "elf": {"name": name}})
         (self.esp / "kernel.elf").write_bytes(kernel)
-        self.manifest.update(kernel_feature=package.WINDOW_PROFILE, loader_feature="desktop-mode")
+        self.manifest.update(kernel_feature=feature or package.WINDOW_PROFILE, loader_feature="desktop-mode")
         self.manifest["kernel"] = {"sha256": hashlib.sha256(kernel).hexdigest()}
         self.manifest["materiaal"]["apps"] = apps
         self.save_manifest()
@@ -115,6 +115,16 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertEqual(result["kernel_feature"], package.WINDOW_PROFILE)
         self.assertEqual(result["loader_feature"], "desktop-mode")
         self.assertEqual([app["name"] for app in result["materiaal"]["apps"]], list(package.WINDOW_APP_NAMES))
+
+    def test_network_window_profile_packages_with_its_service_and_limitation(self):
+        self.window_profile(package.WINDOW_NET_PROFILE)
+        output = self.root / "window-net.zip"
+        self.package_to(output)
+        with zipfile.ZipFile(output) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+        self.assertEqual(manifest["kernel_feature"], package.WINDOW_NET_PROFILE)
+        self.assertEqual(manifest["session"]["initial_processes"], len(package.WINDOW_APP_NAMES) + 1)
+        self.assertTrue(any("libslirp" in item for item in manifest["limitations"]))
 
     def test_actual_builder_metadata_remains_compatible_with_ordinary_packages(self):
         # Exercise the producer and consumer together: an extra false-valued

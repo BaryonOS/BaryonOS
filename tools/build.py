@@ -64,7 +64,9 @@ NETWORK_LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm", "
                          "test-system-net-link-txdown2", "test-system-net-link-txctl")
 TCP_SYSTEM_FEATURES = ("native-system-tcp", "test-system-tcp-recover")
 MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "native-memory-peer", "native-memory-oom")
-WINDOW_FEATURES = ("native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "test-window-session-readonly", "test-window-session-readonly-mode")
+# FR-N01 Friday candidate: the window session plus the resident DHCP network service.
+WINDOW_NET_FEATURES = ("native-window-session-net",)
+WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "test-window-session-readonly", "test-window-session-readonly-mode")
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
@@ -281,6 +283,26 @@ def ensure_lockfile():
         run_logged(["cargo", "+1.100.0", "generate-lockfile"], "lockfile")
 
 
+def build_network_service():
+    """Build the ring-3 network service and client ELFs into private copies."""
+    net_target = TARGET / "network-service"
+    run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/network-service/build.py")],
+               "build-network-service", extra_env={"CARGO_TARGET_DIR": str(net_target)})
+    private = BUILD / "users/network-service"
+    private.mkdir(parents=True, exist_ok=True)
+    binaries = {}
+    for name in ("service", "client"):
+        source = net_target / f"x86_64-unknown-none/release/network-{name}"
+        binary = private / f"network-{name}.elf"
+        if binary.exists() or binary.is_symlink():
+            if binary.is_symlink() or not binary.is_file() or binary.stat().st_nlink != 1:
+                raise ValueError("linked or special network ELF output")
+            binary.unlink()
+        shutil.copy2(source, binary)
+        binaries[f"network_{name}"] = binary
+    return binaries
+
+
 def build(loader_feature=None, kernel_feature=None, label="normal", image_version=None):
     # B04: either variable makes Cargo ignore the --config rustflags below, which drops the host-path remaps.
     ambient = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in os.environ]
@@ -363,6 +385,11 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif kernel_feature in MATERIAAL_FEATURES:
         from build_materiaal import build_users as build_materiaal_users
         extra_env, qsim_report = build_materiaal_users(probe=kernel_feature not in ("native-system-materiaal", "native-system-session-preview", *WINDOW_FEATURES), window_session=kernel_feature in WINDOW_FEATURES, fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe", "test-window-session-readonly", "test-window-session-readonly-mode"), session_preview=kernel_feature=="native-session-route", hid_probe=kernel_feature=="native-hid-input-probe")
+        if kernel_feature in WINDOW_NET_FEATURES:
+            from build_users import inspect_user
+            service = build_network_service()["network_service"]
+            extra_env["NOS_NETWORK_SERVICE_ELF"] = str(service.resolve())
+            qsim_report["network_service"] = {"sha256": sha256(service), "elf": inspect_user(service)}
     elif kernel_feature == "native-display-probe":
         from run_display_probe import build_users as build_display_users
         extra_env, qsim_report = build_display_users()
@@ -507,20 +534,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                        "build-system-net-probe", extra_env={"CARGO_TARGET_DIR": str(net_target)})
             binaries["net_probe"] = net_target / f"x86_64-unknown-none/release/{probe}"
         if kernel_feature in NETWORK_SERVICE_FEATURES:
-            net_target = TARGET / "network-service"
-            run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/network-service/build.py")],
-                       "build-network-service", extra_env={"CARGO_TARGET_DIR": str(net_target)})
-            private = BUILD / "users/network-service"
-            private.mkdir(parents=True, exist_ok=True)
-            for name in ("service", "client"):
-                source = net_target / f"x86_64-unknown-none/release/network-{name}"
-                binary = private / f"network-{name}.elf"
-                if binary.exists() or binary.is_symlink():
-                    if binary.is_symlink() or not binary.is_file() or binary.stat().st_nlink != 1:
-                        raise ValueError("linked or special network ELF output")
-                    binary.unlink()
-                shutil.copy2(source, binary)
-                binaries[f"network_{name}"] = binary
+            binaries.update(build_network_service())
         if kernel_feature in RANDOM_FEATURES + IMAGE_FEATURES:
             package="random-probe" if kernel_feature in RANDOM_FEATURES else "image-probe"
             probe_target=TARGET / ("random-probe-app" if package=="random-probe" else "system-image-probe")

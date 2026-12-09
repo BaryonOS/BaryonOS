@@ -69,10 +69,24 @@ struct Entropy {
     source: EntropySource,
     draws: u64,
 }
+/// The keyring broker holds one request at a time and refuses another with
+/// -8 (busy). In the window session the keyring service shares it, so a busy
+/// refusal is retried for at most 100,000 yields; every other error is final.
+fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
+    for _ in 0..100_000 {
+        match native::entropy_request(source, length) {
+            Err(nieuw_os_sdk_runtime::Error::Kernel(-8)) => {
+                native::yield_now().map_err(|_| ())?;
+            }
+            result => return result.map_err(|_| ()),
+        }
+    }
+    Err(())
+}
 impl RandomSource for Entropy {
     type Error = ();
     fn random_u32(&mut self) -> Result<u32, ()> {
-        let ticket = native::entropy_request(self.source, 4).map_err(|_| ())?;
+        let ticket = entropy_request(self.source, 4)?;
         let mut bytes = [0; 4];
         native::entropy_wait(self.source, ticket, &mut bytes, 100_000).map_err(|_| ())?;
         self.draws += 1;
@@ -310,11 +324,120 @@ impl Bridge {
 pub extern "C" fn _start() -> ! {
     run()
 }
+/// Resident profile report words (manifest word 176 = 3). 584 is the leased
+/// IPv4 address (0 without a lease); 688/696 its first router and prefix.
+/// 704 is odd while the three are being rewritten, so a reader that finds it
+/// even sees one consistent lease.
+const RESIDENT_GATEWAY: u64 = 688;
+const RESIDENT_PREFIX: u64 = 696;
+const RESIDENT_SEQUENCE: u64 = 704;
+/// `Service` has two fixed client slots. The resident manifest issues no
+/// endpoint to or from this process, so no message can ever name these
+/// senders; they only satisfy the library's distinct non-zero rule.
+const NO_CLIENTS: [u64; 2] = [u64::MAX, u64::MAX - 1];
+/// Desktop-session profile (`native-window-session-net`): DHCP on the granted
+/// NIC and a lease report for the kernel's read-only status record. No client
+/// or control channel, no destination reachable by anyone, and no exit.
+#[inline(never)]
+fn resident() -> ! {
+    let epoch = support::word(40);
+    let source = NetworkSource::from_handle(handle(48));
+    let entropy = EntropySource::from_handle(handle(104));
+    if epoch == 0
+        || source.handle() == entropy.handle()
+        || [56, 64, 72, 80, 88, 96, 152, 160]
+            .iter()
+            .any(|at| support::word(*at) != 0)
+    {
+        fail(4)
+    }
+    let ticket = entropy_request(entropy, 8).unwrap_or_else(|_| fail(6));
+    let mut seed = [0; 8];
+    native::entropy_wait(entropy, ticket, &mut seed, 100_000).unwrap_or_else(|_| fail(7));
+    let random_seed = u64::from_le_bytes(seed);
+    seed.fill(0);
+    let (mut rx, mut tx) = ([0; 1514], [0; 1514]);
+    let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
+    let (mut ra, mut rb, mut ta, mut tb) = ([0; 4096], [0; 4096], [0; 4096], [0; 4096]);
+    let unused = Destination {
+        ipv4: [192, 0, 2, 1],
+        tcp_first: 9,
+        tcp_count: 1,
+        udp_port: 0,
+    };
+    let mut service = Service::new_dhcp(
+        DhcpConfiguration {
+            epoch,
+            pids: NO_CLIENTS,
+            link: LinkConfig {
+                mac: [2, 0, 0, 0, 0, 7],
+                random_seed,
+            },
+            destinations: [unused; 2],
+        },
+        Buffers {
+            storage: &mut storage,
+            rx_frame: &mut rx,
+            tx_frame: &mut tx,
+            rx_sockets: [&mut ra, &mut rb],
+            tx_sockets: [&mut ta, &mut tb],
+        },
+        ProbeTiming::new(0, 100, 100).unwrap_or_else(|_| fail(9)),
+        // SAFETY: DNS is const-initialised; this is the only reference ever
+        // taken, kept for the process lifetime, one thread.
+        unsafe { &mut *ptr::addr_of_mut!(DNS) },
+        now(),
+    )
+    .unwrap_or_else(|_| fail(9));
+    // Carrier is not monitored in this profile (syscall 0x74 is TEST-only).
+    service.link_up(now()).unwrap_or_else(|_| fail(38));
+    let mut bridge = Bridge {
+        source,
+        pending: None,
+        rx: [0; 1514],
+        dhcp: Some(Entropy {
+            source: entropy,
+            draws: 0,
+        }),
+        watch: false,
+        link: None,
+        seen: None,
+    };
+    let mut reported = None;
+    support::put(400, 1);
+    loop {
+        let tick = now();
+        bridge.step(&mut service, tick);
+        bump(408);
+        let lease = service
+            .dhcp_configuration(tick)
+            .unwrap_or_else(|_| fail(39))
+            .map(|l| {
+                let gateway = l.routers().first().copied().unwrap_or([0; 4]);
+                (l.address, l.prefix_len, gateway)
+            });
+        if lease != reported {
+            let (address, prefix, gateway) = lease.unwrap_or(([0; 4], 0, [0; 4]));
+            bump(RESIDENT_SEQUENCE);
+            support::put(584, u64::from(u32::from_be_bytes(address)));
+            support::put(RESIDENT_GATEWAY, u64::from(u32::from_be_bytes(gateway)));
+            support::put(RESIDENT_PREFIX, u64::from(prefix));
+            bump(if lease.is_some() { 560 } else { 568 });
+            bump(RESIDENT_SEQUENCE);
+            reported = lease;
+        }
+        support::put(600, bridge.dhcp.as_ref().map_or(0, |e| e.draws));
+        native::yield_now().unwrap_or_else(|_| fail(28));
+    }
+}
 #[inline(never)]
 fn run() -> ! {
     native::check_abi().unwrap_or_else(|_| fail(1));
     if support::word(32) != MAGIC {
         fail(2)
+    }
+    if support::word(176) == 3 {
+        resident()
     }
     let epoch = support::word(40);
     let source = NetworkSource::from_handle(handle(48));
@@ -364,7 +487,7 @@ fn run() -> ! {
         2 => (true, true),
         _ => fail(37),
     };
-    let ticket = native::entropy_request(entropy, 8).unwrap_or_else(|_| fail(6));
+    let ticket = entropy_request(entropy, 8).unwrap_or_else(|_| fail(6));
     let mut seed = [0; 8];
     native::entropy_wait(entropy, ticket, &mut seed, 100_000).unwrap_or_else(|_| fail(7));
     let random_seed = u64::from_le_bytes(seed);
