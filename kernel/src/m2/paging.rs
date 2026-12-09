@@ -967,6 +967,11 @@ impl Paging {
         feature = "if0-device-window"
     ))]
     pub fn begin_scratch(&mut self, frames: &mut Frames<FRAME_COUNT>) {
+        // session-xhci-hid activates the slots before M3 does; they are permanent.
+        #[cfg(feature = "session-xhci-hid")]
+        if scratch_active() {
+            return;
+        }
         let (table, index) = self.location(SCRATCH);
         self.unmap(frames, SCRATCH);
         for cpu in 0..MAX_CPUS {

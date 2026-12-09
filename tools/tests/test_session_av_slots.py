@@ -46,6 +46,11 @@ class SessionSlotPlan(unittest.TestCase):
         self.assertTrue(all("bus=xhci.0" in value for value in usb))
         self.assertIn("path=run/out.wav", " ".join(args))
 
+    def test_xhci_session_is_only_a_smoke_part_gate(self):
+        import run_window_session
+        with self.assertRaisesRegex(ValueError, "smoke"):
+            run_window_session.run(timeout=60, bios_rom=Path("x"), vga_rom=Path("y"), xhci_session=True)
+
 
 if __name__ == "__main__":
     unittest.main()

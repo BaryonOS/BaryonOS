@@ -1580,7 +1580,8 @@ pub(super) fn execute(
     })();
     #[cfg(feature = "session-xhci-hid")]
     if let (Ok(()), Some(hids)) = (&outcome, live_hids.take()) {
-        if domain.fault().map_err(|_| Error::Isolation)?.is_none() {
+        // Only a clean fault read installs; a read error falls through to quarantine.
+        if matches!(domain.fault(), Ok(None)) {
             serial::write(b"USB:SESSION:READY\n");
             live::install(live::Live {
                 engine,
@@ -1600,6 +1601,10 @@ pub(super) fn execute(
     outcome?;
     halted?;
     denied?;
+    // Session: reaching quarantine after a clean outcome means the fault read failed or reported.
+    if cfg!(feature = "session-xhci-hid") {
+        return Err(Error::Isolation);
+    }
     // Detection only: the retired generation-1 output context and report pages
     // stayed mapped in the fixed domain until bus mastering was cleared.
     #[cfg(feature = "usb-hid-reattach-core")]
