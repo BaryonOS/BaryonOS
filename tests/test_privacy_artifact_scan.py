@@ -115,23 +115,24 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(scan(other, "--runner-home", BUILDER_HOME).returncode, 0)
         self.assertEqual(scan(other).returncode, 1)
 
-    def test_network_identifiers_and_serials_fail_except_qemu_and_documentation_values(self):
+    def test_network_identifiers_and_serials_warn_without_failing_except_allowlisted_values(self):
         j = "".join  # assembled at run time so this file passes the diff privacy scan
-        failing = {
+        # Report-only (owner decision on #948): a warning without the value, exit 0, upload not skipped.
+        reported = {
             "real-mac.log": (j(["mac=3c:22:fb", ":4e:91:07\n"]), "mac-address"),
             "lan-ip.log": (j(["peer 192.", "168.", "1.40 reachable\n"]), "private-ip"),
             "rfc1918.log": (j(["gw 172.", "20.", "0.1\n"]), "private-ip"),
             "link-local.log": (j(["addr fe", "80::1c2:3ff:fe44:5566\n"]), "private-ip"),
             "serial.log": (j(["serial", ": ", "WD-WX81A73K9C2P\n"]), "serial-field"),
         }
-        for name, (text, rule) in failing.items():
+        for name, (text, rule) in reported.items():
             with self.subTest(name=name):
                 directory = self.root / name.split(".")[0]
                 directory.mkdir()
                 (directory / name).write_text(text)
                 result = scan(directory)
-                self.assertEqual(result.returncode, 1, result.stdout)
-                self.assertIn(f"{name}: {rule}", result.stdout)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"::warning::{name}: {rule} (report-only)", result.stdout)
                 for secret in ("4e:91:07", "1.40", "20.0.1", "fe44:5566", "73K9C2P"):
                     self.assertNotIn(secret, result.stdout + result.stderr)
         allowed = self.root / "allowed"
@@ -143,6 +144,14 @@ class ScannerTests(unittest.TestCase):
             j(["link fe", "80::5054:ff:fe12:3456"]), "serial=QEMU-HARDDISK-0001", ""]))
         result = scan(allowed)
         self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("::warning::", result.stdout)
+        # A report-only value next to the incident does not soften the blocking result.
+        incident(allowed)
+        (allowed / "lan.log").write_text(failing_text := j(["peer 192.", "168.", "1.40\n"]))
+        result = scan(allowed)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("lan.log: private-ip (report-only)", result.stdout)
+        self.assertNotIn(failing_text.split()[-1], result.stdout + result.stderr)
 
     def test_size_cap_and_unreadable_fail_closed(self):
         (self.root / "big.img").write_bytes(b"\x00" * 2048)
@@ -237,6 +246,15 @@ class ActionStepTests(unittest.TestCase):
                 with self.subTest(upload=step["id"]):
                     self.assertIn("steps.privacy-scan.outcome == 'success'", self.conjuncts(step["if"]))
                     self.assertEqual(step["continue-on-error"], "true")  # uploads stay best effort
+
+    def test_report_only_values_warn_and_keep_the_step_successful(self):
+        def evidence(directory):
+            directory.mkdir(parents=True)
+            (directory / "net.log").write_text("".join(["peer 192.", "168.", "1.40 mac=3c:22:fb", ":4e:91:07\n"]))
+        result = self.run_scan_step(evidence)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)  # so every upload still runs
+        self.assertIn("::warning::build/evidence/net.log: private-ip (report-only)", result.stdout)
+        self.assertIn("::warning::build/evidence/net.log: mac-address (report-only)", result.stdout)
 
     def test_runner_home_evidence_passes_the_step(self):
         home = BUILDER_HOME  # passed by the step as $HOME

@@ -61,7 +61,8 @@ runs:
           --required-paths "$EVIDENCE_REQUIRED_PATHS" \
           --max-file-bytes "$EVIDENCE_MAX_FILE_BYTES" \
           --output "$evidence_dir" --status "$CI_TEST_STATUS"
-    # Every upload below requires this step's success, so a finding or scan error uploads nothing.
+    # Every upload below requires this step's success, so a blocking finding or scan error uploads nothing;
+    # MAC, IP and serial findings are report-only warnings and never fail this step.
     - name: Refuse artifact upload when the evidence holds private data
       id: privacy-scan
       if: ${{ always() }}

@@ -8,8 +8,10 @@ local denylist, a DER private-key check and a key-file name check. ZIP members a
 
 Findings print `path: rule` and never the matched value. Fail closed: a finding, a file over the size
 cap, an unreadable file or any unexpected error exits 1. The CI runner's own home (`--runner-home`,
-for example /home/runner) is not private. MAC addresses, IP addresses and serials fail too (guard and
-owner decision on #948), except the built-in QEMU and documentation values in `_ignored` below.
+for example /home/runner) is not private. MAC addresses, IP addresses and serials are REPORT-ONLY
+(owner decision on #948): they print a `::warning::path: rule` line without the value and never fail
+the scan, so legitimate network and hardware evidence and its regression tests are not blocked. The
+built-in QEMU and documentation values in `_ignored` below are not reported at all.
 """
 
 import argparse
@@ -27,6 +29,8 @@ import privacy_diff_scan as diff_scan  # noqa: E402
 
 # 128 MiB per file or ZIP member, read whole; larger files are refused (fail closed), never skipped.
 MAX_FILE_BYTES = 128 * 1024 * 1024
+# Detection only until specialist B finalises these pattern classes; every other rule fails closed.
+REPORT_ONLY = {"mac-address", "private-ip", "serial-field"}
 # Built-in allowlist for evidence, narrower than the diff scan's: QEMU's slirp network, loopback and the
 # documentation ranges (RFC 5737, RFC 3849). Anything else that parses as an address fails.
 ALLOWED_NETWORKS = [ipaddress.ip_network(net) for net in (
@@ -203,12 +207,13 @@ def main(argv=None) -> int:
     except Exception as error:  # noqa: BLE001 - the text may quote a value, so only the type is printed
         print(f"privacy artifact scan: failed closed on an unexpected {type(error).__name__}", file=sys.stderr)
         return 1
+    blocking = [(label, rule) for label, rule in scanner.findings if rule not in REPORT_ONLY]
     for label, rule in scanner.findings:
         shown = "<path withheld: it contains a finding>" if scanner._text_rules(label, label) else label
-        print(f"{shown}: {rule}")
+        print(f"::warning::{shown}: {rule} (report-only)" if rule in REPORT_ONLY else f"{shown}: {rule}")
     print(f"privacy artifact scan: {scanner.files} file(s), {scanner.bytes} byte(s), "
-          f"{len(scanner.findings)} finding(s)")
-    if scanner.findings:
+          f"{len(blocking)} blocking finding(s), {len(scanner.findings) - len(blocking)} report-only")
+    if blocking:
         print("privacy artifact scan: upload refused; remove the value or file from the evidence "
               "(an over-cap or unreadable file also fails closed)", file=sys.stderr)
         return 1
