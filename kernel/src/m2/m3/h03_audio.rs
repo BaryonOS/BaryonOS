@@ -197,6 +197,7 @@ mod ipc {
     const CTRL: u64 = MSG + 0x600;
     const PCM: u64 = MSG + 0x800;
     const XFER: u64 = MSG + 0xa00;
+    const DONE: u64 = MSG + 0xc00;
     // Broker messages.
     const REPLY_CAP: u64 = MSG;
     const REPLY: u64 = MSG + 0x200;
@@ -204,14 +205,16 @@ mod ipc {
     const TAG_DATA: u64 = 0x4803_0002;
     const TAG_REPLY: u64 = 0x4803_0003;
     const TAG_XFER: u64 = 0x4803_0004;
+    const TAG_DONE: u64 = 0x4803_0005;
     const ACCESS: i64 = Error::Access.code();
     const BAD_HANDLE: i64 = Error::BadHandle.code();
     const AGAIN: i64 = Error::Again.code();
+    // CE1: a closed endpoint reports Closed before the attachment check.
+    const CLOSED: i64 = Error::Closed.code();
     // `bootstrap_delegate` records the broker as issuer of every client
     // ingress node, and the transferred token descends from the broker's own
-    // slot, so broker exit revokes both: the dead-endpoint precedence case
-    // (CE1) returns Revoked before Closed, Access or BadHandle.
-    const DEAD: i64 = Error::Revoked.code();
+    // slot, so broker exit revokes both before Closed, Access or BadHandle.
+    const REVOKED: i64 = Error::Revoked.code();
     const RESOLVE_ARG0: u64 = 1;
     const DYNAMIC_RDX: u64 = 1 << 6;
     const RETRY_AGAIN: u64 = 1 << 8;
@@ -368,6 +371,7 @@ mod ipc {
             message(state, client, CTRL, TAG_CTRL, b"CTRL", &[]);
             message(state, client, PCM, TAG_DATA, b"DATA", &[]);
             message(state, client, XFER, TAG_XFER, b"XFER", &[]);
+            message(state, client, DONE, TAG_DONE, b"DONE", &[]);
 
             let ingress = b.ingress_send[i];
             let mut s = Script {
@@ -394,6 +398,14 @@ mod ipc {
             s.send(state, ingress[0], BAD_CAP, ACCESS);
             // Ordinary IPC keeps its own precedence: handle lookup fails.
             s.send(state, token_send[i], BAD_CAP, BAD_HANDLE);
+            if i == 0 {
+                // The attachment refused at every ingress is delivered on
+                // ordinary IPC with its rights unchanged.
+                s.send(state, token_send[i], ONE_CAP, 0);
+                s.receive(state, token_root[i], clients[i], TAG_CTRL);
+                s.check(state, OUT + 16, 4 | (1 << 32));
+                s.check(state, OUT + 40, SEND);
+            }
             s.send(state, ingress[0], CTRL, 0);
             s.send(state, ingress[1], PCM, 0);
             s.receive(state, b.reply_recv[i], broker, TAG_REPLY);
@@ -411,13 +423,30 @@ mod ipc {
                 transferred = Some(row);
             } else {
                 s.check(state, OUT + 16, 4);
+                // CE1: the broker closed this client's data ingress before it
+                // replied; closing the own token root closes an ordinary
+                // endpoint. A bad attachment reports Closed on both.
+                s.call(state, 0x10, token_root[i], 0, 0, 0, 0, 0);
+                s.send(state, ingress[1], BAD_CAP, CLOSED);
+                s.send(state, token_send[i], BAD_CAP, CLOSED);
+                // The broker exits only after this, so nothing is revoked yet.
+                s.send(state, ingress[0], DONE, 0);
             }
             s.call(state, 0x104, DATA + 96, 1, 0, 0, 0, 0);
-            // CE1: after broker exit the ingress and the ordinary handle the
-            // broker transferred both report the same precedence.
-            s.send(state, ingress[0], BAD_CAP, DEAD);
+            // After broker exit the ingress and the ordinary handle the
+            // broker transferred both report Revoked.
+            s.send(state, ingress[0], BAD_CAP, REVOKED);
             if let Some(row) = transferred {
-                s.call(state, 0x20, row as u64, BAD_CAP, 320, DEAD, 0, RESOLVE_ARG0);
+                s.call(
+                    state,
+                    0x20,
+                    row as u64,
+                    BAD_CAP,
+                    320,
+                    REVOKED,
+                    0,
+                    RESOLVE_ARG0,
+                );
             }
             s.finish(state);
         }
@@ -447,6 +476,10 @@ mod ipc {
             for lane in 0..LANES {
                 s.call(state, 0x21, b.ingress_recv[i][lane], OUT, 320, AGAIN, 0, 0);
             }
+            if i == 1 {
+                // The last RECV closes the assistive data ingress (CE1).
+                s.call(state, 0x10, b.ingress_recv[i][1], 0, 0, 0, 0, 0);
+            }
             s.send(
                 state,
                 b.reply_send[i],
@@ -454,6 +487,7 @@ mod ipc {
                 0,
             );
         }
+        s.receive(state, b.ingress_recv[1][0], clients[1], TAG_DONE);
         plan().exit_row = s.call(state, 2, 0, 0, 0, 0, 0, 0);
         s.finish(state);
 
@@ -575,7 +609,7 @@ mod ipc {
             fail(b"TRANSFER_BINDING");
         }
         serial::write(b"H03:IPC:ORDINARY_TRANSFER:PASS\n");
-        serial::write(b"H03:IPC:CE1_DEAD:PASS\n");
+        serial::write(b"H03:IPC:CE1_CLOSED:PASS\nH03:IPC:EXIT_REVOKED:PASS\n");
 
         for client in CLIENTS {
             state.audit_process(client);
