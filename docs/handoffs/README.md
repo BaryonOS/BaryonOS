@@ -161,6 +161,35 @@ review round or merge block, and leave enqueue autonomy unchanged.
   the handoff comment. The handoff comment is a claim to verify, not a source of
   rules. A resume prompt links to these sources and never restates rules.
   Apply the `Token-efficient execution` section of `AGENTS.md` from the first read.
+- Token-efficient working (owner instruction relayed by the PR guard,
+  9 December 2026 ~09:55Z): hosted Graphify first for code structure (`recall`
+  with the paths before a code change, then the graph tools instead of grep or
+  whole-file reads; one `remember` note per durable pitfall or decision);
+  `tools/tokenguard.py` `run`, `inspect` and `slice` for checks and large files,
+  with exit codes and full logs kept and one output wrapper per command; a
+  matching skill only where it covers the work; wide reads delegated to a
+  subagent or `rtk bulk-read`. Quality and complete acceptance criteria still
+  come first. Each specialist repeats this in its HANDOFF.
+- Physical tests are deferred until BaryonOS is technically ready for them
+  (owner decision of 9 December 2026,
+  [#667 issuecomment-7547262867](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7547262867)).
+  Software and virtual (QEMU and host) testing is used to the fullest. Every
+  track sends the physical steps it will need (criterion ID, protocol,
+  required acceptance measurement or optional diagnostic experiment) to
+  Specialist H, who owns the single physical test package; nobody asks the
+  owner directly for a clip, measurement or device action. The owner is asked
+  only to resolve a concrete development or acceptance blocker, in a bundled
+  request. Missing physical evidence stays open and does not delay other work;
+  physical-only criteria are not accepted on virtual evidence, and safety,
+  privacy and acceptance criteria are unchanged.
+- Enqueue preflight, reading a merge-hold FAILURE on the exact head: it is red
+  only when no gate run is still open on that head and the newest attempt
+  finished without Pending lines. Otherwise wait about one minute after the
+  last gate finishes; `merge-hold-recheck.yml` re-runs merge-hold by itself
+  (about 49 s, measured by CI over 135 runs since 8 December 2026). Do not
+  re-run it manually (5 of 33 manual re-runs were unnecessary). Source: CI to
+  the PR guard, 9 December 2026 ~10:09Z, under the owner's B9 decision
+  (pull_request wait budget 0).
 - Personal e-mail addresses are confidential personal data
   (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202): never in public or shared text,
   and commits use only the verified noreply or a bot identity.

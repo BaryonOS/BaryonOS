@@ -387,8 +387,171 @@ ADR-L01-ARTIFACT-MAP-20261127. They follow B's Security Floor ruling F1–F8
 
 SMP and TLB shootdown, sleep/wake, AVX/FMA (only SSE2 is approved,
 `docs/implementation/LOCAL-AI-L01-PROPOSAL.md:82-94`), 2-MiB pages, eviction or
-paging of weights, model download and installation, more than one artifact, the
-tokenizer tables, and the native forward pass itself.
+paging of weights, more than one artifact, the tokenizer tables, and the
+native forward pass itself. Model download and installation were out of scope
+for sections 4.1–4.5; section 4.7 now adds them as the L01 R7 design.
+
+### 4.7 Model download and installation (L01 R7, design, 9 December 2026)
+
+**Status.** Design plus the R7b host-policy function and its host test. No
+native profile and no native evidence. It needs
+review by N (network grant), B (artifact authenticity, Security Floor) and K
+(manifests, slots, profile). This section records no owner decision. Sections
+4.1–4.5 and ADR-L01-ARTIFACT-MAP-20261127 stay unchanged.
+
+**Requirement.** The GOLF R7 item for L01 (#667 issuecomment-7341938459) asks
+for a downloader role with its own network grant that installs the pinned
+artifact into the model store. The inference process must receive no
+download, network or personal-data authority. Existing statements that must
+hold:
+
+- `docs/LOCAL-PRIVACY-CONTRACT.md:104,162` (LP-07);
+- `docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md:429`: model storage
+  plus a download right, no documents, prompts, NAS credentials or inference
+  history, and delegation and helper routes restricted too;
+- `docs/implementation/NAS-SHARING-AND-INTERNET.md:91`.
+
+**Current state (at `a5fdbba4`).** Nothing downloads a model. There is no
+durable model store. The native artifact is a sealed in-memory region
+(section 4.1). The ring-3 filler writes a synthetic pattern
+(`tools/run_ai_artifact.py`), and the R3c block-broker loader is still open
+(#893). Network egress exists only for the network service, which holds
+`NETWORK`. Clients get per-slot `Destination` grants (one IPv4 address and a
+TCP port range) that a trusted manifest binds to a PID
+(`services/network-service/src/lib.rs`). There are two client slots.
+
+**Invariants.**
+
+- **D1. Role split (exact allow-list, B E1–E3).** The downloader is a
+  separate manifest principal. Its handles are exactly `ARTIFACT_FILL` for one
+  artifact generation, one network client slot whose `Destination` names
+  exactly the pinned source (with `helper = None` and no N04 alias), and its own
+  endpoints. A native handle census by count and kind asserts this, as
+  `AI_HANDLES` does in R8 (#905); a deny-list alone can never be shown
+  complete. For LP-07 this means in particular: no `ARTIFACT_MAP` or
+  `ARTIFACT_VERIFY`, no `DISPLAY`, `INPUT`, `SESSION_ISSUE`,
+  `SESSION_OBSERVE`, `PROCESS`, keyring, NAS, launch or entropy handle, no
+  volume or document handle, no block read outside the model-store extent, and
+  no block or volume write outside that extent (once one exists). IPC is closed
+  in both directions: no SEND route exists between the downloader and the
+  inference principal or the AI broker either way, the downloader has no route
+  to a service holding any of the denied rights, and no principal that holds
+  personal data holds a SEND alias to the downloader's endpoints, so context
+  cannot be pushed to it.
+- **D2. Consumers stay offline.** No `ARTIFACT_MAP` or `ARTIFACT_VERIFY`
+  principal holds a network slot or `ARTIFACT_FILL`. The FILL/VERIFY/MAP
+  exclusion (section 4.5) already separates the filler from the verifier and
+  the consumer. D2 adds the network dimension. R8 (#905) shows the denial
+  natively for a TEST persona; R5 must repeat it for the real inference
+  principal.
+- **D3. Untrusted bytes until verified (B GO with C1–C3).** Downloaded bytes
+  have no authority. Only the existing path makes them usable: the fill ends at
+  `Sealed`, the separate verifier hashes the sealed frames, and the kernel
+  compares the result with the pinned reference digest. This authenticates
+  content identity ("exactly the bytes this OS release pinned"), not publisher
+  authority. The B03 signature of the image carries the authority.
+  - **C1.** The pin is read-only data of the B03-signed image. No manifest,
+    file, network reply or user input adds or replaces a pin at runtime; a new
+    model pin arrives only through a signed update. Any other pin source (for
+    example a user-selected model) is a new trust boundary that needs its own
+    B review and ADR.
+  - **C2.** The pin is (revision `7ae55760`, exact byte length, SHA-256 of
+    `model.safetensors`). The fill refuses more than the pinned length and
+    seals only at exactly that length.
+  - **C3.** The verifier stays in the trusted base, which is acceptable only
+    while the FILL/VERIFY/MAP separation of section 4.5 holds and the verifier
+    reads the sealed frames itself. Verification proves identity, not safety:
+    the inference side still parses `model.safetensors` with a bounded parser
+    (LP-07, "treat model files as untrusted"). The licence check in the same
+    LP-07 text is not part of authenticity and stays an open L item.
+- **D4. Fail closed, no fallback.** A refused connection, a short or
+  oversized transfer, or a digest mismatch ends in an explicit error. The
+  artifact goes to `Rejected` and is released and zeroed. A retry is a new
+  generation; a partial download is never resumed or accepted. The
+  downloader never tries another destination, mirror or cloud service on its
+  own (no silent fallback, L01 acceptance text).
+- **D5. Download is not an update.** Model downloads use neither the update
+  key nor update rights, and system updates grant no access to models or
+  personal data (`AGENTS.md`, working agreements).
+
+**Host policy shape (proposal for K and B).** The existing
+`kernel_core::artifact::check_manifest(entries)` refuses one principal
+holding two artifact roles. D2 needs one more input: the principals that hold
+a network client slot. Rule (R7b): refuse the manifest if any `Map` or
+`Verify` principal appears in that set. A `Fill` principal may appear there,
+and the block-broker loader of R3c simply does not. The LP-07 denials (D1) are
+native manifest assertions, in the style of `APP_AUTHORITY` in
+`kernel/src/m2/m3/network_service.rs`, because the host core has no notion of
+personal-data rights.
+
+**Slices.**
+
+1. **R7a (this section).** Design and review requests. No code.
+2. **R7b, host policy (implemented with R7a).** A separate
+   `kernel_core::artifact::check_offline(entries, networked)` refuses a `Map`
+   or `Verify` principal in the network set with `ArtifactError::Exclusive`,
+   and accepts a `Fill` principal there. It is a new function rather than a
+   new `check_manifest` parameter, and it reuses `Exclusive`, so
+   `kernel/src/m2/m3/ai_artifact.rs` (open in #893) is untouched. The native
+   manifest calls it from R7c on. Host test:
+   `manifest_keeps_map_and_verify_offline`. Review: K and B.
+3. **R7c, native loopback download.** A new profile combines
+   `native-ai-artifact-load` with `native-net-service`. The filler is a
+   network client whose single destination is the synthetic host peer. It
+   fetches the synthetic artifact over loopback TCP, writes it with `0xA4`,
+   seals it, and the verifier and holder follow as in `run_ai_artifact.py
+   --load`. The fence asserts the D1 handle census and the two-way IPC
+   closure for the filler, and the R8 counters for the holder. A red control flips one byte in the peer's
+   stream and must stop at the digest mismatch. This needs K for the merged
+   manifest and slot counts (`PROCESSES`, `SLOTS`, `CLIENTS = 2`) and starts
+   only after #893 releases the `m3.rs` writer window.
+4. **R7d, persistent install.** The downloaded bytes go to a model-store
+   extent that the R3c loader later reads with `BLOCK_READ`. Blocked: there is
+   no write-side model store or durable catalog yet
+   (`experiments/ai/model-store-contract/README.md`).
+5. **R7e, the real pinned artifact.** Blocked on native TLS (certificate
+   verification, entropy and time are open in `services/net-tls/README.md`), on
+   name-bound destinations (grants are IPv4 plus port, and the source host
+   redirects to changing CDN addresses), on the R4 weight pool (the artifact is
+   988,097,824 bytes), and on transfer throughput through bounded IPC
+   messages (`MESSAGE_SIZE` = 320 bytes, `crates/capability-core/src/lib.rs:14`).
+
+**Acceptance boundary.** R7 closes only when R7c–R7e together install the
+real pinned artifact natively. A synthetic loopback download (R7c) is evidence
+for the role split and the fail-closed path, not for installation of the
+model. A host-side fetch into a read-only image would not satisfy R7, because
+the downloader's network grant would then not be native.
+
+**Questions.**
+
+- **N (answered, #918 issuecomment-7547399626).** R7c: one slot
+  `Destination` in its narrowest form: the peer's IPv4 address, `tcp_count` 1,
+  no UDP (see K's C1 on `udp_port` 0), bound to the downloader's PID, no N04
+  policy endpoint; K picked slot 1 (C2). R7e: a resolver-bound grant in the network service, not a proxy
+  role: the exact name plus port 443, the service's own resolution within the
+  TTL, names listed explicitly in the manifest and no automatic redirects. N
+  owns that ADR slice. N adds two R7e blockers: a WebPKI profile with trusted
+  time, and a bulk transfer path, because 320-byte IPC means about 3 million
+  round trips for the artifact.
+- **B (answered, #918 issuecomment-7547412828).** D3 yes, as content
+  identity, under C1–C3. D1 was incomplete; E1–E3 are now folded into D1.
+  D2, D4, D5 and the host-policy shape stand.
+- **K (answered, #918 issuecomment-7547753391).** GO on R7b as the separate
+  `check_offline` and on the merged-manifest approach after #893. Binding
+  conditions for R7c:
+  - **Pin.** `networked` is built from the same manifest table that fills the
+    network service's `Configuration.pids`, never from a second list; both
+    `check_manifest` and `check_offline` run on the boot manifest path, where
+    a refusal fails closed.
+  - **C1, UDP.** `new_inner` in the network service refuses `udp_port` 0
+    (`Fault::Configuration`), so N's narrowest form does not start yet.
+    Preferred (a): N adds "0 = no UDP" with a negative test, under B review.
+    Fallback (b): a nonzero port the filler never opens, with the D1 census
+    proving no UDP handle. This design does not treat `udp_port` 0 as working
+    until (a) has landed.
+  - **C2, slots.** Both client slots must be bound (no PID 0, no duplicate
+    PID). The filler takes slot 1; slot 0 keeps the existing
+    `native-net-service` client. Both PIDs go into `networked`.
 
 ## 5. Negative tests the implementation must have
 
