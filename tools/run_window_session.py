@@ -1622,6 +1622,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         shell_key("meta_l", "l")
                         wait("leaf-loss-locked", lambda raw, s:
                              comp(raw).get("SHELL") == 0 and comp(raw).get("SHELL_READY") == 1)
+                        # Enter on Lock opens Users (1); the guest is the
+                        # focused first control there, a second Enter opens Auth.
+                        shell_key("ret")
+                        observe("leaf-loss users", lambda raw: comp(raw).get("SHELL") == 1)
                         shell_key("ret")
                         observe("leaf-loss guest auth", lambda raw: comp(raw).get("SHELL") == 2)
                         shell_key("ret")
