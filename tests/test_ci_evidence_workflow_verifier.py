@@ -52,7 +52,7 @@ class WorkflowVerifierTests(unittest.TestCase):
                     if check["name"] == key)
 
     def test_integrated_workflows_preserve_all_reporting_cases(self):
-        """A valid baseline retains 21 workflow files and 49 preservation calls."""
+        """A valid baseline retains 21 workflow files and 51 preservation calls."""
         report = self.report()
         self.assertTrue(report["passed"], report["failed_checks"])
         self.assertEqual(report["archive_workflow_count"], 21)
@@ -75,9 +75,10 @@ class WorkflowVerifierTests(unittest.TestCase):
             # Native network extensions add their own DHCP/link/route/sweep reports;
             # N02-T6 adds one libslirp evidence call; the N02 resolver-fault job (#662) adds one more,
             # and the N02 internet-egress job (#692) one more.
-            # Window gates retain seven report/serial proof artifacts from seven
+            # Window gates retain eight report/serial proof artifacts from eight
             # static calls: host, leg proof, library cold, library read-only
-            # (U03-4), leg compact, read-only compile and packaging collections.
+            # (U03-4), library read-only mode (U03, #902), leg compact,
+            # read-only compile and packaging collections.
             # H06 adds one HW-INV inventory workflow/preservation invocation.
             # The ci-impact-shadow job adds one plan call in ci.yml.
             # A03-T2c-2 adds one task-grant-volume call in nas-core.yml.
@@ -99,6 +100,8 @@ class WorkflowVerifierTests(unittest.TestCase):
         self.assertTrue(VERIFIER.preservation_condition(workflow, "native-window-session", step))
         readonly = dict(step, id="window-library-readonly-proof", name="Preserve complete library read-only proof")
         self.assertTrue(VERIFIER.preservation_condition(workflow, "native-window-session", readonly))
+        mode = dict(step, id="window-library-readonly-mode-proof", name="Preserve complete library read-only mode proof")
+        self.assertTrue(VERIFIER.preservation_condition(workflow, "native-window-session", mode))
         self.assertFalse(VERIFIER.preservation_condition(workflow, "native-window-session",
                                                          dict(readonly, name="Preserve complete library cold proof")))
         for path, job, changed in (

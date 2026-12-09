@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "35b2c3caeff2a876b14b8f79cd252c7ef09d6487",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/u03-readonly-mode-runner-20261209",
+  "task": "U03 client read-only mode runner leg and its hosted native-window-session step for the #889 TEST leaf (#494).",
+  "previous_score": 46,
+  "criteria": [
+    "U03"
+  ],
+  "summary": "46/100 unchanged. The window-session runner gains --readonly-mode: four host-oracle frames, local client refusals of F2 and Ctrl+G with a clean draft, and a kernel oracle requiring client-mode words, zero service rejections, commits, writes and flushes, at least one block read and an unchanged disk. The library leg of native-window-session.yml now runs it on the same parent in its own build directory and preserves its report/serial proof. Hosted evidence is pending; U03 stays open."
+}
