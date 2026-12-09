@@ -103,12 +103,15 @@ pub struct Artifact {
 }
 
 impl Artifact {
-    /// A new, empty artifact. The length must be nonzero and fit [`ARTIFACT_QUOTA`].
-    pub(crate) fn new(binding: Binding, reference: [u8; 32]) -> Result<Self, ArtifactError> {
-        if binding.id == 0
-            || binding.length == 0
-            || binding.length.div_ceil(PAGE) > ARTIFACT_QUOTA as u64
-        {
+    /// A new, empty artifact. The length must be nonzero and fit `cap` pages:
+    /// [`ARTIFACT_QUOTA`] for the general pool, the weight pool's own quota
+    /// only through [`crate::weights::WeightPool::create`].
+    pub(crate) fn new(
+        binding: Binding,
+        reference: [u8; 32],
+        cap: usize,
+    ) -> Result<Self, ArtifactError> {
+        if binding.id == 0 || binding.length == 0 || binding.length.div_ceil(PAGE) > cap as u64 {
             return Err(ArtifactError::Frames(Error::Range));
         }
         Ok(Self {
@@ -336,6 +339,17 @@ impl Registry {
     /// `Stale` while a grant of the previous generation survives, and
     /// `Frames(Exhausted)` once every generation was used.
     pub fn create(&mut self, length: u64, reference: [u8; 32]) -> Result<Binding, ArtifactError> {
+        self.create_capped(length, reference, ARTIFACT_QUOTA)
+    }
+
+    /// [`Self::create`] with a page cap other than [`ARTIFACT_QUOTA`]; only the
+    /// weight pool passes its own quota (K answer Q1 on #534).
+    pub(crate) fn create_capped(
+        &mut self,
+        length: u64,
+        reference: [u8; 32],
+        cap: usize,
+    ) -> Result<Binding, ArtifactError> {
         if self.live.is_some() {
             return Err(ArtifactError::Busy);
         }
@@ -351,7 +365,7 @@ impl Registry {
             generation,
             length,
         };
-        let artifact = Artifact::new(binding, reference)?;
+        let artifact = Artifact::new(binding, reference, cap)?;
         self.generation = generation;
         self.live = Some(artifact);
         self.filler = None;
@@ -455,7 +469,7 @@ mod tests {
     }
     /// A reserved artifact in `Filling`, with no fill alias recorded.
     fn filled(f: &mut Frames<N>) -> (Artifact, Vec<u64>) {
-        let mut a = Artifact::new(BIND, REF).unwrap();
+        let mut a = Artifact::new(BIND, REF, ARTIFACT_QUOTA).unwrap();
         let mut pages = vec![0; a.pages()];
         f.allocate_many(owner(false), &mut pages, |_| {}).unwrap();
         a.begin_fill().unwrap();
@@ -541,7 +555,7 @@ mod tests {
     #[test]
     fn seal_requires_exactly_the_reserved_page_count() {
         let mut f = pool();
-        let mut a = Artifact::new(BIND, REF).unwrap();
+        let mut a = Artifact::new(BIND, REF, ARTIFACT_QUOTA).unwrap();
         let mut short = vec![0; a.pages() - 1];
         f.allocate_many(owner(false), &mut short, |_| {}).unwrap();
         a.begin_fill().unwrap();
@@ -557,7 +571,7 @@ mod tests {
             generation: BIND.generation - 1,
             ..BIND
         };
-        let mut stale = Artifact::new(old_binding, REF).unwrap();
+        let mut stale = Artifact::new(old_binding, REF, ARTIFACT_QUOTA).unwrap();
         let old_owner = Owner::Artifact {
             id: ID,
             generation: old_binding.generation,
@@ -591,7 +605,7 @@ mod tests {
     #[test]
     fn links_only_from_verified_and_mismatch_rejects() {
         let mut f = pool();
-        let mut empty = Artifact::new(BIND, REF).unwrap();
+        let mut empty = Artifact::new(BIND, REF, ARTIFACT_QUOTA).unwrap();
         assert_eq!(empty.link(BIND), Err(ArtifactError::State));
         let (mut a, _) = filled(&mut f);
         assert_eq!(a.link(BIND), Err(ArtifactError::State));
@@ -641,7 +655,7 @@ mod tests {
             ..BIND
         };
         let mut f = pool();
-        let mut a = Artifact::new(big, REF).unwrap();
+        let mut a = Artifact::new(big, REF, ARTIFACT_QUOTA).unwrap();
         let mut pages = vec![0; a.pages()];
         f.allocate_many(owner(false), &mut pages, |_| {}).unwrap();
         let ok = |_: u64, _: u64| Ok::<(), ()>(());
@@ -741,11 +755,12 @@ mod tests {
                 length: ARTIFACT_QUOTA as u64 * PAGE + 1,
                 ..BIND
             },
-            REF
+            REF,
+            ARTIFACT_QUOTA
         )
         .is_err());
-        assert!(Artifact::new(Binding { length: 0, ..BIND }, REF).is_err());
-        assert!(Artifact::new(Binding { id: 0, ..BIND }, REF).is_err());
+        assert!(Artifact::new(Binding { length: 0, ..BIND }, REF, ARTIFACT_QUOTA).is_err());
+        assert!(Artifact::new(Binding { id: 0, ..BIND }, REF, ARTIFACT_QUOTA).is_err());
     }
 
     // Design test 5 (host part): release needs zero links, and every frame is
@@ -919,7 +934,7 @@ mod tests {
     #[test]
     fn write_is_bounded_sequential_and_only_in_filling() {
         let mut f = pool();
-        let mut a = Artifact::new(BIND, REF).unwrap();
+        let mut a = Artifact::new(BIND, REF, ARTIFACT_QUOTA).unwrap();
         let mut pages = vec![0; a.pages()];
         f.allocate_many(owner(false), &mut pages, |_| {}).unwrap();
         let never = |_: u64, _: u64| -> Result<(), ()> { panic!("copied") };

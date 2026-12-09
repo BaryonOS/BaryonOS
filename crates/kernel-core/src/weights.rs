@@ -8,7 +8,8 @@
 //! one artifact at a time; a quota per `(id, generation)` for several resident
 //! models is a separate slice with its own kernel-core owner review.
 
-use crate::{Error, FrameAvailability, Frames, Owner, Range, PAGE};
+use crate::artifact::{Artifact, ArtifactError, Binding, Registry};
+use crate::{Alias, Error, FrameAvailability, Frames, Owner, Range, PAGE};
 
 pub struct WeightPool<const N: usize> {
     /// First physical page of the pool; inner index `i` is page `base + i`.
@@ -26,9 +27,36 @@ impl<const N: usize> WeightPool<N> {
     /// index 0 is never admitted, so `N` must be at least `quota + 1`.
     pub fn new<const G: usize>(
         base_page: u64,
-        _general: &Frames<G>,
+        general: &Frames<G>,
         artifact_length: u64,
     ) -> Result<Self, Error> {
+        let mut pool = Self::unconfigured();
+        pool.configure(base_page, general, artifact_length)?;
+        Ok(pool)
+    }
+
+    /// A pool with quota 0 that admits and allocates nothing until
+    /// [`Self::configure`]. All-zero, so a kernel `static` of this size sits in
+    /// `.bss` and is configured in place, never built on the stack (K-R4-8).
+    pub const fn unconfigured() -> Self {
+        Self {
+            base: 0,
+            quota: 0,
+            inner: Frames::new(),
+        }
+    }
+
+    /// In-place form of [`Self::new`] with the same checks, once: a pool that
+    /// already has a quota is refused with `Owner` and nothing changes.
+    pub fn configure<const G: usize>(
+        &mut self,
+        base_page: u64,
+        _general: &Frames<G>,
+        artifact_length: u64,
+    ) -> Result<(), Error> {
+        if self.quota != 0 {
+            return Err(Error::Owner);
+        }
         if base_page < G as u64 {
             return Err(Error::Overlap);
         }
@@ -43,11 +71,9 @@ impl<const N: usize> WeightPool<N> {
         if quota >= N {
             return Err(Error::Range);
         }
-        Ok(Self {
-            base: base_page,
-            quota,
-            inner: Frames::new(),
-        })
+        self.base = base_page;
+        self.quota = quota;
+        Ok(())
     }
 
     /// Hard page quota for the artifact.
@@ -60,6 +86,9 @@ impl<const N: usize> WeightPool<N> {
     /// 0, the pool's first page, is never admitted). `retained` holds physical
     /// ranges and is checked before translation.
     pub fn admit(&mut self, range: Range, memory_type: u32, attributes: u64, retained: &[Range]) {
+        if self.quota == 0 {
+            return;
+        }
         let base = self.base * PAGE;
         let first = core::cmp::max(range.start.div_ceil(PAGE), self.base);
         let end = core::cmp::min(range.end / PAGE, self.base + N as u64);
@@ -126,6 +155,88 @@ impl<const N: usize> WeightPool<N> {
         self.inner.availability()
     }
 
+    /// Phase-1 weight artifact in `registry`: its length must need exactly
+    /// [`Self::quota`] pages, so the artifact cannot disagree with the pool
+    /// sized for it; only here may an artifact exceed [`crate::ARTIFACT_QUOTA`].
+    pub fn create(
+        &self,
+        registry: &mut Registry,
+        length: u64,
+        reference: [u8; 32],
+    ) -> Result<Binding, ArtifactError> {
+        if self.quota == 0 || length.div_ceil(PAGE) != self.quota as u64 {
+            return Err(ArtifactError::Frames(Error::Range));
+        }
+        registry.create_capped(length, reference, self.quota)
+    }
+
+    /// [`Artifact::seal`] against this pool's frames.
+    pub fn seal(&mut self, artifact: &mut Artifact) -> Result<(), ArtifactError> {
+        artifact.seal(&mut self.inner)
+    }
+
+    /// [`Registry::retire`] once no frame of this pool is owned by it.
+    pub fn retire(&self, registry: &mut Registry) -> Result<(), ArtifactError> {
+        registry.retire(&self.inner)
+    }
+
+    /// Frames of this pool still owned by artifact `(id, generation)`.
+    pub fn artifact_frames(&self, id: u16, generation: u32) -> usize {
+        self.inner.artifact_frames(id, generation)
+    }
+
+    /// K-R4-2 leaf preflight in O(N): `pages` is exactly the sealed artifact
+    /// `(id, generation)` of this pool, strictly ascending (so without
+    /// duplicates), one entry per owned frame, none with an alias yet.
+    pub fn leaf_preflight(&self, id: u16, generation: u32, pages: &[u64]) -> Result<(), Error> {
+        if id == 0
+            || pages.len() != self.quota
+            || self.artifact_frames(id, generation) != pages.len()
+        {
+            return Err(Error::Range);
+        }
+        let sealed = Owner::Artifact {
+            id,
+            generation,
+            sealed: true,
+        };
+        let mut last = None;
+        for &pa in pages {
+            if last.is_some_and(|previous| pa <= previous) {
+                return Err(Error::Range);
+            }
+            last = Some(pa);
+            if self.owner(pa)? != sealed {
+                return Err(Error::Owner);
+            }
+            if self.inner.alias(self.inner_address(pa)?)?.total != 0 {
+                return Err(Error::Mapped);
+            }
+        }
+        Ok(())
+    }
+
+    /// Record the one RO/NX user leaf of a sealed artifact frame (K-R4-2:
+    /// leaves are counted only here, never in the general pool). The inner
+    /// policy refuses a writable, executable or unsealed alias.
+    pub fn map_leaf(&mut self, address: u64) -> Result<(), Error> {
+        let inner = self.inner_address(address)?;
+        self.inner.map(inner, false, false, true)
+    }
+
+    /// Drop the RO/NX leaf recorded by [`Self::map_leaf`]; the caller cleared
+    /// the entry and invalidated it first.
+    pub fn unmap_leaf(&mut self, address: u64) -> Result<(), Error> {
+        let inner = self.inner_address(address)?;
+        self.inner.unmap(inner, false, false)
+    }
+
+    /// Owner and recorded aliases of one page of this pool.
+    pub fn leaf(&self, address: u64) -> Result<(Owner, Alias), Error> {
+        let inner = self.inner_address(address)?;
+        Ok((self.inner.owner(inner)?, self.inner.alias(inner)?))
+    }
+
     fn inner_address(&self, address: u64) -> Result<u64, Error> {
         address.checked_sub(self.base * PAGE).ok_or(Error::Range)
     }
@@ -134,7 +245,7 @@ impl<const N: usize> WeightPool<N> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Alias, DmaPin, Kind, ARTIFACT_QUOTA};
+    use crate::{DmaPin, Kind, ARTIFACT_QUOTA};
 
     const GENERAL: usize = 16;
     const BASE: u64 = 64; // test-only page index above the general pool
@@ -427,6 +538,276 @@ mod tests {
         }
         for &a in &out {
             assert_eq!(g.owner(a), Err(Error::Range));
+        }
+    }
+
+    // ---- R4c: artifact lifecycle through the pool (K answer Q1 on #534) ----
+
+    extern crate std;
+    use crate::artifact::State as Life;
+    use std::{vec, vec::Vec};
+
+    const REF: [u8; 32] = [7; 32];
+    const BIG: usize = ARTIFACT_QUOTA + 2; // quota ARTIFACT_QUOTA + 1 fits N - 1
+    const BIG_LENGTH: u64 = ARTIFACT_QUOTA as u64 * PAGE + 8; // 3,073 pages
+
+    fn big_pool() -> WeightPool<BIG> {
+        let mut p = WeightPool::<BIG>::new(BASE, &general(), BIG_LENGTH).unwrap();
+        p.admit(Range::pages(0, BASE + BIG as u64).unwrap(), 7, 8, &[]);
+        p
+    }
+    fn fill(artifact: &mut Artifact, binding: Binding) {
+        while artifact.filled() < binding.length {
+            let len = (binding.length - artifact.filled()).min(crate::artifact::READ_CHUNK);
+            artifact
+                .write(binding, len, |_, _| Ok::<(), ()>(()))
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn weight_artifact_beyond_the_general_quota_creates_seals_and_retires() {
+        let mut g = general();
+        let mut p = big_pool();
+        let mut registry = Registry::new(2).unwrap();
+        let binding = p.create(&mut registry, BIG_LENGTH, REF).unwrap();
+        assert_eq!(binding.generation, 1);
+        let owner = Owner::Artifact {
+            id: 2,
+            generation: 1,
+            sealed: false,
+        };
+        let mut pages = vec![0u64; p.quota()];
+        assert!(pages.len() > ARTIFACT_QUOTA);
+        p.allocate(owner, &mut pages, |_| ()).unwrap();
+        let artifact = registry.artifact_mut().unwrap();
+        artifact.begin_fill().unwrap();
+        fill(artifact, binding);
+        // The general pool owns none of these frames, so it cannot seal them.
+        assert_eq!(
+            artifact.seal(&mut g),
+            Err(ArtifactError::Frames(Error::Range))
+        );
+        p.seal(artifact).unwrap();
+        assert_eq!(artifact.state(), Life::Sealed);
+        assert_eq!(p.artifact_frames(2, 1), pages.len());
+        artifact.release().unwrap();
+        // Retirement waits until every weight frame is back in the pool.
+        assert_eq!(p.retire(&mut registry), Err(ArtifactError::Busy));
+        let sealed = Owner::Artifact {
+            id: 2,
+            generation: 1,
+            sealed: true,
+        };
+        for &pa in &pages {
+            p.release(pa, sealed, |_| ()).unwrap();
+        }
+        p.retire(&mut registry).unwrap();
+        assert!(registry.artifact().is_none());
+        assert_eq!(p.availability().free, BIG - 1);
+    }
+
+    #[test]
+    fn create_refuses_a_length_that_disagrees_with_the_quota() {
+        let p = big_pool();
+        let mut registry = Registry::new(2).unwrap();
+        for length in [0, BIG_LENGTH - PAGE, BIG_LENGTH + PAGE, u64::MAX] {
+            assert_eq!(
+                p.create(&mut registry, length, REF),
+                Err(ArtifactError::Frames(Error::Range))
+            );
+        }
+        assert_eq!((registry.generation(), registry.artifact()), (0, None));
+        // An unconfigured pool creates nothing.
+        let empty = WeightPool::<BIG>::unconfigured();
+        assert_eq!(
+            empty.create(&mut registry, PAGE, REF),
+            Err(ArtifactError::Frames(Error::Range))
+        );
+        // Any length that rounds to the quota is accepted.
+        assert!(p.create(&mut registry, BIG_LENGTH - 7, REF).is_ok());
+    }
+
+    #[test]
+    fn general_registry_still_refuses_more_than_the_artifact_quota() {
+        let mut registry = Registry::new(1).unwrap();
+        assert_eq!(
+            registry.create(BIG_LENGTH, REF),
+            Err(ArtifactError::Frames(Error::Range))
+        );
+        assert_eq!(registry.generation(), 0);
+        assert!(registry.create(ARTIFACT_QUOTA as u64 * PAGE, REF).is_ok());
+    }
+
+    #[test]
+    fn unconfigured_pool_admits_nothing_and_configures_once() {
+        let mut p = WeightPool::<W>::unconfigured();
+        p.admit(Range::pages(0, BASE + W as u64).unwrap(), 7, 8, &[]);
+        assert_eq!(p.availability(), FrameAvailability::default());
+        assert_eq!(p.allocate(art(1), &mut [0], |_| ()), Err(Error::Quota));
+        let g = general();
+        assert_eq!(
+            p.configure(GENERAL as u64 - 1, &g, PAGE),
+            Err(Error::Overlap)
+        );
+        assert_eq!(p.configure(BASE, &g, FULL + 1), Err(Error::Range));
+        assert_eq!(p.quota(), 0);
+        p.configure(BASE, &g, FULL).unwrap();
+        assert_eq!(p.configure(BASE, &g, PAGE), Err(Error::Owner));
+        assert_eq!(p.quota(), W - 1);
+        p.admit(Range::pages(0, BASE + W as u64).unwrap(), 7, 8, &[]);
+        assert_eq!(p.availability().free, W - 1);
+    }
+
+    fn sealed_pool() -> (WeightPool<W>, Registry, Vec<u64>, Binding) {
+        let mut p = weights(FULL);
+        let mut registry = Registry::new(3).unwrap();
+        let binding = p.create(&mut registry, FULL, REF).unwrap();
+        let mut pages = vec![0u64; p.quota()];
+        let owner = Owner::Artifact {
+            id: 3,
+            generation: 1,
+            sealed: false,
+        };
+        p.allocate(owner, &mut pages, |_| ()).unwrap();
+        // Before the seal no user leaf can be recorded.
+        assert_eq!(p.map_leaf(pages[0]), Err(Error::Permission));
+        assert_eq!(p.leaf_preflight(3, 1, &pages), Err(Error::Owner));
+        let artifact = registry.artifact_mut().unwrap();
+        artifact.begin_fill().unwrap();
+        fill(artifact, binding);
+        p.seal(artifact).unwrap();
+        (p, registry, pages, binding)
+    }
+
+    #[test]
+    fn leaves_are_counted_only_in_the_weight_pool() {
+        let g = general();
+        let (mut p, _, pages, _) = sealed_pool();
+        let sealed = Owner::Artifact {
+            id: 3,
+            generation: 1,
+            sealed: true,
+        };
+        p.leaf_preflight(3, 1, &pages).unwrap();
+        for &pa in &pages {
+            p.map_leaf(pa).unwrap();
+            assert_eq!(
+                p.leaf(pa),
+                Ok((
+                    sealed,
+                    Alias {
+                        writable: 0,
+                        executable: 0,
+                        total: 1
+                    }
+                ))
+            );
+            // K Q4: the general pool reports Range for every leaf.
+            assert_eq!(g.owner(pa), Err(Error::Range));
+            assert_eq!(g.alias(pa), Err(Error::Range));
+        }
+        // A mapped frame refuses a second preflight and its release.
+        assert_eq!(p.leaf_preflight(3, 1, &pages), Err(Error::Mapped));
+        assert_eq!(p.release(pages[0], sealed, |_| ()), Err(Error::Mapped));
+        for &pa in &pages {
+            p.unmap_leaf(pa).unwrap();
+            assert_eq!(p.unmap_leaf(pa), Err(Error::Mapped));
+        }
+        p.leaf_preflight(3, 1, &pages).unwrap();
+        // Foreign addresses never reach another instance.
+        for a in [PAGE, BASE * PAGE - PAGE, (BASE + W as u64) * PAGE] {
+            assert!(p.map_leaf(a).is_err());
+            assert!(p.leaf(a).is_err());
+        }
+    }
+
+    #[test]
+    fn leaf_preflight_needs_the_exact_ascending_page_set() {
+        let (p, _, pages, _) = sealed_pool();
+        let mut reversed = pages.clone();
+        reversed.reverse();
+        let mut duplicate = pages.clone();
+        duplicate[1] = duplicate[0];
+        for (id, generation, list) in [
+            (3, 1, &pages[1..]),
+            (3, 1, &reversed[..]),
+            (3, 1, &duplicate[..]),
+            (3, 2, &pages[..]),
+            (4, 1, &pages[..]),
+            (0, 1, &pages[..]),
+        ] {
+            assert!(p.leaf_preflight(id, generation, list).is_err());
+        }
+    }
+
+    // B-R4-2: the bytes past `artifact_length` in the last page are zero, also
+    // when the frame held another artifact's bytes before, and no write can
+    // reach them. Memory is modelled as a byte array over the pool.
+    #[test]
+    fn tail_of_the_last_weight_page_is_zero() {
+        const LENGTH: u64 = 5 * PAGE + 100;
+        let mut memory = vec![0xAAu8; W * PAGE as usize];
+        let at = |pa: u64| ((pa - BASE * PAGE) / PAGE * PAGE) as usize;
+        let mut p = weights(LENGTH);
+        let mut registry = Registry::new(5).unwrap();
+        for generation in 1..=2u32 {
+            let binding = p.create(&mut registry, LENGTH, REF).unwrap();
+            assert_eq!(binding.generation, generation);
+            let owner = Owner::Artifact {
+                id: 5,
+                generation,
+                sealed: false,
+            };
+            let mut pages = vec![0u64; p.quota()];
+            p.allocate(owner, &mut pages, |pa| {
+                memory[at(pa)..at(pa) + PAGE as usize].fill(0)
+            })
+            .unwrap();
+            let artifact = registry.artifact_mut().unwrap();
+            artifact.begin_fill().unwrap();
+            while artifact.filled() < LENGTH {
+                let len = (LENGTH - artifact.filled()).min(crate::artifact::READ_CHUNK);
+                artifact
+                    .write(binding, len, |offset, len| {
+                        for byte in offset..offset + len {
+                            let pa = pages[(byte / PAGE) as usize];
+                            memory[at(pa) + (byte % PAGE) as usize] = 0x5A;
+                        }
+                        Ok::<(), ()>(())
+                    })
+                    .unwrap();
+            }
+            // No write reaches past the length.
+            assert_eq!(
+                artifact.write(binding, 1, |_, _| Ok::<(), ()>(())),
+                Err(ArtifactError::Invalid)
+            );
+            let last = at(*pages.last().unwrap());
+            let used = (LENGTH % PAGE) as usize;
+            assert!(memory[last..last + used].iter().all(|&b| b == 0x5A));
+            assert!(memory[last + used..last + PAGE as usize]
+                .iter()
+                .all(|&b| b == 0));
+            p.seal(artifact).unwrap();
+            artifact.release().unwrap();
+            let sealed = Owner::Artifact {
+                id: 5,
+                generation,
+                sealed: true,
+            };
+            for &pa in &pages {
+                p.release(pa, sealed, |pa| {
+                    memory[at(pa)..at(pa) + PAGE as usize].fill(0)
+                })
+                .unwrap();
+            }
+            p.retire(&mut registry).unwrap();
+            for &pa in &pages {
+                assert!(memory[at(pa)..at(pa) + PAGE as usize]
+                    .iter()
+                    .all(|&b| b == 0));
+            }
         }
     }
 }
