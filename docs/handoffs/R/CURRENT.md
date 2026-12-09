@@ -19,7 +19,31 @@ Release). It is not a backlog: criteria live in `docs/progress.json` (R01–R03)
   (project owner). Profile cells are frozen before each measurement and are never
   relaxed after a failed measurement.
 
-## Roadmap golf checkpoint (2 December 2026)
+## Current checkpoint (9 December 2026)
+
+This section supersedes every section below where they conflict; the live
+resume pointer is the latest `HANDOFF R` comment on
+[#530](https://github.com/BaryonOS/BaryonOS/issues/530). Score 46/100; no
+criterion is claimed.
+
+- **Queued:** [#749](https://github.com/BaryonOS/BaryonOS/pull/749) FR-R02
+  preregistration, [#929](https://github.com/BaryonOS/BaryonOS/pull/929)
+  FR-R01/FR-R04 inputs and VM-FR probe,
+  [#940](https://github.com/BaryonOS/BaryonOS/pull/940) R03 item 1 SBOM
+  generator.
+- **This branch:** R03 item 2, first part: hash-verified declared licences for
+  every registry crate (`docs/legal/registry-crate-licences.json`,
+  `tools/sbom.py --record-licences`; coverage 0/298 → 298/298).
+- **Next:** after #929, the VM-FR `--memory-mib {2048,8192}` option as a draft
+  PR; then R03 item 2 rest (tools, firmware, fonts, models) and item 3 (SBOM
+  bound to the image link set and a release build in CI). #825 stays NO-GO
+  until option A.
+- **Budgets:** tier-1 targets are binding (`ADR-R02-L1-BUDGETS-20261127`);
+  profile-bound technical budgets are delegated to R with the recorded
+  consultations, frozen before each measurement and never relaxed after a
+  failed one. VM evidence is not physical evidence.
+
+## Roadmap golf checkpoint (2 December 2026; historical)
 
 This section supersedes the state sections below where they conflict. Main is
 `6d1cfe01`; score 43/100. Plan: #667 (one criterion at a time; every PR closes a
@@ -101,8 +125,9 @@ resume.
   #530; no criterion is accepted (43/100 unchanged).
 - **Invariants and boundaries:** R writes no `kernel/` path. Compositor,
   `ui/native/` and `docs/handoffs/UI-U/*` belong to U. Budgets are candidate
-  values until R02-L1 has a project-owner decision and are never relaxed after
-  a failed measurement. A native pass is `raw_qemu_exit` 33 plus `passed` true
+  values until R02-L1 has a project-owner decision *(superseded: that decision
+  exists, see `ADR-R02-L1-BUDGETS-20261127` and the current checkpoint above)*
+  and are never relaxed after a failed measurement. A native pass is `raw_qemu_exit` 33 plus `passed` true
   in the report; local KVM or TCG runs are not hosted acceptance. No
   force-push, admin bypass, direct `main` push or weakened test.
 - **Owner and write set:** Specialist R. `ui/surface-protocol/`,
