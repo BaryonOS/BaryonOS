@@ -263,6 +263,38 @@ fn crash_cuts_reconcile_once_without_acknowledging_early() {
 }
 
 #[test]
+fn known_unsubmitted_evidence_extends_only_the_intended_candidate() {
+    // A non-revoke intent, so no pending-revoke fence applies: only the
+    // evidence binding decides which stored candidate may be extended.
+    let mut m = installed();
+    let intended = m.candidate(vec![record(), second_record()]);
+    m.closed = true;
+    m.write(intended.clone());
+    m.known_unsubmitted = Some(intended.digest());
+
+    // A second authenticated candidate under the same predecessor replaces it.
+    let other = m.candidate(vec![SourceRecord {
+        anchors: second_record().anchors,
+        generation: 2,
+        ..record()
+    }]);
+    assert_eq!(other.prev, intended.prev);
+    assert_ne!(other.digest(), intended.digest());
+    m.write(other);
+    let (chain, budget) = (m.chain, m.budget);
+    assert_eq!(m.recover(), Outcome::Closed);
+    assert_eq!((m.chain, m.budget), (chain, budget));
+    assert!(!m.accepts(record().id, 1) && !m.accepts(record().id, 2));
+
+    // The intended candidate is still extended exactly once.
+    m.write(intended);
+    assert_eq!(m.recover(), Outcome::Accepted);
+    assert_eq!(m.budget, budget - 1);
+    assert!(m.accepts(record().id, 1) && m.accepts(second_record().id, 1));
+    assert_eq!(m.known_unsubmitted, None);
+}
+
+#[test]
 fn uncertain_extend_never_retries_and_reconciles_exact_candidate() {
     let mut m = installed();
     let s = m.candidate(vec![revoked()]);
@@ -525,36 +557,4 @@ fn pending_revoke_refuses_unintended_changes_to_another_source() {
     assert_eq!(m.recover(), Outcome::Closed);
     assert!(!m.accepts(record().id, 1));
     assert!(!m.accepts(second.id, 2));
-}
-
-#[test]
-fn known_unsubmitted_evidence_extends_only_the_intended_candidate() {
-    // A non-revoke intent, so no pending-revoke fence applies: only the
-    // evidence binding decides which stored candidate may be extended.
-    let mut m = installed();
-    let intended = m.candidate(vec![record(), second_record()]);
-    m.closed = true;
-    m.write(intended.clone());
-    m.known_unsubmitted = Some(intended.digest());
-
-    // A second authenticated candidate under the same predecessor replaces it.
-    let other = m.candidate(vec![SourceRecord {
-        anchors: second_record().anchors,
-        generation: 2,
-        ..record()
-    }]);
-    assert_eq!(other.prev, intended.prev);
-    assert_ne!(other.digest(), intended.digest());
-    m.write(other);
-    let (chain, budget) = (m.chain, m.budget);
-    assert_eq!(m.recover(), Outcome::Closed);
-    assert_eq!((m.chain, m.budget), (chain, budget));
-    assert!(!m.accepts(record().id, 1) && !m.accepts(record().id, 2));
-
-    // The intended candidate is still extended exactly once.
-    m.write(intended);
-    assert_eq!(m.recover(), Outcome::Accepted);
-    assert_eq!(m.budget, budget - 1);
-    assert!(m.accepts(record().id, 1) && m.accepts(second_record().id, 1));
-    assert_eq!(m.known_unsubmitted, None);
 }
