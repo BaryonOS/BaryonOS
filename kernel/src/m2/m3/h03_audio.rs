@@ -813,7 +813,7 @@ mod ipc {
             };
             message(state, BROKER, AUDIO_CAP, TAG_AUDIO, b"AUDI", &[cap]);
             plan().marks[STATUS] = s.call(state, 0xC0, audio, 0, 0, 0, 0, 0);
-            plan().marks[RESERVED] = s.call(state, 0xC1, audio, 0, 0, NOSYS, 0, 0);
+            plan().marks[RESERVED] = s.call(state, 0xC1, audio, 0, 0, C1, 0, 0);
             plan().marks[UNUSED_ROW] = s.call(state, 0xC0, audio, 1, 0, INVALID, 0, 0);
             plan().marks[DERIVE_ROW] = s.call(state, 0x11, audio, AUDIO, 0, INVALID, 0, 0);
             plan().marks[TRANSFER_ROW] = s.send(state, ordinary, AUDIO_CAP, INVALID);
@@ -825,7 +825,7 @@ mod ipc {
                 r.op == op && r.arg0 == p.audio && r.arg1 == arg1 && r.rax == rax
             };
             if !is(row(STATUS), 0xC0, 0, 0)
-                || !is(row(RESERVED), 0xC1, 0, NOSYS)
+                || !is(row(RESERVED), 0xC1, 0, C1)
                 || !is(row(UNUSED_ROW), 0xC0, 1, INVALID)
             {
                 fail(b"STATUS_BINDING");
@@ -1133,6 +1133,13 @@ mod ipc {
             serial::write(b"H03:FULL:RESUMED:PASS\n");
         }
     }
+    // Row 6: in the pcm profile 0xC1 is audio_submit, so len 0 is Invalid.
+    #[cfg(feature = "test-h03-audio-right")]
+    const C1: i64 = if cfg!(feature = "test-h03-audio-pcm") {
+        Error::Invalid.code()
+    } else {
+        NOSYS
+    };
 }
 
 /// Row 6: the broker's PCM window is mapped before the manifest audit.
