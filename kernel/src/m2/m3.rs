@@ -2679,6 +2679,15 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
+        // H03-T3b row 5: the 0xC0-0xCF AUDIO block; 0xC1-0xCF are reserved (-2).
+        #[cfg(feature = "test-h03-audio-right")]
+        let supervisor_call = supervisor_call || matches!(number, 0xC0..=0xCF);
+        #[cfg(feature = "test-h03-audio-right")]
+        if matches!(number, 0xC0..=0xCF) {
+            let (rax, rdx) = sdk_app::syscall(state, current, number, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
         #[cfg(feature = "ipc-wait")]
         let supervisor_call = supervisor_call || number == 0x22;
         #[cfg(feature = "ipc-wait")]
