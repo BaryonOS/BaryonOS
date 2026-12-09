@@ -49,6 +49,7 @@ that the bundled owner request covers them together.
 | G4 | An image signed with TEST keys whose profile passes the matching QEMU gate | Each protocol's `preconditions` | Per step |
 | G5 | An accepted `HW-INV` record of the target, including the DMAR result | `HW-INV` in `physical-protocols.json` | Blocked by G1 |
 | G6 | DMA containment for every physical device driver that performs DMA | K-R1 (#886); [DRIVER-ARCHITECTURE.md](../drivers/DRIVER-ARCHITECTURE.md) | Design not yet written |
+| G7 | The firmware loads the UEFI loader image so that it ends at or below 1 GiB. The loader refuses a loaded image that ends above `ADDRESS_LIMIT` (`1 << 30`, `crates/boot-protocol`) and stops with `M1:FAIL:IMAGE_RANGE`, which would block every physical boot, H-R1 included | `boot/loader/src/main_default.rs` loaded-image check; R input on #929 | Open: not checked on RC-1 firmware; needs a loader change or a recorded RC-1 result before phase 1 |
 
 ## Execution phases
 
@@ -138,7 +139,7 @@ Source: Specialist R, 9 December 2026
 | ID | Criterion | Physical step | Protocol | Ready when |
 |---|---|---|---|---|
 | R-R1 | R02, FR-R02 | Input-to-display latency on the approved desktop reference configuration, with a method of 1 ms uncertainty or better (O4). A smartphone camera does not meet O4. | [r02-physical-protocol-20261202/PROTOCOL.md](../verification/r02-physical-protocol-20261202/PROTOCOL.md); `R02-PERF` | G1; measurement rig per [PARTS.md](../verification/r02-physical-protocol-20261202/PARTS.md) |
-| R-R2 | FR-R02 | 100 cold boots plus 24 hours of combined shell, browser, suite, NAS and local-AI load (HW-FR) | PROTOCOL.md §6 as amended by the #749 preregistration | H-R7, G6, and a stable final image |
+| R-R2 | R02, FR-R02 | 100 cold boots plus 24 hours of combined shell, browser, suite, NAS and local-AI load (HW-FR); the physical tier of R02 | PROTOCOL.md §6 as amended by the #749 preregistration | H-R7, G6, a stable final image, #749 fully frozen, and the VM-FR run passed first |
 | R-R3 | FR-R01 | The daily product as a whole on the final image on the HW-FR and HW-AI profiles (the integrated HW-FR pass below) | FULL-TEST-RELEASE FR-R01; *to be written* by R once a final image exists | The VM-FR and VM-AI profiles pass first |
 
 FR-R04 has no separate physical step: its hardware release profiles are covered by
@@ -184,7 +185,7 @@ replace a required step.
 | L | L-O1 |
 | N | N-O1, N-O2 (N01–N04 acceptance is virtual) |
 | P | P-R1 to P-R4, P-O1, P-O2 |
-| R | R-R1 to R-R3, R-O1 to R-O3 |
+| R | R-R1 to R-R3, R-O1 to R-O3; shared precondition G7 (loader `IMAGE_RANGE`, #929) |
 | S | None: S09 runs on host and QEMU. Storage rows FR-O01 to FR-O08 run in the integrated HW-FR pass; FR-O08 writes a physical target only after specific authorisation. |
 | U | U-R1, U-O1, U-O2 |
 
