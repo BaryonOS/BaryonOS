@@ -225,6 +225,13 @@ Security Floor and enqueue autonomy unchanged.
   landings and repairs, and repair a queue failure as soon as the guard
   reports it. The background watcher named in that item is superseded by the
   rule above.
+- merge-hold: judge the newest run on the exact head plus `mergeStateStatus`;
+  an older CANCELLED sibling from the same cancel-in-progress group is not
+  re-run and does not block (G decision of 9 December 2026, category C, on the
+  CI finding in
+  [#494 issuecomment-7546756799](https://github.com/BaryonOS/BaryonOS/issues/494#issuecomment-7546756799);
+  evidence #876, CLEAN with CANCELLED and SUCCESS). A failed newest run still
+  blocks.
 - Enqueue only when `mergeStateStatus` is CLEAN, HAS_HOOKS or BEHIND. Never run
   `gh pr merge` on a BEHIND or BLOCKED pull request: it turns on auto-merge
   instead of enqueueing (observed on #757). Enqueue a BEHIND pull request only
