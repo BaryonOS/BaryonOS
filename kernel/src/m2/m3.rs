@@ -2411,7 +2411,7 @@ fn event(source: *const u64) -> *const u64 {
             state.max_tick_gap =
                 core::cmp::max(state.max_tick_gap, begin.saturating_sub(state.last_tick));
         }
-        state.last_tick = begin;
+        state.last_tick = pcm_tick(begin);
         #[cfg(feature = "native-smp-m3")]
         {
             state.cpu_ticks[0] += 1;
@@ -3809,3 +3809,11 @@ compile_error!("test-h03-audio-pcm is a separate single-CPU IF0 TEST fixture");
 // H03-T3b row 6: the broker PCM window (end of file, see the K3 note above).
 #[cfg(feature = "test-h03-audio-pcm")]
 mod h03_pcm;
+// H03-T3b row 6: the timer tick drains PCM completions and events (bounded,
+// see `snd::drain`); an identity elsewhere. Appended for the K3 note.
+#[inline(always)]
+fn pcm_tick(begin: u64) -> u64 {
+    #[cfg(feature = "test-h03-audio-pcm")]
+    super::snd::drain();
+    begin
+}

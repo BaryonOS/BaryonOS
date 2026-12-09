@@ -1498,6 +1498,19 @@ pub fn period() -> Option<u32> {
         .map(|params| params.period_bytes())
 }
 
+/// Row 6 timer-tick drain: the same bounded reclaim as `0xC1` (at most
+/// `TX_SLOTS` completions and `EVENTS_PER_POLL` events), so slots and events
+/// do not wait for the next submit. Runs from the M3 tick with IF=0, never
+/// inside a syscall; a fault aborts the profile like `submit`.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn drain() {
+    if let Some(pcm) = pcm_state() {
+        if let Err(fault) = pcm.reclaim() {
+            pcm.device.abort(fault);
+        }
+    }
+}
+
 #[cfg(feature = "test-h03-audio-pcm")]
 pub enum Submit {
     Queued,
