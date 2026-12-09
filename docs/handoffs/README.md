@@ -182,6 +182,14 @@ review round or merge block, and leave enqueue autonomy unchanged.
   request. Missing physical evidence stays open and does not delay other work;
   physical-only criteria are not accepted on virtual evidence, and safety,
   privacy and acceptance criteria are unchanged.
+- Enqueue preflight, reading a merge-hold FAILURE on the exact head: it is red
+  only when no gate run is still open on that head and the newest attempt
+  finished without Pending lines. Otherwise wait about one minute after the
+  last gate finishes; `merge-hold-recheck.yml` re-runs merge-hold by itself
+  (about 49 s, measured by CI over 135 runs since 8 December 2026). Do not
+  re-run it manually (5 of 33 manual re-runs were unnecessary). Source: CI to
+  the PR guard, 9 December 2026 ~10:09Z, under the owner's B9 decision
+  (pull_request wait budget 0).
 - Personal e-mail addresses are confidential personal data
   (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202): never in public or shared text,
   and commits use only the verified noreply or a bot identity.
