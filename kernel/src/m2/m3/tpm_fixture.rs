@@ -33,8 +33,17 @@ const ANCHOR_WRITTEN_NAME: [u8; 34] = [
     0x1f, 0x6d,
 ];
 /// Anchor operations the selected S7 TEST probe sends to the TPM per boot.
-#[cfg(feature = "native-tpm-s7-anchor")]
+#[cfg(all(
+    feature = "native-tpm-s7-anchor",
+    not(feature = "test-tpm-s7-anchor-ambiguous")
+))]
 const SERVE_PLAN: u64 = 1;
+/// The ambiguous extend, the caller's naive retry and one fresh read.
+#[cfg(feature = "test-tpm-s7-anchor-ambiguous")]
+const SERVE_PLAN: u64 = 3;
+/// Fault injection is armed for the first NV_Extend of the boot only.
+#[cfg(feature = "test-tpm-s7-anchor-ambiguous")]
+static AMBIGUOUS_ARMED: AtomicBool = AtomicBool::new(true);
 /// Fail-closed backstop for the serve exit, well below the wait fixture's 2000 ticks.
 #[cfg(feature = "native-tpm-s7-anchor")]
 const SERVE_TICK_CAP: u64 = 1_500;
@@ -579,8 +588,15 @@ fn anchor_value(r: &mut Runtime, ticket: Ticket, work: Work, now: u64) -> Step {
                     &mut bytes,
                 )
                 .unwrap_or_else(|_| fail(b"ENCODE"));
+                // TEST fault injection: a one-tick deadline lets the transport's
+                // own timeout path discard the response of an executed command.
+                let ticks = if cfg!(feature = "test-tpm-s7-anchor-ambiguous") && ambiguous_armed() {
+                    1
+                } else {
+                    LIMIT
+                };
                 let deadline = now
-                    .checked_add(LIMIT)
+                    .checked_add(ticks)
                     .unwrap_or_else(|| fail(b"CLOCK_OVERFLOW"));
                 return Step::AnchorExtend(
                     r.transport
@@ -628,7 +644,29 @@ fn anchor_extended(r: &mut Runtime, ticket: Ticket, work: Work, now: u64, deadli
         {
             settle(r, work, now, Completion::Failed(AnchorFailure::RateLimited))
         }
+        // A run-time timeout or cancellation leaves the transport ready but the
+        // TPM effect unknown: the extend may have been applied. Report
+        // Unavailable and never resubmit; the caller's next read reconciles.
+        Err(error)
+            if error.effect == Effect::Unknown
+                && matches!(error.fault, Fault::Timeout | Fault::Cancelled) =>
+        {
+            serial::write(b"TPMCRB:ANCHOR_EXTEND_UNKNOWN\n");
+            settle(r, work, now, Completion::Failed(AnchorFailure::Unavailable))
+        }
         Err(error) => settle(r, work, now, unavailable(error)),
+    }
+}
+
+#[cfg(feature = "test-tpm-s7-anchor-extend")]
+fn ambiguous_armed() -> bool {
+    #[cfg(feature = "test-tpm-s7-anchor-ambiguous")]
+    {
+        AMBIGUOUS_ARMED.swap(false, Ordering::AcqRel)
+    }
+    #[cfg(not(feature = "test-tpm-s7-anchor-ambiguous"))]
+    {
+        false
     }
 }
 
