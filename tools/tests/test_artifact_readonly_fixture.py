@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run
@@ -23,8 +23,8 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
         self.image = self.input_dir / "image.raw"
         with self.image.open("wb") as f:
             f.truncate(run.ARTIFACT_IMAGE_BYTES)
-        self.root_patch = mock.patch.object(run, "ROOT", self.root)
-        self.build_patch = mock.patch.object(run, "BUILD", self.build)
+        self.root_patch = unittest.mock.patch.object(run, "ROOT", self.root)
+        self.build_patch = unittest.mock.patch.object(run, "BUILD", self.build)
         self.root_patch.start()
         self.build_patch.start()
         self.addCleanup(self.root_patch.stop)
@@ -81,7 +81,7 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
                 with self.image.open("ab") as f:
                     f.write(b"extra")
             return chunk
-        with mock.patch.object(run.os, "read", side_effect=grow_once), self.assertRaises(ValueError):
+        with unittest.mock.patch.object(run.os, "read", side_effect=grow_once), self.assertRaises(ValueError):
             self.snapshot(self.image)
         self.assertLessEqual((self.root / "artifact-image.raw").stat().st_size, run.ARTIFACT_IMAGE_BYTES)
 
@@ -99,10 +99,10 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
         code.write_bytes(b"code")
         variables.write_bytes(b"vars")
         before = set(self.root.rglob("*"))
-        with mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
-             mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
-             mock.patch.object(run, "firmware", return_value=(code, variables)), \
-             mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
+        with unittest.mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
+             unittest.mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
+             unittest.mock.patch.object(run, "firmware", return_value=(code, variables)), \
+             unittest.mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
              self.assertRaises(ValueError):
             run.run_guest("../escape", artifact_readonly_image=self.image)
         self.assertEqual(set(self.root.rglob("*")), before)
@@ -117,10 +117,10 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
         code, variables = self.root / "code.fd", self.root / "vars.fd"
         code.write_bytes(b"code")
         variables.write_bytes(b"vars")
-        with mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
-             mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
-             mock.patch.object(run, "firmware", return_value=(code, variables)), \
-             mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
+        with unittest.mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
+             unittest.mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
+             unittest.mock.patch.object(run, "firmware", return_value=(code, variables)), \
+             unittest.mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
              self.assertRaises((ValueError, OSError)):
             run.run_guest(artifact_readonly_image=self.image)
         self.assertEqual(list(outside.iterdir()), [])
@@ -155,13 +155,13 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
             with open(f"/proc/self/fd/{descriptor}", "r+b") as f:
                 f.write(b"tamper")
             return subprocess.CompletedProcess(args, 33, stdout=b"OK\n", stderr=b"")
-        with mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
-             mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
-             mock.patch.object(run, "firmware", return_value=(code, variables)), \
-             mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
-             mock.patch.object(run, "source_hash", return_value="source"), \
-             mock.patch.object(run.subprocess, "check_output", return_value="qemu test"), \
-             mock.patch.object(run.subprocess, "run", side_effect=execute):
+        with unittest.mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
+             unittest.mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
+             unittest.mock.patch.object(run, "firmware", return_value=(code, variables)), \
+             unittest.mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
+             unittest.mock.patch.object(run, "source_hash", return_value="source"), \
+             unittest.mock.patch.object(run.subprocess, "check_output", return_value="qemu test"), \
+             unittest.mock.patch.object(run.subprocess, "run", side_effect=execute):
             report = run.run_guest(artifact_readonly_image=self.image, required_markers=("OK",))
         drive = next(x for x in calls[0][0] if x.startswith("if=none,id=artifact-test"))
         self.assertIn("readonly=on", drive)
@@ -184,13 +184,13 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
             image.rename(image.with_name("moved.raw"))
             image.write_bytes(b"replacement")
             return subprocess.CompletedProcess(args, 33, stdout=b"OK\n", stderr=b"")
-        with mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
-             mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
-             mock.patch.object(run, "firmware", return_value=(code, variables)), \
-             mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
-             mock.patch.object(run, "source_hash", return_value="source"), \
-             mock.patch.object(run.subprocess, "check_output", return_value="qemu test"), \
-             mock.patch.object(run.subprocess, "run", side_effect=execute):
+        with unittest.mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
+             unittest.mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
+             unittest.mock.patch.object(run, "firmware", return_value=(code, variables)), \
+             unittest.mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
+             unittest.mock.patch.object(run, "source_hash", return_value="source"), \
+             unittest.mock.patch.object(run.subprocess, "check_output", return_value="qemu test"), \
+             unittest.mock.patch.object(run.subprocess, "run", side_effect=execute):
             report = run.run_guest(artifact_readonly_image=self.image, required_markers=("OK",))
         self.assertEqual(report["artifact_image_initial_sha256"], report["artifact_image_final_sha256"])
         self.assertFalse(report["artifact_image_path_bound"])
@@ -212,13 +212,13 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
             run_path.rename(self.build / "run" / "relocated")
             run_path.symlink_to(outside, target_is_directory=True)
             return subprocess.CompletedProcess(args, 33, stdout=b"OK\n", stderr=b"")
-        with mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
-             mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
-             mock.patch.object(run, "firmware", return_value=(code, variables)), \
-             mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
-             mock.patch.object(run, "source_hash", return_value="source"), \
-             mock.patch.object(run.subprocess, "check_output", return_value="qemu test"), \
-             mock.patch.object(run.subprocess, "run", side_effect=execute):
+        with unittest.mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
+             unittest.mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
+             unittest.mock.patch.object(run, "firmware", return_value=(code, variables)), \
+             unittest.mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
+             unittest.mock.patch.object(run, "source_hash", return_value="source"), \
+             unittest.mock.patch.object(run.subprocess, "check_output", return_value="qemu test"), \
+             unittest.mock.patch.object(run.subprocess, "run", side_effect=execute):
             report = run.run_guest(artifact_readonly_image=self.image, required_markers=("OK",))
         self.assertFalse(report["passed"])
         self.assertFalse(report["artifact_run_directory_bound"])

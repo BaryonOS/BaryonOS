@@ -128,7 +128,8 @@ def snapshot_artifact_image(image, destination_directory):
             if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
                     after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
                 raise ValueError("artifact image changed while being snapshotted")
-            pinned = os.open("artifact-image.raw", flags, dir_fd=destination_directory)
+            # O_NONBLOCK: a FIFO swapped in for the snapshot must fail the identity check, not block.
+            pinned = os.open("artifact-image.raw", flags | os.O_NONBLOCK, dir_fd=destination_directory)
             pinned_info = os.fstat(pinned)
             if (identity.st_dev, identity.st_ino, pinned_info.st_size, pinned_info.st_nlink) != (
                     pinned_info.st_dev, pinned_info.st_ino, ARTIFACT_IMAGE_BYTES, 1):
@@ -410,7 +411,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
                 finally:
                     os.close(current_directory)
             except OSError:
-                pass
+                pass  # fail closed: the binding stays False in the report
             image_path_bound = False
             try:
                 path_info = os.stat("artifact-image.raw", dir_fd=output_dir, follow_symlinks=False)
@@ -418,7 +419,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
                 image_path_bound = (stat.S_ISREG(path_info.st_mode) and path_info.st_nlink == 1
                                     and (path_info.st_dev, path_info.st_ino) == (image_info.st_dev, image_info.st_ino))
             except OSError:
-                pass
+                pass  # fail closed: the binding stays False in the report
             report.update(artifact_image_initial_sha256=artifact_image_initial,
                           artifact_image_final_sha256=artifact_image_final,
                           artifact_image_readonly=True, artifact_run_directory_bound=directory_bound,
