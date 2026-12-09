@@ -43,6 +43,10 @@ fn bump(offset: u64) {
 fn link_down(error: nieuw_os_sdk_runtime::Error) -> bool {
     error == nieuw_os_sdk_runtime::Error::Kernel(native::NET_LINK_DOWN)
 }
+/// 0x74 refusals: the device is unusable for the rest of the boot (no NIC,
+/// quarantine or any stop), or it lacks VIRTIO_NET_F_STATUS (link assumed up).
+const NET_OFFLINE: nieuw_os_sdk_runtime::Error = nieuw_os_sdk_runtime::Error::Kernel(-14);
+const NET_NO_STATUS: nieuw_os_sdk_runtime::Error = nieuw_os_sdk_runtime::Error::Kernel(-15);
 fn now() -> u64 {
     native::monotonic_ticks().unwrap_or_else(|_| fail(3))
 }
@@ -105,8 +109,22 @@ struct Bridge {
     link: Option<(u64, bool)>,
     /// A changed `(epoch, up)` sampled before the loop read its clock.
     seen: Option<(u64, bool)>,
+    /// Resident profile: a broker error on an offline device degrades
+    /// instead of exiting (B C2 on #998); every other profile still fails.
+    degrade: bool,
+    /// The broker reported the device offline; set only when `degrade`.
+    offline: bool,
 }
 impl Bridge {
+    /// A refused or failed broker call: final for the service, unless this is
+    /// the resident profile and the kernel reports the device offline.
+    fn broker_error(&mut self, code: u64) {
+        if self.degrade && native::net_link(self.source) == Err(NET_OFFLINE) {
+            self.offline = true;
+        } else {
+            fail(code)
+        }
+    }
     /// Queries the link before the loop reads its clock, so the tick handed to
     /// link_down/link_up is never earlier than the kernel's edge tick.
     fn observe_link(&mut self) {
@@ -164,7 +182,7 @@ impl Bridge {
                     bump(TX_EDGE_COMPLETED)
                 }
                 Err(e) if e.is_again() => {}
-                Err(_) => fail(12),
+                Err(_) => return self.broker_error(12),
             }
         }
         if usable && service.can_receive_frame() {
@@ -182,7 +200,7 @@ impl Bridge {
                 // The link went down since the last query; the next loop
                 // observes the new epoch.
                 Err(e) if e.is_again() || link_down(e) => {}
-                Err(_) => fail(15),
+                Err(_) => return self.broker_error(15),
             }
         }
         // Once both owners retired no configuration is needed any more.
@@ -231,7 +249,7 @@ impl Bridge {
                     }
                     // Refused before submission; the frame stays queued.
                     Err(e) if e.is_again() || link_down(e) => {}
-                    Err(_) => fail(13),
+                    Err(_) => self.broker_error(13),
                 }
             }
         }
@@ -338,6 +356,10 @@ const NO_CLIENTS: [u64; 2] = [u64::MAX, u64::MAX - 1];
 /// Desktop-session profile (`native-window-session-net`): DHCP on the granted
 /// NIC and a lease report for the kernel's read-only status record. No client
 /// or control channel, no destination reachable by anyone, and no exit.
+/// The carrier is followed through 0x74 (product feature `native-net-link`):
+/// a down edge withdraws the lease, an up edge acquires one again. Without a
+/// NIC, or once the device is offline, the service withdraws, keeps
+/// reporting and sleeps in bounded waits instead of exiting (B C2 on #998).
 #[inline(never)]
 fn resident() -> ! {
     let epoch = support::word(40);
@@ -389,8 +411,6 @@ fn resident() -> ! {
         now(),
     )
     .unwrap_or_else(|_| fail(9));
-    // Carrier is not monitored in this profile (syscall 0x74 is TEST-only).
-    service.link_up(now()).unwrap_or_else(|_| fail(38));
     let mut bridge = Bridge {
         source,
         pending: None,
@@ -399,15 +419,45 @@ fn resident() -> ! {
             source: entropy,
             draws: 0,
         }),
-        watch: false,
+        watch: true,
         link: None,
         seen: None,
+        degrade: true,
+        offline: false,
     };
     let mut reported = None;
+    let mut withdrawn = false;
     support::put(400, 1);
     loop {
+        if bridge.watch && !bridge.offline {
+            // Sampled before the clock, as observe_link does.
+            match native::net_link(source) {
+                Ok(sample) if bridge.link.map(|l| l.0) != Some(sample.0) => {
+                    bridge.seen = Some(sample)
+                }
+                Ok(_) => {}
+                Err(e) if e.is_again() => {}
+                Err(NET_OFFLINE) => bridge.offline = true,
+                Err(NET_NO_STATUS) => {
+                    bridge.watch = false;
+                    service.link_up(now()).unwrap_or_else(|_| fail(38));
+                }
+                Err(_) => fail(42),
+            }
+        }
         let tick = now();
-        bridge.step(&mut service, tick);
+        if !bridge.offline {
+            bridge.step(&mut service, tick);
+        }
+        if bridge.offline && !withdrawn {
+            // Final for this boot: the broker never brings a stopped device
+            // back. Withdraw a configuration the link may still carry.
+            if !bridge.watch || bridge.link.is_some_and(|l| l.1) {
+                service.link_down(tick).unwrap_or_else(|_| fail(41));
+            }
+            bridge.pending = None;
+            withdrawn = true;
+        }
         bump(408);
         let lease = service
             .dhcp_configuration(tick)
@@ -427,7 +477,12 @@ fn resident() -> ! {
             reported = lease;
         }
         support::put(600, bridge.dhcp.as_ref().map_or(0, |e| e.draws));
-        native::yield_now().unwrap_or_else(|_| fail(28));
+        if bridge.offline {
+            // Degraded: no device work is left, so sleep instead of spinning.
+            native::ipc_wait(&[], now().saturating_add(100)).unwrap_or_else(|_| fail(43));
+        } else {
+            native::yield_now().unwrap_or_else(|_| fail(28));
+        }
     }
 }
 #[inline(never)]
@@ -587,6 +642,8 @@ fn run() -> ! {
         watch,
         link: None,
         seen: None,
+        degrade: false,
+        offline: false,
     };
     let mut leased: Option<u64> = None;
     let mut pending: [Option<wire::Packet>; 2] = [None, None];
