@@ -137,6 +137,23 @@ that sprint is open, the following working rules apply to every specialist:
 These rules reorder existing work only. They add no approval step, label,
 review round or merge block, and leave enqueue autonomy unchanged.
 
+### Native test version priority (11 December 2026)
+
+Binding project-owner priority of 9 December 2026, relayed by the PR guard:
+by Friday 11 December 2026 there is an integrated native Baryon OS test
+version in the Orbitaal UI/UX. The old desktop look and the browser prototype
+do not count. Existing roles stay: U the native Orbitaal shell, R the
+integrated candidate, K boot, kernel and processes, A, B and S the app,
+session, rights and data couplings, CI the checks and the artifact route.
+There is no new task system and no new approval layer, and the deadline never
+slips silently: a concrete risk is reported early with its owner, dependency
+and consequence. The coverage list for the candidate is the single
+[acceptance matrix](../FULL-TEST-RELEASE.md#acceptatiematrix); the
+`docs/audit/os-completeness/` maps and `docs/FULL-TEST-RELEASE-CONTEXT.md`
+derive from or supplement it and are not separate lists. A test version is
+not acceptance: matrix rows, evidence levels and the Security Floor are
+unchanged.
+
 ## Rules
 
 - Graphify memory is optional context. Every binding fact must be reproducible
