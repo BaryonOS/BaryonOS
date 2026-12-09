@@ -49,6 +49,9 @@ pub struct Layout {
     pub modal_save: Rect,
     pub modal_cancel: Rect,
     pub modal_discard: Rect,
+    /// Material "Recent verwijderd" button in the bottom-right corner of the
+    /// list area, so it reads after the rows and paging (FR-O03 Tab order).
+    pub recently_deleted: Rect,
     width: u32,
     height: u32,
     content_left: u32,
@@ -233,6 +236,12 @@ impl Layout {
                 width: modal.width - 32,
                 height: d::CONTROL_HEIGHT,
             },
+            recently_deleted: Rect {
+                x: width - d::PAD - if width >= 560 { 168 } else { 104 },
+                y: height - if compact { 24 } else { 56 } - d::CONTROL_HEIGHT,
+                width: if width >= 560 { 168 } else { 104 },
+                height: d::CONTROL_HEIGHT,
+            },
             width,
             height,
             content_left,
@@ -268,7 +277,7 @@ impl Layout {
         let (width, height) = (viewport.logical_width(), viewport.logical_height());
         let compact = height < 360;
         let max = match screen {
-            Screen::Rename => 272,
+            Screen::Rename | Screen::ConfirmPurge => 272,
             Screen::Organize => 328,
             _ => 464,
         };
@@ -336,6 +345,19 @@ impl Layout {
             height: 44,
         }
     }
+    /// One "Recent verwijderd" row per line between the heading and the footer.
+    pub fn deleted_slot(self, row: usize) -> Rect {
+        Rect {
+            x: self.workspace_panel.x + 16,
+            y: self.workspace_panel.y + if self.height < 360 { 40 } else { 100 } + row as u32 * 48,
+            width: self.workspace_panel.width - 32,
+            height: 44,
+        }
+    }
+    pub fn deleted_rows(self) -> usize {
+        let top = self.deleted_slot(0).y;
+        ((self.form_cancel.y.saturating_sub(top) + 4) / 48).max(1) as usize
+    }
     pub fn text_font(self) -> Font {
         Font::new(Size::Body, Weight::Regular, self.scale == Scale::Percent200)
     }
@@ -394,14 +416,25 @@ impl Layout {
         self.content_left
     }
     pub fn object(self, row: usize) -> Rect {
-        Rect {
+        let mut rect = Rect {
             x: self.content_left,
             y: self
                 .list_top
                 .saturating_add((row as u32).saturating_mul(72)),
             width: self.width - self.content_left - d::PAD,
             height: 64,
+        };
+        // A row beside the "Recent verwijderd" button ends before it.
+        if self.beside_recently_deleted(rect.y, rect.height) {
+            rect.width = self.recently_deleted.x - 8 - self.content_left;
         }
+        rect
+    }
+    /// True when a band `y..y + height` shares rows with the Material
+    /// "Recent verwijderd" button.
+    pub fn beside_recently_deleted(self, y: u32, height: u32) -> bool {
+        let b = self.recently_deleted;
+        y < b.y + b.height && b.y < y + height
     }
 }
 
@@ -630,7 +663,7 @@ impl<'a> Frame<'a> {
         }
         let layout = self.layout;
         match self.view.screen {
-            Screen::Material | Screen::Filter => {
+            Screen::Material | Screen::Filter | Screen::Deleted | Screen::ConfirmPurge => {
                 paint.material_chrome(layout, viewport);
                 if viewport.logical_height() < 360 {
                     paint.medium(layout.content_left, 12, "Nebula", p.text);
@@ -692,6 +725,17 @@ impl<'a> Frame<'a> {
                     true,
                     ButtonStyle::Secondary,
                 );
+                paint.button(
+                    layout.recently_deleted,
+                    if layout.recently_deleted.width >= 168 {
+                        "Recent verwijderd"
+                    } else {
+                        "Verwijderd"
+                    },
+                    self.view.focus == Focus::RecentlyDeleted,
+                    true,
+                    ButtonStyle::Secondary,
+                );
                 if !self.view.list_loaded {
                     paint.wrapped(
                         layout.content_left,
@@ -725,19 +769,46 @@ impl<'a> Frame<'a> {
                         1,
                     );
                     let title = "Nog geen documenten";
-                    paint.medium(layout.content_left + 52, top, title, p.text);
                     let body = if available >= 360 {
                         "Maak een document om aan de slag te gaan."
                     } else {
                         "Maak je eerste document."
                     };
-                    paint.wrapped(
-                        layout.content_left + 52,
-                        top + 32,
-                        body,
-                        available.saturating_sub(52),
-                        p.muted,
-                    );
+                    // shortcut: at the smallest heights the empty state shares
+                    // rows with "Recent verwijderd" and is elided before it;
+                    // a dedicated compact empty state is a follow-up.
+                    let beside =
+                        (layout.recently_deleted.x).saturating_sub(8 + layout.content_left + 52);
+                    if layout.beside_recently_deleted(top, 32) {
+                        paint.elided(
+                            layout.content_left + 52,
+                            top,
+                            title,
+                            beside,
+                            (Size::Body, Weight::Semibold),
+                            p.text,
+                        );
+                    } else {
+                        paint.medium(layout.content_left + 52, top, title, p.text);
+                    }
+                    if layout.beside_recently_deleted(top + 32, d::LINE_HEIGHT) {
+                        paint.elided(
+                            layout.content_left + 52,
+                            top + 32,
+                            body,
+                            beside,
+                            (Size::Body, Weight::Regular),
+                            p.muted,
+                        );
+                    } else {
+                        paint.wrapped(
+                            layout.content_left + 52,
+                            top + 32,
+                            body,
+                            available.saturating_sub(52),
+                            p.muted,
+                        );
+                    }
                 } else {
                     for (index, object) in self
                         .view
@@ -1147,13 +1218,17 @@ impl<'a> Frame<'a> {
                     .map_err(|_| Error::Tile)?;
             }
             paint.outlined(menu.bounds, p.surface, p.border, d::SURFACE_RADIUS);
-            for index in 0..4 {
+            for index in 0..5 {
                 paint.button(
                     menu.item(index),
                     menu_label(index, self.view.tool),
                     menu.selected == index,
-                    index != 2 || self.view.can_save,
-                    ButtonStyle::Secondary,
+                    !matches!(index, 2 | 4) || self.view.can_save,
+                    if index == 4 {
+                        ButtonStyle::Danger
+                    } else {
+                        ButtonStyle::Secondary
+                    },
                 );
             }
         }
@@ -1272,16 +1347,15 @@ impl<'a> Frame<'a> {
                 enabled: true,
                 ..SemanticNode::EMPTY
             });
+            // Reading order; Verwijderen sits left of Annuleren on the last row.
             for (index, id) in [
-                SemanticId::SelectAll,
-                SemanticId::DocumentTool,
-                SemanticId::Save,
-                SemanticId::CancelDocumentMenu,
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let enabled = index != 2 || self.view.can_save;
+                (0, SemanticId::SelectAll),
+                (1, SemanticId::DocumentTool),
+                (2, SemanticId::Save),
+                (4, SemanticId::DeleteDocument),
+                (3, SemanticId::CancelDocumentMenu),
+            ] {
+                let enabled = !matches!(index, 2 | 4) || self.view.can_save;
                 visit(SemanticNode {
                     id,
                     parent: Some(SemanticId::DocumentMenuDialog),
@@ -1485,6 +1559,16 @@ impl<'a> Frame<'a> {
                         true,
                     );
                 }
+                push(
+                    SemanticId::RecentlyDeleted,
+                    Some(SemanticId::Window),
+                    Role::Button,
+                    "Recent verwijderd · Alt+R",
+                    None,
+                    l.recently_deleted,
+                    Some(Focus::RecentlyDeleted),
+                    true,
+                );
             }
             Screen::Editor => {
                 // Reading order: Back, Tool, Save on the top row, then the
@@ -1585,9 +1669,47 @@ impl<'a> Frame<'a> {
                     !self.view.saving,
                 );
             }
-            Screen::Rename | Screen::Organize | Screen::History | Screen::Filter => {
+            Screen::Rename
+            | Screen::Organize
+            | Screen::History
+            | Screen::Filter
+            | Screen::Deleted
+            | Screen::ConfirmPurge => {
                 let workspace = self.view.workspace;
                 let parent = Some(SemanticId::Window);
+                if self.view.screen == Screen::Deleted {
+                    let scroll = workspace.deleted_scroll();
+                    for (i, entry) in workspace
+                        .deleted()
+                        .iter()
+                        .enumerate()
+                        .skip(scroll)
+                        .take(l.deleted_rows())
+                    {
+                        push(
+                            SemanticId::DeletedItem(entry.object),
+                            parent,
+                            Role::Button,
+                            core::str::from_utf8(entry.name()).unwrap_or("Naam niet leesbaar"),
+                            None,
+                            l.deleted_slot(i - scroll),
+                            Some(Focus::DeletedItem(i)),
+                            true,
+                        );
+                    }
+                    if workspace.deleted().is_empty() {
+                        push(
+                            SemanticId::HistoryPreview,
+                            parent,
+                            Role::Status,
+                            "Niets recent verwijderd.",
+                            None,
+                            l.deleted_slot(0),
+                            None,
+                            true,
+                        );
+                    }
+                }
                 if matches!(self.view.screen, Screen::Rename | Screen::Organize) {
                     push(
                         SemanticId::FormInput,
@@ -1683,12 +1805,32 @@ impl<'a> Frame<'a> {
                     SemanticId::FormCancel,
                     parent,
                     Role::Button,
-                    "Terug zonder wijzigen",
+                    match self.view.screen {
+                        Screen::ConfirmPurge => "Annuleren",
+                        Screen::Deleted => "Terug naar materiaal",
+                        _ => "Terug zonder wijzigen",
+                    },
                     None,
                     l.form_cancel,
                     Some(Focus::FormCancel),
                     true,
                 );
+                if matches!(self.view.screen, Screen::Deleted | Screen::ConfirmPurge) {
+                    push(
+                        SemanticId::FormConfirm,
+                        parent,
+                        Role::Button,
+                        if self.view.screen == Screen::Deleted {
+                            "Definitief wissen"
+                        } else {
+                            "Definitief verwijderen"
+                        },
+                        None,
+                        l.form_confirm,
+                        Some(Focus::FormConfirm),
+                        self.view.screen == Screen::ConfirmPurge || !workspace.deleted().is_empty(),
+                    );
+                }
                 // The footer reads Cancel (left) before Confirm/Restore (right).
                 if self.view.screen == Screen::History {
                     push(
@@ -1850,6 +1992,9 @@ pub enum SemanticId {
     RestoreHistory,
     HistoryPreview,
     Status,
+    RecentlyDeleted,
+    DeletedItem(u64),
+    DeleteDocument,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SemanticActions {
@@ -1915,6 +2060,7 @@ fn menu_label(index: usize, tool: DocumentTool) -> &'static str {
             DocumentTool::Read => "Schrijven",
         },
         2 => "Opslaan",
+        4 => "Verwijderen",
         _ => "Annuleren",
     }
 }
@@ -1981,6 +2127,9 @@ pub fn status_label(status: Status) -> &'static str {
             "Lezen of opslaan mislukt. Er is niets bevestigd."
         }
         Status::Failed(_) => FAILED,
+        Status::Deleted => "Verplaatst naar Recent verwijderd.",
+        Status::Undeleted => "Teruggezet.",
+        Status::Purged => "Definitief verwijderd.",
     }
 }
 const FAILED: &str = "Handeling mislukt. Je tekst blijft open.";
@@ -2173,6 +2322,14 @@ impl Paint<'_> {
                 "Je materiaal ordenen",
                 "Bekijk alles, losse documenten of een eigen collectie.",
             ),
+            Screen::Deleted => (
+                "Recent verwijderd",
+                "Enter zet terug. Shift+Delete verwijdert definitief.",
+            ),
+            Screen::ConfirmPurge => (
+                "Definitief verwijderen?",
+                "Dit document en zijn versies kunnen niet meer terug.",
+            ),
             _ => return,
         };
         let compact = view.viewport.logical_height() < 360;
@@ -2362,11 +2519,81 @@ impl Paint<'_> {
                     ButtonStyle::Primary,
                 );
             }
+            Screen::Deleted => {
+                let scroll = workspace.deleted_scroll();
+                for (i, entry) in workspace
+                    .deleted()
+                    .iter()
+                    .enumerate()
+                    .skip(scroll)
+                    .take(l.deleted_rows())
+                {
+                    self.button(
+                        l.deleted_slot(i - scroll),
+                        core::str::from_utf8(entry.name()).unwrap_or("Naam niet leesbaar"),
+                        view.focus == Focus::DeletedItem(i),
+                        true,
+                        ButtonStyle::Secondary,
+                    );
+                }
+                if workspace.deleted().is_empty() {
+                    let r = l.deleted_slot(0);
+                    self.elided(
+                        r.x,
+                        r.y + 10,
+                        "Niets recent verwijderd.",
+                        r.width,
+                        (Size::Body, Weight::Regular),
+                        palette.muted,
+                    );
+                }
+                let fits = self.measure("Definitief wissen", Size::Body, Weight::Semibold)
+                    <= l.form_confirm.width.saturating_sub(16);
+                self.button(
+                    l.form_confirm,
+                    if fits { "Definitief wissen" } else { "Wissen" },
+                    view.focus == Focus::FormConfirm,
+                    !workspace.deleted().is_empty(),
+                    ButtonStyle::Danger,
+                );
+            }
+            Screen::ConfirmPurge => {
+                let name = workspace
+                    .deleted()
+                    .get(workspace.selected_deleted)
+                    .and_then(|entry| core::str::from_utf8(entry.name()).ok())
+                    .unwrap_or("");
+                self.elided(
+                    l.form_input.x,
+                    l.form_input.y + 10,
+                    name,
+                    l.form_input.width,
+                    (Size::Body, Weight::Semibold),
+                    palette.text,
+                );
+                let fits = self.measure("Definitief verwijderen", Size::Body, Weight::Semibold)
+                    <= l.form_confirm.width.saturating_sub(16);
+                self.button(
+                    l.form_confirm,
+                    if fits {
+                        "Definitief verwijderen"
+                    } else {
+                        "Verwijderen"
+                    },
+                    view.focus == Focus::FormConfirm,
+                    true,
+                    ButtonStyle::Danger,
+                );
+            }
             _ => {}
         }
         self.button(
             l.form_cancel,
-            "Terug · Esc",
+            if view.screen == Screen::ConfirmPurge {
+                "Annuleren"
+            } else {
+                "Terug · Esc"
+            },
             view.focus == Focus::FormCancel,
             true,
             ButtonStyle::Secondary,
@@ -3553,7 +3780,12 @@ impl Paint<'_> {
 fn is_workspace(screen: Screen) -> bool {
     matches!(
         screen,
-        Screen::Rename | Screen::Organize | Screen::History | Screen::Filter
+        Screen::Rename
+            | Screen::Organize
+            | Screen::History
+            | Screen::Filter
+            | Screen::Deleted
+            | Screen::ConfirmPurge
     )
 }
 fn wrapped_lines(label: &str, width: u32, scale: Scale) -> u32 {

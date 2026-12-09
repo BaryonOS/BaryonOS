@@ -1,0 +1,472 @@
+//! FR-O03 "Recent verwijderd" over the real capability/volume-service host
+//! harness: delete, restore, purge and their key, pointer and failure paths.
+//! RAM sectors are host proof, not native durable storage.
+#[allow(dead_code)]
+mod common;
+use common::*;
+use nieuw_os_document_session::{volume::Buffers, EditMode};
+use nieuw_os_input_core::Event;
+use nieuw_os_materiaal::{
+    controller::{Controller, Focus, InputEnvelope, Screen, Status},
+    render::{Frame, Layout, SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
+    Rect,
+};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
+
+fn run(f: fn()) {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(f)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+struct Input(u64);
+impl Input {
+    fn send(&mut self, ui: &mut Controller<'_, Port>, event: Event) -> Result<(), ()> {
+        self.0 += 1;
+        ui.deliver(InputEnvelope {
+            epoch: INPUT_EPOCH,
+            sequence: self.0,
+            generation: 1,
+            event,
+        })
+        .map_err(|_| ())
+    }
+    fn key_with(
+        &mut self,
+        ui: &mut Controller<'_, Port>,
+        key: PhysicalKey,
+        action: KeyAction,
+        modifiers: KeyboardModifiers,
+    ) -> Result<(), ()> {
+        self.send(
+            ui,
+            Event::Key(KeyboardEvent {
+                key,
+                action,
+                modifiers,
+            }),
+        )
+    }
+    fn press(&mut self, ui: &mut Controller<'_, Port>, key: PhysicalKey) {
+        self.key_with(ui, key, KeyAction::Press, KeyboardModifiers::default())
+            .unwrap();
+    }
+    fn shift(&mut self, ui: &mut Controller<'_, Port>, key: PhysicalKey) {
+        let modifiers = KeyboardModifiers {
+            left_shift: true,
+            ..Default::default()
+        };
+        self.key_with(ui, key, KeyAction::Press, modifiers).unwrap();
+    }
+    fn alt_r(&mut self, ui: &mut Controller<'_, Port>) {
+        let modifiers = KeyboardModifiers {
+            left_alt: true,
+            ..Default::default()
+        };
+        self.key_with(ui, PhysicalKey::R, KeyAction::Press, modifiers)
+            .unwrap();
+    }
+    fn click(&mut self, ui: &mut Controller<'_, Port>, rect: Rect) {
+        let (x, y) = (rect.x + rect.width / 2, rect.y + rect.height / 2);
+        for buttons in [1, 0] {
+            let input = MouseEvent {
+                dx: 0,
+                dy: 0,
+                buttons: MouseButtons::checked(buttons).unwrap(),
+                changed: MouseButtons::checked(1).unwrap(),
+                x_overflow: false,
+                y_overflow: false,
+            };
+            self.send(ui, Event::Mouse { input, x, y }).unwrap();
+        }
+    }
+}
+
+fn seeded() -> std::rc::Rc<std::cell::RefCell<Host>> {
+    let host = Host::new();
+    host.borrow_mut()
+        .seed_named(0, b"Reisnotities", b"Bergen en meren.");
+    host.borrow_mut()
+        .seed_named(1, b"Boodschappen", b"Brood, kaas.");
+    host
+}
+
+fn names(ui: &Controller<'_, Port>) -> Vec<String> {
+    ui.view()
+        .objects
+        .iter()
+        .map(|e| String::from_utf8(e.name[..e.name_length].to_vec()).unwrap())
+        .collect()
+}
+
+fn deleted_names(ui: &Controller<'_, Port>) -> Vec<String> {
+    ui.view()
+        .workspace
+        .deleted()
+        .iter()
+        .map(|e| String::from_utf8(e.name().to_vec()).unwrap())
+        .collect()
+}
+
+fn node(ui: &Controller<'_, Port>, id: SemanticId) -> Option<(String, Rect, bool)> {
+    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+    nodes[..count]
+        .iter()
+        .find(|n| n.id == id)
+        .map(|n| (n.label.to_owned(), n.bounds, n.enabled))
+}
+
+macro_rules! ui {
+    ($host:expr, $mode:expr, $ui:ident) => {
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut $ui = controller(
+            &$host,
+            $mode,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        $ui.refresh().unwrap();
+    };
+}
+
+#[test]
+fn four_tabs_reach_the_first_row_and_recently_deleted_follows_the_rows() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        assert_eq!(ui.view().focus, Focus::New);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        assert_eq!(ui.view().focus, Focus::Object(0));
+        input.press(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::Object(1));
+        input.press(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::RecentlyDeleted);
+        input.press(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::New);
+    });
+}
+
+#[test]
+fn delete_key_restore_with_enter_keeps_identical_bytes() {
+    run(|| {
+        let host = seeded();
+        let original = host.borrow_mut().bytes(0);
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        // An auto-repeat is never a new activation (ds-1.1 B8).
+        input
+            .key_with(
+                &mut ui,
+                PhysicalKey::Delete,
+                KeyAction::Repeat,
+                KeyboardModifiers::default(),
+            )
+            .unwrap();
+        assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
+        input.press(&mut ui, PhysicalKey::Delete);
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert_eq!(ui.view().status, Status::Deleted);
+        assert_eq!(names(&ui), ["Boodschappen"]);
+        assert_eq!(
+            node(&ui, SemanticId::Status).unwrap().0,
+            "Verplaatst naar Recent verwijderd."
+        );
+
+        input.alt_r(&mut ui);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert_eq!(ui.view().focus, Focus::DeletedItem(0));
+        assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+        let row = node(&ui, SemanticId::DeletedItem(0)).unwrap();
+        assert_eq!(row.0, "Reisnotities");
+
+        input
+            .key_with(
+                &mut ui,
+                PhysicalKey::Enter,
+                KeyAction::Repeat,
+                KeyboardModifiers::default(),
+            )
+            .unwrap();
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        input.press(&mut ui, PhysicalKey::Enter);
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert_eq!(ui.view().status, Status::Undeleted);
+        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, "Teruggezet.");
+        assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
+        assert_eq!(host.borrow_mut().bytes(0), original);
+        // Escape from an empty Recent verwijderd returns to Material.
+        input.alt_r(&mut ui);
+        assert!(deleted_names(&ui).is_empty());
+        input.press(&mut ui, PhysicalKey::Escape);
+        assert_eq!(ui.view().screen, Screen::Material);
+    });
+}
+
+#[test]
+fn alt_r_on_an_empty_list_focuses_back_and_escape_returns() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        input.alt_r(&mut ui);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert_eq!(ui.view().focus, Focus::FormCancel);
+        assert_eq!(
+            node(&ui, SemanticId::HistoryPreview).unwrap().0,
+            "Niets recent verwijderd."
+        );
+        assert!(!node(&ui, SemanticId::FormConfirm).unwrap().2);
+        input.press(&mut ui, PhysicalKey::Escape);
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert_eq!(ui.view().focus, Focus::RecentlyDeleted);
+        // New -> type -> Ctrl+S is unchanged.
+        input.press(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::New);
+        input.press(&mut ui, PhysicalKey::Enter);
+        assert_eq!(ui.view().screen, Screen::Editor);
+        input.press(&mut ui, PhysicalKey::A);
+        let save = KeyboardModifiers {
+            left_control: true,
+            ..Default::default()
+        };
+        input
+            .key_with(&mut ui, PhysicalKey::S, KeyAction::Press, save)
+            .unwrap();
+        while !ui.advance_save().unwrap() {}
+        assert!(matches!(ui.view().status, Status::Saved { .. }));
+    });
+}
+
+#[test]
+fn shift_delete_cancel_keeps_and_confirm_purges() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        input.press(&mut ui, PhysicalKey::Delete);
+        input.alt_r(&mut ui);
+
+        // Annuleren is the default; Enter on it keeps the document.
+        input.shift(&mut ui, PhysicalKey::Delete);
+        assert_eq!(ui.view().screen, Screen::ConfirmPurge);
+        assert_eq!(ui.view().focus, Focus::FormCancel);
+        assert_eq!(node(&ui, SemanticId::FormCancel).unwrap().0, "Annuleren");
+        input.press(&mut ui, PhysicalKey::Enter);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+
+        // Escape cancels too.
+        input.shift(&mut ui, PhysicalKey::Delete);
+        input.press(&mut ui, PhysicalKey::Escape);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert_eq!(ui.view().focus, Focus::DeletedItem(0));
+        assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+
+        input.shift(&mut ui, PhysicalKey::Delete);
+        input.press(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::FormConfirm);
+        assert_eq!(
+            node(&ui, SemanticId::FormConfirm).unwrap().0,
+            "Definitief verwijderen"
+        );
+        input.press(&mut ui, PhysicalKey::Enter);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert_eq!(ui.view().status, Status::Purged);
+        assert_eq!(
+            node(&ui, SemanticId::Status).unwrap().0,
+            "Definitief verwijderd."
+        );
+        assert!(deleted_names(&ui).is_empty());
+        assert_eq!(ui.view().focus, Focus::FormCancel);
+        input.press(&mut ui, PhysicalKey::Escape);
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert_eq!(names(&ui), ["Boodschappen"]);
+    });
+}
+
+#[test]
+fn editor_menu_delete_refuses_a_dirty_draft_then_deletes_a_saved_one() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        ui.open(1).unwrap();
+        ui.insert("Nog ").unwrap();
+        input.press(&mut ui, PhysicalKey::Menu);
+        ui.activate_semantic(SemanticId::DeleteDocument, ui.view().generation)
+            .unwrap();
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.view().status, Status::NeedsSave);
+        assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
+
+        ui.save().unwrap();
+        while !ui.advance_save().unwrap() {}
+        // Keyboard path: Menu, then Shift+Tab lands on Annuleren and once
+        // more on Verwijderen (reading order Verwijderen, Annuleren).
+        input.press(&mut ui, PhysicalKey::Menu);
+        input.shift(&mut ui, PhysicalKey::Tab);
+        input.shift(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().document_menu.unwrap().selected, 4);
+        input.press(&mut ui, PhysicalKey::Enter);
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert_eq!(ui.view().status, Status::Deleted);
+        assert_eq!(names(&ui), ["Reisnotities"]);
+        input.alt_r(&mut ui);
+        assert_eq!(deleted_names(&ui), ["Boodschappen"]);
+    });
+}
+
+#[test]
+fn pointer_clicks_open_restore_and_purge() {
+    run(|| {
+        let host = seeded();
+        let original = host.borrow_mut().bytes(1);
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..5 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        input.press(&mut ui, PhysicalKey::Delete);
+        let button = Layout::new(ui.view().viewport).recently_deleted;
+        input.click(&mut ui, button);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        let row = Layout::for_screen(ui.view().viewport, Screen::Deleted).deleted_slot(0);
+        input.click(&mut ui, row);
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert_eq!(ui.view().status, Status::Undeleted);
+        assert_eq!(host.borrow_mut().bytes(1), original);
+
+        assert_eq!(ui.view().focus, Focus::RecentlyDeleted);
+        input.shift(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::Object(1));
+        input.press(&mut ui, PhysicalKey::Delete);
+        input.click(&mut ui, button);
+        let l = Layout::for_screen(ui.view().viewport, Screen::Deleted);
+        input.click(&mut ui, l.form_confirm);
+        assert_eq!(ui.view().screen, Screen::ConfirmPurge);
+        let confirm = Layout::for_screen(ui.view().viewport, Screen::ConfirmPurge);
+        input.click(&mut ui, confirm.form_cancel);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        input.click(&mut ui, l.form_confirm);
+        let l = Layout::for_screen(ui.view().viewport, Screen::ConfirmPurge);
+        input.click(&mut ui, l.form_confirm);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert_eq!(ui.view().status, Status::Purged);
+        assert!(deleted_names(&ui).is_empty());
+    });
+}
+
+#[test]
+fn a_stale_row_or_storage_failure_shows_failed_and_keeps_lists_consistent() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        // Another writer changed the row after listing: the listed revision
+        // is the CAS token, so the delete is a visible Conflict.
+        host.borrow_mut()
+            .seed_named(0, b"Reisnotities", b"Nieuwer werk.");
+        assert!(input
+            .key_with(
+                &mut ui,
+                PhysicalKey::Delete,
+                KeyAction::Press,
+                Default::default()
+            )
+            .is_err());
+        assert!(matches!(ui.view().status, Status::Failed(_)));
+        ui.refresh().unwrap();
+        assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
+        assert_eq!(host.borrow_mut().bytes(0), b"Nieuwer werk.");
+
+        // A purge whose storage fails stays in Recent verwijderd, shows the
+        // failure and keeps the unconfirmed row listed.
+        input.press(&mut ui, PhysicalKey::Delete);
+        assert_eq!(ui.view().status, Status::Deleted);
+        input.alt_r(&mut ui);
+        input.shift(&mut ui, PhysicalKey::Delete);
+        input.press(&mut ui, PhysicalKey::Tab);
+        host.borrow_mut().disk.fail = true;
+        assert!(input
+            .key_with(
+                &mut ui,
+                PhysicalKey::Enter,
+                KeyAction::Press,
+                Default::default()
+            )
+            .is_err());
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert!(matches!(ui.view().status, Status::Failed(_)));
+        assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+    });
+}
+
+#[test]
+fn a_storage_failure_during_delete_is_shown_not_hidden() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        host.borrow_mut().disk.fail = true;
+        assert!(input
+            .key_with(
+                &mut ui,
+                PhysicalKey::Delete,
+                KeyAction::Press,
+                Default::default()
+            )
+            .is_err());
+        assert!(matches!(ui.view().status, Status::Failed(_)));
+        assert_ne!(
+            node(&ui, SemanticId::Status).unwrap().0,
+            "Verplaatst naar Recent verwijderd."
+        );
+    });
+}
+
+#[test]
+fn read_only_grant_refuses_delete_visibly() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadOnly, ui);
+        let mut input = Input(0);
+        assert_eq!(ui.view().focus, Focus::Refresh);
+        for _ in 0..3 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        assert_eq!(ui.view().focus, Focus::Object(0));
+        assert!(input
+            .key_with(
+                &mut ui,
+                PhysicalKey::Delete,
+                KeyAction::Press,
+                Default::default()
+            )
+            .is_err());
+        assert!(matches!(ui.view().status, Status::Failed(_)));
+        ui.refresh().unwrap();
+        assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
+    });
+}

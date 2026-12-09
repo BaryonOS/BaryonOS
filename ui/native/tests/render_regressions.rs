@@ -54,9 +54,9 @@ fn semantics_budget_includes_paging_and_preserves_short_output() {
     let viewport = Viewport::new(800, 720, Scale::Percent100, 1).unwrap();
     let frame = Frame::new(view(viewport, &objects));
 
-    let mut nodes = [SemanticNode::EMPTY; 16];
+    let mut nodes = [SemanticNode::EMPTY; 17];
     let count = frame.semantics(&mut nodes).unwrap();
-    assert_eq!(count, 16);
+    assert_eq!(count, 17);
     assert_eq!(
         nodes[..count]
             .iter()
@@ -72,7 +72,7 @@ fn semantics_budget_includes_paging_and_preserves_short_output() {
         .any(|node| node.id == SemanticId::NextPage));
     assert_eq!(nodes[count - 1].id, SemanticId::Status);
 
-    let mut short = [SemanticNode::EMPTY; 15];
+    let mut short = [SemanticNode::EMPTY; 16];
     assert!(frame.semantics(&mut short).is_err());
     assert!(short.iter().all(|node| node.id == SemanticId::Empty));
 }
@@ -733,6 +733,9 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::ClipboardSelection,
         Status::ClipboardTooLong,
         Status::ClipboardUnavailable,
+        Status::Deleted,
+        Status::Undeleted,
+        Status::Purged,
     ]
     .into_iter()
     .chain(failures())
@@ -766,6 +769,8 @@ fn sr11_every_status_fits_on_every_compact_screen() {
             Screen::Organize,
             Screen::History,
             Screen::Filter,
+            Screen::Deleted,
+            Screen::ConfirmPurge,
         ] {
             for status in every_status() {
                 let mut state = view(viewport, &objects);
