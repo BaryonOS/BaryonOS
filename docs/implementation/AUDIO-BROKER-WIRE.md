@@ -52,8 +52,19 @@ volume).
   the staged bytes, so the client restarts the period at offset 0. A `Busy`
   COMMIT keeps the staging.
 - **DRAIN never blocks the broker** (A-989-d). The broker answers at once.
-  The client bounds its retry loop at about `queue_periods` × 10 ms × a fixed
-  factor, yielding between tries, and reports `Io` after the bound.
+  The client bounds its retry loop by monotonic time, not by a try count:
+  `queue_periods` × 10 ms × 4 = 160 ms from the first DRAIN, yielding between
+  tries, and reports `Io` after the bound. Yield duration varies under TCG, so a
+  fixed number of yields is not a time bound.
+- **Error replies are exactly one byte** (the status). A reply of any other
+  length for a non-`Ok` status, or an `Ok` reply whose length differs from the
+  table, is a protocol error; the client maps it to `Io` and stops.
+- **The period shape is fixed.** An `OPEN` reply other than 480 frames,
+  1 920 bytes and `queue_periods` ≤ 4 is a protocol error; the client does not
+  adopt it and maps it to `Io`.
+- **WRITE is never `Busy`.** Staging holds one period, so WRITE answers only
+  `Ok`, `Invalid`, `Revoked` or `Io`. Backpressure is signalled only by
+  `COMMIT` and `DRAIN`.
 
 ## Fail-closed behaviour
 
