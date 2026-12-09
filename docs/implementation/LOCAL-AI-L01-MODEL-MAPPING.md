@@ -592,6 +592,13 @@ q35 keeps all RAM of that guest below the 32-bit PCI hole, so that device BARs
 stay at or above `0x80000000`, is not verified; R4c checks it against the
 firmware map before any weight frame is admitted, and fails closed otherwise.
 
+Two kernel constraints from K's preliminary note on #957 bind R4c. First, the
+runner change that admits the new size needs its owner's review, and
+`tools/run.py` keeps refusing every other size. Second, M2 and later map the
+retained ranges beyond the first only below 2 GiB, and below 1 GiB with
+`native-smp` (the bounds from #939). The AI-only profile therefore excludes
+`native-smp` until K's follow-up on those bounds lands.
+
 ### 9.3 Slices and negative tests
 
 - **R4a** (this section): budget and pool plan; K and B review.
