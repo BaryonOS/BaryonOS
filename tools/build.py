@@ -195,6 +195,9 @@ KERNEL_FEATURES += list(ARTIFACT_FEATURES)
 KERNEL_FEATURES += ["native-tpm-s7-anchor"]
 # B02 box 2 slice 2: opt-in domain-0 compare-and-extend, still TEST-only.
 KERNEL_FEATURES += ["test-tpm-s7-anchor-extend"]
+# B02 box 2 slice 3: TEST fault injection for an ambiguous NV_Extend outcome.
+KERNEL_FEATURES += ["test-tpm-s7-anchor-ambiguous"]
+S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous")
 
 
 def inspect_elf(path):
@@ -404,7 +407,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             raise ValueError("Native qsim job executable failed its artifact gate")
         extra_env = {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}
     elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
-                           "native-tpm-s7-anchor", "test-tpm-s7-anchor-extend"):
+                           "native-tpm-s7-anchor", *S7_EXTEND_FEATURES):
         from build_users import inspect_user
         app_target = TARGET / "ipc-wait-app"
         run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/ipc-wait-probe/build.py")],
@@ -626,7 +629,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     remaps = path_remaps(environment())
     for package, target, feature in (("os-loader", "x86_64-unknown-uefi", loader_feature), ("os-kernel", "x86_64-unknown-none", kernel_feature)):
         flags = remaps
-        if package == "os-kernel" and kernel_feature == "test-tpm-s7-anchor-extend":
+        if package == "os-kernel" and kernel_feature in S7_EXTEND_FEATURES:
             # update-core brings the same pinned crypto dependencies as the UEFI
             # loader. This TEST profile needs their portable backend on bare metal.
             flags = remaps + ["--cfg", 'curve25519_dalek_backend="serial"',
@@ -675,7 +678,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         elif kernel_feature in ARTIFACT_FEATURES:
             manifest["ai_artifact"] = qsim_report
         elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
-                               "native-tpm-s7-anchor", "test-tpm-s7-anchor-extend"):
+                               "native-tpm-s7-anchor", *S7_EXTEND_FEATURES):
             manifest["ipc_wait"] = qsim_report
         elif kernel_feature == "test-h03-audio-bootstrap":
             manifest["h03_audio_bootstrap"] = qsim_report
