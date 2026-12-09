@@ -232,9 +232,9 @@ class LibraryEvidenceTests(unittest.TestCase):
             predicates[name] = predicate
 
         library.walkthrough(key=lambda *chord: keys.append(chord), wait=wait, cold=False, readonly_mode=True)
-        self.assertEqual(tuple(phases[:4]), library.READONLY_MODE_PHASES)
-        self.assertEqual(oracles, list(library.READONLY_MODE_PHASES) + [None])  # no host frame after Esc
-        self.assertEqual(keys[-3:], [("f2",), ("ctrl", "g"), ("esc",)])
+        self.assertEqual(tuple(phases), library.READONLY_MODE_PHASES)
+        self.assertEqual(oracles, list(library.READONLY_MODE_PHASES))  # every phase has a host frame
+        self.assertEqual(keys[-2:], [("f2",), ("ctrl", "g")])
         self.assertNotIn(("f10",), keys)
 
         def state(errors, dirty, contents=library.ORIGINAL):
@@ -251,13 +251,18 @@ class LibraryEvidenceTests(unittest.TestCase):
         saved = predicates["readonly-mode-save-refused"]
         self.assertTrue(saved(b"", state(2, 0)))
         self.assertFalse(saved(b"", state(1, 0)))
-        # F2/Ctrl+G show no frame: ERRORS 3 is never a checkpoint, 4 appears after Esc.
-        listed = predicates["readonly-mode-rename-organize-refused"]
-        self.assertFalse(listed(b"", state(3, 0)))
-        self.assertTrue(listed(b"", state(library.READONLY_MODE_ERRORS, 0)))
-        self.assertFalse(listed(b"", state(library.READONLY_MODE_ERRORS, 1)))
+        # Since #915 each refusal presents a frame: rename at ERRORS 3, organize at 4.
+        renamed = predicates["readonly-mode-rename-refused"]
+        self.assertTrue(renamed(b"", state(3, 0)))
+        self.assertFalse(renamed(b"", state(2, 0)))  # the stale save-refused frame proves nothing
+        self.assertFalse(renamed(b"", state(3, 1)))
         with self.assertRaises(ValueError):
-            listed(b"", state(library.READONLY_MODE_ERRORS + 1, 0))
+            renamed(b"", state(4, 0))
+        organized = predicates["readonly-mode-organize-refused"]
+        self.assertTrue(organized(b"", state(4, 0)))
+        self.assertFalse(organized(b"", state(3, 0)))
+        with self.assertRaises(ValueError):
+            organized(b"", state(5, 0))
 
     def test_readonly_mode_oracle_needs_client_mode_no_service_refusal_and_reads(self):
         serial = b"".join(b"WINDOW:%s:%020d\n" % (name.encode(), value) for name, value in (
