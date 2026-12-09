@@ -1,9 +1,10 @@
 # H03-T3b row 4: TEST-only full receiver on a saturated audio data ingress
 
-Source: `e9109765835cf85b1cb516fb4a86769730bf1e01` on
-`claude/h03-audio-full-row4-20261209`. This branch is on top of row 3
-([h03-audio-ipc-20261209](../h03-audio-ipc-20261209/README.md)), which is
-in the merge queue as #883. The contract is the full-receiver requirement in
+Source: `84d5faf4011f79ddcb9b624e25fca660f8ab8738` on
+`claude/h03-audio-full-row4-20261209`, a merge of main `769eed7a` into the
+row-4 head `ae1a9d4a`. Row 3
+([h03-audio-ipc-20261209](../h03-audio-ipc-20261209/README.md)) landed as
+#883 in that main commit. The contract is the full-receiver requirement in
 [ADR-H-AUDIO-HW-OWNER-20261127](../../DECISIONS.md#adr-h-audio-hw-owner-20261127):
 - full-receiver tests preserve resources and keep later capless control and
   data delivery working (B's acceptance in
@@ -73,5 +74,4 @@ this fixture. There is no kernel Flush primitive.
 - No hosted native job runs this profile. Adding one needs a CI-owned pin.
 - `kernel-core` and the full `tools/tests` suite were not re-run, because this
   change does not touch them.
-- This branch depends on row 3 (#883). K and B review of the exact head is
-  pending. No criterion acceptance and no score change are claimed.
+- Row 3 (#883) is on main. K and B review of the exact head is pending. No criterion acceptance and no score change are claimed.

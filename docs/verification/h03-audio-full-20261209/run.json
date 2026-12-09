@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "source_commit": "e9109765835cf85b1cb516fb4a86769730bf1e01",
+  "source_commit": "84d5faf4011f79ddcb9b624e25fca660f8ab8738",
   "source_fingerprint_version": 3,
-  "source_sha256": "a7cb3ee86ed8674d01539b268ceb600bb794afc5763fe16e2364e422bec96a58",
+  "source_sha256": "4a6aa7ccf5718660deaf6e917f3be05a2cc7a667346720328c69324f27b97e13",
   "kernel_feature": "test-h03-audio-full",
   "runner": "tools/run_h03_audio.py --case full",
   "profile": "development-package; pc-q35-10.0/qemu64/TCG/1CPU/256MiB",
   "qemu_version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers",
-  "started_utc": "2026-12-09T09:37:09.610045+00:00",
-  "duration_s": 1.2811827830000766,
+  "started_utc": "2026-12-09T09:38:58.097868+00:00",
+  "duration_s": 1.2964299400000527,
   "observed_markers": [
     "BOOT:EBS_OK",
     "KERNEL:ENTRY",
@@ -39,7 +39,7 @@
   "artifact_binding_passed": true,
   "passed": true,
   "artifact_sha256": {
-    "kernel": "e8b423436838f89f25f8e935107643ab3e663d858d8e3c056a8fa26767aa87b2",
+    "kernel": "4a12ad307aa8a0447957c3cb4253752cb3c91fe93b8a376c42721b987c03d8be",
     "loader": "0065fdf6899b18282f517e265d33db97743126f744f0e0bc9accf2c09e274625",
     "ovmf_code": "0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730",
     "ovmf_vars_template": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
@@ -55,18 +55,18 @@
     {
       "case": "bootstrap",
       "kernel_feature": "test-h03-audio-bootstrap",
-      "source_sha256": "a7cb3ee86ed8674d01539b268ceb600bb794afc5763fe16e2364e422bec96a58",
+      "source_sha256": "4a6aa7ccf5718660deaf6e917f3be05a2cc7a667346720328c69324f27b97e13",
       "passed": true,
       "raw_qemu_exit": 33,
-      "kernel_sha256": "159e5e5fa81c7ef0bc052b5bf1300dce1257e7d8941125235569e073d2fb46b0"
+      "kernel_sha256": "74367b3859ae0d2509db96bf106f73f30433b361347f5317e9a55a72e3db47b9"
     },
     {
       "case": "ipc",
       "kernel_feature": "test-h03-audio-ipc",
-      "source_sha256": "a7cb3ee86ed8674d01539b268ceb600bb794afc5763fe16e2364e422bec96a58",
+      "source_sha256": "4a6aa7ccf5718660deaf6e917f3be05a2cc7a667346720328c69324f27b97e13",
       "passed": true,
       "raw_qemu_exit": 33,
-      "kernel_sha256": "6a51df3991d6d03e30aebf579534d0c7fb374e119abe06ad798da42d995e7e89"
+      "kernel_sha256": "7395660bec42a54fa6bbb0d0c47197b56578567a18af4a620ded383934d8cef6"
     }
   ]
 }

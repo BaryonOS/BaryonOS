@@ -1,6 +1,6 @@
 {
   "date": "2026-12-09",
-  "source_commit": "e9109765835cf85b1cb516fb4a86769730bf1e01",
+  "source_commit": "84d5faf4011f79ddcb9b624e25fca660f8ab8738",
   "assessment_basis": "tested_branch_commit",
   "branch": "claude/h03-audio-full-row4-20261209",
   "task": "H03-T3b row 4: TEST-only full receiver table and a saturated VM-SND-1 data ingress with Flush progress, drain and resumption.",
