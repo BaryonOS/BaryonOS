@@ -1,11 +1,10 @@
 # ADR-P02-GUEST-VOLUME-20261209 — Guest volume grant for the sealed offline queue in the NAS probe
 
-**Status:** proposed by Specialist P (P02-T3 slice 3). Items 1–3 and 5 fall
-within the project owner's GO of 27 November 2026 for a "separate minimally
-privileged encrypted local store for the offline guest queue" (#592). This ADR
-becomes accepted after a Specialist B review of the permission boundary.
-Item 4 contains one open owner question (category C); until it is answered,
-item 4's restriction applies and no cross-boot restore is claimed. This ADR
+**Status:** proposed by Specialist P (P02-T3 slice 3). The project owner's GO
+of 27 November 2026 for a "separate minimally privileged encrypted local store
+for the offline guest queue" (#592) and the owner's NAS-anchor decision of
+9 December 2026 (#667 comment 7550151239, item 5) bound this ADR. This ADR
+becomes accepted after a Specialist B review of the permission boundary. It
 changes no criterion score.
 
 **Problem:** the offline guest queue (#628, #653) must survive a guest restart
@@ -74,31 +73,38 @@ native boundary built on those answers.
    truncated or reinterpreted to form a local identity. Restore re-checks
    current authorization; a revoked or mismatched binding gives no queue
    access even when its ciphertext authenticates.
-4. **Key custody (B answer 2).** A queue-only Key Service instance is added
-   as its own probe process. The guest is its single manifest `app` PID and
-   uses only `SEAL_RECORD`/`UNSEAL_RECORD` on that ingress. Under ADR-051 the
+4. **Key custody (B answer 2; owner decision of 9 December 2026).** The
+   user holds and administers their own anchor. There is no key escrow, and
+   no user key goes to a NAS administrator, an external provider or Baryon OS.
+   A queue-only Key Service instance is added as its own probe process. The
+   guest is its single manifest `app` PID and uses only
+   `SEAL_RECORD`/`UNSEAL_RECORD` on that ingress. Under ADR-051 the
    administrative KEY1 SEND (EXPORT/RESTORE_PERSISTENT and the wrapping
-   secret) goes only to a pinned user-side recovery principal. The NAS
-   administrator, the NAS, the guest, the volume service and the transport
-   receive neither. The probe has no such principal today, so until the owner
-   answers the question below, the administrative SEND is created and closed
-   at once, like the present dead volume pair. Consequence: key state does
-   not survive a boot. A cold-boot stage must then refuse the stored
-   checkpoint (unseal fails), keep it unchanged, and give no queue access. It
-   may not claim a restore.
-   - **Open owner question (B, #628):** may the TEST fixture add a separate
-     manifest-pinned, user-side recovery principal whose administrative SEND
-     is confined to the dedicated queue-only Key Service instance, with a
-     synthetic TEST secret? A "yes" is recorded as an amendment to this item
-     and unlocks the cross-boot restore stage. A "no" keeps item 4 as written.
+   secret) goes only to a new, manifest-pinned **user-side recovery
+   principal**, confined to that queue-only instance. The NAS administrator,
+   the NAS, the guest, the volume service and the transport receive neither.
+   - TEST fixture: the recovery principal uses a synthetic TEST secret inside
+     the disposable image; no production key exists. The product path binds
+     the wrapping to the TPM where supported (B with K, within the existing
+     security contract); the NAS probe has no TPM, so the fixture claims no
+     TPM binding.
+   - Recovery never revalidates a revoked right or an older authorization:
+     after restore, item 3's authorization check applies, and a revoked grant
+     or older grant generation gives no queue access.
+   - Device migration, recovery after device loss and several own devices
+     are not part of this fixture. They follow P03 (device authority), with
+     B, K and S agreeing the contract; this ADR adds no home-made
+     cryptography.
 5. **Order and evidence.** (a) This ADR plus the B review. (b) One pull
    request changes `nas.rs`, `CONTRACT.md` and the disk oracle together.
    The oracle check "objects 1..15 untouched" becomes "domain-0 objects 1..7
    untouched; domain-1 objects ciphertext only". The pull request carries
    negative tests for the guest authority and a B exact-head review.
-   (c) An in-boot sealed round trip plus the cold-boot refusal stage, with
-   source-bound QEMU evidence (raw exit 33). (d) Cross-boot restore only
-   after item 4's question is answered with a "yes". Rollback freshness
+   (c) An in-boot sealed round trip, a cross-boot restore through the
+   recovery principal, and refusal stages for a revoked grant and a foreign
+   or reordered chunk, with source-bound QEMU evidence (raw exit 33).
+   (d) The recovery principal's manifest pinning gets its own negative
+   check (no other process holds the administrative SEND). Rollback freshness
    remains open until the independent B anchor; AEAD with a rewindable
    manifest does not provide it.
 
@@ -106,14 +112,18 @@ native boundary built on those answers.
 already isolates domains); NAS-hosted queue storage (the NAS must not hold
 client queue state, and P01-T2 gives the NAS no decrypt authority);
 plaintext in domain 1 (contrary to the owner GO); key export by the NAS
-administrator (contrary to ADR-051 and the Local Privacy Contract).
+administrator (contrary to ADR-051, the Local Privacy Contract and the owner
+decision of 9 December 2026); no recovery principal (key state would not
+survive a guest restart, contrary to the owner GO).
 
 **Security Floor:** no isolation, capability check, key isolation or
-protection of unshared data is relaxed. The single new right is a scoped
-volume ingress, checked by the kernel's endpoint objects and the volume
+protection of unshared data is relaxed. The new rights are a scoped
+volume ingress for the guest and a confined administrative SEND for the
+user-side recovery principal, checked by the kernel's endpoint objects and the volume
 service's ingress-derived domain.
 
 **Rollback:** revert the implementing pull request. The guest returns to
 having no functional grant, the dead volume pair returns to the administrator,
+the queue-only Key Service and the recovery principal are removed,
 and the domain-1 objects on the disposable image are discarded. No product
 data or key leaves a disposable QEMU image.
