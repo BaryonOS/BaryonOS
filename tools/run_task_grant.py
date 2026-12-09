@@ -13,7 +13,11 @@ per-slot session-call counts, which this runner asserts line by line. Case
 `volume-ks3` is the lock and unlock case on the same TEST service. Case
 `volume-ks4` switches to the peer session and back; both READs are denied.
 Case `volume-ks5` denies a user-2 helper's forged owner claim before volume
-access, while its two D1 handle negatives remain under the helper slot."""
+access, while its two D1 handle negatives remain under the helper slot.
+Expected-red cases (raw 35, B I5/I1a): `volume-ks-i5` ends the ready issuer by
+a real exit; `volume-ks-i5-fault` ends it by #UD after the same cue and must
+show no exit witness; `volume-ks-i1a-forged` forges the injector's captured
+volume PID to the issuer's and must fail closed before any injected call."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -50,7 +54,9 @@ FEATURES = {"normal": "native-task-grant", "denied": "test-task-grant-denied",
             "volume-ks3": "test-task-grant-volume-ks3",
             "volume-ks4": "test-task-grant-volume-ks4",
             "volume-ks5": "test-task-grant-volume-ks5",
-            "volume-ks-i5": "test-task-grant-volume-ks-i5"}
+            "volume-ks-i5": "test-task-grant-volume-ks-i5",
+            "volume-ks-i5-fault": "test-task-grant-volume-ks-i5-fault",
+            "volume-ks-i1a-forged": "test-task-grant-volume-ks-i1a-forged"}
 # A03 KS (#536; B I1a-I1d, A c7389340632): exact kernel counts per slot and call
 # 0xD0-0xD4, then the NoSys answers; slot 2 is kernel-injected, slot 4 not run.
 KS_NEGATIVE = "0,0,1,1,1"
@@ -104,6 +110,26 @@ I5_EXIT = "TASKGRANT:KS_I5_ISSUER_EXIT:OBSERVED"
 I5_CASE = "volume-ks-i5"
 I5_REQUIRED = BOOT + (KS_INJECTED_IDENTITY,) + VOLUME_START + ("TASKGRANT:MANIFEST:PASS",
                                      I5_READY, I5_EXIT, KS_ISSUER_ENDED)
+# B I5 fault mutant: the same READY and cue, then only the fault path's
+# terminal failure; the exit witness must be absent.
+I5_FAULT_CASE = "volume-ks-i5-fault"
+I5_FAULT_REQUIRED = I5_REQUIRED[:-2] + (KS_ISSUER_ENDED,)
+# B I1a mutant: the forged captured PID fails the identity recheck before any
+# injected 0xD2-0xD4 call, so nothing follows the boot prefix.
+KS_IDENTITY_FAIL = "TASKGRANT:FAIL:KS_INJECTED_IDENTITY"
+I1A_FORGED_CASE = "volume-ks-i1a-forged"
+I1A_FORGED_REQUIRED = BOOT + (KS_IDENTITY_FAIL,)
+# Expected-red cases: exact sequence, the one permitted failure, report labels.
+NEGATIVE = {
+    I5_CASE: (I5_REQUIRED, KS_ISSUER_ENDED,
+              {"guest_outcome": "issuer_ended", "issuer_end_path": "exit"}),
+    I5_FAULT_CASE: (I5_FAULT_REQUIRED, KS_ISSUER_ENDED,
+                    {"guest_outcome": "issuer_ended", "issuer_end_path": "fault"}),
+    I1A_FORGED_CASE: (I1A_FORGED_REQUIRED, KS_IDENTITY_FAIL,
+                      {"guest_outcome": "identity_refused", "mutant": "forged_volume_pid"}),
+}
+# Each of these appears exactly as often as in the selected sequence.
+NEGATIVE_MARKERS = (I5_READY, I5_EXIT, KS_ISSUER_ENDED, KS_INJECTED_IDENTITY, KS_IDENTITY_FAIL)
 # Only the K case may print these; the other volume cases must not.
 PROBE = ("TASKGRANT:SESSION_BOOTSTRAP:PASS", "TASKGRANT:SESSION_OF:PASS",
          "TASKGRANT:SESSION_N2:PASS", "TASKGRANT:SESSION_N3:PASS",
@@ -144,33 +170,38 @@ def number(line: str, label: str) -> int:
     return int(match.group(1))
 
 
-def verify_i5_guest(guest: dict) -> None:
-    """Accept only the deliberate issuer-exit failure, never a guest pass."""
+def verify_negative_guest(case: str, guest: dict) -> None:
+    """Accept only the selected deliberate failure, never a guest pass."""
+    required, failure, _ = NEGATIVE[case]
     if (guest.get("raw_qemu_exit") != 35 or guest.get("expected_exit") != 35
             or guest.get("timed_out") is not False or guest.get("passed") is not True
             or guest.get("artifact_binding_passed") is not True):
-        raise ValueError("I5 expected-red guest outcome or artifact binding mismatch")
+        raise ValueError(f"{case}: expected-red guest outcome or artifact binding mismatch")
     lines = without_acpi_diagnostics(guest.get("stdout", "")).splitlines()
-    if (lines.count(I5_READY) != 1 or lines.count(I5_EXIT) != 1
-            or lines.count(KS_ISSUER_ENDED) != 1):
-        raise ValueError("I5 ready/exit/failure marker missing or duplicated")
-    if any("PANIC" in line or ("FAIL" in line and line != KS_ISSUER_ENDED) for line in lines):
-        raise ValueError("I5 unrelated failure or panic")
+    if any(lines.count(marker) != required.count(marker) for marker in NEGATIVE_MARKERS):
+        raise ValueError(f"{case}: ready/exit/failure marker missing, extra or duplicated")
+    if any("PANIC" in line or ("FAIL" in line and line != failure) for line in lines):
+        raise ValueError(f"{case}: unrelated failure or panic")
     if any(line in ("TASKGRANT:PASS", "M1:PASS")
            or (line.startswith("TASKGRANT:CASE:VOLUME_KS") and line.endswith(":PASS"))
            for line in lines):
-        raise ValueError("I5 normal or KS case pass marker")
+        raise ValueError(f"{case}: normal or KS case pass marker")
     if any(NUMERIC.fullmatch(line) for line in lines):
-        raise ValueError("I5 unexpected numeric evidence")
+        raise ValueError(f"{case}: unexpected numeric evidence")
     try:
         start = lines.index(BOOT[0])
     except ValueError as error:
-        raise ValueError("I5 boot prefix missing") from error
+        raise ValueError(f"{case}: boot prefix missing") from error
     if any(line.startswith(("BOOT:", "KERNEL:", "BOOTINFO:", "KS-", "M2:",
                             "TASKGRANT:", "M1:")) for line in lines[:start]):
-        raise ValueError("I5 marker before boot")
-    if tuple(lines[start:]) != I5_REQUIRED:
-        raise ValueError("I5 boot/ready/issuer-ended sequence mismatch")
+        raise ValueError(f"{case}: marker before boot")
+    if tuple(lines[start:]) != required:
+        raise ValueError(f"{case}: boot/negative sequence mismatch")
+
+
+def verify_i5_guest(guest: dict) -> None:
+    """Accept only the deliberate issuer-exit failure, never a guest pass."""
+    verify_negative_guest(I5_CASE, guest)
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -194,10 +225,10 @@ def main() -> int:
     manifest = json.loads((BUILD / "manifest.json").read_text())
     if manifest.get("kernel_feature") != feature or manifest.get("source_sha256") != frozen:
         raise ValueError("build the selected current task-grant profile first")
-    i5 = args.case == I5_CASE
+    negative = args.case in NEGATIVE
     ks = args.case in KS_CASES
-    if i5:
-        required = I5_REQUIRED
+    if negative:
+        required = NEGATIVE[args.case][0]
     elif ks:
         cases, case_marker = KS_CASES[args.case]
         required = (BOOT + (KS_INJECTED_IDENTITY,) + VOLUME_START + ("TASKGRANT:MANIFEST:PASS",) + cases
@@ -218,19 +249,19 @@ def main() -> int:
             esp=BUILD / "esp",
             timeout=60,
             required_markers=with_acpi_markers(required),
-            expected_exit=35 if i5 else 33,
-            forbidden_markers=("PANIC", "TASKGRANT:PASS", "M1:PASS") if i5 else ("FAIL", "PANIC"),
+            expected_exit=35 if negative else 33,
+            forbidden_markers=("PANIC", "TASKGRANT:PASS", "M1:PASS") if negative else ("FAIL", "PANIC"),
             expected_kernel_sha256=manifest["kernel"]["sha256"],
             expected_loader_sha256=manifest["loader"]["sha256"],
             volume_variant="seeded-read" if volume else None,
         )
         report["guest"] = guest
         numbers = {}
-        if i5:
-            verify_i5_guest(guest)
+        if negative:
+            verify_negative_guest(args.case, guest)
         else:
             if any(marker in guest.get("stdout", "")
-                   for marker in (I5_READY, I5_EXIT, KS_ISSUER_ENDED)):
+                   for marker in (I5_READY, I5_EXIT, KS_ISSUER_ENDED, KS_IDENTITY_FAIL)):
                 raise ValueError("I5 marker in a normal task-grant case")
             if guest.get("passed") is not True or guest.get("raw_qemu_exit") != 33:
                 raise ValueError("guest did not pass")
@@ -281,9 +312,8 @@ def main() -> int:
             raise ValueError("source changed during task-grant run")
         if volume:
             report.update(passed=True)
-            if i5:
-                report.update(test_kind="expected_negative", guest_outcome="issuer_ended",
-                              issuer_end_path="exit", issuer_fault_path="NOT_RUN",
+            if negative:
+                report.update(test_kind="expected_negative", **NEGATIVE[args.case][2],
                               criterion_claimed=False)
         else:
             report.update(passed=True, owner_counter=owner_counter, helper_counter=helper_counter)

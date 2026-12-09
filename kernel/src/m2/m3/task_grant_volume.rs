@@ -1151,6 +1151,9 @@ pub(super) mod ks {
     const S_CASE: u64 = 128;
     /// I5 TEST service reports it reached the live issuer script before cue.
     const S_I5_READY: u64 = 152;
+    /// I5 fault mutant: 1 makes the cued service raise #UD instead of exiting.
+    /// The cue and every exit-witness precondition stay identical.
+    const S_I5_FAULT: u64 = 160;
     /// Broker word: fixture decisions applied (the KS setup grant).
     const B_FIXTURE: u64 = 144;
     const SESSION_CALLS: [u64; 3] = [
@@ -1287,6 +1290,12 @@ pub(super) mod ks {
         }
         if CASE == CASE_I5 {
             put(s, SERVICE, S_I5_READY, 0);
+            put(
+                s,
+                SERVICE,
+                S_I5_FAULT,
+                u64::from(cfg!(feature = "test-task-grant-volume-ks-i5-fault")),
+            );
         }
         put(s, BROKER, B_CASE, CASE);
         for slot in [OWNER, HELPER] {
@@ -1301,7 +1310,13 @@ pub(super) mod ks {
         // Capture its never-reused PID from the trusted boot roster, then
         // resolve the live volume role again before each kernel injection.
         // The real trap and this injector both enter session::syscall.
+        #[cfg(not(feature = "test-task-grant-volume-ks-i1a-forged"))]
         let boot_volume_pid = s.processes[VOLUME].pid;
+        // I1a mutant: forge the captured identity to the live issuer's PID,
+        // the one process whose 0xD2-0xD4 calls pass the slot gate. The
+        // recheck below must fail closed before any injected call.
+        #[cfg(feature = "test-task-grant-volume-ks-i1a-forged")]
+        let boot_volume_pid = s.processes[SERVICE].pid;
         require(boot_volume_pid != 0, b"KS_INJECTED_IDENTITY");
         // SAFETY: See above.
         unsafe { ptr::addr_of_mut!(INJECTING).write(true) };

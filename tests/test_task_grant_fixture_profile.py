@@ -83,6 +83,9 @@ class KsProfileTests(unittest.TestCase):
     KS4 = "test-task-grant-volume-ks4"
     KS5 = "test-task-grant-volume-ks5"
     I5 = "test-task-grant-volume-ks-i5"
+    # B I5/I1a mutants: sub-leaves of one existing case leaf each.
+    I5F = "test-task-grant-volume-ks-i5-fault"
+    I1A = "test-task-grant-volume-ks-i1a-forged"
 
     def test_ks_is_a_leaf_feature_on_the_volume_profile(self):
         import tomllib
@@ -90,9 +93,12 @@ class KsProfileTests(unittest.TestCase):
         self.assertEqual(cargo["test-task-grant-volume-ks"], ["native-task-grant-volume"])
         for leaf in (self.KS1, self.N5B, self.N15, self.KS3, self.KS4, self.KS5, self.I5):
             self.assertEqual(cargo[leaf], ["test-task-grant-volume-ks"])
+        self.assertEqual(cargo[self.I5F], [self.I5])
+        self.assertEqual(cargo[self.I1A], [self.KS1])
         users = sorted(name for name, implied in cargo.items()
                        if any(item.startswith("test-task-grant-volume-ks") for item in implied))
-        self.assertEqual(users, [self.I5, self.KS1, self.N15, self.N5B, self.KS3, self.KS4, self.KS5])
+        self.assertEqual(users, [self.I1A, self.I5, self.I5F, self.KS1, self.N15, self.N5B,
+                                 self.KS3, self.KS4, self.KS5])
         m3 = (ROOT / "kernel/src/m2/m3.rs").read_text(encoding="utf-8")
         for guard in ('compile_error!("the KS session-end cases use the non-ask volume profile only")',
                       'compile_error!("choose exactly one KS case")'):
@@ -100,9 +106,10 @@ class KsProfileTests(unittest.TestCase):
 
     def test_build_accepts_one_ks_case_in_no_product_list(self):
         import build
-        self.assertEqual(build.TASK_GRANT_KS_FEATURES, (self.KS1, self.N5B, self.N15, self.KS3, self.KS4, self.KS5, self.I5))
+        self.assertEqual(build.TASK_GRANT_KS_FEATURES, (self.KS1, self.N5B, self.N15, self.KS3, self.KS4, self.KS5,
+                                                        self.I5, self.I5F, self.I1A))
         self.assertNotIn("test-task-grant-volume-ks", build.KERNEL_FEATURES)
-        for leaf in (self.KS1, self.N5B, self.N15, self.KS3, self.KS4, self.KS5, self.I5):
+        for leaf in (self.KS1, self.N5B, self.N15, self.KS3, self.KS4, self.KS5, self.I5, self.I5F, self.I1A):
             holders = sorted(name for name, value in vars(build).items()
                              if name.isupper() and isinstance(value, (list, tuple)) and leaf in value)
             self.assertEqual(holders, ["KERNEL_FEATURES", "TASK_GRANT_KS_FEATURES", "TASK_GRANT_VOLUME_FEATURES"])
@@ -261,7 +268,7 @@ class I5RunnerTests(unittest.TestCase):
             self.assertEqual(report["test_kind"], "expected_negative")
             self.assertEqual(report["guest_outcome"], "issuer_ended")
             self.assertEqual(report["issuer_end_path"], "exit")
-            self.assertEqual(report["issuer_fault_path"], "NOT_RUN")
+            self.assertNotIn("issuer_fault_path", report)
             self.assertFalse(report["criterion_claimed"])
             self.assertEqual(report["volume_sha256"], seed_sha)
             guest["volume_final_sha256"] = "3" * 64
@@ -272,6 +279,49 @@ class I5RunnerTests(unittest.TestCase):
                                  side_effect=lambda path, _: path.write_bytes(b"seed")), \
                     patch.object(sys, "argv", ["run_task_grant.py", "--case", run_task_grant.I5_CASE]):
                 self.assertEqual(run_task_grant.main(), 1)
+
+    def test_fault_mutant_accepts_only_ready_then_fault_failure(self):
+        import run_task_grant
+        from common import with_acpi_markers
+
+        case = run_task_grant.I5_FAULT_CASE
+        self.assertEqual(run_task_grant.FEATURES[case], "test-task-grant-volume-ks-i5-fault")
+        fault = list(with_acpi_markers(run_task_grant.I5_FAULT_REQUIRED))
+        run_task_grant.verify_negative_guest(case, self.guest(fault))
+        self.assertNotIn(run_task_grant.I5_EXIT, fault)
+        ready = fault.index(run_task_grant.I5_READY)
+        for name, markers in (
+            # The discriminator: an exit witness must never appear on the fault path.
+            ("exit-witness", fault[:-1] + [run_task_grant.I5_EXIT, fault[-1]]),
+            ("exit-sequence", list(with_acpi_markers(run_task_grant.I5_REQUIRED))),
+            ("missing-ready", fault[:ready] + fault[ready + 1:]),
+            ("missing-failure", fault[:-1]),
+            ("process-fault", fault[:-1] + ["TASKGRANT:FAIL:PROCESS_FAULT"]),
+        ):
+            with self.subTest(case=name), self.assertRaises(ValueError):
+                run_task_grant.verify_negative_guest(case, self.guest(markers))
+
+    def test_forged_identity_mutant_fails_closed_before_injection(self):
+        import run_task_grant
+        from common import with_acpi_markers
+
+        case = run_task_grant.I1A_FORGED_CASE
+        self.assertEqual(run_task_grant.FEATURES[case], "test-task-grant-volume-ks-i1a-forged")
+        forged = list(with_acpi_markers(run_task_grant.I1A_FORGED_REQUIRED))
+        run_task_grant.verify_negative_guest(case, self.guest(forged))
+        for name, markers in (
+            ("identity-pass", forged[:-1] + [run_task_grant.KS_INJECTED_IDENTITY]),
+            ("pass-then-fail", forged[:-1] + [run_task_grant.KS_INJECTED_IDENTITY, forged[-1]]),
+            ("injected-negative", forged[:-1] + ["TASKGRANT:FAIL:KS_INJECTED_NEGATIVE"]),
+            ("issuer-ended", forged[:-1] + [run_task_grant.KS_ISSUER_ENDED]),
+            ("continued", forged + list(run_task_grant.VOLUME_START)),
+        ):
+            with self.subTest(case=name), self.assertRaises(ValueError):
+                run_task_grant.verify_negative_guest(case, self.guest(markers))
+        green = self.guest(forged)
+        green["raw_qemu_exit"] = 33
+        with self.assertRaises(ValueError):
+            run_task_grant.verify_negative_guest(case, green)
 
     def test_normal_case_rejects_i5_marker(self):
         import run_task_grant

@@ -215,7 +215,8 @@ fn dialog() -> Result<(), ()> {
 /// service: it authenticates nobody. It is the single `SESSION_ISSUE` holder
 /// and performs one kernel-cued step at a time; it never exits (B I5).
 /// Words (kernel bootstrap): 56 its issue handle, 64/72 the owner's and
-/// helper's keys, 104/112 the manifest users (I6), 80 the cue, 128 the case.
+/// helper's keys, 104/112 the manifest users (I6), 80 the cue, 128 the case,
+/// 160 the I5 fault-mutant switch (1: #UD instead of exit on the same cue).
 /// Evidence: 88 the last step done, 96 its kernel code (0 on success), 120
 /// its value.
 fn service() -> Result<(), ()> {
@@ -231,6 +232,10 @@ fn service() -> Result<(), ()> {
         support::put(152, 1);
         loop {
             if support::word(80) == 1 {
+                // I5 fault mutant: the same cue ends in #UD, not `exit`.
+                if support::word(160) == 1 {
+                    fault();
+                }
                 return Ok(());
             }
             support::tick();

@@ -227,6 +227,12 @@ test-task-grant-volume-ks3 = ["test-task-grant-volume-ks"]
 test-task-grant-volume-ks4 = ["test-task-grant-volume-ks"]
 test-task-grant-volume-ks5 = ["test-task-grant-volume-ks"]
 test-task-grant-volume-ks-i5 = ["test-task-grant-volume-ks"]
+# B I5 fault mutant (#853): the I5 case, but the cued issuer raises #UD
+# instead of exiting; expected-red raw 35 with no exit witness.
+test-task-grant-volume-ks-i5-fault = ["test-task-grant-volume-ks-i5"]
+# B I1a mutant (#853): KS1 with the injector's captured volume PID forged to
+# the live issuer's; the identity recheck must fail closed (raw 35).
+test-task-grant-volume-ks-i1a-forged = ["test-task-grant-volume-ks1"]
 # K05 process management: supervisor/worker/client ELFs, spawn/kill/status.
 native-supervisor = ["milestone-m4"]
 test-supervisor-crash = ["native-supervisor"]
