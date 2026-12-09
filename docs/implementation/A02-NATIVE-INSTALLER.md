@@ -110,8 +110,16 @@ needs no special case.
 | Build profile line | `tools/build.py` | lead/K (Q5) |
 | Hosted job | `.github/workflows/` | CI (Q7) |
 
-The service epoch must be fresh on every boot (`Installer` requires a fresh
-epoch on reconstruction). The source is Q3.
+**Service epoch.** `Installer::open` requires a non-zero epoch, and
+`InstallCatalog::restart` requires a strictly larger one. The epoch is never
+persisted: `journal::recover_into` reconciles the recovered entries under the
+caller's current epoch, and no handle, client or pending intent survives a
+reboot. The epoch therefore needs to be unique only within one boot. The
+proposed source reuses the m5 block-service precedent on `main`
+(`kernel/src/m2/m3/m5.rs`): the kernel writes `service_epoch` into the spawn
+bootstrap page, starting at 1 on each boot, and increments it with
+`checked_add(1)` before every restart. This needs no entropy draw and no new
+syscall (Q3).
 
 Package verification uses `SourceRegistry::verify_executable` as on the host.
 Until item (2) delivers B's AppSources domain and grant, the TEST profile
@@ -162,9 +170,12 @@ Each slice is one draft PR from `main`, not stacked.
 - **Q2 (B):** Is one compiled-in labelled TEST publisher key acceptable for
   S2–S4, with item (2) replacing it? It would grant nothing beyond package
   verification inside the TEST profile.
-- **Q3 (B, K):** What is the source of the fresh per-boot service epoch? The
-  proposal is a kernel-supplied boot nonce, or a value from the existing
-  entropy source.
+- **Q3 (B, K):** Is the m5 precedent acceptable as the epoch source, that
+  is, a kernel restart counter in the spawn bootstrap page, 1 at boot and
+  incremented with `checked_add(1)` on each restart (section 5)? A boot nonce
+  or an entropy draw would add no protection, because the epoch is not
+  persisted and nothing bound to it survives a reboot. K would wire the field
+  for the installer image under Q5.
 - **Q4 (B):** Is it acceptable that whole-medium rollback is explicitly out
   of scope until a monotonic counter exists?
 - **Q5 (K):** Will the kernel expose a sector-scoped second TEST disk to one
