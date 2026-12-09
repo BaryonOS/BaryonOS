@@ -596,22 +596,28 @@ fn longest_signed_answer_fits_with_actual_body_raster_at_both_scene_sizes() {
         let answer = model.answer().unwrap().value.format();
         let body = Font::new(Size::Body, Weight::Semibold, scale == 2);
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
-        assert!(title.measure(answer.as_str()) > layout.width * scale);
-        assert!(body.measure(answer.as_str()) <= layout.width * scale);
+        // Same choice as the renderer: title when it fits, else body. With the
+        // Inter atlas the longest answer fits at title size at both scales.
+        let font = if title.measure(answer.as_str()) <= layout.width * scale {
+            title
+        } else {
+            body
+        };
+        assert!(font.measure(answer.as_str()) <= layout.width * scale);
         let pixels = image(&model, view);
         let region = GraphicRect::new(
             (layout.x * scale) as i32,
             (layout.result_y * scale) as i32,
             layout.width * scale,
-            body.height(),
+            font.height(),
         );
         let mut expected =
             vec![render::design::BACKGROUND; (region.width * region.height) as usize];
         Canvas::new(region, &mut expected).unwrap().text(
-            region.x + region.width as i32 - body.measure(answer.as_str()) as i32,
+            region.x + region.width as i32 - font.measure(answer.as_str()) as i32,
             region.y,
             answer.as_str(),
-            body,
+            font,
             render::design::TEXT,
         );
         for row in 0..region.height {
