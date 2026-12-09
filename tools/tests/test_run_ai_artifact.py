@@ -201,3 +201,49 @@ class ReadonlyImage(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PinnedImageCommand(unittest.TestCase):
+    """The load profile's fd-pinned QEMU command is bound exactly, or refused."""
+
+    def check(self, report: dict) -> str:
+        import run_fpu
+        with tempfile.TemporaryDirectory(dir=run_fpu.BUILD) as build:
+            run = Path(build) / "run" / "native-ai-artifact-load-x"
+            run.mkdir(parents=True)
+            base = {"raw_qemu_exit": 33, "timed_out": False, "passed": True, "expected_exit": 33,
+                    "artifact_binding_passed": True, "required_markers": ["A"],
+                    "forbidden_markers": list(run_fpu.FORBIDDEN), "source_fingerprint_version": 3,
+                    "source_sha256": "f", "run_directory": str(run),
+                    "profile": "development-package; m/qemu64/TCG/1CPU/256MiB",
+                    "qemu_version": "QEMU emulator version 8", "artifact_image_readonly": True,
+                    "artifact_image_path_bound": True, "artifact_run_directory_bound": True}
+            qemu = "/nonexistent/bin/qemu-system-x86_64"
+            d, i = report.pop("fds", ("3", "7"))
+            command = [qemu, "-machine", "m", "-accel", "tcg,thread=single", "-cpu", "qemu64", "-smp", "1",
+                       "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio",
+                       "-nic", "none", "-no-reboot",
+                       "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file=/proc/self/fd/{d}/OVMF_CODE.fd",
+                       "-drive", f"if=pflash,unit=1,format=raw,file=/proc/self/fd/{d}/OVMF_VARS.fd",
+                       "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:/proc/self/fd/{d}/esp",
+                       "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"]
+            if i is not None:
+                command += ["-drive", f"if=none,id=artifact-test,format=raw,readonly=on,file=/proc/self/fd/{i}",
+                            "-device", "virtio-blk-pci,drive=artifact-test,id=artifactblk,addr=0x5,"
+                            "disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-ARTIFACT-TEST"]
+            base.update(command=command)
+            base.update(report)
+            with self.assertRaises(ValueError) as caught:
+                run_fpu.check_guest_run(base, {"expected": {}}, "f", "m", qemu, Path(build), ("A",),
+                                        artifact_image=True)
+            return str(caught.exception)
+
+    def test_exact_pinned_command_passes_the_command_check(self):
+        # Fails later on the (absent) artifact hashes, never on the command.
+        self.assertNotIn("command mismatch", self.check({}))
+        self.assertNotIn("not bound", self.check({}))
+
+    def test_missing_image_equal_fds_or_unbound_flags_are_refused(self):
+        for report in ({"fds": ("3", None)}, {"fds": ("3", "3")}, {"artifact_image_path_bound": False},
+                       {"artifact_run_directory_bound": None}):
+            self.assertIn("not bound", self.check(report))
