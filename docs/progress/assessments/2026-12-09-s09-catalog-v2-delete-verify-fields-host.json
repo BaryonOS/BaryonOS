@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "35b2c3caeff2a876b14b8f79cd252c7ef09d6487",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "s/catalog-v2-delete-verify-fields",
+  "task": "S09 catalog v2 DELETE and RECORD-VERIFY check 2 field rules, DELETE origin rows of N-V20 (S09-CATALOG-V2 5.4, 6)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. wire::control_v2_fields is the feature-level-2 check 2 field rule for DELETE (op 12: nonzero entry, origin 1..=3 in count, 16-byte requester owner ID, other fields 0) and RECORD-VERIFY (op 14: nonzero entry, all other fields 0). Host tests accept origins 1-3 and refuse origins 0, 4 and u32::MAX and each dropped field; ten hand-applied mutants are killed. wire::validate still answers NoSys for ops 12 and 14 until the service writes v2, so the lane rule (check 6), the service-level N-V20 rows, native stages and S09 acceptance remain open."
+}

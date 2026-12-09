@@ -134,6 +134,8 @@ mod ai_job;
 compile_error!("native-ai-artifact is a separate single-CPU M4 acceptance profile");
 #[cfg(feature = "native-ai-artifact")]
 mod ai_artifact;
+#[cfg(feature = "native-ai-artifact-load")]
+mod ai_block;
 #[cfg(feature = "native-cap-digest-bench")]
 mod cap_bench;
 #[cfg(all(
@@ -223,6 +225,85 @@ mod window_session;
     )
 ))]
 compile_error!("native-task-grant-volume is a separate four- or five-process single-CPU profile");
+// B I4 (#536): the KS session-end cases build only on the non-ask volume
+// profile (which already excludes the window session and every probe above),
+// one case per build.
+#[cfg(all(
+    feature = "test-task-grant-volume-ks",
+    any(
+        feature = "test-task-grant-volume-ask",
+        feature = "test-task-grant-volume-session-observe",
+        feature = "test-task-grant-volume-denied",
+        feature = "native-window-session"
+    )
+))]
+compile_error!("the KS session-end cases use the non-ask volume profile only");
+#[cfg(all(
+    feature = "test-task-grant-volume-ks",
+    not(any(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks1-n5b",
+        feature = "test-task-grant-volume-ks1-n15",
+        feature = "test-task-grant-volume-ks3",
+        feature = "test-task-grant-volume-ks4",
+        feature = "test-task-grant-volume-ks5",
+        feature = "test-task-grant-volume-ks-i5"
+    ))
+))]
+compile_error!("choose exactly one KS case");
+#[cfg(any(
+    all(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks3"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks4"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks3",
+        feature = "test-task-grant-volume-ks4"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks5",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1-n5b",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1-n15",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks1-n5b",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks-i5",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks1-n5b",
+            feature = "test-task-grant-volume-ks1-n15",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    )
+))]
+compile_error!("choose exactly one KS case");
 #[cfg(all(
     feature = "native-system-nas-probe",
     any(
@@ -948,6 +1029,9 @@ fn process_elf(slot: usize) -> &'static [u8] {
             feature = "test-system-nas-overview-unbound"
         ))]
         4 => SYSTEM_APP_ELF,
+        // A03 KS: the same client ELF as the role-4 TEST session service.
+        #[cfg(feature = "test-task-grant-volume-ks")]
+        5 => KEYRING_SERVICE_ELF,
         _ => panic!("system workers are launched by init"),
     }
 }
@@ -995,6 +1079,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
     tpm_fixture::prepare(frames, &mut kernel);
     #[cfg(all(feature = "milestone-m5", not(feature = "native-net-service")))]
     m5::prepare(frames, &mut kernel);
+    #[cfg(feature = "native-ai-artifact-load")]
+    ai_block::prepare(frames, &mut kernel);
     #[cfg(feature = "native-keyring")]
     keyring::prepare(frames, &mut kernel);
     #[cfg(feature = "native-system-net")]
@@ -1178,7 +1264,17 @@ impl State {
         } else {
             self.amount
         };
-        for slot in 0..initial {
+        // A03 KS (#536): the session service must be registered before the
+        // sessions it opens bind their members, and the engine registers in
+        // rising PID order, so slot 5 spawns second; slot 4 is never spawned.
+        #[cfg(feature = "test-task-grant-volume-ks")]
+        let order = {
+            let _ = initial;
+            [0, 5, 1, 2, 3].into_iter()
+        };
+        #[cfg(not(feature = "test-task-grant-volume-ks"))]
+        let order = 0..initial;
+        for slot in order {
             self.spawn_process(slot);
         }
 
@@ -1604,6 +1700,8 @@ impl State {
         if let Some(next) = sdk_app::poll(state) {
             return Some(next);
         }
+        #[cfg(feature = "native-ai-artifact-load")]
+        ai_block::poll(state.ticks);
         #[cfg(feature = "native-ai-artifact")]
         ai_artifact::poll(state);
         #[cfg(any(feature = "native-qsim", feature = "native-smp-m3-soak"))]
@@ -2600,6 +2698,15 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
+        // H03-T3b row 5: the 0xC0-0xCF AUDIO block; 0xC1-0xCF are reserved (-2).
+        #[cfg(feature = "test-h03-audio-right")]
+        let supervisor_call = supervisor_call || matches!(number, 0xC0..=0xCF);
+        #[cfg(feature = "test-h03-audio-right")]
+        if matches!(number, 0xC0..=0xCF) {
+            let (rax, rdx) = sdk_app::syscall(state, current, number, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
         #[cfg(feature = "ipc-wait")]
         let supervisor_call = supervisor_call || number == 0x22;
         #[cfg(feature = "ipc-wait")]
@@ -2632,6 +2739,7 @@ fn event(source: *const u64) -> *const u64 {
                     || cfg!(feature = "milestone-m6a") && matches!(number, 0x42 | 0x43)
                     // O13 latch: the native-volume broker only, never m6/m6b/m6c.
                     || cfg!(feature = "native-volume") && number == 0x44))
+            && !(cfg!(feature = "native-ai-artifact-load") && matches!(number, 0x40 | 0x41))
         {
             let (rax, rdx) = m4::syscall(state, current, number, args);
             #[cfg(feature = "milestone-m6b")]
@@ -2649,6 +2757,12 @@ fn event(source: *const u64) -> *const u64 {
             || cfg!(feature = "native-volume") && number == 0x44)
         {
             let (rax, rdx) = m5::syscall(state, current, number, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        if matches!(number, 0x40 | 0x41) {
+            let (rax, rdx) = ai_block::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
@@ -3113,6 +3227,8 @@ fn retire_authority(_slot: usize, _pid: u64) {
     }
     #[cfg(feature = "milestone-m5")]
     m5::detach(_pid);
+    #[cfg(feature = "native-ai-artifact-load")]
+    ai_block::detach(_pid);
     #[cfg(feature = "native-keyring")]
     keyring::detach(_pid);
     #[cfg(feature = "native-system-net")]

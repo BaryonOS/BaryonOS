@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "a5fdbba44b7a8d732d6d2bd814fa7f6f712fadd5",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "s/catalog-v2-prewrite",
+  "task": "S09 catalog v2 pre-write check, host half of N-V7 (S09-CATALOG-V2 5.3): the test-only transition model becomes the oracle for the shared one_transition check",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The test-only 5.3 transition model drops its duplicate matcher and now drives the production one_transition check through a pre-write check (canonical encode plus exactly one transition). For each of SYNC, SEAL, MARK, RECORD and REMOVE, a hook that alters N is refused while the unaltered N passes; removing the transition check fails three tests. The service still writes no v2 catalog, so the service-level N-V7 reply (Corrupt -18, no write), native stages and S09 acceptance remain open."
+}

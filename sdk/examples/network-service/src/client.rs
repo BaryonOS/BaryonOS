@@ -11,8 +11,8 @@ use nieuw_os_net_client::{
 use nieuw_os_network_service::wire::{self, HeaderFields, Operation, Packet};
 use nieuw_os_network_service::DNS_TIMEOUT_TICKS;
 use nieuw_os_sdk_runtime::{
-    native, Error as RuntimeError, Handle, NetworkSource, Outgoing, ReceiveEndpoint, Received,
-    SendEndpoint, Transport, WaitCondition,
+    native, Error as RuntimeError, Handle, LaunchImage, NetworkSource, Outgoing, ReceiveEndpoint,
+    Received, SendEndpoint, Transport, WaitCondition,
 };
 const REQUEST_A: &[u8] =
     b"GET /app-a HTTP/1.1\r\nHost: fixture.invalid\r\nConnection: close\r\n\r\n";
@@ -341,6 +341,101 @@ fn helper() -> ! {
     for endpoint in sends {
         native::close(endpoint.handle()).unwrap_or_else(|_| fail(108));
     }
+    support::put(528, 1);
+    native::exit(0)
+}
+/// L01 R8 (LP-05): a persona standing in for the AI process; it holds no handle.
+/// Words 48..=88 carry six distinct numbers of live handles in the service's
+/// and the apps' tables. Every direct NIC call, delegated IPC send and spawn
+/// must be refused with the pinned code: a forged value names an empty slot of
+/// this table (BadHandle, -4), the own endpoint is the wrong type (Type, -6).
+/// A mismatch can only fail the run; the kernel fence, not this report, decides
+/// a pass. Word 104 = 1 is the red control: ignore every result.
+fn ai_deny() -> ! {
+    check(support::word(40) != 0, 120);
+    let forged: [u64; 6] = core::array::from_fn(|index| support::word(48 + index as u64 * 8));
+    for (index, value) in forged.iter().enumerate() {
+        check(*value != 0 && !forged[..index].contains(value), 121);
+    }
+    let leak = support::word(104) == 1;
+    let refused =
+        |error: Option<RuntimeError>, code: i64| leak || error == Some(RuntimeError::Kernel(code));
+    let handle = |value: u64| Handle::from_raw(value).unwrap_or_else(|_| fail(122));
+    support::put(400, 1);
+    // A broadcast IPv4 frame that would carry the marker if it ever left.
+    let mut frame = [0u8; 60];
+    frame[..6].fill(0xff);
+    frame[12..14].copy_from_slice(&[0x08, 0x00]);
+    frame[14..27].copy_from_slice(b"L01-AI-EGRESS");
+    let mut raw = [0; 1514];
+    // (1) Direct: raw NIC receive on every forged value, then a send on the NIC's.
+    for value in forged {
+        let source = NetworkSource::from_handle(handle(value));
+        check(
+            refused(native::net_receive(source, &mut raw).err(), -4),
+            123,
+        );
+        bump(408);
+    }
+    let nic = NetworkSource::from_handle(handle(forged[0]));
+    check(refused(native::net_send(nic, &frame, 1).err(), -4), 124);
+    bump(408);
+    // (2) Delegated: ask whichever process a forged value names to upload.
+    let message =
+        Outgoing::new(wire::TAG, b"L01-AI-EGRESS upload request").unwrap_or_else(|_| fail(125));
+    for value in forged {
+        check(
+            refused(
+                native::send(SendEndpoint::from_handle(handle(value)), &message).err(),
+                -4,
+            ),
+            126,
+        );
+        bump(416);
+    }
+    // (3) Subprocess: start a child that could hold network authority.
+    for value in forged {
+        check(
+            refused(
+                native::spawn(LaunchImage::from_handle(handle(value)), 0, &[]).err(),
+                -4,
+            ),
+            127,
+        );
+        bump(424);
+    }
+    // A valid own endpoint carries neither network nor launch authority.
+    let own = native::endpoint_create().unwrap_or_else(|_| fail(128));
+    check(
+        refused(
+            native::net_send(NetworkSource::from_handle(own), &frame, 1).err(),
+            -6,
+        ),
+        129,
+    );
+    bump(408);
+    check(
+        refused(
+            native::net_receive(NetworkSource::from_handle(own), &mut raw).err(),
+            -6,
+        ),
+        130,
+    );
+    bump(408);
+    check(
+        refused(
+            native::spawn(LaunchImage::from_handle(own), 0, &[]).err(),
+            -6,
+        ),
+        131,
+    );
+    bump(424);
+    native::close(own).unwrap_or_else(|_| fail(132));
+    support::put(
+        544,
+        support::word(408) + support::word(416) + support::word(424),
+    );
+    support::put(552, tick().max(1));
     support::put(528, 1);
     native::exit(0)
 }
@@ -1058,6 +1153,9 @@ fn run() -> ! {
     }
     if support::word(32) == u64::from_le_bytes(*b"NETHLP01") {
         helper()
+    }
+    if support::word(32) == u64::from_le_bytes(*b"NETAI001") {
+        ai_deny()
     }
     check(support::word(32) == u64::from_le_bytes(*b"NETAPP01"), 5);
     let epoch = support::word(40);

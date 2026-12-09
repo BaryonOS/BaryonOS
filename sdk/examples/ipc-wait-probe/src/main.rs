@@ -231,6 +231,7 @@ fn anchor_probe() {
             _ => fail(251),
         },
         (2, handle) if handle != 0 => anchor_ambiguous(handle),
+        (3, handle) if handle != 0 => anchor_revoke(handle),
         _ => fail(232),
     }
 }
@@ -342,25 +343,33 @@ fn anchor_extend_granted(handle: u64) {
     support::put(528, status);
 }
 
-/// Submits one S7 operation and collects its status within the delivery lifetime.
+/// Probe-level result in word 528 for the revocation case: the submitted
+/// ticket was never delivered. It is not a kernel completion status (0-4).
+const ANCHOR_REVOKED: u64 = 5;
+
+/// Submits one S7 operation and polls its collection within the delivery
+/// lifetime. Each failure site has its own exit code from `base`: +0 submit
+/// refused, +1 ticket outside 1..u64::MAX, +2 lifetime passed, +3 `ipc_wait`
+/// failed. Collection's first non-EAGAIN answer goes back to the caller with
+/// the ticket. Codes 265-270 of slice 3 are retired, not reused.
 fn anchor_wait(
     call: fn([u64; 6]) -> Result<u64, Error>,
     submit: [u64; 6],
     output: u64,
-    code: u64,
-) -> u64 {
-    let ticket = call(submit).unwrap_or_else(|_| fail(code));
+    base: u64,
+) -> (u64, Result<u64, Error>) {
+    let ticket = call(submit).unwrap_or_else(|_| fail(base));
+    anchor_check(ticket != 0 && ticket != u64::MAX, base + 1);
     let length = if output == 0 { 0 } else { 32 };
     let end = after(now(), 1000);
     loop {
-        anchor_check(now() < end, code);
+        anchor_check(now() < end, base + 2);
         match call([submit[0], ticket, output, length, 1, 0]) {
-            Ok(status) => return status,
             Err(error) if error.is_again() => {
                 let next = after(now(), 1);
-                anchor_check(must(native::ipc_wait(&[], next), code) == 0, code);
+                anchor_check(must(native::ipc_wait(&[], next), base + 3) == 0, base + 3);
             }
-            Err(_) => fail(code),
+            collected => return (ticket, collected),
         }
     }
 }
@@ -373,18 +382,43 @@ fn anchor_ambiguous(handle: u64) {
     input[..32].copy_from_slice(&GENESIS_CHAIN);
     input[32..].fill(0x33);
     let submit = [handle, input.as_ptr() as u64, 64, 0, 0, 0];
-    anchor_check(anchor_wait(raw_anchor_extend, submit, 0, 265) == 1, 266);
-    let retry = anchor_wait(raw_anchor_extend, submit, 0, 267);
-    anchor_check(retry == 3, 268);
+    let (ticket, first) = anchor_wait(raw_anchor_extend, submit, 0, 271);
+    anchor_check(first == Ok(1), 275);
+    // The Unavailable completion was consumed: the ticket is gone.
+    anchor_check(
+        raw_anchor_extend([handle, ticket, 0, 0, 1, 0]) == Err(Error::Kernel(-4)),
+        276,
+    );
+    let (_, retry) = anchor_wait(raw_anchor_extend, submit, 0, 277);
+    anchor_check(retry == Ok(3), 281);
     let mut output = [0xa5u8; 32];
-    let read = anchor_wait(
+    let (_, read) = anchor_wait(
         raw_anchor,
         [handle, 0, 0, 0, 0, 0],
         output.as_mut_ptr() as u64,
-        269,
+        282,
     );
-    anchor_check(read == 0 && output == ANCHOR_NEXT, 270);
-    support::put(528, retry);
+    anchor_check(read == Ok(0) && output == ANCHOR_NEXT, 286);
+    support::put(528, 3);
+}
+
+/// TEST fault injection closes this ANCHOR handle after the kernel's compare
+/// read and before NV_Extend. Collection of the submitted ticket fails on the
+/// closed handle, and the closed handle queues no new read or extend. The
+/// runner checks that the TPM chain did not move.
+fn anchor_revoke(handle: u64) {
+    let mut input = [0u8; 64];
+    input[..32].copy_from_slice(&GENESIS_CHAIN);
+    input[32..].fill(0x33);
+    let submit = [handle, input.as_ptr() as u64, 64, 0, 0, 0];
+    let (_, collected) = anchor_wait(raw_anchor_extend, submit, 0, 287);
+    anchor_check(collected == Err(Error::Kernel(-4)), 291);
+    anchor_check(raw_anchor_extend(submit) == Err(Error::Kernel(-4)), 292);
+    anchor_check(
+        raw_anchor([handle, 0, 0, 0, 0, 0]) == Err(Error::Kernel(-4)),
+        293,
+    );
+    support::put(528, ANCHOR_REVOKED);
 }
 
 fn negatives(e: &Endpoints) {

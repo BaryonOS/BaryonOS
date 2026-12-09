@@ -69,7 +69,9 @@ MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-syste
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
 NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user", "test-system-nas-overview", "test-system-nas-overview-unbound", "test-system-nas-invite-refusal")
-TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout")
+# A03 KS (#536, B I4b): TEST issuer cases, one case per build, in no product list.
+TASK_GRANT_KS_FEATURES = ("test-task-grant-volume-ks1", "test-task-grant-volume-ks1-n5b", "test-task-grant-volume-ks1-n15", "test-task-grant-volume-ks3", "test-task-grant-volume-ks4", "test-task-grant-volume-ks5", "test-task-grant-volume-ks-i5", "test-task-grant-volume-ks-i5-fault", "test-task-grant-volume-ks-i1a-forged")
+TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout", *TASK_GRANT_KS_FEATURES)
 RANDOM_FEATURES = ("native-system-random", "test-system-random-sdk", "test-system-random-unknown", "test-system-random-wrong-caller")
 IMAGE_FEATURES = ("native-system-images",)
 # S09 R5 (S09-R5-DEST-FORMAT.md section 4): the reserved destination-stage prefix.
@@ -134,7 +136,7 @@ POWER_SYSTEM_FEATURES += LOCK_SYSTEM_FEATURES
 # Every S3 profile builds the S3 TEST init (its LOCK caller); no other profile does.
 # Computed after the LOCK features so the S3 noscrub red control is included.
 S3_SYSTEM_FEATURES = tuple(feature for feature in POWER_SYSTEM_FEATURES if feature.startswith("test-system-s3"))
-NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-baseline", "test-net-service-baseline-leak", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
+NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-ai-deny", "test-net-service-ai-deny-leak", "test-net-service-baseline", "test-net-service-baseline-leak", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
 # N03 TLS1 slice A TEST roster (K and B decisions on #1017).
 TLS1_FEATURES = ("test-net-service-tls1", "test-net-service-tls1-wrong-cert", "test-net-service-tls1-no-time")
 NETWORK_SERVICE_FEATURES += TLS1_FEATURES
@@ -190,6 +192,10 @@ KERNEL_FEATURES += ["test-session-principal"]
 KERNEL_FEATURES += ["test-h03-audio-bootstrap"]
 # H03 row 3: the same manifest plus scripted ring-3 IPC (own line, same reason).
 KERNEL_FEATURES += ["test-h03-audio-ipc"]
+# H03 row 4: saturated data ingress on the same manifest (own line, same reason).
+KERNEL_FEATURES += ["test-h03-audio-full"]
+# H03 row 5: the AUDIO right on the row-3 IPC case (own line, same reason).
+KERNEL_FEATURES += ["test-h03-audio-right"]
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
 ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load")
@@ -200,7 +206,10 @@ KERNEL_FEATURES += ["native-tpm-s7-anchor"]
 KERNEL_FEATURES += ["test-tpm-s7-anchor-extend"]
 # B02 box 2 slice 3: TEST fault injection for an ambiguous NV_Extend outcome.
 KERNEL_FEATURES += ["test-tpm-s7-anchor-ambiguous"]
-S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous")
+# B02 box 2 slice 4: TEST revocation of the caller's handle before NV_Extend.
+KERNEL_FEATURES += ["test-tpm-s7-anchor-revoke"]
+S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous",
+                      "test-tpm-s7-anchor-revoke")
 
 
 def inspect_elf(path):
@@ -420,7 +429,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env = {"NOS_SDK_APP_ELF": str(app.resolve()),
                      "NOS_SDK_SERVICE_ELF": str(app.resolve())}
     elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied", "test-h03-audio-bootstrap",
-                            "test-h03-audio-ipc"):
+                            "test-h03-audio-ipc", "test-h03-audio-full", "test-h03-audio-right"):
         from build_users import inspect_user
         app_target = TARGET / "sdk-app"
         run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/catalog-read/build.py")],
@@ -435,7 +444,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_SDK_APP_ELF": str(app.resolve()),
             "NOS_SDK_SERVICE_ELF": str(service.resolve()),
         }
-        if kernel_feature == "test-h03-audio-ipc":
+        if kernel_feature in ("test-h03-audio-ipc", "test-h03-audio-full", "test-h03-audio-right"):
             # Broker and both clients run the scripted M4 IPC probe.
             from build_users import build_users
             ipc = build_users("ipc")
@@ -694,6 +703,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["h03_audio_bootstrap"] = qsim_report
         elif kernel_feature == "test-h03-audio-ipc":
             manifest["h03_audio_ipc"] = qsim_report
+        elif kernel_feature == "test-h03-audio-full":
+            manifest["h03_audio_full"] = qsim_report
+        elif kernel_feature == "test-h03-audio-right":
+            manifest["h03_audio_right"] = qsim_report
         elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied"):
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):

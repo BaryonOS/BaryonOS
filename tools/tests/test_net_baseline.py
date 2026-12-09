@@ -39,6 +39,14 @@ class DiagnosticTest(unittest.TestCase):
                          [("POLICY", 7, 2), ("APP_A", 6, 1), ("APP_B", 4, 0)])
         self.assertIsNone(baseline["verdict"])
 
+    def test_ai_persona_exit_takes_its_pair(self):
+        # L01 R8: the AI persona exits before the apps are released.
+        lines = [*BASE(), *SNAP("AI"), *EXIT("AI", 2), *AFTER(), *SNAP("APP_A"), *EXIT("APP_A", 470),
+                 *AFTER(), *SNAP("APP_B"), *EXIT("APP_B", 472), *AFTER(5, 0), *SNAP("SERVICE")]
+        self.assertEqual([a["follows"] for a in parse(lines)[1]["after"]], ["AI", "APP_A", "APP_B"])
+        with self.assertRaises(ValueError):
+            parse([*BASE(), *SNAP("AI"), *EXIT("AI", 2), *SNAP("APP_A")])
+
     def test_service_gone_means_no_pair(self):
         # Device reset: the service snapshot precedes both exits.
         lines = [*BASE(), *SNAP("SERVICE"), *SNAP("APP_B"), *EXIT("APP_B", 55), *SNAP("APP_A"), *EXIT("APP_A", 56)]
@@ -118,6 +126,36 @@ class DesignatedTest(unittest.TestCase):
     def test_unknown_designation(self):
         with self.assertRaises(ValueError):
             parse(designated(AFTER(), PASS), "SERVICE")
+
+
+
+class AiLeakSequenceTest(unittest.TestCase):
+    """L01 R8b red control: only the kernel fence may stop the boot."""
+
+    @staticmethod
+    def serial(fence=3, fail="NETSVC:FAIL:AI_SERVICE_EFFECT", ipc=6):
+        from run_network_service import AI_FENCE, BOOT, OFFSETS
+        words = dict.fromkeys(OFFSETS, 0)
+        words.update({400: 1, 408: 9, 416: ipc, 424: 7, 528: 1, 544: 22, 552: 2})
+        return "\n".join([*BOOT, "NETSVC:MANIFEST:PASS", *BASE(), *(N(f"NETSVC:AI:{k:020d}", v) for k, v in words.items()),
+                          *EXIT("AI", 2), *AFTER(), *(f"NETSVC:AI_FENCE:{k:020d}:{0:020d}" for k in AI_FENCE[:fence]),
+                          fail]) + "\n"
+
+    def test_only_the_fence_stop_is_accepted(self):
+        from run_network_service import ai_leak_sequence
+        self.assertEqual(ai_leak_sequence(self.serial())["failed_fence_word"], 440)
+        mutants = {
+            "persona report stop": self.serial(fail="NETSVC:FAIL:USER_RESULT"),
+            "queue stop": self.serial(fail="NETSVC:FAIL:AI_QUEUED"),
+            "every fence word printed": self.serial(fence=12),
+            "persona skipped an attempt": self.serial(ipc=5),
+            "app ran": self.serial().replace("NETSVC:MANIFEST:PASS\n", "NETSVC:MANIFEST:PASS\n" + N("NETSVC:APP_A_EXIT_TICKS", 1) + "\n"),
+            "output after the stop": self.serial() + N("NETSVC:AI_RELEASE_TICKS", 3) + "\n",
+            "panic": self.serial() + "PANIC\n",
+        }
+        for name, bad in mutants.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                ai_leak_sequence(bad)
 
 
 if __name__ == "__main__":
