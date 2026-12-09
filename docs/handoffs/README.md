@@ -156,6 +156,15 @@ review round or merge block, and leave enqueue autonomy unchanged.
   ADR-HW-PRIVACY-ISOLATION-20261202 part B. A handoff names the repository,
   branch, exact HEAD and GitHub links only; local working state stays in the
   private handoff.
+- Already published local usernames and home-path layouts are an accepted
+  risk (project owner, 9 December 2026): no support request and no
+  retrospective scrubbing of that data without a concrete technical need,
+  and no new approval request for similar historical path data. Prevention
+  before publication, the #713 publication scrubber and build-output
+  exclusion continue. The acceptance never covers credentials, personal
+  e-mail, network or hardware identifiers or other confidential data; report
+  any such find to the PR guard at once and confidentially (type and count,
+  never the value).
 - After `/clear` or a restart, read your role contract
   `.agents/roles/specialist_<role>.md`, this file and your `CURRENT.md` before
   the handoff comment. The handoff comment is a claim to verify, not a source of
@@ -198,6 +207,14 @@ review round or merge block, and leave enqueue autonomy unchanged.
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).
   Measure the context at phase changes and landings; there is no timer and no
   periodic self-measurement.
+- Staggered rotation (project owner, 9 December 2026): the 400k operational
+  budget and the 70/75/80/85 % thresholds stay. From 65–70 % a specialist
+  plans its handoff at the next natural boundary (a push, landing or finished
+  box) instead of rotating at a fixed point. The PR guard keeps specialists
+  from stalling for a reset at the same time, gives priority to specialists
+  that unblock other tracks, and owns every resume prompt. No early reset that costs
+  more tokens than it saves; model and effort changes still need the owner's
+  approval.
 - An owner question that a newer decision answers is marked decided in the
   handoff and in Graphify and is not asked again after a rotation.
 - No owner approval is needed before a push or an enqueue within an existing
@@ -231,6 +248,20 @@ specialist chats (A, B, CI, G, H, J, K, L, N, P, R, S, U).
    cannot resolve itself, an architecture or product decision outside
    existing mandates, physical access, new authority, or an unauthorised
    irreversible action.
+
+Project-wide execution recovery (project owner, 9 December 2026, relayed by
+the PR guard in
+[#585 issuecomment-7549785601](https://github.com/BaryonOS/BaryonOS/pull/585#issuecomment-7549785601),
+item 2) adds to the items above:
+
+- Waiting on a review, CI, the merge queue or a dependency is no reason to be
+  passive while independent executable work exists.
+- Specialists implement, test, push, review, repair and enqueue their own pull
+  requests; the guard coordinates, signals and verifies only.
+- No model or effort switch and no approval question without need; the
+  existing model and effort governance applies.
+- Bot review threads on a pull request in the merge queue are answered,
+  resolved and recorded as a follow-up, without a push.
 
 This mandate grants no new GitHub rights and leaves ownership, D1–D3, the
 Security Floor and enqueue autonomy unchanged.
