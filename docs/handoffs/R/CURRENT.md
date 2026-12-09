@@ -33,7 +33,9 @@ criterion is claimed.
   generator.
 - **This branch:** R03 item 2, first part: hash-verified declared licences for
   every registry crate (`docs/legal/registry-crate-licences.json`,
-  `tools/sbom.py --record-licences`; coverage 0/298 → 298/298).
+  `tools/sbom.py --record-licences`; coverage 0/298 → 298/298), and the two
+  embedded font atlases (Open Sans default, Inter behind `inter-atlas`) as
+  file components bound to their provenance records.
 - **Next:** after #929, the VM-FR `--memory-mib {2048,8192}` option as a draft
   PR; then R03 item 2 rest (tools, firmware, fonts, models) and item 3 (SBOM
   bound to the image link set and a release build in CI). #825 stays NO-GO
