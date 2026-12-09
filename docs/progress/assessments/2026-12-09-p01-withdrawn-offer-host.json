@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "e3851ee7d0ac7fabd5eaeb148f2c4df0e16c75e6",
+  "assessment_basis": "parent_commit",
+  "branch": "p/fr-p01-s2-withdrawn-offer",
+  "task": "R41/FR-P01-S2: withdrawn and expired offers in the NAS core host suite",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Two host tests in the NAS core suite: an offer the administrator withdraws before acceptance stays refused for accept and open, also after recovery and eviction, and a guest cannot withdraw it; an unaccepted offer keeps its exact expiry across recovery. Mutants on the revoke admin check, the revoke nonce reset and the accept expiry bound turn the suite red. This is host evidence only; it establishes no native, network peer or LAN/internet evidence and no P01 or FR-P01 acceptance.",
+  "criteria": [
+    "P01"
+  ]
+}
