@@ -85,10 +85,10 @@ that the codec, SDK and grant slices that follow need no new layout.
 - **Address classes that alias another family or scope.** For family 6 the
   decoder refuses the following as `Malformed`, before any grant lookup:
   IPv4-mapped `::ffff:0:0/96` and IPv4-compatible `::/96` addresses
-  (including the unspecified `::`), because a dual-stack stack would reach an
-  IPv4 destination under IPv6 grant rules; multicast `ff00::/8`, because NET1
-  has no multicast grant; and link-local `fe80::/10`, because the wire form
-  carries no zone or interface index. A link-local destination needs an
+  (including the unspecified `::`, but not `::1`, see below), because a
+  dual-stack stack would reach an IPv4 destination under IPv6 grant rules;
+  multicast `ff00::/8`, because NET1 has no multicast grant; and link-local
+  `fe80::/10`, because the wire form carries no zone or interface index. A link-local destination needs an
   explicit scope field and its own grant review first. Loopback `::1` follows
   the IPv4 `127.0.0.0/8` rule: a destination grant that names it is a
   configuration fault, so a request to `::1` can match no grant and is
