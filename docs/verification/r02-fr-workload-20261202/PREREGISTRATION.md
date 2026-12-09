@@ -98,12 +98,15 @@ Sources: N's 5b contract at
 ([c7385183094](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7385183094));
 K's sample point P1 ([#779 c7385518374](https://github.com/BaryonOS/BaryonOS/pull/779#issuecomment-7385518374));
 R's window rules ([c7544646109](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7544646109));
-and K's GO with pins ([c7547128843](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7547128843)).
+K's GO with pins ([c7547128843](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7547128843),
+nit n1 in [c7547667015](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7547667015));
+and N's deltas d1–d3 ([c7548070769](https://github.com/BaryonOS/BaryonOS/pull/749#issuecomment-7548070769)).
 This freezes the rules that the cycle runner applies. It does not claim that the
 implementation exists. A VM-FR run that uses these rules waits until N's broker intake
 and K's kernel cycle path have landed and K has reviewed them.
 
-**Kernel and service order (K's pins; the service side is N's).**
+**Kernel and service order (K's pins; the service side is N's).** No step waits for a
+service mailbox acknowledgement.
 
 1. **Profile.** Words 704 (slot A) and 712 (slot B) of the network service's startup
    page hold the slot generation. Both are zero at boot, and 0 means "no tuple".
@@ -126,7 +129,11 @@ and K's kernel cycle path have landed and K has reviewed them.
    record states the budget value.
 6. **Service side (N).** At the loop boundary, before reading 704/712, the service retires
    every slot whose old handles return `BadHandle` (pending reply first, then sockets). A
-   new generation for a slot that is still live terminates the probe.
+   repeated generation is a no-op. A new generation for a slot that is still live, or a
+   skipped, rolled-back, invalid or overflowing generation, terminates the probe before any
+   owner change is published. After the rebind, requests are authenticated only through the
+   kernel-reported sender and the new slot binding (56/64/72 or 80/88/96). The old PID and
+   handles never admit a request.
 7. **Bounded end.** The cycle count N is a compile-time constant. There is no re-grant
    after cycle N; the service takes its ordinary shutdown path (both slots retired,
    word 528 = 1).
@@ -145,7 +152,8 @@ and K's kernel cycle path have landed and K has reviewed them.
 4. **Counts per window.** Exactly one BASE pair, exactly one A AFTER pair and exactly one
    A verdict. Zero or two of any of them fails the run. B's markers are diagnostic and are
    never part of a pass.
-5. **Pass and fail.** `BASE_n == BASE_1` is judged on the engine handle count. The socket
+5. **Pass and fail.** `BASE_n == BASE_1` and `AFTER_A,n == BASE_n` are judged on the
+   engine handle count. The socket
    counter (word 672) can only fail a run, never pass it. Any `NETSVC:FAIL:*` line,
    including `BASELINE_REBIND`, fails its window. A pass needs raw QEMU exit 33. The
    registered omitted-retire mutation expects raw exit 35 together with its named FAIL line.
