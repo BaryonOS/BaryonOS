@@ -128,6 +128,11 @@ native-system-session-preview = ["native-system-materiaal"]
 native-window-session = ["native-system-materiaal"]
 native-window-session-probe = ["native-window-session"]
 test-window-session-readonly = ["native-window-session-probe"]
+# U03 client read-only mode (G #585 (a')): the same BLOCK_READ-only volume
+# grant plus Materiaal bootstrap word 112 = 1 (EditMode::ReadOnly). It does not
+# imply test-window-session-readonly, which stays the word-112=0 service-refusal
+# leg and its negative control.
+test-window-session-readonly-mode = ["native-window-session-probe"]
 native-hid-input-probe = ["native-window-session"]
 native-window-session-hidpi = ["native-window-session"]
 native-window-session-hidpi-probe = ["native-window-session-probe", "native-window-session-hidpi"]
