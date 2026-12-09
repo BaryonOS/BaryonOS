@@ -166,6 +166,9 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
   native components. B04 hosted Secure Boot integration needs the
   protected CI workflow owner.
 - B01 LOCK/UNLOCK order is #563, then #573, then SUSPEND/UNLOCK;
-  O2/O5/O8 binding remains. No production LOCK before O5.
-- Project #5 fields remain inaccessible to B's current token; the
-  PR guard owns that metadata update. B does not issue D1-D3 verdicts.
+  O2/O5/O8 binding remains. The O5 mutation freeze exists in the host
+  keyring core (`freeze_for_lock`, `lock_ready`); H05-T5d-P wires the
+  production LOCK to refuse while `lock_ready` is false. Native evidence
+  is open.
+- B sets the labels, milestone and Project #5 fields of its own PRs
+  (decision of 2 December 2026). B does not issue D1-D3 verdicts.
