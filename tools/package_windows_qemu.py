@@ -130,8 +130,10 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
         raise ValueError("Build source fingerprint differs from the current checkout")
 
     materiaal = manifest.get("materiaal")
+    network = manifest.get("kernel_feature") == WINDOW_NET_PROFILE
     if (not isinstance(materiaal, dict)
-            or set(materiaal) != {"passed", "native_runtime_performed", "probe_controller", "apps"}
+            or set(materiaal) != {"passed", "native_runtime_performed", "probe_controller", "apps",
+                                  *(("network_service",) if network else ())}
             or materiaal.get("passed") is not True
             or materiaal.get("native_runtime_performed") is not False
             or materiaal.get("probe_controller") is not False
@@ -152,6 +154,14 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
         if (sha256(app) != item["sha256"] or inspect_user(app) != item["elf"]
                 or app.read_bytes() not in kernel):
             raise ValueError(f"Userspace ELF is not bound into the kernel: {expected_name}")
+    if network:
+        record = materiaal["network_service"]
+        service = regular_file(build / "users/network-service/network-service.elf", "network service ELF",
+                               MAX_FIRMWARE_BYTES)
+        if (not isinstance(record, dict) or set(record) != {"sha256", "elf"}
+                or sha256(service) != record["sha256"] or inspect_user(service) != record["elf"]
+                or service.read_bytes() not in kernel):
+            raise ValueError("Network service ELF is not bound into the kernel")
     check_esp(build, manifest)
     return build, manifest
 
@@ -306,8 +316,9 @@ def package_bundle(
         )
         if network:
             package_manifest["limitations"].append(
-                "Networking is QEMU user networking (libslirp NAT): the network service obtains a DHCP lease and the "
-                "kernel keeps a read-only status record; no app has a network path yet."
+                "Networking is QEMU user networking (libslirp NAT) and needs a launcher that attaches a user-networking NIC: "
+                "the network service then obtains a DHCP lease and the kernel keeps a read-only status record; "
+                "no app has a network path yet."
             )
     payload["manifest.json"] = (json.dumps(package_manifest, indent=2, sort_keys=True) + "\n").encode()
 

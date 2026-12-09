@@ -152,7 +152,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     path = directory / "serial.txt"
     serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
     passed, error = evaluate(serial)
-    report.update(passed=passed, native_gate=passed, error=error, records=records(serial),
+    report.update(passed=passed, error=error, records=records(serial),
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3))
     publish_json(BUILD / "window-session-net-report.json", report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "run_directory", "duration_s")}), flush=True)
