@@ -1,0 +1,143 @@
+{
+  "schema": "baryonos.j20-assets.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "artifact_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
+  "open_sans": {
+    "version": "1.10",
+    "upstream_source": "Debian fonts-open-sans package (source provenance record)",
+    "upstream_font_hashes": {
+      "regular": {
+        "sha256": "e64e508b2aa2880f907e470c4550980ec4c0694d103a43f36150ac3f93189bee",
+        "version": "1.10",
+        "license": "Apache-2.0",
+        "copyright": "Digitized data copyright (c) 2010-2011 Google Corporation"
+      },
+      "semibold": {
+        "sha256": "aa3b0ef53db12e3d45094030cac0e69d384e44cc5978643dd4390041cad546e2",
+        "version": "1.10",
+        "license": "Apache-2.0",
+        "copyright": "Digitized data copyright (c) 2010-2011 Google Corporation"
+      }
+    },
+    "atlas_source": "ui/graphics/assets/open-sans-atlas.rle",
+    "atlas_sha256": "a4e3efa8027d5eba26bea742f7350bda34380cab9d77030d21481cb06c5f2e07",
+    "atlas_bytes": 193017,
+    "exact_kernel_offsets": [
+      460480
+    ],
+    "embedded_roles": [
+      "materiaal-app"
+    ],
+    "classification": "bundled exact atlas bytes",
+    "packaged_apache_text_matches_source": true
+  },
+  "inter": {
+    "version": "4.001",
+    "atlas_source": "ui/graphics/assets/inter-atlas.rle",
+    "atlas_sha256": "18de7e6fe5e2d82eb260683b50fb0525eef3af2ac9bbdb5f407643b6a011424e",
+    "exact_kernel_offsets": [],
+    "classification": "outside selected profile; inter-atlas feature not enabled"
+  },
+  "noto_sans_mono_bitmap": {
+    "crate_version": "0.4.0",
+    "crate_archive_sha256": "09b7b72dee69e4110d1b91fb8d497c1b74a54082da5738dff84136142c4f767b",
+    "crate_upstream_vcs": {
+      "git": {
+        "sha1": "d9c813ad50fdaf0d9cdefa22f9b7675292cefb58"
+      },
+      "path_in_vcs": ""
+    },
+    "glyph_resources": [
+      {
+        "archive_member": "noto-sans-mono-bitmap-0.4.0/src/res_rasterized_characters/regular_size_16_unicode-basic-latin.bin",
+        "sha256": "c88d29258d2f48d1093f1bfa7228e4cac93d08b31a9c84661ff2a4b9045302a0",
+        "bytes": 10640,
+        "exact_kernel_offsets": [
+          975424
+        ],
+        "embedded_roles": [
+          "native-compositor"
+        ],
+        "classification": "bundled exact bytes"
+      },
+      {
+        "archive_member": "noto-sans-mono-bitmap-0.4.0/src/res_rasterized_characters/regular_size_16_unicode-latin-1-supplement.bin",
+        "sha256": "affdd63d90bb6901edf2c1f82f825bf6582e7b86051986a60385fc0e70e029f4",
+        "bytes": 10528,
+        "exact_kernel_offsets": [
+          986064
+        ],
+        "embedded_roles": [
+          "native-compositor"
+        ],
+        "classification": "bundled exact bytes"
+      },
+      {
+        "archive_member": "noto-sans-mono-bitmap-0.4.0/src/res_rasterized_characters/regular_size_16_unicode-latin-extended-a.bin",
+        "sha256": "c21a74747c9df1e6645485afec500af5ed9519964bf30dcbfd6ed1963f7a9fdf",
+        "bytes": 14336,
+        "exact_kernel_offsets": [],
+        "embedded_roles": [],
+        "classification": "no full-byte match; retention unresolved"
+      },
+      {
+        "archive_member": "noto-sans-mono-bitmap-0.4.0/src/res_rasterized_characters/regular_size_16_unicode-specials.bin",
+        "sha256": "a7e4830675c230e6028b71cb74d524aff3d8d7fa56c1ef449cfc13b3df57b2e5",
+        "bytes": 112,
+        "exact_kernel_offsets": [
+          975312
+        ],
+        "embedded_roles": [
+          "native-compositor"
+        ],
+        "classification": "bundled exact bytes"
+      },
+      {
+        "archive_member": "noto-sans-mono-bitmap-0.4.0/src/res_rasterized_characters/regular_size_32_unicode-basic-latin.bin",
+        "sha256": "2d307a83495947123a12feb3896913010b8c3babd9d51e8baabe1683f23446af",
+        "bytes": 42560,
+        "exact_kernel_offsets": [],
+        "embedded_roles": [],
+        "classification": "no full-byte match; retention unresolved"
+      },
+      {
+        "archive_member": "noto-sans-mono-bitmap-0.4.0/src/res_rasterized_characters/regular_size_32_unicode-latin-1-supplement.bin",
+        "sha256": "f71c41573329f8a97da20f8be24b1f6efe691aeb8df91b660ef080c1d11628e2",
+        "bytes": 42112,
+        "exact_kernel_offsets": [],
+        "embedded_roles": [],
+        "classification": "no full-byte match; retention unresolved"
+      },
+      {
+        "archive_member": "noto-sans-mono-bitmap-0.4.0/src/res_rasterized_characters/regular_size_32_unicode-latin-extended-a.bin",
+        "sha256": "04ab41a29bc0471ad3aa316b21b7dc70af3fa59de2c7fdcb045de3d802b9dc06",
+        "bytes": 57344,
+        "exact_kernel_offsets": [],
+        "embedded_roles": [],
+        "classification": "no full-byte match; retention unresolved"
+      },
+      {
+        "archive_member": "noto-sans-mono-bitmap-0.4.0/src/res_rasterized_characters/regular_size_32_unicode-specials.bin",
+        "sha256": "f4b438ceffac4cead458a7b5e634e42845201adf3d2a9bb517634fab6d0a13a7",
+        "bytes": 448,
+        "exact_kernel_offsets": [],
+        "embedded_roles": [],
+        "classification": "no full-byte match; retention unresolved"
+      }
+    ],
+    "upstream_ttf_url": "https://raw.githubusercontent.com/phip1611/noto-sans-mono-bitmap-rs/d9c813ad50fdaf0d9cdefa22f9b7675292cefb58/codegen/src/res/NotoSansMono-Regular.ttf",
+    "upstream_ttf_sha256": "56134342e3d5137fbfcb25361039d4a98def7df75db7dd821ef47c3ae03127b6",
+    "upstream_ttf_version_from_prior_source_record": "2.014; independently hashed byte-identical source file at the 0.4.0 VCS commit",
+    "packaged_mit_text_matches_archive": true,
+    "original_ofl_url": "https://raw.githubusercontent.com/notofonts/latin-greek-cyrillic/ffaec0a756877220dbf718ce08b8479a0be82479/OFL.txt",
+    "original_ofl_sha256": "cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a",
+    "packaged_ofl_sha256": "e2e177a32561584d4fc13aaa3cd8e53758a12910f013fe9ca125419111722029",
+    "packaged_ofl_byte_identical_to_original": false,
+    "disposition": "carry original OFL bytes and correct 0.3.2 notices for the 0.4.0 crate before supported distribution"
+  },
+  "models": {
+    "separate_package_entries": [],
+    "embedded_model_status": "not yet determinable from package entry names or exact font-byte searches"
+  },
+  "evidence_limit": "Exact byte matches prove those bytes are present; missing full-byte matches do not prove absence of transformed or partly retained data."
+}

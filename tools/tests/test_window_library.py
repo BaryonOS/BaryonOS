@@ -221,6 +221,73 @@ class LibraryEvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):  # one changed byte in the stopped image
                 library.readonly_oracle(serial, parent, image[:-1] + b"X")
 
+    def test_readonly_mode_walkthrough_refuses_locally_and_keeps_the_draft_clean(self):
+        phases, keys, predicates = [], [], {}
+
+        oracles = []
+
+        def wait(name, predicate, oracle):
+            phases.append(name)
+            oracles.append(oracle)
+            predicates[name] = predicate
+
+        library.walkthrough(key=lambda *chord: keys.append(chord), wait=wait, cold=False, readonly_mode=True)
+        self.assertEqual(tuple(phases[:4]), library.READONLY_MODE_PHASES)
+        self.assertEqual(oracles, list(library.READONLY_MODE_PHASES) + [None])  # no host frame after Esc
+        self.assertEqual(keys[-3:], [("f2",), ("ctrl", "g"), ("esc",)])
+        self.assertNotIn(("f10",), keys)
+
+        def state(errors, dirty, contents=library.ORIGINAL):
+            return {"MATERIAL": [{"ERRORS": errors, "PROBES": 3, "DRAFT_BYTES": len(contents),
+                                  "DRAFT_SUM": library.volume_disk.fnv(contents),
+                                  "DIRTY": dirty, "SAVE_ACKS": 0}], "CALCULATOR": [{}]}
+
+        typed = predicates["readonly-mode-typing-refused"]
+        self.assertTrue(typed(b"", state(1, 0)))
+        self.assertFalse(typed(b"", state(1, 1)))  # an accepted keystroke dirties the draft
+        self.assertFalse(typed(b"", state(1, 0, contents=b"x")))
+        with self.assertRaises(ValueError):
+            typed(b"", state(2, 0))
+        saved = predicates["readonly-mode-save-refused"]
+        self.assertTrue(saved(b"", state(2, 0)))
+        self.assertFalse(saved(b"", state(1, 0)))
+        # F2/Ctrl+G show no frame: ERRORS 3 is never a checkpoint, 4 appears after Esc.
+        listed = predicates["readonly-mode-rename-organize-refused"]
+        self.assertFalse(listed(b"", state(3, 0)))
+        self.assertTrue(listed(b"", state(library.READONLY_MODE_ERRORS, 0)))
+        self.assertFalse(listed(b"", state(library.READONLY_MODE_ERRORS, 1)))
+        with self.assertRaises(ValueError):
+            listed(b"", state(library.READONLY_MODE_ERRORS + 1, 0))
+
+    def test_readonly_mode_oracle_needs_client_mode_no_service_refusal_and_reads(self):
+        serial = b"".join(b"WINDOW:%s:%020d\n" % (name.encode(), value) for name, value in (
+            ("CLIENT_MODE:MATERIAL_READ_ONLY", 1), ("CLIENT_MODE:SERVICE_READ_ONLY", 1),
+            ("VOLUME:READ_ONLY", 1), ("VOLUME:REJECTED", 0), ("VOLUME:COMMITS", 0),
+            ("VOLUME:UNKNOWN", 0), ("VOLUME:UNCERTAIN", 0), ("BLOCK:WRITES", 0), ("BLOCK:FLUSHES", 0),
+            ("BLOCK:READS", 684)))
+        serial = (b"WINDOW:CLIENT_MODE:BOOTSTRAP:PASS\n" + serial
+                  + b"WINDOW:CLIENT_MODE:READ_ONLY:PASS\nWINDOW:CLEANUP:PASS\n")
+        image = b"controlled disk image"
+        parent = {"image": image, "volume_sha256": library.sha256_bytes(image)}
+        with patch.object(library, "disk_oracle", return_value=decoded()):
+            result = library.readonly_oracle(serial, parent, image, mode=True)
+            self.assertEqual(result["denied_errors"], 0)
+            self.assertEqual(result["counters"]["WINDOW:CLIENT_MODE:MATERIAL_READ_ONLY"], 1)
+            for name, value in (("CLIENT_MODE:MATERIAL_READ_ONLY", 0), ("CLIENT_MODE:SERVICE_READ_ONLY", 0),
+                                ("VOLUME:REJECTED", 1), ("BLOCK:WRITES", 1), ("BLOCK:READS", 0)):
+                bad = b"".join(line + b"\n" for line in serial.splitlines()
+                               if not line.startswith(b"WINDOW:" + name.encode() + b":"))
+                bad += b"WINDOW:%s:%020d\n" % (name.encode(), value)
+                with self.subTest(name=name, value=value), self.assertRaises(ValueError):
+                    library.readonly_oracle(bad, parent, image, mode=True)
+            for marker in (b"WINDOW:CLIENT_MODE:BOOTSTRAP:PASS\n", b"WINDOW:CLIENT_MODE:READ_ONLY:PASS\n"):
+                with self.subTest(marker=marker), self.assertRaises(ValueError):
+                    library.readonly_oracle(serial.replace(marker, b""), parent, image, mode=True)
+            with self.assertRaises(ValueError):  # the service-refusal leg's evidence is not client mode
+                library.readonly_oracle(serial.replace(b"VOLUME:REJECTED:%020d" % 0,
+                                                       b"VOLUME:REJECTED:%020d" % library.DENIED_ERRORS),
+                                        parent, image, mode=True)
+
     def test_foreign_parent_must_share_source_and_use_the_writable_probe_in_a_run_directory(self):
         root = ROOT / "build" / "library-evidence-host"
         root.mkdir(parents=True, exist_ok=True)

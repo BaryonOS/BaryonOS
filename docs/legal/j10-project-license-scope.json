@@ -1,0 +1,778 @@
+{
+  "schema": "baryonos.j10-project-license-scope.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "profile": "native-system-materiaal",
+  "basis": "LICENSING.md and explicit MPL-2.0-FILES.txt at source_commit",
+  "register_sha256": "104059e073571af1c29d00c817178196f4b3febe26273286ad558c95afcabc3b",
+  "license_text_sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+  "packages": [
+    {
+      "name": "block-protocol",
+      "version": "0.1.0",
+      "manifest": "services/block/Cargo.toml",
+      "reachable_from": [
+        "kernel"
+      ],
+      "registered_files": [
+        "services/block/Cargo.toml",
+        "services/block/src/journal.rs",
+        "services/block/src/lib.rs",
+        "services/block/src/m6_user_service.rs",
+        "services/block/src/m6_wire.rs",
+        "services/block/src/user_service.rs",
+        "services/block/src/wire.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "boot-protocol",
+      "version": "0.1.0",
+      "manifest": "crates/boot-protocol/Cargo.toml",
+      "reachable_from": [
+        "kernel",
+        "loader"
+      ],
+      "registered_files": [
+        "crates/boot-protocol/Cargo.toml",
+        "crates/boot-protocol/src/acpi.rs",
+        "crates/boot-protocol/src/graphics.rs",
+        "crates/boot-protocol/src/lib.rs"
+      ],
+      "unregistered_files": [
+        "crates/boot-protocol/src/firmware.rs",
+        "crates/boot-protocol/src/graphics_legacy.rs",
+        "crates/boot-protocol/src/legacy.rs",
+        "crates/boot-protocol/src/smp.rs",
+        "crates/boot-protocol/src/stable.rs"
+      ],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "capability-core",
+      "version": "0.1.0",
+      "manifest": "crates/capability-core/Cargo.toml",
+      "reachable_from": [
+        "kernel"
+      ],
+      "registered_files": [
+        "crates/capability-core/Cargo.toml",
+        "crates/capability-core/src/lib.rs",
+        "crates/capability-core/src/snapshot_tests.rs",
+        "crates/capability-core/src/tests.rs"
+      ],
+      "unregistered_files": [
+        "crates/capability-core/src/anchor_completion.rs"
+      ],
+      "unregistered_file_spdx_notices": {
+        "crates/capability-core/src/anchor_completion.rs": "MPL-2.0"
+      },
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "catalog-core",
+      "version": "0.1.0",
+      "manifest": "services/catalog/Cargo.toml",
+      "reachable_from": [
+        "materiaal-app",
+        "volume-service"
+      ],
+      "registered_files": [
+        "services/catalog/Cargo.toml",
+        "services/catalog/src/client.rs",
+        "services/catalog/src/journal.rs",
+        "services/catalog/src/lib.rs",
+        "services/catalog/src/user_service.rs",
+        "services/catalog/src/wire.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "elf-loader-core",
+      "version": "0.1.0",
+      "manifest": "crates/elf-loader-core/Cargo.toml",
+      "reachable_from": [
+        "loader"
+      ],
+      "registered_files": [
+        "crates/elf-loader-core/Cargo.toml",
+        "crates/elf-loader-core/src/lib.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "kernel-core",
+      "version": "0.1.0",
+      "manifest": "crates/kernel-core/Cargo.toml",
+      "reachable_from": [
+        "kernel"
+      ],
+      "registered_files": [
+        "crates/kernel-core/Cargo.toml",
+        "crates/kernel-core/src/lib.rs",
+        "crates/kernel-core/src/user.rs"
+      ],
+      "unregistered_files": [
+        "crates/kernel-core/src/artifact.rs",
+        "crates/kernel-core/src/cycle.rs",
+        "crates/kernel-core/src/device_execution.rs",
+        "crates/kernel-core/src/keylock.rs",
+        "crates/kernel-core/src/net_baseline.rs",
+        "crates/kernel-core/src/pressure.rs",
+        "crates/kernel-core/src/smp.rs"
+      ],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "keyring-core",
+      "version": "0.1.0",
+      "manifest": "services/keyring/Cargo.toml",
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "registered_files": [
+        "services/keyring/Cargo.toml",
+        "services/keyring/src/health.rs",
+        "services/keyring/src/lib.rs",
+        "services/keyring/src/persistent.rs",
+        "services/keyring/src/random.rs",
+        "services/keyring/src/records.rs",
+        "services/keyring/src/wire.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-catalog-client",
+      "version": "0.1.0",
+      "manifest": "sdk/catalog-client/Cargo.toml",
+      "reachable_from": [
+        "materiaal-app"
+      ],
+      "registered_files": [
+        "sdk/catalog-client/Cargo.toml",
+        "sdk/catalog-client/src/lib.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-display-client",
+      "version": "0.1.0",
+      "manifest": "sdk/display-client/Cargo.toml",
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "kernel",
+        "native-compositor"
+      ],
+      "registered_files": [
+        "sdk/display-client/Cargo.toml",
+        "sdk/display-client/src/client.rs",
+        "sdk/display-client/src/lib.rs",
+        "sdk/display-client/src/wire.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-document-session",
+      "version": "0.1.0",
+      "manifest": "sdk/document-session/Cargo.toml",
+      "reachable_from": [
+        "materiaal-app"
+      ],
+      "registered_files": [
+        "sdk/document-session/Cargo.toml",
+        "sdk/document-session/src/lib.rs",
+        "sdk/document-session/src/volume.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-graphics",
+      "version": "0.1.0",
+      "manifest": "ui/graphics/Cargo.toml",
+      "reachable_from": [
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "registered_files": [
+        "ui/graphics/Cargo.toml",
+        "ui/graphics/src/damage.rs",
+        "ui/graphics/src/icon.rs",
+        "ui/graphics/src/lib.rs",
+        "ui/graphics/src/text.rs",
+        "ui/graphics/src/theme.rs"
+      ],
+      "unregistered_files": [
+        "ui/graphics/src/atlas.rs",
+        "ui/graphics/src/atlas_inter.rs",
+        "ui/graphics/src/mark.rs",
+        "ui/graphics/src/mark_geometry.rs"
+      ],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "nieuw-os-input-client",
+      "version": "0.1.0",
+      "manifest": "sdk/input-client/Cargo.toml",
+      "reachable_from": [
+        "materiaal-app"
+      ],
+      "registered_files": [
+        "sdk/input-client/Cargo.toml",
+        "sdk/input-client/src/clipboard.rs",
+        "sdk/input-client/src/lib.rs",
+        "sdk/input-client/src/reply.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-input-core",
+      "version": "0.1.0",
+      "manifest": "services/input-core/Cargo.toml",
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "registered_files": [
+        "services/input-core/Cargo.toml",
+        "services/input-core/src/lib.rs",
+        "services/input-core/src/wire.rs"
+      ],
+      "unregistered_files": [
+        "services/input-core/src/hid.rs"
+      ],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "nieuw-os-keyring-example",
+      "version": "0.1.0",
+      "manifest": "sdk/examples/keyring/Cargo.toml",
+      "reachable_from": [
+        "keyring-service"
+      ],
+      "registered_files": [
+        "sdk/examples/keyring/Cargo.toml",
+        "sdk/examples/keyring/linker.ld",
+        "sdk/examples/keyring/src/app.rs",
+        "sdk/examples/keyring/src/service.rs",
+        "sdk/examples/keyring/src/support.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-materiaal",
+      "version": "0.1.0",
+      "manifest": "ui/native/Cargo.toml",
+      "reachable_from": [
+        "materiaal-app"
+      ],
+      "registered_files": [
+        "ui/native/Cargo.toml",
+        "ui/native/src/controller.rs",
+        "ui/native/src/design.rs",
+        "ui/native/src/desktop.rs",
+        "ui/native/src/lib.rs",
+        "ui/native/src/render.rs",
+        "ui/native/src/session.rs",
+        "ui/native/src/text.rs",
+        "ui/native/src/workspace.rs"
+      ],
+      "unregistered_files": [
+        "ui/native/src/a11y.rs"
+      ],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "nieuw-os-materiaal-app",
+      "version": "0.1.0",
+      "manifest": "sdk/examples/materiaal/Cargo.toml",
+      "reachable_from": [
+        "materiaal-app"
+      ],
+      "registered_files": [
+        "sdk/examples/materiaal/Cargo.toml",
+        "sdk/examples/materiaal/linker.ld",
+        "sdk/examples/materiaal/src/bootstrap.rs",
+        "sdk/examples/materiaal/src/idle.rs",
+        "sdk/examples/materiaal/src/lib.rs",
+        "sdk/examples/materiaal/src/main.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-native-compositor",
+      "version": "0.1.0",
+      "manifest": "sdk/examples/compositor/Cargo.toml",
+      "reachable_from": [
+        "native-compositor"
+      ],
+      "registered_files": [
+        "sdk/examples/compositor/Cargo.toml",
+        "sdk/examples/compositor/linker.ld",
+        "sdk/examples/compositor/src/boot.rs",
+        "sdk/examples/compositor/src/chrome.rs",
+        "sdk/examples/compositor/src/control.rs",
+        "sdk/examples/compositor/src/lib.rs",
+        "sdk/examples/compositor/src/main.rs",
+        "sdk/examples/compositor/src/surface.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-native-desktop-init",
+      "version": "0.1.0",
+      "manifest": "sdk/examples/desktop-init/Cargo.toml",
+      "reachable_from": [
+        "desktop-init"
+      ],
+      "registered_files": [
+        "sdk/examples/desktop-init/Cargo.toml",
+        "sdk/examples/desktop-init/linker.ld",
+        "sdk/examples/desktop-init/src/boot.rs",
+        "sdk/examples/desktop-init/src/controller.rs",
+        "sdk/examples/desktop-init/src/controller_main.rs",
+        "sdk/examples/desktop-init/src/lib.rs",
+        "sdk/examples/desktop-init/src/main.rs",
+        "sdk/examples/desktop-init/src/supervisor.rs",
+        "sdk/examples/desktop-init/src/wire.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-native-input-service",
+      "version": "0.1.0",
+      "manifest": "sdk/examples/input-service/Cargo.toml",
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "native-compositor"
+      ],
+      "registered_files": [
+        "sdk/examples/input-service/Cargo.toml",
+        "sdk/examples/input-service/linker.ld",
+        "sdk/examples/input-service/src/boot.rs",
+        "sdk/examples/input-service/src/lib.rs",
+        "sdk/examples/input-service/src/policy.rs",
+        "sdk/examples/input-service/src/policy_main.rs",
+        "sdk/examples/input-service/src/protocol.rs",
+        "sdk/examples/input-service/src/source.rs",
+        "sdk/examples/input-service/src/source_main.rs",
+        "sdk/examples/input-service/src/wait.rs"
+      ],
+      "unregistered_files": [
+        "sdk/examples/input-service/src/hid.rs",
+        "sdk/examples/input-service/src/hid_probe_main.rs"
+      ],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "nieuw-os-ps2",
+      "version": "0.1.0",
+      "manifest": "drivers/ps2/Cargo.toml",
+      "reachable_from": [
+        "kernel"
+      ],
+      "registered_files": [
+        "drivers/ps2/Cargo.toml",
+        "drivers/ps2/src/lib.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-sdk-runtime",
+      "version": "0.1.0",
+      "manifest": "sdk/runtime/Cargo.toml",
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "keyring-service",
+        "materiaal-app",
+        "native-compositor",
+        "volume-service"
+      ],
+      "registered_files": [
+        "sdk/runtime/Cargo.toml",
+        "sdk/runtime/src/block.rs",
+        "sdk/runtime/src/clock.rs",
+        "sdk/runtime/src/entropy.rs",
+        "sdk/runtime/src/lib.rs",
+        "sdk/runtime/src/memory.rs",
+        "sdk/runtime/src/message.rs",
+        "sdk/runtime/src/native.rs",
+        "sdk/runtime/src/network.rs",
+        "sdk/runtime/src/process.rs",
+        "sdk/runtime/src/tls_time.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-surface-protocol",
+      "version": "0.1.0",
+      "manifest": "ui/surface-protocol/Cargo.toml",
+      "reachable_from": [
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "registered_files": [
+        "ui/surface-protocol/Cargo.toml",
+        "ui/surface-protocol/src/client.rs",
+        "ui/surface-protocol/src/lib.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "nieuw-os-usb-core",
+      "version": "0.1.0",
+      "manifest": "drivers/usb/Cargo.toml",
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "registered_files": [
+        "drivers/usb/Cargo.toml",
+        "drivers/usb/src/boot.rs",
+        "drivers/usb/src/boot_interface.rs",
+        "drivers/usb/src/lib.rs"
+      ],
+      "unregistered_files": [
+        "drivers/usb/src/boot_session.rs",
+        "drivers/usb/src/hid_control.rs",
+        "drivers/usb/src/hotplug.rs"
+      ],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "nieuw-os-volume-docs-example",
+      "version": "0.1.0",
+      "manifest": "sdk/examples/volume-docs/Cargo.toml",
+      "reachable_from": [
+        "volume-service"
+      ],
+      "registered_files": [
+        "sdk/examples/volume-docs/Cargo.toml",
+        "sdk/examples/volume-docs/linker.ld",
+        "sdk/examples/volume-docs/src/app.rs",
+        "sdk/examples/volume-docs/src/service.rs",
+        "sdk/examples/volume-docs/src/support.rs"
+      ],
+      "unregistered_files": [
+        "sdk/examples/volume-docs/src/disk.rs"
+      ],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "os-kernel",
+      "version": "0.1.0",
+      "manifest": "kernel/Cargo.toml",
+      "reachable_from": [
+        "kernel"
+      ],
+      "registered_files": [
+        "kernel/Cargo.toml",
+        "kernel/build.rs",
+        "kernel/linker.ld",
+        "kernel/src/dispi.rs",
+        "kernel/src/framebuffer.rs",
+        "kernel/src/graphics.rs",
+        "kernel/src/m2.rs",
+        "kernel/src/m2/acpi.rs",
+        "kernel/src/m2/arch.rs",
+        "kernel/src/m2/lock.rs",
+        "kernel/src/m2/m3.rs",
+        "kernel/src/m2/m3/cap_bench.rs",
+        "kernel/src/m2/m3/desktop.rs",
+        "kernel/src/m2/m3/desktop_gate.rs",
+        "kernel/src/m2/m3/display.rs",
+        "kernel/src/m2/m3/display_fixture.rs",
+        "kernel/src/m2/m3/fpu.rs",
+        "kernel/src/m2/m3/heap.rs",
+        "kernel/src/m2/m3/image_fixture.rs",
+        "kernel/src/m2/m3/keyring.rs",
+        "kernel/src/m2/m3/m4.rs",
+        "kernel/src/m2/m3/m5.rs",
+        "kernel/src/m2/m3/m6.rs",
+        "kernel/src/m2/m3/m6b.rs",
+        "kernel/src/m2/m3/m6c.rs",
+        "kernel/src/m2/m3/memory_fixture.rs",
+        "kernel/src/m2/m3/nas.rs",
+        "kernel/src/m2/m3/network.rs",
+        "kernel/src/m2/m3/network_dhcp.rs",
+        "kernel/src/m2/m3/network_service.rs",
+        "kernel/src/m2/m3/network_tx.rs",
+        "kernel/src/m2/m3/ps2.rs",
+        "kernel/src/m2/m3/qsim.rs",
+        "kernel/src/m2/m3/qsim_job.rs",
+        "kernel/src/m2/m3/random_fixture.rs",
+        "kernel/src/m2/m3/sdk_app.rs",
+        "kernel/src/m2/m3/snapshot_wipe.rs",
+        "kernel/src/m2/m3/supervisor.rs",
+        "kernel/src/m2/m3/system.rs",
+        "kernel/src/m2/m3/task_grant.rs",
+        "kernel/src/m2/m3/tpm_fixture.rs",
+        "kernel/src/m2/m3/update.rs",
+        "kernel/src/m2/m3/volume.rs",
+        "kernel/src/m2/m3/wait.rs",
+        "kernel/src/m2/m3/wait_fixture.rs",
+        "kernel/src/m2/m3/window_retirement.rs",
+        "kernel/src/m2/m3/window_session.rs",
+        "kernel/src/m2/paging.rs",
+        "kernel/src/m2/rtc.rs",
+        "kernel/src/m2/smp.rs",
+        "kernel/src/main.rs",
+        "kernel/src/memory.rs",
+        "kernel/src/serial.rs"
+      ],
+      "unregistered_files": [
+        "kernel/src/m2/hw_inventory.rs",
+        "kernel/src/m2/iommu.rs",
+        "kernel/src/m2/m3/ai_artifact.rs",
+        "kernel/src/m2/m3/ai_job.rs",
+        "kernel/src/m2/m3/cycle.rs",
+        "kernel/src/m2/m3/session.rs",
+        "kernel/src/m2/m3/session_fixture.rs",
+        "kernel/src/m2/m3/smp_lifecycle.rs",
+        "kernel/src/m2/m3/smp_recovery.rs",
+        "kernel/src/m2/m3/smp_unmap.rs",
+        "kernel/src/m2/m3/system_lock.rs",
+        "kernel/src/m2/m3/task_grant_volume.rs",
+        "kernel/src/m2/power.rs",
+        "kernel/src/m2/sleep.rs",
+        "kernel/src/m2/snd.rs",
+        "kernel/src/m2/xhci.rs",
+        "kernel/src/m2/xhci/usb.rs",
+        "kernel/src/m2_legacy/ap.rs",
+        "kernel/src/m2_legacy/arch.rs",
+        "kernel/src/m2_legacy/m3.rs",
+        "kernel/src/m2_legacy/m3/cap_bench.rs",
+        "kernel/src/m2_legacy/m3/desktop.rs",
+        "kernel/src/m2_legacy/m3/desktop_gate.rs",
+        "kernel/src/m2_legacy/m3/display.rs",
+        "kernel/src/m2_legacy/m3/display_fixture.rs",
+        "kernel/src/m2_legacy/m3/fpu.rs",
+        "kernel/src/m2_legacy/m3/heap.rs",
+        "kernel/src/m2_legacy/m3/image_fixture.rs",
+        "kernel/src/m2_legacy/m3/keyring.rs",
+        "kernel/src/m2_legacy/m3/m4.rs",
+        "kernel/src/m2_legacy/m3/m5.rs",
+        "kernel/src/m2_legacy/m3/m6.rs",
+        "kernel/src/m2_legacy/m3/m6b.rs",
+        "kernel/src/m2_legacy/m3/m6c.rs",
+        "kernel/src/m2_legacy/m3/memory_fixture.rs",
+        "kernel/src/m2_legacy/m3/nas.rs",
+        "kernel/src/m2_legacy/m3/network.rs",
+        "kernel/src/m2_legacy/m3/network_service.rs",
+        "kernel/src/m2_legacy/m3/network_tx.rs",
+        "kernel/src/m2_legacy/m3/ps2.rs",
+        "kernel/src/m2_legacy/m3/qsim.rs",
+        "kernel/src/m2_legacy/m3/qsim_job.rs",
+        "kernel/src/m2_legacy/m3/random_fixture.rs",
+        "kernel/src/m2_legacy/m3/sdk_app.rs",
+        "kernel/src/m2_legacy/m3/snapshot_wipe.rs",
+        "kernel/src/m2_legacy/m3/supervisor.rs",
+        "kernel/src/m2_legacy/m3/system.rs",
+        "kernel/src/m2_legacy/m3/tpm_fixture.rs",
+        "kernel/src/m2_legacy/m3/update.rs",
+        "kernel/src/m2_legacy/m3/volume.rs",
+        "kernel/src/m2_legacy/m3/wait.rs",
+        "kernel/src/m2_legacy/m3/wait_fixture.rs",
+        "kernel/src/m2_legacy/m3/window_retirement.rs",
+        "kernel/src/m2_legacy/m3/window_session.rs",
+        "kernel/src/m2_legacy/mod.rs",
+        "kernel/src/m2_legacy/paging.rs",
+        "kernel/src/m2_legacy/rtc.rs",
+        "kernel/src/m2_legacy/smp.rs"
+      ],
+      "unregistered_file_spdx_notices": {
+        "kernel/src/m2/m3/smp_lifecycle.rs": "MPL-2.0",
+        "kernel/src/m2/m3/smp_recovery.rs": "MPL-2.0"
+      },
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "os-loader",
+      "version": "0.1.0",
+      "manifest": "boot/loader/Cargo.toml",
+      "reachable_from": [
+        "loader"
+      ],
+      "registered_files": [
+        "boot/loader/Cargo.toml",
+        "boot/loader/src/graphics.rs",
+        "boot/loader/src/handoff.S",
+        "boot/loader/src/main.rs",
+        "boot/loader/src/memory.rs",
+        "boot/loader/src/serial.rs",
+        "boot/loader/src/signed.rs"
+      ],
+      "unregistered_files": [
+        "boot/loader/src/main_default.rs",
+        "boot/loader/src/main_legacy.rs",
+        "boot/loader/src/tpm_hauth.rs",
+        "boot/loader/src/tpm_probe.rs"
+      ],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "smp-lock",
+      "version": "0.1.0",
+      "manifest": "crates/smp-lock/Cargo.toml",
+      "reachable_from": [
+        "kernel"
+      ],
+      "registered_files": [
+        "crates/smp-lock/Cargo.toml",
+        "crates/smp-lock/src/lib.rs",
+        "crates/smp-lock/src/sched.rs"
+      ],
+      "unregistered_files": [
+        "crates/smp-lock/src/clock.rs"
+      ],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "unresolved: file-level licence or owner decision required"
+    },
+    {
+      "name": "ui-core",
+      "version": "0.1.0",
+      "manifest": "crates/ui-core/Cargo.toml",
+      "reachable_from": [
+        "desktop-init",
+        "input-source-and-policy",
+        "materiaal-app",
+        "native-compositor"
+      ],
+      "registered_files": [
+        "crates/ui-core/Cargo.toml",
+        "crates/ui-core/src/font.rs",
+        "crates/ui-core/src/input.rs",
+        "crates/ui-core/src/keyboard.rs",
+        "crates/ui-core/src/lib.rs",
+        "crates/ui-core/src/mouse.rs",
+        "crates/ui-core/src/routing.rs",
+        "crates/ui-core/src/tests.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "virtio-blk-driver",
+      "version": "0.1.0",
+      "manifest": "drivers/virtio-blk/Cargo.toml",
+      "reachable_from": [
+        "kernel"
+      ],
+      "registered_files": [
+        "drivers/virtio-blk/Cargo.toml",
+        "drivers/virtio-blk/src/lib.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "virtio-core",
+      "version": "0.1.0",
+      "manifest": "crates/virtio-core/Cargo.toml",
+      "reachable_from": [
+        "kernel"
+      ],
+      "registered_files": [
+        "crates/virtio-core/Cargo.toml",
+        "crates/virtio-core/src/lib.rs",
+        "crates/virtio-core/src/tests.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "virtio-rng-driver",
+      "version": "0.1.0",
+      "manifest": "drivers/virtio-rng/Cargo.toml",
+      "reachable_from": [
+        "kernel"
+      ],
+      "registered_files": [
+        "drivers/virtio-rng/Cargo.toml",
+        "drivers/virtio-rng/src/lib.rs"
+      ],
+      "unregistered_files": [],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "registered MPL-2.0 scope; contributor rights not checked"
+    },
+    {
+      "name": "volume-core",
+      "version": "0.1.0",
+      "manifest": "services/volume/Cargo.toml",
+      "reachable_from": [
+        "materiaal-app",
+        "volume-service"
+      ],
+      "registered_files": [
+        "services/volume/Cargo.toml",
+        "services/volume/src/archive.rs",
+        "services/volume/src/client.rs",
+        "services/volume/src/lib.rs",
+        "services/volume/src/service.rs",
+        "services/volume/src/table.rs",
+        "services/volume/src/upload.rs",
+        "services/volume/src/wire.rs"
+      ],
+      "unregistered_files": [
+        "services/volume/src/ustar.rs"
+      ],
+      "unregistered_file_spdx_notices": {},
+      "disposition": "unresolved: file-level licence or owner decision required"
+    }
+  ],
+  "totals": {
+    "project_packages": 32,
+    "registered_files": 213,
+    "unregistered_files": 89,
+    "unregistered_files_with_spdx_notice": 3,
+    "packages_with_unregistered_files": 13
+  },
+  "evidence_limit": "Registration is not proof of contributor rights, linked code, or complete include/build-script provenance."
+}

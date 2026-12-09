@@ -1,0 +1,98 @@
+{
+  "build_config": {
+    "CONFIG_COREBOOT": 0,
+    "CONFIG_COREBOOT_FLASH": 0,
+    "CONFIG_LZMA": 0,
+    "profile": "QEMU=y ROM_SIZE=256"
+  },
+  "component": "SeaBIOS 1.16.3-2 bios-256k.bin and vgabios-stdvga.bin (image VGA.rom)",
+  "control_lzmadecode_o": {
+    "sections": [
+      ".text.LzmaDecode",
+      ".text.LzmaDecodeProperties"
+    ],
+    "symbols": [
+      "LzmaDecode",
+      "LzmaDecodeProperties"
+    ]
+  },
+  "dwarf_ccode32flat": {
+    "LzmaDecode": {
+      "abstract_origin_refs": 0,
+      "code": false,
+      "inline": false
+    },
+    "LzmaDecodeProperties": {
+      "abstract_origin_refs": 0,
+      "code": false,
+      "inline": false
+    },
+    "cbfs_run_payload": {
+      "abstract_origin_refs": 0,
+      "code": false,
+      "inline": false
+    },
+    "handle_post": {
+      "abstract_origin_refs": 0,
+      "code": true,
+      "inline": false
+    },
+    "maininit": {
+      "abstract_origin_refs": 0,
+      "code": true,
+      "inline": false
+    },
+    "memset": {
+      "abstract_origin_refs": 1,
+      "code": false,
+      "inline": true
+    },
+    "timer_setup": {
+      "abstract_origin_refs": 1,
+      "code": false,
+      "inline": true
+    }
+  },
+  "dwarf_ulzma_die_present": false,
+  "linked_objects": {
+    "ccode32flat.o": {
+      "control_symbols_present": [
+        "handle_post",
+        "maininit"
+      ],
+      "lzma_sections": [],
+      "lzma_symbols": []
+    },
+    "code32flat.o": {
+      "control_symbols_present": [
+        "handle_post",
+        "maininit"
+      ],
+      "lzma_sections": [],
+      "lzma_symbols": []
+    },
+    "rom.o": {
+      "control_symbols_present": [
+        "handle_post",
+        "maininit"
+      ],
+      "lzma_sections": [],
+      "lzma_symbols": []
+    }
+  },
+  "lzma_strings_in_published_bytes": false,
+  "lzmadecode_c_in_whole_program_source": true,
+  "lzmadecode_o_on_any_ld_line": false,
+  "published_rom_lzma_inclusion": "absent (build-only source)",
+  "published_rom_sha256": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+  "published_vga_sha256": "4eecd8e752efc02c6c0fe87eb92bf66934cb9ea67b0e1bc41e86f8430c8bf8a0",
+  "rebuilt_matches_published": true,
+  "rebuilt_rom_sha256": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+  "rebuilt_vga_sha256": "4eecd8e752efc02c6c0fe87eb92bf66934cb9ea67b0e1bc41e86f8430c8bf8a0",
+  "toolchain": {
+    "binutils": "2.41-7ubuntu1",
+    "gcc": "13.2.0-7ubuntu1",
+    "python": "3.11.4",
+    "source_date_epoch": 1701364826
+  }
+}

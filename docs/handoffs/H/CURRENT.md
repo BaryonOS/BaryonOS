@@ -105,9 +105,18 @@ request/reply over the four ingresses: per-ingress refusal, CE2 derived-handle
 refusal, ordinary-IPC transfer, CE1 `Closed` and post-exit `Revoked`, and
 cleanup, with local native evidence in
 [h03-audio-ipc-20261209](../../verification/h03-audio-ipc-20261209/README.md).
-It waits for exact-head K and B review. The broker already holds
-`MAX_OWNED_ENDPOINTS` (4), so a broker-owned ordinary endpoint needs a K
-interface decision. Full-receiver and Flush negatives, PCM output and physical
+Row 3 landed as #883 (`769eed7a`); K accepts the
+client-owned ordinary endpoints (the broker holds `MAX_OWNED_ENDPOINTS`, 4)
+with a quota follow-up for later rows. H03-T3b row 4
+(`test-h03-audio-full`, branch `claude/h03-audio-full-row4-20261209`, with
+main `769eed7a` merged in, draft #896) fills the broker's receiver table and shows one- and
+two-cap refusal on every ingress, then saturates one data ingress: `Again` at
+`QUEUE_CAPACITY`, `Access`
+still first on the full lane, Flush and the other client progress, exact drain
+and resumption; B's n1 (`verify` compares a1/a2) is folded in. Local native
+evidence is in
+[h03-audio-full-20261209](../../verification/h03-audio-full-20261209/README.md).
+It waits for exact-head K and B review. PCM output and physical
 audio remain open.
 The H04 TXDOWN hosted job landed through #833 as `c931529f` on the same day;
 the service's native -27 edge case and physical H04 remain open.
