@@ -156,6 +156,9 @@ test-tpm-crb-absent = ["native-tpm-crb"]
 native-tpm-s7-anchor = ["native-tpm-crb"]
 # TEST-only domain-0 compare-and-extend; the release profile has no `0xB1` arm.
 test-tpm-s7-anchor-extend = ["native-tpm-s7-anchor", "dep:update-core"]
+# TEST-only fault injection: the first NV_Extend gets a one-tick deadline, so the
+# CRB transport's timeout path discards its response (ambiguous outcome).
+test-tpm-s7-anchor-ambiguous = ["test-tpm-s7-anchor-extend"]
 # Fallible own-process RW/NX heap suffixes; existing total frame quota.
 process-memory = ["monotonic-clock"]
 # Separate architecture acceptance fixture; no product bootstrap policy.
