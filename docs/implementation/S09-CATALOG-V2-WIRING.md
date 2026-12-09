@@ -28,7 +28,7 @@ None of them is stacked.
 
 | Slice | Content | Negative tests (host) |
 |---|---|---|
-| W1 | Mount v2 copies through the mount rule; the service keeps writing v1; INFO `offset` 2 in every mount state | N-V1 to N-V6, the INFO row of N-V20 |
+| W1 | Mount v2 copies through the mount rule; the service keeps writing v1; a catalog mounted from a v2 copy refuses CREATE, APPEND, SEAL and FORMAT with `Access` -5 (as in the safe path) until W2, because a v1 commit over a v2 copy is the downgrade I1 forbids; INFO `offset` 2 in every mount state | N-V1 to N-V6, the INFO row of N-V20; U2-window and v2-pair writes refused with no device write |
 | W2 | Upgrade commit, SEAL v2 with backup time, the owner taken from the higher copy | N-V7, N-V14, the SEAL rows of N-V20 |
 | W3 | META (op 13) wherever LIST is admitted | the META rows of N-V20 |
 | W4 | RECORD-VERIFY (op 14) and the per-instance VERIFY proof | N-V15 |
