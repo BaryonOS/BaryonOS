@@ -298,9 +298,9 @@ FR_O03_PARENTS = {"delete": "normal", "undelete": "delete", "purge": "delete"}
 # deleted (Escape back); Enter on a row restores and returns to Material;
 # Shift+Delete on a row asks "Definitief verwijderen?" with focus on Cancel,
 # so Tab then Enter confirms. Rows keep deleted() order.
-# shortcut: the Tab counts to the first Object row and to the first Recently
-# deleted row depend on the new toolbar button; None until U's head fixes them.
-FR_O03_ROW_TABS: dict[str, int | None] = {"material": None, "deleted": None}
+# Tab counts fixed by U: the Recently deleted button sits after the rows, so
+# Object(0) is still 4 Tabs away; Alt+R lands on the first deleted row.
+FR_O03_ROW_TABS: dict[str, int | None] = {"material": 4, "deleted": 0}
 
 
 def fr_o03_keys(case: str) -> tuple[tuple[str, ...], ...]:
