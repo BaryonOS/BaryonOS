@@ -3,7 +3,9 @@
 Open Sans Regular and Semibold, version 1.10. Original glyph outlines are by
 Steve Matteson; digitized data copyright (c) 2010–2011 Google Corporation.
 Font name/license metadata was read from both actual source TTF name tables.
-Both declare Apache License 2.0; complete license is in `licenses/Apache-2.0.txt`.
+Both declare Apache License 2.0. The complete, unmodified upstream license text
+is `licenses/Apache-2.0.txt` in this source tree and
+`licenses/OpenSans-Apache-2.0.txt` in the Windows QEMU test package.
 The exact installed source files and SHA-256 values are recorded in
 `assets/font-provenance.json` and enforced by the offline generator.
 
