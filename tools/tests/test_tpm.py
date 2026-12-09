@@ -77,6 +77,21 @@ class NativeTpmTranscriptTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 probe.evaluate(good, "normal")
 
+    def test_extend_state_accepts_only_one_domain_zero_chain_step(self):
+        seeded = {"anchor": {"attributes": tpm_seed.ATTR_ANCHOR | tpm_seed.WRITTEN,
+                             "name": "frozen-name",
+                             "sha256": hashlib.sha256(tpm_seed.GENESIS_CHAIN).hexdigest()},
+                  "hauth": {"rc": 0x18B}, "permanent": 0}
+        advanced = seeded | {"anchor": seeded["anchor"] | {
+            "sha256": hashlib.sha256(tpm_seed.ANCHOR_NEXT).hexdigest()}}
+        probe.check_state("anchor-extend", 0, {"seeded": seeded, "after": advanced})
+        probe.check_state("anchor-conflict", 0, {"seeded": seeded, "after": seeded})
+        for case, after in (("anchor-extend", seeded),
+                            ("anchor-extend", advanced | {"hauth": {"rc": 0}}),
+                            ("anchor-conflict", advanced)):
+            with self.subTest(case=case, after=after), self.assertRaises(ValueError):
+                probe.check_state(case, 0, {"seeded": seeded, "after": after})
+
     def test_loader_probe_records_firmware_facts_and_rejects_gaps(self):
         good = self.transcript("loader-probe")
         result = probe.evaluate(good, "loader-probe")
@@ -415,6 +430,13 @@ class TpmAnchorTemplateTests(unittest.TestCase):
         self.assertEqual(bytes(int(value, 16) for value in re.findall(r"0x([0-9a-f]{2})", body)),
                          tpm_seed.GENESIS_CHAIN)
 
+    def test_domain_zero_extend_has_the_frozen_next_chain(self):
+        self.assertEqual(tpm_seed.ANCHOR_NEXT.hex(),
+                         "ba929ee819c99d8f0fb01bcec7e0ff999f4e8b3d651079ad127add6b75cd7d96")
+        other_domain_event = hashlib.sha256(
+            b"BARYON-ANCHOR-EXT-V1" + b"\x01" + tpm_seed.ANCHOR_STORE).digest()
+        self.assertNotEqual(other_domain_event, tpm_seed.ANCHOR_EVENT)
+
     def test_anchor_names_before_and_after_written_are_the_frozen_rust_names(self):
         source = (self.root / "crates/update-core/tests/trial_tpm_constants.rs").read_text()
         block = source.split("anchor_domain(0).unwrap()", 1)[1].split("NV_HAUTH", 1)[0]
@@ -505,9 +527,9 @@ class TpmSeedTests(unittest.TestCase):
                 self.assertEqual(record[:48], tpm_seed.LREC_MAGIC + bytes(40))
                 self.assertEqual(state["lrec"]["sha256"], hashlib.sha256(record).hexdigest())
 
-    def test_anchor_seeds_leave_the_golden_genesis_or_no_index(self):
+    def test_anchor_seeds_leave_the_golden_genesis_moved_chain_or_no_index(self):
         states = {}
-        for name in ("fresh", "anchor-unseeded", "anchor-seeded"):
+        for name in ("fresh", "anchor-unseeded", "anchor-seeded", "anchor-moved"):
             (self.directory / name / "state").mkdir(parents=True)
             states[name] = tpm_seed.seed(*self.tool, self.directory / name, name)
         self.assertEqual(states["anchor-unseeded"], states["fresh"])
@@ -516,6 +538,9 @@ class TpmSeedTests(unittest.TestCase):
         self.assertEqual(states["anchor-seeded"]["anchor"],
                          {"attributes": written, "name": tpm_seed.nv_name(tpm_seed.ANCHOR0, written, b"", 32).hex(),
                           "sha256": hashlib.sha256(tpm_seed.GENESIS_CHAIN).hexdigest()})
+        self.assertEqual(states["anchor-moved"], states["anchor-seeded"] | {
+            "anchor": states["anchor-seeded"]["anchor"] | {
+                "sha256": hashlib.sha256(tpm_seed.ANCHOR_NEXT).hexdigest()}})
         # Only the anchor index differs from a fresh TPM, and it survives a restart of the swtpm.
         self.assertEqual(states["anchor-seeded"] | {"anchor": states["fresh"]["anchor"]}, states["fresh"])
         self.assertEqual(tpm_seed.snapshot(*self.tool, self.directory / "anchor-seeded"), states["anchor-seeded"])

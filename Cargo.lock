@@ -514,6 +514,7 @@ dependencies = [
  "pci-core",
  "smp-lock",
  "ui-core",
+ "update-core",
  "virtio-blk-driver",
  "virtio-core",
  "virtio-net-driver",
