@@ -13,6 +13,7 @@ native = []
 fault-injection = []
 session-preview = []
 hid-probe = ["native"]
+qsim-job = []
 
 [dependencies]
 nieuw-os-graphics = { path = "../../../ui/graphics" }

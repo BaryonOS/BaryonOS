@@ -3,7 +3,7 @@
 //! sign-in is decided only by an [`AuthBroker`] reply and ticket, and a profile
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
-use crate::apps::{Launch, APP_SLOTS};
+use crate::apps::{Jobs, Launch, APP_SLOTS};
 use crate::session::{
     Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply,
     Error as FlowError, SessionFlow, UnavailableBroker, MAX_PASSWORD_BYTES,
@@ -197,6 +197,8 @@ pub enum Command {
     Hide(usize),
     Shutdown,
     Restart,
+    /// Send the start request for launcher job `id` to init.
+    StartJob(&'static str),
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Effect {
@@ -256,6 +258,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     secret: TextBuf<MAX_PASSWORD_BYTES>,
     confirm: TextBuf<MAX_PASSWORD_BYTES>,
     summary: TextBuf<48>,
+    jobs: Jobs,
 }
 impl Shell {
     /// Native shell: no broker, no enrolment service and no listed profiles.
@@ -295,6 +298,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             secret: TextBuf::new(),
             confirm: TextBuf::new(),
             summary: TextBuf::new(),
+            jobs: Jobs::default(),
         }
     }
     pub fn broker(&self) -> &B {
@@ -324,6 +328,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Whether the clock shows a qualified RTC time rather than `--:--`.
     pub const fn clock_valid(&self) -> bool {
         self.clock_valid
+    }
+    /// Launcher job state: at most one job runs.
+    pub fn jobs(&self) -> Jobs {
+        self.jobs
+    }
+    /// Delivers the outcome of launcher job `id` (result or error text) as
+    /// the polite status line. Ignored unless `id` is the running job.
+    pub fn job_finished(&mut self, id: &str, text: &str) -> bool {
+        let ours = self.jobs.finish(id);
+        if ours {
+            self.notice.set(text);
+        }
+        ours
     }
     /// Status line of the current page; empty when there is none.
     pub fn notice(&self) -> &str {
@@ -1003,6 +1020,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Some(Launch::Missing { .. }) => {
                     self.notice.set("Deze app staat niet in deze opstartimage.")
                 }
+                Some(Launch::Job { id, started }) => match self.jobs.start(id) {
+                    Ok(()) => {
+                        self.notice.set(started);
+                        return Command::StartJob(id);
+                    }
+                    Err(_) => self.notice.set("Loopt al"),
+                },
                 _ => {}
             },
             20 | 21 => {

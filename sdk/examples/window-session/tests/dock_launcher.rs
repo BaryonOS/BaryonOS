@@ -1,5 +1,7 @@
 //! S2: Orbitaal dock Frost cache, opaque path, launcher slots, keyboard and
 //! mouse flow, and SEM1 entries. Host evidence only.
+// `qsim-job` builds skip the default-table tests, so their helpers go unused.
+#![cfg_attr(feature = "qsim-job", allow(unused_imports, dead_code))]
 use nieuw_os_graphics::Rect;
 use nieuw_os_window_session::{
     apps::{Launch, APP_SLOTS},
@@ -48,6 +50,8 @@ fn render(scene: &Scene, backing: &[u32]) -> Vec<u32> {
     pixels
 }
 
+// The default table; `qsim-job` images add the row tested in launcher_job.rs.
+#[cfg(not(feature = "qsim-job"))]
 #[test]
 fn slot_table_holds_tekst_and_a_missing_afbeeldingen_only() {
     let labels: Vec<_> = APP_SLOTS.iter().map(|s| s.label).collect();
@@ -65,6 +69,8 @@ fn slot_table_holds_tekst_and_a_missing_afbeeldingen_only() {
     assert!(APP_SLOTS.len() <= 8);
 }
 
+// The default table; `qsim-job` images add the row tested in launcher_job.rs.
+#[cfg(not(feature = "qsim-job"))]
 #[test]
 fn launcher_keyboard_flow_activates_once_and_escape_closes() {
     let mut shell = Shell::new(false);
