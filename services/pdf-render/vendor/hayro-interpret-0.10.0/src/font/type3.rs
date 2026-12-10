@@ -34,7 +34,13 @@ pub(crate) fn render_glyph<'a>(
     state.text_state = TextState::default();
 
     let program = glyph.glyph.program()?;
-    let decoded = program.decoded_data().ok()?;
+    let Ok(decoded) = program.decoded_data() else {
+        // Fork (limits): a glyph procedure that does not decode (or is over the filter cap)
+        // is reported like a refused form, so an enclosing soft mask is refused and the
+        // consumer learns the render is incomplete.
+        device.refused_form();
+        return None;
+    };
     let iter = TypedIter::new(decoded.as_ref());
 
     let is_shape_glyph = {

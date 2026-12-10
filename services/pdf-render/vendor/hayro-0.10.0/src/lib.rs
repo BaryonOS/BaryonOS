@@ -237,10 +237,11 @@ pub struct Refusals {
     /// refused soft mask is not drawn (fail closed: a mask may hide content), a refused
     /// tiling cell paints nothing, and a refused stencil pattern is not drawn.
     pub sub_pixmaps: u32,
-    /// Images, stencil masks, soft-mask forms, Form XObjects and annotation appearance
-    /// streams that did not decode, so nothing was drawn for them or under them: over the
-    /// decode budget (the image, its mask stream or its RGB copy, the mask form, the form
-    /// or the appearance stream), or invalid data. A soft mask with any refusal inside it
+    /// Images, stencil masks, soft-mask forms, Form XObjects, annotation appearance
+    /// streams and Type3 glyph procedures that did not decode, so nothing was drawn for
+    /// them or under them: over the decode budget (the image, its mask stream or its RGB
+    /// copy, the mask form, the form, the appearance stream or the glyph procedure), or
+    /// invalid data. A soft mask with any refusal inside it
     /// is refused as a whole (content under it is not drawn); that inner refusal is the
     /// one counted.
     pub undecoded: u32,
@@ -1119,6 +1120,81 @@ mod fork_limit_tests {
         assert_eq!(
             centre(&doc(red_fill_over_the_cap_as(FORM)), 0),
             (NOTHING, undecoded())
+        );
+    }
+
+    /// A Type3 font whose one glyph `a` (procedure `proc`, object 6) fills its 10×10 cell.
+    fn type3_font(proc: Vec<u8>) -> [(u32, Vec<u8>); 2] {
+        [
+            (
+                5,
+                b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 100 100] \
+                  /FontMatrix [0.1 0 0 0.1 0 0] /CharProcs << /a 6 0 R >> \
+                  /Encoding << /Type /Encoding /Differences [97 /a] >> \
+                  /FirstChar 97 /LastChar 97 /Widths [100] >>"
+                    .to_vec(),
+            ),
+            (6, proc),
+        ]
+    }
+
+    /// A shape glyph that fills its cell; [`red_fill_over_the_cap_as`] for the refused one.
+    fn glyph() -> Vec<u8> {
+        stream("", b"100 0 0 0 100 100 d1 0 0 100 100 re f")
+    }
+
+    #[test]
+    fn a_type3_glyph_over_the_decode_cap_is_counted_as_undecoded() {
+        // Codex P1 r4876702201: a glyph procedure that does not decode was dropped silently.
+        let doc = |proc| {
+            pdf(
+                "/Font << /F0 5 0 R >>",
+                "1 0 0 rg BT /F0 1 Tf (a) Tj ET",
+                &type3_font(proc),
+            )
+        };
+        assert_eq!(centre(&doc(glyph()), 0), (RED, Refusals::default()));
+        assert_eq!(
+            centre(&doc(red_fill_over_the_cap_as("")), 0),
+            (NOTHING, undecoded())
+        );
+    }
+
+    #[test]
+    fn a_soft_mask_with_an_undecodable_type3_glyph_inside_is_refused() {
+        // Codex P1 r4876702201: a white luminosity mask covered by a black Type3 glyph. If
+        // the glyph were dropped silently, the half-drawn white mask would show the red
+        // fill that the glyph hides; the refusal now refuses the whole mask.
+        let doc = |proc| {
+            let [font, proc] = type3_font(proc);
+            pdf(
+                "/ExtGState << /G0 10 0 R >>",
+                "/G0 gs 1 0 0 rg 0 0 10 10 re f",
+                &[
+                    font,
+                    proc,
+                    (
+                        10,
+                        b"<< /Type /ExtGState /SMask << /S /Luminosity /G 11 0 R >> >>".to_vec(),
+                    ),
+                    (
+                        11,
+                        stream(
+                            "/Type /XObject /Subtype /Form /BBox [0 0 10 10] \
+                             /Group << /S /Transparency /CS /DeviceGray >> \
+                             /Resources << /Font << /F0 5 0 R >> >>",
+                            b"1 g 0 0 10 10 re f 0 g BT /F0 1 Tf (a) Tj ET",
+                        ),
+                    ),
+                ],
+            )
+        };
+        let (blank, _) = centre(&pdf("", "", &[]), 0);
+        // The black glyph hides the fill.
+        assert_eq!(centre(&doc(glyph()), 0), (blank, Refusals::default()));
+        assert_eq!(
+            centre(&doc(red_fill_over_the_cap_as("")), 0),
+            (blank, undecoded())
         );
     }
 
