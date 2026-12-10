@@ -210,11 +210,18 @@ recovery path opens `U`.
 - **Revoking `RK`** (suspected compromise) rotates `U`. The Key Service
   re-exports its persistent state under a new `U'`, and every protector is
   created again through the enrolment path. Copies of an old protector then
-  open only a dead `U`.
+  open only a dead `U`. Bound: this holds against an attacker who reads the
+  raw disk after the rotation only because the volume overwrites freed
+  chunks (S-ADR #1056 item 6, scrub on free), and only on media where an
+  overwrite removes the data (plain virtual disks; SSD wear levelling needs
+  separate hardware evidence). Re-export keeps the existing key material:
+  revocation protects keys created after the rotation, not data that was
+  already exposed together with the old `RK`.
 
 **6. Storage (S, domain 2, option A).** Records in domain 2: `O2STATE01`
 (account id, PAK public area, name and `TPM2B_PRIVATE`, counter index and the
-last committed epoch, blob generation, recovery-key ID); `O2SEAL02` (the replacement for
+last committed epoch, blob generation, recovery-key ID, PAK salt, and the
+domain-1 key-state revision `d1_revision` this protector set opens); `O2SEAL02` (the replacement for
 `O2SEAL01`: SRK name, blob public and private, salt, generation);
 `O2APPR01` (up to four approvals: `P_CLOSED`/`P_OPEN` × current/next, each
 with its approved policy digest, policyRef and signature); `O2RCV01`. The
@@ -244,11 +251,27 @@ records:
 | `RK` revocation (rotation of `U`) | all four records (4) |
 
 The rotation of `U` also re-exports the domain-1 state, which is a separate
-one-domain commit. Its order (new protectors as pending copies, then the
-domain-1 re-export, then promotion, so that at every point one committed
-protector set opens the committed domain-1 state) is fixed in the host-core
-draft and checked with S against the pending-copy semantics before it is
-implemented.
+one-domain commit. The records live in two slot sets A and B without a fixed
+role. The order (agreed with S, #1056 at `303d042949`) keeps one committed
+protector set that opens the committed domain-1 state at every point:
+
+1. One domain-2 commit writes the four new records, sealing `U'`, into the
+   free slot set; their `O2STATE01.d1_revision` is the current domain-1
+   revision `r` plus one.
+2. One domain-1 COMMIT of the export under `U'` with expected revision
+   `r+1`. `Stale` aborts the rotation, and the new set is deleted.
+3. A PURGE of the domain-1 key-state history.
+4. Promotion: one domain-2 commit of four `SUB_DELETE`s of the old set.
+
+A resumed step 4 first runs the PURGE if the domain-1 history is not empty.
+While two sets exist, the only domain-1 key-state COMMIT accepted is the
+rotation's own `r+1` export (anything else: `Busy`), and a boot that finds two
+sets resumes or aborts the rotation before any other domain-1 write.
+Selection: with one set present, that set is current; with two, the newer set
+is current only if its `d1_revision` equals the current domain-1 revision,
+otherwise the older. AEAD stays the authenticity check; a failure goes to
+recovery and the other set is never tried. Freed chunks are scrubbed (S-ADR
+item 6).
 
 **7. Kernel capability (K).** The kernel-composed O2 capability of the AUTH
 slot gains `APPROVE` (`Sign` with the PAK over a 32-byte digest, using an
@@ -361,6 +384,9 @@ items 1 and 5 and the automatic re-sealing on authorized updates of items
 | Dictionary-attack lockout after wrong user secrets | Unseal fails with `TPM_RC_LOCKOUT`; the epoch read and `PolicyNV` still work (`NO_DA`), so recovery can run its rollback check |
 | Abandoned transition (item 4 step 4), power loss after each step | `A_k` or `A'_k` unlocks `S_k`; after both increments `A_k+1` fails in `S_k+1` |
 | Crash between the step-3 increment and its commit | Next unlock in `S_k+1` succeeds with `A_k+1`; cleanup removes `A_k`; no rollback is reported |
+| Rotation of `U`, power loss after each step (1–4) | One protector set opens the committed domain-1 state; selection by `d1_revision`; no AEAD trial of the other set |
+| Domain-1 key-state write other than the rotation's `r+1` export while two sets exist | `Busy`, no state change |
+| Raw image read after promotion, PURGE or a secret change | Freed chunks, including the old `O2RCV01`, `O2SEAL02` and domain-1 exports, read as zeros |
 | Canary | `U`, `RK` and the user secret never appear in serial output, logs or evidence |
 
 Cases that need Secure Boot enforcing run on the B04-pinned secboot OVMF pair.
