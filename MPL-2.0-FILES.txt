@@ -627,6 +627,10 @@ services/net-config/src/time.rs
 services/net-config/tests/dhcp_client.rs
 services/net-config/tests/service.rs
 services/net-config/tests/slaac.rs
+services/net-fetch/Cargo.toml
+services/net-fetch/src/lib.rs
+services/net-fetch/src/native.rs
+services/net-fetch/src/tests.rs
 services/net-protocol/Cargo.toml
 services/net-protocol/src/arp.rs
 services/net-protocol/src/dhcp.rs
