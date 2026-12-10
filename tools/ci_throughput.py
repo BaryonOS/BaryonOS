@@ -106,7 +106,9 @@ def fetch_jobs(fetch: Fetch, run_id: int, all_attempts: bool = False) -> list[di
         batch = fetch(f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100{scope}&page={page}")["jobs"]
         jobs += batch
         if len(batch) < 100:
-            break
+            return jobs
+    print(f"ci_throughput: warning: job list of run {run_id} stopped at its page limit "
+          f"({len(jobs)} jobs); minutes for this run are a lower bound", file=sys.stderr)
     return jobs
 
 

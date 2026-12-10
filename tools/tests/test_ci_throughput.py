@@ -180,16 +180,31 @@ class CliTest(TestCase):
         def fetch(path):
             calls.append(path)
             if "/pulls?" in path:
+                return [{"number": 1, "merged_at": "2026-12-10T09:30:00Z", "updated_at": "2026-12-10T09:30:00Z"}]
+            if "/timeline?" in path:
                 return []
             if "runs?event=merge_group" in path:
                 return {"workflow_runs": [run(7, "g", path=".github/workflows/ci.yml", attempt=2)]}
             if "/runs/7/jobs?" in path:
-                return {"jobs": [job("x", conclusion="failure"), job("x")]}
+                # A failed first attempt and a successful re-run, ten job-minutes each.
+                return {"jobs": [job("x", conclusion="failure"), job("x")] if "filter=all" in path else [job("x")]}
             raise AssertionError(path)
 
-        with contextlib.redirect_stdout(io.StringIO()):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
             ct.main(["queue", "--since", "2026-12-10T08:00:00Z", "--until", "2026-12-10T12:00:00Z"], fetch=fetch)
         self.assertTrue(any("/runs/7/jobs?" in call and "filter=all" in call for call in calls))
+        self.assertEqual(json.loads(out.getvalue())["merge_group_job_minutes_per_merged_pr"], 20.0)
+
+    def test_job_list_page_limit_warns(self):
+        def fetch(path):
+            return {"jobs": [job("x")] * 100}
+
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            jobs = ct.fetch_jobs(fetch, 9, all_attempts=True)
+        self.assertEqual(len(jobs), 1000)
+        self.assertIn("run 9 stopped at its page limit", err.getvalue())
 
     def test_rejects_bad_arguments(self):
         for argv in (["kvm", "--since", "2026-12-08"],
