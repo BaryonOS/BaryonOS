@@ -34,6 +34,9 @@ const LENGTH: u64 = (PAGES as u64 - 1) * PAGE + 8;
 const TABLES: usize = 1 + MODEL_PAGES.div_ceil(512);
 /// Frames released or proven zero per kernel entry (at least 4,096, K-R4b-1).
 const RESERVE_CHUNK: usize = 4096;
+/// `release` calls that finish a sealed generation: the release itself, one
+/// pass zeroing and one proving every chunk, and the final accounting step.
+const FINAL_RELEASE_CYCLES: usize = 2 + 2 * PAGES.div_ceil(RESERVE_CHUNK);
 const FLIP: u64 = LENGTH / 8 - 1;
 const TIMEOUT: u64 = 600_000;
 const REFERENCE: [u8; 32] = hex32(env!("NOS_AI_WEIGHTS_SHA256").as_bytes());
@@ -56,6 +59,8 @@ struct Phase {
     tables: usize,
     /// Pages reserved, released or proven zero so far in a chunked stage.
     done: usize,
+    /// Pages of the current release read back as all-zero words.
+    proven: usize,
     started: u64,
 }
 static mut PHASE: Phase = Phase {
@@ -64,6 +69,7 @@ static mut PHASE: Phase = Phase {
     highest: 0,
     tables: 0,
     done: 0,
+    proven: 0,
     started: 0,
 };
 /// About 7.5 MiB of metadata in `.bss` (K-R4-5), configured in place.
@@ -319,6 +325,7 @@ fn release(s: &mut State) -> bool {
                     (0..512).all(|i| unsafe { page.cast::<u64>().add(i).read_volatile() } == 0)
                 });
                 require(clean, b"WEIGHTS_ZERO_PAGES");
+                phase().proven += 1;
             }
         }
         phase().done = if end == PAGES {
@@ -332,6 +339,8 @@ fn release(s: &mut State) -> bool {
         pool().availability().free == phase().admitted,
         b"WEIGHTS_RELEASE_ACCOUNT",
     );
+    let proven = phase().proven;
+    require(proven == PAGES, b"WEIGHTS_ZERO_COUNT");
     pool()
         .retire(&mut store().registry)
         .unwrap_or_else(|_| fail(b"WEIGHTS_RETIRE"));
@@ -339,12 +348,14 @@ fn release(s: &mut State) -> bool {
     tables().fill(0);
     phase().tables = 0;
     phase().done = 0;
+    phase().proven = 0;
     store().released += 1;
     print_number(
         b"AIART:WEIGHTS:RELEASED_GENERATION:",
         u64::from(binding.generation),
     );
-    print_number(b"AIART:WEIGHTS:ZERO_PAGES:", PAGES as u64);
+    // The counted pages, not the constant: the zero proof is kernel-reported.
+    print_number(b"AIART:WEIGHTS:ZERO_PAGES:", proven as u64);
     true
 }
 
@@ -570,9 +581,13 @@ fn step(s: &mut State) -> bool {
                 b"FINAL_LINKS",
             );
             // Every probe is dead, so no kernel entry polls again: finish the
-            // chunked release (about 2 * PAGES / RESERVE_CHUNK bounded steps) here.
-            while !release(s) {}
-            finish(s)
+            // chunked release here, in at most FINAL_RELEASE_CYCLES steps.
+            for _ in 0..FINAL_RELEASE_CYCLES {
+                if release(s) {
+                    return finish(s);
+                }
+            }
+            fail(b"WEIGHTS_RELEASE_BOUND")
         }
         _ => fail(b"STAGE"),
     }

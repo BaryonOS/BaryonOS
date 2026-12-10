@@ -35,7 +35,7 @@ def snapshot():
     return bytes(raw)
 
 
-def image_bytes(raw=None, *, history=False, other_object=False, generation=21):
+def image_bytes(raw=None, *, history=False, other_object=False, generation=21, guest=None):
     raw = snapshot() if raw is None else raw
     with tempfile.TemporaryDirectory(prefix="nieuw-os-nas-oracle-") as directory:
         path = Path(directory) / "synthetic.img"
@@ -50,8 +50,21 @@ def image_bytes(raw=None, *, history=False, other_object=False, generation=21):
         "content_sum": disk.fnv(raw), "chunks": list(range(len(chunks))),
         "sums": [disk.fnv(chunk) for chunk in chunks],
     }
-    for g in [generation - 1, generation]:
+    if guest is not None:  # one guest commit (domain 1, object 8) after the NAS's last
+        start = (disk.FIRST + disk.DATA_START + len(chunks) * disk.CHUNK_SECTORS) * disk.SECTOR
+        image[start:start + len(guest)] = guest
+        sealed = {"revision": 1, "length": len(guest), "name": b"guest-queue-v1",
+                  "content_sum": disk.fnv(guest), "chunks": [len(chunks)],
+                  "sums": [disk.fnv(guest)]}
+    top = generation + (guest is not None)
+    for t in [top - 1, top]:
+        g = min(t, generation)
         entries = [disk.empty_entry() for _ in range(disk.OBJECTS)]
+        if guest is not None and t == top:
+            entries[disk.PER_DOMAIN] = dict(
+                disk.empty_entry(), revision=1, request_id=t, created=1, modified=1,
+                present=True, current=copy.deepcopy(sealed),
+            )
         entries[0] = dict(
             disk.empty_entry(), revision=g, request_id=g, created=1, modified=g,
             present=True, current=copy.deepcopy(current),
@@ -61,8 +74,8 @@ def image_bytes(raw=None, *, history=False, other_object=False, generation=21):
             entries[1] = dict(
                 disk.empty_entry(), revision=1, request_id=1, created=1, modified=1,
             )
-        for index, sector in enumerate(disk.encode_table(g, g, entries, clocks=[g, 0])):
-            start = (disk.FIRST + (g % 2) * disk.TABLE_SECTORS + index) * disk.SECTOR
+        for index, sector in enumerate(disk.encode_table(t, t, entries, clocks=[g, t - g])):
+            start = (disk.FIRST + (t % 2) * disk.TABLE_SECTORS + index) * disk.SECTOR
             image[start:start + disk.SECTOR] = sector
     return bytes(image)
 
@@ -494,6 +507,17 @@ class DiskOracleTests(unittest.TestCase):
         raw[64 + oracle.NS_BYTES:96 + oracle.NS_BYTES] = raw[64:96]
         with self.assertRaises(ValueError):
             oracle.check_snapshot(raw, 11, 12)
+
+    def test_guest_domain_holds_ciphertext_only(self):
+        """ADR-P02-GUEST-VOLUME item 5b: domain-1 ciphertext passes; a plaintext
+        fixture there, or an unbounded guest clock, is refused."""
+        sealed = bytes((i * 37 + 11) & 0xFF for i in range(176))
+        self.assertTrue(oracle.check_image(image_bytes(guest=sealed), 11, 12))
+        with self.assertRaisesRegex(ValueError, "unrelated volume state"):
+            oracle.check_image(image_bytes(guest=disk.fixture(8, 1, 176)), 11, 12)
+        table = {"clocks": [21, oracle.GUEST_CLOCK_LIMIT + 1]}
+        with self.assertRaisesRegex(ValueError, "publication count"):
+            oracle.check_clocks(table, 21, "fixed-probe")
 
     def test_retained_history_and_unrelated_mutations_are_rejected(self):
         for kwargs in [{"history": True}, {"other_object": True}]:

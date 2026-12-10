@@ -241,7 +241,7 @@ pub struct Paging {
     #[cfg(feature = "native-smp")]
     lapic: Option<u64>,
     #[cfg(feature = "if0-device-window")]
-    native_devices: [u64; 64],
+    native_devices: [u64; DEVICE_PAGES],
 }
 /// Fixed supervisor UC/NX window for the xAPIC register page (native-smp only).
 #[cfg(feature = "native-smp")]
@@ -250,6 +250,32 @@ pub const LAPIC_WINDOW: u64 = 0x3f1c0000;
 /// replaces while other CPUs may still cache the old translation.
 #[cfg(feature = "native-smp")]
 pub const SHOOTDOWN_WINDOW: u64 = 0x3f1d0000;
+/// IF0 fixture MMIO window: one page table, disjoint per-device sub-windows.
+#[cfg(feature = "if0-device-window")]
+pub(super) const DEVICE_WINDOW: u64 = 0x3f200000;
+#[cfg(feature = "if0-device-window")]
+const DEVICE_PAGES: usize = 128;
+/// VT-d registers (ACPI discovery caps them at 4 pages).
+#[cfg(feature = "if0-device-window")]
+pub(super) const IOMMU_MMIO: u64 = DEVICE_WINDOW;
+/// xHCI BAR0, at most `XHCI_BYTES`.
+#[cfg(feature = "if0-device-window")]
+pub(super) const XHCI_MMIO: u64 = DEVICE_WINDOW + 0x10000;
+#[cfg(feature = "if0-device-window")]
+pub(super) const XHCI_BYTES: u64 = 0x10000;
+/// virtio-snd BAR, at most `SND_PAGES` pages.
+#[cfg(feature = "if0-device-window")]
+pub(super) const SND_MMIO: u64 = DEVICE_WINDOW + 0x40000;
+#[cfg(feature = "if0-device-window")]
+pub(super) const SND_PAGES: u64 = 64;
+// The session keeps VT-d, xHCI and virtio-snd mapped at once.
+#[cfg(feature = "if0-device-window")]
+const _: () = assert!(
+    IOMMU_MMIO + 4 * PAGE <= XHCI_MMIO
+        && XHCI_MMIO + XHCI_BYTES <= SND_MMIO
+        && SND_MMIO + SND_PAGES * PAGE <= DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE
+        && (DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE - 1) >> 21 == DEVICE_WINDOW >> 21
+);
 impl Paging {
     /// Reserve the entire fixture MMIO page-table path before CR3 activation.
     /// Later device mappings cannot require an unmapped CPU page-table frame.
@@ -257,7 +283,7 @@ impl Paging {
     pub(super) fn prepare_native_devices(&mut self, frames: &mut Frames<FRAME_COUNT>) {
         let mut table = self.root;
         for shift in [39, 30, 21] {
-            let index = ((0x3f200000u64 >> shift) & 511) as usize;
+            let index = ((DEVICE_WINDOW >> shift) & 511) as usize;
             let mut entry = read(table, index);
             if entry == 0 {
                 entry = self.table(frames) | PRESENT | WRITE;
@@ -276,14 +302,14 @@ impl Paging {
         va: u64,
         pa: u64,
     ) -> Result<(), kernel_core::Error> {
-        if !(0x3f200000..0x3f240000).contains(&va)
+        if !(DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE).contains(&va)
             || !va.is_multiple_of(PAGE)
             || pa < 0x80000000
             || !pa.is_multiple_of(PAGE)
         {
             return Err(kernel_core::Error::Range);
         }
-        let index = ((va - 0x3f200000) / PAGE) as usize;
+        let index = ((va - DEVICE_WINDOW) / PAGE) as usize;
         if self.native_devices[index] != 0 || self.native_devices.contains(&pa) {
             return Err(kernel_core::Error::Overlap);
         }
@@ -585,7 +611,7 @@ impl Paging {
             #[cfg(feature = "native-smp")]
             lapic: None,
             #[cfg(feature = "if0-device-window")]
-            native_devices: [0; 64],
+            native_devices: [0; DEVICE_PAGES],
         };
         result.tables[0] = root;
         result
@@ -941,6 +967,11 @@ impl Paging {
         feature = "if0-device-window"
     ))]
     pub fn begin_scratch(&mut self, frames: &mut Frames<FRAME_COUNT>) {
+        // session-xhci-hid activates the slots before M3 does; they are permanent.
+        #[cfg(feature = "session-xhci-hid")]
+        if scratch_active() {
+            return;
+        }
         let (table, index) = self.location(SCRATCH);
         self.unmap(frames, SCRATCH);
         for cpu in 0..MAX_CPUS {
@@ -1115,8 +1146,8 @@ impl Paging {
                     continue;
                 }
                 #[cfg(feature = "if0-device-window")]
-                if (0x3f200000..0x3f240000).contains(&va) {
-                    let index = ((va - 0x3f200000) / PAGE) as usize;
+                if (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE).contains(&va) {
+                    let index = ((va - DEVICE_WINDOW) / PAGE) as usize;
                     assert_eq!(
                         pa, self.native_devices[index],
                         "native MMIO physical binding"
@@ -1514,7 +1545,9 @@ pub fn audit_weight_tables(
     }
 }
 /// Drop the leaves recorded by `build_weight_tables` (weight pool) and free
-/// its tables (general pool). Only valid with zero links.
+/// its tables (general pool). Only valid with zero links. Single-CPU profile
+/// only: the kernel-CR3 flush (K-2) is local, so an SMP caller must first
+/// complete a shootdown round before any frame is released.
 #[cfg(feature = "native-ai-artifact-weights")]
 pub fn free_weight_tables(
     frames: &mut Frames<FRAME_COUNT>,
