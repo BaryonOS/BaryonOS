@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use super::{DecodeContext, decode_context, fix_image_length, unpack_samples};
+use super::{DecodeContext, decode_context, fix_image_length, narrow_borrowed, unpack_samples};
 use crate::LumaData;
 use crate::function::interpolate;
 use crate::x_object::image::{ImageKind, ImageXObject};
@@ -70,6 +70,12 @@ fn decode_mask_data(mut ctx: DecodeContext<'_>, invert: bool) -> Option<(Vec<u8>
         )
     } else if fast_path {
         let mut decoded = ctx.decoded.data;
+        narrow_borrowed(
+            &mut decoded,
+            ctx.width,
+            ctx.height,
+            ctx.color_space.num_components() as usize,
+        );
         let should_invert = invert ^ (ctx.decode_arr.as_slice() == inverted_default.as_slice());
         if should_invert {
             for byte in decoded.to_mut() {

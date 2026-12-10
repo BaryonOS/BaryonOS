@@ -14,6 +14,7 @@ use hayro_syntax::object::Array;
 use hayro_syntax::object::dict::keys::*;
 use hayro_syntax::object::stream::{FilterResult, ImageColorSpace, ImageDecodeParams};
 use smallvec::SmallVec;
+use alloc::borrow::Cow;
 use core::iter;
 
 struct DecodeContext<'a> {
@@ -121,6 +122,25 @@ fn decode_context<'a>(
         bits_per_component,
         decode_arr,
     })
+}
+
+/// Fork (limits): an unfiltered stream is a borrowed view of the raw data, which no filter
+/// stage bounds. Before the first copy of 8-bit samples, narrow it to the
+/// `width × height × components` samples the dictionary allows (checked), so the owned copy
+/// is never larger than the sample budget already checked (Codex P2 r4876043179).
+fn narrow_borrowed(data: &mut Cow<'_, [u8]>, width: u32, height: u32, components: usize) {
+    let Cow::Borrowed(raw) = data else {
+        return;
+    };
+    let raw: &[u8] = raw;
+    let samples = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(components));
+    if let Some(samples) = samples
+        && raw.len() > samples
+    {
+        *data = Cow::Borrowed(&raw[..samples]);
+    }
 }
 
 #[must_use]

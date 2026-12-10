@@ -1,6 +1,9 @@
 use crate::prelude::*;
 use super::mask::decode_mask;
-use super::{DecodeContext, decode_context, decode_u8_samples, fix_image_length, unpack_samples};
+use super::{
+    DecodeContext, decode_context, decode_u8_samples, fix_image_length, narrow_borrowed,
+    unpack_samples,
+};
 use crate::color::{ColorComponents, ToLuma, ToRgb};
 use crate::interpret::state::ActiveTransferFunction;
 use crate::x_object::image::ImageXObject;
@@ -97,6 +100,12 @@ impl<'a, 'b> ImageDecoder<'a, 'b> {
         };
 
         let mut components = if let Some(invert) = direct_invert {
+            narrow_borrowed(
+                &mut self.ctx.decoded.data,
+                self.ctx.width,
+                self.ctx.height,
+                num_components,
+            );
             fix_image_length(
                 self.ctx.decoded.data.to_mut(),
                 self.ctx.width,
