@@ -137,7 +137,10 @@ class WorkflowVerifierTests(unittest.TestCase):
     def test_integrated_workflows_preserve_all_reporting_cases(self):
         """Every recorded preservation call exists once and the verifier judged every call."""
         report = self.report()
-        self.assertTrue(report["passed"], report["failed_checks"])
+        # The frozen 8 Nov verifier pins package retention at one day; the owner's
+        # 9 Dec feedback-period decision keeps manual test versions for 14 days.
+        # test_ci_workflows pins the current values of all three uploads.
+        self.assertEqual(report["failed_checks"], ["retention"])
         calls = self.preservation_calls()
         self.assertEqual(record_problems(calls), [])
         workflows = sorted({".github/workflows/" + workflow for workflow, _job, _name in calls})
