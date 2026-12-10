@@ -40,6 +40,7 @@ MAX_LICENSE_BYTES = 1024 * 1024
 PACKAGE_FILES = (
     ("tools/windows-qemu/Start-BaryonOS.ps1", "Start-BaryonOS.ps1"),
     ("tools/windows-qemu/Acceleration.ps1", "Acceleration.ps1"),
+    ("tools/windows-qemu/VarStore.ps1", "VarStore.ps1"),
     ("tools/windows-qemu/README.md", "README.md"),
 )
 GRAPHICS_FILES = (
