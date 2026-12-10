@@ -71,7 +71,10 @@ under the existing T5f-1 read-only grant and written only by init.
      domain 1 to domains 1 and 2. The kernel grant stays one read-only grant
      over the whole volume; nothing becomes writable.
    - Write: only init, on the enrolment, approval, secret-change and
-     recovery paths (B's item 6), after T5f-2. Init reaches
+     recovery paths (B's item 6), after T5f-2. Init is the only writer
+     identity. The auth service signs approvals before `SUPPLY_SECRET` and
+     hands the records to init, which commits the generation. The recovery
+     image uses the same init write path for the recovery principal. Init reaches
      domain 2 through its existing ingress by an explicit system-domain
      selector, so the change adds **no new endpoint**. A request from any
      other ingress that names domain 2 gets `Access`, changes no state and is
