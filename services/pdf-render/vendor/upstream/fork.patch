@@ -544,7 +544,7 @@
  
  pub use hayro_interpret;
  pub use hayro_interpret::hayro_syntax;
-@@ -81,29 +108,152 @@
+@@ -81,29 +108,153 @@
      aliasing_threshold: Option<u8>,
      hinting: bool,
      glyph_caching: bool,
@@ -684,7 +684,8 @@
 +    /// RGB copy, or the mask form), or invalid data.
 +    pub undecoded: u32,
 +    /// Pages whose content was refused: a `/Contents` stream over the decode budget or
-+    /// with invalid data, or a `/Contents` entry that is not a stream. Nothing of that
++    /// with invalid data, a `/Contents` array whose streams together exceed that budget,
++    /// or a `/Contents` entry that is not a stream. Nothing of that
 +    /// page's content is drawn (fail closed: a missing stream may drop a clip or an
 +    /// overlay); counted once per render of the page.
 +    pub contents: u32,
@@ -700,7 +701,7 @@
      pub(crate) in_type3_glyph: bool,
  }
  
-@@ -147,6 +297,9 @@
+@@ -147,6 +298,9 @@
  
  impl<'a, 'r> Device<'a> for Renderer<'r> {
      fn draw_image(&mut self, image: hayro_interpret::Image<'a, '_>, props: ImageDrawProps<'a>) {
@@ -710,7 +711,7 @@
          Self::draw_pdf_image(self, image, props);
      }
  
-@@ -178,10 +331,16 @@
+@@ -178,10 +332,16 @@
      }
  
      fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, draw_mode: &DrawMode) {
@@ -727,7 +728,7 @@
          Self::draw_rect(self, rect, props, draw_mode);
      }
  
-@@ -191,6 +350,9 @@
+@@ -191,6 +351,9 @@
          props: DrawProps<'a>,
          draw_mode: &DrawMode,
      ) {
@@ -737,7 +738,7 @@
          Self::draw_glyph_run(self, glyph_run, props, draw_mode);
      }
  }
-@@ -203,9 +365,15 @@
+@@ -203,9 +366,15 @@
      pub(crate) outline_cache: Rc<RefCell<OutlineCache>>,
      pub(crate) glyph_cache: Rc<RefCell<GlyphCache>>,
      pub(crate) hinting_cache: HintingCache,
@@ -753,7 +754,7 @@
      /// Create a new render cache.
      pub fn new() -> Self {
          Self {
-@@ -213,6 +381,7 @@
+@@ -213,6 +382,7 @@
              outline_cache: Rc::new(RefCell::new(FxHashMap::default())),
              glyph_cache: Rc::new(RefCell::new(GlyphCache::default())),
              hinting_cache: HintingCache::new(),
@@ -761,7 +762,7 @@
          }
      }
  }
-@@ -228,6 +397,14 @@
+@@ -228,6 +398,14 @@
      pub hinting: bool,
      /// Whether rasterized glyphs should be cached and reused.
      pub glyph_caching: bool,
@@ -776,7 +777,7 @@
  }
  
  impl Default for RenderSettings {
-@@ -237,6 +414,7 @@
+@@ -237,6 +415,7 @@
              aliasing_threshold: None,
              hinting: true,
              glyph_caching: true,
@@ -784,7 +785,7 @@
          }
      }
  }
-@@ -338,6 +516,10 @@
+@@ -338,6 +517,10 @@
          device.ctx.push_clip_rect(&crop_box);
      }
  
@@ -795,7 +796,7 @@
      interpret_page(page, &mut state, &mut device);
  
      if clip_crop_box {
-@@ -418,3 +600,403 @@
+@@ -418,3 +601,419 @@
  
      peniko::BlendMode::new(mix, Compose::SrcOver)
  }
@@ -1170,6 +1171,22 @@
 +            );
 +            assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()), "{contents}");
 +        }
++    }
++
++    #[test]
++    fn a_contents_array_over_the_cap_in_total_refuses_the_whole_page() {
++        // J's F8: one stream that decodes to 32 MiB, referenced three times, passes the
++        // per-stream cap but not the cap on the whole page content.
++        let mut data = [129, b' '].repeat(32 * 1024 * 1024 / 128);
++        data.push(128);
++        let doc = page_with_contents(
++            "[4 0 R 4 0 R 4 0 R 5 0 R]",
++            &[
++                (4, stream("/Filter /RunLengthDecode", &data)),
++                (5, red_fill()),
++            ],
++        );
++        assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()));
 +    }
 +
 +    #[test]
@@ -3814,7 +3831,7 @@
      resources: Resources<'a>,
      ctx: ReaderContext<'a>,
  }
-@@ -245,34 +246,56 @@
+@@ -245,34 +246,66 @@
      }
  
      /// Return the decoded content stream of the page.
@@ -3840,17 +3857,13 @@
 -                        collected.extend(stream);
 -                        // Streams must have at least one whitespace in-between.
 -                        collected.push(b' ');
--                    }
--
--                    Some(collected)
--                } else {
--                    None
 +        self.page_streams().0.as_deref()
 +    }
 +
 +    /// Fork (limits): whether the page content was refused: a `/Contents` stream that did
-+    /// not decode (over the filter output cap, or invalid data), an array element that is
-+    /// not a stream, or a `/Contents` value that is neither a stream nor an array. A
++    /// not decode (over the filter output cap, or invalid data), an array whose streams
++    /// together, with their separators, exceed that cap, an array element that is not a
++    /// stream, or a `/Contents` value that is neither a stream nor an array. A
 +    /// refused page has no content at all, never the streams that remain (fail closed: a
 +    /// dropped stream may hold a clip, a `Q` or an opaque overlay).
 +    pub fn contents_refused(&self) -> bool {
@@ -3874,6 +3887,19 @@
 +                    let Some(data) = convert_single(stream) else {
 +                        return (None, true);
 +                    };
++                    // The whole page content stays within one filter-output cap: an
++                    // array may reference the same stream any number of times.
++                    let total = collected
++                        .len()
++                        .checked_add(data.len())
++                        .and_then(|n| n.checked_add(1));
++                    if total.is_none_or(|n| n > crate::filter::MAX_OUTPUT) {
++                        return (None, true);
+                     }
+-
+-                    Some(collected)
+-                } else {
+-                    None
 +                    collected.extend(data);
 +                    // Streams must have at least one whitespace in-between.
 +                    collected.push(b' ');

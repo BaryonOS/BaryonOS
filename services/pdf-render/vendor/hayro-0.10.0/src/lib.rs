@@ -242,7 +242,8 @@ pub struct Refusals {
     /// RGB copy, or the mask form), or invalid data.
     pub undecoded: u32,
     /// Pages whose content was refused: a `/Contents` stream over the decode budget or
-    /// with invalid data, or a `/Contents` entry that is not a stream. Nothing of that
+    /// with invalid data, a `/Contents` array whose streams together exceed that budget,
+    /// or a `/Contents` entry that is not a stream. Nothing of that
     /// page's content is drawn (fail closed: a missing stream may drop a clip or an
     /// overlay); counted once per render of the page.
     pub contents: u32,
@@ -971,6 +972,22 @@ mod fork_limit_tests {
             );
             assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()), "{contents}");
         }
+    }
+
+    #[test]
+    fn a_contents_array_over_the_cap_in_total_refuses_the_whole_page() {
+        // J's F8: one stream that decodes to 32 MiB, referenced three times, passes the
+        // per-stream cap but not the cap on the whole page content.
+        let mut data = [129, b' '].repeat(32 * 1024 * 1024 / 128);
+        data.push(128);
+        let doc = page_with_contents(
+            "[4 0 R 4 0 R 4 0 R 5 0 R]",
+            &[
+                (4, stream("/Filter /RunLengthDecode", &data)),
+                (5, red_fill()),
+            ],
+        );
+        assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()));
     }
 
     #[test]

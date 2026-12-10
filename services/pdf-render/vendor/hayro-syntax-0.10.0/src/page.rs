@@ -254,8 +254,9 @@ impl<'a> Page<'a> {
     }
 
     /// Fork (limits): whether the page content was refused: a `/Contents` stream that did
-    /// not decode (over the filter output cap, or invalid data), an array element that is
-    /// not a stream, or a `/Contents` value that is neither a stream nor an array. A
+    /// not decode (over the filter output cap, or invalid data), an array whose streams
+    /// together, with their separators, exceed that cap, an array element that is not a
+    /// stream, or a `/Contents` value that is neither a stream nor an array. A
     /// refused page has no content at all, never the streams that remain (fail closed: a
     /// dropped stream may hold a clip, a `Q` or an opaque overlay).
     pub fn contents_refused(&self) -> bool {
@@ -279,6 +280,15 @@ impl<'a> Page<'a> {
                     let Some(data) = convert_single(stream) else {
                         return (None, true);
                     };
+                    // The whole page content stays within one filter-output cap: an
+                    // array may reference the same stream any number of times.
+                    let total = collected
+                        .len()
+                        .checked_add(data.len())
+                        .and_then(|n| n.checked_add(1));
+                    if total.is_none_or(|n| n > crate::filter::MAX_OUTPUT) {
+                        return (None, true);
+                    }
                     collected.extend(data);
                     // Streams must have at least one whitespace in-between.
                     collected.push(b' ');
