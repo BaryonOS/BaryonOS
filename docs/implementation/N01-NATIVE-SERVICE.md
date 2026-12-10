@@ -70,9 +70,10 @@ stop the service globally.
 
 ### NET1 IPv6 address extension (R75, contract only)
 
-Status: proposed contract, not implemented. NET1 still carries IPv4 only, and
-the service grants no IPv6 destination. This section fixes the wire form so
-that the codec, SDK and grant slices that follow need no new layout.
+Status: slices 1 and 2 implemented in the codec and host service (host tests
+only). The service grants no IPv6 destination: every family 6 request is
+refused. This section fixes the wire form so that the SDK and grant slices
+that follow need no new layout.
 
 - **Family byte.** Byte 46, which today must be 0, becomes `family`:
   0 = IPv4 (the current form, unchanged), 6 = IPv6. Every other value is
