@@ -137,7 +137,8 @@ runs:
         name: ${{ inputs.name }}-bundle
         path: ${{ inputs.package-path }}
         if-no-files-found: error
-        retention-days: 1
+        # A manually dispatched test version must outlive the owner's feedback period.
+        retention-days: ${{ github.event_name == 'workflow_dispatch' && 14 || 1 }}
         compression-level: 0
     - name: Report actual archive and package availability
       if: ${{ always() }}

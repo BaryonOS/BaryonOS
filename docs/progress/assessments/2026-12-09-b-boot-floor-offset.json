@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "e41db4e06875ce1ff3d93d093b21b6c2cd258164",
+  "assessment_basis": "parent_commit",
+  "branch": "b/boot-floor-offset",
+  "task": "B-979 follow-up: fix FLOOR_OFFSET/FLOOR_SIZE and add the validating FloorHandoff record to boot-protocol (S09 catalog v2 activation precondition A1)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. boot-protocol gains the 32-byte FloorHandoff record at BootInfo offset 320, with const asserts that it stays clear of every extension on both wire profiles (272 is shown to overlap the legacy SMP information). decode returns Known only for an exact captured record with the floor at most the booted version; zero pages, header corruption, version skew, non-captured states and random bytes read Unknown. Host tests only; no loader writer, kernel reader, service gate or native evidence exists yet, and S09 acceptance remains open.",
+  "criteria": [
+    "S09"
+  ]
+}

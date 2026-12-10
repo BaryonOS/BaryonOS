@@ -102,8 +102,9 @@ requiring raw bytes remains open without that evidence.
 
 After successful build and test steps, `windows-qemu-test-version.yml` and
 `native-window-session.yml` continue to offer their ZIP separately as
-`<old-artifact-name>-bundle`, with one-day retention and no extra compression
-of the already compressed ZIP. During a full manual evidence run, the package
+`<old-artifact-name>-bundle`, with one-day retention (14 days for a manual
+`workflow_dispatch` run, so a requested test version covers a feedback period)
+and no extra compression of the already compressed ZIP. During a full manual evidence run, the package
 is included in the full archive and is not uploaded twice.
 
 The job summary states separately whether a **verified download** is available.

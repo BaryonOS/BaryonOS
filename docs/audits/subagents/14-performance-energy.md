@@ -1,5 +1,7 @@
 # AUDIT-14 - prestaties en energie
 
+*Redactionele noot (ADR-PRODUCT-NAME-20261209): de huidige zichtbare productnaam is "Baryon OS"; het citaat hieronder behoudt de oorspronkelijke tekst.*
+
 **Bronmetadata:** primaire repositorybron: *Nieuw OS — “Add OS specialist
 agent profiles”*, auteur/organisatie S.W.J.B.M. van Ieperen, 3 november 2026,
 commit `beafdedfc188154fe7285848fbd411e651013f54`
@@ -67,13 +69,13 @@ niet gebruikt vanwege de repository-only-grens.
 | E4 | Historisch native positief uitvoeringsbewijs, uitsluitend voor genoemde bron |
 | E5 | Historisch native negatief uitvoeringsbewijs, uitsluitend voor genoemde bron |
 | E6 | Brongebonden herhaalde CI/releasegate, niet automatisch de huidige bron |
-| E7 | Fysieke hardware-uitvoering van Nieuw OS op exact ondersteund profiel |
+| E7 | Fysieke hardware-uitvoering van Baryon OS op exact ondersteund profiel |
 | E8 | Onafhankelijke menselijke audit of formele evaluatie met eigen scope |
 
 De niveaus zijn geen overdraagbaar keurmerk. Een opgeslagen `passed=true`
 of CI-snapshot is een historisch artefact; deze audit herhaalt geen runtimegate.
 Een hashcontrole bewijst bytebinding, niet waarheid van de oorspronkelijke
-observatie. De Windowsproef draait Nieuw OS in QEMU/WHPX op een fysieke host:
+observatie. De Windowsproef draait Baryon OS in QEMU/WHPX op een fysieke host:
 dat is VM-bewijs E4/E5, geen bare-metal E7 en geen fysieke energiemeting.
 Deze AI-audit is geen E8.
 
