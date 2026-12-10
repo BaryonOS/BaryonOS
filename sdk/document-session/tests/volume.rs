@@ -17,7 +17,7 @@ use volume_core::{
     client::{Client, Transport as CoreTransport},
     service::Service,
     table::{self, Table},
-    upload, wire, Disk, Status, PER_DOMAIN, SECTOR, VOLUME_SECTORS,
+    upload, wire, Disk, Status, NAME, PER_DOMAIN, SECTOR, VOLUME_SECTORS,
 };
 
 const EPOCH: u64 = 17;
@@ -82,6 +82,7 @@ enum Fault {
     CorruptLateRead,
     DropRead,
     RemountRefused,
+    LongName,
 }
 
 struct Host {
@@ -181,6 +182,9 @@ impl Host {
         }
         if matches!(self.fault, Fault::BadReply) {
             response[8] ^= 1;
+        }
+        if matches!(self.fault, Fault::LongName) && header.operation == wire::VERSION_STAT {
+            response[40..44].copy_from_slice(&(NAME as u32 + 1).to_le_bytes());
         }
         if matches!(self.fault, Fault::ShortRead)
             && header.operation == wire::READ
@@ -1023,6 +1027,21 @@ fn history_preview_is_read_only_and_restore_is_a_new_revision() {
 }
 
 #[test]
+fn an_over_long_deleted_name_is_a_protocol_fault_not_a_panic() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            assert_eq!(e.delete(1), Ok(2));
+            host.borrow_mut().fault = Fault::LongName;
+            let mut deleted = [Deleted::EMPTY; PER_DOMAIN];
+            assert!(matches!(
+                e.deleted(&mut deleted),
+                Err(Error::Protocol { .. })
+            ));
+        });
+    });
+}
+
+#[test]
 fn delete_lists_undeletes_and_purges_recently_deleted() {
     run(|| {
         library_case(EditMode::ReadWrite, |host, e| {
@@ -1098,6 +1117,25 @@ fn delete_undelete_and_purge_refuse_before_any_request() {
             assert_eq!(e.delete(0), Err(Error::Conflict));
             assert_eq!(host.borrow().requests.len(), sent);
             assert!(host.borrow().service.table().entries[0].present);
+        })
+    });
+}
+
+#[test]
+fn release_unloads_only_a_clean_idle_document_without_requests() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let sent = host.borrow().requests.len();
+            e.replace_contents(b"unsaved").unwrap();
+            assert_eq!(e.release(), Err(Error::UnsavedChanges));
+            assert_eq!(e.draft().unwrap().contents, b"unsaved");
+            e.discard_changes().unwrap();
+            assert_eq!(e.release(), Ok(()));
+            assert!(e.draft().is_none() && !e.is_dirty());
+            assert_eq!(e.release(), Ok(()));
+            assert_eq!(host.borrow().requests.len(), sent);
+            // Nothing loaded: a mutation needs a fresh open.
+            assert_eq!(e.delete(1), Err(Error::NotLoaded));
         })
     });
 }
