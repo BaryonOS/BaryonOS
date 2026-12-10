@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "bb2d343759de42d0d82c695ba48aba4a0a06aa8f",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-ai-job-tick-bound-20261210",
+  "criteria": [
+    "L01"
+  ],
+  "task": "L01 native-ai-job fixture margin: MAX_TICKS 2000 -> 5000 (50 s at 100 Hz) and the host runner timeout 60 -> 90 s. Slow hosted TCG runners reached 850-882 ticks at forward end and failed AIJOB:FAIL:BOUNDED_RUN on unrelated PRs; a local A/B on 40937b05^ vs 40937b05 showed identical counters, so the cause is runner wall-clock speed, not code.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. L01 remains open (FR-L01 stays open per #503 c7582382848 item 7). Test-bound margin only; no new L01 capability."
+}
