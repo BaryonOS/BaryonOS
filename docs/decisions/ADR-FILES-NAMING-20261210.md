@@ -5,8 +5,9 @@ records in canon the project owner's choice of 3 December 2026 (about
 17:25Z, `date -u`), relayed by the PR guard and documented in
 [`docs/design/FILES-AND-PROJECTS-NAMING.md`](../design/FILES-AND-PROJECTS-NAMING.md),
 and the owner's enforcement instruction of 10 December 2026 (about 09:4xZ),
-relayed by the PR guard after the old name was found again in recent pull
-requests. G records both under ADR-GOVERNANCE-AUTONOMY-20261127, item 6. It
+relayed by the PR guard in
+[issue 503, comment 7581719186](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7581719186)
+after the old name was found again in recent pull requests. G records both under ADR-GOVERNANCE-AUTONOMY-20261127, item 6. It
 changes no score, criterion, weight or acceptance requirement.
 
 **Problem:** the working name "Materiaal" was introduced by an AI and never
