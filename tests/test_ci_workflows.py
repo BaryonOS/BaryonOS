@@ -2306,7 +2306,7 @@ WINDOW_STEP_ASSERTS = {
     "--library-cold-parent": {
         'assert report["passed"] is True and report["library_gate"] is True',
         'assert report["library_cold"] is True and report["native_gate"] is False',
-        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 4',
+        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 6',
         'assert report["volume_sha256"] == report["library_parent"]["volume_sha256"]',
     },
     "--readonly --readonly-parent": {
@@ -2495,13 +2495,17 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
     def test_assertion_moved_between_steps_is_rejected(self):
         """Swapping the library write and cold phase counts must fail."""
         write = 'len(report["phases"]) == 11'
-        four = 'len(report["phases"]) == 4'
-        self.assertEqual((self.text.count(write), self.text.count(four)), (1, 1))
-        swapped = self.text.replace(write, "@@WRITE@@").replace(four, write).replace("@@WRITE@@", four)
+        six = 'len(report["phases"]) == 6'
+        # Anchored on the cold step's own preceding line: other steps may also pin six phases.
+        cold = ('assert report["library_cold"] is True and report["native_gate"] is False\n'
+                '          assert report["raw_qemu_exit"] == 33 and ')
+        self.assertEqual((self.text.count(write), self.text.count(cold + six)), (1, 1))
+        swapped = (self.text.replace(write, "@@WRITE@@").replace(cold + six, cold + write)
+                   .replace("@@WRITE@@", six))
         jobs = yaml.load(swapped, Loader=UniqueKeyLoader)["jobs"]
         problems = window_step_problems(jobs)
         self.assertIn("library-write.txt: assert report[\"raw_qemu_exit\"] == 33 and " + write, problems)
-        self.assertIn("--library-cold-parent: assert report[\"raw_qemu_exit\"] == 33 and " + four, problems)
+        self.assertIn("--library-cold-parent: assert report[\"raw_qemu_exit\"] == 33 and " + six, problems)
 
     def test_harness_flag_sets_are_unchanged(self):
         invocations = set()

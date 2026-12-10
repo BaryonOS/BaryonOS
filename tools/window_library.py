@@ -17,13 +17,17 @@ TITLE = "Reisnotities"
 # U03 writable rename: still matches the "reis" search of the cold and read-only legs.
 RENAMED = "Reisverslag"
 COLLECTION = "Reis"
+# FR-O07: occurs in ORIGINAL only, never in a document name.
+BODY_WORD = "duinen"
 ORIGINAL = b"een week aan de kust\n\nwe reizen met de trein en fietsen door de duinen\nhet huisje ligt vlak bij zee"
 EDITED = b"een week aan de kust\n\nwe vertrekken op zaterdag en nemen de fiets mee\nhet huisje ligt vlak bij zee"
 WRITE_PHASES = ("library-empty", "library-named-draft", "library-saved",
                 "library-organized", "library-edited", "library-revision-saved",
                 "library-history", "library-restored", "library-search", "library-opened",
                 "library-renamed-saved")
-COLD_PHASES = ("library-cold-list", "library-cold-search", "library-cold-opened", "library-cold-history")
+# FR-O07: the last two search a body-only word after the cold reopen (SEARCH 24).
+COLD_PHASES = ("library-cold-list", "library-cold-search", "library-cold-opened", "library-cold-history",
+               "library-cold-content-search", "library-cold-content-opened")
 PHASES = WRITE_PHASES + COLD_PHASES
 # U03-T3 part 2: the read-only profile boots the library image and every write is
 # refused by the volume service. Frames come from the host controller over the
@@ -123,7 +127,14 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False, readonly_mode:
         checkpoint("library-cold-opened", contents=ORIGINAL, dirty=0, saves=0)
         key("alt", "h")
         checkpoint("library-cold-history", contents=ORIGINAL, dirty=0, saves=0)
-        key("esc")
+        # The search field keeps "reis"; clear it as a user would.
+        key("esc"); key("esc"); key("ctrl", "f")
+        for _ in "reis":
+            key("backspace")
+        text(BODY_WORD)
+        checkpoint("library-cold-content-search", dirty=0, saves=0)
+        key("ret")
+        checkpoint("library-cold-content-opened", contents=ORIGINAL, dirty=0, saves=0)
         return
     checkpoint("library-empty", dirty=0, saves=0)
     key("ret"); key("f2"); text(TITLE); key("ret")

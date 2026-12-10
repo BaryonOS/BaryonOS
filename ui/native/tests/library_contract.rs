@@ -235,7 +235,7 @@ fn collection_success_followed_by_stale_object_failure_is_truthful_and_nonreplay
 }
 
 #[test]
-fn filtered_creation_uses_the_entire_domain_and_search_reads_real_names_only() {
+fn filtered_creation_uses_the_entire_domain_and_search_reads_names_and_content() {
     run(|| {
         let host = Host::new();
         let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -260,10 +260,61 @@ fn filtered_creation_uses_the_entire_domain_and_search_reads_real_names_only() {
         assert_eq!(ui.view().objects.len(), 1);
         ui.set_search_query("onbekend").unwrap();
         assert!(ui.view().objects.is_empty());
+        // "one" occurs only in the content of "Reisnotities" (SEARCH, 24).
+        ui.set_search_query("one").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
         assert_eq!(mutations(&host.borrow()), before);
         ui.create().unwrap();
         assert_eq!(ui.document().draft().unwrap().object, 1);
         assert_eq!(host.borrow_mut().bytes(0), b"One");
+    });
+}
+
+#[test]
+fn a_failed_content_search_shows_name_matches_and_says_so() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut()
+            .seed_named(0, b"Boodschappen", b"reis later");
+        host.borrow_mut().seed_named(1, b"Reisnotities", b"duinen");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        // SEARCH fails with an I/O error on the content read (cold cache):
+        // name matches only, and the notice.
+        host.borrow_mut().disk.fail_reads = true;
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
+        let first = ui.view().objects[0];
+        assert_eq!(&first.name[..first.name_length], b"Reisnotities");
+        assert_eq!(ui.view().status, Status::SearchNamesOnly);
+        assert!(nieuw_os_materiaal::render::status_label(ui.view().status).contains("alleen namen"));
+        // A later search that works finds the content match and clears the notice.
+        host.borrow_mut().disk.fail_reads = false;
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().objects.len(), 2, "name and content match");
+        assert_eq!(ui.view().status, Status::Ready);
+        // Clearing the query after a failed search clears the notice.
+        host.borrow_mut().disk.fail_reads = true;
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().status, Status::SearchNamesOnly);
+        ui.set_search_query("").unwrap();
+        assert_eq!(ui.view().status, Status::Ready);
+        // A failed search never hides a status that is not quiet.
+        ui.set_search_query("").unwrap();
+        assert!(ui.open(1).is_err(), "the content read fails");
+        let failed = ui.view().status;
+        assert!(matches!(failed, Status::Failed(_)), "{failed:?}");
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().status, failed);
     });
 }
 

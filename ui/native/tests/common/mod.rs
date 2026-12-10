@@ -23,9 +23,14 @@ pub const INPUT_EPOCH: u64 = 31;
 pub struct MemoryDisk {
     sectors: Vec<[u8; SECTOR]>,
     pub fail: bool,
+    /// Fail every read with Io (content search and reads fail closed).
+    pub fail_reads: bool,
 }
 impl Disk for MemoryDisk {
     fn read(&mut self, sector: u64, out: &mut [u8; SECTOR]) -> Result<(), Status> {
+        if self.fail_reads {
+            return Err(Status::Io);
+        }
         *out = *self.sectors.get(sector as usize).ok_or(Status::Invalid)?;
         Ok(())
     }
@@ -79,6 +84,7 @@ impl Host {
         let mut disk = MemoryDisk {
             sectors,
             fail: false,
+            fail_reads: false,
         };
         table::write_format_marker(&mut disk).unwrap();
         Rc::new(RefCell::new(Self {
