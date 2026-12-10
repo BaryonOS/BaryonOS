@@ -912,6 +912,46 @@ pub(super) fn poll(s: &mut State) {
                 serial::write(b"WINDOW:INIT:SNAPSHOT:END\n");
             }
         }
+        // FR-R02 readout for release verifier R: one sample per 1000 ticks of
+        // the 100 Hz PIT (10 s). Product image only, by the S5 power-off
+        // predicate below: probe gates compare exact serial transcripts.
+        if !cfg!(any(
+            feature = "native-window-session-probe",
+            feature = "native-session-route",
+            feature = "native-smp"
+        )) && r.sample_tick != u64::MAX
+            && s.ticks / 1000 != r.sample_tick / 1000
+        {
+            // Full frame-table scan once per sample; a cached counter would
+            // need a hook in every Frames allocate/release path.
+            let free = s.free_count() as u64;
+            for (slot, p) in s.processes[..s.amount].iter().enumerate() {
+                if p.status == Status::Dead {
+                    continue;
+                }
+                // Same per-process slot count that sums to WINDOW:LIVE_HANDLES.
+                let handles = m4::engine()
+                    .process_usage(p.pid)
+                    .map_or(0, |usage| usage.handles);
+                let mut line = serial::Line::new();
+                line.push(b"RES:")
+                    .decimal(s.ticks)
+                    .push(b":")
+                    .decimal(free)
+                    .push(b":")
+                    .decimal(FRAME_COUNT as u64 - free)
+                    .push(b":")
+                    .decimal(slot as u64)
+                    .push(b":")
+                    .decimal(p.pid)
+                    .push(b":")
+                    .decimal(p.cpu_ticks)
+                    .push(b":")
+                    .decimal(handles as u64)
+                    .push(b"\n");
+                serial::write(line.as_bytes());
+            }
+        }
     }
     if !r.init_done {
         return;
