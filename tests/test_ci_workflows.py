@@ -2389,7 +2389,7 @@ WINDOW_STEP_ASSERTS = {
         'assert report["passed"] is True and report["readonly_gate"] is True',
         'assert report["readonly_mode_requested"] is True',
         'assert report["library_gate"] is False and report["native_gate"] is False',
-        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 5',
+        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 6',
         'assert report["kernel_feature"] == "test-window-session-readonly-mode"',
         'assert counters["WINDOW:VOLUME:REJECTED"] == 0, counters',
         'assert counters["WINDOW:BLOCK:READS"] > 0, counters',
