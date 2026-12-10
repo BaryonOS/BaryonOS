@@ -502,6 +502,12 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
             }
         }
     }
+    // FR-R02: the persona starts only after the service's BASE sample, so its
+    // exit is a sampled client exit with an AFTER pair (I4: a wake is a hint).
+    #[cfg(feature = "test-net-service-ai-deny")]
+    if s.processes[3].status != Status::Dead && word(s, 3, 112) == 0 && network::baseline::taken() {
+        put(s, 3, 112, 1);
+    }
     #[cfg(feature = "test-net-service-ai-deny")]
     if evidence().ai_released == 0 {
         ai_fence(s);
