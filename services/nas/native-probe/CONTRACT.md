@@ -210,6 +210,17 @@ NAS or volume authority.
 Opcodes: 1 Invite, 2 Accept, 3 Open, 4 Stage, 5 Commit, 6 Read, 7 Usage,
 8 SetQuota, 9 Revoke, 10 Evict, 11 Shutdown, 12 UsageAt, 13 Close, 14 Cancel,
 15 Head.
+
+Status meaning after a namespace purge (#943; native-core `purge`): a
+`NotFound` reply for an id that was valid before means that the namespace was
+withdrawn and purged. Withdrawing a namespace is `Evict` followed by `purge`;
+`purge` is not a wire opcode and is accepted only for an `Evicted` row.
+`Denied` means the caller has no authority for the request. `Conflict` means an
+authorized caller hit a state precondition, such as `purge` on a row that is
+not `Evicted`. A client shows a known share that answers `NotFound` as
+withdrawn by the NAS administrator; none of these replies grants or restores a
+right.
+
 The parser also checks **unused fields per opcode**, token form,
 reply form and empty error replies. Session decoding grants no rights:
 the core re-checks caller, live handle, namespace and epoch.
@@ -560,8 +571,13 @@ not move.
    guest presents C exactly as delivered: `Accept` gives `Denied` and
    `Open` gives `Denied`. The administrator re-reads C after the guest's
    refusals and at the end; the row does not move.
+6. Cross-offer invitation (S4; host twin in #914): right after step 2 the
+   guest presents A's exact nonce and expiry with B's namespace and gets
+   `Denied`, then with an unknown namespace and gets `NotFound`. B's row
+   is re-read at the end and A's after step 2: nothing moved, and the
+   disk oracle's generation and revision count no extra write.
 
-Counts (administrator, NAS, guest): (16, 1), (17, 8), (1, 7). The guest's
+Counts (administrator, NAS, guest): (16, 1), (17, 10), (1, 9). The guest's
 one `RIGHTS_DENIED` is its refused RECV on the administrator ingress; the
 wrong-ingress Accept is a reply, not a NAS rights refusal. The kernel
 prints `NAS:STAGE_TICKS` before the case marker, and the runner requires
@@ -584,6 +600,9 @@ nonce and expiry, and `VolumeStorage::replace` validates every snapshot
 before it writes, so a `Revoked` row that keeps them is never published
 (such a mutant failed the administrator's `Revoke`, step 96, with core
 generation 4). No single-condition mutant of `accept` turns that call green.
+For S4, an `accept` that looks the offer up by nonce before namespace
+accepts A through B's namespace and fails the guest (step 96); on the base
+without the S4 calls that mutant stays green.
 
 Evidence limit: local QEMU IPC with PID-based TEST identities. The
 "incorrect peer" over the network, separate LAN/internet permission and

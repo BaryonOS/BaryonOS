@@ -65,10 +65,18 @@ def admin_principal(admin_pid: int) -> bytes:
     return b"NOSUSER1" + ADMIN_USER.to_bytes(8, "little") + bytes(16)
 
 
-def check_snapshot(snapshot: bytes, admin_pid: int, guest_pid: int) -> None:
+def identities(admin_pid: int, guest_pid: int) -> tuple[bytes, bytes]:
+    """The stored administrator and guest principals. The administrator is
+    stored as the fixture user, never as its PID, so comparing the principals
+    cannot catch equal PIDs; every checker compares the PIDs here (#907)."""
     admin, guest = admin_principal(admin_pid), principal(guest_pid)
     if admin_pid == guest_pid:
         raise ValueError("admin and guest must be different local principals")
+    return admin, guest
+
+
+def check_snapshot(snapshot: bytes, admin_pid: int, guest_pid: int) -> None:
+    admin, guest = identities(admin_pid, guest_pid)
     if len(snapshot) != SNAPSHOT_BYTES:
         raise ValueError("NAS snapshot length")
     namespaces = [snapshot[64 + i * NS_BYTES:96 + i * NS_BYTES] for i in range(2)]
@@ -163,7 +171,7 @@ def interrupt_snapshot(namespace: bytes, admin_pid: int, guest_pid: int, *,
                        generation: int, revoked_copy: bool) -> bytes:
     """Exact single-namespace snapshot: the Evicted tombstone, or the Revoked
     predecessor that still holds the guest's synthetic ciphertext copy."""
-    admin, guest = admin_principal(admin_pid), principal(guest_pid)
+    admin, guest = identities(admin_pid, guest_pid)
     if admin == guest or len(namespace) != 32 or namespace == bytes(32):
         raise ValueError("invalid interrupted-purge identity")
     expected = bytearray(SNAPSHOT_BYTES)
@@ -284,7 +292,7 @@ def check_resume_image(image: bytes, admin_pid: int, guest_pid: int, stage: str)
     core = RESUME_CORE_GENERATION[stage]
     volume = 1 + 2 * (core - 1)
     (current,) = authority_versions(image, volume, 0, "offline/resume")
-    admin, guest = admin_principal(admin_pid), principal(guest_pid)
+    admin, guest = identities(admin_pid, guest_pid)
     namespace = current[64:96]
     if admin == guest or namespace == bytes(32):
         raise ValueError("invalid offline/resume identity")
@@ -406,7 +414,7 @@ def check_invite_refusal_image(image: bytes, admin_pid: int, guest_pid: int) -> 
     40 bytes are checked by structure; every other byte is exact."""
     (current,) = authority_versions(
         image, INVITE_REFUSAL_VOLUME_GENERATION, 0, "invite-refusal")
-    admin, guest = admin_principal(admin_pid), principal(guest_pid)
+    admin, guest = identities(admin_pid, guest_pid)
     namespaces = [current[64 + i * NS_BYTES:96 + i * NS_BYTES] for i in range(3)]
     if (admin == guest or any(ns == bytes(32) for ns in namespaces)
             or len(set(namespaces)) != 3):

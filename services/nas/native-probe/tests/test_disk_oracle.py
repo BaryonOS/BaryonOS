@@ -182,6 +182,11 @@ class OfflineResumeOracleTests(unittest.TestCase):
             oracle.check_resume_image(resume_image("resume"), 11, 12, "repair")
         with self.assertRaises(ValueError):
             oracle.check_resume_image(resume_image("resume"), 11, 11, "resume")
+        # #907: the image is otherwise exact for guest PID 11, so only the
+        # equal-PID guard can refuse it.
+        oracle.check_resume_image(resume_image("resume", guest=11), 10, 11, "resume")
+        with self.assertRaises(ValueError):
+            oracle.check_resume_image(resume_image("resume", guest=11), 11, 11, "resume")
 
 
 def revoke_window_image(*, current=None, retained=None, generation=8):
@@ -371,6 +376,10 @@ class InviteRefusalOracleTests(unittest.TestCase):
                 oracle.check_invite_refusal_image(image, 11, 12)
         with self.assertRaises(ValueError):
             oracle.check_invite_refusal_image(invite_refusal_image(), 11, 11)
+        # #907: exact for guest PID 11 apart from the equal PIDs.
+        oracle.check_invite_refusal_image(invite_refusal_image(guest=11), 10, 11)
+        with self.assertRaises(ValueError):
+            oracle.check_invite_refusal_image(invite_refusal_image(guest=11), 11, 11)
 
 
 class InterruptedPurgeOracleTests(unittest.TestCase):
@@ -419,6 +428,16 @@ class InterruptedPurgeOracleTests(unittest.TestCase):
             oracle.check_interrupted_image(interrupted_image("repair"), 11, 12, "cold")
         with self.assertRaises(ValueError):
             oracle.check_interrupted_image(interrupted_image("repair"), 12, 11, "repair")
+        # #907: the administrator is stored as the fixture user, so an image
+        # built for guest PID 11 is exact for (11, 11) except the equal PIDs.
+        current = oracle.interrupt_snapshot(NAMESPACE, 10, 11, generation=6, revoked_copy=False)
+        for stage in ("repair", "interrupt"):
+            retained = (oracle.interrupt_snapshot(NAMESPACE, 10, 11, generation=5, revoked_copy=True)
+                        if stage == "interrupt" else None)
+            image = interrupted_image(stage, current=current, retained=retained)
+            oracle.check_interrupted_image(image, 10, 11, stage)
+            with self.subTest(stage=stage), self.assertRaises(ValueError):
+                oracle.check_interrupted_image(image, 11, 11, stage)
         with tempfile.TemporaryDirectory(prefix="nieuw-os-nas-oracle-cli-") as directory:
             path = Path(directory) / "synthetic.img"
             path.write_bytes(interrupted_image("repair"))

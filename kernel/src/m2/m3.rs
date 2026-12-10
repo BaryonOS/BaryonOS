@@ -649,6 +649,9 @@ struct Process {
     wait: Option<wait::WaitSet>,
     #[cfg(feature = "process-memory")]
     heap_pages: u64,
+    /// FR-R02: IRQ0 ticks taken while this process ran at CPL3.
+    #[cfg(feature = "native-window-session")]
+    cpu_ticks: u64,
     /// R3-2: the only CPU that runs this process (no migration in 5d-2).
     #[cfg(feature = "native-smp-m3")]
     home: usize,
@@ -679,6 +682,8 @@ impl Process {
             wait: None,
             #[cfg(feature = "process-memory")]
             heap_pages: 0,
+            #[cfg(feature = "native-window-session")]
+            cpu_ticks: 0,
             #[cfg(feature = "native-smp-m3")]
             home: 0,
             #[cfg(feature = "native-smp-m3")]
@@ -2517,6 +2522,10 @@ fn event(source: *const u64) -> *const u64 {
             state.ticks + 1
         };
         state.timer_interrupts += 1;
+        #[cfg(feature = "native-window-session")]
+        {
+            state.processes[current].cpu_ticks += 1;
+        }
         #[cfg(feature = "test-system-s3")]
         system::tick_after_wake(state);
         if state.last_tick != 0 {
@@ -2573,7 +2582,9 @@ fn event(source: *const u64) -> *const u64 {
         #[allow(unused_variables)]
         let supervisor_call = false;
         #[cfg(feature = "display-input")]
-        let supervisor_call = supervisor_call || matches!(number, 0x80..=0x84);
+        let supervisor_call = supervisor_call
+            || matches!(number, 0x80..=0x84)
+            || cfg!(feature = "session-xhci-hid") && number == 0x85;
         #[cfg(feature = "native-supervisor")]
         if matches!(number, 0x30 | 0x50..=0x52) {
             let (rax, rdx) = supervisor::syscall(state, current, number, args);
@@ -2651,7 +2662,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "display-input")]
-        if matches!(number, 0x80..=0x84) {
+        if matches!(number, 0x80..=0x84) || cfg!(feature = "session-xhci-hid") && number == 0x85 {
             let (rax, rdx) = if number <= 0x81 {
                 display::syscall(state, current, number, args)
             } else {

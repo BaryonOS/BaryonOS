@@ -14,7 +14,8 @@ pub(crate) mod paging;
 #[cfg(any(
     feature = "native-acpi-s5",
     feature = "native-system-power",
-    feature = "acpi-s3-core"
+    feature = "acpi-s3-core",
+    feature = "acpi-s5-core"
 ))]
 pub(crate) mod power;
 #[cfg(any(feature = "native-rtc", feature = "native-system-clock"))]
@@ -183,7 +184,10 @@ extern "C" fn run() -> ! {
         // Single BSP, IF=0. Activate the existing bounded RAM scratch mapping
         // before allocating native IOMMU tables under the new CR3.
         paging.begin_scratch(frames);
+        #[cfg(not(feature = "session-xhci-hid"))]
         xhci::run(_discovery, frames, &mut paging);
+        #[cfg(feature = "session-xhci-hid")]
+        xhci::start_session(_discovery, frames, &mut paging);
     }
     #[cfg(feature = "native-virtio-snd-probe")]
     {

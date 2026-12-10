@@ -1,5 +1,7 @@
 # AUDIT-15 - Netwerk en verdeelde systemen
 
+*Redactionele noot (ADR-PRODUCT-NAME-20261209): de huidige zichtbare productnaam is "Baryon OS"; het citaat hieronder behoudt de oorspronkelijke tekst.*
+
 **Bronmetadata:** primaire repositorybron: *Nieuw OS — “Add OS specialist
 agent profiles”*, auteur/organisatie S.W.J.B.M. van Ieperen, 3 november 2026,
 commit `beafdedfc188154fe7285848fbd411e651013f54`
@@ -13,7 +15,7 @@ Datum: 3 november 2026, Europe/Amsterdam. **Audit-only; geen productacceptatie.*
 
 ## Resultaat en bronafbakening
 
-Nieuw OS heeft native netwerkbron en historisch positief en negatief VM-bewijs voor ARP/UDP/DNS/TCP, procesgescheiden netwerkgebruik en lokale NAS-opaqueopslag met koude herstart en tokenreplayweigering. Dit is meer dan een hostprototype. De volledige native productketen voor TLS, cryptografische peeridentiteit, E2EE, duurzame achtergrondsynchronisatie en optionele provideropslag is daarmee niet aangetoond. De bindende FR-N01-N04 en FR-P01-P06 blijven afzonderlijke acceptatie-eisen: `docs/FULL-TEST-RELEASE.md:206-215`.
+Baryon OS heeft native netwerkbron en historisch positief en negatief VM-bewijs voor ARP/UDP/DNS/TCP, procesgescheiden netwerkgebruik en lokale NAS-opaqueopslag met koude herstart en tokenreplayweigering. Dit is meer dan een hostprototype. De volledige native productketen voor TLS, cryptografische peeridentiteit, E2EE, duurzame achtergrondsynchronisatie en optionele provideropslag is daarmee niet aangetoond. De bindende FR-N01-N04 en FR-P01-P06 blijven afzonderlijke acceptatie-eisen: `docs/FULL-TEST-RELEASE.md:206-215`.
 
 - Opdracht: "Beoordeel native networking, TLS, DNS, firewall, appnetwerkrechten, peeridentiteit, NAS, synchronisatie en foutscenario's."
 - Enige onderzochte bron: `simonvanieperen/nieuw-os`, `beafdedfc188154fe7285848fbd411e651013f54`; lokale ref `refs/heads/copilot/add-os-specialist-agents` wees exact naar deze commit.

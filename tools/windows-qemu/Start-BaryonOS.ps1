@@ -46,22 +46,25 @@ if ($LASTEXITCODE -ne 0 -or $displayTypes -notmatch "(?m)^\s*sdl\s*$") {
 $bundle = $PSScriptRoot
 $manifestPath = Join-Path $bundle "manifest.json"
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-if ($manifest.schema_version -ne 1 -or $manifest.kernel_feature -notin @("native-system-materiaal", "native-system-session-preview", "native-window-session")) {
+if ($manifest.schema_version -ne 1 -or $manifest.kernel_feature -notin @("native-system-materiaal", "native-system-session-preview", "native-window-session", "native-window-session-net")) {
     throw "Not a supported native desktop test bundle."
 }
-$windowSession = $manifest.kernel_feature -eq "native-window-session"
+$windowSession = $manifest.kernel_feature -in @("native-window-session", "native-window-session-net")
+# The -net profile adds the resident DHCP network service as a ninth process.
+$network = $manifest.kernel_feature -eq "native-window-session-net"
+$expectedProcesses = if ($network) { 9 } else { 8 }
 if ($windowSession -and (
     $manifest.loader_feature -ne "desktop-mode" -or
     $manifest.session.classification -ne "public-workspace-research" -or
     $manifest.session.authentication_integrated -isnot [bool] -or
     $manifest.session.authentication_integrated -ne $false -or
-    $manifest.session.initial_processes -ne 8 -or
+    $manifest.session.initial_processes -ne $expectedProcesses -or
     $manifest.session.width -ne 1280 -or $manifest.session.height -ne 720
 )) {
-    throw "Window research bundle requires its eight-process public workspace and 1280x720 desktop loader; authentication is not integrated."
+    throw "Window research bundle requires its fixed-process public workspace and 1280x720 desktop loader; authentication is not integrated."
 }
 $requiredFiles = @(
-    "Start-NieuwOS.ps1", "Acceleration.ps1", "README.md",
+    "Start-BaryonOS.ps1", "Acceleration.ps1", "README.md",
     "OVMF_CODE.fd", "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom",
     "licenses/OVMF-COPYRIGHT", "licenses/SeaBIOS-COPYRIGHT",
     "licenses/OpenSans-NOTICE.md", "licenses/OpenSans-Apache-2.0.txt",
@@ -94,8 +97,8 @@ $accelerators = (& $QemuPath -accel help 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0) { throw "Could not query QEMU accelerators." }
 # Load code only after it has passed the same manifest hash check as the loader.
 . (Join-Path $bundle "Acceleration.ps1")
-$selection = Select-NieuwOSAcceleration -Request $Acceleration -Available $accelerators -CheckOnly:$CheckOnly -Probe {
-    Test-NieuwOSWhpx -QemuPath $QemuPath
+$selection = Select-BaryonOSAcceleration -Request $Acceleration -Available $accelerators -CheckOnly:$CheckOnly -Probe {
+    Test-BaryonOSWhpx -QemuPath $QemuPath
 }
 Write-Output "Acceleration: $($selection.Name). $($selection.Reason)"
 if ($selection.Name -eq "tcg" -and $Acceleration -eq "Auto") {
@@ -130,7 +133,6 @@ try {
         "-display", "sdl",
         "-monitor", "none",
         "-serial", "file:state/serial.txt",
-        "-nic", "none",
         "-no-reboot",
         "-device", "VGA,vgamem_mb=16,romfile=VGA.rom",
         "-object", "rng-builtin,id=rng0",
@@ -141,6 +143,20 @@ try {
         "-drive", "if=none,id=volume,format=raw,cache=writeback,readonly=off,file=state/volume.img",
         "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
     )
+    # QEMU user networking (libslirp NAT) only for the -net profile; every other profile stays without a NIC.
+    if ($network) {
+        # Same arguments as the native runner (tools/run_window_session_net.py NETWORK): OVMF's own
+        # virtio-net and IP stack stay off so only the guest's DHCP service uses the NIC.
+        $arguments += @(
+            "-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv4Support,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv6Support,string=no",
+            "-netdev", "user,id=net0,restrict=off,ipv6=off",
+            "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile="
+        )
+    } else {
+        $arguments += @("-nic", "none")
+    }
     $configuration = [ordered]@{
         requested_acceleration = $Acceleration
         selected_acceleration = $selection.Name
@@ -152,6 +168,7 @@ try {
         vcpus = 1
         memory_mib = 256
         kernel_feature = $manifest.kernel_feature
+        network = if ($network) { "qemu-user-networking" } else { "none" }
         source_sha256 = $manifest.source_sha256
         started_at_utc = [DateTime]::UtcNow.ToString("o")
     }

@@ -17,12 +17,23 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import privacy_diff_scan as scan  # noqa: E402
 
+try:
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
+except ImportError:  # the fixed fixture below still covers PKCS#8
+    x509 = None
+
+
 HOME = "/" + "home" + "/" + "zq" + "synth"
 WIN = "C:" + "\\" + "Users" + "\\" + "Zq" + "synth"
 MAC = ":".join(["08", "1b", "2c", "3d", "4e", "5f"])
 PRIVATE = ".".join(["10", "203", "0", "2"])
 SERIAL = "Ser" + "ial" + "_number = " + "AB12" + "CD34" + "EF"
 KEY = "-----BEGIN " + "OPENSSH " + "PRIVATE KEY-----"
+# A synthetic Ed25519 PKCS#8 PrivateKeyInfo (RFC 8410 layout) with a counting-byte key, never a real key.
+DER_PKCS8 = bytes.fromhex("302e020100300506032b657004220420") + bytes(range(32))
+ELF_OBJECT = b"\x7fELF\x02\x01\x01" + b"\x00" * 9 + b"debug " + HOME.encode() + b"/src/lib.rs\x00"
 
 
 def rules(text, path="docs/x.md", entries=(), denylist=()):
@@ -322,6 +333,268 @@ class Diff(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("a.txt:2: mac-address", out.getvalue())
         self.assertNotIn(MAC, out.getvalue() + err.getvalue())
+
+
+def generated_keys() -> list[bytes]:
+    if x509 is None:
+        return [DER_PKCS8]
+    der, pkcs8, sec1 = serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, \
+        serialization.PrivateFormat.TraditionalOpenSSL
+    none = serialization.NoEncryption()
+    ec_key, rsa_key = ec.generate_private_key(ec.SECP256R1()), rsa.generate_private_key(65537, 2048)
+    return [DER_PKCS8, ed25519.Ed25519PrivateKey.generate().private_bytes(der, pkcs8, none),
+            ec_key.private_bytes(der, pkcs8, none), ec_key.private_bytes(der, sec1, none),
+            rsa_key.private_bytes(der, pkcs8, none), rsa_key.private_bytes(der, sec1, none)]
+
+
+def tracked_file_findings(root: Path, entries: list[dict]) -> list[tuple[str, list[str]]]:
+    """File rules (key files, DER keys, build output by name or magic) over every tracked blob."""
+    paths = subprocess.run(["git", "ls-files", "-z", "-s"], cwd=root, check=True,
+                           capture_output=True).stdout.decode().split("\0")[:-1]
+    # Symlink targets and submodule gitlinks have no file content.
+    files = [(meta.split()[1], path) for meta, path in (entry.split("\t", 1) for entry in paths)
+             if meta.split()[0] not in ("120000", "160000")]
+    out = subprocess.run(["git", "cat-file", "--batch"], cwd=root, check=True, capture_output=True,
+                         input="".join(f"{blob}\n" for blob, _ in files).encode()).stdout
+    found, at = [], 0
+    for _, path in files:
+        header_end = out.index(b"\n", at)
+        size = int(out[at:header_end].split()[2])
+        data, at = out[header_end + 1:header_end + 1 + size], header_end + 2 + size
+        rules = scan.file_findings(path, data, True, entries)
+        if rules:
+            found.append((path, rules))
+    return found
+
+
+class TrackedFiles(unittest.TestCase):
+    def test_no_tracked_key_file_or_build_output(self):
+        entries = scan.load_allowlist(scan.ROOT, "HEAD")
+        self.assertEqual([path for path, _ in tracked_file_findings(scan.ROOT, entries)], [])
+
+    def test_the_check_finds_synthetic_tracked_offenders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = lambda *a, data=None: subprocess.run(["git", *a], cwd=tmp, input=data, check=True,
+                                                       capture_output=True).stdout.decode().strip()
+            run("init", "-q")
+            bad = {"a/k.pem": b"x", "b/lib.rlib": b"x", "c/blob.bin": DER_PKCS8, "d/tool": ELF_OBJECT}
+            for path, data in {**bad, "src/lib.rs": b"fn main() {}\n", "docs/mac.md": b"aa:bb:cc:dd:ee:ff\n"}.items():
+                blob = run("hash-object", "-w", "--stdin", data=data)
+                run("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}")
+            self.assertEqual(sorted(path for path, _ in tracked_file_findings(Path(tmp), [])), sorted(bad))
+
+
+class FileRules(unittest.TestCase):
+    def test_der_private_keys_are_found(self):
+        for data in generated_keys():
+            with self.subTest(head=data[:8].hex()):
+                self.assertTrue(scan.der_private_key(data))
+                self.assertEqual(scan.file_findings("fixtures/blob", data, True, []), ["key-material"])
+
+    def test_der_that_is_not_a_private_key_passes(self):
+        samples = [b"", b"\x30", b"\x30\x00", DER_PKCS8[:-1], DER_PKCS8 + b"\x00", b"\x30\x03\x02\x01\x00",
+                   bytes.fromhex("3006020100020100"),  # two integers: not an RSA key
+                   bytes.fromhex("3009020103300404020000"),  # version 3 (a PKCS#12 shape)
+                   b"0 = version line\n"]
+        if x509 is not None:
+            key = ec.generate_private_key(ec.SECP256R1())
+            name = x509.Name([x509.NameAttribute(x509.oid.NameOID.COMMON_NAME, "synthetic")])
+            import datetime
+            now = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+            cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+                    .serial_number(1).not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1))
+                    .sign(key, hashes.SHA256()))
+            rsa_public = rsa.generate_private_key(65537, 2048).public_key()
+            samples += [cert.public_bytes(serialization.Encoding.DER),
+                        key.public_key().public_bytes(serialization.Encoding.DER,
+                                                      serialization.PublicFormat.SubjectPublicKeyInfo),
+                        rsa_public.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.PKCS1)]
+        for data in samples:
+            with self.subTest(head=data[:8].hex()):
+                self.assertFalse(scan.der_private_key(data))
+
+    def test_key_file_names(self):
+        for path in ("a/key.der", "a/k.PEM", "id.key", "k.p8", "k.pk8", "c.p12", "c.pfx", ".env", "svc/.env.local"):
+            with self.subTest(path=path):
+                self.assertIn("key-file", scan.file_findings(path, b"x", True, []))
+        for path in ("a/env.md", "a/.environment", "docs/keys.md", "a/key.der.md"):
+            with self.subTest(path=path):
+                self.assertEqual(scan.file_findings(path, b"x", True, []), [])
+        self.assertEqual(scan.file_findings("a/key.der", b"x", False, []), [])  # only new paths
+        entry = {"rule": "key-file", "paths": ["tools/update-keys/TEST-*"], "reason": "r"}
+        self.assertEqual(scan.file_findings("tools/update-keys/TEST-a.pem", b"x", True, [entry]), [])
+
+    def test_generated_binaries(self):
+        pe = b"MZ" + b"\x00" * 58 + (64).to_bytes(4, "little") + b"PE\x00\x00"
+        for path, data in (("bin/x", ELF_OBJECT), ("bin/y", pe), ("bin/z", b"\xcf\xfa\xed\xfe" + b"\x00" * 8),
+                           ("lib/libx.a", b"!<arch>\n"), ("x.o", b"x"), ("x.rlib", b"x"), ("x.rmeta", b"x"),
+                           ("x.so", b"x"), ("svc/target/debug/x.d", b"x: y\n")):
+            with self.subTest(path=path):
+                self.assertEqual(scan.file_findings(path, data, False, []), ["generated-binary"])
+        for path, data in (("docs/a.d", b"x"), ("Main.class", b"\xca\xfe\xba\xbe"), ("README.md", b"MZ text"),
+                           ("a/target.d", b"x")):
+            with self.subTest(path=path):
+                self.assertEqual(scan.file_findings(path, data, False, []), [])
+
+    def test_strings_inside_a_binary_are_still_scanned(self):
+        found = [rule for line in scan._text(ELF_OBJECT) for rule in scan.scan_line("x.o", line, [], [])]
+        self.assertEqual(found, ["home-path"])
+
+    def test_file_rules_are_valid_allowlist_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".github").mkdir()
+            (Path(tmp) / scan.ALLOWLIST).write_text(
+                '[[allow]]\nrule = "generated-binary"\npaths = ["fixtures/x.o"]\nreason = "r"\n', encoding="utf-8")
+            self.assertEqual(len(scan.load_allowlist(Path(tmp))), 1)
+
+
+HOOK = scan.ROOT / "tools" / "git-hooks" / "pre-push"
+
+
+class PrePushHook(unittest.TestCase):
+    """The hook in a throwaway clone with a bare remote; global Git configuration is ignored."""
+
+    def run_git(self, *args, cwd=None, check=True):
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              cwd=cwd or self.repo, check=check, capture_output=True, text=True, env=env)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.remote, self.repo = root / "remote.git", root / "work"
+        self.run_git("init", "-q", "--bare", str(self.remote), cwd=root)
+        self.run_git("init", "-q", "-b", "main", str(self.repo), cwd=root)
+        (self.repo / "tools" / "git-hooks").mkdir(parents=True)
+        (self.repo / "tools" / "privacy_diff_scan.py").write_bytes((scan.ROOT / "tools" / "privacy_diff_scan.py").read_bytes())
+        hook = self.repo / "tools" / "git-hooks" / "pre-push"
+        hook.write_bytes(HOOK.read_bytes())
+        hook.chmod(0o755)
+        (self.repo / ".git" / "info" / "exclude").write_text("tools/\n", encoding="utf-8")  # the hook, not pushed
+        self.run_git("config", "core.hooksPath", "tools/git-hooks")
+        self.run_git("remote", "add", "origin", str(self.remote))
+        self.commit({"README.md": b"clean\n"})
+        self.assertEqual(self.push("main").returncode, 0)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def commit(self, files):
+        for name, data in files.items():
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_bytes(data)
+        self.run_git("add", "--", *files)
+        self.run_git("commit", "-q", "-m", "change")
+
+    def push(self, ref):
+        return self.run_git("push", "origin", ref, check=False)
+
+    def remote_tip(self, ref):
+        return self.run_git("rev-parse", "--verify", "--quiet", f"refs/heads/{ref}", cwd=self.remote, check=False).stdout.strip()
+
+    def test_the_incident_is_refused_and_the_remote_is_unchanged(self):
+        before = self.remote_tip("main")
+        key = generated_keys()[-1] if x509 is not None else DER_PKCS8
+        self.commit({"services/net-tls/target/debug/x.o": ELF_OBJECT, "services/net-tls/target/tmp/n03/key.der": key})
+        result = self.push("main")
+        self.assertNotEqual(result.returncode, 0)
+        for rule in ("home-path", "generated-binary", "key-file", "key-material"):
+            self.assertIn(rule, result.stderr)
+        self.assertNotIn(HOME, result.stderr + result.stdout)
+        self.assertEqual(self.remote_tip("main"), before)
+
+    def test_a_clean_commit_pushes(self):
+        self.commit({"docs/notes.md": b"an ordinary line\n"})
+        result = self.push("main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.remote_tip("main"), self.run_git("rev-parse", "HEAD").stdout.strip())
+
+    def test_pem_env_and_der_keys_each_give_their_rule(self):
+        for name, data, expected in (("certs/a.pem", (KEY + "\n").encode(), {"key-file", "key-material"}),
+                                     ("svc/.env", b"TOKEN=placeholder\n", {"key-file"}),
+                                     ("blobs/k.bin", DER_PKCS8, {"key-material"})):
+            with self.subTest(name=name):
+                self.run_git("reset", "-q", "--hard", "origin/main")
+                self.commit({name: data})
+                result = self.push("main")
+                self.assertNotEqual(result.returncode, 0)
+                found = {line.rsplit(": ", 1)[-1] for line in result.stderr.splitlines() if ":0: " in line or ":1: " in line}
+                self.assertEqual(found, expected)
+
+    def test_a_new_branch_push_scans_every_new_commit(self):
+        self.run_git("checkout", "-q", "-b", "topic")
+        self.commit({"docs/a.md": f"seen at {HOME}/x\n".encode()})
+        self.commit({"docs/b.md": b"clean\n"})
+        result = self.push("topic")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("docs/a.md:1: home-path", result.stderr)
+        self.assertEqual(self.remote_tip("topic"), "")
+
+    def test_a_value_deleted_by_a_later_commit_is_still_refused(self):
+        self.commit({"services/x/target/debug/x.o": ELF_OBJECT, "docs/c.md": f"at {HOME}/y\n".encode()})
+        self.run_git("rm", "-q", "--", "services/x/target/debug/x.o", "docs/c.md")
+        self.run_git("commit", "-q", "-m", "remove")
+        self.commit({"docs/d.md": b"clean\n"})
+        before = self.remote_tip("main")
+        result = self.push("main")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("docs/c.md:1: home-path", result.stderr)
+        self.assertIn("services/x/target/debug/x.o:0: generated-binary", result.stderr)
+        self.assertNotIn(HOME, result.stderr + result.stdout)
+        self.assertEqual(self.remote_tip("main"), before)
+
+    def test_clean_commits_and_a_merge_of_main_push(self):
+        self.run_git("checkout", "-q", "-b", "topic")
+        self.commit({"docs/a.md": b"one\n"})
+        self.commit({"docs/b.md": b"two\n"})
+        self.assertEqual(self.push("topic").returncode, 0)
+        self.run_git("checkout", "-q", "main")
+        self.commit({"docs/m.md": b"on main\n"})
+        self.assertEqual(self.push("main").returncode, 0)
+        self.run_git("checkout", "-q", "topic")
+        self.run_git("merge", "-q", "--no-edit", "main")
+        result = self.push("topic")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_an_evil_merge_is_refused(self):
+        self.run_git("checkout", "-q", "-b", "topic")
+        self.commit({"docs/a.md": b"one\n"})
+        self.run_git("checkout", "-q", "main")
+        self.commit({"docs/m.md": b"on main\n"})
+        self.assertEqual(self.push("main").returncode, 0)
+        self.run_git("checkout", "-q", "topic")
+        self.run_git("merge", "-q", "--no-commit", "main")
+        (self.repo / "docs" / "e.md").write_bytes(f"at {HOME}/z\n".encode())
+        self.run_git("add", "--", "docs/e.md")
+        self.run_git("commit", "-q", "--no-edit")
+        result = self.push("topic")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("docs/e.md:1: home-path", result.stderr)
+
+    def test_a_deletion_pushes(self):
+        self.run_git("checkout", "-q", "-b", "gone")
+        self.assertEqual(self.push("gone").returncode, 0)
+        self.assertEqual(self.push(":gone").returncode, 0)
+        self.assertEqual(self.remote_tip("gone"), "")
+
+
+class InstallHooks(unittest.TestCase):
+    def test_wrapper_keeps_existing_hooks_and_never_overwrites_a_foreign_pre_push(self):
+        import install_git_hooks
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            hooks = repo / ".git" / "hooks"
+            (hooks / "post-commit").write_text("#!/bin/sh\n", encoding="utf-8")
+            self.assertEqual(install_git_hooks.main(repo), 0)
+            self.assertEqual(install_git_hooks.main(repo), 0)  # idempotent
+            self.assertIn("tools/git-hooks/pre-push", (hooks / "pre-push").read_text(encoding="utf-8"))
+            self.assertTrue((hooks / "post-commit").exists())
+            (hooks / "pre-push").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            self.assertEqual(install_git_hooks.main(repo), 1)
+            self.assertEqual((hooks / "pre-push").read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n")
 
 
 if __name__ == "__main__":

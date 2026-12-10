@@ -98,8 +98,9 @@ COUNTS.update(overview=[(16, 1), (32, 22), (11, 6), (5, 15)],
 # R41/FR-P01-S1, derived from the probe script (as in the kernel arm): admin
 # 3 Invite, 11 UsageAt, the S5 Revoke of offer C, Shutdown, and one Denied
 # wrong-ingress Accept; guest one Accept, and Denied UsageAt, Revoke, forged
-# nonce, S5's Accept and Open of the withdrawn C, replay, then Expired.
-COUNTS["invite_refusal"] = [(16, 1), (17, 8), (1, 7)]
+# nonce, S4's A invitation on B's namespace, S5's Accept and Open of the
+# withdrawn C, replay, S4's NotFound unknown namespace, then Expired.
+COUNTS["invite_refusal"] = [(16, 1), (17, 10), (1, 9)]
 # Wall-clock QEMU bound per stage. The invite-refusal guest waits out the
 # 6000-tick product lifetime (about 60 s at 100 Hz) inside the kernel's
 # 20,000-tick stage limit, so it gets an explicit margin (B condition 3).

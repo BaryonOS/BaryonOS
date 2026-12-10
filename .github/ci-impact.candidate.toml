@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 34
+revision = 35
 
 [policy]
 mode = "select"
@@ -159,8 +159,8 @@ evidence = ["sdk/examples/calculator/src/main.rs:6", "sdk/examples/calculator/sr
 [[crate_escape]]
 crate = "sdk/examples/image-viewer"
 when = "root"
-inputs = ["services/image-codec/fixtures/**"]
-evidence = ["sdk/examples/image-viewer/tests/viewer.rs:7", "sdk/examples/image-viewer/tests/viewer.rs:8"]
+inputs = ["sdk/examples/calculator/src/bootstrap.rs", "sdk/examples/system/src/support.rs", "services/image-codec/fixtures/**"]
+evidence = ["sdk/examples/image-viewer/src/main.rs:14", "sdk/examples/image-viewer/src/main.rs:11", "sdk/examples/image-viewer/tests/viewer.rs:7", "sdk/examples/image-viewer/tests/viewer.rs:8"]
 
 [[crate_escape]]
 crate = "sdk/examples/image-export"
@@ -519,6 +519,13 @@ matrix = { component = "net-config", manifest = "services/net-config/Cargo.toml"
 cargo = ["services/net-config/Cargo.toml"]
 evidence = []
 
+[[workflow.job.variant]]
+id = "net-fetch"
+check_name = "component-quality (net-fetch)"
+matrix = { component = "net-fetch", manifest = "services/net-fetch/Cargo.toml", toolchain = "1.100.0", features = "--features native" }
+cargo = ["services/net-fetch/Cargo.toml"]
+evidence = []
+
 [[workflow]]
 path = ".github/workflows/copilot-setup-steps.yml"
 owner = "ci-owner"
@@ -633,6 +640,23 @@ class = "core"
 activation = "automatic"
 timeout_minutes = 90
 ruleset_required = true
+evidence = []
+
+[[workflow]]
+# Event-driven cleanup of confirmed retired queue groups and merge-group priority
+# (defer/resume of pull request runs, scheduled resume check); never a gate.
+path = ".github/workflows/merge-queue-cleanup.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_run", "schedule"]
+obligation = []
+
+[[workflow.job]]
+id = "cleanup"
+class = "operational"
+activation = "workflow-run"
+condition = "github.event_name == 'schedule' || (github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository)"
+timeout_minutes = 5
 evidence = []
 
 [[workflow]]
@@ -1508,6 +1532,17 @@ condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || 
 timeout_minutes = 60
 input_sets = ["native"]
 evidence = ["b03-update-reports"]
+
+[[workflow.job]]
+id = "b04-secure-boot-test"
+name = "b04-secure-boot-test"
+class = "advisory"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 45
+input_sets = ["native"]
+evidence = ["b04-secure-boot-reports"]
 
 [[workflow]]
 path = ".github/workflows/storage-resilience.yml"
