@@ -649,6 +649,18 @@ const KEY1_DROPPED: [(u64, Dropped); 4] = [
 const RECOVERY_EXITED: u64 = 568;
 /// Step 3b (b): blobs the recovery principal queues in the repair stage.
 const FLOOD: usize = 4;
+/// B N3: guest word set to 1 once a domain-0 object id on its domain-1 volume
+/// pair came back `Access`, before any disk access (normal stage only).
+const DOMAIN0_REFUSED: u64 = 616;
+
+/// B N3: STAT of domain-0 object 1 through the guest's domain-1 pair (words
+/// 88/96, peer 184). The volume service binds the domain to the ingress the
+/// request arrived on, so the id must be refused, never served.
+fn domain0_refusal() {
+    let mut client = Client::new(Rpc::new(88, 96, 184), 1, 1);
+    check(matches!(client.stat(1), Err((Status::Access, 0))), 189);
+    support::put(DOMAIN0_REFUSED, 1);
+}
 
 /// Receives one message on the shared RECV and classifies it on the
 /// kernel-stamped sender PID and the shape only.
@@ -744,6 +756,9 @@ fn guest(recover: bool) -> ! {
         42,
     );
     key_status();
+    if support::word(112) == 0 {
+        domain0_refusal();
+    }
     let namespace = invitation.namespace;
     rpc.call(Frame::new(Op::UsageAt, 1), Some(NasError::Denied));
     rpc.call(named(Op::Revoke, namespace), Some(NasError::Denied));

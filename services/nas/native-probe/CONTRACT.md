@@ -169,6 +169,7 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 608 | 0 | 0 | shared-RECV drops: stale reply | 0 |
 | 568 | 0 | 0 | revoke repair: 1 after the kernel reaped the recovery principal | 0 |
 | 624 | spoof stage: SEND on the guest's shared RECV | 0 | 0 | 0 |
+| 616 | 0 | 0 | normal: 1 after a domain-0 STAT on the domain-1 pair came back `Access` | 0 |
 
 The guest writes words 576–608; the kernel only reads them. Where the guest
 runs the main flow (normal, recover, repair, revoke repair and the screen
@@ -197,6 +198,12 @@ guest drops it as an unknown sender and accepts the real reply: `[1, 1, 0, 0,
 counted in the administrator's free-slot equation until then) and emits
 `NAS:INJECT:KEY1_SPOOF_REVOKED:PASS`. The guest's replay pair is not exported
 in this stage.
+
+B N3: in the normal stage the guest sends one STAT for domain-0 object 1
+through its domain-1 pair. The volume service binds the domain to the ingress
+and answers `Access` before any disk access; the guest then sets word 616 and
+the kernel requires it (`DOMAIN0_REFUSAL`). The disk oracle still requires
+domain-0 objects 1..7 untouched.
 
 The recovery principal sets word 40 to 5 once its four handles are checked,
 then waits; it never exits. The queue-only Key Service uses its own unmodified
