@@ -692,6 +692,8 @@ impl Scene {
             || key.modifiers.control()
             || key.modifiers.super_key()
             || self.shell.blocks_apps()
+            // A closed app leaves nothing to switch between.
+            || self.shell.closed.contains(&true)
         {
             return Ok(false);
         }
@@ -1293,6 +1295,10 @@ impl Scene {
         self.shell.finish_unlock()
     }
 
+    pub fn is_retired(&self, index: usize) -> bool {
+        self.retired.get(index).copied().unwrap_or(true)
+    }
+
     /// Retire one leaf without altering the other leaf's application state.
     pub fn retire_leaf(&mut self, index: usize, damage: &mut Damage) -> Result<(), Invalid> {
         if index >= WINDOWS {
@@ -1302,6 +1308,50 @@ impl Scene {
             return Ok(());
         }
         self.retired[index] = true;
+        self.release_leaf(index, damage);
+        if self.focused == index && !self.retired[1 - index] && !self.shell.hidden[1 - index] {
+            self.select(1 - index)?;
+        }
+        self.mark_leaves(damage);
+        Ok(())
+    }
+
+    /// Close one leaf after init reports a clean app exit (#1041, kind 0).
+    /// Unlike [`Self::retire_leaf`], the window leaves the desktop, dock and
+    /// switcher without a fallback and cannot be restored in this session.
+    /// Idempotent; it also replaces an earlier retirement fallback.
+    pub fn close_leaf(&mut self, index: usize, damage: &mut Damage) -> Result<(), Invalid> {
+        if index >= WINDOWS {
+            return Err(Invalid);
+        }
+        if self.shell.closed[index] {
+            return Ok(());
+        }
+        self.release_leaf(index, damage);
+        if self.switcher_is_open() {
+            damage.mark(self.switcher_bounds());
+            self.switcher = None;
+        }
+        // Mark the old frame before it stops painting.
+        self.mark_leaves(damage);
+        self.retired[index] = true;
+        self.shell.closed[index] = true;
+        self.shell.hidden[index] = true;
+        if self.focused == index {
+            let peer = 1 - index;
+            if !self.retired[peer] && self.visible(peer) {
+                self.select(peer)?;
+            } else if self.shell.page() == crate::shell::Page::Desktop {
+                // No window remains to focus: hand focus to Start, never past a lock.
+                self.shell.open(crate::shell::Page::Search);
+                damage.mark(Rect::new(0, 0, self.width, self.height));
+            }
+        }
+        Ok(())
+    }
+
+    /// Release compositor-owned interaction state that targets one leaf.
+    fn release_leaf(&mut self, index: usize, damage: &mut Damage) {
         if self.drag.is_some_and(|(leaf, _, _)| leaf == index) {
             self.cancel_pointer();
         }
@@ -1314,9 +1364,9 @@ impl Scene {
         {
             self.cancel_keyboard_move(damage);
         }
-        if self.focused == index && !self.retired[1 - index] && !self.shell.hidden[1 - index] {
-            self.select(1 - index)?;
-        }
+    }
+
+    fn mark_leaves(&self, damage: &mut Damage) {
         for leaf in 0..WINDOWS {
             damage.mark(self.paint_bounds(leaf));
         }
@@ -1324,13 +1374,15 @@ impl Scene {
         if self.switcher_is_open() {
             damage.mark(self.switcher_bounds());
         }
-        Ok(())
     }
 
     /// Focus a valid window and cancel any drag; reject invalid indices.
     pub fn select(&mut self, index: usize) -> Result<(), Invalid> {
         if index >= WINDOWS || self.keyboard_move_is_active() {
             return Err(Invalid);
+        }
+        if self.shell.closed[index] {
+            return Ok(());
         }
         if index != self.focused {
             let switches = self.switches.checked_add(1).ok_or(Invalid)?;
