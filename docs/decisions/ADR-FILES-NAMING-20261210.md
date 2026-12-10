@@ -22,11 +22,9 @@ label on `main` (for example the "Materiaal" label in
    exist inside it and are optional. Each language uses its natural local
    translation; the familiar file and folder structure stays the basis.
    Moving from collections to projects loses no grouping capability.
-2. **No new user-visible "Materiaal".** No change may add "Materiaal" (or a
-   translation of it used as a place or product name) to user-visible text:
-   UI strings, window and dialog titles, accessibility labels, search terms
-   and results, onboarding, help and current public documentation.
-   Reviewers block such a change; it is a blocking finding, not a follow-up.
+2. **No new user-visible "Materiaal".** No change may add "Materiaal" to
+   user-visible text: UI strings, titles, accessibility labels, search,
+   onboarding, help and current documentation.
 3. **What may keep the old name.** Internal identifiers and stored contracts
    are not user-visible text: for example `sdk/examples/materiaal`,
    `nieuw_os_materiaal`, `Page::Material`, stored formats, APIs, version
@@ -38,9 +36,14 @@ label on `main` (for example the "Materiaal" label in
    strings on `main`, starting with the label in `ui/native/src/render.rs`.
    Owners of open pull requests that add the old name to visible text remove
    it from their own pull requests; added internal identifiers need no change.
+   This replaces the "parked under GOLF" scope of section 7 of the design
+   document for the sweep.
 
-**Consequences:** the PR guard and every reviewer apply item 2 to every open
-and new pull request. The design rationale and the Collecties-to-Projecten
+**Consequences:** G derivation, not owner text: the PR guard's relay of
+10 December asked that reviewers block new visible "Materiaal", and the root
+`AGENTS.md` code-review rules let reviewers block a change that breaks a
+recorded decision; reviewers therefore treat a breach of item 2 as a
+blocking finding. The design rationale and the Collecties-to-Projecten
 mapping stay in `docs/design/FILES-AND-PROJECTS-NAMING.md`.
 
 **Rollback:** only by a new decision of the project owner.
