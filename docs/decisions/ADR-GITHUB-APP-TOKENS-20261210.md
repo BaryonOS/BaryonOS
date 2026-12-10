@@ -31,14 +31,13 @@
 7. **Consent boundary.** New costs, endpoints, runners, tunnels, App permissions or roles need the owner's consent. So does GitHub Actions use of the App, which needs a separate pull request with D2 review. The first token request needs the owner's explicit approval in CI's own session (#494 comment 7586387655).
 8. **Budget visibility.** `status --role R` reports the token expiry, the granted permissions and the REST and GraphQL budget, so the guard can include them in its monitoring.
 
-**Verified state (CI, 10 December 2026, about 12:44Z, with the owner's approval in CI's session; test token revoked afterwards; #494 comment 7586474226).**
-- The installation grants read access only: actions, checks, contents, issues, metadata, pull_requests and statuses.
-- The App definition also requests write access to actions, issues and pull_requests, and read access to repository_projects. The installation has not accepted that update.
-- The App therefore cannot enqueue or merge, use Project v2, or comment or label.
+**Verified state (CI, 10 December 2026; first check about 12:44Z with the owner's approval in CI's session, test token revoked afterwards, #494 comment 7586474226; re-checked after the owner accepted the App's permission update, #494 comment 7586517669).**
+- The installation grants write access to actions, issues and pull_requests, and read access to the other repository scopes including repository_projects. It grants no write access to contents, checks or statuses, and no organization_projects.
+- The `monitor` role still requests and receives read-only scopes.
 - No ruleset lists a bypass actor.
 - The App has its own budget: 15,000 REST and 10,000 GraphQL requests per hour.
 
-The installation stays read-only until the owner consents to further roles under item 2. Accepting the pending permission update is itself an owner decision.
+Accepting the installation update is not consent for any new role. Each new role (for example comments or labels, or rerunning and cancelling workflow runs) needs a design, B's GO and an explicit owner yes under item 2.
 
 ## Rollback
 
