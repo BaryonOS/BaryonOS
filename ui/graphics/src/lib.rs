@@ -2,6 +2,7 @@
 //! floating point, runtime font parser or document/storage dependency.
 #![no_std]
 #![forbid(unsafe_code)]
+pub mod blur;
 pub mod damage;
 
 #[cfg(not(feature = "inter-atlas"))]
@@ -16,6 +17,7 @@ pub mod mark;
 mod mark_geometry;
 pub mod text;
 pub mod theme;
+pub mod tokens;
 
 pub use icon::Icon;
 pub use text::{Font, Size, Weight};

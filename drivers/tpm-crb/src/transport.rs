@@ -374,10 +374,15 @@ impl<I: Io> Transport<I> {
         }
         // The kernel maps the CRB buffer: a secret read must never be submitted
         // here, because refusing its response afterwards would come too late.
+        // Create and Unseal outputs decode only into caller buffers, which
+        // this transport does not offer yet.
         if !Self::bounded(now, deadline)
             || cancel_ticks == 0
             || cancel_ticks > MAX_TICKS
-            || matches!(command.expect, Expectation::Secret)
+            || matches!(
+                command.expect,
+                Expectation::Secret | Expectation::Created { .. } | Expectation::Unsealed
+            )
         {
             return Err(Self::rejected(Fault::Input));
         }

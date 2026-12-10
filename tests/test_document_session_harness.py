@@ -32,7 +32,7 @@ def host_elf():
     data[:16] = b'\x7fELF\x02\x01\x01' + bytes(9)
     struct.pack_into('<HHIQQQIHHHHHH', data, 16, 2, 62, 1, 0x40000000, 64, 0, 0, 64, 56, 2, 0, 0, 0)
     struct.pack_into('<IIQQQQQQ', data, 64, 1, 5, 4096, 0x40000000, 0x40000000, 16, 16, 4096)
-    struct.pack_into('<IIQQQQQQ', data, 120, 1, 6, 8192, 0x40010000, 0x40010000, 32, 32, 4096)
+    struct.pack_into('<IIQQQQQQ', data, 120, 1, 6, 8192, 0x40020000, 0x40020000, 32, 32, 4096)
     data[4096:4112] = b'HOST ELF FIXTURE!'
     return bytes(data)
 

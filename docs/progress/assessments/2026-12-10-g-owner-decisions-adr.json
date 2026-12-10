@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/adr-owner-decisions-20261210",
+  "task": "G: record ADR-OWNER-DECISIONS-20261210 (owner decisions of 10 December 2026, issue 503 comment 7581262236: TPM CRB root-cause repair without quarantine, CI queue mandate for #947/#890/#971, FR-A04 pure-Rust ring-3 PDF engine with Hayro first, FR-A05 Chromium/Blink final with shared platform work split, Friday inclusion rules) in docs/decisions",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Governance record only; no criterion, weight, rubric, implementation or evidence changes."
+}

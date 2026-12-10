@@ -230,7 +230,7 @@ def generate_switcher_fixture(directory: Path, image: bytes, scale: int) -> dict
                               files_sha256={path.name: sha256(path) for path in paths}))
 SNAPSHOT_FIELDS = {
     "MATERIAL": {"PID", "SERVICE_GENERATION", "SURFACE_EPOCH", "INPUT_EPOCH", "READY", "GEN", "FRAMES",
-                 "SAVE_ACKS", "REVISION", "SAVED_BYTES", "SAVED_SUM", "SCREEN", "DIRTY", "DRAFT_BYTES", "DRAFT_SUM", "OBJECT", "SCALE", "ERRORS", "PROBES"},
+                 "SAVE_ACKS", "REVISION", "SAVED_BYTES", "SAVED_SUM", "SCREEN", "DIRTY", "DRAFT_BYTES", "DRAFT_SUM", "OBJECT", "SCALE", "ERRORS", "PROBES", "BATCH_TICKS"},
     "CALCULATOR": {"PID", "SERVICE_GENERATION", "SURFACE_EPOCH", "INPUT_EPOCH", "READY", "GEN", "FRAMES",
                    "EVALUATIONS", "FAILURES", "EXPRESSION_BYTES", "EXPRESSION_SUM", "CURRENT", "CARET", "ACTIVE", "SCALE", "ERRORS", "ANSWER_LOW", "ANSWER_HIGH", "HAS_ANSWER", "PROBES"},
     "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY", "RETIRED"},
@@ -1698,7 +1698,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                           native_scale200_gate=full_scale200_gate(scale, workspace, diagnostic, switcher),
                           trusted_lock_gate=workspace and not diagnostic,
                           duration_s=time.monotonic() - start, serial_sha256=sha256(directory / "serial.txt"),
-                          qmp_trace=control.trace)
+                          qmp_trace=control.trace,
+                          # R02 L1 B3: longest batched commit in monotonic ticks (PIT, nominal 100 Hz).
+                          material_max_batch_ticks=max(numbers(serial(directory / "serial.txt"),
+                                                               "WINDOW:MATERIAL:BATCH_TICKS"), default=None))
             if calculator_recall:
                 report["calculator_recall_gate"] = True
             if calculator_undo:

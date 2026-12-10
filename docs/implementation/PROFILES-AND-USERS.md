@@ -102,8 +102,9 @@ they differ, the chosen variant is stated below.
 3. Network (Wi-Fi/cable) with a clear **Skip for now** button.
 4. Create account: full name, account name (suggested from the name),
    password and confirmation, optional profile picture.
-5. Show recovery key; confirm it has been stored (print, save to USB or
-   copy by hand); continue only after confirmation.
+5. Show the recovery key (herstelcode); the user writes it on a recovery
+   card and re-enters it in full; continue only after a match. v1 has no
+   print, file or USB save (docs/design/RECOVERY-UX.md, ADR-O2-RECOVERY).
 6. Optionally set a PIN.
 7. Storage: by default only on this device; pairing an own NAS can be done now
    or later (FR-S01). There is no vendor storage as a default.
