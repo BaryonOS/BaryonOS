@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "0532b0451ebc965c468b07bcecdc721c8cecab9e",
+  "assessment_basis": "parent_commit",
+  "branch": "p/fr-p01-s4-native-cross-namespace",
+  "task": "R41/FR-P01-S4: native cross-offer invitation refusal (stage 15)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. In stage 15 of the native NAS gate the guest also presents offer A's exact nonce and expiry with offer B's namespace (canonical Denied) and with an unknown namespace (NotFound). B's final row and the disk oracle's core generation and volume revision show no extra durable write. This is local QEMU IPC with PID-based TEST identities; it establishes no network peer identity, no LAN/internet permission and no P01 or FR-P01 acceptance.",
+  "criteria": [
+    "P01"
+  ]
+}

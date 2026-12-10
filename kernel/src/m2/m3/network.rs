@@ -595,6 +595,11 @@ pub(super) mod baseline {
             base,
         );
     }
+    /// Whether BASE has been sampled. Read-only, for fixture start ordering.
+    #[cfg(feature = "test-net-service-ai-deny")]
+    pub(in super::super) fn taken() -> bool {
+        runtime().baseline.is_some()
+    }
     /// AFTER: at a client's exit, before its engine record dies. Without BASE
     /// or once the service is gone (page and record released) there is no
     /// sample: a diagnostic exit prints nothing, the designated client fails.

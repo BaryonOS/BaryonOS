@@ -355,6 +355,13 @@ fn helper() -> ! {
 /// a pass. Word 104 = 1 is the red control: ignore every result.
 fn ai_deny() -> ! {
     check(support::word(40) != 0, 120);
+    // No action before the kernel has seen the service's BASE sample (word 112).
+    let start = tick();
+    while support::word(112) == 0 {
+        check(tick() - start < 3000, 118);
+        yield_now();
+    }
+    check(support::word(112) == 1, 119);
     let forged: [u64; 6] = core::array::from_fn(|index| support::word(48 + index as u64 * 8));
     for (index, value) in forged.iter().enumerate() {
         check(*value != 0 && !forged[..index].contains(value), 121);
