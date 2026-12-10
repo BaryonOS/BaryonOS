@@ -48,7 +48,8 @@ import re
 import sys
 import time
 import tomllib
-from datetime import datetime
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 from urllib import error, request
 from urllib.parse import quote
 
@@ -88,6 +89,17 @@ QUEUE_MAX_PAGES = 10  # GitHub caps filtered Actions listings at 1,000 results.
 QUEUE_READ_LIMIT = 160
 QUEUE_CANCEL_LIMIT = 20
 QUEUE_SECONDS = 120  # Leave room for an in-flight read/retry and checkout in the 5-minute job.
+# Actions has no job priority: queued, never-started pull_request runs are deferred
+# (cancelled) while a merge-group job waits for a runner, and re-run afterwards.
+PRIORITY_WAIT = timedelta(minutes=5)
+RESUME_AFTER = timedelta(minutes=30)  # anti-starvation: resume even while the queue waits
+# shortcut: only cancelled runs created in the last day are considered for resumption;
+# widen this if queue activity can pause for longer than a day.
+RESUME_LOOKBACK = timedelta(days=1)
+
+
+class QueueBudgetExhausted(Exception):
+    """The read, time or mutation budget of one cleanup pass is spent."""
 
 
 def gate_workflows(catalogue):
@@ -470,28 +482,32 @@ def queue_identity(run, repo):
     return (branch, run["head_sha"], int(match[1]))
 
 
+def listed_runs(get, repo, query):
+    """One complete, validated run listing; a changed or truncated listing raises."""
+    runs, total = {}, 0
+    for page in range(1, QUEUE_MAX_PAGES + 1):
+        answer = get(f"/repos/{repo}/actions/runs?{query}&per_page=100&page={page}")
+        batch, count = answer["workflow_runs"], answer["total_count"]
+        if (not isinstance(batch, list) or type(count) is not int or count < 0
+                or count > QUEUE_MAX_PAGES * 100 or len(batch) > 100):
+            raise ValueError("unexpected or truncated run listing")
+        total = max(total, count)
+        for run in batch:
+            if type(run.get("id")) is not int or run["id"] < 1:
+                raise ValueError("a listed run has a malformed id")
+            runs[run["id"]] = run
+        if len(batch) < 100:
+            break
+    if len(runs) < total:
+        raise ValueError("run listing changed or was truncated while paging")
+    return runs
+
+
 def active_queue_runs(get, repo):
     """Snapshot both active listings completely before any cancellation."""
     result = {}
     for status in sorted(QUEUE_ACTIVE):
-        runs, total = {}, 0
-        for page in range(1, QUEUE_MAX_PAGES + 1):
-            answer = get(f"/repos/{repo}/actions/runs?event=merge_group&status={status}"
-                         f"&per_page=100&page={page}")
-            batch, count = answer["workflow_runs"], answer["total_count"]
-            if (not isinstance(batch, list) or type(count) is not int or count < 0
-                    or count > QUEUE_MAX_PAGES * 100 or len(batch) > 100):
-                raise ValueError("unexpected or truncated active queue listing")
-            total = max(total, count)
-            for run in batch:
-                if type(run.get("id")) is not int or run["id"] < 1:
-                    raise ValueError("an active run has a malformed id")
-                runs[run["id"]] = run
-            if len(batch) < 100:
-                break
-        if len(runs) < total:
-            raise ValueError("active queue listing changed or was truncated while paging")
-        result.update(runs)
+        result.update(listed_runs(get, repo, f"event=merge_group&status={status}"))
     # Validate the whole snapshot before mutating; foreign events/refs are never candidates.
     return [run for run in result.values()
             if queue_identity(run, repo) and run.get("status") in QUEUE_ACTIVE]
@@ -559,11 +575,182 @@ def replacement_queue_run(get, repo, old, identity):
     return None
 
 
-def cleanup_retired_groups(event, repo, get, post, apply=False):
+def run_jobs(get, repo, run_id):
+    """The jobs of one run's latest attempt and whether the first page lists all of them."""
+    answer = get(f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100&page=1")
+    jobs, total = answer["jobs"], answer["total_count"]
+    if (not isinstance(jobs, list) or type(total) is not int or len(jobs) > total
+            or not all(isinstance(job, dict) for job in jobs)):
+        raise ValueError("unexpected job listing")
+    return jobs, len(jobs) == total
+
+
+def never_started(job):
+    """No runner was ever assigned and no step ran."""
+    return not job.get("runner_id") and not job.get("runner_name") and not job.get("steps")
+
+
+def queue_wait(get, repo, runs, now):
+    """Longest wait of a queued, never-started merge-group job; stops above the threshold."""
+    longest = timedelta(0)
+    for run in sorted(runs, key=lambda run: (when(run["created_at"]), run["id"])):
+        if now - when(run["created_at"]) <= PRIORITY_WAIT:
+            break  # oldest first: no later run can hold a job that waited longer
+        for job in run_jobs(get, repo, run["id"])[0]:
+            if job.get("status") == "queued" and never_started(job):
+                longest = max(longest, now - when(job.get("created_at")))
+        if longest > PRIORITY_WAIT:
+            break
+    return longest
+
+
+def pull_run_identity(run, repo):
+    """(path, head SHA, pull numbers) of a same-repository first-attempt pull_request run."""
+    pulls = run.get("pull_requests") or []
+    numbers = tuple(pull.get("number") if isinstance(pull, dict) else None for pull in pulls)
+    if (run.get("event") != "pull_request" or run.get("run_attempt") != 1
+            or (run.get("repository") or {}).get("full_name") != repo
+            or (run.get("head_repository") or {}).get("full_name") != repo
+            or not numbers or not all(type(number) is int and number > 0 for number in numbers)
+            or not isinstance(run.get("path"), str) or not run["path"]
+            or not isinstance(run.get("head_sha"), str) or not SHA.fullmatch(run["head_sha"])):
+        return None
+    return run["path"], run["head_sha"], numbers
+
+
+def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, lines):
+    """Defer not-yet-started pull_request runs while merge-group jobs wait; resume them later.
+
+    Stateless: every decision is derived from GitHub state read in this pass. Resumption
+    runs first, so the anti-starvation bound outranks new deferrals. `limit` is what is
+    left of the shared mutation budget; planned dry-run mutations count against it too.
+    A cancelled run is never treated as passing: it is re-run, never reported green.
+    """
+    stats["wait"] = wait = queue_wait(get, repo, queue_runs, now)
+    waiting = wait > PRIORITY_WAIT
+    pulls = {}
+
+    def at_head(number, sha, fresh=False):
+        if fresh or number not in pulls:
+            pull = get(f"/repos/{repo}/pulls/{number}")
+            if (pull.get("number") != number or pull.get("state") not in {"open", "closed"}
+                    or (pull.get("base") or {}).get("repo", {}).get("full_name") != repo
+                    or not isinstance((pull.get("head") or {}).get("sha"), str)):
+                raise ValueError("a pull request has an unexpected identity")
+            pulls[number] = (pull["state"], pull["head"]["sha"])
+        return pulls[number] == ("open", sha)
+
+    def mutate(endpoint, kind, where):
+        if stats["deferred"] + stats["resumed"] >= limit:
+            raise QueueBudgetExhausted
+        stats[kind] += 1
+        verb = "cancellation (defer)" if kind == "deferred" else "re-run (resume)"
+        if not apply:
+            lines.append(f"{where}: would request {verb} (dry run).")
+            return
+        post(endpoint)  # never retry a mutating POST
+        lines.append(f"{where}: {verb} requested.")
+
+    # Resume. A cancelled, never-started first attempt looks the same whether this pass,
+    # a superseding push (concurrency) or a person cancelled it; GitHub keeps no reason.
+    # Superseded runs are excluded because their head is no longer the pull request head;
+    # a manual cancellation of a queued run at the current head is re-run like a deferral.
+    since = (now - RESUME_LOOKBACK).strftime("%Y-%m-%dT%H:%M:%SZ")
+    cancelled = listed_runs(get, repo, f"event=pull_request&status=cancelled&created=%3E%3D{since}")
+    heads, resumed = {}, set()
+    for run in sorted(cancelled.values(), key=lambda run: (when(run["updated_at"]), run["id"])):
+        identity = pull_run_identity(run, repo)
+        if identity is None or run.get("status") != "completed" or run.get("conclusion") != "cancelled":
+            continue  # forks, explicit re-runs and other conclusions are never resumed
+        path, sha, numbers = identity
+        if not any(at_head(number, sha) for number in numbers):
+            continue  # superseded or closed: not a deferral of the current head
+        age = now - when(run["updated_at"])
+        stats["max_age"] = max(stats["max_age"], age)
+        if waiting and age <= RESUME_AFTER:
+            stats["skipped"]["held while merge-group jobs wait"] += 1
+            continue
+        if (path, sha) in resumed:
+            stats["skipped"]["workflow already resumed for this head"] += 1
+            continue
+        jobs, complete = run_jobs(get, repo, run["id"])
+        if not complete or not jobs or not all(
+                job.get("status") == "completed" and job.get("conclusion") == "cancelled"
+                and never_started(job) for job in jobs):
+            stats["skipped"]["cancelled after a job started"] += 1
+            continue
+        if sha not in heads:
+            heads[sha] = head_runs(get, repo, sha)
+        # Stricter than "active or green": any other non-cancelled run of this workflow
+        # for the head (including a failure) already decides; never retry over it.
+        if any(other.get("path") == path and other.get("id") != run["id"]
+               and (other.get("status"), other.get("conclusion")) != ("completed", "cancelled")
+               for other in heads[sha]):
+            stats["skipped"]["another run of the workflow decides this head"] += 1
+            continue
+        if stats["deferred"] + stats["resumed"] >= limit:
+            raise QueueBudgetExhausted
+        run_path = f"/repos/{repo}/actions/runs/{run['id']}"
+        fresh = get(run_path)
+        if (fresh.get("id") != run["id"] or pull_run_identity(fresh, repo) != identity
+                or fresh.get("status") != "completed" or fresh.get("conclusion") != "cancelled"
+                or fresh.get("updated_at") != run["updated_at"]
+                or not any(at_head(number, sha, fresh=True) for number in numbers)):
+            stats["skipped"]["changed before resume"] += 1
+            continue
+        mutate(run_path + "/rerun", "resumed",
+               f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})")
+        resumed.add((path, sha))
+
+    if not waiting:
+        return
+    queued = listed_runs(get, repo, "event=pull_request&status=queued")
+    for run in sorted(queued.values(), key=lambda run: (when(run["created_at"]), run["id"])):
+        identity = pull_run_identity(run, repo)
+        if identity is None or run.get("status") != "queued":
+            stats["skipped"]["not a queued first-attempt same-repository pull_request run"] += 1
+            continue
+        path, sha, numbers = identity
+        if stats["deferred"] + stats["resumed"] >= limit:
+            raise QueueBudgetExhausted
+        # Recheck everything immediately before the cancellation.
+        run_path = f"/repos/{repo}/actions/runs/{run['id']}"
+        fresh = get(run_path)
+        if (fresh.get("id") != run["id"] or pull_run_identity(fresh, repo) != identity
+                or fresh.get("status") != "queued"):
+            stats["skipped"]["changed or started before defer"] += 1
+            continue
+        jobs, complete = run_jobs(get, repo, run["id"])
+        if not complete or not jobs or not all(
+                job.get("status") == "queued" and never_started(job) for job in jobs):
+            stats["skipped"]["a job has started"] += 1
+            continue
+        if not all(at_head(number, sha, fresh=True) for number in numbers):
+            stats["skipped"]["head moved or pull request closed"] += 1
+            continue
+        mutate(run_path + "/cancel", "deferred",
+               f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})")
+
+
+def priority_summary(stats, apply):
+    minutes = lambda value: f"{value.total_seconds() / 60:.1f} min"
+    wait = "not measured" if stats["wait"] is None else minutes(stats["wait"])
+    skipped = ", ".join(f"{reason} {count}" for reason, count in sorted(stats["skipped"].items()))
+    return (f"Priority: longest merge-group job wait {wait} (defer above {minutes(PRIORITY_WAIT)}, "
+            f"resume unconditionally after {minutes(RESUME_AFTER)}); "
+            f"deferred {stats['deferred']}, resumed {stats['resumed']}"
+            f"{'' if apply else ' (dry run, planned only)'}; "
+            f"skipped {sum(stats['skipped'].values())}{': ' + skipped if skipped else ''}; "
+            f"max defer age {minutes(stats['max_age'])}.")
+
+
+def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, now=None):
     """Cancel only active runs of absent groups with a live, newer replacement.
 
     Invoked by trusted default-branch workflow_run code. Never executes artifacts,
     changes check conclusions, or cancels an extant queue ref. Dry-run is the default.
+    With `priority`, the same pass and budget then defer or resume pull_request runs
+    (prioritise_pull_runs).
     """
     trigger = event.get("workflow_run", {})
     if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
@@ -575,10 +762,11 @@ def cleanup_retired_groups(event, repo, get, post, apply=False):
             or not isinstance(trigger.get("head_branch"), str)
             or not QUEUE_REF.fullmatch(trigger["head_branch"])):
         return ["Not a same-repository main queue CI activity; no cleanup."]
-    class BudgetExhausted(Exception):
-        pass
-
-    reads, cancellations = 0, 0
+    BudgetExhausted = QueueBudgetExhausted
+    reads, cancellations, cancelled = 0, 0, set()
+    stats = {"wait": None, "deferred": 0, "resumed": 0, "skipped": Counter(),
+             "max_age": timedelta(0)}
+    priority_lines = []
     deadline = time.monotonic() + QUEUE_SECONDS
     raw_get = get
 
@@ -630,6 +818,7 @@ def cleanup_retired_groups(event, repo, get, post, apply=False):
                     continue
                 post(run_path + "/cancel")  # normal cancellation only; never retry a mutating POST
                 cancellations += 1
+                cancelled.add(old["id"])
                 lines.append(f"{where}: cancellation requested; terminal state not yet observed.")
                 confirmed = get(run_path)
                 if (queue_identity(confirmed, repo) != identity or confirmed.get("id") != old["id"]
@@ -637,9 +826,14 @@ def cleanup_retired_groups(event, repo, get, post, apply=False):
                     raise ValueError("the cancelled run changed identity or attempt")
                 if confirmed.get("status") == "completed":
                     lines[-1] = f"{where}: terminal conclusion {json.dumps(confirmed.get('conclusion'))}."
+        if priority:
+            prioritise_pull_runs(get, post, repo, [run for run in runs if run["id"] not in cancelled],
+                                 now or datetime.now(timezone.utc), apply,
+                                 QUEUE_CANCEL_LIMIT - cancellations, stats, priority_lines)
     except BudgetExhausted:
         lines.append("Cleanup budget reached; remaining candidates are deferred to the next CI activity.")
-    return lines or ["No active run had both an absent ref and a verified newer replacement."]
+    lines = lines or ["No active run had both an absent ref and a verified newer replacement."]
+    return lines + priority_lines + ([priority_summary(stats, apply)] if priority else [])
 
 
 def main(argv=()):
@@ -654,7 +848,8 @@ def main(argv=()):
             event = json.load(handle)
         get, post = client(os.environ["GH_TOKEN"])
         if args.cleanup_retired_groups:
-            lines = cleanup_retired_groups(event, os.environ["REPO"], get, post, apply=args.apply)
+            lines = cleanup_retired_groups(event, os.environ["REPO"], get, post,
+                                           apply=args.apply, priority=True)
         else:
             with open(CATALOGUE, "rb") as handle:
                 watched = gate_workflows(tomllib.load(handle))

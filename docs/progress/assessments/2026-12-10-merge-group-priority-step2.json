@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/merge-group-priority-step2-20261210",
+  "task": "Keep not-yet-started pull_request runs out of the runner pool while merge-group jobs wait, through the existing retired merge-group cleanup pass and its shared budget",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. CI maintenance only. The existing cleanup entrypoint now also measures the longest queued, never-started merge-group job wait. Above five minutes it cancels (defers) queued first-attempt same-repository pull_request runs with zero started jobs at the current head of an open pull request, oldest first, after re-reading the run, its jobs and the pull request immediately before each cancellation. Resumption is stateless: a cancelled, never-started first attempt at the current head of an open pull request is re-run once no merge-group job waits longer than five minutes, or unconditionally after thirty minutes, unless another non-cancelled run of the same workflow already decides that head. Deferrals and resumptions share the existing 20-mutation, 160-read and 120-second budget; dry-run reports plans without mutation, and any API error or exhausted budget stops further mutation. A cancelled run is never treated as passing. Fake-API unit tests only; no hosted run, native result, criterion acceptance or measured queue speedup is claimed. Gate selection and existing acceptance requirements remain unchanged."
+}
