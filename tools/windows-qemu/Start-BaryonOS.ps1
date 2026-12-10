@@ -111,18 +111,19 @@ New-Item -ItemType Directory -Path $state -Force | Out-Null
 $vars = Join-Path $state "OVMF_VARS.fd"
 $volume = Join-Path $state "volume.img"
 $varsTemplate = Join-Path $bundle "OVMF_VARS.template.fd"
-if (-not (Test-Path -LiteralPath $vars -PathType Leaf)) {
-    Copy-Item -LiteralPath $varsTemplate -Destination $vars
-} else {
-    $store = Update-BaryonOSVarStore -Path $vars -Template $varsTemplate
-    if ($store.Reset) { Write-Output $store.Message } elseif ($store.Message) { Write-Warning $store.Message }
-}
-if (-not (Test-Path -LiteralPath $volume -PathType Leaf)) {
-    Copy-Item -LiteralPath (Join-Path $bundle "volume.empty.img") -Destination $volume
-}
-
+$lock = Lock-BaryonOSState -Path $state
 Push-Location $bundle
 try {
+    if (-not (Test-Path -LiteralPath $vars -PathType Leaf)) {
+        Copy-Item -LiteralPath $varsTemplate -Destination $vars
+    } else {
+        $store = Update-BaryonOSVarStore -Path $vars -Template $varsTemplate
+        if ($store.Reset) { Write-Output $store.Message } elseif ($store.Message) { Write-Warning $store.Message }
+    }
+    if (-not (Test-Path -LiteralPath $volume -PathType Leaf)) {
+        Copy-Item -LiteralPath (Join-Path $bundle "volume.empty.img") -Destination $volume
+    }
+
     $acceleratorArgument = if ($selection.Name -eq "whpx") { "whpx" } else { "tcg,thread=single" }
     $arguments = @(
         "-L", ".",
@@ -167,4 +168,5 @@ try {
     }
 } finally {
     Pop-Location
+    $lock.Dispose()
 }
