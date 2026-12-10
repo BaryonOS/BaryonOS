@@ -1,5 +1,7 @@
 # AUDIT-01 — architectuur, vertrouwensgrenzen en interfaces
 
+*Redactionele noot (ADR-PRODUCT-NAME-20261209): de huidige zichtbare productnaam is "Baryon OS"; het citaat hieronder behoudt de oorspronkelijke tekst.*
+
 **Bronmetadata:** primaire repositorybron: *Nieuw OS — “Add OS specialist
 agent profiles”*, auteur/organisatie S.W.J.B.M. van Ieperen, 3 november 2026,
 commit `beafdedfc188154fe7285848fbd411e651013f54`
@@ -91,7 +93,7 @@ OSDev-community, revisie 29930 (25 januari 2026), W001411,
 https://wiki.osdev.org/index.php?title=Microkernel&oldid=29930.
 Zij illustreert alleen de ontwerples dat userspacediensten herstel niet gratis
 maken (lokale snapshot, bronregels 4-12). Dit is geen normatief
-hardwarebewijs of veiligheidsbewijs voor Nieuw OS.
+hardwarebewijs of veiligheidsbewijs voor Baryon OS.
 
 ## 3. Interfaces, toestand en fouten
 
