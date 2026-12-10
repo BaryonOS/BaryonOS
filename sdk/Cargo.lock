@@ -628,7 +628,6 @@ name = "volume-core"
 version = "0.1.0"
 dependencies = [
  "catalog-core",
- "keyring-core",
 ]
 
 [[package]]
