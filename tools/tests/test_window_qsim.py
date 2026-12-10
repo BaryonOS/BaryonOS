@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest import mock
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build
@@ -95,7 +95,7 @@ class WindowQsimOracle(unittest.TestCase):
 
     def test_live_serial_poll_tolerates_only_a_truncated_final_character(self):
         # Decoding only: a system temp folder, with the checkout-path guard stubbed out.
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(runner, "private_path", lambda path, **_: path):
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(runner, "private_path", lambda path, **_: path):
             path = Path(folder) / "serial.txt"
             path.write_bytes("M1:PASS\n".encode() + "\u2713".encode()[:2])
             self.assertEqual(runner.serial(path, live=True), "M1:PASS\n")
