@@ -161,6 +161,10 @@ pub extern "C" fn _start() -> ! {
             fail(14)
         }
         let n = length - HEADER;
+        // A reply longer than requested is a protocol error, not a buffer overrun.
+        if n > usize::from(max) {
+            fail(15)
+        }
         received[have..have + n].copy_from_slice(&reply[HEADER..length]);
         have += n;
         if n == 0 {

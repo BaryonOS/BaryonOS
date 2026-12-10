@@ -144,6 +144,15 @@ fn main() {
             }
         }
     };
+    // Count probes for QEMU's whole run, not only until the exchange ends: LOG.stop
+    // appears once QEMU has exited, so no probe can arrive after the final drain.
+    while !stop.exists() && Instant::now() < deadline {
+        if prober.accept().is_ok() {
+            probe_connections += 1;
+        } else {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
     while prober.accept().is_ok() {
         probe_connections += 1;
     }
