@@ -13,7 +13,7 @@ import json
 import tarfile
 
 BASE = Path(__file__).resolve().parent
-CRATES = ("hayro-0.10.0", "hayro-interpret-0.10.0", "hayro-font-0.6.0")
+CRATES = ("hayro-0.10.0", "hayro-interpret-0.10.0", "hayro-font-0.6.0", "hayro-syntax-0.10.0")
 
 
 def sha256(data: bytes) -> str:

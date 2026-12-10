@@ -14,7 +14,7 @@ before both reviews.
 | Item | Value |
 |---|---|
 | Repository | https://github.com/LaurenzV/hayro |
-| Commit of the three vendored crates (`.cargo_vcs_info.json`) | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
+| Commit of the four vendored crates (`.cargo_vcs_info.json`) | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
 | Licence | `Apache-2.0 OR MIT`; this project selects MIT |
 | Minimum Rust version | 1.92 |
 
@@ -23,15 +23,18 @@ before both reviews.
 | `hayro` 0.10.0 | `6bedb47ffdb2c83fcd15defb207cec51560fdc3bb00a69b971d367bb0756a4c5` | 18 |
 | `hayro-interpret` 0.10.0 | `dfbe7770c59913e595be4ac3b3b05b1330d3dd9a36506f79aa38f6d42bf87d5b` | 60 |
 | `hayro-font` 0.6.0 | `7280853684e279fa21a972f6d7da39df7a4833a055c27fa5af95412b721a6c08` | 45 |
+| `hayro-syntax` 0.10.0 | `c55fe29b7de834c2dd0f248c06ac6f2d67e6943ddfecfc409bdba7d58fdc4f9e` | 59 |
 
-Only these three crates are vendored, because only they lack `no_std`
-support. The other `hayro-*` crates support `no_std` through features and stay
+`hayro`, `hayro-interpret` and `hayro-font` are vendored because they lack
+`no_std` support. `hayro-syntax` supports `no_std`, but is vendored as a fourth
+fork crate for the decode budget and the filter-output cap (B's GO on #1064);
+its archive checksum equals the one it had as a registry dependency. The other
+`hayro-*` crates support `no_std` through features and stay
 registry dependencies with exact `=` pins. Their provenance, from each archive's
 `.cargo_vcs_info.json`, is not uniform:
 
 | Registry crate | crates.io archive SHA-256 | VCS commit |
 |---|---|---|
-| `hayro-syntax` 0.10.0 | `c55fe29b7de834c2dd0f248c06ac6f2d67e6943ddfecfc409bdba7d58fdc4f9e` | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
 | `hayro-cmap` 0.1.2 | `06be914cba56425c59b792fcfbb8af6ffa1e9c75c8bdb0fbca56037459c182e3` | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
 | `hayro-postscript` 0.2.0 | `bc2d80da85f31c3fdc0366431f44cfd645a9da1e242ed1f4a61f213d9765660f` | **`3f3825c3e50bb41ed6ec6c3f4b6007978bd13def`** |
 | `hayro-ccitt` 0.6.0 | `7386a71562102ab9cdf8c0d48b30112f0fcd44660539c6b671a1d48a91c58833` | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
@@ -191,7 +194,7 @@ is 64 MiB of RGBA8. Every guarded buffer holds at most 4 bytes per pixel.
 - **Why a counter and not the nesting limits.** hayro-interpret allows 50 nested patterns or Type3 glyphs, so its nesting limits do not bound the total. The count is cumulative rather than live: the vello command list keeps every mask and paint referenced until the final render, so the cumulative total is never below the live total. Child renderers share the top-level `GlobalState`, and with it the count.
 - **Tiling cells.** hayro sizes a tiling cell from the visible area, so a cell does not grow past the page.
 - **How refusals reach the consumer.** `RenderCache::take_refusals` returns the counts since the last call; `render_page` returns them with the pixmap. Nothing is dropped silently and no refusal panics.
-- **Open: decoder and filter allocations.** The image decoders (DCT, JPX, JBIG2, CCITT) and the stream filters allocate inside `hayro-syntax` before any of these checks run. The 64 MiB decode budget and the per-stream filter-output cap need `hayro-syntax` as a fourth fork crate; that is the next commit, with its own lock change.
+- **Open: decoder and filter allocations.** The image decoders (DCT, JPX, JBIG2, CCITT) and the stream filters allocate inside `hayro-syntax` before any of these checks run. The 64 MiB decode budget and the per-stream filter-output cap go into the `hayro-syntax` fork, vendored pristine first (its own lock change) and patched in the commit after it.
 - **Open: process quota and caches.** The PDF process quota (512 MiB, a backstop) and a bound on caches that live across renders are also open.
 
 ## Tests without `std`

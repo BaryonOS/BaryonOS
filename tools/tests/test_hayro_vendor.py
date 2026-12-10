@@ -130,7 +130,7 @@ class HayroVendor(unittest.TestCase):
         # B condition C2: no hayro crate may come from a registry.
         lock = tomllib.loads((BASE / "Cargo.lock").read_text())
         packages = {package["name"]: package for package in lock["package"]}
-        for name in ("hayro", "hayro-interpret", "hayro-font"):
+        for name in ("hayro", "hayro-interpret", "hayro-font", "hayro-syntax"):
             self.assertIn(name, packages)
             self.assertNotIn("source", packages[name], name)
         for name in ("pic-scale", "pxfm", "moxcms", "png", "rayon", "zlib-rs", "memchr"):
@@ -143,6 +143,7 @@ class HayroVendor(unittest.TestCase):
                 "hayro": "vendor/hayro-0.10.0",
                 "hayro-interpret": "vendor/hayro-interpret-0.10.0",
                 "hayro-font": "vendor/hayro-font-0.6.0",
+                "hayro-syntax": "vendor/hayro-syntax-0.10.0",
             },
         )
 

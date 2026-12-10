@@ -18,6 +18,7 @@ hayro = { version = "=0.10.0", default-features = false }
 hayro = { path = "vendor/hayro-0.10.0" }
 hayro-interpret = { path = "vendor/hayro-interpret-0.10.0" }
 hayro-font = { path = "vendor/hayro-font-0.6.0" }
+hayro-syntax = { path = "vendor/hayro-syntax-0.10.0" }
 
 [profile.release]
 panic = "abort"
