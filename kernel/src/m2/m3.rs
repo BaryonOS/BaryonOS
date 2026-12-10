@@ -2559,7 +2559,9 @@ fn event(source: *const u64) -> *const u64 {
         #[allow(unused_variables)]
         let supervisor_call = false;
         #[cfg(feature = "display-input")]
-        let supervisor_call = supervisor_call || matches!(number, 0x80..=0x84);
+        let supervisor_call = supervisor_call
+            || matches!(number, 0x80..=0x84)
+            || cfg!(feature = "session-xhci-hid") && number == 0x85;
         #[cfg(feature = "native-supervisor")]
         if matches!(number, 0x30 | 0x50..=0x52) {
             let (rax, rdx) = supervisor::syscall(state, current, number, args);
@@ -2637,7 +2639,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "display-input")]
-        if matches!(number, 0x80..=0x84) {
+        if matches!(number, 0x80..=0x84) || cfg!(feature = "session-xhci-hid") && number == 0x85 {
             let (rax, rdx) = if number <= 0x81 {
                 display::syscall(state, current, number, args)
             } else {
