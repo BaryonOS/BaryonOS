@@ -45,7 +45,7 @@ class ProbeArtifact(unittest.TestCase):
         self.assertEqual(self.plan['entry'], 0x40000000)
         self.assertEqual(len(self.plan['segments']), 2)
         self.assertEqual(self.text['address'], 0x40000000)
-        self.assertEqual(self.data['address'], 0x40010000)
+        self.assertEqual(self.data['address'], 0x40020000)
         self.assertEqual((self.data['filesz'], self.data['memsz']), (32, 32))
         self.assertEqual(self.raw[self.data['offset']:self.data['offset'] + 32], bytes(32))
         self.assertLessEqual(self.text['memsz'], 4096)
@@ -142,7 +142,7 @@ class ProbeArtifact(unittest.TestCase):
                        ('<Q', self.phoff + 56 + 24, 0x40000200)])
 
     def test_rejects_entry_in_data_outside_image_or_rx_bss(self):
-        for entry in [0, 0x40010000, 0x60000000]:
+        for entry in [0, 0x40020000, 0x60000000]:
             with self.subTest(entry=entry):
                 self.rejected([('<Q', 24, entry)])
         self.rejected([('<Q', self.phoff + 40, self.text['filesz'] + 1),

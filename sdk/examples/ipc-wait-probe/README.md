@@ -11,7 +11,7 @@ A successful build/host test is **not native runtime evidence**.
 Initial source baseline: `2a596f4df94573a9a8d74e9cbef668dedc30cf38`,
 branch `simon/native-test-version`. The probe reuses
 `../materiaal/linker.ld`: RX entry at `0x40000000`, private RW startup at
-`0x40010000`, separate R/RW/RX segments. `_start` executes `cld`, checks
+`0x40020000`, separate R/RW/RX segments. `_start` executes `cld`, checks
 SysV entry `RSP % 16 == 8` and jumps to Rust without an additional return address.
 `support.rs` follows the existing scalar/volatile memory intrinsics.
 
@@ -20,7 +20,7 @@ SysV entry `RSP % 16 == 8` and jumps to Rust without an additional return addres
 ## Startup contract
 
 All numbers below are **byte offsets of u64 words** from the
-private data base address `0x40010000`, not word indices.
+private data base address `0x40020000`, not word indices.
 
 | Offset | Kernel input |
 |---|---|
@@ -92,7 +92,7 @@ the deadline. A successful SEND is never repeated.
 1. **Negative tests (role0, phase1).** Raw `0x22` checks count17/MAX,
    count0 with a nonzero pointer, each reserved argument and a deadline beyond
    the horizon: `-1`. A null pointer, a kernel pointer and a 16-byte record crossing
-   the startup page boundary at `0x40010ff8`: `-3`. Interests0/3/MAX:
+   the startup page boundary at `0x40020ff8`: `-3`. Interests0/3/MAX:
    `-1`. RECV on own SEND-only: `-5`. Ready SEND followed by handle0
    must still return `-4`; ready SEND followed by unauthorized RECV must still
    return `-5`. Both array orders are tested. Count0 with an expired
