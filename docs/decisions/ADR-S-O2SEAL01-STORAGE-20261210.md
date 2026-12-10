@@ -55,7 +55,7 @@ under the existing T5f-1 read-only grant and written only by init.
      keeps no restorable version (RESTORE answers `NotFound`). With the
      general `HISTORY = 2`, the worst case would be 24 chunks.
    - **Reserved pool of 12 chunks:** 8 committed chunks plus 4 for the
-     copy-on-write replacements of one commit (`TRANSACT_MAX = 4`). Domain 2
+     copy-on-write replacements (one per record). Domain 2
      does not use the shared `QUOTA = 40`: with three domains at 40 chunks,
      `GUARANTEED_FREE = CHUNKS - (DOMAINS - 1) * QUOTA` becomes negative and
      the compile-time assertion in `services/volume/src/archive.rs` fails.
@@ -63,32 +63,49 @@ under the existing T5f-1 read-only grant and written only by init.
      `CHUNKS` from 64 to 76, so the quota of domains 0 and 1 and
      `GUARANTEED_FREE = 24` (a 16-chunk document still fits) stay unchanged.
      A full domain 0 or 1 therefore cannot make a re-seal fail with `Full`.
-3. **Power-loss-safe transition.** A generation commit is the existing
-   one-domain atomic patch: every precondition is checked before a single
-   table write, and the new table copy is published after the COMMIT
-   barrier. It covers at most `TRANSACT_MAX = 4` records. Every step in B's
-   item 4 must fit that limit; a step that needs more would require a
-   versioned wire change, which this record does not propose. A crash leaves
-   either the previous generation or the complete new one. B's ADR defines
-   the transition order; the storage steps of a rotation are:
-   1. one domain-2 commit writes the new set into the free slots (4 records,
-      8 of 12 chunks in use);
+3. **Power-loss-safe transition.** The volume has no atomic multi-object
+   content write: TRANSACT carries only META, DELETE and PURGE, and COMMIT
+   publishes one object's staged content. This record proposes no wire change.
+   A set is therefore written by staging and published by a marker:
+   - Each record of a new set is one ordinary COMMIT into a free slot (a new
+     object, so no copy-on-write chunk; 8 of 12 chunks in use once the set is
+     complete). `O2STATE01` is written last and is the publication marker. It
+     carries the content checksums (`content_sum`, reported by STAT) of the
+     other three records of its set and `d1_revision` (below).
+   - A set is complete only if its `O2STATE01` exists and the three other
+     slots hold exactly the recorded checksums. An incomplete set is never
+     used: before anything else, a boot or a new rotation deletes it (one
+     TRANSACT of at most 4 `SUB_DELETE`s). A crash during staging therefore
+     leaves the previous complete set in force.
+   - Each single COMMIT and each TRANSACT is the existing one-domain atomic
+     patch (every precondition checked before one table write, the new table
+     copy published after the barrier), so every step leaves either its
+     previous or its complete new state.
+
+   B's ADR defines the transition order; the storage steps of a rotation are:
+   1. stage the new set into the free slots, `O2STATE01` last;
    2. one domain-1 COMMIT of the new key-state export with expected
-      revision r+1; a `Stale` reply aborts the rotation and the new set is
-      deleted;
+      revision r; the committed version's content revision is r+1. A
+      `Stale` reply aborts the rotation and the new set is deleted;
    3. a PURGE of the domain-1 key-state object's history (a separate
-      request: TRANSACT carries only META, DELETE and PURGE);
-   4. promotion: one domain-2 commit of 4 `SUB_DELETE`s of the old set. It
-      needs no copy-on-write chunks.
+      request);
+   4. promotion: one TRANSACT of 4 `SUB_DELETE`s of the old set. It needs no
+      copy-on-write chunks.
+
+   **Selection uses the content revision.** `O2STATE01.d1_revision` is the
+   content revision of the domain-1 export the set belongs to: the revision
+   recorded in the current version when it was committed (STAT reply bytes
+   72..80, `Version.revision`). PURGE and META increase the object revision
+   but leave the current version's content revision unchanged, so a crash
+   after step 3 still selects the new set. With two complete sets present,
+   init uses the newer set only if its `d1_revision` equals that content
+   revision, and otherwise the older set; AEAD stays the authenticity check.
    A resumed step 4 first runs the PURGE if the domain-1 history is not
-   empty. While two sets exist, the only domain-1 COMMIT the service accepts
-   for the key-state object is the rotation's export at r+1; any other
-   domain-1 key-state write is refused (`Busy`, no state change), so no
-   ordinary commit can move the revision onto or past `d1_revision`. A boot
-   with two sets resumes or aborts the rotation before any other domain-1
-   write. With two sets present, init uses the newer set only if its
-   `O2STATE01.d1_revision` equals the current domain-1 revision; the domain-1
-   revision is public table metadata, and AEAD stays the authenticity check.
+   empty. While two sets exist (complete or being staged), the only domain-1
+   COMMIT the service accepts for the key-state object is the rotation's
+   export; any other domain-1 key-state write is refused (`Busy`, no state
+   change). A boot with two sets resumes or aborts the rotation before any
+   other domain-1 write.
 4. **Access.**
    - Read before UNLOCK: the T5f-1 service-enforced domain limit widens from
      domain 1 to domains 1 and 2. The kernel grant stays one read-only grant
@@ -103,12 +120,18 @@ under the existing T5f-1 read-only grant and written only by init.
      other ingress that names domain 2 gets `Access`, changes no state and is
      counted.
    - Domains 0 and 1 keep their current rules.
-5. **Format.** Adding a domain changes `OBJECTS` and therefore
-   `TABLE_SECTORS`. That is a format change: it goes through the existing
-   version-gated upgrade path (catalog v2 upgrade and SEAL v2, S09 W2/W3, with
-   the A1 anti-rollback floor), never by reinterpreting a version-1 volume in
-   place. A volume without domain 2 mounts as before, and O2 stays unavailable
-   on it (fail closed, no silent creation).
+5. **Format.** Adding a domain changes `OBJECTS`, and therefore
+   `TABLE_SECTORS`, the position of the second table copy and `DATA_START`;
+   table recovery reads those positions from build-time constants. The
+   destination catalog upgrade (S09 W2/W3) does not cover the volume table, so
+   this record does not rely on it. The domain-2 layout is available only on
+   a **newly provisioned volume** in the keystate profile; its table header
+   carries a new layout version, and a build that does not know a layout
+   version refuses to mount it (`Corrupt`, no write). An existing two-domain
+   volume keeps mounting as before, and O2 stays unavailable on it (fail
+   closed, no silent creation). An in-place, crash-safe volume-layout
+   migration for existing installations is a separate S item with its own
+   ADR; it is not decided here.
 6. **Scrub on free (revocation).** Every chunk freed in domain 2 (DELETE,
    promotion and COMMIT replacements, such as the old `O2SEAL02` after a
    secret change) and every chunk freed from the domain-1 key-state object
@@ -142,7 +165,12 @@ under the existing T5f-1 read-only grant and written only by init.
 | App, guest or NAS ingress names domain 2 | `Access`, no state change, counted |
 | Write to domain 2 before T5f-2 | refused (read-only grant) |
 | Domain 0 full, then re-seal commit to domain 2 | succeeds (reserved chunks) |
-| Domain-2 generation commit with more than `TRANSACT_MAX` records | `Invalid`, no table write |
+| Crash while staging a new set (before or after some records, before `O2STATE01`) | previous complete set stays current; the incomplete set is deleted before any other domain-2 write |
+| `O2STATE01` present but another slot's checksum differs | set incomplete, never used, deleted |
+| Crash after the PURGE (step 3), before promotion | object revision moved, content revision unchanged; the new set is selected and step 4 resumes |
+| Domain-1 export committed, then META on the key-state object | content revision unchanged; selection unchanged |
+| Existing two-domain volume under a domain-2 build | mounts as before, O2 unavailable |
+| Domain-2 volume under a build without that layout version | `Corrupt`, no write |
 | A ninth object or a record over 1 KiB in domain 2 | refused, domain 2 unchanged |
 | Domain 0/1 large-document bound in the domain-2 format | unchanged (`GUARANTEED_FREE = 24`) |
 | Power loss between the pending commit and the promotion | old current object stays valid, and the pending object is re-verified on boot |
@@ -157,7 +185,6 @@ under the existing T5f-1 read-only grant and written only by init.
 | Domain-1 key-state COMMIT evicts the oldest version; raw image read afterwards | the evicted chunk reads as zeros |
 | Commit while the scrub list cannot take its freed chunks | `Busy`, no table write, until the retry empties the list |
 | Volume without domain 2 asks for O2 state | `NotFound`/unavailable, fail closed, no creation |
-| Version-1 volume mounted by a domain-2 build | upgrade path only, refused otherwise |
 
 ## Not decided here
 
@@ -168,9 +195,9 @@ authorization (B, K), the update and recovery flow (R), and the recovery UI (U).
 
 **Rollback:** until acceptance, withdraw this record; no code or format depends
 on it. After implementation, the layout is confined to the keystate profile, so
-rollback means dropping that profile's domain-2 format version through the
-version-gated upgrade path. A domain-2 volume is never mounted by an older
-build (anti-rollback floor), and O2 then stays unavailable (fail closed).
+rollback means re-provisioning without the domain-2 layout; there is no
+downgrade path. A domain-2 volume is refused by a build that does not know
+its layout version, and O2 then stays unavailable (fail closed).
 
 ## Consequences
 
