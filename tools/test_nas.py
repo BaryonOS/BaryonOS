@@ -248,7 +248,7 @@ def safe_serial_evidence(serial: str) -> str:
         "NAS:CASE:RECOVER_OTHER_USER:PASS", "NAS:OVERVIEW_GRANT:PASS",
         "NAS:SCREEN_REFUSED:PASS", "NAS:SCREEN_DONE:PASS", "NAS:SCREEN_SESSION:PASS",
         "NAS:CASE:OVERVIEW:PASS", "NAS:CASE:OVERVIEW_UNBOUND:PASS",
-        "NAS:CASE:INVITE_REFUSAL:PASS", "NAS:KEY_CUSTODY:PASS",
+        "NAS:CASE:INVITE_REFUSAL:PASS", "NAS:KEY_CUSTODY:PASS", "NAS:RECOVERY_OFFLINE:PASS",
     }
     failures = {
         "REPLAY_INPUT_ZERO", "REPLAY_INPUT", "REPLAY_INPUT_IN_NORMAL",
@@ -260,7 +260,7 @@ def safe_serial_evidence(serial: str) -> str:
         "SESSION_ISSUE_CLOSED", "SESSION_OBSERVE", "SESSION_BOOTSTRAP", "SESSION_TARGET",
         "ENGINE_CLEANUP", "REFUSAL_EXITED", "SESSION_REFUSAL", "REFUSAL_UNRUN", "CLIENT_AUTHORITY",
         "SCREEN_PID_ORDER", "SCREEN_REGISTER", "OVERVIEW_GRANT", "SCREEN_RESULT",
-        "SCREEN_SESSION", "KEY_CUSTODY", "KEY_SERVICE_STATE",
+        "SCREEN_SESSION", "KEY_CUSTODY", "KEY_SERVICE_STATE", "KEY1_DEMUX", "RECOVERY_EXIT_ORDER",
     }
     number = re.compile(
         r"NAS:(?:ADMIN_PID|GUEST_PID|ROLE_SLOT|RPC_OK|RPC_ERRORS|RIGHTS_DENIED|"
@@ -331,7 +331,8 @@ def evaluate(case, serial, raw_exit, timed_out):
               "offline": ("NAS:MANIFEST:PASS", "NAS:NAS_OFFLINE:PASS"),
               "resume": ("NAS:MANIFEST:PASS",),
               "revoke_interrupt": ("NAS:MANIFEST:PASS", "NAS:REVOKE_INTERRUPTED:PASS"),
-              "revoke_repair": ("NAS:MANIFEST:PASS",),
+              # P02 step 3b (c): the kernel reaps the waiting recovery principal.
+              "revoke_repair": ("NAS:MANIFEST:PASS", "NAS:RECOVERY_OFFLINE:PASS"),
               "fault_purge": ("NAS:MANIFEST:PASS", "NAS:VOLUME_FAULT:PASS"),
               "fault_commit": ("NAS:MANIFEST:PASS", "NAS:VOLUME_FAULT:PASS"),
               **{refusal: ("NAS:MANIFEST:PASS", "NAS:ADMIN_REFUSED:PASS") for refusal in REFUSAL},
@@ -361,7 +362,7 @@ def evaluate(case, serial, raw_exit, timed_out):
                                       "NAS:REPLAY_", "NAS:GUEST_OFFLINE:", "NAS:PURGE_",
                                       "NAS:NAS_OFFLINE:", "NAS:REVOKE_", "NAS:VOLUME_",
                                       "NAS:SESSION_", "NAS:ADMIN_REFUSED:", "NAS:OVERVIEW_",
-                                      "NAS:SCREEN_", "NAS:KEY_"))]
+                                      "NAS:SCREEN_", "NAS:KEY_", "NAS:RECOVERY_"))]
     if controlled != list(expected):
         raise ValueError("NAS marker sequence differs")
     numbers = []

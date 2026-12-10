@@ -115,6 +115,15 @@ const ROLE_COUNT: usize = if SCREEN_STAGE { 4 } else { 3 };
 /// RECV). Only the stages whose guest runs the main flow send one KEY1 STATUS.
 const KEY1_WORDS: [u64; 5] = [576, 584, 592, 600, 608];
 const GUEST_KEY1: bool = NORMAL || RECOVER || REPAIR || REVOKE_REPAIR || SCREEN_STAGE;
+/// Step 3b (b), repair stage: the recovery principal queues blobs on the
+/// guest's shared RECV outside any custody operation before the KEY1 reply;
+/// the guest must still accept that reply and drop at least one blob.
+const KEY1_FLOOD: bool = REPAIR;
+/// Step 3b (c), revoke-repair stage: the kernel reaps the waiting recovery
+/// principal, then writes guest word 568 (`NAS_EXITED` semantics); the guest
+/// must refuse the KEY1 reply as stale.
+const RECOVERY_EXIT: bool = REVOKE_REPAIR;
+const RECOVERY_EXITED: u64 = 568;
 /// Recovery principal word 40 while it waits on its blob channel.
 const RECOVERY_WAITING: u64 = 5;
 /// Key Service evidence words (its own layout): state (1 = Ready) and the
@@ -933,7 +942,17 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
         // K conditions 1-5, B-P02-1..3: exactly one KEY1 reply accepted on
         // the shared RECV and, with no fault injected, nothing dropped.
         let key1 = KEY1_WORDS.map(|offset| word(s, GUEST, offset));
-        require(key1 == [u64::from(GUEST_KEY1), 0, 0, 0, 0], b"KEY1_DEMUX");
+        let [accepted, unknown, shape, blob, stale] = key1;
+        require(
+            if KEY1_FLOOD {
+                accepted == 1 && unknown == 0 && shape == 0 && blob >= 1 && stale == 0
+            } else if RECOVERY_EXIT {
+                key1 == [0, 0, 0, 0, 1] && word(s, GUEST, RECOVERY_EXITED) == 1
+            } else {
+                key1 == [u64::from(GUEST_KEY1), 0, 0, 0, 0]
+            },
+            b"KEY1_DEMUX",
+        );
     }
     if FAULT && slot == NAS {
         // Only the fixture exit after exactly one injected volume `Io`; a NAS
@@ -1060,6 +1079,22 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         serial::write(b"NAS:SCREEN_REFUSED:PASS\n");
         screen_done(s);
     }
+    if RECOVERY_EXIT
+        && s.processes[RECOVERY].status != Status::Dead
+        && word(s, RECOVERY, 40) == RECOVERY_WAITING
+    {
+        // Only once it waits, and before the guest has seen any exit word.
+        require(
+            word(s, RECOVERY, 240) == 0
+                && word(s, GUEST, RECOVERY_EXITED) == 0
+                && evidence().roles[GUEST].is_none(),
+            b"RECOVERY_EXIT_ORDER",
+        );
+        s.processes[RECOVERY].status = Status::Dying;
+        s.cleanup(RECOVERY);
+        put(s, GUEST, RECOVERY_EXITED, 1);
+        serial::write(b"NAS:RECOVERY_OFFLINE:PASS\n");
+    }
     if ROLES[..ROLE_COUNT]
         .iter()
         .any(|slot| evidence().roles[*slot].is_none())
@@ -1158,9 +1193,13 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         s.processes[KEYS].status != Status::Dead
             && word(s, KEYS, KEY_STATE) == 1
             && word(s, KEYS, KEY_ADMIN_SEEN) == 0
-            && s.processes[RECOVERY].status != Status::Dead
-            && word(s, RECOVERY, 40) == RECOVERY_WAITING
-            && word(s, RECOVERY, 240) == 0,
+            && if RECOVERY_EXIT {
+                s.processes[RECOVERY].status == Status::Dead
+            } else {
+                s.processes[RECOVERY].status != Status::Dead
+                    && word(s, RECOVERY, 40) == RECOVERY_WAITING
+                    && word(s, RECOVERY, 240) == 0
+            },
         b"KEY_SERVICE_STATE",
     );
     let (entropy, _, entropy_idle) = keyring::broker_summary();
@@ -1218,8 +1257,10 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     }
     serial::write(b"NAS:SESSION_TARGET:PASS\n");
     for slot in [VOLUME, KEYS, RECOVERY] {
-        s.processes[slot].status = Status::Dying;
-        s.cleanup(slot);
+        if s.processes[slot].status != Status::Dead {
+            s.processes[slot].status = Status::Dying;
+            s.cleanup(slot);
+        }
     }
     let stats = m4::engine().stats();
     require(

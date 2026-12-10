@@ -15,7 +15,9 @@ use nieuw_os_nas_client::{Client as SyncClient, State};
 use nieuw_os_nas_core::{
     Entropy, Error as NasError, NamespaceStatus, Service, Session, Upload, Workspace, TOKEN_BYTES,
 };
-use nieuw_os_nas_probe::shared_recv::{Accepted, Dropped, SharedRecv, KEY1_SIZE, KEY1_TAG};
+use nieuw_os_nas_probe::shared_recv::{
+    Accepted, Dropped, SharedRecv, BLOB_BYTES, BLOB_TAG, KEY1_SIZE, KEY1_TAG,
+};
 use nieuw_os_nas_probe::{
     dispatch, user_principal, volume_transport, Delivery, Frame, Ingress, LocalBinding, NaspRemote,
     Op, RequestContext, SIZE, TAG,
@@ -623,17 +625,15 @@ const KEY1_DROPPED: [(u64, Dropped); 4] = [
     (608, Dropped::Stale),
 ];
 
-/// One KEY1 STATUS round trip. The reply arrives on the shared RECV (word
-/// 528) and is demultiplexed on the kernel-stamped sender PID and the shape
-/// only; the expected PIDs are the kernel-written words 536 and 560.
-fn key_status() {
-    let mut shared =
-        SharedRecv::new(support::word(536), support::word(560)).unwrap_or_else(|| fail(180));
-    let mut request = [0u8; KEY1_SIZE];
-    request[0] = 1; // STATUS, empty body
-    request[4..12].copy_from_slice(&1u64.to_le_bytes());
-    send(SendEndpoint::from_handle(handle(520)), KEY1_TAG, &request).unwrap_or_else(|_| fail(181));
-    let from = ReceiveEndpoint::from_handle(handle(528));
+/// Step 3b (c): kernel-written guest word once it has reaped the recovery
+/// principal (`NAS_EXITED` semantics); only the revoke-repair stage sets it.
+const RECOVERY_EXITED: u64 = 568;
+/// Step 3b (b): blobs the recovery principal queues in the repair stage.
+const FLOOD: usize = 4;
+
+/// Receives one message on the shared RECV and classifies it on the
+/// kernel-stamped sender PID and the shape only.
+fn next(shared: &mut SharedRecv, from: ReceiveEndpoint) -> (Result<Accepted, Dropped>, [u8; 16]) {
     for _ in 0..LIMIT {
         bump(8);
         match native::receive(from) {
@@ -642,34 +642,73 @@ fn key_status() {
                 if caps != 0 {
                     native::close_received_caps(&message).unwrap_or_else(|_| fail(182));
                 }
-                let kind = shared.classify(
-                    message.sender(),
-                    message.tag(),
-                    message.payload().len(),
-                    caps,
-                );
+                let payload = message.payload();
+                let kind = shared.classify(message.sender(), message.tag(), payload.len(), caps);
+                let mut head = [0u8; 16];
                 if kind == Ok(Accepted::Key1) {
-                    let reply = message.payload();
-                    // STATUS | REPLY, request 1, status Ok, 14-byte body.
-                    check(
-                        reply[0] == 0x81
-                            && reply[2..4] == 14u16.to_le_bytes()
-                            && reply[4..12] == 1u64.to_le_bytes()
-                            && reply[12..16] == [0; 4],
-                        183,
-                    );
-                    support::put(KEY1_ACCEPTED, 1);
-                    for (at, kind) in KEY1_DROPPED {
-                        support::put(at, shared.dropped(kind));
-                    }
-                    return;
+                    head.copy_from_slice(&payload[..16]);
                 }
+                return (kind, head);
             }
             Err(error) if error.is_again() => native::yield_now().unwrap_or_else(|_| fail(184)),
             Err(_) => fail(185),
         }
     }
     fail(186)
+}
+
+/// One KEY1 STATUS round trip. The reply arrives on the shared RECV (word
+/// 528) and is demultiplexed on the kernel-stamped sender PID and the shape
+/// only; the expected PIDs are the kernel-written words 536 and 560.
+fn key_status() {
+    let mut shared =
+        SharedRecv::new(support::word(536), support::word(560)).unwrap_or_else(|| fail(180));
+    let from = ReceiveEndpoint::from_handle(handle(528));
+    let mode = support::word(112);
+    if mode == REPAIR {
+        // The first queued blob, outside any custody operation, is dropped.
+        check(next(&mut shared, from).0 == Err(Dropped::Blob), 187);
+    }
+    let exited = mode == REVOKE_REPAIR;
+    if exited {
+        let mut seen = false;
+        for _ in 0..LIMIT {
+            if support::word(RECOVERY_EXITED) == 1 {
+                seen = true;
+                break;
+            }
+            native::yield_now().unwrap_or_else(|_| fail(184));
+        }
+        check(seen, 188);
+        shared.exited(support::word(560));
+    }
+    let mut request = [0u8; KEY1_SIZE];
+    request[0] = 1; // STATUS, empty body
+    request[4..12].copy_from_slice(&1u64.to_le_bytes());
+    send(SendEndpoint::from_handle(handle(520)), KEY1_TAG, &request).unwrap_or_else(|_| fail(181));
+    loop {
+        let (kind, reply) = next(&mut shared, from);
+        if kind == Ok(Accepted::Key1) {
+            // STATUS | REPLY, request 1, status Ok, 14-byte body.
+            check(
+                reply[0] == 0x81
+                    && reply[2..4] == 14u16.to_le_bytes()
+                    && reply[4..12] == 1u64.to_le_bytes()
+                    && reply[12..16] == [0; 4],
+                183,
+            );
+            support::put(KEY1_ACCEPTED, 1);
+            break;
+        }
+        // Fail closed: after the exit the record is stale, so the reply is
+        // refused and no further message is awaited.
+        if exited && kind == Err(Dropped::Stale) {
+            break;
+        }
+    }
+    for (at, kind) in KEY1_DROPPED {
+        support::put(at, shared.dropped(kind));
+    }
 }
 
 fn guest(recover: bool) -> ! {
@@ -1441,8 +1480,16 @@ fn guest_resume(resume: bool) -> ! {
 /// shortcut: it only drains its blob channel and never uses the KEY1 handles;
 /// the 120-byte blob relay and RESTORE_PERSISTENT come in step 3b.
 fn recovery() -> ! {
-    for at in [56, 64, 72] {
+    for at in [56, 64] {
         handle(at);
+    }
+    let to_guest = SendEndpoint::from_handle(handle(72));
+    if support::word(112) == REPAIR {
+        // Step 3b (b): blobs outside any custody operation, queued before the
+        // guest's KEY1 STATUS; FLOOD stays below the queue capacity of 16.
+        for _ in 0..FLOOD {
+            send(to_guest, BLOB_TAG, &[0u8; BLOB_BYTES]).unwrap_or_else(|_| fail(190));
+        }
     }
     let blob = ReceiveEndpoint::from_handle(handle(80));
     support::put(40, RECOVERY_WAITING);
