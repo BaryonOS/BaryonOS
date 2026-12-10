@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build
@@ -63,7 +64,7 @@ class WindowQsimOracle(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exactly once: WINDOW:CLEANUP:PASS"):
             runner.validate_serial(transcript(fields=[], cases=[], cleanup=[],
                                               end=[*runner.SESSION_END, *job, *runner.SESSION_END]))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "Session services never became ready"):
             runner.validate_serial(transcript(ready=[]))
 
     def test_reordered_or_duplicated_cases_are_rejected(self):
@@ -77,11 +78,13 @@ class WindowQsimOracle(unittest.TestCase):
         base = [number("QSIMJOB:SERVICE_PID:", 9), number("QSIMJOB:CLIENT_PID:", 10),
                 number("QSIMJOB:SERVICE_MAX_WORK:", 29312), number("QSIMJOB:SERVICE_PEAK_ARENA:", 2560),
                 number("QSIMJOB:JOB_TICKS:", 42)]
-        for index, value in ((0, 1), (1, 9), (2, 0), (3, 65537), (4, runner.JOB_TIMEOUT_TICKS)):
+        # The client value stays distinct from the service PID 9, so only the identity rule rejects it.
+        for index, value, reason in ((0, 1, "identities"), (1, 11, "identities"), (2, 0, "Missing runtime"),
+                                     (3, 65537, "quota or deadline"), (4, runner.JOB_TIMEOUT_TICKS, "quota or deadline")):
             changed = list(base)
             label = changed[index][:-20]
             changed[index] = number(label, value)
-            with self.subTest(label=label, value=value), self.assertRaises(ValueError):
+            with self.subTest(label=label, value=value), self.assertRaisesRegex(ValueError, reason):
                 runner.validate_serial(transcript(fields=changed))
 
     def test_malformed_number_is_rejected(self):
@@ -91,9 +94,8 @@ class WindowQsimOracle(unittest.TestCase):
                 number("QSIMJOB:SERVICE_PEAK_ARENA:", 1), number("QSIMJOB:JOB_TICKS:", 1)]]))
 
     def test_live_serial_poll_tolerates_only_a_truncated_final_character(self):
-        build_dir = Path(__file__).resolve().parents[2] / "build"
-        build_dir.mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=build_dir) as folder:
+        # Decoding only: a system temp folder, with the checkout-path guard stubbed out.
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(runner, "private_path", lambda path, **_: path):
             path = Path(folder) / "serial.txt"
             path.write_bytes("M1:PASS\n".encode() + "\u2713".encode()[:2])
             self.assertEqual(runner.serial(path, live=True), "M1:PASS\n")
