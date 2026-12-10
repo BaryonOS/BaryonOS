@@ -160,13 +160,15 @@ fn default_source_fingerprints() {
     // all 12 states per viewport, so high contrast must not alter default pixels.
     // U04: the three viewports of 784 logical px or wider changed once, when
     // the editor's Rename/Organize/History row moved off the Tool button.
+    // FR-O03: all six changed once for the Material "Recent verwijderd"
+    // button and the document menu's Verwijderen item.
     let expected = [
-        0x7fe5bc0c2d85f1cd,
-        0x65ea7749dfefb55e,
-        0x449678f8fab2a11f,
-        0x54ad598f37ffa4be,
-        0xbb92471d095c325a,
-        0x92364f6b05d57c7a,
+        0x50bc5d53ef9a7ffd,
+        0x46808e2248e235c0,
+        0x58c62edaf87dcbf7,
+        0xd9579b478ec1d44d,
+        0xaad305ae40833852,
+        0x5d50d16dbaf391a6,
     ];
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {
