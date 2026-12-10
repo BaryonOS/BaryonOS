@@ -24,12 +24,19 @@
 //! let time = certificate_time(Some(ticks));
 //! ```
 //!
-//! Without the TEST-only `test-signed-time-fixture` feature (every product
-//! build), the TEST fixture entry does not exist:
-//! ```compile_fail
-//! use nieuw_os_sdk_runtime::tls_time::test_fixture;
-//! let time = test_fixture::certificate_time(1_796_126_400);
-//! ```
+// Only without the feature: with it the entry exists and the example compiles
+// (the feature-enabled case is tests/tls_time.rs).
+#![cfg_attr(
+    not(feature = "test-signed-time-fixture"),
+    doc = r#"
+Without the TEST-only `test-signed-time-fixture` feature (every product
+build), the TEST fixture entry does not exist:
+```compile_fail
+use nieuw_os_sdk_runtime::tls_time::test_fixture;
+let time = test_fixture::certificate_time(1_796_126_400);
+```
+"#
+)]
 
 use crate::clock::{WallClockQuality, WallClockReading};
 
