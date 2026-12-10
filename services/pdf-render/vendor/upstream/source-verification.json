@@ -55,15 +55,15 @@
     },
     "src/image.rs": {
      "upstream_sha256": "5aeb508084a9c3343aa2992f0c87bc615e0af3c9c872b76fa0a8b929460e0b4f",
-     "local_sha256": "559d05a7d40fdea13687c8a7ec75449ab220e9987ccb922f4e455a19e096c0b6"
+     "local_sha256": "3528e5cd5eec364e463fa2a39247610d724f97dbd1b24f791bd7cd7b52b3abb5"
     },
     "src/lib.rs": {
      "upstream_sha256": "53ff66343c3f76e199c5886399d6f2a73c882611b8da2939584fab8f22811fdd",
-     "local_sha256": "a11920a8240ee914c3929f2364269ce6ae1a761e71e081d03744d211dc4f29cb"
+     "local_sha256": "e3cf3810b35cb5696401676f2b2eae257b5e7bec4f8a570f9dc457a838541fd2"
     },
     "src/mask.rs": {
      "upstream_sha256": "06f9e22d154f4a918cc3d83becfb64148436b33cd809202ec98146a025f520ff",
-     "local_sha256": "bd931730ca2a7d446486acd1c0e3855849ee98b6851cda95f1aea07cf0eb6df4"
+     "local_sha256": "aca1b68a74ff00cbef20b77baa7d5a6f0c2920a886eb786db035ee546c9a5c58"
     },
     "src/paint.rs": {
      "upstream_sha256": "5242dbd5f1aa2a3035584a05301a22822eabfad72095e3b2e1044f25ffb44d04",
@@ -320,7 +320,7 @@
     },
     "src/x_object/soft_mask.rs": {
      "upstream_sha256": "9a4e4af19a9ecc6d7ded859fe1ede538693bd4d8bbe1ebdc5944c8e7462f87e5",
-     "local_sha256": "02f205b52e36bfb26a411bfe73250046d3e618aeff9412f526c684182626dd15"
+     "local_sha256": "0009e6c9574529b25d253fcc389a4deffaa59903e5a9f0ec70c641526eb34225"
     }
    }
   },
@@ -751,5 +751,5 @@
    }
   }
  },
- "fork_patch_sha256": "faecebfd44a4bb6262edad6c47653038a272075b0bb4eb523c24467ec9e6b1e5"
+ "fork_patch_sha256": "7cbf2bf4d0b62bcc5f15afa437df7922a77bc8bcbaf6e4802b0f4fce715d124c"
 }

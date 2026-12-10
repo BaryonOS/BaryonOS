@@ -46,22 +46,32 @@ static ALLOCATOR: Largest = Largest;
 
 const MIB: usize = 1024 * 1024;
 
-/// A 10×10 page that draws `/Im1` with `cm`, plus the given extra objects (from 5 on).
+/// A 10×10 page that draws `/Im1` with `cm`, plus the given extra objects (from 6 on).
 fn pdf(cm: &str, image: (&str, &[u8]), extra: &[(&str, &[u8])]) -> Pdf {
-    let content = format!("q {cm} cm /Im1 Do Q");
+    let mut objects = vec![image];
+    objects.extend_from_slice(extra);
+    page(
+        &format!("q {cm} cm /Im1 Do Q"),
+        "/XObject << /Im1 5 0 R >>",
+        &objects,
+    )
+}
+
+/// A 10×10 page with `content` and `resources`; `streams` are objects 5, 6, ...
+fn page(content: &str, resources: &str, streams: &[(&str, &[u8])]) -> Pdf {
     let mut objects: Vec<(String, Vec<u8>)> = vec![
         ("<< /Type /Catalog /Pages 2 0 R >>".into(), vec![]),
         ("<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(), vec![]),
         (
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Contents 4 0 R \
-             /Resources << /XObject << /Im1 5 0 R >> >> >>"
-                .into(),
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Contents 4 0 R \
+                 /Resources << {resources} >> >>"
+            ),
             vec![],
         ),
-        (String::new(), content.into_bytes()),
-        (image.0.into(), image.1.to_vec()),
+        (String::new(), content.as_bytes().to_vec()),
     ];
-    for (dict, data) in extra {
+    for (dict, data) in streams {
         objects.push(((*dict).into(), data.to_vec()));
     }
     let mut out = b"%PDF-1.7\n".to_vec();
@@ -164,6 +174,50 @@ fn the_rgb_copy_of_a_one_component_image_is_bounded_too() {
     assert!(largest <= 64 * MIB, "largest allocation {largest} bytes");
     assert_eq!(alpha, 0);
     assert_eq!(refusals.undecoded, 1, "refusal not reported");
+}
+
+#[test]
+fn content_under_a_soft_mask_whose_form_is_refused_is_not_drawn() {
+    // Control: the black fill is drawn without the graphics-state mask.
+    let fill = "0 0 10 10 re f";
+    let (alpha, _, _) = render(&page(fill, "", &[]));
+    assert_eq!(alpha, 255);
+    // An /Alpha soft mask whose /G form decodes past the 64 MiB filter cap (RunLength of
+    // spaces). Upstream dropped the mask and drew the fill; the fork refuses the mask, so
+    // nothing under it is drawn, and reports it.
+    let mut bomb = [129_u8, b' '].repeat(64 * 8192 + 1);
+    bomb.push(128);
+    let form = "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] \
+                /Group << /S /Transparency >> /Filter /RunLengthDecode >>";
+    let resources = "/ExtGState << /GS1 << /SMask << /S /Alpha /G 5 0 R >> >> >>";
+    let (alpha, refusals, _) = render(&page(
+        &format!("/GS1 gs {fill}"),
+        resources,
+        &[(form, &bomb)],
+    ));
+    assert_eq!(alpha, 0, "content drawn without its refused soft mask");
+    assert_eq!(refusals.undecoded, 1, "refusal not reported");
+}
+
+#[test]
+fn a_mixed_resize_is_bounded_in_work_not_only_in_output() {
+    // One axis up, the other down: 1×N drawn 4096 wide and 1 high. The box resize visits
+    // 4096 × N source pixels for a 4096×1 output; the bound is 2^28 = 4096 × 65536.
+    let column = |rows: u32| {
+        let dict = format!(
+            "<< /Type /XObject /Subtype /Image /Width 1 /Height {rows} \
+             /ColorSpace /DeviceGray /BitsPerComponent 1 >>"
+        );
+        render(&pdf("4096 0 0 1 0 0", (&dict, &[0]), &[])).1
+    };
+    assert_eq!(
+        column(65537),
+        Refusals {
+            images: 1,
+            ..Refusals::default()
+        }
+    );
+    assert_eq!(column(1024), Refusals::default());
 }
 
 #[test]

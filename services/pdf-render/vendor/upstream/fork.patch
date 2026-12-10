@@ -253,7 +253,7 @@
          }
  
          let mut quality = if interpolate {
-@@ -140,22 +214,17 @@
+@@ -140,22 +214,25 @@
          let has_alpha = alpha_data.is_some();
          let mut may_have_transparency = has_alpha;
          let needs_resize = x_scale < 1.0 || y_scale < 1.0;
@@ -277,6 +277,14 @@
 +            quality = ImageQuality::High;
 +        }
 +        let (new_width, new_height) = working_size(img_width, img_height, (x_scale, y_scale));
++        // Fork (limits): bound the resize work as well as its output.
++        if needs_resize
++            && !self
++                .global
++                .resize_fits((img_width, img_height), (new_width, new_height))
++        {
++            return None;
++        }
 +
 +        // Fork (limits): every buffer below is at most `new_width`×`new_height` pixels of
 +        // RGBA8, plus the Type3 border (see `reserve_image`); an image over the budget is
@@ -287,7 +295,7 @@
  
          let mut needs_premultiplication = has_alpha;
          let mut rgba_data = if matches!(&image_data, RenderImageData::Solid(_)) && has_alpha {
-@@ -387,11 +456,24 @@
+@@ -387,11 +464,24 @@
              },
          );
  
@@ -314,7 +322,7 @@
      }
  
      fn draw_pixmap(&mut self, pixmap: Arc<Pixmap>, quality: ImageQuality, transform: Affine) {
-@@ -430,11 +512,15 @@
+@@ -430,11 +520,15 @@
          let (x, y) = x_y_advances(&transform);
          let target_width = (x.length() * image.width() as f64).ceil() as u32;
          let target_height = (y.length() * image.height() as f64).ceil() as u32;
@@ -330,7 +338,7 @@
                          transform *= Affine::scale_non_uniform(
                              stencil.scale_factors.0 as f64,
                              stencil.scale_factors.1 as f64,
-@@ -479,6 +565,13 @@
+@@ -479,6 +573,13 @@
                              }
                              Paint::Pattern(_) => {
                                  let (width, height) = (self.ctx.width(), self.ctx.height());
@@ -344,7 +352,7 @@
                                  let stencil_rect = Rect::new(
                                      0.0,
                                      0.0,
-@@ -537,6 +630,7 @@
+@@ -537,6 +638,7 @@
              hayro_interpret::Image::Raster(r) => {
                  r.with_rgba(
                      |image, alpha| {
@@ -352,7 +360,7 @@
                          let (sx, sy) = image.scale_factors();
                          transform *= Affine::scale_non_uniform(sx as f64, sy as f64);
                          self.ctx.set_transform(transform);
-@@ -545,6 +639,9 @@
+@@ -545,6 +647,9 @@
                      Some((target_width, target_height)),
                  );
              }
@@ -362,7 +370,7 @@
          }
  
          self.ctx
-@@ -569,6 +666,7 @@
+@@ -569,6 +674,7 @@
      }
  }
  
@@ -370,7 +378,7 @@
  fn resize_image_data(
      scaler: &Scaler,
      data: Vec<u8>,
-@@ -613,6 +711,7 @@
+@@ -613,6 +719,7 @@
      }
  }
  
@@ -378,7 +386,7 @@
  fn resize_image_data_impl<const N: usize>(
      scaler: &Scaler,
      data: Vec<u8>,
-@@ -632,6 +731,67 @@
+@@ -632,6 +739,67 @@
              .unwrap();
      let plan = plan(scaler, source_size, target_size).unwrap();
      plan.resample(&src, &mut dst).unwrap();
@@ -446,7 +454,7 @@
      out
  }
  
-@@ -810,3 +970,31 @@
+@@ -810,3 +978,31 @@
  const fn div_255(value: u16) -> u16 {
      (value + 255) >> 8
  }
@@ -534,7 +542,7 @@
  
  pub use hayro_interpret;
  pub use hayro_interpret::hayro_syntax;
-@@ -81,29 +108,125 @@
+@@ -81,29 +108,147 @@
      aliasing_threshold: Option<u8>,
      hinting: bool,
      glyph_caching: bool,
@@ -587,6 +595,20 @@
 +    /// fit `BUDGET_FACTOR` times it. The cap is not the page area: an image larger than the
 +    /// render target (a zoomed crop) is legitimate. A refusal is counted; the caller then
 +    /// skips the image.
++    /// Fork (limits): whether resizing `src` to `dst` stays within the resize work bound;
++    /// an image over it is counted in `Refusals::images`.
++    pub(crate) fn resize_fits(&self, (sw, sh): (u32, u32), (dw, dh): (u32, u32)) -> bool {
++        let Some(cap) = self.image_pixel_cap else {
++            return true;
++        };
++        let visits = u64::from(sw.max(dw)) * u64::from(sh.max(dh));
++        let fits = visits <= cap.saturating_mul(RESIZE_FACTOR);
++        if !fits {
++            self.count(|r| r.images += 1);
++        }
++        fits
++    }
++
 +    pub(crate) fn image_fits(&self, width: u32, height: u32) -> bool {
 +        let (Some(max), Some(cap)) = (self.image_pixel_max, self.image_pixel_cap) else {
 +            return true;
@@ -638,18 +660,26 @@
 +/// this many times `max_pixels`.
 +const BUDGET_FACTOR: u64 = 4;
 +
++/// Fork (limits): one image resize visits at most this many times the image total of
++/// source pixels (with the 4096² default: 2^28). The no_std box resize visits
++/// max(source, target) width × max(source, target) height pixels, which a mixed resize
++/// (one axis up, the other down) turns into a CPU bomb with a small output.
++const RESIZE_FACTOR: u64 = 4;
++
 +/// Fork (limits): what a render skipped because of [`RenderSettings::max_pixels`].
 +#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 +pub struct Refusals {
 +    /// Images whose working buffer was over the budget, alone or with the images drawn
-+    /// before it in the same render; they are not drawn.
++    /// before it in the same render, whose axis does not fit the pixmap, or whose resize
++    /// is over the work bound; they are not drawn.
 +    pub images: u32,
 +    /// Soft masks, tiling cells and stencil-pattern masks over the budget. Content under a
 +    /// refused soft mask is not drawn (fail closed: a mask may hide content), a refused
 +    /// tiling cell paints nothing, and a refused stencil pattern is not drawn.
 +    pub sub_pixmaps: u32,
-+    /// Images and stencil masks that did not decode, so nothing was drawn for them: over
-+    /// the decode budget (the image, its mask stream or its RGB copy), or invalid data.
++    /// Images, stencil masks and soft-mask forms that did not decode, so nothing was drawn
++    /// for them or under them: over the decode budget (the image, its mask stream or its
++    /// RGB copy, or the mask form), or invalid data.
 +    pub undecoded: u32,
  }
  
@@ -663,7 +693,7 @@
      pub(crate) in_type3_glyph: bool,
  }
  
-@@ -147,6 +270,9 @@
+@@ -147,6 +292,9 @@
  
  impl<'a, 'r> Device<'a> for Renderer<'r> {
      fn draw_image(&mut self, image: hayro_interpret::Image<'a, '_>, props: ImageDrawProps<'a>) {
@@ -673,7 +703,7 @@
          Self::draw_pdf_image(self, image, props);
      }
  
-@@ -178,10 +304,16 @@
+@@ -178,10 +326,16 @@
      }
  
      fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, draw_mode: &DrawMode) {
@@ -690,7 +720,7 @@
          Self::draw_rect(self, rect, props, draw_mode);
      }
  
-@@ -191,6 +323,9 @@
+@@ -191,6 +345,9 @@
          props: DrawProps<'a>,
          draw_mode: &DrawMode,
      ) {
@@ -700,7 +730,7 @@
          Self::draw_glyph_run(self, glyph_run, props, draw_mode);
      }
  }
-@@ -203,9 +338,15 @@
+@@ -203,9 +360,15 @@
      pub(crate) outline_cache: Rc<RefCell<OutlineCache>>,
      pub(crate) glyph_cache: Rc<RefCell<GlyphCache>>,
      pub(crate) hinting_cache: HintingCache,
@@ -716,7 +746,7 @@
      /// Create a new render cache.
      pub fn new() -> Self {
          Self {
-@@ -213,6 +354,7 @@
+@@ -213,6 +376,7 @@
              outline_cache: Rc::new(RefCell::new(FxHashMap::default())),
              glyph_cache: Rc::new(RefCell::new(GlyphCache::default())),
              hinting_cache: HintingCache::new(),
@@ -724,7 +754,7 @@
          }
      }
  }
-@@ -228,6 +370,14 @@
+@@ -228,6 +392,14 @@
      pub hinting: bool,
      /// Whether rasterized glyphs should be cached and reused.
      pub glyph_caching: bool,
@@ -739,7 +769,7 @@
  }
  
  impl Default for RenderSettings {
-@@ -237,6 +387,7 @@
+@@ -237,6 +409,7 @@
              aliasing_threshold: None,
              hinting: true,
              glyph_caching: true,
@@ -747,7 +777,7 @@
          }
      }
  }
-@@ -418,3 +569,270 @@
+@@ -418,3 +591,270 @@
  
      peniko::BlendMode::new(mix, Compose::SrcOver)
  }
@@ -1094,19 +1124,24 @@
              None,
          );
      }
-@@ -63,7 +70,10 @@
+@@ -63,7 +70,15 @@
      width: u16,
      height: u16,
      global: &GlobalState,
 -) -> Mask {
 +) -> Option<Mask> {
++    // Fork (limits): a mask whose form did not decode is refused like one over the budget.
++    if mask.is_refused() {
++        global.count(|r| r.undecoded += 1);
++        return None;
++    }
 +    if !global.reserve_sub_pixmap(width, height) {
 +        return None;
 +    }
      let mut ctx = vello_cpu::RenderContext::new_with(width, height, derive_settings(&settings));
      ctx.set_aliasing_threshold(global.aliasing_threshold);
      let mut renderer = Renderer::new(&mut ctx, global);
-@@ -113,5 +123,5 @@
+@@ -113,5 +128,5 @@
          rendered_mask = Mask::from_parts(map, rendered_mask.width(), rendered_mask.height());
      }
  
@@ -2368,7 +2403,18 @@
  
  /// The type of a soft mask.
  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-@@ -58,7 +58,7 @@
+@@ -31,7 +31,9 @@
+ struct Repr<'a> {
+     dict_key: u128,
+     parent_resources_key: Option<u128>,
+-    group: FormXObject<'a>,
++    // Fork (limits): `None` when the `/G` form did not decode (over the filter cap, or
++    // invalid): a refused mask, under which nothing is drawn.
++    group: Option<FormXObject<'a>>,
+     mask_type: MaskType,
+     parent_resources: Resources<'a>,
+     root_transform: Affine,
+@@ -58,7 +60,7 @@
  pub struct SoftMask<'a>(Rc<Repr<'a>>);
  
  impl Debug for SoftMask<'_> {
@@ -2377,6 +2423,75 @@
          write!(f, "SoftMask({:032x})", self.0.dict_key)
      }
  }
+@@ -84,21 +86,29 @@
+         parent_resources: Resources<'a>,
+     ) -> Option<Self> {
+         let group_stream = dict.get::<Stream<'_>>(G)?;
+-        let group = FormXObject::new(&group_stream)?;
++        // Fork (limits): keep a mask whose form does not decode as a refused mask rather
++        // than dropping it, so the content under it fails closed.
++        let group = FormXObject::new(&group_stream);
+         let transfer_function = dict
+             .get::<Object<'_>>(TR)
+             .and_then(|o| Function::new(&o))
+             .map(TransferFunction::new);
+         let (mask_type, background) = match dict.get::<Name<'_>>(S)?.deref() {
+             LUMINOSITY => {
+-                let cs = ColorSpace::new(
+-                    group.dict.get::<Dict<'_>>(GROUP)?.get::<Object<'_>>(CS)?,
+-                    &context.interpreter_cache.object_cache,
+-                )?;
+-                let color = dict
+-                    .get::<ColorComponents>(BC)
+-                    .map(|c| Color::new(cs, c, 1.0))
+-                    .unwrap_or(Color::new(ColorSpace::device_gray(), smallvec![0.0], 1.0));
++                let black = Color::new(ColorSpace::device_gray(), smallvec![0.0], 1.0);
++                let color = match &group {
++                    Some(group) => {
++                        let cs = ColorSpace::new(
++                            group.dict.get::<Dict<'_>>(GROUP)?.get::<Object<'_>>(CS)?,
++                            &context.interpreter_cache.object_cache,
++                        )?;
++                        dict.get::<ColorComponents>(BC)
++                            .map(|c| Color::new(cs, c, 1.0))
++                            .unwrap_or(black)
++                    }
++                    // A refused mask is never drawn, so its background does not matter.
++                    None => black,
++                };
+ 
+                 (MaskType::Luminosity, color)
+             }
+@@ -111,8 +121,8 @@
+         };
+         let nesting_depth = context.nesting_depth().saturating_add(1);
+         let parent_resources_key = group
+-            .resources
+-            .is_none()
++            .as_ref()
++            .is_some_and(|group| group.resources.is_none())
+             .then(|| parent_resources.cache_key());
+ 
+         Some(Self(Rc::new(Repr {
+@@ -144,9 +154,15 @@
+             state,
+             self.0.nesting_depth,
+         );
+-        self.0
+-            .group
+-            .draw(&self.0.parent_resources, &mut ctx, device);
++        if let Some(group) = &self.0.group {
++            group.draw(&self.0.parent_resources, &mut ctx, device);
++        }
++    }
++
++    /// Fork (limits): whether the mask's `/G` form did not decode. Content under a refused
++    /// mask must not be drawn (fail closed: a mask may hide or redact content).
++    pub fn is_refused(&self) -> bool {
++        self.0.group.is_none()
+     }
+ 
+     /// Return the underlying mask type.
 --- a/hayro-font-0.6.0/Cargo.toml
 +++ b/hayro-font-0.6.0/Cargo.toml
 @@ -28,8 +28,19 @@

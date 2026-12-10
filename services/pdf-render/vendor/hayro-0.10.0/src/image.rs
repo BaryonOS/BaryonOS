@@ -218,6 +218,14 @@ impl Renderer<'_> {
             quality = ImageQuality::High;
         }
         let (new_width, new_height) = working_size(img_width, img_height, (x_scale, y_scale));
+        // Fork (limits): bound the resize work as well as its output.
+        if needs_resize
+            && !self
+                .global
+                .resize_fits((img_width, img_height), (new_width, new_height))
+        {
+            return None;
+        }
 
         // Fork (limits): every buffer below is at most `new_width`×`new_height` pixels of
         // RGBA8, plus the Type3 border (see `reserve_image`); an image over the budget is

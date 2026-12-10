@@ -31,7 +31,9 @@ pub enum MaskType {
 struct Repr<'a> {
     dict_key: u128,
     parent_resources_key: Option<u128>,
-    group: FormXObject<'a>,
+    // Fork (limits): `None` when the `/G` form did not decode (over the filter cap, or
+    // invalid): a refused mask, under which nothing is drawn.
+    group: Option<FormXObject<'a>>,
     mask_type: MaskType,
     parent_resources: Resources<'a>,
     root_transform: Affine,
@@ -84,21 +86,29 @@ impl<'a> SoftMask<'a> {
         parent_resources: Resources<'a>,
     ) -> Option<Self> {
         let group_stream = dict.get::<Stream<'_>>(G)?;
-        let group = FormXObject::new(&group_stream)?;
+        // Fork (limits): keep a mask whose form does not decode as a refused mask rather
+        // than dropping it, so the content under it fails closed.
+        let group = FormXObject::new(&group_stream);
         let transfer_function = dict
             .get::<Object<'_>>(TR)
             .and_then(|o| Function::new(&o))
             .map(TransferFunction::new);
         let (mask_type, background) = match dict.get::<Name<'_>>(S)?.deref() {
             LUMINOSITY => {
-                let cs = ColorSpace::new(
-                    group.dict.get::<Dict<'_>>(GROUP)?.get::<Object<'_>>(CS)?,
-                    &context.interpreter_cache.object_cache,
-                )?;
-                let color = dict
-                    .get::<ColorComponents>(BC)
-                    .map(|c| Color::new(cs, c, 1.0))
-                    .unwrap_or(Color::new(ColorSpace::device_gray(), smallvec![0.0], 1.0));
+                let black = Color::new(ColorSpace::device_gray(), smallvec![0.0], 1.0);
+                let color = match &group {
+                    Some(group) => {
+                        let cs = ColorSpace::new(
+                            group.dict.get::<Dict<'_>>(GROUP)?.get::<Object<'_>>(CS)?,
+                            &context.interpreter_cache.object_cache,
+                        )?;
+                        dict.get::<ColorComponents>(BC)
+                            .map(|c| Color::new(cs, c, 1.0))
+                            .unwrap_or(black)
+                    }
+                    // A refused mask is never drawn, so its background does not matter.
+                    None => black,
+                };
 
                 (MaskType::Luminosity, color)
             }
@@ -111,8 +121,8 @@ impl<'a> SoftMask<'a> {
         };
         let nesting_depth = context.nesting_depth().saturating_add(1);
         let parent_resources_key = group
-            .resources
-            .is_none()
+            .as_ref()
+            .is_some_and(|group| group.resources.is_none())
             .then(|| parent_resources.cache_key());
 
         Some(Self(Rc::new(Repr {
@@ -144,9 +154,15 @@ impl<'a> SoftMask<'a> {
             state,
             self.0.nesting_depth,
         );
-        self.0
-            .group
-            .draw(&self.0.parent_resources, &mut ctx, device);
+        if let Some(group) = &self.0.group {
+            group.draw(&self.0.parent_resources, &mut ctx, device);
+        }
+    }
+
+    /// Fork (limits): whether the mask's `/G` form did not decode. Content under a refused
+    /// mask must not be drawn (fail closed: a mask may hide or redact content).
+    pub fn is_refused(&self) -> bool {
+        self.0.group.is_none()
     }
 
     /// Return the underlying mask type.

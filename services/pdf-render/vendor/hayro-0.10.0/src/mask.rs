@@ -71,6 +71,11 @@ fn draw_soft_mask(
     height: u16,
     global: &GlobalState,
 ) -> Option<Mask> {
+    // Fork (limits): a mask whose form did not decode is refused like one over the budget.
+    if mask.is_refused() {
+        global.count(|r| r.undecoded += 1);
+        return None;
+    }
     if !global.reserve_sub_pixmap(width, height) {
         return None;
     }

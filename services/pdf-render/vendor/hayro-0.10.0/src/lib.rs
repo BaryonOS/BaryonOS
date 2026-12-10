@@ -155,6 +155,20 @@ impl GlobalState {
     /// fit `BUDGET_FACTOR` times it. The cap is not the page area: an image larger than the
     /// render target (a zoomed crop) is legitimate. A refusal is counted; the caller then
     /// skips the image.
+    /// Fork (limits): whether resizing `src` to `dst` stays within the resize work bound;
+    /// an image over it is counted in `Refusals::images`.
+    pub(crate) fn resize_fits(&self, (sw, sh): (u32, u32), (dw, dh): (u32, u32)) -> bool {
+        let Some(cap) = self.image_pixel_cap else {
+            return true;
+        };
+        let visits = u64::from(sw.max(dw)) * u64::from(sh.max(dh));
+        let fits = visits <= cap.saturating_mul(RESIZE_FACTOR);
+        if !fits {
+            self.count(|r| r.images += 1);
+        }
+        fits
+    }
+
     pub(crate) fn image_fits(&self, width: u32, height: u32) -> bool {
         let (Some(max), Some(cap)) = (self.image_pixel_max, self.image_pixel_cap) else {
             return true;
@@ -206,18 +220,26 @@ impl GlobalState {
 /// this many times `max_pixels`.
 const BUDGET_FACTOR: u64 = 4;
 
+/// Fork (limits): one image resize visits at most this many times the image total of
+/// source pixels (with the 4096² default: 2^28). The no_std box resize visits
+/// max(source, target) width × max(source, target) height pixels, which a mixed resize
+/// (one axis up, the other down) turns into a CPU bomb with a small output.
+const RESIZE_FACTOR: u64 = 4;
+
 /// Fork (limits): what a render skipped because of [`RenderSettings::max_pixels`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Refusals {
     /// Images whose working buffer was over the budget, alone or with the images drawn
-    /// before it in the same render; they are not drawn.
+    /// before it in the same render, whose axis does not fit the pixmap, or whose resize
+    /// is over the work bound; they are not drawn.
     pub images: u32,
     /// Soft masks, tiling cells and stencil-pattern masks over the budget. Content under a
     /// refused soft mask is not drawn (fail closed: a mask may hide content), a refused
     /// tiling cell paints nothing, and a refused stencil pattern is not drawn.
     pub sub_pixmaps: u32,
-    /// Images and stencil masks that did not decode, so nothing was drawn for them: over
-    /// the decode budget (the image, its mask stream or its RGB copy), or invalid data.
+    /// Images, stencil masks and soft-mask forms that did not decode, so nothing was drawn
+    /// for them or under them: over the decode budget (the image, its mask stream or its
+    /// RGB copy, or the mask form), or invalid data.
     pub undecoded: u32,
 }
 
