@@ -2,7 +2,7 @@
 use nieuw_os_net_protocol::{build_udp_ipv4, UdpIpv4Tx};
 use nieuw_os_net_stack::{Config, PacketDevice, SocketStorage};
 use nieuw_os_network_service::{
-    wire::{ConnectionState, HeaderFields, Operation, Packet, Status, DATA},
+    wire::{ConnectionState, HeaderFields, Operation, Packet, Status, DATA, FAMILY_IPV6},
     Buffers, Configuration, Destination, Fault, Service,
 };
 use smoltcp::{
@@ -77,6 +77,7 @@ fn request(
             argument: arg,
             address,
             port,
+            family: 0,
         },
         data,
     )
@@ -1441,6 +1442,63 @@ fn parent_retirement_revokes_the_helper() {
         });
     }
 }
+fn ipv6_request(op: Operation, id: u64, arg: u32, port: u16, data: &[u8]) -> Packet {
+    Packet::request(
+        HeaderFields {
+            operation: op,
+            request: id,
+            epoch: 19,
+            connection: 0,
+            argument: arg,
+            address: [0; 4],
+            port,
+            family: FAMILY_IPV6,
+        },
+        data,
+    )
+    .unwrap()
+}
+#[test]
+fn family_6_is_refused_before_any_ipv4_grant_comparison() {
+    service!(s, configuration(), {
+        let mut v6 = [0; 16];
+        v6[..4].copy_from_slice(&[0x20, 0x01, 0x0d, 0xb8]);
+        v6[15] = 1;
+        let mut udp = v6.to_vec();
+        udp.extend_from_slice(b"x");
+        for (id, p) in [
+            (1, ipv6_request(Operation::OpenTcp, 1, 300, 8080, &v6)),
+            (2, ipv6_request(Operation::SendUdp, 2, 1, 9000, &udp)),
+            (
+                3,
+                ipv6_request(Operation::Resolve, 3, 11, 0, b"example.org"),
+            ),
+        ] {
+            let reply = rpc(&mut s, 0, &p, 0);
+            assert_eq!(reply.status(), Status::Access, "request {id}");
+            assert_eq!(reply.header().family, FAMILY_IPV6);
+        }
+        // A mapped address whose embedded IPv4 is the granted PEER never
+        // reaches the grant: the codec refuses it as Malformed.
+        let mut mapped = *ipv6_request(Operation::OpenTcp, 4, 300, 8080, &v6).bytes();
+        mapped[48..58].fill(0);
+        mapped[58..60].copy_from_slice(&[0xff, 0xff]);
+        mapped[60..64].copy_from_slice(&PEER);
+        let reply = s.handle(0, 11, 0, &mapped, 0).unwrap().unwrap();
+        assert_eq!(reply.status(), Status::Malformed);
+        assert_eq!(reply.header().family, FAMILY_IPV6);
+        assert_eq!(s.counters().opened, 0);
+        // The IPv4 grant still works afterwards.
+        let granted = rpc(
+            &mut s,
+            0,
+            &request(Operation::OpenTcp, 5, 0, 300, PEER, 8080, &[]),
+            0,
+        );
+        assert_eq!(granted.status(), Status::Ok);
+    });
+}
+
 #[test]
 fn udp_port_zero_grants_no_udp_and_accepts_no_datagram() {
     let mut config = configuration();
