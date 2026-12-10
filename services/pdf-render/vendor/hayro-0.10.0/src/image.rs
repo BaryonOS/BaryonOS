@@ -164,6 +164,12 @@ impl Renderer<'_> {
             (img_width, img_height)
         };
 
+        // Fork (limits): every buffer below is at most `new_width`×`new_height` pixels of
+        // RGBA8; an image over the budget is skipped and counted.
+        if !self.global.image_fits(new_width, new_height) {
+            return;
+        }
+
         let mut needs_premultiplication = has_alpha;
         let mut rgba_data = if matches!(&image_data, RenderImageData::Solid(_)) && has_alpha {
             let RenderImageData::Solid(solid) = image_data else {
@@ -486,6 +492,13 @@ impl Renderer<'_> {
                             }
                             Paint::Pattern(_) => {
                                 let (width, height) = (self.ctx.width(), self.ctx.height());
+                                // Fork (limits): the RGB copy of the stencil and the mask
+                                // pixmap are both budgeted; a refusal skips this stencil.
+                                if !self.global.image_fits(stencil.width, stencil.height)
+                                    || !self.global.reserve_sub_pixmap(width, height)
+                                {
+                                    return;
+                                }
                                 let stencil_rect = Rect::new(
                                     0.0,
                                     0.0,

@@ -18,7 +18,8 @@ impl Renderer<'_> {
                 .entry(m.cache_key())
                 .or_insert_with(|| draw_soft_mask(m, settings, width, height, global))
                 .clone()
-        });
+        })
+        .flatten();
 
         if let Some(mask) = mask {
             self.ctx.set_mask(mask);
@@ -48,7 +49,8 @@ impl Renderer<'_> {
                     .entry(m.cache_key())
                     .or_insert_with(|| draw_soft_mask(&m, settings, width, height, global))
                     .clone()
-            }),
+            })
+            .flatten(),
             None,
         );
     }
@@ -64,7 +66,10 @@ fn draw_soft_mask(
     width: u16,
     height: u16,
     global: &GlobalState,
-) -> Mask {
+) -> Option<Mask> {
+    if !global.reserve_sub_pixmap(width, height) {
+        return None;
+    }
     let mut ctx = vello_cpu::RenderContext::new_with(width, height, derive_settings(&settings));
     ctx.set_aliasing_threshold(global.aliasing_threshold);
     let mut renderer = Renderer::new(&mut ctx, global);
@@ -114,5 +119,5 @@ fn draw_soft_mask(
         rendered_mask = Mask::from_parts(map, rendered_mask.width(), rendered_mask.height());
     }
 
-    rendered_mask
+    Some(rendered_mask)
 }

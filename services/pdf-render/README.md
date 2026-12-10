@@ -171,6 +171,28 @@ its `glifo?/libm` feature) without building it. The built font crates are
 Upstream security fixes are tracked against the commit above; the fork is
 removed once upstream covers these points.
 
+## Render limits
+
+B decided the values (#1064); the `hayro` fork enforces them through a new
+`RenderSettings::max_pixels` field. The default is `None`, which is no limit,
+as upstream. The consumer sets it to `MAX_PIXELS` = 4096 × 4096 pixels, which
+is 64 MiB of RGBA8. Every guarded buffer holds at most 4 bytes per pixel.
+
+| Layer | Site | Check | When it fails |
+|---|---|---|---|
+| L2, consumer | `render_page`, before `hayro::render` allocates a render context or pixmap | `ceil(scale·w)·ceil(scale·h) ≤ MAX_PIXELS` with `checked_mul` in `u64`; each axis `≤ u16::MAX`, because hayro casts each axis with a saturating `as u16`; a non-finite or negative size is refused | `RenderError::PageTooLarge` |
+| L1, `hayro` | `draw_image` (`image.rs`), before the resize, RGBA and alpha buffers | working size `≤ min(max_pixels, page area)` | the image is not drawn; `Refusals::images` |
+| L1, `hayro` | stencil-pattern mask (`image.rs`) | the RGB copy of the stencil as an image, and the mask pixmap as a sub-pixmap | the stencil is not drawn; counted |
+| L1, `hayro` | soft mask (`mask.rs`) | sub-pixmap | the mask is not applied; `Refusals::sub_pixmaps` |
+| L1, `hayro` | tiling cell (`tiling.rs`) | sub-pixmap | the cell is one transparent pixel, so the pattern paints nothing; counted |
+
+- **Sub-pixmap budget.** Each sub-pixmap must be `≤ max_pixels`. All sub-pixmaps of one top-level render must fit, cumulatively, `4 × max_pixels` (256 MiB).
+- **Why a counter and not the nesting limits.** hayro-interpret allows 50 nested patterns or Type3 glyphs, so its nesting limits do not bound the total. The count is cumulative rather than live: the vello command list keeps every mask and paint referenced until the final render, so the cumulative total is never below the live total. Child renderers share the top-level `GlobalState`, and with it the count.
+- **Tiling cells.** hayro sizes a tiling cell from the visible area, so a cell does not grow past the page.
+- **How refusals reach the consumer.** `RenderCache::take_refusals` returns the counts since the last call; `render_page` returns them with the pixmap. Nothing is dropped silently and no refusal panics.
+- **Open: decoder and filter allocations.** The image decoders (DCT, JPX, JBIG2, CCITT) and the stream filters allocate inside `hayro-syntax` before any of these checks run. The 64 MiB decode budget and the per-stream filter-output cap need `hayro-syntax` as a fourth fork crate; that is the next commit, with its own lock change.
+- **Open: process quota and caches.** The PDF process quota (512 MiB, a backstop) and a bound on caches that live across renders are also open.
+
 ## Tests without `std`
 
 Each fork crate's own unit tests also run without `std` (J's FR-A04

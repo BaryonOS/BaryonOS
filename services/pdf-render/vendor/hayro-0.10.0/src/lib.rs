@@ -72,7 +72,8 @@ use kurbo::{Affine, BezPath, Rect};
 use image::Scaler;
 #[cfg(feature = "std")]
 use pic_scale::Scaler;
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
+use core::num::NonZeroU64;
 use core::ops::RangeInclusive;
 use alloc::rc::Rc;
 
@@ -107,10 +108,18 @@ pub(crate) struct GlobalState {
     aliasing_threshold: Option<u8>,
     hinting: bool,
     glyph_caching: bool,
+    // Fork (limits): pixel budget of an image buffer: `max_pixels`, capped at the page area.
+    image_pixels: Option<u64>,
+    // Fork (limits): pixel budget of one sub-pixmap, and of all of them in this render.
+    sub_pixel_max: Option<u64>,
+    sub_pixel_cap: Option<u64>,
+    sub_pixels: Cell<u64>,
+    refusals: Rc<Cell<Refusals>>,
 }
 
 impl GlobalState {
-    pub(crate) fn new(cache: &RenderCache<'_>, settings: &RenderSettings) -> Self {
+    pub(crate) fn new(cache: &RenderCache<'_>, settings: &RenderSettings, page_pixels: u64) -> Self {
+        let max = settings.max_pixels.map(NonZeroU64::get);
         Self {
             #[cfg(feature = "std")]
             level: Level::new(),
@@ -129,15 +138,76 @@ impl GlobalState {
             aliasing_threshold: settings.aliasing_threshold,
             hinting: settings.hinting,
             glyph_caching: settings.glyph_caching,
+            image_pixels: max.map(|m| m.min(page_pixels)),
+            sub_pixel_max: max,
+            sub_pixel_cap: max.map(|m| m.saturating_mul(SUB_PIXMAP_FACTOR)),
+            sub_pixels: Cell::new(0),
+            refusals: cache.refusals.clone(),
         }
     }
+
+    /// Fork (limits): whether an image buffer of `width`×`height` pixels fits the budget.
+    /// A refusal is counted; the caller then skips the image.
+    pub(crate) fn image_fits(&self, width: u32, height: u32) -> bool {
+        // u32 × u32 cannot overflow u64.
+        let fits = self
+            .image_pixels
+            .is_none_or(|max| u64::from(width) * u64::from(height) <= max);
+        if !fits {
+            self.count(|r| r.images += 1);
+        }
+        fits
+    }
+
+    /// Fork (limits): reserve a sub-pixmap (soft mask, tiling cell, stencil-pattern mask).
+    /// Each one must fit the per-buffer budget, and all of them together, counted
+    /// cumulatively over the render, must fit `SUB_PIXMAP_FACTOR` times it. Cumulative is
+    /// never below the live total, because the vello command list keeps every mask and
+    /// paint referenced until the final render. A refusal is counted.
+    pub(crate) fn reserve_sub_pixmap(&self, width: u16, height: u16) -> bool {
+        let (Some(max), Some(cap)) = (self.sub_pixel_max, self.sub_pixel_cap) else {
+            return true;
+        };
+        let pixels = u64::from(width) * u64::from(height);
+        match self.sub_pixels.get().checked_add(pixels) {
+            Some(total) if pixels <= max && total <= cap => {
+                self.sub_pixels.set(total);
+                true
+            }
+            _ => {
+                self.count(|r| r.sub_pixmaps += 1);
+                false
+            }
+        }
+    }
+
+    fn count(&self, f: impl FnOnce(&mut Refusals)) {
+        let mut r = self.refusals.get();
+        f(&mut r);
+        self.refusals.set(r);
+    }
+}
+
+/// Fork (limits): the sub-pixmap total of one render is at most this many times `max_pixels`.
+const SUB_PIXMAP_FACTOR: u64 = 4;
+
+/// Fork (limits): what a render skipped because of [`RenderSettings::max_pixels`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Refusals {
+    /// Images whose working buffer was over the budget; they are not drawn.
+    pub images: u32,
+    /// Soft masks, tiling cells and stencil-pattern masks over the budget. A refused soft
+    /// mask is not applied, a refused tiling cell paints nothing, and a refused stencil
+    /// pattern is not drawn.
+    pub sub_pixmaps: u32,
 }
 
 pub(crate) struct Renderer<'a> {
     global: &'a GlobalState,
     pub(crate) ctx: &'a mut RenderContext,
     pub(crate) inside_pattern: bool,
-    pub(crate) soft_mask_cache: FxHashMap<u128, Mask>,
+    // Fork (limits): `None` caches a refused soft mask.
+    pub(crate) soft_mask_cache: FxHashMap<u128, Option<Mask>>,
     pub(crate) in_type3_glyph: bool,
 }
 
@@ -237,9 +307,15 @@ pub struct RenderCache<'a> {
     pub(crate) outline_cache: Rc<RefCell<OutlineCache>>,
     pub(crate) glyph_cache: Rc<RefCell<GlyphCache>>,
     pub(crate) hinting_cache: HintingCache,
+    pub(crate) refusals: Rc<Cell<Refusals>>,
 }
 
 impl<'a> RenderCache<'a> {
+    /// Fork (limits): return the refusals counted since the last call and reset them.
+    pub fn take_refusals(&self) -> Refusals {
+        self.refusals.take()
+    }
+
     /// Create a new render cache.
     pub fn new() -> Self {
         Self {
@@ -247,6 +323,7 @@ impl<'a> RenderCache<'a> {
             outline_cache: Rc::new(RefCell::new(FxHashMap::default())),
             glyph_cache: Rc::new(RefCell::new(GlyphCache::default())),
             hinting_cache: HintingCache::new(),
+            refusals: Rc::new(Cell::new(Refusals::default())),
         }
     }
 }
@@ -262,6 +339,14 @@ pub struct RenderSettings {
     pub hinting: bool,
     /// Whether rasterized glyphs should be cached and reused.
     pub glyph_caching: bool,
+    /// Fork (limits): the most pixels one image buffer or sub-pixmap may have, or `None`
+    /// (the default) for no limit, as upstream. Every guarded buffer holds at most 4 bytes
+    /// per pixel (RGBA8), so a budget of `n` pixels bounds each buffer at `4·n` bytes. The
+    /// image budget is also capped at the page area of the render, and all sub-pixmaps of
+    /// one render together at 4 times this budget. Over-budget items are skipped and
+    /// counted; see [`RenderCache::take_refusals`]. The page pixmap itself is the caller's
+    /// to bound before calling [`render`].
+    pub max_pixels: Option<NonZeroU64>,
 }
 
 impl Default for RenderSettings {
@@ -271,6 +356,7 @@ impl Default for RenderSettings {
             aliasing_threshold: None,
             hinting: true,
             glyph_caching: true,
+            max_pixels: None,
         }
     }
 }
@@ -357,7 +443,8 @@ pub fn render_into<'a>(
     ctx.reset_filter_effect();
     ctx.set_aliasing_threshold(render_settings.aliasing_threshold);
 
-    let global = GlobalState::new(cache, render_settings);
+    let page_pixels = u64::from(ctx.width()) * u64::from(ctx.height());
+    let global = GlobalState::new(cache, render_settings, page_pixels);
     let mut device = Renderer::new(ctx, &global);
     let crop_box = page.intersected_crop_box().to_kurbo();
     let [a, b, c, d, _, _] = transform.as_coeffs();
@@ -451,4 +538,157 @@ fn convert_blend_mode(blend_mode: BlendMode) -> peniko::BlendMode {
     };
 
     peniko::BlendMode::new(mix, Compose::SrcOver)
+}
+
+// Fork (limits): each budgeted path, with dimensions just within and far over the budget.
+#[cfg(test)]
+mod fork_limit_tests {
+    #[cfg(not(feature = "std"))]
+    #[allow(unused_imports)]
+    use crate::prelude::*;
+    use super::{GlobalState, PixmapSettings, Refusals, RenderCache, RenderSettings, render};
+    use alloc::string::String;
+    use core::num::NonZeroU64;
+    use hayro_interpret::InterpreterSettings;
+    use hayro_interpret::hayro_syntax::Pdf;
+
+    /// A one-page 10×10 PDF; `objects` are (number, body) pairs from object 5 on.
+    fn pdf(resources: &str, content: &str, objects: &[(u32, Vec<u8>)]) -> Pdf {
+        let mut data = format!(
+            "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
+2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n\
+3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << {resources} >> /Contents 4 0 R >>\nendobj\n\
+4 0 obj\n<< /Length {} >>\nstream\n{content}\nendstream\nendobj\n",
+            content.len()
+        )
+        .into_bytes();
+        for (num, body) in objects {
+            data.extend(format!("{num} 0 obj\n").as_bytes());
+            data.extend(body);
+            data.extend(b"\nendobj\n");
+        }
+        data.extend(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
+        Pdf::new(data).unwrap()
+    }
+
+    fn stream(dict: &str, body: &[u8]) -> Vec<u8> {
+        let mut s = format!("<< {dict} /Length {} >>\nstream\n", body.len()).into_bytes();
+        s.extend(body);
+        s.extend(b"\nendstream");
+        s
+    }
+
+    fn refusals(pdf: &Pdf, max_pixels: u64) -> Refusals {
+        let pages = pdf.pages();
+        let page = &pages[0];
+        let cache = RenderCache::new();
+        let settings = RenderSettings {
+            max_pixels: NonZeroU64::new(max_pixels),
+            ..Default::default()
+        };
+        let pixmap = render(
+            page,
+            &cache,
+            &InterpreterSettings::default(),
+            &settings,
+            &PixmapSettings::default(),
+        );
+        assert_eq!((pixmap.width(), pixmap.height()), (10, 10));
+        cache.take_refusals()
+    }
+
+    fn gray_image(side: u32) -> Vec<u8> {
+        stream(
+            &format!(
+                "/Type /XObject /Subtype /Image /Width {side} /Height {side} \
+                 /ColorSpace /DeviceGray /BitsPerComponent 8"
+            ),
+            &vec![0; (side * side) as usize],
+        )
+    }
+
+    #[test]
+    fn an_image_over_the_page_area_is_skipped_and_counted() {
+        let doc = |side: u32| {
+            pdf(
+                "/XObject << /Im0 5 0 R >>",
+                &format!("q {side} 0 0 {side} 0 0 cm /Im0 Do Q"),
+                &[(5, gray_image(side))],
+            )
+        };
+        // 10×10 = the page area: drawn. 11×11 at scale 1: over the page area, skipped.
+        assert_eq!(refusals(&doc(10), 1_000_000), Refusals::default());
+        assert_eq!(refusals(&doc(11), 1_000_000).images, 1);
+        // Without a budget (0 gives `None`) nothing is refused, as upstream.
+        assert_eq!(refusals(&doc(11), 0), Refusals::default());
+    }
+
+    fn tiling(step: &str, fill: &str) -> Pdf {
+        pdf(
+            "/Pattern << /P0 5 0 R >>",
+            &format!("/Pattern cs /P0 scn 0 0 {fill} {fill} re f"),
+            &[(
+                5,
+                stream(
+                    &format!(
+                        "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 \
+                         /BBox [0 0 {step} {step}] /XStep {step} /YStep {step} /Resources << >>"
+                    ),
+                    format!("0 0 {step} {step} re f").as_bytes(),
+                ),
+            )],
+        )
+    }
+
+    #[test]
+    fn a_tiling_cell_over_the_budget_paints_nothing_and_is_counted() {
+        // hayro sizes the cell from the visible area, so here it is 10×10 = 100 pixels.
+        assert_eq!(refusals(&tiling("10", "10"), 100), Refusals::default());
+        assert_eq!(refusals(&tiling("10", "10"), 99).sub_pixmaps, 1);
+        // An absurd step and fill area still give a cell clipped to the page; no panic.
+        assert_eq!(refusals(&tiling("1000000000", "10000000000"), 99).sub_pixmaps, 1);
+    }
+
+    #[test]
+    fn soft_masks_share_one_cumulative_total_per_render() {
+        let masks = 5;
+        let mut objects = vec![];
+        let mut gs = String::new();
+        let mut content = String::new();
+        for i in 0..masks {
+            objects.push((
+                10 + i,
+                format!("<< /Type /ExtGState /SMask << /S /Alpha /G {} 0 R >> >>", 20 + i)
+                    .into_bytes(),
+            ));
+            objects.push((
+                20 + i,
+                stream(
+                    "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >>",
+                    format!("0 0 {} 10 re f", 1 + i).as_bytes(),
+                ),
+            ));
+            gs.push_str(&format!("/G{i} {} 0 R ", 10 + i));
+            content.push_str(&format!("/G{i} gs 0 0 10 10 re f "));
+        }
+        let doc = pdf(&format!("/ExtGState << {gs}>>"), &content, &objects);
+        // Each mask is 10×10 = 100 pixels; the total of one render is 4 × 100.
+        assert_eq!(refusals(&doc, 100).sub_pixmaps, 1);
+        assert_eq!(refusals(&doc, 125).sub_pixmaps, 0);
+    }
+
+    #[test]
+    fn the_counter_refuses_on_overflow_instead_of_wrapping() {
+        let cache = RenderCache::new();
+        let settings = RenderSettings {
+            max_pixels: NonZeroU64::new(u64::MAX),
+            ..Default::default()
+        };
+        let global = GlobalState::new(&cache, &settings, u64::MAX);
+        global.sub_pixels.set(u64::MAX - 1);
+        assert!(!global.reserve_sub_pixmap(2, 1));
+        assert!(global.image_fits(u32::MAX, u32::MAX));
+        assert_eq!(cache.take_refusals().sub_pixmaps, 1);
+        assert_eq!(cache.take_refusals(), Refusals::default());
+    }
 }

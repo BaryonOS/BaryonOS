@@ -49,6 +49,11 @@ impl Renderer<'_> {
     }
 
     fn render_tiling(&self, t: &TilingPattern<'_>, x: &TileAxis, y: &TileAxis) -> Pixmap {
+        // Fork (limits): a refused cell becomes one transparent pixel, so the pattern paints
+        // nothing.
+        if !self.global.reserve_sub_pixmap(x.size, y.size) {
+            return Pixmap::new(1, 1);
+        }
         let to_texture =
             Affine::scale_non_uniform(x.scale, y.scale) * Affine::translate((-x.start, -y.start));
         let mut ctx = self.child_context(x.size, y.size);
