@@ -222,6 +222,36 @@ bytes, every size bound, truncated and malformed responses, and that the
 `NV_DefineSpace` public area equals `NvSpec::encode_public` for all REL-05
 and anchor indices. This is host evidence only; swtpm acceptance is S5.
 
+### O2 sealing codecs (B decision #564 c7581921528)
+
+For the O2 sealed key the codec additionally encodes: a trial policy session
+(`StartTrialSession`, TPM_SE_TRIAL) and `PolicyGetDigest`, so the two branch
+digests and their `PolicyOR` are computed by the TPM, not by project crypto;
+`PolicyPCR` over a SHA-256 PCR set with an optional expected `pcrDigest`
+(`PolicyPcrSet`, O2 uses PCRs 7 and 13); `PolicyAuthValue`; `PolicyPassword`;
+`PolicyOR` of 2..=8 digests; owner-authorised `CreatePrimary` of the TCG ECC
+P-256 storage primary (`CreateSrk`; the returned public area must match the
+template, a transient handle and the name are returned); `Create` of the
+sealed keyedHash object with attributes fixedTPM | fixedParent |
+adminWithPolicy, userWithAuth and noDA clear, a 32 B authValue and 1..=64 B
+of data (`CreateSealed`); `Load` of the stored private (1..=256 B) and public
+(78 B) areas, whose header is checked before submission (`LoadSealed`);
+`Unseal` with a policy session (`Unseal`); and `FlushContext` of a transient
+object (`FlushObject`). `CreateSrk` is 131 B plus the ownerAuth,
+`CreateSealed` 119 B plus the data, `LoadSealed` 109 B plus the private area.
+
+`Unseal` sends the authValue in clear in the authorization HMAC field, which
+the TPM accepts after `PolicyPassword`; this needs no HMAC in the caller and
+is labelled TEST/vTPM only, because on hardware it would put the authValue
+on the bus. A hardware path needs an HMAC session (B/K decision for U13b).
+The `Create` and `Unseal` responses decode only through
+`Command::decode_create` and `Command::decode_unsealed` into caller-owned
+buffers, written only after every check; `Command::decode` and the CRB
+transport refuse both, like the HAUTH secret read. `refusal` classifies
+`Error::Tpm` codes as `AuthFail`, `Lockout`, `Integrity`, `PolicyFail` or
+`Other`. Host tests in `drivers/tpm-crb/tests/o2.rs`; swtpm acceptance is a
+separate step.
+
 ## Rollback, boot, updates and privacy
 
 `services/keyring/src/persistent.rs` requires an independently trusted
