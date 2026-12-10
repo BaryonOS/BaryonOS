@@ -299,22 +299,43 @@ pub(super) fn manifest(s: &mut State) {
         e.close(key, root).unwrap();
         rx
     };
-    let key_ingress = unused_key_ingress(e);
+    // K1 (B02 route #610): with the key-state feature the volume principal is
+    // the only KEY1 client. It holds the sole SEND on the domain-0 ingress and
+    // receives the replies; the Key Service accepts only the kernel-stamped
+    // sender named in its word 160. Without the feature nothing changes.
+    let keystate = cfg!(feature = "native-window-session-keystate");
+    let (key_ingress, volume_key_send) = if keystate {
+        let (ingress, send) = channel(e, key, volume);
+        (ingress, Some(send))
+    } else {
+        (unused_key_ingress(e), None)
+    };
     let key_other = unused_key_ingress(e);
-    let unused_reply = e.create_endpoint(key).unwrap();
-    let _unused_receive = e.derive(key, unused_reply, RECV).unwrap();
-    let key_reply = e.derive(key, unused_reply, SEND).unwrap();
-    e.close(key, unused_reply).unwrap();
+    let (key_reply, volume_key_receive) = if keystate {
+        let (receive, reply) = channel(e, volume, key);
+        (reply, Some(receive))
+    } else {
+        let unused_reply = e.create_endpoint(key).unwrap();
+        let _unused_receive = e.derive(key, unused_reply, RECV).unwrap();
+        let reply = e.derive(key, unused_reply, SEND).unwrap();
+        e.close(key, unused_reply).unwrap();
+        (reply, None)
+    };
     for (at, value) in [
         (32, 1),
         (48, entropy),
         (56, key_ingress),
         (80, key_other),
         (88, key_reply),
-        (160, app),
+        (160, if keystate { volume } else { app }),
         (176, key),
     ] {
         put(s, KEY, at, value);
+    }
+    // Volume words 96/136 are unused by the volume service today (R2-S reads them).
+    if let (Some(send), Some(receive)) = (volume_key_send, volume_key_receive) {
+        put(s, VOLUME, 96, send);
+        put(s, VOLUME, 136, receive);
     }
     for (at, value) in [
         (32, 1),

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "parent_commit",
+  "branch": "b/window-session-key1-client",
+  "task": "B02 K1: the volume principal as the only KEY1 client of the Key Service in the native-window-session-keystate profile",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The additive feature native-window-session-keystate connects the Key Service's domain-0 ingress (KEY word 56) and reply endpoint (KEY word 88) to the volume principal, names the volume pid as the only accepted KEY1 sender (KEY word 160), and places the volume's SEND and reply RECEIVE at VOLUME words 96 and 136, which the volume service does not read yet. Without the feature the manifest creates the same handles in the same order. Builds of the new profile and of native-window-session exit 0. Nothing is booted here: the volume service does not use KEY1 yet (R2-S), so there is no native seal/open evidence and B02 stays open.",
+  "criteria": [
+    "B02"
+  ]
+}
