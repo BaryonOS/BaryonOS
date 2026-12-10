@@ -546,7 +546,13 @@ pub(super) fn manifest(s: &mut State) {
     let (volume_other, guest_volume) = channel(e, volume, guest); // ADR-P02-GUEST-VOLUME
     let (guest_volume_reply, volume_other_reply) = channel(e, guest, volume);
     let ends = [volume_other, volume_ingress];
-    guest_volume_authority(e, [guest, volume], [guest_volume, guest_volume_reply], ends);
+    guest_volume_authority(
+        e,
+        [guest, volume],
+        [guest_volume, guest_volume_reply],
+        ends,
+        volume_other_reply,
+    );
     // ADR-P02-GUEST-VOLUME item 4: the guest is the queue-only Key Service's
     // single `app` PID (domain-0 ingress); its domain-1 ingress has no sender.
     // Only the recovery principal holds the administrative SEND. K/B option
@@ -1325,18 +1331,25 @@ fn refusal(s: &mut State) {
 }
 /// ADR-P02-GUEST-VOLUME-20261209 item 1, guest `CLIENT_AUTHORITY`: the guest's
 /// only new pair reaches the domain-1 volume ingress, never the NAS's domain-0
-/// ingress, and neither handle carries an entropy, block, launch or network right.
+/// ingress, its reply RECV is the volume's domain-1 reply target, and neither
+/// handle carries an entropy, block, launch or network right.
 fn guest_volume_authority(
     e: &capability_core::Engine,
     [guest, volume]: [u64; 2],
     [send, reply]: [u64; 2],
     [domain1, domain0]: [u64; 2],
+    volume_reply: u64,
 ) {
     let target = e.endpoint_object(guest, send).ok();
+    let paired = e.endpoint_object(guest, reply).ok();
     require(
         target.is_some()
             && target == e.endpoint_object(volume, domain1).ok()
             && target != e.endpoint_object(volume, domain0).ok()
+            // B N1 (#1025 c7581593457): the volume's replies reach exactly
+            // the guest's reply RECV.
+            && paired.is_some()
+            && paired == e.endpoint_object(volume, volume_reply).ok()
             && [send, reply].iter().all(|&h| {
                 e.check_entropy(guest, h).is_err()
                     && e.check_block(guest, h, BLOCK_READ).is_err()
