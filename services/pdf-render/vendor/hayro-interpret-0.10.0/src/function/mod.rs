@@ -269,6 +269,10 @@ impl Function {
 
 #[cfg(test)]
 mod tests {
+    // Fork (no_std): what the std prelude would otherwise provide to these tests.
+    #[cfg(not(feature = "std"))]
+    #[allow(unused_imports)]
+    use crate::prelude::*;
     use super::{Function, MAX_FUNCTION_DEPTH};
     use hayro_syntax::Pdf;
     use hayro_syntax::object::{Object, ObjectIdentifier};

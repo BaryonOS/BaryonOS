@@ -689,7 +689,11 @@ fn encode_components(input: &[f32], ranges: &[(f32, f32)]) -> SmallVec<[u8; 4]> 
 
 #[cfg(test)]
 mod tests {
-    use super::{ColorSpace, MAX_COLOR_SPACE_DEPTH};
+    // Fork (no_std): what the std prelude would otherwise provide to these tests.
+    #[cfg(not(feature = "std"))]
+    #[allow(unused_imports)]
+    use crate::prelude::*;
+    use super::{ColorSpace, ColorSpaceType, MAX_COLOR_SPACE_DEPTH};
     use crate::cache::Cache;
     use hayro_syntax::Pdf;
     use hayro_syntax::object::{Object, ObjectIdentifier};
@@ -733,5 +737,34 @@ mod tests {
     #[test]
     fn deep_color_space_chain_fails() {
         assert!(color_space_of_chain(20_000).is_none());
+    }
+
+    // Fork (no_std): without std every ICC profile is refused, so ICCBased
+    // always takes this fallback; an unreadable profile takes it with std too.
+    fn icc_based(dict: &str) -> ColorSpaceType {
+        let data = format!(
+            "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
+2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n\
+10 0 obj\n[/ICCBased 11 0 R]\nendobj\n\
+11 0 obj\n<< {dict} /Length 4 >>\nstream\nABCD\nendstream\nendobj\n\
+trailer\n<< /Root 1 0 R >>\n%%EOF\n"
+        );
+        let pdf = Pdf::new(data.into_bytes()).unwrap();
+        let object = pdf
+            .xref()
+            .get::<Object<'_>>(ObjectIdentifier::new(10, 0))
+            .unwrap();
+        let space = ColorSpace::new(object, &Cache::new()).unwrap();
+        (*space.0).clone()
+    }
+
+    #[test]
+    fn icc_based_falls_back_to_alternate_then_to_n() {
+        assert!(matches!(
+            icc_based("/N 3 /Alternate /DeviceGray"),
+            ColorSpaceType::DeviceGray(_)
+        ));
+        assert!(matches!(icc_based("/N 4"), ColorSpaceType::DeviceCmyk(_)));
+        assert!(matches!(icc_based("/N 1"), ColorSpaceType::DeviceGray(_)));
     }
 }

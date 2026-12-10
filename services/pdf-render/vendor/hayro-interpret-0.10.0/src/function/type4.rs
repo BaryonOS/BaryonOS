@@ -383,6 +383,10 @@ impl PostScriptOp {
 
 #[cfg(test)]
 mod tests {
+    // Fork (no_std): what the std prelude would otherwise provide to these tests.
+    #[cfg(not(feature = "std"))]
+    #[allow(unused_imports)]
+    use crate::prelude::*;
     use crate::function::type4::{
         MAX_PROCEDURE_DEPTH, PostScriptOp, Stack, Type4, execute, parse_procedure,
     };

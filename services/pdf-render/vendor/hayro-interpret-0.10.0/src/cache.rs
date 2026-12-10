@@ -211,3 +211,31 @@ impl CacheKey for u128 {
         hash128(self)
     }
 }
+
+// Fork (no_std): the cache is `Rc<RefCell<_>>` without std, so a closure that
+// re-enters the cache must not hit a second borrow.
+#[cfg(test)]
+mod fork_tests {
+    use super::Cache;
+    use core::cell::Cell;
+
+    #[test]
+    fn a_reentrant_closure_and_cached_results_do_not_rerun() {
+        let cache = Cache::new();
+        let calls = Cell::new(0);
+        let outer = cache.get_or_insert_with(1, || {
+            calls.set(calls.get() + 1);
+            cache.get_or_insert_with(2, || Some(7_u32)).map(|v| v + 1)
+        });
+        assert_eq!(outer, Some(8));
+        let again = cache.get_or_insert_with(1, || {
+            calls.set(calls.get() + 1);
+            Some(0_u32)
+        });
+        assert_eq!(again, Some(8));
+        assert_eq!(calls.get(), 1);
+        // A miss is cached too.
+        assert_eq!(cache.get_or_insert_with::<u32>(3, || None), None);
+        assert_eq!(cache.get_or_insert_with(3, || Some(5_u32)), None);
+    }
+}

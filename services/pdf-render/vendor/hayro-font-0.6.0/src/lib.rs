@@ -801,6 +801,10 @@ pub(crate) fn normalized_glyph_name(mut name: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    // Fork (no_std): what the std prelude would otherwise provide to these tests.
+    #[cfg(not(feature = "std"))]
+    #[allow(unused_imports)]
+    use crate::prelude::*;
     use super::glyph_name_to_unicode;
     use hayro_cmap::BfString;
 

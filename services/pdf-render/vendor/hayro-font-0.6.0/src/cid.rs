@@ -558,7 +558,9 @@ fn is_variation_selector(c: char) -> bool {
     matches!(u32::from(c), 0xFE00..=0xFE0F | 0xE0100..=0xE01EF)
 }
 
-#[cfg(test)]
+// Fork (no_std): these tests need the embedded fonts and record queries through
+// std's Mutex inside a Send + Sync resolver, so they run only with both features.
+#[cfg(all(test, feature = "std", feature = "embed-fonts"))]
 mod tests {
     use crate::standard_font::StandardFont;
     use crate::{CMapResolverFn, FontCache, FontQuery, FontResolverFn};

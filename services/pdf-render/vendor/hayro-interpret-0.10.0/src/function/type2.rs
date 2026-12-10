@@ -43,6 +43,10 @@ impl Type2 {
 
 #[cfg(test)]
 mod tests {
+    // Fork (no_std): what the std prelude would otherwise provide to these tests.
+    #[cfg(not(feature = "std"))]
+    #[allow(unused_imports)]
+    use crate::prelude::*;
     use crate::function::Function;
 
     use hayro_syntax::object::Object;

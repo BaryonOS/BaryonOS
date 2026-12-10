@@ -171,6 +171,20 @@ its `glifo?/libm` feature) without building it. The built font crates are
 Upstream security fixes are tracked against the commit above; the fork is
 removed once upstream covers these points.
 
+## Tests without `std`
+
+Each fork crate's own unit tests also run without `std` (J's FR-A04
+condition), from a scratch workspace that copies the three crates and drops
+their `[[example]]` and `[dev-dependencies]` sections:
+`cargo test --lib -p hayro-interpret --no-default-features` (also with
+`--features embed-fonts`), `cargo test --lib -p hayro-font --no-default-features`
+and `cargo test --lib -p hayro --no-default-features`. Test modules take the
+crate prelude without `std`. Fork tests cover the `Rc<RefCell<…>>` cache
+(a closure that re-enters the cache, cached hits and cached misses) and the
+`ICCBased` fallback to `/Alternate` and then to `/N`. The `hayro-font` CID
+tests need `embed-fonts` and record queries through `std`'s `Mutex`, so they
+run only with both `std` and `embed-fonts`.
+
 ## Notices
 
 Each vendored crate keeps its `LICENSE-APACHE` and `LICENSE-MIT`; all notice
