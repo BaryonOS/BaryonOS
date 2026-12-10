@@ -4,9 +4,12 @@
 //! an observer. All callbacks run on one CPU with IF=0.
 use super::*;
 use capability_core::{
-    BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, PROCESS_EXITED,
+    BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
+#[cfg(feature = "native-window-session-net")]
+#[path = "window_net.rs"]
+mod net;
 #[path = "window_retirement.rs"]
 mod retirement;
 
@@ -18,7 +21,42 @@ const COMP: usize = 4;
 const SOURCE: usize = 5;
 const POLICY: usize = 6;
 const CALC: usize = 7;
-const APPS: [usize; 2] = [MATERIAL, CALC];
+/// The eight roles, plus the resident network service when enabled.
+const BASE: usize = if cfg!(feature = "native-window-session-net") {
+    9 + 2 * (cfg!(feature = "test-window-session-net-resolve") as usize)
+} else {
+    8
+};
+/// K slot map (#614): A's app slots follow the roles and the network service.
+/// Only slots with an image are spawned: today the FR-A03 image viewer. The
+/// FR-A14 table editor (#1012) and FR-A10 diagnostics (#1046) extend this
+/// count and `process_elf` once their ELFs are on `main`.
+const EXTRA_APPS: usize = if cfg!(feature = "native-window-session-apps") {
+    1
+} else {
+    0
+};
+/// Boot slots.
+pub(super) const SLOTS: usize = BASE + EXTRA_APPS;
+const APP_COUNT: usize = 2 + EXTRA_APPS;
+const APPS: [usize; APP_COUNT] = {
+    let mut apps = [MATERIAL; APP_COUNT];
+    apps[1] = CALC;
+    let mut i = 0;
+    while i < EXTRA_APPS {
+        apps[2 + i] = BASE + i;
+        i += 1;
+    }
+    apps
+};
+#[cfg(all(
+    feature = "native-window-session-apps",
+    any(
+        feature = "test-window-session-net-resolve",
+        feature = "native-hid-input-probe"
+    )
+))]
+compile_error!("the app slots and the C4/HID fixture slots are separate profiles");
 const GROUP: [usize; 3] = [COMP, SOURCE, POLICY];
 const GROUP_IMAGE: u32 = 0x5749_4e31;
 /// INIT report word: 1 = restart after cleanup, any other value = power off.
@@ -39,9 +77,17 @@ compile_error!("the U03 service-refusal and client read-only mode leaves are sep
 const SURFACE_EPOCH: u64 = 0x5355_5200_0000_0001;
 const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // Includes a temporary endpoint root during construction. No budget depends on
-// reusing nodes/frames reclaimed by teardown.
-const GROUP_NODES: usize = 48;
-const GROUP_ENDPOINTS: usize = 12;
+// reusing nodes/frames reclaimed by teardown. Each extra app adds two reply
+// channels (two endpoints) and at most eight nodes.
+const GROUP_NODES: usize = 48 + 8 * EXTRA_APPS;
+const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS;
+/// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
+/// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
+/// app self-exit path). 256 + 8 * j and 304 + 8 * j: extra app j's control
+/// SEND and kernel PID. The kernel never reads these words back.
+const INIT_APP_PROCESS: u64 = 192;
+const INIT_EXTRA_CONTROL: u64 = 256;
+const INIT_EXTRA_PID: u64 = 304;
 const SPAWN_FRAME_MARGIN: usize = 64;
 
 #[derive(Clone, Copy)]
@@ -59,7 +105,7 @@ struct Runtime {
     // Actual kernel-issued identities. Startup pages are writable user data
     // and cannot choose what the kernel closes or whom it terminates.
     pids: [u64; 3],
-    app_graphics: [[u64; 4]; 2],
+    app_graphics: [[u64; 4]; APP_COUNT],
     baseline: usize,
     kernel_tables: usize,
     init_done: bool,
@@ -118,7 +164,7 @@ static mut RUNTIME: Runtime = Runtime {
     compositor_control: 0,
     presentation_retired: false,
     pids: [0; 3],
-    app_graphics: [[0; 4]; 2],
+    app_graphics: [[0; 4]; APP_COUNT],
     baseline: 0,
     kernel_tables: 0,
     init_done: false,
@@ -199,6 +245,10 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         SOURCE => include_bytes!(env!("NOS_INPUT_SOURCE_ELF")),
         POLICY => include_bytes!(env!("NOS_INPUT_POLICY_ELF")),
         CALC => include_bytes!(env!("NOS_CALCULATOR_ELF")),
+        #[cfg(feature = "native-window-session-net")]
+        net::NET..=net::LAST => net::elf(slot),
+        #[cfg(feature = "native-window-session-apps")]
+        BASE => include_bytes!(env!("NOS_IMAGE_VIEWER_ELF")),
         _ => panic!("window manifest image outside fixed roles"),
     }
 }
@@ -232,7 +282,10 @@ fn close_recorded(e: &mut Engine, pid: u64, handle: u64) {
 
 pub(super) fn manifest(s: &mut State) {
     require(
-        s.amount == MAX && s.processes[..8].iter().all(|p| p.status != Status::Dead),
+        s.amount == MAX
+            && s.processes[..SLOTS]
+                .iter()
+                .all(|p| p.status != Status::Dead),
         b"BOOT_PROCESSES",
     );
     let [init, key, volume, app, _, _, _, calc] = core::array::from_fn(|i| s.processes[i].pid);
@@ -240,15 +293,37 @@ pub(super) fn manifest(s: &mut State) {
     for p in &s.processes[..8] {
         e.register(p.pid).unwrap();
     }
+    let pids = APPS.map(|slot| s.processes[slot].pid);
+    for pid in &pids[2..] {
+        e.register(*pid).unwrap();
+    }
     let registry_root = e.create_endpoint(init).unwrap();
     let registry = e.derive(init, registry_root, RECV).unwrap();
     // Retain the manifest root only in init for replacement group delegations.
-    let app_registry = [app, calc].map(|pid| {
+    let app_registry = pids.map(|pid| {
         e.bootstrap_delegate(init, registry_root, pid, SEND)
             .unwrap()
     });
     let (material_control, init_material) = channel(e, app, init);
     let (calc_control, init_calc) = channel(e, calc, init);
+    let extra_controls: [(u64, u64); EXTRA_APPS] =
+        core::array::from_fn(|i| channel(e, pids[2 + i], init));
+    let app_controls: [u64; APP_COUNT] = core::array::from_fn(|i| match i {
+        0 => material_control,
+        1 => calc_control,
+        _ => extra_controls[i - 2].0,
+    });
+    // One OBSERVE-only leaf per app, never KILL: init may learn that an app
+    // ended, not end it.
+    let app_processes = pids.map(|pid| {
+        let observe = e.create_process_with(init, pid, OBSERVE).unwrap();
+        require(
+            e.check_process(init, observe, OBSERVE).is_ok()
+                && e.check_process(init, observe, KILL).is_err(),
+            b"APP_PROCESS_RIGHTS",
+        );
+        observe
+    });
     let (doc_reply, volume_reply) = channel(e, app, volume);
     let (doc_ingress, app_document) = channel(e, volume, app);
     let root = e.create_endpoint(volume).unwrap();
@@ -331,14 +406,7 @@ pub(super) fn manifest(s: &mut State) {
         for (at, value) in [
             (32, 1),
             (88, app_registry[index]),
-            (
-                96,
-                if index == 0 {
-                    material_control
-                } else {
-                    calc_control
-                },
-            ),
+            (96, app_controls[index]),
             (176, s.processes[slot].pid),
             (184, init),
             (648, 0),
@@ -395,10 +463,38 @@ pub(super) fn manifest(s: &mut State) {
     ] {
         put(s, INIT, at, value);
     }
+    for (index, handle) in app_processes.into_iter().enumerate() {
+        put(s, INIT, INIT_APP_PROCESS + index as u64 * 8, handle);
+    }
+    for (index, (_, send)) in extra_controls.into_iter().enumerate() {
+        put(s, INIT, INIT_EXTRA_CONTROL + index as u64 * 8, send);
+        put(s, INIT, INIT_EXTRA_PID + index as u64 * 8, pids[2 + index]);
+    }
     construct_group(s);
+    #[cfg(feature = "native-window-session-net")]
+    net::manifest(s);
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
+    if EXTRA_APPS > 0 {
+        // Measured capacity after the full manifest (#614 c7582210881): the
+        // group restart reserve must still be free beside the live group.
+        let e = m4::engine();
+        let free = [
+            e.available_processes(),
+            e.available_process_objects(),
+            e.available_endpoints(),
+            e.available_nodes(),
+        ];
+        print_number(b"WINDOW:CAPACITY:PROCESSES_FREE:", free[0] as u64);
+        print_number(b"WINDOW:CAPACITY:PROCESS_OBJECTS_FREE:", free[1] as u64);
+        print_number(b"WINDOW:CAPACITY:ENDPOINTS_FREE:", free[2] as u64);
+        print_number(b"WINDOW:CAPACITY:NODES_FREE:", free[3] as u64);
+        require(
+            free[1] >= 1 && free[2] >= GROUP_ENDPOINTS && free[3] >= GROUP_NODES,
+            b"APP_CAPACITY",
+        );
+    }
     runtime().baseline = s.free_count()
-        + s.processes[..8]
+        + s.processes[..SLOTS]
             .iter()
             .map(|p| {
                 p.count + p.kernel_frames.len() + p.paging.as_ref().unwrap().owned_table_count()
@@ -521,6 +617,12 @@ fn construct_group(s: &State) {
     ] {
         put(s, COMP, at, value);
     }
+    // App records stay at 160 + 64 * index; with app slots, word 144 carries
+    // their count (today's compositor requires 144 and the words after the
+    // second record to be zero, so only the app-slot profile writes them).
+    if EXTRA_APPS > 0 {
+        put(s, COMP, 144, APP_COUNT as u64);
+    }
     for (at, value) in [
         (32, u64::from_le_bytes(*b"NOSISRC1")),
         (40, r.generation),
@@ -589,7 +691,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     if slot != INIT || s.processes[INIT].status == Status::Dead || r.init_done {
         return Err(-5);
     }
-    let authority = retirement::Authority {
+    let authority = retirement::Authority::<APP_COUNT> {
         init,
         launch: r.group_launch,
         image: GROUP_IMAGE,
@@ -715,7 +817,7 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         feature = "native-session-route",
         feature = "session-xhci-hid"
     ))]
-    if let Some(index) = APPS.iter().position(|candidate| *candidate == slot) {
+    if let Some(index) = APPS[..2].iter().position(|candidate| *candidate == slot) {
         // Preserve the final complete app-reported snapshot in the serial
         // transcript before cleanup destroys its private pages.
         runtime().app_generations[index] = u64::MAX;
@@ -743,9 +845,13 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
                 runtime().restart_intent = word(s, INIT, INIT_RESTART_INTENT) == 1;
             }
         }
-        MATERIAL | CALC => require(s.last_event.code == 0, b"APP_EXIT"),
+        // Product: an app may end on its own with any code; init reports it
+        // to the compositor. Probe builds keep the strict check.
+        slot if APPS.contains(&slot) => {
+            require(s.last_event.code == 0 || APP_ENDS_SURVIVABLE, b"APP_EXIT")
+        }
         COMP => {} // Only init may decide whether/when to replace this group.
-        _ => fail(b"CRITICAL_SERVICE_EXIT"),
+        _ => other_exit(s, slot),
     }
 }
 pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64) {
@@ -755,7 +861,17 @@ pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64)
     print_number(b"WINDOW:FAULT_RIP:", context[17]);
     // ProcessStatus::Faulted carries the vector, not the exception error code.
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, context[15]);
-    require(slot == COMP, b"CRITICAL_SERVICE_FAULT");
+    require(survivable_fault(slot), b"CRITICAL_SERVICE_FAULT");
+}
+/// The product profile survives an app's own exit, fault or invalid return;
+/// probe and session-route builds keep app ends fatal so their tests stay
+/// strict. Every other service fault stays critical.
+const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
+    feature = "native-window-session-probe",
+    feature = "native-session-route"
+));
+fn survivable_fault(slot: usize) -> bool {
+    slot == COMP || APP_ENDS_SURVIVABLE && APPS.contains(&slot)
 }
 /// Kernel return-layout validation rejected saved user registers before iret.
 /// Classify this as a general-protection failure (13) for the typed process
@@ -765,7 +881,7 @@ pub(super) fn observe_invalid_return(s: &State, slot: usize) {
     print_number(b"WINDOW:INVALID_RETURN_PID:", s.processes[slot].pid);
     print_number(b"WINDOW:INVALID_RETURN_RIP:", s.last_event.rip);
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, 13);
-    require(slot == COMP, b"CRITICAL_INVALID_RETURN");
+    require(survivable_fault(slot), b"CRITICAL_INVALID_RETURN");
 }
 
 /// Diagnostic observations are app-reported counters, never authority, a
@@ -935,6 +1051,8 @@ fn snapshots(s: &State) {
 pub(super) fn poll(s: &mut State) {
     keyring::broker_tick(s);
     m5::broker_tick(s);
+    #[cfg(feature = "native-window-session-net")]
+    net::poll(s);
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
     if r.sample_tick != s.ticks {
@@ -1074,6 +1192,8 @@ pub(super) fn poll(s: &mut State) {
             serial::write(b"WINDOW:CLIENT_MODE:READ_ONLY:PASS\n");
         }
     }
+    #[cfg(feature = "native-window-session-net")]
+    net::finish(s);
     for role in [COMP, SOURCE, POLICY, KEY, VOLUME] {
         if s.processes[role].status != Status::Dead {
             let pid = s.processes[role].pid;
@@ -1225,4 +1345,15 @@ pub(super) fn poll(s: &mut State) {
     );
     serial::write(b"HID:CLEANUP:PASS\nHID:CASE:PASS\nM1:PASS\n");
     serial::exit(0x10)
+}
+
+/// Exit of a slot outside the fixed roles. Only the C4 TEST profiles have
+/// network slots that may exit (window_net.rs); otherwise it is critical.
+#[inline(always)]
+fn other_exit(_s: &State, _slot: usize) {
+    #[cfg(feature = "test-window-session-net-resolve")]
+    if net::exit(_s, _slot) {
+        return;
+    }
+    fail(b"CRITICAL_SERVICE_EXIT")
 }

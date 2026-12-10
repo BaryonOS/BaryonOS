@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""FR-N01 Friday-candidate boot smoke: the product window session with the
+resident ring-3 network service (kernel feature native-window-session-net).
+
+QEMU user networking (libslirp, IPv6 off) is the DHCP server and router. The
+harness re-executes itself as PID 1 of a private user, network and mount
+namespace that holds only loopback, so nothing the guest sends can leave the
+host; libslirp runs with restrict=off only because restrict=on omits the
+router and DNS options from its DHCP replies. The gate is the kernel's
+read-only NET:STATUS record carrying the libslirp lease (10.0.2.15/24 via
+10.0.2.2) while the window session is up. The product session has no scripted end, so the runner stops QEMU after
+the markers: this is a boot smoke with kernel markers, not an exit-33 gate,
+an app network path, internet reachability or physical-hardware evidence.
+
+`--case resolve` and `--case link` (C4, TEST kernel features
+test-window-session-net-resolve and -link) boot the same window session, but
+the service runs its N02 client profile and two IPC-only clients share the
+image. libslirp uses the N02 address plan of tools/network_slirp_oracle.py
+(192.0.2.0/24, its built-in DNS forwarder at 192.0.2.3) and forwards DNS to
+the N02 scripted resolver on a loopback alias, so nothing leaves the
+namespace. resolve: app A resolves example.com once and gets NotFound twice
+for missing.invalid, each from its own wire query (the fixture NXDOMAIN has no SOA, so it is not
+cacheable); app B has no UDP/53 grant and is
+refused; nothing else is exchanged. link: the N02 box 6 case (client mode 12):
+one QMP set_link down/up after app B's one HTTP exchange; the service
+withdraws the lease (the status record drops address and router), libslirp
+leases again and app A resolves afresh. Both end with the kernel's own
+WINDOWNET:CASE:PASS and raw QEMU exit 33; they are TEST profiles, not the
+product image.
+"""
+from __future__ import annotations
+import argparse
+from contextlib import ExitStack
+import json
+from pathlib import Path
+import os
+import re
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+import time
+import uuid
+
+from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
+from run_fpu import private_path, publish, publish_json, load_json
+from run_system import check_esp, check_image
+import volume_disk
+import network_slirp_oracle as slirp
+from network_slirp_oracle import namespace_ids
+from run_net_link import check_qmp
+from run_network_dhcp import SLIRP_LINK, SlirpLinkHandshake, evaluate_scripted, require_user_namespace
+
+# The -release profile (R, C4) folds green product features onto -net; nothing else is accepted.
+FEATURES = ("native-window-session-net", "native-window-session-release")
+# C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
+CASES = {"default": FEATURES, "resolve": ("test-window-session-net-resolve",),
+         "link": ("test-window-session-net-link",)}
+MODES = {"resolve": 15, "link": 12}
+LOADER = "desktop-mode"
+SERIAL_LIMIT = 4 * 1024 * 1024
+# libslirp defaults: 10.0.2.0/24, router 10.0.2.2, first lease 10.0.2.15.
+EXPECTED = {"NIC": 1, "IPV4": 0x0A00020F, "GATEWAY": 0x0A000202, "PREFIX": 24, "LEASES": 1, "WITHDRAWALS": 0}
+NETWORK = ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
+           "-fw_cfg", "name=opt/org.tianocore/IPv4Support,string=no",
+           "-fw_cfg", "name=opt/org.tianocore/IPv6Support,string=no",
+           "-netdev", "user,id=net0,restrict=off,ipv6=off",
+           "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile="]
+# Any subsystem failure marker (WINDOW, NET, KEYRING, M1, M5, ...), not only the network ones (B C1).
+FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
+# After the first lease record the session must keep running this long, failure-free (B C1).
+SETTLE_S = 5.0
+# N02 address plan (network_slirp_oracle.arguments): lease .15, router .1.
+SLIRP_LEASE = {"NIC": 1, "IPV4": 0xC000020F, "GATEWAY": 0xC0000201, "PREFIX": 24, "LEASES": 1, "WITHDRAWALS": 0}
+WITHDRAWN = {"NIC": 1, "IPV4": 0, "GATEWAY": 0, "PREFIX": 0, "LEASES": 1, "WITHDRAWALS": 1}
+LEASED = {"resolve": [SLIRP_LEASE], "link": [SLIRP_LEASE, WITHDRAWN, dict(SLIRP_LEASE, LEASES=2, WITHDRAWALS=1)]}
+OFFSETS = (240, 400, 408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496, 504, 512, 520, 528,
+           536, 544, 552, 560, 568, 576, 584, 592, 600, 608, 616, 624, 632, 640, 648, 656, 664)
+FIELD = re.compile(rb"WINDOWNET:(SERVICE|APP_A|APP_B):([0-9]{20}):([0-9]{20})\n")
+END = b"WINDOWNET:CASE:PASS\nM1:PASS\n"
+LINK_EVENTS = [b"NETLINK:EVENT:UP:%020d" % 1, b"NETLINK:EVENT:DOWN:%020d" % 2, b"NETLINK:EVENT:UP:%020d" % 3]
+
+
+def records(serial: bytes) -> list[dict[str, int]]:
+    """Every complete NET:STATUS record, in order."""
+    found = []
+    for block in re.findall(rb"NET:STATUS:BEGIN\n(.*?)NET:STATUS:END\n", serial, re.S):
+        fields = dict(re.findall(rb"NET:STATUS:([A-Z0-9_]+):(\d+)\n", block))
+        found.append({k.decode(): int(v) for k, v in fields.items()})
+    return found
+
+
+def evaluate(serial: bytes) -> tuple[bool, str | None]:
+    """Pass only with both manifests, no failure marker and the expected lease."""
+    failure = FAILURE.search(serial)
+    if failure:
+        return False, failure.group().decode(errors="replace")
+    if b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial:
+        return False, "missing manifest marker"
+    leased = [r for r in records(serial) if r.get("LEASES", 0) > 0]
+    if not leased:
+        return False, "no lease record"
+    if leased[0] != EXPECTED:
+        return False, f"unexpected lease record {leased[0]}"
+    return True, None
+
+
+def mismatches(manifest: dict, frozen: str, case: str = "default") -> list[str]:
+    feature = [] if manifest.get("kernel_feature") in CASES[case] else ["kernel_feature"]
+    return feature + [name for name, expected in (("loader_feature", LOADER), ("source_sha256", frozen),
+                                                  ("source_fingerprint_version", 3)) if manifest.get(name) != expected]
+
+
+def validate_build(frozen: str, case: str = "default") -> dict:
+    manifest = load_json(private_path(BUILD / "manifest.json", regular=True))
+    mismatched = mismatches(manifest, frozen, case)
+    if mismatched:
+        raise ValueError(f"Build {' or '.join(CASES[case])} from this source first; "
+                         f"differing fields: {', '.join(mismatched)}")
+    check_esp(BUILD / "esp", manifest)
+    service = private_path(BUILD / "users/network-service/network-service.elf", regular=True)
+    kernel = private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes()
+    if service.read_bytes() not in kernel:
+        raise ValueError("The network service ELF is not embedded in this kernel")
+    if case != "default":
+        client = private_path(BUILD / "users/network-service/network-client.elf", regular=True)
+        if client.read_bytes() not in kernel:
+            raise ValueError("The network client ELF is not embedded in this kernel")
+    return manifest
+
+
+def fields(serial: bytes) -> dict[str, dict[str, int]]:
+    """The kernel's exit snapshots of the network slots, keyed like run_network_dhcp."""
+    found: dict[str, dict[str, int]] = {}
+    for role, offset, value in FIELD.findall(serial):
+        words = found.setdefault(role.decode(), {})
+        key = str(int(offset))
+        if key in words:
+            raise ValueError("duplicate kernel snapshot field")
+        words[key] = int(value)
+    return found
+
+
+def evaluate_case(case: str, serial: bytes, raw_exit: int | None, wire: dict, oracle: dict,
+                  link_control: dict | None = None) -> tuple[bool, str | None]:
+    """C4 verdict: kernel markers and raw exit 33, the status records, and the
+    scripted resolver, wire and oracle evidence bound to the clients' reports."""
+    try:
+        failure = FAILURE.search(serial)
+        if failure:
+            raise ValueError(failure.group().decode(errors="replace"))
+        if raw_exit != 33:
+            raise ValueError(f"raw QEMU exit {raw_exit}, not 33")
+        if (b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial
+                or serial.count(END) != 1 or not serial.endswith(END)):
+            raise ValueError("missing manifest or final kernel marker")
+        words = fields(serial)
+        if set(words) != {"SERVICE", "APP_A", "APP_B"} or any(
+                set(role) != {str(at) for at in OFFSETS} for role in words.values()):
+            raise ValueError("incomplete kernel exit snapshots")
+        leased = [r for r in records(serial) if r.get("LEASES", 0) > 0]
+        if leased != LEASED[case]:
+            raise ValueError(f"unexpected status records {leased}")
+        app_a = words["APP_A"]
+        if app_a["656"] != int.from_bytes(bytes(map(int, slirp.FIXTURE_ADDRESS.split("."))), "big"):
+            raise ValueError("app A's first answer differs from the scripted resolver")
+        if case == "link":
+            evaluate_scripted(wire, oracle, app_a, SLIRP_LINK)
+            if (oracle.get("error") is not None or oracle.get("connections") != 1
+                    or not oracle.get("request_ok") or not oracle.get("response_sent")):
+                raise ValueError("app B's one HTTP exchange is missing at the oracle")
+            check_qmp("link", link_control, {"toggles": [False, True]})
+            events = [line for line in serial.split(b"\n") if line.startswith(b"NETLINK:EVENT:")]
+            if events != LINK_EVENTS:
+                raise ValueError("kernel link events differ from one down/up cycle")
+            # Serial order: the down edge, then the withdrawn record (no stale
+            # route kept), then the up edge, then the fresh lease.
+            blocks = [m.start() for m in re.finditer(rb"NET:STATUS:BEGIN\n", serial)]
+            starts = [at for at, r in zip(blocks, records(serial)) if r.get("LEASES", 0) > 0]
+            down, up = (serial.index(event) for event in LINK_EVENTS[1:])
+            if not starts[0] < down < starts[1] < up < starts[2]:
+                raise ValueError("status records and link edges are out of order")
+        else:
+            scripted = oracle.get("scripted_resolver") or {}
+            positive = dict(query=0, name=slirp.NAME, parsed=True, truncated=False, rcode=0,
+                            addresses=[slirp.FIXTURE_ADDRESS])
+            negative = dict(query=1, name=slirp.NEGATIVE, parsed=True, truncated=False, rcode=3, addresses=[])
+            queries = [slirp.NAME, slirp.NEGATIVE, slirp.NEGATIVE]
+            replies = [positive, negative, dict(negative, query=2)]
+            if (scripted.get("error") is not None or scripted.get("queries") != queries
+                    or scripted.get("sent") != ["positive", "negative", "negative"] or wire.get("dns_queries") != queries
+                    or wire.get("dns_replies") != replies or wire.get("dns_reply_packets") != 3):
+                raise ValueError("resolve: scripted resolver, wire or NXDOMAIN answers disagree")
+            if (oracle.get("connections") != 0 or wire.get("http_syns") != 0 or wire.get("foreign")
+                    or app_a["632"] != 2):
+                raise ValueError("resolve: an exchange beyond the resolution")
+    except (ValueError, KeyError, TypeError, IndexError) as error:
+        return False, f"{type(error).__name__}: {error}"
+    return True, None
+
+
+def require_isolation(parent_namespaces: list[str]) -> None:
+    """Refuse unless this is PID 1 of fresh namespaces whose only link is loopback."""
+    if (os.getpid() != 1 or any(current == parent for current, parent in
+                                zip(namespace_ids(), parent_namespaces, strict=True))
+            or [name for _, name in socket.if_nameindex()] != ["lo"]):
+        raise RuntimeError("the window network smoke must run inside its private loopback-only namespace")
+
+
+def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str = "default") -> dict:
+    require_isolation(parent_namespaces)
+    private_path(BUILD)
+    frozen = source_hash()
+    feature = validate_build(frozen, case)["kernel_feature"]
+    env = environment()
+    qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
+    code, variables = firmware()
+    directory = private_path(BUILD / "run" / ("window-net-" + uuid.uuid4().hex))
+    directory.mkdir(parents=True)
+    shutil.copytree(BUILD / "esp", directory / "esp")
+    for original, name in ((code, "OVMF_CODE.fd"), (variables, "OVMF_VARS.fd"),
+                           (bios_rom, "bios-256k.bin"), (vga_rom, "VGA.rom")):
+        info = original.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 16 << 20:
+            raise ValueError("Invalid external firmware/ROM")
+        publish(directory / name, original.read_bytes())
+    volume_disk.create_image(directory / "volume.img", "empty")
+    check_image(directory / "volume.img")
+    command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1",
+               "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
+               "-no-reboot", "-device", "VGA,vgamem_mb=16,romfile=VGA.rom",
+               "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+               "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+               "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+               "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+               "-object", "rng-random,id=rng0,filename=/dev/urandom",
+               "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+               "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+               "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
+                          "serial=NOS-SYSTEM-TEST"]
+    if case == "default":
+        command += NETWORK
+    else:
+        command += slirp.arguments("slirp.pcap")
+    if case == "link":
+        command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+    if case != "default":
+        return run_case(case, command, directory, env, timeout, parent_namespaces,
+                        dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
+                             source_sha256=frozen, qemu_sha256=sha256(qemu), command=command,
+                             run_directory=str(directory), expected=LEASED[case], scope=SCOPES[case],
+                             error=None, records=[], raw_qemu_exit=None))
+    report = dict(schema_version=1, passed=False, native_gate=False, feature=feature, source_sha256=frozen,
+                  qemu_sha256=sha256(qemu), command=command, run_directory=str(directory), expected=EXPECTED,
+                  scope="boot smoke: window session plus resident DHCP service on QEMU user networking "
+                        "(libslirp) in a private loopback-only namespace; runner-stopped, no app network path, "
+                        "no internet, no hardware",
+                  error=None, records=[], raw_qemu_exit=None)
+    start = time.monotonic()
+    settled = None
+    alive = False
+    with (directory / "stderr.txt").open("xb") as stderr:
+        process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=stderr)
+        try:
+            while time.monotonic() - start < timeout and process.poll() is None:
+                time.sleep(0.25)
+                path = directory / "serial.txt"
+                serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
+                if FAILURE.search(serial):
+                    break
+                if settled is None and evaluate(serial)[0]:
+                    settled = time.monotonic() + SETTLE_S
+                if settled is not None and time.monotonic() >= settled:
+                    break
+        finally:
+            # The window session never ends by itself: a QEMU exit means a halt.
+            alive = process.poll() is None
+            if alive:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+    path = directory / "serial.txt"
+    serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
+    passed, error = evaluate(serial)
+    if passed and not (alive and settled is not None and time.monotonic() >= settled):
+        passed, error = False, f"QEMU exited by itself ({process.returncode}) or the run ended before settling"
+    report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
+                  raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3))
+    publish_json(BUILD / "window-session-net-report.json", report)
+    print(json.dumps({k: report[k] for k in ("passed", "error", "run_directory", "duration_s")}), flush=True)
+    return report
+
+
+SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profile network service and two IPC-only "
+                     "clients on libslirp in a private loopback-only namespace; one positive and two uncached NXDOMAIN "
+                     "resolution through the scripted resolver, one refused client; kernel-ended (raw exit 33); "
+                     "no product image, no internet, no hardware",
+          "link": "C4 TEST profile: the resolve profile plus one QMP set_link down/up of the libslirp netdev "
+                  "(N02 box 6 client mode 12: withdrawal, re-lease, fresh resolution, one HTTP exchange to the "
+                  "host-loopback oracle); kernel-ended (raw exit 33); no product image, no internet, no Wi-Fi, "
+                  "no hardware"}
+
+
+def run_case(case: str, command: list[str], directory: Path, env: dict, timeout: int,
+             parent_namespaces: list[str], report: dict) -> dict:
+    """C4: the scripted resolver and HTTP oracle live inside this namespace;
+    the kernel ends the run itself, so the runner waits for QEMU to exit."""
+    start = time.monotonic()
+    control = None
+    with ExitStack() as stack:
+        scripted = stack.enter_context(slirp.scripted_resolver(directory, parent_namespaces, MODES[case], timeout))
+        oracle = stack.enter_context(slirp.SlirpOracle(timeout))
+        if case == "link":
+            control = SlirpLinkHandshake(scripted, oracle, directory, start + timeout)
+        stderr = stack.enter_context((directory / "stderr.txt").open("xb"))
+        process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=stderr)
+        try:
+            while time.monotonic() - start < timeout and process.poll() is None:
+                time.sleep(0.25)
+                path = directory / "serial.txt"
+                serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
+                if FAILURE.search(serial):
+                    break
+                if control is not None:
+                    control(serial, process)
+        except (OSError, RuntimeError, ValueError) as error:
+            report["control_error"] = f"{type(error).__name__}: {error}"
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            if control is not None:
+                control.close()
+        evidence = oracle.finish()
+        evidence["scripted_resolver"] = scripted.finish()
+    try:
+        wire = slirp.parse_pcap(private_path(directory / "slirp.pcap", regular=True))
+    except (ValueError, OSError) as error:
+        wire = dict(error=f"{type(error).__name__}: {error}")
+    link_control = control.evidence() if control is not None else None
+    serial = (directory / "serial.txt").read_bytes()[:SERIAL_LIMIT] if (directory / "serial.txt").exists() else b""
+    passed, error = evaluate_case(case, serial, process.returncode, wire, evidence, link_control)
+    if report.get("control_error"):
+        passed, error = False, report["control_error"]
+    report.update(passed=passed, error=error, records=records(serial), raw_qemu_exit=process.returncode,
+                  duration_s=round(time.monotonic() - start, 3), peer=evidence, wire=wire,
+                  link_control=link_control, kernel_fields=fields(serial) if passed else None)
+    publish_json(BUILD / f"window-session-net-{case}-report.json", report)
+    print(json.dumps({k: report[k] for k in ("passed", "error", "raw_qemu_exit", "run_directory", "duration_s")}),
+          flush=True)
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--timeout", type=int, default=240)
+    parser.add_argument("--bios-rom", type=Path, required=True)
+    parser.add_argument("--vga-rom", type=Path, required=True)
+    parser.add_argument("--case", choices=tuple(CASES), default="default",
+                        help="default: product boot smoke; resolve/link: C4 TEST profiles ending in raw exit 33")
+    parser.add_argument("--inside", nargs="+", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.inside:
+        raise SystemExit(0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case)["passed"] else 1)
+    require_user_namespace()
+    # The child is PID 1 of the new namespaces; killing it removes QEMU too.
+    command = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
+               "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", str(Path(__file__).resolve()),
+               "--timeout", str(args.timeout), "--bios-rom", str(args.bios_rom.resolve()),
+               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *namespace_ids()]
+    raise SystemExit(subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
+                                    check=False).returncode)

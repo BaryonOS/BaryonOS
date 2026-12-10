@@ -201,6 +201,11 @@ mod supervisor;
 mod system;
 #[cfg(feature = "native-window-session")]
 mod window_session;
+/// Roles, the resident network service and the extra app slots.
+#[cfg(feature = "native-window-session")]
+const WINDOW_SESSION_SLOTS: usize = window_session::SLOTS;
+#[cfg(not(feature = "native-window-session"))]
+const WINDOW_SESSION_SLOTS: usize = 0;
 // The volume manifest owns exactly four process slots (five with the A03 dialog)
 // and the session bindings.
 // Before this guard such a union failed only at runtime in MANIFEST_STATE.
@@ -334,7 +339,12 @@ compile_error!(
         any(
             feature = "native-system-random",
             feature = "native-system-images",
-            feature = "native-system-net",
+            // The window-session network profile owns its explicit ninth
+            // slot (window_net.rs); no probe slot is shared.
+            all(
+                feature = "native-system-net",
+                not(feature = "native-window-session-net")
+            ),
             feature = "native-cap-digest-bench"
         )
     ),
@@ -540,9 +550,13 @@ const SYSTEM_WORKER_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_WORKER_ELF"));
 const RANDOM_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_RANDOM_PROBE_ELF"));
 #[cfg(feature = "native-system-images")]
 const IMAGE_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_IMAGE_PROBE_ELF"));
-#[cfg(all(feature = "native-system-net", not(feature = "native-net-service")))]
+#[cfg(all(
+    feature = "native-system-net",
+    not(feature = "native-net-service"),
+    not(feature = "native-window-session-net")
+))]
 const NET_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_NET_PROBE_ELF"));
-#[cfg(feature = "native-net-service")]
+#[cfg(any(feature = "native-net-service", feature = "native-window-session-net"))]
 const NETWORK_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_NETWORK_SERVICE_ELF"));
 #[cfg(feature = "native-net-service")]
 const NETWORK_CLIENT_ELF: &[u8] = include_bytes!(env!("NOS_NETWORK_CLIENT_ELF"));
@@ -1227,10 +1241,9 @@ impl State {
         };
         let initial = if cfg!(feature = "native-net-service") {
             NET_SERVICE_PROCESSES
-        } else if cfg!(any(
-            feature = "native-system-materiaal-probe",
-            feature = "native-window-session"
-        )) {
+        } else if cfg!(feature = "native-window-session") {
+            WINDOW_SESSION_SLOTS
+        } else if cfg!(feature = "native-system-materiaal-probe") {
             8
         } else if cfg!(feature = "native-system-materiaal") {
             7
