@@ -112,6 +112,7 @@ fn publish(e: Evidence, observation: Observation) {
         (624, e.presented_generation),
         (632, observation.scale),
         (640, e.f12_presses),
+        (688, e.saved_object),
     ] {
         support::put(offset, value);
     }

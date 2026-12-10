@@ -29,6 +29,8 @@ pub struct Evidence {
     pub saved_revision: u64,
     pub saved_bytes: u64,
     pub saved_checksum: u64,
+    /// Object of the last confirmed save; the open draft may already differ.
+    pub saved_object: u64,
     /// Last actually completed current-generation paint, never an admission.
     pub presented_generation: u64,
     /// Diagnostic only: authenticated INP1 F12 Press, never Repeat/Release.
@@ -504,6 +506,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     increment(&mut self.evidence.save_acks)?;
                     if let Some(draft) = self.controller.document().draft() {
                         self.evidence.saved_revision = draft.loaded_revision;
+                        self.evidence.saved_object = draft.object;
                         self.evidence.saved_bytes = draft.contents.len() as u64;
                         self.evidence.saved_checksum =
                             volume_core::checksum_update(volume_core::FNV_OFFSET, draft.contents);
