@@ -43,6 +43,33 @@ class Pattern(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.artifact_bytes(12)
 
+    def test_disposable_image_contains_only_the_pinned_artifact_extent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "artifact.img"
+            info = gate.create_artifact_disk(path)
+            image = path.read_bytes()
+            start = gate.ARTIFACT_FIRST_SECTOR * gate.SECTOR_BYTES
+            self.assertEqual(image[:start], bytes(start))
+            self.assertEqual(image[start:start + 16], struct.pack("<2Q", gate.pattern(0), gate.pattern(1)))
+            self.assertEqual(image[start + gate.LENGTH - 8:start + gate.LENGTH],
+                             struct.pack("<Q", gate.pattern(gate.LENGTH // 8 - 1)))
+            self.assertEqual(image[start + gate.LENGTH:], bytes((-gate.LENGTH) % gate.SECTOR_BYTES))
+            self.assertEqual(info["artifact_sha256"], hashlib.sha256(image[start:start + gate.LENGTH]).hexdigest())
+            self.assertEqual(info["artifact_sha256"], gate.reference_digest())
+            self.assertEqual(info["sector_count"], 24_569)
+            self.assertEqual(info["capacity_sectors"], 24_573)
+            self.assertEqual(info["bytes"], len(image))
+            self.assertEqual(len(image), info["capacity_sectors"] * gate.SECTOR_BYTES)
+            self.assertEqual(len(image) % gate.SECTOR_BYTES, 0)
+
+    def test_artifact_image_never_overwrites_an_existing_path(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "artifact.img"
+            path.write_bytes(b"existing")
+            with self.assertRaises(FileExistsError):
+                gate.create_artifact_disk(path)
+            self.assertEqual(path.read_bytes(), b"existing")
+
     def test_generation_1_differs_in_exactly_one_bit_and_generation_2_is_the_reference(self):
         good, flipped = gate.artifact_bytes(), gate.artifact_bytes(flip_word=gate.FLIP_WORD)
         diff = [i for i, (x, y) in enumerate(zip(good, flipped)) if x != y]
@@ -119,7 +146,9 @@ class SerialParser(unittest.TestCase):
 
     def test_fill_markers_belong_to_the_load_profile_only(self):
         gate.validate_sequence(fixture(load=True), DIGEST, FLIPPED, load=True)
-        for marker in ("AIART:FILL_REFUSED_WITHOUT_RIGHT:PASS", *gate.FILLING):
+        for marker in ("AIART:FILL_REFUSED_WITHOUT_RIGHT:PASS", *gate.FILLING,
+                       "AIART:BLOCK_RIGHTS_AND_RANGE:PASS", "AIART:BLOCK_WRITE_FLUSH_DENIED:PASS",
+                       f"AIART:BLOCK_READS:{gate.ARTIFACT_READS:020d}"):
             with self.subTest(marker=marker):
                 self.assertNotIn(marker, fixture())
                 self.assertIn(marker, fixture(load=True))
@@ -141,5 +170,80 @@ class SerialParser(unittest.TestCase):
             self.assertFalse(stale.exists())
 
 
+class ReadonlyImage(unittest.TestCase):
+    DISK = {"sha256": "11" * 32, "artifact_sha256": DIGEST}
+    GUEST = {"artifact_image_readonly": True, "artifact_run_directory_bound": True, "artifact_image_path_bound": True,
+             "artifact_image_initial_sha256": "11" * 32, "artifact_image_final_sha256": "11" * 32}
+
+    def test_bound_unchanged_host_image_is_accepted(self):
+        gate.check_artifact_image(dict(self.GUEST), dict(self.DISK), DIGEST)
+
+    def test_missing_unbound_changed_or_foreign_image_is_rejected(self):
+        for key, value in (("artifact_image_readonly", None), ("artifact_run_directory_bound", False),
+                           ("artifact_image_path_bound", False), ("artifact_image_final_sha256", "22" * 32),
+                           ("artifact_image_initial_sha256", "22" * 32)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                gate.check_artifact_image({**self.GUEST, key: value}, dict(self.DISK), DIGEST)
+        both = {**self.GUEST, "artifact_image_initial_sha256": "22" * 32, "artifact_image_final_sha256": "22" * 32}
+        with self.assertRaises(ValueError):
+            gate.check_artifact_image(both, dict(self.DISK), DIGEST)
+        with self.assertRaises(ValueError):
+            gate.check_artifact_image({}, dict(self.DISK), DIGEST)
+        with self.assertRaises(ValueError):
+            gate.check_artifact_image(dict(self.GUEST), {**self.DISK, "artifact_sha256": FLIPPED}, DIGEST)
+
+    def test_host_image_fits_the_readonly_fixture_size(self):
+        import run
+        with tempfile.TemporaryDirectory() as temp:
+            info = gate.create_artifact_disk(Path(temp) / "artifact.img")
+        self.assertEqual(info["bytes"], run.ARTIFACT_IMAGE_BYTES)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class PinnedImageCommand(unittest.TestCase):
+    """The load profile's fd-pinned QEMU command is bound exactly, or refused."""
+
+    def check(self, report: dict) -> str:
+        import run_fpu
+        with tempfile.TemporaryDirectory(dir=run_fpu.BUILD) as build:
+            run = Path(build) / "run" / "native-ai-artifact-load-x"
+            run.mkdir(parents=True)
+            base = {"raw_qemu_exit": 33, "timed_out": False, "passed": True, "expected_exit": 33,
+                    "artifact_binding_passed": True, "required_markers": ["A"],
+                    "forbidden_markers": list(run_fpu.FORBIDDEN), "source_fingerprint_version": 3,
+                    "source_sha256": "f", "run_directory": str(run),
+                    "profile": "development-package; m/qemu64/TCG/1CPU/256MiB",
+                    "qemu_version": "QEMU emulator version 8", "artifact_image_readonly": True,
+                    "artifact_image_path_bound": True, "artifact_run_directory_bound": True}
+            qemu = "/nonexistent/bin/qemu-system-x86_64"
+            d, i = report.pop("fds", ("3", "7"))
+            command = [qemu, "-machine", "m", "-accel", "tcg,thread=single", "-cpu", "qemu64", "-smp", "1",
+                       "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio",
+                       "-nic", "none", "-no-reboot",
+                       "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file=/proc/self/fd/{d}/OVMF_CODE.fd",
+                       "-drive", f"if=pflash,unit=1,format=raw,file=/proc/self/fd/{d}/OVMF_VARS.fd",
+                       "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:/proc/self/fd/{d}/esp",
+                       "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"]
+            if i is not None:
+                command += ["-drive", f"if=none,id=artifact-test,format=raw,readonly=on,file=/proc/self/fd/{i}",
+                            "-device", "virtio-blk-pci,drive=artifact-test,id=artifactblk,addr=0x5,"
+                            "disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-ARTIFACT-TEST"]
+            base.update(command=command)
+            base.update(report)
+            with self.assertRaises(ValueError) as caught:
+                run_fpu.check_guest_run(base, {"expected": {}}, "f", "m", qemu, Path(build), ("A",),
+                                        artifact_image=True)
+            return str(caught.exception)
+
+    def test_exact_pinned_command_passes_the_command_check(self):
+        # Fails later on the (absent) artifact hashes, never on the command.
+        self.assertNotIn("command mismatch", self.check({}))
+        self.assertNotIn("not bound", self.check({}))
+
+    def test_missing_image_equal_fds_or_unbound_flags_are_refused(self):
+        for report in ({"fds": ("3", None)}, {"fds": ("3", "3")}, {"artifact_image_path_bound": False},
+                       {"artifact_run_directory_bound": None}):
+            self.assertIn("not bound", self.check(report))

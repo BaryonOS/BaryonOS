@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 34
+revision = 35
 
 [policy]
 mode = "select"
@@ -141,8 +141,8 @@ evidence = ["sdk/examples/calculator/src/main.rs:6", "sdk/examples/calculator/sr
 [[crate_escape]]
 crate = "sdk/examples/image-viewer"
 when = "root"
-inputs = ["services/image-codec/fixtures/**"]
-evidence = ["sdk/examples/image-viewer/tests/viewer.rs:7", "sdk/examples/image-viewer/tests/viewer.rs:8"]
+inputs = ["sdk/examples/calculator/src/bootstrap.rs", "sdk/examples/system/src/support.rs", "services/image-codec/fixtures/**"]
+evidence = ["sdk/examples/image-viewer/src/main.rs:14", "sdk/examples/image-viewer/src/main.rs:11", "sdk/examples/image-viewer/tests/viewer.rs:7", "sdk/examples/image-viewer/tests/viewer.rs:8"]
 
 [[crate_escape]]
 crate = "sdk/examples/image-export"
@@ -622,6 +622,22 @@ class = "core"
 activation = "automatic"
 timeout_minutes = 90
 ruleset_required = true
+evidence = []
+
+[[workflow]]
+# Event-driven cleanup of confirmed retired queue groups; never a gate.
+path = ".github/workflows/merge-queue-cleanup.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_run"]
+obligation = []
+
+[[workflow.job]]
+id = "cleanup"
+class = "operational"
+activation = "workflow-run"
+condition = "github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository"
+timeout_minutes = 5
 evidence = []
 
 [[workflow]]

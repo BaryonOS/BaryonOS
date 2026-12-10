@@ -19,6 +19,7 @@ import time
 import uuid
 
 from common import BUILD, ROOT, environment, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import report as scrub_report, scrub_tree
 import run_update
 
 # Capture tools write only to a NEW direct child of this directory.
@@ -345,6 +346,8 @@ def main(argv=None) -> int:
             print(f"  {report['problems'][0]}")
     finally:
         if evidence is not None:
+            # Publish without host paths (#713); the raw run directories stay local.
+            print(scrub_report(scrub_tree(evidence)))
             try:
                 evidence.rmdir()
             except OSError:  # directory holds reports: keep it (rmdir never removes a recorded report)

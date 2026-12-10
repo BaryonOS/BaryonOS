@@ -269,6 +269,20 @@ def stale(before: dict[str, str | None], after: dict[str, str | None]) -> list[s
 
 # ---------- process helpers ----------
 
+def privacy_scan(base: str, head: str) -> None:
+    """Refuse a push on any privacy finding in any commit of base..head (owner mandate, 9 December 2026).
+
+    The trusted controller checkout's copy of the scanner runs, so a worker cannot weaken it, and it
+    does not rely on a pre-push hook being installed. Findings name commit, file, line and rule only.
+    """
+    done = subprocess.run([sys.executable, "-B", "-I", str(ROOT / "tools" / "privacy_diff_scan.py"),
+                           "--each-commit", "--base", base, "--head", head],
+                          cwd=ROOT, env=controller_environment(), capture_output=True, text=True)
+    if done.returncode:
+        raise TaskError(f"Privacy scan refused the push ({done.returncode}): "
+                        f"{(done.stdout + done.stderr).strip()[-2000:]}")
+
+
 def sh(args: list[str], cwd: Path = ROOT, check: bool = True) -> str:
     executables = {"git": CONTROLLER_GIT, "gh": CONTROLLER_GH}
     if args[0] not in executables:
@@ -556,6 +570,7 @@ class Pipeline:
         if self.dry_run:
             print(f"dry-run: #{task.number} ready on {task.branch}; no push or PR")
             return
+        privacy_scan(task.base, task.verified_head)
         # No authenticated command runs in a generated source tree.
         sh(["git", "push", "-q", "-u", "origin", f"{task.verified_head}:refs/heads/{task.branch}"])
         body = (f"Refs #{task.number}\n\nCriterion: {task.criterion} · mode: {task.mode} · "

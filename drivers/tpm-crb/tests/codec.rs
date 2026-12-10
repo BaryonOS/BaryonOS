@@ -969,6 +969,40 @@ fn hierarchy_change_auth_golden_bytes_owner_and_lockout_only() {
     }
 }
 
+#[test]
+fn policy_secret_owner_golden_bytes_and_null_ticket_only() {
+    let req = || Request::PolicySecret {
+        session: session(),
+        owner_auth: Password::new(&SECRET).unwrap(),
+    };
+    let mut want = hex("80020000004900000151400000010300000000000029400000090000000020");
+    want.extend_from_slice(&SECRET);
+    want.extend_from_slice(&[0; 10]);
+    assert_eq!(enc(req()), want);
+    let mut b = [0u8; MAX_COMMAND];
+    assert!(!codec::encode(req(), &mut b).unwrap().is_nv_mutation());
+    let good = rsp_s(&hex("00008023400000070000"), &PW_TAIL);
+    assert_eq!(decode(req(), &good), Ok(Response::Empty));
+    truncations_fail(req, &good);
+    // A timeout, a real ticket or a ticket digest is not the expiration-0 answer.
+    for params in [
+        "000100008023400000070000",
+        "00008023400000010000",
+        "000080234000000700020000",
+    ] {
+        assert_eq!(
+            decode(req(), &rsp_s(&hex(params), &PW_TAIL)),
+            Err(Error::Protocol)
+        );
+    }
+    assert!(decode(req(), &rsp_s(&hex("00008023400000070000"), &policy_tail())).is_err());
+    // A wrong ownerAuth: TPM_RC_BAD_AUTH on session 1, which the loader maps to OWNER_MISMATCH.
+    assert_eq!(
+        decode(req(), &hex("80010000000a000009a2")),
+        Err(Error::Tpm(0x9a2))
+    );
+}
+
 fn secret_read() -> Request<'static> {
     Request::NvReadSecret {
         index: index(trial_tpm::NV_HAUTH.handle),

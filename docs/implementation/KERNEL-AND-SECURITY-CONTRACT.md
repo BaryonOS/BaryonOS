@@ -293,6 +293,26 @@ under ADR-L01-ARTIFACT-MAP-20261127.
 - Validation order: as for `0xA0`–`0xA3`, with the source range in place of the
   output buffer.
 
+R3c slice 3 candidate (native and hosted evidence pending): the opt-in load
+profile's broker discovers only QEMU's fixed primary virtio-blk function
+`00:05.0`, requires its negotiated read-only mode and exactly 24,573 sectors
+of capacity, and offers only `0x40 READ` and `0x41 POLL`. The disposable image
+has four prefix sectors and exactly 24,569 artifact sectors, starting at LBA
+4. The logical length remains `12,578,824` bytes; the final sector's 504 zero
+padding bytes are never copied to the artifact. The kernel grants the named
+filler `BLOCK_READ` on this one extent without `DERIVE`, `TRANSFER`, `WRITE` or
+`FLUSH`. A request beyond the last relative sector or across a 512-byte sector
+boundary is refused before device submission. The ring-3 filler also attempts
+`0x42 WRITE` and `0x43 FLUSH` with its READ-only handle and requires both to
+return `-2` before the first read; the runner must verify the image hash is
+unchanged. Five kernel-owned, pinned pages are the only DMA descriptor targets;
+`POLL` copies a canonical 320-byte reply
+to the filler's private buffer, and the filler copies only its declared data
+bytes into the private `artifact_write` source buffer. A broker error or filler
+death does not invoke `artifact_seal` or resume the partial generation. These
+are implementation claims awaiting the source-bound native gate, not L01
+criterion acceptance.
+
 Sources: [B's ruling F1–F8](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376500012),
 [K's conditions](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376628858)
 and [G's addendum ruling](https://github.com/BaryonOS/BaryonOS/issues/534#issuecomment-7376660770).
@@ -323,6 +343,32 @@ native cases are in the [A03 session kernel fixture](A03-SESSION-KERNEL-FIXTURE.
 | `0xD2` | `session_open` | handle, user ID, 0, 0, 0, 0 | RDX=new key | `SESSION_ISSUE` |
 | `0xD3` | `session_set_state` | handle, key, state (1 Active, 2 Locked), 0, 0, 0 | RDX=`unlock_epoch` | `SESSION_ISSUE` |
 | `0xD4` | `session_retire` | handle, key, 0, 0, 0, 0 | RDX=number of bound processes ended | `SESSION_ISSUE` |
+
+### H03-T3b AUDIO right (`test-h03-audio-right` profile)
+
+ADR-H-AUDIO-HW-OWNER-20261127 B1/B2 gives the audio output right the rights
+bit `AUDIO = 1 << 21` and the syscall block `0xC0`–`0xCF` (row 5 spec,
+[#564](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7547082468)).
+The single-CPU TEST profile `test-h03-audio-right` (row 3's IPC case plus the
+right) has `0xC0` only. The boot manifest is the only issuer: it creates one
+AUDIO object for the ring-3 broker through `create_audio`, and a second create
+returns `-7 Quota`. The right carries no `DERIVE`, `TRANSFER` or `REVOKE`, so
+`derive`, `bootstrap_delegate` and attachment to a message are refused with
+`-1 EINVAL`; close and broker exit end the object. AUDIO grants no DMA, MMIO,
+port I/O or device memory. Every other profile returns `-2 ENOSYS` for
+`0xC0`, and every profile does so for the reserved numbers `0xC1`–`0xCF`
+(PCM submit is a later row). The existing ABI version applies. Every unused
+argument must be 0, else `-1 EINVAL`.
+
+| No. | Name | Arguments (register order) | Result on success | Right |
+|---|---|---|---|---|
+| `0xC0` | `audio_status` | handle, 0, 0, 0, 0, 0 | RAX=0, RDX=0 | `AUDIO` |
+
+`audio_status` checks the handle through the engine only. A handle of another
+type returns `Type`, an unknown handle `BadHandle`. Every result, including
+success, leaves authority and queues unchanged; the kernel asserts this with
+the CE4 authority snapshot around the call. Native cases are in
+[h03-audio-right-20261209](../verification/h03-audio-right-20261209/README.md).
 
 ## 5. Capability and IPC model
 
