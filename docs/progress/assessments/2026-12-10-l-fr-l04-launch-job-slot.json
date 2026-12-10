@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "87f33664ae96e0b9597ed405888bc24e390c4a7b",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l04-qsim-launch-job-20261210",
+  "criteria": [
+    "L02"
+  ],
+  "task": "FR-L04 Q2 (shell side): launcher variant Launch::Job for a windowless job, one running job at a time with a visible 'Loopt al' refusal, polite status line, and a Kwantumsimulator (simulatie) slot present only in qsim-job images. Init's start-request receiver lands with #1009.",
+  "previous_score": 46,
+  "summary": "Score unchanged. Host tests only; no build enables qsim-job yet, so no image shows the slot; no native start path or result delivery."
+}

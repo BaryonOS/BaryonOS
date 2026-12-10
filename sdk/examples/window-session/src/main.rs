@@ -472,6 +472,10 @@ fn run() -> ! {
                         boot.registry,
                         &Outgoing::new(CONTROL, &[10]).unwrap_or_else(|_| fail(18)),
                     ),
+                    // shortcut: init has no job start request yet; it lands with
+                    // #1009's joint slot plan (K, R). Only `qsim-job` images show
+                    // the slot, and no build enables that feature before then.
+                    ShellCommand::StartJob(_) => {}
                     _ => {}
                 }
                 let clear = match event {
