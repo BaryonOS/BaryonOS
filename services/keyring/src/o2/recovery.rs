@@ -69,7 +69,7 @@ pub fn open(
 ) -> Result<Zeroizing<[u8; KEY_BYTES]>, O2Error> {
     rk_id(record)?;
     if record[7..15] != account.to_le_bytes() {
-        return Err(O2Error::Format);
+        return Err(O2Error::Account);
     }
     let (head, body) = record.split_at(HEADER);
     let (nonce, body) = body.split_at(NONCE_BYTES);

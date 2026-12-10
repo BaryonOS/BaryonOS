@@ -413,7 +413,7 @@ fn recovery_opens_only_with_the_right_key_and_account() {
     );
     assert_eq!(
         recovery::open(&record, 43, &rk).err(),
-        Some(O2Error::Format)
+        Some(O2Error::Account)
     );
     assert_eq!(
         recovery::open(&record[..126], 42, &rk).err(),
@@ -435,10 +435,10 @@ fn recovery_refuses_every_single_bit_flip() {
     for bit in 0..record.len() * 8 {
         let mut r = record;
         r[bit / 8] ^= 1 << (bit % 8);
-        let want = if bit / 8 < 15 {
-            O2Error::Format
-        } else {
-            O2Error::Auth
+        let want = match bit / 8 {
+            0..7 => O2Error::Format,
+            7..15 => O2Error::Account,
+            _ => O2Error::Auth,
         };
         assert_eq!(recovery::open(&r, 42, &rk).err(), Some(want), "bit {bit}");
     }
@@ -515,4 +515,15 @@ fn the_epoch_secret_opens_only_under_its_u_salt_and_account() {
             "bit {bit}"
         );
     }
+}
+
+#[test]
+fn blob_refuses_a_length_its_u16_cannot_hold() {
+    // Graphify #1085: `as u16` wrapped 65_536 to 0, so `as_slice()` was empty.
+    let data = vec![0x5A; 65_536];
+    assert_eq!(Blob::<65_536>::new(&data).err(), Some(O2Error::Format));
+    assert_eq!(
+        Blob::<65_536>::new(&data[1..]).unwrap().as_slice(),
+        &data[1..]
+    );
 }

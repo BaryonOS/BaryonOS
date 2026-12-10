@@ -32,9 +32,10 @@ pub struct RecoveryKey([u8; RK_BYTES]);
 
 impl RecoveryKey {
     pub fn generate(drbg: &mut Drbg) -> Self {
-        let mut key = [0u8; RK_BYTES];
-        drbg.fill(&mut key);
-        Self(key)
+        // Fill the wiped struct directly: no plain copy of the key on the stack.
+        let mut rk = Self([0u8; RK_BYTES]);
+        drbg.fill(&mut rk.0);
+        rk
     }
 
     pub fn from_bytes(bytes: [u8; RK_BYTES]) -> Self {
@@ -89,10 +90,9 @@ impl RecoveryKey {
                 byte += 1;
             }
         }
-        let mut key = [0u8; RK_BYTES];
-        key.copy_from_slice(&coded[..RK_BYTES]);
-        let rk = Self(key);
-        if rk.coded()[RK_BYTES..] != coded[RK_BYTES..] {
+        let mut rk = Self([0u8; RK_BYTES]);
+        rk.0.copy_from_slice(&coded[..RK_BYTES]);
+        if Zeroizing::new(rk.coded())[RK_BYTES..] != coded[RK_BYTES..] {
             return Err(RkError::Check);
         }
         Ok(rk)

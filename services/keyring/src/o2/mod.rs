@@ -31,6 +31,8 @@ pub enum O2Error {
     Format,
     /// The AEAD tag did not verify (wrong key or altered record); no plaintext.
     Auth,
+    /// A well-formed record that belongs to another account; nothing decoded.
+    Account,
     /// A password session on a hardware profile (ADR item 8, #1070).
     PasswordSession,
     /// An empty user secret; O2 never seals without user authentication.

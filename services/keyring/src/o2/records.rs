@@ -34,12 +34,10 @@ impl<const N: usize> Blob<N> {
         if data.is_empty() || data.len() > N {
             return Err(O2Error::Format);
         }
+        let len = u16::try_from(data.len()).map_err(|_| O2Error::Format)?;
         let mut bytes = [0u8; N];
         bytes[..data.len()].copy_from_slice(data);
-        Ok(Self {
-            len: data.len() as u16,
-            bytes,
-        })
+        Ok(Self { len, bytes })
     }
 
     pub fn as_slice(&self) -> &[u8] {
