@@ -188,6 +188,7 @@ fn state() -> State {
         last_epoch: 9,
         generation: 3,
         rk_id: 0xDEAD_BEEF,
+        d1_revision: 77,
         pak_salt: [7; 32],
         pak_name,
         pak_public: public,

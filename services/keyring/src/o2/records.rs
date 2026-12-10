@@ -56,6 +56,9 @@ pub struct State {
     pub last_epoch: u64,
     pub generation: u32,
     pub rk_id: u64,
+    /// Domain-1 key-state revision this protector set opens; selects between
+    /// the A/B slot sets during a rotation of `U` (S answer to #1056, Q3).
+    pub d1_revision: u64,
     /// Enrolment salt of the PAK authValue (an addition to ADR item 6).
     pub pak_salt: [u8; 32],
     pub pak_name: [u8; NAME_BYTES],
@@ -144,6 +147,7 @@ impl State {
         w.put(&self.last_epoch.to_le_bytes());
         w.put(&self.generation.to_le_bytes());
         w.put(&self.rk_id.to_le_bytes());
+        w.put(&self.d1_revision.to_le_bytes());
         w.put(&self.pak_salt);
         w.put(&self.pak_name);
         w.blob(self.pak_public.as_slice());
@@ -159,6 +163,7 @@ impl State {
             last_epoch: r.u64()?,
             generation: r.u32()?,
             rk_id: r.u64()?,
+            d1_revision: r.u64()?,
             pak_salt: r.array()?,
             pak_name: r.array()?,
             pak_public: Blob::new(r.blob()?)?,
