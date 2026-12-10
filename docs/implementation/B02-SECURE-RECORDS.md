@@ -587,6 +587,16 @@ mismatch and truncation, and a DEK wrap round trip through the real
 revision and is refused on another domain endpoint. R2-H moves the reference
 encoders into the crate and keeps these vectors unchanged.
 
+**Host module (R2-H).** `keyring_core::volume` (`services/keyring/src/volume.rs`,
+`no_std`, no allocation, no new dependency) implements this contract:
+`SealingDek` (a fresh DEK that seals and is wrapped), `OpeningDek` (an
+unwrapped DEK that only opens), the KEY1 wrap and unwrap request builders and
+reply parsers, `open_object` for the reader rules and the 88-byte `DekBlob`.
+Both key types wipe their DEK on drop and are neither `Clone` nor `Debug`. The
+vector file keeps its reference encoders as an independent oracle and checks
+that the module reproduces every vector byte for byte. Status: host-tested only;
+no native consumer uses it yet (R2-S and R2-N).
+
 **Not covered here (registered separately).** The rollback anchor
 (ENCRYPTED-OBJECT-STORAGE.md §9): replay of an older revision's ciphertext is
 not detected by AEAD alone. The O2 TPM-bound secret: without a vTPM path the key

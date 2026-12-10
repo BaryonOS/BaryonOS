@@ -13,9 +13,18 @@ default = ["l2-install"]
 # volume-docs service (built at opt-level "s" for the 64 KiB text bound);
 # off in the NAS native crates, where those operations answer NoSys.
 l2-install = []
+# R2-S (#610): FR-B02V record sealing through keyring_core::volume. Off by
+# default so native volume clients do not compile the AEAD crates; a native
+# build that enables it needs the soft chacha20/poly1305/sha2 backends.
+seal = ["dep:keyring-core"]
 
 [dependencies]
 catalog-core = { path = "../catalog" }
+keyring-core = { path = "../keyring", optional = true }
+
+[dev-dependencies]
+# Host tests always cover the seal module (CI runs -p volume-core without features).
+volume-core = { path = ".", features = ["seal"] }
 
 # Tests of the L2 operations; skipped when the service is built without them.
 [[test]]
