@@ -407,9 +407,9 @@ pub struct RenderSettings {
     pub glyph_caching: bool,
     /// Fork (limits): the most pixels one image buffer or sub-pixmap may have, or `None`
     /// (the default) for no limit, as upstream. Every guarded buffer holds at most 4 bytes
-    /// per pixel (RGBA8), so a budget of `n` pixels bounds each buffer at `4·n` bytes. The
-    /// image budget is also capped at the page area of the render, and all sub-pixmaps of
-    /// one render together at 4 times this budget. Over-budget items are skipped and
+    /// per pixel (RGBA8), so a budget of `n` pixels bounds each buffer at `4·n` bytes. All
+    /// image buffers of one render together, and separately all its sub-pixmaps, must fit
+    /// 4 times this budget; the page area is not a cap. Over-budget items are skipped and
     /// counted; see [`RenderCache::take_refusals`]. The page pixmap itself is the caller's
     /// to bound before calling [`render`].
     pub max_pixels: Option<NonZeroU64>,
