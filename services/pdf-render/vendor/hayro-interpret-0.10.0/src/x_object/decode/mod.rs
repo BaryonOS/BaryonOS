@@ -104,7 +104,9 @@ fn decode_context<'a>(
     // Fork (limits): the sample decoders below allocate `width`×`height`×components
     // samples from the dictionary size, also for raw or Flate streams that no codec
     // checked, and pad missing data. Refuse before that, against the same budget as the
-    // codecs (`hayro_syntax::decode_fits`): one byte per sample, two for 16-bit samples.
+    // codecs (`hayro_syntax::decode_fits`, one byte per sample). `unpack_samples` holds
+    // `u16` samples, so it may use up to twice the budget; the RGB conversion in
+    // `image.rs` checks its own three bytes per pixel.
     if !hayro_syntax::decode_fits(width, height, u32::from(color_space.num_components())) {
         (obj.warning_sink)(InterpreterWarning::ImageDecodeFailure);
         return None;

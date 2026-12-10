@@ -2147,7 +2147,21 @@
  
          Some(DecodedImage { image, alpha })
      }
-@@ -215,9 +225,12 @@
+@@ -161,6 +171,13 @@
+             .convert_in_place(&mut decoded)
+             .is_none()
+         {
++            // Fork (limits): the RGB copy is three bytes per pixel whatever the source
++            // component count (a 1-component Separation image triples), so it gets its own
++            // check against the decode budget before it is allocated.
++            if !hayro_syntax::decode_fits(self.ctx.width, self.ctx.height, 3) {
++                (self.obj.warning_sink)(crate::InterpreterWarning::ImageDecodeFailure);
++                return None;
++            }
+             let mut output = vec![0; self.ctx.width as usize * self.ctx.height as usize * 3];
+             self.ctx.color_space.convert(&decoded, &mut output)?;
+             decoded = output;
+@@ -215,9 +232,12 @@
              .get::<Stream<'_>>(SMASK)
              .or_else(|| dict.get::<Stream<'_>>(MASK))
          {
@@ -2227,14 +2241,16 @@
  
  struct DecodeContext<'a> {
      decoded: FilterResult<'a>,
-@@ -100,6 +101,15 @@
+@@ -100,6 +101,17 @@
          .map(|a| a.iter::<(f32, f32)>().collect::<SmallVec<_>>())
          .unwrap_or(color_space.default_decode_arr(bits_per_component as f32));
  
 +    // Fork (limits): the sample decoders below allocate `width`×`height`×components
 +    // samples from the dictionary size, also for raw or Flate streams that no codec
 +    // checked, and pad missing data. Refuse before that, against the same budget as the
-+    // codecs (`hayro_syntax::decode_fits`): one byte per sample, two for 16-bit samples.
++    // codecs (`hayro_syntax::decode_fits`, one byte per sample). `unpack_samples` holds
++    // `u16` samples, so it may use up to twice the budget; the RGB conversion in
++    // `image.rs` checks its own three bytes per pixel.
 +    if !hayro_syntax::decode_fits(width, height, u32::from(color_space.num_components())) {
 +        (obj.warning_sink)(InterpreterWarning::ImageDecodeFailure);
 +        return None;

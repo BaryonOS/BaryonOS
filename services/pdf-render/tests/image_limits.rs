@@ -134,6 +134,27 @@ fn packed_samples_are_bounded_before_they_are_expanded() {
 }
 
 #[test]
+fn the_rgb_copy_of_a_one_component_image_is_bounded_too() {
+    // J F7: a 1-component Separation image passes the one-byte-per-sample check, but its
+    // RGB copy is three bytes per pixel: 16384×4096 1-bit from one byte would allocate
+    // 192 MiB. Refused before that copy; the 64 MiB sample expansion is the largest.
+    let separation = "/ColorSpace [/Separation /Spot /DeviceRGB << /FunctionType 2 \
+                      /Domain [0 1] /C0 [1 1 1] /C1 [0 0 0] /N 1 >>]";
+    let image = |width: u32, height: u32| {
+        format!(
+            "<< /Type /XObject /Subtype /Image /Width {width} /Height {height} \
+             {separation} /BitsPerComponent 1 >>"
+        )
+    };
+    let (alpha, _, largest) = render(&pdf("10 0 0 10 0 0", (&image(16384, 4096), &[0]), &[]));
+    assert!(largest <= 64 * MIB, "largest allocation {largest} bytes");
+    assert_eq!(alpha, 0);
+    // Control: a small Separation image is drawn.
+    let (alpha, _, _) = render(&pdf("10 0 0 10 0 0", (&image(8, 8), &[0; 8]), &[]));
+    assert_eq!(alpha, 255);
+}
+
+#[test]
 fn an_image_axis_beyond_u16_is_refused_and_counted() {
     // 65536×1 at native scale: within the pixel budget, but the pixmap's u16 width would
     // wrap to 0. Refused and counted; 65535 still fits.

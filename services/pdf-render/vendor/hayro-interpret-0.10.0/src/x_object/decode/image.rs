@@ -171,6 +171,13 @@ impl<'a, 'b> ImageDecoder<'a, 'b> {
             .convert_in_place(&mut decoded)
             .is_none()
         {
+            // Fork (limits): the RGB copy is three bytes per pixel whatever the source
+            // component count (a 1-component Separation image triples), so it gets its own
+            // check against the decode budget before it is allocated.
+            if !hayro_syntax::decode_fits(self.ctx.width, self.ctx.height, 3) {
+                (self.obj.warning_sink)(crate::InterpreterWarning::ImageDecodeFailure);
+                return None;
+            }
             let mut output = vec![0; self.ctx.width as usize * self.ctx.height as usize * 3];
             self.ctx.color_space.convert(&decoded, &mut output)?;
             decoded = output;
