@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 34
+revision = 35
 
 [policy]
 mode = "select"
@@ -639,6 +639,22 @@ class = "core"
 activation = "automatic"
 timeout_minutes = 90
 ruleset_required = true
+evidence = []
+
+[[workflow]]
+# Event-driven cleanup of confirmed retired queue groups; never a gate.
+path = ".github/workflows/merge-queue-cleanup.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_run"]
+obligation = []
+
+[[workflow.job]]
+id = "cleanup"
+class = "operational"
+activation = "workflow-run"
+condition = "github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository"
+timeout_minutes = 5
 evidence = []
 
 [[workflow]]

@@ -1,0 +1,3104 @@
+{
+ "schema": "baryonos.j20-embedded-includes.v1",
+ "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+ "profile": "native-system-materiaal",
+ "candidate_register": "docs/legal/j10-cargo-candidates.json",
+ "patterns": [
+  "include_bytes!",
+  "include_str!",
+  "include!",
+  "env!(\"NOS_*_ELF\")",
+  ".incbin"
+ ],
+ "dev_feature_check": "no Cargo.toml among the selected packages requests feature \"dev\" in a normal or target dependency table",
+ "packages": [
+  {
+   "name": "aead",
+   "version": "0.6.1",
+   "kind": "registry",
+   "crate_sha256": "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 3,
+   "rust_bytes": 27966,
+   "hits": 3
+  },
+  {
+   "name": "block-buffer",
+   "version": "0.12.1",
+   "kind": "registry",
+   "crate_sha256": "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 4,
+   "rust_bytes": 37729,
+   "hits": 0
+  },
+  {
+   "name": "block-protocol",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "services/block",
+   "source_files_scanned": 6,
+   "rust_bytes": 34655,
+   "hits": 0
+  },
+  {
+   "name": "boot-protocol",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "crates/boot-protocol",
+   "source_files_scanned": 8,
+   "rust_bytes": 131806,
+   "hits": 0
+  },
+  {
+   "name": "capability-core",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "crates/capability-core",
+   "source_files_scanned": 7,
+   "rust_bytes": 329255,
+   "hits": 0
+  },
+  {
+   "name": "catalog-core",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "services/catalog",
+   "source_files_scanned": 8,
+   "rust_bytes": 91065,
+   "hits": 0
+  },
+  {
+   "name": "cfg-if",
+   "version": "1.0.5",
+   "kind": "registry",
+   "crate_sha256": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 2,
+   "rust_bytes": 6922,
+   "hits": 0
+  },
+  {
+   "name": "chacha20",
+   "version": "0.10.2",
+   "kind": "registry",
+   "crate_sha256": "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 15,
+   "rust_bytes": 120039,
+   "hits": 1
+  },
+  {
+   "name": "chacha20poly1305",
+   "version": "0.11.0",
+   "kind": "registry",
+   "crate_sha256": "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 3,
+   "rust_bytes": 20466,
+   "hits": 1
+  },
+  {
+   "name": "cipher",
+   "version": "0.5.2",
+   "kind": "registry",
+   "crate_sha256": "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 17,
+   "rust_bytes": 91895,
+   "hits": 4
+  },
+  {
+   "name": "cmov",
+   "version": "0.5.4",
+   "kind": "registry",
+   "crate_sha256": "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 11,
+   "rust_bytes": 71851,
+   "hits": 1
+  },
+  {
+   "name": "cpufeatures",
+   "version": "0.3.1",
+   "kind": "registry",
+   "crate_sha256": "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 8,
+   "rust_bytes": 20283,
+   "hits": 1
+  },
+  {
+   "name": "crypto-common",
+   "version": "0.2.2",
+   "kind": "registry",
+   "crate_sha256": "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 3,
+   "rust_bytes": 21856,
+   "hits": 1
+  },
+  {
+   "name": "ctutils",
+   "version": "0.4.7",
+   "kind": "registry",
+   "crate_sha256": "a2376ffd6f96d8a9db59875b4b6b0237d6900b5baf64279714e05493ce64828a",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 15,
+   "rust_bytes": 131703,
+   "hits": 1
+  },
+  {
+   "name": "digest",
+   "version": "0.11.3",
+   "kind": "registry",
+   "crate_sha256": "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 17,
+   "rust_bytes": 96987,
+   "hits": 4
+  },
+  {
+   "name": "elf-loader-core",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "crates/elf-loader-core",
+   "source_files_scanned": 2,
+   "rust_bytes": 23476,
+   "hits": 0
+  },
+  {
+   "name": "hkdf",
+   "version": "0.13.0",
+   "kind": "vendored",
+   "root": "services/keyring/vendor/hkdf-0.13.0",
+   "source_files_scanned": 3,
+   "rust_bytes": 8909,
+   "hits": 1
+  },
+  {
+   "name": "hmac",
+   "version": "0.13.0",
+   "kind": "vendored",
+   "root": "services/keyring/vendor/hmac-0.13.0",
+   "source_files_scanned": 5,
+   "rust_bytes": 15108,
+   "hits": 1
+  },
+  {
+   "name": "hybrid-array",
+   "version": "0.4.15",
+   "kind": "registry",
+   "crate_sha256": "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 10,
+   "rust_bytes": 108417,
+   "hits": 1
+  },
+  {
+   "name": "inout",
+   "version": "0.2.6",
+   "kind": "registry",
+   "crate_sha256": "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 7,
+   "rust_bytes": 32421,
+   "hits": 0
+  },
+  {
+   "name": "kernel-core",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "crates/kernel-core",
+   "source_files_scanned": 10,
+   "rust_bytes": 230517,
+   "hits": 0
+  },
+  {
+   "name": "keyring-core",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "services/keyring",
+   "source_files_scanned": 13,
+   "rust_bytes": 233381,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-catalog-client",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "sdk/catalog-client",
+   "source_files_scanned": 2,
+   "rust_bytes": 30952,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-display-client",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "sdk/display-client",
+   "source_files_scanned": 4,
+   "rust_bytes": 26630,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-document-session",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "sdk/document-session",
+   "source_files_scanned": 4,
+   "rust_bytes": 131451,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-graphics",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "ui/graphics",
+   "source_files_scanned": 12,
+   "rust_bytes": 667739,
+   "hits": 2
+  },
+  {
+   "name": "nieuw-os-input-client",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "sdk/input-client",
+   "source_files_scanned": 5,
+   "rust_bytes": 92698,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-input-core",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "services/input-core",
+   "source_files_scanned": 4,
+   "rust_bytes": 73436,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-keyring-example",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "sdk/examples/keyring",
+   "source_files_scanned": 3,
+   "rust_bytes": 48281,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-materiaal",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "ui/native",
+   "source_files_scanned": 25,
+   "rust_bytes": 654012,
+   "hits": 1
+  },
+  {
+   "name": "nieuw-os-materiaal-app",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "sdk/examples/materiaal",
+   "source_files_scanned": 8,
+   "rust_bytes": 181268,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-native-compositor",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "sdk/examples/compositor",
+   "source_files_scanned": 7,
+   "rust_bytes": 64469,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-native-desktop-init",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "sdk/examples/desktop-init",
+   "source_files_scanned": 8,
+   "rust_bytes": 59080,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-native-input-service",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "sdk/examples/input-service",
+   "source_files_scanned": 12,
+   "rust_bytes": 115488,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-ps2",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "drivers/ps2",
+   "source_files_scanned": 2,
+   "rust_bytes": 32296,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-sdk-runtime",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "sdk/runtime",
+   "source_files_scanned": 13,
+   "rust_bytes": 79174,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-surface-protocol",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "ui/surface-protocol",
+   "source_files_scanned": 4,
+   "rust_bytes": 116029,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-usb-core",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "drivers/usb",
+   "source_files_scanned": 12,
+   "rust_bytes": 78109,
+   "hits": 0
+  },
+  {
+   "name": "nieuw-os-volume-docs-example",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "sdk/examples/volume-docs",
+   "source_files_scanned": 4,
+   "rust_bytes": 89920,
+   "hits": 0
+  },
+  {
+   "name": "noto-sans-mono-bitmap",
+   "version": "0.4.0",
+   "kind": "registry",
+   "crate_sha256": "09b7b72dee69e4110d1b91fb8d497c1b74a54082da5738dff84136142c4f767b",
+   "checksum_verified_against": [
+    "sdk/examples/compositor/Cargo.lock",
+    "sdk/examples/materiaal/Cargo.lock"
+   ],
+   "source_files_scanned": 19,
+   "rust_bytes": 72711,
+   "hits": 48
+  },
+  {
+   "name": "os-kernel",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "kernel",
+   "source_files_scanned": 109,
+   "rust_bytes": 2661437,
+   "hits": 96
+  },
+  {
+   "name": "os-loader",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "boot/loader",
+   "source_files_scanned": 10,
+   "rust_bytes": 121969,
+   "hits": 4
+  },
+  {
+   "name": "poly1305",
+   "version": "0.9.1",
+   "kind": "registry",
+   "crate_sha256": "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 10,
+   "rust_bytes": 118317,
+   "hits": 1
+  },
+  {
+   "name": "r-efi",
+   "version": "7.2.0",
+   "kind": "registry",
+   "crate_sha256": "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4",
+   "checksum_verified_against": [
+    "Cargo.lock"
+   ],
+   "source_files_scanned": 68,
+   "rust_bytes": 288674,
+   "hits": 0
+  },
+  {
+   "name": "rand_core",
+   "version": "0.10.1",
+   "kind": "registry",
+   "crate_sha256": "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 9,
+   "rust_bytes": 45042,
+   "hits": 1
+  },
+  {
+   "name": "sha2",
+   "version": "0.11.1",
+   "kind": "registry",
+   "crate_sha256": "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 27,
+   "rust_bytes": 104754,
+   "hits": 1
+  },
+  {
+   "name": "smp-lock",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "crates/smp-lock",
+   "source_files_scanned": 3,
+   "rust_bytes": 72407,
+   "hits": 0
+  },
+  {
+   "name": "typenum",
+   "version": "1.20.1",
+   "kind": "registry",
+   "crate_sha256": "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 15,
+   "rust_bytes": 1202922,
+   "hits": 0
+  },
+  {
+   "name": "ui-core",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "crates/ui-core",
+   "source_files_scanned": 8,
+   "rust_bytes": 64527,
+   "hits": 0
+  },
+  {
+   "name": "universal-hash",
+   "version": "0.6.1",
+   "kind": "registry",
+   "crate_sha256": "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock"
+   ],
+   "source_files_scanned": 1,
+   "rust_bytes": 5020,
+   "hits": 1
+  },
+  {
+   "name": "virtio-blk-driver",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "drivers/virtio-blk",
+   "source_files_scanned": 1,
+   "rust_bytes": 35263,
+   "hits": 0
+  },
+  {
+   "name": "virtio-core",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "crates/virtio-core",
+   "source_files_scanned": 3,
+   "rust_bytes": 74324,
+   "hits": 0
+  },
+  {
+   "name": "virtio-rng-driver",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "drivers/virtio-rng",
+   "source_files_scanned": 1,
+   "rust_bytes": 24116,
+   "hits": 0
+  },
+  {
+   "name": "volume-core",
+   "version": "0.1.0",
+   "kind": "project-source",
+   "root": "services/volume",
+   "source_files_scanned": 23,
+   "rust_bytes": 714230,
+   "hits": 2
+  },
+  {
+   "name": "zeroize",
+   "version": "1.9.2",
+   "kind": "registry",
+   "crate_sha256": "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa",
+   "checksum_verified_against": [
+    "sdk/Cargo.lock",
+    "sdk/examples/compositor/Cargo.lock",
+    "sdk/examples/desktop-init/Cargo.lock",
+    "sdk/examples/input-service/Cargo.lock",
+    "sdk/examples/materiaal/Cargo.lock"
+   ],
+   "source_files_scanned": 10,
+   "rust_bytes": 55766,
+   "hits": 1
+  }
+ ],
+ "hits": [
+  {
+   "package": "aead",
+   "file": "src/dev.rs",
+   "line": 143,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "concat!(\"data/\", $test_name, \".blb\")",
+   "resolution": "feature-gated test-vector path (not resolved: module excluded)",
+   "disposition": "test-vector macro module behind #[cfg(feature = \"dev\")]; no selected manifest enables the feature",
+   "model_format_suspect": false
+  },
+  {
+   "package": "aead",
+   "file": "src/dev.rs",
+   "line": 174,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "concat!(\"data/\", $test_name, \".blb\")",
+   "resolution": "feature-gated test-vector path (not resolved: module excluded)",
+   "disposition": "test-vector macro module behind #[cfg(feature = \"dev\")]; no selected manifest enables the feature",
+   "model_format_suspect": false
+  },
+  {
+   "package": "aead",
+   "file": "src/lib.rs",
+   "line": 3,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 2289,
+   "sha256": "9b68d9e33e8b1ee904455d7e834b2a0a01a1d9eba4ae2ee279ca98941b8e2a28",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "chacha20",
+   "file": "src/lib.rs",
+   "line": 2,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 5495,
+   "sha256": "e5495c78bf5270bcca880e0f68c552d435dabd92764c9cc2f62b574b2d75588d",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "chacha20poly1305",
+   "file": "src/lib.rs",
+   "line": 3,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 3691,
+   "sha256": "3ef6cfd941096d8ce8dda11058eb59cb0252fa08ebc4dfbc7adb44e33c5f60ea",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "cipher",
+   "file": "src/dev/block_cipher.rs",
+   "line": 150,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "concat!(\"data/\", $file_name, \".blb\")",
+   "resolution": "feature-gated test-vector path (not resolved: module excluded)",
+   "disposition": "test-vector macro module behind #[cfg(feature = \"dev\")]; no selected manifest enables the feature",
+   "model_format_suspect": false
+  },
+  {
+   "package": "cipher",
+   "file": "src/dev/block_mode.rs",
+   "line": 110,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "concat!(\"data/\", $file_name, \".blb\")",
+   "resolution": "feature-gated test-vector path (not resolved: module excluded)",
+   "disposition": "test-vector macro module behind #[cfg(feature = \"dev\")]; no selected manifest enables the feature",
+   "model_format_suspect": false
+  },
+  {
+   "package": "cipher",
+   "file": "src/dev/stream.rs",
+   "line": 56,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "concat!(\"data/\", $test_name, \".blb\")",
+   "resolution": "feature-gated test-vector path (not resolved: module excluded)",
+   "disposition": "test-vector macro module behind #[cfg(feature = \"dev\")]; no selected manifest enables the feature",
+   "model_format_suspect": false
+  },
+  {
+   "package": "cipher",
+   "file": "src/lib.rs",
+   "line": 3,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 2106,
+   "sha256": "274b6472f637fdc8211b7396716016b9a91b5cbc59a7a3d59552355db785b11a",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "cmov",
+   "file": "src/lib.rs",
+   "line": 3,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 5266,
+   "sha256": "f9bde8c28c8756efe81311f0ab28c5aee02f44b92994e808f01cde0ba0f277f2",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "cpufeatures",
+   "file": "src/lib.rs",
+   "line": 2,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 4715,
+   "sha256": "1dd921163014e927e76c62fb21951e4d280c6dd5f5ed3a8b8eabfec8eb1ce48d",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "crypto-common",
+   "file": "src/lib.rs",
+   "line": 3,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 1702,
+   "sha256": "9c64886cdfe000aa140834716989af95a591cfe4c62e041fc0002587f92fee01",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "ctutils",
+   "file": "src/lib.rs",
+   "line": 2,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 4356,
+   "sha256": "7403b0fca19fa3d726d73456b99d2ea9344e0f67a89c7a89474d5c41d3d48bb0",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "digest",
+   "file": "src/dev.rs",
+   "line": 36,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "concat!(\"data/\", stringify!($name)",
+   "resolution": "feature-gated test-vector path (not resolved: module excluded)",
+   "disposition": "test-vector macro module behind #[cfg(feature = \"dev\")]; no selected manifest enables the feature",
+   "model_format_suspect": false
+  },
+  {
+   "package": "digest",
+   "file": "src/dev.rs",
+   "line": 71,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "concat!(\"data/\", stringify!($name)",
+   "resolution": "feature-gated test-vector path (not resolved: module excluded)",
+   "disposition": "test-vector macro module behind #[cfg(feature = \"dev\")]; no selected manifest enables the feature",
+   "model_format_suspect": false
+  },
+  {
+   "package": "digest",
+   "file": "src/dev/mac.rs",
+   "line": 147,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "concat!(\"data/\", stringify!($name)",
+   "resolution": "feature-gated test-vector path (not resolved: module excluded)",
+   "disposition": "test-vector macro module behind #[cfg(feature = \"dev\")]; no selected manifest enables the feature",
+   "model_format_suspect": false
+  },
+  {
+   "package": "digest",
+   "file": "src/lib.rs",
+   "line": 3,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 4080,
+   "sha256": "6851af58941d9dae05ff816bb91026fd087b551b164201ac452523f11fbb3b33",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "hkdf",
+   "file": "src/lib.rs",
+   "line": 2,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 3751,
+   "sha256": "888ed3a0087a6307c119cbf1517edb07b510a69600431e0376f2652d50a70644",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "hmac",
+   "file": "src/lib.rs",
+   "line": 13,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 5242,
+   "sha256": "00220f466dfde55fcb7679fe94547f896e30ace951dfedd4d8d64ae34cecce77",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "hybrid-array",
+   "file": "src/lib.rs",
+   "line": 3,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 2978,
+   "sha256": "996d3083351fd991cffe72622470e7530eec31e2a0da32a322d6902c0b9c6aa9",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "nieuw-os-graphics",
+   "file": "src/atlas.rs",
+   "line": 13595,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "assets/open-sans-atlas.rle",
+   "size_bytes": 193017,
+   "sha256": "a4e3efa8027d5eba26bea742f7350bda34380cab9d77030d21481cb06c5f2e07",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "nieuw-os-graphics",
+   "file": "src/atlas_inter.rs",
+   "line": 3431,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "assets/inter-atlas.rle",
+   "size_bytes": 228940,
+   "sha256": "18de7e6fe5e2d82eb260683b50fb0525eef3af2ac9bbdb5f407643b6a011424e",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "nieuw-os-materiaal",
+   "file": "src/design.rs",
+   "line": 3,
+   "macro": "include_str",
+   "context": "code",
+   "target": "../prototype/tokens.css",
+   "size_bytes": 705,
+   "sha256": "e4172869df6f6244bfc9b6e2d8f7f739efaf0417b525bfb2857b34e081834705",
+   "resolution": "resolved in repository at source commit (outside package root)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_16.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_16_unicode-basic-latin.bin",
+   "size_bytes": 10640,
+   "sha256": "bbd1156080527a787bbc1be3f6b470222a10f8241e9a74863fb296e05653ba44",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_16.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_16_unicode-latin-1-supplement.bin",
+   "size_bytes": 10528,
+   "sha256": "9c173ac446861f07061dd443ef4b74cd8a09645c60a5bf300065ee6785e93e6b",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_16.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_16_unicode-latin-extended-a.bin",
+   "size_bytes": 14336,
+   "sha256": "b87ee41e229469ac0a44b683be47f309a61265db2a1995eb8980dc6f492254e6",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_16.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_16_unicode-specials.bin",
+   "size_bytes": 112,
+   "sha256": "a7e4830675c230e6028b71cb74d524aff3d8d7fa56c1ef449cfc13b3df57b2e5",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_20.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_20_unicode-basic-latin.bin",
+   "size_bytes": 17100,
+   "sha256": "4a110d76eac76cbbc2f0398203c4aa0cc6336e78d98f23ceada05da4536f093a",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_20.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_20_unicode-latin-1-supplement.bin",
+   "size_bytes": 16920,
+   "sha256": "228a7a997a0851eb8fd56d2f63110cb7af0a018444623c84317cc7c5139a132f",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_20.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_20_unicode-latin-extended-a.bin",
+   "size_bytes": 23040,
+   "sha256": "01d31186a1914ea2be7e87b0c1876925f726831c91be27cdcd61d03b5b8e5f7f",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_20.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_20_unicode-specials.bin",
+   "size_bytes": 180,
+   "sha256": "df0172842fcca7a5af3101495c2e2ee424909adc65dbcc8913782a41c774c5c5",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_24.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_24_unicode-basic-latin.bin",
+   "size_bytes": 25080,
+   "sha256": "9debe102fb2ea2550b21036bbdb6483ee351085f27dd8938aaae22215eb575e9",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_24.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_24_unicode-latin-1-supplement.bin",
+   "size_bytes": 24816,
+   "sha256": "4b8edfdc1c9c685c446684393b32f984e098eb716cc888f64fc74e696c3cdf9d",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_24.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_24_unicode-latin-extended-a.bin",
+   "size_bytes": 33792,
+   "sha256": "ae330634316e84843e0f9c393f1d9773a3575668b2ba735526f4839024e7acdb",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_24.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_24_unicode-specials.bin",
+   "size_bytes": 264,
+   "sha256": "2482cc262b77243f459bb37739a6c1dc58a94dd0d630ea5ffb860954741a19a9",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_32.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_32_unicode-basic-latin.bin",
+   "size_bytes": 42560,
+   "sha256": "0152484081263c34c0f2335762c1f548de05124c84fc18b806a056a2e51b8517",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_32.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_32_unicode-latin-1-supplement.bin",
+   "size_bytes": 42112,
+   "sha256": "20f52594824752371b55b7d69522d2b97c232419b8c2cff8d94b5576f8619d71",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_32.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_32_unicode-latin-extended-a.bin",
+   "size_bytes": 57344,
+   "sha256": "68f3d6640a5878be66e27d382db4e1536d4d674f7e49f5b9f031b75984c1f2c5",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/bold/size_32.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/bold_size_32_unicode-specials.bin",
+   "size_bytes": 448,
+   "sha256": "f4b438ceffac4cead458a7b5e634e42845201adf3d2a9bb517634fab6d0a13a7",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_16.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_16_unicode-basic-latin.bin",
+   "size_bytes": 10640,
+   "sha256": "487a1a8c2595a86d3cf1b4b2e807a59d58b00a0c6022a18ed15aab3f3a0834dd",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_16.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_16_unicode-latin-1-supplement.bin",
+   "size_bytes": 10528,
+   "sha256": "33aed7e62169dac41dc8358dd167b1762c589950d31cc0a54ba4a3372cacf2a2",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_16.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_16_unicode-latin-extended-a.bin",
+   "size_bytes": 14336,
+   "sha256": "2dc3e419e7ceaf579398999e0e4deb696dcd052c159f191493c3d7bb35fe82d2",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_16.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_16_unicode-specials.bin",
+   "size_bytes": 112,
+   "sha256": "a7e4830675c230e6028b71cb74d524aff3d8d7fa56c1ef449cfc13b3df57b2e5",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_20.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_20_unicode-basic-latin.bin",
+   "size_bytes": 17100,
+   "sha256": "8b0f1487f77ed6ddeeaaebd5259c5b94ce0371562757e217cae4aa3764537899",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_20.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_20_unicode-latin-1-supplement.bin",
+   "size_bytes": 16920,
+   "sha256": "f28396dc53bb52a1fe1aca38555b3cda57cbe1c64bb5a4f936dc31065e96dac2",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_20.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_20_unicode-latin-extended-a.bin",
+   "size_bytes": 23040,
+   "sha256": "26a443e3e554f26f7647745ab92f31546e64efb576283a5073dfe82b6a2a01a9",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_20.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_20_unicode-specials.bin",
+   "size_bytes": 180,
+   "sha256": "df0172842fcca7a5af3101495c2e2ee424909adc65dbcc8913782a41c774c5c5",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_24.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_24_unicode-basic-latin.bin",
+   "size_bytes": 25080,
+   "sha256": "a9ed9a165e450c8afcf00d3998d7b02cb2f6bc695d4a00bfc46ea45d061c4530",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_24.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_24_unicode-latin-1-supplement.bin",
+   "size_bytes": 24816,
+   "sha256": "3e61f796b430711d68f8fbeaea0829e9fd3db88bdefa9b77b338618ad6e334d7",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_24.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_24_unicode-latin-extended-a.bin",
+   "size_bytes": 33792,
+   "sha256": "fea879eb3772ca14fb33bd46917345d2564762405921d65d04753318618f4628",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_24.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_24_unicode-specials.bin",
+   "size_bytes": 264,
+   "sha256": "2482cc262b77243f459bb37739a6c1dc58a94dd0d630ea5ffb860954741a19a9",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_32.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_32_unicode-basic-latin.bin",
+   "size_bytes": 42560,
+   "sha256": "dc3ba6aa682ae78da28f894fb72a50af131f61391a76459ed559a29890ca1b94",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_32.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_32_unicode-latin-1-supplement.bin",
+   "size_bytes": 42112,
+   "sha256": "299aae282d121f7a3cecd7f1e1ac52d68b184bfbb5b3fd473d46313a8622d66b",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_32.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_32_unicode-latin-extended-a.bin",
+   "size_bytes": 57344,
+   "sha256": "0b0550bf5f6db38084f478e34d0b703497ed5e6d092e53a99afc4bd0bc75b90b",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/light/size_32.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/light_size_32_unicode-specials.bin",
+   "size_bytes": 448,
+   "sha256": "f4b438ceffac4cead458a7b5e634e42845201adf3d2a9bb517634fab6d0a13a7",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_16.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_16_unicode-basic-latin.bin",
+   "size_bytes": 10640,
+   "sha256": "c88d29258d2f48d1093f1bfa7228e4cac93d08b31a9c84661ff2a4b9045302a0",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_16.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_16_unicode-latin-1-supplement.bin",
+   "size_bytes": 10528,
+   "sha256": "affdd63d90bb6901edf2c1f82f825bf6582e7b86051986a60385fc0e70e029f4",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_16.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_16_unicode-latin-extended-a.bin",
+   "size_bytes": 14336,
+   "sha256": "c21a74747c9df1e6645485afec500af5ed9519964bf30dcbfd6ed1963f7a9fdf",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_16.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_16_unicode-specials.bin",
+   "size_bytes": 112,
+   "sha256": "a7e4830675c230e6028b71cb74d524aff3d8d7fa56c1ef449cfc13b3df57b2e5",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_20.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_20_unicode-basic-latin.bin",
+   "size_bytes": 17100,
+   "sha256": "36f712e9ee40b5d354c80dd027ae6ce90f0687efbb9230e92780b60d0f5e0ba5",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_20.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_20_unicode-latin-1-supplement.bin",
+   "size_bytes": 16920,
+   "sha256": "7355cda0e2144b266f96437bc67ad2f79466939f6efbac3dcbad1e4bf66c0e23",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_20.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_20_unicode-latin-extended-a.bin",
+   "size_bytes": 23040,
+   "sha256": "deb037a5f472b368bef412f6dcbe8fbe35ce9b8dbb764202b99d836f5e432bd5",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_20.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_20_unicode-specials.bin",
+   "size_bytes": 180,
+   "sha256": "df0172842fcca7a5af3101495c2e2ee424909adc65dbcc8913782a41c774c5c5",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_24.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_24_unicode-basic-latin.bin",
+   "size_bytes": 25080,
+   "sha256": "703793eb53005d5a265e322aec93756513be8dfdf5342a148d080bc1ccefa1fb",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_24.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_24_unicode-latin-1-supplement.bin",
+   "size_bytes": 24816,
+   "sha256": "50da6f7e91d07ea3b0b878b4d547fef4c96bfab39926c2371440469c9431a038",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_24.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_24_unicode-latin-extended-a.bin",
+   "size_bytes": 33792,
+   "sha256": "959db245769dc5a3012cc6e5203f32e9b7aabe9d1e35e01c9efb06f80ac45739",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_24.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_24_unicode-specials.bin",
+   "size_bytes": 264,
+   "sha256": "2482cc262b77243f459bb37739a6c1dc58a94dd0d630ea5ffb860954741a19a9",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_32.rs",
+   "line": 34,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_32_unicode-basic-latin.bin",
+   "size_bytes": 42560,
+   "sha256": "2d307a83495947123a12feb3896913010b8c3babd9d51e8baabe1683f23446af",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_32.rs",
+   "line": 39,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_32_unicode-latin-1-supplement.bin",
+   "size_bytes": 42112,
+   "sha256": "f71c41573329f8a97da20f8be24b1f6efe691aeb8df91b660ef080c1d11628e2",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_32.rs",
+   "line": 44,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_32_unicode-latin-extended-a.bin",
+   "size_bytes": 57344,
+   "sha256": "04ab41a29bc0471ad3aa316b21b7dc70af3fa59de2c7fdcb045de3d802b9dc06",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "noto-sans-mono-bitmap",
+   "file": "src/regular/size_32.rs",
+   "line": 49,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "src/res_rasterized_characters/regular_size_32_unicode-specials.bin",
+   "size_bytes": 448,
+   "sha256": "f4b438ceffac4cead458a7b5e634e42845201adf3d2a9bb517634fab6d0a13a7",
+   "resolution": "resolved in package source",
+   "disposition": "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 370,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_USER_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 372,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_QSIM_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 374,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_QSIM_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 376,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_IPC_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 378,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_QSIM_JOB_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 380,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SDK_SERVICE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 382,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SDK_APP_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 384,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SUPERVISOR_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 386,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_WORKER_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 388,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_CLIENT_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 391,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_KEYRING_SERVICE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 393,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_KEYRING_APP_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 407,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_IPC_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 409,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_M5_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 416,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_M6_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 418,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_UPDATE_SERVICE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 421,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_VOLUME_SERVICE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 423,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_VOLUME_APP_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 425,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_M6B_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 427,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_M6C_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 430,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SYSTEM_INIT_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 433,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SYSTEM_APP_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 441,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SYSTEM_WORKER_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 443,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_RANDOM_PROBE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 445,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_IMAGE_PROBE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 447,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_NET_PROBE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 449,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_NETWORK_SERVICE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 451,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_NETWORK_CLIENT_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 801,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_DISPLAY_PROBE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 802,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_INPUT_PROBE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 803,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_DISPLAY_INTRUDER_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 810,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_FPU_A_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 811,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_FPU_B_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 818,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_AI_JOB_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 819,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_FPU_B_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 826,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_AI_ARTIFACT_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3.rs",
+   "line": 898,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_MEMORY_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/desktop.rs",
+   "line": 115,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_DESKTOP_INIT_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/desktop.rs",
+   "line": 118,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_MATERIAAL_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/desktop.rs",
+   "line": 119,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_COMPOSITOR_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/desktop.rs",
+   "line": 120,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_INPUT_SOURCE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/desktop.rs",
+   "line": 121,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_INPUT_POLICY_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/desktop.rs",
+   "line": 123,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_DESKTOP_CONTROLLER_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/window_session.rs",
+   "line": 155,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_WINDOW_INIT_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/window_session.rs",
+   "line": 158,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_MATERIAAL_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/window_session.rs",
+   "line": 159,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_WINDOW_COMPOSITOR_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/window_session.rs",
+   "line": 160,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_INPUT_SOURCE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/window_session.rs",
+   "line": 161,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_INPUT_POLICY_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/window_session.rs",
+   "line": 162,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_CALCULATOR_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/window_session.rs",
+   "line": 169,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_HID_SOURCE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/window_session.rs",
+   "line": 170,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_INPUT_POLICY_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2/m3/window_session.rs",
+   "line": 174,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_HID_PROBE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 241,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_USER_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 243,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_QSIM_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 245,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_QSIM_JOB_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 247,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SDK_SERVICE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 249,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SDK_APP_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 251,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SUPERVISOR_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 253,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_WORKER_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 255,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_CLIENT_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 258,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_KEYRING_SERVICE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 260,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_KEYRING_APP_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 271,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_IPC_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 273,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_M5_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 280,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_M6_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 282,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_UPDATE_SERVICE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 285,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_VOLUME_SERVICE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 287,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_VOLUME_APP_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 289,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_M6B_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 291,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_M6C_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 294,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SYSTEM_INIT_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 297,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SYSTEM_APP_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 304,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_SYSTEM_WORKER_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 306,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_RANDOM_PROBE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 308,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_IMAGE_PROBE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 310,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_NET_PROBE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 312,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_NETWORK_SERVICE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 314,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_NETWORK_CLIENT_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 535,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_DISPLAY_PROBE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 536,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_INPUT_PROBE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 537,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_DISPLAY_INTRUDER_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 544,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_FPU_A_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 545,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_FPU_B_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3.rs",
+   "line": 617,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_MEMORY_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/desktop.rs",
+   "line": 115,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_DESKTOP_INIT_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/desktop.rs",
+   "line": 118,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_MATERIAAL_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/desktop.rs",
+   "line": 119,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_COMPOSITOR_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/desktop.rs",
+   "line": 120,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_INPUT_SOURCE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/desktop.rs",
+   "line": 121,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_INPUT_POLICY_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/desktop.rs",
+   "line": 123,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_DESKTOP_CONTROLLER_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/window_session.rs",
+   "line": 120,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_WINDOW_INIT_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/window_session.rs",
+   "line": 123,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_MATERIAAL_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/window_session.rs",
+   "line": 124,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_WINDOW_COMPOSITOR_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/window_session.rs",
+   "line": 125,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_INPUT_SOURCE_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/window_session.rs",
+   "line": 126,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_INPUT_POLICY_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-kernel",
+   "file": "src/m2_legacy/m3/window_session.rs",
+   "line": 127,
+   "macro": "include_bytes",
+   "context": "code",
+   "target": "NOS_CALCULATOR_ELF",
+   "resolution": "kernel build environment payload (executable ELF built by tools/build.py)",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-loader",
+   "file": "src/main.rs",
+   "line": 8,
+   "macro": "include",
+   "context": "code",
+   "target": "src/main_default.rs",
+   "size_bytes": 32867,
+   "sha256": "77783734db840c22f3f0b7f833ff4220e83ccc8036fd03b2522462bea62a9ddd",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-loader",
+   "file": "src/main.rs",
+   "line": 10,
+   "macro": "include",
+   "context": "code",
+   "target": "src/main_legacy.rs",
+   "size_bytes": 37351,
+   "sha256": "e5d1f65003cdf9fa033164fc3e7f01051969af15d6cf78eb60c70b1a2fcdf3fe",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-loader",
+   "file": "src/main_default.rs",
+   "line": 37,
+   "macro": "include_str",
+   "context": "code",
+   "target": "src/handoff.S",
+   "size_bytes": 330,
+   "sha256": "7cffa0bef8a1a04d2a9cec56a3584e4e20446986fb1d0f21718c115fbbddcfa2",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "os-loader",
+   "file": "src/main_legacy.rs",
+   "line": 35,
+   "macro": "include_str",
+   "context": "code",
+   "target": "src/handoff.S",
+   "size_bytes": 330,
+   "sha256": "7cffa0bef8a1a04d2a9cec56a3584e4e20446986fb1d0f21718c115fbbddcfa2",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "poly1305",
+   "file": "src/lib.rs",
+   "line": 2,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 3576,
+   "sha256": "0251482c9bf3b78c8581b1385710666e0cd28347723ba3b6917080f603b97902",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "rand_core",
+   "file": "src/lib.rs",
+   "line": 5,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 1507,
+   "sha256": "5337aa07d8ff993a96479ea9af969e9d95feaca79ecdcdc479051883fd3befca",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "sha2",
+   "file": "src/lib.rs",
+   "line": 2,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 5685,
+   "sha256": "920620e980cfab5b48416ae4f5e91ba45ae37628dc072af22af4dc6b807584e0",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "universal-hash",
+   "file": "src/lib.rs",
+   "line": 3,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 1787,
+   "sha256": "6290e8f2a30b29750f6b8ef2d10b82f48488a4d8bdb4d61dabba78738bb01628",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "volume-core",
+   "file": "tests/archive.rs",
+   "line": 1827,
+   "macro": "include_str",
+   "context": "test-or-example",
+   "target": "tests/ustar-names.txt",
+   "size_bytes": 3761,
+   "sha256": "c8ec5edeb5b301e2892a0fbfef5409571819b266ba6e385aca7e928dacc3be70",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "volume-core",
+   "file": "tests/seeded_read.rs",
+   "line": 20,
+   "macro": "include_str",
+   "context": "test-or-example",
+   "target": "tests/fixtures/seeded-read/table.txt",
+   "size_bytes": 5557,
+   "sha256": "9fbef8f1ed634da96eb7bd73c3d4aa2735e27a356d2b191103aca0c019ad3937",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  },
+  {
+   "package": "zeroize",
+   "file": "src/lib.rs",
+   "line": 3,
+   "macro": "include_str",
+   "context": "doc-attribute",
+   "target": "README.md",
+   "size_bytes": 3565,
+   "sha256": "75c9436d167f67f83c3f7474c2be23ba2c663740dc79f0d15563579c347285de",
+   "resolution": "resolved in package source",
+   "model_format_suspect": false
+  }
+ ],
+ "published_binaries": {
+  "embedded_user_elfs": [
+   {
+    "role": "desktop-init",
+    "sha256": "55f8fe63027fc6d323ed28daf87ed5aef65b122010103a21e724b4832b01f548",
+    "size_bytes": 41816,
+    "occurrences_in_kernel_alloc_sections": 1
+   },
+   {
+    "role": "input-policy",
+    "sha256": "56f57a7bbb1117ff2426613946b89e34e96b578ef5cfd4a890ec546fa58b4d89",
+    "size_bytes": 58336,
+    "occurrences_in_kernel_alloc_sections": 1
+   },
+   {
+    "role": "input-source",
+    "sha256": "8e5b6e013609b6da039d11057d30949852237821357b34f037b6f0f1c327ec65",
+    "size_bytes": 37792,
+    "occurrences_in_kernel_alloc_sections": 1
+   },
+   {
+    "role": "keyring-service",
+    "sha256": "4bccae8d4b8f195f96dc5c20ae78ce27a6a67e57449fce159d4bffef3d5a4288",
+    "size_bytes": 109872,
+    "occurrences_in_kernel_alloc_sections": 1
+   },
+   {
+    "role": "materiaal-app",
+    "sha256": "f60aadf79ae48d4ccdea237ab2abdab6462a65f74fe4f795c2d683997d029476",
+    "size_bytes": 527768,
+    "occurrences_in_kernel_alloc_sections": 1
+   },
+   {
+    "role": "native-compositor",
+    "sha256": "2c5d0bc54b5358c723e0a16fff0b068e9efbebf235c091923ce824f993a4739b",
+    "size_bytes": 79816,
+    "occurrences_in_kernel_alloc_sections": 1
+   },
+   {
+    "role": "volume-service",
+    "sha256": "506c69b14e50ab9c01850d89ece3873e1fe99dd0a09d61f71b8bd852d3768aa6",
+    "size_bytes": 98640,
+    "occurrences_in_kernel_alloc_sections": 1
+   }
+  ],
+  "linked_assets": [
+   {
+    "package": "nieuw-os-graphics",
+    "target": "assets/open-sans-atlas.rle",
+    "size_bytes": 193017,
+    "byte_exact_in": [
+     "kernel",
+     "materiaal-app"
+    ]
+   },
+   {
+    "package": "nieuw-os-graphics",
+    "target": "assets/inter-atlas.rle",
+    "size_bytes": 228940,
+    "byte_exact_in": []
+   },
+   {
+    "package": "nieuw-os-materiaal",
+    "target": "../prototype/tokens.css",
+    "size_bytes": 705,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_16_unicode-basic-latin.bin",
+    "size_bytes": 10640,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_16_unicode-latin-1-supplement.bin",
+    "size_bytes": 10528,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_16_unicode-latin-extended-a.bin",
+    "size_bytes": 14336,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_16_unicode-specials.bin",
+    "size_bytes": 112,
+    "byte_exact_in": [
+     "kernel",
+     "native-compositor"
+    ]
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_20_unicode-basic-latin.bin",
+    "size_bytes": 17100,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_20_unicode-latin-1-supplement.bin",
+    "size_bytes": 16920,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_20_unicode-latin-extended-a.bin",
+    "size_bytes": 23040,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_20_unicode-specials.bin",
+    "size_bytes": 180,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_24_unicode-basic-latin.bin",
+    "size_bytes": 25080,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_24_unicode-latin-1-supplement.bin",
+    "size_bytes": 24816,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_24_unicode-latin-extended-a.bin",
+    "size_bytes": 33792,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_24_unicode-specials.bin",
+    "size_bytes": 264,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_32_unicode-basic-latin.bin",
+    "size_bytes": 42560,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_32_unicode-latin-1-supplement.bin",
+    "size_bytes": 42112,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_32_unicode-latin-extended-a.bin",
+    "size_bytes": 57344,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/bold_size_32_unicode-specials.bin",
+    "size_bytes": 448,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_16_unicode-basic-latin.bin",
+    "size_bytes": 10640,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_16_unicode-latin-1-supplement.bin",
+    "size_bytes": 10528,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_16_unicode-latin-extended-a.bin",
+    "size_bytes": 14336,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_16_unicode-specials.bin",
+    "size_bytes": 112,
+    "byte_exact_in": [
+     "kernel",
+     "native-compositor"
+    ]
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_20_unicode-basic-latin.bin",
+    "size_bytes": 17100,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_20_unicode-latin-1-supplement.bin",
+    "size_bytes": 16920,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_20_unicode-latin-extended-a.bin",
+    "size_bytes": 23040,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_20_unicode-specials.bin",
+    "size_bytes": 180,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_24_unicode-basic-latin.bin",
+    "size_bytes": 25080,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_24_unicode-latin-1-supplement.bin",
+    "size_bytes": 24816,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_24_unicode-latin-extended-a.bin",
+    "size_bytes": 33792,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_24_unicode-specials.bin",
+    "size_bytes": 264,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_32_unicode-basic-latin.bin",
+    "size_bytes": 42560,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_32_unicode-latin-1-supplement.bin",
+    "size_bytes": 42112,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_32_unicode-latin-extended-a.bin",
+    "size_bytes": 57344,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/light_size_32_unicode-specials.bin",
+    "size_bytes": 448,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_16_unicode-basic-latin.bin",
+    "size_bytes": 10640,
+    "byte_exact_in": [
+     "kernel",
+     "native-compositor"
+    ]
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_16_unicode-latin-1-supplement.bin",
+    "size_bytes": 10528,
+    "byte_exact_in": [
+     "kernel",
+     "native-compositor"
+    ]
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_16_unicode-latin-extended-a.bin",
+    "size_bytes": 14336,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_16_unicode-specials.bin",
+    "size_bytes": 112,
+    "byte_exact_in": [
+     "kernel",
+     "native-compositor"
+    ]
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_20_unicode-basic-latin.bin",
+    "size_bytes": 17100,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_20_unicode-latin-1-supplement.bin",
+    "size_bytes": 16920,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_20_unicode-latin-extended-a.bin",
+    "size_bytes": 23040,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_20_unicode-specials.bin",
+    "size_bytes": 180,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_24_unicode-basic-latin.bin",
+    "size_bytes": 25080,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_24_unicode-latin-1-supplement.bin",
+    "size_bytes": 24816,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_24_unicode-latin-extended-a.bin",
+    "size_bytes": 33792,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_24_unicode-specials.bin",
+    "size_bytes": 264,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_32_unicode-basic-latin.bin",
+    "size_bytes": 42560,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_32_unicode-latin-1-supplement.bin",
+    "size_bytes": 42112,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_32_unicode-latin-extended-a.bin",
+    "size_bytes": 57344,
+    "byte_exact_in": []
+   },
+   {
+    "package": "noto-sans-mono-bitmap",
+    "target": "src/res_rasterized_characters/regular_size_32_unicode-specials.bin",
+    "size_bytes": 448,
+    "byte_exact_in": []
+   }
+  ],
+  "model_magic_hits": [],
+  "alloc_sections": {
+   "desktop-init": [
+    {
+     "name": ".text.entry",
+     "size_bytes": 6
+    },
+    {
+     "name": ".app.startup",
+     "size_bytes": 1024
+    },
+    {
+     "name": ".rodata",
+     "size_bytes": 1347
+    },
+    {
+     "name": ".data",
+     "size_bytes": 72
+    },
+    {
+     "name": ".text",
+     "size_bytes": 12917
+    }
+   ],
+   "input-policy": [
+    {
+     "name": ".text.entry",
+     "size_bytes": 6
+    },
+    {
+     "name": ".data",
+     "size_bytes": 1152
+    },
+    {
+     "name": ".rodata",
+     "size_bytes": 3740
+    },
+    {
+     "name": ".text",
+     "size_bytes": 28419
+    }
+   ],
+   "input-source": [
+    {
+     "name": ".text.entry",
+     "size_bytes": 6
+    },
+    {
+     "name": ".data",
+     "size_bytes": 1088
+    },
+    {
+     "name": ".rodata",
+     "size_bytes": 1395
+    },
+    {
+     "name": ".text",
+     "size_bytes": 13029
+    }
+   ],
+   "kernel": [
+    {
+     "name": ".text",
+     "size_bytes": 165075
+    },
+    {
+     "name": ".rodata",
+     "size_bytes": 976467
+    },
+    {
+     "name": ".data",
+     "size_bytes": 1725136
+    }
+   ],
+   "keyring-service": [
+    {
+     "name": ".text.entry",
+     "size_bytes": 6
+    },
+    {
+     "name": ".data",
+     "size_bytes": 1144
+    },
+    {
+     "name": ".rodata",
+     "size_bytes": 2099
+    },
+    {
+     "name": ".text",
+     "size_bytes": 78147
+    }
+   ],
+   "materiaal-app": [
+    {
+     "name": ".text.entry",
+     "size_bytes": 19
+    },
+    {
+     "name": ".startup",
+     "size_bytes": 1024
+    },
+    {
+     "name": ".rodata",
+     "size_bytes": 295452
+    },
+    {
+     "name": ".data",
+     "size_bytes": 200
+    },
+    {
+     "name": ".text",
+     "size_bytes": 165251
+    }
+   ],
+   "native-compositor": [
+    {
+     "name": ".text.entry",
+     "size_bytes": 6
+    },
+    {
+     "name": ".app.startup",
+     "size_bytes": 1024
+    },
+    {
+     "name": ".rodata",
+     "size_bytes": 23881
+    },
+    {
+     "name": ".data",
+     "size_bytes": 56
+    },
+    {
+     "name": ".text",
+     "size_bytes": 26053
+    }
+   ],
+   "volume-service": [
+    {
+     "name": ".text",
+     "size_bytes": 50517
+    },
+    {
+     "name": ".data",
+     "size_bytes": 1096
+    },
+    {
+     "name": ".rodata",
+     "size_bytes": 20992
+    }
+   ]
+  }
+ },
+ "summary": {
+  "packages": 55,
+  "hits": 178,
+  "code_hits": 159,
+  "model_format_suspects": 0,
+  "model_magic_hits": 0,
+  "embedded_user_elfs_not_found_once": 0,
+  "unclassified_registry_hits": 0,
+  "unresolved_code_hits": 0,
+  "project_rust_bytes": 7407477,
+  "largest_project_rust_file": {
+   "path": "ui/graphics/src/atlas.rs",
+   "size_bytes": 344324
+  }
+ },
+ "evidence_limit": "Static source inventory of the package trees named by the J-10 candidate register; it does not prove which hits are compiled or linked, does not inspect build-script OUT_DIR outputs or toolchain (core/alloc/compiler_builtins) sources, and does not decode the exact linked ELF sections. A zero model-format count rules out literal model-file includes only, not model data encoded as source-level constants."
+}

@@ -298,3 +298,23 @@ Keep the source files, Git commits, lockfiles and any evidence reports you want 
 First stop QEMU, the local web server and any running Cargo processes. The separate tool directory `C:\Users\<user>\AppData\Local\nieuw-os` can then be removed if desired, after checking the exact path and any downloads/logs still wanted. That removes the project-local compiler/cache/emulator, not the source repository or the existing Visual Studio installation. The development commands will only work again once the required tools are available again. This guide does not perform any removal.
 
 No physical disk was used as a VM disk, no firmware was flashed and no NAS configuration was changed. A source rollback is done while preserving work and history, for example via a targeted revert of a later implementation commit; no destructive reset of user work.
+
+## Pre-push privacy hook
+
+`tools/git-hooks/pre-push` runs `tools/privacy_diff_scan.py` over exactly the commits being pushed, never
+the working tree, and refuses the push on any finding or scanner error. Per pushed ref the base is the
+remote tip when the clone has it, otherwise `git merge-base <local sha> origin/main`, otherwise the empty
+tree (then the whole history of the ref is scanned). Deletions are not scanned. Besides the line rules, the
+scan flags new key files by name (`key-file`: `.der`, `.pem`, `.key`, `.p8`, `.pk8`, `.p12`, `.pfx`,
+`.env`, `.env.*`), binary DER private keys (`key-material`) and build output (`generated-binary`: ELF,
+Mach-O, PE or ar content, `.o`, `.rlib`, `.rmeta`, `.a`, `.so`, and `.d` below a `target/` directory).
+A reviewed entry in `.github/privacy-allowlist.toml` is the only exception route.
+
+Hooks are per clone and opt-in. Either route enables it:
+
+- `git config core.hooksPath tools/git-hooks`. Git then ignores every hook in `.git/hooks`, including
+  locally installed post-commit, post-checkout, post-merge or post-rewrite hooks.
+- `python3 -B tools/install_git_hooks.py`, which writes a small pre-push wrapper into the shared
+  `.git/hooks` directory and keeps existing hooks there running. It refuses to overwrite another pre-push.
+
+`git push --no-verify` skips the hook; the CI scan of added lines remains the server-side backstop.
