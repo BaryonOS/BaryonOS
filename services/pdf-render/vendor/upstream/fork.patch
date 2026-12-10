@@ -2725,7 +2725,30 @@
      decoder.set_options(DecoderOptions::default().jpeg_set_out_colorspace(out_colorspace));
 --- a/hayro-syntax-0.10.0/src/filter/jbig2.rs
 +++ b/hayro-syntax-0.10.0/src/filter/jbig2.rs
-@@ -20,6 +20,11 @@
+@@ -4,6 +4,15 @@
+ use crate::object::stream::{FilterResult, ImageColorSpace, ImageData, ImageDecodeParams};
+ use alloc::borrow::Cow;
+ use alloc::vec::Vec;
++
++/// Fork (limits): hayro-jbig2's own budget for what one decode holds at once (page, regions,
++/// dictionaries), for the globals and the page. `MAX_OUTPUT` instead of upstream's 1 GiB.
++pub(crate) fn settings() -> hayro_jbig2::DecodeSettings {
++    hayro_jbig2::DecodeSettings {
++        memory_limit: Some(crate::filter::MAX_OUTPUT),
++        ..Default::default()
++    }
++}
+ 
+ pub(crate) fn decode(
+     data: &[u8],
+@@ -14,12 +23,17 @@
+         .get::<Stream<'_>>(JBIG2_GLOBALS)
+         .and_then(|g| g.decoded_data().ok());
+ 
+-    let settings = hayro_jbig2::DecodeSettings::default();
++    let settings = settings();
+     let globals = globals
+         .map(|globals| hayro_jbig2::Globals::new(&globals, &settings))
          .transpose()
          .ok()?;
      let page = hayro_jbig2::Page::new_embedded(data, globals.as_ref(), &settings).ok()?;
@@ -2739,7 +2762,45 @@
      // Expand to 8 bpc unless indexed, for easier RGBA8 conversion.
 --- a/hayro-syntax-0.10.0/src/filter/jpx.rs
 +++ b/hayro-syntax-0.10.0/src/filter/jpx.rs
-@@ -56,6 +56,13 @@
+@@ -15,6 +15,37 @@
+             Self::Unknown(num) => *num,
+         }
+     }
++}
++
++/// Fork (limits): the image size and component count from the SIZ marker, read from a bare
++/// codestream or from the `jp2c` box of a JP2 file. `None` (refused) when not found.
++pub(crate) fn codestream_size(mut data: &[u8]) -> Option<(u32, u32, u16)> {
++    while !data.starts_with(&[0xFF, 0x4F]) {
++        let word = |at: usize| Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?));
++        let (length, header) = match word(0)? {
++            0 => (data.len(), 8),
++            1 => {
++                let high = u64::from(word(8)?) << 32 | u64::from(word(12)?);
++                (usize::try_from(high).ok()?, 16)
++            }
++            length => (usize::try_from(length).ok()?, 8),
++        };
++        let body = data.get(header..length)?;
++        data = if data.get(4..8)? == b"jp2c" {
++            body
++        } else {
++            data.get(length..)?
++        };
++    }
++    // SOC, then SIZ: marker, Lsiz, Rsiz, Xsiz, Ysiz, XOsiz, YOsiz, four tile fields, Csiz.
++    let siz = data.get(2..42)?;
++    if siz[..2] != [0xFF, 0x51] {
++        return None;
++    }
++    let word = |at: usize| u32::from_be_bytes([siz[at], siz[at + 1], siz[at + 2], siz[at + 3]]);
++    let width = word(6).checked_sub(word(14))?;
++    let height = word(10).checked_sub(word(18))?;
++    Some((width, height, u16::from_be_bytes([siz[38], siz[39]])))
+ }
+ 
+ pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterResult<'static>> {
+@@ -56,6 +87,20 @@
          },
      };
      let has_alpha = image.has_alpha();
@@ -2748,6 +2809,13 @@
 +    // smaller target resolution is requested.
 +    let channels = u32::from(cs.num_components()) + u32::from(has_alpha);
 +    if !crate::filter::decode_fits(width, height, channels) {
++        return None;
++    }
++    // Fork (limits): the decoder's working memory, which its API does not expose: one `f32`
++    // plane per codestream component at the full image size, plus one `f32` coefficient
++    // plane (per tile upstream; bounded here by the full size).
++    let (full_width, full_height, components) = codestream_size(data)?;
++    if !crate::filter::working_fits(full_width, full_height, u32::from(components) + 1) {
 +        return None;
 +    }
      let mut decoder_context = hayro_jpeg2000::DecoderContext::default();
@@ -2871,7 +2939,7 @@
                          return None;
 --- a/hayro-syntax-0.10.0/src/filter/mod.rs
 +++ b/hayro-syntax-0.10.0/src/filter/mod.rs
-@@ -18,6 +18,33 @@
+@@ -18,6 +18,53 @@
  use crate::object::dict::keys::*;
  use crate::object::stream::{DecodeFailure, FilterResult, ImageDecodeParams};
  use core::ops::Deref;
@@ -2902,13 +2970,38 @@
 +    }
 +    fits
 +}
++
++/// Fork (limits): the working memory a decoder may hold besides its output, 4 × `MAX_OUTPUT`
++/// (256 MiB), the same factor as the renderer's cumulative budgets.
++pub(crate) const MAX_WORKING: u64 = 4 * MAX_OUTPUT as u64;
++
++/// Fork (limits): whether `planes` planes of `f32` samples at `width`×`height` fit
++/// `MAX_WORKING`; `checked_mul` in `u64`, like `decode_fits`.
++#[cfg_attr(not(feature = "images"), allow(dead_code))]
++pub(crate) fn working_fits(width: u32, height: u32, planes: u32) -> bool {
++    let fits = u64::from(width)
++        .checked_mul(u64::from(height))
++        .and_then(|pixels| pixels.checked_mul(u64::from(planes)))
++        .and_then(|samples| samples.checked_mul(4))
++        .is_some_and(|bytes| bytes <= MAX_WORKING);
++    #[cfg(all(test, feature = "std"))]
++    if !fits {
++        fork_limit_tests::BUDGET_REFUSALS.with(|n| n.set(n.get() + 1));
++    }
++    fits
++}
  
  /// A data filter.
  #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-@@ -67,6 +94,24 @@
-         params: &Dict<'_>,
-         #[cfg_attr(not(feature = "images"), allow(unused))] image_params: &ImageDecodeParams,
-     ) -> Result<FilterResult<'static>, DecodeFailure> {
+@@ -62,6 +109,24 @@
+     }
+ 
+     pub(crate) fn apply(
++        &self,
++        data: &[u8],
++        params: &Dict<'_>,
++        #[cfg_attr(not(feature = "images"), allow(unused))] image_params: &ImageDecodeParams,
++    ) -> Result<FilterResult<'static>, DecodeFailure> {
 +        // Fork (limits): no stage may return more than `MAX_OUTPUT` bytes. The decoders
 +        // stop earlier; this is the check for every stage, including the shrinking ones.
 +        self.apply_unbounded(data, params, image_params)
@@ -2922,15 +3015,10 @@
 +    }
 +
 +    fn apply_unbounded(
-+        &self,
-+        data: &[u8],
-+        params: &Dict<'_>,
-+        #[cfg_attr(not(feature = "images"), allow(unused))] image_params: &ImageDecodeParams,
-+    ) -> Result<FilterResult<'static>, DecodeFailure> {
-         match self {
-             Self::AsciiHexDecode => ascii_hex::decode(data)
-                 .map(FilterResult::from_data)
-@@ -105,3 +150,217 @@
+         &self,
+         data: &[u8],
+         params: &Dict<'_>,
+@@ -105,3 +170,310 @@
          }
      }
  }
@@ -2940,7 +3028,7 @@
 +// another decode failure, refused the image.
 +#[cfg(all(test, feature = "std"))]
 +mod fork_limit_tests {
-+    use super::{MAX_OUTPUT, decode_fits, lzw_flate::flate, output_fits, run_length};
++    use super::{MAX_OUTPUT, decode_fits, lzw_flate::flate, output_fits, run_length, working_fits};
 +    use crate::object::Dict;
 +    use crate::object::stream::ImageDecodeParams;
 +    use alloc::vec;
@@ -2960,6 +3048,9 @@
 +        assert!(decode_fits(8192, 8192, 1));
 +        assert!(!decode_fits(8193, 8192, 1));
 +        assert!(!decode_fits(u32::MAX, u32::MAX, u32::MAX));
++        assert!(working_fits(8192, 4096, 2));
++        assert!(!working_fits(8192, 4097, 2));
++        assert!(!working_fits(u32::MAX, u32::MAX, u32::MAX));
 +        assert!(output_fits(MAX_OUTPUT - 1, 1));
 +        assert!(!output_fits(MAX_OUTPUT, 1));
 +        assert!(!output_fits(usize::MAX, 1));
@@ -3056,6 +3147,35 @@
 +        data
 +    }
 +
++    /// An immediate generic region (MMR) of `width`×`height` placed at the page origin.
++    #[cfg(feature = "images")]
++    fn jbig2_region(width: u32, height: u32) -> Vec<u8> {
++        let mut data = vec![0, 0, 0, 1, 0x26, 0x00, 0x01, 0, 0, 0, 22];
++        data.extend(width.to_be_bytes());
++        data.extend(height.to_be_bytes());
++        data.extend([0; 9]);
++        data.extend([0x01, 0, 0, 0, 0]);
++        data
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn jbig2_bounds_what_a_decode_holds_with_its_own_budget() {
++        // An 8×8 page with a 32768×16385 region: 64 MiB of packed bitmap words plus the
++        // bitmap header, just over hayro-jbig2's budget, which the fork sets to `MAX_OUTPUT`
++        // (upstream: 1 GiB). The page itself passes `decode_fits`.
++        let mut data = jbig2(8, 8);
++        data.extend(jbig2_region(32768, 16385));
++        let page = hayro_jbig2::Page::new_embedded(&data, None, &super::jbig2::settings());
++        assert_eq!(
++            page.and_then(|page| page.decode()).err(),
++            Some(hayro_jbig2::DecodeError::MemoryLimitExceeded)
++        );
++        let before = refusals();
++        assert!(super::jbig2::decode(&data, &Dict::default(), &params(8, 8, None)).is_none());
++        assert_eq!(refusals(), before);
++    }
++
 +    #[cfg(feature = "images")]
 +    #[test]
 +    fn jbig2_checks_the_page_size_before_decoding() {
@@ -3088,6 +3208,67 @@
 +        ]);
 +        data.extend([0xFF, 0x93, 0xFF, 0xD9]);
 +        data
++    }
++
++    /// `codestream` wrapped in a minimal JP2 file (signature, file type, greyscale header).
++    #[cfg(feature = "images")]
++    fn jp2(codestream: &[u8], width: u32, height: u32) -> Vec<u8> {
++        let mut data = vec![0, 0, 0, 12, b'j', b'P', b' ', b' ', 0x0D, 0x0A, 0x87, 0x0A];
++        data.extend([0, 0, 0, 20]);
++        data.extend(*b"ftypjp2 \0\0\0\0jp2 ");
++        data.extend([0, 0, 0, 45]);
++        data.extend(*b"jp2h");
++        data.extend([0, 0, 0, 22]);
++        data.extend(*b"ihdr");
++        data.extend(height.to_be_bytes());
++        data.extend(width.to_be_bytes());
++        data.extend([0, 1, 7, 7, 0, 0]);
++        data.extend([0, 0, 0, 15]);
++        data.extend(*b"colr");
++        data.extend([1, 0, 0, 0, 0, 0, 17]);
++        let length = u32::try_from(codestream.len() + 8).unwrap();
++        data.extend(length.to_be_bytes());
++        data.extend(*b"jp2c");
++        data.extend(codestream);
++        data
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn jpx_reads_the_component_count_from_the_codestream() {
++        use super::jpx::codestream_size;
++        assert_eq!(codestream_size(&jpx(8, 8)), Some((8, 8, 1)));
++        assert_eq!(
++            codestream_size(&jp2(&jpx(300, 200), 300, 200)),
++            Some((300, 200, 1))
++        );
++        // An XL box length and a box that runs to the end.
++        let mut xl = vec![0, 0, 0, 1, b'j', b'p', b'2', b'c', 0, 0, 0, 0, 0, 0, 0, 0];
++        xl.extend(jpx(5, 6));
++        let len = xl.len() as u64;
++        xl[8..16].copy_from_slice(&len.to_be_bytes());
++        assert_eq!(codestream_size(&xl), Some((5, 6, 1)));
++        let mut open = vec![0, 0, 0, 0, b'j', b'p', b'2', b'c'];
++        open.extend(jpx(7, 9));
++        assert_eq!(codestream_size(&open), Some((7, 9, 1)));
++        // Truncated, a box shorter than its header, and no codestream: refused.
++        assert_eq!(codestream_size(&jpx(8, 8)[..20]), None);
++        assert_eq!(codestream_size(&[0, 0, 0, 4, b'j', b'p', b'2', b'c']), None);
++        assert_eq!(codestream_size(&[0, 0, 0, 8, b'f', b'r', b'e', b'e']), None);
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn jpx_bounds_its_working_planes_before_decoding() {
++        let before = refusals();
++        // Grey 8192×4097: 32 MiB of output fits `decode_fits`, but one f32 plane for the
++        // component plus one coefficient plane is just over 256 MiB: refused.
++        assert!(super::jpx::decode(&jpx(8192, 4097), &params(8, 8, Some(1))).is_none());
++        assert_eq!(refusals(), before + 1);
++        // The same codestream inside a JP2 file.
++        let wrapped = jp2(&jpx(8192, 4097), 8192, 4097);
++        assert!(super::jpx::decode(&wrapped, &params(8, 8, None)).is_none());
++        assert_eq!(refusals(), before + 2);
 +    }
 +
 +    #[cfg(feature = "images")]

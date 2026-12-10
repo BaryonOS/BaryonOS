@@ -46,6 +46,26 @@ pub(crate) fn decode_fits(width: u32, height: u32, channels: u32) -> bool {
     fits
 }
 
+/// Fork (limits): the working memory a decoder may hold besides its output, 4 × `MAX_OUTPUT`
+/// (256 MiB), the same factor as the renderer's cumulative budgets.
+pub(crate) const MAX_WORKING: u64 = 4 * MAX_OUTPUT as u64;
+
+/// Fork (limits): whether `planes` planes of `f32` samples at `width`×`height` fit
+/// `MAX_WORKING`; `checked_mul` in `u64`, like `decode_fits`.
+#[cfg_attr(not(feature = "images"), allow(dead_code))]
+pub(crate) fn working_fits(width: u32, height: u32, planes: u32) -> bool {
+    let fits = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|pixels| pixels.checked_mul(u64::from(planes)))
+        .and_then(|samples| samples.checked_mul(4))
+        .is_some_and(|bytes| bytes <= MAX_WORKING);
+    #[cfg(all(test, feature = "std"))]
+    if !fits {
+        fork_limit_tests::BUDGET_REFUSALS.with(|n| n.set(n.get() + 1));
+    }
+    fits
+}
+
 /// A data filter.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Filter {
@@ -156,7 +176,7 @@ impl Filter {
 // another decode failure, refused the image.
 #[cfg(all(test, feature = "std"))]
 mod fork_limit_tests {
-    use super::{MAX_OUTPUT, decode_fits, lzw_flate::flate, output_fits, run_length};
+    use super::{MAX_OUTPUT, decode_fits, lzw_flate::flate, output_fits, run_length, working_fits};
     use crate::object::Dict;
     use crate::object::stream::ImageDecodeParams;
     use alloc::vec;
@@ -176,6 +196,9 @@ mod fork_limit_tests {
         assert!(decode_fits(8192, 8192, 1));
         assert!(!decode_fits(8193, 8192, 1));
         assert!(!decode_fits(u32::MAX, u32::MAX, u32::MAX));
+        assert!(working_fits(8192, 4096, 2));
+        assert!(!working_fits(8192, 4097, 2));
+        assert!(!working_fits(u32::MAX, u32::MAX, u32::MAX));
         assert!(output_fits(MAX_OUTPUT - 1, 1));
         assert!(!output_fits(MAX_OUTPUT, 1));
         assert!(!output_fits(usize::MAX, 1));
@@ -272,6 +295,35 @@ mod fork_limit_tests {
         data
     }
 
+    /// An immediate generic region (MMR) of `width`×`height` placed at the page origin.
+    #[cfg(feature = "images")]
+    fn jbig2_region(width: u32, height: u32) -> Vec<u8> {
+        let mut data = vec![0, 0, 0, 1, 0x26, 0x00, 0x01, 0, 0, 0, 22];
+        data.extend(width.to_be_bytes());
+        data.extend(height.to_be_bytes());
+        data.extend([0; 9]);
+        data.extend([0x01, 0, 0, 0, 0]);
+        data
+    }
+
+    #[cfg(feature = "images")]
+    #[test]
+    fn jbig2_bounds_what_a_decode_holds_with_its_own_budget() {
+        // An 8×8 page with a 32768×16385 region: 64 MiB of packed bitmap words plus the
+        // bitmap header, just over hayro-jbig2's budget, which the fork sets to `MAX_OUTPUT`
+        // (upstream: 1 GiB). The page itself passes `decode_fits`.
+        let mut data = jbig2(8, 8);
+        data.extend(jbig2_region(32768, 16385));
+        let page = hayro_jbig2::Page::new_embedded(&data, None, &super::jbig2::settings());
+        assert_eq!(
+            page.and_then(|page| page.decode()).err(),
+            Some(hayro_jbig2::DecodeError::MemoryLimitExceeded)
+        );
+        let before = refusals();
+        assert!(super::jbig2::decode(&data, &Dict::default(), &params(8, 8, None)).is_none());
+        assert_eq!(refusals(), before);
+    }
+
     #[cfg(feature = "images")]
     #[test]
     fn jbig2_checks_the_page_size_before_decoding() {
@@ -304,6 +356,67 @@ mod fork_limit_tests {
         ]);
         data.extend([0xFF, 0x93, 0xFF, 0xD9]);
         data
+    }
+
+    /// `codestream` wrapped in a minimal JP2 file (signature, file type, greyscale header).
+    #[cfg(feature = "images")]
+    fn jp2(codestream: &[u8], width: u32, height: u32) -> Vec<u8> {
+        let mut data = vec![0, 0, 0, 12, b'j', b'P', b' ', b' ', 0x0D, 0x0A, 0x87, 0x0A];
+        data.extend([0, 0, 0, 20]);
+        data.extend(*b"ftypjp2 \0\0\0\0jp2 ");
+        data.extend([0, 0, 0, 45]);
+        data.extend(*b"jp2h");
+        data.extend([0, 0, 0, 22]);
+        data.extend(*b"ihdr");
+        data.extend(height.to_be_bytes());
+        data.extend(width.to_be_bytes());
+        data.extend([0, 1, 7, 7, 0, 0]);
+        data.extend([0, 0, 0, 15]);
+        data.extend(*b"colr");
+        data.extend([1, 0, 0, 0, 0, 0, 17]);
+        let length = u32::try_from(codestream.len() + 8).unwrap();
+        data.extend(length.to_be_bytes());
+        data.extend(*b"jp2c");
+        data.extend(codestream);
+        data
+    }
+
+    #[cfg(feature = "images")]
+    #[test]
+    fn jpx_reads_the_component_count_from_the_codestream() {
+        use super::jpx::codestream_size;
+        assert_eq!(codestream_size(&jpx(8, 8)), Some((8, 8, 1)));
+        assert_eq!(
+            codestream_size(&jp2(&jpx(300, 200), 300, 200)),
+            Some((300, 200, 1))
+        );
+        // An XL box length and a box that runs to the end.
+        let mut xl = vec![0, 0, 0, 1, b'j', b'p', b'2', b'c', 0, 0, 0, 0, 0, 0, 0, 0];
+        xl.extend(jpx(5, 6));
+        let len = xl.len() as u64;
+        xl[8..16].copy_from_slice(&len.to_be_bytes());
+        assert_eq!(codestream_size(&xl), Some((5, 6, 1)));
+        let mut open = vec![0, 0, 0, 0, b'j', b'p', b'2', b'c'];
+        open.extend(jpx(7, 9));
+        assert_eq!(codestream_size(&open), Some((7, 9, 1)));
+        // Truncated, a box shorter than its header, and no codestream: refused.
+        assert_eq!(codestream_size(&jpx(8, 8)[..20]), None);
+        assert_eq!(codestream_size(&[0, 0, 0, 4, b'j', b'p', b'2', b'c']), None);
+        assert_eq!(codestream_size(&[0, 0, 0, 8, b'f', b'r', b'e', b'e']), None);
+    }
+
+    #[cfg(feature = "images")]
+    #[test]
+    fn jpx_bounds_its_working_planes_before_decoding() {
+        let before = refusals();
+        // Grey 8192×4097: 32 MiB of output fits `decode_fits`, but one f32 plane for the
+        // component plus one coefficient plane is just over 256 MiB: refused.
+        assert!(super::jpx::decode(&jpx(8192, 4097), &params(8, 8, Some(1))).is_none());
+        assert_eq!(refusals(), before + 1);
+        // The same codestream inside a JP2 file.
+        let wrapped = jp2(&jpx(8192, 4097), 8192, 4097);
+        assert!(super::jpx::decode(&wrapped, &params(8, 8, None)).is_none());
+        assert_eq!(refusals(), before + 2);
     }
 
     #[cfg(feature = "images")]

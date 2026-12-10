@@ -17,6 +17,37 @@ impl ImageColorSpace {
     }
 }
 
+/// Fork (limits): the image size and component count from the SIZ marker, read from a bare
+/// codestream or from the `jp2c` box of a JP2 file. `None` (refused) when not found.
+pub(crate) fn codestream_size(mut data: &[u8]) -> Option<(u32, u32, u16)> {
+    while !data.starts_with(&[0xFF, 0x4F]) {
+        let word = |at: usize| Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?));
+        let (length, header) = match word(0)? {
+            0 => (data.len(), 8),
+            1 => {
+                let high = u64::from(word(8)?) << 32 | u64::from(word(12)?);
+                (usize::try_from(high).ok()?, 16)
+            }
+            length => (usize::try_from(length).ok()?, 8),
+        };
+        let body = data.get(header..length)?;
+        data = if data.get(4..8)? == b"jp2c" {
+            body
+        } else {
+            data.get(length..)?
+        };
+    }
+    // SOC, then SIZ: marker, Lsiz, Rsiz, Xsiz, Ysiz, XOsiz, YOsiz, four tile fields, Csiz.
+    let siz = data.get(2..42)?;
+    if siz[..2] != [0xFF, 0x51] {
+        return None;
+    }
+    let word = |at: usize| u32::from_be_bytes([siz[at], siz[at + 1], siz[at + 2], siz[at + 3]]);
+    let width = word(6).checked_sub(word(14))?;
+    let height = word(10).checked_sub(word(18))?;
+    Some((width, height, u16::from_be_bytes([siz[38], siz[39]])))
+}
+
 pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterResult<'static>> {
     use crate::object::stream::ImageColorSpace;
 
@@ -61,6 +92,13 @@ pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterRe
     // smaller target resolution is requested.
     let channels = u32::from(cs.num_components()) + u32::from(has_alpha);
     if !crate::filter::decode_fits(width, height, channels) {
+        return None;
+    }
+    // Fork (limits): the decoder's working memory, which its API does not expose: one `f32`
+    // plane per codestream component at the full image size, plus one `f32` coefficient
+    // plane (per tile upstream; bounded here by the full size).
+    let (full_width, full_height, components) = codestream_size(data)?;
+    if !crate::filter::working_fits(full_width, full_height, u32::from(components) + 1) {
         return None;
     }
     let mut decoder_context = hayro_jpeg2000::DecoderContext::default();

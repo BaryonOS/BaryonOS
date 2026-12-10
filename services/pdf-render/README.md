@@ -196,7 +196,8 @@ is 64 MiB of RGBA8. Every guarded buffer holds at most 4 bytes per pixel.
 - **Tiling cells.** hayro sizes a tiling cell from the visible area, so a cell does not grow past the page.
 - **How refusals reach the consumer.** `RenderCache::take_refusals` returns the counts since the last call; `render_page` returns them with the pixmap. Nothing is dropped silently and no refusal panics.
 - **Decode budget and filter-output cap (`hayro-syntax` fork).** Every stream filter stage (Flate, LZW, RunLength, ASCII85, and each stage of a filter chain) yields at most `MAX_OUTPUT` = 64 MiB and is refused past it; Flate inflates into a buffer that grows only up to the cap, so a small compressed stream cannot allocate more. Each image decoder reads its header, checks width × height × channels ≤ 64 MiB in `u64` with `checked_mul`, and fails closed before the decoder allocates: DCT after the header (and after the upstream patch of an oversized header down to the dictionary size), JPX after the codestream header (the full size, also when a lower resolution is requested), JBIG2 after the page information segment, and CCITT from `Columns` × rows before allocation; with unknown rows, the CCITT decoders stop at the cap and the image is refused. A refused stream or image is not decoded, so the page renders without it.
-- **Open: allocations inside a decode.** Not bounded by the budget above: JBIG2 region, symbol and pattern dictionaries (`hayro-jbig2` has its own memory budget), JPX tile buffers, a cumulative decode budget across the images of one page, and the bound on the decoded-image cache.
+- **Decoder working memory (J F5, F6).** JBIG2: hayro-jbig2 charges every bitmap it holds (page, regions, symbol and pattern dictionaries) against its own memory budget; the fork sets that budget to `MAX_OUTPUT` for the globals and the page (upstream default: 1 GiB), and an exceeded budget fails the image, also for an immediate region. JPX: hayro-jpeg2000 keeps one `f32` plane per codestream component at the full image size plus an `f32` coefficient plane, and its API does not expose the component count; the fork reads width, height and the component count from the SIZ marker (a bare codestream or the `jp2c` box of a JP2 file; not found is refused) and requires 4 bytes × width × height × (components + 1) ≤ `MAX_WORKING` = 4 × `MAX_OUTPUT` (256 MiB) before decoding. With the 64 MiB output, a JPX decode holds at most about 320 MiB, under the 512 MiB process quota.
+- **Open: allocations not yet bounded.** JPX per-tile structures for codestreams with many small tiles, a cumulative decode budget across the images of one page, and the bound on the decoded-image cache.
 - **Open: process quota and caches.** The PDF process quota (512 MiB, a backstop) and a bound on caches that live across renders are also open.
 
 ## Tests without `std`
@@ -220,9 +221,10 @@ needs `std`: `cargo test --lib` (default features) and `cargo test --lib
 with `cargo clippy --lib --no-default-features --features images -- -D warnings`.
 Three upstream tests read PDF fixtures from the upstream repository that the
 crates.io archive does not ship; they fail the same way on the pristine crate.
-The seven fork tests (`filter::fork_limit_tests`) put each cap just within and
-just past its limit, and count refusals by `decode_fits` on the test thread, so
-a pass shows the budget, not another decode error, refused the image.
+The ten fork tests (`filter::fork_limit_tests`) put each cap just within and
+just past its limit, and count refusals by `decode_fits` and `working_fits` on the
+test thread, so a pass shows the budget, not another decode error, refused the
+image.
 
 ## Notices
 

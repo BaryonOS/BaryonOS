@@ -5,6 +5,15 @@ use crate::object::stream::{FilterResult, ImageColorSpace, ImageData, ImageDecod
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
+/// Fork (limits): hayro-jbig2's own budget for what one decode holds at once (page, regions,
+/// dictionaries), for the globals and the page. `MAX_OUTPUT` instead of upstream's 1 GiB.
+pub(crate) fn settings() -> hayro_jbig2::DecodeSettings {
+    hayro_jbig2::DecodeSettings {
+        memory_limit: Some(crate::filter::MAX_OUTPUT),
+        ..Default::default()
+    }
+}
+
 pub(crate) fn decode(
     data: &[u8],
     params: &Dict<'_>,
@@ -14,7 +23,7 @@ pub(crate) fn decode(
         .get::<Stream<'_>>(JBIG2_GLOBALS)
         .and_then(|g| g.decoded_data().ok());
 
-    let settings = hayro_jbig2::DecodeSettings::default();
+    let settings = settings();
     let globals = globals
         .map(|globals| hayro_jbig2::Globals::new(&globals, &settings))
         .transpose()
