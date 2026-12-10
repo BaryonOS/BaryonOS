@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "1ac4c62090261576daf6d6d2cd8f5101b3a9aa8c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/r02-l1-batched-replies-impl-20261203",
+  "task": "R02 lever L1 (docs/implementation/R02-L1-SUR1-BATCHED-REPLIES.md): implement batched SUR1 commit replies (receiver, client, window-session adapter, Materiaal opt-in, B3 batch-duration counter) and run the hosted native-window-session legs",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Implementation with host tests and one local native scale-1 window-session gate (raw exit 33, maximum batch 3 ticks). Hosted native legs, K's kernel-line review and B's trust-boundary review are pending, and R02 still needs its per-profile, physical and endurance measurements, so R02 is not accepted.",
+  "criteria": ["R02"]
+}

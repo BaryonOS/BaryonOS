@@ -28,7 +28,7 @@ app's own linker script, preserves W^X segments and starts no QEMU process.
 ## Startup precondition and evidence limits
 
 The example uses only existing M6c startup fields of the private page at
-`0x40010000`: role 1/2 at offset 0, service epoch at 32, receive endpoint at 56,
+`0x40020000`: role 1/2 at offset 0, service epoch at 32, receive endpoint at 56,
 send endpoint at 64 and service PID at 176. An authorised bootstrap must
 populate those fields. They do not let the app create capabilities. The
 separate support file keeps this temporary fixture adapter visibly outside

@@ -63,13 +63,19 @@ class FixtureProfileTests(unittest.TestCase):
 
         self.assertEqual(set(run_task_grant.ASK_CASES), {
             "volume-ask", "volume-ask-denied", "volume-ask-timeout", "volume-ask-unowned",
+            "volume-ask-helper-same-session",
         })
         for case, (markers, _) in run_task_grant.VOLUME_CASES.items():
-            if case in run_task_grant.ASK_CASES:
+            if case == "volume-ask-helper-same-session":
+                # B n1: same user, so no cross-user denial; its own marker instead.
+                self.assertNotIn(run_task_grant.N7_ASK, markers)
+            elif case in run_task_grant.ASK_CASES:
                 self.assertIn(run_task_grant.N7_ASK, markers)
             else:
                 self.assertNotIn(run_task_grant.N7_ASK, markers)
         self.assertEqual(run_task_grant.N7_HELPER_OF, "TASKGRANT:N7_HELPER_SESSION_OF:")
+        self.assertEqual(run_task_grant.N7_HELPER_DIALOG_OF,
+                         "TASKGRANT:N7_HELPER_DIALOG_SESSION_OF:")
 
     def test_n7a_unowned_is_an_exclusive_ask_leaf(self):
         """B1 (#536): N7a changes only the owner word; its marker belongs to one
@@ -94,6 +100,40 @@ class FixtureProfileTests(unittest.TestCase):
         self.assertIn("const DOMAIN_OWNER: u64 = if UNOWNED { 0 } else { OWNER_USER };", kernel)
         self.assertIn("(OWNER_WORD, DOMAIN_OWNER)", kernel)
         self.assertIn("word(s, BROKER, OWNER_WORD) == DOMAIN_OWNER", kernel)
+
+    def test_n9_ask_helper_same_session_is_an_exclusive_ask_leaf(self):
+        """B n1 (#536): on the ask profile the same-session helper's ask is
+        prompted under its own PID; the helper-denial claims are not made."""
+        import tomllib
+        import build
+        import run_task_grant
+
+        leaf = "test-task-grant-volume-ask-helper-same-session"
+        cargo = tomllib.loads((ROOT / "kernel/Cargo.toml").read_text(encoding="utf-8"))["features"]
+        self.assertEqual(cargo[leaf], ["test-task-grant-volume-ask"])
+        self.assertIn(leaf, build.TASK_GRANT_VOLUME_FEATURES)
+        case = "volume-ask-helper-same-session"
+        self.assertEqual(run_task_grant.FEATURES[case], leaf)
+        self.assertIn(case, run_task_grant.ASK_CASES)
+        self.assertIn(case, run_task_grant.N9_CASES)
+        markers, case_marker = run_task_grant.VOLUME_CASES[case]
+        self.assertEqual(markers, run_task_grant.VOLUME_ASK_SAME + (run_task_grant.ASK_ROUTE,
+                                                                   run_task_grant.N9_ASK))
+        self.assertNotIn("TASKGRANT:HELPER_DENIED:PASS", markers)
+        self.assertNotIn("TASKGRANT:FORGED_ACTOR_DENIED:PASS", markers)
+        self.assertEqual(case_marker, "TASKGRANT:CASE:VOLUME_ASK_HELPER_SAME_SESSION:PASS")
+        holders = [c for c, (case_markers, _) in run_task_grant.VOLUME_CASES.items()
+                   if run_task_grant.N9_ASK in case_markers]
+        self.assertEqual(holders, [case])
+        kernel = (ROOT / "kernel/src/m2/m3/task_grant_volume.rs").read_text(encoding="utf-8")
+        self.assertIn("entry(helper.pid, OP_ASK, 1, OK) | (1 << 8)", kernel)
+        self.assertIn("&[prompt, helper_prompt, prompt]", kernel)
+        self.assertIn('compile_error!("N9 ask runs on the plain ask profile only");', kernel)
+        # The guard excludes every other volume leaf, the non-ask denied profile included.
+        guard = kernel[kernel.index(f'feature = "{leaf}",\n    any('):
+                       kernel.index('compile_error!("N9 ask runs on the plain ask profile only")')]
+        for other in ("denied", "ask-denied", "ask-timeout", "ask-unowned", "session-observe", "ks"):
+            self.assertIn(f'feature = "test-task-grant-volume-{other}"', guard)
 
     def test_n9_helper_same_session_is_an_exclusive_plain_leaf(self):
         """N9 (#536): the helper joins the owner's session on the plain profile;
