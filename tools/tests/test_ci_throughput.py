@@ -124,6 +124,8 @@ class CliTest(TestCase):
         report = json.loads(out.getvalue())
         self.assertEqual(report["pairs"]["tcg vs kvm"]["outcomes"], {"tcg_success/kvm_success": 1})
         self.assertFalse(any("/runs/3/jobs" in call for call in calls))
+        # The comparison keeps the latest attempt only.
+        self.assertFalse(any("filter=all" in call for call in calls))
         self.assertTrue(all("created=2026-12-08T00:00:00Z..2026-12-10T00:00:00Z" in call
                             for call in calls if "/jobs?" not in call))
 
@@ -140,7 +142,9 @@ class CliTest(TestCase):
 
         base = ["kvm", "--since", "2026-12-08T00:00:00Z", "--until", "2026-12-10T00:00:00Z",
                 "--workflow", "gate.yml", "--workflow", "twin.yml", "--pair", "tcg=kvm-x"]
-        for extra, matched in (([], False), (["--kvm-workflow", "twin.yml"], True)):
+        # An explicit --workflow list is read in full; --kvm-workflow can narrow it, here wrongly.
+        for extra, matched in (([], True), (["--kvm-workflow", "twin.yml"], True),
+                               (["--kvm-workflow", "gate.yml"], False)):
             out, err = io.StringIO(), io.StringIO()
             with self.subTest(extra=extra), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 self.assertEqual(ct.main(base + extra, fetch=fetch), 0)
@@ -169,6 +173,23 @@ class CliTest(TestCase):
         with contextlib.redirect_stdout(out):
             ct.main(["queue", "--since", "2026-12-10T08:00:00Z", "--until", "2026-12-10T12:00:00Z"], fetch=fetch)
         self.assertTrue(json.loads(out.getvalue())["prs_capped"])
+
+    def test_queue_job_minutes_include_earlier_attempts(self):
+        calls = []
+
+        def fetch(path):
+            calls.append(path)
+            if "/pulls?" in path:
+                return []
+            if "runs?event=merge_group" in path:
+                return {"workflow_runs": [run(7, "g", path=".github/workflows/ci.yml", attempt=2)]}
+            if "/runs/7/jobs?" in path:
+                return {"jobs": [job("x", conclusion="failure"), job("x")]}
+            raise AssertionError(path)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            ct.main(["queue", "--since", "2026-12-10T08:00:00Z", "--until", "2026-12-10T12:00:00Z"], fetch=fetch)
+        self.assertTrue(any("/runs/7/jobs?" in call and "filter=all" in call for call in calls))
 
     def test_rejects_bad_arguments(self):
         for argv in (["kvm", "--since", "2026-12-08"],

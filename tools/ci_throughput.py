@@ -98,10 +98,12 @@ def fetch_runs(fetch: Fetch, query: str) -> tuple[list[dict], bool]:
     return runs, True
 
 
-def fetch_jobs(fetch: Fetch, run_id: int) -> list[dict]:
+def fetch_jobs(fetch: Fetch, run_id: int, all_attempts: bool = False) -> list[dict]:
+    """Jobs of one run; all_attempts also returns jobs of earlier (re-run) attempts."""
     jobs: list[dict] = []
+    scope = "&filter=all" if all_attempts else ""
     for page in range(1, 11):
-        batch = fetch(f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100&page={page}")["jobs"]
+        batch = fetch(f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100{scope}&page={page}")["jobs"]
         jobs += batch
         if len(batch) < 100:
             break
@@ -250,7 +252,8 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh_fetch) -> int:
                      help="workflow files to read (default: the three gates and kvm-pilot.yml)")
     kvm.add_argument("--kvm-workflow", action="append", metavar="FILE",
                      help="workflow files that hold the KVM jobs; their jobs are always read "
-                          "(default: native-window-session.yml and kvm-pilot.yml)")
+                          "(default: every --workflow given, else native-window-session.yml "
+                          "and kvm-pilot.yml)")
     args = parser.parse_args(argv)
     if args.until <= args.since:
         parser.error("--until must be later than --since")
@@ -259,7 +262,8 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh_fetch) -> int:
     if args.command == "queue":
         runs, capped = fetch_runs(fetch, f"runs?event=merge_group&{span}")
         step = max(1, -(-len(runs) // max(args.max_job_runs, 1)))
-        jobs = {run["id"]: fetch_jobs(fetch, run["id"]) for run in runs[::step]}
+        # Cost accounting counts every attempt, re-runs included.
+        jobs = {run["id"]: fetch_jobs(fetch, run["id"], all_attempts=True) for run in runs[::step]}
         prs, prs_capped = fetch_merged_prs(fetch, args.since, args.until)
         report = queue_report(prs, runs, jobs, args.since, args.until, capped)
         report["prs_capped"] = prs_capped
@@ -277,7 +281,8 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh_fetch) -> int:
             capped = capped or hit
         # Jobs of the KVM-bearing workflows first; other runs only on a commit that has a KVM job.
         kvm_names = {kvm_name for _, kvm_name in (pairs or DEFAULT_PAIRS)}
-        kvm_workflows = args.kvm_workflow or KVM_WORKFLOWS
+        # An explicit --workflow list is read in full unless --kvm-workflow narrows it.
+        kvm_workflows = args.kvm_workflow or args.workflow or KVM_WORKFLOWS
         kvm_paths = {f".github/workflows/{name}" for name in kvm_workflows}
         kvm_commits = set()
         for run in runs:
