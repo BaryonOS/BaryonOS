@@ -88,7 +88,7 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(_) => fail(95),
     }
 }
-fn publish(e: Evidence, observation: Observation) {
+fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
     // Ready last, so a partially updated group cannot certify a new snapshot.
     support::put(400, 0);
@@ -112,6 +112,8 @@ fn publish(e: Evidence, observation: Observation) {
         (624, e.presented_generation),
         (632, observation.scale),
         (640, e.f12_presses),
+        // R02 L1 B3: longest batched commit, in monotonic ticks.
+        (680, batch_ticks),
     ] {
         support::put(offset, value);
     }
@@ -239,6 +241,7 @@ pub extern "C" fn materiaal_main() -> ! {
     if window_session {
         app.enable_clipboard();
         app.enable_retained().unwrap_or_else(|_| fail(11));
+        app.enable_batched().unwrap_or_else(|_| fail(11));
     }
     let mut paused = false;
     loop {
@@ -250,7 +253,11 @@ pub extern "C" fn materiaal_main() -> ! {
                 app.step()
             };
         }
-        publish(app.evidence(), app.observation());
+        publish(
+            app.evidence(),
+            app.observation(),
+            app.surface_counts().max_batch_ticks,
+        );
         let message = control(&config);
         let control_empty = message.is_none();
         if let Some(message) = message {

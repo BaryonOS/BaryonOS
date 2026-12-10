@@ -1,9 +1,12 @@
-"""Design-token generator regressions (O-P1): tokens.css is reproducible from tracked source."""
+"""Design-token generator regressions (O-P1): tokens.css and the native tokens.rs are
+reproducible from tracked source."""
 import copy
 import hashlib
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gen_design_tokens as gen
@@ -74,6 +77,34 @@ class DesignTokenGenerator(unittest.TestCase):
         source = copy.deepcopy(self.source)
         source["sections"][0]["groups"][0].insert(0, {"device": {"media": "(x)", "axis": "contrast", "value": "increased"}})
         self.assert_rejected(source, "no preceding rules")
+
+
+    def test_native_rust_tokens_are_in_sync_and_drift_fails_check(self):
+        text = gen.render_rust(self.source)
+        self.assertEqual(text, gen.RUST_OUTPUT.read_text(encoding="utf-8"))
+        self.assertIn("    pub const COLOR_BG: u32 = 0xFF070912;", text)
+        self.assertIn("pub const RADIUS_WINDOW: u32 = 16;", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            stale = Path(tmp) / "tokens.rs"
+            stale.write_text(text.replace("0xFF070912", "0xFF070913"), encoding="utf-8")
+            with mock.patch.object(gen, "RUST_OUTPUT", stale):
+                self.assertEqual(gen.main(["--check"]), 1)
+
+    def test_rust_colour_conversion_rounds_alpha_half_up_and_skips_non_colours(self):
+        self.assertEqual(gen.argb("#000"), 0xFF000000)
+        self.assertEqual(gen.argb("rgba(255,93,80,.5)"), 0x80FF5D50)  # 127.5 -> 128
+        self.assertEqual(gen.argb("rgba(220,230,245,.085)"), 0x16DCE6F5)  # 21.675 -> 22
+        self.assertEqual(gen.argb("transparent"), 0)
+        self.assertIsNone(gen.argb("var(--material-launch-opaque)"))
+        with self.assertRaises(gen.SourceError):
+            gen.argb("rgba(256,0,0,1)")
+        text = gen.render_rust(self.source)
+        self.assertIn("    pub const COLOR_BUTTON_PRIMARY_BG_START: u32 = 0xFFF4F6FA;", text)
+        self.assertIn("    pub const COLOR_BUTTON_PRIMARY_BG_END: u32 = 0xFFFFFFFF;", text)  # contrast solid
+        self.assertNotIn("ELEV_WINDOW", text)
+        self.assertIn("--elev-window,", text)
+        self.assertIn("pub mod contrast_increased {", text)
+        self.assertIn("pub mod transparency_opaque {", text)
 
 
 if __name__ == "__main__":

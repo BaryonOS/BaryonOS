@@ -1327,6 +1327,164 @@ fn retire_slot_after_wire_retire_is_idempotent_and_keeps_the_count() {
         );
     });
 }
+
+/// N04 item 4 (ADR-NET-ISSUER-20261125, decision 2A): a held helper slot has
+/// no authority until the policy authority subgrants one port of its parent.
+#[test]
+fn subgrant_refuses_unheld_self_depth_two_and_ports_outside_the_parent() {
+    service!(s, configuration(), {
+        // B's Q2 condition: a slot that was never held cannot be subgranted.
+        assert_eq!(s.subgrant(0, 1, 8080, 0), Ok(false));
+        assert!(s.hold_for_subgrant(1, 0).unwrap());
+        assert!(!s.hold_for_subgrant(1, 0).unwrap(), "held twice");
+        // Held: the manifest grant of slot 1 is unusable, including UDP.
+        for (id, op, port) in [(1, Operation::OpenTcp, 8090), (2, Operation::SendUdp, 9001)] {
+            let (arg, data) = if op == Operation::SendUdp {
+                (1, &b"u"[..])
+            } else {
+                (300, &[][..])
+            };
+            let p = request(op, id, 0, arg, PEER, port, data);
+            assert_eq!(rpc(&mut s, 1, &p, 0).status(), Status::Access, "{op:?}");
+        }
+        s.ingress(&datagram(1, 9001, b"held"), 0).unwrap();
+        let p = request(Operation::ReceiveUdp, 3, 0, 0, [0; 4], 0, &[]);
+        assert_eq!(rpc(&mut s, 1, &p, 0).status(), Status::Access);
+        for (parent, child, port) in [
+            (0, 0, 8080), // self
+            (1, 0, 8080), // held parent, unheld child
+            (0, 1, 8079), // below the parent's range
+            (0, 1, 8085), // above the parent's range
+            (0, 1, 8090), // the child's own manifest port
+            (0, 2, 8080), // no such slot
+            (2, 1, 8080), // no such slot
+        ] {
+            assert_eq!(
+                s.subgrant(parent, child, port, 0),
+                Ok(false),
+                "{parent}->{child}:{port}"
+            );
+        }
+        assert_eq!(s.subgrant(0, 1, 8082, 0), Ok(true));
+        // B-972-1: the parent that has never sent a request is still refused.
+        assert!(!s.hold_for_subgrant(0, 0).unwrap(), "parent held");
+        // Exactly one parent port: no other port, address or UDP.
+        for (id, op, address, port, want) in [
+            (4, Operation::OpenTcp, PEER, 8083, Status::Access),
+            (5, Operation::OpenTcp, [192, 0, 2, 9], 8082, Status::Access),
+            (6, Operation::SendUdp, PEER, 0, Status::Access),
+            (7, Operation::SendUdp, PEER, 9001, Status::Access),
+            (8, Operation::OpenTcp, PEER, 8082, Status::Ok),
+        ] {
+            let (arg, data) = if op == Operation::SendUdp {
+                (1, &b"u"[..])
+            } else {
+                (300, &[][..])
+            };
+            let p = request(op, id, 0, arg, address, port, data);
+            assert_eq!(rpc(&mut s, 1, &p, 0).status(), want, "{op:?} {port}");
+        }
+        // No second grant, no depth two, no re-hold of a used slot.
+        assert_eq!(s.subgrant(0, 1, 8083, 0), Ok(false));
+        assert_eq!(s.subgrant(1, 0, 8082, 0), Ok(false));
+        assert!(
+            !s.hold_for_subgrant(1, 0).unwrap(),
+            "re-held a subgranted slot"
+        );
+        // The parent keeps its own full grant.
+        let p = request(Operation::OpenTcp, 1, 0, 300, PEER, 8084, &[]);
+        assert_eq!(rpc(&mut s, 0, &p, 0).status(), Status::Ok);
+    });
+}
+
+/// Revoking the parent resets the helper's live connection and the helper is
+/// never revived; the policy fence does not touch an unrelated slot's state.
+#[test]
+fn parent_revocation_cascades_to_live_helper_without_revival() {
+    service!(s, configuration(), {
+        peer!(dev, peer, sockets, handle, {
+            assert!(s.hold_for_subgrant(1, 0).unwrap());
+            assert_eq!(s.subgrant(0, 1, 8080, 0), Ok(true));
+            let mut id = 1;
+            let token = rpc(
+                &mut s,
+                1,
+                &request(Operation::OpenTcp, id, 0, 3000, PEER, 8080, &[]),
+                0,
+            )
+            .header()
+            .connection;
+            let mut tick = 0;
+            let state = |s: &mut Service<'_>, id: &mut u64, tick| {
+                *id += 1;
+                rpc(
+                    s,
+                    1,
+                    &request(Operation::State, *id, token, 0, [0; 4], 0, &[]),
+                    tick,
+                )
+                .header()
+                .argument
+            };
+            while state(&mut s, &mut id, tick) != ConnectionState::Established as u32 {
+                step(&mut s, &mut dev, &mut peer, &mut sockets, tick, None);
+                tick += 1;
+                assert!(tick < 100, "helper handshake did not complete");
+            }
+            assert!(sockets.get_mut::<Socket>(handle).is_active());
+            s.revoke(0, tick).unwrap();
+            assert_eq!(s.revoked_mask(), 3, "revocation did not cascade");
+            while sockets.get_mut::<Socket>(handle).is_active() {
+                step(&mut s, &mut dev, &mut peer, &mut sockets, tick, None);
+                tick += 1;
+                assert!(tick < 300, "peer never observed the helper reset");
+            }
+            assert_eq!(state(&mut s, &mut id, tick), ConnectionState::Closed as u32);
+            id += 1;
+            let p = request(Operation::OpenTcp, id, 0, 300, PEER, 8080, &[]);
+            assert_eq!(rpc(&mut s, 1, &p, tick).status(), Status::Access);
+            // No revival: neither a new hold nor a new subgrant.
+            assert!(!s.hold_for_subgrant(1, tick).unwrap());
+            assert_eq!(s.subgrant(0, 1, 8080, tick), Ok(false));
+        });
+    });
+}
+
+/// Revoking the helper alone leaves the parent's grant intact.
+#[test]
+fn helper_revocation_does_not_reach_the_parent() {
+    service!(s, configuration(), {
+        assert!(s.hold_for_subgrant(1, 0).unwrap());
+        assert_eq!(s.subgrant(0, 1, 8081, 0), Ok(true));
+        s.revoke(1, 0).unwrap();
+        assert_eq!(s.revoked_mask(), 2);
+        let p = request(Operation::OpenTcp, 1, 0, 300, PEER, 8081, &[]);
+        assert_eq!(rpc(&mut s, 0, &p, 0).status(), Status::Ok);
+        assert_eq!(s.subgrant(0, 1, 8081, 0), Ok(false));
+    });
+}
+/// Retiring the parent, by its own Retire or by the trusted adapter, ends the
+/// helper's delegated grant as revocation does; the helper never revives.
+#[test]
+fn parent_retirement_revokes_the_helper() {
+    for adapter in [false, true] {
+        service!(s, configuration(), {
+            assert!(s.hold_for_subgrant(1, 0).unwrap());
+            assert_eq!(s.subgrant(0, 1, 8080, 0), Ok(true));
+            if adapter {
+                s.retire_slot(0, 0).unwrap();
+            } else {
+                let p = request(Operation::Retire, 1, 0, 0, [0; 4], 0, &[]);
+                assert_eq!(rpc(&mut s, 0, &p, 0).status(), Status::Ok);
+            }
+            assert_eq!(s.revoked_mask(), 2, "retirement did not reach the helper");
+            let p = request(Operation::OpenTcp, 1, 0, 300, PEER, 8080, &[]);
+            assert_eq!(rpc(&mut s, 1, &p, 0).status(), Status::Access);
+            assert!(!s.hold_for_subgrant(1, 0).unwrap());
+            assert_eq!(s.subgrant(0, 1, 8080, 0), Ok(false));
+        });
+    }
+}
 fn ipv6_request(op: Operation, id: u64, arg: u32, port: u16, data: &[u8]) -> Packet {
     Packet::request(
         HeaderFields {

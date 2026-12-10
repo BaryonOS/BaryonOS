@@ -8,11 +8,11 @@ PHDRS {
 SECTIONS {
   . = 0x40000000;
   .text : ALIGN(4096) { KEEP(*(.text.entry)) *(.text .text.*) } :text
-  ASSERT(SIZEOF(.text) > 0 && SIZEOF(.text) <= 0x10000,
+  ASSERT(SIZEOF(.text) > 0 && SIZEOF(.text) <= 0x20000,
          "probe text overlaps fixed data address")
-  . = 0x40010000;
+  . = 0x40020000;
   .data : ALIGN(4096) { KEEP(*(.data.probe)) *(.data .data.*) } :data
-  ASSERT(probe_data == 0x40010000, "probe data ABI moved")
+  ASSERT(probe_data == 0x40020000, "probe data ABI moved")
   ASSERT(SIZEOF(.data) == 32, "probe data ABI must contain exactly four u64s")
   .bss (NOLOAD) : { *(.bss .bss.*) *(COMMON) } :data
   ASSERT(SIZEOF(.bss) == 0, "probe has unexpected BSS")
