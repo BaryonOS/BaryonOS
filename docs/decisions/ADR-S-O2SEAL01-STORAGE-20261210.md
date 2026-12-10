@@ -143,10 +143,13 @@ under the existing T5f-1 read-only grant and written only by init.
    flushed, the freed chunks are overwritten and flushed, then the reply is
    `Ok`. The table header lists the chunk indices still to be scrubbed, at
    most 4. An index leaves the list only after its overwrite and flush
-   succeeded. The mount finishes any listed scrub before it serves a request,
-   and the allocator never hands out a listed chunk. A failed overwrite
-   answers `Io` with the commit already durable; the list stays and the next
-   mount or request retries it first. A commit whose freed chunks would not
+   succeeded. The allocator never hands out a listed chunk. The read-only
+   pre-UNLOCK mount (T5f-1) cannot write: it serves committed records as
+   usual, keeps the list and its chunks reserved, and never reads a listed
+   chunk. The first writable mount (T5f-2, after UNLOCK) finishes the listed
+   scrub before it serves any write. A failed overwrite answers `Io` with the
+   commit already durable; the list stays and the next writable mount or
+   request retries it first. A commit whose freed chunks would not
    fit the list is refused (`Busy`, no table write) until the retry has
    emptied it. Bounds: every domain-2 record and the domain-1 key-state export
    (`PERSISTENT_BLOB`, well under 4 KiB) take one chunk, so a domain-2 commit
@@ -182,7 +185,7 @@ under the existing T5f-1 read-only grant and written only by init.
 | Domain-1 COMMIT of the new export with a stale expected revision | `Stale`, rotation aborted, new set deleted |
 | Two sets present, newer `d1_revision` differs from the domain-1 revision | older set used; an AEAD failure goes to recovery, the other set is not tried |
 | Raw disk read after promotion or PURGE | freed chunks read as zeros (host test reads the raw image file) |
-| Power loss between the table publish and the scrub | the mount finishes the listed scrub before serving; no listed chunk is reused first |
+| Power loss between the table publish and the scrub, reboot | read-only pre-UNLOCK mount serves domains 1 and 2 with the list kept and its chunks reserved; the writable mount after UNLOCK finishes the scrub before any write; no listed chunk is reused first |
 | Domain-1 key-state COMMIT other than the rotation's r+1 export while two sets exist | `Busy`, no state change |
 | Secret change replaces `O2SEAL02`; raw image read afterwards | the old blob's chunk reads as zeros |
 | Domain-1 key-state COMMIT evicts the oldest version; raw image read afterwards | the evicted chunk reads as zeros |
