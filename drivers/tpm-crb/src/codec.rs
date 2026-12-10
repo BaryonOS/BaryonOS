@@ -513,7 +513,8 @@ pub enum Request<'a> {
         index: NvIndex,
         bound: u64,
     },
-    /// `PolicySecret` with `authHandle` = a loaded object (the PAK), otherwise
+    /// `PolicySecret` with `authHandle` = a loaded object (the EAO, #1060
+    /// @b9b7b9f4), otherwise
     /// as [`Request::PolicySecret`]; the password is in the buffer in clear.
     PolicySecretObject {
         session: PolicySession,

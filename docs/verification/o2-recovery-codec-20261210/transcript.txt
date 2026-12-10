@@ -90,6 +90,10 @@ STEP PolicySecret(EAO) cmd=73B rsp=29B rc=0x000 decode=ok
 STEP PolicyCommandCode(NV_Increment) cmd=18B rsp=10B rc=0x000 decode=ok
 STEP NV_Increment(epoch) cmd=31B rsp=51B rc=0x000 decode=ok
 CHECK NV_Increment under PolicySecret(EAO) + PolicyCommandCode accepted
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicySecret(EAO, wrong authValue) cmd=73B rsp=10B rc=0x9A2 decode=Tpm(2466)
+CHECK PolicySecret(EAO) with a wrong authValue refused rc=0x9A2 TPM_RC_BAD_AUTH
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
 STEP FlushContext(EAO) cmd=14B rsp=10B rc=0x000 decode=ok
 STEP NV_Read(epoch) cmd=35B rsp=29B rc=0x000 decode=ok
 STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
@@ -107,10 +111,6 @@ STEP VerifySignature cmd=120B rsp=82B rc=0x000 decode=ok
 CHECK VerifySignature returned a ticket, hierarchy 0x40000001
 STEP VerifySignature(other digest) cmd=120B rsp=10B rc=0x2DB decode=Tpm(731)
 CHECK signature over another digest refused rc=0x2DB
-STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
-STEP PolicySecret(PAK) cmd=73B rsp=29B rc=0x000 decode=ok
-STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
-CHECK PolicySecret with the PAK authValue accepted
 STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
 STEP PolicyAuthorize(ticket for another digest) cmd=173B rsp=10B rc=0x1C4 decode=Tpm(452)
 CHECK PolicyAuthorize with a mismatched ticket refused rc=0x1C4

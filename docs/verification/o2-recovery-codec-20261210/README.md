@@ -4,9 +4,9 @@ Source: branch `h/o2-recovery-codec-20261210`, stacked on
 `h/o2-transport-raw-20261210` (PR #1079) @ `94618b00`. Specification: B on
 #1060 (comment c7583190128), epoch attributes per #1060 @ `afcee9a3`.
 Run: `cargo +1.100.0 run --offline --locked --manifest-path drivers/tpm-crb/Cargo.toml --example o2_swtpm -- /usr/bin/swtpm <empty state dir>`,
-started 2026-12-10T13:18Z, exit 0, 175 STEP lines, `O2:PASS`. Backend:
+started 2026-12-10T13:59Z, exit 0, 175 STEP lines, `O2:PASS`. Backend:
 swtpm 0.10.1 (libtpms defaults, DA maxTries 3), disposable state directory.
-`transcript.txt` is the complete stdout (SHA-256 `338de17a9f3c07a1bfabece33c8009a7bc1de12ad48caa51d4bf88b657351a46`).
+`transcript.txt` is the complete stdout (SHA-256 `48768db49c2c76eb7c6e575716b2a1aa6bed76f73365d4b9e7ce1be3e4cab038`).
 
 The run repeats the O2 sealing round trip of
 `docs/verification/o2-vtpm-codec-20261210/` and adds the recovery commands.
@@ -24,13 +24,13 @@ from the OS RNG per run and never printed, as is the EAO authValue.
 | PolicyNV (value <= 1) on the unwritten epoch | `0x14A` TPM_RC_NV_UNINITIALIZED |
 | NV_Increment with only PolicyCommandCode (no PolicySecret(EAO)) | `0x99D` TPM_RC_POLICY_FAIL |
 | NV_Increment under PolicySecret(EAO) + PolicyCommandCode, then NV_Read | counter > 0 |
+| PolicySecret(EAO) with a wrong authValue | `0x9A2` TPM_RC_BAD_AUTH (noDA EAO, not counted) |
 | PolicyNV with bound = counter value | ok |
 | PolicyNV with bound = counter value - 1 | `0x126` TPM_RC_POLICY |
 | Create of the PAK (K C4 template) under the SRK | 126 B private area, public area matches the template, non-zero point |
 | Load of the PAK, Sign (ECDSA-SHA256) of a 32 B digest | ok |
 | VerifySignature of that signature | TPMT_TK_VERIFIED, hierarchy `0x40000001` |
 | VerifySignature over another digest | `0x2DB` TPM_RC_SIGNATURE |
-| PolicySecret with authHandle = PAK and its authValue | ok, NULL ticket |
 | PolicyAuthorize with a ticket for another digest | `0x1C4` TPM_RC_VALUE |
 | Sign with a wrong PAK authValue | `0x9A2` TPM_RC_BAD_AUTH (noDA object, not counted) |
 | approvedPolicy = trial PolicyPCR {7,13} + PolicyNV (epoch <= value); aHash = SHA-256(approvedPolicy \|\| policyRef) on the host (sha2 0.11.1), policyRef `baryon-o2-u` + generation 1 (u32 LE); Sign(aHash) with the PAK, VerifySignature | ticket |

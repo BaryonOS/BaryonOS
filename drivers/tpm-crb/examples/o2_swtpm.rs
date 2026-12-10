@@ -612,6 +612,25 @@ fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
     };
     tpm.ok("NV_Increment(epoch)", increment)?;
     println!("CHECK NV_Increment under PolicySecret(EAO) + PolicyCommandCode accepted");
+    // A wrong EAO authValue fails PolicySecret; the EAO is noDA, so
+    // TPM_RC_BAD_AUTH, not counted towards lockout.
+    let wrong = random();
+    assert_ne!(&wrong, eao_av());
+    let s = tpm.policy_session("StartAuthSession(policy)", false)?;
+    let secret = Request::PolicySecretObject {
+        session: s,
+        key: eao,
+        auth: Password::new(&wrong).unwrap(),
+    };
+    match tpm.run("PolicySecret(EAO, wrong authValue)", secret, |c, r| {
+        c.decode(r)
+    })? {
+        Err(Error::Tpm(rc)) if rc & 0x8bf == 0x8a2 => {
+            println!("CHECK PolicySecret(EAO) with a wrong authValue refused rc=0x{rc:03X} TPM_RC_BAD_AUTH")
+        }
+        other => return Err(format!("PolicySecret(EAO, wrong authValue): {other:?}")),
+    }
+    tpm.ok("FlushContext(policy)", Request::FlushContext { session: s })?;
     tpm.ok("FlushContext(EAO)", Request::FlushObject { handle: eao })?;
     let read = Request::NvReadCounter {
         index: epoch,
@@ -689,15 +708,6 @@ fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
         }
         other => return Err(format!("VerifySignature(other digest): {other:?}")),
     }
-    let s = tpm.policy_session("StartAuthSession(policy)", false)?;
-    let secret = Request::PolicySecretObject {
-        session: s,
-        key: pak,
-        auth: pak_pw(),
-    };
-    tpm.ok("PolicySecret(PAK)", secret)?;
-    tpm.ok("FlushContext(policy)", Request::FlushContext { session: s })?;
-    println!("CHECK PolicySecret with the PAK authValue accepted");
     // The ticket covers SIGNED, not H(approvedPolicy || policyRef).
     let s = tpm.policy_session("StartAuthSession(policy)", false)?;
     let policy_ref = *b"baryon-o2-u\x01\x00\x00\x00";
