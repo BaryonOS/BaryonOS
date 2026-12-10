@@ -35,6 +35,7 @@ REGISTRY_DISPOSITIONS = {
     "aead:src/dev": ("dev-gated", "test-vector macro module behind #[cfg(feature = \"dev\")]; no selected manifest enables the feature"),
     "cipher:src/dev": ("dev-gated", "test-vector macro module behind #[cfg(feature = \"dev\")]; no selected manifest enables the feature"),
     "digest:src/dev": ("dev-gated", "test-vector macro module behind #[cfg(feature = \"dev\")]; no selected manifest enables the feature"),
+    "poly1305:src/fuzz": ("cfg-gated", "AVX2 fuzz corpus behind #[cfg(any(fuzzing, test))]; not compiled when poly1305 is built as a dependency"),
     "noto-sans-mono-bitmap:src/": ("licensed", "pre-rasterised Noto Sans Mono glyph bitmaps; licence record docs/legal/j10-copying-noto.md"),
 }
 
@@ -65,8 +66,14 @@ def scan(files, read, pkg, outside=None):
     hits = []
     for rel in sorted(f for f in files if f.endswith(SOURCES)):
         text = read(rel).decode("utf-8", "replace")
-        for n, line in enumerate(text.splitlines(), 1):
-            found = [(m.group(1), m.group(3), m.group(2)) for m in MACRO.finditer(line)]
+        lines = text.splitlines()
+        # Macros are matched across the whole text so that multiline invocations are inventoried.
+        by_line = {}
+        for m in MACRO.finditer(text):
+            by_line.setdefault(text.count("\n", 0, m.start()) + 1, []).append(
+                (m.group(1), m.group(3), " ".join(m.group(2).split())))
+        for n, line in enumerate(lines, 1):
+            found = by_line.get(n, [])
             if not found:
                 found = [("env-elf", None, m.group(1)) for m in ENV_ELF.finditer(line)]
             found += [(".incbin", m.group(1), m.group(1)) for m in INCBIN.finditer(line)]
@@ -232,6 +239,10 @@ def audit(registry, published):
                 if key and REGISTRY_DISPOSITIONS[key][0] == "dev-gated":
                     verify_dev_gate(pkg["name"], read)
                     h["resolution"] = "feature-gated test-vector path (not resolved: module excluded)"
+                elif key and REGISTRY_DISPOSITIONS[key][0] == "cfg-gated":
+                    if not re.search(r'any\(fuzzing, test\)\s*\)\)\]\s*mod fuzz;', read("src/lib.rs").decode()):
+                        raise SystemExit(f"{pkg['name']}: fuzz module is not gated by cfg(any(fuzzing, test))")
+                    h["resolution"] = "cfg-gated fuzz corpus (resolved, but the module is excluded from dependency builds)"
                 elif key and not (REPO / "docs/legal/j10-copying-noto.md").is_file():
                     raise SystemExit("licence record docs/legal/j10-copying-noto.md missing")
         hits += found
