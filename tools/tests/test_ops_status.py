@@ -1,0 +1,65 @@
+import datetime
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import ops_status  # noqa: E402
+
+NOW = datetime.datetime(2026, 12, 10, 16, 0, 0, tzinfo=datetime.timezone.utc)
+PR = {"head": "abcdef0123456789", "draft": False, "mss": "CLEAN", "rollup": "SUCCESS", "pending": 0,
+      "failing": [], "open_threads": 0, "queued": None, "qpos": None}
+
+
+class OpsStatusTest(unittest.TestCase):
+    def snap(self, observed="2026-12-10T15:58:00Z", **prs):
+        f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump({"observed": observed, "main": "1234567890", "prs": prs or {"7": PR}}, f)
+        f.close()
+        self.addCleanup(os.unlink, f.name)
+        return {ops_status.ENV: f.name}
+
+    def run_(self, argv, env):
+        out = io.StringIO()
+        return ops_status.run(argv, env=env, out=out, now=NOW), out.getvalue()
+
+    def test_fresh_pr_line(self):
+        code, out = self.run_(["pr", "7"], self.snap())
+        self.assertEqual(code, 0)
+        self.assertIn("#7 head abcdef01 draft=False mss=CLEAN rollup=SUCCESS", out)
+
+    def test_unset_and_invalid_fail_closed(self):
+        self.assertEqual(self.run_(["pr", "7"], {})[0], 2)
+        f = tempfile.NamedTemporaryFile("w", delete=False)
+        f.write("{not json")
+        f.close()
+        self.addCleanup(os.unlink, f.name)
+        self.assertEqual(self.run_(["pr", "7"], {ops_status.ENV: f.name})[0], 2)
+        self.assertEqual(self.run_(["pr", "7"], {ops_status.ENV: f.name + ".missing"})[0], 2)
+
+    def test_stale_and_future_snapshots_fail(self):
+        self.assertEqual(self.run_(["pr", "7"], self.snap("2026-12-10T15:40:00Z"))[0], 3)
+        self.assertEqual(self.run_(["pr", "7"], self.snap("2026-12-10T16:05:00Z"))[0], 3)
+        self.assertEqual(self.run_(["--max-age", "60", "pr", "7"], self.snap())[0], 3)
+
+    def test_missing_pr(self):
+        self.assertEqual(self.run_(["pr", "7", "8"], self.snap())[0], 4)
+
+    def test_exact_head(self):
+        env = self.snap()
+        self.assertEqual(self.run_(["pr", "7", "--head", "ABCDEF0"], env)[0], 0)
+        self.assertEqual(self.run_(["pr", "7", "--head", "abcdef1"], env)[0], 5)
+        self.assertEqual(self.run_(["pr", "7", "--head", "abc"], env)[0], 2)
+
+    def test_queue_sorted_by_position(self):
+        q = lambda pos: {**PR, "queued": "QUEUED", "qpos": pos}  # noqa: E731
+        code, out = self.run_(["--json", "queue"], self.snap(**{"1": q(2), "2": PR, "3": q(1)}))
+        self.assertEqual(code, 0)
+        self.assertEqual(list(json.loads(out)["prs"]), ["3", "1"])
+
+
+if __name__ == "__main__":
+    unittest.main()
