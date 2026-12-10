@@ -132,6 +132,11 @@ const RECOVERY_EXITED: u64 = 568;
 const SPOOF: bool = cfg!(feature = "test-system-nas-key1-spoof");
 /// Administrator startup word: the spoof SEND, 0 in every other stage.
 const SPOOF_SEND_WORD: u64 = 624;
+/// B N3: guest word 616, 1 once its domain-0 STAT came back `Access`.
+const DOMAIN0_REFUSED: u64 = 616;
+/// K/B N3 (#592 add. 17): guest word 632, 1 once a read-only pass over every
+/// domain-1 object and collection on its own pair was served and empty.
+const DOMAIN1_SERVED: u64 = 632;
 /// Recovery principal word 40 while it waits on its blob channel.
 const RECOVERY_WAITING: u64 = 5;
 /// Key Service evidence words (its own layout): state (1 = Ready) and the
@@ -793,11 +798,12 @@ pub(super) fn manifest(s: &mut State) {
         (112, VOLUME_ARM),
         (120, u64::from(RECOVER || REFUSAL)),
         (160, nas),
-        (168, admin),
+        (168, guest),
         (176, volume),
     ] {
         put(s, VOLUME, offset, value);
     }
+    domain1_identity(e, s, [guest_volume, volume_other]);
     let key_entropy = e.create_entropy(keys).unwrap();
     // The Key Service's own unmodified layout: word 112 stays 0 (never its
     // requester-crash case), word 120 stays 0 (no RANDOM ingress).
@@ -991,6 +997,14 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
                 key1 == [u64::from(GUEST_KEY1), 0, 0, 0, 0]
             },
             b"KEY1_DEMUX",
+        );
+        require(
+            word(s, GUEST, DOMAIN0_REFUSED) == u64::from(NORMAL),
+            b"DOMAIN0_REFUSAL",
+        );
+        require(
+            word(s, GUEST, DOMAIN1_SERVED) == u64::from(NORMAL),
+            b"DOMAIN1_SERVED",
         );
     }
     if FAULT && slot == NAS {
@@ -1467,6 +1481,24 @@ fn guest_volume_authority(
                     && e.check_launch(guest, h).is_err()
                     && e.check_network(guest, h).is_err()
             }),
+        b"CLIENT_AUTHORITY",
+    );
+}
+/// K/B N3 conditions (b) and (c), #592 add. 17: VOLUME word 168, the domain-1
+/// client identity `serve` binds root 1 to, must be the PID that holds a SEND
+/// reaching the domain-1 ingress (`guest_volume_authority` already proved that
+/// handle is the guest's only one and targets no other ingress), and must
+/// differ from the domain-0 client in word 160. Identity and channel can then
+/// not drift apart; the service's own `clients[0] != clients[1]` refusal stays.
+fn domain1_identity(e: &capability_core::Engine, s: &State, [send, domain1]: [u64; 2]) {
+    let client = word(s, VOLUME, 168);
+    let target = e.endpoint_object(client, send).ok();
+    require(
+        client != 0
+            && client != word(s, VOLUME, 160)
+            && e.check_endpoint(client, send, SEND).is_ok()
+            && target.is_some()
+            && target == e.endpoint_object(word(s, VOLUME, 176), domain1).ok(),
         b"CLIENT_AUTHORITY",
     );
 }

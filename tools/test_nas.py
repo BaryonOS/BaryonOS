@@ -270,6 +270,7 @@ def safe_serial_evidence(serial: str) -> str:
         "SCREEN_PID_ORDER", "SCREEN_REGISTER", "OVERVIEW_GRANT", "SCREEN_RESULT",
         "SCREEN_SESSION", "KEY_CUSTODY", "KEY_SERVICE_STATE", "KEY1_DEMUX", "RECOVERY_EXIT_ORDER",
         "SPOOF_REVOKE",
+        "DOMAIN0_REFUSAL", "DOMAIN1_SERVED",
     }
     number = re.compile(
         r"NAS:(?:ADMIN_PID|GUEST_PID|ROLE_SLOT|RPC_OK|RPC_ERRORS|RIGHTS_DENIED|"
