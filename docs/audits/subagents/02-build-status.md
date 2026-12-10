@@ -1,5 +1,7 @@
 # AUDIT-02 - Bouwbaarheid en implementatiestatus
 
+*Redactionele noot (ADR-PRODUCT-NAME-20261209): de huidige zichtbare productnaam is "Baryon OS"; het citaat hieronder behoudt de oorspronkelijke tekst.*
+
 **Bronmetadata:** primaire repositorybron: *Nieuw OS — “Add OS specialist
 agent profiles”*, auteur/organisatie S.W.J.B.M. van Ieperen, 3 november 2026,
 commit `beafdedfc188154fe7285848fbd411e651013f54`
@@ -11,7 +13,7 @@ onafhankelijk geverifieerd; behandel ze als `ONBEKEND` of als toetsvraag.
 **Resultaat:** de repository bevat historische build- en
 uitvoeringsregistraties voor eigen UEFI-/kernelimages, gebruikersprogramma's
 en native VM-deelproeven. Deze registratiebestanden bewijzen niet dat de
-oorspronkelijke binaries nog in het bronarchief aanwezig zijn. Nieuw OS
+oorspronkelijke binaries nog in het bronarchief aanwezig zijn. Baryon OS
 bestaat dus niet uitsluitend uit ontwerp of een browserprototype.
 Voor de exacte auditbron is echter geen passend build-/uitvoeringsbewijs
 aangetroffen. Deze audit heeft niets opnieuw gebouwd. Een volledige

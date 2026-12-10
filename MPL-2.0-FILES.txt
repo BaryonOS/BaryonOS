@@ -246,6 +246,12 @@ sdk/examples/audio-clip/src/lib.rs
 sdk/examples/audio-clip/src/main.rs
 sdk/examples/audio-clip/tests/clip.rs
 sdk/examples/audio-clip/tests/interop.py
+sdk/examples/audio-player/Cargo.toml
+sdk/examples/audio-player/src/broker.rs
+sdk/examples/audio-player/src/lib.rs
+sdk/examples/audio-player/src/wire.rs
+sdk/examples/audio-player/tests/broker.rs
+sdk/examples/audio-player/tests/player.rs
 sdk/examples/calculator/Cargo.toml
 sdk/examples/calculator/build.py
 sdk/examples/calculator/linker.ld
@@ -337,7 +343,10 @@ sdk/examples/image-probe/build.py
 sdk/examples/image-probe/linker.ld
 sdk/examples/image-probe/src/main.rs
 sdk/examples/image-viewer/Cargo.toml
+sdk/examples/image-viewer/build.py
+sdk/examples/image-viewer/linker.ld
 sdk/examples/image-viewer/src/lib.rs
+sdk/examples/image-viewer/src/main.rs
 sdk/examples/image-viewer/tests/viewer.rs
 sdk/examples/input-service/Cargo.toml
 sdk/examples/input-service/build.py
@@ -627,6 +636,10 @@ services/net-config/src/time.rs
 services/net-config/tests/dhcp_client.rs
 services/net-config/tests/service.rs
 services/net-config/tests/slaac.rs
+services/net-fetch/Cargo.toml
+services/net-fetch/src/lib.rs
+services/net-fetch/src/native.rs
+services/net-fetch/src/tests.rs
 services/net-protocol/Cargo.toml
 services/net-protocol/src/arp.rs
 services/net-protocol/src/dhcp.rs
@@ -785,6 +798,7 @@ tools/run_dispi.py
 tools/run_display_probe.py
 tools/run_fpu.py
 tools/run_graphics.py
+tools/run_image_viewer.py
 tools/run_images.py
 tools/run_ipc_wait.py
 tools/run_keyring.py

@@ -64,14 +64,14 @@ NETWORK_LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm", "
                          "test-system-net-link-txdown2", "test-system-net-link-txctl")
 TCP_SYSTEM_FEATURES = ("native-system-tcp", "test-system-tcp-recover")
 MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "native-memory-peer", "native-memory-oom")
-WINDOW_FEATURES = ("native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "test-window-session-readonly", "test-window-session-readonly-mode")
+WINDOW_FEATURES = ("native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
 NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user", "test-system-nas-overview", "test-system-nas-overview-unbound", "test-system-nas-invite-refusal")
 # A03 KS (#536, B I4b): TEST issuer cases, one case per build, in no product list.
 TASK_GRANT_KS_FEATURES = ("test-task-grant-volume-ks1", "test-task-grant-volume-ks1-n5b", "test-task-grant-volume-ks1-n15", "test-task-grant-volume-ks3", "test-task-grant-volume-ks4", "test-task-grant-volume-ks5", "test-task-grant-volume-ks-i5", "test-task-grant-volume-ks-i5-fault", "test-task-grant-volume-ks-i1a-forged")
-TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout", *TASK_GRANT_KS_FEATURES)
+TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout", "test-task-grant-volume-ask-unowned", "test-task-grant-volume-helper-same-session", *TASK_GRANT_KS_FEATURES)
 RANDOM_FEATURES = ("native-system-random", "test-system-random-sdk", "test-system-random-unknown", "test-system-random-wrong-caller")
 IMAGE_FEATURES = ("native-system-images",)
 # S09 R5 (S09-R5-DEST-FORMAT.md section 4): the reserved destination-stage prefix.
@@ -626,6 +626,27 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report = {f"{name}_sha256": sha256(path) for name, path in binaries.items()}
         qsim_report.update({f"{name}_elf": inspect_user(path) for name, path in binaries.items()})
         extra_env = {f"NOS_KEYRING_{name.upper()}_ELF": str(path.resolve()) for name, path in binaries.items()}
+    # --- A-FMT-1 format-app shell (begin) ---------------------------------
+    # Opt-in NOS_FORMAT_APP=image-viewer swaps only the calculator slot image
+    # of the window-session probe; the kernel manifest, its six app grants and
+    # the other images are unchanged. Runner: tools/run_image_viewer.py.
+    format_app = os.environ.get("NOS_FORMAT_APP", "")
+    if format_app:
+        if format_app != "image-viewer" or kernel_feature != "native-window-session-probe":
+            raise ValueError("NOS_FORMAT_APP=image-viewer requires --kernel-feature native-window-session-probe")
+        from build_users import inspect_user
+        viewer_target = TARGET / "format-image-viewer"
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/image-viewer/build.py")],
+                   "build-format-image-viewer", extra_env={"CARGO_TARGET_DIR": str(viewer_target)})
+        viewer = BUILD / "users/format-app/image-viewer-app.elf"
+        viewer.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(viewer_target / "x86_64-unknown-none/release/image-viewer-app", viewer)
+        extra_env["NOS_CALCULATOR_ELF"] = str(viewer.resolve())
+        # The calculator no longer ships in this image, so calculator gates refuse it.
+        qsim_report["apps"] = [app for app in qsim_report["apps"] if app["name"] != "calculator-app"]
+        format_app = {"name": "image-viewer-app", "slot": "calculator",
+                      "sha256": sha256(viewer), "elf": inspect_user(viewer)}
+    # --- A-FMT-1 format-app shell (end) -----------------------------------
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
                            or kernel_feature in ARTIFACT_FEATURES):
         from build_users import build_users
@@ -679,6 +700,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                 "kernel": {"sha256": sha256(kernel), **inspect_elf(kernel)}}
     manifest["sdk_runtime"] = use_sdk
     manifest["document_session"] = use_document_session
+    if format_app:  # A-FMT-1 format-app shell
+        manifest["format_app"] = format_app
     if qsim_report is not None:
         if kernel_feature in NAS_FEATURES:
             manifest["nas_probe"] = qsim_report

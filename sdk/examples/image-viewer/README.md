@@ -4,7 +4,7 @@ App-specific `no_std` controller for **FR-A03**, rubric **A04/U03**.
 FR-A04 is PDF and remains a different work package. Base:
 `ca45a7dabe6a040921de03bdc2fad3e5045a75ba`.
 TL89f released only this new subtree; Apps/SDK11 is the consumer.
-No native executable, new SDK, wire, bootstrap, installer or shared UI.
+No new SDK, wire, bootstrap, installer or shared UI; the native shell below reuses the window-session app slot.
 
 ## What the leaf actually does
 
@@ -106,8 +106,25 @@ budgets, malformed decoded buffers, decode errors, cancellation, revocation,
 closing, scale/zoom/pan limits, pointer cancel and old/incomplete frames.
 The verification directory binds executed results to source/artifact hashes.
 
-**Not executed:** native app start, object portal, QEMU operation,
-independent framebuffer oracle, process OOM/cancel/revoke, cold storage,
+## Native format-app shell (A-FMT-1 step 1)
+
+`src/main.rs` (feature `native`, `build.py`, `linker.ld`) is a ring-3
+executable for the existing window-session app slot. With
+`NOS_FORMAT_APP=image-viewer`, `tools/build.py --kernel-feature
+native-window-session-probe` embeds it in place of the calculator image; the
+kernel manifest and the slot's six endpoint grants are unchanged. It decodes
+the embedded `alpha.png` fixture from a private 1 MiB BSS arena and blits real
+SUR1 tiles. `tools/run_image_viewer.py --smoke` requires the kernel's slot
+snapshot, the compositor's matching frame, an exact app-body match with an
+independent host oracle built from `alpha.png.rgba`, then F10 cleanup and raw
+exit 33. The read-only segment is recorded against its 512 KiB linker bound.
+Native-only dependencies are existing path crates; the one registry crate is
+`sdk/heap-allocator`'s pinned `linked_list_allocator` 0.10.6, as in image-probe.
+Open: object-only READ portal instead of the embedded fixture, detach/rebind
+on compositor recovery, input-behaviour and accessibility gates.
+
+**Not executed:** object portal,
+process OOM/cancel/revoke, cold storage,
 complete native/hardware/accessibility and release integration gates.
 The [EXIF consumer test](../../../docs/verification/platform-m7-exif-viewer-20261103.md)
 separates the host evidence from the separately repeated native decoder regression.

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from common import ROOT, BUILD, save_json, sha256, source_hash
+from evidence_paths import report as scrub_report, scrub_tree
 from m6_disk import Volume, synthetic_initial, verify_volume
 from run_m6 import (BOOT, FAILURES, UNKNOWN, WINDOWS_CRASH_EXIT, normal_success,
                     oracle_policy, unique_markers)
@@ -179,6 +180,8 @@ def capture():
     validate_coverage(suite["results"], runs)
     save_json(dest/"suite.json", suite)
     save_json(dest/"guest-runs.json", runs)
+    # Publish without host paths (#713); the raw run directories stay local.
+    print(scrub_report(scrub_tree(dest)))
     print(f"Captured M6a: {len(suite['results'])} groups, {len(runs)} actual guest runs; crash exits preserved")
 
 

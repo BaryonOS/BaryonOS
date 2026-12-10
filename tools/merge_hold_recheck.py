@@ -41,6 +41,7 @@ and comment data, and fails closed as before. An unexpected identity, state or
 API answer exits non-zero and is never accepted as safe.
 """
 
+import argparse
 import json
 import os
 import re
@@ -49,6 +50,7 @@ import time
 import tomllib
 from datetime import datetime
 from urllib import error, request
+from urllib.parse import quote
 
 API = "https://api.github.com"
 GATE_WORKFLOW = ".github/workflows/merge-hold.yml"
@@ -79,6 +81,13 @@ ACTIVE_RUN_STATUS = KNOWN_RUN_STATUS - {"completed"}
 # pull requests together, far below the job's 5-minute timeout (tests/test_ci_workflows.py).
 WAIT_POLLS = 8
 POLL_SECONDS = 15
+READ_RETRY_DELAYS = (2, 5)
+QUEUE_REF = re.compile(r"gh-readonly-queue/main/pr-([1-9][0-9]*)-[0-9a-f]{40}")
+QUEUE_ACTIVE = {"queued", "in_progress"}
+QUEUE_MAX_PAGES = 10  # GitHub caps filtered Actions listings at 1,000 results.
+QUEUE_READ_LIMIT = 160
+QUEUE_CANCEL_LIMIT = 20
+QUEUE_SECONDS = 120  # Leave room for an in-flight read/retry and checkout in the 5-minute job.
 
 
 def gate_workflows(catalogue):
@@ -94,7 +103,12 @@ def gate_workflows(catalogue):
 
 
 def client(token):
-    """Return get(path) and post(path) for the REST API; an HTTP error raises."""
+    """Return get(path) and post(path); retry only transient read failures.
+
+    GET has at most three attempts. POST is sent once: rerun and cancellation
+    requests have their own confirmation rules and must not be blindly repeated.
+    The final failure, every 4xx answer and malformed JSON still raise.
+    """
     def send(path, method):
         req = request.Request(API + path, method=method,
                               data=b"{}" if method == "POST" else None,
@@ -103,9 +117,21 @@ def client(token):
                                        "Content-Type": "application/json",
                                        "X-GitHub-Api-Version": "2022-11-28",
                                        "User-Agent": "baryon-merge-hold-recheck"})
-        with request.urlopen(req, timeout=20) as response:
-            body = response.read()
-        return json.loads(body) if body.strip() else {}  # a re-run answers 201 with an empty body
+        delays = (*READ_RETRY_DELAYS, None) if method == "GET" else (None,)
+        for delay in delays:
+            try:
+                with request.urlopen(req, timeout=20) as response:
+                    body = response.read()
+                # A re-run answers 201 with an empty body.
+                return json.loads(body) if body.strip() else {}
+            except error.HTTPError as exc:  # HTTPError is also an OSError.
+                if not 500 <= exc.code < 600 or delay is None:
+                    raise
+                exc.close()
+            except OSError:
+                if delay is None:
+                    raise
+            time.sleep(delay)
     return (lambda path: send(path, "GET")), (lambda path: send(path, "POST"))
 
 
@@ -427,14 +453,212 @@ def recheck(event, repo, watched, get, post, sleep=time.sleep):
     return lines
 
 
-def main():
+def queue_identity(run, repo):
+    """Return the identity of a same-repository main merge-group run, or None."""
+    branch = run.get("head_branch")
+    match = QUEUE_REF.fullmatch(branch) if isinstance(branch, str) else None
+    if (run.get("event") != "merge_group" or not match
+            or run.get("repository", {}).get("full_name") != repo
+            or run.get("head_repository", {}).get("full_name") != repo):
+        return None
+    if (type(run.get("id")) is not int or run["id"] < 1
+            or type(run.get("run_attempt")) is not int or run["run_attempt"] < 1
+            or not isinstance(run.get("head_sha"), str)
+            or not SHA.fullmatch(run["head_sha"])):
+        raise ValueError("a queue run has a malformed identity")
+    when(run.get("created_at"))
+    return (branch, run["head_sha"], int(match[1]))
+
+
+def active_queue_runs(get, repo):
+    """Snapshot both active listings completely before any cancellation."""
+    result = {}
+    for status in sorted(QUEUE_ACTIVE):
+        runs, total = {}, 0
+        for page in range(1, QUEUE_MAX_PAGES + 1):
+            answer = get(f"/repos/{repo}/actions/runs?event=merge_group&status={status}"
+                         f"&per_page=100&page={page}")
+            batch, count = answer["workflow_runs"], answer["total_count"]
+            if (not isinstance(batch, list) or type(count) is not int or count < 0
+                    or count > QUEUE_MAX_PAGES * 100 or len(batch) > 100):
+                raise ValueError("unexpected or truncated active queue listing")
+            total = max(total, count)
+            for run in batch:
+                if type(run.get("id")) is not int or run["id"] < 1:
+                    raise ValueError("an active run has a malformed id")
+                runs[run["id"]] = run
+            if len(batch) < 100:
+                break
+        if len(runs) < total:
+            raise ValueError("active queue listing changed or was truncated while paging")
+        result.update(runs)
+    # Validate the whole snapshot before mutating; foreign events/refs are never candidates.
+    return [run for run in result.values()
+            if queue_identity(run, repo) and run.get("status") in QUEUE_ACTIVE]
+
+
+def queue_ref_sha(get, repo, branch):
+    """Only an actual 404 means absent. Every other API/identity failure raises."""
+    try:
+        value = get(f"/repos/{repo}/git/ref/heads/{quote(branch, safe='/')}")
+    except error.HTTPError as exc:
+        if exc.code != 404:
+            raise
+        exc.close()
+        return None
+    obj = value.get("object", {})
+    if (value.get("ref") != "refs/heads/" + branch or obj.get("type") != "commit"
+            or not isinstance(obj.get("sha"), str) or not SHA.fullmatch(obj["sha"])):
+        raise ValueError("a queue ref has an unexpected identity")
+    return obj["sha"]
+
+
+def queue_pull_open(get, repo, number):
+    pull = get(f"/repos/{repo}/pulls/{number}")
+    if (pull.get("number") != number or pull.get("state") not in {"open", "closed"}
+            or pull.get("base", {}).get("ref") != "main"
+            or pull.get("base", {}).get("repo", {}).get("full_name") != repo):
+        raise ValueError("a queue pull request has an unexpected identity")
+    return pull["state"] == "open"
+
+
+def replacement_queue_run(get, repo, old, identity):
+    """One current replacement ref and a newer CI run must witness supersession."""
+    branch, sha, number = identity
+    values = get(f"/repos/{repo}/git/matching-refs/heads/gh-readonly-queue/main/pr-{number}-")
+    if not isinstance(values, list):
+        raise ValueError("unexpected matching-ref response")
+    replacements = []
+    for value in values:
+        ref = value.get("ref", "")
+        name = ref.removeprefix("refs/heads/")
+        match = QUEUE_REF.fullmatch(name)
+        obj = value.get("object", {})
+        if (not ref.startswith("refs/heads/") or not match or int(match[1]) != number
+                or obj.get("type") != "commit" or not isinstance(obj.get("sha"), str)
+                or not SHA.fullmatch(obj["sha"])):
+            raise ValueError("an unexpected ref was returned for a queue entry")
+        if name != branch and obj["sha"] != sha:
+            replacements.append((name, obj["sha"]))
+    if len(replacements) != 1:
+        return None
+    name, replacement_sha = replacements[0]
+    if queue_ref_sha(get, repo, name) != replacement_sha:
+        return None
+    answer = get(f"/repos/{repo}/actions/workflows/ci.yml/runs?branch={quote(name, safe='')}"
+                 "&event=merge_group&per_page=100&page=1")
+    runs = answer["workflow_runs"]
+    if not isinstance(runs, list):
+        raise ValueError("unexpected replacement CI listing")
+    # One positive witness is sufficient; absence in the newest page skips cleanup.
+    for run in runs:
+        if (queue_identity(run, repo) == (name, replacement_sha, number)
+                and run.get("path") == ".github/workflows/ci.yml"
+                and when(run["created_at"]) > when(old["created_at"])):
+            return (name, replacement_sha)
+    return None
+
+
+def cleanup_retired_groups(event, repo, get, post, apply=False):
+    """Cancel only active runs of absent groups with a live, newer replacement.
+
+    Invoked by trusted default-branch workflow_run code. Never executes artifacts,
+    changes check conclusions, or cancels an extant queue ref. Dry-run is the default.
+    """
+    trigger = event.get("workflow_run", {})
+    if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
+            or event.get("repository", {}).get("full_name") != repo
+            or event.get("action") not in {"requested", "completed"}
+            or trigger.get("event") != "merge_group"
+            or trigger.get("path") != ".github/workflows/ci.yml"
+            or trigger.get("head_repository", {}).get("full_name") != repo
+            or not isinstance(trigger.get("head_branch"), str)
+            or not QUEUE_REF.fullmatch(trigger["head_branch"])):
+        return ["Not a same-repository main queue CI activity; no cleanup."]
+    class BudgetExhausted(Exception):
+        pass
+
+    reads, cancellations = 0, 0
+    deadline = time.monotonic() + QUEUE_SECONDS
+    raw_get = get
+
+    def bounded_get(path):
+        nonlocal reads
+        if reads >= QUEUE_READ_LIMIT or time.monotonic() >= deadline:
+            raise BudgetExhausted
+        reads += 1
+        return raw_get(path)
+
+    get = bounded_get
+    lines = []
+    try:
+        runs = active_queue_runs(get, repo)
+        groups = {}
+        for run in runs:
+            # A deliberate rerun may be investigating old evidence; leave it alone.
+            if run["run_attempt"] == 1:
+                groups.setdefault(queue_identity(run, repo), []).append(run)
+        for identity, group in groups.items():
+            branch, sha, number = identity
+            # Cache initial evidence per group, not per workflow. All mutation
+            # boundaries are still read afresh for each cancellation below.
+            if queue_ref_sha(get, repo, branch) is not None:
+                continue
+            latest = max(group, key=lambda run: when(run["created_at"]))
+            replacement = replacement_queue_run(get, repo, latest, identity)
+            if replacement is None or not queue_pull_open(get, repo, number):
+                continue
+            for old in group:
+                if cancellations >= QUEUE_CANCEL_LIMIT or reads + 5 > QUEUE_READ_LIMIT:
+                    raise BudgetExhausted
+                run_path = f"/repos/{repo}/actions/runs/{old['id']}"
+                fresh = get(run_path)
+                if (queue_identity(fresh, repo) != identity or fresh.get("id") != old["id"]
+                        or fresh.get("run_attempt") != old["run_attempt"]
+                        or fresh.get("created_at") != old["created_at"]
+                        or fresh.get("status") not in QUEUE_ACTIVE):
+                    continue
+                # A disappeared or changed replacement, closed PR, or reappeared old ref
+                # invalidates the plan. Re-read all boundaries immediately before the POST.
+                if (queue_ref_sha(get, repo, replacement[0]) != replacement[1]
+                        or not queue_pull_open(get, repo, number)
+                        or queue_ref_sha(get, repo, branch) is not None):
+                    continue
+                where = f"#{number}: retired merge-group run {old['id']} attempt {old['run_attempt']}"
+                if not apply:
+                    lines.append(f"{where}: would request cancellation (dry run).")
+                    continue
+                post(run_path + "/cancel")  # normal cancellation only; never retry a mutating POST
+                cancellations += 1
+                lines.append(f"{where}: cancellation requested; terminal state not yet observed.")
+                confirmed = get(run_path)
+                if (queue_identity(confirmed, repo) != identity or confirmed.get("id") != old["id"]
+                        or confirmed.get("run_attempt") != old["run_attempt"]):
+                    raise ValueError("the cancelled run changed identity or attempt")
+                if confirmed.get("status") == "completed":
+                    lines[-1] = f"{where}: terminal conclusion {json.dumps(confirmed.get('conclusion'))}."
+    except BudgetExhausted:
+        lines.append("Cleanup budget reached; remaining candidates are deferred to the next CI activity.")
+    return lines or ["No active run had both an absent ref and a verified newer replacement."]
+
+
+def main(argv=()):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cleanup-retired-groups", action="store_true")
+    parser.add_argument("--apply", action="store_true", help="apply verified retired-group cancellations")
+    args = parser.parse_args(argv)
+    if args.apply and not args.cleanup_retired_groups:
+        parser.error("--apply requires --cleanup-retired-groups")
     try:
         with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
             event = json.load(handle)
-        with open(CATALOGUE, "rb") as handle:
-            watched = gate_workflows(tomllib.load(handle))
         get, post = client(os.environ["GH_TOKEN"])
-        lines = recheck(event, os.environ["REPO"], watched, get, post)
+        if args.cleanup_retired_groups:
+            lines = cleanup_retired_groups(event, os.environ["REPO"], get, post, apply=args.apply)
+        else:
+            with open(CATALOGUE, "rb") as handle:
+                watched = gate_workflows(tomllib.load(handle))
+            lines = recheck(event, os.environ["REPO"], watched, get, post)
     except (KeyError, IndexError, TypeError, ValueError, AttributeError, OSError,
             tomllib.TOMLDecodeError) as exc:
         print(f"::error::merge-hold re-check failed ({exc}); no state was accepted as safe.")
@@ -444,4 +668,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
