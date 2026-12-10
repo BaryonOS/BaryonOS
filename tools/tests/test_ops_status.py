@@ -53,10 +53,18 @@ class OpsStatusTest(unittest.TestCase):
         self.assertEqual(self.run_(["pr", "7", "--max-age", "60"], env)[0], 3)
 
     def test_incomplete_pr_record_fails_closed(self):
-        for bad in ({}, {**PR, "head": None}, {**PR, "failing": "x"}, {**PR, "failing": [1]}, "x"):
+        for bad in ({}, {**PR, "head": None}, {**PR, "failing": "x"}, {**PR, "failing": [1]},
+                    {**PR, "queued": "QUEUED", "qpos": "2"}, "x"):
             self.assertEqual(self.run_(["--json", "pr", "7"], self.snap(**{"7": bad}))[0], 2)
             self.assertEqual(self.run_(["queue"], self.snap(**{"7": bad}))[0], 2)
             self.assertEqual(self.run_(["pr", "7"], self.snap(**{"7": bad}))[0], 2)
+
+    def test_non_string_main_fails_closed(self):
+        f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump({"observed": "2026-12-10T15:58:00Z", "main": 1, "prs": {"7": PR}}, f)
+        f.close()
+        self.addCleanup(os.unlink, f.name)
+        self.assertEqual(self.run_(["pr", "7"], {ops_status.ENV: f.name})[0], 2)
 
     def test_missing_pr(self):
         self.assertEqual(self.run_(["pr", "7", "8"], self.snap())[0], 4)

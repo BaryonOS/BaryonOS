@@ -48,12 +48,13 @@ def load(path, max_age, now=None):
         with open(path) as f:
             snap = json.load(f)
         observed = datetime.datetime.strptime(snap["observed"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
-        if not isinstance(snap["prs"], dict) or not snap["main"]:
+        if not isinstance(snap["prs"], dict) or not isinstance(snap["main"], str) or not snap["main"]:
             raise ValueError("prs/main missing")
         for n, p in snap["prs"].items():
             if not isinstance(p, dict) or any(k not in p for k in REQUIRED) or not isinstance(p["head"], str) \
                     or len(p["head"]) < 7 or not isinstance(p["failing"], list) or not isinstance(p["draft"], bool) \
-                    or not all(isinstance(c, str) for c in p["failing"]):
+                    or not all(isinstance(c, str) for c in p["failing"]) \
+                    or not isinstance(p.get("qpos"), (int, type(None))) or isinstance(p.get("qpos"), bool):
                 raise ValueError(f"PR record #{n} incomplete")
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise Fail(2, f"snapshot unreadable: {e}") from None
