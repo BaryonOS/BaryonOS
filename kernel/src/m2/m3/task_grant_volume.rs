@@ -72,6 +72,7 @@ const ASK_SAME: bool = cfg!(feature = "test-task-grant-volume-ask-helper-same-se
 #[cfg(all(
     feature = "test-task-grant-volume-ask-helper-same-session",
     any(
+        feature = "test-task-grant-volume-denied",
         feature = "test-task-grant-volume-ask-denied",
         feature = "test-task-grant-volume-ask-timeout",
         feature = "test-task-grant-volume-ask-unowned",

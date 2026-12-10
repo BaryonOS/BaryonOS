@@ -129,6 +129,11 @@ class FixtureProfileTests(unittest.TestCase):
         self.assertIn("entry(helper.pid, OP_ASK, 1, OK) | (1 << 8)", kernel)
         self.assertIn("&[prompt, helper_prompt, prompt]", kernel)
         self.assertIn('compile_error!("N9 ask runs on the plain ask profile only");', kernel)
+        # The guard excludes every other volume leaf, the non-ask denied profile included.
+        guard = kernel[kernel.index(f'feature = "{leaf}",\n    any('):
+                       kernel.index('compile_error!("N9 ask runs on the plain ask profile only")')]
+        for other in ("denied", "ask-denied", "ask-timeout", "ask-unowned", "session-observe", "ks"):
+            self.assertIn(f'feature = "test-task-grant-volume-{other}"', guard)
 
     def test_n9_helper_same_session_is_an_exclusive_plain_leaf(self):
         """N9 (#536): the helper joins the owner's session on the plain profile;
