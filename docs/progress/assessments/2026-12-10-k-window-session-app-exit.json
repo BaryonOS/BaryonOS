@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "parent_commit",
+  "branch": "k/ws-app-exit",
+  "task": "K C6: OBSERVE-only Process handle per window-session app for init, and survivable app exit/fault in the product profile (kernel part of the #1041 app self-exit path)",
+  "previous_score": 46,
+  "criteria": [
+    "A03"
+  ],
+  "summary": "46/100 unchanged. capability-core gains create_process_with, which creates a Process handle with a non-empty subset of OBSERVE|KILL, because Process handles carry no DERIVE. The window-session manifest gives init one OBSERVE-only handle per app at INIT words 192 + 8 * i; a require checks OBSERVE works and KILL is refused. In the product profile an app exit with any code, a fault or an invalid return is no longer a critical failure; probe and session-route builds keep the strict check. Host evidence on 1.100.0: capability-core tests (119 plus a new denial test), clippy -D warnings, fmt and the window-session runner tests each exit 0. The native-window-session-probe gate passes locally. No native run shows an app ending by itself: init does not poll the new handles yet (R) and the compositor does not handle [11, slot, kind] yet (U), so A03 stays open."
+}
