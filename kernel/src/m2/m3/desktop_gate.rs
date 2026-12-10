@@ -146,7 +146,13 @@ mod tests {
         };
         assert!(Gate::new().observe(view(8, 0, 0, 1), false, 14, 42));
         assert!(Gate::new().observe(view(1, 0, 0, 1), false, 14, 42));
-        for f in [view(8, 0, 0, 0), view(8, 1, 0, 1), view(8, 0, 1, 1), view(2, 0, 0, 1), view(9, 0, 0, 1)] {
+        for f in [
+            view(8, 0, 0, 0),
+            view(8, 1, 0, 1),
+            view(8, 0, 1, 1),
+            view(2, 0, 0, 1),
+            view(9, 0, 0, 1),
+        ] {
             assert!(!Gate::new().observe(f, false, 14, 42));
         }
         assert!(!Gate::new().observe(view(1, 0, 0, 1), true, 14, 42));
