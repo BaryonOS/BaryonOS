@@ -108,16 +108,21 @@ def fetch_jobs(fetch: Fetch, run_id: int) -> list[dict]:
     return jobs
 
 
-def fetch_merged_prs(fetch: Fetch, since: dt.datetime, until: dt.datetime) -> list[dict]:
-    """Merged pull requests of the window with their merge-queue entry times."""
-    merged = []
-    for page in range(1, 11):
+PR_PAGES = 10
+
+
+def fetch_merged_prs(fetch: Fetch, since: dt.datetime, until: dt.datetime) -> tuple[list[dict], bool]:
+    """Merged pull requests of the window with their merge-queue entry times, and whether
+    the page limit stopped the listing before it reached `since`."""
+    merged, capped = [], True
+    for page in range(1, PR_PAGES + 1):
         batch = fetch(f"repos/{REPO}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page={page}")
         for pr in batch:
             at = parse_time(pr.get("merged_at"))
             if at is not None and since <= at < until:
                 merged.append(pr)
         if len(batch) < 100 or parse_time(batch[-1]["updated_at"]) < since:
+            capped = False
             break
     for pr in merged:
         events = []
@@ -127,7 +132,7 @@ def fetch_merged_prs(fetch: Fetch, since: dt.datetime, until: dt.datetime) -> li
             if len(batch) < 100:
                 break
         pr["queue_entries"] = [e["created_at"] for e in events if e.get("event") == "added_to_merge_queue"]
-    return merged
+    return merged, capped
 
 
 def queue_report(prs: list[dict], runs: list[dict], jobs: dict[int, list[dict]],
@@ -243,6 +248,9 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh_fetch) -> int:
                      help="job names to compare; repeatable (default: window scale 2, system, volume)")
     kvm.add_argument("--workflow", action="append", metavar="FILE",
                      help="workflow files to read (default: the three gates and kvm-pilot.yml)")
+    kvm.add_argument("--kvm-workflow", action="append", metavar="FILE",
+                     help="workflow files that hold the KVM jobs; their jobs are always read "
+                          "(default: native-window-session.yml and kvm-pilot.yml)")
     args = parser.parse_args(argv)
     if args.until <= args.since:
         parser.error("--until must be later than --since")
@@ -252,8 +260,9 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh_fetch) -> int:
         runs, capped = fetch_runs(fetch, f"runs?event=merge_group&{span}")
         step = max(1, -(-len(runs) // max(args.max_job_runs, 1)))
         jobs = {run["id"]: fetch_jobs(fetch, run["id"]) for run in runs[::step]}
-        prs = fetch_merged_prs(fetch, args.since, args.until)
+        prs, prs_capped = fetch_merged_prs(fetch, args.since, args.until)
         report = queue_report(prs, runs, jobs, args.since, args.until, capped)
+        report["prs_capped"] = prs_capped
     else:
         pairs = []
         for item in args.pair or []:
@@ -268,7 +277,8 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh_fetch) -> int:
             capped = capped or hit
         # Jobs of the KVM-bearing workflows first; other runs only on a commit that has a KVM job.
         kvm_names = {kvm_name for _, kvm_name in (pairs or DEFAULT_PAIRS)}
-        kvm_paths = {f".github/workflows/{name}" for name in KVM_WORKFLOWS}
+        kvm_workflows = args.kvm_workflow or KVM_WORKFLOWS
+        kvm_paths = {f".github/workflows/{name}" for name in kvm_workflows}
         kvm_commits = set()
         for run in runs:
             if run.get("path") in kvm_paths:
@@ -281,6 +291,11 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh_fetch) -> int:
         report_jobs = len(jobs)
         report = {"runs_read": len(runs), "runs_capped": capped, "job_lists_read": report_jobs,
                   "pairs": kvm_report(runs, jobs, pairs or DEFAULT_PAIRS)}
+        unmatched = sorted(name for name, pair in report["pairs"].items() if not pair["outcomes"])
+        if unmatched:
+            report["unmatched_pairs"] = unmatched
+            print("ci_throughput: warning: no commit carries both jobs of: " + "; ".join(unmatched)
+                  + " (check the job names, --workflow and --kvm-workflow)", file=sys.stderr)
     json.dump(report, sys.stdout, indent=2, sort_keys=True)
     print()
     return 0

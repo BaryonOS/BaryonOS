@@ -127,6 +127,49 @@ class CliTest(TestCase):
         self.assertTrue(all("created=2026-12-08T00:00:00Z..2026-12-10T00:00:00Z" in call
                             for call in calls if "/jobs?" not in call))
 
+    def test_kvm_workflow_option_finds_a_kvm_job_elsewhere_and_unmatched_pairs_warn(self):
+        def fetch(path):
+            if "/jobs?" in path:
+                run_id = int(path.split("/runs/")[1].split("/")[0])
+                return {"jobs": {5: [job("tcg")], 6: [job("kvm-x")]}[run_id]}
+            if "/actions/workflows/gate.yml/" in path:
+                return {"workflow_runs": [run(5, "s", path=".github/workflows/gate.yml")]}
+            if "/actions/workflows/twin.yml/" in path:
+                return {"workflow_runs": [run(6, "s", path=".github/workflows/twin.yml")]}
+            raise AssertionError(path)
+
+        base = ["kvm", "--since", "2026-12-08T00:00:00Z", "--until", "2026-12-10T00:00:00Z",
+                "--workflow", "gate.yml", "--workflow", "twin.yml", "--pair", "tcg=kvm-x"]
+        for extra, matched in (([], False), (["--kvm-workflow", "twin.yml"], True)):
+            out, err = io.StringIO(), io.StringIO()
+            with self.subTest(extra=extra), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(ct.main(base + extra, fetch=fetch), 0)
+                report = json.loads(out.getvalue())
+                outcomes = report["pairs"]["tcg vs kvm-x"]["outcomes"]
+                if matched:
+                    self.assertEqual(outcomes, {"tcg_success/kvm_success": 1})
+                    self.assertNotIn("unmatched_pairs", report)
+                    self.assertEqual(err.getvalue(), "")
+                else:
+                    self.assertEqual(outcomes, {})
+                    self.assertEqual(report["unmatched_pairs"], ["tcg vs kvm-x"])
+                    self.assertIn("warning", err.getvalue())
+
+    def test_queue_reports_when_the_pull_request_listing_hits_its_page_limit(self):
+        full_page = [{"number": n, "merged_at": None, "updated_at": "2026-12-10T11:00:00Z"} for n in range(100)]
+
+        def fetch(path):
+            if "/pulls?" in path:
+                return full_page
+            if "runs?event=merge_group" in path:
+                return {"workflow_runs": []}
+            raise AssertionError(path)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ct.main(["queue", "--since", "2026-12-10T08:00:00Z", "--until", "2026-12-10T12:00:00Z"], fetch=fetch)
+        self.assertTrue(json.loads(out.getvalue())["prs_capped"])
+
     def test_rejects_bad_arguments(self):
         for argv in (["kvm", "--since", "2026-12-08"],
                      ["kvm", "--since", "2026-12-10T00:00:00Z", "--until", "2026-12-09T00:00:00Z"],
