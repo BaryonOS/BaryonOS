@@ -158,5 +158,19 @@ class AiLeakSequenceTest(unittest.TestCase):
                 ai_leak_sequence(bad)
 
 
+
+class SubgrantSequenceTest(unittest.TestCase):
+    """A malformed subgrant serial fails the report instead of crashing the runner."""
+
+    def test_repeated_subgrant_marker_is_a_failed_report(self):
+        from run_network_service import sequence
+        serial = (Path(__file__).parent / "data/network-service-subgrant.serial").read_text()
+        release = next(l for l in serial.splitlines() if l.startswith("NETSVC:SUBGRANT_RELEASE_TICKS:"))
+        grant = next(l for l in serial.splitlines() if l.startswith("NETSVC:SUBGRANT_TICKS:"))
+        for name, extra in (("release twice", release), ("grant after release", grant)):
+            bad = serial.replace(release, release + "\n" + extra, 1)
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "Duplicate, reordered or late subgrant"):
+                sequence(bad, "subgrant")
+
 if __name__ == "__main__":
     unittest.main()

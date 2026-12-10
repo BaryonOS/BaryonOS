@@ -316,7 +316,8 @@ def sequence(stdout, case="normal"):
         sub_match = re.fullmatch(r"NETSVC:(SUBGRANT|SUBGRANT_RELEASE)_TICKS:([0-9]{20})", line) if sub else None
         if sub_match:
             name, value = sub_match.groups()
-            if name != ("SUBGRANT", "SUBGRANT_RELEASE")[len(sub_ticks)] or revoke_ticks is not None or exit_ticks:
+            if (len(sub_ticks) == 2 or name != ("SUBGRANT", "SUBGRANT_RELEASE")[len(sub_ticks)]
+                    or revoke_ticks is not None or exit_ticks):
                 raise ValueError("Duplicate, reordered or late subgrant signal")
             sub_ticks[name] = integer(int(value), 1, 6000)
             continue
