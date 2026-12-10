@@ -402,6 +402,13 @@ cargo = ["experiments/ai/reference-forward/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
+id = "download-portal"
+check_name = "component-quality (download-portal)"
+matrix = { component = "download-portal", manifest = "sdk/examples/download-portal/Cargo.toml", toolchain = "1.100.0" }
+cargo = ["sdk/examples/download-portal/Cargo.toml"]
+evidence = []
+
+[[workflow.job.variant]]
 id = "image-viewer"
 check_name = "component-quality (image-viewer)"
 matrix = { component = "image-viewer", manifest = "sdk/examples/image-viewer/Cargo.toml", toolchain = "1.100.0" }

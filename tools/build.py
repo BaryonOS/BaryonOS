@@ -617,25 +617,29 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report.update({f"{name}_elf": inspect_user(path) for name, path in binaries.items()})
         extra_env = {f"NOS_KEYRING_{name.upper()}_ELF": str(path.resolve()) for name, path in binaries.items()}
     # --- A-FMT-1 format-app shell (begin) ---------------------------------
-    # Opt-in NOS_FORMAT_APP=image-viewer swaps only the calculator slot image
-    # of the window-session probe; the kernel manifest, its six app grants and
-    # the other images are unchanged. Runner: tools/run_image_viewer.py.
+    # Opt-in NOS_FORMAT_APP=<app> swaps only the calculator slot image of the
+    # window-session probe; the kernel manifest, its six app grants and the
+    # other images are unchanged. Runners: tools/run_image_viewer.py and
+    # tools/run_download_portal.py.
+    format_apps = {"image-viewer": "image-viewer-app", "download-portal": "download-portal-app"}
     format_app = os.environ.get("NOS_FORMAT_APP", "")
     if format_app:
-        if format_app != "image-viewer" or kernel_feature != "native-window-session-probe":
-            raise ValueError("NOS_FORMAT_APP=image-viewer requires --kernel-feature native-window-session-probe")
+        if format_app not in format_apps or kernel_feature != "native-window-session-probe":
+            raise ValueError(f"NOS_FORMAT_APP must be one of {sorted(format_apps)} "
+                             "with --kernel-feature native-window-session-probe")
         from build_users import inspect_user
-        viewer_target = TARGET / "format-image-viewer"
-        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/image-viewer/build.py")],
-                   "build-format-image-viewer", extra_env={"CARGO_TARGET_DIR": str(viewer_target)})
-        viewer = BUILD / "users/format-app/image-viewer-app.elf"
-        viewer.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(viewer_target / "x86_64-unknown-none/release/image-viewer-app", viewer)
-        extra_env["NOS_CALCULATOR_ELF"] = str(viewer.resolve())
+        binary = format_apps[format_app]
+        app_target = TARGET / f"format-{format_app}"
+        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py")],
+                   f"build-format-{format_app}", extra_env={"CARGO_TARGET_DIR": str(app_target)})
+        app_elf = BUILD / f"users/format-app/{binary}.elf"
+        app_elf.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(app_target / f"x86_64-unknown-none/release/{binary}", app_elf)
+        extra_env["NOS_CALCULATOR_ELF"] = str(app_elf.resolve())
         # The calculator no longer ships in this image, so calculator gates refuse it.
         qsim_report["apps"] = [app for app in qsim_report["apps"] if app["name"] != "calculator-app"]
-        format_app = {"name": "image-viewer-app", "slot": "calculator",
-                      "sha256": sha256(viewer), "elf": inspect_user(viewer)}
+        format_app = {"name": binary, "slot": "calculator",
+                      "sha256": sha256(app_elf), "elf": inspect_user(app_elf)}
     # --- A-FMT-1 format-app shell (end) -----------------------------------
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
                            or kernel_feature in ARTIFACT_FEATURES):
