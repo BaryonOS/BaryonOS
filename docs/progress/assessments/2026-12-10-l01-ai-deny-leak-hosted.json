@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/l01-ai-deny-leak-hosted-20261210",
+  "task": "Run the L01 R8b ai-deny-leak expected-red control in the hosted native network-service job and require its report",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. CI maintenance only. The native network-service job runs tools/run_network_service.py --case ai-deny-leak after ai-deny; the runner passes only when the guest stops with exactly NETSVC:FAIL:AI_SERVICE_EFFECT (raw exit 35) and zero AI fence words. Its report is a required preserved path and the workflow contract test covers the case. actionlint and 107 workflow contract tests pass locally; no hosted run, native acceptance or criterion change is claimed."
+}
