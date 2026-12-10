@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "5dad6e59854a902ca3f8d5d434e44546ea6851bd",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/window-net-leg",
+  "task": "Build, smoke and package the Friday candidate profile native-window-session-net in the native-window-session scale-1 leg (#494).",
+  "previous_score": 46,
+  "criteria": [
+    "R03"
+  ],
+  "summary": "46/100 unchanged. The scale-1 normal-and-package leg builds native-window-session-net, runs the network boot smoke inside a loopback-only user namespace and retains its report with the Windows QEMU bundle. The smoke is a kernel-marker boot check, not an exit-33 gate, app network path or physical evidence; no criterion is accepted."
+}

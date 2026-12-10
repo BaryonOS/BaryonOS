@@ -1252,7 +1252,7 @@ class = "rwa"
 activation = "automatic"
 needs = ["host-checks", "native-window-session", "readonly-compile"]
 condition = "${{ !cancelled() && needs.host-checks.result == 'success' && needs.native-window-session.result == 'success' && needs.readonly-compile.result == 'success' }}"
-timeout_minutes = 20
+timeout_minutes = 30
 input_sets = ["native"]
 evidence = []
 variant = [
