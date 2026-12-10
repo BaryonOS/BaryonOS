@@ -131,7 +131,7 @@ impl Chrome {
                     color = d::BORDER;
                 }
                 if gy < 48 {
-                    color = glyph("Nieuw OS", 24, 6, gx, gy, color, d::TEXT);
+                    color = glyph("Baryon OS", 24, 6, gx, gy, color, d::TEXT);
                     color = glyph(
                         text,
                         24,

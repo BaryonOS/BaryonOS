@@ -304,7 +304,7 @@ Consistent with [LOCAL-PRIVACY-CONTRACT.md](../LOCAL-PRIVACY-CONTRACT.md) §1 an
   `manifest.json` (kernel, loader, firmware and process-image hashes plus source
   version) is recorded in the preregistration. No rebuild during a round.
 - **Windows hosts:** [tools/windows-qemu/README.md](../../tools/windows-qemu/README.md)
-  with `Start-NieuwOS.ps1`; acceleration via `Acceleration.ps1` /
+  with `Start-BaryonOS.ps1`; acceleration via `Acceleration.ps1` /
   `Test-Acceleration.ps1` (WHPX where available, otherwise TCG). The used
   accelerator is recorded per session.
 - **Linux hosts:** the runner for the same profile, for example

@@ -13,7 +13,7 @@ mod signed;
 
 use boot_protocol::{
     smp::Info as SmpInfo,
-    BootInfo, ABI_MAJOR, ADDRESS_LIMIT, BOOTINFO_SMP_LEN, KERNEL_LEN, KERNEL_START,
+    BootInfo, ABI_MAJOR, ADDRESS_LIMIT, BOOTINFO_SMP_LEN, LOADER_LIMIT, KERNEL_LEN, KERNEL_START,
     MAGIC, MAP_LIMIT, PAGE_SIZE, SMP_HEADER_SIZE, SMP_INFO_OFFSET, SMP_MINOR, STACK_LEN,
 };
 #[cfg(feature = "smp-handoff")]
@@ -397,7 +397,7 @@ impl Firmware {
                 .checked_add(li.image_size)
                 .ok_or(b"IMAGE_RANGE" as Failure)?,
         )?;
-        if base == 0 || end > ADDRESS_LIMIT || end <= base {
+        if base == 0 || end > LOADER_LIMIT || end <= base {
             return Err(b"IMAGE_RANGE");
         }
         Ok((li.device_handle, base, end - base))

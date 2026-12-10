@@ -44,8 +44,12 @@ top-level file with the exact packager route, manifest digest and selected
 source commit; ten repository files, six hash-pinned Ubuntu package inputs and
 the freshly generated empty volume match the packaged bytes. This is a
 file-level map. The [exact OVMF parser listing](../../legal/j20-ovmf-modules.json)
-identifies 126 EFI entries (103 distinct names) but reports an unparsed tail;
-module-to-source and linked-library reconciliation remains open. Complete
+identifies 126 EFI entries (103 distinct names) but reports an unparsed tail.
+The [module-to-source map](../../legal/j20-ovmf-source-map.json) parses both
+flash volumes, including that tail, and maps all 128 modules to 126 edk2
+`.inf` files by `FILE_GUID` and the FDF without unresolved GUIDs, confirms
+OpenSSL 3.0.9 in TlsDxe and matches the Ubuntu patch series by path; evaluated
+build options and linked-library reconciliation remain open. Complete
 linked-crate and generated-output provenance also remains open.
 
 J-10 [F1](../../legal/j10-f1-public-qemu-apt.md) assesses the public

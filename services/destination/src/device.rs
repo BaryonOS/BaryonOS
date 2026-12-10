@@ -158,7 +158,22 @@ pub fn write_entry<B: Broker>(
     sector: u64,
     data: &[u8; SECTOR],
 ) -> Result<(), Status> {
-    if sector < DATA_START.max(committed_next_free) || sector >= scope_sectors {
+    write_within(broker, committed_next_free..scope_sectors, sector, data)
+}
+
+/// Region write path of S09-CATALOG-V2 I3: only sectors inside `region` and
+/// never sectors 0-15. A v2 entry write passes the CREATE reservation
+/// `first..region_end`; a v2 erase write passes the extent of the single
+/// `deleting` record. Neither checks `next_free`, which no longer separates
+/// free from used sectors once gaps exist. A refused write never reaches the
+/// device.
+pub fn write_within<B: Broker>(
+    broker: &mut B,
+    region: core::ops::Range<u64>,
+    sector: u64,
+    data: &[u8; SECTOR],
+) -> Result<(), Status> {
+    if sector < DATA_START || !region.contains(&sector) {
         return Err(Status::Access);
     }
     run(broker, Request::Write(sector, data), &mut [0; SECTOR])

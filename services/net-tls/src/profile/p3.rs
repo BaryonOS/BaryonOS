@@ -35,6 +35,14 @@ impl PeerPin {
         Self { generation, sha256 }
     }
 
+    pub const fn generation(&self) -> NonZeroU64 {
+        self.generation
+    }
+
+    pub const fn sha256(&self) -> [u8; 32] {
+        self.sha256
+    }
+
     fn verify(&self, leaf: &CertificateDer<'_>) -> Result<(), Error> {
         let cert = ParsedCertificate::try_from(leaf)?;
         let spki = cert.subject_public_key_info();

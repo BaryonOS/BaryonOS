@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "612398cc09385d4d42e72ebe991e102fd75044cf",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "s/stat-history-count-bound",
+  "task": "Pin the STAT history_count bound in volume client reply validation (G B-list #667 row 23)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. client::validate_reply already refuses a STAT reply with history_count above HISTORY before Client::stat or the SDK VolumeSession::stat decode data[71] (the SDK path goes through upload::validate_reply, which only rewrites header bytes 0-7). A host test now pins it for HISTORY+1 and 255; removing the bound makes the test panic (mutant killed). No behaviour change; no criterion changes."
+}

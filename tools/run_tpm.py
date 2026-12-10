@@ -31,19 +31,25 @@ SEED = {"loader-hauth-squat": (0, "squat"), "loader-hauth-foreign-owner": (0, "f
         "loader-hauth-owner-squat": (0, "owner-squat"), "loader-hauth-unbound": (1, "unbound"),
         "loader-hauth-cut": (0, "cut"), "loader-hauth-owner-squat-empty": (0, "owner-squat-empty"),
         "loader-hauth-da-counted": (0, "da-counted"), "loader-hauth-lockout-cut": (0, "lockout-cut"),
+        "loader-hauth-foreign-planted": (0, "foreign-planted"),
         **{f"loader-hauth-cut-{seed}": (0, seed) for seed in ("hauth-defined", "hauth-written", "lrec-written")},
         # REL-05 §7.9: a never-provisioned TPM, and a TPM2_Clear after a provisioning boot.
         "loader-hauth-unenrolled": (0, "fresh"), "loader-hauth-cleared": (1, "clear"),
         "anchor-read": (0, "anchor-seeded"), "anchor-unseeded": (0, "anchor-unseeded"),
         "anchor-extend": (0, "anchor-seeded"), "anchor-conflict": (0, "anchor-moved"),
-        "anchor-ambiguous": (0, "anchor-seeded")}
+        "anchor-ambiguous": (0, "anchor-seeded"), "anchor-revoke": (0, "anchor-seeded")}
 ANCHOR_READ_CASES = {"anchor-read": 0, "anchor-unseeded": 1}
 ANCHOR_EXTEND_CASES = {"anchor-extend": 0, "anchor-conflict": 3}
 # The injected timeout, a naive retry that conflicts (3) and one fresh read.
 ANCHOR_AMBIGUOUS_CASES = {"anchor-ambiguous": 3}
-ANCHOR_CASES = ANCHOR_READ_CASES | ANCHOR_EXTEND_CASES | ANCHOR_AMBIGUOUS_CASES
+# The caller's handle closes before NV_Extend: the ticket is never delivered (5,
+# a probe-level result) and the chain does not move.
+ANCHOR_REVOKE_CASES = {"anchor-revoke": 5}
+ANCHOR_CASES = (ANCHOR_READ_CASES | ANCHOR_EXTEND_CASES | ANCHOR_AMBIGUOUS_CASES
+                | ANCHOR_REVOKE_CASES)
 ANCHOR_SERVED = {"anchor-ambiguous": 3}
 ANCHOR_UNKNOWN = "TPMCRB:ANCHOR_EXTEND_UNKNOWN"
+ANCHOR_REVOKED = "TPMCRB:ANCHOR_REVOKED"
 # Seeded power cuts that the loader repairs by provisioning again (MODE:PROVISION on boot 0).
 CUTS = ("loader-hauth-cut-hauth-defined", "loader-hauth-cut-hauth-written", "loader-hauth-cut",
         "loader-hauth-cut-lrec-written")
@@ -53,7 +59,8 @@ FEATURES = {"normal": "native-tpm-crb", "absent": "test-tpm-crb-absent",
             **dict.fromkeys(SEED, "native-tpm-crb"),
             **dict.fromkeys(ANCHOR_READ_CASES, "native-tpm-s7-anchor"),
             **dict.fromkeys(ANCHOR_EXTEND_CASES, "test-tpm-s7-anchor-extend"),
-            **dict.fromkeys(ANCHOR_AMBIGUOUS_CASES, "test-tpm-s7-anchor-ambiguous")}
+            **dict.fromkeys(ANCHOR_AMBIGUOUS_CASES, "test-tpm-s7-anchor-ambiguous"),
+            **dict.fromkeys(ANCHOR_REVOKE_CASES, "test-tpm-s7-anchor-revoke")}
 # B03 REL-05 S6 step 1: firmware TCG2/RNG before EBS, then the normal kernel case.
 # loader-hauth (M1-HAUTH BOUND, TEST): the probe, then provisioning on boot 0 and
 # verification on boot 1 of the same swtpm state.
@@ -84,6 +91,8 @@ HALT = {("loader-hauth-no-rng", 0): (0, (PROVISION, CLOSED, "LOADER-HAUTH:FAIL:R
         # Owner squat kept by a foreign ownerAuth: the HAUTH Name check refuses it.
         ("loader-hauth-owner-squat", 0): (1, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:PUBLIC:000000000100b304")),
         ("loader-hauth-unbound", 1): (5, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:UNBOUND:0000000000000000")),
+        # Planted HAUTH and BOUND LREC under a foreign ownerAuth: PolicySecret(owner) refuses HAUTH[:32].
+        ("loader-hauth-foreign-planted", 0): (1, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:OWNER_MISMATCH:0000000000000000")),
         ("loader-hauth-unenrolled", 0): (0, (CLOSED, *UNENROLLED)),
         ("loader-hauth-cleared", 1): (0, (CLOSED, *UNENROLLED))}
 HALT_EXIT = 35  # loader serial::exit(0x11), as tools/test.py pins for M1:FAIL
@@ -218,9 +227,11 @@ def evaluate(stdout, case, boot=0):
             raise ValueError("Invalid S7 anchor completion or ungranted-caller result")
         if stdout.splitlines().count(ANCHOR_UNKNOWN) != int(case in ANCHOR_AMBIGUOUS_CASES):
             raise ValueError("An unknown NV_Extend outcome outside the fault-injected case")
+        if stdout.splitlines().count(ANCHOR_REVOKED) != int(case in ANCHOR_REVOKE_CASES):
+            raise ValueError("An injected revocation outside the revocation case")
         result["ANCHOR_RESULT"] = ANCHOR_CASES[case]
         result["ANCHOR_SERVED"] = ANCHOR_SERVED.get(case, 1)
-    elif anchor_results or served or ANCHOR_UNKNOWN in stdout:
+    elif anchor_results or served or ANCHOR_UNKNOWN in stdout or ANCHOR_REVOKED in stdout:
         raise ValueError("S7 anchor evidence in a non-S7 profile")
     if case != "absent":
         if result["FAMILY"] != 0x322E3000 or result["WRITES"] == 0 or result["QUARANTINED"] != 0:
@@ -386,6 +397,16 @@ def run(case):
                            "caller. Only one fixed store digest is exercised; no domain-1 storage, "
                            "instance, signed enrollment, recovery, hardware atomicity or product "
                            "acceptance is established.")
+    elif case in ANCHOR_REVOKE_CASES:
+        report["scope"] = ("REL-05 S7 slice 4, opt-in TEST-only fault injection: after the "
+                           "domain-0 compare read of a submitted extend, the kernel closes the "
+                           "caller's ANCHOR handle through the engine's close. The live-authority "
+                           "check at the mutation boundary refuses NV_Extend, the ticket is never "
+                           "delivered, the closed handle queues nothing new and the chain does "
+                           "not move. No holder-initiated close racing the serve loop, "
+                           "revocation while queued or after the write, transport cancellation, "
+                           "process exit, NV_RATE, budget exhaustion, domain-1 storage or "
+                           "product acceptance is established.")
     elif case in ANCHOR_AMBIGUOUS_CASES:
         report["scope"] = ("REL-05 S7 slice 3, opt-in TEST-only fault injection: the first "
                            "domain-0 NV_Extend gets a one-tick kernel deadline, so the CRB "

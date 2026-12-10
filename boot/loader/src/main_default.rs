@@ -17,7 +17,7 @@ mod tpm_probe;
 
 use boot_protocol::{
     acpi::{AcpiHandoff, HANDOFF_OFFSET, SOURCE_ACPI_10, SOURCE_ACPI_20},
-    BootInfo, ABI_MAJOR, ABI_MINOR, ADDRESS_LIMIT, ALLOCATION_LIMIT, KERNEL_LEN, KERNEL_START, MAGIC, MAP_LIMIT,
+    BootInfo, ABI_MAJOR, ABI_MINOR, ALLOCATION_LIMIT, KERNEL_LEN, LOADER_LIMIT, KERNEL_START, MAGIC, MAP_LIMIT,
     PAGE_SIZE, STACK_LEN,
 };
 use core::{
@@ -255,7 +255,7 @@ impl Firmware {
                 .checked_add(li.image_size)
                 .ok_or(b"IMAGE_RANGE" as Failure)?,
         )?;
-        if base == 0 || end > ADDRESS_LIMIT || end <= base {
+        if base == 0 || end > LOADER_LIMIT || end <= base {
             return Err(b"IMAGE_RANGE");
         }
         Ok((li.device_handle, base, end - base))

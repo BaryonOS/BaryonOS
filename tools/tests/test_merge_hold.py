@@ -3331,5 +3331,61 @@ class RecomputeTests(TestCase):
                          ["ci#host-quality", "net#broker", "net#native"])
 
 
+class CallRetryTests(TestCase):
+    """call(): bounded retry of transient failures, fail closed after the last attempt (#936)."""
+
+    def attempts(self, *outcomes):
+        """Run call() against a scripted urlopen; return (result or exception, attempts, sleeps)."""
+        script = list(outcomes)
+
+        def urlopen(req, timeout):
+            outcome = script.pop(0)
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return io.BytesIO(outcome)
+
+        with mock.patch.object(merge_hold.request, "urlopen", side_effect=urlopen) as opened, \
+                mock.patch.object(merge_hold.time, "sleep") as slept:
+            try:
+                result = merge_hold.call("x", "https://api.github.com/x")
+            except Exception as exc:  # noqa: BLE001 - the test inspects what call() raised
+                result = exc
+        return result, opened.call_count, [c.args[0] for c in slept.call_args_list]
+
+    @staticmethod
+    def http(code):
+        return HTTPError("https://api.github.com/x", code, "status", {}, None)
+
+    def test_transient_failures_then_success_decide_normally(self):
+        from http.client import RemoteDisconnected
+        for first in (RemoteDisconnected("Remote end closed connection without response"),
+                      TimeoutError("timed out"), ConnectionResetError(), self.http(502)):
+            with self.subTest(first=type(first).__name__):
+                result, attempts, sleeps = self.attempts(first, b'{"ok": true}')
+                self.assertEqual((result, attempts, sleeps), ({"ok": True}, 2, [2]))
+
+    def test_persistent_transient_failure_fails_closed_after_three_attempts(self):
+        for failure in (ConnectionResetError("reset"), self.http(503)):
+            with self.subTest(failure=type(failure).__name__):
+                result, attempts, sleeps = self.attempts(failure, failure, failure)
+                self.assertIs(result, failure)
+                self.assertEqual((attempts, sleeps), (3, [2, 5]))
+
+    def test_client_errors_and_malformed_bodies_are_not_retried(self):
+        for outcome, kind in ((self.http(404), HTTPError), (self.http(403), HTTPError),
+                              (b"<html>not json", ValueError)):
+            with self.subTest(outcome=outcome):
+                result, attempts, sleeps = self.attempts(outcome)
+                self.assertIsInstance(result, kind)
+                self.assertEqual((attempts, sleeps), (1, []))
+
+    def test_a_final_failure_still_makes_merge_hold_fail_closed(self):
+        with mock.patch.dict(os.environ, ENV, clear=True), \
+                mock.patch.object(merge_hold.request, "urlopen", side_effect=ConnectionResetError()), \
+                mock.patch.object(merge_hold.time, "sleep"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(merge_hold.main(), 1)
+
+
 if __name__ == "__main__":
     main()
