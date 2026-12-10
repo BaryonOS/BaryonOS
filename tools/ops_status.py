@@ -20,7 +20,8 @@ Usage:
   NOS_OPS_STATUS=<snapshot.json> ops_status.py queue [--json]
 
 Exit codes: 0 ok, 2 snapshot unavailable or invalid, 3 stale, 4 pull request
-not in the snapshot (closed, merged or not yet observed), 5 head mismatch.
+not in the snapshot (closed, merged or not yet observed), 5 head mismatch,
+64 command-line usage error.
 """
 import argparse
 import datetime
@@ -59,15 +60,16 @@ def load(path, max_age, now=None):
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise Fail(2, f"snapshot unreadable: {e}") from None
     now = now or datetime.datetime.now(datetime.timezone.utc)
-    age = int((now - observed).total_seconds())
-    if age > max_age or age < -60:  # a future timestamp is as untrustworthy as an old one
+    exact = (now - observed).total_seconds()
+    age = int(exact)
+    if exact > max_age or exact < -60:  # a future timestamp is as untrustworthy as an old one
         raise Fail(3, f"snapshot stale: observed {snap['observed']} ({age}s old, limit {max_age}s); do one live check")
     snap["age"] = age
     return snap
 
 
 def line(n, p):
-    q = f" queued={p['queued']}@{p.get('qpos')}" if p.get("queued") else ""
+    q = f" queued={p['queued']}@{p.get('qpos') if p.get('qpos') is not None else '?'}" if p.get("queued") else ""
     return (f"#{n} head {p['head'][:8]} draft={p['draft']} mss={p['mss']} rollup={p['rollup']} "
             f"pending={p['pending']} failing={','.join(p['failing']) or 'none'} threads={p['open_threads']}{q}")
 
@@ -83,22 +85,25 @@ def run(argv, env=os.environ, out=sys.stdout, now=None):
     pr.add_argument("numbers", nargs="+", type=int)
     pr.add_argument("--head", help="expected head SHA (prefix of at least 7 characters)")
     sub.add_parser("queue", parents=[common])
-    a = ap.parse_args(argv)
+    try:
+        a = ap.parse_args(argv)
+    except SystemExit as e:  # argparse uses 2, which here means an unavailable snapshot
+        return 64 if e.code == 2 else e.code
     # Not set_defaults: the parent's action objects are shared, so a default there would reset the earlier value.
     a.max_age, a.json, a.head = getattr(a, "max_age", DEFAULT_MAX_AGE), getattr(a, "json", False), getattr(a, "head", None)
     try:
         snap = load(env.get(ENV), a.max_age, now)
         prs = snap["prs"]
         if a.cmd == "queue":
-            rows = sorted(((n, p) for n, p in prs.items() if p.get("queued")), key=lambda x: x[1].get("qpos") or 0)
+            rows = sorted(((n, p) for n, p in prs.items() if p.get("queued")), key=lambda x: (x[1].get("qpos") is None, x[1].get("qpos") or 0))
         else:
-            if a.head and (len(a.head) < 7 or len(a.numbers) != 1):
+            if a.head is not None and (len(a.head) < 7 or len(a.numbers) != 1):
                 raise Fail(2, "--head needs one pull request and at least 7 characters")
             missing = [str(n) for n in a.numbers if str(n) not in prs]
             if missing:
                 raise Fail(4, f"not in snapshot: #{', #'.join(missing)} (closed, merged or not yet observed); do one live check")
             rows = [(str(n), prs[str(n)]) for n in a.numbers]
-            if a.head and not rows[0][1]["head"].startswith(a.head.lower()):
+            if a.head is not None and not rows[0][1]["head"].startswith(a.head.lower()):
                 raise Fail(5, f"head mismatch on #{rows[0][0]}: snapshot {rows[0][1]['head'][:12]}, expected {a.head[:12]}")
     except Fail as e:
         print(f"OPS_STATUS_FAIL {e}", file=sys.stderr)

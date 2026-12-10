@@ -66,6 +66,18 @@ class OpsStatusTest(unittest.TestCase):
         self.addCleanup(os.unlink, f.name)
         self.assertEqual(self.run_(["pr", "7"], {ops_status.ENV: f.name})[0], 2)
 
+    def test_review_round_four(self):
+        env = self.snap()
+        self.assertEqual(self.run_(["pr", "7", "--head", ""], env)[0], 2)  # empty --head must not skip the check
+        self.assertEqual(self.run_(["bogus"], env)[0], 64)  # usage error is not "snapshot unavailable"
+        late = NOW + datetime.timedelta(seconds=0.5)  # 600.5 s must not truncate to an accepted 600 s
+        self.assertEqual(ops_status.run(["pr", "7"], env=self.snap("2026-12-10T15:50:00Z"), out=io.StringIO(), now=late), 3)
+        q = lambda pos: {**PR, "queued": "QUEUED", "qpos": pos}  # noqa: E731
+        code, out = self.run_(["queue"], self.snap(**{"1": q(None), "2": q(1)}))
+        self.assertEqual(code, 0)
+        self.assertLess(out.index("#2 "), out.index("#1 "))
+        self.assertIn("@?", out)
+
     def test_missing_pr(self):
         self.assertEqual(self.run_(["pr", "7", "8"], self.snap())[0], 4)
 
