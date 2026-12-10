@@ -29,7 +29,8 @@ class FakeGitHub:
     def __init__(self, grant=None, expires="2027-01-15T08:30:00Z", installs=None):
         self.grant = grant
         self.expires = expires
-        self.installs = installs if installs is not None else [{"id": 7, "account": {"login": "BaryonOS"}}]
+        self.installs = installs if installs is not None else [
+            {"id": 7, "account": {"login": "BaryonOS"}, "permissions": dict(gat.INSTALLATION_CEILING)}]
         self.calls = []
         self.next_status = None
 
@@ -75,6 +76,12 @@ class HelperTest(TestCase):
         with self.assertRaises(gat.Fail) as ctx:
             self.source(role="admin")
         self.assertEqual(ctx.exception.code, "unknown-role")
+
+    def test_roles_fit_installation_ceiling(self):
+        for permissions in gat.ROLES.values():
+            for name, level in permissions.items():
+                self.assertIn(name, gat.INSTALLATION_CEILING)
+                self.assertLessEqual(gat._LEVEL[level], gat._LEVEL[gat.INSTALLATION_CEILING[name]])
 
     def test_role_table_is_read_only(self):
         for role, permissions in gat.ROLES.items():
@@ -158,6 +165,24 @@ class HelperTest(TestCase):
         with self.assertRaises(gat.Fail) as ctx:
             self.source().token()
         self.assertEqual(ctx.exception.code, "installation-missing")
+
+    def test_installation_beyond_ceiling_fails_closed(self):
+        for extra in ({"contents": "write"}, {"administration": "read"}, {"checks": "write"}):
+            self.github.installs[0]["permissions"] = {**gat.INSTALLATION_CEILING, **extra}
+            with self.assertRaises(gat.Fail) as ctx:
+                self.source().token()
+            self.assertEqual(ctx.exception.code, "installation-permissions-exceeded")
+        self.assertEqual(self.github.mints(), 0)
+
+    def test_installation_below_ceiling_is_accepted(self):
+        self.github.installs[0]["permissions"] = {name: "read" for name in gat.ROLES["monitor"]}
+        self.assertEqual(self.source().token(), SECRET)
+
+    def test_exec_refuses_write_roles(self):
+        with mock.patch.dict(gat.ROLES, {"writer": {"metadata": "read", "issues": "write"}}):
+            with self.assertRaises(gat.Fail) as ctx:
+                gat.child_env(self.source(role="writer"), {})
+        self.assertEqual(ctx.exception.code, "exec-write-role")
 
     def test_child_env_isolates_personal_login(self):
         base = {"GH_TOKEN": "personal", "GITHUB_TOKEN": "personal2", "PATH": "/bin"}

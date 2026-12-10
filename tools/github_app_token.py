@@ -45,6 +45,20 @@ CLIENT_ID_PATH = KEY_PATH.with_name("baryonos-monitor.client-id")
 CLIENT_ID_ENV = "MONITOR_APP_CLIENT_ID"
 RENEW_MARGIN_SECONDS = 600
 
+# Highest permission set the installation may hold (verified on #494 c7586517669). More than this
+# fails closed: a new write scope must be reviewed (B, #494 c7587133409 R3) before tokens are minted again.
+INSTALLATION_CEILING: dict[str, str] = {
+    "actions": "write",
+    "checks": "read",
+    "contents": "read",
+    "issues": "write",
+    "metadata": "read",
+    "pull_requests": "write",
+    "repository_projects": "read",
+    "statuses": "read",
+}
+_LEVEL = {"read": 1, "write": 2, "admin": 3}
+
 # Fixed role table. Write roles are added only after B's GO (ADR-GITHUB-APP-TOKENS-20261210).
 ROLES: dict[str, dict[str, str]] = {
     "monitor": {
@@ -202,6 +216,10 @@ class TokenSource:
         match = [i for i in installs if i.get("account", {}).get("login") == OWNER]
         if len(match) != 1:
             raise Fail("installation-missing", OWNER)
+        excess = sorted(name for name, level in match[0].get("permissions", {}).items()
+                        if _LEVEL.get(level, 99) > _LEVEL.get(INSTALLATION_CEILING.get(name, ""), 0))
+        if excess:
+            raise Fail("installation-permissions-exceeded", ",".join(excess))
         status, token = self.transport("POST", f"/app/installations/{match[0]['id']}/access_tokens", jwt,
                                        {"repositories": [REPOSITORY], "permissions": self.permissions})
         if status != 201 or "token" not in token:
@@ -240,7 +258,13 @@ class TokenSource:
 
 
 def child_env(source: TokenSource, base: dict[str, str] | None = None) -> dict[str, str]:
-    """Environment for one child process: only the App token, with no reach to a stored personal login."""
+    """Environment for one child process: only the App token, with no reach to a stored personal login.
+
+    Only read-only roles may hand a token to a child: a child can call any endpoint its token
+    allows, so write actions must be helper subcommands instead (B review, #494 c7587133409 R1).
+    """
+    if any(level != "read" for level in source.permissions.values()):
+        raise Fail("exec-write-role", source.role)
     env = dict(os.environ if base is None else base)
     for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"):
         env.pop(name, None)
