@@ -68,6 +68,8 @@ struct Runtime {
     last_mask: u64,
     last_recovery: u64,
     restarts: u64,
+    /// Material PID and SAVE_ACKS of the last SAVE:ACK record.
+    save_ack: [u64; 2],
     #[cfg(not(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
@@ -127,6 +129,7 @@ static mut RUNTIME: Runtime = Runtime {
     last_mask: u64::MAX,
     last_recovery: u64::MAX,
     restarts: 0,
+    save_ack: [0; 2],
     #[cfg(not(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
@@ -931,6 +934,35 @@ fn snapshots(s: &State) {
         }
     }
 }
+/// R02 soak evidence (#1036), product image only (same predicate as RES):
+/// probe gates compare exact serial transcripts. Metadata of the newest
+/// guest-confirmed Material save, after READY so the words are one published
+/// set. App-reported words only, never authority; no name, content or content
+/// fingerprint (B, #1035 c7581745213: an unkeyed FNV is guessable offline).
+/// At most one record per sample tick; COUNT exposes coalesced acks.
+#[cfg(not(feature = "native-hid-input-probe"))]
+fn save_ack(s: &State) {
+    if cfg!(any(
+        feature = "native-window-session-probe",
+        feature = "native-session-route",
+        feature = "native-smp"
+    )) || s.processes[MATERIAL].status == Status::Dead
+        || word(s, MATERIAL, 400) != 1
+    {
+        return;
+    }
+    let pid = s.processes[MATERIAL].pid;
+    let acks = word(s, MATERIAL, 480);
+    let [last_pid, last] = runtime().save_ack;
+    let last = if last_pid == pid { last } else { 0 };
+    // High-water mark per PID: an app that lowers word 480 cannot retrigger records.
+    runtime().save_ack = [pid, last.max(acks)];
+    if acks > last {
+        print_number(b"SAVE:ACK:COUNT:", acks);
+        print_number(b"SAVE:ACK:OBJECT:", word(s, MATERIAL, 688));
+        print_number(b"SAVE:ACK:LENGTH:", word(s, MATERIAL, 448));
+    }
+}
 #[cfg(not(feature = "native-hid-input-probe"))]
 pub(super) fn poll(s: &mut State) {
     keyring::broker_tick(s);
@@ -945,6 +977,7 @@ pub(super) fn poll(s: &mut State) {
             feature = "session-xhci-hid"
         ))]
         snapshots(s);
+        save_ack(s);
         if s.processes[INIT].status != Status::Dead {
             let mask = word(s, INIT, 400);
             let completed = word(s, INIT, 480);
