@@ -34,8 +34,17 @@ class NasBuildTests(unittest.TestCase):
             context.start()
             self.addCleanup(context.stop)
 
-    def fake_build(self, command, label):
+    def fake_build(self, command, label, extra_env=None):
+        if label == "build-nas-keyring":
+            # ADR-P02-GUEST-VOLUME-20261209 item 4: unmodified Key Service ELF, own target dir.
+            self.assertEqual(command[-1], str(build_nas.ROOT / "sdk/examples/keyring/build.py"))
+            self.assertEqual(extra_env, {"CARGO_TARGET_DIR": str(self.target / "nas-keyring")})
+            binary = self.target / "nas-keyring/x86_64-unknown-none/release/keyring-service"
+            binary.parent.mkdir(parents=True, exist_ok=True)
+            binary.write_bytes(b"keyring-service")
+            return
         self.assertEqual(label, "build-nas-users")
+        self.assertIsNone(extra_env)
         self.assertEqual(command[-4:], ["--target-dir", str(self.target / "nas-native"),
                                         "--output-dir", str(self.output)])
         self.commands.append(command)
@@ -58,15 +67,19 @@ class NasBuildTests(unittest.TestCase):
             self.mutation(report)
         (self.output / "build-report.json").write_text(json.dumps(report))
 
-    def test_existing_four_slots_bind_only_the_two_inspected_binaries(self):
+    def test_slots_bind_only_the_inspected_binaries(self):
         bindings, report = build_nas.build_users()
         probe = str(self.output / "nas-probe.elf")
+        key_service = self.target / "nas-keyring/x86_64-unknown-none/release/keyring-service"
         self.assertEqual(bindings, {
             "NOS_SYSTEM_INIT_ELF": probe,
             "NOS_SYSTEM_APP_ELF": probe,
             "NOS_KEYRING_SERVICE_ELF": probe,
             "NOS_VOLUME_SERVICE_ELF": str(self.output / "nas-volume.elf"),
+            "NOS_NAS_KEY_SERVICE_ELF": str(key_service.resolve()),
         })
+        self.assertEqual(report["key_service"]["sha256"],
+                         hashlib.sha256(b"keyring-service").hexdigest())
         self.assertIs(report["native_execution"], False)
 
     def test_only_an_explicit_fault_build_compiles_the_volume_fault(self):
