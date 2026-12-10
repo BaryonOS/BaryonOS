@@ -10,9 +10,9 @@ VGA=/usr/share/seabios/vgabios-stdvga.bin BIOS=/usr/share/seabios/bios-256k.bin
 log(){ echo "$(date -u +%H:%M:%SZ) $1" >> $O/meta.txt; }
 env_for(){ export NOS_BUILD_DIR=$1/build/k-win NOS_TARGET_DIR=$1/build/k-win-target CARGO_TARGET_DIR=$1/build/k-win-target; }
 for s in A B C; do log "$s $(git -C ${TREE[$s]} rev-parse HEAD) dirty [$(git -C ${TREE[$s]} status --short -- kernel | tr '\n' ' ')]"; done
-for s in A B C; do d=${TREE[$s]}; cd $d; env_for $d
+for s in A B C; do d=${TREE[$s]}; cd "$d" || exit 1; env_for $d
   python3 -B -u tools/build.py --kernel-feature native-window-session-probe > $O/build-$s.log 2>&1; rc=$?; log "build-$s exit $rc"; [ $rc = 0 ] || exit 1; done
-i=0; for order in "A B C" "C B A" "B C A" "A C B" "C A B"; do i=$((i+1)); for s in $order; do d=${TREE[$s]}; cd $d; env_for $d
+i=0; for order in "A B C" "C B A" "B C A" "A C B" "C A B"; do i=$((i+1)); for s in $order; do d=${TREE[$s]}; cd "$d" || exit 1; env_for $d
   rm -f $NOS_BUILD_DIR/window-session-report.json; log "$s$i load_before $(cat /proc/loadavg)"
   python3 -B -u tools/run_window_session.py --clipboard --timeout 1800 --bios-rom $BIOS --vga-rom $VGA > $O/run-$s$i.log 2>&1
   log "$s$i exit $? load_after $(cat /proc/loadavg)"; cp $NOS_BUILD_DIR/window-session-report.json $O/report-$s$i.json 2>/dev/null; done; done
