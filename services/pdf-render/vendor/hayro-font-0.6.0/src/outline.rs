@@ -1,10 +1,11 @@
+use crate::prelude::*;
 use crate::CharCode;
 use crate::cid::Type0Font;
 use crate::program::FontProgram;
 use crate::true_type::TrueTypeFont;
 use crate::type1::Type1Font;
 use hayro_cmap::BfString;
-use std::rc::Rc;
+use alloc::rc::Rc;
 
 /// The data and metadata of an outline font.
 #[derive(Clone)]

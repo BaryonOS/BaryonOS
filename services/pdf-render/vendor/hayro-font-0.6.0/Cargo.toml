@@ -28,8 +28,19 @@ repository = "https://github.com/LaurenzV/hayro"
 resolver = "2"
 
 [features]
-default = ["embed-fonts"]
+default = [
+    "std",
+    "embed-fonts",
+]
 embed-fonts = []
+std = [
+    "hayro-syntax/std",
+    "kurbo/std",
+    "rustc-hash/std",
+    "siphasher/std",
+    "skrifa/std",
+    "skrifa/autohint_shaping",
+]
 
 [lib]
 name = "hayro_font"
@@ -48,6 +59,8 @@ default-features = false
 
 [dependencies.kurbo]
 version = "0.13.0"
+features = ["libm"]
+default-features = false
 
 [dependencies.phf]
 version = "0.13.1"
@@ -56,13 +69,19 @@ default-features = false
 
 [dependencies.rustc-hash]
 version = "2"
+default-features = false
 
 [dependencies.siphasher]
 version = "1"
+default-features = false
 
 [dependencies.skrifa]
 version = "0.50.0"
-features = ["type1"]
+features = [
+    "type1",
+    "libm",
+]
+default-features = false
 
 [lints.clippy]
 collection_is_never_read = "warn"

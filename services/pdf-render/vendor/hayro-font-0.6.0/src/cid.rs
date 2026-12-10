@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use crate::CMapResolverFn;
 use crate::CharCode;
 use crate::FontLoader;
@@ -16,9 +17,9 @@ use hayro_syntax::object::Stream;
 use hayro_syntax::object::dict::keys::*;
 use hayro_syntax::object::{Array, Object};
 use kurbo::Vec2;
-use rustc_hash::FxHashMap;
-use std::collections::BTreeMap;
-use std::ops::Deref;
+use crate::FxHashMap;
+use alloc::collections::BTreeMap;
+use core::ops::Deref;
 
 #[derive(Debug)]
 pub(crate) struct Type0Font {
@@ -375,6 +376,8 @@ impl CidToGIdMap {
 
             let mut inverse = FxHashMap::default();
             if with_inverse {
+                // Fork (no_std): capacity hint only; the BTreeMap fallback has none.
+                #[cfg(feature = "std")]
                 inverse.reserve(forward.len());
                 for (cid, gid) in forward.iter().enumerate() {
                     inverse.insert(GlyphId::new(u32::from(*gid)), cid as u16);

@@ -12,9 +12,31 @@ This crate forbids unsafe code via a crate-level attribute.
   substitute for the 14 PDF standard fonts.
 */
 
+#![cfg_attr(not(feature = "std"), no_std)]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+extern crate alloc;
+
+// Fork (no_std): heap items that the std prelude would otherwise provide.
+#[allow(unused_imports)]
+mod prelude {
+    pub(crate) use alloc::borrow::ToOwned;
+    pub(crate) use alloc::boxed::Box;
+    pub(crate) use alloc::string::{String, ToString};
+    pub(crate) use alloc::vec::Vec;
+    pub(crate) use alloc::{format, vec};
+    #[cfg(not(feature = "std"))]
+    pub(crate) use kurbo::common::FloatFuncs;
+}
+
+// Fork (no_std): same choice as hayro-syntax, a BTreeMap without std (keys must be Ord).
+#[cfg(feature = "std")]
+pub(crate) use rustc_hash::FxHashMap;
+#[cfg(not(feature = "std"))]
+pub(crate) type FxHashMap<K, V> = alloc::collections::BTreeMap<K, V>;
+
+use crate::prelude::*;
 use crate::cid::Type0Font;
 use crate::generated::{
     glyph_names, mac_expert, mac_os_roman, mac_roman, standard, tex_glyph_names, win_ansi,
@@ -33,14 +55,13 @@ use hayro_syntax::object::{Dict, Stream};
 use kurbo::{BezPath, Vec2};
 use outline::OutlineFont;
 use program::FontProgram;
-use rustc_hash::FxHashMap;
 use skrifa::ScalerFont;
-use std::borrow::Cow;
-use std::cell::RefCell;
-use std::fmt::Debug;
-use std::ops::Deref;
-use std::rc::Rc;
-use std::sync::Arc;
+use alloc::borrow::Cow;
+use core::cell::RefCell;
+use core::fmt::Debug;
+use core::ops::Deref;
+use alloc::rc::Rc;
+use alloc::sync::Arc;
 
 mod cid;
 mod generated;

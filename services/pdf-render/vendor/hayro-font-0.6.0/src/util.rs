@@ -1,6 +1,6 @@
 use hayro_syntax::object::{Dict, Stream};
 use siphasher::sip128::{Hasher128, SipHasher13};
-use std::hash::Hash;
+use core::hash::Hash;
 
 pub(crate) fn hash128<T: Hash + ?Sized>(value: &T) -> u128 {
     let mut state = SipHasher13::new();

@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use crate::GlyphId;
 use crate::ProgramLoader;
 use crate::generated::{glyph_names, metrics, standard, symbol, zapf_dings};
@@ -11,7 +12,7 @@ use hayro_cmap::BfString;
 use hayro_syntax::object::Dict;
 use hayro_syntax::object::Name;
 use hayro_syntax::object::dict::keys::{BASE_FONT, FONT_DESC, FONT_WEIGHT, ITALIC_ANGLE};
-use rustc_hash::FxHashMap;
+use crate::FxHashMap;
 
 /// The 14 standard fonts of PDF.
 #[derive(Copy, Clone, Debug, Hash)]
@@ -70,7 +71,7 @@ impl StandardFont {
     /// Return the embedded substitute font data and its collection index for the standard font.
     #[cfg(feature = "embed-fonts")]
     pub fn get_font_data(&self) -> (crate::FontData, u32) {
-        use std::sync::Arc;
+        use alloc::sync::Arc;
 
         let data = match self {
             Self::Helvetica => &include_bytes!("../assets/FoxitSans.pfb")[..],
@@ -214,7 +215,7 @@ impl StandardKind {
             fallback,
             encoding,
         };
-        kind.code_to_glyph = Box::new(std::array::from_fn(|code| kind.lookup_glyph(code as u8)));
+        kind.code_to_glyph = Box::new(core::array::from_fn(|code| kind.lookup_glyph(code as u8)));
 
         Some(kind)
     }

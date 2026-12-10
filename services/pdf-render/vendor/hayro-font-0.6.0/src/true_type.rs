@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use crate::FontLoader;
 use crate::GlyphId;
 use crate::generated::{glyph_names, mac_os_roman, mac_roman, standard};
@@ -14,8 +15,8 @@ use hayro_syntax::object::Name;
 use hayro_syntax::object::Object;
 use hayro_syntax::object::Stream;
 use hayro_syntax::object::dict::keys::*;
-use rustc_hash::FxHashMap;
-use std::ops::Deref;
+use crate::FxHashMap;
+use core::ops::Deref;
 
 #[derive(Debug)]
 pub(crate) struct TrueTypeFont {
@@ -218,7 +219,7 @@ impl EmbeddedKind {
         };
         let base_font = kind.base_font.clone();
         let subtables = base_font.cmap_subtables();
-        kind.code_to_glyph = Box::new(std::array::from_fn(|code| {
+        kind.code_to_glyph = Box::new(core::array::from_fn(|code| {
             kind.lookup_glyph(code as u8, &subtables)
         }));
 

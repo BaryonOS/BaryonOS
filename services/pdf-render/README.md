@@ -60,7 +60,21 @@ file, so a fork step that drops a module empties the file instead of deleting it
 
 ## Planned fork changes (separate commits, each in `fork.patch`)
 
-1. `no_std` + `alloc` for `hayro`, `hayro-interpret` and `hayro-font`.
+1. `no_std` + `alloc` for `hayro`, `hayro-interpret` and `hayro-font`, one crate
+   per commit so that every commit builds for `x86_64-unknown-none`:
+   - **Done: `hayro-font`.** A `std` feature (default on, as upstream) carries
+     `hayro-syntax/std`, `kurbo/std`, `rustc-hash/std`, `siphasher/std`,
+     `skrifa/std` and `skrifa/autohint_shaping`, so the default build keeps
+     upstream's feature set. Without it: `std::` paths become `alloc::`/`core::`,
+     a crate-private prelude supplies `Vec`/`String`/`Box`/`vec!`/`format!`,
+     float methods come from `kurbo::common::FloatFuncs` (`kurbo/libm`, no new
+     dependency), and `FxHashMap` falls back to `BTreeMap`, the same choice as
+     `hayro-syntax`.
+   - `hayro-interpret`, together with optional `moxcms` (step 2), and `hayro`,
+     together with optional `pic-scale`, follow in separate commits.
+   From this step on, only the normalised `Cargo.toml` carries dependency
+   changes: `Cargo.toml.orig` inherits its dependencies from the upstream
+   workspace root, which is not vendored.
 2. `pic-scale` 0.7.16 (`hayro`) and `moxcms` 0.8.1 (`hayro-interpret`) become
    optional; they are `std`-only and contain much `unsafe`. Safe fallbacks
    (nearest/bilinear image scaling; device colour spaces without ICC) are used

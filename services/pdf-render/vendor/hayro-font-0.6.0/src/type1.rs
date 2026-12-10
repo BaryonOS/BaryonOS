@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use crate::GlyphId;
 use crate::program::FontProgram;
 use crate::standard_font::{StandardFont, StandardKind, select_standard_font};
@@ -10,7 +11,7 @@ use hayro_cmap::{BfString, CMap};
 use hayro_syntax::object::Dict;
 use hayro_syntax::object::Stream;
 use hayro_syntax::object::dict::keys::{FONT_DESC, FONT_FILE, FONT_FILE3};
-use rustc_hash::FxHashMap;
+use crate::FxHashMap;
 
 #[derive(Debug)]
 pub(crate) struct Type1Font(Kind, Option<CMap>);

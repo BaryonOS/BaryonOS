@@ -26,7 +26,28 @@
  moxcms = { workspace = true, features = ["in_place"] }
 --- a/hayro-font-0.6.0/Cargo.toml
 +++ b/hayro-font-0.6.0/Cargo.toml
-@@ -44,7 +44,6 @@
+@@ -28,8 +28,19 @@
+ resolver = "2"
+ 
+ [features]
+-default = ["embed-fonts"]
++default = [
++    "std",
++    "embed-fonts",
++]
+ embed-fonts = []
++std = [
++    "hayro-syntax/std",
++    "kurbo/std",
++    "rustc-hash/std",
++    "siphasher/std",
++    "skrifa/std",
++    "skrifa/autohint_shaping",
++]
+ 
+ [lib]
+ name = "hayro_font"
+@@ -44,11 +55,12 @@
  
  [dependencies.hayro-syntax]
  version = "0.10.0"
@@ -34,6 +55,33 @@
  default-features = false
  
  [dependencies.kurbo]
+ version = "0.13.0"
++features = ["libm"]
++default-features = false
+ 
+ [dependencies.phf]
+ version = "0.13.1"
+@@ -57,13 +69,19 @@
+ 
+ [dependencies.rustc-hash]
+ version = "2"
++default-features = false
+ 
+ [dependencies.siphasher]
+ version = "1"
++default-features = false
+ 
+ [dependencies.skrifa]
+ version = "0.50.0"
+-features = ["type1"]
++features = [
++    "type1",
++    "libm",
++]
++default-features = false
+ 
+ [lints.clippy]
+ collection_is_never_read = "warn"
 --- a/hayro-font-0.6.0/Cargo.toml.orig
 +++ b/hayro-font-0.6.0/Cargo.toml.orig
 @@ -12,7 +12,7 @@
@@ -45,3 +93,247 @@
  kurbo = { workspace = true }
  phf = { workspace = true, features = ["macros"] }
  rustc-hash = { workspace = true }
+--- a/hayro-font-0.6.0/src/cid.rs
++++ b/hayro-font-0.6.0/src/cid.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::CMapResolverFn;
+ use crate::CharCode;
+ use crate::FontLoader;
+@@ -16,9 +17,9 @@
+ use hayro_syntax::object::dict::keys::*;
+ use hayro_syntax::object::{Array, Object};
+ use kurbo::Vec2;
+-use rustc_hash::FxHashMap;
+-use std::collections::BTreeMap;
+-use std::ops::Deref;
++use crate::FxHashMap;
++use alloc::collections::BTreeMap;
++use core::ops::Deref;
+ 
+ #[derive(Debug)]
+ pub(crate) struct Type0Font {
+@@ -375,6 +376,8 @@
+ 
+             let mut inverse = FxHashMap::default();
+             if with_inverse {
++                // Fork (no_std): capacity hint only; the BTreeMap fallback has none.
++                #[cfg(feature = "std")]
+                 inverse.reserve(forward.len());
+                 for (cid, gid) in forward.iter().enumerate() {
+                     inverse.insert(GlyphId::new(u32::from(*gid)), cid as u16);
+--- a/hayro-font-0.6.0/src/lib.rs
++++ b/hayro-font-0.6.0/src/lib.rs
+@@ -12,9 +12,31 @@
+   substitute for the 14 PDF standard fonts.
+ */
+ 
++#![cfg_attr(not(feature = "std"), no_std)]
+ #![forbid(unsafe_code)]
+ #![deny(missing_docs)]
+ 
++extern crate alloc;
++
++// Fork (no_std): heap items that the std prelude would otherwise provide.
++#[allow(unused_imports)]
++mod prelude {
++    pub(crate) use alloc::borrow::ToOwned;
++    pub(crate) use alloc::boxed::Box;
++    pub(crate) use alloc::string::{String, ToString};
++    pub(crate) use alloc::vec::Vec;
++    pub(crate) use alloc::{format, vec};
++    #[cfg(not(feature = "std"))]
++    pub(crate) use kurbo::common::FloatFuncs;
++}
++
++// Fork (no_std): same choice as hayro-syntax, a BTreeMap without std (keys must be Ord).
++#[cfg(feature = "std")]
++pub(crate) use rustc_hash::FxHashMap;
++#[cfg(not(feature = "std"))]
++pub(crate) type FxHashMap<K, V> = alloc::collections::BTreeMap<K, V>;
++
++use crate::prelude::*;
+ use crate::cid::Type0Font;
+ use crate::generated::{
+     glyph_names, mac_expert, mac_os_roman, mac_roman, standard, tex_glyph_names, win_ansi,
+@@ -33,14 +55,13 @@
+ use kurbo::{BezPath, Vec2};
+ use outline::OutlineFont;
+ use program::FontProgram;
+-use rustc_hash::FxHashMap;
+ use skrifa::ScalerFont;
+-use std::borrow::Cow;
+-use std::cell::RefCell;
+-use std::fmt::Debug;
+-use std::ops::Deref;
+-use std::rc::Rc;
+-use std::sync::Arc;
++use alloc::borrow::Cow;
++use core::cell::RefCell;
++use core::fmt::Debug;
++use core::ops::Deref;
++use alloc::rc::Rc;
++use alloc::sync::Arc;
+ 
+ mod cid;
+ mod generated;
+--- a/hayro-font-0.6.0/src/outline.rs
++++ b/hayro-font-0.6.0/src/outline.rs
+@@ -1,10 +1,11 @@
++use crate::prelude::*;
+ use crate::CharCode;
+ use crate::cid::Type0Font;
+ use crate::program::FontProgram;
+ use crate::true_type::TrueTypeFont;
+ use crate::type1::Type1Font;
+ use hayro_cmap::BfString;
+-use std::rc::Rc;
++use alloc::rc::Rc;
+ 
+ /// The data and metadata of an outline font.
+ #[derive(Clone)]
+--- a/hayro-font-0.6.0/src/program/mod.rs
++++ b/hayro-font-0.6.0/src/program/mod.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::FontData;
+ use crate::GlyphId;
+ use crate::{HintingCache, UNITS_PER_EM};
+@@ -12,10 +13,10 @@
+     DrawMemory, Font, GlyphSource, GlyphSourceOrder, HintOptions, OutlineSource, RasterTarget,
+     ScalerFont, Tag,
+ };
+-use std::fmt::{Debug, Formatter};
+-use std::hash::{Hash, Hasher};
+-use std::ops::Range;
+-use std::sync::Arc;
++use core::fmt::{Debug, Formatter};
++use core::hash::{Hash, Hasher};
++use core::ops::Range;
++use alloc::sync::Arc;
+ 
+ mod pen;
+ 
+@@ -240,7 +241,7 @@
+ }
+ 
+ impl Debug for FontProgram {
+-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
++    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
+         write!(f, "FontProgram {{ .. }}")
+     }
+ }
+@@ -341,7 +342,7 @@
+     }
+ 
+     let sid = cff.charset()?.string_id(glyph)?;
+-    std::str::from_utf8(cff.string(sid)?).ok()
++    core::str::from_utf8(cff.string(sid)?).ok()
+ }
+ 
+ pub(crate) fn content_hash(data: &[u8], index: u32) -> u128 {
+--- a/hayro-font-0.6.0/src/standard_font.rs
++++ b/hayro-font-0.6.0/src/standard_font.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::GlyphId;
+ use crate::ProgramLoader;
+ use crate::generated::{glyph_names, metrics, standard, symbol, zapf_dings};
+@@ -11,7 +12,7 @@
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::Name;
+ use hayro_syntax::object::dict::keys::{BASE_FONT, FONT_DESC, FONT_WEIGHT, ITALIC_ANGLE};
+-use rustc_hash::FxHashMap;
++use crate::FxHashMap;
+ 
+ /// The 14 standard fonts of PDF.
+ #[derive(Copy, Clone, Debug, Hash)]
+@@ -70,7 +71,7 @@
+     /// Return the embedded substitute font data and its collection index for the standard font.
+     #[cfg(feature = "embed-fonts")]
+     pub fn get_font_data(&self) -> (crate::FontData, u32) {
+-        use std::sync::Arc;
++        use alloc::sync::Arc;
+ 
+         let data = match self {
+             Self::Helvetica => &include_bytes!("../assets/FoxitSans.pfb")[..],
+@@ -214,7 +215,7 @@
+             fallback,
+             encoding,
+         };
+-        kind.code_to_glyph = Box::new(std::array::from_fn(|code| kind.lookup_glyph(code as u8)));
++        kind.code_to_glyph = Box::new(core::array::from_fn(|code| kind.lookup_glyph(code as u8)));
+ 
+         Some(kind)
+     }
+--- a/hayro-font-0.6.0/src/true_type.rs
++++ b/hayro-font-0.6.0/src/true_type.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::FontLoader;
+ use crate::GlyphId;
+ use crate::generated::{glyph_names, mac_os_roman, mac_roman, standard};
+@@ -14,8 +15,8 @@
+ use hayro_syntax::object::Object;
+ use hayro_syntax::object::Stream;
+ use hayro_syntax::object::dict::keys::*;
+-use rustc_hash::FxHashMap;
+-use std::ops::Deref;
++use crate::FxHashMap;
++use core::ops::Deref;
+ 
+ #[derive(Debug)]
+ pub(crate) struct TrueTypeFont {
+@@ -218,7 +219,7 @@
+         };
+         let base_font = kind.base_font.clone();
+         let subtables = base_font.cmap_subtables();
+-        kind.code_to_glyph = Box::new(std::array::from_fn(|code| {
++        kind.code_to_glyph = Box::new(core::array::from_fn(|code| {
+             kind.lookup_glyph(code as u8, &subtables)
+         }));
+ 
+--- a/hayro-font-0.6.0/src/type1.rs
++++ b/hayro-font-0.6.0/src/type1.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::GlyphId;
+ use crate::program::FontProgram;
+ use crate::standard_font::{StandardFont, StandardKind, select_standard_font};
+@@ -10,7 +11,7 @@
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::Stream;
+ use hayro_syntax::object::dict::keys::{FONT_DESC, FONT_FILE, FONT_FILE3};
+-use rustc_hash::FxHashMap;
++use crate::FxHashMap;
+ 
+ #[derive(Debug)]
+ pub(crate) struct Type1Font(Kind, Option<CMap>);
+--- a/hayro-font-0.6.0/src/type3.rs
++++ b/hayro-font-0.6.0/src/type3.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::GlyphId;
+ use crate::true_type::{Width, read_encoding, read_widths};
+ use crate::util::{CacheKey, hash128};
+@@ -7,8 +8,8 @@
+ use hayro_syntax::object::Stream;
+ use hayro_syntax::object::dict::keys::{CHAR_PROCS, FONT_MATRIX, RESOURCES};
+ use kurbo::Affine;
+-use rustc_hash::FxHashMap;
+-use std::rc::Rc;
++use crate::FxHashMap;
++use alloc::rc::Rc;
+ 
+ /// A glyph of a Type 3 font, defined by a content stream of the font.
+ #[derive(Clone, Debug)]
+--- a/hayro-font-0.6.0/src/util.rs
++++ b/hayro-font-0.6.0/src/util.rs
+@@ -1,6 +1,6 @@
+ use hayro_syntax::object::{Dict, Stream};
+ use siphasher::sip128::{Hasher128, SipHasher13};
+-use std::hash::Hash;
++use core::hash::Hash;
+ 
+ pub(crate) fn hash128<T: Hash + ?Sized>(value: &T) -> u128 {
+     let mut state = SipHasher13::new();
