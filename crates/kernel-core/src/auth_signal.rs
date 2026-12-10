@@ -3,7 +3,7 @@
 //! `0x93 AUTH_SIGNAL(kind, session_epoch)`, pure so the host tests it.
 //!
 //! Authority comes only from the kernel's launch record of the AUTH role
-//! (slot 8) and the Key Service (slot 1), never from an argument. Each latch is
+//! ([`auth_slot`]) and the Key Service (slot 1), never from an argument. Each latch is
 //! one-shot per lock epoch, cleared on LOCK and on exit/restart of the
 //! principal that set it, expires on the monotonic scheduler tick (never the
 //! RTC), and is never readable by any process. T5f-1 consumes the E1
@@ -18,8 +18,15 @@ pub const NOT_AUTHENTICATED: i64 = -28;
 pub const INVALID: i64 = -22;
 /// Epoch query from a caller that is neither AUTH nor the Key Service.
 pub const NOT_PRINCIPAL: i64 = -1;
-/// AUTH role slot (K slot delivery c7581384748).
-pub const AUTH_SLOT: usize = 8;
+/// The fixed window-session roles occupy slots 0..FIXED_ROLES (K slot map,
+/// #614 c7581743490).
+pub const FIXED_ROLES: usize = 8;
+/// AUTH role slot: after the fixed roles and, when the profile has it, the
+/// resident network service. The kernel passes the result to [`AuthSignal::new`];
+/// no component uses a literal AUTH slot.
+pub const fn auth_slot(with_net: bool) -> usize {
+    FIXED_ROLES + with_net as usize
+}
 /// Key Service slot (KEY), unchanged.
 pub const KEY_SLOT: usize = 1;
 /// `kind` values of 0x93.
@@ -63,6 +70,8 @@ impl Latch {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AuthSignal {
+    /// AUTH role slot of this profile, fixed at construction.
+    auth_slot: usize,
     epoch: u64,
     /// Launch-recorded pids of AUTH (index 0) and KEY (index 1).
     principals: [Option<u64>; 2],
@@ -70,15 +79,10 @@ pub struct AuthSignal {
     e2: Latch,
 }
 
-impl Default for AuthSignal {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl AuthSignal {
-    pub const fn new() -> Self {
+    pub const fn new(auth_slot: usize) -> Self {
         Self {
+            auth_slot,
             epoch: 1,
             principals: [None, None],
             e1: Latch::Empty,
@@ -86,24 +90,24 @@ impl AuthSignal {
         }
     }
 
-    fn index(slot: usize) -> Option<usize> {
-        match slot {
-            AUTH_SLOT => Some(0),
-            KEY_SLOT => Some(1),
-            _ => None,
+    fn index(&self, slot: usize) -> Option<usize> {
+        if slot == self.auth_slot {
+            Some(0)
+        } else if slot == KEY_SLOT {
+            Some(1)
+        } else {
+            None
         }
     }
 
     fn is(&self, slot: usize, c: Caller) -> bool {
-        c.slot == slot
-            && c.live
-            && Self::index(slot).and_then(|i| self.principals[i]) == Some(c.pid)
+        c.slot == slot && c.live && self.index(slot).and_then(|i| self.principals[i]) == Some(c.pid)
     }
 
     /// Kernel launch path: binds the role of `slot` to this fresh pid. A new
     /// instance never inherits an unconsumed latch.
     pub fn launched(&mut self, slot: usize, pid: u64) {
-        if let Some(i) = Self::index(slot) {
+        if let Some(i) = self.index(slot) {
             self.principals[i] = Some(pid);
             self.retire_latch(slot);
         }
@@ -112,14 +116,14 @@ impl AuthSignal {
     /// Kernel teardown path (exit, fault, kill, restart): unbinds the role and
     /// drops its unconsumed latch.
     pub fn retired(&mut self, slot: usize) {
-        if let Some(i) = Self::index(slot) {
+        if let Some(i) = self.index(slot) {
             self.principals[i] = None;
             self.retire_latch(slot);
         }
     }
 
     fn retire_latch(&mut self, slot: usize) {
-        if slot == AUTH_SLOT {
+        if slot == self.auth_slot {
             self.e1.drop_unconsumed();
         } else {
             self.e2.drop_unconsumed();
@@ -141,8 +145,8 @@ impl AuthSignal {
             return INVALID;
         }
         let principal = match kind {
-            QUERY => self.is(AUTH_SLOT, c) || self.is(KEY_SLOT, c),
-            E1 => self.is(AUTH_SLOT, c),
+            QUERY => self.is(self.auth_slot, c) || self.is(KEY_SLOT, c),
+            E1 => self.is(self.auth_slot, c),
             _ => self.is(KEY_SLOT, c),
         };
         // Authority before the epoch compare: a non-principal learns nothing
@@ -193,6 +197,7 @@ impl AuthSignal {
 mod tests {
     use super::*;
 
+    const AUTH_SLOT: usize = auth_slot(false);
     const AUTH_PID: u64 = 40;
     const KEY_PID: u64 = 2;
     const AUTH: Caller = Caller {
@@ -207,7 +212,7 @@ mod tests {
     };
 
     fn booted() -> AuthSignal {
-        let mut s = AuthSignal::new();
+        let mut s = AuthSignal::new(AUTH_SLOT);
         s.launched(KEY_SLOT, KEY_PID);
         s.launched(AUTH_SLOT, AUTH_PID);
         s
@@ -469,8 +474,35 @@ mod tests {
         }
         assert_eq!(s, before);
         // Unlaunched roles have no principal at all.
-        let mut empty = AuthSignal::new();
+        let mut empty = AuthSignal::new(AUTH_SLOT);
         assert_eq!(empty.signal(AUTH, call(QUERY, 0), 0), NOT_PRINCIPAL);
         assert_eq!(empty.signal(AUTH, call(E1, 1), 0), NOT_AUTHENTICATED);
+    }
+
+    #[test]
+    fn net_profile_moves_auth_after_the_network_service() {
+        assert_eq!(auth_slot(false), 8);
+        assert_eq!(auth_slot(true), 9);
+        let net = auth_slot(true);
+        let mut s = AuthSignal::new(net);
+        // The network service in slot 8 is launched like any process; it never
+        // becomes a principal, even with the pid the AUTH role later gets.
+        s.launched(AUTH_SLOT, AUTH_PID);
+        let at_net = Caller {
+            slot: AUTH_SLOT,
+            pid: AUTH_PID,
+            live: true,
+        };
+        assert_eq!(s.signal(at_net, call(QUERY, 0), 0), NOT_PRINCIPAL);
+        assert_eq!(s.signal(at_net, call(E1, 1), 0), NOT_AUTHENTICATED);
+        s.launched(net, AUTH_PID + 1);
+        let auth = Caller {
+            slot: net,
+            pid: AUTH_PID + 1,
+            live: true,
+        };
+        assert_eq!(s.signal(auth, call(QUERY, 0), 0), 1);
+        assert_eq!(s.signal(auth, call(E1, 1), 5), 0);
+        assert_eq!(s.t5f1(6), 0);
     }
 }

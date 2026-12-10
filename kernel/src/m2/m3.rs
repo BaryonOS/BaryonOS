@@ -899,6 +899,13 @@ extern "C" {
     fn m3_restore();
 }
 
+/// AUTH role slot from the slot map (K, #614 c7581743490): after the eight
+/// fixed roles and, in the net product profile, the network service.
+// shortcut: no net feature on main yet; becomes
+// `auth_slot(cfg!(feature = "native-window-session-net"))` when #998 lands.
+#[cfg(feature = "native-auth-signal")]
+const AUTH_SLOT: usize = kernel_core::auth_signal::auth_slot(false);
+
 #[cfg(feature = "native-display-probe")]
 fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
@@ -1117,7 +1124,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
         #[cfg(feature = "ipc-wait")]
         ptr::addr_of_mut!((*state).wait_metrics).write(wait::Metrics::EMPTY);
         #[cfg(feature = "native-auth-signal")]
-        ptr::addr_of_mut!((*state).auth).write(kernel_core::auth_signal::AuthSignal::new());
+        ptr::addr_of_mut!((*state).auth)
+            .write(kernel_core::auth_signal::AuthSignal::new(AUTH_SLOT));
         #[cfg(feature = "native-smp-m3")]
         {
             ptr::addr_of_mut!((*state).cpu_ticks).write([0; smp::MAX_CPUS]);
@@ -1523,7 +1531,7 @@ impl State {
             assert_eq!(p.count, 67);
         }
         self.processes[slot] = p;
-        // K1: the AUTH (8) and KEY (1) roles bind only here, to the kernel-issued pid.
+        // K1: the AUTH (AUTH_SLOT) and KEY (1) roles bind only here, to the kernel-issued pid.
         #[cfg(feature = "native-auth-signal")]
         self.auth.launched(slot, pid);
         #[cfg(feature = "native-smp-m3")]
