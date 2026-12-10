@@ -52,7 +52,8 @@ def load(path, max_age, now=None):
             raise ValueError("prs/main missing")
         for n, p in snap["prs"].items():
             if not isinstance(p, dict) or any(k not in p for k in REQUIRED) or not isinstance(p["head"], str) \
-                    or len(p["head"]) < 7 or not isinstance(p["failing"], list) or not isinstance(p["draft"], bool):
+                    or len(p["head"]) < 7 or not isinstance(p["failing"], list) or not isinstance(p["draft"], bool) \
+                    or not all(isinstance(c, str) for c in p["failing"]):
                 raise ValueError(f"PR record #{n} incomplete")
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise Fail(2, f"snapshot unreadable: {e}") from None

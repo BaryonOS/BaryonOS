@@ -53,9 +53,10 @@ class OpsStatusTest(unittest.TestCase):
         self.assertEqual(self.run_(["pr", "7", "--max-age", "60"], env)[0], 3)
 
     def test_incomplete_pr_record_fails_closed(self):
-        for bad in ({}, {**PR, "head": None}, {**PR, "failing": "x"}, "x"):
+        for bad in ({}, {**PR, "head": None}, {**PR, "failing": "x"}, {**PR, "failing": [1]}, "x"):
             self.assertEqual(self.run_(["--json", "pr", "7"], self.snap(**{"7": bad}))[0], 2)
             self.assertEqual(self.run_(["queue"], self.snap(**{"7": bad}))[0], 2)
+            self.assertEqual(self.run_(["pr", "7"], self.snap(**{"7": bad}))[0], 2)
 
     def test_missing_pr(self):
         self.assertEqual(self.run_(["pr", "7", "8"], self.snap())[0], 4)
