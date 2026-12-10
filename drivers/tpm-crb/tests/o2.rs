@@ -225,6 +225,18 @@ fn create_srk_sends_the_tcg_template_and_checks_the_returned_public() {
     let mut params = tpm2b(&srk_public(0xa1, 0xb2));
     params.extend_from_slice(&name(0x77));
     assert!(decode(req(), &rsp_h(Some(SRK), &params, &PW_TAIL)).is_err());
+    // The ticket HMAC uses the TPM's context hash: swtpm 0.10.1 sends 64 B
+    // (SHA-512). Empty and longer than 64 B are refused.
+    for (len, ok) in [(64, true), (0, false), (65, false)] {
+        let mut params = tpm2b(&srk_public(0xa1, 0xb2));
+        params.extend_from_slice(&tpm2b(&[0x11; 40]));
+        params.extend_from_slice(&tpm2b(&[0x22; 32]));
+        params.extend_from_slice(&[0x80, 0x21, 0x40, 0, 0, 1]);
+        params.extend_from_slice(&tpm2b(&vec![0x33; len]));
+        params.extend_from_slice(&name(0x77));
+        let r = decode(req(), &rsp_h(Some(SRK), &params, &PW_TAIL));
+        assert_eq!(r.is_ok(), ok, "ticket digest {len} B");
+    }
 }
 
 #[test]

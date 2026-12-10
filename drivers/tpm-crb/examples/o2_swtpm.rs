@@ -1,0 +1,474 @@
+//! O2 round trip of the `codec` against a disposable local swtpm (TEST only).
+//!
+//! Usage: `cargo run --example o2_swtpm -- <swtpm binary> <empty state dir>`.
+//! Every command is encoded and every response decoded by the crate's codec;
+//! the only raw bytes are the swtpm control-channel power cycle. The authValue
+//! and sealed data are fixed public TEST bytes and are never printed. Output:
+//! one `STEP` line per command with the TPM response code, `CHECK` lines for
+//! the asserted outcomes, then `O2:PASS`, or `O2:FAIL:` and exit status 1.
+use nieuw_os_tpm_crb::codec::{
+    self, refusal, Auth, Error, NvDefinition, NvIndex, ObjectHandle, Password, PolicySession,
+    Refusal, Request, Response, Startup, DIGEST, MAX_COMMAND, MAX_PRIVATE, MAX_SEALED,
+    SEALED_PUBLIC,
+};
+use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::process::{Child, Command, ExitCode};
+use std::time::{Duration, Instant};
+
+const AV: [u8; DIGEST] = [0x31; DIGEST];
+const WRONG_AV: [u8; DIGEST] = [0x32; DIGEST];
+const SECRET: [u8; DIGEST] = [0x53; DIGEST];
+const PCRS: u32 = 1 << 7 | 1 << 13;
+// TEST indices for B's lockout question (#1060): empty authValue, ordinary,
+// AUTHREAD | AUTHWRITE, NO_DA clear and set.
+const IDX_DA: u32 = 0x0100_B3D0;
+const IDX_NODA: u32 = 0x0100_B3D1;
+const NV_ATTRIBUTES: u32 = 1 << 2 | 1 << 18;
+const NO_DA: u32 = 1 << 25;
+const RC_RETRY: u32 = 0x922;
+const RC_INITIALIZE: u32 = 0x100;
+const MAX_WRONG: usize = 40;
+
+type Step<T> = Result<T, String>;
+
+struct Tpm {
+    data: UnixStream,
+    ctrl: UnixStream,
+    child: Child,
+}
+
+impl Drop for Tpm {
+    /// swtpm control-channel CMD_SHUTDOWN: a sandbox may refuse signals, and
+    /// a refused kill would leave `wait` blocked.
+    fn drop(&mut self) {
+        let mut result = [0u8; 4];
+        let stopped =
+            self.ctrl.write_all(&[0, 0, 0, 3]).is_ok() && self.ctrl.read_exact(&mut result).is_ok();
+        if !stopped {
+            let _ = self.child.kill();
+        }
+        let _ = self.child.wait();
+    }
+}
+
+fn connect(path: &Path) -> Step<UnixStream> {
+    let start = Instant::now();
+    loop {
+        match UnixStream::connect(path) {
+            Ok(s) => {
+                s.set_read_timeout(Some(Duration::from_secs(10)))
+                    .map_err(|e| e.to_string())?;
+                return Ok(s);
+            }
+            Err(_) if start.elapsed() < Duration::from_secs(5) => {
+                std::thread::sleep(Duration::from_millis(50))
+            }
+            Err(e) => return Err(format!("connect: {e}")),
+        }
+    }
+}
+
+impl Tpm {
+    fn start(binary: &str, dir: &Path) -> Step<Self> {
+        std::fs::create_dir_all(dir.join("state")).map_err(|e| e.to_string())?;
+        let mut child = Command::new(binary)
+            .current_dir(dir)
+            .args([
+                "socket",
+                "--tpm2",
+                "--tpmstate",
+                "dir=state",
+                "--server",
+                "type=unixio,path=o2.sock",
+                "--ctrl",
+                "type=unixio,path=o2-ctrl.sock,mode=0600",
+                "--flags",
+                "not-need-init,startup-clear",
+            ])
+            .spawn()
+            .map_err(|e| format!("swtpm: {e}"))?;
+        let sockets = connect(&dir.join("o2.sock"))
+            .and_then(|data| Ok((data, connect(&dir.join("o2-ctrl.sock"))?)));
+        let (data, ctrl) = match sockets {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(e);
+            }
+        };
+        Ok(Self { data, ctrl, child })
+    }
+
+    /// Raw response to one command, resent on TPM_RC_RETRY (libtpms answers
+    /// the first DA-checked authorization after Startup that way).
+    fn submit(&mut self, command: &[u8]) -> Step<Vec<u8>> {
+        for _ in 0..3 {
+            self.data.write_all(command).map_err(|e| e.to_string())?;
+            let mut response = vec![0u8; 10];
+            self.data
+                .read_exact(&mut response)
+                .map_err(|e| e.to_string())?;
+            let size = u32::from_be_bytes(response[2..6].try_into().unwrap()) as usize;
+            if !(10..=4096).contains(&size) {
+                return Err(format!("response size {size}"));
+            }
+            response.resize(size, 0);
+            self.data
+                .read_exact(&mut response[10..])
+                .map_err(|e| e.to_string())?;
+            if rc(&response) != RC_RETRY {
+                return Ok(response);
+            }
+        }
+        Err("TPM_RC_RETRY three times".into())
+    }
+
+    /// Encode `request`, submit it, print a STEP line and hand the command
+    /// and raw response to `decode`.
+    fn run<T>(
+        &mut self,
+        name: &str,
+        request: Request<'_>,
+        decode: impl FnOnce(&codec::Command<'_>, &[u8]) -> Result<T, Error>,
+    ) -> Step<Result<T, Error>> {
+        let mut buf = [0u8; MAX_COMMAND];
+        let command = codec::encode(request, &mut buf).map_err(|e| format!("{name}: {e:?}"))?;
+        let response = self.submit(command.bytes())?;
+        let out = decode(&command, &response);
+        println!(
+            "STEP {name} cmd={}B rsp={}B rc=0x{:03X} decode={}",
+            command.bytes().len(),
+            response.len(),
+            rc(&response),
+            match &out {
+                Ok(_) => "ok".to_string(),
+                Err(e) => format!("{e:?}"),
+            }
+        );
+        buf.fill(0);
+        // Diagnostics only: never for Unseal, whose response carries the secret.
+        if out.is_err() && !name.starts_with("Unseal") && std::env::var_os("O2_DUMP").is_some() {
+            let hex: String = response.iter().map(|b| format!("{b:02x}")).collect();
+            eprintln!("DUMP {name} {hex}");
+        }
+        Ok(out)
+    }
+
+    fn ok(&mut self, name: &str, request: Request<'_>) -> Step<Response> {
+        self.run(name, request, |c, r| c.decode(r))?
+            .map_err(|e| format!("{name}: {e:?}"))
+    }
+
+    /// swtpm control channel CMD_INIT (power cycle), then TPM2_Startup(Clear).
+    fn power_cycle(&mut self) -> Step<()> {
+        self.ctrl
+            .write_all(&[0, 0, 0, 2, 0, 0, 0, 0])
+            .map_err(|e| e.to_string())?;
+        let mut result = [0u8; 4];
+        self.ctrl
+            .read_exact(&mut result)
+            .map_err(|e| e.to_string())?;
+        if result != [0; 4] {
+            return Err(format!("CMD_INIT result {result:?}"));
+        }
+        let startup = Request::Startup(Startup::Clear);
+        match self.run("Startup(Clear)", startup, |c, r| c.decode(r))? {
+            Ok(_) | Err(Error::Tpm(RC_INITIALIZE)) => Ok(()),
+            Err(e) => Err(format!("Startup: {e:?}")),
+        }
+    }
+
+    fn policy_session(&mut self, name: &str, trial: bool) -> Step<PolicySession> {
+        let nonce = [0x4e; 32];
+        let request = if trial {
+            Request::StartTrialSession {
+                nonce_caller: &nonce,
+            }
+        } else {
+            Request::StartPolicySession {
+                nonce_caller: &nonce,
+            }
+        };
+        match self.ok(name, request)? {
+            Response::Session { handle, .. } => Ok(handle),
+            other => Err(format!("{name}: {other:?}")),
+        }
+    }
+
+    /// PolicyPCR {7,13} (current values), PolicyAuthValue or PolicyPassword,
+    /// then PolicyOR if `or` is given. Returns the first TPM refusal, if any.
+    fn policy_steps(
+        &mut self,
+        session: PolicySession,
+        password: bool,
+        or: Option<&[[u8; DIGEST]]>,
+    ) -> Step<Result<(), Error>> {
+        let pcr = Request::PolicyPcrSet {
+            session,
+            pcrs: PCRS,
+            digest: None,
+        };
+        let auth = if password {
+            ("PolicyPassword", Request::PolicyPassword { session })
+        } else {
+            ("PolicyAuthValue", Request::PolicyAuthValue { session })
+        };
+        let mut steps = vec![("PolicyPCR{7,13}", pcr), auth];
+        if let Some(branches) = or {
+            steps.push(("PolicyOR", Request::PolicyOr { session, branches }));
+        }
+        for (name, request) in steps {
+            if let Err(e) = self.run(name, request, |c, r| c.decode(r))? {
+                return Ok(Err(e));
+            }
+        }
+        Ok(Ok(()))
+    }
+
+    /// Trial policyDigest of `policy_steps`.
+    fn trial(&mut self, password: bool, or: Option<&[[u8; DIGEST]]>) -> Step<[u8; DIGEST]> {
+        let s = self.policy_session("StartAuthSession(trial)", true)?;
+        self.policy_steps(s, password, or)?
+            .map_err(|e| format!("trial policy: {e:?}"))?;
+        let digest = match self.ok("PolicyGetDigest", Request::PolicyGetDigest { session: s })? {
+            Response::PolicyDigest(d) => d,
+            other => return Err(format!("PolicyGetDigest: {other:?}")),
+        };
+        self.ok("FlushContext(trial)", Request::FlushContext { session: s })?;
+        Ok(digest)
+    }
+
+    fn create_srk(&mut self) -> Step<(ObjectHandle, [u8; 34])> {
+        match self.ok(
+            "CreatePrimary(SRK)",
+            Request::CreateSrk { owner_auth: pw() },
+        )? {
+            Response::Object { handle, name } => Ok((handle, name)),
+            other => Err(format!("CreatePrimary: {other:?}")),
+        }
+    }
+
+    fn load(
+        &mut self,
+        name: &str,
+        parent: ObjectHandle,
+        private: &[u8],
+        public: &[u8; SEALED_PUBLIC],
+    ) -> Step<Result<ObjectHandle, Error>> {
+        let request = Request::LoadSealed {
+            parent,
+            private,
+            public,
+        };
+        let out = self.run(name, request, |c, r| c.decode(r))?;
+        Ok(out.and_then(|r| match r {
+            Response::Object { handle, .. } => Ok(handle),
+            _ => Err(Error::Protocol),
+        }))
+    }
+
+    /// Policy session (PolicyPassword branch) and Unseal; the session is
+    /// flushed when any step fails. Unsealed bytes are compared and wiped.
+    fn unseal(
+        &mut self,
+        name: &str,
+        item: ObjectHandle,
+        auth_value: &[u8; DIGEST],
+        branches: &[[u8; DIGEST]],
+    ) -> Step<Result<(), Error>> {
+        let session = self.policy_session("StartAuthSession(policy)", false)?;
+        let mut plain = [0u8; MAX_SEALED];
+        let out = match self.policy_steps(session, true, Some(branches))? {
+            Err(e) => Err(e),
+            Ok(()) => {
+                let request = Request::Unseal {
+                    item,
+                    session,
+                    auth_value,
+                };
+                let out = self.run(name, request, |c, r| c.decode_unsealed(r, &mut plain))?;
+                let matches = matches!(out, Ok(n) if plain[..n] == SECRET);
+                plain.fill(0);
+                if out.is_ok() && !matches {
+                    return Err(format!("{name}: unsealed data differs"));
+                }
+                out.map(drop)
+            }
+        };
+        if out.is_err() {
+            self.ok("FlushContext(policy)", Request::FlushContext { session })?;
+        }
+        Ok(out)
+    }
+}
+
+fn pw() -> Password<'static> {
+    Password::new(&[]).unwrap()
+}
+
+fn rc(response: &[u8]) -> u32 {
+    u32::from_be_bytes(response[6..10].try_into().unwrap())
+}
+
+fn expect_refusal<T>(what: &str, out: Result<T, Error>, want: Refusal) -> Step<u32> {
+    match out {
+        Err(Error::Tpm(rc)) if refusal(rc) == want => {
+            println!("CHECK {what} refused rc=0x{rc:03X} class={want:?}");
+            Ok(rc)
+        }
+        Err(e) => Err(format!("{what}: {e:?}, wanted {want:?}")),
+        Ok(_) => Err(format!("{what}: accepted, wanted {want:?}")),
+    }
+}
+
+fn nv_setup(tpm: &mut Tpm) -> Step<()> {
+    for (index, attributes) in [(IDX_DA, NV_ATTRIBUTES), (IDX_NODA, NV_ATTRIBUTES | NO_DA)] {
+        let index = NvIndex::new(index).unwrap();
+        let public = NvDefinition {
+            index,
+            attributes,
+            auth_policy: None,
+            size: 8,
+        };
+        let define = Request::NvDefineSpace {
+            owner_auth: pw(),
+            public,
+        };
+        tpm.ok("NV_DefineSpace", define)?;
+        let write = Request::NvWrite {
+            index,
+            auth: Auth::Password(pw()),
+            data: &[7; 8],
+            offset: 0,
+        };
+        tpm.ok("NV_Write", write)?;
+    }
+    Ok(())
+}
+
+fn nv_read_rc(tpm: &mut Tpm, index: u32) -> Step<u32> {
+    let request = Request::NvRead {
+        index: NvIndex::new(index).unwrap(),
+        auth: pw(),
+        size: 8,
+        offset: 0,
+    };
+    match tpm.run("NV_Read", request, |c, r| c.decode(r))? {
+        Ok(_) => Ok(0),
+        Err(Error::Tpm(rc)) => Ok(rc),
+        Err(e) => Err(format!("NV_Read: {e:?}")),
+    }
+}
+
+fn extend13(tpm: &mut Tpm, fill: u8) -> Step<()> {
+    let request = Request::PcrExtend {
+        pcr: 13,
+        auth: pw(),
+        digest: &[fill; DIGEST],
+    };
+    tpm.ok("PCR_Extend(13)", request).map(drop)
+}
+
+fn o2(tpm: &mut Tpm) -> Step<()> {
+    let (srk, srk_name) = tpm.create_srk()?;
+    nv_setup(tpm)?;
+    // PCR 13 at its reset value stands for the "open" state.
+    let open = tpm.trial(false, None)?;
+    if tpm.trial(true, None)? != open {
+        return Err("PolicyPassword digest differs from PolicyAuthValue".into());
+    }
+    println!("CHECK PolicyPassword digest equals PolicyAuthValue digest");
+    extend13(tpm, 0xc1)?;
+    let closed = tpm.trial(false, None)?;
+    let branches = [closed, open];
+    let policy = tpm.trial(false, Some(&branches))?;
+    let (mut private, mut public) = ([0u8; MAX_PRIVATE], [0u8; SEALED_PUBLIC]);
+    let request = Request::CreateSealed {
+        parent: srk,
+        auth_value: &AV,
+        auth_policy: &policy,
+        data: &SECRET,
+    };
+    let len = tpm
+        .run("Create(sealed)", request, |c, r| {
+            c.decode_create(r, &mut private, &mut public)
+        })?
+        .map_err(|e| format!("Create: {e:?}"))?;
+    let private = &private[..len];
+    println!("CHECK Create returned a {len} B private area and the sent template");
+    let item = tpm
+        .load("Load(sealed)", srk, private, &public)?
+        .map_err(|e| format!("Load: {e:?}"))?;
+    tpm.unseal("Unseal(closed)", item, &AV, &branches)?
+        .map_err(|e| format!("Unseal closed: {e:?}"))?;
+    println!("CHECK Unseal in the closed state returned the sealed data");
+    let wrong = tpm.unseal("Unseal(wrong authValue)", item, &WRONG_AV, &branches)?;
+    expect_refusal("wrong authValue", wrong, Refusal::AuthFail)?;
+    let mut tampered = private.to_vec();
+    *tampered.last_mut().unwrap() ^= 1;
+    let loaded = tpm.load("Load(tampered)", srk, &tampered, &public)?;
+    expect_refusal("tampered private area", loaded, Refusal::Integrity)?;
+    extend13(tpm, 0xc2)?;
+    match tpm.unseal("Unseal(neither state)", item, &AV, &branches)? {
+        Err(Error::Tpm(rc)) => println!("CHECK neither PCR state refused rc=0x{rc:03X}"),
+        other => return Err(format!("neither state: {other:?}")),
+    }
+    // TPM Reset: PCR 13 back to its reset value (open), transient objects gone.
+    tpm.power_cycle()?;
+    let (srk, name_again) = tpm.create_srk()?;
+    if name_again != srk_name {
+        return Err("SRK name changed across a TPM Reset".into());
+    }
+    println!("CHECK SRK name is stable across a TPM Reset");
+    let item = tpm
+        .load("Load(after reset)", srk, private, &public)?
+        .map_err(|e| format!("Load after reset: {e:?}"))?;
+    tpm.unseal("Unseal(open)", item, &AV, &branches)?
+        .map_err(|e| format!("Unseal open: {e:?}"))?;
+    println!("CHECK Unseal in the open state returned the sealed data");
+    // Dictionary-attack lockout through wrong authValues.
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        match tpm.unseal("Unseal(wrong authValue)", item, &WRONG_AV, &branches)? {
+            Err(Error::Tpm(rc)) if refusal(rc) == Refusal::Lockout => break,
+            Err(Error::Tpm(rc)) if refusal(rc) == Refusal::AuthFail && tries < MAX_WRONG => {}
+            other => return Err(format!("lockout loop at {tries}: {other:?}")),
+        }
+    }
+    println!("CHECK lockout reached after {tries} further wrong-authValue attempts");
+    let right = tpm.unseal("Unseal(right authValue, lockout)", item, &AV, &branches)?;
+    expect_refusal("correct authValue during lockout", right, Refusal::Lockout)?;
+    let da = nv_read_rc(tpm, IDX_DA)?;
+    let noda = nv_read_rc(tpm, IDX_NODA)?;
+    println!("CHECK lockout: empty-auth NV_Read, NO_DA clear: rc=0x{da:03X}");
+    println!("CHECK lockout: empty-auth NV_Read, NO_DA set: rc=0x{noda:03X}");
+    if noda != 0 {
+        return Err("NO_DA index unreadable during lockout".into());
+    }
+    tpm.ok("FlushContext(item)", Request::FlushObject { handle: item })?;
+    tpm.ok("FlushContext(SRK)", Request::FlushObject { handle: srk })?;
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().collect();
+    let [_, binary, dir] = &args[..] else {
+        eprintln!("usage: o2_swtpm <swtpm binary> <empty state dir>");
+        return ExitCode::from(2);
+    };
+    let result = Tpm::start(binary, Path::new(dir)).and_then(|mut tpm| o2(&mut tpm));
+    match result {
+        Ok(()) => {
+            println!("O2:PASS");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            println!("O2:FAIL:{e}");
+            ExitCode::from(1)
+        }
+    }
+}

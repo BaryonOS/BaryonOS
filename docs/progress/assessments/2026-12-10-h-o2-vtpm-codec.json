@@ -5,5 +5,5 @@
   "branch": "h/o2-vtpm-codec-20261210",
   "task": "O2 vTPM codec slice (B decision #564 c7581921528): MAX_COMMAND 512 B and MAX_RESPONSE 1024 B; trial session, PolicyPCR over a PCR set, PolicyAuthValue, PolicyPassword, PolicyOR, PolicyGetDigest, CreatePrimary (TCG ECC P-256 SRK), Create (sealed keyedHash), Load, Unseal and object FlushContext encoders with checked decoders and a response-code classifier in drivers/tpm-crb.",
   "previous_score": 46,
-  "summary": "46/100 unchanged. Host codec tests, target build and unchanged native TPM cases only; the swtpm round trip of the O2 sequence, kernel integration, loader DA parameters and the hardware HMAC path are open, and no criterion is accepted."
+  "summary": "46/100 unchanged. Host codec tests, target build, unchanged native TPM cases and a TEST swtpm round trip of the O2 sequence (docs/verification/o2-vtpm-codec-20261210); kernel integration, loader DA parameters and the hardware HMAC path are open, and no criterion is accepted."
 }

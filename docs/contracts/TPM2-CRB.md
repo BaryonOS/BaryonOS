@@ -249,8 +249,11 @@ The `Create` and `Unseal` responses decode only through
 buffers, written only after every check; `Command::decode` and the CRB
 transport refuse both, like the HAUTH secret read. `refusal` classifies
 `Error::Tpm` codes as `AuthFail`, `Lockout`, `Integrity`, `PolicyFail` or
-`Other`. Host tests in `drivers/tpm-crb/tests/o2.rs`; swtpm acceptance is a
-separate step.
+`Other`; a policy that matches neither `PolicyOR` branch fails at `PolicyOR`
+with TPM_RC_VALUE, not at Unseal. The creation ticket digest is 1..=64 B
+(libtpms uses SHA-512). Host tests in `drivers/tpm-crb/tests/o2.rs`; the
+swtpm round trip `drivers/tpm-crb/examples/o2_swtpm.rs` and its transcript
+are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 
 ## Rollback, boot, updates and privacy
 

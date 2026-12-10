@@ -552,12 +552,13 @@ impl<'a> Reader<'a> {
         }
     }
 }
-/// creationHash (SHA-256) and the owner-hierarchy creation ticket.
+/// creationHash (SHA-256) and the owner-hierarchy creation ticket, whose
+/// HMAC uses the TPM's own context hash (libtpms: SHA-512, 64 B).
 fn creation_tail(r: &mut Reader<'_>) -> Result<(), Error> {
     if r.tpm2b()?.len() != DIGEST
         || r.u16()? != ST_CREATION
         || u32at(r.take(4)?, 0) != RH_OWNER
-        || r.tpm2b()?.len() != DIGEST
+        || !(1..=MAX_DIGEST).contains(&r.tpm2b()?.len())
     {
         return Err(Error::Protocol);
     }
