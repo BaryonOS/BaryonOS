@@ -231,8 +231,8 @@ fn blocked_page_changes_reduce_tiles_but_desktop_and_visibility_changes_are_full
     while damage.next_tile().is_some() {
         tiles += 1;
     }
-    // The compact344px user panel spans18columns and44 tile rows.
-    assert_eq!(tiles, 792);
+    // The user panel, with its "Nieuw profiel" row, spans 18 columns and 46 tile rows.
+    assert_eq!(tiles, 828);
     assert_eq!(
         scene.shell_damage(
             false,

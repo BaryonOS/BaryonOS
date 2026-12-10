@@ -99,7 +99,8 @@ fn discover_tables(
     #[cfg(any(
         feature = "native-acpi-s5",
         feature = "native-system-power",
-        feature = "native-acpi-s3"
+        feature = "native-acpi-s3",
+        feature = "acpi-s5-core"
     ))]
     {
         // A second read-only view of the same copied map: the reader keeps its own.
