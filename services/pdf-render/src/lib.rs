@@ -8,6 +8,8 @@
 
 pub use hayro;
 
+pub mod notice;
+
 use core::num::NonZeroU64;
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::page::Page;
