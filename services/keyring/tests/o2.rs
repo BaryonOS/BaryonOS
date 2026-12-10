@@ -1,11 +1,13 @@
 //! O2 host core, first slice: derivations against independent oracles
 //! (`hkdf` 0.12.4, `sha2` 0.10.9), the hardware session rule, the
-//! recovery-key codec, the domain-2 record formats and the recovery
-//! protector. Deterministic TEST data only; a host test proves the model,
+//! recovery-key codec, the domain-2 record formats, the sealed epoch secret
+//! and the recovery protector. Deterministic TEST data only; a host test proves the model,
 //! not a native run.
 use hkdf::Hkdf;
+use keyring_core::o2::epoch::{self, SEALED_E_BYTES};
 use keyring_core::o2::records::{
-    Approval, Approvals, Blob, Branch, Seal, State, NAME_BYTES, PRIVATE_MAX, PUBLIC_MAX, RECORD_MAX,
+    set_digests, Approval, Approvals, Blob, Branch, Mark, Seal, State, NAME_BYTES, PRIVATE_MAX,
+    PUBLIC_MAX, RECORD_MAX,
 };
 use keyring_core::o2::rk::{RecoveryKey, RkError, TEXT_BYTES};
 use keyring_core::o2::{self, recovery, O2Error, Profile, Session};
@@ -46,6 +48,21 @@ fn derivations_match_independent_hkdf_and_sha256() {
         oracle_hkdf(&salt, &u, &[b"baryon-o2-pak-v1", &acct])
     );
     assert_eq!(
+        *o2::eao_auth(&salt, &u, account),
+        oracle_hkdf(&salt, &u, &[b"baryon-o2-epoch-v1", &acct])
+    );
+    let tss = [6u8; 32];
+    assert_eq!(
+        o2::mark_hash(account, 0x1122, &tss, 0x3344),
+        sha(&[
+            b"baryon-o2-mark-v1",
+            &acct,
+            &0x1122u64.to_le_bytes(),
+            &tss,
+            &0x3344u64.to_le_bytes()
+        ])
+    );
+    assert_eq!(
         *o2::seal_auth(&salt, b"correct horse", account).unwrap(),
         oracle_hkdf(&salt, b"correct horse", &[b"baryon-o2-authvalue-v1", &acct])
     );
@@ -72,6 +89,14 @@ fn derivations_are_separated_and_need_a_user_secret() {
     assert_ne!(
         *o2::pak_auth(&salt, &secret, 1),
         *o2::pak_auth(&salt, &secret, 2)
+    );
+    assert_ne!(
+        *o2::pak_auth(&salt, &secret, 1),
+        *o2::eao_auth(&salt, &secret, 1)
+    );
+    assert_ne!(
+        o2::mark_hash(1, 2, &[3; 32], 4),
+        o2::mark_hash(1, 2, &[3; 32], 5)
     );
     assert_ne!(
         *o2::seal_auth(&salt, b"a", 1).unwrap(),
@@ -191,17 +216,29 @@ fn state() -> State {
     let mut pak_name = [0u8; NAME_BYTES];
     pak_name[..2].copy_from_slice(&[0, 0x0B]);
     pak_name[2..].copy_from_slice(&sha(&[public.as_slice()]));
+    let mut epoch_name = [0x2Au8; NAME_BYTES];
+    epoch_name[..2].copy_from_slice(&[0, 0x0B]);
     State::new(State {
         account: 42,
+        set_seq: 5,
         epoch_index: 0x0100_B320,
+        epoch_name,
         last_epoch: 9,
         generation: 3,
         rk_id: 0xDEAD_BEEF,
         d1_revision: 77,
-        pak_salt: [7; 32],
+        enrol_salt: [7; 32],
         pak_name,
         pak_public: public,
         pak_private: Blob::new(&[0x51; PRIVATE_MAX]).unwrap(),
+        mark: Mark {
+            tss_seq: 12,
+            tss_digest: [0x31; 32],
+            c_m: 9,
+            r: [0x32; 32],
+            s: [0x33; 32],
+        },
+        set_digests: [[0x41; 32], [0x42; 32], [0x43; 32]],
     })
     .unwrap()
 }
@@ -215,6 +252,9 @@ fn seal() -> Seal {
         srk_name,
         blob_public: Blob::new(&[0x61; PUBLIC_MAX]).unwrap(),
         blob_private: Blob::new(&[0x62; PRIVATE_MAX]).unwrap(),
+        eao_public: Blob::new(&[0x63; PUBLIC_MAX]).unwrap(),
+        eao_private: Blob::new(&[0x64; PRIVATE_MAX]).unwrap(),
+        sealed_e: [0x65; SEALED_E_BYTES],
     })
     .unwrap()
 }
@@ -257,6 +297,8 @@ fn records_round_trip_at_their_largest_and_fit_one_kib() {
     let appr_bytes = encoded(|o| a.encode(o));
     assert_eq!(Approvals::decode(&appr_bytes), Ok(a));
     assert_eq!(appr_bytes.len(), 9 + 4 * 141);
+    assert_eq!(bytes.len(), 753);
+    assert_eq!(seal_bytes.len(), 926);
     for len in [bytes.len(), seal_bytes.len(), appr_bytes.len()] {
         assert!(len <= RECORD_MAX);
     }
@@ -306,6 +348,9 @@ fn records_refuse_field_violations() {
     let mut wrong_name = state();
     wrong_name.pak_public = Blob::new(&[0x24; 64]).unwrap();
     assert_eq!(State::new(wrong_name).err(), Some(O2Error::Format));
+    let mut sha1_index = state();
+    sha1_index.epoch_name[1] = 0x04;
+    assert_eq!(State::new(sha1_index).err(), Some(O2Error::Format));
     let mut sha1_srk = seal();
     sha1_srk.srk_name[1] = 0x04;
     assert_eq!(Seal::new(sha1_srk).err(), Some(O2Error::Format));
@@ -409,4 +454,65 @@ fn recovery_seals_use_fresh_salt_and_nonce() {
     assert_ne!(a[23..55], b[23..55], "salt");
     assert_ne!(a[55..79], b[55..79], "nonce");
     assert_ne!(a[79..], b[79..]);
+}
+
+#[test]
+fn a_set_is_complete_only_with_exactly_its_records() {
+    let mut d = drbg();
+    let rk = RecoveryKey::generate(&mut d);
+    let (b, a) = (
+        encoded(|o| seal().encode(o)),
+        encoded(|o| approvals().encode(o)),
+    );
+    let rcv = recovery::seal(42, 7, &rk, &[0x3C; 32], &mut d);
+    let digests = set_digests(&b, &a, &rcv);
+    assert_eq!(digests, [sha(&[&b]), sha(&[&a]), sha(&[&rcv])]);
+    let st = State {
+        set_digests: digests,
+        ..state()
+    };
+    assert_eq!(State::decode(&encoded(|o| st.encode(o))), Ok(st));
+    assert!(st.completes(&b, &a, &rcv));
+    // Records swapped, from the other set, or one byte changed: incomplete.
+    assert!(!st.completes(&a, &b, &rcv));
+    let other = recovery::seal(42, 7, &rk, &[0x3C; 32], &mut d);
+    assert!(!st.completes(&b, &a, &other));
+    let mut changed = b.clone();
+    changed[20] ^= 1;
+    assert!(!st.completes(&changed, &a, &rcv));
+    assert!(!st.completes(&b[..b.len() - 1], &a, &rcv));
+}
+
+#[test]
+fn the_epoch_secret_opens_only_under_its_u_salt_and_account() {
+    let mut d = drbg();
+    let (salt, u, e) = (input32(&mut d), input32(&mut d), input32(&mut d));
+    let sealed = epoch::seal(&salt, &u, 42, &e, &mut d);
+    assert_eq!(*epoch::open(&sealed, &salt, &u, 42).unwrap(), e);
+    // A rotation of `U` re-seals the same `E` under `U'`; the old `U` no longer opens it.
+    let u2 = input32(&mut d);
+    let resealed = epoch::seal(&salt, &u2, 42, &e, &mut d);
+    assert_eq!(*epoch::open(&resealed, &salt, &u2, 42).unwrap(), e);
+    assert_eq!(
+        epoch::open(&resealed, &salt, &u, 42).err(),
+        Some(O2Error::Auth)
+    );
+    let other_salt = input32(&mut d);
+    assert_eq!(
+        epoch::open(&sealed, &other_salt, &u, 42).err(),
+        Some(O2Error::Auth)
+    );
+    assert_eq!(
+        epoch::open(&sealed, &salt, &u, 43).err(),
+        Some(O2Error::Auth)
+    );
+    for bit in 0..SEALED_E_BYTES * 8 {
+        let mut s = sealed;
+        s[bit / 8] ^= 1 << (bit % 8);
+        assert_eq!(
+            epoch::open(&s, &salt, &u, 42).err(),
+            Some(O2Error::Auth),
+            "bit {bit}"
+        );
+    }
 }

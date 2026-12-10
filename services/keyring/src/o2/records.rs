@@ -5,6 +5,7 @@
 //! exactly one encoding. All little-endian; at most [`RECORD_MAX`] bytes.
 //! The TPM blobs are opaque here: the TPM checks them when it loads them.
 
+use super::epoch::SEALED_E_BYTES;
 use super::{sha256, O2Error, DIGEST_BYTES};
 
 pub const RECORD_MAX: usize = 1024;
@@ -46,27 +47,51 @@ impl<const N: usize> Blob<N> {
     }
 }
 
-/// `O2STATE01`. `pak_name` must be the SHA-256 name of `pak_public` (a
-/// marshalled `TPMT_PUBLIC`), so a record cannot pair one PAK's public area
-/// with another key's name.
+/// The high-water mark (ADR item 3.5): the newest completed transition, bound
+/// to the counter value `c_m` at which the operation that wrote it ends, and
+/// the PAK signature over [`super::mark_hash`]. The mark is current only when
+/// `MARK_VERIFY` passes under the set's PAK and `c_m` equals the counter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    pub tss_seq: u64,
+    pub tss_digest: [u8; DIGEST_BYTES],
+    pub c_m: u64,
+    pub r: [u8; 32],
+    pub s: [u8; 32],
+}
+
+/// `O2STATE01`, the publication marker of a slot set (ADR item 6).
+/// `pak_name` must be the SHA-256 name of `pak_public` (a marshalled
+/// `TPMT_PUBLIC`), so a record cannot pair one PAK's public area with another
+/// key's name; `epoch_name` must be a SHA-256 name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
     pub account: u64,
+    /// One above the other set's; the higher complete set is the newer one.
+    pub set_seq: u64,
     pub epoch_index: u32,
+    /// `NV_ReadPublic` name of the written epoch index: recovery compares it
+    /// to tell "TPM changed" from a rollback (ADR item 5).
+    pub epoch_name: [u8; NAME_BYTES],
     pub last_epoch: u64,
     pub generation: u32,
     pub rk_id: u64,
     /// Domain-1 key-state revision this protector set opens; selects between
     /// the A/B slot sets during a rotation of `U` (S answer to #1056, Q3).
     pub d1_revision: u64,
-    /// Enrolment salt of the PAK authValue (an addition to ADR item 6).
-    pub pak_salt: [u8; 32],
+    /// Enrolment salt of the PAK and EAO authValues and of the `E` wrap key.
+    pub enrol_salt: [u8; 32],
     pub pak_name: [u8; NAME_BYTES],
     pub pak_public: Blob<PUBLIC_MAX>,
     pub pak_private: Blob<PRIVATE_MAX>,
+    pub mark: Mark,
+    /// SHA-256 of the exact encoded `O2SEAL02`, `O2APPR01` and `O2RCV01` of the
+    /// same set, in that order ([`set_digests`]).
+    pub set_digests: [[u8; DIGEST_BYTES]; 3],
 }
 
-/// `O2SEAL02`.
+/// `O2SEAL02`: the sealed object, the EAO and `E` sealed under `U`
+/// ([`super::epoch`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Seal {
     pub generation: u32,
@@ -75,6 +100,14 @@ pub struct Seal {
     pub srk_name: [u8; NAME_BYTES],
     pub blob_public: Blob<PUBLIC_MAX>,
     pub blob_private: Blob<PRIVATE_MAX>,
+    pub eao_public: Blob<PUBLIC_MAX>,
+    pub eao_private: Blob<PRIVATE_MAX>,
+    pub sealed_e: [u8; SEALED_E_BYTES],
+}
+
+/// The three set digests of ADR item 6, over the exact encodings.
+pub fn set_digests(seal: &[u8], approvals: &[u8], rcv: &[u8]) -> [[u8; DIGEST_BYTES]; 3] {
+    [sha256(&[seal]), sha256(&[approvals]), sha256(&[rcv])]
 }
 
 /// PCR 13 branch of an approval (ADR item 2).
@@ -134,22 +167,43 @@ impl Approvals {
 
 impl State {
     pub fn new(fields: State) -> Result<Self, O2Error> {
-        if !NV_INDEX.contains(&fields.epoch_index) || fields.pak_name != name(&fields.pak_public) {
+        if !NV_INDEX.contains(&fields.epoch_index)
+            || fields.epoch_name[..2] != SHA256_ALG
+            || fields.pak_name != name(&fields.pak_public)
+        {
             return Err(O2Error::Format);
         }
         Ok(fields)
     }
 
+    /// A set is complete only if this record names exactly these records.
+    /// Integrity and completeness only: authenticity stays with AEAD and the
+    /// TPM policy.
+    pub fn completes(&self, seal: &[u8], approvals: &[u8], rcv: &[u8]) -> bool {
+        self.set_digests == set_digests(seal, approvals, rcv)
+    }
+
     pub fn encode(&self, out: &mut [u8; RECORD_MAX]) -> usize {
         let mut w = Writer::new(out, STATE_MAGIC);
         w.put(&self.account.to_le_bytes());
+        w.put(&self.set_seq.to_le_bytes());
         w.put(&self.epoch_index.to_le_bytes());
+        w.put(&self.epoch_name);
         w.put(&self.last_epoch.to_le_bytes());
         w.put(&self.generation.to_le_bytes());
         w.put(&self.rk_id.to_le_bytes());
         w.put(&self.d1_revision.to_le_bytes());
-        w.put(&self.pak_salt);
+        w.put(&self.enrol_salt);
         w.put(&self.pak_name);
+        let m = &self.mark;
+        w.put(&m.tss_seq.to_le_bytes());
+        w.put(&m.tss_digest);
+        w.put(&m.c_m.to_le_bytes());
+        w.put(&m.r);
+        w.put(&m.s);
+        for digest in &self.set_digests {
+            w.put(digest);
+        }
         w.blob(self.pak_public.as_slice());
         w.blob(self.pak_private.as_slice());
         w.at
@@ -159,13 +213,23 @@ impl State {
         let mut r = Reader::new(data, STATE_MAGIC)?;
         let state = State {
             account: r.u64()?,
+            set_seq: r.u64()?,
             epoch_index: r.u32()?,
+            epoch_name: r.array()?,
             last_epoch: r.u64()?,
             generation: r.u32()?,
             rk_id: r.u64()?,
             d1_revision: r.u64()?,
-            pak_salt: r.array()?,
+            enrol_salt: r.array()?,
             pak_name: r.array()?,
+            mark: Mark {
+                tss_seq: r.u64()?,
+                tss_digest: r.array()?,
+                c_m: r.u64()?,
+                r: r.array()?,
+                s: r.array()?,
+            },
+            set_digests: [r.array()?, r.array()?, r.array()?],
             pak_public: Blob::new(r.blob()?)?,
             pak_private: Blob::new(r.blob()?)?,
         };
@@ -189,6 +253,9 @@ impl Seal {
         w.put(&self.srk_name);
         w.blob(self.blob_public.as_slice());
         w.blob(self.blob_private.as_slice());
+        w.blob(self.eao_public.as_slice());
+        w.blob(self.eao_private.as_slice());
+        w.put(&self.sealed_e);
         w.at
     }
 
@@ -200,6 +267,9 @@ impl Seal {
             srk_name: r.array()?,
             blob_public: Blob::new(r.blob()?)?,
             blob_private: Blob::new(r.blob()?)?,
+            eao_public: Blob::new(r.blob()?)?,
+            eao_private: Blob::new(r.blob()?)?,
+            sealed_e: r.array()?,
         };
         r.end()?;
         Seal::new(seal)
@@ -272,7 +342,7 @@ impl<'a> Writer<'a> {
         w
     }
 
-    // The largest record (O2APPR01, 573 bytes) fits RECORD_MAX by construction.
+    // The largest record (O2SEAL02, 926 bytes) fits RECORD_MAX by construction.
     fn put(&mut self, bytes: &[u8]) {
         self.out[self.at..self.at + bytes.len()].copy_from_slice(bytes);
         self.at += bytes.len();

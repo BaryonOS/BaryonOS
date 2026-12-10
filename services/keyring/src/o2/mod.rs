@@ -1,11 +1,12 @@
 //! O2 host core, first slice (ADR-O2-RECOVERY-20261210, PR #1060): the
 //! derivations, the session rule for hardware profiles, the domain-2 record
-//! formats ([`records`]), the recovery-key codec ([`rk`]) and the recovery
-//! protector ([`recovery`]).
+//! formats ([`records`]), the sealed epoch secret ([`epoch`]), the
+//! recovery-key codec ([`rk`]) and the recovery protector ([`recovery`]).
 //!
 //! Not in this slice: TPM commands, the transition state machine and the
 //! trust-state check. Host tests prove the model, not a native run.
 
+pub mod epoch;
 pub mod records;
 pub mod recovery;
 pub mod rk;
@@ -19,6 +20,8 @@ pub const DIGEST_BYTES: usize = 32;
 pub const POLICY_REF_BYTES: usize = 15;
 
 const PAK_INFO: &[u8] = b"baryon-o2-pak-v1";
+const EPOCH_INFO: &[u8] = b"baryon-o2-epoch-v1";
+const MARK_PREFIX: &[u8] = b"baryon-o2-mark-v1";
 const AUTH_INFO: &[u8] = b"baryon-o2-authvalue-v1";
 const POLICY_REF: &[u8; 11] = b"baryon-o2-u";
 
@@ -43,7 +46,8 @@ pub enum Profile {
     Hardware,
 }
 
-/// The session that carries `U`'s authValue or the PAK authValue.
+/// The session that carries the sealed object's, the PAK's or the EAO's
+/// authValue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Session {
     /// `PolicyPassword`: the authValue crosses the TPM interface in clear.
@@ -53,7 +57,10 @@ pub enum Session {
 }
 
 /// A hardware profile refuses a password session for every use of the sealed
-/// object's or the PAK's authValue; only the TEST vTPM may use one.
+/// object's, the PAK's or the EAO's authValue (`Unseal`, `Sign`,
+/// `PolicySecret`): in clear on the bus, the PAK authValue would let an
+/// observer sign approvals and the EAO authValue would let one advance the
+/// counter. Only the TEST vTPM may use one.
 pub fn check_session(profile: Profile, session: Session) -> Result<(), O2Error> {
     match (profile, session) {
         (Profile::Hardware, Session::Password) => Err(O2Error::PasswordSession),
@@ -65,6 +72,13 @@ pub fn check_session(profile: Profile, session: Session) -> Result<(), O2Error> 
 /// "baryon-o2-pak-v1" ‖ account u64 LE)`. Only a holder of `U` can sign.
 pub fn pak_auth(enrol_salt: &[u8; 32], u: &[u8; 32], account: u64) -> Zeroizing<[u8; 32]> {
     hkdf(enrol_salt, u, PAK_INFO, &account.to_le_bytes())
+}
+
+/// EAO authValue: `HKDF(salt = enrolment salt, IKM = E, info =
+/// "baryon-o2-epoch-v1" ‖ account u64 LE)`. It authorises only the
+/// `PolicySecret` of EPOCH_ADVANCE (ADR item 1).
+pub fn eao_auth(enrol_salt: &[u8; 32], e: &[u8; 32], account: u64) -> Zeroizing<[u8; 32]> {
+    hkdf(enrol_salt, e, EPOCH_INFO, &account.to_le_bytes())
 }
 
 /// Sealed-object authValue: `HKDF(salt, IKM = user secret, info =
@@ -92,6 +106,26 @@ pub fn policy_ref(generation: u32) -> [u8; POLICY_REF_BYTES] {
 /// `aHash = SHA-256(approvedPolicy ‖ policyRef)`.
 pub fn a_hash(approved_policy: &[u8; DIGEST_BYTES], generation: u32) -> [u8; DIGEST_BYTES] {
     sha256(&[approved_policy, &policy_ref(generation)])
+}
+
+/// The digest the PAK signs for the high-water mark (ADR item 3.5):
+/// `SHA-256("baryon-o2-mark-v1" ‖ account u64 LE ‖ tss_seq u64 LE ‖ TSS digest
+/// ‖ c_m u64 LE)`. The prefix and the longer input keep it apart from every
+/// [`a_hash`]. The signature is checked only by the typed `MARK_VERIFY`
+/// kernel request on this boot's PAK handle, never on the host.
+pub fn mark_hash(
+    account: u64,
+    tss_seq: u64,
+    tss_digest: &[u8; DIGEST_BYTES],
+    c_m: u64,
+) -> [u8; DIGEST_BYTES] {
+    sha256(&[
+        MARK_PREFIX,
+        &account.to_le_bytes(),
+        &tss_seq.to_le_bytes(),
+        tss_digest,
+        &c_m.to_le_bytes(),
+    ])
 }
 
 /// `PolicyPCR` digest over the SHA-256 bank selection {7, 13}.
