@@ -1,3 +1,7 @@
+// Only `CoreFloat` is used; std's inherent float methods win when std is in the graph.
+#[cfg(not(feature = "std"))]
+#[allow(unused_imports)]
+use crate::prelude::*;
 use super::ToRgb;
 use hayro_syntax::object::Dict;
 use hayro_syntax::object::dict::keys::{BLACK_POINT, GAMMA, MATRIX, WHITE_POINT};

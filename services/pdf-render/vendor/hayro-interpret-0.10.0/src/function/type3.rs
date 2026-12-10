@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use crate::function::{Function, Interval, interpolate, read_intervals};
 use hayro_syntax::object::Array;
 use hayro_syntax::object::Dict;

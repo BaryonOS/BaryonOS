@@ -2,8 +2,8 @@
 
 use kurbo::{BezPath, PathEl, Rect};
 use siphasher::sip128::{Hasher128, SipHasher13};
-use std::hash::Hash;
-use std::ops::Sub;
+use core::hash::Hash;
+use core::ops::Sub;
 
 const SCALAR_NEARLY_ZERO: f32 = 1.0 / (1 << 8) as f32;
 

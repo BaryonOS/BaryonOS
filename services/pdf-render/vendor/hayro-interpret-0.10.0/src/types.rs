@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use crate::CacheKey;
 use crate::color::Color;
 use crate::pattern::Pattern;
@@ -19,7 +20,12 @@ pub struct ClipPath {
 
 impl CacheKey for ClipPath {
     fn cache_key(&self) -> u128 {
-        hash128(&(&self.path.to_svg(), &self.fill))
+        #[cfg(feature = "std")]
+        let path = self.path.to_svg();
+        // Fork (no_std): `to_svg` needs kurbo/std; the element list is an equally exact key.
+        #[cfg(not(feature = "std"))]
+        let path = format!("{:?}", self.path.elements());
+        hash128(&(&path, &self.fill))
     }
 }
 

@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use hayro_postscript::{Procedure, Scanner, Token};
 use hayro_syntax::object::Stream;
 
@@ -386,8 +387,8 @@ mod tests {
         MAX_PROCEDURE_DEPTH, PostScriptOp, Stack, Type4, execute, parse_procedure,
     };
     use crate::function::{Function, FunctionType, Interval, Repr};
-    use std::f32::consts::LN_10;
-    use std::sync::Arc;
+    use core::f32::consts::LN_10;
+    use alloc::sync::Arc;
 
     fn nested_program(depth: usize) -> Vec<u8> {
         let mut program = "{ true ".repeat(depth - 1);

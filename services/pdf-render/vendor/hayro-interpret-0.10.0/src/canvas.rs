@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use kurbo::{Point, Rect};
 
 pub(crate) struct Canvas {

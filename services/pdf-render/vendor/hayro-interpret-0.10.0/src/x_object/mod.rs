@@ -17,7 +17,7 @@ use hayro_syntax::object::Name;
 use hayro_syntax::object::Stream;
 use hayro_syntax::object::dict::keys::*;
 use hayro_syntax::page::Resources;
-use std::ops::Deref;
+use core::ops::Deref;
 
 pub(crate) enum XObject<'a> {
     FormXObject(FormXObject<'a>),

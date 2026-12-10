@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use crate::canvas::{Canvas, bounds};
 use crate::color::{color_error, lerp_color};
 use crate::encode::EncodedShadingPattern;

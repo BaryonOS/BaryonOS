@@ -1,20 +1,24 @@
+use crate::prelude::*;
 use super::{DecodeContext, decode_context, fix_image_length, unpack_samples};
 use crate::LumaData;
 use crate::function::interpolate;
 use crate::x_object::image::{ImageKind, ImageXObject};
-use std::sync::LazyLock;
-
-static BILEVEL_MASK_LUT: LazyLock<Box<[u64; 256]>> = LazyLock::new(|| {
-    let mut lut = Box::new([0; 256]);
-    for (byte, expanded) in lut.iter_mut().enumerate() {
+// Fork (no_std): a compile-time table instead of a `LazyLock`; same 256 entries in both builds.
+static BILEVEL_MASK_LUT: [u64; 256] = {
+    let mut lut = [0; 256];
+    let mut byte = 0;
+    while byte < 256 {
         let mut pixels = [0; 8];
-        for (bit, pixel) in pixels.iter_mut().enumerate() {
-            *pixel = if byte & (0x80 >> bit) != 0 { 255 } else { 0 };
+        let mut bit = 0;
+        while bit < 8 {
+            pixels[bit] = if byte & (0x80 >> bit) != 0 { 255 } else { 0 };
+            bit += 1;
         }
-        *expanded = u64::from_ne_bytes(pixels);
+        lut[byte] = u64::from_ne_bytes(pixels);
+        byte += 1;
     }
     lut
-});
+};
 
 pub(crate) struct DecodedMask {
     pub(crate) luma: LumaData,
@@ -119,7 +123,7 @@ fn decode_bilevel_mask_data(ctx: &DecodeContext<'_>, should_invert: bool) -> Vec
     let xor_mask = if should_invert { u64::MAX } else { 0 };
     let full_bytes = width / 8;
     let tail_bits = width % 8;
-    let lut = &**BILEVEL_MASK_LUT;
+    let lut = &BILEVEL_MASK_LUT;
     let mut out = Vec::with_capacity(width * height);
     // Buffered because repeated `extend` calls are expensive.
     let mut buffer = [[0; 8]; 32];

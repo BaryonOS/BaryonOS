@@ -1,13 +1,27 @@
+use crate::prelude::*;
 use crate::util::hash128;
 use hayro_syntax::object::{Array, Dict, MaybeRef, Name, Null, ObjRef, Object, Stream};
 use hayro_syntax::page::Resources;
 use kurbo::{Affine, Rect};
-use rustc_hash::FxHashMap;
-use std::any::Any;
+use crate::sync::{FxHashMap, MaybeSendSync};
+#[cfg(not(feature = "std"))]
+use alloc::collections::btree_map::Entry;
+#[cfg(not(feature = "std"))]
+use alloc::rc::Rc as Arc;
+use core::any::Any;
+#[cfg(not(feature = "std"))]
+use core::cell::RefCell as Mutex;
+#[cfg(feature = "std")]
 use std::collections::hash_map::Entry;
+#[cfg(feature = "std")]
 use std::sync::{Arc, Mutex};
 
-type CacheMap = FxHashMap<u128, Option<Box<dyn Any + Send + Sync>>>;
+// Fork (no_std): without std the cache is single-threaded, as in hayro-syntax.
+#[cfg(feature = "std")]
+type CacheValue = Box<dyn Any + Send + Sync>;
+#[cfg(not(feature = "std"))]
+type CacheValue = Box<dyn Any>;
+type CacheMap = FxHashMap<u128, Option<CacheValue>>;
 #[derive(Clone)]
 pub(crate) struct Cache(Arc<Mutex<CacheMap>>);
 
@@ -22,12 +36,22 @@ impl Cache {
         Self(Arc::new(Mutex::new(FxHashMap::default())))
     }
 
-    pub(crate) fn get_or_insert_with<T: Clone + Send + Sync + 'static>(
+    #[cfg(feature = "std")]
+    fn lock(&self) -> std::sync::MutexGuard<'_, CacheMap> {
+        self.0.lock().unwrap()
+    }
+
+    #[cfg(not(feature = "std"))]
+    fn lock(&self) -> core::cell::RefMut<'_, CacheMap> {
+        self.0.borrow_mut()
+    }
+
+    pub(crate) fn get_or_insert_with<T: Clone + MaybeSendSync + 'static>(
         &self,
         id: u128,
         f: impl FnOnce() -> Option<T>,
     ) -> Option<T> {
-        let mut locked = self.0.lock().unwrap();
+        let mut locked = self.lock();
 
         // `get_or_insert_with` would deadlock if the closure accesses the cache.
         match locked.entry(id) {
@@ -38,11 +62,8 @@ impl Cache {
             Entry::Vacant(_) => {
                 drop(locked);
                 let val = f();
-                self.0.lock().unwrap().insert(
-                    id,
-                    val.clone()
-                        .map(|val| Box::new(val) as Box<dyn Any + Send + Sync>),
-                );
+                self.lock()
+                    .insert(id, val.clone().map(|val| Box::new(val) as CacheValue));
 
                 val
             }

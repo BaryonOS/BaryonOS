@@ -1,7 +1,8 @@
+use crate::prelude::*;
 use super::{ColorSpace, ToLuma, ToRgb, U8Lookup};
 use crate::cache::Cache;
 use hayro_syntax::object::{self, Array, Name, Object, Stream};
-use std::borrow::Cow;
+use alloc::borrow::Cow;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Indexed {

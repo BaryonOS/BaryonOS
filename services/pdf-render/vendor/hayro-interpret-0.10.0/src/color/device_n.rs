@@ -1,8 +1,9 @@
+use crate::prelude::*;
 use super::{ColorSpace, ToRgb, U8Lookup, u8_to_f32};
 use crate::cache::Cache;
 use crate::function::{Function, MAX_COMPONENTS};
 use hayro_syntax::object::{Array, Name, Object};
-use rustc_hash::FxHashMap;
+use crate::sync::FxHashMap;
 
 const MAX_CACHED_COLORS: usize = 1 << 18;
 

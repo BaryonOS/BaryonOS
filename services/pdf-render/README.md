@@ -67,11 +67,25 @@ file, so a fork step that drops a module empties the file instead of deleting it
      `skrifa/std` and `skrifa/autohint_shaping`, so the default build keeps
      upstream's feature set. Without it: `std::` paths become `alloc::`/`core::`,
      a crate-private prelude supplies `Vec`/`String`/`Box`/`vec!`/`format!`,
-     float methods come from `kurbo::common::FloatFuncs` (`kurbo/libm`, no new
-     dependency), and `FxHashMap` falls back to `BTreeMap`, the same choice as
-     `hayro-syntax`.
-   - `hayro-interpret`, together with optional `moxcms` (step 2), and `hayro`,
-     together with optional `pic-scale`, follow in separate commits.
+     float methods come from `core_maths::CoreFloat`, and `FxHashMap` falls
+     back to `BTreeMap`, the same choice as `hayro-syntax`. `core_maths` 0.1.1
+     (MIT, over `libm`) is a direct dependency; `skrifa/libm` already brought
+     it into the graph. The first version used `kurbo::common::FloatFuncs`,
+     but kurbo removes that trait as soon as any crate in the graph enables
+     `kurbo/std`, which the still-`std` `hayro` does. Cargo unifies features,
+     so `kurbo/libm`, `libm` and `core_maths` also stay active in the `std`
+     build.
+   - **Done: `hayro-interpret`**, together with optional `moxcms` (step 2). Its
+     `std` feature (default on) carries `moxcms`, `hayro-font/std`,
+     `hayro-syntax/std`, `kurbo/std`, `rustc-hash/std` and `siphasher/std`.
+     The `hayro-font` dependency itself stays at `default-features = false`.
+     Without `std`, in addition to the `hayro-font` pattern: the object cache
+     is `Rc<RefCell<…>>` instead of `Arc<Mutex<…>>` and drops the `Send + Sync`
+     bound, `OnceLock` becomes `OnceCell`, `HashSet` becomes `BTreeSet`, the
+     bilevel mask table is a compile-time `static` in both builds instead of a
+     `LazyLock`, and a clip-path cache key hashes the path elements' `Debug`
+     text, because `BezPath::to_svg` needs `kurbo/std`.
+   - `hayro`, together with optional `pic-scale`, follows in a separate commit.
    From this step on, only the normalised `Cargo.toml` carries dependency
    changes: `Cargo.toml.orig` inherits its dependencies from the upstream
    workspace root, which is not vendored.
@@ -81,6 +95,12 @@ file, so a fork step that drops a module empties the file instead of deleting it
    instead. **This is a rendering difference, not a refactor**: without
    `moxcms`, ICC-based, CMYK and Lab colours are converted by formula instead
    of by profile, so colours differ from upstream Hayro and other viewers.
+   **Done for `moxcms`** (with `hayro-interpret` above): `ICCProfile` cannot be
+   constructed, so every `ICCBased` space falls back to `/Alternate` or the
+   device space with the same number of components; `DeviceCMYK` uses
+   `(255 - c) * (255 - k) / 255` per channel; `Lab` goes to XYZ with the
+   dictionary's white point, a Bradford adaptation to D65 and the sRGB matrix
+   and transfer curve. The `/BlackPoint` is ignored, as upstream does.
    It is registered for B (scope) and U (user-visible meaning) and must be
    listed as a known limit wherever FR-A04 output is shown.
 3. **Done (first fork commit).** `hayro-syntax` is requested without its `std`
@@ -95,6 +115,11 @@ file, so a fork step that drops a module empties the file instead of deleting it
 5. Banded rendering, so a page is rendered in bounded strips, and controlled
    rejection of corrupt or encrypted PDFs; parser isolation and limits stay
    with the PDF process (B's scope on #536).
+6. With the step-4 consumer lockfile, B's C3 inventory covers the `unsafe`
+   code of `simd-adler32`, `zune-jpeg`, `pic-scale`, `vello_cpu`,
+   `fearless_simd` and `bytemuck`. It also lists `siphasher/std` as enabled
+   upstream and inert: `phf_shared` 0.13.1 asks for plain `siphasher = "1.0"`,
+   and `siphasher` has no `cfg(feature = "std")` code outside its tests.
 
 Upstream security fixes are tracked against the commit above; the fork is
 removed once upstream covers these points.
@@ -115,7 +140,10 @@ files are kept byte-identical.
     (file SHA-256 starting `f68d76f2`); there is no separate licence file.
   Without `moxcms` (fork step 2) these profiles are no longer read. Every fork
   commit message states whether the two ICC assets are still linked into the
-  binary (an `include_bytes!` that remains) or removed.
+  binary (an `include_bytes!` that remains) or removed. Since the
+  `hayro-interpret` fork commit, both `include_bytes!` sit behind the `std`
+  feature: a build without `std` links neither profile; the default build
+  still links both.
 - **Only with `embed-fonts`** (off here): the Foxit Type 1 fonts in
   `hayro-font-0.6.0/assets/`, covered by `LICENSE_FOXIT`, the PDFium BSD-3-Clause
   licence verbatim. Its notice is needed only in a build with `embed-fonts`.

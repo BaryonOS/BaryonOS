@@ -19,9 +19,9 @@ use hayro_syntax::object::dict::keys::{ANNOTS, AP, AS, F, N, OC, RECT};
 use hayro_syntax::object::{Array, Dict, Name, Object, Rect, Stream, dict_or_stream};
 use hayro_syntax::page::{Page, Resources};
 use kurbo::{Affine, Point, Shape};
-use rustc_hash::FxHashMap;
+use crate::sync::FxHashMap;
 use smallvec::smallvec;
-use std::sync::Arc;
+use alloc::sync::Arc;
 
 pub(crate) mod path;
 pub(crate) mod stack;

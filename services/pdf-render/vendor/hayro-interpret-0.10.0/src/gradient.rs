@@ -1,5 +1,6 @@
 //! SVG-like gradient approximations of encoded shadings.
 
+use crate::prelude::*;
 use crate::color::{color_error, lerp_color};
 use crate::encode::{EncodedRadialAxialShading, EncodedShadingPattern, RadialAxialParams};
 use crate::shading::ShadingFunction;

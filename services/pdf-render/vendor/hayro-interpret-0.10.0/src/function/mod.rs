@@ -3,6 +3,7 @@ mod type2;
 mod type3;
 mod type4;
 
+use crate::prelude::*;
 use crate::function::type0::Type0;
 use crate::function::type2::Type2;
 use crate::function::type3::Type3;
@@ -10,7 +11,8 @@ use crate::function::type4::Type4;
 use hayro_syntax::object::Dict;
 use hayro_syntax::object::dict::keys::{DOMAIN, FUNCTION_TYPE, RANGE};
 use hayro_syntax::object::{Object, dict_or_stream};
-use std::sync::{Arc, OnceLock};
+use crate::sync::OnceLock;
+use alloc::sync::Arc;
 
 pub(crate) const MAX_COMPONENTS: usize = 32;
 
@@ -241,7 +243,7 @@ impl TransferFunction {
             let mut output = [0.0; MAX_COMPONENTS];
             let output = &mut output[..self.function.num_outputs()];
 
-            std::array::from_fn(|sample| {
+            core::array::from_fn(|sample| {
                 match self.function.eval(&[sample as f32 / 255.0], output) {
                     Some(()) => (output[0] * 255.0 + 0.5) as u8,
                     None => sample as u8,

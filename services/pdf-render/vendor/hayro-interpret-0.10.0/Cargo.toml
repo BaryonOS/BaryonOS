@@ -29,11 +29,20 @@ resolver = "2"
 
 [features]
 default = [
+    "std",
     "embed-fonts",
     "embed-cmaps",
 ]
 embed-cmaps = ["hayro-cmap/embed-cmaps"]
 embed-fonts = ["hayro-font/embed-fonts"]
+std = [
+    "dep:moxcms",
+    "hayro-font/std",
+    "hayro-syntax/std",
+    "kurbo/std",
+    "rustc-hash/std",
+    "siphasher/std",
+]
 
 [lib]
 name = "hayro_interpret"
@@ -49,6 +58,9 @@ path = "examples/extract_images.rs"
 
 [dependencies.bitflags]
 version = "2.10"
+
+[dependencies.core_maths]
+version = "0.1.1"
 
 [dependencies.hayro-cmap]
 version = "0.1.2"
@@ -69,16 +81,21 @@ default-features = false
 
 [dependencies.kurbo]
 version = "0.13.0"
+features = ["libm"]
+default-features = false
 
 [dependencies.moxcms]
 version = "0.8.1"
 features = ["in_place"]
+optional = true
 
 [dependencies.rustc-hash]
 version = "2"
+default-features = false
 
 [dependencies.siphasher]
 version = "1"
+default-features = false
 
 [dependencies.smallvec]
 version = "1"

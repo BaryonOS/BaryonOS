@@ -4,6 +4,7 @@ mod mask;
 pub(crate) use image::{DecodedImage, decode_image};
 pub(crate) use mask::{DecodedMask, decode_mask};
 
+use crate::prelude::*;
 use crate::InterpreterWarning;
 use crate::color::ColorSpace;
 use crate::function::interpolate;
@@ -13,7 +14,7 @@ use hayro_syntax::object::Array;
 use hayro_syntax::object::dict::keys::*;
 use hayro_syntax::object::stream::{FilterResult, ImageColorSpace, ImageDecodeParams};
 use smallvec::SmallVec;
-use std::iter;
+use core::iter;
 
 struct DecodeContext<'a> {
     decoded: FilterResult<'a>,

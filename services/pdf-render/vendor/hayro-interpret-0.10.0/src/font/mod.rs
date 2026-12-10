@@ -1,5 +1,6 @@
 //! Interacting with the different kinds of PDF fonts.
 
+use crate::prelude::*;
 use crate::context::Context;
 use crate::context::InterpreterCache;
 use crate::device::Device;
@@ -10,7 +11,7 @@ use hayro_cmap::{BfString, WritingMode};
 use hayro_syntax::page::Resources;
 use hayro_syntax::xref::XRef;
 use kurbo::{Affine, Rect};
-use std::ops::Deref;
+use core::ops::Deref;
 
 mod type3;
 

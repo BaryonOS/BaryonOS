@@ -93,6 +93,21 @@ class HayroVendor(unittest.TestCase):
             self.assertNotIn('"unsafe"', section, crate)
             self.assertIn("default-features = false", section, crate)
 
+    def test_hayro_interpret_requests_std_and_moxcms_only_through_its_std_feature(self):
+        # Fork commit 3: without `std`, neither hayro-font/std nor moxcms enters the graph.
+        manifest = (BASE / "vendor/hayro-interpret-0.10.0/Cargo.toml").read_text()
+        font = manifest.split("[dependencies.hayro-font]")[1].split("\n[")[0]
+        self.assertNotIn('"std"', font)
+        self.assertIn("default-features = false", font)
+        moxcms = manifest.split("[dependencies.moxcms]")[1].split("\n[")[0]
+        self.assertIn("optional = true", moxcms)
+        features = manifest.split("[features]")[1].split("\n[")[0]
+        default = features.split("default = [")[1].split("]")[0]
+        self.assertIn('"std"', default)
+        std = features.split("std = [")[1].split("]")[0]
+        self.assertIn('"dep:moxcms"', std)
+        self.assertIn('"hayro-font/std"', std)
+
 
 if __name__ == "__main__":
     unittest.main()

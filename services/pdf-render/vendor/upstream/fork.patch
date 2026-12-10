@@ -1,6 +1,37 @@
 --- a/hayro-interpret-0.10.0/Cargo.toml
 +++ b/hayro-interpret-0.10.0/Cargo.toml
-@@ -64,11 +64,7 @@
+@@ -29,11 +29,20 @@
+ 
+ [features]
+ default = [
++    "std",
+     "embed-fonts",
+     "embed-cmaps",
+ ]
+ embed-cmaps = ["hayro-cmap/embed-cmaps"]
+ embed-fonts = ["hayro-font/embed-fonts"]
++std = [
++    "dep:moxcms",
++    "hayro-font/std",
++    "hayro-syntax/std",
++    "kurbo/std",
++    "rustc-hash/std",
++    "siphasher/std",
++]
+ 
+ [lib]
+ name = "hayro_interpret"
+@@ -50,6 +59,9 @@
+ [dependencies.bitflags]
+ version = "2.10"
+ 
++[dependencies.core_maths]
++version = "0.1.1"
++
+ [dependencies.hayro-cmap]
+ version = "0.1.2"
+ default-features = false
+@@ -64,25 +76,26 @@
  
  [dependencies.hayro-syntax]
  version = "0.10.0"
@@ -13,6 +44,25 @@
  default-features = false
  
  [dependencies.kurbo]
+ version = "0.13.0"
++features = ["libm"]
++default-features = false
+ 
+ [dependencies.moxcms]
+ version = "0.8.1"
+ features = ["in_place"]
++optional = true
+ 
+ [dependencies.rustc-hash]
+ version = "2"
++default-features = false
+ 
+ [dependencies.siphasher]
+ version = "1"
++default-features = false
+ 
+ [dependencies.smallvec]
+ version = "1"
 --- a/hayro-interpret-0.10.0/Cargo.toml.orig
 +++ b/hayro-interpret-0.10.0/Cargo.toml.orig
 @@ -13,7 +13,7 @@
@@ -24,6 +74,949 @@
  kurbo = { workspace = true }
  smallvec = { workspace = true }
  moxcms = { workspace = true, features = ["in_place"] }
+--- a/hayro-interpret-0.10.0/src/cache.rs
++++ b/hayro-interpret-0.10.0/src/cache.rs
+@@ -1,13 +1,27 @@
++use crate::prelude::*;
+ use crate::util::hash128;
+ use hayro_syntax::object::{Array, Dict, MaybeRef, Name, Null, ObjRef, Object, Stream};
+ use hayro_syntax::page::Resources;
+ use kurbo::{Affine, Rect};
+-use rustc_hash::FxHashMap;
+-use std::any::Any;
++use crate::sync::{FxHashMap, MaybeSendSync};
++#[cfg(not(feature = "std"))]
++use alloc::collections::btree_map::Entry;
++#[cfg(not(feature = "std"))]
++use alloc::rc::Rc as Arc;
++use core::any::Any;
++#[cfg(not(feature = "std"))]
++use core::cell::RefCell as Mutex;
++#[cfg(feature = "std")]
+ use std::collections::hash_map::Entry;
++#[cfg(feature = "std")]
+ use std::sync::{Arc, Mutex};
+ 
+-type CacheMap = FxHashMap<u128, Option<Box<dyn Any + Send + Sync>>>;
++// Fork (no_std): without std the cache is single-threaded, as in hayro-syntax.
++#[cfg(feature = "std")]
++type CacheValue = Box<dyn Any + Send + Sync>;
++#[cfg(not(feature = "std"))]
++type CacheValue = Box<dyn Any>;
++type CacheMap = FxHashMap<u128, Option<CacheValue>>;
+ #[derive(Clone)]
+ pub(crate) struct Cache(Arc<Mutex<CacheMap>>);
+ 
+@@ -22,12 +36,22 @@
+         Self(Arc::new(Mutex::new(FxHashMap::default())))
+     }
+ 
+-    pub(crate) fn get_or_insert_with<T: Clone + Send + Sync + 'static>(
++    #[cfg(feature = "std")]
++    fn lock(&self) -> std::sync::MutexGuard<'_, CacheMap> {
++        self.0.lock().unwrap()
++    }
++
++    #[cfg(not(feature = "std"))]
++    fn lock(&self) -> core::cell::RefMut<'_, CacheMap> {
++        self.0.borrow_mut()
++    }
++
++    pub(crate) fn get_or_insert_with<T: Clone + MaybeSendSync + 'static>(
+         &self,
+         id: u128,
+         f: impl FnOnce() -> Option<T>,
+     ) -> Option<T> {
+-        let mut locked = self.0.lock().unwrap();
++        let mut locked = self.lock();
+ 
+         // `get_or_insert_with` would deadlock if the closure accesses the cache.
+         match locked.entry(id) {
+@@ -38,11 +62,8 @@
+             Entry::Vacant(_) => {
+                 drop(locked);
+                 let val = f();
+-                self.0.lock().unwrap().insert(
+-                    id,
+-                    val.clone()
+-                        .map(|val| Box::new(val) as Box<dyn Any + Send + Sync>),
+-                );
++                self.lock()
++                    .insert(id, val.clone().map(|val| Box::new(val) as CacheValue));
+ 
+                 val
+             }
+--- a/hayro-interpret-0.10.0/src/canvas.rs
++++ b/hayro-interpret-0.10.0/src/canvas.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use kurbo::{Point, Rect};
+ 
+ pub(crate) struct Canvas {
+--- a/hayro-interpret-0.10.0/src/color/cal_gray.rs
++++ b/hayro-interpret-0.10.0/src/color/cal_gray.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use super::{ToLuma, ToRgb, U8Lookup};
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::dict::keys::{BLACK_POINT, GAMMA, WHITE_POINT};
+--- a/hayro-interpret-0.10.0/src/color/cal_rgb.rs
++++ b/hayro-interpret-0.10.0/src/color/cal_rgb.rs
+@@ -1,3 +1,7 @@
++// Only `CoreFloat` is used; std's inherent float methods win when std is in the graph.
++#[cfg(not(feature = "std"))]
++#[allow(unused_imports)]
++use crate::prelude::*;
+ use super::ToRgb;
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::dict::keys::{BLACK_POINT, GAMMA, MATRIX, WHITE_POINT};
+--- a/hayro-interpret-0.10.0/src/color/device_cmyk.rs
++++ b/hayro-interpret-0.10.0/src/color/device_cmyk.rs
+@@ -1,16 +1,27 @@
+ use super::ToRgb;
++#[cfg(feature = "std")]
+ use super::icc::ICCProfile;
++#[cfg(feature = "std")]
+ use std::sync::LazyLock;
+ 
+ #[derive(Debug, Clone)]
+ pub(crate) struct DeviceCmyk;
+ 
+ impl ToRgb for DeviceCmyk {
++    #[cfg(feature = "std")]
+     fn convert(&self, input: &[u8], output: &mut [u8]) -> Option<()> {
+         CMYK_TRANSFORM.convert(input, output)
+     }
++
++    // Fork (no_std): the CGATS ICC profile needs `moxcms`; convert by formula instead.
++    #[cfg(not(feature = "std"))]
++    fn convert(&self, input: &[u8], output: &mut [u8]) -> Option<()> {
++        cmyk_to_rgb(input, output);
++        Some(())
++    }
+ }
+ 
++#[cfg(feature = "std")]
+ static CMYK_TRANSFORM: LazyLock<ICCProfile> = LazyLock::new(|| {
+     ICCProfile::new(
+         include_bytes!("../../assets/CGATS001Compat-v2-micro.icc"),
+@@ -18,3 +29,27 @@
+     )
+     .unwrap()
+ });
++
++/// Fork (no_std): not colour-managed. `channel = (255 - c) * (255 - k) / 255`, rounded.
++#[cfg(any(test, not(feature = "std")))]
++fn cmyk_to_rgb(input: &[u8], output: &mut [u8]) {
++    for (src, dst) in input.chunks_exact(4).zip(output.chunks_exact_mut(3)) {
++        let k = 255 - u16::from(src[3]);
++        for (channel, &value) in dst.iter_mut().zip(&src[..3]) {
++            *channel = (((255 - u16::from(value)) * k + 127) / 255) as u8;
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::cmyk_to_rgb;
++
++    #[test]
++    fn formula_maps_the_corners() {
++        let input = [0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 255, 0];
++        let mut output = [0; 12];
++        cmyk_to_rgb(&input, &mut output);
++        assert_eq!(output, [255, 255, 255, 0, 0, 0, 0, 255, 255, 255, 255, 0]);
++    }
++}
+--- a/hayro-interpret-0.10.0/src/color/device_n.rs
++++ b/hayro-interpret-0.10.0/src/color/device_n.rs
+@@ -1,8 +1,9 @@
++use crate::prelude::*;
+ use super::{ColorSpace, ToRgb, U8Lookup, u8_to_f32};
+ use crate::cache::Cache;
+ use crate::function::{Function, MAX_COMPONENTS};
+ use hayro_syntax::object::{Array, Name, Object};
+-use rustc_hash::FxHashMap;
++use crate::sync::FxHashMap;
+ 
+ const MAX_CACHED_COLORS: usize = 1 << 18;
+ 
+--- a/hayro-interpret-0.10.0/src/color/indexed.rs
++++ b/hayro-interpret-0.10.0/src/color/indexed.rs
+@@ -1,7 +1,8 @@
++use crate::prelude::*;
+ use super::{ColorSpace, ToLuma, ToRgb, U8Lookup};
+ use crate::cache::Cache;
+ use hayro_syntax::object::{self, Array, Name, Object, Stream};
+-use std::borrow::Cow;
++use alloc::borrow::Cow;
+ 
+ #[derive(Debug, Clone)]
+ pub(crate) struct Indexed {
+--- a/hayro-interpret-0.10.0/src/color/lab.rs
++++ b/hayro-interpret-0.10.0/src/color/lab.rs
+@@ -1,13 +1,24 @@
+ use super::ToRgb;
++#[cfg(feature = "std")]
+ use super::icc::ICCProfile;
++// Only `CoreFloat` is used; std's inherent float methods win when std is in the graph.
++#[cfg(not(feature = "std"))]
++#[allow(unused_imports)]
++use crate::prelude::*;
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::dict::keys::{BLACK_POINT, RANGE, WHITE_POINT};
++#[cfg(feature = "std")]
+ use moxcms::{ColorProfile, Xyzd};
+ 
+ #[derive(Debug, Clone)]
+ pub(crate) struct Lab {
+     pub(super) range: [f32; 4],
++    #[cfg(feature = "std")]
+     profile: ICCProfile,
++    #[cfg(not(feature = "std"))]
++    to_srgb: [[f32; 3]; 3],
++    #[cfg(not(feature = "std"))]
++    white_point: [f32; 3],
+ }
+ 
+ impl Lab {
+@@ -18,26 +29,160 @@
+             .get::<[f32; 4]>(RANGE)
+             .unwrap_or([-100.0, 100.0, -100.0, 100.0]);
+ 
+-        let mut profile =
+-            ColorProfile::new_from_slice(include_bytes!("../../assets/LAB.icc")).ok()?;
+-        profile.white_point = Xyzd::new(
+-            white_point[0] as f64,
+-            white_point[1] as f64,
+-            white_point[2] as f64,
+-        );
++        #[cfg(feature = "std")]
++        let profile = {
++            let mut profile =
++                ColorProfile::new_from_slice(include_bytes!("../../assets/LAB.icc")).ok()?;
++            profile.white_point = Xyzd::new(
++                white_point[0] as f64,
++                white_point[1] as f64,
++                white_point[2] as f64,
++            );
+ 
+-        let profile = ICCProfile::new_from_src_profile(profile, false, 3)?;
++            ICCProfile::new_from_src_profile(profile, false, 3)?
++        };
+ 
+-        Some(Self { range, profile })
++        Some(Self {
++            range,
++            #[cfg(feature = "std")]
++            profile,
++            #[cfg(not(feature = "std"))]
++            to_srgb: xyz_to_linear_srgb(white_point)?,
++            #[cfg(not(feature = "std"))]
++            white_point,
++        })
+     }
+ }
+ 
+ impl ToRgb for Lab {
++    #[cfg(feature = "std")]
+     fn convert(&self, input: &[u8], output: &mut [u8]) -> Option<()> {
+         self.profile.convert(input, output)
+     }
+ 
++    #[cfg(feature = "std")]
+     fn convert_in_place(&self, input: &mut [u8]) -> Option<()> {
+         self.profile.convert_in_place(input)
+     }
++
++    // Fork (no_std): `LAB.icc` needs `moxcms`; convert by formula instead.
++    #[cfg(not(feature = "std"))]
++    fn convert(&self, input: &[u8], output: &mut [u8]) -> Option<()> {
++        lab_to_srgb(&self.to_srgb, self.white_point, input, output);
++        Some(())
++    }
+ }
++
++/// Fork (no_std): the XYZ (relative to `white_point`) to linear sRGB matrix, with a Bradford
++/// adaptation from `white_point` to D65. `None` for a white point that is not positive.
++#[cfg(any(test, not(feature = "std")))]
++fn xyz_to_linear_srgb(white_point: [f32; 3]) -> Option<[[f32; 3]; 3]> {
++    const BRADFORD: [[f32; 3]; 3] = [
++        [0.8951, 0.2664, -0.1614],
++        [-0.7502, 1.7135, 0.0367],
++        [0.0389, -0.0685, 1.0296],
++    ];
++    const BRADFORD_INVERSE: [[f32; 3]; 3] = [
++        [0.986_993, -0.147_054, 0.159_963],
++        [0.432_305, 0.518_360, 0.049_291],
++        [-0.008_529, 0.040_043, 0.968_487],
++    ];
++    // XYZ (D65) to linear sRGB, IEC 61966-2-1.
++    const SRGB: [[f32; 3]; 3] = [
++        [3.240_454, -1.537_139, -0.498_531],
++        [-0.969_266, 1.876_011, 0.041_556],
++        [0.055_643, -0.204_026, 1.057_225],
++    ];
++    const D65: [f32; 3] = [0.950_47, 1.0, 1.088_83];
++
++    if white_point.iter().any(|v| v.is_nan() || *v <= 0.0) {
++        return None;
++    }
++    let apply = |m: &[[f32; 3]; 3], v: [f32; 3]| {
++        [0, 1, 2].map(|r| m[r][0] * v[0] + m[r][1] * v[1] + m[r][2] * v[2])
++    };
++    let multiply =
++        |a: &[[f32; 3]; 3], b: &[[f32; 3]; 3]| [0, 1, 2].map(|r| [0, 1, 2].map(|c| {
++            a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c]
++        }));
++    let source = apply(&BRADFORD, white_point);
++    let target = apply(&BRADFORD, D65);
++    if source.iter().any(|v| v.abs() < f32::EPSILON) {
++        return None;
++    }
++    let scale = [0, 1, 2].map(|r| BRADFORD[r].map(|v| v * target[r] / source[r]));
++    Some(multiply(&SRGB, &multiply(&BRADFORD_INVERSE, &scale)))
++}
++
++/// Fork (no_std): 8-bit Lab (L in 0..=100 scaled to 0..=255, a and b offset by 128) to sRGB.
++#[cfg(any(test, not(feature = "std")))]
++fn lab_to_srgb(to_srgb: &[[f32; 3]; 3], white_point: [f32; 3], input: &[u8], output: &mut [u8]) {
++    const DELTA: f32 = 6.0 / 29.0;
++    let inverse = |t: f32| {
++        if t > DELTA {
++            t * t * t
++        } else {
++            3.0 * DELTA * DELTA * (t - 4.0 / 29.0)
++        }
++    };
++    let encode = |linear: f32| {
++        let linear = linear.clamp(0.0, 1.0);
++        let gamma = if linear <= 0.003_130_8 {
++            12.92 * linear
++        } else {
++            1.055 * linear.powf(1.0 / 2.4) - 0.055
++        };
++        (gamma * 255.0 + 0.5) as u8
++    };
++
++    for (src, dst) in input.chunks_exact(3).zip(output.chunks_exact_mut(3)) {
++        let l = f32::from(src[0]) * 100.0 / 255.0;
++        let a = f32::from(src[1]) - 128.0;
++        let b = f32::from(src[2]) - 128.0;
++        let fy = (l + 16.0) / 116.0;
++        let xyz = [
++            white_point[0] * inverse(fy + a / 500.0),
++            white_point[1] * inverse(fy),
++            white_point[2] * inverse(fy - b / 200.0),
++        ];
++        for (channel, row) in dst.iter_mut().zip(to_srgb) {
++            *channel = encode(row[0] * xyz[0] + row[1] * xyz[1] + row[2] * xyz[2]);
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{lab_to_srgb, xyz_to_linear_srgb};
++
++    const D50: [f32; 3] = [0.9642, 1.0, 0.8249];
++    const D65: [f32; 3] = [0.950_47, 1.0, 1.088_83];
++
++    fn convert(white_point: [f32; 3], lab: [u8; 3]) -> [u8; 3] {
++        let mut out = [0; 3];
++        lab_to_srgb(&xyz_to_linear_srgb(white_point).unwrap(), white_point, &lab, &mut out);
++        out
++    }
++
++    #[test]
++    fn white_and_black_map_to_white_and_black_for_d50_and_d65() {
++        for white_point in [D50, D65] {
++            for (channel, expected) in convert(white_point, [255, 128, 128]).iter().zip([255; 3]) {
++                assert!(channel.abs_diff(expected) <= 1, "{white_point:?}");
++            }
++            assert_eq!(convert(white_point, [0, 128, 128]), [0, 0, 0]);
++        }
++    }
++
++    #[test]
++    fn positive_a_is_reddish() {
++        let [r, g, b] = convert(D50, [128, 200, 128]);
++        assert!(r > g && r > b);
++    }
++
++    #[test]
++    fn a_non_positive_white_point_is_refused() {
++        assert!(xyz_to_linear_srgb([0.0, 1.0, 1.0]).is_none());
++        assert!(xyz_to_linear_srgb([f32::NAN, 1.0, 1.0]).is_none());
++    }
++}
+--- a/hayro-interpret-0.10.0/src/color/mod.rs
++++ b/hayro-interpret-0.10.0/src/color/mod.rs
+@@ -6,12 +6,54 @@
+ mod device_gray;
+ mod device_n;
+ mod device_rgb;
++#[cfg(feature = "std")]
+ mod icc;
++#[cfg(not(feature = "std"))]
++mod icc {
++    //! Fork (no_std): no ICC colour management without `moxcms`. `new` always fails, so every
++    //! `ICCBased` colour space falls back to `/Alternate` or the N-component device space.
++    use super::{ToLuma, ToRgb};
++
++    /// Uninhabited: no ICC profile can exist without `std`.
++    #[derive(Debug, Clone)]
++    pub(crate) enum ICCProfile {}
++
++    impl ICCProfile {
++        pub(super) fn new(_profile: &[u8], _number_components: usize) -> Option<Self> {
++            None
++        }
++
++        pub(super) fn number_components(&self) -> usize {
++            match *self {}
++        }
++
++        pub(super) fn is_srgb(&self) -> bool {
++            match *self {}
++        }
++
++        pub(super) fn is_lab(&self) -> bool {
++            match *self {}
++        }
++    }
++
++    impl ToRgb for ICCProfile {
++        fn convert(&self, _input: &[u8], _output: &mut [u8]) -> Option<()> {
++            match *self {}
++        }
++    }
++
++    impl ToLuma for ICCProfile {
++        fn to_luma(&self, _input: &mut [u8]) -> Option<()> {
++            match *self {}
++        }
++    }
++}
+ mod indexed;
+ mod lab;
+ mod pattern;
+ mod separation;
+ 
++use crate::prelude::*;
+ use self::cal_gray::CalGray;
+ use self::cal_rgb::CalRgb;
+ use self::device_cmyk::DeviceCmyk;
+@@ -30,8 +72,9 @@
+ use hayro_syntax::object::Stream;
+ use hayro_syntax::object::dict::keys::*;
+ use smallvec::{SmallVec, smallvec};
+-use std::ops::Deref;
+-use std::sync::{Arc, OnceLock};
++use core::ops::Deref;
++use crate::sync::OnceLock;
++use alloc::sync::Arc;
+ 
+ const MAX_COLOR_SPACE_DEPTH: u8 = 32;
+ 
+@@ -47,8 +90,8 @@
+     }
+ }
+ 
+-impl<T> std::fmt::Debug for U8Lookup<T> {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++impl<T> core::fmt::Debug for U8Lookup<T> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+         f.write_str("U8Lookup")
+     }
+ }
+--- a/hayro-interpret-0.10.0/src/color/separation.rs
++++ b/hayro-interpret-0.10.0/src/color/separation.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use super::{ColorSpace, ToRgb, U8Lookup, u8_to_f32};
+ use crate::cache::Cache;
+ use crate::function::{Function, MAX_COMPONENTS};
+--- a/hayro-interpret-0.10.0/src/context.rs
++++ b/hayro-interpret-0.10.0/src/context.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::cache::{Cache, CacheKey};
+ use crate::color::{Color, ColorSpace};
+ use crate::convert::convert_transform;
+--- a/hayro-interpret-0.10.0/src/encode.rs
++++ b/hayro-interpret-0.10.0/src/encode.rs
+@@ -1,5 +1,6 @@
+ //! Encoding shading patterns for easy sampling.
+ 
++use crate::prelude::*;
+ use crate::canvas::Canvas;
+ use crate::color::{AlphaColor, ColorSpace};
+ use crate::function::MAX_COMPONENTS;
+@@ -11,7 +12,7 @@
+ use crate::shading::{ShadingFunction, ShadingType};
+ use crate::util::x_y_advances;
+ use kurbo::{Affine, Point, Rect};
+-use std::sync::Arc;
++use alloc::sync::Arc;
+ 
+ /// A shading pattern that was encoded so it can be sampled.
+ #[derive(Clone, Debug)]
+--- a/hayro-interpret-0.10.0/src/font/mod.rs
++++ b/hayro-interpret-0.10.0/src/font/mod.rs
+@@ -1,5 +1,6 @@
+ //! Interacting with the different kinds of PDF fonts.
+ 
++use crate::prelude::*;
+ use crate::context::Context;
+ use crate::context::InterpreterCache;
+ use crate::device::Device;
+@@ -10,7 +11,7 @@
+ use hayro_syntax::page::Resources;
+ use hayro_syntax::xref::XRef;
+ use kurbo::{Affine, Rect};
+-use std::ops::Deref;
++use core::ops::Deref;
+ 
+ mod type3;
+ 
+--- a/hayro-interpret-0.10.0/src/function/mod.rs
++++ b/hayro-interpret-0.10.0/src/function/mod.rs
+@@ -3,6 +3,7 @@
+ mod type3;
+ mod type4;
+ 
++use crate::prelude::*;
+ use crate::function::type0::Type0;
+ use crate::function::type2::Type2;
+ use crate::function::type3::Type3;
+@@ -10,7 +11,8 @@
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::dict::keys::{DOMAIN, FUNCTION_TYPE, RANGE};
+ use hayro_syntax::object::{Object, dict_or_stream};
+-use std::sync::{Arc, OnceLock};
++use crate::sync::OnceLock;
++use alloc::sync::Arc;
+ 
+ pub(crate) const MAX_COMPONENTS: usize = 32;
+ 
+@@ -241,7 +243,7 @@
+             let mut output = [0.0; MAX_COMPONENTS];
+             let output = &mut output[..self.function.num_outputs()];
+ 
+-            std::array::from_fn(|sample| {
++            core::array::from_fn(|sample| {
+                 match self.function.eval(&[sample as f32 / 255.0], output) {
+                     Some(()) => (output[0] * 255.0 + 0.5) as u8,
+                     None => sample as u8,
+--- a/hayro-interpret-0.10.0/src/function/type0.rs
++++ b/hayro-interpret-0.10.0/src/function/type0.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::function::{Interval, MAX_COMPONENTS, read_intervals};
+ use hayro_syntax::bit_reader::BitReader;
+ use hayro_syntax::object::Array;
+--- a/hayro-interpret-0.10.0/src/function/type2.rs
++++ b/hayro-interpret-0.10.0/src/function/type2.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::Number;
+ use hayro_syntax::object::dict::keys::{C0, C1, N};
+--- a/hayro-interpret-0.10.0/src/function/type3.rs
++++ b/hayro-interpret-0.10.0/src/function/type3.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::function::{Function, Interval, interpolate, read_intervals};
+ use hayro_syntax::object::Array;
+ use hayro_syntax::object::Dict;
+--- a/hayro-interpret-0.10.0/src/function/type4.rs
++++ b/hayro-interpret-0.10.0/src/function/type4.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use hayro_postscript::{Procedure, Scanner, Token};
+ use hayro_syntax::object::Stream;
+ 
+@@ -386,8 +387,8 @@
+         MAX_PROCEDURE_DEPTH, PostScriptOp, Stack, Type4, execute, parse_procedure,
+     };
+     use crate::function::{Function, FunctionType, Interval, Repr};
+-    use std::f32::consts::LN_10;
+-    use std::sync::Arc;
++    use core::f32::consts::LN_10;
++    use alloc::sync::Arc;
+ 
+     fn nested_program(depth: usize) -> Vec<u8> {
+         let mut program = "{ true ".repeat(depth - 1);
+--- a/hayro-interpret-0.10.0/src/function_shading.rs
++++ b/hayro-interpret-0.10.0/src/function_shading.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::canvas::{Canvas, bounds};
+ use crate::color::{color_error, lerp_color};
+ use crate::encode::EncodedShadingPattern;
+--- a/hayro-interpret-0.10.0/src/gradient.rs
++++ b/hayro-interpret-0.10.0/src/gradient.rs
+@@ -1,5 +1,6 @@
+ //! SVG-like gradient approximations of encoded shadings.
+ 
++use crate::prelude::*;
+ use crate::color::{color_error, lerp_color};
+ use crate::encode::{EncodedRadialAxialShading, EncodedShadingPattern, RadialAxialParams};
+ use crate::shading::ShadingFunction;
+--- a/hayro-interpret-0.10.0/src/interpret/mod.rs
++++ b/hayro-interpret-0.10.0/src/interpret/mod.rs
+@@ -19,9 +19,9 @@
+ use hayro_syntax::object::{Array, Dict, Name, Object, Rect, Stream, dict_or_stream};
+ use hayro_syntax::page::{Page, Resources};
+ use kurbo::{Affine, Point, Shape};
+-use rustc_hash::FxHashMap;
++use crate::sync::FxHashMap;
+ use smallvec::smallvec;
+-use std::sync::Arc;
++use alloc::sync::Arc;
+ 
+ pub(crate) mod path;
+ pub(crate) mod stack;
+--- a/hayro-interpret-0.10.0/src/interpret/stack.rs
++++ b/hayro-interpret-0.10.0/src/interpret/stack.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::StrokeProps;
+ use crate::interpret::state::{ClipType, CompositingState, PaintState, State, TextState};
+ use kurbo::Affine;
+--- a/hayro-interpret-0.10.0/src/interpret/state.rs
++++ b/hayro-interpret-0.10.0/src/interpret/state.rs
+@@ -14,7 +14,7 @@
+ use hayro_syntax::page::Resources;
+ use kurbo::{Affine, BezPath, Vec2};
+ use smallvec::smallvec;
+-use std::ops::Deref;
++use core::ops::Deref;
+ 
+ /// A transfer function.
+ #[derive(Clone, Debug)]
+--- a/hayro-interpret-0.10.0/src/lib.rs
++++ b/hayro-interpret-0.10.0/src/lib.rs
+@@ -25,10 +25,57 @@
+   will add around ~240KB to your binary.
+ - `embed-cmaps`: Embed the 61 predefined cmaps, so that you don't have to implement your custom
+   cmap loading logic. This will add around ~250KB to your binary.
++- `std` (fork): enabled by default. Without it the crate builds with `core` and `alloc` only,
++  and ICC-based colour management (`moxcms`) is not available: `ICCBased` colour spaces fall
++  back to `/Alternate` or the device space with the same number of components, and `DeviceCMYK`
++  and `Lab` are converted by formula.
+ */
+ 
++#![cfg_attr(not(feature = "std"), no_std)]
+ #![forbid(unsafe_code)]
+ #![deny(missing_docs)]
++
++extern crate alloc;
++
++// Fork (no_std): heap items that the std prelude would otherwise provide.
++#[allow(unused_imports)]
++mod prelude {
++    pub(crate) use alloc::borrow::ToOwned;
++    pub(crate) use alloc::boxed::Box;
++    pub(crate) use alloc::string::{String, ToString};
++    pub(crate) use alloc::vec::Vec;
++    pub(crate) use alloc::{format, vec};
++    #[cfg(not(feature = "std"))]
++    // `kurbo::common::FloatFuncs` disappears once any crate enables `kurbo/std`.
++    pub(crate) use core_maths::CoreFloat;
++}
++
++// Fork (no_std): the same choices as hayro-syntax without std. With std nothing changes.
++#[allow(unused_imports)]
++mod sync {
++    #[cfg(feature = "std")]
++    pub(crate) use rustc_hash::FxHashMap;
++    #[cfg(not(feature = "std"))]
++    pub(crate) use alloc::collections::BTreeMap as FxHashMap;
++    #[cfg(feature = "std")]
++    pub(crate) use std::collections::HashSet;
++    #[cfg(not(feature = "std"))]
++    pub(crate) use alloc::collections::BTreeSet as HashSet;
++    #[cfg(feature = "std")]
++    pub(crate) use std::sync::OnceLock;
++    #[cfg(not(feature = "std"))]
++    pub(crate) use core::cell::OnceCell as OnceLock;
++
++    /// `Send + Sync` with std; no bound without std, where hayro-syntax objects use `Rc`.
++    #[cfg(feature = "std")]
++    pub(crate) trait MaybeSendSync: Send + Sync {}
++    #[cfg(feature = "std")]
++    impl<T: Send + Sync> MaybeSendSync for T {}
++    #[cfg(not(feature = "std"))]
++    pub(crate) trait MaybeSendSync {}
++    #[cfg(not(feature = "std"))]
++    impl<T> MaybeSendSync for T {}
++}
+ 
+ mod cache;
+ mod canvas;
+--- a/hayro-interpret-0.10.0/src/mesh.rs
++++ b/hayro-interpret-0.10.0/src/mesh.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::canvas::{Canvas, bounds};
+ use crate::color::ColorComponents;
+ use crate::encode::EncodedShadingPattern;
+--- a/hayro-interpret-0.10.0/src/ocg.rs
++++ b/hayro-interpret-0.10.0/src/ocg.rs
+@@ -1,6 +1,7 @@
++use crate::prelude::*;
+ use hayro_syntax::object::dict::keys::{BASE_STATE, D, OCGS, OCMD, OCPROPERTIES, OFF, ON, P, TYPE};
+ use hayro_syntax::object::{Array, Dict, Name, ObjectIdentifier};
+-use std::collections::HashSet;
++use crate::sync::HashSet;
+ 
+ pub(crate) struct OcgState {
+     inactive_ocgs: HashSet<ObjectIdentifier>,
+--- a/hayro-interpret-0.10.0/src/pattern.rs
++++ b/hayro-interpret-0.10.0/src/pattern.rs
+@@ -1,5 +1,6 @@
+ //! PDF patterns.
+ 
++use crate::prelude::*;
+ use crate::cache::Cache;
+ use crate::color::{Color, ColorSpace};
+ use crate::context::{Context, InterpreterCache};
+@@ -21,8 +22,8 @@
+ use hayro_syntax::page::Resources;
+ use hayro_syntax::xref::XRef;
+ use kurbo::{Affine, BezPath, Rect, Shape};
+-use std::fmt::{Debug, Formatter};
+-use std::sync::Arc;
++use core::fmt::{Debug, Formatter};
++use alloc::sync::Arc;
+ 
+ /// A PDF pattern.
+ #[derive(Debug, Clone)]
+@@ -153,7 +154,7 @@
+ }
+ 
+ impl Debug for TilingPattern<'_> {
+-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
++    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
+         f.write_str("TilingPattern")
+     }
+ }
+--- a/hayro-interpret-0.10.0/src/shading.rs
++++ b/hayro-interpret-0.10.0/src/shading.rs
+@@ -2,6 +2,7 @@
+ 
+ #![allow(clippy::needless_range_loop)]
+ 
++use crate::prelude::*;
+ use crate::CacheKey;
+ use crate::cache::Cache;
+ use crate::color::{ColorComponents, ColorSpace};
+@@ -19,7 +20,7 @@
+ };
+ use kurbo::{Affine, BezPath, Point, Shape};
+ use smallvec::{SmallVec, smallvec};
+-use std::sync::Arc;
++use alloc::sync::Arc;
+ 
+ /// The function supplied to a shading.
+ #[derive(Debug, Clone)]
+@@ -49,7 +50,7 @@
+                 }
+ 
+                 for (function, output) in functions.iter().zip(output.iter_mut()) {
+-                    function.eval(input, std::slice::from_mut(output))?;
++                    function.eval(input, core::slice::from_mut(output))?;
+                 }
+ 
+                 Some(())
+--- a/hayro-interpret-0.10.0/src/types.rs
++++ b/hayro-interpret-0.10.0/src/types.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::CacheKey;
+ use crate::color::Color;
+ use crate::pattern::Pattern;
+@@ -19,7 +20,12 @@
+ 
+ impl CacheKey for ClipPath {
+     fn cache_key(&self) -> u128 {
+-        hash128(&(&self.path.to_svg(), &self.fill))
++        #[cfg(feature = "std")]
++        let path = self.path.to_svg();
++        // Fork (no_std): `to_svg` needs kurbo/std; the element list is an equally exact key.
++        #[cfg(not(feature = "std"))]
++        let path = format!("{:?}", self.path.elements());
++        hash128(&(&path, &self.fill))
+     }
+ }
+ 
+--- a/hayro-interpret-0.10.0/src/util.rs
++++ b/hayro-interpret-0.10.0/src/util.rs
+@@ -2,8 +2,8 @@
+ 
+ use kurbo::{BezPath, PathEl, Rect};
+ use siphasher::sip128::{Hasher128, SipHasher13};
+-use std::hash::Hash;
+-use std::ops::Sub;
++use core::hash::Hash;
++use core::ops::Sub;
+ 
+ const SCALAR_NEARLY_ZERO: f32 = 1.0 / (1 << 8) as f32;
+ 
+--- a/hayro-interpret-0.10.0/src/x_object/decode/image.rs
++++ b/hayro-interpret-0.10.0/src/x_object/decode/image.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use super::mask::decode_mask;
+ use super::{DecodeContext, decode_context, decode_u8_samples, fix_image_length, unpack_samples};
+ use crate::color::{ColorComponents, ToLuma, ToRgb};
+--- a/hayro-interpret-0.10.0/src/x_object/decode/mask.rs
++++ b/hayro-interpret-0.10.0/src/x_object/decode/mask.rs
+@@ -1,20 +1,24 @@
++use crate::prelude::*;
+ use super::{DecodeContext, decode_context, fix_image_length, unpack_samples};
+ use crate::LumaData;
+ use crate::function::interpolate;
+ use crate::x_object::image::{ImageKind, ImageXObject};
+-use std::sync::LazyLock;
+-
+-static BILEVEL_MASK_LUT: LazyLock<Box<[u64; 256]>> = LazyLock::new(|| {
+-    let mut lut = Box::new([0; 256]);
+-    for (byte, expanded) in lut.iter_mut().enumerate() {
++// Fork (no_std): a compile-time table instead of a `LazyLock`; same 256 entries in both builds.
++static BILEVEL_MASK_LUT: [u64; 256] = {
++    let mut lut = [0; 256];
++    let mut byte = 0;
++    while byte < 256 {
+         let mut pixels = [0; 8];
+-        for (bit, pixel) in pixels.iter_mut().enumerate() {
+-            *pixel = if byte & (0x80 >> bit) != 0 { 255 } else { 0 };
++        let mut bit = 0;
++        while bit < 8 {
++            pixels[bit] = if byte & (0x80 >> bit) != 0 { 255 } else { 0 };
++            bit += 1;
+         }
+-        *expanded = u64::from_ne_bytes(pixels);
++        lut[byte] = u64::from_ne_bytes(pixels);
++        byte += 1;
+     }
+     lut
+-});
++};
+ 
+ pub(crate) struct DecodedMask {
+     pub(crate) luma: LumaData,
+@@ -119,7 +123,7 @@
+     let xor_mask = if should_invert { u64::MAX } else { 0 };
+     let full_bytes = width / 8;
+     let tail_bits = width % 8;
+-    let lut = &**BILEVEL_MASK_LUT;
++    let lut = &BILEVEL_MASK_LUT;
+     let mut out = Vec::with_capacity(width * height);
+     // Buffered because repeated `extend` calls are expensive.
+     let mut buffer = [[0; 8]; 32];
+--- a/hayro-interpret-0.10.0/src/x_object/decode/mod.rs
++++ b/hayro-interpret-0.10.0/src/x_object/decode/mod.rs
+@@ -4,6 +4,7 @@
+ pub(crate) use image::{DecodedImage, decode_image};
+ pub(crate) use mask::{DecodedMask, decode_mask};
+ 
++use crate::prelude::*;
+ use crate::InterpreterWarning;
+ use crate::color::ColorSpace;
+ use crate::function::interpolate;
+@@ -13,7 +14,7 @@
+ use hayro_syntax::object::dict::keys::*;
+ use hayro_syntax::object::stream::{FilterResult, ImageColorSpace, ImageDecodeParams};
+ use smallvec::SmallVec;
+-use std::iter;
++use core::iter;
+ 
+ struct DecodeContext<'a> {
+     decoded: FilterResult<'a>,
+--- a/hayro-interpret-0.10.0/src/x_object/form.rs
++++ b/hayro-interpret-0.10.0/src/x_object/form.rs
+@@ -8,7 +8,7 @@
+ use hayro_syntax::object::dict::keys::*;
+ use hayro_syntax::page::Resources;
+ use kurbo::{Affine, Rect, Shape};
+-use std::borrow::Cow;
++use alloc::borrow::Cow;
+ 
+ pub(crate) struct FormXObject<'a> {
+     pub(crate) decoded: Cow<'a, [u8]>,
+@@ -86,8 +86,8 @@
+         if self.is_transparency_group {
+             device.push_transparency_group(
+                 context.fill_paint().alpha,
+-                std::mem::take(&mut context.compositing_mut().soft_mask),
+-                std::mem::take(&mut context.compositing_mut().blend_mode),
++                core::mem::take(&mut context.compositing_mut().soft_mask),
++                core::mem::take(&mut context.compositing_mut().blend_mode),
+                 self.isolated,
+                 self.knockout,
+             );
+--- a/hayro-interpret-0.10.0/src/x_object/image.rs
++++ b/hayro-interpret-0.10.0/src/x_object/image.rs
+@@ -154,8 +154,8 @@
+ 
+         let has_alpha = self.has_mask();
+ 
+-        let mut soft_mask = std::mem::take(&mut context.compositing_mut().soft_mask);
+-        let blend_mode = std::mem::take(&mut context.compositing_mut().blend_mode);
++        let mut soft_mask = core::mem::take(&mut context.compositing_mut().soft_mask);
++        let blend_mode = core::mem::take(&mut context.compositing_mut().blend_mode);
+ 
+         if has_alpha {
+             soft_mask = None;
+@@ -163,7 +163,7 @@
+ 
+         device.push_transparency_group(
+             context.fill_paint().alpha,
+-            std::mem::take(&mut soft_mask),
++            core::mem::take(&mut soft_mask),
+             blend_mode,
+             false,
+             false,
+--- a/hayro-interpret-0.10.0/src/x_object/mod.rs
++++ b/hayro-interpret-0.10.0/src/x_object/mod.rs
+@@ -17,7 +17,7 @@
+ use hayro_syntax::object::Stream;
+ use hayro_syntax::object::dict::keys::*;
+ use hayro_syntax::page::Resources;
+-use std::ops::Deref;
++use core::ops::Deref;
+ 
+ pub(crate) enum XObject<'a> {
+     FormXObject(FormXObject<'a>),
+--- a/hayro-interpret-0.10.0/src/x_object/soft_mask.rs
++++ b/hayro-interpret-0.10.0/src/x_object/soft_mask.rs
+@@ -14,10 +14,10 @@
+ use hayro_syntax::xref::XRef;
+ use kurbo::Affine;
+ use smallvec::smallvec;
+-use std::fmt::Debug;
+-use std::hash::{Hash, Hasher};
+-use std::ops::Deref;
+-use std::rc::Rc;
++use core::fmt::Debug;
++use core::hash::{Hash, Hasher};
++use core::ops::Deref;
++use alloc::rc::Rc;
+ 
+ /// The type of a soft mask.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -58,7 +58,7 @@
+ pub struct SoftMask<'a>(Rc<Repr<'a>>);
+ 
+ impl Debug for SoftMask<'_> {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+         write!(f, "SoftMask({:032x})", self.0.dict_key)
+     }
+ }
 --- a/hayro-font-0.6.0/Cargo.toml
 +++ b/hayro-font-0.6.0/Cargo.toml
 @@ -28,8 +28,19 @@

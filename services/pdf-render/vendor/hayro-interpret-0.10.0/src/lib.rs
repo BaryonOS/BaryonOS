@@ -25,10 +25,57 @@ This crate has two default features:
   will add around ~240KB to your binary.
 - `embed-cmaps`: Embed the 61 predefined cmaps, so that you don't have to implement your custom
   cmap loading logic. This will add around ~250KB to your binary.
+- `std` (fork): enabled by default. Without it the crate builds with `core` and `alloc` only,
+  and ICC-based colour management (`moxcms`) is not available: `ICCBased` colour spaces fall
+  back to `/Alternate` or the device space with the same number of components, and `DeviceCMYK`
+  and `Lab` are converted by formula.
 */
 
+#![cfg_attr(not(feature = "std"), no_std)]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
+
+extern crate alloc;
+
+// Fork (no_std): heap items that the std prelude would otherwise provide.
+#[allow(unused_imports)]
+mod prelude {
+    pub(crate) use alloc::borrow::ToOwned;
+    pub(crate) use alloc::boxed::Box;
+    pub(crate) use alloc::string::{String, ToString};
+    pub(crate) use alloc::vec::Vec;
+    pub(crate) use alloc::{format, vec};
+    #[cfg(not(feature = "std"))]
+    // `kurbo::common::FloatFuncs` disappears once any crate enables `kurbo/std`.
+    pub(crate) use core_maths::CoreFloat;
+}
+
+// Fork (no_std): the same choices as hayro-syntax without std. With std nothing changes.
+#[allow(unused_imports)]
+mod sync {
+    #[cfg(feature = "std")]
+    pub(crate) use rustc_hash::FxHashMap;
+    #[cfg(not(feature = "std"))]
+    pub(crate) use alloc::collections::BTreeMap as FxHashMap;
+    #[cfg(feature = "std")]
+    pub(crate) use std::collections::HashSet;
+    #[cfg(not(feature = "std"))]
+    pub(crate) use alloc::collections::BTreeSet as HashSet;
+    #[cfg(feature = "std")]
+    pub(crate) use std::sync::OnceLock;
+    #[cfg(not(feature = "std"))]
+    pub(crate) use core::cell::OnceCell as OnceLock;
+
+    /// `Send + Sync` with std; no bound without std, where hayro-syntax objects use `Rc`.
+    #[cfg(feature = "std")]
+    pub(crate) trait MaybeSendSync: Send + Sync {}
+    #[cfg(feature = "std")]
+    impl<T: Send + Sync> MaybeSendSync for T {}
+    #[cfg(not(feature = "std"))]
+    pub(crate) trait MaybeSendSync {}
+    #[cfg(not(feature = "std"))]
+    impl<T> MaybeSendSync for T {}
+}
 
 mod cache;
 mod canvas;

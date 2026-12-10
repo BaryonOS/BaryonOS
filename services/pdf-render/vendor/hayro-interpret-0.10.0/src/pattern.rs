@@ -1,5 +1,6 @@
 //! PDF patterns.
 
+use crate::prelude::*;
 use crate::cache::Cache;
 use crate::color::{Color, ColorSpace};
 use crate::context::{Context, InterpreterCache};
@@ -21,8 +22,8 @@ use hayro_syntax::object::{Object, dict_or_stream};
 use hayro_syntax::page::Resources;
 use hayro_syntax::xref::XRef;
 use kurbo::{Affine, BezPath, Rect, Shape};
-use std::fmt::{Debug, Formatter};
-use std::sync::Arc;
+use core::fmt::{Debug, Formatter};
+use alloc::sync::Arc;
 
 /// A PDF pattern.
 #[derive(Debug, Clone)]
@@ -153,7 +154,7 @@ pub struct TilingPattern<'a> {
 }
 
 impl Debug for TilingPattern<'_> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         f.write_str("TilingPattern")
     }
 }

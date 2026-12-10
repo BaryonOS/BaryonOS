@@ -14,7 +14,7 @@ use hayro_syntax::object::{Array, Dict, Name, Number, Object};
 use hayro_syntax::page::Resources;
 use kurbo::{Affine, BezPath, Vec2};
 use smallvec::smallvec;
-use std::ops::Deref;
+use core::ops::Deref;
 
 /// A transfer function.
 #[derive(Clone, Debug)]

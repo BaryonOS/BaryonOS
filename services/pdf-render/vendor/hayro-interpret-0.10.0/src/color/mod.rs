@@ -6,12 +6,54 @@ mod device_cmyk;
 mod device_gray;
 mod device_n;
 mod device_rgb;
+#[cfg(feature = "std")]
 mod icc;
+#[cfg(not(feature = "std"))]
+mod icc {
+    //! Fork (no_std): no ICC colour management without `moxcms`. `new` always fails, so every
+    //! `ICCBased` colour space falls back to `/Alternate` or the N-component device space.
+    use super::{ToLuma, ToRgb};
+
+    /// Uninhabited: no ICC profile can exist without `std`.
+    #[derive(Debug, Clone)]
+    pub(crate) enum ICCProfile {}
+
+    impl ICCProfile {
+        pub(super) fn new(_profile: &[u8], _number_components: usize) -> Option<Self> {
+            None
+        }
+
+        pub(super) fn number_components(&self) -> usize {
+            match *self {}
+        }
+
+        pub(super) fn is_srgb(&self) -> bool {
+            match *self {}
+        }
+
+        pub(super) fn is_lab(&self) -> bool {
+            match *self {}
+        }
+    }
+
+    impl ToRgb for ICCProfile {
+        fn convert(&self, _input: &[u8], _output: &mut [u8]) -> Option<()> {
+            match *self {}
+        }
+    }
+
+    impl ToLuma for ICCProfile {
+        fn to_luma(&self, _input: &mut [u8]) -> Option<()> {
+            match *self {}
+        }
+    }
+}
 mod indexed;
 mod lab;
 mod pattern;
 mod separation;
 
+use crate::prelude::*;
 use self::cal_gray::CalGray;
 use self::cal_rgb::CalRgb;
 use self::device_cmyk::DeviceCmyk;
@@ -30,8 +72,9 @@ use hayro_syntax::object::Object;
 use hayro_syntax::object::Stream;
 use hayro_syntax::object::dict::keys::*;
 use smallvec::{SmallVec, smallvec};
-use std::ops::Deref;
-use std::sync::{Arc, OnceLock};
+use core::ops::Deref;
+use crate::sync::OnceLock;
+use alloc::sync::Arc;
 
 const MAX_COLOR_SPACE_DEPTH: u8 = 32;
 
@@ -47,8 +90,8 @@ impl<T> Default for U8Lookup<T> {
     }
 }
 
-impl<T> std::fmt::Debug for U8Lookup<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<T> core::fmt::Debug for U8Lookup<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str("U8Lookup")
     }
 }

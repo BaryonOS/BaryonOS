@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use super::{ColorSpace, ToRgb, U8Lookup, u8_to_f32};
 use crate::cache::Cache;
 use crate::function::{Function, MAX_COMPONENTS};

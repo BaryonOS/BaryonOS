@@ -1,5 +1,6 @@
 //! Encoding shading patterns for easy sampling.
 
+use crate::prelude::*;
 use crate::canvas::Canvas;
 use crate::color::{AlphaColor, ColorSpace};
 use crate::function::MAX_COMPONENTS;
@@ -11,7 +12,7 @@ use crate::pattern::ShadingPattern;
 use crate::shading::{ShadingFunction, ShadingType};
 use crate::util::x_y_advances;
 use kurbo::{Affine, Point, Rect};
-use std::sync::Arc;
+use alloc::sync::Arc;
 
 /// A shading pattern that was encoded so it can be sampled.
 #[derive(Clone, Debug)]

@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use super::{ToLuma, ToRgb, U8Lookup};
 use hayro_syntax::object::Dict;
 use hayro_syntax::object::dict::keys::{BLACK_POINT, GAMMA, WHITE_POINT};
