@@ -103,7 +103,7 @@ class ColdStartRunner(unittest.TestCase):
             def poll(self): return self.code
             def kill(self): self.code = -9
             def wait(self, timeout=None):
-                with open(serial, "ab") as log:
+                with open(console, "ab") as log:
                     log.write(tail)
                 self.code = 0
                 return 0
@@ -119,8 +119,8 @@ class ColdStartRunner(unittest.TestCase):
             bundle = Path(folder) / "bundle"
             (bundle / "state").mkdir(parents=True)
             (bundle / "state/volume.img").write_bytes(b"volume")
-            serial = bundle / "state/serial-001.txt"
-            serial.write_bytes(b"WINDOW:INITMASK:00000000000000000031\n")
+            console = bundle / "state/serial-001.txt"
+            console.write_bytes(b"WINDOW:INITMASK:00000000000000000031\n")
             fakes = {"Qmp": Qmp, "core_busy": lambda cores: (0, 1), "ppm": lambda data: (2, 1, b"\0" * 3 + b"\xff" * 3),
                      "process_usage": lambda pid: {"vm_rss_kib": 1, "vm_hwm_kib": 1, "cpu_ticks": 0}}
             for name, value in fakes.items():
