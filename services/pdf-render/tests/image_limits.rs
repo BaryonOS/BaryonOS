@@ -301,3 +301,37 @@ fn ascii_hex_output_over_the_cap_is_refused_before_it_is_allocated() {
     assert_eq!(refusals.undecoded, 1);
     assert!(largest < MIB, "largest allocation {largest} bytes");
 }
+
+/// A black fill under an opaque alpha mask (object 5) whose `/TR` is the Type0 function
+/// `samples` (object 6), one 8-bit sample per input step.
+fn sampled_transfer(samples: &[u8]) -> Pdf {
+    let function = format!(
+        "<< /FunctionType 0 /Domain [0 1] /Range [0 1] /BitsPerSample 8 /Size [{}] >>",
+        samples.len()
+    );
+    page(
+        "/G0 gs 0 0 10 10 re f",
+        "/ExtGState << /G0 << /Type /ExtGState /SMask << /S /Alpha /G 5 0 R /TR 6 0 R >> >> >>",
+        &[
+            (
+                "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] \
+                 /Group << /S /Transparency >> >>",
+                b"0 0 10 10 re f",
+            ),
+            (&function, samples),
+        ],
+    )
+}
+
+#[test]
+fn sampled_function_expansion_is_bounded_before_it_is_allocated() {
+    // Codex P1 r4876819900: every sample of a Type0 function becomes an f32, so 16 MiB + 1
+    // samples expanded to 64 MiB + 4 bytes, past the decode budget, before any check.
+    let (alpha, refusals, _) = render(&sampled_transfer(&[255, 255]));
+    assert_eq!((alpha, refusals), (255, Refusals::default()));
+    let samples = vec![255_u8; 16 * MIB + 1];
+    let (alpha, refusals, largest) = render(&sampled_transfer(&samples));
+    assert_eq!(alpha, 0);
+    assert_eq!(refusals.undecoded, 1);
+    assert!(largest < MIB, "largest allocation {largest} bytes");
+}

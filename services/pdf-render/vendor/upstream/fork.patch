@@ -682,8 +682,8 @@
 +    /// Images, stencil masks, soft-mask forms, Form XObjects, annotation appearance
 +    /// streams and Type3 glyph procedures that did not decode, so nothing was drawn for
 +    /// them or under them: over the decode budget (the image, its mask stream or its RGB
-+    /// copy, the mask form, the form, the appearance stream or the glyph procedure), or
-+    /// invalid data. A soft mask with any refusal inside it
++    /// copy, the mask form or its `/TR` transfer function, the form, the appearance stream
++    /// or the glyph procedure), or invalid data. A soft mask with any refusal inside it
 +    /// is refused as a whole (content under it is not drawn); that inner refusal is the
 +    /// one counted.
 +    pub undecoded: u32,
@@ -805,7 +805,7 @@
      interpret_page(page, &mut state, &mut device);
  
      if clip_crop_box {
-@@ -418,3 +609,607 @@
+@@ -418,3 +609,659 @@
  
      peniko::BlendMode::new(mix, Compose::SrcOver)
  }
@@ -1188,7 +1188,12 @@
 +
 +    /// [`red_fill_over_the_cap`] with `dict` in front of its filter, e.g. a form's.
 +    fn red_fill_over_the_cap_as(dict: &str) -> Vec<u8> {
-+        let ops = b"1 0 0 rg 0 0 10 10 re f ";
++        over_the_cap_as(dict, b"1 0 0 rg 0 0 10 10 re f ")
++    }
++
++    /// A RunLength stream with `dict` that decodes to `ops` (at most 128 bytes) followed by
++    /// spaces up to one byte past the 64 MiB filter cap.
++    fn over_the_cap_as(dict: &str, ops: &[u8]) -> Vec<u8> {
 +        let mut data = vec![(ops.len() - 1) as u8];
 +        data.extend(ops);
 +        // Each [129, b' '] pair repeats a space 128 times; the ops push the total over.
@@ -1394,6 +1399,53 @@
 +        assert_eq!(centre(&doc(glyph()), 0), (blank, Refusals::default()));
 +        assert_eq!(
 +            centre(&doc(red_fill_over_the_cap_as("")), 0),
++            (blank, undecoded())
++        );
++    }
++
++    const TR_FN: &str = "/FunctionType 4 /Domain [0 1] /Range [0 1]";
++
++    /// A red fill under an opaque alpha mask with transfer function `tr` (object 12).
++    fn alpha_mask_with_transfer(tr: &str, function: Option<Vec<u8>>) -> Pdf {
++        let mut objects = vec![
++            (
++                10,
++                format!("<< /Type /ExtGState /SMask << /S /Alpha /G 11 0 R /TR {tr} >> >>")
++                    .into_bytes(),
++            ),
++            (
++                11,
++                stream(
++                    "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >>",
++                    b"0 0 10 10 re f",
++                ),
++            ),
++        ];
++        objects.extend(function.map(|f| (12, f)));
++        pdf(
++            "/ExtGState << /G0 10 0 R >>",
++            "/G0 gs 1 0 0 rg 0 0 10 10 re f",
++            &objects,
++        )
++    }
++
++    #[test]
++    fn a_soft_mask_whose_transfer_function_does_not_decode_is_refused() {
++        // Codex P1 r4876819868: `{ pop 0 }` makes the opaque mask transparent. A rejected
++        // transfer function was treated as absent, which exposed the fill.
++        let (blank, _) = centre(&pdf("", "", &[]), 0);
++        assert_eq!(
++            centre(&alpha_mask_with_transfer("/Identity", None), 0),
++            (RED, Refusals::default())
++        );
++        let hides = stream(TR_FN, b"{ pop 0 }");
++        assert_eq!(
++            centre(&alpha_mask_with_transfer("12 0 R", Some(hides)), 0),
++            (blank, Refusals::default())
++        );
++        let refused = over_the_cap_as(TR_FN, b"{ pop 0 } ");
++        assert_eq!(
++            centre(&alpha_mask_with_transfer("12 0 R", Some(refused)), 0),
 +            (blank, undecoded())
 +        );
 +    }
@@ -2336,6 +2388,20 @@
  use crate::function::{Interval, MAX_COMPONENTS, read_intervals};
  use hayro_syntax::bit_reader::BitReader;
  use hayro_syntax::object::Array;
+@@ -83,6 +84,13 @@
+                 stride,
+             });
+             stride = stride.checked_mul(size as usize)?;
++        }
++
++        // Fork (limits): every sample becomes an `f32`, so a 64 MiB stream of 1-bit samples
++        // would expand to 2 GiB. Refuse more than the decode budget in `f32` bytes before
++        // decoding.
++        if !u32::try_from(stride).is_ok_and(|n| hayro_syntax::decode_fits(n, 1, 4)) {
++            return None;
+         }
+ 
+         let decoded = stream.decoded_data().ok()?;
 --- a/hayro-interpret-0.10.0/src/function/type2.rs
 +++ b/hayro-interpret-0.10.0/src/function/type2.rs
 @@ -1,3 +1,4 @@
@@ -2964,18 +3030,26 @@
          write!(f, "SoftMask({:032x})", self.0.dict_key)
      }
  }
-@@ -84,21 +86,29 @@
+@@ -84,21 +86,37 @@
          parent_resources: Resources<'a>,
      ) -> Option<Self> {
          let group_stream = dict.get::<Stream<'_>>(G)?;
 -        let group = FormXObject::new(&group_stream)?;
 +        // Fork (limits): keep a mask whose form does not decode as a refused mask rather
 +        // than dropping it, so the content under it fails closed.
-+        let group = FormXObject::new(&group_stream);
          let transfer_function = dict
              .get::<Object<'_>>(TR)
              .and_then(|o| Function::new(&o))
              .map(TransferFunction::new);
++        // Fork (limits): a `/TR` that is present, not `/Identity`, and does not build (over
++        // the filter cap or the sample budget, or invalid) refuses the mask instead of
++        // applying no transfer function, which could expose what the mask hides.
++        let transfer_refused = transfer_function.is_none()
++            && dict.get::<Object<'_>>(TR).is_some()
++            && dict
++                .get::<Name<'_>>(TR)
++                .is_none_or(|name| name.deref() != IDENTITY);
++        let group = FormXObject::new(&group_stream).filter(|_| !transfer_refused);
          let (mask_type, background) = match dict.get::<Name<'_>>(S)?.deref() {
              LUMINOSITY => {
 -                let cs = ColorSpace::new(
@@ -3003,7 +3077,7 @@
  
                  (MaskType::Luminosity, color)
              }
-@@ -111,8 +121,8 @@
+@@ -111,8 +129,8 @@
          };
          let nesting_depth = context.nesting_depth().saturating_add(1);
          let parent_resources_key = group
@@ -3014,7 +3088,7 @@
              .then(|| parent_resources.cache_key());
  
          Some(Self(Rc::new(Repr {
-@@ -144,9 +154,15 @@
+@@ -144,9 +162,16 @@
              state,
              self.0.nesting_depth,
          );
@@ -3026,7 +3100,8 @@
 +        }
 +    }
 +
-+    /// Fork (limits): whether the mask's `/G` form did not decode. Content under a refused
++    /// Fork (limits): whether the mask's `/G` form or its `/TR` transfer function did not
++    /// decode. Content under a refused
 +    /// mask must not be drawn (fail closed: a mask may hide or redact content).
 +    pub fn is_refused(&self) -> bool {
 +        self.0.group.is_none()

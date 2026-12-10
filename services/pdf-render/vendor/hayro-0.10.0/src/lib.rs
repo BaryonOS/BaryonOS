@@ -240,8 +240,8 @@ pub struct Refusals {
     /// Images, stencil masks, soft-mask forms, Form XObjects, annotation appearance
     /// streams and Type3 glyph procedures that did not decode, so nothing was drawn for
     /// them or under them: over the decode budget (the image, its mask stream or its RGB
-    /// copy, the mask form, the form, the appearance stream or the glyph procedure), or
-    /// invalid data. A soft mask with any refusal inside it
+    /// copy, the mask form or its `/TR` transfer function, the form, the appearance stream
+    /// or the glyph procedure), or invalid data. A soft mask with any refusal inside it
     /// is refused as a whole (content under it is not drawn); that inner refusal is the
     /// one counted.
     pub undecoded: u32,
@@ -988,7 +988,12 @@ mod fork_limit_tests {
 
     /// [`red_fill_over_the_cap`] with `dict` in front of its filter, e.g. a form's.
     fn red_fill_over_the_cap_as(dict: &str) -> Vec<u8> {
-        let ops = b"1 0 0 rg 0 0 10 10 re f ";
+        over_the_cap_as(dict, b"1 0 0 rg 0 0 10 10 re f ")
+    }
+
+    /// A RunLength stream with `dict` that decodes to `ops` (at most 128 bytes) followed by
+    /// spaces up to one byte past the 64 MiB filter cap.
+    fn over_the_cap_as(dict: &str, ops: &[u8]) -> Vec<u8> {
         let mut data = vec![(ops.len() - 1) as u8];
         data.extend(ops);
         // Each [129, b' '] pair repeats a space 128 times; the ops push the total over.
@@ -1194,6 +1199,53 @@ mod fork_limit_tests {
         assert_eq!(centre(&doc(glyph()), 0), (blank, Refusals::default()));
         assert_eq!(
             centre(&doc(red_fill_over_the_cap_as("")), 0),
+            (blank, undecoded())
+        );
+    }
+
+    const TR_FN: &str = "/FunctionType 4 /Domain [0 1] /Range [0 1]";
+
+    /// A red fill under an opaque alpha mask with transfer function `tr` (object 12).
+    fn alpha_mask_with_transfer(tr: &str, function: Option<Vec<u8>>) -> Pdf {
+        let mut objects = vec![
+            (
+                10,
+                format!("<< /Type /ExtGState /SMask << /S /Alpha /G 11 0 R /TR {tr} >> >>")
+                    .into_bytes(),
+            ),
+            (
+                11,
+                stream(
+                    "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >>",
+                    b"0 0 10 10 re f",
+                ),
+            ),
+        ];
+        objects.extend(function.map(|f| (12, f)));
+        pdf(
+            "/ExtGState << /G0 10 0 R >>",
+            "/G0 gs 1 0 0 rg 0 0 10 10 re f",
+            &objects,
+        )
+    }
+
+    #[test]
+    fn a_soft_mask_whose_transfer_function_does_not_decode_is_refused() {
+        // Codex P1 r4876819868: `{ pop 0 }` makes the opaque mask transparent. A rejected
+        // transfer function was treated as absent, which exposed the fill.
+        let (blank, _) = centre(&pdf("", "", &[]), 0);
+        assert_eq!(
+            centre(&alpha_mask_with_transfer("/Identity", None), 0),
+            (RED, Refusals::default())
+        );
+        let hides = stream(TR_FN, b"{ pop 0 }");
+        assert_eq!(
+            centre(&alpha_mask_with_transfer("12 0 R", Some(hides)), 0),
+            (blank, Refusals::default())
+        );
+        let refused = over_the_cap_as(TR_FN, b"{ pop 0 } ");
+        assert_eq!(
+            centre(&alpha_mask_with_transfer("12 0 R", Some(refused)), 0),
             (blank, undecoded())
         );
     }
