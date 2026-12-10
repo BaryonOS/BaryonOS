@@ -1,7 +1,12 @@
 //! TPM2 command codecs, separate from CRB register I/O. Passwords are explicit
 //! caller borrows; the encoder has no default credentials or crypto primitive.
-pub const MAX_COMMAND: usize = 128;
-pub const MAX_RESPONSE: usize = 512;
+/// Largest command this codec encodes. O2 sealing (B #564 c7581921528) needs
+/// `Create` and `Load` with a full sealed-object public and private area,
+/// which do not fit in the earlier 128 B; the QEMU CRB buffer is 3968 B.
+pub const MAX_COMMAND: usize = 512;
+/// Largest response accepted: `CreatePrimary`/`Create` return a public area,
+/// creation data, creation hash and ticket.
+pub const MAX_RESPONSE: usize = 1024;
 pub const MAX_PROPERTIES: usize = 16;
 pub const NO_SESSIONS: u16 = 0x8001;
 pub const SESSIONS: u16 = 0x8002;
@@ -24,6 +29,30 @@ const RH_NULL: u32 = 0x4000_0007;
 const RH_OWNER: u32 = 0x4000_0001;
 const RH_LOCKOUT: u32 = 0x4000_000a;
 const SE_POLICY: u8 = 0x01;
+const SE_TRIAL: u8 = 0x03;
+const ALG_KEYEDHASH: u16 = 0x0008;
+const ST_CREATION: u16 = 0x8021;
+/// Largest secret `Create` seals and `Unseal` returns (O2: one 32 B key).
+pub const MAX_SEALED: usize = 64;
+/// Largest `TPM2B_PRIVATE` body `Create` may return and `Load` accepts.
+pub const MAX_PRIVATE: usize = 256;
+/// `TPMT_PUBLIC` of an O2 sealed object: keyedHash, SHA-256, NULL scheme,
+/// 32 B authPolicy and 32 B unique.
+pub const SEALED_PUBLIC: usize = 78;
+/// O2 sealed object (B #564 c7581921528): fixedTPM | fixedParent |
+/// adminWithPolicy; userWithAuth and noDA clear, so Unseal needs the policy
+/// and a wrong authValue counts against dictionary-attack protection.
+pub const SEALED_ATTRIBUTES: u32 = 0x0000_0092;
+/// TCG ECC P-256 storage primary (SRK) template head: ECC, SHA-256,
+/// fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth | noDA |
+/// restricted | decrypt, empty authPolicy, AES-128-CFB, NULL scheme,
+/// NIST P-256, NULL KDF. The unique field follows as two 32 B zero
+/// coordinates.
+const SRK_HEAD: [u8; 22] = [
+    0x00, 0x23, 0x00, 0x0b, 0x00, 0x03, 0x04, 0x72, 0x00, 0x00, 0x00, 0x06, 0x00, 0x80, 0x00, 0x43,
+    0x00, 0x10, 0x00, 0x03, 0x00, 0x10,
+];
+const SRK_PUBLIC: usize = 90;
 const NT_ORDINARY: u32 = 0;
 const NT_COUNTER: u32 = 1;
 const NT_EXTEND: u32 = 4;
@@ -79,6 +108,52 @@ impl PolicySession {
     }
     pub const fn nonce_len(self) -> u8 {
         self.1
+    }
+}
+/// Transient object handle (Part 2: TPM_HT_TRANSIENT) returned by
+/// `CreatePrimary` or `Load`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ObjectHandle(u32);
+impl ObjectHandle {
+    pub fn new(value: u32) -> Result<Self, Error> {
+        if value >> 24 == 0x80 {
+            Ok(Self(value))
+        } else {
+            Err(Error::Input)
+        }
+    }
+    pub const fn raw(self) -> u32 {
+        self.0
+    }
+}
+/// Class of a TPM response code from [`Error::Tpm`] that an O2 caller must
+/// tell apart; everything else is `Other`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// TPM_RC_AUTH_FAIL: wrong authValue on a DA-protected object.
+    AuthFail,
+    /// TPM_RC_LOCKOUT: dictionary-attack lockout is active.
+    Lockout,
+    /// TPM_RC_INTEGRITY: a private area failed its integrity check on Load.
+    Integrity,
+    /// TPM_RC_POLICY_FAIL: the policy session does not match authPolicy.
+    PolicyFail,
+    Other,
+}
+pub const fn refusal(rc: u32) -> Refusal {
+    if rc == 0x921 {
+        return Refusal::Lockout;
+    }
+    // Format-one codes (bit 7) carry the error number in bits 0..=5; the
+    // handle, session or parameter number in the upper bits is ignored.
+    if rc & 0x80 == 0 {
+        return Refusal::Other;
+    }
+    match rc & 0x3f {
+        0x0e => Refusal::AuthFail,
+        0x1f => Refusal::Integrity,
+        0x1d => Refusal::PolicyFail, // TPM_RC_POLICY_FAIL = RC_FMT1 + 0x01D
+        _ => Refusal::Other,
     }
 }
 /// Authorization for one command. A policy session is sent with an empty
@@ -170,6 +245,15 @@ pub enum Request<'a> {
         session: PolicySession,
         code: u32,
     },
+    /// `PolicySecret` with `authHandle` = `TPM_RH_OWNER` (password session):
+    /// proves knowledge of ownerAuth without changing it. Empty nonceTPM,
+    /// cpHashA and policyRef and expiration 0, so the TPM returns an empty
+    /// timeout and a NULL ticket. The password is written into the command
+    /// buffer in clear; the caller wipes that buffer and flushes the session.
+    PolicySecret {
+        session: PolicySession,
+        owner_auth: Password<'a>,
+    },
     /// Owner-authorized `NV_DefineSpace` with an explicit public area.
     NvDefineSpace {
         owner_auth: Password<'a>,
@@ -251,6 +335,74 @@ pub enum Request<'a> {
     FlushContext {
         session: PolicySession,
     },
+    /// `StartAuthSession` of a trial session (TPM_SE_TRIAL), otherwise as
+    /// [`Request::StartPolicySession`]: it only accumulates a policyDigest for
+    /// `PolicyGetDigest` and authorizes nothing.
+    StartTrialSession {
+        nonce_caller: &'a [u8],
+    },
+    /// `PolicyPCR` over a SHA-256 PCR set (bit n = PCR n, n <= `MAX_PCR`).
+    /// `digest` None: the TPM uses the current values; Some: the expected
+    /// `H(PCR values)`, for a trial session computing an O2 branch digest.
+    PolicyPcrSet {
+        session: PolicySession,
+        pcrs: u32,
+        digest: Option<&'a [u8; DIGEST]>,
+    },
+    PolicyAuthValue {
+        session: PolicySession,
+    },
+    /// `PolicyPassword` extends the same policyDigest as `PolicyAuthValue`
+    /// (Part 3, 23.18), but [`Request::Unseal`] then carries the authValue in
+    /// clear in the authorization HMAC field. vTPM/TEST only: on hardware it
+    /// would put the authValue on the bus.
+    PolicyPassword {
+        session: PolicySession,
+    },
+    /// `PolicyOR` of 2..=8 branch digests.
+    PolicyOr {
+        session: PolicySession,
+        branches: &'a [[u8; DIGEST]],
+    },
+    PolicyGetDigest {
+        session: PolicySession,
+    },
+    /// Owner-authorized `CreatePrimary` of the TCG ECC P-256 storage primary
+    /// (empty userAuth, no outsideInfo, no creation PCRs). The response public
+    /// area must match the template; the handle and name are returned.
+    CreateSrk {
+        owner_auth: Password<'a>,
+    },
+    /// `Create` of an O2 sealed keyedHash object under `parent` (empty parent
+    /// authValue): `auth_value` and `data` are written into the command buffer
+    /// in clear, so the caller wipes it. The response decodes only through
+    /// [`Command::decode_create`].
+    CreateSealed {
+        parent: ObjectHandle,
+        auth_value: &'a [u8; DIGEST],
+        auth_policy: &'a [u8; DIGEST],
+        data: &'a [u8],
+    },
+    /// `Load` of a stored sealed object (empty parent authValue). The TPM
+    /// checks the private area's integrity against the public area.
+    LoadSealed {
+        parent: ObjectHandle,
+        private: &'a [u8],
+        public: &'a [u8; SEALED_PUBLIC],
+    },
+    /// `Unseal` with a policy session that ran `PolicyPassword`; `auth_value`
+    /// travels in clear in the HMAC field (TEST/vTPM, see `PolicyPassword`).
+    /// The response decodes only through [`Command::decode_unsealed`]; the
+    /// caller wipes the command and response buffers.
+    Unseal {
+        item: ObjectHandle,
+        session: PolicySession,
+        auth_value: &'a [u8; DIGEST],
+    },
+    /// `FlushContext` of a transient object.
+    FlushObject {
+        handle: ObjectHandle,
+    },
 }
 /// Response authorization trailer the decoder demands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -271,11 +423,16 @@ pub(crate) enum Expectation {
     SessionEmpty,
     Counter,
     Session { nonce_len: u8 },
+    NullTicket,
     Data { size: u16 },
     Secret,
     Pcr { pcr: u8 },
     PcrBank { pcr: u8, alg: u16 },
     PublicArea { index: NvIndex },
+    Digest,
+    Object { primary: bool },
+    Created { policy: [u8; DIGEST] },
+    Unsealed,
 }
 pub struct Command<'a> {
     bytes: &'a [u8],
@@ -314,6 +471,121 @@ impl Command<'_> {
         out.copy_from_slice(&body[2..]);
         Ok(())
     }
+    /// Decode the response to [`Request::CreateSealed`] into `private` and
+    /// `public` (TPM2B bodies, to store and pass to [`Request::LoadSealed`]);
+    /// returns the private length. The public area must be the template that
+    /// was sent plus a 32 B unique. Outputs are written only after every check.
+    pub fn decode_create(
+        &self,
+        response: &[u8],
+        private: &mut [u8; MAX_PRIVATE],
+        public: &mut [u8; SEALED_PUBLIC],
+    ) -> Result<usize, Error> {
+        let Expectation::Created { policy } = self.expect else {
+            return Err(Error::Input);
+        };
+        let mut r = Reader::new(envelope(self.sessions, response)?);
+        let wrapped = r.tpm2b()?;
+        let area = r.tpm2b()?;
+        if wrapped.is_empty() || wrapped.len() > MAX_PRIVATE || area.len() != SEALED_PUBLIC {
+            return Err(Error::Length);
+        }
+        if area[..44] != sealed_template(&policy)[..44] || u16at(area, 44) != DIGEST as u16 {
+            return Err(Error::Protocol);
+        }
+        r.tpm2b()?;
+        creation_tail(&mut r)?;
+        r.end()?;
+        private[..wrapped.len()].copy_from_slice(wrapped);
+        public.copy_from_slice(area);
+        Ok(wrapped.len())
+    }
+    /// Decode the response to [`Request::Unseal`] into `out`; returns the
+    /// secret length. `out` is written only after every check; the caller
+    /// wipes it and `response` after use.
+    pub fn decode_unsealed(
+        &self,
+        response: &[u8],
+        out: &mut [u8; MAX_SEALED],
+    ) -> Result<usize, Error> {
+        if !matches!(self.expect, Expectation::Unsealed) {
+            return Err(Error::Input);
+        }
+        let mut r = Reader::new(envelope(self.sessions, response)?);
+        let data = r.tpm2b()?;
+        r.end()?;
+        if data.is_empty() || data.len() > MAX_SEALED {
+            return Err(Error::Length);
+        }
+        out[..data.len()].copy_from_slice(data);
+        Ok(data.len())
+    }
+}
+/// Bounds-checked cursor over response parameters.
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+impl<'a> Reader<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes, at: 0 }
+    }
+    fn take(&mut self, n: usize) -> Result<&'a [u8], Error> {
+        let end = self.at.checked_add(n).filter(|&e| e <= self.bytes.len());
+        let end = end.ok_or(Error::Length)?;
+        let out = &self.bytes[self.at..end];
+        self.at = end;
+        Ok(out)
+    }
+    fn u16(&mut self) -> Result<u16, Error> {
+        Ok(u16at(self.take(2)?, 0))
+    }
+    fn tpm2b(&mut self) -> Result<&'a [u8], Error> {
+        let n = self.u16()?;
+        self.take(n.into())
+    }
+    fn end(&self) -> Result<(), Error> {
+        if self.at == self.bytes.len() {
+            Ok(())
+        } else {
+            Err(Error::Length)
+        }
+    }
+}
+/// creationHash (SHA-256) and the owner-hierarchy creation ticket, whose
+/// HMAC uses the TPM's own context hash (libtpms: SHA-512, 64 B).
+fn creation_tail(r: &mut Reader<'_>) -> Result<(), Error> {
+    if r.tpm2b()?.len() != DIGEST
+        || r.u16()? != ST_CREATION
+        || u32at(r.take(4)?, 0) != RH_OWNER
+        || !(1..=MAX_DIGEST).contains(&r.tpm2b()?.len())
+    {
+        return Err(Error::Protocol);
+    }
+    Ok(())
+}
+/// `TPMT_PUBLIC` of an O2 sealed object as sent to `Create` (empty unique).
+fn sealed_template(policy: &[u8; DIGEST]) -> [u8; 46] {
+    let mut t = [0; 46];
+    t[..8].copy_from_slice(&[0x00, 0x08, 0x00, 0x0b, 0x00, 0x00, 0x00, 0x92]);
+    t[8..10].copy_from_slice(&(DIGEST as u16).to_be_bytes());
+    t[10..42].copy_from_slice(policy);
+    t[42..44].copy_from_slice(&ALG_NULL.to_be_bytes());
+    t
+}
+/// The stored public area `LoadSealed` sends: same header as the template,
+/// any 32 B unique. The TPM binds it to the private area's integrity.
+fn check_sealed_public(public: &[u8; SEALED_PUBLIC]) -> Result<(), Error> {
+    if u16at(public, 0) != ALG_KEYEDHASH
+        || u16at(public, 2) != ALG_SHA256
+        || u32at(public, 4) != SEALED_ATTRIBUTES
+        || u16at(public, 8) != DIGEST as u16
+        || u16at(public, 42) != ALG_NULL
+        || u16at(public, 44) != DIGEST as u16
+    {
+        return Err(Error::Input);
+    }
+    Ok(())
 }
 struct Writer<'a> {
     bytes: &'a mut [u8],
@@ -441,6 +713,13 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             (26, 0x17f, Tail::None, Expectation::Empty, false)
         }
         Request::PolicyCommandCode { .. } => (18, 0x16c, Tail::None, Expectation::Empty, false),
+        Request::PolicySecret { owner_auth, .. } => (
+            41 + owner_auth.0.len(),
+            0x151,
+            Tail::Password,
+            Expectation::NullTicket,
+            false,
+        ),
         Request::NvDefineSpace { owner_auth, public } => {
             let size_ok = match (public.attributes >> 4) & 0xf {
                 NT_ORDINARY => (1..=MAX_NV_DATA as u16).contains(&public.size),
@@ -555,7 +834,70 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             Expectation::PublicArea { index: *index },
             false,
         ),
-        Request::FlushContext { .. } => (14, 0x165, Tail::None, Expectation::Empty, false),
+        Request::FlushContext { .. } | Request::FlushObject { .. } => {
+            (14, 0x165, Tail::None, Expectation::Empty, false)
+        }
+        Request::StartTrialSession { nonce_caller } => {
+            if !(16..=DIGEST).contains(&nonce_caller.len()) {
+                return Err(Error::Input);
+            }
+            let expect = Expectation::Session {
+                nonce_len: nonce_caller.len() as u8,
+            };
+            (27 + nonce_caller.len(), 0x176, Tail::None, expect, false)
+        }
+        Request::PolicyPcrSet { pcrs, digest, .. } => {
+            if *pcrs == 0 || *pcrs >> (MAX_PCR + 1) != 0 {
+                return Err(Error::Input);
+            }
+            let d = if digest.is_some() { DIGEST } else { 0 };
+            (26 + d, 0x17f, Tail::None, Expectation::Empty, false)
+        }
+        Request::PolicyAuthValue { .. } => (14, 0x16b, Tail::None, Expectation::Empty, false),
+        Request::PolicyPassword { .. } => (14, 0x18c, Tail::None, Expectation::Empty, false),
+        Request::PolicyOr { branches, .. } => {
+            if !(2..=8).contains(&branches.len()) {
+                return Err(Error::Input);
+            }
+            let len = 18 + branches.len() * (2 + DIGEST);
+            (len, 0x171, Tail::None, Expectation::Empty, false)
+        }
+        Request::PolicyGetDigest { .. } => (14, 0x189, Tail::None, Expectation::Digest, false),
+        Request::CreateSrk { owner_auth } => (
+            131 + owner_auth.0.len(),
+            0x131,
+            Tail::Password,
+            Expectation::Object { primary: true },
+            false,
+        ),
+        Request::CreateSealed {
+            data, auth_policy, ..
+        } => {
+            if data.is_empty() || data.len() > MAX_SEALED {
+                return Err(Error::Input);
+            }
+            let expect = Expectation::Created {
+                policy: **auth_policy,
+            };
+            (119 + data.len(), 0x153, Tail::Password, expect, false)
+        }
+        Request::LoadSealed {
+            private, public, ..
+        } => {
+            if private.is_empty() || private.len() > MAX_PRIVATE {
+                return Err(Error::Input);
+            }
+            check_sealed_public(public)?;
+            let expect = Expectation::Object { primary: false };
+            (109 + private.len(), 0x157, Tail::Password, expect, false)
+        }
+        Request::Unseal { session, .. } => (
+            59,
+            0x15e,
+            Tail::Policy(session.1),
+            Expectation::Unsealed,
+            false,
+        ),
     };
     if len > MAX_COMMAND || out.len() < len {
         return Err(Error::Length);
@@ -620,6 +962,18 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         Request::PolicyCommandCode { session, code } => {
             w.u32(session.0);
             w.u32(code);
+        }
+        Request::PolicySecret {
+            session,
+            owner_auth,
+        } => {
+            w.u32(RH_OWNER);
+            w.u32(session.0);
+            w.auth(owner_auth);
+            w.u16(0);
+            w.u16(0);
+            w.u16(0);
+            w.u32(0);
         }
         Request::NvDefineSpace { owner_auth, public } => {
             w.u32(RH_OWNER);
@@ -709,6 +1063,86 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         }
         Request::NvReadPublicArea { index } => w.u32(index.0),
         Request::FlushContext { session } => w.u32(session.0),
+        Request::FlushObject { handle } => w.u32(handle.0),
+        Request::StartTrialSession { nonce_caller } => {
+            w.u32(RH_NULL);
+            w.u32(RH_NULL);
+            w.tpm2b(nonce_caller);
+            w.u16(0);
+            w.put(&[SE_TRIAL]);
+            w.u16(ALG_NULL);
+            w.u16(ALG_SHA256);
+        }
+        Request::PolicyPcrSet {
+            session,
+            pcrs,
+            digest,
+        } => {
+            w.u32(session.0);
+            w.tpm2b(digest.map_or(&[][..], |d| &d[..]));
+            let [_, high, mid, low] = pcrs.to_be_bytes();
+            w.put(&[0, 0, 0, 1, 0x00, 0x0b, 3, low, mid, high]);
+        }
+        Request::PolicyAuthValue { session }
+        | Request::PolicyPassword { session }
+        | Request::PolicyGetDigest { session } => w.u32(session.0),
+        Request::PolicyOr { session, branches } => {
+            w.u32(session.0);
+            w.u32(branches.len() as u32);
+            for branch in branches {
+                w.tpm2b(branch);
+            }
+        }
+        Request::CreateSrk { owner_auth } => {
+            w.u32(RH_OWNER);
+            w.auth(owner_auth);
+            w.put(&[0, 4, 0, 0, 0, 0]);
+            w.u16(SRK_PUBLIC as u16);
+            w.put(&SRK_HEAD);
+            w.put(&[0, DIGEST as u8]);
+            w.put(&[0; DIGEST]);
+            w.put(&[0, DIGEST as u8]);
+            w.put(&[0; DIGEST]);
+            w.u16(0);
+            w.u32(0);
+        }
+        Request::CreateSealed {
+            parent,
+            auth_value,
+            auth_policy,
+            data,
+        } => {
+            w.u32(parent.0);
+            w.auth(Password(&[]));
+            w.u16((4 + DIGEST + data.len()) as u16);
+            w.tpm2b(auth_value);
+            w.tpm2b(data);
+            w.tpm2b(&sealed_template(auth_policy));
+            w.u16(0);
+            w.u32(0);
+        }
+        Request::LoadSealed {
+            parent,
+            private,
+            public,
+        } => {
+            w.u32(parent.0);
+            w.auth(Password(&[]));
+            w.tpm2b(private);
+            w.tpm2b(public);
+        }
+        Request::Unseal {
+            item,
+            session,
+            auth_value,
+        } => {
+            w.u32(item.0);
+            w.u32(9 + DIGEST as u32);
+            w.u32(session.0);
+            w.u16(0);
+            w.put(&[0]);
+            w.tpm2b(auth_value);
+        }
     }
     debug_assert_eq!(w.at, len);
     Ok(Command {
@@ -786,6 +1220,14 @@ pub enum Response {
         digest: [u8; MAX_DIGEST],
     },
     NvPublicArea(NvPublicArea),
+    /// `PolicyGetDigest`.
+    PolicyDigest([u8; DIGEST]),
+    /// `CreatePrimary`/`Load`: the transient handle and the object's name
+    /// (nameAlg SHA-256 ‖ digest, returned unverified).
+    Object {
+        handle: ObjectHandle,
+        name: [u8; 34],
+    },
 }
 /// Decoded `NV_ReadPublic`. nameAlg is SHA-256 by construction; the name is
 /// returned unverified (this codec has no hash), so a caller that relies on
@@ -826,10 +1268,14 @@ pub(crate) fn validate(
     sessions: Tail,
     bytes: &[u8],
 ) -> Result<Response, Error> {
-    if matches!(expect, Expectation::Secret) {
+    if matches!(
+        expect,
+        Expectation::Secret | Expectation::Created { .. } | Expectation::Unsealed
+    ) {
         return Err(Error::Input);
     }
-    let body = envelope(sessions, bytes)?;
+    let handles = usize::from(matches!(expect, Expectation::Object { .. }));
+    let body = envelope_at(sessions, handles, bytes)?;
     match expect {
         Expectation::Empty | Expectation::SessionEmpty => {
             if !body.is_empty() {
@@ -837,7 +1283,41 @@ pub(crate) fn validate(
             }
             Ok(Response::Empty)
         }
-        Expectation::Secret => Err(Error::Input),
+        Expectation::Secret | Expectation::Created { .. } | Expectation::Unsealed => {
+            Err(Error::Input)
+        }
+        Expectation::Digest => {
+            if body.len() != 2 + DIGEST || usize::from(u16at(body, 0)) != DIGEST {
+                return Err(Error::Length);
+            }
+            let mut digest = [0; DIGEST];
+            digest.copy_from_slice(&body[2..]);
+            Ok(Response::PolicyDigest(digest))
+        }
+        Expectation::Object { primary } => {
+            let handle = ObjectHandle::new(u32at(bytes, 10)).map_err(|_| Error::Protocol)?;
+            let mut r = Reader::new(body);
+            if primary {
+                let public = r.tpm2b()?;
+                if public.len() != SRK_PUBLIC
+                    || public[..22] != SRK_HEAD
+                    || u16at(public, 22) != DIGEST as u16
+                    || u16at(public, 56) != DIGEST as u16
+                {
+                    return Err(Error::Protocol);
+                }
+                r.tpm2b()?;
+                creation_tail(&mut r)?;
+            }
+            let name = r.tpm2b()?;
+            r.end()?;
+            if name.len() != 34 || u16at(name, 0) != ALG_SHA256 {
+                return Err(Error::Protocol);
+            }
+            let mut out = [0; 34];
+            out.copy_from_slice(name);
+            Ok(Response::Object { handle, name: out })
+        }
         Expectation::Counter => {
             if body.len() != 10 || u16at(body, 0) != 8 {
                 return Err(Error::Length);
@@ -908,6 +1388,13 @@ pub(crate) fn validate(
             let mut nonce_tpm = [0; DIGEST];
             nonce_tpm[..n].copy_from_slice(&body[6..]);
             Ok(Response::Session { handle, nonce_tpm })
+        }
+        // Empty timeout, then the NULL ticket {TPM_ST_AUTH_SECRET, TPM_RH_NULL, empty digest}.
+        Expectation::NullTicket => {
+            if body != [0, 0, 0x80, 0x23, 0x40, 0, 0, 7, 0, 0] {
+                return Err(Error::Protocol);
+            }
+            Ok(Response::Empty)
         }
         Expectation::Data { size } => {
             if body.len() != 2 + usize::from(size) || u16at(body, 0) != size {
@@ -994,6 +1481,11 @@ pub(crate) fn validate(
 }
 /// Header, response code and authorization trailer; returns the parameters.
 fn envelope(sessions: Tail, bytes: &[u8]) -> Result<&[u8], Error> {
+    envelope_at(sessions, 0, bytes)
+}
+/// As [`envelope`] for a response with `handles` handles before the
+/// parameters (read by the caller from offset 10).
+fn envelope_at(sessions: Tail, handles: usize, bytes: &[u8]) -> Result<&[u8], Error> {
     if bytes.len() < 10 || bytes.len() > MAX_RESPONSE || u32at(bytes, 2) as usize != bytes.len() {
         return Err(Error::Length);
     }
@@ -1019,14 +1511,18 @@ fn envelope(sessions: Tail, bytes: &[u8]) -> Result<&[u8], Error> {
         Tail::Password => 5,
         Tail::Policy(n) => 5 + usize::from(n),
     };
+    let start = 10 + 4 * handles;
     let body = if trailer == 0 {
-        &bytes[10..]
-    } else {
-        if bytes.len() < 14 + trailer {
+        if bytes.len() < start {
             return Err(Error::Length);
         }
-        let parameters = u32at(bytes, 10) as usize;
-        let end = 14usize.checked_add(parameters).ok_or(Error::Length)?;
+        &bytes[start..]
+    } else {
+        if bytes.len() < start + 4 + trailer {
+            return Err(Error::Length);
+        }
+        let parameters = u32at(bytes, start) as usize;
+        let end = (start + 4).checked_add(parameters).ok_or(Error::Length)?;
         if end.checked_add(trailer) != Some(bytes.len()) {
             return Err(Error::Protocol);
         }
@@ -1040,7 +1536,7 @@ fn envelope(sessions: Tail, bytes: &[u8]) -> Result<&[u8], Error> {
         if !ok {
             return Err(Error::Protocol);
         }
-        &bytes[14..end]
+        &bytes[start + 4..end]
     };
     Ok(body)
 }

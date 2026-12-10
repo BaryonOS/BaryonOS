@@ -64,7 +64,7 @@ The format reference is the upstream
 [safetensors format description](https://github.com/safetensors/safetensors#format).
 The parser is independently implemented; no upstream code is copied. No new
 third-party dependency is introduced: production uses existing local store
-crates; fixture digest creation uses the same pinned `sha2 = 0.11.1` as
+crates; fixture digest creation uses the same pinned `sha2 = 0.11.3` as
 model-store-contract. The lockfile retains its existing registry versions/checksums.
 
 ## Checks and limits

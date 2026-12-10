@@ -256,7 +256,7 @@ fn board(images: &[(String, Vec<u32>)], directory: &Path) {
         let mut c = Canvas::new(Rect::new(0, 0, width, height), &mut pixels).unwrap();
         let title = Font::new(Size::Title, Weight::Semibold, false);
         let body = Font::new(Size::Body, Weight::Regular, false);
-        c.text(24, 20, "Nieuw OS · sessieroute", title, 0x20262d);
+        c.text(24, 20, "Baryon OS · sessieroute", title, 0x20262d);
         c.text(
             24,
             58,

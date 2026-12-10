@@ -68,7 +68,7 @@ New rights bits: `LAUNCH = 128` (only on `Launch` objects),
 becomes 1023. `derive`, `revoke` and IPC transfer of these objects fail with
 `EINVAL` because the object type does not know those operation rights.
 
-### Start page of a child (`0x40010000`, 1024 bytes, rest zero)
+### Start page of a child (`0x40020000`, 1024 bytes, rest zero)
 
 | Offset | Content |
 |---|---|
