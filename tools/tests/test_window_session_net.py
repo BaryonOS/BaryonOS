@@ -68,5 +68,81 @@ class Verdict(unittest.TestCase):
         self.assertNotIn("hostfwd", " ".join(runner.NETWORK))
 
 
+def control(toggles=(False, True), phase="done") -> dict:
+    trace = [dict(request={"execute": "qmp_capabilities"}, response={"return": {}})]
+    trace += [dict(request={"execute": "set_link", "arguments": {"name": "net0", "up": up}},
+                   response={"return": {}}) for up in toggles]
+    return dict(phase=phase, trace=trace, actions=[])
+
+
+EVENT = b"NETLINK:EVENT:%s:%020d\n"
+WITHDRAWN = record(IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
+RELEASED = record(LEASES=2, WITHDRAWALS=1)
+CYCLE = (MANIFESTS + STARTING + EVENT % (b"UP", 1) + record() + EVENT % (b"DOWN", 2) + WITHDRAWN
+         + EVENT % (b"UP", 3) + RELEASED)
+NO_NIC = record(NIC=0, IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
+
+
+class ProductCases(unittest.TestCase):
+    def test_product_link_cycle_passes(self):
+        self.assertEqual(runner.evaluate_product("product-link", CYCLE, control()), (True, None))
+
+    def test_product_link_needs_withdrawal_and_release(self):
+        for transcript in (CYCLE.replace(WITHDRAWN, b""), CYCLE.replace(RELEASED, b""),
+                           CYCLE + record(LEASES=3, WITHDRAWALS=2),
+                           CYCLE.replace(RELEASED, record(LEASES=2, WITHDRAWALS=0))):
+            self.assertFalse(runner.evaluate_product("product-link", transcript, control())[0])
+
+    def test_product_link_order_and_events(self):
+        early = CYCLE.replace(EVENT % (b"DOWN", 2) + WITHDRAWN, WITHDRAWN + EVENT % (b"DOWN", 2))
+        self.assertFalse(runner.evaluate_product("product-link", early, control())[0])
+        extra = CYCLE + EVENT % (b"DOWN", 4)
+        self.assertFalse(runner.evaluate_product("product-link", extra, control())[0])
+
+    def test_product_link_requires_the_qmp_cycle(self):
+        for evidence in (None, control(phase="wait-release"), control(toggles=(False,)),
+                         control(toggles=(False, True, False))):
+            self.assertFalse(runner.evaluate_product("product-link", CYCLE, evidence)[0], evidence)
+
+    def test_product_link_failure_marker_fails(self):
+        passed, error = runner.evaluate_product("product-link", CYCLE + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n",
+                                                control())
+        self.assertFalse(passed)
+        self.assertIn("FAIL", error)
+
+    def test_no_nic_down_record_passes(self):
+        self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + NO_NIC), (True, None))
+
+    def test_no_nic_rejects_leases_links_and_failures(self):
+        for transcript in (MANIFESTS, MANIFESTS + NO_NIC + STARTING, MANIFESTS + NO_NIC + record(),
+                           MANIFESTS + NO_NIC + b"NETLINK:ATTACH:STATUS\n",
+                           MANIFESTS + NO_NIC + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n",
+                           NO_NIC + b"WINDOW:MANIFEST:PASS\n"):
+            self.assertFalse(runner.evaluate_product("no-nic", transcript)[0], transcript)
+
+    def test_product_cases_accept_only_product_features(self):
+        good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        for case in ("product-link", "no-nic"):
+            for feature in runner.FEATURES:
+                self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case), [])
+            for feature in ("test-window-session-net-link", "test-window-session-net-resolve", None):
+                self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case),
+                                 ["kernel_feature"])
+
+    def test_handshake_toggles_only_on_status_records(self):
+        hook = runner.ProductLinkHandshake(Path("."), 0.0)
+        toggles = []
+        hook.toggle = lambda up, process: toggles.append(up)
+        steps = [(MANIFESTS + STARTING, [], "wait-lease"),
+                 (MANIFESTS + STARTING + record(), [False], "wait-withdrawn"),
+                 (MANIFESTS + STARTING + record(), [False], "wait-withdrawn"),
+                 (MANIFESTS + record() + WITHDRAWN, [False, True], "wait-release"),
+                 (MANIFESTS + record() + WITHDRAWN + RELEASED, [False, True], "done"),
+                 (CYCLE, [False, True], "done")]
+        for serial, expected, phase in steps:
+            hook(serial, None)
+            self.assertEqual((toggles, hook.phase), (expected, phase))
+
+
 if __name__ == "__main__":
     unittest.main()

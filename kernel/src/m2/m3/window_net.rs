@@ -19,8 +19,10 @@ const PREFIX: u64 = 696;
 const SEQUENCE: u64 = 704;
 
 /// Read-only link/DHCP status record for the shell status area. `nic` means
-/// the NIC is bound to the running service; carrier is not monitored in this
-/// profile. Addresses are IPv4 in host order. No secret is held here.
+/// the service started and the kernel broker's NIC is usable (kernel truth,
+/// not a service word): 0 without a NIC or after the device went offline.
+/// The service follows the carrier through 0x74 and withdraws its lease on a
+/// down edge. Addresses are IPv4 in host order. No secret is held here.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Record {
     pub(super) nic: bool,
@@ -38,8 +40,10 @@ const DOWN: Record = Record {
     leases: 0,
     withdrawals: 0,
 };
-static mut RECORD: Record = DOWN;
-fn record() -> &'static mut Record {
+/// None until the first consistent sample, which is always printed (also
+/// the all-zero record of a session without a NIC).
+static mut RECORD: Option<Record> = None;
+fn record() -> &'static mut Option<Record> {
     // SAFETY: KERNEL held, IF=0, nonreentrant poll callback; no borrow
     // survives scheduling and no user pointer is retained.
     unsafe { &mut *ptr::addr_of_mut!(RECORD) }
@@ -48,7 +52,7 @@ fn record() -> &'static mut Record {
 /// readout path is owned by U/R and not wired in this slice.
 #[allow(dead_code)]
 pub(super) fn current() -> Record {
-    *record()
+    record().unwrap_or(DOWN)
 }
 fn word(s: &State, at: u64) -> u64 {
     read_word(s.processes[NET].physical(DATA + at))
@@ -94,15 +98,17 @@ pub(super) fn poll(s: &mut State) {
         return;
     }
     let next = Record {
-        nic: word(s, STARTED) == 1,
+        // The C4 TEST profiles end with the service's own exit, which
+        // detaches the broker; their records keep the started-only meaning.
+        nic: word(s, STARTED) == 1 && (PROFILE != 3 || network::online()),
         ipv4: word(s, ADDRESS) as u32,
         gateway: word(s, GATEWAY) as u32,
         prefix: word(s, PREFIX).min(32) as u8,
         leases: word(s, LEASES),
         withdrawals: word(s, WITHDRAWALS),
     };
-    if next != *record() {
-        *record() = next;
+    if *record() != Some(next) {
+        *record() = Some(next);
         print(&next);
     }
 }
@@ -120,7 +126,7 @@ fn print(r: &Record) {
 /// Session teardown: report the last record, then stop the service the same
 /// way the other window-session services are stopped.
 pub(super) fn finish(s: &mut State) {
-    let r = *record();
+    let r = current();
     print_number(b"NET:FINAL:IPV4:", u64::from(r.ipv4));
     print_number(b"NET:FINAL:GATEWAY:", u64::from(r.gateway));
     print_number(b"NET:FINAL:LEASES:", r.leases);
@@ -132,12 +138,12 @@ pub(super) fn finish(s: &mut State) {
         s.processes[NET].status = Status::Dying;
         s.cleanup(NET);
     }
-    *record() = DOWN;
+    *record() = Some(DOWN);
 }
 
-/// Service profile word 176: 3 is the resident product profile. The C4 TEST
-/// profiles run the service's client-capable N02 DHCP profile instead: 1
-/// without and 2 with link watch (syscall 0x74 is TEST-only).
+/// Service profile word 176: 3 is the resident product profile (with link
+/// watch through 0x74). The C4 TEST profiles run the service's client-capable
+/// N02 DHCP profile instead: 1 without and 2 with link watch.
 const PROFILE: u64 = if cfg!(feature = "test-window-session-net-link") {
     2
 } else if cfg!(feature = "test-window-session-net-resolve") {

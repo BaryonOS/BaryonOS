@@ -46,7 +46,7 @@ struct Runtime {
     reset_acks: u64,
     #[cfg(feature = "test-net-service-device-reset")]
     fault: ResetFault,
-    #[cfg(feature = "test-system-net-link")]
+    #[cfg(feature = "native-net-link")]
     link: link::Link,
     /// FR-R02 BASE, once sampled (see `baseline`).
     #[cfg(feature = "native-net-service")]
@@ -86,7 +86,7 @@ static mut RUNTIME: Runtime = Runtime {
         rx_errors: 0,
         rx_error_code: 0,
     },
-    #[cfg(feature = "test-system-net-link")]
+    #[cfg(feature = "native-net-link")]
     link: link::Link::NEW,
     #[cfg(feature = "native-net-service")]
     baseline: None,
@@ -171,10 +171,17 @@ pub(super) fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
         runtime().device = Some(device);
         return;
     }
-    #[cfg(feature = "test-system-net-link")]
+    #[cfg(feature = "native-net-link")]
     link::attach(&mut runtime().link, &device);
     runtime().device = Some(device);
     runtime().offline = 0;
+}
+/// The device is bound and usable: false without a NIC, after quarantine or
+/// after any stop. Read-only; for the window session's status record.
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn online() -> bool {
+    let r = runtime();
+    r.device.is_some() && r.offline == 0 && !r.quarantined
 }
 pub(super) fn bind(pid: u64, handle: u64, key: u64) {
     assert!(runtime().owner.is_none());
@@ -263,7 +270,7 @@ pub(super) fn syscall(s: &mut State, slot: usize, number: u64, args: [u64; 6]) -
             }
             // H04-TXDOWN: -27 is a completion (counted at collection), not a
             // refusal; like -8 it is never counted in `denied`.
-            #[cfg(feature = "test-system-net-link")]
+            #[cfg(feature = "native-net-link")]
             if code == link::TX_EDGE && number == 0x71 {
                 return (code, 0);
             }
@@ -280,13 +287,13 @@ pub(super) fn syscall(s: &mut State, slot: usize, number: u64, args: [u64; 6]) -
     }
 }
 fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
-    if !(matches!(n, 0x70..=0x72) || cfg!(feature = "test-system-net-link") && n == 0x74) {
+    if !(matches!(n, 0x70..=0x72) || cfg!(feature = "native-net-link") && n == 0x74) {
         return Err(-2);
     }
     if a[4..].iter().any(|x| *x != 0)
         || n == 0x71 && a[2..4].iter().any(|x| *x != 0)
         || n == 0x72 && a[3] != 0
-        || cfg!(feature = "test-system-net-link") && n == 0x74 && a[1..4].iter().any(|x| *x != 0)
+        || cfg!(feature = "native-net-link") && n == 0x74 && a[1..4].iter().any(|x| *x != 0)
     {
         return Err(-1);
     }
@@ -315,7 +322,7 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
                 return Err(r.offline);
             }
             // Before any publication, bounce-page (DMA) write or doorbell.
-            #[cfg(feature = "test-system-net-link")]
+            #[cfg(feature = "native-net-link")]
             if !link::usable(r) {
                 return Err(link::refuse(r, false));
             }
@@ -333,7 +340,7 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
             r.pending = Some((pid, key, ticket));
             // Records the publication epoch; before the submission count so
             // the TXDOWN snapshot sees the state just before this 0x70.
-            #[cfg(feature = "test-system-net-link")]
+            #[cfg(feature = "native-net-link")]
             link::published(r, ticket, s.ticks, a[3]);
             r.tx_submitted += 1;
             #[cfg(feature = "test-net-service-device-reset")]
@@ -382,7 +389,7 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
                 return Err(r.offline);
             }
             // Before any copy-out or repost; no old-epoch bytes are held here.
-            #[cfg(feature = "test-system-net-link")]
+            #[cfg(feature = "native-net-link")]
             if !link::usable(r) {
                 return Err(link::refuse(r, true));
             }
@@ -404,7 +411,7 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
             }
             Ok(count as u64)
         }
-        #[cfg(feature = "test-system-net-link")]
+        #[cfg(feature = "native-net-link")]
         0x74 => link::query(runtime()),
         _ => Err(-2),
     }
@@ -414,7 +421,7 @@ fn stop(r: &mut Runtime, now: u64, code: i64) {
         device.begin_reset();
     }
     // A requested reset ends the link lifetime: no later state or event.
-    #[cfg(feature = "test-system-net-link")]
+    #[cfg(feature = "native-net-link")]
     link::latch(r);
     r.offline = code;
     // RX failures reset the same device as TX. Preserve every published TX's
@@ -460,7 +467,7 @@ pub(super) fn broker_tick(s: &State) {
     if r.offline != 0 {
         return;
     }
-    #[cfg(feature = "test-system-net-link")]
+    #[cfg(feature = "native-net-link")]
     if link::poll(r, s.ticks) {
         return;
     }
@@ -485,7 +492,7 @@ pub(super) fn broker_tick(s: &State) {
                 r.pending = None;
                 r.completed = Some((binding, Ok(length)));
                 r.tx_completed += 1;
-                #[cfg(feature = "test-system-net-link")]
+                #[cfg(feature = "native-net-link")]
                 link::collected(r);
             }
             Ok(None) => {}
@@ -505,7 +512,7 @@ pub(super) fn broker_tick(s: &State) {
             Ok(Some(length)) => {
                 r.rx_length = length;
                 r.rx_completed += 1;
-                #[cfg(feature = "test-system-net-link")]
+                #[cfg(feature = "native-net-link")]
                 link::received(r, s.ticks);
             }
             Ok(None) => {}
@@ -761,8 +768,9 @@ pub(super) fn print_and_check(tx: u64, rx: u64) {
     }
 }
 
-/// H04-T3, test profile only: kernel-owned virtio-net link state for the
-/// NetworkSource owner. One coherent STATUS sample per PIT tick is numbered
+/// H04-T3 link watch (product feature `native-net-link`, FR-R02; the H04-T3
+/// probe evidence and storm/TX-hold parts stay test-only): kernel-owned
+/// virtio-net link state for the NetworkSource owner. One coherent STATUS sample per PIT tick is numbered
 /// with kernel epochs (`virtio_net_driver::LinkMonitor`); 0x70/0x72 are
 /// refused while the link is down or not yet observed, before any copy-out,
 /// descriptor publication, bounce-page (DMA) write or doorbell; undelivered RX
@@ -775,7 +783,7 @@ pub(super) fn print_and_check(tx: u64, rx: u64) {
 /// Exhaustion or any reset latches: stop() keeps the pinned DMA pages and
 /// waits for the reset ACK; 0x74 then reports Offline (-14), whatever the
 /// stop cause.
-#[cfg(feature = "test-system-net-link")]
+#[cfg(feature = "native-net-link")]
 pub(super) mod link {
     use super::*;
     use virtio_net_driver::{LinkEvent, LinkMonitor};
@@ -785,20 +793,28 @@ pub(super) mod link {
     /// change); -12..-22 are taken by device, storage, service and clock codes.
     pub(super) const LINK_DOWN: i64 = -23;
     /// Transitions after the first sample per device lifetime, never refilled.
-    const BUDGET: u32 = 8;
+    /// The test profiles keep the H04-T3 storm budget of 8. The product link
+    /// watch must survive FR-R02's 24 h QMP cycle (one down/up every 30 min,
+    /// 96 transitions); 1024 covers about ten days of that schedule, and at
+    /// most two events per PIT tick still bound a storm before the latch.
+    const BUDGET: u32 = if cfg!(feature = "test-system-net-link") {
+        8
+    } else {
+        1024
+    };
     /// Storm profile: the latched broker stays observable this many PIT ticks
     /// so that later QMP toggles land while the guest still runs.
     #[cfg(feature = "test-system-net-link-storm")]
     const HOLD_TICKS: u64 = 300;
-    #[cfg(not(feature = "native-net-service"))]
+    #[cfg(all(feature = "test-system-net-link", not(feature = "native-net-service")))]
     /// Probe evidence words (startup page offsets) observed at its exit.
     pub(in super::super) const PROBE_WORDS: [u64; 13] = [
         600, 608, 616, 624, 632, 640, 648, 656, 664, 672, 680, 688, 696,
     ];
-    #[cfg(not(feature = "native-net-service"))]
+    #[cfg(all(feature = "test-system-net-link", not(feature = "native-net-service")))]
     /// Startup word that tells the probe which link phase to run.
     pub(in super::super) const MODE_WORD: u64 = 592;
-    #[cfg(not(feature = "native-net-service"))]
+    #[cfg(all(feature = "test-system-net-link", not(feature = "native-net-service")))]
     pub(in super::super) const MODE: u64 = if cfg!(feature = "test-system-net-link-storm") {
         2
     } else if cfg!(feature = "test-system-net-link-txdown2") {
@@ -1115,7 +1131,8 @@ pub(super) mod link {
     pub(super) fn received(r: &mut Runtime, now: u64) {
         if !usable(r) {
             let _ = drop_rx(r, now);
-        } else if r.link.supported {
+        } else if cfg!(feature = "test-system-net-link") && r.link.supported {
+            // Probe handshake only: the product would print every frame.
             print_number(b"NETLINK:RX_HELD:", r.rx_completed);
         }
     }
@@ -1297,7 +1314,7 @@ pub(super) mod link {
         (down, up)
     }
 
-    #[cfg(not(feature = "native-net-service"))]
+    #[cfg(all(feature = "test-system-net-link", not(feature = "native-net-service")))]
     /// Kernel and probe link evidence after the probe exited.
     pub(in super::super) fn check_and_print(probe: [u64; 13]) {
         let r = runtime();
