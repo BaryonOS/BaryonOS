@@ -35,8 +35,11 @@ score, criterion, weight or acceptance requirement.
 All temporary C6 limits stay visible in the functional coverage list. Final
 product requirements and acceptance criteria are not lowered.
 
-**Consequences:** items 1–3 are registered as temporary or open in the
-functional coverage list of candidate C6, not as accepted exclusions. Item 4
+**Consequences:** the functional coverage list is the candidate gap
+registration that R keeps up to date (R, [issue 503, comment
+7552679020](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7552679020)).
+R registers items 1–3 there as temporary or open, not as accepted
+exclusions. Item 4
 refines ADR-OWNER-DECISIONS-20261210, item 3; Hayro stays the first candidate
 and the no-self-built-engine rule is unchanged.
 
