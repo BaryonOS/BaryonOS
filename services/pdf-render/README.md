@@ -14,7 +14,7 @@ before both reviews.
 | Item | Value |
 |---|---|
 | Repository | https://github.com/LaurenzV/hayro |
-| Commit (all three crates, `.cargo_vcs_info.json`) | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
+| Commit of the three vendored crates (`.cargo_vcs_info.json`) | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
 | Licence | `Apache-2.0 OR MIT`; this project selects MIT |
 | Minimum Rust version | 1.92 |
 
@@ -25,9 +25,21 @@ before both reviews.
 | `hayro-font` 0.6.0 | `7280853684e279fa21a972f6d7da39df7a4833a055c27fa5af95412b721a6c08` | 45 |
 
 Only these three crates are vendored, because only they lack `no_std`
-support. The other `hayro-*` crates (`hayro-syntax`, `hayro-cmap`,
-`hayro-postscript`, `hayro-ccitt`, `hayro-jbig2`, `hayro-jpeg2000`) support
-`no_std` through features and stay registry dependencies with exact `=` pins.
+support. The other `hayro-*` crates support `no_std` through features and stay
+registry dependencies with exact `=` pins. Their provenance, from each archive's
+`.cargo_vcs_info.json`, is not uniform:
+
+| Registry crate | crates.io archive SHA-256 | VCS commit |
+|---|---|---|
+| `hayro-syntax` 0.10.0 | `c55fe29b7de834c2dd0f248c06ac6f2d67e6943ddfecfc409bdba7d58fdc4f9e` | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
+| `hayro-cmap` 0.1.2 | `06be914cba56425c59b792fcfbb8af6ffa1e9c75c8bdb0fbca56037459c182e3` | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
+| `hayro-postscript` 0.2.0 | `bc2d80da85f31c3fdc0366431f44cfd645a9da1e242ed1f4a61f213d9765660f` | **`3f3825c3e50bb41ed6ec6c3f4b6007978bd13def`** |
+| `hayro-ccitt` 0.6.0 | `7386a71562102ab9cdf8c0d48b30112f0fcd44660539c6b671a1d48a91c58833` | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
+| `hayro-jbig2` 0.5.0 | `6401fb0161ebf988b07b23e5b65589f130b3aa4cc812d474af5792729f468af6` | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
+| `hayro-jpeg2000` 0.6.0 | `a290bb5f51468fc428edf8099674e85ce10fdf5257d9b3cc144a3b7eb94f1776` | `3edadef18b22fa36c9e836306beac99282fa1ff7` |
+
+`hayro-postscript` 0.2.0 was published from an older upstream commit; upstream
+security tracking covers both commits.
 
 ## Layout and verification
 
@@ -47,7 +59,11 @@ exact delta. `tools/tests/test_hayro_vendor.py` holds the negative cases.
 2. `pic-scale` 0.7.16 (`hayro`) and `moxcms` 0.8.1 (`hayro-interpret`) become
    optional; they are `std`-only and contain much `unsafe`. Safe fallbacks
    (nearest/bilinear image scaling; device colour spaces without ICC) are used
-   instead.
+   instead. **This is a rendering difference, not a refactor**: without
+   `moxcms`, ICC-based, CMYK and Lab colours are converted by formula instead
+   of by profile, so colours differ from upstream Hayro and other viewers.
+   It is registered for B (scope) and U (user-visible meaning) and must be
+   listed as a known limit wherever FR-A04 output is shown.
 3. `hayro-syntax` is requested without its `std` and `unsafe` features (the
    latter pulls in `zlib-rs`, `memchr` and SIMD paths).
 4. The default `embed-fonts` and `embed-cmaps` features stay off.
@@ -60,9 +76,22 @@ removed once upstream covers these points.
 
 ## Notices
 
-Each vendored crate keeps its `LICENSE-APACHE` and `LICENSE-MIT`.
-`hayro-font-0.6.0/assets/LICENSE_FOXIT` covers the bundled Foxit Type 1 fonts
-(PDFium authors, BSD-3-Clause style); `hayro-interpret-0.10.0/assets/CGATS_LICENSE.txt`
-covers the bundled colour data. These files are kept byte-identical.
-Recording them in `LICENSING.md` and `docs/third-party/` is a lead step before
+Each vendored crate keeps its `LICENSE-APACHE` and `LICENSE-MIT`; all notice
+files are kept byte-identical.
+
+- **Always embedded**, independent of the `embed-*` features:
+  `hayro-interpret` includes `assets/LAB.icc` (484 bytes, generated with LCMS2)
+  and `assets/CGATS001Compat-v2-micro.icc` (8,464 bytes, from
+  saucecontrol/Compact-ICC-Profiles) by `include_bytes!` in `src/color/lab.rs`
+  and `src/color/device_cmyk.rs`. Both are CC0-1.0, as stated in
+  `assets/README.md`; `assets/CGATS_LICENSE.txt` is the CC0-1.0 text. Without
+  `moxcms` (fork step 2) these profiles are no longer read, but they stay in
+  the source until the fork removes their `include_bytes!`.
+- **Only with `embed-fonts`** (off here): the Foxit Type 1 fonts in
+  `hayro-font-0.6.0/assets/`, covered by `LICENSE_FOXIT` (PDFium authors,
+  BSD-3-Clause style).
+- **Only with `embed-cmaps`** (off here): the CMaps of the registry crate
+  `hayro-cmap`, covered by its `assets/LICENSE.txt`.
+
+Recording these in `LICENSING.md` and `docs/third-party/` is a lead step before
 any build that ships this code.
