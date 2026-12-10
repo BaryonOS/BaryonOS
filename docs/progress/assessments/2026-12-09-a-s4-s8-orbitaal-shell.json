@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "31c93fbbffd396aaef1c0a98d011487dbac6b628",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a-s4-s8-orbitaal-shell",
+  "task": "A S4/S8: Inter atlas in the Materiaal and calculator apps, Baryon OS name, mint glow removed, Orbitaal dark palette for the Materiaal shell and body",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. S4 enables the inter-atlas feature for the Materiaal and calculator apps within the 512 KiB read-only budget (measured sizes in docs/verification/a-s4-inter-ro-20261209/). S8 shows Baryon OS instead of Nieuw OS, removes the mint privacy chip and draws the default Materiaal theme from the generated Orbitaal dark tokens; high contrast keeps its frozen palette. Host evidence: ui/native test, clippy -D warnings and fmt exit 0. No native QEMU run of the new look and no hosted CI yet; the calculator body test owned by U fails with Inter. No criterion is accepted by this change."
+}

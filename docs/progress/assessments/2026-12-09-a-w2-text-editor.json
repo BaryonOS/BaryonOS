@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "11b56e94e1b49fe897b551cbf35ab5678033ee0f",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a02-text-editor-undo",
+  "task": "A-W2 (#536): FR-A02 undo for the native Materiaal text editor (ui/native).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Source commit 11b56e94 adds a bounded app-local undo journal (1 KiB removed bytes, 32 edits, zeroized on reset/eviction/pop/drop) and Ctrl+Z to the Materiaal editor; every draft edit passes one controller helper. Host: ui/native cargo test 167 passed (new text_editor_undo 6 scenarios and undo unit tests 3, covering UTF-8 selection replace, backspace, save and reopen after undo, a refused oversize insert, 64 KiB UTF-8 oversize reset, read tool, saving and discard), clippy and fmt exit 0. A local KVM native-window-session-probe run passed with raw QEMU exit 33 at scale 1 and shows that the existing native editor path still works with the larger controller. No native phase exercises Ctrl+Z, so native undo evidence, redo, a visible notice when history resets, hosted CI, VM-FR, hardware and human evidence remain open. FR-A02 and A04 remain open; this assessment claims no criterion.",
+  "criteria": [
+    "A04"
+  ]
+}

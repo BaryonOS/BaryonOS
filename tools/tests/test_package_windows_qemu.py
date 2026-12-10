@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -72,6 +73,27 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertIn("-nodefaults", arguments)
         self.assertIn("-S", arguments)
         self.assertEqual(arguments[arguments.index("-nic") + 1], "none")
+
+    def test_launcher_attaches_user_networking_only_for_the_net_profile(self):
+        launcher = (package.ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text()
+        start = launcher.index("$arguments = @(")
+        split = launcher.index("    if ($network) {", start)
+        base = launcher[start:split]
+        self.assertNotIn("-nic", base)
+        self.assertNotIn("-netdev", base)
+        self.assertIn('$network = $manifest.kernel_feature -eq "native-window-session-net"', launcher)
+        self.assertIn('$expectedProcesses = if ($network) { 9 } else { 8 }', launcher)
+        branch = launcher[split:launcher.index("$configuration = [ordered]@{")]
+        network, offline = branch.split("} else {")
+        # Tested equals delivered: the exact argument list of the native runner's NETWORK.
+        self.assertEqual(re.findall(r'"([^"]+)"', network[network.index("@("):]), [
+            "-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv4Support,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv6Support,string=no",
+            "-netdev", "user,id=net0,restrict=off,ipv6=off",
+            "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile=",
+        ])
+        self.assertIn('@("-nic", "none")', offline)
 
     def window_profile(self):
         kernel = bytearray(b"window-kernel")

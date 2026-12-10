@@ -151,10 +151,14 @@ struct Host {
     drop_commit: bool,
     drop_input: bool,
     fail_blit: bool,
+    /// The blit of this one tile fails (a per-tile rejection).
+    fail_tile: Option<u64>,
     /// Tick clock of a surface transport that blocks on replies (the native
     /// `ipc_wait` path); `None` keeps nonblocking yield polling.
     reply_wait: Option<u64>,
     surface_waits: u64,
+    /// Batched tiles the receiver blitted without a reply.
+    deferred: u64,
     closed: Vec<u64>,
     clipboard_fault: ClipboardFault,
     clipboard_request: Option<clip::Header>,
@@ -226,8 +230,10 @@ impl Host {
             drop_commit: false,
             drop_input: false,
             fail_blit: false,
+            fail_tile: None,
             reply_wait: None,
             surface_waits: 0,
+            deferred: 0,
             closed: vec![],
             clipboard_fault: ClipboardFault::None,
             clipboard_request: None,
@@ -374,14 +380,22 @@ impl Host {
                 }
                 Some(prepared.payload().to_vec())
             }
-            2 => {
+            2 => 'surface: {
                 assert_eq!(m.tag, surface::TAG);
                 self.now += 1;
-                match self
-                    .surface
-                    .accept(m.sender_pid, self.now, payload)
-                    .unwrap()
-                {
+                let action = match self.surface.accept(m.sender_pid, self.now, payload) {
+                    Ok(action) => action,
+                    // Only an injected tile failure may retire the receiver
+                    // while the rest of a batch is still on its way.
+                    Err(error) if self.fail_tile.is_some() => {
+                        break 'surface self
+                            .surface
+                            .reject(m.sender_pid, payload, error)
+                            .map(|reply| reply.bytes().to_vec());
+                    }
+                    Err(error) => panic!("surface refused a message: {error:?}"),
+                };
+                match action {
                     surface::Action::Staged => None,
                     surface::Action::Info(reply) => Some(reply.bytes().to_vec()),
                     surface::Action::Retain(reply) => {
@@ -391,12 +405,15 @@ impl Host {
                         Some(reply.bytes().to_vec())
                     }
                     surface::Action::Commit(token) => {
-                        let fail = self.fail_blit;
+                        let tile = surface::Header::decode_versioned(payload).unwrap().0.tile;
+                        let fail = self.fail_blit || self.fail_tile == Some(tile);
                         let framebuffer = &mut self.framebuffer;
                         let blits = &mut self.blits;
+                        // Identical to `commit_with` for version 1; `None` is a
+                        // deferred tile of a batch, which gets no reply.
                         let reply = self
                             .surface
-                            .commit_with(token, self.now, |r, b| {
+                            .commit_batched(token, self.now, |r, b| {
                                 if fail {
                                     return Err(());
                                 }
@@ -410,6 +427,10 @@ impl Host {
                                 Ok(())
                             })
                             .unwrap();
+                        let Some(reply) = reply else {
+                            self.deferred += 1;
+                            return;
+                        };
                         if self.drop_blit {
                             return;
                         }
@@ -812,6 +833,234 @@ fn silent_surface_reply_deadline() {
     assert_eq!(h.borrow().blits, blits);
     assert_eq!(a.evidence().errors, before.errors + 1);
 }
+/// B5: a batched session whose surface never answers fails once at the batch
+/// deadline, read before the first Begin, with the version-1 outcome above.
+fn batched_silent_surface_reply_deadline() {
+    let h = Host::new();
+    {
+        let mut h = h.borrow_mut();
+        h.surface = surface::Receiver::new_retained_batched(APP, geometry(), 100).unwrap();
+        h.reply_wait = Some(1000);
+    }
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    a.enable_batched().unwrap();
+    new_text(&h, &mut a);
+    let before = a.evidence();
+    let pairs = h.borrow().pairs;
+    let deferred = h.borrow().deferred;
+    h.borrow_mut().drop_blit = true;
+    assert!(matches!(
+        a.step_interactive(),
+        Err(Error::Surface(surface::client::Error::Interrupted {
+            delivery: nieuw_os_catalog_client::Delivery::Enqueued,
+            runtime: None,
+            ..
+        }))
+    ));
+    {
+        let h = h.borrow();
+        assert!(h.deferred > deferred, "a multi-tile batch was sent");
+        assert_eq!(h.surface_waits, 1);
+        assert_eq!(
+            h.reply_wait,
+            Some(1000 + surface::client::REPLY_DEADLINE_TICKS)
+        );
+        assert_graphics_closed(&h, pairs);
+    }
+    assert!(!a.is_visible());
+    assert!(!a.can_idle());
+    assert_eq!(a.evidence().errors, before.errors + 1);
+    assert_eq!(a.evidence().frames, 0);
+    assert_eq!(a.evidence().save_acks, 0);
+    assert!(a.controller().view().dirty);
+    assert_eq!(a.controller().view().contents, Some("hi"));
+    assert!(!a.controller().document().is_closed());
+    let blits = h.borrow().blits;
+    for _ in 0..5 {
+        a.step_interactive().unwrap();
+    }
+    assert_eq!(h.borrow().surface_waits, 1);
+    assert_eq!(h.borrow().blits, blits);
+    assert_eq!(a.evidence().errors, before.errors + 1);
+}
+/// Types "hia" with `step_interactive` in a retained session and returns the
+/// framebuffer, the surface counts and the deferred tiles.
+fn interactive_typing(batched: bool, cached: bool) -> (Vec<u32>, [u64; 5], u64) {
+    let h = Host::new();
+    {
+        let mut h = h.borrow_mut();
+        h.surface = retained_receiver(batched, geometry());
+        h.reply_wait = Some(1000);
+    }
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut cache = [0; nieuw_os_materiaal_app::DAMAGE_TILES];
+    let mut a = configured_app_with(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+        Scale::Percent100,
+        EditMode::ReadWrite,
+        cached.then_some(&mut cache[..]),
+    );
+    a.enable_retained().unwrap();
+    if batched {
+        a.enable_batched().unwrap();
+    }
+    finish_interactive_paint(&mut a);
+    // New text "hi", painted completely; then "a" has narrow controller damage.
+    for keys in [&[0x1c, 0x9c, 0x23, 0xa3, 0x17, 0x97][..], &[0x1e, 0x9e]] {
+        for &b in keys {
+            h.borrow_mut().key(b);
+            a.step_interactive().unwrap();
+        }
+        finish_interactive_paint(&mut a);
+    }
+    assert_eq!(a.controller().view().contents, Some("hia"));
+    assert_retained_material_pixels(&a, &h.borrow());
+    let c = a.surface_counts();
+    let h = h.borrow();
+    (
+        h.framebuffer.clone(),
+        [
+            c.committed_tiles,
+            c.solid_tiles,
+            c.retained_runs,
+            c.retained_tiles,
+            c.completed_frames,
+        ],
+        h.deferred,
+    )
+}
+/// I2: a batch stops wherever version 1 sends RETAIN, for controller damage
+/// (no digest cache) and for digest-proven runs, so both versions paint the
+/// same pixels with the same tile work; only the replies are fewer.
+fn batched_paint_matches_version_1() {
+    for cached in [false, true] {
+        let (pixels, counts, deferred) = interactive_typing(false, cached);
+        let (batched_pixels, batched_counts, batched_deferred) = interactive_typing(true, cached);
+        assert_eq!(deferred, 0);
+        assert!(batched_deferred > 0, "multi-tile batches were sent");
+        assert!(
+            counts[3] > 0,
+            "the edit exercised RETAIN (cached: {cached})"
+        );
+        assert_eq!(batched_counts, counts, "cached: {cached}");
+        assert!(
+            batched_pixels == pixels,
+            "framebuffers differ (cached: {cached})"
+        );
+    }
+}
+fn retained_receiver(batched: bool, g: Geometry) -> surface::Receiver {
+    if batched {
+        surface::Receiver::new_retained_batched(APP, g, 100)
+    } else {
+        surface::Receiver::new_retained(APP, g, 100)
+    }
+    .unwrap()
+}
+/// A first frame whose tile 2 is rejected. Returns the framebuffer after the
+/// failure, the confirmed and the deferred tiles, the first four digest-cache
+/// entries and, with `rebind`, the framebuffer after rebind and repaint.
+fn rejected_middle_tile(batched: bool, rebind: bool) -> (Vec<u32>, u64, u64, Vec<u64>, Vec<u32>) {
+    let h = Host::new();
+    {
+        let mut h = h.borrow_mut();
+        h.surface = retained_receiver(batched, geometry());
+        h.reply_wait = Some(1000);
+        h.fail_tile = Some(2);
+    }
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut cache = [u64::MAX; nieuw_os_materiaal_app::DAMAGE_TILES];
+    let mut a = configured_app_with(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+        Scale::Percent100,
+        EditMode::ReadWrite,
+        Some(&mut cache[..]),
+    );
+    a.enable_retained().unwrap();
+    if batched {
+        a.enable_batched().unwrap();
+    }
+    assert!(matches!(
+        a.step_interactive(),
+        Err(Error::Surface(surface::client::Error::Service { .. }))
+    ));
+    let failed = h.borrow().framebuffer.clone();
+    let (tiles, deferred) = (a.evidence().tiles, h.borrow().deferred);
+    let mut repainted = vec![];
+    if rebind {
+        h.borrow_mut().fail_tile = None;
+        // The failed surface session is already closed; only the state matters.
+        let _ = a.detach_presentation();
+        let r = replace_services(&h, [COMP, SOURCE, POLICY], 7, INPUT_EPOCH + 1, geometry());
+        h.borrow_mut().surface = retained_receiver(batched, r.geometry);
+        let (input, surface, g) = replacement_channels(&h, r, r.input_epoch);
+        a.rebind_presentation(input, surface, g).unwrap();
+        finish_interactive_paint(&mut a);
+        assert_eq!(
+            h.borrow().surface.completed_frame(),
+            Some(a.controller().view().generation)
+        );
+        assert_retained_material_pixels(&a, &h.borrow());
+        repainted = h.borrow().framebuffer.clone();
+    }
+    drop(a);
+    (failed, tiles, deferred, cache[..4].to_vec(), repainted)
+}
+/// A3: the rejected middle tile of a batch confirms no tile of that batch and
+/// records none in the digest cache (I4), no later tile is blitted (I3), and
+/// after the rebind the frame equals that of a version-1 run.
+fn rejected_middle_tile_confirms_none_of_its_batch() {
+    let (failed, tiles, deferred, cache, _) = rejected_middle_tile(false, false);
+    let (batched_failed, batched_tiles, batched_deferred, batched_cache, _) =
+        rejected_middle_tile(true, false);
+    // Version 1 confirmed and recorded tiles 0 and 1 one by one: the probe
+    // sees cache writes. The batch [0, 1, 2, 3] confirmed none.
+    assert_eq!((tiles, deferred), (2, 0));
+    assert!(cache[..2].iter().all(|&digest| digest != u64::MAX));
+    assert_eq!(cache[2..], [u64::MAX; 2]);
+    assert_eq!((batched_tiles, batched_deferred), (0, 2));
+    assert_eq!(batched_cache, [u64::MAX; 4]);
+    // Tiles 0 and 1 were blitted in both runs, tile 2 failed, tile 3 never ran.
+    assert!(
+        batched_failed == failed,
+        "visible result differs from version 1"
+    );
+    let g = geometry();
+    for tile in [2, 3] {
+        let r = g.rectangle(tile).unwrap();
+        for row in 0..u32::from(r.height) {
+            for col in 0..u32::from(r.width) {
+                let x = g.assigned.x + r.x + col;
+                let y = g.assigned.y + r.y + row;
+                assert_eq!(batched_failed[(y * 800 + x) as usize], 0, "tile {tile}");
+            }
+        }
+    }
+    let repainted = rejected_middle_tile(false, true).4;
+    let batched_repainted = rejected_middle_tile(true, true).4;
+    assert!(
+        batched_repainted == repainted,
+        "repainted frame differs from version 1"
+    );
+}
 fn lost_commit_reply() {
     let h = Host::new();
     let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -1190,6 +1439,18 @@ scenario!(
 scenario!(
     silent_blocking_surface_fails_at_the_reply_deadline_and_keeps_the_draft,
     silent_surface_reply_deadline
+);
+scenario!(
+    batched_silent_surface_fails_at_the_batch_deadline_and_keeps_the_draft,
+    batched_silent_surface_reply_deadline
+);
+scenario!(
+    batched_paint_equals_version_1_pixels_and_tile_work,
+    batched_paint_matches_version_1
+);
+scenario!(
+    batched_rejected_middle_tile_confirms_none_and_repaints_after_rebind,
+    rejected_middle_tile_confirms_none_of_its_batch
 );
 scenario!(lost_document_commit_never_claims_saved, lost_commit_reply);
 scenario!(
