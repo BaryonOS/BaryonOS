@@ -659,7 +659,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     if slot != INIT || s.processes[INIT].status == Status::Dead || r.init_done {
         return Err(-5);
     }
-    let authority = retirement::Authority {
+    let authority = retirement::Authority::<APP_COUNT> {
         init,
         launch: r.group_launch,
         image: GROUP_IMAGE,
