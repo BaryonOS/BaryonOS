@@ -531,23 +531,19 @@ impl App {
         p.canvas.clear(palette.background);
         p.fill(0, 0, width, HEADER, palette.surface);
         p.fill(0, HEADER + TABS - 1, width, 1, theme::DIVIDER);
-        p.text(
-            PAD,
-            16,
-            "Hulp en diagnose",
-            Size::Title,
-            Weight::Semibold,
-            palette.text,
-        );
+        let title = heading(p, PAD, 16, "Hulp en diagnose", width, palette.text);
         let brand = p.measure(PRODUCT, Size::Small, Weight::Regular);
-        p.text(
-            width.saturating_sub(PAD + brand),
-            22,
-            PRODUCT,
-            Size::Small,
-            Weight::Regular,
-            palette.muted,
-        );
+        // Narrow windows drop the product label rather than overlap the title.
+        if PAD + title + PAD + brand + PAD <= width {
+            p.text(
+                width - PAD - brand,
+                22,
+                PRODUCT,
+                Size::Small,
+                Weight::Regular,
+                palette.muted,
+            );
+        }
         for (tab, x, label) in [
             (Tab::Help, PAD, "Hulp"),
             (Tab::Diagnostics, TAB_DIAGNOSTICS_X, "Diagnose"),
@@ -603,14 +599,7 @@ impl App {
                     Weight::Regular,
                     palette.accent,
                 );
-                p.text(
-                    PAD,
-                    CONTENT + 26,
-                    topic.title,
-                    Size::Title,
-                    Weight::Semibold,
-                    palette.text,
-                );
+                heading(p, PAD, CONTENT + 26, topic.title, width, palette.text);
                 self.lines(p, TOPIC_BODY, topic.lines, palette.text);
             }
             (Tab::Diagnostics, _) => self.diagnostics(p, width, palette),
@@ -650,8 +639,8 @@ impl App {
             Source::NotGranted => (
                 "Geen diagnosebron toegekend",
                 &[
-                    "Deze app heeft geen toegang tot het systeemlogboek",
-                    "gekregen. Daarom toont de app geen systeemstatus.",
+                    "Deze app heeft geen toegang tot het systeemlogboek gekregen.",
+                    "Daarom toont de app geen systeemstatus.",
                     "De hulp werkt wel volledig offline.",
                 ],
             ),
@@ -669,14 +658,7 @@ impl App {
                 } else {
                     "Afgeschermd: details zijn weggelaten."
                 };
-                p.text(
-                    PAD,
-                    CONTENT,
-                    "Meldingen",
-                    Size::Title,
-                    Weight::Semibold,
-                    palette.text,
-                );
+                heading(p, PAD, CONTENT, "Meldingen", width, palette.text);
                 p.text(
                     PAD,
                     CONTENT + 30,
@@ -722,16 +704,21 @@ impl App {
                 return;
             }
         };
-        p.text(
-            PAD,
-            CONTENT,
-            title,
-            Size::Title,
-            Weight::Semibold,
-            palette.text,
-        );
+        heading(p, PAD, CONTENT, title, width, palette.text);
         self.lines(p, CONTENT + 2 * LINE, lines, palette.text);
     }
+}
+
+/// Draws `text` as a title, or in the body size when the title size would
+/// run past the window's right padding; returns the drawn logical width.
+fn heading(p: &mut Paint<'_>, x: u32, y: u32, text: &str, width: u32, color: u32) -> u32 {
+    let room = width.saturating_sub(x + PAD);
+    let mut size = Size::Title;
+    if p.measure(text, size, Weight::Semibold) > room {
+        size = Size::Body;
+    }
+    p.text(x, y, text, size, Weight::Semibold, color);
+    p.measure(text, size, Weight::Semibold)
 }
 
 /// Greedy word wrap of `line` into pieces at most `width` physical pixels
