@@ -1,0 +1,79 @@
+{
+  "schema": "baryonos.j20-seabios-original-texts.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "selected_artifact_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
+  "selected_package_seabios_copyright_sha256": "58b417317de591441140835ec61a35518441e465e2149aa8580a46e2ac6c18a7",
+  "selected_package_has_separate_gpl_lgpl_files": false,
+  "selected_package_contains_exact_upstream_text_bytes": false,
+  "versions": {
+    "1.16.3-2": {
+      "scenario": "selected test image and qemu-apt-noble.tar",
+      "source_files": {
+        "dsc": {
+          "filename": "seabios_1.16.3-2.dsc",
+          "url": "https://archive.ubuntu.com/ubuntu/pool/main/s/seabios/seabios_1.16.3-2.dsc",
+          "sha256": "1a95960c0f7e5c5a4c04bed1b5c3359b7518099b15a4ab8e8d37f50b8c3f6b36",
+          "bytes": 1589
+        },
+        "orig": {
+          "filename": "seabios_1.16.3.orig.tar.gz",
+          "url": "https://archive.ubuntu.com/ubuntu/pool/main/s/seabios/seabios_1.16.3.orig.tar.gz",
+          "sha256": "374dd8f6938e1673b084de4b2964514f7f9fd1b60eca1c12066c484d26286272",
+          "bytes": 637076
+        },
+        "debian": {
+          "filename": "seabios_1.16.3-2.debian.tar.xz",
+          "url": "https://archive.ubuntu.com/ubuntu/pool/main/s/seabios/seabios_1.16.3-2.debian.tar.xz",
+          "sha256": "237583c39828f9f5f7bb6f40ba2321f632911ea9891ddc79f54d5e4f0c7b726d",
+          "bytes": 8908
+        }
+      },
+      "dsc_sha256_entries_match": true,
+      "original_text_sha256": {
+        "COPYING": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+        "COPYING.LESSER": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c"
+      }
+    },
+    "1.17.0-1ubuntu1": {
+      "scenario": "qemu-apt-resolute.tar",
+      "source_files": {
+        "dsc": {
+          "filename": "seabios_1.17.0-1ubuntu1.dsc",
+          "url": "https://archive.ubuntu.com/ubuntu/pool/main/s/seabios/seabios_1.17.0-1ubuntu1.dsc",
+          "sha256": "42609fa79714c46dade5e556ac0f16305f09b8adf5495435ed8f5b1d80eea6a4",
+          "bytes": 2000
+        },
+        "orig": {
+          "filename": "seabios_1.17.0.orig.tar.gz",
+          "url": "https://archive.ubuntu.com/ubuntu/pool/main/s/seabios/seabios_1.17.0.orig.tar.gz",
+          "sha256": "5159a35fac5c1579dd5d702001033c826ce45d30d3bd657ec1b2695455997712",
+          "bytes": 617504
+        },
+        "debian": {
+          "filename": "seabios_1.17.0-1ubuntu1.debian.tar.xz",
+          "url": "https://archive.ubuntu.com/ubuntu/pool/main/s/seabios/seabios_1.17.0-1ubuntu1.debian.tar.xz",
+          "sha256": "7702c3de0b1509619fac7afed32237d03ffc4e78e7bebe968b5b84dcdf8e9729",
+          "bytes": 9180
+        }
+      },
+      "dsc_sha256_entries_match": true,
+      "original_text_sha256": {
+        "COPYING": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+        "COPYING.LESSER": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c"
+      }
+    }
+  },
+  "preserved_original_texts": {
+    "COPYING": {
+      "path": "docs/legal/j20-seabios-COPYING.txt",
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "bytes": 35147
+    },
+    "COPYING.LESSER": {
+      "path": "docs/legal/j20-seabios-COPYING.LESSER.txt",
+      "sha256": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
+      "bytes": 7639
+    }
+  },
+  "evidence_limit": "The two Ubuntu source trios match pinned hashes and their DSC SHA-256 entries; both upstream tarballs carry byte-identical GPL-3.0 and LGPL-3.0 texts preserved in J evidence. The DSC OpenPGP signatures were not validated. The selected ZIP lacks full licence files; preservation in J evidence does not distribute them with the image or prove section 6 Corresponding Source availability. Public tar absence remains supported by the separate F1 audit, not rechecked here."
+}

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "9c39ae642bd4341138b44a722dce6a7d2c35bd2c",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/u04-sem1-codec",
+  "task": "UI-U U04 slice S1: SEM1 semantic node model, canonical codec and chunk assembler in crates/ui-core (design #812)",
+  "previous_score": 46,
+  "criteria": [
+    "U04"
+  ],
+  "summary": "46/100 unchanged. crates/ui-core/src/semantics.rs adds the SEM1 node model, a canonical snapshot codec whose encoder and decoder share one validator, and a bounded chunk assembler (no_std, no alloc, no unsafe, no new dependencies; untrusted lengths are checked before reads; MAX_NODES 512). At 9800f31b the validator also refuses set-value and range on sensitive nodes (B conditions K1-K3 on #824, B delta GO c7390613811). Host evidence at merge head 9c39ae64, whose crates/ui-core tree is byte-identical to 9800f31b: ui-core tests 26 + 5 + 39, clippy -D warnings, fmt and the x86_64-unknown-none build each exit 0 on 1.100.0. This is a host codec only: no broker, transport binding (S3), producers (S2), screen-reader chain or native task flow exists, so U04 stays open. Under ADR-USER-RESEARCH-END-20261203, user task tests belong to the final evaluation (U06)."
+}

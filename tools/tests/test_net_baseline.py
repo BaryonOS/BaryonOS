@@ -39,6 +39,14 @@ class DiagnosticTest(unittest.TestCase):
                          [("POLICY", 7, 2), ("APP_A", 6, 1), ("APP_B", 4, 0)])
         self.assertIsNone(baseline["verdict"])
 
+    def test_ai_persona_exit_takes_its_pair(self):
+        # L01 R8: the AI persona exits before the apps are released.
+        lines = [*BASE(), *SNAP("AI"), *EXIT("AI", 2), *AFTER(), *SNAP("APP_A"), *EXIT("APP_A", 470),
+                 *AFTER(), *SNAP("APP_B"), *EXIT("APP_B", 472), *AFTER(5, 0), *SNAP("SERVICE")]
+        self.assertEqual([a["follows"] for a in parse(lines)[1]["after"]], ["AI", "APP_A", "APP_B"])
+        with self.assertRaises(ValueError):
+            parse([*BASE(), *SNAP("AI"), *EXIT("AI", 2), *SNAP("APP_A")])
+
     def test_service_gone_means_no_pair(self):
         # Device reset: the service snapshot precedes both exits.
         lines = [*BASE(), *SNAP("SERVICE"), *SNAP("APP_B"), *EXIT("APP_B", 55), *SNAP("APP_A"), *EXIT("APP_A", 56)]

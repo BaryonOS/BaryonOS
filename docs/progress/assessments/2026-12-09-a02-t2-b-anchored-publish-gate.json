@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "5d2fe7a1577c469cb2ad84aae896985fa43144c2",
+  "assessment_basis": "parent_commit",
+  "branch": "a/a02t2-b-anchored-publish-gate",
+  "task": "A02-T2 (b): test-only adapter gate so Installer::publish runs only while the anchored source model accepts the staged identity, with the registry rebuilt from the anchored published snapshot (B0-B4, zero catalogue mutations on refusal)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host fixture test only in sdk/app-management/tests/source_registry_anchor.rs; no src/ API, native domain-2 grant, provisioning or 0xB0/0xB1 service, so A02 stays open."
+}

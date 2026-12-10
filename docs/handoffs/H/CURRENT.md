@@ -99,7 +99,25 @@ The separate H03 bootstrap fixture landed through #860 as `b812ef32` on
 4 December 2026 after exact-head K and B source GO. The landing tree matches
 the reviewed patch tree; source-bound local native boot evidence is in
 [h03-audio-bootstrap-20261204](../../verification/h03-audio-bootstrap-20261204/README.md).
-It exits before ring-3 execution; the broker and full IPC/audio cases remain open.
+It exits before ring-3 execution. H03-T3b row 3 (`test-h03-audio-ipc`,
+branch `claude/h03-audio-ipc-row3-20261209`) adds scripted ring-3
+request/reply over the four ingresses: per-ingress refusal, CE2 derived-handle
+refusal, ordinary-IPC transfer, CE1 `Closed` and post-exit `Revoked`, and
+cleanup, with local native evidence in
+[h03-audio-ipc-20261209](../../verification/h03-audio-ipc-20261209/README.md).
+Row 3 landed as #883 (`769eed7a`); K accepts the
+client-owned ordinary endpoints (the broker holds `MAX_OWNED_ENDPOINTS`, 4)
+with a quota follow-up for later rows. H03-T3b row 4
+(`test-h03-audio-full`, branch `claude/h03-audio-full-row4-20261209`, with
+main `769eed7a` merged in, draft #896) fills the broker's receiver table and shows one- and
+two-cap refusal on every ingress, then saturates one data ingress: `Again` at
+`QUEUE_CAPACITY`, `Access`
+still first on the full lane, Flush and the other client progress, exact drain
+and resumption; B's n1 (`verify` compares a1/a2) is folded in. Local native
+evidence is in
+[h03-audio-full-20261209](../../verification/h03-audio-full-20261209/README.md).
+It waits for exact-head K and B review. PCM output and physical
+audio remain open.
 The H04 TXDOWN hosted job landed through #833 as `c931529f` on the same day;
 the service's native -27 edge case and physical H04 remain open.
 A03 box 9 independent verification remains gated by #844 landing and the
@@ -150,6 +168,9 @@ H may continue its assigned work from the latest handoff.
   The implementation requires an exact shared write set and GO from
   both K and B on the diff. See the
   [broker boundary](../../../drivers/virtio-snd/TRANSPORT.md#ring-3-broker-boundary-proposal-no-implementation).
+- X-C2 (Copilot cloud-agent limits, moved here from the role file by #836):
+  H's reply on whether H work fits those limits (TCG only, 59-minute session,
+  no local scratch or Graphify OAuth) is still open.
 - K measures whether #602 (C3 scheduler) slows the H04-T3 net-link gates
   (27–52 % on hosted TCG; #602 issuecomment-7218963989); #602 is held until
   the cause is known.

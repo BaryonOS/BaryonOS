@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "449b3b6059a3e7f6d850f7b0df7e78463e3956e4",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/h03-audio-ipc-row3-20261209",
+  "task": "H03-T3b row 3: TEST-only ring-3 request/reply over the four VM-SND-1 capless ingresses.",
+  "previous_score": 46,
+  "summary": "46/100, unchanged. Native QEMU at the source commit proves ring-3 per-ingress attachment refusal, CE2 derived-handle refusal, ordinary-IPC capability transfer, CE1 Closed and post-exit Revoked precedence, and full cleanup for a TEST fixture; full-receiver and Flush progress negatives, PCM output, a hosted native job and physical audio remain unverified. H03 and H02-H06 acceptance remain open."
+}

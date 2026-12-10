@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "2493b5d49bd662b84ea5b18030ea2cba4a990b0c",
+  "assessment_basis": "parent_commit",
+  "branch": "p/p04-viewer-zero-20261204",
+  "task": "P04: reject unbound viewer zero-sender sentinel",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The local NAS TEST probe refuses the unbound viewer sentinel even when the supplied sender is zero. A host regression failed before the fix and passed afterward; this does not establish a reachable native exploit, remote identity, a production administration screen or P04 acceptance. Native and hosted gates remain separately required.",
+  "criteria": [
+    "P04"
+  ]
+}
