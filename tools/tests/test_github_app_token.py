@@ -167,7 +167,8 @@ class HelperTest(TestCase):
         self.assertEqual(ctx.exception.code, "installation-missing")
 
     def test_installation_beyond_ceiling_fails_closed(self):
-        for extra in ({"contents": "write"}, {"administration": "read"}, {"checks": "write"}):
+        for extra in ({"contents": "write"}, {"administration": "read"}, {"checks": "write"},
+                      {"merge_queues": "write"}, {"security_events": "write"}, {"workflows": "write"}):
             self.github.installs[0]["permissions"] = {**gat.INSTALLATION_CEILING, **extra}
             with self.assertRaises(gat.Fail) as ctx:
                 self.source().token()

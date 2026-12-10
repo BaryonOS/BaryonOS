@@ -50,11 +50,16 @@ RENEW_MARGIN_SECONDS = 600
 INSTALLATION_CEILING: dict[str, str] = {
     "actions": "write",
     "checks": "read",
+    "code_quality": "read",
     "contents": "read",
+    "dependabot_alerts": "read",
     "issues": "write",
+    "merge_queues": "read",
     "metadata": "read",
     "pull_requests": "write",
     "repository_projects": "read",
+    "secret_scanning_alerts": "read",
+    "security_events": "read",
     "statuses": "read",
 }
 _LEVEL = {"read": 1, "write": 2, "admin": 3}
