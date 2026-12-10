@@ -50,7 +50,11 @@ FEATURES = {"normal": "native-system-nas-probe", "recover": "test-system-nas-rec
             "overview_unbound": "test-system-nas-overview-unbound",
             # R41/FR-P01-S1: native invitation refusals on a new disk (forged
             # nonce, wrong ingress, replay, and the product 6000-tick expiry).
-            "invite_refusal": "test-system-nas-invite-refusal"}
+            "invite_refusal": "test-system-nas-invite-refusal",
+            # P02 step 3b (a2): the normal flow on a new disk plus one
+            # kernel-injected administrator SEND on the guest's shared KEY1
+            # RECV; the guest must drop its message as an unknown sender.
+            "key1_spoof": "test-system-nas-key1-spoof"}
 # Cases that reuse another stage's kernel feature print that stage's markers.
 STAGE_OF = {"fault_purge_repair": "revoke_repair", "fault_commit_resume": "resume"}
 # Stages that boot their parent's disk read-only and must leave it unchanged.
@@ -66,7 +70,7 @@ VOLUME_FAULT = ("fault_purge", "fault_commit")
 # use no token handoff.
 NO_HANDOFF = ("interrupt", "repair", "offline", "resume", "revoke_interrupt", "revoke_repair",
               "fault_purge", "fault_purge_repair", "fault_commit", "fault_commit_resume",
-              *REFUSAL, *SCREEN, "invite_refusal")
+              *REFUSAL, *SCREEN, "invite_refusal", "key1_spoof")
 PARENTS = {"recover": "normal", "repair": "interrupt", "resume": "offline",
            "revoke_repair": "revoke_interrupt", "fault_purge": "offline",
            "fault_purge_repair": "fault_purge", "fault_commit": "offline",
@@ -100,6 +104,8 @@ COUNTS.update(overview=[(16, 1), (32, 22), (11, 6), (5, 15)],
 # wrong-ingress Accept; guest one Accept, and Denied UsageAt, Revoke, forged
 # nonce, S5's Accept and Open of the withdrawn C, replay, then Expired.
 COUNTS["invite_refusal"] = [(16, 1), (17, 8), (1, 7)]
+# The spoof message never reaches the NAS, so the normal counts hold.
+COUNTS["key1_spoof"] = COUNTS["normal"]
 # Wall-clock QEMU bound per stage. The invite-refusal guest waits out the
 # 6000-tick product lifetime (about 60 s at 100 Hz) inside the kernel's
 # 20,000-tick stage limit, so it gets an explicit margin (B condition 3).
@@ -249,6 +255,8 @@ def safe_serial_evidence(serial: str) -> str:
         "NAS:SCREEN_REFUSED:PASS", "NAS:SCREEN_DONE:PASS", "NAS:SCREEN_SESSION:PASS",
         "NAS:CASE:OVERVIEW:PASS", "NAS:CASE:OVERVIEW_UNBOUND:PASS",
         "NAS:CASE:INVITE_REFUSAL:PASS", "NAS:KEY_CUSTODY:PASS", "NAS:RECOVERY_OFFLINE:PASS",
+        "NAS:INJECT:KEY1_SPOOF:PASS", "NAS:INJECT:KEY1_SPOOF_REVOKED:PASS",
+        "NAS:CASE:KEY1_SPOOF:PASS",
     }
     failures = {
         "REPLAY_INPUT_ZERO", "REPLAY_INPUT", "REPLAY_INPUT_IN_NORMAL",
@@ -261,6 +269,7 @@ def safe_serial_evidence(serial: str) -> str:
         "ENGINE_CLEANUP", "REFUSAL_EXITED", "SESSION_REFUSAL", "REFUSAL_UNRUN", "CLIENT_AUTHORITY",
         "SCREEN_PID_ORDER", "SCREEN_REGISTER", "OVERVIEW_GRANT", "SCREEN_RESULT",
         "SCREEN_SESSION", "KEY_CUSTODY", "KEY_SERVICE_STATE", "KEY1_DEMUX", "RECOVERY_EXIT_ORDER",
+        "SPOOF_REVOKE",
     }
     number = re.compile(
         r"NAS:(?:ADMIN_PID|GUEST_PID|ROLE_SLOT|RPC_OK|RPC_ERRORS|RIGHTS_DENIED|"
@@ -343,13 +352,19 @@ def evaluate(case, serial, raw_exit, timed_out):
                                    "NAS:SCREEN_REFUSED:PASS", "NAS:SCREEN_DONE:PASS"),
               # R41: no replay export and no GUEST_OFFLINE flag (K condition 3).
               "invite_refusal": ("NAS:MANIFEST:PASS",),
+              # (a2): no replay export; the kernel revokes the injected SEND
+              # at the administrator's exit, after the guest's.
+              "key1_spoof": ("NAS:MANIFEST:PASS", "NAS:GUEST_OFFLINE:PASS",
+                             "NAS:INJECT:KEY1_SPOOF_REVOKED:PASS"),
               }[STAGE_OF.get(case, case)]
     # P04 box 1: the session bootstrap closes the manifest; the kernel's own
     # session call log is judged right after the brokers (B5). P04 box 2:
     # the screen's grant is checked before the bootstrap, its session calls
     # before the target check. ADR-P02-GUEST-VOLUME-20261209 item 5(d): the
     # KEY1 custody check runs after every grant, before the bootstrap.
-    grant = ("NAS:OVERVIEW_GRANT:PASS",) if case in SCREEN else ()
+    # (a2) condition 3: the labelled injection precedes the custody check.
+    grant = ("NAS:OVERVIEW_GRANT:PASS",) if case in SCREEN else (
+        ("NAS:INJECT:KEY1_SPOOF:PASS",) if case == "key1_spoof" else ())
     middle = tuple(marker for line in middle for marker in (
         (*grant, "NAS:KEY_CUSTODY:PASS", "NAS:SESSION_BOOTSTRAP:PASS", line)
         if line == "NAS:MANIFEST:PASS" else (line,)))
@@ -362,7 +377,8 @@ def evaluate(case, serial, raw_exit, timed_out):
                                       "NAS:REPLAY_", "NAS:GUEST_OFFLINE:", "NAS:PURGE_",
                                       "NAS:NAS_OFFLINE:", "NAS:REVOKE_", "NAS:VOLUME_",
                                       "NAS:SESSION_", "NAS:ADMIN_REFUSED:", "NAS:OVERVIEW_",
-                                      "NAS:SCREEN_", "NAS:KEY_", "NAS:RECOVERY_"))]
+                                      "NAS:SCREEN_", "NAS:KEY_", "NAS:RECOVERY_",
+                                      "NAS:INJECT:"))]
     if controlled != list(expected):
         raise ValueError("NAS marker sequence differs")
     numbers = []

@@ -342,6 +342,9 @@ test-system-nas-overview-unbound = ["native-system-nas-probe"]
 # R41/FR-P01-S1, TEST-only (STAGE 15): native invitation refusals (forged
 # nonce, wrong ingress, replay, expiry). Writable, not a recover stage.
 test-system-nas-invite-refusal = ["native-system-nas-probe"]
+# P02 step 3b (a2), K #592 addendum 15a: the normal flow plus one administrator
+# SEND on the guest's shared KEY1 RECV; the guest must drop its message.
+test-system-nas-key1-spoof = ["native-system-nas-probe"]
 # Real NIC integration; the base joint profile never probes or maps a NIC.
 native-system-net = ["native-system", "dep:virtio-net-driver"]
 test-system-net-recover = ["native-system-net", "test-system-recover"]

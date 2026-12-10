@@ -168,6 +168,7 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 600 | 0 | 0 | shared-RECV drops: extra blob for one custody operation | 0 |
 | 608 | 0 | 0 | shared-RECV drops: stale reply | 0 |
 | 568 | 0 | 0 | revoke repair: 1 after the kernel reaped the recovery principal | 0 |
+| 624 | spoof stage: SEND on the guest's shared RECV | 0 | 0 | 0 |
 
 The guest writes words 576–608; the kernel only reads them. Where the guest
 runs the main flow (normal, recover, repair, revoke repair and the screen
@@ -182,6 +183,20 @@ and still accepts the reply, so 576 is 1 and 600 is at least 1. Revoke repair
 the kernel reaps it, emits `NAS:RECOVERY_OFFLINE:PASS` and sets guest word 568;
 the guest marks the record stale and refuses the reply, so the words are
 `[0, 0, 0, 0, 1]`.
+
+Spoof (`key1_spoof`, kernel feature `test-system-nas-key1-spoof`, step 3b (a2)
+per K's choice on #592): the normal flow on a new disk, with word 112 still 0.
+Before the shared RECV's root closes, the kernel delegates one extra SEND on it
+to the administrator, writes it to administrator word 624 and emits
+`NAS:INJECT:KEY1_SPOOF:PASS` before `NAS:KEY_CUSTODY:PASS`. Only this feature
+admits that third SEND holder in the custody check; every other stage still
+requires exactly two. Before its invitation the administrator sends one
+message on it that copies the Key Service's STATUS reply byte for byte, so the
+guest drops it as an unknown sender and accepts the real reply: `[1, 1, 0, 0,
+0]`. At the administrator's exit the kernel closes that SEND (the slot is
+counted in the administrator's free-slot equation until then) and emits
+`NAS:INJECT:KEY1_SPOOF_REVOKED:PASS`. The guest's replay pair is not exported
+in this stage.
 
 The recovery principal sets word 40 to 5 once its four handles are checked,
 then waits; it never exits. The queue-only Key Service uses its own unmodified
