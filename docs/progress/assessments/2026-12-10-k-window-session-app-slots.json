@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "5082034d4dfcef917d468c6134beca7a38a26048",
+  "assessment_basis": "parent_commit",
+  "branch": "k/ws-app-slots",
+  "task": "K: window-session extra app slots after the roles (opt-in native-window-session-apps; FR-A03 image viewer in its own slot), with a measured capacity marker after the manifest",
+  "previous_score": 46,
+  "criteria": [
+    "A03"
+  ],
+  "summary": "46/100 unchanged. The opt-in kernel feature native-window-session-apps spawns the FR-A03 image viewer in its own slot after the roles and the network service. Every app gets an OBSERVE-only Process handle for init (create_process_with, #1054); extra apps also get an init control channel and their PID at fixed init words. Compositor records stay at 160 + 64 * i and word 144 carries the app count only in this profile, so the C6 boot record is unchanged. After the manifest the profile prints free process slots, process objects, endpoints and nodes, and requires the group restart reserve to fit. Today's compositor still refuses word 144 != 0 and a third record, so the group cannot start with three apps until U's compositor change; no native run shows a third app window. A03 stays open."
+}
