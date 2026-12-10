@@ -12,6 +12,12 @@ pub const DOCK_TEXT: u32 = 0x20262d;
 pub const DOCK_ICON: u32 = 0x30434b;
 pub const DOCK_ACCENT: u32 = 0x14655e;
 pub const DOCK_MARKER: u32 = 0x5c6570;
+/// Dock buttons: logical x, width, label, icon and index (0, 1 windows; 2 search).
+pub const DOCK_ITEMS: [(i32, u32, &str, Icon, usize); 3] = [
+    (16, 152, "Zoeken", Icon::Search, 2),
+    (188, 152, "Materiaal", Icon::Folder, 0),
+    (360, 172, "Rekenmachine", Icon::Apps, 1),
+];
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Page {
     Lock,
@@ -100,6 +106,51 @@ impl Shell {
     }
     pub fn blocks_apps(&self) -> bool {
         self.page != Page::Desktop
+    }
+    /// Index into [`Shell::controls`] of the focused control.
+    pub const fn focus(&self) -> usize {
+        self.focus
+    }
+    /// Whether the clock shows a qualified RTC time rather than `--:--`.
+    pub const fn clock_valid(&self) -> bool {
+        self.clock_valid
+    }
+    /// Status line of the current page; empty when there is none.
+    pub const fn notice(&self) -> &'static str {
+        self.notice
+    }
+    /// Panel title of the current page (not drawn on the lock page).
+    pub fn heading(&self) -> &'static str {
+        match self.page {
+            Page::Users => "Wie gaat er werken?",
+            Page::Auth => "Aanmelden",
+            Page::Unlocking => "Werkruimte openen",
+            Page::Search => "Zoeken en starten",
+            Page::Settings => "Snelle instellingen",
+            Page::Session => "Sessie",
+            Page::Capability => "Toegang tot materiaal",
+            _ => "Baryon OS",
+        }
+    }
+    /// Panel subtitle of the current page.
+    pub fn detail(&self) -> &'static str {
+        match self.page {
+            Page::Users => "Kies een profiel op dit apparaat.",
+            Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => {
+                "Openbare VM-gast · geen persoonlijke sleutels"
+            }
+            Page::Auth => "Nog geen accountdienst. Voer geen wachtwoord in.",
+            Page::Unlocking => "De lokale testwerkruimte wordt zichtbaar.",
+            Page::Search => "Apps, materiaal, instellingen en acties",
+            Page::Settings => "Lokale bediening, zonder leveranciersaccount.",
+            Page::Session => "Openbare VM-testsessie",
+            Page::Capability => "Systeemoppervlak · aanvraagvoorbeeld, geen grant",
+            _ => "",
+        }
+    }
+    /// Whether control `index` is the bounded search query field.
+    pub fn is_search_field(&self, index: usize) -> bool {
+        self.page == Page::Search && index == 0
     }
     pub fn query(&self) -> &str {
         core::str::from_utf8(&self.query[..self.query_len]).unwrap_or("")
@@ -605,7 +656,7 @@ impl Shell {
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
         let r = |x: i32, y: i32, w: u32, h: u32| Rect::new(x * s, y * s, w * scale, h * scale);
         c.fill_rect(Rect::new(0, 0, width, 44 * scale), 0x18242f);
-        c.text(24 * s, 12 * s, "Nieuw OS", bold, 0xf4f4ef);
+        c.text(24 * s, 12 * s, "Baryon OS", bold, 0xf4f4ef);
         c.text(136 * s, 12 * s, "Werkruimte", body, 0xc5ccc9);
         c.text(
             (width / scale) as i32 * s - 216 * s,
@@ -630,11 +681,7 @@ impl Shell {
         if self.page == Page::Desktop {
             let y = (height / scale) as i32 - 64;
             c.fill_rect(r(0, y, width / scale, 64), DOCK_BAR);
-            for (x, w, label, icon, index) in [
-                (16, 152, "Zoeken", Icon::Search, 2),
-                (188, 152, "Materiaal", Icon::Folder, 0),
-                (360, 172, "Rekenmachine", Icon::Apps, 1),
-            ] {
+            for (x, w, label, icon, index) in DOCK_ITEMS {
                 if hovered == Some(index) && focused != index {
                     c.rounded_rect(r(x, y + 8, w, 48), 8 * scale, DOCK_HOVER);
                 }
@@ -710,31 +757,8 @@ impl Shell {
             );
         } else {
             c.rounded_rect(p, 12 * scale, 0xf2f1ec);
-            let heading = match self.page {
-                Page::Users => "Wie gaat er werken?",
-                Page::Auth => "Aanmelden",
-                Page::Unlocking => "Werkruimte openen",
-                Page::Search => "Zoeken en starten",
-                Page::Settings => "Snelle instellingen",
-                Page::Session => "Sessie",
-                Page::Capability => "Toegang tot materiaal",
-                _ => "Nieuw OS",
-            };
-            c.text(p.x + 28 * s, p.y + 24 * s, heading, title, 0x20262d);
-            let detail = match self.page {
-                Page::Users => "Kies een profiel op dit apparaat.",
-                Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => {
-                    "Openbare VM-gast · geen persoonlijke sleutels"
-                }
-                Page::Auth => "Nog geen accountdienst. Voer geen wachtwoord in.",
-                Page::Unlocking => "De lokale testwerkruimte wordt zichtbaar.",
-                Page::Search => "Apps, materiaal, instellingen en acties",
-                Page::Settings => "Lokale bediening, zonder leveranciersaccount.",
-                Page::Session => "Openbare VM-testsessie",
-                Page::Capability => "Systeemoppervlak · aanvraagvoorbeeld, geen grant",
-                _ => "",
-            };
-            c.text(p.x + 28 * s, p.y + 76 * s, detail, body, 0x5c6570);
+            c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, 0x20262d);
+            c.text(p.x + 28 * s, p.y + 76 * s, self.detail(), body, 0x5c6570);
             if self.page == Page::Capability {
                 for (n, label) in [
                     "Programma: Materiaal",

@@ -1,4 +1,95 @@
-# Native TLS port: preconditions, not yet a TLS service
+# Native TLS profile and provider
+
+## N03 B1 provider library
+
+The `b1-provider` feature implements the provider route selected in
+[ADR-N03-PROVIDER-20261125](../../docs/DECISIONS.md#adr-n03-provider-20261125--native-tls-provider-route-test-peers-certificate-time-and-randomness).
+It supplies TLS 1.3 X25519MLKEM768, TLS_AES_256_GCM_SHA384 and Ed25519
+verification. The key-share layout and receiver checks follow
+[RFC 10024 §4](https://www.rfc-editor.org/rfc/rfc10024.html#section-4).
+Rustls owns the handshake transcript, key schedule and record sequence. The
+adapter supplies its cryptographic interfaces through the upstream primitives.
+
+Construct `b1::Provider` with the process's authorized `KeyServiceRandom` lease.
+Both Rustls entropy callbacks reference that lease. The hybrid client draws 32
+bytes for X25519 and 64 bytes for ML-KEM key generation. The hybrid server
+draws 32 bytes for X25519 and 32 bytes for ML-KEM encapsulation. Each draw is a
+separate bounded request. TLS profile builders receive a resolved signing
+identity through their existing resolver interfaces. The provider rejects
+private-key import and traffic-key extraction.
+
+The [provider entry point](src/b1/mod.rs) combines the
+[hybrid exchange](src/b1/key_exchange.rs), the [TLS suite](src/b1/cipher_suite.rs)
+and [signature verification](src/b1/signature.rs).
+
+The independent known-answer fixture
+[`x25519mlkem768-kat.bin`](tests/fixtures/x25519mlkem768-kat.bin) contains public
+test vectors from
+[NIST ACVP key generation](https://github.com/usnistgov/ACVP-Server/blob/975de31eb83d87039ec88934fdc47d8c312b892d/gen-val/json-files/ML-KEM-keyGen-FIPS203/internalProjection.json)
+and [NIST ACVP encapsulation](https://github.com/usnistgov/ACVP-Server/blob/975de31eb83d87039ec88934fdc47d8c312b892d/gen-val/json-files/ML-KEM-encapDecap-FIPS203/internalProjection.json)
+for ML-KEM-768 (case 26 in each), combined in RFC 10024 order with
+[RFC 7748 §6.1](https://www.rfc-editor.org/rfc/rfc7748.html#section-6.1).
+Its SHA-256 is `d38234a616de28e30d6294b512055ca7d6c342899378c63db72b67b45c0bbe19`.
+The field order in bytes is Alice scalar (32), key-generation `d || z` (64),
+client share (1216), Bob scalar (32), encapsulation message (32), peer share
+(1216), server share (1120) and combined secret (64).
+
+### Dependency provenance
+
+The direct pins below are stable releases, with defaults disabled. The
+resolved checksums and transitive versions are in `Cargo.lock`. The six direct
+crates have no build scripts. The selected target graph excludes getrandom,
+ring and AWS-LC. Its Dalek build script selects the arithmetic backend. The
+portable build explicitly selects the serial or software backends for Dalek,
+SHA-2, AES and POLYVAL. Host-only signing and peer fixtures still use AWS-LC.
+
+| Crate | Release date (UTC) | Licence | Minimum Rust | Versioned upstream source |
+| --- | --- | --- | --- | --- |
+| aes-gcm 0.11.1 | 2026-08-21 | Apache-2.0 OR MIT | 1.85 | [RustCrypto/AEADs](https://github.com/RustCrypto/AEADs/tree/2eff6ccb137850202ad581afb6e947f302ccbbcf) |
+| ed25519-dalek 3.0.0 | 2026-07-06 | BSD-3-Clause | 1.85 | [dalek-cryptography](https://github.com/dalek-cryptography/curve25519-dalek/tree/07bef73ff85998a206cd2cea7f2605c801d0d1c9/ed25519-dalek) |
+| hmac 0.13.0 (project memory-hygiene variant, [`services/keyring/vendor/hmac-0.13.0`](../keyring/vendor/README.md)) | 2026-03-29 | MIT OR Apache-2.0 | 1.85 | [RustCrypto/MACs](https://github.com/RustCrypto/MACs/tree/0236c8eb50098dd7f277a71ab89caaeb1e7314df) |
+| ml-kem 0.3.4 | 2026-10-31 | Apache-2.0 OR MIT | 1.87 | [RustCrypto/KEMs](https://github.com/RustCrypto/KEMs/tree/6855b16a6cca9fc1c3eaea76776a7cd50ad67846/ml-kem) |
+| sha2 0.11.2 | 2026-11-25 | MIT OR Apache-2.0 | 1.88 | [RustCrypto/hashes](https://github.com/RustCrypto/hashes/tree/3ae6b7f0d93643ae33be3cd342556a847f9c8e15) |
+| x25519-dalek 3.0.0 | 2026-07-06 | BSD-3-Clause | 1.85 | [dalek-cryptography](https://github.com/dalek-cryptography/curve25519-dalek/tree/07bef73ff85998a206cd2cea7f2605c801d0d1c9/x25519-dalek) |
+
+HMAC uses the project's patched copy of upstream 0.13.0 (path dependency, same
+algorithm). The patch erases the normalized key block and the ipad/opad buffer
+that upstream `new_from_slice` leaves on the stack. A compile-time
+`ZeroizeOnDrop` bound on `Sha384`, `HmacCore<Sha384>` and `Hmac<Sha384>` fails
+the build if that wiping chain, or `sha2/zeroize`, is lost. Deep compression
+temporaries and compiler copies stay out of scope, as stated in that README.
+
+Run from the crate directory. The host suite requires the existing
+Node/OpenSSL test peer (OpenSSL 3.5 or later).
+
+```sh
+cargo +1.100.0 test --locked --features b1-provider
+cargo +1.100.0 build --locked --release --target x86_64-unknown-none --features b1-provider
+cargo +1.100.0 tree --locked --target x86_64-unknown-none --features b1-provider -e normal,build
+```
+
+The service's [Cargo configuration](.cargo/config.toml) appends the four
+portable-backend settings to the inherited x86_64 bare-metal flags.
+Invocations from the repository root may load it explicitly with
+`--config services/net-tls/.cargo/config.toml`. A builder that sets
+`CARGO_ENCODED_RUSTFLAGS` includes the same settings alongside its complete
+linker and code-model flags because Cargo uses the encoded flags in place of
+the target configuration. The build script requires one exact value for
+each setting on bare-metal x86_64 when B1 is enabled. Missing or conflicting
+values fail the build.
+
+Evidence remains host interoperability, defensive host cases and the
+portable target library build. The linked native TLS principal, authorized
+native entropy, identity custody, trusted time, certificate verification and
+independent review of the native integration remain open.
+
+## P3 test-certificate profile
+
+The optional `p3-test` feature enables the [P3 test-certificate profile](../../docs/implementation/N03-P3-TEST-PEERS.md).
+The proposed native TLS principal and its consumer interface are specified in
+the [N03 native authenticated transport contract](../../docs/implementation/N03-NATIVE-TRANSPORT.md).
+
+## Original platform-adapter baseline
 
 Task `TL-NET-TLS-PORT-1`, base `94c8908` plus the unchanged CORE time port
 `9afabbd` (cherry-pick `00608c4`). Write area exclusively
@@ -154,7 +245,7 @@ freestanding build, whose crate list contains no aws-lc/rcgen):
 | rustls (dev features `aws_lc_rs,std,tls12`) | 0.23.46 | Apache-2.0 OR ISC OR MIT | Existing pin; normal graph stays `custom-provider` only |
 | rustls-webpki (dev feature `alloc`) | 0.103.16 | ISC | Existing transitive pin; no longer used by the tests since N03-T2c (SPKI now via rustls `ParsedCertificate`) |
 | rcgen (`aws_lc_rs`, no default features) | 0.14.10 | MIT OR Apache-2.0 | `build = false`; no `ring` selected |
-| aws-lc-rs | 1.19.0 | ISC AND (Apache-2.0 OR ISC) | `build.rs`; github.com/aws/aws-lc-rs |
+| aws-lc-rs | 1.19.0 | ISC AND (Apache-2.0 OR ISC) | `build.rs`; github.com/aws/aws-lc-rs. Also a direct dev-dependency (`=1.19.0`, feature `aws-lc-sys` only, the version rustls already locks) so the B1 record test takes its key and IV as owned `rand::generate` output |
 | aws-lc-sys | 0.47.0 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | `builder/main.rs` compiles bundled AWS-LC C/assembly; local build script reported `Building with: CC` (cmake unused); needs a host C compiler |
 | cc, cmake, jobserver, shlex, find-msvc-tools, dunce, fs_extra, pkg-config, libc | lockfile | MIT OR Apache-2.0 family (dunce: CC0-1.0 OR MIT-0 OR Apache-2.0; fs_extra: MIT) | aws-lc-sys build helpers |
 | time, time-core, deranged, num-conv, powerfmt, yasna | lockfile | MIT OR Apache-2.0 | rcgen certificate encoding |

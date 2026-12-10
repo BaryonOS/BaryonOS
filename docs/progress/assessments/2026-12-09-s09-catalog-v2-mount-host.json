@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "ba1f836fa0d776a3d2285e8a7beaab2d459fcc5d",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "s/catalog-v2-mount-rule",
+  "task": "S09 catalog v2 host mount rule (S09-CATALOG-V2 5.3; N-V2, N-V3 mount half, N-V6) as an unwired pure function",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host tests cover the v2 mount rule in both slot orders: v1 pairs keep the v1 rule, UPGRADE is the only v1-to-v2 step, v2 pairs accept exactly one transition, a recognised future version and equal sequences are Corrupt, a torn copy leaves the valid twin, a read error is the failed-mount state, and a mount writes nothing. The rule is not wired into the service; native catalog v2 stages, migration and S09 acceptance remain open."
+}

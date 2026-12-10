@@ -44,18 +44,105 @@ class NativeTpmTranscriptTests(unittest.TestCase):
         if case == "loader-rng":
             return self.LOADER.replace("RNG:ABSENT", "RNG:PASS") + self.transcript("normal")
         text = test_ipc_wait.NativeWaitTranscriptTests().transcript()
-        values = {"WRITES": 12000 if case == "normal" else 0,
+        values = {"WRITES": 12000 if case != "absent" else 0,
                   "BOUNDS_REJECTED": 7, "QUARANTINED": int(case == "absent")}
-        if case == "normal":
+        if case != "absent":
             values["FAMILY"] = 0x322E3000
         extra = ["TPMCRB:BOUNDS:PASS", "TPMCRB:MAPPING:PASS"]
-        extra += (["TPMCRB:RELEASED:PASS", "TPMCRB:PASS"] if case == "normal"
+        if case in probe.ANCHOR_CASES:
+            extra += [f"TPMCRB:ANCHOR_SERVED:{probe.ANCHOR_SERVED.get(case, 1):020d}",
+                      f"TPMCRB:ANCHOR_RESULT:{probe.ANCHOR_CASES[case]:020d}",
+                      "TPMCRB:ANCHOR_RESULT:00000000000000000003"]
+            if case in probe.ANCHOR_AMBIGUOUS_CASES:
+                extra.insert(0, probe.ANCHOR_UNKNOWN)
+            if case in probe.ANCHOR_REVOKE_CASES:
+                extra.insert(0, probe.ANCHOR_REVOKED)
+        extra += (["TPMCRB:RELEASED:PASS", "TPMCRB:PASS"] if case != "absent"
                   else ["TPMCRB:ABSENT:PASS"])
         return text + "\n".join(extra + [f"TPMCRB:{k}:{v:020d}" for k, v in values.items()]) + "\n"
 
     def test_completed_and_missing_device_cases(self):
         for case in (case for case in probe.FEATURES if (case, 0) not in probe.HALT):
             self.assertEqual(probe.evaluate(self.transcript(case), case)["BOUNDS_REJECTED"], 7)
+
+    def test_anchor_read_requires_one_service_and_distinct_granted_ungranted_results(self):
+        for case in probe.ANCHOR_CASES:
+            good = self.transcript(case)
+            self.assertEqual(probe.evaluate(good, case)["ANCHOR_RESULT"], probe.ANCHOR_CASES[case])
+            for bad in (
+                good.replace(f"TPMCRB:ANCHOR_SERVED:{probe.ANCHOR_SERVED.get(case, 1):020d}\n", ""),
+                good.replace(f"TPMCRB:ANCHOR_RESULT:{probe.ANCHOR_CASES[case]:020d}\n", ""),
+                good.replace("TPMCRB:ANCHOR_RESULT:00000000000000000003\n", ""),
+                good.replace(f"TPMCRB:ANCHOR_RESULT:{probe.ANCHOR_CASES[case]:020d}",
+                             f"TPMCRB:ANCHOR_RESULT:{1 - probe.ANCHOR_CASES[case]:020d}"),
+            ):
+                with self.subTest(case=case, bad=bad), self.assertRaises(ValueError):
+                    probe.evaluate(bad, case)
+            with self.assertRaises(ValueError):
+                probe.evaluate(good, "normal")
+
+    def test_ambiguous_extend_requires_one_unknown_outcome_three_services_and_a_conflict(self):
+        good = self.transcript("anchor-ambiguous")
+        self.assertEqual(probe.FEATURES["anchor-ambiguous"], "test-tpm-s7-anchor-ambiguous")
+        result = probe.evaluate(good, "anchor-ambiguous")
+        self.assertEqual((result["ANCHOR_RESULT"], result["ANCHOR_SERVED"]), (3, 3))
+        for bad in (
+            good.replace(probe.ANCHOR_UNKNOWN + "\n", ""),
+            good.replace(probe.ANCHOR_UNKNOWN, probe.ANCHOR_UNKNOWN + "\n" + probe.ANCHOR_UNKNOWN),
+            good.replace("TPMCRB:ANCHOR_SERVED:00000000000000000003",
+                         "TPMCRB:ANCHOR_SERVED:00000000000000000004"),
+            good.replace("TPMCRB:ANCHOR_RESULT:00000000000000000003\n", "", 1),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                probe.evaluate(bad, "anchor-ambiguous")
+        # The unknown-outcome marker is fault-injection evidence only.
+        extend = self.transcript("anchor-extend")
+        with self.assertRaises(ValueError):
+            probe.evaluate(probe.ANCHOR_UNKNOWN + "\n" + extend, "anchor-extend")
+
+    def test_revocation_requires_one_injected_close_one_service_and_no_delivery(self):
+        good = self.transcript("anchor-revoke")
+        self.assertEqual(probe.FEATURES["anchor-revoke"], "test-tpm-s7-anchor-revoke")
+        result = probe.evaluate(good, "anchor-revoke")
+        self.assertEqual((result["ANCHOR_RESULT"], result["ANCHOR_SERVED"]), (5, 1))
+        for bad in (
+            good.replace(probe.ANCHOR_REVOKED + "\n", ""),
+            good.replace(probe.ANCHOR_REVOKED, probe.ANCHOR_REVOKED + "\n" + probe.ANCHOR_REVOKED),
+            probe.ANCHOR_UNKNOWN + "\n" + good,
+            # A delivered status (Unavailable) instead of the closed-handle refusal.
+            good.replace("TPMCRB:ANCHOR_RESULT:00000000000000000005",
+                         "TPMCRB:ANCHOR_RESULT:00000000000000000001"),
+            good.replace("TPMCRB:ANCHOR_SERVED:00000000000000000001",
+                         "TPMCRB:ANCHOR_SERVED:00000000000000000000"),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                probe.evaluate(bad, "anchor-revoke")
+        # The revocation marker is fault-injection evidence only.
+        for case in ("anchor-extend", "anchor-ambiguous", "normal"):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                probe.evaluate(probe.ANCHOR_REVOKED + "\n" + self.transcript(case), case)
+
+    def test_extend_state_accepts_only_one_domain_zero_chain_step(self):
+        seeded = {"anchor": {"attributes": tpm_seed.ATTR_ANCHOR | tpm_seed.WRITTEN,
+                             "name": "frozen-name",
+                             "sha256": hashlib.sha256(tpm_seed.GENESIS_CHAIN).hexdigest()},
+                  "hauth": {"rc": 0x18B}, "permanent": 0}
+        advanced = seeded | {"anchor": seeded["anchor"] | {
+            "sha256": hashlib.sha256(tpm_seed.ANCHOR_NEXT).hexdigest()}}
+        probe.check_state("anchor-extend", 0, {"seeded": seeded, "after": advanced})
+        probe.check_state("anchor-conflict", 0, {"seeded": seeded, "after": seeded})
+        probe.check_state("anchor-ambiguous", 0, {"seeded": seeded, "after": advanced})
+        # A revoked extend never reaches the TPM: the chain must not move.
+        probe.check_state("anchor-revoke", 0, {"seeded": seeded, "after": seeded})
+        twice = seeded | {"anchor": seeded["anchor"] | {"sha256": hashlib.sha256(
+            hashlib.sha256(tpm_seed.ANCHOR_NEXT + tpm_seed.ANCHOR_EVENT).digest()).hexdigest()}}
+        for case, after in (("anchor-revoke", advanced), ("anchor-revoke", twice),
+                            ("anchor-ambiguous", seeded), ("anchor-ambiguous", twice),
+                            ("anchor-extend", seeded),
+                            ("anchor-extend", advanced | {"hauth": {"rc": 0}}),
+                            ("anchor-conflict", advanced)):
+            with self.subTest(case=case, after=after), self.assertRaises(ValueError):
+                probe.check_state(case, 0, {"seeded": seeded, "after": after})
 
     def test_loader_probe_records_firmware_facts_and_rejects_gaps(self):
         good = self.transcript("loader-probe")
@@ -377,6 +464,39 @@ class TpmSeedRetryTests(unittest.TestCase):
         self.assertEqual(len(tpm.sock.sent), tpm_seed.RETRIES)
 
 
+class TpmAnchorTemplateTests(unittest.TestCase):
+    """The anchor seed's chain and template are the Rust golden vectors and frozen Names (no swtpm needed)."""
+
+    def setUp(self):
+        self.root = Path(__file__).resolve().parents[2]
+
+    def test_genesis_is_the_rust_golden_vector(self):
+        source = (self.root / "crates/update-core/tests/anchor_chain_model.rs").read_text()
+        body = source.split("fn golden_vectors()", 1)[1].split("\n}\n", 1)[0]
+        self.assertEqual(re.findall(r'"([0-9a-f]{64})"', body)[:3],
+                         [tpm_seed._INSTANCE.hex(), tpm_seed.GENESIS_EVENT.hex(), tpm_seed.GENESIS_CHAIN.hex()])
+
+    def test_native_probe_expects_the_seeded_chain(self):
+        source = (self.root / "sdk/examples/ipc-wait-probe/src/main.rs").read_text()
+        body = source.split("const GENESIS_CHAIN: [u8; 32] = [", 1)[1].split("];", 1)[0]
+        self.assertEqual(bytes(int(value, 16) for value in re.findall(r"0x([0-9a-f]{2})", body)),
+                         tpm_seed.GENESIS_CHAIN)
+
+    def test_domain_zero_extend_has_the_frozen_next_chain(self):
+        self.assertEqual(tpm_seed.ANCHOR_NEXT.hex(),
+                         "ba929ee819c99d8f0fb01bcec7e0ff999f4e8b3d651079ad127add6b75cd7d96")
+        other_domain_event = hashlib.sha256(
+            b"BARYON-ANCHOR-EXT-V1" + b"\x01" + tpm_seed.ANCHOR_STORE).digest()
+        self.assertNotEqual(other_domain_event, tpm_seed.ANCHOR_EVENT)
+
+    def test_anchor_names_before_and_after_written_are_the_frozen_rust_names(self):
+        source = (self.root / "crates/update-core/tests/trial_tpm_constants.rs").read_text()
+        block = source.split("anchor_domain(0).unwrap()", 1)[1].split("NV_HAUTH", 1)[0]
+        self.assertEqual(re.findall(r'"(000b[0-9a-f]{64})"', block),
+                         [tpm_seed.nv_name(tpm_seed.ANCHOR0, attributes, b"", 32).hex()
+                          for attributes in (tpm_seed.ATTR_ANCHOR, tpm_seed.ATTR_ANCHOR | tpm_seed.WRITTEN)])
+
+
 @unittest.skipUnless(shutil.which("swtpm"), "NOT RUN: swtpm absent")
 class TpmSeedTests(unittest.TestCase):
     """The seeds build the frozen trial_tpm templates and read back only public state."""
@@ -443,7 +563,9 @@ class TpmSeedTests(unittest.TestCase):
         for name, permanent, hauth, lrec in (("hauth-defined", 0, "NAME_HAUTH", None),
                                              ("hauth-written", 0, "NAME_HAUTH_WRITTEN", None),
                                              ("lrec-written", 0, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
-                                             ("lockout-cut", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN")):
+                                             ("lockout-cut", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
+                                             # Publicly identical to lockout-cut: only PolicySecret tells them apart.
+                                             ("foreign-planted", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN")):
             with self.subTest(name=name):
                 directory = self.directory / name
                 (directory / "state").mkdir(parents=True)
@@ -458,6 +580,25 @@ class TpmSeedTests(unittest.TestCase):
                     record = tpm.lrec()
                 self.assertEqual(record[:48], tpm_seed.LREC_MAGIC + bytes(40))
                 self.assertEqual(state["lrec"]["sha256"], hashlib.sha256(record).hexdigest())
+
+    def test_anchor_seeds_leave_the_golden_genesis_moved_chain_or_no_index(self):
+        states = {}
+        for name in ("fresh", "anchor-unseeded", "anchor-seeded", "anchor-moved"):
+            (self.directory / name / "state").mkdir(parents=True)
+            states[name] = tpm_seed.seed(*self.tool, self.directory / name, name)
+        self.assertEqual(states["anchor-unseeded"], states["fresh"])
+        self.assertEqual(states["fresh"]["anchor"], {"rc": 0x18B})
+        written = tpm_seed.ATTR_ANCHOR | tpm_seed.WRITTEN
+        self.assertEqual(states["anchor-seeded"]["anchor"],
+                         {"attributes": written, "name": tpm_seed.nv_name(tpm_seed.ANCHOR0, written, b"", 32).hex(),
+                          "sha256": hashlib.sha256(tpm_seed.GENESIS_CHAIN).hexdigest()})
+        self.assertEqual(states["anchor-moved"], states["anchor-seeded"] | {
+            "anchor": states["anchor-seeded"]["anchor"] | {
+                "sha256": hashlib.sha256(tpm_seed.ANCHOR_NEXT).hexdigest()}})
+        # Only the anchor index differs from a fresh TPM, and it survives a restart of the swtpm.
+        self.assertEqual(states["anchor-seeded"] | {"anchor": states["fresh"]["anchor"]}, states["fresh"])
+        self.assertEqual(tpm_seed.snapshot(*self.tool, self.directory / "anchor-seeded"), states["anchor-seeded"])
+
 
 if __name__ == "__main__":
     unittest.main()

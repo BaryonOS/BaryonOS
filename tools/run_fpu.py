@@ -11,7 +11,7 @@ import uuid
 
 from common import (ROOT, BUILD, TARGET, environment, qemu_machine, regular_files_below, run_logged, save_json,
                     sha256, source_hash, without_acpi_diagnostics)
-from build_users import inspect_user
+from build_users import inspect_user, path_remaps
 from run import run_guest
 
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
@@ -90,11 +90,13 @@ def build_users() -> tuple[dict, dict]:
     for name in (*[f"{name}.elf" for name in NAMES], "build-report.json"):
         private_path(output / name)  # Refuse bad existing outputs before Cargo.
     linker = ROOT / "sdk/examples/fpu/linker.ld"
-    flags = ("-C code-model=small -C relocation-model=static -C no-redzone=yes "
-             f"-C link-arg=-T{linker} -C link-arg=--no-pie -C link-arg=--build-id=none -C link-arg=-zmax-page-size=0x1000")
+    # CARGO_ENCODED_RUSTFLAGS keeps a checkout or CARGO_HOME path with spaces in one argument.
+    flags = ["-C", "code-model=small", "-C", "relocation-model=static", "-C", "no-redzone=yes",
+             "-C", f"link-arg=-T{linker}", "-C", "link-arg=--no-pie", "-C", "link-arg=--build-id=none",
+             "-C", "link-arg=-zmax-page-size=0x1000", *path_remaps(environment())]
     run_logged(["cargo", "+1.100.0", "build", "--offline", "--locked", "--release", "--target", "x86_64-unknown-none",
                 "--manifest-path", str(ROOT / "sdk/examples/fpu/Cargo.toml"), "--features", "native", "--bins"],
-               "build-fpu-users", extra_env={"CARGO_TARGET_DIR": str(TARGET / "fpu"), "RUSTFLAGS": flags})
+               "build-fpu-users", extra_env={"CARGO_TARGET_DIR": str(TARGET / "fpu"), "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(flags)})
     apps = []
     for name in NAMES:
         binary = private_path(output / f"{name}.elf")
@@ -191,8 +193,14 @@ def validate_guest(report: dict, bound: dict, frozen: str, machine: str, qemu: s
 
 
 def check_guest_run(report: dict, bound: dict, frozen: str, machine: str, qemu: str, build: Path,
-                    required: tuple[str, ...]) -> None:
-    """Exit, command, snapshot and serial-artifact binding shared with run_ai_job."""
+                    required: tuple[str, ...], artifact_image: bool = False) -> None:
+    """Exit, command, snapshot and serial-artifact binding shared with run_ai_job.
+
+    With ``artifact_image`` (L01 R3c load profile) run.py pins the run directory
+    and the read-only TEST image as descriptors, so the command names
+    ``/proc/self/fd/<n>`` paths and appends the image drive; run.py's own
+    binding flags must then all hold.
+    """
     if (type(report.get("raw_qemu_exit")) is not int or report["raw_qemu_exit"] != 33
             or report.get("timed_out") is not False or report.get("passed") is not True
             or report.get("expected_exit") != 33 or report.get("artifact_binding_passed") is not True
@@ -203,11 +211,27 @@ def check_guest_run(report: dict, bound: dict, frozen: str, machine: str, qemu: 
     if not directory.is_relative_to((build / "run").resolve()) or not directory.is_relative_to(ROOT):
         raise ValueError("VM evidence escaped its private build root")
     relative = directory.relative_to(ROOT).as_posix()
+    image_args: list[str] = []
+    if artifact_image:
+        command = report.get("command")
+        fds = [re.fullmatch(r"if=pflash,unit=0,format=raw,readonly=on,file=/proc/self/fd/([0-9]+)/OVMF_CODE\.fd", arg)
+               for arg in command] if isinstance(command, list) and all(isinstance(a, str) for a in command) else []
+        images = [re.fullmatch(r"if=none,id=artifact-test,format=raw,readonly=on,file=/proc/self/fd/([0-9]+)", arg)
+                  for arg in command] if fds else []
+        fds, images = [m.group(1) for m in fds if m], [m.group(1) for m in images if m]
+        if (len(fds) != 1 or len(images) != 1 or fds[0] == images[0]
+                or not all(report.get(flag) is True for flag in (
+                    "artifact_image_readonly", "artifact_image_path_bound", "artifact_run_directory_bound"))):
+            raise ValueError("Read-only artifact image or pinned run directory not bound")
+        relative = f"/proc/self/fd/{fds[0]}"
+        image_args = ["-drive", f"if=none,id=artifact-test,format=raw,readonly=on,file=/proc/self/fd/{images[0]}",
+                      "-device", "virtio-blk-pci,drive=artifact-test,id=artifactblk,addr=0x5,disable-legacy=on,"
+                      "num-queues=1,queue-size=8,serial=NOS-ARTIFACT-TEST"]
     expected_command = [qemu, "-machine", machine, "-accel", "tcg,thread=single", "-cpu", "qemu64", "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
         "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={relative}/OVMF_CODE.fd",
         "-drive", f"if=pflash,unit=1,format=raw,file={relative}/OVMF_VARS.fd",
         "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{relative}/esp",
-        "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"]
+        "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"] + image_args
     if (Path(qemu).parent / "share").is_dir():
         expected_command += ["-L", str(Path(qemu).parent / "share")]
     if (report.get("command") != expected_command

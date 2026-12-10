@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "32f46a2a5c1bf0951108bba854a1a0b519b4525b",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/n03-p3-test-leaf-20261209",
+  "task": "Hosted coverage of the N03 P3 test leaf in net-tls-quality (#494 c7407283775).",
+  "previous_score": 46,
+  "criteria": ["N03"],
+  "summary": "46/100 unchanged. The existing selected net-tls-quality job adds locked host tests (49 tests with p3-test versus 47 with b1-provider), strict Clippy and the bare-metal release library build with --features p3-test and the established portable-backend cfgs. This is host and library build coverage only: native TLS, the approved TEST signer/roster and trusted time remain separate evidence, and N03 stays open. Triggers, selector, runner, merge-hold obligations and the 15-minute budget are unchanged."
+}

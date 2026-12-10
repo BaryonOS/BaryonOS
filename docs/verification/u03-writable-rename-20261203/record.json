@@ -1,0 +1,125 @@
+{
+  "kind": "local-kvm-run-summary",
+  "task": "UI-U GOLF U03 (#667): native writable rename, cold reopen under the new name",
+  "source_commit": "4edf7ce0ab79fee3162a875f436eac59cb9bf16d",
+  "source_sha256": "6fc950befbc90375c6bdb6b0a00e9fcc3c7771934d970702060d491e3fc88174",
+  "source_fingerprint_version": 3,
+  "writable_run": {
+    "passed": true,
+    "raw_qemu_exit": 33,
+    "kernel_feature": "native-window-session-probe",
+    "accelerator": "kvm",
+    "phases": {
+      "library-empty": "be97208b718a6557c128da6ca2ed131aebc727fb91f077077919b91a286ff2a8",
+      "library-named-draft": "764e5732a48e99d2ac335cf19d944697cec76b7116d07480d47583eb5dfc15fa",
+      "library-saved": "4ab9147d3213db029a51034d25dfcca4bcb6027c4deb8c5ee58e9f3ba7a7aa4a",
+      "library-organized": "baedf5fbbc0b2b52a1d0ed1dd2dd4ac9a3a89906e886f9f58447b02b6fd385a9",
+      "library-edited": "fc2e1e0480b683df3a54950a63d23209d73504d15499e6a93181b764ebf94546",
+      "library-revision-saved": "e508c0c160bd005f818c8325858c9da6b36742f822def5c7a57e2f9f7ad47802",
+      "library-history": "dd3a18d4e3f7cddce29ffe4a6b64920f7afbaf759ebf0e92b12e24cfdfe41026",
+      "library-restored": "c060739821a40a37d5eb3b04565ba1cd6180f239fbe74b6932eac3259914d936",
+      "library-search": "09bc6820b1c8f09ec2b030224dcccd1865d73a350fb18347403149253a67377c",
+      "library-opened": "3b21d2043df8e3d79df082ab08455b9b3784ecf42ea4a81f5d41cef0b5bec14e",
+      "library-renamed-saved": "4a4f36809fd69be2677cf20eaab30147345c4dbc6c05458dfa59b35bc7d4e086"
+    },
+    "volume_sha256": "dc91ce4ce73cbd30d99cfd935c1e1db51e3300b8bea85cf5662620301be2c622",
+    "serial_sha256": "f5abe64129f5d760007b2294d422a55b2f3ed77c7955433ff0eb0066f84d6f7d",
+    "disk_oracle": {
+      "generation": 6,
+      "clocks": [
+        6,
+        0
+      ],
+      "document_revision": 5,
+      "versions": [
+        {
+          "revision": 5,
+          "name": "Reisverslag"
+        },
+        {
+          "revision": 4,
+          "name": "Reisnotities"
+        },
+        {
+          "revision": 3,
+          "name": "Reisnotities"
+        }
+      ]
+    }
+  },
+  "cold_reopen": {
+    "passed": true,
+    "raw_qemu_exit": 33,
+    "kernel_feature": "native-window-session-probe",
+    "accelerator": "kvm",
+    "phases": {
+      "library-cold-list": "c2f8f1da19b7f1384fc9037eca170463ced8b8780ee45ad056179abb066f0c54",
+      "library-cold-search": "5200e2fedb483ec4365726b4398f8bebd207e8f0c57067a3ca5807e6417859d2",
+      "library-cold-opened": "945bc22a753def2d6b59088880fca60854f15cd4b7cdbe9ae379cb0550356517",
+      "library-cold-history": "2547c2297577dafeb447551f787a1c916fb178ec303bfe2232a7b2859bfd7c42"
+    },
+    "volume_sha256": "dc91ce4ce73cbd30d99cfd935c1e1db51e3300b8bea85cf5662620301be2c622",
+    "serial_sha256": "909718d6a1d12ff2e165191170410288164086d01c477be76af790de2df36bbd",
+    "disk_oracle": {
+      "generation": 6,
+      "clocks": [
+        6,
+        0
+      ],
+      "document_revision": 5,
+      "versions": [
+        {
+          "revision": 5,
+          "name": "Reisverslag"
+        },
+        {
+          "revision": 4,
+          "name": "Reisnotities"
+        },
+        {
+          "revision": 3,
+          "name": "Reisnotities"
+        }
+      ]
+    }
+  },
+  "readonly_refusal": {
+    "passed": true,
+    "raw_qemu_exit": 33,
+    "kernel_feature": "test-window-session-readonly",
+    "accelerator": "kvm",
+    "phases": {
+      "readonly-list": "c2f8f1da19b7f1384fc9037eca170463ced8b8780ee45ad056179abb066f0c54",
+      "readonly-opened": "945bc22a753def2d6b59088880fca60854f15cd4b7cdbe9ae379cb0550356517",
+      "readonly-organize-denied": "dfd1fc0a76e53a9dd2ef65387ff3d025afcd7607bdb6c5697612ebc9dc61490b",
+      "readonly-edited": "e66639e0b4699afec21d3f3120799dea4957b6cf6befc06c9fb8040481c8bf3e",
+      "readonly-save-denied": "d4735706ac963146b6cb22634b059abc0dde09da5e96733387b00becf6fffdc3",
+      "readonly-restored": "d6ea973bee2c3d149913a54b69efe12794263c81edd8907011f079216a64a2fc",
+      "readonly-renamed": "d0889c2bb49e66045e72e2bc554d91d576dd4d437244544a662b3e1d66619889",
+      "readonly-rename-save-denied": "0e5070096023032cc74ba81e9f55172fb1b78da2e3e090a22b60776c8a7e3359",
+      "readonly-rename-restored": "d6ea973bee2c3d149913a54b69efe12794263c81edd8907011f079216a64a2fc"
+    },
+    "volume_sha256": "dc91ce4ce73cbd30d99cfd935c1e1db51e3300b8bea85cf5662620301be2c622",
+    "serial_sha256": "7d169a9306635439347137a9995b9380216e4cb5a3dc34a2844737c1f36880e7",
+    "readonly_counters": {
+      "WINDOW:BLOCK:FLUSHES": 0,
+      "WINDOW:BLOCK:WRITES": 0,
+      "WINDOW:VOLUME:COMMITS": 0,
+      "WINDOW:VOLUME:READ_ONLY": 1,
+      "WINDOW:VOLUME:REJECTED": 3,
+      "WINDOW:VOLUME:UNCERTAIN": 0,
+      "WINDOW:VOLUME:UNKNOWN": 0
+    }
+  },
+  "hash_equalities_checked": [
+    "cold.volume_sha256 == writable.volume_sha256",
+    "readonly.volume_sha256 == writable.volume_sha256"
+  ],
+  "hash_equalities_hold": true,
+  "not_claimed": [
+    "hosted merge_group run",
+    "human trial (U06)",
+    "physical hardware",
+    "full native_gate"
+  ]
+}

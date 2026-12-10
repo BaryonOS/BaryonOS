@@ -51,6 +51,8 @@ fn known_rights_do_not_allow_unknown_permission_bits() {
         Rights::SESSION_OBSERVE.bits(),
         capability_core::SESSION_OBSERVE
     );
+    assert_eq!(Rights::ARTIFACT_FILL.bits(), capability_core::ARTIFACT_FILL);
+    assert_eq!(Rights::AUDIO.bits(), capability_core::AUDIO);
 }
 
 #[test]

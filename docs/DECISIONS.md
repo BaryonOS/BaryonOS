@@ -895,6 +895,51 @@ conditions. L01 stays open until its formal acceptance conditions are met.
 **Rollback:** the mechanism is feature-gated in its own profile; reverting its commits removes
 it without changing existing profiles.
 
+### Implementation addendum (2026-12-03): ring-3 fill path
+
+This addendum implements Q3; it does not change the Status, Decision or date above. It was
+recorded under G's governance ruling (#534 issuecomment-7376660770). Escalation to the project
+owner, an amendment proper, is needed only if a condition of B (F1–F8) or K cannot be met.
+
+- **Right.** `ARTIFACT_FILL` (capability bit `1 << 20`, allocated by K on #777) fills one artifact generation. It is
+  manifest-only and non-delegable: no derive and no transfer. It is bound to PID, process
+  generation and `(id, generation)`, counts in the artifact registry's grants, and exists at
+  most once per artifact generation, only in `Empty` or `Filling`.
+- **Calls.** `0xA4` `artifact_write` and `0xA5` `artifact_seal`, both with `ARTIFACT_FILL`.
+  `0xA6`–`0xAF` stay reserved. K owns the numbers and codes (#534 issuecomment-7376628858).
+  Contract §4 holds the rows.
+- **Invariant: pairwise exclusion.** One principal never holds two of `ARTIFACT_MAP`,
+  `ARTIFACT_VERIFY` and `ARTIFACT_FILL`; the capability engine refuses the second right when it
+  is created. Within one artifact generation, the process that held `ARTIFACT_FILL` also never
+  later receives `ARTIFACT_MAP` or `ARTIFACT_VERIFY`, even after its FILL handle was closed; the
+  artifact registry records the filler and refuses that grant (K C1, #777). Q1's trust in the
+  verifier's reported digest holds only while no verifier can also fill. This is load-bearing
+  for integrity, not a convention (B F2).
+- **Invariant: separate fill counter.** Writes advance a kernel-held fill counter that is
+  never the verifier's read cursor. Seal requires the fill counter to equal the length.
+  `artifact_verify` still requires a complete verifier read after seal, so a complete fill
+  never stands in for one.
+- **Bounds.** Each write is 1–64 KiB at the fill counter, with no caller offset and no partial
+  write. The source lies wholly in the filler's own user pages: never a guard page, the
+  artifact window or kernel memory. Seal is explicit, never automatic.
+- **Failure rule.** A filler that exits, faults or loses its grant during `Filling` leaves the
+  object to be released. Its frames are freed and zeroed. No other process can seal or resume a
+  partial fill, and the generation is not reused.
+- **Source (R3c).** The loader reads through the kernel's scoped block broker with a
+  read-only, non-delegable `BLOCK_READ` scope. The scope is limited to the artifact's LBA
+  extent on a disposable read-only image device, never the boot or system disk. Weight frames
+  are never a DMA target in any state (B F6, F8).
+- **Review.** This addendum records B's review of `ARTIFACT_FILL`; it does not replace it.
+  B's GO on the exact head of each implementing pull request stays required, and K confirms
+  that his conditions are covered in the delta review.
+
+**Sources:** B's ruling F1–F8 (#534 issuecomment-7376500012), K's kernel conditions
+(#534 issuecomment-7376628858), G's ruling (#534 issuecomment-7376660770), and
+`docs/implementation/LOCAL-AI-L01-MODEL-MAPPING.md` §4.4–§4.5.
+
+**Rollback:** reverting the R3b commits removes the right, the policy and this addendum
+together.
+
 ## ADR-H-AUDIO-HW-OWNER-20261127 — owner decisions on H03 audio (B1, B2, B4) and on physical hardware (OD-HW-*)
 
 **Status:** project-owner decisions of 27 November 2026, given directly to
@@ -1394,6 +1439,14 @@ sanitisation tools.
    repository names, not a personal account or host, are classified by the
    owning specialist and B, checked against the environment without printing
    the value, and left unchanged.
+6. **Minimal change (3 December 2026).** A sanitisation replaces only tokens
+   classified as private under ADR-USERNAME-CLASSIFICATION-20261202 and part B
+   of ADR-HW-PRIVACY-ISOLATION-20261202. Public data, such as the project
+   owner's name as stated in the root `AGENTS.md` and public authorship
+   citations, stays unchanged. An extra mapping in an earlier pull request is
+   not a precedent. Source: B's classification C1 on #766
+   ([issuecomment-7383143157](https://github.com/BaryonOS/BaryonOS/pull/766#issuecomment-7383143157)),
+   recorded by G.
 
 **Authority and limits:** part B of ADR-HW-PRIVACY-ISOLATION-20261202 and the
 authority clause of that ADR are unchanged. History rewrite, force-push,
@@ -1770,6 +1823,28 @@ queue down and conflicts with the delegated merge mandate.
 
 **Consequence:** only real exceptions and substantive owner decisions reach the
 project owner; regular integration within the mandate is autonomous.
+
+**Amendment, 3 December 2026 — merge-queue build parallelism.** Recorded by G;
+the sources are CI's records on #494.
+- `max_entries_to_build` of ruleset 25967588 went from 3 to 4 on
+  2 December 2026 at 13:40:36Z
+  ([#494 issuecomment-7347268132](https://github.com/BaryonOS/BaryonOS/issues/494#issuecomment-7347268132)),
+  under the owner decision relayed by the PR guard in
+  [issuecomment-7347101415](https://github.com/BaryonOS/BaryonOS/issues/494#issuecomment-7347101415).
+- It went from 4 to 6 on 3 December 2026 at 16:27Z
+  ([#494 issuecomment-7384966239](https://github.com/BaryonOS/BaryonOS/issues/494#issuecomment-7384966239)).
+  The project owner approved this directly in the CI chat at about 16:25Z, in
+  answer to a CI question relayed by the PR guard. The readback is GraphQL
+  `maximumEntriesToBuild` = 6, and every other merge-queue parameter is
+  unchanged.
+- Conditions:
+  - The cap is 6; any higher value needs explicit owner approval.
+  - CI reverts to 4 on its own authority if runner pickup p95 exceeds 5 minutes
+    or the ejection cost clearly rises.
+  - CI reports pickup p95, queue wait p50/p90 and ejections on #494 after one
+    day, within its REST call cap.
+  - The other merge-queue settings, the required checks and the security gates
+    stay unchanged.
 
 ## ADR-KEYRING-LOCK-20261126 — Key erasure before S3 by kernel teardown of the Key Service instance
 
@@ -6498,6 +6573,13 @@ ID, date, status, context, alternatives, decision, rationale/sources, consequenc
 ## Implementation decisions — 27 October 2026
 
 **ADR-019 — Windows development package and read-only virtio ESP.** Rust 1.90.0/MSVC uses the existing Visual Studio 2026/SDK. QEMU 11.1.0 and the matching CODE/VARS pair come from the same recorded Windows package; hashes are recorded in docs/verification/toolchain-provenance.json. This is the permitted development variant, not the byte-identical reference build. The original IDE drive produced `Block node is read-only` before loader execution; the ESP therefore uses `if=virtio,readonly=on`. Every run receives its own ESP/VARS copy, without network or host disk. Actual cold boots and failure trials are recorded in docs/verification/boot-runs.json. Revise for other firmware/platforms; removing the separate tool directory restores the host without a global PATH change.
+
+> Note (3 December 2026, G): the `docs/verification/boot-runs.json` named above was
+> replaced on `main` by a removal-only sanitised copy in pull request #740. Its
+> provenance is `docs/verification/boot-runs-sanitised-20261202/PROVENANCE.json`;
+> the original stays readable as
+> `git show c5eb6529:docs/verification/boot-runs.json`. The decision itself is
+> unchanged.
 
 **ADR-020 — Fixed kernel span 32–48 MiB and BootInfo 1.1.** In the actual OVMF map, the original 2–18 MiB interval overlaps ACPI NVS and BootServicesData. AllocatePages rejected the reservation with EFI_NOT_FOUND; diagnosis in local build/run/smoke-fe68c261dd/result.json. The profile now uses `[0x02000000,0x03000000)`, the same 16 MiB. Loader, parser, linker and fixtures were changed together; the header is still 128 bytes with the same offsets, but explicitly requires ABI 1.1. ABI 1.0 is rejected. No occupied firmware memory is reused. The full acceptance sequence with these values passes. Rollback requires jointly adjusting both binaries/validator/linker and a demonstrably suitable firmware map; never introduce an address fallback alone.
 

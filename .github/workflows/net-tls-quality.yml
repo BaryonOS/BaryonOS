@@ -89,7 +89,7 @@ jobs:
         uses: ./.github/actions/setup-python
       # N03-T2 H2 peer (ADR-N03-PROVIDER-20261125): Node's bundled OpenSSL 3.5+.
       - name: Node 24.22.1
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.22.1
           package-manager-cache: false
@@ -106,5 +106,28 @@ jobs:
         run: cargo +1.100.0 fmt --manifest-path services/net-tls/Cargo.toml --all -- --check
       - name: TLS adapter baremetal library
         run: cargo +1.100.0 build --locked --release --target x86_64-unknown-none --manifest-path services/net-tls/Cargo.toml
+      # N03 B1 (#834): the b1-provider feature, tested against the same Node/OpenSSL 3.5+ peer.
+      - name: Locked TLS adapter host tests (b1-provider)
+        run: cargo +1.100.0 test --locked --manifest-path services/net-tls/Cargo.toml --features b1-provider
+      - name: TLS adapter Clippy (b1-provider)
+        run: cargo +1.100.0 clippy --locked --manifest-path services/net-tls/Cargo.toml --all-targets --features b1-provider -- -D warnings
+      - name: TLS adapter baremetal library (b1-provider)
+        # --config appends the portable-backend cfgs to .cargo/config.toml's target rustflags;
+        # RUSTFLAGS would replace them (code model, red zone).
+        run: >-
+          cargo +1.100.0 build --locked --release --target x86_64-unknown-none
+          --manifest-path services/net-tls/Cargo.toml --features b1-provider
+          --config 'target.x86_64-unknown-none.rustflags=["--cfg", "curve25519_dalek_backend=\"serial\"", "--cfg", "sha2_backend=\"soft\"", "--cfg", "aes_backend=\"soft\"", "--cfg", "polyval_backend=\"soft\""]'
+      # N03 P3 leaf (#494 c7407283775): host and library build coverage only; native TLS, the
+      # approved TEST signer/roster and trusted time remain separate evidence.
+      - name: Locked TLS adapter host tests (p3-test)
+        run: cargo +1.100.0 test --locked --manifest-path services/net-tls/Cargo.toml --features p3-test
+      - name: TLS adapter Clippy (p3-test)
+        run: cargo +1.100.0 clippy --locked --manifest-path services/net-tls/Cargo.toml --all-targets --features p3-test -- -D warnings
+      - name: TLS adapter baremetal library (p3-test)
+        run: >-
+          cargo +1.100.0 build --locked --release --target x86_64-unknown-none
+          --manifest-path services/net-tls/Cargo.toml --features p3-test
+          --config 'target.x86_64-unknown-none.rustflags=["--cfg", "curve25519_dalek_backend=\"serial\"", "--cfg", "sha2_backend=\"soft\"", "--cfg", "aes_backend=\"soft\"", "--cfg", "polyval_backend=\"soft\""]'
       - name: No generated source changes
         run: git diff --exit-code

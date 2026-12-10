@@ -27,12 +27,18 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
   labels, milestone, Project #5 Status, Subsystem and Work Type and the `Refs`/`Part of` link of its own PRs. The
   shared local gh login has the `project` scope; the PR guard only checks and signals. Never print a token.
 
-## Current cycle — 2026-12-02T12:58Z
+## Current cycle — 2026-12-09T09:45Z
 
 - Roadmap Golf (#667): B works one criterion at a time. Current criterion is
   B02 (2 points, wave 2); B04 follows. B05 is an owner lever (external
   reviewer). Every B PR closes at least one box of the `GOLF B02` checklist
-  on #667; work that closes no box waits. Box 2 slice 1 has not started.
+  on #667; work that closes no box waits. Box 2 runs in TEST slices on
+  domain 0: slice 1 (anchor read) landed as #862 `39b0b804`, slice 2
+  (compare-and-extend) as #870 `15f3c502`, and slice 3 (fault-injected
+  ambiguous `NV_Extend`) as #891 `35b2c3ca`. Slice 4 (TEST revocation
+  after submission, with A's `anchor_wait` nits n1-n3) is the draft B PR from
+  `b/b02-s7-anchor-revoke-20261209`, merged once with main `35b2c3ca`. Box 2 stays open until storage domain 1 is
+  served.
 - #665 (Golf step 0 B rows and the U13c TEST staging route) has landed.
 - B is the protected-file reviewer for sanitisation (owner condition 2,
   ADR-SANITISATION-PROCEDURE-20261202 on #718). Route rulings are on #667.
@@ -50,7 +56,8 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
   residuals; (7) hosted evidence to the PR guard.
 - K confirmed on #529 that `kernel/src/m2/m3/tpm_fixture.rs` is free for B's
   scoped TEST S7 slice. Preserve K's live scheduler/return hunks in `m3.rs`.
-  No native S7 code has been written yet.
+  The native S7 TEST code is in `tpm_fixture.rs`, `wait_fixture.rs` and the
+  SDK IPC-wait probe; storage domain 1 is not served yet.
 
 ## Prior cycle — 2026-11-27T22:17:32Z
 
@@ -144,13 +151,14 @@ tasks live in `docs/roadmap-pipeline/ledger.json` and criteria in `docs/progress
 
 ## Next executable task
 
-1. On #665, wait for exact-head CI and reviews. Repair substantive failures;
-   then require open runs `[]`, zero unresolved threads, `mergeStateStatus`
-   CLEAN/HAS_HOOKS/BEHIND and null `autoMergeRequest`, enqueue with the
-   expected head and verify the landing.
-2. Next B PR: B02 item 2, the native S7 anchor service with storage domain 1
-   alongside network domain 0 (K's #529 ABI: 0xB0/0xB1, deferred CRB
-   completion), plus the first native negative tests of item 4. Keep REL-05
+1. Land S7 slice 3: exact-head hosted checks, K review of the kernel extend
+   error arm, A carry-forward for the SDK probe. Enqueue only with open runs
+   `[]`, zero unresolved threads, an allowed `mergeStateStatus` and a null
+   `autoMergeRequest`; verify that the squash delta equals the tested head.
+2. Next S7 TEST slices on domain 0: revocation after submission,
+   `TPM_RC_NV_RATE`, four-write budget exhaustion; then B02 item 2 for
+   storage domain 1 (K's #529 ABI) and the item 4 negatives. Then B04 and
+   B06; B05 waits on the owner's external-reviewer decision. Keep REL-05
    section 7.9 fail closed and N04 option 5A.
 
 ## External dependencies and limits

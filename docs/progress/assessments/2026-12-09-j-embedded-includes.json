@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "169367db0086a891682e8788933cbaa7daa55387",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/j-embedded-includes-20261209",
+  "task": "Inventory compile-time embedded data in the J-20 selected packages and check the published executables for model-container signatures.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. 178 include sites across 55 packages are classified with none unresolved; the seven selected user ELFs occur exactly once in kernel.elf; no model-container signature occurs in any allocated section of the nine pinned executables. Model data in signature-less or source-constant form is not ruled out. No R03/EU-06/EU-08 criterion is accepted or reopened; human legal audit and D2-D4 remain open."
+}

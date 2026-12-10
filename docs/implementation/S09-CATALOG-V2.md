@@ -60,11 +60,14 @@ Not in scope:
 
 The v1 invariants stay. v2 adds or restates these:
 
-- **I1 Fail closed across versions.** A service never writes a catalog
-  version that it cannot validate, and a service that meets a version it does
-  not know writes nothing. A v1 service already refuses a v2 copy: `decode`
-  requires version 1 (`services/destination/src/catalog.rs:134` *[main]*), so
-  two v2 copies mount as `Corrupt` under v1 and v1 writes nothing.
+- **I1 Fail closed on a recognised future version.** A service emits only
+  catalog copies in a version it understands. A v1 service that sees the
+  destination magic with a version above 1 writes nothing, even when the
+  other copy is valid v1 or the future-version checksum is damaged (3.3).
+  A zero version beside a valid v1 copy follows the existing
+  damaged-copy recovery rule; it is not a future-version downgrade. The v1
+  decoder itself still accepts only version 1
+  (`services/destination/src/catalog.rs` *[main]*).
 - **I2 No rollback across a version change.** A v1 service may meet one valid
   v1 copy and one v2 copy (a crash inside the upgrade commit). Whatever it
   mounts must not lose a committed entry or free a committed extent. Section
@@ -113,9 +116,16 @@ the v1 mount rule, unchanged, and reports every entry as "date unknown"
 
 ### 3.3 Upgrade commit
 
-The mixed-copy downgrade behaviour described below remains a design item.
-The legacy overwrite in the U2/U3 window must be reconciled with V2 and I1
-before migration or mount integration.
+The current v1 mount implementation treats either copy with the destination
+magic and a version above 1 as a fail-closed `Corrupt` mount, even if that
+copy's checksum is damaged. It does not select a valid v1 twin and later
+overwrite the future-version slot. This guard applies only to builds that
+contain it. An older v1-only binary without the guard may still select the
+v1 copy during U2/U3 and overwrite the v2 copy. Compatibility with every
+supported rollback build therefore remains an activation precondition; this
+host guard alone does not make migration or production downgrade safe.
+[S09-CATALOG-V2-UPGRADE-ACTIVATION.md](S09-CATALOG-V2-UPGRADE-ACTIVATION.md)
+proposes the activation preconditions.
 
 Before its first content commit (SEAL, MARK, REMOVE or RECORD, section 5) on a
 mounted v1 catalog, a v2 service commits an **upgrade**: the normalised copy
@@ -129,15 +139,17 @@ copy (sequence n) with the same records, `next_free` and next entry ID.
 
 - A v2 service mounts that pair under the v2 mount rule (5.3): the higher copy
   is the lower one normalised at sequence + 1, the UPGRADE transition.
-- A v1 service mounts only the v1 copy, which has the same content (I2). Its
-  next commit targets the slot it sees as invalid, the v2 one, and writes v1
-  there again. No entry is lost and no extent is freed.
+- A v1 service with the future-version guard returns `Corrupt` and writes
+  nothing (I1). The v1 copy still has the same content (I2), but the guarded
+  v1 service does not make it writable while a v2 header is present. Older
+  unguarded binaries are subject to the activation precondition above.
 
 A combined upgrade-and-content commit is not permitted. With it, the window
 would hold a v2 copy one record ahead (or one record behind, after a
-deletion) beside a v1 copy, and a v1 service would mount the v1 copy and
-reserve sectors that the v2 copy lists: the N8 hazard across versions. N-V3
-kills the combined commit.
+deletion) beside a v1 copy. An older unguarded v1 service could mount the
+v1 copy and reserve sectors that the v2 copy lists: the N8 hazard across
+versions. The current v1 guard refuses that pair, while N-V3 must also kill
+the combined commit in the v2 transition check.
 
 After barrier U3 both copies are v2, and a v1 service mounts `Corrupt` and
 writes nothing (I1). That downgrade costs availability, not data. A rollback
@@ -327,14 +339,16 @@ the v1 downgrade boundary.
 | Op | Name | Request | Reply | Lane |
 |---|---|---|---|---|
 | 5 | SEAL (v2 form) | as v1, plus `aux` = backup time (i64 as u64) and `count` = time source 0..=2; both 0 for "unknown" | as v1 | export lane |
-| 12 | DELETE | `entry` = a sealed or `deleting` entry ID; `count` = origin 1 or 2 (section 6); all other fields 0 | `Ok` after the REMOVE commit's barrier 3 | control |
+| 12 | DELETE | `entry` = a sealed or `deleting` entry ID; `count` = origin 1, 2 or 3 (section 6; origin 3 per [S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 6); `length` 16: requester owner ID; all other fields 0 | `Ok` after the REMOVE commit's barrier 3 | control |
 | 13 | META | `entry` 0, `count` = cursor 0..16, as LIST | up to 5 META records of 32 bytes, `count` = next cursor: entry ID u64, backup time i64, verified sequence u64, source u8, state u8, 6 × 0, under the visibility rule of LIST | every lane, as LIST |
 | 14 | RECORD-VERIFY | `entry` = sealed entry ID | `Ok` after the RECORD commit's barrier 3 | control (section 6) |
 
 The META record carries the entry ID so that a portal can match it with LIST.
 The verified sequence is reported only on the control lane; on an operation
-lane that field is 0. The current META design carries no owner field. Any
-owner exposure requires a runtime wire agreement. The v1 SEAL field rule (`aux` = 0,
+lane that field is 0. The META record carries no owner field. The only owner
+exposure on the wire is the 16-byte owner filter of LIST and META on the
+control lane ([S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 4 and 5); a dialog derives an entry's owner class
+from filtered replies, never from a field ([S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 6.1). The v1 SEAL field rule (`aux` = 0,
 `count` = 0, `wire.rs:136,155` *[main]*) becomes, at feature level 2,
 `aux` and `count` as above with "source 0 if and only if time 0". A v1 SEAL
 (both 0) stores "unknown".
@@ -343,8 +357,8 @@ owner exposure requires a runtime wire agreement. The v1 SEAL field rule (`aux` 
 states of 2.2 check 7 (failed-mount, `Corrupt`, blank candidate) as for every
 other request; no record with that ID (`NotFound` -19); a different record is
 `deleting` (`Busy` -21); any operation lane is bound to the entry (`Busy`
--21); the owner check, whose authorization interface remains a runtime
-integration item. A DELETE of the
+-21); the owner check of [S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 6 (requester owner ID against the
+entry owner per origin). A DELETE of the
 entry that is already
 `deleting` resumes at phase 2. BIND of a `deleting` entry returns `NotFound`
 -19, as for an unsealed ID. An export lane in the state *sealed* for *E*
@@ -472,8 +486,9 @@ writes nothing (2.3). *[decided, V5 and V6]*
   in full over the stored bytes passed `archive::verify` and was recorded".
   It is a media and format check, not a completed restore (V5).
 - **Guard.** DELETE carries an origin in `count`: 1 = the user confirmed this
-  entry in the trusted dialog, 2 = a retention policy; other values are
-  `Invalid` -1 at check 2. A policy DELETE of the only `sealed` record with a
+  entry in the trusted dialog, 2 = a retention policy, 3 = administrator
+  space management ([S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 6); other
+  values are `Invalid` -1 at check 2. A policy DELETE of the only `sealed` record with a
   verified sequence ≠ 0 of the same nonzero owner (V6) returns `Access` -5 and
   changes nothing; a `deleting` record does not count as a
   remaining proven backup. A user DELETE is not
@@ -494,8 +509,11 @@ contribute to no profile's last-verified-backup guard. The ID serves as an
 equality key for V6 and V8. It confers no authority and is never used as
 key-derivation input.
 
-The trusted portal obtains the ID from the authenticated session for SEAL.
-Apps cannot supply or override it. Profile removal requires confirmed
+The trusted dialog obtains the ID from the authenticated session and passes
+it in the BIND of the operation lane; SEAL takes it from the export binding
+and carries no owner field ([S09-OWNER-BINDING.md](S09-OWNER-BINDING.md) 3). Apps and the portal cannot supply
+or override it. This replaces the earlier wording, in which the portal passed
+the ID in SEAL (B and U on #806, 3 December 2026). Profile removal requires confirmed
 revocation of remembered VERIFY consent before the issuer tombstones the ID.
 The durable acknowledgement, retry and recovery mechanism remains a runtime
 integration item. B and U confirmed this interpretation on
@@ -513,7 +531,7 @@ owner's stage-count pins (O6).
 |---|---|---|---|---|
 | N-V1 | I1 | two v2 copies, v1 service | `Corrupt`, no write | a v1 decoder that ignores the version |
 | N-V2 | v2 on v1 | two identical v1 copies, v2 service | mounted; META source 0 for every entry; no write at mount | an upgrade written at mount |
-| N-V3 | I2, 3.3 | crash after upgrade barrier U2 (v2 *n*+1, v1 *n*); mount with v1 and with v2 | v1: mounts the v1 copy, entries and `next_free` equal; v2: mounts *H*; the combined upgrade-and-SEAL mutant leaves a v1 mount that reserves a listed extent | a combined upgrade and content commit |
+| N-V3 | I1, I2, 3.3 | crash after upgrade barrier U2 (v2 *n*+1, v1 *n*); mount with the guarded v1 service and with v2 | guarded v1: `Corrupt`, no write, including a torn v2 checksum; v2: mounts *H* with entries and `next_free` equal to the v1 copy; an older unguarded v1 binary remains an activation compatibility risk | a v1 mount that ignores a recognised future-version header; a combined upgrade and content commit in the v2 transition check |
 | N-V4 | 5.2 | v2 copies with: overlapping extents; an extent ending past `formatted`; `next_free` ≠ highest end; two `deleting`; time ≠ 0 with source 0; source 3; negative time; verified sequence below the sealing sequence or above the copy's; non-zero padding; a non-zero metadata or owner entry at index ≥ count | each invalid | each dropped clause |
 | N-V5 | 5.2 | valid copy with a gap and a newer entry below an older extent | valid | a v2 validator that keeps "ascending first sector" or contiguity |
 | N-V6 | 5.3 mount | valid pairs: *H* two commits ahead; *H* = REMOVE of *L* but with a second record dropped; *H* = MARK of two records; *H* = SEAL with next entry ID + 2; both v2 with *H* = *L* with metadata zeroed (an UPGRADE between v2 copies); *H* v1 at *L* v2's sequence + 1 | `Corrupt` each; the legitimate one-transition pair of each kind (UPGRADE only from v1, SYNC between v2) mounts *H* | the v1 prefix rule kept for v2 (it accepts the first case); a rule that accepts any shorter *H*; UPGRADE accepted between v2 copies |
@@ -530,7 +548,7 @@ owner's stage-count pins (O6).
 | N-V17 | I6 | two entries whose times are reversed relative to their IDs | LIST, META, allocation and every rule ignore time; order by ID | any use of time for order |
 | N-V18 | O16/O18; 5.3 replies | failed write at barrier 2 of REMOVE, MARK, RECORD, UPGRADE before a SEAL, and SYNC; remount reads *C*, *N*, or a third valid catalog; a failed erase write | reply `Unknown` -16 (erase: `Io` -12 or `Unknown` -16) and safe path; not done, done, failed-mount; after a failed UPGRADE before a SEAL the binding resolves *not sealed*; a SEAL refused at step 3 writes no UPGRADE | a resolution that compares only records; an UPGRADE before the refusal checks |
 | N-V19 | 5.4 safe path | after a safe-path trigger: DELETE, RECORD-VERIFY; META | `Access` -5 with no device request; META runs | a safe path that admits DELETE or RECORD-VERIFY |
-| N-V20 | 5.4 wire and lanes | SEAL with a negative time, and with time 0 and source 1; DELETE with origin 0 and 3; META with cursor ≥ 16; META on an operation lane (verified field); INFO `offset` in each mount state; DELETE and RECORD-VERIFY on an operation lane | `Invalid`; `Invalid`; `Invalid`; verified 0; `offset` 2 in every state; `Access` -5 (check 6) | each dropped field rule; a lane rule without the new control operations |
+| N-V20 | 5.4 wire and lanes | SEAL with a negative time, and with time 0 and source 1; DELETE with origin 0 and 4; META with cursor ≥ 16; META on an operation lane (verified field); INFO `offset` in each mount state; DELETE and RECORD-VERIFY on an operation lane | `Invalid`; `Invalid`; `Invalid`; verified 0; `offset` 2 in every state; `Access` -5 (check 6) | each dropped field rule; a lane rule without the new control operations |
 | N-V21 | 5.4 FORMAT | FORMAT by a v2 service, then mount with a v1 service and a v2 service | both mount the empty v1 catalog | a FORMAT that writes v2 |
 
 ## 9. Owner questions

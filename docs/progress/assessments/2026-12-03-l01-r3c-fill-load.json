@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "73f4d8649b945ced57aff64ae3fe092bba65fb88",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-r3c-fill-load-20261203",
+  "criteria": [
+    "L01"
+  ],
+  "task": "GOLF L01 R3c slices 1 and 2a plus B's launch-record keying: the artifact registry is keyed on the manifest principal and check_manifest refuses one principal holding two of MAP/VERIFY/FILL (B C-R3c, K); grants take the principal only from the kernel's launch record (pid, manifest entry), never the slot, with a native case relaunching the holder entry into another slot; the 0xA4 artifact_write and 0xA5 artifact_seal dispatch, Right::Fill and the refusal of a holder without FILL exist only behind the kernel sub-feature native-ai-artifact-load, while the base native-ai-artifact profile keeps 0xA4-0xAF at -2",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. L01 stays open: R3c slices 1 and 2a are policy and gated dispatch with native refusals and launch-record keying (native-ai-artifact and native-ai-artifact-load raw 33 locally, QEMU TCG). The ring-3 positive fill, the FILL-handle derive/transfer case, filler exit/fault/revoke and a native filler entry-not-slot case (slice 2b), the block-broker loader (slice 3), weight pool, Qwen inference, model download, network-denial and failure-path acceptance remain open."
+}

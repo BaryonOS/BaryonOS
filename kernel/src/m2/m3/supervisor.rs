@@ -18,6 +18,12 @@ const RUN_TICKS: u64 = 6000;
 const ORPHAN_ACK_MS: u64 = 100;
 const IMAGE_WORKER: u32 = 0;
 const IMAGE_CLIENT: u32 = 1;
+/// FR-R02 cycle designation (#749): the K05 normal flow is one cycle; the
+/// worker is step (1), so its kill-and-restart happens inside the cycle.
+#[cfg(feature = "diag-cycle-memory")]
+const CYCLE_STEP1: u32 = IMAGE_WORKER;
+#[cfg(feature = "diag-cycle-memory")]
+const CYCLE_STEP4: u32 = IMAGE_CLIENT;
 /// Frames a spawn may need beyond the image pages: heap 16, stack 16, kernel
 /// stack 4, root/PDPT/PD/PT tables for three user regions.
 const SPAWN_FRAME_MARGIN: usize = 64;
@@ -284,6 +290,12 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
     }
 }
 
+/// L01 R8 fence: refused spawns, read by the network-service fixture.
+#[cfg(feature = "test-net-service-ai-deny")]
+pub(super) fn spawn_denied() -> u64 {
+    evidence().spawn_denied
+}
+
 /// Authority and capacity are checked completely before any frame, PID,
 /// node or object is taken; after that point a failure is a kernel invariant
 /// violation and stops the run rather than leaving a half-built process.
@@ -347,6 +359,11 @@ fn spawn_checked(s: &mut State, pid: u64, a: [u64; 6]) -> Result<u64, i64> {
     {
         evidence().spawn_quota += 1;
         return Err(-7);
+    }
+    // A launch that passed every check, before it can run (#749 condition 1).
+    #[cfg(feature = "diag-cycle-memory")]
+    if image == CYCLE_STEP1 {
+        cycle::begin();
     }
     // Commit: frames and tables first (prechecked), then authority.
     s.spawn_process_from(free, elf);
@@ -521,6 +538,11 @@ pub fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
         }
     } else {
         ev.child_exits += 1;
+        #[cfg(feature = "diag-cycle-memory")]
+        if ev.image_of[slot] == CYCLE_STEP4 {
+            let image_of = ev.image_of;
+            cycle::end(s, |slot| u64::from(image_of[slot]));
+        }
     }
     m4::engine().process_died(pid, PROCESS_EXITED, code & CODE_MASK);
 }

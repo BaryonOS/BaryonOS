@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "0360ca7e70585761631352adb37ffb9658979c7f",
+  "assessment_basis": "parent_commit",
+  "branch": "s/r5-dest-format-kernel",
+  "task": "S09 R5 C5 delta: assert actual Revoked and Closed SEND results in the TEST-only native destination profiles",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The source-bound local native M6e gate passed all 39 stages, including Revoked and Closed with raw QEMU exit 33 and the red control with raw exit 35; both isolated SEND-path mutants failed with raw exit 35. The 166 host tests passed. Hosted evidence on the new head, B delta review, and seeded volume-side binding teardown remain open. No criterion is accepted or reopened."
+}

@@ -14,13 +14,17 @@ from run_fpu import load_json, private_path
 import volume_disk
 
 TITLE = "Reisnotities"
+# U03 writable rename: still matches the "reis" search of the cold and read-only legs.
+RENAMED = "Reisverslag"
 COLLECTION = "Reis"
 ORIGINAL = b"een week aan de kust\n\nwe reizen met de trein en fietsen door de duinen\nhet huisje ligt vlak bij zee"
 EDITED = b"een week aan de kust\n\nwe vertrekken op zaterdag en nemen de fiets mee\nhet huisje ligt vlak bij zee"
-PHASES = ("library-empty", "library-named-draft", "library-saved",
-          "library-organized", "library-edited", "library-revision-saved",
-          "library-history", "library-restored", "library-search", "library-opened",
-          "library-cold-list", "library-cold-search", "library-cold-opened", "library-cold-history")
+WRITE_PHASES = ("library-empty", "library-named-draft", "library-saved",
+                "library-organized", "library-edited", "library-revision-saved",
+                "library-history", "library-restored", "library-search", "library-opened",
+                "library-renamed-saved")
+COLD_PHASES = ("library-cold-list", "library-cold-search", "library-cold-opened", "library-cold-history")
+PHASES = WRITE_PHASES + COLD_PHASES
 # U03-T3 part 2: the read-only profile boots the library image and every write is
 # refused by the volume service. Frames come from the host controller over the
 # same service in read-only mode (ui/native/tests/library_native_fixture.rs).
@@ -28,15 +32,23 @@ READONLY_PHASES = ("readonly-list", "readonly-opened", "readonly-organize-denied
                    "readonly-edited", "readonly-save-denied", "readonly-restored",
                    "readonly-renamed", "readonly-rename-save-denied", "readonly-rename-restored")
 READONLY_FEATURE = "test-window-session-readonly"
+# U03 client read-only mode (#889): the client refuses edits itself, so no write
+# reaches the service. F2 and Ctrl+G refusals present no new frame, so their
+# ERRORS (3, 4) first appear on the frame after Esc (U trace, #494 c7547113082).
+READONLY_MODE_PHASES = ("readonly-mode-list", "readonly-mode-opened",
+                        "readonly-mode-typing-refused", "readonly-mode-save-refused")
+# No host frame exists for the list after Esc; it is checked by counters only.
+READONLY_MODE_ERRORS = 4
+READONLY_MODE_FEATURE = "test-window-session-readonly-mode"
 WRITABLE_FEATURE = "native-window-session-probe"
 # One refused organize, one refused content save and one refused rename-then-save,
 # each one controller error and one service rejection (a rename alone is draft-only).
 DENIED_ERRORS = 3
 
 
-def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
+def walkthrough(*, key, wait, cold: bool, readonly: bool = False, readonly_mode: bool = False) -> None:
     """Real keys only. Every checkpoint requires its entire exact app image."""
-    def checkpoint(name, *, contents=None, dirty=None, saves=None, errors=0):
+    def checkpoint(name, *, contents=None, dirty=None, saves=None, errors=0, oracle=True):
         def ready(raw, state):
             if not all(state.values()):
                 return False
@@ -51,7 +63,7 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
                 return False
             return ((dirty is None or current["DIRTY"] == dirty)
                     and (saves is None or current["SAVE_ACKS"] == saves))
-        return wait(name, ready, name)
+        return wait(name, ready, name if oracle else None)
 
     def text(value):
         for character in value:
@@ -66,6 +78,19 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
             else:
                 raise ValueError("Unsupported synthetic test character")
 
+    if readonly_mode:
+        # Each refusal is local to the client: ERRORS rises, the draft stays clean.
+        checkpoint("readonly-mode-list", dirty=0, saves=0)
+        key("ctrl", "f"); text("reis"); key("ret")
+        checkpoint("readonly-mode-opened", contents=ORIGINAL, dirty=0, saves=0)
+        key("x")
+        checkpoint("readonly-mode-typing-refused", contents=ORIGINAL, dirty=0, saves=0, errors=1)
+        key("ctrl", "s")
+        checkpoint("readonly-mode-save-refused", contents=ORIGINAL, dirty=0, saves=0, errors=2)
+        key("f2"); key("ctrl", "g"); key("esc")
+        checkpoint("readonly-mode-rename-organize-refused", dirty=0, saves=0,
+                   errors=READONLY_MODE_ERRORS, oracle=False)
+        return
     if readonly:
         # Every write below is a real keystroke the volume service must refuse; the
         # document on disk stays the parent's restored revision (disk_oracle).
@@ -87,7 +112,7 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
         checkpoint("readonly-renamed", contents=ORIGINAL, dirty=1, saves=0, errors=2)
         key("ctrl", "s")
         checkpoint("readonly-rename-save-denied", contents=ORIGINAL, dirty=1, saves=0, errors=DENIED_ERRORS)
-        key("f2"); text(TITLE); key("ret")
+        key("f2"); text(RENAMED); key("ret")
         checkpoint("readonly-rename-restored", contents=ORIGINAL, dirty=0, saves=0, errors=DENIED_ERRORS)
         return
     if cold:
@@ -121,6 +146,9 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False) -> None:
     checkpoint("library-search", contents=ORIGINAL, dirty=0, saves=2)
     key("ret")
     checkpoint("library-opened", contents=ORIGINAL, dirty=0, saves=2)
+    # Rename the saved document and save: a new revision under the new name.
+    key("f2"); text(RENAMED); key("ret"); key("ctrl", "s")
+    checkpoint("library-renamed-saved", contents=ORIGINAL, dirty=0, saves=3)
 
 
 def disk_oracle(image: bytes) -> dict:
@@ -133,12 +161,11 @@ def disk_oracle(image: bytes) -> dict:
     document = present[0]
     versions = document["versions"]
     if (document["collection"] != 1 or document["tags"] != 0 or document["kind"] != 0
-            or len(versions) != 2 or document["revision"] != 4
-            or versions[0]["name"] != TITLE
-            or bytes.fromhex(versions[0]["content_hex"]) != ORIGINAL
-            or bytes.fromhex(versions[1]["content_hex"]) != EDITED
-            or any(item["name"] != TITLE for item in versions)
-            or (versions[0]["revision"], versions[1]["revision"]) != (4, 3)):
+            or len(versions) != 3 or document["revision"] != 5
+            or [item["name"] for item in versions] != [RENAMED, TITLE, TITLE]
+            or [bytes.fromhex(item["content_hex"]) for item in versions] != [ORIGINAL, ORIGINAL, EDITED]
+            or [item["revision"] for item in versions] != [5, 4, 3]):
+        # Current: the renamed save; history: the restore-as-new-revision, then the edit.
         raise ValueError("Wrong native rename, organization or restore-as-new-revision")
     collections = [item for item in decoded["collections"] if item["present"]]
     if (len(collections) != 1 or collections[0]["domain"] != 0
@@ -147,7 +174,7 @@ def disk_oracle(image: bytes) -> dict:
         raise ValueError("Wrong persisted collection")
     if (any(item["revision"] for item in decoded["objects"][1:])
             or any(item["revision"] for item in decoded["collections"][1:])
-            or decoded["generation"] != 5 or decoded["clocks"] != [5, 0]):
+            or decoded["generation"] != 6 or decoded["clocks"] != [6, 0]):
         raise ValueError("Library touched another document or domain")
     return decoded
 
@@ -203,9 +230,9 @@ def cold_parent(directory: Path, *, source: str, manifest: dict | None = None) -
     if report.get("harness_terminated_process") or report.get("error"):
         raise ValueError("Cold library parent did not finish normally")
     phases = report.get("phases", {})
-    if list(phases) != list(PHASES[:10]):
+    if list(phases) != list(WRITE_PHASES):
         raise ValueError("Cold library parent lacks its complete ordered workload")
-    for name in PHASES[:10]:
+    for name in WRITE_PHASES:
         frame = private_path(directory / (name + ".ppm"), regular=True)
         if (phases[name].get("oracle") != name or frame.stat().st_size > 3 * 1920 * 1080 + 128
                 or phases[name].get("frame_sha256") != sha256(frame)):
@@ -254,7 +281,7 @@ def readonly_counters(raw: bytes) -> dict:
     return found
 
 
-def readonly_oracle(raw: bytes, parent: dict, image: bytes) -> dict:
+def readonly_oracle(raw: bytes, parent: dict, image: bytes, *, mode: bool = False) -> dict:
     """Kernel counters read back from the live volume service and the stopped disk.
 
     The disk comparison is independent of the guest: it hashes the stopped image
@@ -266,16 +293,25 @@ def readonly_oracle(raw: bytes, parent: dict, image: bytes) -> dict:
     expected = {"WINDOW:VOLUME:READ_ONLY": 1, "WINDOW:VOLUME:COMMITS": 0,
                 "WINDOW:VOLUME:UNKNOWN": 0, "WINDOW:VOLUME:UNCERTAIN": 0,
                 "WINDOW:BLOCK:WRITES": 0, "WINDOW:BLOCK:FLUSHES": 0}
+    # Client mode: nothing may reach the service, so it rejects nothing.
+    rejected = 0 if mode else DENIED_ERRORS
+    if mode:
+        expected.update({"WINDOW:CLIENT_MODE:MATERIAL_READ_ONLY": 1, "WINDOW:CLIENT_MODE:SERVICE_READ_ONLY": 1})
+        for marker in (b"WINDOW:CLIENT_MODE:BOOTSTRAP:PASS\n", b"WINDOW:CLIENT_MODE:READ_ONLY:PASS\n"):
+            if marker not in raw:
+                raise ValueError("Missing client read-only marker " + marker.decode("ascii").strip())
+        if not counters.get("WINDOW:BLOCK:READS"):
+            raise ValueError("The client read-only run never read the volume")
     wrong = {name: {"expected": value, "actual": counters.get(name)}
              for name, value in expected.items() if counters.get(name) != value}
     if wrong:
         raise ValueError("Read-only kernel counters differ from the refusal oracle: " + repr(wrong))
-    if counters.get("WINDOW:VOLUME:REJECTED") != DENIED_ERRORS:
+    if counters.get("WINDOW:VOLUME:REJECTED") != rejected:
         raise ValueError("The volume service did not refuse exactly the attempted writes: "
-                         f"REJECTED={counters.get('WINDOW:VOLUME:REJECTED')}, expected {DENIED_ERRORS}")
+                         f"REJECTED={counters.get('WINDOW:VOLUME:REJECTED')}, expected {rejected}")
     if image != parent["image"] or sha256_bytes(image) != parent["volume_sha256"]:
         raise ValueError("A refused write changed the disk image")
     disk_oracle(image)
     return {"counters": {name: counters[name] for name in sorted(counters)
-                         if name.startswith(("WINDOW:VOLUME:", "WINDOW:BLOCK:"))},
-            "disk_sha256": parent["volume_sha256"], "denied_errors": DENIED_ERRORS}
+                         if name.startswith(("WINDOW:VOLUME:", "WINDOW:BLOCK:", "WINDOW:CLIENT_MODE:"))},
+            "disk_sha256": parent["volume_sha256"], "denied_errors": rejected}

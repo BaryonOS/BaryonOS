@@ -979,14 +979,22 @@ fn k05_rights_constants_and_known_mask() {
     assert_eq!(ANCHOR, 131072);
     assert_eq!(SESSION_ISSUE, 262144);
     assert_eq!(SESSION_OBSERVE, 524288);
-    assert_eq!(KNOWN_RIGHTS, 1048575);
+    assert_eq!(ARTIFACT_FILL, 1048576);
+    assert_eq!(AUDIO, 2097152);
+    assert_eq!(KNOWN_RIGHTS, 4194303);
     assert_eq!(ANCHOR & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(SESSION_ISSUE & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(SESSION_OBSERVE & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(POWER_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ARTIFACT_MAP_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ARTIFACT_VERIFY_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
+    assert_eq!(ARTIFACT_FILL_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
+    assert_eq!(AUDIO_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ARTIFACT_MAP_RIGHTS & ARTIFACT_VERIFY_RIGHTS, 0);
+    assert_eq!(
+        ARTIFACT_FILL_RIGHTS & (ARTIFACT_MAP_RIGHTS | ARTIFACT_VERIFY_RIGHTS),
+        0
+    );
     assert_eq!(NETWORK_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ENTROPY_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(LAUNCH_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
@@ -1818,13 +1826,86 @@ fn power_generation_exhaustion_retires_sole_object_without_wrap() {
     });
 }
 
+// H03-T3b row 5 (ADR-H-AUDIO-HW-OWNER-20261127 B1): AUDIO is one
+// manifest-only, typed, non-delegable object; close or exit ends it.
+#[test]
+fn audio_is_sole_typed_manifest_authority() {
+    run(|e| {
+        setup(e, 2);
+        let audio = e.create_audio(1).unwrap();
+        let key = e.check_audio(1, audio).unwrap();
+        assert_eq!(e.stats().audio_objects, 1);
+        assert_eq!(e.process_usage(1).unwrap().audio_objects, 1);
+        assert_atomic(e, Error::Quota, |e| e.create_audio(2));
+        assert_atomic(e, Error::BadHandle, |e| e.check_audio(2, audio));
+        assert_atomic(e, Error::BadHandle, |e| e.check_audio(1, audio ^ 1 << 32));
+        assert_atomic(e, Error::Type, |e| e.check_power(1, audio));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(1, audio));
+        assert_atomic(e, Error::Type, |e| e.check_endpoint(1, audio, SEND));
+        let power = e.create_power(1).unwrap();
+        let fill = e.create_artifact_fill(1).unwrap();
+        let endpoint = e.create_endpoint(1).unwrap();
+        for other in [power, fill, endpoint] {
+            assert_atomic(e, Error::Type, |e| e.check_audio(1, other));
+        }
+        assert_eq!(e.check_audio(1, audio), Ok(key));
+    });
+}
+
+#[test]
+fn audio_cannot_derive_delegate_transfer_or_revoke() {
+    run(|e| {
+        setup(e, 2);
+        let audio = e.create_audio(1).unwrap();
+        let (_, send) = destination(e);
+        for rights in [AUDIO, AUDIO | DERIVE, AUDIO | TRANSFER, ALL_RIGHTS] {
+            assert_atomic(e, Error::Invalid, |e| e.derive(1, audio, rights));
+            assert_atomic(e, Error::Invalid, |e| {
+                e.bootstrap_delegate(1, audio, 2, rights)
+            });
+            assert_atomic(e, Error::Invalid, |e| e.check_delegation(1, audio, rights));
+            assert_atomic(e, Error::Invalid, |e| {
+                e.send(1, send, &cap_message(audio, rights))
+            });
+        }
+        assert_atomic(e, Error::Invalid, |e| e.revoke(1, audio));
+    });
+}
+
+#[test]
+fn audio_close_and_exit_reclaim_without_restoring_stale_handle() {
+    run(|e| {
+        setup(e, 3);
+        let audio = e.create_audio(1).unwrap();
+        let key = e.check_audio(1, audio).unwrap();
+        e.close(1, audio).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.check_audio(1, audio));
+        assert_eq!(e.stats().audio_objects, 0);
+        let again = e.create_audio(2).unwrap();
+        let second = e.check_audio(2, again).unwrap();
+        assert_ne!(key, second);
+        e.exit(2).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.check_audio(2, again));
+        assert_eq!(e.stats().audio_objects, 0);
+        assert_eq!(e.stats().nodes, 0);
+        e.audio[0].generation = u32::MAX;
+        let last = e.create_audio(1).unwrap();
+        e.exit(1).unwrap();
+        assert!(e.audio[0].retired);
+        assert_eq!(e.stats().retired_audio_objects, 1);
+        assert_atomic(e, Error::Quota, |e| e.create_audio(3));
+        assert_atomic(e, Error::BadHandle, |e| e.check_audio(1, last));
+        assert!(e.check_invariants());
+    });
+}
+
 // L01 S1 (ADR-L01-ARTIFACT-MAP-20261127, design test 6): both artifact rights
 // are manifest-only, non-delegable, PID- and generation-bound, and neither
 // implies the other.
 #[test]
 fn artifact_rights_are_distinct_typed_manifest_authorities() {
     run(|e| {
-        setup(e, 3);
+        setup(e, 4);
         let map = e.create_artifact_map(1).unwrap();
         let verify = e.create_artifact_verify(2).unwrap();
         let map_key = e.check_artifact_map(1, map).unwrap();
@@ -1839,6 +1920,21 @@ fn artifact_rights_are_distinct_typed_manifest_authorities() {
         // Neither right implies the other, even for its own holder.
         assert_atomic(e, Error::Type, |e| e.check_artifact_verify(1, map));
         assert_atomic(e, Error::Type, |e| e.check_artifact_map(2, verify));
+        // L01 R3b: FILL is a third distinct authority, implied by neither.
+        let fill = e.create_artifact_fill(3).unwrap();
+        let fill_key = e.check_artifact_fill(3, fill).unwrap();
+        assert!(fill_key != map_key && fill_key != verify_key);
+        assert_eq!(e.stats().artifact_fill_objects, 1);
+        assert_eq!(e.process_usage(3).unwrap().artifact_fill_objects, 1);
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(1, map));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(2, verify));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_map(3, fill));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_verify(3, fill));
+        assert_atomic(e, Error::BadHandle, |e| e.check_artifact_fill(4, fill));
+        assert_atomic(e, Error::BadHandle, |e| {
+            e.check_artifact_fill(3, fill ^ 1 << 32)
+        });
+        e.close(3, fill).unwrap();
         // Another PID, or a forged generation, holds nothing.
         assert_atomic(e, Error::BadHandle, |e| e.check_artifact_map(3, map));
         assert_atomic(e, Error::BadHandle, |e| e.check_artifact_verify(3, verify));
@@ -1857,6 +1953,7 @@ fn artifact_rights_are_distinct_typed_manifest_authorities() {
         for other in [power, endpoint] {
             assert_atomic(e, Error::Type, |e| e.check_artifact_map(1, other));
             assert_atomic(e, Error::Type, |e| e.check_artifact_verify(1, other));
+            assert_atomic(e, Error::Type, |e| e.check_artifact_fill(1, other));
         }
         assert_eq!(e.check_artifact_map(1, map), Ok(map_key));
     });
@@ -1868,17 +1965,19 @@ fn artifact_rights_cannot_derive_delegate_transfer_or_revoke() {
         setup(e, 2);
         let (_, send) = destination(e);
         // One artifact right per process at a time: PID 1 holds each in turn.
-        for right in [ARTIFACT_MAP, ARTIFACT_VERIFY] {
-            let handle = if right == ARTIFACT_MAP {
-                e.create_artifact_map(1).unwrap()
-            } else {
-                e.create_artifact_verify(1).unwrap()
+        for right in [ARTIFACT_MAP, ARTIFACT_VERIFY, ARTIFACT_FILL] {
+            let handle = match right {
+                ARTIFACT_MAP => e.create_artifact_map(1).unwrap(),
+                ARTIFACT_VERIFY => e.create_artifact_verify(1).unwrap(),
+                _ => e.create_artifact_fill(1).unwrap(),
             };
             for rights in [
                 right,
                 right | DERIVE,
                 right | TRANSFER,
                 ARTIFACT_MAP | ARTIFACT_VERIFY,
+                ARTIFACT_FILL | ARTIFACT_VERIFY,
+                ARTIFACT_MAP | ARTIFACT_VERIFY | ARTIFACT_FILL,
                 ALL_RIGHTS,
             ] {
                 assert_atomic(e, Error::Invalid, |e| e.derive(1, handle, rights));
@@ -1899,7 +1998,7 @@ fn artifact_rights_cannot_derive_delegate_transfer_or_revoke() {
 #[test]
 fn artifact_rights_close_and_exit_reclaim_without_restoring_stale_handle() {
     run(|e| {
-        setup(e, 3);
+        setup(e, 4);
         let map = e.create_artifact_map(1).unwrap();
         let verify = e.create_artifact_verify(2).unwrap();
         let map_key = e.check_artifact_map(1, map).unwrap();
@@ -1909,9 +2008,18 @@ fn artifact_rights_close_and_exit_reclaim_without_restoring_stale_handle() {
         assert_eq!(e.check_artifact_verify(2, verify), Ok(verify_key));
         e.exit(2).unwrap();
         assert_atomic(e, Error::BadHandle, |e| e.check_artifact_verify(2, verify));
+        // A filler that exits loses its right; its key never comes back.
+        let fill = e.create_artifact_fill(4).unwrap();
+        let fill_key = e.check_artifact_fill(4, fill).unwrap();
+        e.exit(4).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.check_artifact_fill(4, fill));
         assert_eq!(e.stats().artifact_map_objects, 0);
         assert_eq!(e.stats().artifact_verify_objects, 0);
+        assert_eq!(e.stats().artifact_fill_objects, 0);
         assert_eq!(e.stats().nodes, 0);
+        let again = e.create_artifact_fill(1).unwrap();
+        assert_ne!(fill_key, e.check_artifact_fill(1, again).unwrap());
+        e.close(1, again).unwrap();
         // Slot reuse yields a new generation; the old keys never come back.
         let again = e.create_artifact_map(3).unwrap();
         assert_ne!(map_key, e.check_artifact_map(3, again).unwrap());
@@ -1956,16 +2064,70 @@ fn artifact_rights_are_mutually_exclusive_per_process() {
     });
 }
 
+// L01 R3b (B F2): the exclusion is pairwise over MAP, VERIFY and FILL, in
+// both orders, and enforced at grant time, not by convention. FILL+VERIFY
+// would let one process write arbitrary bytes and submit the reference
+// digest; FILL+MAP would let the consumer write its own weights.
+#[test]
+fn artifact_map_verify_fill_are_pairwise_exclusive_per_process() {
+    fn create(e: &mut Engine, right: u64, pid: u64) -> Result<u64, Error> {
+        match right {
+            ARTIFACT_MAP => e.create_artifact_map(pid),
+            ARTIFACT_VERIFY => e.create_artifact_verify(pid),
+            _ => e.create_artifact_fill(pid),
+        }
+    }
+    let all = [ARTIFACT_MAP, ARTIFACT_VERIFY, ARTIFACT_FILL];
+    run(move |e| {
+        setup(e, 3);
+        for held in all {
+            for asked in all.into_iter().filter(|&r| r != held) {
+                let handle = create(e, held, 1).unwrap();
+                // Refused with Access while the asked object is free; a
+                // second process is unaffected and takes that object.
+                assert_atomic(e, Error::Access, |e| create(e, asked, 1));
+                let other = create(e, asked, 2).unwrap();
+                assert_atomic(e, Error::Access, |e| create(e, held, 2));
+                e.close(2, other).unwrap();
+                // Eligibility returns once the held right is gone.
+                e.close(1, handle).unwrap();
+                let asked_handle = create(e, asked, 1).unwrap();
+                e.close(1, asked_handle).unwrap();
+                assert!(e.check_invariants());
+            }
+        }
+        // All three: once a process holds any one, neither other is granted,
+        // also after an exit and re-creation in another order.
+        for first in all {
+            let handle = create(e, first, 3).unwrap();
+            for asked in all.into_iter().filter(|&r| r != first) {
+                assert_atomic(e, Error::Access, |e| create(e, asked, 3));
+            }
+            e.close(3, handle).unwrap();
+        }
+        assert_eq!(e.stats().artifact_fill_objects, 0);
+        assert_atomic(e, Error::BadHandle, |e| e.create_artifact_fill(9));
+        assert!(e.check_invariants());
+    });
+}
+
 #[test]
 fn artifact_generation_exhaustion_retires_objects_without_wrap() {
     run(|e| {
-        setup(e, 3);
+        setup(e, 4);
         e.artifact_map[0].generation = u32::MAX;
         e.artifact_verify[0].generation = u32::MAX;
+        e.artifact_fill[0].generation = u32::MAX;
         let map = e.create_artifact_map(1).unwrap();
         let verify = e.create_artifact_verify(2).unwrap();
+        let fill = e.create_artifact_fill(4).unwrap();
         e.exit(1).unwrap();
         e.exit(2).unwrap();
+        e.exit(4).unwrap();
+        assert!(e.artifact_fill[0].retired);
+        assert_eq!(e.stats().retired_artifact_fill_objects, 1);
+        assert_atomic(e, Error::Quota, |e| e.create_artifact_fill(3));
+        assert_atomic(e, Error::BadHandle, |e| e.check_artifact_fill(4, fill));
         assert!(e.artifact_map[0].retired && e.artifact_verify[0].retired);
         assert_eq!(e.stats().retired_artifact_map_objects, 1);
         assert_eq!(e.stats().retired_artifact_verify_objects, 1);
@@ -2093,6 +2255,61 @@ fn session_of_reports_only_the_kernel_binding() {
         for forged in [0, key + 1, key ^ 1 << 32, 2 | 1 << 32, u64::MAX] {
             assert_eq!(e.session_query(2, observe, forged), Err(Error::Revoked));
         }
+    });
+}
+
+#[test]
+fn rights_bits_are_disjoint_and_artifact_fill_never_satisfies_a_session_check() {
+    // R1 (A on #777): the 21 single-bit rights are pairwise disjoint and
+    // KNOWN_RIGHTS is exactly their union (K allocation: FILL = 1 << 20).
+    let bits = [
+        SEND,
+        RECV,
+        DERIVE,
+        TRANSFER,
+        REVOKE,
+        BLOCK_WRITE,
+        BLOCK_FLUSH,
+        LAUNCH,
+        OBSERVE,
+        KILL,
+        ENTROPY,
+        NETWORK,
+        DISPLAY,
+        INPUT,
+        POWER,
+        ARTIFACT_MAP,
+        ARTIFACT_VERIFY,
+        ANCHOR,
+        SESSION_ISSUE,
+        SESSION_OBSERVE,
+        ARTIFACT_FILL,
+        AUDIO,
+    ];
+    let mut union = 0;
+    for (i, a) in bits.iter().enumerate() {
+        assert_eq!(a.count_ones(), 1);
+        for b in &bits[i + 1..] {
+            assert_eq!(a & b, 0);
+        }
+        union |= a;
+    }
+    assert_eq!(union, KNOWN_RIGHTS);
+    assert_eq!(KNOWN_RIGHTS, (1 << 22) - 1);
+    // R5: an ARTIFACT_FILL handle never passes a SESSION_* check, and a
+    // session handle never passes the FILL check.
+    run(|e| {
+        let (issue, observe, key) = session_fixture(e);
+        let fill = e.create_artifact_fill(4).unwrap();
+        assert_atomic(e, Error::Type, |e| e.session_open(4, fill, 7));
+        assert_atomic(e, Error::Type, |e| e.session_retire(4, fill, key));
+        assert_atomic(e, Error::Type, |e| e.session_of(4, fill, 3));
+        assert_atomic(e, Error::Type, |e| e.session_query(4, fill, key));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(1, issue));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(2, observe));
+        // The session rights still work unchanged next to a live FILL object.
+        assert_eq!(e.session_of(2, observe, 3).unwrap().key, key);
+        assert!(e.check_artifact_fill(4, fill).is_ok());
     });
 }
 
@@ -2413,5 +2630,143 @@ fn session_state_is_part_of_the_snapshot_and_digest() {
         assert_eq!(e.diagnostic_zero_digest(), e.state_digest_reference());
         assert_eq!(e.diagnostic_direct_digest(), e.state_digest_reference());
         assert_eq!(e.state_digest(), e.state_digest_reference());
+    });
+}
+
+// H03-T3b (owner decision #564 c7227712309): a boot-created capless endpoint
+// refuses every capability attachment before any transfer, node or queue
+// change, also with the receiver's table full; capless traffic still flows.
+#[test]
+fn h03_capless_endpoint_refuses_attachments_with_a_full_receiver() {
+    run(|e| {
+        setup(e, 3);
+        let root = e.create_capless_endpoint(2).unwrap();
+        let dest = e.bootstrap_delegate(2, root, 1, SEND).unwrap();
+        let a = e.create_endpoint(1).unwrap();
+        let b = e.create_endpoint(1).unwrap();
+        while e.available_slots(2) > 0 {
+            e.derive(2, root, RECV).unwrap();
+        }
+        let one = cap_message(a, SEND);
+        let mut two = cap_message(a, SEND);
+        two.cap_count = 2;
+        two.caps[1] = Cap {
+            handle: b,
+            rights: SEND,
+        };
+        // A stale or foreign handle is still refused as capless, before any
+        // transferred-handle resolution.
+        let foreign = cap_message(0xdead, SEND);
+        for m in [one, two, foreign] {
+            assert_atomic(e, Error::Access, |e| e.send(1, dest, &m));
+        }
+        // Earlier checks keep their order: the SEND handle, then the message.
+        assert_atomic(e, Error::BadHandle, |e| e.send(1, 0, &one));
+        let mut oversized = one;
+        oversized.len = 257;
+        assert_atomic(e, Error::MessageSize, |e| e.send(1, dest, &oversized));
+        let mut three = two;
+        three.cap_count = 3;
+        assert_atomic(e, Error::MessageSize, |e| e.send(1, dest, &three));
+        let mut reserved = one;
+        reserved.reserved = 1;
+        assert_atomic(e, Error::Invalid, |e| e.send(1, dest, &reserved));
+        // Head-of-queue progress after the refusals, with the table full.
+        for tag in [7, 8] {
+            let mut m = Message::new();
+            m.tag = tag;
+            m.len = 1;
+            m.data[0] = tag as u8;
+            e.send(1, dest, &m).unwrap();
+        }
+        for tag in [7, 8] {
+            let m = e.receive(2, root).unwrap();
+            assert_eq!((m.sender_pid, m.tag, m.cap_count), (1, tag, 0));
+        }
+        assert_atomic(e, Error::Again, |e| e.receive(2, root));
+        // An ordinary endpoint in the same engine still transfers, with the
+        // restricted rights and the existing error order.
+        let ordinary = e.create_endpoint(3).unwrap();
+        let to3 = e.bootstrap_delegate(3, ordinary, 1, SEND).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.send(1, to3, &foreign));
+        e.send(1, to3, &one).unwrap();
+        let got = e.receive(3, ordinary).unwrap();
+        assert_eq!(got.cap_count, 1);
+        assert_eq!(got.caps[0].rights, SEND);
+        assert!(e.check_endpoint(3, got.caps[0].handle, SEND).is_ok());
+    });
+}
+
+// The property belongs to one object lifetime: a reused object index is an
+// ordinary endpoint again, and the old handle is refused by generation.
+#[test]
+fn h03_capless_property_dies_with_the_endpoint_object() {
+    run(|e| {
+        setup(e, 2);
+        let root = e.create_capless_endpoint(2).unwrap();
+        let old = e.bootstrap_delegate(2, root, 1, SEND).unwrap();
+        let index = e.endpoint_object(2, root).unwrap();
+        let digest = e.state_digest();
+        e.close(1, old).unwrap();
+        e.close(2, root).unwrap();
+        let fresh = e.create_endpoint(2).unwrap();
+        assert_eq!(e.endpoint_object(2, fresh).unwrap(), index);
+        assert_ne!(e.state_digest(), digest);
+        let send = e.bootstrap_delegate(2, fresh, 1, SEND).unwrap();
+        let a = e.create_endpoint(1).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.send(1, old, &Message::new()));
+        e.send(1, send, &cap_message(a, SEND)).unwrap();
+        assert_eq!(e.receive(2, fresh).unwrap().cap_count, 1);
+    });
+}
+
+// The digest distinguishes a capless endpoint from an ordinary one that is
+// otherwise identical, so a snapshot comparison cannot miss the property.
+#[test]
+fn h03_capless_flag_is_part_of_the_state_digest() {
+    run(|e| {
+        setup(e, 2);
+        let mut plain = e.clone();
+        e.create_capless_endpoint(2).unwrap();
+        plain.create_endpoint(2).unwrap();
+        assert_ne!(*e, plain);
+        assert_ne!(e.state_digest(), plain.state_digest());
+        assert_eq!(e.state_digest(), e.state_digest_reference());
+        assert_eq!(e.diagnostic_zero_digest(), e.state_digest_reference());
+    });
+}
+
+#[test]
+fn right_holders_and_live_sessions_are_read_only_audits() {
+    run(|e| {
+        let (issue, _observe, _key) = session_fixture(e);
+        let mut pids = [0; MAX_PROCESSES];
+        let digest = e.state_digest();
+        assert_eq!(e.right_holders(SESSION_ISSUE, &mut pids), (1, 1));
+        assert_eq!(pids[0], 1);
+        assert_eq!(e.right_holders(SESSION_OBSERVE, &mut pids), (1, 1));
+        assert_eq!(pids[0], 2);
+        assert_eq!(e.live_sessions(), 1);
+        assert_eq!(e.state_digest(), digest, "the audits change no state");
+        // A closed handle leaves neither a holder nor a live node.
+        e.close(1, issue).unwrap();
+        assert_eq!(e.right_holders(SESSION_ISSUE, &mut pids), (0, 0));
+        // The issuer's exit retires its session; it stays live while the
+        // bound process 3 runs and is free once that one ends.
+        e.exit(1).unwrap();
+        assert_eq!(e.live_sessions(), 1);
+        e.exit(3).unwrap();
+        assert_eq!(e.live_sessions(), 0);
+        e.exit(2).unwrap();
+        assert_eq!(e.right_holders(SESSION_OBSERVE, &mut pids), (0, 0));
+        // A node referenced only by a queued message counts without a holder.
+        e.register(5).unwrap();
+        let root = e.create_endpoint(5).unwrap();
+        let send = e.bootstrap_delegate(5, root, 4, SEND | TRANSFER).unwrap();
+        e.send(4, send, &cap_message(send, SEND)).unwrap();
+        assert_eq!(e.right_holders(SEND, &mut pids), (2, 3));
+        // Process-table order, not PID order.
+        pids[..2].sort_unstable();
+        assert_eq!(pids[..2], [4, 5]);
     });
 }

@@ -661,6 +661,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.dismiss_document_menu();
         self.pressed = None;
         self.dragging = false;
+        self.refuse_read_only()?;
         if self.screen != Screen::Editor || !self.view().can_save || self.document.is_saving() {
             return Err(Error::InvalidInput);
         }
@@ -672,6 +673,14 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.screen = Screen::Rename;
         self.focus = Focus::FormInput;
         self.invalidate()
+    }
+    /// A read-only client shows the same visible refusal for rename and
+    /// organize as Ctrl+S, never a silent no-op (#910); the Read tool stays silent.
+    fn refuse_read_only(&mut self) -> Result<(), Error> {
+        if self.screen == Screen::Editor && !self.editable && self.tool == DocumentTool::Write {
+            return Err(self.failed(Error::Storage(StorageError::ReadOnly)));
+        }
+        Ok(())
     }
     fn clean_operation(&mut self, write: bool) -> Result<bool, Error> {
         if self.screen != Screen::Editor
@@ -697,6 +706,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.dismiss_document_menu();
         self.pressed = None;
         self.dragging = false;
+        self.refuse_read_only()?;
         if !self.clean_operation(true)? {
             return Ok(());
         }
@@ -731,7 +741,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.document
                     .rename_draft(&self.workspace.form[..self.workspace.form_len])
                     .map_err(|e| self.failed(Error::Storage(e)))?;
-                self.status = Status::Renamed;
+                // Renaming back to the saved name leaves nothing to save.
+                if self.document.is_dirty() {
+                    self.status = Status::Renamed;
+                } else {
+                    self.update_edit_status();
+                }
             }
             Screen::Organize => {
                 let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;

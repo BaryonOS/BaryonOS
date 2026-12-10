@@ -273,8 +273,9 @@ artifact object, issued by the manifest, without DERIVE or TRANSFER, bound to PI
 and generation. A second right `ARTIFACT_VERIFY` has the same properties and
 names the same object. Syscall numbers were assigned by K in the `0xA0` block
 (#534 issuecomment-7219369139), and K assigned `0xA3` to `artifact_unmap`
-(#534 issuecomment-7220081163); `0xA4–0xAF` stay reserved for later artifact
-calls, and outside the `native-ai-artifact` profile every `0xA*` number returns
+(#534 issuecomment-7220081163). `0xA4` (`artifact_write`) and `0xA5`
+(`artifact_seal`) belong to the ring-3 fill path of section 4.5, and
+`0xA6–0xAF` stay reserved for later artifact calls. Outside the `native-ai-artifact` profile every `0xA*` number returns
 `-2` (ENOSYS) as contract §4 requires. The shape is:
 
 ```text
@@ -327,6 +328,13 @@ privileged code, matching the precedent of ML-DSA-65 signature verification in t
 ring-3 update service (`kernel/src/m2/m3.rs:372-373`, B03). It is still an owner
 decision (Q1).
 
+Because the kernel trusts the reported digest only through the verifier's
+exclusive right, a verifier must never be able to write the bytes it verifies.
+With the ring-3 fill path (section 4.5) the capability engine therefore
+enforces a pairwise exclusion: one process never holds two of `ARTIFACT_MAP`,
+`ARTIFACT_VERIFY` and `ARTIFACT_FILL` (B ruling F2, #534
+issuecomment-7376500012; ADR implementation addendum of 3 December 2026).
+
 ### 4.5 Byte delivery
 
 Option A is independent of the source. Candidates: a ring-3 loader using the
@@ -334,12 +342,216 @@ scoped block broker (`kernel/src/m2/m3/volume.rs:1-6`) with 512-byte sector read
 (L8), or a new boot-protocol module field (boot ABI change). Filling uses the
 same seal/verify rule. Throughput is unmeasured. Owner decision (Q3).
 
+**Ring-3 fill path (R3, 3 December 2026).** Q3 selects the ring-3 loader. Its
+right and calls are recorded in the implementation addendum of
+ADR-L01-ARTIFACT-MAP-20261127. They follow B's Security Floor ruling F1–F8
+(#534 issuecomment-7376500012) and K's kernel conditions
+(#534 issuecomment-7376628858). Contract §4 holds the `0xA4`/`0xA5` rows.
+
+- **Right.** A third manifest-only, non-delegable right `ARTIFACT_FILL`
+  (capability bit `1 << 20`, allocated by K on #777), bound to PID, process generation and
+  `(id, generation)`. It counts in `Registry::grants`. One fill grant exists
+  per artifact generation, only in `Empty` or `Filling`, and is never issued
+  again for that generation.
+- **Exclusion.** One process holds at most one of `ARTIFACT_MAP`,
+  `ARTIFACT_VERIFY` and `ARTIFACT_FILL`, enforced when the right is created.
+  Within one artifact generation the filler also never later receives MAP or
+  VERIFY, even after its FILL handle was closed: `Registry::grant` refuses the
+  recorded filler principal (K C1). The registry is keyed on the manifest
+  principal slot, never the PID, so a filler restarted under a new PID stays
+  refused. A manifest that gives one principal two of the three rights is
+  refused at load (`kernel_core::artifact::check_manifest`, B C-R3c).
+  `artifact_verify` trusts the reported digest only because no verifier can
+  also fill: FILL with VERIFY would allow arbitrary bytes under the reference
+  digest, and FILL with MAP would let the consumer write its own weights.
+- **Calls.** `0xA4 artifact_write(handle, src, len)` writes 1–64 KiB at a
+  kernel-held fill counter, only in `Filling`, from the filler's own user pages
+  below `0x80000000`. It does not clamp and never writes partially.
+  `0xA5 artifact_seal(handle)` is explicit and needs the counter to equal the
+  length. The fill counter is separate from the verifier's read cursor.
+- **Failure.** A filler that exits mid-fill leaves the object to be released
+  and zeroed. A retry starts a new generation, and a partial fill is never
+  resumed.
+- **Source and DMA.** The loader reads through the scoped block broker into
+  its private buffer (`BLOCK_READ` only, the artifact's LBA extent on a
+  disposable read-only image device). The kernel copies from that buffer.
+  Weight frames are never a DMA target.
+- **Item 4 of the R3 plan.** "Through the existing block service" (Q3) means
+  a direct ring-3 client of the kernel's scoped block broker, as the M5 ring-3
+  block service is. B raised no objection; K keeps the broker profile-local
+  behind the sub-feature `native-ai-artifact-load`.
+- **Status.** The host policy is implemented and host-tested (R3b). Native
+  dispatch and the loader follow in R3c.
+
 ### 4.6 Out of scope
 
 SMP and TLB shootdown, sleep/wake, AVX/FMA (only SSE2 is approved,
 `docs/implementation/LOCAL-AI-L01-PROPOSAL.md:82-94`), 2-MiB pages, eviction or
-paging of weights, model download and installation, more than one artifact, the
-tokenizer tables, and the native forward pass itself.
+paging of weights, more than one artifact, the tokenizer tables, and the
+native forward pass itself. Model download and installation were out of scope
+for sections 4.1–4.5; section 4.7 now adds them as the L01 R7 design.
+
+### 4.7 Model download and installation (L01 R7, design, 9 December 2026)
+
+**Status.** Design plus the R7b host-policy function and its host test. No
+native profile and no native evidence. It needs
+review by N (network grant), B (artifact authenticity, Security Floor) and K
+(manifests, slots, profile). This section records no owner decision. Sections
+4.1–4.5 and ADR-L01-ARTIFACT-MAP-20261127 stay unchanged.
+
+**Requirement.** The GOLF R7 item for L01 (#667 issuecomment-7341938459) asks
+for a downloader role with its own network grant that installs the pinned
+artifact into the model store. The inference process must receive no
+download, network or personal-data authority. Existing statements that must
+hold:
+
+- `docs/LOCAL-PRIVACY-CONTRACT.md:104,162` (LP-07);
+- `docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md:429`: model storage
+  plus a download right, no documents, prompts, NAS credentials or inference
+  history, and delegation and helper routes restricted too;
+- `docs/implementation/NAS-SHARING-AND-INTERNET.md:91`.
+
+**Current state (at `a5fdbba4`).** Nothing downloads a model. There is no
+durable model store. The native artifact is a sealed in-memory region
+(section 4.1). The ring-3 filler writes a synthetic pattern
+(`tools/run_ai_artifact.py`), and the R3c block-broker loader is still open
+(#893). Network egress exists only for the network service, which holds
+`NETWORK`. Clients get per-slot `Destination` grants (one IPv4 address and a
+TCP port range) that a trusted manifest binds to a PID
+(`services/network-service/src/lib.rs`). There are two client slots.
+
+**Invariants.**
+
+- **D1. Role split (exact allow-list, B E1–E3).** The downloader is a
+  separate manifest principal. Its handles are exactly `ARTIFACT_FILL` for one
+  artifact generation, one network client slot whose `Destination` names
+  exactly the pinned source (with `helper = None` and no N04 alias), and its own
+  endpoints. A native handle census by count and kind asserts this, as
+  `AI_HANDLES` does in R8 (#905); a deny-list alone can never be shown
+  complete. For LP-07 this means in particular: no `ARTIFACT_MAP` or
+  `ARTIFACT_VERIFY`, no `DISPLAY`, `INPUT`, `SESSION_ISSUE`,
+  `SESSION_OBSERVE`, `PROCESS`, keyring, NAS, launch or entropy handle, no
+  volume or document handle, no block read outside the model-store extent, and
+  no block or volume write outside that extent (once one exists). IPC is closed
+  in both directions: no SEND route exists between the downloader and the
+  inference principal or the AI broker either way, the downloader has no route
+  to a service holding any of the denied rights, and no principal that holds
+  personal data holds a SEND alias to the downloader's endpoints, so context
+  cannot be pushed to it.
+- **D2. Consumers stay offline.** No `ARTIFACT_MAP` or `ARTIFACT_VERIFY`
+  principal holds a network slot or `ARTIFACT_FILL`. The FILL/VERIFY/MAP
+  exclusion (section 4.5) already separates the filler from the verifier and
+  the consumer. D2 adds the network dimension. R8 (#905) shows the denial
+  natively for a TEST persona; R5 must repeat it for the real inference
+  principal.
+- **D3. Untrusted bytes until verified (B GO with C1–C3).** Downloaded bytes
+  have no authority. Only the existing path makes them usable: the fill ends at
+  `Sealed`, the separate verifier hashes the sealed frames, and the kernel
+  compares the result with the pinned reference digest. This authenticates
+  content identity ("exactly the bytes this OS release pinned"), not publisher
+  authority. The B03 signature of the image carries the authority.
+  - **C1.** The pin is read-only data of the B03-signed image. No manifest,
+    file, network reply or user input adds or replaces a pin at runtime; a new
+    model pin arrives only through a signed update. Any other pin source (for
+    example a user-selected model) is a new trust boundary that needs its own
+    B review and ADR.
+  - **C2.** The pin is (revision `7ae55760`, exact byte length, SHA-256 of
+    `model.safetensors`). The fill refuses more than the pinned length and
+    seals only at exactly that length.
+  - **C3.** The verifier stays in the trusted base, which is acceptable only
+    while the FILL/VERIFY/MAP separation of section 4.5 holds and the verifier
+    reads the sealed frames itself. Verification proves identity, not safety:
+    the inference side still parses `model.safetensors` with a bounded parser
+    (LP-07, "treat model files as untrusted"). The licence check in the same
+    LP-07 text is not part of authenticity and stays an open L item.
+- **D4. Fail closed, no fallback.** A refused connection, a short or
+  oversized transfer, or a digest mismatch ends in an explicit error. The
+  artifact goes to `Rejected` and is released and zeroed. A retry is a new
+  generation; a partial download is never resumed or accepted. The
+  downloader never tries another destination, mirror or cloud service on its
+  own (no silent fallback, L01 acceptance text).
+- **D5. Download is not an update.** Model downloads use neither the update
+  key nor update rights, and system updates grant no access to models or
+  personal data (`AGENTS.md`, working agreements).
+
+**Host policy shape (proposal for K and B).** The existing
+`kernel_core::artifact::check_manifest(entries)` refuses one principal
+holding two artifact roles. D2 needs one more input: the principals that hold
+a network client slot. Rule (R7b): refuse the manifest if any `Map` or
+`Verify` principal appears in that set. A `Fill` principal may appear there,
+and the block-broker loader of R3c simply does not. The LP-07 denials (D1) are
+native manifest assertions, in the style of `APP_AUTHORITY` in
+`kernel/src/m2/m3/network_service.rs`, because the host core has no notion of
+personal-data rights.
+
+**Slices.**
+
+1. **R7a (this section).** Design and review requests. No code.
+2. **R7b, host policy (implemented with R7a).** A separate
+   `kernel_core::artifact::check_offline(entries, networked)` refuses a `Map`
+   or `Verify` principal in the network set with `ArtifactError::Exclusive`,
+   and accepts a `Fill` principal there. It is a new function rather than a
+   new `check_manifest` parameter, and it reuses `Exclusive`, so
+   `kernel/src/m2/m3/ai_artifact.rs` (open in #893) is untouched. The native
+   manifest calls it from R7c on. Host test:
+   `manifest_keeps_map_and_verify_offline`. Review: K and B.
+3. **R7c, native loopback download.** A new profile combines
+   `native-ai-artifact-load` with `native-net-service`. The filler is a
+   network client whose single destination is the synthetic host peer. It
+   fetches the synthetic artifact over loopback TCP, writes it with `0xA4`,
+   seals it, and the verifier and holder follow as in `run_ai_artifact.py
+   --load`. The fence asserts the D1 handle census and the two-way IPC
+   closure for the filler, and the R8 counters for the holder. A red control flips one byte in the peer's
+   stream and must stop at the digest mismatch. This needs K for the merged
+   manifest and slot counts (`PROCESSES`, `SLOTS`, `CLIENTS = 2`) and starts
+   only after #893 releases the `m3.rs` writer window.
+4. **R7d, persistent install.** The downloaded bytes go to a model-store
+   extent that the R3c loader later reads with `BLOCK_READ`. Blocked: there is
+   no write-side model store or durable catalog yet
+   (`experiments/ai/model-store-contract/README.md`).
+5. **R7e, the real pinned artifact.** Blocked on native TLS (certificate
+   verification, entropy and time are open in `services/net-tls/README.md`), on
+   name-bound destinations (grants are IPv4 plus port, and the source host
+   redirects to changing CDN addresses), on the R4 weight pool (the artifact is
+   988,097,824 bytes), and on transfer throughput through bounded IPC
+   messages (`MESSAGE_SIZE` = 320 bytes, `crates/capability-core/src/lib.rs:14`).
+
+**Acceptance boundary.** R7 closes only when R7c–R7e together install the
+real pinned artifact natively. A synthetic loopback download (R7c) is evidence
+for the role split and the fail-closed path, not for installation of the
+model. A host-side fetch into a read-only image would not satisfy R7, because
+the downloader's network grant would then not be native.
+
+**Questions.**
+
+- **N (answered, #918 issuecomment-7547399626).** R7c: one slot
+  `Destination` in its narrowest form: the peer's IPv4 address, `tcp_count` 1,
+  no UDP (see K's C1 on `udp_port` 0), bound to the downloader's PID, no N04
+  policy endpoint; K picked slot 1 (C2). R7e: a resolver-bound grant in the network service, not a proxy
+  role: the exact name plus port 443, the service's own resolution within the
+  TTL, names listed explicitly in the manifest and no automatic redirects. N
+  owns that ADR slice. N adds two R7e blockers: a WebPKI profile with trusted
+  time, and a bulk transfer path, because 320-byte IPC means about 3 million
+  round trips for the artifact.
+- **B (answered, #918 issuecomment-7547412828).** D3 yes, as content
+  identity, under C1–C3. D1 was incomplete; E1–E3 are now folded into D1.
+  D2, D4, D5 and the host-policy shape stand.
+- **K (answered, #918 issuecomment-7547753391).** GO on R7b as the separate
+  `check_offline` and on the merged-manifest approach after #893. Binding
+  conditions for R7c:
+  - **Pin.** `networked` is built from the same manifest table that fills the
+    network service's `Configuration.pids`, never from a second list; both
+    `check_manifest` and `check_offline` run on the boot manifest path, where
+    a refusal fails closed.
+  - **C1, UDP.** `new_inner` in the network service refuses `udp_port` 0
+    (`Fault::Configuration`), so N's narrowest form does not start yet.
+    Preferred (a): N adds "0 = no UDP" with a negative test, under B review.
+    Fallback (b): a nonzero port the filler never opens, with the D1 census
+    proving no UDP handle. This design does not treat `udp_port` 0 as working
+    until (a) has landed.
+  - **C2, slots.** Both client slots must be bound (no PID 0, no duplicate
+    PID). The filler takes slot 1; slot 0 keeps the existing
+    `native-net-service` client. Both PIDs go into `networked`.
 
 ## 5. Negative tests the implementation must have
 
@@ -473,3 +685,122 @@ physical layout at 2 GiB, all throughput and TLB costs, and the behaviour of any
 proposed code. Graphify MCP was not used; the draft's references were read
 directly from the worktree files at `7c32e6c7` and the review re-read the sections
 listed in the status line at `af7415df`.
+
+## 9. S3 plan: private-memory budget and weight pool (GOLF L01 R4a)
+
+Status: design addendum for review by K (kernel files, frame allocator,
+paging) and B (Security Floor). It implements nothing. Figures marked
+*derived* are computed from the pinned configuration and the reference engine
+source at `4f125857`; none is measured natively.
+
+### 9.1 Private-memory budget (Q5 justification)
+
+The reference engine (`experiments/ai/reference-forward/src/`) performs no heap
+allocation of its own: weights are borrowed BF16 slices (`decoder.rs`, `Bf16`),
+the tokenizer borrows one validated table (`tokenizer.rs`, `Tokenizer::new`),
+and every working buffer is caller-owned. The process therefore needs exactly
+the following private read-write memory for one request at the 1,024-token
+context bound (Qwen2.5-0.5B: hidden 896, 24 layers, 2 KV heads, head
+dimension 64, intermediate 4,864, vocabulary 151,936):
+
+| Item | Size | Basis |
+|---|---|---|
+| KV cache, f32, all layers | 25,165,824 B (24 MiB) | 24 × 2 × 2 × 64 × 1,024 × 4 B (`lib.rs`, `KvCache`) *derived* |
+| Decoder scratch per layer step | 73,216 B | (7 × 896 + 3 × 128 + (1,024 + 896) + 2 × 4,864) × 4 B, from `scratch_len` and the `take` order in `decoder.rs` *derived* |
+| Logits and staging | 1,215,488 B | 2 × 151,936 × 4 B (`decoder.rs`, `logits`) *derived* |
+| Tokenizer table, if held privately | 1,817,676 B | 1,032 + 12 × 151,387 merges (`tokenizer.rs`, layout check in `new`) *derived* |
+| Hidden state and token buffers | < 16 KiB | 896 × 4 B plus 2 × 1,024 × 4 B |
+| ELF image | at most 8 MiB − 128 KiB | today's bound `USER_QUOTA − 32` pages; the real figure is measured in R4c |
+| Stack | 64 KiB | current default mapping (`kernel/src/m2/m3.rs`, `STACK`) |
+
+Sum: about 27 MiB of data plus the image and stack, at most about 35 MiB.
+The proposed cap stays the owner's ceiling of 64 MiB (16,384 pages); the
+remaining about 29 MiB is headroom for measured image growth and allocator
+slack, not for a larger context. A larger context needs a new decision; the
+engine already refuses with `ContextLimit` instead of truncating. The
+tokenizer table should preferably travel inside the sealed artifact (read-only,
+shared), which removes 1.8 MiB from the private side; holding it privately also
+fits.
+
+### 9.2 Weight pool (Q2 technical resolution)
+
+The pinned file needs 241,235 frames (*derived*, section 1.3, L4). Two
+constraints decide the shape:
+
+1. `Frames<N>` (`crates/kernel-core/src/lib.rs`) indexes physical pages from
+   address 0 and allocates one page per linear scan. Growing `FRAME_COUNT` for
+   the AI profile would make 241,235 single-page allocations quadratic, which
+   is not usable under TCG, and would let ordinary allocations reach frames
+   above 1 GiB that have no kernel identity alias.
+2. The owner decision requires reuse of the existing allocator, separate
+   accounting, a hard quota sized to the artifact and no hardcoded physical
+   addresses.
+
+Proposal: a second instance of the same `Frames` type for weights only, with a
+page-index base, admitted through the same `admit` path from the validated
+firmware map for pages above the general pool, and reachable only through the
+artifact owner class. The general pool, `USER_QUOTA`, identity aliases and the
+256-table bound do not change. Weight allocation uses a bounded run allocator
+(one pass, contiguous or scattered pages, all-or-nothing) instead of per-page
+scans. The quota is `ceil(artifact_length / PAGE)` and is fixed when the
+artifact object is created; it replaces the phase-1 `ARTIFACT_QUOTA` shortcut.
+Metadata cost is the existing per-frame record for the weight instance only
+(about 9 MiB for 262,144 frames at the section 7 estimate; `size_of` is checked
+in R4b).
+
+QEMU profile: one new AI-only memory size (proposed 1,536 MiB, enough for the
+988 MB file, the 256 MiB general pool and metadata). `tools/run.py` today
+accepts only 128 and 256 MiB; every existing profile keeps its size. Whether
+q35 keeps all RAM of that guest below the 32-bit PCI hole, so that device BARs
+stay at or above `0x80000000`, is not verified; R4c checks it against the
+firmware map before any weight frame is admitted, and fails closed otherwise.
+
+Two kernel constraints from K's preliminary note on #957 bind R4c. First, the
+runner change that admits the new size needs its owner's review, and
+`tools/run.py` keeps refusing every other size. Second, M2 and later map the
+retained ranges beyond the first only below 2 GiB, and below 1 GiB with
+`native-smp` (the bounds from #939). The AI-only profile therefore excludes
+`native-smp` until K's follow-up on those bounds lands.
+
+### 9.3 Slices and negative tests
+
+- **R4a** (this section): budget and pool plan; K and B review.
+- **R4b** kernel-core, host-tested: based `Frames` instance, run allocator,
+  weight quota; tests for quota overrun, no fallback to the general pool, a
+  general allocation never landing in the weight pool, all-or-nothing failure
+  and generation reuse after release.
+- **R4c** kernel and runner: AI-only memory profile, admission of the weight
+  instance, profile-bound private cap of 16,384 pages for the authorised AI
+  principal only; `USER_QUOTA` unchanged for every other process.
+- **R4d** native negative cases in `native-ai-artifact`: weight-quota overrun,
+  private-cap overrun with an explicit error and no partial mapping, pool
+  exhaustion, reclamation on revocation and on process exit, and a
+  non-AI process still bounded by `USER_QUOTA`.
+
+B's conditions from the R4a review (#957, issuecomment-7550471747) bind the
+code slices; each slice also needs its own B exact-head review:
+
+- **B-R4-1 (authenticity, R4c):** the digest is verified over the bytes in the
+  weight frames that will be mapped; the AI process gets only a read-only,
+  non-executable mapping and only after verification; no writable alias of a
+  weight frame survives verification, including the kernel's temporary fill
+  mapping above the identity alias. Negative case: a frame changed after load
+  and before mapping is refused, not mapped.
+- **B-R4-2 (no data carry-over, R4b/R4d):** private pages are zero when they
+  pass to the next owner after exit or revocation, and the tail of the last
+  weight page beyond `artifact_length` is zero. One host test and one native
+  check.
+- **B-R4-3 (revocation, R4d):** every mapping of the weight frames is removed
+  before the frames return to the weight pool, and a later access faults.
+  Single-CPU while `native-smp` is excluded; SMP later needs a TLB-shootdown
+  case and a new B review.
+- **B-R4-4 (separation, R4b):** weight frames never enter a general,
+  DMA-capable or driver allocation, and the artifact owner class never draws
+  from the general pool; R4b adds a test that no DMA buffer comes from the
+  weight instance.
+- **B-R4-5 (scope, R4c):** the AI-only profile adds no network, block or
+  launch grant to the AI principal, and `tools/run.py` keeps refusing every
+  other memory size.
+
+Not verified here: native memory figures, the q35 layout at 1,536 MiB, the
+weight-instance metadata size and TCG run time of a 241,235-frame fill.

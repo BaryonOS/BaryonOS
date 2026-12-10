@@ -14,11 +14,12 @@ from common import ROOT, sha256
 
 
 def decoded():
-    versions = [{"revision": revision, "name": library.TITLE,
-                 "content_hex": content.hex()} for revision, content in
-                ((4, library.ORIGINAL), (3, library.EDITED))]
-    return {"generation": 5, "clocks": [5, 0], "objects": [{"object": 0, "present": True, "collection": 1,
-                         "tags": 0, "kind": 0, "revision": 4, "versions": versions},
+    versions = [{"revision": revision, "name": name,
+                 "content_hex": content.hex()} for revision, name, content in
+                ((5, library.RENAMED, library.ORIGINAL), (4, library.TITLE, library.ORIGINAL),
+                 (3, library.TITLE, library.EDITED))]
+    return {"generation": 6, "clocks": [6, 0], "objects": [{"object": 0, "present": True, "collection": 1,
+                         "tags": 0, "kind": 0, "revision": 5, "versions": versions},
                         {"object": 1, "present": False, "revision": 0}],
             "collections": [{"domain": 0, "index": 1, "name": library.COLLECTION,
                              "present": True, "revision": 1}]}
@@ -26,7 +27,7 @@ def decoded():
 
 class LibraryEvidenceTests(unittest.TestCase):
     def test_each_live_checkpoint_requires_an_exact_oracle_and_fresh_isolation_state(self):
-        for cold, expected in ((False, library.PHASES[:10]), (True, library.PHASES[10:])):
+        for cold, expected in ((False, library.WRITE_PHASES), (True, library.COLD_PHASES)):
             phases, keys = [], []
 
             def wait(name, predicate, oracle):
@@ -45,7 +46,7 @@ class LibraryEvidenceTests(unittest.TestCase):
             library.walkthrough(key=lambda *chord: keys.append(chord), wait=wait, cold=cold)
             self.assertEqual(tuple(phases), expected)
             self.assertNotIn(("f10",), keys)  # Runner owns observed clean shutdown.
-            self.assertNotIn(("ctrl", "s"), keys) if cold else self.assertEqual(keys.count(("ctrl", "s")), 2)
+            self.assertNotIn(("ctrl", "s"), keys) if cold else self.assertEqual(keys.count(("ctrl", "s")), 3)
 
     def test_restore_requires_new_revision_actual_bytes_name_and_collection(self):
         valid = decoded()
@@ -57,8 +58,11 @@ class LibraryEvidenceTests(unittest.TestCase):
             bad["objects"][0][path] = value
             variants.append(bad)
         for index, field, value in ((0, "content_hex", library.EDITED.hex()),
-                                     (1, "content_hex", library.ORIGINAL.hex()),
-                                     (0, "revision", 3), (0, "name", "Ander materiaal")):
+                                     (1, "content_hex", library.EDITED.hex()),
+                                     (0, "revision", 3), (0, "name", "Ander materiaal"),
+                                     # The renamed save must be current; history keeps the old name.
+                                     (0, "name", library.TITLE), (1, "name", library.RENAMED),
+                                     (2, "content_hex", library.ORIGINAL.hex())):
             bad = copy.deepcopy(valid)
             bad["objects"][0]["versions"][index][field] = value
             variants.append(bad)
@@ -72,7 +76,13 @@ class LibraryEvidenceTests(unittest.TestCase):
                 bad["collections"][0]["domain"] = 1
             variants.append(bad)
         bad = copy.deepcopy(valid)
-        bad["objects"][0]["revision"] = 5
+        bad["objects"][0]["revision"] = 6
+        variants.append(bad)
+        bad = copy.deepcopy(valid)  # the pre-rename disk: no renamed save reached the volume
+        bad["objects"][0]["versions"] = bad["objects"][0]["versions"][1:]
+        variants.append(bad)
+        bad = copy.deepcopy(valid)
+        bad["generation"], bad["clocks"] = 5, [5, 0]
         variants.append(bad)
         bad = copy.deepcopy(valid)
         bad["collections"][0]["revision"] = 9
@@ -106,7 +116,7 @@ class LibraryEvidenceTests(unittest.TestCase):
                           disk_oracle=decoded())
             report_path = directory / "result.json"
             report["phases"] = {}
-            for phase in library.PHASES[:10]:
+            for phase in library.WRITE_PHASES:
                 frame = directory / (phase + ".ppm")
                 frame.write_bytes(b"controlled frame")
                 report["phases"][phase] = {"oracle": phase, "frame_sha256": sha256(frame)}
@@ -211,6 +221,73 @@ class LibraryEvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):  # one changed byte in the stopped image
                 library.readonly_oracle(serial, parent, image[:-1] + b"X")
 
+    def test_readonly_mode_walkthrough_refuses_locally_and_keeps_the_draft_clean(self):
+        phases, keys, predicates = [], [], {}
+
+        oracles = []
+
+        def wait(name, predicate, oracle):
+            phases.append(name)
+            oracles.append(oracle)
+            predicates[name] = predicate
+
+        library.walkthrough(key=lambda *chord: keys.append(chord), wait=wait, cold=False, readonly_mode=True)
+        self.assertEqual(tuple(phases[:4]), library.READONLY_MODE_PHASES)
+        self.assertEqual(oracles, list(library.READONLY_MODE_PHASES) + [None])  # no host frame after Esc
+        self.assertEqual(keys[-3:], [("f2",), ("ctrl", "g"), ("esc",)])
+        self.assertNotIn(("f10",), keys)
+
+        def state(errors, dirty, contents=library.ORIGINAL):
+            return {"MATERIAL": [{"ERRORS": errors, "PROBES": 3, "DRAFT_BYTES": len(contents),
+                                  "DRAFT_SUM": library.volume_disk.fnv(contents),
+                                  "DIRTY": dirty, "SAVE_ACKS": 0}], "CALCULATOR": [{}]}
+
+        typed = predicates["readonly-mode-typing-refused"]
+        self.assertTrue(typed(b"", state(1, 0)))
+        self.assertFalse(typed(b"", state(1, 1)))  # an accepted keystroke dirties the draft
+        self.assertFalse(typed(b"", state(1, 0, contents=b"x")))
+        with self.assertRaises(ValueError):
+            typed(b"", state(2, 0))
+        saved = predicates["readonly-mode-save-refused"]
+        self.assertTrue(saved(b"", state(2, 0)))
+        self.assertFalse(saved(b"", state(1, 0)))
+        # F2/Ctrl+G show no frame: ERRORS 3 is never a checkpoint, 4 appears after Esc.
+        listed = predicates["readonly-mode-rename-organize-refused"]
+        self.assertFalse(listed(b"", state(3, 0)))
+        self.assertTrue(listed(b"", state(library.READONLY_MODE_ERRORS, 0)))
+        self.assertFalse(listed(b"", state(library.READONLY_MODE_ERRORS, 1)))
+        with self.assertRaises(ValueError):
+            listed(b"", state(library.READONLY_MODE_ERRORS + 1, 0))
+
+    def test_readonly_mode_oracle_needs_client_mode_no_service_refusal_and_reads(self):
+        serial = b"".join(b"WINDOW:%s:%020d\n" % (name.encode(), value) for name, value in (
+            ("CLIENT_MODE:MATERIAL_READ_ONLY", 1), ("CLIENT_MODE:SERVICE_READ_ONLY", 1),
+            ("VOLUME:READ_ONLY", 1), ("VOLUME:REJECTED", 0), ("VOLUME:COMMITS", 0),
+            ("VOLUME:UNKNOWN", 0), ("VOLUME:UNCERTAIN", 0), ("BLOCK:WRITES", 0), ("BLOCK:FLUSHES", 0),
+            ("BLOCK:READS", 684)))
+        serial = (b"WINDOW:CLIENT_MODE:BOOTSTRAP:PASS\n" + serial
+                  + b"WINDOW:CLIENT_MODE:READ_ONLY:PASS\nWINDOW:CLEANUP:PASS\n")
+        image = b"controlled disk image"
+        parent = {"image": image, "volume_sha256": library.sha256_bytes(image)}
+        with patch.object(library, "disk_oracle", return_value=decoded()):
+            result = library.readonly_oracle(serial, parent, image, mode=True)
+            self.assertEqual(result["denied_errors"], 0)
+            self.assertEqual(result["counters"]["WINDOW:CLIENT_MODE:MATERIAL_READ_ONLY"], 1)
+            for name, value in (("CLIENT_MODE:MATERIAL_READ_ONLY", 0), ("CLIENT_MODE:SERVICE_READ_ONLY", 0),
+                                ("VOLUME:REJECTED", 1), ("BLOCK:WRITES", 1), ("BLOCK:READS", 0)):
+                bad = b"".join(line + b"\n" for line in serial.splitlines()
+                               if not line.startswith(b"WINDOW:" + name.encode() + b":"))
+                bad += b"WINDOW:%s:%020d\n" % (name.encode(), value)
+                with self.subTest(name=name, value=value), self.assertRaises(ValueError):
+                    library.readonly_oracle(bad, parent, image, mode=True)
+            for marker in (b"WINDOW:CLIENT_MODE:BOOTSTRAP:PASS\n", b"WINDOW:CLIENT_MODE:READ_ONLY:PASS\n"):
+                with self.subTest(marker=marker), self.assertRaises(ValueError):
+                    library.readonly_oracle(serial.replace(marker, b""), parent, image, mode=True)
+            with self.assertRaises(ValueError):  # the service-refusal leg's evidence is not client mode
+                library.readonly_oracle(serial.replace(b"VOLUME:REJECTED:%020d" % 0,
+                                                       b"VOLUME:REJECTED:%020d" % library.DENIED_ERRORS),
+                                        parent, image, mode=True)
+
     def test_foreign_parent_must_share_source_and_use_the_writable_probe_in_a_run_directory(self):
         root = ROOT / "build" / "library-evidence-host"
         root.mkdir(parents=True, exist_ok=True)
@@ -229,7 +306,7 @@ class LibraryEvidenceTests(unittest.TestCase):
                           manifest={"source_sha256": "b" * 64, "kernel_feature": library.WRITABLE_FEATURE},
                           run_directory=str(directory), volume_sha256=sha256(volume),
                           serial_sha256=sha256(serial_log), disk_oracle=decoded(), phases={})
-            for phase in library.PHASES[:10]:
+            for phase in library.WRITE_PHASES:
                 frame = directory / (phase + ".ppm")
                 frame.write_bytes(b"controlled frame")
                 report["phases"][phase] = {"oracle": phase, "frame_sha256": sha256(frame)}
@@ -256,7 +333,7 @@ class LibraryEvidenceTests(unittest.TestCase):
                 moved = Path(custom) / "run" / ("window-" + "3" * 32)
                 shutil.copytree(directory, moved)
                 moved_report = {**report, "run_directory": str(moved)}
-                for phase in library.PHASES[:10]:
+                for phase in library.WRITE_PHASES:
                     self.assertTrue((moved / (phase + ".ppm")).exists())
                 (moved / "result.json").write_text(json.dumps(moved_report))
                 with patch.object(library, "disk_oracle", return_value=decoded()):

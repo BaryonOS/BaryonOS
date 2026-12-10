@@ -10,6 +10,8 @@ use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use crate::clipboard::Notice as ClipboardNotice;
 use crate::shell::Shell;
 
+pub mod sem1;
+
 pub const MAX_PIXELS: usize = 1_400_000;
 pub const WINDOWS: usize = 2;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1273,6 +1275,8 @@ impl Scene {
     }
     /// Reveal only complete app views. This is presentation readiness, never
     /// account authentication or a grant of storage/keyring/kernel authority.
+    /// A retired leaf shows the compositor's own fallback and never completes
+    /// another frame, so only drained damage gates it (#589 F1).
     pub fn finish_unlock(
         &mut self,
         damage_pending: bool,
@@ -1281,7 +1285,8 @@ impl Scene {
         if damage_pending
             || completed_frames
                 .iter()
-                .any(|frame| frame.is_none_or(|n| n == 0))
+                .zip(self.retired)
+                .any(|(frame, retired)| !retired && frame.is_none_or(|n| n == 0))
         {
             return false;
         }

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "612398cc09385d4d42e72ebe991e102fd75044cf",
+  "assessment_basis": "parent_commit",
+  "branch": "refactor/u-window-session-retirement-helper",
+  "task": "UI-U U05 issue 589 F2 and F3: one retirement helper in the compositor run loop and a named leaf mask",
+  "previous_score": 46,
+  "criteria": [
+    "U05"
+  ],
+  "summary": "46/100 unchanged. Refactor only. The three identical rejected-leaf sequences in the window-compositor run loop (count, drop pointer capture and hover, retire_leaf or fail 40) now call one retire_rejected helper. retirement::record names its reserved-bit check as LEAF_MASK = 0b11 and derives the leaf count from it. Host evidence on 1.100.0: window-session tests, clippy -D warnings and fmt each exit 0; native window-compositor and window-init builds, default and fault-injection, exit 0. No native QEMU run locally; the hosted native-window-session gate covers it. No behaviour change, no new authority."
+}

@@ -1,11 +1,12 @@
-"""Pre-seeded disposable swtpm states for the negative M1-HAUTH cases of run_tpm.py (TEST only).
+"""Pre-seeded disposable swtpm states for M1-HAUTH and S7 anchor cases of run_tpm.py (TEST only).
 
 Raw TPM 2.0 commands over a short-lived swtpm `--server` socket on a state
 directory under the build tree, while PCR 13 is at its reset value (the
 boot-path position of threat T5, out of scope until B04). No command or
 response bytes are printed or stored: the foreign ownerAuth, the scratch
 authValue and the HAUTH secret of the lockout cut are fresh TEST values that
-are discarded. `observe` reads back only public facts.
+are discarded; the anchor seed extends the public golden-vector genesis event. `observe` reads back only public
+facts.
 """
 from __future__ import annotations
 
@@ -26,7 +27,8 @@ SCRATCH = 0x0100B3DA
 RH_OWNER, RH_NULL, RS_PW, RH_PLATFORM = 0x40000001, 0x40000007, 0x40000009, 0x4000000C
 CC = {"NV_UndefineSpace": 0x122, "HierarchyChangeAuth": 0x129, "NV_DefineSpace": 0x12A,
       "NV_Write": 0x137, "NV_Read": 0x14E, "NV_ReadPublic": 0x169, "PolicyCommandCode": 0x16C,
-      "StartAuthSession": 0x176, "GetCapability": 0x17A, "PolicyPCR": 0x17F, "Clear": 0x126}
+      "StartAuthSession": 0x176, "GetCapability": 0x17A, "PolicyPCR": 0x17F, "Clear": 0x126,
+      "NV_Extend": 0x136}
 # TPM_PT_PERMANENT and TPM_PT_LOCKOUT_COUNTER, as the loader reads them.
 PT_PERMANENT, PT_LOCKOUT_COUNTER = 0x200, 0x20E
 # TPM_RC_AUTH_FAIL on session 1: a wrong authValue on a DA-protected entity.
@@ -42,10 +44,33 @@ ATTR_LREC = POLICYWRITE | WRITEALL | AUTHREAD | NO_DA
 POLICY_READ = bytes.fromhex("339de5436134b5c65b80a51f1efae32ed9d89f664bf5e132551e35c7ad82ae82")
 POLICY_WRITE = bytes.fromhex("088d4acf1b7ad7d6a53a44d97668736524219be4e7148b45be4dcc3d00462816")
 PCR13 = struct.pack(">IHB3s", 1, 0x000B, 3, b"\x00\x20\x00")
+# Cold-freshness anchor domain 0: anchor_domain(0) of trial_tpm.rs (TPM_NT_EXTEND, empty authValue, no policy).
+ANCHOR0, TPM_NT_EXTEND = 0x0100B310, 4 << 4
+ATTR_ANCHOR = TPM_NT_EXTEND | AUTHWRITE | AUTHREAD | NO_DA
+# Golden vectors of COLD-FRESHNESS-ANCHOR.md (ENROLL 11^32, nonce 22^32, domain 0). The genesis chain assumes the
+# first NV_Extend hashes 32 zero bytes with the event (U21); the anchor-seeded seed checks that on the TPM.
+_INSTANCE = hashlib.sha256(b"BARYON-ANCHOR-INSTANCE-V1" + b"\x11" * 32 + b"\x00" + b"\x22" * 32).digest()
+GENESIS_EVENT = hashlib.sha256(b"BARYON-ANCHOR-GENESIS-V1" + b"\x00" + _INSTANCE).digest()
+GENESIS_CHAIN = hashlib.sha256(bytes(32) + GENESIS_EVENT).digest()
+# The fixed TEST store digest sent by the opt-in ring-3 0xB1 probe. The domain
+# byte is part of E(D), not a caller-selected TPM index or raw digest write.
+ANCHOR_STORE = bytes([0x33]) * 32
+ANCHOR_EVENT = hashlib.sha256(b"BARYON-ANCHOR-EXT-V1" + b"\x00" + ANCHOR_STORE).digest()
+ANCHOR_NEXT = hashlib.sha256(GENESIS_CHAIN + ANCHOR_EVENT).digest()
 
 
 def b2(data):
     return struct.pack(">H", len(data)) + data
+
+
+def nv_public(index, attributes, policy=b"", size=64):
+    """TPMS_NV_PUBLIC as NV_DefineSpace takes it and an index Name hashes it."""
+    return struct.pack(">IHI", index, 0x000B, attributes) + b2(policy) + struct.pack(">H", size)
+
+
+def nv_name(*public):
+    """nameAlg || SHA-256(TPMS_NV_PUBLIC); it covers the current attributes, WRITTEN included."""
+    return struct.pack(">H", 0x000B) + hashlib.sha256(nv_public(*public)).digest()
 
 
 def password(secret=b""):
@@ -89,8 +114,8 @@ class Tpm:
         return response
 
     def define(self, hierarchy, index, attributes, policy=b"", size=64, auth=b""):
-        public = struct.pack(">IHI", index, 0x000B, attributes) + b2(policy) + struct.pack(">H", size)
-        self.ok("NV_DefineSpace", struct.pack(">I", hierarchy), password(), b2(auth) + b2(public))
+        self.ok("NV_DefineSpace", struct.pack(">I", hierarchy), password(),
+                b2(auth) + b2(nv_public(index, attributes, policy, size)))
 
     def public(self, index):
         """(attributes, Name) of a defined index, or the TPM_RC of NV_ReadPublic."""
@@ -112,6 +137,11 @@ class Tpm:
     def lrec(self):
         r = self.ok("NV_Read", struct.pack(">II", LREC, LREC), password(), struct.pack(">HH", 64, 0))
         return r[16:80]
+
+    def anchor(self):
+        """The 32-byte chain value of ANCHOR0, read with its own empty authValue (AUTHREAD)."""
+        r = self.ok("NV_Read", struct.pack(">II", ANCHOR0, ANCHOR0), password(), struct.pack(">HH", 32, 0))
+        return r[16:48]
 
     def write_lrec(self, data):
         """Loader-only policy write of LREC: PolicyPCR(13 = 0) + PolicyCommandCode(NV_Write)."""
@@ -190,12 +220,37 @@ def lrec_written(tpm, secret=None):
     tpm.write_lrec(LREC_MAGIC + bytes(40) + hashlib.sha256(secret).digest()[:LREC_BINDING_LEN])
 
 
+def foreign_planted(tpm):
+    """A foreign owner plants HAUTH and a matching BOUND LREC under an ownerAuth that is not
+    HAUTH[:32]: the loader must halt OWNER_MISMATCH before BOUND and any lockoutAuth change."""
+    lrec_written(tpm)
+    foreign_owner(tpm)
+
+
 def lockout_cut(tpm):
     """Power cut between the ownerAuth and lockoutAuth changes of a provisioning boot: HAUTH and
     a BOUND LREC written, ownerAuth = HAUTH[:32], lockoutAuth still empty."""
     secret = os.urandom(64)
     lrec_written(tpm, secret)
     tpm.ok("HierarchyChangeAuth", struct.pack(">I", RH_OWNER), password(), b2(secret[:32]))
+
+
+def anchor_seeded(tpm):
+    """ANCHOR0 defined as anchor_domain(0) and extended once with the golden genesis event; checked on the TPM
+    against the golden genesis chain and the WRITTEN Name without printing either."""
+    tpm.define(RH_OWNER, ANCHOR0, ATTR_ANCHOR, size=32)
+    tpm.ok("NV_Extend", struct.pack(">II", ANCHOR0, ANCHOR0), password(), b2(GENESIS_EVENT))
+    written = ATTR_ANCHOR | WRITTEN
+    if tpm.anchor() != GENESIS_CHAIN or tpm.public(ANCHOR0) != (written, nv_name(ANCHOR0, written, b"", 32)):
+        raise RuntimeError("The anchor seed does not hold the golden genesis chain")
+
+
+def anchor_moved(tpm):
+    """A previously advanced domain-0 chain for the stale-expected refusal."""
+    anchor_seeded(tpm)
+    tpm.ok("NV_Extend", struct.pack(">II", ANCHOR0, ANCHOR0), password(), b2(ANCHOR_EVENT))
+    if tpm.anchor() != ANCHOR_NEXT:
+        raise RuntimeError("The moved anchor seed did not match the TEST chain")
 
 
 def fresh(tpm):
@@ -212,20 +267,26 @@ SEEDS = {"squat": squat, "foreign-owner": foreign_owner, "owner-squat": owner_sq
          "owner-squat-empty": owner_squat_empty, "da-counted": da_counted,
          "unbound": unbound, "hauth-defined": hauth_defined, "hauth-written": hauth_written,
          "cut": cut, "lrec-written": lrec_written, "lockout-cut": lockout_cut,
-         "fresh": fresh, "clear": clear}
+         "foreign-planted": foreign_planted,
+         "fresh": fresh, "clear": clear,
+         # The anchor TEST cases: genesis, absent index, or one prior advance.
+         "anchor-seeded": anchor_seeded, "anchor-unseeded": fresh,
+         "anchor-moved": anchor_moved}
 
 
 def observe(tpm):
-    """Public facts only: PERMANENT, the DA lockout counter, both public areas, and a digest
-    of the non-secret LREC."""
+    """Public facts only: PERMANENT, the DA lockout counter, the HAUTH, LREC and ANCHOR0 public areas, and
+    digests of the non-secret LREC and anchor chain values."""
     facts = {"permanent": tpm.property(PT_PERMANENT),
              "lockout_counter": tpm.property(PT_LOCKOUT_COUNTER)}
-    for label, index in (("hauth", HAUTH), ("lrec", LREC)):
+    for label, index in (("hauth", HAUTH), ("lrec", LREC), ("anchor", ANCHOR0)):
         public = tpm.public(index)
         facts[label] = ({"rc": public} if isinstance(public, int)
                         else {"attributes": public[0], "name": public[1].hex()})
     if facts["lrec"].get("attributes", 0) & WRITTEN:
         facts["lrec"]["sha256"] = hashlib.sha256(tpm.lrec()).hexdigest()
+    if facts["anchor"].get("attributes", 0) & WRITTEN:
+        facts["anchor"]["sha256"] = hashlib.sha256(tpm.anchor()).hexdigest()
     return facts
 
 

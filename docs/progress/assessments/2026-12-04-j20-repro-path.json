@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "source_commit": "99f78b8fea1054f0bb62da872ff70173d32cd8c8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/j10-evidence-20261204",
+  "task": "Diagnose source-location sensitivity in the selected native desktop ELF build.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The same pinned desktop-init source and compiler produce different Cargo metadata and ELF load bytes in another checkout location; two target directories within the first location remain byte-identical. This narrows the published-vs-local mismatch but does not reproduce the selected kernel or ZIP. R03/EU-06/EU-08 remain open."
+}

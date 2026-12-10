@@ -25,6 +25,54 @@ evidence = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(evidence)
 
 
+GUEST = "020000000007"
+SLIRP = "52550a000202"
+
+
+def _ether(ethertype: int, body: bytes, *, src_mac: str = GUEST, dst_mac: str = SLIRP) -> bytes:
+    return bytes.fromhex(dst_mac) + bytes.fromhex(src_mac) + ethertype.to_bytes(2, "big") + body
+
+
+def _ipv4_packet(source: str, destination: str, payload: bytes, *, protocol: int = 6, fragment: int = 0) -> bytes:
+    import ipaddress as ip
+    return (bytes([0x45, 0]) + (20 + len(payload)).to_bytes(2, "big") + bytes(2) + fragment.to_bytes(2, "big")
+            + bytes([64, protocol])
+            + bytes(2) + ip.IPv4Address(source).packed + ip.IPv4Address(destination).packed + payload)
+
+
+def _ipv4(source: str, destination: str, payload: bytes = b"", *, src_mac: str = GUEST, protocol: int = 6,
+          fragment: int = 0) -> bytes:
+    return _ether(0x0800, _ipv4_packet(source, destination, payload, protocol=protocol, fragment=fragment),
+                  src_mac=src_mac)
+
+
+def _arp(*, sender_mac: str = GUEST, target: str = "192.0.2.1") -> bytes:
+    import ipaddress as ip
+    body = (bytes.fromhex("0001080006040001") + bytes.fromhex(sender_mac) + ip.IPv4Address("192.0.2.15").packed
+            + bytes(6) + ip.IPv4Address(target).packed)
+    return _ether(0x0806, body, dst_mac="ffffffffffff")
+
+
+def _dhcp(*, yiaddr: str = "192.0.2.15", chaddr: str = GUEST, options: bytes = b"", end: bool = True,
+          sname: bytes = b"") -> bytes:
+    import ipaddress as ip
+    bootp = (bytes([2, 1, 6, 0]) + bytes(8) + bytes(4) + ip.IPv4Address(yiaddr).packed
+             + ip.IPv4Address("192.0.2.1").packed + bytes(4) + bytes.fromhex(chaddr) + bytes(10)
+             + sname.ljust(64, b"\0") + bytes(128)
+             + b"\x63\x82\x53\x63" + options + (b"\xff" if end else b""))
+    udp = (67).to_bytes(2, "big") + (68).to_bytes(2, "big") + (8 + len(bootp)).to_bytes(2, "big") + bytes(2) + bootp
+    return _ether(0x0800, _ipv4_packet("192.0.2.1", "255.255.255.255", udp, protocol=17),
+                  src_mac=SLIRP, dst_mac="ffffffffffff")
+
+
+def _pcap(*frames: bytes, linktype: int = 1) -> bytes:
+    data = b"\xd4\xc3\xb2\xa1" + (2).to_bytes(2, "little") + (4).to_bytes(2, "little") + bytes(8)
+    data += (65535).to_bytes(4, "little") + linktype.to_bytes(4, "little")
+    for frame in frames:
+        data += bytes(8) + len(frame).to_bytes(4, "little") * 2 + frame
+    return data
+
+
 class EvidenceTests(unittest.TestCase):
     """Exercise bounded collection and honest fallback reporting in temporary files."""
 
@@ -268,6 +316,85 @@ class EvidenceTests(unittest.TestCase):
         self.assertNotIn("secret bytes", self.console.getvalue())
         self.assertNotIn('"outside":true', self.console.getvalue())
         self.assertFalse((self.output / "linked-directory").exists())
+
+    def test_packet_capture_is_kept_hashed_and_never_previewed(self):
+        """An allowlisted slirp.pcap is stored byte-exact and hashed, but never decoded into the log."""
+        capture = _pcap(_dhcp(options=b"\x35\x01\x01"), _arp(), _ipv4("192.0.2.15", "1.1.1.1", b"PCAPMARKER"))
+        self.write("build/run/slirp.pcap", capture)
+        self.write("build/big/slirp.pcap", _pcap(*[_ipv4("192.0.2.15", "192.0.2.1", bytes(60000))] * 5))
+        self.write("build/leak/slirp.pcap", _pcap(_ipv4("192.0.2.15", "192.0.2.1", b"ghp_" + b"A" * 30)))
+        self.write("build/run/other.pcap", capture)
+        self.write("build/run/discard.bin", b"\0\1\2")
+        receipt = self.collect("build/*/*.pcap\nbuild/run/discard.bin")
+        self.assertEqual(receipt["retained"], [{
+            "path": "build/run/slirp.pcap", "size_bytes": len(capture),
+            "sha256": hashlib.sha256(capture).hexdigest(), "binary": True,
+        }])
+        self.assertEqual((self.output / "build/run/slirp.pcap").read_bytes(), capture)
+        reasons = {item["path"]: item["reason"] for item in receipt["omitted"]}
+        self.assertEqual(reasons, {
+            "build/big/slirp.pcap": "per-file-byte-limit",
+            "build/leak/slirp.pcap": "credential-like-content",
+            "build/run/other.pcap": "not-compact-report-type",
+            "build/run/discard.bin": "not-compact-report-type",
+        })
+        self.assertNotIn("PCAPMARKER", self.console.getvalue())
+        self.assertNotIn("slirp.pcap\nsha256", self.console.getvalue())
+
+    def test_packet_capture_allowlist_refuses_each_disallowed_address(self):
+        """C1 (#816): every frame outside the emulated network is refused before publication, fail-closed."""
+        cases = {
+            "foreign-mac": (_pcap(_ipv4("192.0.2.15", "192.0.2.1", src_mac="0242ac110002")), "pcap-mac-not-allowed"),
+            "foreign-ipv4": (_pcap(_ipv4("192.0.2.15", "8.8.8.8")), "pcap-address-not-allowed"),
+            "arp-foreign-ipv4": (_pcap(_arp(target="8.8.4.4")), "pcap-address-not-allowed"),
+            "arp-foreign-mac": (_pcap(_arp(sender_mac="0242ac110002")), "pcap-mac-not-allowed"),
+            "dhcp-yiaddr": (_pcap(_dhcp(yiaddr="9.9.9.9")), "pcap-address-not-allowed"),
+            "dhcp-chaddr": (_pcap(_dhcp(chaddr="0242ac110002")), "pcap-mac-not-allowed"),
+            "dhcp-option-12": (_pcap(_dhcp(options=b"\x0c\x04host")), "pcap-dhcp-option-12"),
+            "dhcp-option-15": (_pcap(_dhcp(options=b"\x0f\x03lan")), "pcap-dhcp-option-15"),
+            "dhcp-option-119": (_pcap(_dhcp(options=b"\x77\x03lan")), "pcap-dhcp-option-119"),
+            "dhcp-option-52": (_pcap(_dhcp(options=b"\x34\x01\x03")), "pcap-dhcp-option-52"),
+            "dhcp-option-81": (_pcap(_dhcp(options=b"\x51\x04\x00\x00\x00h")), "pcap-dhcp-option-81"),
+            "dhcp-option-3": (_pcap(_dhcp(options=b"\x03\x04" + bytes([10, 123, 45, 67]))), "pcap-address-not-allowed"),
+            "dhcp-option-6": (_pcap(_dhcp(options=b"\x06\x08\xc0\x00\x02\x03" + bytes([10, 123, 45, 67]))),
+                              "pcap-address-not-allowed"),
+            "dhcp-option-54": (_pcap(_dhcp(options=b"\x36\x04" + bytes([10, 123, 45, 67]))), "pcap-address-not-allowed"),
+            "dhcp-option-6-odd": (_pcap(_dhcp(options=b"\x06\x03\xc0\x00\x02")), "pcap-dhcp-malformed"),
+            "dhcp-option-61": (_pcap(_dhcp(options=b"\x3d\x07\x01\x02\x42\xac\x11\x00\x02")), "pcap-mac-not-allowed"),
+            "dhcp-option-28": (_pcap(_dhcp(options=b"\x1c\x04\xc0\x00\x02\xff")), "pcap-dhcp-option-28"),
+            "dhcp-sname": (_pcap(_dhcp(sname=b"host")), "pcap-dhcp-sname-or-file"),
+            "dhcp-short": (_pcap(_dhcp()[:14 + 20 + 8 + 100]), "pcap-dhcp-malformed"),
+            "udp-fragment": (_pcap(_ipv4("192.0.2.15", "192.0.2.1", bytes(8), protocol=17, fragment=0x2000)),
+                             "pcap-udp-fragment"),
+            "ipv4-malformed": (_pcap(_ether(0x0800, bytes([0x46]) + bytes(19))), "pcap-ipv4-malformed"),
+            "arp-malformed": (_pcap(_ether(0x0806, bytes(28))), "pcap-arp-malformed"),
+            "dhcp-unterminated": (_pcap(_dhcp(options=b"\x35\x01\x01", end=False)), "pcap-dhcp-malformed"),
+            "ipv6": (_pcap(_ether(0x86DD, bytes(40))), "pcap-ethertype-not-allowed"),
+            "vlan": (_pcap(_ether(0x8100, bytes(4) + _ipv4_packet("192.0.2.15", "192.0.2.1", b""))), "pcap-ethertype-not-allowed"),
+            "short-frame": (_pcap(bytes(10)), "pcap-frame-malformed"),
+            "truncated-record": (_pcap(_arp())[:-1], "pcap-malformed"),
+            "bad-magic": (b"\0" * 24, "pcap-malformed"),
+            "not-ethernet": (_pcap(_arp(), linktype=101), "pcap-linktype-not-ethernet"),
+        }
+        for name, (data, _) in cases.items():
+            self.write(f"build/{name}/slirp.pcap", data)
+        receipt = self.collect("build/*/slirp.pcap")
+        self.assertEqual(receipt["retained"], [])
+        reasons = {item["path"]: item["reason"] for item in receipt["omitted"]}
+        self.assertEqual(reasons, {f"build/{name}/slirp.pcap": reason for name, (_, reason) in cases.items()})
+
+    def test_packet_capture_constants_match_slirp_oracle(self):
+        """The collector's allowlist mirrors the oracle's emulated network and external host."""
+        spec = importlib.util.spec_from_file_location("network_slirp_oracle", SCRIPT.parent / "network_slirp_oracle.py")
+        sys.path.insert(0, str(SCRIPT.parent))
+        try:
+            oracle = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(oracle)
+        finally:
+            sys.path.remove(str(SCRIPT.parent))
+        self.assertEqual(str(evidence.PCAP_NET), oracle.NET)
+        self.assertEqual(evidence.PCAP_GUEST_MAC, oracle.GUEST_MAC)
+        self.assertEqual({str(a) for a in evidence.PCAP_EXTERNAL}, {oracle.INTERNET_PEER})
 
     def test_large_binary_is_never_opened_or_hashed(self):
         """Skip raw binary inputs before opening or hashing their contents."""

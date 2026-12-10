@@ -12,7 +12,8 @@
         "H02-USB",
         "H03-AV",
         "H04-NET",
-        "R03-INSTALL"
+        "R03-INSTALL",
+        "R02-PERF"
       ]
     },
     {
@@ -26,7 +27,8 @@
         "H02-USB",
         "H03-AV",
         "H04-NET",
-        "R03-INSTALL"
+        "R03-INSTALL",
+        "R02-PERF"
       ],
       "reference": "ADR-H-AUDIO-HW-OWNER-20261127"
     },
@@ -41,7 +43,8 @@
         "H02-USB",
         "H03-AV",
         "H04-NET",
-        "R03-INSTALL"
+        "R03-INSTALL",
+        "R02-PERF"
       ],
       "reference": "ADR-H-AUDIO-HW-OWNER-20261127"
     },
@@ -56,7 +59,8 @@
         "H02-USB",
         "H03-AV",
         "H04-NET",
-        "R03-INSTALL"
+        "R03-INSTALL",
+        "R02-PERF"
       ],
       "reference": "ADR-H-AUDIO-HW-OWNER-20261127"
     },
@@ -71,7 +75,8 @@
         "H02-USB",
         "H03-AV",
         "H04-NET",
-        "R03-INSTALL"
+        "R03-INSTALL",
+        "R02-PERF"
       ]
     },
     {
@@ -96,7 +101,8 @@
         "H02-USB",
         "H03-AV",
         "H04-NET",
-        "R03-INSTALL"
+        "R03-INSTALL",
+        "R02-PERF"
       ],
       "reference": "ADR-H-AUDIO-HW-OWNER-20261127"
     },
@@ -112,10 +118,11 @@
     {
       "id": "OD-HW-POWER",
       "decision": "Physical power profile: S3 wake source (power button, RTC alarm or keyboard/USB), battery and thermal scope.",
-      "status": "open",
+      "status": "decided",
       "blocks": [
         "H05-S3"
-      ]
+      ],
+      "reference": "ADR-HW-PRIVACY-ISOLATION-20261202"
     }
   ],
   "profiles": [
