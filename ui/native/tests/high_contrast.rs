@@ -160,13 +160,16 @@ fn default_source_fingerprints() {
     // all 12 states per viewport, so high contrast must not alter default pixels.
     // U04: the three viewports of 784 logical px or wider changed once, when
     // the editor's Rename/Organize/History row moved off the Tool button.
+    // A-S4/S8 (9 Dec 2026): all six changed once for the Inter atlas (the
+    // calculator dev-dependency enables `inter-atlas` in test builds) and the
+    // removed dock "Lokaal" chip.
     let expected = [
-        0x7fe5bc0c2d85f1cd,
-        0x65ea7749dfefb55e,
-        0x449678f8fab2a11f,
-        0x54ad598f37ffa4be,
-        0xbb92471d095c325a,
-        0x92364f6b05d57c7a,
+        0x4c7683632873df5d,
+        0x32a1f55d37bfb381,
+        0x435781a8abac4a43,
+        0xf40f1415ed9d2df1,
+        0x50b3171e979bc60c,
+        0xd000772e026bb5ef,
     ];
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {

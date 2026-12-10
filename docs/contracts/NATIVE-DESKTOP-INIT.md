@@ -16,7 +16,7 @@ Native IPC comes directly from the SDK. The shared input-daemon library
 provides only the existing Ipc/NativeIpc adapter and capability cleanup;
 init performs no driver, policy or display I/O.
 
-Private DATA startup page: 1024 bytes at 0x40010000, all fields u64:
+Private DATA startup page: 1024 bytes at 0x40020000, all fields u64:
 
 | Byte | Value |
 | --- | --- |
