@@ -9,13 +9,15 @@ required before acceptance.
 ## 1. Binding decisions and what this document changes
 
 - The product name **BaryonOS** stays.
-- The names decision of 5 November 2026
-  ([DESKTOP-SHELL.md](../implementation/DESKTOP-SHELL.md) §7: Horizon, Orbit,
-  Zenit, Nebula, Signaal, Kern, Haven) **remains binding** until the project
-  owner decides on proposal P-NAMES-1 (§8). This document does not override it.
-- On this branch the new names are used in the concepts, the design system and
-  the interactive prototype (one string table), so a rejection costs one edit.
-  Native UI strings are **not** renamed on this branch.
+- The project owner accepted proposal P-NAMES-1 (§8) on 19 November 2026
+  ([ADR-P-NAMES-1-20261119](../DECISIONS.md)). It supersedes the user-facing names
+  of 5 November 2026 ([DESKTOP-SHELL.md](../implementation/DESKTOP-SHELL.md) §7:
+  Horizon, Orbit, Zenit, Nebula, Signaal, Kern, Haven). Code identifiers stay
+  unchanged.
+- The functional names apply to the concepts, the design system and the native
+  UI strings alike. Native strings follow in separate rollouts (for example
+  Materiaal → Bestanden, owner decision of 3 December 2026 in
+  [FILES-AND-PROJECTS-NAMING.md](FILES-AND-PROJECTS-NAMING.md)).
 - Code identifiers, service APIs, file formats and technical contracts
   (`Materiaal`, `nieuw_os_materiaal`, `Horizon` page, `Veld`, crate names) are
   never renamed by this proposal.
@@ -158,10 +160,10 @@ name); Prullenbak. The inspector shows Versies, Toegang and Opslag.
 
 ## 8. Proposal P-NAMES-1 and old → new mapping
 
-Proposal for the project owner: replace the user-facing names Horizon, Zenit,
-Signaal, Nebula and Kern by functional names, retain Orbit and Haven with
-descriptors, and remove the remaining "Nieuw OS" strings. Until accepted,
-DESKTOP-SHELL §7 stays authoritative and native strings stay unchanged.
+Accepted by the project owner on 19 November 2026 (ADR-P-NAMES-1-20261119):
+replace the user-facing names Horizon, Zenit, Signaal, Nebula and Kern by
+functional names, retain Orbit and Haven with descriptors, and remove the
+remaining "Nieuw OS" strings.
 
 | Old user-facing name | New (NL / EN) | Code identifiers (unchanged) |
 |---|---|---|

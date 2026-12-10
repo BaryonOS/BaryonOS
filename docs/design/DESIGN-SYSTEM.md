@@ -625,12 +625,12 @@ search results, the Alt+Tab switcher, system tray and clock, notification
 centre, quick settings, desktop icons, window move, resize and snap handles.
 These are open item O-K1.
 
-Names: NAMING-AND-IA.md §1 keeps DESKTOP-SHELL.md §7 (Horizon, Orbit, Zenit,
-Nebula, Signaal, Kern, Haven) binding until the project owner decides P-NAMES-1
-(§8), while the design system on this branch uses the proposed names (Menu,
-Zoeken, Bestanden, Instellingen). ds-1.0 token names use "Kern" for the v2
-trusted-surface material; in DESKTOP-SHELL.md §7 "Kern" is the Settings app
-(open item O-N1).
+Names: ADR-P-NAMES-1-20261119 (accepted by the project owner on 19 November
+2026) replaced the user-facing names of DESKTOP-SHELL.md §7 with the functional
+names used here (Menu, Zoeken, Bestanden, Instellingen); Orbit and Haven keep
+descriptors. ds-1.0 token names use "Kern" for the v2 trusted-surface material;
+that is now an internal token name only, because the Settings app is called
+Instellingen / Settings (open item O-N1, closed).
 
 ## 10. Component states
 
@@ -1563,7 +1563,7 @@ native yet.
 | O-K1 | Launcher, search results, switcher, tray, notification centre, quick settings and window move, resize and snap are not designed as components. |
 | O-K2 | UX-D-C1 applied the base verifier's two one-line fixes (`.ds-taskitem::after` bottom 4 px and `.ds-menu` 5 px offset in the contrast theme); not re-profiled. Contrast theme, partly closed in repair round 2: tabs and the standard selected row now keep a 1 px gap between the inner ring and white marks (§13); the focused row's blade moves 3 px inward, a repair-2 derivation not in v2. Open: the compact place badge edge (258 junction pixels, lowest 1.06:1), the compact blade end (2 pixels) and compact tab descenders (12 pixels) touch the ring; the Orbit badge is not measured. Compact values are PROVISIONAL (S0 D2). |
 | O-K3 | `.ds-taskitem` shows app icons as bare glyphs; MF9 puts every app on the tile. |
-| O-N1 | "Kern" names the trusted-surface material in ds-1.0 and the Settings app in DESKTOP-SHELL.md §7; P-NAMES-1 awaits the project owner. |
+| O-N1 | Closed by ADR-P-NAMES-1-20261119 (19 November 2026): the Settings app is called Instellingen / Settings, so "Kern" remains only an internal ds-1.0 token name for the trusted-surface material. |
 | O-N2 | Since UX-C run 2 the prompt copy comes from `strings.js` `trusted.*` (§11.1); NAMING-AND-IA.md §6 still lists the C1 labels and needs an update outside this task. |
 | O-N3 | The NAS-unreachable sentence implies but does not state "paused" and "not forwarded elsewhere" (LOCAL-PRIVACY-CONTRACT.md §1); adding "en wordt niet naar een andere plek gestuurd" needs a copy decision. |
 | O-N4 | The gallery names the browser app "Webvenster" (v2 board), since C1 repair-2 from `strings.js` `apps.webvenster`; `strings.js` also keeps `apps.browser` "Browser", so the product name of the browser app is still undecided. The prompts' "what" and "done" fragments in `gallery.js` are marked gallery sample data, not `strings.js` copy (O-D1). |
