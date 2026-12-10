@@ -502,8 +502,13 @@ not move.
    guest presents C exactly as delivered: `Accept` gives `Denied` and
    `Open` gives `Denied`. The administrator re-reads C after the guest's
    refusals and at the end; the row does not move.
+6. Cross-offer invitation (S4; host twin in #914): right after step 2 the
+   guest presents A's exact nonce and expiry with B's namespace and gets
+   `Denied`, then with an unknown namespace and gets `NotFound`. B's row
+   is re-read at the end and A's after step 2: nothing moved, and the
+   disk oracle's generation and revision count no extra write.
 
-Counts (administrator, NAS, guest): (16, 1), (17, 8), (1, 7). The guest's
+Counts (administrator, NAS, guest): (16, 1), (17, 10), (1, 9). The guest's
 one `RIGHTS_DENIED` is its refused RECV on the administrator ingress; the
 wrong-ingress Accept is a reply, not a NAS rights refusal. The kernel
 prints `NAS:STAGE_TICKS` before the case marker, and the runner requires
@@ -526,6 +531,9 @@ nonce and expiry, and `VolumeStorage::replace` validates every snapshot
 before it writes, so a `Revoked` row that keeps them is never published
 (such a mutant failed the administrator's `Revoke`, step 96, with core
 generation 4). No single-condition mutant of `accept` turns that call green.
+For S4, an `accept` that looks the offer up by nonce before namespace
+accepts A through B's namespace and fails the guest (step 96); on the base
+without the S4 calls that mutant stays green.
 
 Evidence limit: local QEMU IPC with PID-based TEST identities. The
 "incorrect peer" over the network, separate LAN/internet permission and
