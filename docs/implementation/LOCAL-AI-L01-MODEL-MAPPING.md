@@ -44,7 +44,7 @@ The `native-ai-job` profile runs one capability-free ring-3 SSE2 job twice besid
 an FPU canary (`kernel/src/m2/m3/ai_job.rs:1-6`; `experiments/ai/native-job/README.md:28`)
 on a tiny two-layer fixture, not Qwen (`tools/run_ai_job.py:32-36`). Each process has
 the same layout: ELF segments in `0x40000000..0x60000000`
-(`crates/kernel-core/src/user.rs:100-101`), a report page at `DATA = 0x40010000`, a
+(`crates/kernel-core/src/user.rs:100-101`), a report page at `DATA = 0x40020000`, a
 64 KiB heap at `HEAP = 0x60000000` and a 64 KiB stack below `0x7ffff000`
 (`kernel/src/m2/m3.rs:370-380`, `kernel/src/m2/m3.rs:1186-1195`). The profile excludes
 `milestone-m4` (the capability engine) and `process-memory` (heap growth)
@@ -685,3 +685,122 @@ physical layout at 2 GiB, all throughput and TLB costs, and the behaviour of any
 proposed code. Graphify MCP was not used; the draft's references were read
 directly from the worktree files at `7c32e6c7` and the review re-read the sections
 listed in the status line at `af7415df`.
+
+## 9. S3 plan: private-memory budget and weight pool (GOLF L01 R4a)
+
+Status: design addendum for review by K (kernel files, frame allocator,
+paging) and B (Security Floor). It implements nothing. Figures marked
+*derived* are computed from the pinned configuration and the reference engine
+source at `4f125857`; none is measured natively.
+
+### 9.1 Private-memory budget (Q5 justification)
+
+The reference engine (`experiments/ai/reference-forward/src/`) performs no heap
+allocation of its own: weights are borrowed BF16 slices (`decoder.rs`, `Bf16`),
+the tokenizer borrows one validated table (`tokenizer.rs`, `Tokenizer::new`),
+and every working buffer is caller-owned. The process therefore needs exactly
+the following private read-write memory for one request at the 1,024-token
+context bound (Qwen2.5-0.5B: hidden 896, 24 layers, 2 KV heads, head
+dimension 64, intermediate 4,864, vocabulary 151,936):
+
+| Item | Size | Basis |
+|---|---|---|
+| KV cache, f32, all layers | 25,165,824 B (24 MiB) | 24 × 2 × 2 × 64 × 1,024 × 4 B (`lib.rs`, `KvCache`) *derived* |
+| Decoder scratch per layer step | 73,216 B | (7 × 896 + 3 × 128 + (1,024 + 896) + 2 × 4,864) × 4 B, from `scratch_len` and the `take` order in `decoder.rs` *derived* |
+| Logits and staging | 1,215,488 B | 2 × 151,936 × 4 B (`decoder.rs`, `logits`) *derived* |
+| Tokenizer table, if held privately | 1,817,676 B | 1,032 + 12 × 151,387 merges (`tokenizer.rs`, layout check in `new`) *derived* |
+| Hidden state and token buffers | < 16 KiB | 896 × 4 B plus 2 × 1,024 × 4 B |
+| ELF image | at most 8 MiB − 128 KiB | today's bound `USER_QUOTA − 32` pages; the real figure is measured in R4c |
+| Stack | 64 KiB | current default mapping (`kernel/src/m2/m3.rs`, `STACK`) |
+
+Sum: about 27 MiB of data plus the image and stack, at most about 35 MiB.
+The proposed cap stays the owner's ceiling of 64 MiB (16,384 pages); the
+remaining about 29 MiB is headroom for measured image growth and allocator
+slack, not for a larger context. A larger context needs a new decision; the
+engine already refuses with `ContextLimit` instead of truncating. The
+tokenizer table should preferably travel inside the sealed artifact (read-only,
+shared), which removes 1.8 MiB from the private side; holding it privately also
+fits.
+
+### 9.2 Weight pool (Q2 technical resolution)
+
+The pinned file needs 241,235 frames (*derived*, section 1.3, L4). Two
+constraints decide the shape:
+
+1. `Frames<N>` (`crates/kernel-core/src/lib.rs`) indexes physical pages from
+   address 0 and allocates one page per linear scan. Growing `FRAME_COUNT` for
+   the AI profile would make 241,235 single-page allocations quadratic, which
+   is not usable under TCG, and would let ordinary allocations reach frames
+   above 1 GiB that have no kernel identity alias.
+2. The owner decision requires reuse of the existing allocator, separate
+   accounting, a hard quota sized to the artifact and no hardcoded physical
+   addresses.
+
+Proposal: a second instance of the same `Frames` type for weights only, with a
+page-index base, admitted through the same `admit` path from the validated
+firmware map for pages above the general pool, and reachable only through the
+artifact owner class. The general pool, `USER_QUOTA`, identity aliases and the
+256-table bound do not change. Weight allocation uses a bounded run allocator
+(one pass, contiguous or scattered pages, all-or-nothing) instead of per-page
+scans. The quota is `ceil(artifact_length / PAGE)` and is fixed when the
+artifact object is created; it replaces the phase-1 `ARTIFACT_QUOTA` shortcut.
+Metadata cost is the existing per-frame record for the weight instance only
+(about 9 MiB for 262,144 frames at the section 7 estimate; `size_of` is checked
+in R4b).
+
+QEMU profile: one new AI-only memory size (proposed 1,536 MiB, enough for the
+988 MB file, the 256 MiB general pool and metadata). `tools/run.py` today
+accepts only 128 and 256 MiB; every existing profile keeps its size. Whether
+q35 keeps all RAM of that guest below the 32-bit PCI hole, so that device BARs
+stay at or above `0x80000000`, is not verified; R4c checks it against the
+firmware map before any weight frame is admitted, and fails closed otherwise.
+
+Two kernel constraints from K's preliminary note on #957 bind R4c. First, the
+runner change that admits the new size needs its owner's review, and
+`tools/run.py` keeps refusing every other size. Second, M2 and later map the
+retained ranges beyond the first only below 2 GiB, and below 1 GiB with
+`native-smp` (the bounds from #939). The AI-only profile therefore excludes
+`native-smp` until K's follow-up on those bounds lands.
+
+### 9.3 Slices and negative tests
+
+- **R4a** (this section): budget and pool plan; K and B review.
+- **R4b** kernel-core, host-tested: based `Frames` instance, run allocator,
+  weight quota; tests for quota overrun, no fallback to the general pool, a
+  general allocation never landing in the weight pool, all-or-nothing failure
+  and generation reuse after release.
+- **R4c** kernel and runner: AI-only memory profile, admission of the weight
+  instance, profile-bound private cap of 16,384 pages for the authorised AI
+  principal only; `USER_QUOTA` unchanged for every other process.
+- **R4d** native negative cases in `native-ai-artifact`: weight-quota overrun,
+  private-cap overrun with an explicit error and no partial mapping, pool
+  exhaustion, reclamation on revocation and on process exit, and a
+  non-AI process still bounded by `USER_QUOTA`.
+
+B's conditions from the R4a review (#957, issuecomment-7550471747) bind the
+code slices; each slice also needs its own B exact-head review:
+
+- **B-R4-1 (authenticity, R4c):** the digest is verified over the bytes in the
+  weight frames that will be mapped; the AI process gets only a read-only,
+  non-executable mapping and only after verification; no writable alias of a
+  weight frame survives verification, including the kernel's temporary fill
+  mapping above the identity alias. Negative case: a frame changed after load
+  and before mapping is refused, not mapped.
+- **B-R4-2 (no data carry-over, R4b/R4d):** private pages are zero when they
+  pass to the next owner after exit or revocation, and the tail of the last
+  weight page beyond `artifact_length` is zero. One host test and one native
+  check.
+- **B-R4-3 (revocation, R4d):** every mapping of the weight frames is removed
+  before the frames return to the weight pool, and a later access faults.
+  Single-CPU while `native-smp` is excluded; SMP later needs a TLB-shootdown
+  case and a new B review.
+- **B-R4-4 (separation, R4b):** weight frames never enter a general,
+  DMA-capable or driver allocation, and the artifact owner class never draws
+  from the general pool; R4b adds a test that no DMA buffer comes from the
+  weight instance.
+- **B-R4-5 (scope, R4c):** the AI-only profile adds no network, block or
+  launch grant to the AI principal, and `tools/run.py` keeps refusing every
+  other memory size.
+
+Not verified here: native memory figures, the q35 layout at 1,536 MiB, the
+weight-instance metadata size and TCG run time of a 241,235-frame fill.

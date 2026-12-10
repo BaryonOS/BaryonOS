@@ -17,7 +17,7 @@ mod tpm_probe;
 
 use boot_protocol::{
     acpi::{AcpiHandoff, HANDOFF_OFFSET, SOURCE_ACPI_10, SOURCE_ACPI_20},
-    BootInfo, ABI_MAJOR, ABI_MINOR, ADDRESS_LIMIT, KERNEL_LEN, KERNEL_START, MAGIC, MAP_LIMIT,
+    BootInfo, ABI_MAJOR, ABI_MINOR, ALLOCATION_LIMIT, KERNEL_LEN, LOADER_LIMIT, KERNEL_START, MAGIC, MAP_LIMIT,
     PAGE_SIZE, STACK_LEN,
 };
 use core::{
@@ -134,7 +134,7 @@ impl Firmware {
         let length = (pages as u64)
             .checked_mul(PAGE_SIZE)
             .ok_or(b"ALLOC_RANGE" as Failure)?;
-        let mut base = address.unwrap_or(ADDRESS_LIMIT - 1);
+        let mut base = address.unwrap_or(ALLOCATION_LIMIT - 1);
         let allocation = if address.is_some() {
             efi::ALLOCATE_ADDRESS
         } else {
@@ -144,7 +144,7 @@ impl Firmware {
         let status =
             unsafe { (self.services().allocate_pages)(allocation, kind, pages, &mut base) };
         if status != efi::Status::SUCCESS {
-            self.diagnose_allocation(status, address.unwrap_or(ADDRESS_LIMIT - 1), length, kind);
+            self.diagnose_allocation(status, address.unwrap_or(ALLOCATION_LIMIT - 1), length, kind);
             return Err(if address.is_some() {
                 b"KERNEL_RESERVATION"
             } else {
@@ -155,7 +155,7 @@ impl Firmware {
             || !base.is_multiple_of(PAGE_SIZE)
             || base
                 .checked_add(length)
-                .filter(|end| *end <= ADDRESS_LIMIT)
+                .filter(|end| *end <= ALLOCATION_LIMIT)
                 .is_none()
             || address.is_some_and(|wanted| wanted != base)
         {
@@ -255,7 +255,7 @@ impl Firmware {
                 .checked_add(li.image_size)
                 .ok_or(b"IMAGE_RANGE" as Failure)?,
         )?;
-        if base == 0 || end > ADDRESS_LIMIT || end <= base {
+        if base == 0 || end > LOADER_LIMIT || end <= base {
             return Err(b"IMAGE_RANGE");
         }
         Ok((li.device_handle, base, end - base))

@@ -8,6 +8,11 @@ pub mod client;
 
 pub const TAG: u64 = 0x5355_5246_4143_0001;
 pub const VERSION: u16 = 1;
+/// Opt-in batched commit replies: `Commit.arg0 = 1` defers a tile's reply.
+/// `Info` stays version 1 in both directions.
+pub const BATCH_VERSION: u16 = 2;
+/// Blit transactions per batch, the closing tile included.
+pub const BATCH_MAX_TILES: usize = 4;
 pub const HEADER: usize = 48;
 pub const CHUNK: usize = 208;
 pub const TILE_BYTES: usize = 1024;
@@ -69,9 +74,12 @@ pub struct Header {
 }
 impl Header {
     pub fn encode(self) -> [u8; HEADER] {
+        self.encode_version(VERSION)
+    }
+    pub fn encode_version(self, version: u16) -> [u8; HEADER] {
         let mut bytes = [0; HEADER];
         bytes[..4].copy_from_slice(b"SUR1");
-        bytes[4..6].copy_from_slice(&VERSION.to_le_bytes());
+        bytes[4..6].copy_from_slice(&version.to_le_bytes());
         bytes[6..8].copy_from_slice(&(self.operation as u16).to_le_bytes());
         for (at, value) in [
             (8, self.request),
@@ -85,12 +93,21 @@ impl Header {
         bytes[44..48].copy_from_slice(&self.arg1.to_le_bytes());
         bytes
     }
+    /// Version 1 only, as before batching.
     pub fn decode(bytes: &[u8]) -> Result<Self, Error> {
-        if bytes.len() < HEADER
-            || bytes.len() > MAX_MESSAGE
-            || &bytes[..4] != b"SUR1"
-            || u16at(bytes, 4) != VERSION
-        {
+        Self::decode_inner(bytes, VERSION).map(|(header, _)| header)
+    }
+    /// Version 1 or 2 with the message's version. Version 2 refuses `Info`
+    /// and leaves `Commit.arg0` to the receiver's batch rules.
+    pub fn decode_versioned(bytes: &[u8]) -> Result<(Self, u16), Error> {
+        Self::decode_inner(bytes, BATCH_VERSION)
+    }
+    fn decode_inner(bytes: &[u8], max_version: u16) -> Result<(Self, u16), Error> {
+        if bytes.len() < HEADER || bytes.len() > MAX_MESSAGE || &bytes[..4] != b"SUR1" {
+            return Err(Error::Malformed);
+        }
+        let version = u16at(bytes, 4);
+        if !(VERSION..=max_version).contains(&version) {
             return Err(Error::Malformed);
         }
         let operation = match u16at(bytes, 6) {
@@ -116,7 +133,8 @@ impl Header {
         }
         let valid = match operation {
             Operation::Info => {
-                bytes.len() == HEADER
+                version == VERSION
+                    && bytes.len() == HEADER
                     && header.frame == 0
                     && header.tile == 0
                     && header.arg0 == 0
@@ -139,13 +157,16 @@ impl Header {
                     && bytes.len() == HEADER + header.arg1 as usize
             }
             Operation::Commit => {
-                bytes.len() == HEADER && header.frame != 0 && header.arg0 == 0 && header.arg1 == 0
+                bytes.len() == HEADER
+                    && header.frame != 0
+                    && (header.arg0 == 0 || version == BATCH_VERSION)
+                    && header.arg1 == 0
             }
         };
         if !valid {
             return Err(Error::Malformed);
         }
-        Ok(header)
+        Ok((header, version))
     }
 }
 
@@ -236,20 +257,25 @@ impl Reply {
         &self.bytes[..self.length]
     }
     pub fn decode(bytes: &[u8], expected: Header) -> Result<Self, Error> {
+        Self::decode_version(bytes, expected, VERSION)
+    }
+    /// Requires `version` at bytes 4..6, except an `Info` reply, which is
+    /// always version 1.
+    pub fn decode_version(bytes: &[u8], expected: Header, version: u16) -> Result<Self, Error> {
         if !matches!(
             expected.operation,
             Operation::Info | Operation::Commit | Operation::Retain
         ) {
             return Err(Error::Malformed);
         }
-        let length = if expected.operation == Operation::Info {
-            80
+        let (length, version) = if expected.operation == Operation::Info {
+            (80, VERSION)
         } else {
-            HEADER
+            (HEADER, version)
         };
         if bytes.len() != length
             || &bytes[..4] != b"SUR1"
-            || u16at(bytes, 4) != VERSION
+            || u16at(bytes, 4) != version
             || u16at(bytes, 6) != (expected.operation as u16 | REPLY)
             || u64at(bytes, 8) != expected.request
             || u64at(bytes, 16) != expected.epoch
@@ -346,9 +372,19 @@ impl Reply {
     }
 }
 
-fn reply(header: Header, result: Result<u32, Error>, geometry: Option<Geometry>) -> Reply {
+fn reply(
+    header: Header,
+    version: u16,
+    result: Result<u32, Error>,
+    geometry: Option<Geometry>,
+) -> Reply {
+    let version = if header.operation == Operation::Info {
+        VERSION
+    } else {
+        version
+    };
     let mut bytes = [0; 80];
-    bytes[..HEADER].copy_from_slice(&header.encode());
+    bytes[..HEADER].copy_from_slice(&header.encode_version(version));
     bytes[6..8].copy_from_slice(&(header.operation as u16 | REPLY).to_le_bytes());
     let (status, pixels) = match result {
         Ok(pixels) => (0, pixels),
@@ -384,6 +420,8 @@ pub struct CommitReady {
     epoch: u64,
     frame: u64,
     tile: u64,
+    /// Decided from the validated header in `accept`, never re-derived.
+    deferred: bool,
 }
 pub enum Action {
     Staged,
@@ -413,6 +451,14 @@ pub struct Receiver {
     full_sync_required: bool,
     full_sync_after: u64,
     frame_has_retain: bool,
+    /// Accepts version 2; only batch-capable adapters construct this.
+    batch: bool,
+    /// The epoch's version, fixed by the first accepted Begin/SolidBegin/Retain; 0 = open.
+    version: u16,
+    /// Deferred tiles of the open batch (at most `BATCH_MAX_TILES - 1`).
+    deferred: u32,
+    /// Pixels of the deferred tiles (at most 768).
+    batch_pixels: u32,
 }
 impl Receiver {
     pub fn new(peer: u64, geometry: Geometry, timeout: u64) -> Result<Self, Error> {
@@ -439,6 +485,10 @@ impl Receiver {
             full_sync_required: true,
             full_sync_after: 0,
             frame_has_retain: false,
+            batch: false,
+            version: 0,
+            deferred: 0,
+            batch_pixels: 0,
         })
     }
     /// Opt in only when the adapter preserves this peer's private backing
@@ -447,6 +497,36 @@ impl Receiver {
         let mut receiver = Self::new(peer, geometry, timeout)?;
         receiver.retained = true;
         Ok(receiver)
+    }
+    /// `new_retained` that also accepts SUR1 version 2 (batched commit
+    /// replies). The version is fixed per epoch; version-1 peers are unchanged.
+    pub fn new_retained_batched(
+        peer: u64,
+        geometry: Geometry,
+        timeout: u64,
+    ) -> Result<Self, Error> {
+        let mut receiver = Self::new_retained(peer, geometry, timeout)?;
+        receiver.batch = true;
+        Ok(receiver)
+    }
+    pub fn is_closed(&self) -> bool {
+        self.closed
+    }
+    /// A version-2 message in a version-1 epoch is undecodable, as at a
+    /// receiver that is not batch-capable.
+    fn decode(&self, bytes: &[u8]) -> Result<(Header, u16), Error> {
+        let (header, version) =
+            Header::decode_inner(bytes, if self.batch { BATCH_VERSION } else { VERSION })?;
+        if self.version == VERSION && version == BATCH_VERSION {
+            return Err(Error::Malformed);
+        }
+        Ok((header, version))
+    }
+    /// The first error reply of a version-2 epoch ends it (I3).
+    fn retire_batched(&mut self) {
+        if self.version == BATCH_VERSION {
+            self.retire();
+        }
     }
     pub fn retained_base(&self) -> Option<u64> {
         (self.retained && !self.closed && self.retained_base != 0).then_some(self.retained_base)
@@ -509,6 +589,8 @@ impl Receiver {
     pub fn retire(&mut self) {
         self.invalidate_retained();
         self.clear();
+        self.deferred = 0;
+        self.batch_pixels = 0;
         self.closed = true;
     }
     pub fn completed_frame(&self) -> Option<u64> {
@@ -537,16 +619,19 @@ impl Receiver {
                 self.invalidate_retained();
                 self.last_rejected = stage.header.request;
                 self.clear();
-                return Ok(Some(reply(
+                let timeout = reply(
                     Header {
                         operation: Operation::Commit,
                         arg0: 0,
                         arg1: 0,
                         ..stage.header
                     },
+                    self.version,
                     Err(Error::Timeout),
                     None,
-                )));
+                );
+                self.retire_batched();
+                return Ok(Some(timeout));
             }
         }
         Ok(None)
@@ -559,7 +644,7 @@ impl Receiver {
         if sender != self.peer || self.closed {
             return None;
         }
-        let mut header = Header::decode(bytes).ok()?;
+        let (mut header, version) = self.decode(bytes).ok()?;
         if header.epoch != self.geometry.epoch || header.request <= self.last_rejected {
             return None;
         }
@@ -581,12 +666,20 @@ impl Receiver {
             header.arg0 = 0;
             header.arg1 = 0;
         }
-        Some(reply(header, Err(error), None))
+        // Before the version is fixed, the refused message's version.
+        let version = if self.version == 0 {
+            version
+        } else {
+            self.version
+        };
+        let refusal = reply(header, version, Err(error), None);
+        self.retire_batched();
+        Some(refusal)
     }
     pub fn accept(&mut self, sender: u64, now: u64, bytes: &[u8]) -> Result<Action, Error> {
         let result = self.accept_inner(sender, now, bytes);
         if result.is_err() && sender == self.peer && !self.closed {
-            if let Ok(header) = Header::decode(bytes) {
+            if let Ok((header, _)) = self.decode(bytes) {
                 if header.epoch == self.geometry.epoch {
                     self.invalidate_retained();
                 }
@@ -609,21 +702,41 @@ impl Receiver {
             self.clear();
             return Err(Error::Timeout);
         }
-        let header = Header::decode(bytes)?;
+        let (header, version) = self.decode(bytes)?;
         if header.epoch != self.geometry.epoch {
             return Err(Error::Epoch);
+        }
+        if header.operation != Operation::Info
+            && self.version == BATCH_VERSION
+            && version == VERSION
+        {
+            return Err(Error::Malformed);
         }
         match header.operation {
             Operation::Info | Operation::Begin | Operation::SolidBegin | Operation::Retain => {
                 if self.stage.is_some() {
                     return Err(Error::Busy);
                 }
+                // A batch never spans frames and admits only blit transactions.
+                if self.deferred != 0 {
+                    if matches!(header.operation, Operation::Info | Operation::Retain) {
+                        return Err(Error::Busy);
+                    }
+                    if header.frame != self.frame {
+                        return Err(Error::Grid);
+                    }
+                }
                 if header.request <= self.last_request {
                     return Err(Error::Replay);
                 }
                 if header.operation == Operation::Info {
                     self.last_request = header.request;
-                    return Ok(Action::Info(reply(header, Ok(0), Some(self.geometry))));
+                    return Ok(Action::Info(reply(
+                        header,
+                        VERSION,
+                        Ok(0),
+                        Some(self.geometry),
+                    )));
                 }
                 self.position(header)?;
                 if header.operation == Operation::Retain {
@@ -650,7 +763,15 @@ impl Receiver {
                     self.next_tile = end;
                     self.frame_has_retain = true;
                     self.finish_frame();
-                    return Ok(Action::Retain(reply(header, Ok(header.arg0), None)));
+                    if self.version == 0 {
+                        self.version = version;
+                    }
+                    return Ok(Action::Retain(reply(
+                        header,
+                        self.version,
+                        Ok(header.arg0),
+                        None,
+                    )));
                 }
                 if header.operation == Operation::SolidBegin && !self.retained {
                     return Err(Error::Access);
@@ -676,6 +797,9 @@ impl Receiver {
                     }
                 }
                 self.last_request = header.request;
+                if self.version == 0 {
+                    self.version = version;
+                }
                 self.stage = Some(Stage {
                     header,
                     rectangle,
@@ -710,6 +834,18 @@ impl Receiver {
                     stage.received += count;
                     return Ok(Action::Staged);
                 }
+                // Batch checks precede the token, so a refused deferred
+                // Commit never reaches the blit callback.
+                let deferred = match header.arg0 {
+                    0 => false,
+                    1 if self.version != BATCH_VERSION => return Err(Error::Malformed),
+                    1 if header.tile + 1 == self.geometry.tiles() => return Err(Error::Grid),
+                    1 if self.deferred as usize >= BATCH_MAX_TILES - 1 => {
+                        return Err(Error::Length)
+                    }
+                    1 => true,
+                    _ => return Err(Error::Malformed),
+                };
                 if stage.received != stage.length {
                     return Err(Error::Length);
                 }
@@ -727,6 +863,7 @@ impl Receiver {
                     epoch: header.epoch,
                     frame: header.frame,
                     tile: header.tile,
+                    deferred,
                 }))
             }
         }
@@ -741,6 +878,22 @@ impl Receiver {
         now: u64,
         blit: impl FnOnce(Rectangle, &[u8]) -> Result<(), E>,
     ) -> Result<Reply, Error> {
+        // A deferred tile has no reply; only `commit_batched` may complete it.
+        if token.deferred {
+            self.invalidate_retained();
+            return Err(Error::Token);
+        }
+        self.commit_batched(token, now, blit)?.ok_or(Error::Token)
+    }
+    /// `commit_with` for batch-capable adapters. `Ok(None)` means a deferred
+    /// tile was blitted and counted; the adapter sends nothing for it. Every
+    /// error reply of a version-2 epoch retires the receiver.
+    pub fn commit_batched<E>(
+        &mut self,
+        token: CommitReady,
+        now: u64,
+        blit: impl FnOnce(Rectangle, &[u8]) -> Result<(), E>,
+    ) -> Result<Option<Reply>, Error> {
         let result = self.commit_inner(token, now, blit);
         if result.is_err() {
             self.invalidate_retained();
@@ -752,7 +905,7 @@ impl Receiver {
         token: CommitReady,
         now: u64,
         blit: impl FnOnce(Rectangle, &[u8]) -> Result<(), E>,
-    ) -> Result<Reply, Error> {
+    ) -> Result<Option<Reply>, Error> {
         if self.closed {
             return Err(Error::Closed);
         }
@@ -779,21 +932,33 @@ impl Receiver {
                 ..stage.header
             };
             self.clear();
-            return Ok(reply(header, Err(Error::Timeout), None));
+            let timeout = reply(header, self.version, Err(Error::Timeout), None);
+            self.retire_batched();
+            return Ok(Some(timeout));
         }
         if self.retained && self.full_sync_required && stage.header.frame <= self.full_sync_after {
             self.clear();
-            return Ok(reply(
+            let grid = reply(
                 Header {
                     operation: Operation::Commit,
                     arg0: 0,
                     arg1: 0,
                     ..stage.header
                 },
+                self.version,
                 Err(Error::Grid),
                 None,
-            ));
+            );
+            self.retire_batched();
+            return Ok(Some(grid));
         }
+        // Checked before the blit; both grow only after it returned Ok.
+        let pixels = stage.length as u32 / 4;
+        let batch_pixels = self
+            .batch_pixels
+            .checked_add(pixels)
+            .ok_or(Error::Exhausted)?;
+        let deferred = self.deferred.checked_add(1).ok_or(Error::Exhausted)?;
         let global = Rectangle {
             x: self.geometry.assigned.x + stage.rectangle.x,
             y: self.geometry.assigned.y + stage.rectangle.y,
@@ -804,12 +969,20 @@ impl Receiver {
             self.changed_since_base[tile / 64] |= 1u64 << (tile % 64);
         }
         let result = blit(global, &self.pixels[..stage.length])
-            .map(|()| stage.length as u32 / 4)
+            .map(|()| batch_pixels)
             .map_err(|_| Error::Blit);
         if result.is_ok() {
             self.frame = stage.header.frame;
             self.next_tile = stage.header.tile.checked_add(1).ok_or(Error::Exhausted)?;
             self.finish_frame();
+            if token.deferred {
+                self.deferred = deferred;
+                self.batch_pixels = batch_pixels;
+                self.clear();
+                return Ok(None);
+            }
+            self.deferred = 0;
+            self.batch_pixels = 0;
         } else {
             self.invalidate_retained();
         }
@@ -820,6 +993,10 @@ impl Receiver {
             ..stage.header
         };
         self.clear();
-        Ok(reply(header, result, None))
+        let response = reply(header, self.version, result, None);
+        if result.is_err() {
+            self.retire_batched();
+        }
+        Ok(Some(response))
     }
 }

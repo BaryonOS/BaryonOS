@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "612398cc09385d4d42e72ebe991e102fd75044cf",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "s/catalog-v2-w2-activation",
+  "task": "S09 catalog v2 W2 upgrade-commit activation design note (S09-CATALOG-V2 3.3)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Design note only: W2 lands with the v1-to-v2 upgrade commit disabled outside the test profile; activation needs A1 (every supported rollback build carries the I1 future-version guard, via the B03 anti-rollback floor), A2 native U2/U3 crash evidence, A3 user meaning of a future-version Corrupt, A4 a real owner ID from the 32-byte BIND, and A5 P03 recovery of the same owner ID. No code, test or criterion changes; S09 acceptance remains open."
+}

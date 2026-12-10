@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "999edf78e03729201c1c41f7c75a346b39412293",
+  "assessment_basis": "parent_commit",
+  "branch": "r/vmfr-ram-option-20261209",
+  "task": "VM-FR probe: pinned --memory-mib {2048,8192} option for the hosted at least 2 GiB gate case (B condition 4 on #939)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. tools/run_vm_fr.py gains a pinned --memory-mib option (2048 or 8192, default 8192); any other size fails closed and the report records the size used, so the at least 2 GiB VM-FR case runs the same machine shape without a local edit. Tooling only; the hosted 2 GiB run is not part of this change and no criterion is claimed. R01, R02 and R03 stay open.",
+  "criteria": [
+    "R01",
+    "R02",
+    "R03"
+  ]
+}

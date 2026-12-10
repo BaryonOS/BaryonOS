@@ -291,7 +291,10 @@ impl Rights {
     /// L01: fill one artifact generation and seal it; manifest-only, never
     /// held with `ARTIFACT_MAP` or `ARTIFACT_VERIFY` by one process.
     pub const ARTIFACT_FILL: Self = Self(1 << 20);
-    pub const KNOWN_MASK: u64 = (1 << 21) - 1;
+    /// H03-T3b: audio output transport; manifest-only, ring-3 audio broker
+    /// only, never delegable.
+    pub const AUDIO: Self = Self(1 << 21);
+    pub const KNOWN_MASK: u64 = (1 << 22) - 1;
 
     pub const fn from_bits(bits: u64) -> Result<Self, Error> {
         if bits & !Self::KNOWN_MASK != 0 {
