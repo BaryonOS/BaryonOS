@@ -71,7 +71,12 @@ kernel-authenticated sender as owner, no caller-supplied reply handle, and
 tokens bound to owner and service epoch. The owner is the
 kernel-authenticated process identity of the calling consumer instance; a
 restarted consumer is a new owner and cannot use tokens of the previous
-instance. Constructing a token value grants nothing.
+instance. Constructing a token value grants nothing. Only the supervisor
+that starts a consumer changes the owner set: `register` admits a new
+instance identity, and `unregister` (the exit notice) sends `close_notify` on
+that instance's open links and retires all its tokens before a successor is
+served. Until the native binding has that supervisor endpoint, the owner set
+is the boot roster and a consumer restart requires a TLS1 restart.
 
 `peer_record` identifies exactly one authorised peer. The issuing pairing
 authority assigns it, keeps it stable across key rotation (rotation advances

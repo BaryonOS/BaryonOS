@@ -150,6 +150,10 @@ struct Policy {
     destination: Destination,
     rights: Rights,
     deadline: u64,
+    /// Helper subgrant (ADR-NET-ISSUER-20261125 decision 2A): the exact parent
+    /// grant. `revoke` clears every child with its parent, and a child's
+    /// deadline never exceeds the parent's, so no child outlives its parent.
+    parent: Option<Grant>,
 }
 
 #[derive(Clone, Copy)]
@@ -364,6 +368,57 @@ impl<'a> Broker<'a> {
         if deadline <= ticks || deadline - ticks > MAX_TIMEOUT_TICKS {
             return Err(Error::InvalidDeadline);
         }
+        self.issue(Policy {
+            caller,
+            destination,
+            rights,
+            deadline,
+            parent: None,
+        })
+    }
+
+    /// Decision 2A: only the policy authority issues a helper child grant.
+    /// The child keeps the parent's exact destination, at most its rights and
+    /// deadline, and depth one; it never evicts another grant.
+    pub fn subgrant(
+        &mut self,
+        authority: &PolicyAuthority,
+        parent: Grant,
+        helper: Caller,
+        rights: Rights,
+        deadline: u64,
+        ticks: u64,
+    ) -> Result<Grant, Error> {
+        self.authority(authority)?;
+        self.caller(helper)?;
+        self.observe(ticks)?;
+        if parent.instance != self.instance.instance {
+            return Err(Error::StaleGrant);
+        }
+        let slot = self.grants.get(parent.slot).ok_or(Error::StaleGrant)?;
+        let policy = slot
+            .policy
+            .filter(|_| slot.generation == parent.generation)
+            .ok_or(Error::StaleGrant)?;
+        if policy.parent.is_some()
+            || helper.subject == policy.caller.subject
+            || !(policy.rights == Rights::Both || policy.rights == rights)
+        {
+            return Err(Error::Denied);
+        }
+        if deadline <= ticks || deadline > policy.deadline {
+            return Err(Error::InvalidDeadline);
+        }
+        self.issue(Policy {
+            caller: helper,
+            destination: policy.destination,
+            rights,
+            deadline,
+            parent: Some(parent),
+        })
+    }
+
+    fn issue(&mut self, policy: Policy) -> Result<Grant, Error> {
         let index = self
             .grants
             .iter()
@@ -377,12 +432,7 @@ impl<'a> Broker<'a> {
             })?;
         let slot = &mut self.grants[index];
         slot.generation += 1;
-        slot.policy = Some(Policy {
-            caller,
-            destination,
-            rights,
-            deadline,
-        });
+        slot.policy = Some(policy);
         Ok(Grant {
             instance: self.instance.instance,
             slot: index,
@@ -399,12 +449,24 @@ impl<'a> Broker<'a> {
         if slot.generation != grant.generation || slot.policy.is_none() {
             return Err(Error::StaleGrant);
         }
-        // Local revocation linearizes here. Fence before any backend cleanup.
+        // Local revocation linearizes here, children included. Fence before
+        // any backend cleanup.
         slot.policy = None;
+        let mut cut = [false; MAX_GRANTS];
+        cut[grant.slot] = true;
+        for (index, slot) in self.grants.iter_mut().enumerate() {
+            if slot
+                .policy
+                .is_some_and(|policy| policy.parent == Some(grant))
+            {
+                slot.policy = None;
+                cut[index] = true;
+            }
+        }
         if self
             .sockets
             .iter()
-            .any(|slot| slot.session.is_some_and(|session| session.grant == grant))
+            .any(|slot| slot.session.is_some_and(|session| cut[session.grant.slot]))
         {
             self.fence(Quarantine::Revoked)?;
         }

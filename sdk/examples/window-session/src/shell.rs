@@ -1,23 +1,49 @@
 //! Compositor-owned navigation for the disposable VM. No account service,
-//! keyring unlock, device authentication or kernel capability is fabricated.
-use crate::session::{Account, AccountId, SessionFlow, UnavailableBroker};
+//! keyring unlock, device authentication or kernel capability is fabricated:
+//! sign-in is decided only by an [`AuthBroker`] reply and ticket, and a profile
+//! is created only by one [`ProfileEnrolment::create`] call. Natively both are
+//! the fail-closed defaults until Specialist B's trusted adapters exist.
+use crate::apps::{Launch, APP_SLOTS};
+use crate::session::{
+    Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply,
+    Error as FlowError, SessionFlow, UnavailableBroker, MAX_PASSWORD_BYTES,
+};
+use core::fmt::Write as _;
+use nieuw_os_graphics::theme::{Palette, ORBITAAL_DARK};
+use nieuw_os_graphics::tokens::dark;
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect, Size, Weight};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+use zeroize::Zeroize;
 
-// Trusted dock roles on main's dark desktop; contrast is computed in tests.
-pub const DOCK_BAR: u32 = 0xf2f1ec;
-pub const DOCK_HOVER: u32 = 0xe3ede8;
-pub const DOCK_ACTIVE: u32 = 0xffffff;
-pub const DOCK_TEXT: u32 = 0x20262d;
-pub const DOCK_ICON: u32 = 0x30434b;
-pub const DOCK_ACCENT: u32 = 0x14655e;
-pub const DOCK_MARKER: u32 = 0x5c6570;
+/// Orbitaal dark (default) roles of the trusted shell.
+const P: Palette = ORBITAAL_DARK;
+/// Opaque `0xRRGGBB` of an Orbitaal token that has no `Palette` field.
+const fn opaque(argb: u32) -> u32 {
+    argb & 0x00ff_ffff
+}
+/// Raised trusted surface: unfocused controls and the active dock button.
+const RAISED: u32 = opaque(dark::COLOR_SURFACE_RAISED);
+// Trusted dock roles on the Orbitaal dark desktop; contrast is computed in tests.
+/// Opaque dock glass: the reduced-transparency path and the fallback until the
+/// compositor has a Frost backdrop (`Scene::refresh_frost`).
+pub const DOCK_BAR: u32 = opaque(dark::transparency_opaque::MATERIAL_GLASS);
+pub const DOCK_HOVER: u32 = P.accent_soft;
+pub const DOCK_ACTIVE: u32 = RAISED;
+pub const DOCK_TEXT: u32 = P.text;
+pub const DOCK_ICON: u32 = P.muted;
+pub const DOCK_ACCENT: u32 = P.accent;
+pub const DOCK_MARKER: u32 = opaque(dark::COLOR_LINE_STRONG);
 /// Dock buttons: logical x, width, label, icon and index (0, 1 windows; 2 search).
 pub const DOCK_ITEMS: [(i32, u32, &str, Icon, usize); 3] = [
     (16, 152, "Zoeken", Icon::Search, 2),
     (188, 152, "Materiaal", Icon::Folder, 0),
     (360, 172, "Rekenmachine", Icon::Apps, 1),
 ];
+/// Icon-only launcher button: logical x and width. It ends before the
+/// Systeem hit region at the smallest supported width (800 - 180).
+pub const DOCK_LAUNCHER: (i32, u32) = (552, 48);
+/// The native runner reads `page() as u64` as its SHELL number: append new
+/// variants at the end so existing discriminants never change.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Page {
     Lock,
@@ -29,7 +55,141 @@ pub enum Page {
     Settings,
     Session,
     Capability,
+    // First-use profile creation (FR-S01), in step order.
+    Welcome,
+    Language,
+    ProfileName,
+    Password,
+    Storage,
+    Summary,
+    // App launcher (S2): Super+A or the dock button.
+    Launcher,
 }
+const fn onboarding(page: Page) -> bool {
+    matches!(
+        page,
+        Page::Welcome
+            | Page::Language
+            | Page::ProfileName
+            | Page::Password
+            | Page::Storage
+            | Page::Summary
+    )
+}
+/// A local profile the trusted account adapter lists on the Users page.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LocalProfile {
+    pub id: AccountId,
+    pub name: &'static str,
+}
+// shortcut: the Users page lists at most three profiles; add scrolling when more are supported.
+pub const MAX_LISTED_PROFILES: usize = 3;
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EnrolFailure {
+    /// No enrolment service is connected.
+    Unavailable,
+    /// The service refused or failed; nothing was created.
+    Rejected,
+}
+/// PROVISIONAL: stands in for Specialist B's trusted enrolment service until
+/// its interface is confirmed. Implement only at the trusted adapter. The
+/// shell persists nothing itself and calls `create` once per confirmed
+/// summary. `create` must create the profile atomically or not at all and
+/// must not retain `secret`. A returned id is not a sign-in: the session is
+/// still opened only through [`AuthBroker`].
+pub trait ProfileEnrolment {
+    fn create(&mut self, name: &str, secret: &[u8]) -> Result<AccountId, EnrolFailure>;
+}
+/// Fail-closed native default until the enrolment service exists.
+pub struct UnavailableEnrolment;
+impl ProfileEnrolment for UnavailableEnrolment {
+    fn create(&mut self, _: &str, _: &[u8]) -> Result<AccountId, EnrolFailure> {
+        Err(EnrolFailure::Unavailable)
+    }
+}
+/// Assistive-technology kind of a text-field control.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Field<'a> {
+    Text(&'a str),
+    /// A secret: its value and length are never exposed.
+    Secure {
+        filled: bool,
+    },
+}
+/// Fixed-capacity UTF-8 text whose cleared bytes are zeroized.
+struct TextBuf<const N: usize> {
+    bytes: [u8; N],
+    len: usize,
+}
+impl<const N: usize> TextBuf<N> {
+    const fn new() -> Self {
+        Self {
+            bytes: [0; N],
+            len: 0,
+        }
+    }
+    fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("")
+    }
+    fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+    fn clear(&mut self) {
+        self.bytes.zeroize();
+        self.len = 0;
+    }
+    fn set(&mut self, text: &str) {
+        self.clear();
+        let _ = self.write_str(text);
+    }
+    /// One key of text entry: Backspace or a typed ASCII byte.
+    fn edit(&mut self, backspace: bool, byte: Option<u8>) {
+        if backspace {
+            self.pop();
+        } else if let Some(byte) = byte {
+            let _ = self.write_char(char::from(byte));
+        }
+    }
+    /// Removes the last character, including UTF-8 continuation bytes.
+    fn pop(&mut self) {
+        while self.len > 0 {
+            self.len -= 1;
+            let byte = core::mem::take(&mut self.bytes[self.len]);
+            if byte & 0xc0 != 0x80 {
+                break;
+            }
+        }
+    }
+}
+impl<const N: usize> core::fmt::Write for TextBuf<N> {
+    /// Truncates at a character boundary instead of failing.
+    fn write_str(&mut self, text: &str) -> core::fmt::Result {
+        for ch in text.chars() {
+            let end = self.len + ch.len_utf8();
+            if end > N {
+                break;
+            }
+            ch.encode_utf8(&mut self.bytes[self.len..end]);
+            self.len = end;
+        }
+        Ok(())
+    }
+}
+impl<const N: usize> Drop for TextBuf<N> {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
+const CAPABILITY_LINES: [&str; 4] = [
+    "Programma: Materiaal",
+    "Materiaal: gekozen document",
+    "Handeling: lezen · bestemming: dit apparaat",
+    "Duur: deze handeling · later intrekbaar",
+];
+const STORAGE_LINE: &str = "Opslag: lokaal op dit apparaat";
+const LANGUAGE_LINE: &str = "Taal: Nederlands";
+const INPUT_LINE: &str = "Bediening: toetsenbord en muis";
+const UNAVAILABLE: &str = "Aanmelden is nu niet beschikbaar.";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     None,
@@ -68,38 +228,88 @@ pub struct Control {
     action: u8,
 }
 
-pub struct Shell {
+pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     flow: SessionFlow,
+    broker: B,
+    enrolment: E,
+    accounts: &'static [LocalProfile],
+    now_ms: u64,
     page: Page,
     focus: usize,
     query: [u8; 64],
     query_len: usize,
-    notice: &'static str,
+    notice: TextBuf<96>,
+    /// The notice is the lockout countdown and follows `advance_time`.
+    countdown: bool,
     pressed: Option<u8>,
+    /// Key whose press activated a control; its auto-repeats are consumed
+    /// until the next press, so they cannot type into the next page's field.
+    activator: Option<PhysicalKey>,
     pub hidden: [bool; 2],
     pub reduced_motion: bool,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
     super_chord: bool,
+    // Onboarding input; held only in memory until the single create call.
+    name: TextBuf<32>,
+    secret: TextBuf<MAX_PASSWORD_BYTES>,
+    confirm: TextBuf<MAX_PASSWORD_BYTES>,
+    summary: TextBuf<48>,
 }
 impl Shell {
+    /// Native shell: no broker, no enrolment service and no listed profiles.
     pub fn new(preview: bool) -> Self {
+        Self::with_services(preview, UnavailableBroker, UnavailableEnrolment, &[])
+    }
+}
+impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
+    /// `broker` and `enrolment` must be trusted adapters (see their traits).
+    pub fn with_services(
+        preview: bool,
+        broker: B,
+        enrolment: E,
+        accounts: &'static [LocalProfile],
+    ) -> Self {
         Self {
             flow: SessionFlow::new(),
+            broker,
+            enrolment,
+            accounts,
+            now_ms: 0,
             page: if preview { Page::Lock } else { Page::Desktop },
             focus: 0,
             query: [0; 64],
             query_len: 0,
-            notice: "",
+            notice: TextBuf::new(),
+            countdown: false,
             pressed: None,
+            activator: None,
             hidden: [false; 2],
             reduced_motion: true,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
             super_chord: false,
+            name: TextBuf::new(),
+            secret: TextBuf::new(),
+            confirm: TextBuf::new(),
+            summary: TextBuf::new(),
         }
+    }
+    pub fn broker(&self) -> &B {
+        &self.broker
+    }
+    pub fn enrolment(&self) -> &E {
+        &self.enrolment
+    }
+    /// The pending broker request, for the adapter to correlate its reply.
+    pub fn auth_request(&self) -> Option<AuthRequest> {
+        self.flow.pending_request()
+    }
+    /// Secret bytes the UI currently holds (sign-in and onboarding entry).
+    pub fn held_secret_bytes(&self) -> usize {
+        self.flow.password_len() + self.secret.len + self.confirm.len
     }
     pub const fn page(&self) -> Page {
         self.page
@@ -116,8 +326,63 @@ impl Shell {
         self.clock_valid
     }
     /// Status line of the current page; empty when there is none.
-    pub const fn notice(&self) -> &'static str {
-        self.notice
+    pub fn notice(&self) -> &str {
+        self.notice.as_str()
+    }
+    /// Read-only information lines of the current page, as drawn.
+    pub fn lines(&self) -> [&str; 4] {
+        match self.page {
+            Page::Capability => CAPABILITY_LINES,
+            Page::Language => [LANGUAGE_LINE, INPUT_LINE, "", ""],
+            Page::Storage => [STORAGE_LINE, "", "", ""],
+            Page::Summary => [
+                self.summary.as_str(),
+                "Taal: Nederlands · toetsenbord en muis",
+                STORAGE_LINE,
+                "",
+            ],
+            _ => ["", "", "", ""],
+        }
+    }
+    fn local_account(&self) -> Option<AccountId> {
+        match self.flow.selected_account() {
+            Some(Account::LocalUser(id)) => Some(id),
+            _ => None,
+        }
+    }
+    /// Whether the broker accepts a password, so the field collects input.
+    fn password_available(&self) -> bool {
+        self.local_account()
+            .is_some_and(|id| self.broker.method_available(id, AuthMethod::Password))
+    }
+    /// Control action of the text field at `index`, if it is one.
+    fn field_action(&self, index: usize) -> Option<u8> {
+        match (self.page, index) {
+            (Page::Search, 0) => Some(14),
+            (Page::Auth, 0) if self.local_account().is_some() => Some(23),
+            (Page::ProfileName, 0) => Some(24),
+            (Page::Password, 0) => Some(25),
+            (Page::Password, 1) => Some(26),
+            _ => None,
+        }
+    }
+    /// Text-field semantics of control `index`.
+    pub fn field(&self, index: usize) -> Option<Field<'_>> {
+        Some(match self.field_action(index)? {
+            14 => Field::Text(self.query()),
+            24 => Field::Text(self.name.as_str()),
+            action => Field::Secure {
+                filled: self.secret_len(action) > 0,
+            },
+        })
+    }
+    fn secret_len(&self, action: u8) -> usize {
+        match action {
+            23 => self.flow.password_len(),
+            25 => self.secret.len,
+            26 => self.confirm.len,
+            _ => 0,
+        }
     }
     /// Panel title of the current page (not drawn on the lock page).
     pub fn heading(&self) -> &'static str {
@@ -129,7 +394,14 @@ impl Shell {
             Page::Settings => "Snelle instellingen",
             Page::Session => "Sessie",
             Page::Capability => "Toegang tot materiaal",
-            _ => "Nieuw OS",
+            Page::Welcome => "Welkom bij Baryon OS",
+            Page::Language => "Taal en bediening",
+            Page::ProfileName => "Profielnaam",
+            Page::Password => "Wachtwoord",
+            Page::Storage => "Opslag",
+            Page::Summary => "Samenvatting",
+            Page::Launcher => "Apps",
+            _ => "Baryon OS",
         }
     }
     /// Panel subtitle of the current page.
@@ -139,12 +411,24 @@ impl Shell {
             Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => {
                 "Openbare VM-gast · geen persoonlijke sleutels"
             }
+            Page::Auth if self.password_available() => self
+                .accounts
+                .iter()
+                .find(|p| Some(p.id) == self.local_account())
+                .map_or("Lokaal profiel op dit apparaat", |p| p.name),
             Page::Auth => "Nog geen accountdienst. Voer geen wachtwoord in.",
+            Page::Welcome => "Maak een lokaal profiel op dit apparaat.",
+            Page::Language => "Deze testversie heeft één taal en één bediening.",
+            Page::ProfileName => "Hoe heet dit profiel?",
+            Page::Password => "Kies een wachtwoord en bevestig het.",
+            Page::Storage => "Geen leveranciersaccount nodig.",
+            Page::Summary => "Controleer de keuzes en maak het profiel aan.",
             Page::Unlocking => "De lokale testwerkruimte wordt zichtbaar.",
             Page::Search => "Apps, materiaal, instellingen en acties",
             Page::Settings => "Lokale bediening, zonder leveranciersaccount.",
             Page::Session => "Openbare VM-testsessie",
             Page::Capability => "Systeemoppervlak · aanvraagvoorbeeld, geen grant",
+            Page::Launcher => "Kies een app om te openen.",
             _ => "",
         }
     }
@@ -232,10 +516,22 @@ impl Shell {
         changed
     }
     pub fn open(&mut self, page: Page) {
+        // Onboarding secrets survive only the forward steps that need them;
+        // any other page change zeroizes them, and leaving onboarding also
+        // drops the name, so nothing partial remains.
+        if !matches!(page, Page::Storage | Page::Summary) {
+            self.secret.clear();
+            self.confirm.clear();
+            self.summary.clear();
+        }
+        if !onboarding(page) {
+            self.name.clear();
+        }
         self.page = page;
         self.focus = 0;
         self.pressed = None;
-        self.notice = "";
+        self.notice.clear();
+        self.countdown = false;
         self.query.fill(0);
         self.query_len = 0;
     }
@@ -243,28 +539,194 @@ impl Shell {
         let _ = self.flow.lock();
         self.open(Page::Lock);
     }
+    /// Opens the session once the compositor has complete app frames: the
+    /// guest fixture directly, a local account only through the broker.
     pub fn finish_unlock(&mut self) -> bool {
         if self.page != Page::Unlocking {
             return false;
         }
-        if self.flow.activate_guest().is_ok() {
-            self.open(Page::Desktop);
-            true
+        let local = self.local_account().is_some();
+        let result = if local {
+            self.flow.activate_at(&mut self.broker, self.now_ms)
         } else {
-            self.open(Page::Lock);
-            false
+            self.flow.activate_guest()
+        };
+        match result {
+            Ok(()) => {
+                self.open(Page::Desktop);
+                true
+            }
+            Err(error) if local => {
+                self.open(Page::Auth);
+                self.show_failure(error);
+                false
+            }
+            Err(_) => {
+                self.open(Page::Lock);
+                false
+            }
         }
+    }
+    /// Delivers the trusted adapter's reply to the pending sign-in. Returns
+    /// whether the shell changed; a stale reply is ignored.
+    pub fn broker_reply(&mut self, reply: BrokerReply) -> bool {
+        match self.flow.apply_reply_at(reply, self.now_ms) {
+            Ok(()) => {
+                // The ticket is used by finish_unlock once frames are complete.
+                self.open(Page::Unlocking);
+                true
+            }
+            Err(FlowError::StaleReply) => false,
+            Err(error) => {
+                self.show_failure(error);
+                true
+            }
+        }
+    }
+    /// Boot-monotonic time from the trusted adapter. Drives the UI timeout and
+    /// the lockout countdown only; the service enforces its own clock.
+    pub fn advance_time(&mut self, now_ms: u64) -> bool {
+        if let Err(error) = self.flow.advance_time(now_ms) {
+            if self.page == Page::Unlocking && self.local_account().is_some() {
+                self.open(Page::Auth);
+            }
+            self.show_failure(error);
+            return true;
+        }
+        self.now_ms = now_ms;
+        if self.countdown {
+            self.refresh_countdown();
+            return true;
+        }
+        false
+    }
+    fn submit(&mut self) {
+        match self.flow.submit_at(&mut self.broker, self.now_ms) {
+            Ok(_) => self.notice.set("Even controleren…"),
+            Err(error) => self.show_failure(error),
+        }
+    }
+    fn show_failure(&mut self, error: FlowError) {
+        self.countdown = false;
+        let text = match error {
+            FlowError::Auth(AuthFailure::TemporarilyLocked(_)) => {
+                self.countdown = true;
+                return self.refresh_countdown();
+            }
+            FlowError::Auth(AuthFailure::Denied) => "Onjuist wachtwoord",
+            FlowError::Auth(AuthFailure::TimedOut) => "Het duurde te lang. Probeer het opnieuw.",
+            FlowError::EmptyPassword => "Voer je wachtwoord in.",
+            FlowError::WrongPhase | FlowError::StaleReply => return,
+            _ => UNAVAILABLE,
+        };
+        self.notice.set(text);
+    }
+    fn refresh_countdown(&mut self) {
+        self.notice.clear();
+        match self.flow.retry_policy() {
+            Some(policy) => {
+                let seconds = policy
+                    .retry_at_ms()
+                    .saturating_sub(self.now_ms)
+                    .div_ceil(1000);
+                let _ = write!(
+                    self.notice,
+                    "Te veel pogingen. Probeer het over {seconds} s opnieuw."
+                );
+            }
+            None => self.countdown = false,
+        }
+    }
+    fn next(&mut self) {
+        match self.page {
+            Page::Welcome => self.open(Page::Language),
+            Page::Language => self.open(Page::ProfileName),
+            Page::ProfileName if self.name.as_str().trim().is_empty() => {
+                self.notice.set("Voer een profielnaam in.")
+            }
+            Page::ProfileName => self.open(Page::Password),
+            Page::Password if self.secret.len == 0 => self.notice.set("Voer een wachtwoord in."),
+            Page::Password if self.secret.as_bytes() != self.confirm.as_bytes() => {
+                self.secret.clear();
+                self.confirm.clear();
+                self.focus = 0;
+                self.notice.set("Wachtwoorden komen niet overeen");
+            }
+            Page::Password => self.open(Page::Storage),
+            Page::Storage => {
+                self.open(Page::Summary);
+                self.summary.set("Profielnaam: ");
+                let _ = self.summary.write_str(self.name.as_str().trim());
+            }
+            _ => {}
+        }
+    }
+    fn back(&mut self) {
+        let page = match self.page {
+            Page::Language => Page::Welcome,
+            Page::ProfileName => Page::Language,
+            Page::Password => Page::ProfileName,
+            Page::Storage => Page::Password,
+            Page::Summary => Page::Storage,
+            _ => Page::Users,
+        };
+        self.open(page);
+    }
+    /// The single enrolment call; nothing is stored before or besides it.
+    fn create(&mut self) {
+        let name = self.name.as_str().trim();
+        if self.page != Page::Summary
+            || name.is_empty()
+            || self.secret.len == 0
+            || self.secret.as_bytes() != self.confirm.as_bytes()
+        {
+            // Only reachable by opening Summary directly: start over.
+            return self.open(Page::Welcome);
+        }
+        match self.enrolment.create(name, self.secret.as_bytes()) {
+            Ok(id) => {
+                // The new profile signs in through the broker like any other.
+                let selected = self.flow.select_account(Account::LocalUser(id)).is_ok();
+                self.open(if selected { Page::Auth } else { Page::Users });
+                self.notice.set("Profiel aangemaakt. Meld je aan.");
+            }
+            Err(EnrolFailure::Unavailable) => self
+                .notice
+                .set("Profiel aanmaken is in deze testversie nog niet gekoppeld."),
+            Err(EnrolFailure::Rejected) => self.notice.set("Profiel aanmaken is niet gelukt."),
+        }
+    }
+    /// Rows below the guest: listed profiles, or the unlinked placeholder
+    /// and "Nieuw profiel" when the adapter lists none.
+    fn user_rows(&self) -> usize {
+        if self.accounts.is_empty() {
+            2
+        } else {
+            self.accounts.len().min(MAX_LISTED_PROFILES)
+        }
+    }
+    /// Users rows are 56 apart from the guest row at 112; back sits 16 lower.
+    fn users_back_y(&self) -> i32 {
+        128 + 56 * (self.user_rows() as i32 + 1)
     }
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
         let w = (width / scale).saturating_sub(48).min(568);
         let preferred_height = match self.page {
-            Page::Users => 344,
+            // The back row ends 44 below its top, then 28 for the notice.
+            Page::Users => self.users_back_y() as u32 + 72,
             Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 320,
-            Page::Auth | Page::Settings => 368,
-            Page::Unlocking => 320,
+            Page::Auth => 424,
+            Page::Settings => 368,
+            Page::Unlocking | Page::Welcome => 320,
+            Page::ProfileName => 352,
+            Page::Language | Page::Storage => 384,
+            Page::Password => 408,
+            Page::Summary => 416,
             Page::Session => 400,
             Page::Capability => 432,
             Page::Search => 448,
+            // Back row at 112 + 56 per slot + 16, 44 high, then the notice.
+            Page::Launcher => 112 + 56 * APP_SLOTS.len() as u32 + 16 + 44 + 52,
             _ => 476,
         };
         let h = (height / scale).saturating_sub(112).min(preferred_height);
@@ -297,31 +759,82 @@ impl Shell {
             ),
             Page::Users => {
                 add(0, 112, "VM-gast · openbare testsessie", Icon::User, 2);
+                if self.accounts.is_empty() {
+                    // Kept at index 1: the native session route (K) reaches the
+                    // unavailable personal sign-in with Tab, Enter.
+                    add(
+                        1,
+                        168,
+                        "Lokale gebruiker · nog niet gekoppeld",
+                        Icon::User,
+                        3,
+                    );
+                    add(2, 224, "Nieuw profiel", Icon::Add, 15);
+                }
+                for (i, profile) in self.accounts.iter().take(MAX_LISTED_PROFILES).enumerate() {
+                    add(
+                        1 + i,
+                        168 + 56 * i as i32,
+                        profile.name,
+                        Icon::User,
+                        30 + i as u8,
+                    );
+                }
                 add(
-                    1,
-                    176,
-                    "Lokale gebruiker · nog niet gekoppeld",
-                    Icon::User,
-                    3,
+                    self.user_rows() + 1,
+                    self.users_back_y(),
+                    "Terug naar vergrendelscherm",
+                    Icon::ChevronLeft,
+                    4,
                 );
-                add(2, 264, "Terug naar vergrendelscherm", Icon::ChevronLeft, 4);
             }
             Page::Auth => {
                 if self.flow.selected_account() == Some(Account::VmGuest) {
                     add(0, 168, "Open testsessie", Icon::ChevronRight, 5);
                     add(1, 232, "Andere gebruiker", Icon::User, 1);
                 } else {
-                    add(0, 112, "Wachtwoord · dienst niet beschikbaar", Icon::Key, 6);
+                    // Enter in the field submits; rows 2 and 3 stay on this
+                    // page, which the native session route relies on.
+                    add(0, 112, "Wachtwoord", Icon::Key, 23);
+                    add(1, 168, "Aanmelden", Icon::ChevronRight, 22);
                     add(
-                        1,
-                        168,
+                        2,
+                        224,
                         "Vingerafdruk · sensor niet beschikbaar",
                         Icon::Fingerprint,
                         7,
                     );
-                    add(2, 224, "FIDO2-sleutel · geen apparaatdienst", Icon::Key, 8);
-                    add(3, 296, "Andere gebruiker", Icon::ChevronLeft, 1);
+                    add(3, 280, "FIDO2-sleutel · geen apparaatdienst", Icon::Key, 8);
+                    add(4, 352, "Andere gebruiker", Icon::ChevronLeft, 1);
                 }
+            }
+            Page::Welcome => {
+                add(0, 112, "Volgende", Icon::ChevronRight, 16);
+                add(1, 168, "Terug", Icon::ChevronLeft, 17);
+                add(2, 224, "Annuleren", Icon::Close, 18);
+            }
+            Page::Language | Page::Storage => {
+                add(0, 200, "Volgende", Icon::ChevronRight, 16);
+                add(1, 256, "Terug", Icon::ChevronLeft, 17);
+                add(2, 312, "Annuleren", Icon::Close, 18);
+            }
+            Page::ProfileName => {
+                add(0, 112, "Profielnaam", Icon::User, 24);
+                add(1, 168, "Volgende", Icon::ChevronRight, 16);
+                add(2, 224, "Terug", Icon::ChevronLeft, 17);
+                add(3, 280, "Annuleren", Icon::Close, 18);
+            }
+            Page::Password => {
+                add(0, 112, "Wachtwoord", Icon::Key, 25);
+                add(1, 168, "Bevestig wachtwoord", Icon::Key, 26);
+                add(2, 224, "Volgende", Icon::ChevronRight, 16);
+                add(3, 280, "Terug", Icon::ChevronLeft, 17);
+                add(4, 336, "Annuleren", Icon::Close, 18);
+            }
+            Page::Summary => {
+                add(0, 232, "Profiel aanmaken", Icon::Check, 19);
+                add(1, 288, "Terug", Icon::ChevronLeft, 17);
+                add(2, 344, "Annuleren", Icon::Close, 18);
             }
             Page::Search => {
                 add(0, 104, "Zoek apps, materiaal of acties", Icon::Search, 14);
@@ -348,13 +861,7 @@ impl Shell {
                 add(1, 152, "Gebruiker wisselen", Icon::User, 1);
                 add(2, 208, "Snelle instellingen", Icon::Settings, 11);
                 add(3, 264, "Afsluiten", Icon::Power, 12);
-                add(
-                    4,
-                    320,
-                    "Opnieuw starten · nog niet beschikbaar",
-                    Icon::Refresh,
-                    13,
-                );
+                add(4, 320, "Opnieuw opstarten", Icon::Refresh, 13);
             }
             Page::Capability => {
                 add(0, 296, "Annuleren", Icon::Close, 0);
@@ -364,6 +871,19 @@ impl Shell {
                     "Toegang verlenen · broker ontbreekt",
                     Icon::Shield,
                     10,
+                );
+            }
+            Page::Launcher => {
+                for (i, slot) in APP_SLOTS.iter().enumerate() {
+                    add(i, 112 + 56 * i as i32, slot.row(), slot.icon, 40 + i as u8);
+                }
+                let back = APP_SLOTS.len();
+                add(
+                    back,
+                    128 + 56 * back as i32,
+                    "Terug naar werkruimte",
+                    Icon::ChevronLeft,
+                    0,
                 );
             }
             Page::Desktop | Page::Unlocking => {}
@@ -441,18 +961,50 @@ impl Shell {
                     self.open(Page::Unlocking);
                 }
             }
-            6..=8 => {
+            7 | 8 => {
                 self.flow.clear_password();
-                self.notice = "Niet beschikbaar. Er wordt geen sessie ontsloten.";
-                let _ = UnavailableBroker;
+                self.notice
+                    .set("Niet beschikbaar. Er wordt geen sessie ontsloten.");
             }
             9 => {
                 self.reduced_motion = true;
-                self.notice = "Deze native slice gebruikt geen animaties.";
+                self.notice
+                    .set("Deze native slice gebruikt geen animaties.");
             }
-            10 | 13 => self.notice = "Deze functie is nog niet met een systeemdienst verbonden.",
+            10 => self
+                .notice
+                .set("Deze functie is nog niet met een systeemdienst verbonden."),
             11 => self.open(Page::Settings),
             12 => return Command::Shutdown,
+            13 => return Command::Restart,
+            15 => self.open(Page::Welcome),
+            16 => self.next(),
+            17 => self.back(),
+            18 => self.open(Page::Users),
+            19 => self.create(),
+            22 => self.submit(),
+            30..=32 => {
+                let profile = self.accounts.get(usize::from(action - 30)).copied();
+                if let Some(profile) = profile {
+                    if self
+                        .flow
+                        .select_account(Account::LocalUser(profile.id))
+                        .is_ok()
+                    {
+                        self.open(Page::Auth);
+                    }
+                }
+            }
+            40..=47 => match APP_SLOTS.get(usize::from(action - 40)).map(|a| a.launch) {
+                Some(Launch::Window(index)) if index < self.hidden.len() => {
+                    return self.activate(20 + index as u8)
+                }
+                // Nothing is started: say so instead of failing silently.
+                Some(Launch::Missing { .. }) => {
+                    self.notice.set("Deze app staat niet in deze opstartimage.")
+                }
+                _ => {}
+            },
             20 | 21 => {
                 self.hidden[(action - 20) as usize] = false;
                 self.open(Page::Desktop);
@@ -481,6 +1033,11 @@ impl Shell {
         if !matches!(key.action, KeyAction::Press | KeyAction::Repeat) {
             return Effect::pass();
         }
+        if key.action == KeyAction::Press {
+            self.activator = None;
+        } else if self.activator == Some(key.key) {
+            return Effect::take(true, Command::None);
+        }
         if self.page == Page::Desktop {
             if key.modifiers.super_key()
                 && !matches!(key.key, PhysicalKey::LeftSuper | PhysicalKey::RightSuper)
@@ -489,6 +1046,11 @@ impl Shell {
             }
             if key.modifiers.super_key() && key.key == PhysicalKey::L {
                 self.lock();
+                return Effect::take(true, Command::None);
+            }
+            // Super+A: the app grid shortcut of GNOME (ADR-058 conventions).
+            if key.modifiers.super_key() && key.key == PhysicalKey::A {
+                self.open(Page::Launcher);
                 return Effect::take(true, Command::None);
             }
             if key.key == PhysicalKey::F3 {
@@ -509,9 +1071,13 @@ impl Shell {
                 }
                 // Apps may never deliver a complete frame; Escape must cancel.
                 Page::Unlocking => self.lock(),
-                Page::Search | Page::Settings | Page::Session | Page::Capability => {
-                    self.open(Page::Desktop)
-                }
+                Page::Search
+                | Page::Settings
+                | Page::Session
+                | Page::Capability
+                | Page::Launcher => self.open(Page::Desktop),
+                // Escape cancels onboarding like its Annuleren row.
+                page if onboarding(page) => self.open(Page::Users),
                 _ => {}
             }
             return Effect::take(true, Command::None);
@@ -528,9 +1094,10 @@ impl Shell {
             }
             return Effect::take(true, Command::None);
         }
+        let field = self.field_action(self.focus);
         if key.key == PhysicalKey::Enter
-            // Space types into the query field (slot 0) but activates a focused result.
-            || key.key == PhysicalKey::Space && (self.page != Page::Search || self.focus != 0)
+            // Space types into a focused text field but activates other controls.
+            || key.key == PhysicalKey::Space && field.is_none()
         {
             // ds-1.1 B8: one activation per physical press. An auto-repeated
             // Enter/Space is consumed so a held key cannot walk Lock -> Users
@@ -539,17 +1106,19 @@ impl Shell {
             if key.action == KeyAction::Repeat {
                 return Effect::take(true, Command::None);
             }
+            self.activator = Some(key.key);
             let control = self
                 .controls(width, height, scale)
                 .into_iter()
                 .flatten()
                 .nth(self.focus);
-            let action = control.and_then(|c| {
-                if c.action == 14 {
-                    self.results()[0].map(|(_, _, action)| action)
-                } else {
-                    Some(c.action)
-                }
+            // Enter in a text field: search launches its first result, the
+            // password submits and onboarding fields go to the next step.
+            let action = control.and_then(|c| match c.action {
+                14 => self.results()[0].map(|(_, _, action)| action),
+                23 => Some(22),
+                24..=26 => Some(16),
+                action => Some(action),
             });
             let command = action.map_or(Command::None, |action| self.activate(action));
             return Effect::take(true, command);
@@ -565,6 +1134,33 @@ impl Shell {
                 }
             }
             self.focus = 0;
+            return Effect::take(true, Command::None);
+        }
+        if let Some(action) = field {
+            let backspace = key.key == PhysicalKey::Backspace;
+            let byte = character(key.key).map(|b| {
+                if key.modifiers.shift() {
+                    b.to_ascii_uppercase()
+                } else {
+                    b
+                }
+            });
+            match action {
+                // No credential is collected unless the broker accepts one.
+                23 if self.password_available() => {
+                    let _ = if backspace {
+                        self.flow.backspace_password()
+                    } else if let Some(byte) = byte {
+                        self.flow.push_password_byte(byte)
+                    } else {
+                        Ok(())
+                    };
+                }
+                24 => self.name.edit(backspace, byte),
+                25 => self.secret.edit(backspace, byte),
+                26 => self.confirm.edit(backspace, byte),
+                _ => {}
+            }
             return Effect::take(true, Command::None);
         }
         // No personal credential is collected before a real provider exists.
@@ -604,6 +1200,8 @@ impl Shell {
                     } else if x < 540 * scale {
                         self.hidden[1] = false;
                         return Effect::take(true, Command::Activate(1));
+                    } else if launcher_hit(x, scale) {
+                        self.open(Page::Launcher);
                     } else if x > width - 180 * scale {
                         self.open(Page::Settings);
                     }
@@ -638,8 +1236,11 @@ impl Shell {
         self.pressed = None;
     }
     pub fn render(&self, c: &mut Canvas<'_>, width: u32, height: u32, scale: u32, focused: usize) {
-        self.render_with_hover(c, width, height, scale, focused, None);
+        self.render_with_hover(c, width, height, scale, focused, None, None);
     }
+    /// `backdrop` is the cached Frost of the dock rectangle (row-major); the
+    /// dock is opaque [`DOCK_BAR`] without one.
+    #[allow(clippy::too_many_arguments)]
     pub fn render_with_hover(
         &self,
         c: &mut Canvas<'_>,
@@ -648,6 +1249,7 @@ impl Shell {
         scale: u32,
         focused: usize,
         hovered: Option<usize>,
+        backdrop: Option<(Rect, &[u32])>,
     ) {
         let s = scale as i32;
         let body = Font::new(Size::Body, Weight::Regular, scale == 2);
@@ -655,32 +1257,42 @@ impl Shell {
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
         let r = |x: i32, y: i32, w: u32, h: u32| Rect::new(x * s, y * s, w * scale, h * scale);
-        c.fill_rect(Rect::new(0, 0, width, 44 * scale), 0x18242f);
-        c.text(24 * s, 12 * s, "Nieuw OS", bold, 0xf4f4ef);
-        c.text(136 * s, 12 * s, "Werkruimte", body, 0xc5ccc9);
+        c.fill_rect(Rect::new(0, 0, width, 44 * scale), P.background);
+        c.text(24 * s, 12 * s, "Baryon OS", bold, P.text);
+        c.text(136 * s, 12 * s, "Werkruimte", body, P.muted);
         c.text(
             (width / scale) as i32 * s - 216 * s,
             12 * s,
             "Offline",
             small,
-            0xd6d9d6,
+            P.muted,
         );
         c.text(
             (width / scale) as i32 * s - 128 * s,
             10 * s,
             self.clock(),
             bold,
-            0xf4f4ef,
+            P.text,
         );
         c.icon(
             Rect::new(width as i32 - 42 * s, 13 * s, 18 * scale, 18 * scale),
             Icon::User,
-            0xf4f4ef,
+            P.text,
             scale,
         );
         if self.page == Page::Desktop {
             let y = (height / scale) as i32 - 64;
-            c.fill_rect(r(0, y, width / scale, 64), DOCK_BAR);
+            match backdrop {
+                Some((area, frost)) => blit(c, area, frost),
+                None => c.fill_rect(r(0, y, width / scale, 64), DOCK_BAR),
+            }
+            let (x, w) = DOCK_LAUNCHER;
+            // A 3x3 dot grid, distinct from the 2x2 Apps icon of Rekenmachine.
+            let left = x + (w as i32 - 18) / 2;
+            for i in 0..9 {
+                let dot = r(left + 7 * (i % 3), y + 23 + 7 * (i / 3), 4, 4);
+                c.rounded_rect(dot, scale, DOCK_ICON);
+            }
             for (x, w, label, icon, index) in DOCK_ITEMS {
                 if hovered == Some(index) && focused != index {
                     c.rounded_rect(r(x, y + 8, w, 48), 8 * scale, DOCK_HOVER);
@@ -722,7 +1334,10 @@ impl Shell {
         }
         // Opaque trusted layer is painted after all app pixels; apps never
         // receive its hit targets, labels, badge or input queue.
-        c.fill_rect(Rect::new(0, 44 * s, width, height - 44 * scale), 0x18242f);
+        c.fill_rect(
+            Rect::new(0, 44 * s, width, height - 44 * scale),
+            P.desktop_start,
+        );
         let p = self.panel(width, height, scale);
         if self.page == Page::Lock {
             let clock = Font::display(scale == 2);
@@ -733,7 +1348,7 @@ impl Shell {
             };
             let clock_y = p.y + 40 * s;
             let date_y = clock_y + clock.height() as i32 + 16 * s;
-            c.text(p.x + 28 * s, clock_y, text, clock, 0xf2f1ec);
+            c.text(p.x + 28 * s, clock_y, text, clock, P.text);
             c.text(
                 p.x + 28 * s,
                 date_y + 30 * s,
@@ -743,40 +1358,30 @@ impl Shell {
                     "Datum en tijd nog niet beschikbaar"
                 },
                 body,
-                0xc5ccc9,
+                P.muted,
             );
             if self.clock_valid {
-                c.text(p.x + 28 * s, date_y, self.date(), body, 0xc5ccc9);
+                c.text(p.x + 28 * s, date_y, self.date(), body, P.muted);
             }
             c.text(
                 p.x + 28 * s,
                 date_y + 74 * s,
                 "Je werk heeft een eigen plek.",
                 title,
-                0xf2f1ec,
+                P.text,
             );
         } else {
-            c.rounded_rect(p, 12 * scale, 0xf2f1ec);
-            c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, 0x20262d);
-            c.text(p.x + 28 * s, p.y + 76 * s, self.detail(), body, 0x5c6570);
-            if self.page == Page::Capability {
-                for (n, label) in [
-                    "Programma: Materiaal",
-                    "Materiaal: gekozen document",
-                    "Handeling: lezen · bestemming: dit apparaat",
-                    "Duur: deze handeling · later intrekbaar",
-                ]
-                .iter()
-                .enumerate()
-                {
-                    c.text(
-                        p.x + 28 * s,
-                        p.y + (120 + n as i32 * 34) * s,
-                        label,
-                        body,
-                        0x20262d,
-                    );
-                }
+            c.rounded_rect(p, 12 * scale, P.surface);
+            c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, P.text);
+            c.text(p.x + 28 * s, p.y + 76 * s, self.detail(), body, P.muted);
+            for (n, label) in self.lines().iter().enumerate() {
+                c.text(
+                    p.x + 28 * s,
+                    p.y + (120 + n as i32 * 34) * s,
+                    label,
+                    body,
+                    P.text,
+                );
             }
         }
         for (i, control) in self
@@ -789,64 +1394,81 @@ impl Shell {
             c.rounded_rect(
                 b,
                 8 * scale,
-                if i == self.focus { 0xffffff } else { 0xe6e8e7 },
+                if i == self.focus {
+                    P.accent_soft
+                } else {
+                    RAISED
+                },
             );
             if i == self.focus {
-                c.stroke_rounded_rect(b, 8 * scale, 3 * scale, 0x275dad);
+                c.stroke_rounded_rect(b, 8 * scale, 3 * scale, P.accent);
             }
             c.icon(
                 Rect::new(b.x + 12 * s, b.y + 12 * s, 20 * scale, 20 * scale),
                 control.icon,
-                0x30434b,
+                P.muted,
                 scale,
             );
-            let mut label = if control.action == 14 && !self.query().is_empty() {
-                self.query()
-            } else {
-                control.label
-            };
             let available = b.width.saturating_sub(72 * scale);
-            // Search is bounded ASCII input; keep the caret and newest query
-            // visible instead of spilling text beyond the trusted input box.
-            if control.action == 14 {
+            let secret = self.secret_len(control.action);
+            if secret > 0 {
+                // Masked entry: one dot per byte, clipped to the field.
+                let dots = secret.min((available / (14 * scale)) as usize);
+                for n in 0..dots as i32 {
+                    let dot =
+                        Rect::new(b.x + (46 + 14 * n) * s, b.y + 18 * s, 8 * scale, 8 * scale);
+                    c.rounded_rect(dot, 4 * scale, P.text);
+                }
+                if i == self.focus {
+                    let caret = b.x + (50 + 14 * dots as i32) * s;
+                    c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, P.text);
+                }
+                continue;
+            }
+            let typed = match control.action {
+                14 => self.query(),
+                24 => self.name.as_str(),
+                _ => "",
+            };
+            let mut label = if typed.is_empty() {
+                control.label
+            } else {
+                typed
+            };
+            // Typed input is bounded; keep the caret and newest text visible
+            // instead of spilling beyond the trusted input box.
+            if self.field_action(i).is_some() {
                 while !label.is_empty() && body.measure(label) > available {
-                    // Current queries are ASCII; preserve the boundary even
-                    // if a future placeholder is localized.
                     let first = label.chars().next().unwrap().len_utf8();
                     label = &label[first..];
                 }
             }
+            let placeholder = self.field_action(i).is_some() && typed.is_empty();
             c.text(
                 b.x + 44 * s,
                 b.y + 12 * s,
                 label,
                 body,
-                if control.action == 14 && self.query().is_empty() {
-                    0x5c6570
-                } else {
-                    0x20262d
-                },
+                if placeholder { P.muted } else { P.text },
             );
-            if control.action == 14 && i == self.focus {
+            if !typed.is_empty() && i == self.focus {
                 let caret = b.x + 46 * s + body.measure(label) as i32;
-                if !self.query().is_empty() {
-                    c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, 0x20262d);
-                }
+                c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, P.text);
             }
         }
-        if !self.notice.is_empty() {
+        if !self.notice().is_empty() {
             c.text(
                 p.x + 28 * s,
                 p.y + p.height as i32 - 22 * s,
-                self.notice,
+                self.notice(),
                 small,
-                0xa13b32,
+                opaque(dark::COLOR_DANGER),
             );
         }
         c.icon(
             r(24, (height / scale) as i32 - 34, 16, 16),
             Icon::Shield,
-            0xc5ccc9,
+            P.muted,
             scale,
         );
         c.text(
@@ -854,8 +1476,28 @@ impl Shell {
             height as i32 - 34 * s,
             "VM-preview · schermbediening is geen accountbeveiliging",
             small,
-            0xc5ccc9,
+            P.muted,
         );
+    }
+}
+/// Whether physical `x` on the dock row hits the launcher button.
+fn launcher_hit(x: u32, scale: u32) -> bool {
+    let (left, w) = DOCK_LAUNCHER;
+    (left as u32 * scale..(left as u32 + w) * scale).contains(&x)
+}
+/// Copies the part of `area` inside the canvas from row-major `pixels`.
+fn blit(c: &mut Canvas<'_>, area: Rect, pixels: &[u32]) {
+    let b = c.bounds();
+    let (left, top) = (b.x.max(area.x), b.y.max(area.y));
+    let right = (b.x + b.width as i32).min(area.x + area.width as i32);
+    let bottom = (b.y + b.height as i32).min(area.y + area.height as i32);
+    for y in top..bottom {
+        let row = (y - area.y) as usize * area.width as usize;
+        for x in left..right {
+            if let Some(&color) = pixels.get(row + (x - area.x) as usize) {
+                c.pixel(x, y, color);
+            }
+        }
     }
 }
 fn leap(year: u32) -> bool {
@@ -890,6 +1532,16 @@ fn character(key: PhysicalKey) -> Option<u8> {
         X => b'x',
         Y => b'y',
         Z => b'z',
+        Digit0 => b'0',
+        Digit1 => b'1',
+        Digit2 => b'2',
+        Digit3 => b'3',
+        Digit4 => b'4',
+        Digit5 => b'5',
+        Digit6 => b'6',
+        Digit7 => b'7',
+        Digit8 => b'8',
+        Digit9 => b'9',
         Space => b' ',
         _ => return None,
     })
@@ -932,6 +1584,15 @@ mod visual_interaction_tests {
         assert_eq!(shell.query(), "rek");
         assert_eq!(press(&mut shell, PhysicalKey::Enter), Command::Activate(1));
         assert_eq!(shell.page(), Page::Desktop);
+    }
+    #[test]
+    fn session_rows_shut_down_and_restart() {
+        let mut shell = Shell::new(false);
+        shell.open(Page::Session);
+        for (row, command) in [(3, Command::Shutdown), (4, Command::Restart)] {
+            shell.focus = row;
+            assert_eq!(press(&mut shell, PhysicalKey::Enter), command);
+        }
     }
     #[test]
     fn search_tab_reaches_results_and_reverse_tab_returns_to_field() {
@@ -1008,5 +1669,44 @@ mod visual_interaction_tests {
         assert_eq!(effect, Effect::take(true, Command::None));
         assert_eq!(shell.page(), Page::Search);
         assert_eq!(shell.focus, 1);
+    }
+}
+#[cfg(test)]
+mod orbitaal_contrast {
+    use super::*;
+    fn luminance(color: u32) -> f64 {
+        let linear = |shift: u32| {
+            let c = f64::from((color >> shift) & 255) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+    }
+    fn ratio(a: u32, b: u32) -> f64 {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+    #[test]
+    fn shell_text_and_lines_meet_wcag_on_orbitaal_surfaces() {
+        // Header, lock/backdrop, panel, controls (unfocused, focused) and dock.
+        let surfaces = [
+            P.background,
+            P.desktop_start,
+            P.surface,
+            RAISED,
+            P.accent_soft,
+            DOCK_BAR,
+        ];
+        for bg in surfaces {
+            for text in [P.text, P.muted, opaque(dark::COLOR_DANGER)] {
+                assert!(ratio(text, bg) >= 4.5, "text {text:06x} on {bg:06x}");
+            }
+            for line in [P.accent, DOCK_ICON, DOCK_MARKER] {
+                assert!(ratio(line, bg) >= 3.0, "line {line:06x} on {bg:06x}");
+            }
+        }
     }
 }
