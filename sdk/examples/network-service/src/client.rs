@@ -83,6 +83,7 @@ fn malformed(send: SendEndpoint, receive: ReceiveEndpoint, peer: u64, epoch: u64
         argument: 0,
         address: [0; 4],
         port: 0,
+        family: 0,
     };
     let mut body = *Packet::request(expected, &[]).unwrap().bytes();
     body[46] = 1;
@@ -313,6 +314,7 @@ fn helper() -> ! {
                         Operation::SendUdp => 9000 + slot as u16,
                         _ => 0,
                     },
+                    family: 0,
                 },
                 body,
             )
@@ -664,6 +666,7 @@ fn device_reset(
                 argument: PROBE.len() as u32,
                 address: [0; 4],
                 port: 0,
+                family: 0,
             },
             PROBE,
         )
@@ -689,6 +692,7 @@ fn device_reset(
                 argument: 300,
                 address: [192, 0, 2, 1],
                 port: 8090,
+                family: 0,
             },
             &[],
         )
@@ -1249,6 +1253,7 @@ fn run() -> ! {
                 argument: 0,
                 address: [0; 4],
                 port: 0,
+                family: 0,
             },
             &[],
         )

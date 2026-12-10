@@ -3,7 +3,7 @@ use nieuw_os_net_config::service::{DriveOutcome, ProbeTiming, RandomSource};
 use nieuw_os_net_protocol::{arp, build_udp_ipv4, parse, UdpChecksum, UdpIpv4Tx};
 use nieuw_os_net_stack::{LinkConfig, SocketStorage, FRAME_BYTES};
 use nieuw_os_network_service::{
-    wire::{HeaderFields, Operation, Packet, Status},
+    wire::{HeaderFields, Operation, Packet, Status, FAMILY_IPV6},
     Buffers, Destination, DhcpConfiguration, DnsCache, DnsDriveError, Service, DNS_QUERY_BUDGET,
     DNS_TIMEOUT_TICKS,
 };
@@ -192,6 +192,7 @@ fn call(
             },
             address,
             port,
+            family: 0,
         },
         data,
     )
@@ -488,6 +489,7 @@ fn no_dns_option_no_grant_and_oversize_names_are_refused() {
                 argument: 11,
                 address: [0; 4],
                 port: 0,
+                family: 0,
             },
             b"example.org",
         )
@@ -905,5 +907,32 @@ fn query_that_never_gets_entropy_ends_as_timeout_without_further_draws() {
             resolve(s, 0, 2, "example.org", at).status(),
             Status::Timeout
         );
+    });
+}
+#[test]
+fn granted_resolve_with_family_6_is_refused_before_any_query() {
+    with_service([grant(DNS, 53), grant(DNS, 53)], |s| {
+        let now = acquire(s, 0, 0x1234, true);
+        let mut rng = dns_random();
+        let aaaa = Packet::request(
+            HeaderFields {
+                operation: Operation::Resolve,
+                request: 1,
+                epoch: 19,
+                connection: 0,
+                argument: 11,
+                address: [0; 4],
+                port: 0,
+                family: FAMILY_IPV6,
+            },
+            b"example.org",
+        )
+        .unwrap();
+        let reply = s.handle(0, 11, 0, aaaa.bytes(), now).unwrap().unwrap();
+        assert_eq!(reply.status(), Status::Access);
+        assert_eq!(reply.header().family, FAMILY_IPV6);
+        // No A query was started in its place.
+        assert_eq!(s.drive_dns(now, &mut rng), Ok(0));
+        assert_eq!(resolve(s, 0, 2, "example.org", now).status(), Status::Again);
     });
 }

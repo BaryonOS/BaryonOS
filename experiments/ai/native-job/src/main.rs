@@ -2,7 +2,9 @@
 //! context limit, and cancelled mid-decode by a kernel-written signal) and a
 //! working-memory request over the process quota that the kernel refuses, then runs
 //! the decoder fixture repeatedly under PIT preemption and publishes its result
-//! bits in the private report page.
+//! bits in the private report page. R5a: each lifetime also runs the
+//! reference-forward pass over a synthetic 2-layer model in its heap, timed,
+//! and once more with one corrupted weight, and reports the digests.
 //! Built for the hard-float `x86_64-unknown-linux-gnu` ABI as a freestanding
 //! static ELF (no libc, no Linux syscalls); see build.py for the instruction gate.
 #![no_std]
@@ -11,7 +13,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use baryon_ai_native_job::{
-    argmax, digest, request, run, Cancel, Error, Weights, CONTEXT, OUTPUT, STEPS, TOKENS, VOCAB,
+    argmax, digest, forward, request, run, Cancel, Error, Weights, CONTEXT, OUTPUT, STEPS, TOKENS,
+    VOCAB,
 };
 use core::arch::{asm, global_asm};
 use core::cell::Cell;
@@ -40,8 +43,22 @@ const CANCELLED: usize = 408;
 /// base the kernel returned for the one page it did grant.
 const MEMORY_REFUSED: usize = 416;
 const MEMORY_GROWN: usize = 424;
+/// R5a forward pass: 1 once every timed repetition agreed and the corrupted
+/// weight changed the digest; then the clean digest, packed argmax ids, the
+/// corrupted digest, work per pass, PIT ticks around the repetitions and their count.
+const FORWARD_STATUS: usize = 432;
+const FORWARD_DIGEST: usize = 440;
+const FORWARD_ARGMAX: usize = 448;
+const FORWARD_CORRUPT_DIGEST: usize = 456;
+const FORWARD_MACS: usize = 464;
+const FORWARD_START_TICKS: usize = 472;
+const FORWARD_END_TICKS: usize = 480;
+const FORWARD_REPS: usize = 488;
+const REPS: u64 = 128;
+/// Kernel `HEAP`: 16 private zeroed writable pages mapped at spawn.
+const HEAP: u64 = 0x6000_0000;
 /// Mirrors kernel `HEAP` plus its 16 initial heap pages, and `USER_QUOTA`.
-const HEAP_GROWN_BASE: u64 = 0x6000_0000 + 16 * 4096;
+const HEAP_GROWN_BASE: u64 = HEAP + 16 * 4096;
 const QUOTA_PAGES: u64 = 2048;
 const QUOTA_REFUSED: i64 = -7;
 /// Budget poll that waits for the kernel's cancel signal: inside the third
@@ -53,7 +70,7 @@ const MIN_TICKS: u64 = 50;
 const YIELD_EVERY: u64 = 64;
 // The bit dump must fit the 512-byte header and `as_chunks::<2>` must not drop a logit.
 const _: () = assert!(OUTPUT.is_multiple_of(2) && BITS + 8 * (OUTPUT / 2) <= CANCEL_REQUEST);
-const _: () = assert!(MEMORY_GROWN + 8 <= 512);
+const _: () = assert!(MEMORY_GROWN < FORWARD_STATUS && FORWARD_REPS + 8 <= 512);
 
 global_asm!(
     r#"
@@ -188,11 +205,49 @@ fn memory() {
     write(MEMORY_GROWN, base);
 }
 
+/// R5a: the real reference-forward pass on generated weights in the initial
+/// heap, repeated `REPS` times for timing; every repetition must agree. Then
+/// one weight is corrupted and the output must change: nothing is a fixed answer.
+fn forward_pass() {
+    // SAFETY: the kernel maps 16 private, zeroed, writable heap pages at HEAP
+    // when it spawns the job (64 KiB >= BYTES, asserted in `forward`); nothing
+    // else in the job references them, and heap growth only adds pages above.
+    let weights = unsafe { &mut *(HEAP as *mut [u8; forward::BYTES]) };
+    forward::fill(weights);
+    let (mut clean, mut again) = ([0f32; forward::OUTPUT], [0f32; forward::OUTPUT]);
+    let start = ticks();
+    let macs = forward::run(weights, &mut clean).unwrap_or_else(|_| fail(11));
+    let expected = digest(&clean);
+    for _ in 1..REPS {
+        if forward::run(weights, &mut again).unwrap_or_else(|_| fail(11)) != macs
+            || digest(&again) != expected
+        {
+            fail(12);
+        }
+    }
+    let end = ticks();
+    forward::corrupt(weights);
+    forward::run(weights, &mut again).unwrap_or_else(|_| fail(11));
+    let corrupt = digest(&again);
+    if corrupt == expected {
+        fail(13);
+    }
+    write(FORWARD_DIGEST, expected);
+    write(FORWARD_ARGMAX, forward::argmax(&clean));
+    write(FORWARD_CORRUPT_DIGEST, corrupt);
+    write(FORWARD_MACS, macs);
+    write(FORWARD_START_TICKS, start);
+    write(FORWARD_END_TICKS, end);
+    write(FORWARD_REPS, REPS);
+    write(FORWARD_STATUS, 1);
+}
+
 #[link_section = ".text.entry"]
 #[no_mangle]
 pub extern "C" fn _start() -> ! {
     let weights = Weights::new();
     refusals(&weights);
+    forward_pass();
     let (mut first, mut again) = ([0f32; OUTPUT], [0f32; OUTPUT]);
     let start = ticks();
     write(START_TICKS, start);

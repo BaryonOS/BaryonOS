@@ -802,6 +802,12 @@ impl<'a> Service<'a> {
             self.counters.rejected = self.counters.rejected.saturating_add(1);
             return Ok(refusal(h, Status::Access));
         }
+        // #925: no IPv6 grant exists yet, so family 6 never reaches the IPv4
+        // comparison below, where its zeroed address field could match.
+        if h.family == wire::FAMILY_IPV6 {
+            self.counters.rejected = self.counters.rejected.saturating_add(1);
+            return Ok(refusal(h, Status::Access));
+        }
         let d = self.config.destinations[slot];
         // udp_port 0 is "no UDP", never "any port": refuse before any comparison.
         if matches!(
