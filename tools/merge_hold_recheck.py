@@ -482,16 +482,20 @@ def queue_identity(run, repo):
     return (branch, run["head_sha"], int(match[1]))
 
 
-def listed_runs(get, repo, query):
-    """One complete, validated run listing; a changed or truncated listing raises."""
-    runs, total = {}, 0
+def listed_runs(get, repo, query, newest=False):
+    """One complete, validated run listing; a changed or truncated listing raises.
+
+    With `newest`, a listing above GitHub's 1,000-result cap yields its newest 1,000 runs
+    (the API lists newest first) instead of raising; the caller must report the cap.
+    """
+    runs, total, cap = {}, 0, QUEUE_MAX_PAGES * 100
     for page in range(1, QUEUE_MAX_PAGES + 1):
         answer = get(f"/repos/{repo}/actions/runs?{query}&per_page=100&page={page}")
         batch, count = answer["workflow_runs"], answer["total_count"]
         if (not isinstance(batch, list) or type(count) is not int or count < 0
-                or count > QUEUE_MAX_PAGES * 100 or len(batch) > 100):
+                or (count > cap and not newest) or len(batch) > 100):
             raise ValueError("unexpected or truncated run listing")
-        total = max(total, count)
+        total = max(total, min(count, cap))
         for run in batch:
             if type(run.get("id")) is not int or run["id"] < 1:
                 raise ValueError("a listed run has a malformed id")
@@ -656,7 +660,13 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
     # Superseded runs are excluded because their head is no longer the pull request head;
     # a manual cancellation of a queued run at the current head is re-run like a deferral.
     since = (now - RESUME_LOOKBACK).strftime("%Y-%m-%dT%H:%M:%SZ")
-    cancelled = listed_runs(get, repo, f"event=pull_request&status=cancelled&created=%3E%3D{since}")
+    cancelled = listed_runs(get, repo, f"event=pull_request&status=cancelled&created=%3E%3D{since}",
+                            newest=True)
+    if len(cancelled) >= QUEUE_MAX_PAGES * 100:
+        # Resume only re-runs, so a capped listing cannot cancel or pass anything; it can
+        # leave an older deferral cancelled, which must be visible rather than silent.
+        lines.append(f"::warning::Resume read only the newest {len(cancelled)} cancelled pull_request "
+                     "runs (GitHub listing cap); older deferrals are not resumed by this pass.")
     heads, resumed = {}, set()
     for run in sorted(cancelled.values(), key=lambda run: (when(run["updated_at"]), run["id"])):
         identity = pull_run_identity(run, repo)
@@ -728,8 +738,13 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
         if not all(at_head(number, sha, fresh=True) for number in numbers):
             stats["skipped"]["head moved or pull request closed"] += 1
             continue
-        mutate(run_path + "/cancel", "deferred",
-               f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})")
+        where = f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})"
+        mutate(run_path + "/cancel", "deferred", where)
+        # The cancel POST has no precondition: a job can take a runner between the job check
+        # and the POST. Resume never re-runs a run whose job started, so report it loudly.
+        if apply and not all(never_started(job) for job in run_jobs(get, repo, run["id"])[0]):
+            lines.append(f"::warning::{where} had a job start while it was deferred; "
+                         "it is not resumed automatically and needs a manual re-run.")
 
 
 def priority_summary(stats, apply):

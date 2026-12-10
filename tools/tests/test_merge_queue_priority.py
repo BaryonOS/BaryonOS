@@ -212,6 +212,49 @@ class MergeGroupPriorityTests(TestCase):
                 self.apply(api)
                 self.assertEqual(api.posts, [])
 
+    def test_a_job_starting_during_the_cancel_post_is_reported_not_silently_lost(self):
+        api = FakeApi(10)
+        api.add(pr_run(1), [job()])
+        api.overrides[jobs_path(1)] = lambda path, count: (
+            None if count == 1 else {"total_count": 1, "jobs": [job("completed", "cancelled",
+                                                                    started=True)]})
+        lines = self.apply(api)
+        self.assertEqual(api.posts, [cancel(1)])
+        self.assertTrue(any(line.startswith("::warning::#7: run 1") and "manual re-run" in line
+                            for line in lines), lines)
+
+    def test_dry_run_does_not_read_jobs_after_a_planned_defer(self):
+        api = FakeApi(10)
+        api.add(pr_run(1), [job()])
+        self.apply(api, apply=False)
+        self.assertEqual(api.counts[jobs_path(1)], 1)
+
+    def test_resume_listing_above_the_cap_uses_the_newest_runs_and_warns(self):
+        api = FakeApi(0)
+        api.add(pr_run(1, minutes_ago=4, status="completed", conclusion="cancelled"),
+                [job("completed", "cancelled")])
+        foreign = [{**pr_run(n, status="completed", conclusion="cancelled"),
+                    "head_repository": {"full_name": "fork/r"}} for n in range(2, 101)]
+        since = (NOW - cleanup.RESUME_LOOKBACK).strftime("%Y-%m-%dT%H:%M:%SZ")
+        listing = (f"{PREFIX}/actions/runs?event=pull_request&status=cancelled"
+                   f"&created=%3E%3D{since}&per_page=100&page=1")
+        api.overrides[listing] = {"total_count": 150, "workflow_runs": api.cancelled + foreign}
+        with mock.patch.object(cleanup, "QUEUE_MAX_PAGES", 1):
+            lines = self.apply(api)
+        self.assertEqual(api.posts, [rerun(1)])
+        self.assertTrue(any(line.startswith("::warning::Resume read only the newest 100")
+                            for line in lines), lines)
+
+    def test_queued_listing_above_the_cap_still_fails_closed(self):
+        api = FakeApi(10)
+        api.add(pr_run(1), [job()])
+        listing = f"{PREFIX}/actions/runs?event=pull_request&status=queued&per_page=100&page=1"
+        api.overrides[listing] = {"total_count": 150, "workflow_runs": api.queued}
+        with mock.patch.object(cleanup, "QUEUE_MAX_PAGES", 1):
+            with self.assertRaises(ValueError):
+                self.apply(api)
+        self.assertEqual(api.posts, [])
+
     def test_resume_after_the_merge_group_wait_clears(self):
         api = FakeApi(0)
         api.add(pr_run(1, minutes_ago=4, status="completed", conclusion="cancelled"),
