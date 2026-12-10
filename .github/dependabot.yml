@@ -80,6 +80,7 @@ updates:
       - /sdk/examples/calculator
       - /sdk/examples/compositor
       - /sdk/examples/desktop-init
+      - /sdk/examples/diagnostics-help
       - /sdk/examples/display-input-probe
       - /sdk/examples/document-export
       - /sdk/examples/document-import

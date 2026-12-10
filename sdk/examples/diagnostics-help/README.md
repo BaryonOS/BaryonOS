@@ -1,0 +1,47 @@
+# Diagnostics and help app (FR-A10 step 2)
+
+Native app for "view system information, diagnostics and Dutch help". The
+host library holds the state and renders 32x8 surface tiles; `src/main.rs` is
+the ring-3 shell for a window-session app slot.
+
+## What it does
+
+- **Help:** five Dutch topics compiled into the binary (`src/help.rs`). They
+  need no network, file or service access.
+- **Diagnostics:** shows one page of redacted journal records, but only after
+  a granted, scoped status source supplied it (`App::load`). Without a source
+  it says "Geen diagnosebron toegekend" and shows no status at all. A refusal
+  (`App::deny`) clears everything that was shown.
+- **Export:** `App::export` produces UTF-8 text of the open help topic or the
+  redacted diagnostics page. It writes nothing when the buffer is too small.
+
+## Invariants
+
+1. `Entry` has no field for privileged detail (process identity, executable
+   digest, fault context), so neither the screen nor an export can show it.
+2. A page holds at most `MAX_ENTRIES` (32) records in strictly ascending
+   sequence order; anything else is refused and leaves the state unchanged.
+3. A tile is acknowledged only for the current frame, in index order.
+
+## Authority
+
+The native shell receives only the calculator slot grants: control, registry,
+surface and input. It has no journal, document, volume, key, network, raw-input
+or display authority. A journal-read grant and a save portal for export are
+separate, reviewed steps.
+
+## Commands
+
+```bash
+cargo +1.90.0 test --manifest-path sdk/examples/diagnostics-help/Cargo.toml --locked --target-dir "$PWD/target"
+```
+
+```bash
+python3 -B sdk/examples/diagnostics-help/build.py
+```
+
+## Not yet done
+
+No native boot (the six-app slot launch path is open kernel work), no native
+journal source, no export destination, no high-contrast mode and no human UI
+test.
