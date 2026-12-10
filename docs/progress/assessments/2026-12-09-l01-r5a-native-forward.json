@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "3f62c5fa408a3603e87972f5032b07dc81ae6b1c",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-r5-native-forward-20261209",
+  "criteria": [
+    "L01"
+  ],
+  "task": "L01 R5a: the ring-3 native AI job runs the real reference-forward pass over a synthetic two-layer model (hidden 32, 4 heads, 2 KV heads, vocabulary 256); both job lifetimes match the host oracle bit-exactly (digest, argmax, work count) and one flipped weight changes the digest. New kernel observer markers under native-ai-job only; default image byte-identical.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Native forward pass on generated weights only; no pinned-model weights, tokenizer, artifact-backed weights, context broker or session coupling. Next: weights from the sealed weight-pool artifact (R4c/R4d, blocked on #939/#977)."
+}

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "3f62c5fa408a3603e87972f5032b07dc81ae6b1c",
+  "assessment_basis": "parent_commit",
+  "branch": "b/fr-s02-auth-core",
+  "task": "FR-S02 authentication service core (AUTH1 wire, O8 state machine, rate limit, secret handling) with U changes C1-C3",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. New no_std crate auth-core implements the AUTH1 interface agreed with U: strict wire codec, O8 state machine without partial unlock, per-boot back-off and failure budget, one-time constant-time ticket, sender binding, wiped buffers, TEST_SECRET and KEYS_LIVE flags, retry_after in milliseconds, atomic ENROL outcome and a paged account LIST. Host tests, clippy and a bare-metal build exit 0. The verifier/KDF, the ring-3 service, storage, the manifest leaf and native negatives are open, so FR-S02 and B01 remain open.",
+  "criteria": [
+    "B01"
+  ]
+}
