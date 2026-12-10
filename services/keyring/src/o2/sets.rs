@@ -106,6 +106,8 @@ pub fn frozen(a: &Slots, b: &Slots) -> bool {
 /// Init commits `seal`, `approvals` and `rcv` first and this record last
 /// ([`COMMIT_ORDER`]); a record that does not change is copied byte for byte.
 /// `Busy` while the slots hold anything but one complete set (freeze).
+/// `next.d1_revision` is `d1_revision` (an ordinary write) or one above it (a
+/// rotation, S-ADR #1056 item 3); any other value is a caller bug: `Format`.
 pub fn stage(
     a: &Slots,
     b: &Slots,
@@ -115,6 +117,9 @@ pub fn stage(
     approvals: &[u8],
     rcv: &[u8],
 ) -> Result<(Side, State), O2Error> {
+    if next.d1_revision != d1_revision && Some(next.d1_revision) != d1_revision.checked_add(1) {
+        return Err(O2Error::Format);
+    }
     let current = select(a, b, next.account, d1_revision)?;
     if current.pending != Pending::None {
         return Err(O2Error::Busy);

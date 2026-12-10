@@ -182,6 +182,11 @@ fn recovery_key_decoding_normalises_and_refuses() {
         RecoveryKey::decode(&[&text[..], b"0"].concat()).err(),
         Some(RkError::Length)
     );
+    // An invalid 33rd symbol is reported as the bad character (Graphify r4876026265).
+    assert_eq!(
+        RecoveryKey::decode(&[&text[..], b"U"].concat()).err(),
+        Some(RkError::Symbol)
+    );
     assert_eq!(RecoveryKey::decode(b"").err(), Some(RkError::Length));
     // Any single wrong symbol is a typing error, never another valid key.
     for i in (0..TEXT_BYTES).filter(|&i| text[i] != b'-') {
@@ -743,6 +748,15 @@ fn staging_fills_set_seq_and_digests_and_respects_the_freeze() {
     };
     let foreign = sets::stage(&slots(&one), &slots(&empty), 77, other, &seal, &appr, RCV);
     assert_eq!(foreign.err(), Some(O2Error::Account));
+    // J N2: only r (a write) or r+1 (a rotation) is a valid next d1_revision.
+    for d1_revision in [76, 79] {
+        let wrong = State {
+            d1_revision,
+            ..state()
+        };
+        let refused = sets::stage(&slots(&one), &slots(&empty), 77, wrong, &seal, &appr, RCV);
+        assert_eq!(refused.err(), Some(O2Error::Format));
+    }
 }
 
 #[test]
@@ -800,6 +814,26 @@ fn the_counter_rules_refuse_out_of_rule_bounds_and_pending_transitions() {
         transition::approve_next(&current, 9, &[]).err(),
         Some(O2Error::Format)
     );
+    // J R1: S_k+1 is approved only for the blob generation of A_k, which
+    // must be one generation.
+    let older = pair(2, 10).map(|a| Approval { generation: 2, ..a });
+    let stale = transition::approve_next(&current, 9, &older);
+    assert_eq!(stale.err(), Some(O2Error::Format));
+    let [closed, _] = pair(1, 9);
+    // A mixed A_k is refused whichever generation `next` names.
+    let mixed = Approvals::new(&[
+        Approval {
+            generation: 2,
+            ..closed
+        },
+        pair(1, 9)[1],
+    ])
+    .unwrap();
+    for generation in [2, 3] {
+        let next = pair(2, 10).map(|a| Approval { generation, ..a });
+        let mixed_next = transition::approve_next(&mixed, 9, &next);
+        assert_eq!(mixed_next.err(), Some(O2Error::Format));
+    }
 
     // A secret change and a rotation of U wait for the pending transition.
     assert_eq!(transition::settled(&pending, 9), Err(O2Error::Busy));

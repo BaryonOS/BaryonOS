@@ -42,6 +42,8 @@ impl Booted {
 /// unseal reads the counter again and finishes the raise. A bound more than
 /// two above the counter was signed outside the rules (open item
 /// O2-STAGED); it is refused with `Format` and the counter does not move.
+/// The caller must not continue as if raised (J N1 on #1105): no cleanup set
+/// write, and the error is reported, because `A_k` stays live.
 pub fn raise_counter(
     tpm: &mut impl EpochCounter,
     approvals: &Approvals,
@@ -87,7 +89,9 @@ pub fn settled(approvals: &Approvals, counter: u64) -> Result<(), O2Error> {
 }
 
 /// Item 4 step 1: the current approvals and `next`, the approvals of
-/// `S_k+1`, each signed with bound `k+1`.
+/// `S_k+1`, each signed with bound `k+1` for the blob generation that all
+/// current approvals name (J R1 on #1105: an `A_k+1` for an older blob would
+/// survive the increment and open that blob in a restored image, R-O2-1).
 pub fn approve_next(
     current: &Approvals,
     counter: u64,
@@ -95,7 +99,14 @@ pub fn approve_next(
 ) -> Result<Approvals, O2Error> {
     settled(current, counter)?;
     let bound = counter.checked_add(1).ok_or(O2Error::Format)?;
-    if next.is_empty() || next.iter().any(|a| a.bound != bound) {
+    let all = current.entries();
+    let generation = all.first().ok_or(O2Error::Format)?.generation;
+    if next.is_empty()
+        || all.iter().any(|a| a.generation != generation)
+        || next
+            .iter()
+            .any(|a| a.bound != bound || a.generation != generation)
+    {
         return Err(O2Error::Format);
     }
     collect(current.entries().iter().chain(next))
