@@ -150,6 +150,10 @@ fn the_announcement_fires_once_per_page_change() {
     assert_eq!(a.show(1, Notice::Partial), Some(PARTIAL));
     assert_eq!(a.show(3, Notice::Nothing), Some(NOTHING));
     assert_eq!(a.show(3, Notice::Nothing), None);
+    // U's R1: a notice that appears on a redraw of the same page is announced once.
+    assert_eq!(a.show(4, Notice::None), None);
+    assert_eq!(a.show(4, Notice::Partial), Some(PARTIAL));
+    assert_eq!(a.show(4, Notice::Partial), None);
 }
 
 /// Test 4: the whole-page text when nothing was drawn: the page's only content stream

@@ -49,25 +49,29 @@ impl Notice {
 /// Whether anything of the page content was drawn, as the renderer knows it.
 /// The fork refuses a page's content as a whole (B's decision c7592737982), so
 /// a refused content stream means nothing was drawn.
-// shortcut: a page whose only content is a refused image counts as drawn, so it
-// gets the partial text; upgrade to a device-level "painted" flag if U asks.
+// shortcut: a page whose only drawing is a refused image or a refused Form
+// XObject counts as drawn, so it gets the partial text (U c7593452634);
+// upgrade to a device-level "painted" flag if U asks.
 pub fn page_drawn(refusals: &Refusals) -> bool {
     refusals.contents == 0
 }
 
-/// Announces a notice politely once per page change, not again on a redraw.
+/// Announces a notice politely once per page change, not again on a redraw;
+/// a changed notice on the same page (a later render that refused something)
+/// is announced. Keep one `Announcer` per opened document: page numbers are
+/// only unique within a document.
 #[derive(Debug, Default)]
 pub struct Announcer {
-    shown: Option<u32>,
+    shown: Option<(u32, Notice)>,
 }
 
 impl Announcer {
     /// Call on every draw of page `page`; returns the text to announce, if any.
     pub fn show(&mut self, page: u32, notice: Notice) -> Option<&'static str> {
-        if self.shown == Some(page) {
+        if self.shown == Some((page, notice)) {
             return None;
         }
-        self.shown = Some(page);
+        self.shown = Some((page, notice));
         notice.text()
     }
 }
