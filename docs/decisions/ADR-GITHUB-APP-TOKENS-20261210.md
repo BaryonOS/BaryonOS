@@ -21,7 +21,7 @@
    - Nobody changes the global `gh` login.
    - No command prints a token; there is no `print-token`.
    - Tokens, JWTs and keys never appear in argv.
-4. **No silent fallback.** Any failure exits non-zero with a reason code, and the work stops or waits. Failures include key permissions, signing, the token request, a permission mismatch, and 401 or 403 bad credentials. The helper never falls back to the personal account or its quota. A mismatch or 401 deletes the cached token first.
+4. **No silent fallback.** Any failure exits non-zero with a reason code, and the work stops or waits. Failures include key permissions, signing, the token request, a permission mismatch, and 401 or 403 bad credentials. The helper never falls back to the personal account or its quota. A mismatch, 401 or 403 (bad credentials) deletes the cached token first.
 5. **Secrets stay local.**
    - The private key exists only on the project owner's PC, in a user-private directory (0700, key file 0600, owned by the user, not a symlink). The helper refuses to run otherwise.
    - Only an `openssl` subprocess reads the key. There is no new dependency and no project-written cryptography.
