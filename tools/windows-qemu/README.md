@@ -75,8 +75,12 @@ loader and firmware to the source version.
    start. Before that point (half full) the launcher replaces the store with its
    template, but only when every stored variable is one the firmware recreates
    by itself. If the store holds anything else, such as the boot loader's
-   update rollback floor or Secure Boot keys, it is kept and the launcher says
-   so; that start may then take longer once.
+   update rollback floor, Secure Boot keys or a boot entry added in the
+   firmware menu, it is kept and the launcher says so; that start may then take
+   longer once. A changed order of the firmware's own boot entries alone is not
+   kept.
+   Only one launcher can use a folder at a time. A second start from the same
+   folder stops with a message until the first QEMU window is closed.
 
 The VM uses one vCPU (WHPX when initialisation succeeds, otherwise TCG),
 256 MiB of RAM, a synthetic writable document image and a read-only EFI

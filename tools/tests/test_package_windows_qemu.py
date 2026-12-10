@@ -499,14 +499,43 @@ def var_store(records, size=0x40000):
     return bytes(fv + body + b"\xff" * (size - len(body)))
 
 
+def load_option(attributes, description, path, optional=b""):
+    """An EFI_LOAD_OPTION: attributes, path length, UCS-2 description, device path, optional data."""
+    return struct.pack("<IH", attributes, len(path)) + (description + "\0").encode("utf-16-le") + path + optional
+
+
+def firmware_app(file_guid):
+    """Fv(FvMain)/FvFile(app)/End: how OVMF points a boot entry at one of its own applications."""
+    return (b"\x04\x07\x14\x00" + uuid.UUID("7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1").bytes_le
+            + b"\x04\x06\x14\x00" + uuid.UUID(file_guid).bytes_le + b"\x7f\xff\x04\x00")
+
+
+AUTO_CREATED = uuid.UUID("8108ac4e-9f11-4d59-850e-e21a522c59b2").bytes_le  # EDK2 mBmAutoCreateBootOptionGuid
+DISK = b"\x02\x01\x0c\x00\xd0\x41\x03\x0a\x00\x00\x00\x00\x01\x01\x06\x00\x00\x05\x7f\xff\x04\x00"  # PciRoot/Pci(5,0)
+SHELL = firmware_app("7c04a583-9e3e-4f1c-ad65-e05268d0b4d1")
+BOOT = [  # the live boot entries of the C4 end-state store, as decoded from it
+    (0x3F, GLOBAL, "Boot0000", load_option(0x109, "BootManagerMenuApp", firmware_app("eec25bdc-67f2-4d95-b1d5-f81b2039d11d"))),
+    (0x3F, GLOBAL, "Boot0001", load_option(0x101, "EFI Firmware Setup", firmware_app("462caa21-7614-4503-836e-8ab6f4662331"))),
+    (0x3F, GLOBAL, "Boot0002", load_option(0x1, "UEFI Misc Device", DISK, AUTO_CREATED)),
+    (0x3F, GLOBAL, "Boot0004", load_option(0x101, "EFI Internal Shell", SHELL)),
+]
+BOOT_ORDER = (0x3F, GLOBAL, "BootOrder", struct.pack("<4H", 0, 1, 2, 4))
+HELPER = Path(__file__).resolve().parents[1] / "windows-qemu/VarStore.ps1"
+
+
+def ps_literal(value):
+    return "'" + str(value).replace("'", "''") + "'"  # a PowerShell literal string
+
+
 @unittest.skipUnless(shutil.which("pwsh"), "PowerShell (pwsh) is not installed")
 class VarStoreResetTests(unittest.TestCase):
     """#1072: the launcher resets a full store only when the firmware owns every live variable."""
 
     CHURN = [(0x3C, GLOBAL, "ConOut", bytes(200))] * 700  # deleted records, about 60 % of the store
     LIVE = [(0x3F, GLOBAL, "ConOut", bytes(103)), (0x3F, "eb704011-1402-11d3-8e77-00a0c969723b", "MTC", bytes(4))]
+    LIVE += BOOT + [BOOT_ORDER]
 
-    def decide(self, stores):
+    def decide(self, stores, prelude=""):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             template = root / "template.fd"
@@ -515,10 +544,8 @@ class VarStoreResetTests(unittest.TestCase):
             for index, data in enumerate(stores):
                 paths.append(root / f"{index}.fd")
                 paths[-1].write_bytes(data)
-            helper = Path(__file__).resolve().parents[1] / "windows-qemu/VarStore.ps1"
-            quote = lambda path: "'" + str(path).replace("'", "''") + "'"  # a PowerShell literal string
-            command = (f". {quote(helper)}; foreach ($p in @({', '.join(map(quote, paths))})) "
-                       f"{{ Update-BaryonOSVarStore -Path $p -Template {quote(template)} | ConvertTo-Json -Compress }}")
+            command = (f". {ps_literal(HELPER)}; {prelude}; foreach ($p in @({', '.join(map(ps_literal, paths))})) "
+                       f"{{ Update-BaryonOSVarStore -Path $p -Template {ps_literal(template)} | ConvertTo-Json -Compress }}")
             output = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", command],
                                     check=True, capture_output=True, text=True, timeout=120).stdout
             results = [json.loads(line) for line in output.splitlines() if line.strip()]
@@ -531,8 +558,57 @@ class VarStoreResetTests(unittest.TestCase):
             return results
 
     def test_full_firmware_only_store_is_reset(self):
-        result, = self.decide([var_store(self.CHURN + self.LIVE)])
-        self.assertTrue(result["Reset"])
+        reordered = (0x3F, GLOBAL, "BootOrder", struct.pack("<4H", 4, 0, 1, 2))  # B: a firmware-only order counts
+        results = self.decide([var_store(self.CHURN + self.LIVE), var_store(self.CHURN + self.LIVE[:-1] + [reordered])])
+        self.assertEqual([r["Reset"] for r in results], [True, True])
+
+    def test_a_runtime_error_during_the_check_keeps_the_store(self):
+        # #1072 c7588134435: under the caller's default Continue, PowerShell would skip the failing name check
+        # and reset the store; an invalid pattern forces that error on every global variable.
+        result, = self.decide([var_store(self.CHURN + self.LIVE)],
+                              prelude=f"$ErrorActionPreference = 'Continue'; $BaryonOSFirmwareOwned['{GLOBAL}'] = '('")
+        self.assertFalse(result["Reset"])
+        self.assertIn("could not be checked", result["Message"])
+
+    def test_boot_entries_the_firmware_did_not_make_keep_the_store(self):
+        kept = [
+            (0x3F, "Boot0005", load_option(0x1, "My disk", DISK)),  # added by hand: no auto-created marker
+            (0x3E, "Boot0005", load_option(0x1, "My disk", DISK)),  # in deleted transition, may still be valid
+            (0x3F, "Boot0004", load_option(0x101, "Shell", SHELL)),  # firmware application, other description
+            (0x3F, "Boot0004", load_option(0x1, "EFI Internal Shell", SHELL)),  # other attributes
+            (0x3F, "Boot0002", load_option(0x1, "UEFI Misc Device", DISK, AUTO_CREATED + b"\0\0")),  # more data
+            (0x3F, "Boot0002", load_option(0x1, "UEFI Misc Device", DISK, AUTO_CREATED[:15])),  # cut marker
+            (0x3F, "Boot0003", struct.pack("<IH", 1, 0) + "AB".encode("utf-16-le")),  # no end of description
+            (0x3F, "Boot0003", b"\x01\x00\x00\x00\x00"),  # too short for a load option
+        ]
+        results = self.decide([var_store(self.CHURN + self.LIVE + [(state, GLOBAL, name, value)])
+                               for state, name, value in kept])
+        for result, (_, name, _) in zip(results, kept):
+            self.assertFalse(result["Reset"])
+            self.assertIn(f"'{name}'", result["Message"])
+
+    def test_boot_order_listing_other_entries_keeps_the_store(self):
+        order = struct.pack("<5H", 0, 1, 2, 4, 5)
+        stores = [
+            [(0x3F, GLOBAL, "BootOrder", order)],  # Boot0005 does not exist
+            [(0x3C, GLOBAL, "Boot0005", load_option(0x1, "My disk", DISK)), (0x3F, GLOBAL, "BootOrder", order)],
+            [(0x3E, GLOBAL, "BootOrder", struct.pack("<4H", 0, 1, 2, 4) + b"\0")],  # odd length
+        ]
+        results = self.decide([var_store(self.CHURN + self.LIVE[:-1] + extra) for extra in stores])
+        for result in results:
+            self.assertFalse(result["Reset"])
+            self.assertIn("'BootOrder'", result["Message"])
+
+    def test_a_second_launcher_in_the_same_folder_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lock = f"Lock-BaryonOSState -Path {ps_literal(folder)}"
+            command = (f". {ps_literal(HELPER)}; $first = {lock}; "
+                       f"try {{ ({lock}).Dispose(); 'second lock taken' }} catch {{ $_.Exception.Message }}; "
+                       f"$first.Dispose(); ({lock}).Dispose(); 'free again'")
+            output = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", command],
+                                    check=True, capture_output=True, text=True, timeout=120).stdout
+        self.assertEqual(output.splitlines(), [
+            "Baryon OS is already running from this folder. Close its QEMU window, then start again.", "free again"])
 
     def test_store_below_threshold_is_kept_silently(self):
         result, = self.decide([var_store(self.CHURN[:100] + self.LIVE)])
