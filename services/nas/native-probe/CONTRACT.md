@@ -167,13 +167,28 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 592 | 0 | 0 | shared-RECV drops: wrong shape (tag, length or caps) | 0 |
 | 600 | 0 | 0 | shared-RECV drops: extra blob for one custody operation | 0 |
 | 608 | 0 | 0 | shared-RECV drops: stale reply | 0 |
+| 568 | 0 | 0 | revoke repair: 1 after the kernel reaped the recovery principal | 0 |
+| 616 | 0 | 0 | normal: 1 after a domain-0 STAT on the domain-1 pair came back `Access` | 0 |
 
 The guest writes words 576–608; the kernel only reads them. Where the guest
 runs the main flow (normal, recover, repair, revoke repair and the screen
 stages) it sends one KEY1 STATUS and receives the reply through the shared
 RECV demux, which accepts only the kernel-recorded sender PID and the expected
 shape. At the guest exit the kernel requires words 576–608 to be
-`[1, 0, 0, 0, 0]` in those stages and all zero elsewhere (`KEY1_DEMUX`).
+`[1, 0, 0, 0, 0]` in those stages and all zero elsewhere (`KEY1_DEMUX`), with
+two exceptions. Repair (flood): the recovery principal queues four blobs
+outside any custody operation before the STATUS; the guest drops at least one
+and still accepts the reply, so 576 is 1 and 600 is at least 1. Revoke repair
+(and `fault_purge_repair`, which reuses it): once the recovery principal waits,
+the kernel reaps it, emits `NAS:RECOVERY_OFFLINE:PASS` and sets guest word 568;
+the guest marks the record stale and refuses the reply, so the words are
+`[0, 0, 0, 0, 1]`.
+
+B N3: in the normal stage the guest sends one STAT for domain-0 object 1
+through its domain-1 pair. The volume service binds the domain to the ingress
+and answers `Access` before any disk access; the guest then sets word 616 and
+the kernel requires it (`DOMAIN0_REFUSAL`). The disk oracle still requires
+domain-0 objects 1..7 untouched.
 
 The recovery principal sets word 40 to 5 once its four handles are checked,
 then waits; it never exits. The queue-only Key Service uses its own unmodified

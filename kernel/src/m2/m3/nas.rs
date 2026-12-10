@@ -124,6 +124,8 @@ const KEY1_FLOOD: bool = REPAIR;
 /// must refuse the KEY1 reply as stale.
 const RECOVERY_EXIT: bool = REVOKE_REPAIR;
 const RECOVERY_EXITED: u64 = 568;
+/// B N3: guest word 616, 1 once its domain-0 STAT came back `Access`.
+const DOMAIN0_REFUSED: u64 = 616;
 /// Recovery principal word 40 while it waits on its blob channel.
 const RECOVERY_WAITING: u64 = 5;
 /// Key Service evidence words (its own layout): state (1 = Ready) and the
@@ -952,6 +954,10 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
                 key1 == [u64::from(GUEST_KEY1), 0, 0, 0, 0]
             },
             b"KEY1_DEMUX",
+        );
+        require(
+            word(s, GUEST, DOMAIN0_REFUSED) == u64::from(NORMAL),
+            b"DOMAIN0_REFUSAL",
         );
     }
     if FAULT && slot == NAS {
