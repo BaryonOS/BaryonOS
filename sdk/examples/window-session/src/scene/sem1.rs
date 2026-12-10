@@ -47,8 +47,8 @@ pub const MAX_SHELL_NODES: usize = 24;
 
 /// The capability page's request lines, as drawn.
 const REQUEST_LINES: [&str; 4] = [
-    "Programma: Materiaal",
-    "Materiaal: gekozen document",
+    "Programma: Bestanden",
+    "Bestanden: gekozen document",
     "Handeling: lezen · bestemming: dit apparaat",
     "Duur: deze handeling · later intrekbaar",
 ];

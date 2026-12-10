@@ -100,7 +100,7 @@ impl Desktop {
     }
     pub fn matches_material(&self) -> bool {
         let needle = self.query();
-        "nebula materiaal bestanden documenten"
+        "bestanden documenten mappen files"
             .as_bytes()
             .windows(needle.len().max(1))
             .any(|candidate| candidate.eq_ignore_ascii_case(needle.as_bytes()))

@@ -68,7 +68,7 @@ fn escape_cancels_a_pending_unlock_back_to_the_lock_screen() {
 fn search_finds_apps_material_settings_and_actions_without_network() {
     for (keys, expected) in [
         (
-            vec![PhysicalKey::M, PhysicalKey::A, PhysicalKey::T],
+            vec![PhysicalKey::B, PhysicalKey::E, PhysicalKey::S],
             Command::Activate(0),
         ),
         (

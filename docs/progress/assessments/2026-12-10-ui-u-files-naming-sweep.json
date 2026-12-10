@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/u-files-naming-sweep",
+  "task": "UI-U visible-string sweep: working name Materiaal to Bestanden per the owner decision of 3 December",
+  "previous_score": 46,
+  "criteria": [
+    "U03",
+    "U05"
+  ],
+  "summary": "46/100 unchanged. Visible strings in the window-session shell (dock, search page, search results, capability title, SEM1 accessibility names, window and work names) and in ui/native (window label, load and status lines, back button, organise title) now say Bestanden instead of Materiaal. Search keywords drop the old names materiaal and nebula. Internal identifiers, stored formats, kernel feature names, evidence fields and historical documents keep the old name. Tests, the session-preview QMP key route and the ui/native high-contrast default fingerprints were updated for the new copy. Host evidence on 1.100.0: window-session and ui/native tests (no-fail-fast), clippy -D warnings and fmt each exit 0; tools/tests test_materiaal_preview passes. Not run: native QEMU legs; S reruns the four Materiaal probe cases on this head after #1047. The ui/prototype browser prototype and Projecten are out of scope."
+}
