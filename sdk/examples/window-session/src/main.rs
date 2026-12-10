@@ -807,8 +807,8 @@ fn run() -> ! {
                         Ok(Action::Staged) => continue,
                         Ok(Action::Info(reply) | Action::Retain(reply)) => reply,
                         Ok(Action::Commit(token)) => {
-                            let result = surfaces[index]
-                                .commit_with(token, now, |rect, pixels| {
+                            let Some(result) = surfaces[index]
+                                .commit_batched(token, now, |rect, pixels| {
                                     let damaged = scene
                                         .copy_tile(index, rect, pixels, backing)
                                         .map_err(|_| ())?;
@@ -817,7 +817,13 @@ fn run() -> ! {
                                     }
                                     present(&scene, backing, &mut display, damaged)
                                 })
-                                .unwrap_or_else(|_| fail(30));
+                                .unwrap_or_else(|_| fail(30))
+                            else {
+                                // A deferred batch tile: blitted, no reply until
+                                // the batch's closing tile.
+                                commits += 1;
+                                continue;
+                            };
                             if result.status().is_ok() {
                                 commits += 1;
                             } else {
@@ -898,6 +904,8 @@ fn run() -> ! {
         for (at, v) in [
             (400, 1),
             (408, received),
+            // From SUR1 version 2 on, COMMITS counts blitted tiles, including
+            // deferred tiles of a batch that later fails: not confirmed tiles.
             (416, commits),
             (424, input_events),
             (432, rejected),
