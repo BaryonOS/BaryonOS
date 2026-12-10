@@ -128,7 +128,9 @@ overwritten. The app sees only an `Outcome`: `Saved` after COMMIT returned
 `Ok`; `NoSpace` for Full or Quota; `Unconfirmed` for a lost COMMIT reply
 (never retried; read the slot first); `Failed` for Stale, Io or an occupied
 slot; `Unavailable` without a write grant. `abort` is idempotent, and the
-caller wipes the body after `store` whatever the outcome. The portal endpoint and its
+caller wipes the body after `store` whatever the outcome. After a definite
+failure `store` discards the draft it created, so the session takes the next
+save. The portal endpoint and its
 `CreateOnly` binding (VOLUME-ENDPOINT-BINDINGS.md, I3) are not issued here.
 
 ## Checks and limits

@@ -97,6 +97,8 @@ pub enum Outcome {
 /// Stores `body` as the new object `object` named `name`. Never retries: a
 /// lost COMMIT reply reports `Unconfirmed`, never `Saved`. `body` stays in the
 /// caller's storage; the caller wipes it (`Body::abort`) whatever the outcome.
+/// After a definite failure the draft this call created is discarded, so the
+/// session can take the next save; a draft from before the call is untouched.
 pub fn store<T: Transport>(
     session: &mut DocumentSession<'_, T>,
     object: u64,
@@ -104,17 +106,22 @@ pub fn store<T: Transport>(
     body: &[u8],
 ) -> Outcome {
     let was_uncertain = session.is_uncertain();
-    let saved = session
-        .create(object, name)
-        .and_then(|()| session.replace_contents(body))
-        .and_then(|()| session.save());
-    match saved {
-        Ok(crate::SaveOutcome::Saved { revision }) => Outcome::Saved { revision },
+    if let Err(error) = session.create(object, name) {
+        return outcome(error);
+    }
+    let saved = session.replace_contents(body).and_then(|()| session.save());
+    let result = match saved {
+        Ok(crate::SaveOutcome::Saved { revision }) => return Outcome::Saved { revision },
+        // Keep the draft: the caller reads the slot before deciding anything.
+        Err(_) if !was_uncertain && session.is_uncertain() => return Outcome::Unconfirmed,
         // A created draft is always dirty, so `Unchanged` means nothing stored.
         Ok(crate::SaveOutcome::Unchanged { .. }) => Outcome::Failed,
-        Err(_) if !was_uncertain && session.is_uncertain() => Outcome::Unconfirmed,
         Err(error) => outcome(error),
-    }
+    };
+    // Dropping a created draft has no transport step; a refusal leaves the
+    // session as it was and the outcome stands.
+    let _ = session.discard_changes();
+    result
 }
 
 fn outcome(error: Error) -> Outcome {

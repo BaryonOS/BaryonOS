@@ -1684,6 +1684,12 @@ mod save_portal {
                 }
                 e.discard_changes().ok();
             }
+            // The failed draft is gone: the same session takes a small save.
+            let next = outcomes.len() as u64;
+            assert_eq!(
+                store(&mut e, next, b"small", b"x"),
+                Outcome::Saved { revision: 1 }
+            );
             let failed = outcomes.len() - 1;
             // QUOTA = 40 chunks holds two 16-chunk objects per domain.
             assert_eq!(failed, 2);
@@ -1692,6 +1698,7 @@ mod save_portal {
                 .iter()
                 .all(|o| matches!(o, Outcome::Saved { .. })));
             assert!(!host.borrow().service.table().entries[failed].present);
+            assert!(host.borrow().service.table().entries[failed + 1].present);
         });
     }
 
