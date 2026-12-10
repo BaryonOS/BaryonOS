@@ -1,6 +1,6 @@
 # ADR-GITHUB-APP-TOKENS-20261210 — Working method for the private GitHub App "BaryonOS Monitor"
 
-**Status:** proposed. Records the project owner's assignment of 10 December 2026, 12:40Z, relayed by the PR guard, and CI's token design of the same day (#494 comment 7586387655, the canonical design text). It becomes accepted when it lands after B's security review. The first real token request waits for the owner's explicit consent in CI's session. No helper code exists yet. CI delivers it in a separate pull request after B's GO and the owner's approval.
+**Status:** proposed. Records the project owner's assignment of 10 December 2026, 12:40Z, relayed by the PR guard and recorded on #503 (comment 7586358175), and CI's token design of the same day (#494 comment 7586387655, the canonical design text). It becomes accepted when it lands after B's security review. The first real token request waits for the owner's explicit consent in CI's session. No helper code exists yet. CI delivers it in a separate pull request after B's GO and the owner's approval.
 
 **Context:** the shared personal GitHub account ran out of REST quota on 10 December 2026: exhausted until 12:15:01Z, and 2052 of 5000 used again by 12:40:32Z. The project owner set up a private GitHub App, "BaryonOS Monitor", so that automated reads use their own App quota. Separate Apps for other projects are outside this record.
 
@@ -28,7 +28,7 @@
    - The cached token lives only in the per-user runtime tmpfs. If that tmpfs is missing, the helper fails closed.
    - Keys, JWTs and tokens never enter AI context, prompts, logs, handoffs, issues, pull requests or any cloud session. Logs carry only the role, expiry, rate-limit budget and reason codes.
 6. **No bypass.** The App is not on any ruleset bypass list, which `verify` checks. Its use does not bypass merge-hold, branch protection, required checks or reviews, and cannot mark a check green. Merge-queue entry keeps its existing rules; it moves to an App role only under item 2.
-7. **Consent boundary.** New costs, endpoints, runners, tunnels, App permissions or roles need the owner's consent. So does GitHub Actions use of the App, which needs a separate pull request with D2 review. A message relayed between sessions is not consent for creating an access token.
+7. **Consent boundary.** New costs, endpoints, runners, tunnels, App permissions or roles need the owner's consent. So does GitHub Actions use of the App, which needs a separate pull request with D2 review. The first token request needs the owner's explicit approval in CI's own session (#494 comment 7586387655).
 8. **Budget visibility.** `status --role R` reports the token expiry, the granted permissions and the REST and GraphQL budget, so the guard can include them in its monitoring.
 
 ## Rollback
