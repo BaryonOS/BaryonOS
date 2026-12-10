@@ -1,0 +1,335 @@
+//! The domain-2 records of ADR item 6 (`O2RCV01` is in [`super::recovery`]).
+//! Every record has a fixed layout: the magic, fixed fields and `u16` LE
+//! length prefixes for the TPM blobs. Decoding refuses a wrong magic, an
+//! out-of-range field, a short buffer and trailing bytes, so each record has
+//! exactly one encoding. All little-endian; at most [`RECORD_MAX`] bytes.
+//! The TPM blobs are opaque here: the TPM checks them when it loads them.
+
+use super::{sha256, O2Error, DIGEST_BYTES};
+
+pub const RECORD_MAX: usize = 1024;
+pub const PUBLIC_MAX: usize = 128;
+pub const PRIVATE_MAX: usize = 256;
+/// `TPM2B_NAME` of a SHA-256 object: nameAlg `TPM_ALG_SHA256` ‖ digest.
+pub const NAME_BYTES: usize = 2 + DIGEST_BYTES;
+pub const APPROVALS_MAX: usize = 4;
+const SHA256_ALG: [u8; 2] = [0x00, 0x0B];
+/// Owner NV index range `0x01xxxxxx` (TPM 2.0 Part 2, `TPM_HT_NV_INDEX`).
+const NV_INDEX: core::ops::RangeInclusive<u32> = 0x0100_0000..=0x01FF_FFFF;
+
+pub const STATE_MAGIC: &[u8; 9] = b"O2STATE01";
+pub const SEAL_MAGIC: &[u8; 8] = b"O2SEAL02";
+pub const APPROVALS_MAGIC: &[u8; 8] = b"O2APPR01";
+
+/// 1..=`N` opaque bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Blob<const N: usize> {
+    len: u16,
+    bytes: [u8; N],
+}
+
+impl<const N: usize> Blob<N> {
+    pub fn new(data: &[u8]) -> Result<Self, O2Error> {
+        if data.is_empty() || data.len() > N {
+            return Err(O2Error::Format);
+        }
+        let mut bytes = [0u8; N];
+        bytes[..data.len()].copy_from_slice(data);
+        Ok(Self {
+            len: data.len() as u16,
+            bytes,
+        })
+    }
+
+    pub fn as_slice(&self) -> &[u8] {
+        &self.bytes[..usize::from(self.len)]
+    }
+}
+
+/// `O2STATE01`. `pak_name` must be the SHA-256 name of `pak_public` (a
+/// marshalled `TPMT_PUBLIC`), so a record cannot pair one PAK's public area
+/// with another key's name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct State {
+    pub account: u64,
+    pub epoch_index: u32,
+    pub last_epoch: u64,
+    pub generation: u32,
+    pub rk_id: u64,
+    /// Enrolment salt of the PAK authValue (an addition to ADR item 6).
+    pub pak_salt: [u8; 32],
+    pub pak_name: [u8; NAME_BYTES],
+    pub pak_public: Blob<PUBLIC_MAX>,
+    pub pak_private: Blob<PRIVATE_MAX>,
+}
+
+/// `O2SEAL02`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Seal {
+    pub generation: u32,
+    /// Salt of the sealed object's authValue.
+    pub salt: [u8; 32],
+    pub srk_name: [u8; NAME_BYTES],
+    pub blob_public: Blob<PUBLIC_MAX>,
+    pub blob_private: Blob<PRIVATE_MAX>,
+}
+
+/// PCR 13 branch of an approval (ADR item 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Branch {
+    Closed = 0,
+    Open = 1,
+}
+
+/// One PAK-signed approval: valid while the epoch counter is at most `bound`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Approval {
+    pub branch: Branch,
+    pub generation: u32,
+    pub bound: u64,
+    pub pcr7: [u8; DIGEST_BYTES],
+    pub approved_policy: [u8; DIGEST_BYTES],
+    /// ECDSA P-256 signature over `a_hash(approved_policy, generation)`.
+    pub r: [u8; 32],
+    pub s: [u8; 32],
+}
+const APPROVAL_BYTES: usize = 1 + 4 + 8 + 4 * 32;
+
+/// `O2APPR01`: 1..=4 approvals, no two with the same (branch, pcr7,
+/// generation).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Approvals {
+    count: u8,
+    entries: [Approval; APPROVALS_MAX],
+}
+
+impl Approvals {
+    pub fn new(entries: &[Approval]) -> Result<Self, O2Error> {
+        if entries.is_empty() || entries.len() > APPROVALS_MAX {
+            return Err(O2Error::Format);
+        }
+        for (i, a) in entries.iter().enumerate() {
+            let same =
+                |b: &Approval| (b.branch, b.pcr7, b.generation) == (a.branch, a.pcr7, a.generation);
+            if entries[..i].iter().any(same) {
+                return Err(O2Error::Format);
+            }
+        }
+        let mut all = [entries[0]; APPROVALS_MAX];
+        all[..entries.len()].copy_from_slice(entries);
+        Ok(Self {
+            count: entries.len() as u8,
+            entries: all,
+        })
+    }
+
+    pub fn entries(&self) -> &[Approval] {
+        &self.entries[..usize::from(self.count)]
+    }
+}
+
+impl State {
+    pub fn new(fields: State) -> Result<Self, O2Error> {
+        if !NV_INDEX.contains(&fields.epoch_index) || fields.pak_name != name(&fields.pak_public) {
+            return Err(O2Error::Format);
+        }
+        Ok(fields)
+    }
+
+    pub fn encode(&self, out: &mut [u8; RECORD_MAX]) -> usize {
+        let mut w = Writer::new(out, STATE_MAGIC);
+        w.put(&self.account.to_le_bytes());
+        w.put(&self.epoch_index.to_le_bytes());
+        w.put(&self.last_epoch.to_le_bytes());
+        w.put(&self.generation.to_le_bytes());
+        w.put(&self.rk_id.to_le_bytes());
+        w.put(&self.pak_salt);
+        w.put(&self.pak_name);
+        w.blob(self.pak_public.as_slice());
+        w.blob(self.pak_private.as_slice());
+        w.at
+    }
+
+    pub fn decode(data: &[u8]) -> Result<Self, O2Error> {
+        let mut r = Reader::new(data, STATE_MAGIC)?;
+        let state = State {
+            account: r.u64()?,
+            epoch_index: r.u32()?,
+            last_epoch: r.u64()?,
+            generation: r.u32()?,
+            rk_id: r.u64()?,
+            pak_salt: r.array()?,
+            pak_name: r.array()?,
+            pak_public: Blob::new(r.blob()?)?,
+            pak_private: Blob::new(r.blob()?)?,
+        };
+        r.end()?;
+        State::new(state)
+    }
+}
+
+impl Seal {
+    pub fn new(fields: Seal) -> Result<Self, O2Error> {
+        if fields.srk_name[..2] != SHA256_ALG {
+            return Err(O2Error::Format);
+        }
+        Ok(fields)
+    }
+
+    pub fn encode(&self, out: &mut [u8; RECORD_MAX]) -> usize {
+        let mut w = Writer::new(out, SEAL_MAGIC);
+        w.put(&self.generation.to_le_bytes());
+        w.put(&self.salt);
+        w.put(&self.srk_name);
+        w.blob(self.blob_public.as_slice());
+        w.blob(self.blob_private.as_slice());
+        w.at
+    }
+
+    pub fn decode(data: &[u8]) -> Result<Self, O2Error> {
+        let mut r = Reader::new(data, SEAL_MAGIC)?;
+        let seal = Seal {
+            generation: r.u32()?,
+            salt: r.array()?,
+            srk_name: r.array()?,
+            blob_public: Blob::new(r.blob()?)?,
+            blob_private: Blob::new(r.blob()?)?,
+        };
+        r.end()?;
+        Seal::new(seal)
+    }
+}
+
+impl Approvals {
+    pub fn encode(&self, out: &mut [u8; RECORD_MAX]) -> usize {
+        let mut w = Writer::new(out, APPROVALS_MAGIC);
+        w.put(&[self.count]);
+        for a in self.entries() {
+            w.put(&[a.branch as u8]);
+            w.put(&a.generation.to_le_bytes());
+            w.put(&a.bound.to_le_bytes());
+            for field in [&a.pcr7, &a.approved_policy, &a.r, &a.s] {
+                w.put(field);
+            }
+        }
+        w.at
+    }
+
+    pub fn decode(data: &[u8]) -> Result<Self, O2Error> {
+        let mut r = Reader::new(data, APPROVALS_MAGIC)?;
+        let count = usize::from(r.take(1)?[0]);
+        if count == 0 || count > APPROVALS_MAX || r.left() != count * APPROVAL_BYTES {
+            return Err(O2Error::Format);
+        }
+        let mut list = [approval(&mut r)?; APPROVALS_MAX];
+        for slot in list.iter_mut().take(count).skip(1) {
+            *slot = approval(&mut r)?;
+        }
+        r.end()?;
+        Approvals::new(&list[..count])
+    }
+}
+
+fn approval(r: &mut Reader<'_>) -> Result<Approval, O2Error> {
+    let branch = match r.take(1)?[0] {
+        0 => Branch::Closed,
+        1 => Branch::Open,
+        _ => return Err(O2Error::Format),
+    };
+    Ok(Approval {
+        branch,
+        generation: r.u32()?,
+        bound: r.u64()?,
+        pcr7: r.array()?,
+        approved_policy: r.array()?,
+        r: r.array()?,
+        s: r.array()?,
+    })
+}
+
+fn name(public: &Blob<PUBLIC_MAX>) -> [u8; NAME_BYTES] {
+    let mut out = [0u8; NAME_BYTES];
+    out[..2].copy_from_slice(&SHA256_ALG);
+    out[2..].copy_from_slice(&sha256(&[public.as_slice()]));
+    out
+}
+
+struct Writer<'a> {
+    out: &'a mut [u8; RECORD_MAX],
+    at: usize,
+}
+
+impl<'a> Writer<'a> {
+    fn new(out: &'a mut [u8; RECORD_MAX], magic: &[u8]) -> Self {
+        let mut w = Self { out, at: 0 };
+        w.put(magic);
+        w
+    }
+
+    // The largest record (O2APPR01, 573 bytes) fits RECORD_MAX by construction.
+    fn put(&mut self, bytes: &[u8]) {
+        self.out[self.at..self.at + bytes.len()].copy_from_slice(bytes);
+        self.at += bytes.len();
+    }
+
+    fn blob(&mut self, bytes: &[u8]) {
+        self.put(&(bytes.len() as u16).to_le_bytes());
+        self.put(bytes);
+    }
+}
+
+struct Reader<'a> {
+    data: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn new(data: &'a [u8], magic: &[u8]) -> Result<Self, O2Error> {
+        if data.len() > RECORD_MAX {
+            return Err(O2Error::Format);
+        }
+        let mut r = Self { data, at: 0 };
+        if r.take(magic.len())? != magic {
+            return Err(O2Error::Format);
+        }
+        Ok(r)
+    }
+
+    fn take(&mut self, n: usize) -> Result<&'a [u8], O2Error> {
+        let end = self.at.checked_add(n).filter(|&e| e <= self.data.len());
+        let end = end.ok_or(O2Error::Format)?;
+        let out = &self.data[self.at..end];
+        self.at = end;
+        Ok(out)
+    }
+
+    fn array<const N: usize>(&mut self) -> Result<[u8; N], O2Error> {
+        self.take(N)?.try_into().map_err(|_| O2Error::Format)
+    }
+
+    fn u32(&mut self) -> Result<u32, O2Error> {
+        Ok(u32::from_le_bytes(self.array()?))
+    }
+
+    fn u64(&mut self) -> Result<u64, O2Error> {
+        Ok(u64::from_le_bytes(self.array()?))
+    }
+
+    fn blob(&mut self) -> Result<&'a [u8], O2Error> {
+        let len = u16::from_le_bytes(self.array()?);
+        self.take(usize::from(len))
+    }
+
+    fn left(&self) -> usize {
+        self.data.len() - self.at
+    }
+
+    fn end(self) -> Result<(), O2Error> {
+        if self.at == self.data.len() {
+            Ok(())
+        } else {
+            Err(O2Error::Format)
+        }
+    }
+}
