@@ -92,7 +92,11 @@ def records(serial: bytes) -> list[dict[str, int]]:
 
 
 def evaluate(serial: bytes) -> tuple[bool, str | None]:
-    """Pass only with both manifests, no failure marker and the expected lease."""
+    """Pass only with both manifests, no failure marker and exactly the expected lease.
+
+    The kernel prints a record only when it changes, so any later lease-bearing
+    record (a withdrawal or a different lease) is a change after the lease and fails.
+    """
     failure = FAILURE.search(serial)
     if failure:
         return False, failure.group().decode(errors="replace")
@@ -101,8 +105,8 @@ def evaluate(serial: bytes) -> tuple[bool, str | None]:
     leased = [r for r in records(serial) if r.get("LEASES", 0) > 0]
     if not leased:
         return False, "no lease record"
-    if leased[0] != EXPECTED:
-        return False, f"unexpected lease record {leased[0]}"
+    if leased != [EXPECTED]:
+        return False, f"unexpected lease records {leased}"
     return True, None
 
 

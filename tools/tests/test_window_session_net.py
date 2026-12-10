@@ -48,6 +48,13 @@ class Verdict(unittest.TestCase):
         for wrong in (dict(GATEWAY=0), dict(IPV4=0x0A000210), dict(PREFIX=16), dict(NIC=0), dict(WITHDRAWALS=1)):
             self.assertFalse(runner.evaluate(MANIFESTS + record(**wrong) + record())[0], wrong)
 
+    def test_a_later_withdrawal_or_lease_change_fails(self):
+        withdrawn = record(IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
+        for later in (withdrawn, record(GATEWAY=0x0A000201), record(LEASES=2)):
+            passed, error = runner.evaluate(MANIFESTS + STARTING + record() + later)
+            self.assertFalse(passed, later)
+            self.assertIn("unexpected lease records", error)
+
     def test_truncated_record_is_ignored(self):
         transcript = MANIFESTS + record()[:-len(b"NET:STATUS:END\n")]
         self.assertEqual(runner.records(transcript), [])
