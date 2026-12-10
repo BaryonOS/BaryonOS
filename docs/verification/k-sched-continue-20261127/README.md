@@ -267,7 +267,8 @@ was merged; after the merge only the spin gate, its red control, the
 On 10 Dec 2026 every unguarded `cd` in [`ab-k.sh`](ab-k.sh),
 [`win-abc-run.sh`](win-abc-run.sh) and
 [`net-link-ab-run.sh`](net-link-ab-run.sh) became `cd … || exit 1` (in
-`net-link-ab-run.sh` the run's `exit.txt` then records `exit=cd-failed`),
+`net-link-ab-run.sh` the run's `exit.txt` then records `exit=cd-failed`,
+the summary records the stop and the helper exits before the next run),
 so a failed `cd` can no longer build or run in another side's tree.
 [`net-ab-run.sh`](net-ab-run.sh) already chained its `cd` with `&&`. The runs
 recorded above used the earlier form. For the net-link gate, the distinct
