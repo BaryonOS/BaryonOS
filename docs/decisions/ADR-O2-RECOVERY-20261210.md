@@ -55,7 +55,11 @@ administrator holds a protector (no escrow).
   item 4 of the O2 decision. It is not made persistent: `TPM2_EvictControl`
   needs ownerAuth, which the OS never holds. `O2STATE01` carries its public
   area, name and `TPM2B_PRIVATE` (wrapped under the SRK, not secret), and it
-  is loaded per use like `O2SEAL02` (K condition C1). Its authValue is
+  is loaded per use like `O2SEAL02` (K condition C1). On hardware, every use
+  of the PAK authValue (`Sign`, `PolicySecret`) runs in a salted session, as
+  the unseal does (item 8 of the O2 decision): in a password session the
+  authValue crosses the TPM bus in clear and would let a bus observer sign
+  approvals. A password session is allowed only on a vTPM, labelled TEST. Its authValue is
   `HKDF-SHA256(salt = enrolment salt, IKM = U, info = "baryon-o2-pak-v1" ||
   account id u64 LE)`. Only a holder of `U` can sign. An attacker who knows
   the user secret but boots an unapproved state never obtains `U` and cannot
