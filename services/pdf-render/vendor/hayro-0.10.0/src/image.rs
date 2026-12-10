@@ -1,17 +1,24 @@
+use crate::prelude::*;
 use crate::Renderer;
 use fearless_simd::{Level, Select, Simd, SimdBase, SimdInto, mask8x32, u8x32, u16x16};
 use hayro_interpret::util::x_y_advances;
 use hayro_interpret::{FillRule, ImageData, ImageDrawProps, LumaData, Paint, RgbData};
 use kurbo::{Affine, Rect};
+#[cfg(feature = "std")]
 use pic_scale::{
     ImageSize, ImageStore, ImageStoreMut, PicScaleError, Resampling, ResamplingFunction, Scaler,
 };
-use std::sync::Arc;
+use alloc::sync::Arc;
 use vello_cpu::peniko::{Compose, Fill, ImageQuality, ImageSampler, Mix};
 use vello_cpu::{Image, ImageSource, Mask, PixelMetadata, Pixmap, peniko};
 
 // Hermite has no negative weights, so resampled premultiplied color never exceeds alpha.
+#[cfg(feature = "std")]
 pub(super) const RESAMPLING_FUNCTION: ResamplingFunction = ResamplingFunction::Hermite;
+
+/// Fork (no_std): `pic-scale` needs std; images are resized with [`box_resize`] instead.
+#[cfg(not(feature = "std"))]
+pub(crate) struct Scaler;
 
 #[derive(Clone, Copy)]
 enum ImagePixelFormat {
@@ -569,6 +576,7 @@ impl<S: Simd> Splat4thExt for u8x32<S> {
     }
 }
 
+#[cfg(feature = "std")]
 fn resize_image_data(
     scaler: &Scaler,
     data: Vec<u8>,
@@ -613,6 +621,7 @@ fn resize_image_data(
     }
 }
 
+#[cfg(feature = "std")]
 fn resize_image_data_impl<const N: usize>(
     scaler: &Scaler,
     data: Vec<u8>,
@@ -632,6 +641,67 @@ fn resize_image_data_impl<const N: usize>(
             .unwrap();
     let plan = plan(scaler, source_size, target_size).unwrap();
     plan.resample(&src, &mut dst).unwrap();
+    out
+}
+
+#[cfg(not(feature = "std"))]
+fn resize_image_data(
+    _scaler: &Scaler,
+    data: Vec<u8>,
+    src_width: u32,
+    src_height: u32,
+    new_width: u32,
+    new_height: u32,
+    pixel_format: ImagePixelFormat,
+) -> Vec<u8> {
+    let channels = match pixel_format {
+        ImagePixelFormat::Luma => 1,
+        ImagePixelFormat::Rgb => 3,
+        ImagePixelFormat::PremultipliedRgba => 4,
+    };
+    box_resize(&data, channels, src_width, src_height, new_width, new_height)
+}
+
+/// Fork (no_std): area average over the source pixels that each target pixel covers.
+/// Like Hermite it has no negative weights, so premultiplied colour never exceeds alpha.
+/// Panics on a length mismatch, as the upstream `pic-scale` path does through `unwrap`.
+#[cfg(any(test, not(feature = "std")))]
+fn box_resize(
+    data: &[u8],
+    channels: usize,
+    src_width: u32,
+    src_height: u32,
+    new_width: u32,
+    new_height: u32,
+) -> Vec<u8> {
+    let (sw, sh) = (src_width as usize, src_height as usize);
+    let (dw, dh) = (new_width as usize, new_height as usize);
+    assert_eq!(data.len(), sw * sh * channels, "image data does not match its size");
+    let mut out = vec![0; dw * dh * channels];
+    if sw == 0 || sh == 0 {
+        return out;
+    }
+    // Source range [start, end) covered by target index `i`; never empty.
+    let span = |i: usize, src: usize, dst: usize| {
+        let start = (i * src / dst).min(src - 1);
+        (start, ((i + 1) * src / dst).clamp(start + 1, src))
+    };
+    for dy in 0..dh {
+        let (y0, y1) = span(dy, sh, dh);
+        for dx in 0..dw {
+            let (x0, x1) = span(dx, sw, dw);
+            let count = ((y1 - y0) * (x1 - x0)) as u64;
+            for c in 0..channels {
+                let mut sum = 0_u64;
+                for y in y0..y1 {
+                    for x in x0..x1 {
+                        sum += u64::from(data[(y * sw + x) * channels + c]);
+                    }
+                }
+                out[(dy * dw + dx) * channels + c] = ((sum + count / 2) / count) as u8;
+            }
+        }
+    }
     out
 }
 
@@ -809,4 +879,32 @@ impl<S: Simd> Div255Ext for u16x16<S> {
 #[inline(always)]
 const fn div_255(value: u16) -> u16 {
     (value + 255) >> 8
+}
+
+#[cfg(test)]
+mod box_resize_tests {
+    use super::box_resize;
+
+    #[test]
+    fn halving_averages_each_block_per_channel() {
+        let data = [0, 100, 10, 100, 20, 100, 30, 100, 40, 0, 50, 0, 60, 0, 70, 0];
+        // 4x2 two-channel image to 2x1: each target pixel averages a 2x2 block.
+        assert_eq!(box_resize(&data, 2, 4, 2, 2, 1), [25, 50, 45, 50]);
+    }
+
+    #[test]
+    fn one_axis_may_grow_while_the_other_shrinks() {
+        assert_eq!(box_resize(&[10, 20, 30, 40], 1, 2, 2, 4, 1), [20, 20, 30, 30]);
+    }
+
+    #[test]
+    fn an_empty_source_gives_a_cleared_target() {
+        assert_eq!(box_resize(&[], 3, 0, 5, 2, 1), [0; 6]);
+    }
+
+    #[test]
+    #[should_panic(expected = "image data does not match its size")]
+    fn a_length_mismatch_panics_like_upstream() {
+        let _ = box_resize(&[0; 3], 1, 2, 2, 1, 1);
+    }
 }

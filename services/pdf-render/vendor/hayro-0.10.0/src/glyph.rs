@@ -1,9 +1,10 @@
+use crate::prelude::*;
 use crate::{Renderer, convert_fill_rule};
 use hayro_interpret::font::{Glyph, GlyphRun, OutlineGlyph};
 use hayro_interpret::hayro_cmap::WritingMode;
 use hayro_interpret::{DrawMode, DrawProps, FillRule, Paint, StrokeProps};
 use kurbo::{Affine, BezPath, Rect, Shape};
-use std::rc::Rc;
+use alloc::rc::Rc;
 use vello_cpu::color::AlphaColor;
 
 const MIN_HINTING_PPEM: f64 = 4.0;

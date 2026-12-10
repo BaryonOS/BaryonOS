@@ -1,9 +1,13 @@
+// Only CoreFloat is used; std's inherent float methods win when std is in the graph.
+#[cfg(not(feature = "std"))]
+#[allow(unused_imports)]
+use crate::prelude::*;
 use crate::Renderer;
 use hayro_interpret::pattern::TilingPattern;
 use hayro_interpret::util::x_y_advances;
 use kurbo::{Affine, Rect};
-use std::ops::{Range, RangeInclusive};
-use std::sync::Arc;
+use core::ops::{Range, RangeInclusive};
+use alloc::sync::Arc;
 use vello_cpu::peniko::{ImageQuality, ImageSampler};
 use vello_cpu::{Image, ImageSource, Pixmap, peniko};
 

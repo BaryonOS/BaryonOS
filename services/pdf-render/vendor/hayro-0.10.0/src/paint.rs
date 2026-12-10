@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use crate::Renderer;
 use hayro_interpret::Paint;
 use hayro_interpret::encode::{EncodedShadingType, texture_dimensions};
@@ -5,7 +6,7 @@ use hayro_interpret::gradient::SvgGradientKind;
 use hayro_interpret::pattern::Pattern;
 use hayro_interpret::util::x_y_advances;
 use kurbo::{Affine, BezPath, Rect};
-use std::sync::Arc;
+use alloc::sync::Arc;
 use vello_cpu::color::{AlphaColor, DynamicColor, Srgb};
 use vello_cpu::peniko::{ColorStop, Gradient, ImageQuality, ImageSampler};
 use vello_cpu::{Image, ImageSource, PaintType, PixelMetadata, Pixmap, peniko};

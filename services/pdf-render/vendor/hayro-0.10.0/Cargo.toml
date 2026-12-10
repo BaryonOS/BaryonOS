@@ -29,11 +29,22 @@ resolver = "2"
 
 [features]
 default = [
+    "std",
     "embed-fonts",
     "embed-cmaps",
 ]
 embed-cmaps = ["hayro-interpret/embed-cmaps"]
 embed-fonts = ["hayro-interpret/embed-fonts"]
+std = [
+    "dep:pic-scale",
+    "hayro-interpret/std",
+    "ab_glyph_rasterizer/std",
+    "fearless_simd/std",
+    "kurbo/std",
+    "rustc-hash/std",
+    "vello_cpu/std",
+    "vello_cpu/png",
+]
 
 [lib]
 name = "hayro"
@@ -45,15 +56,20 @@ path = "examples/render.rs"
 
 [dependencies.ab_glyph_rasterizer]
 version = "0.1.10"
-features = ["std"]
+features = ["libm"]
 default-features = false
 
 [dependencies.bytemuck]
 version = "1"
 features = ["bytemuck_derive"]
 
+[dependencies.core_maths]
+version = "0.1.1"
+
 [dependencies.fearless_simd]
 version = "1.0.0"
+features = ["libm"]
+default-features = false
 
 [dependencies.hayro-interpret]
 version = "0.10.0"
@@ -61,6 +77,8 @@ default-features = false
 
 [dependencies.kurbo]
 version = "0.13.0"
+features = ["libm"]
+default-features = false
 
 [dependencies.pic-scale]
 version = "0.7.12"
@@ -69,16 +87,17 @@ features = [
     "sse",
     "avx",
 ]
+optional = true
 default-features = false
 
 [dependencies.rustc-hash]
 version = "2"
+default-features = false
 
 [dependencies.vello_cpu]
 version = "0.4"
 features = [
-    "std",
-    "png",
+    "libm",
     "u8_pipeline",
 ]
 default-features = false

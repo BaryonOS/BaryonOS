@@ -1,8 +1,9 @@
+use crate::prelude::*;
 use crate::Renderer;
 use ab_glyph_rasterizer::{Rasterizer, point};
 use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape};
-use rustc_hash::FxHashMap;
-use std::sync::Arc;
+use crate::FxHashMap;
+use alloc::sync::Arc;
 use vello_cpu::color::palette::css::BLACK;
 use vello_cpu::color::{AlphaColor, Srgb};
 use vello_cpu::peniko::{self, ImageAlphaType, ImageQuality, ImageSampler};
@@ -14,6 +15,7 @@ const MAX_CACHED_SIZE: f64 = 128.0;
 pub(crate) type GlyphCache = FxHashMap<GlyphKey, Option<Arc<CachedGlyph>>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(not(feature = "std"), derive(PartialOrd, Ord))]
 pub(crate) struct GlyphKey {
     glyph: u128,
     hinted: bool,

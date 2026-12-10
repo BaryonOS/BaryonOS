@@ -26,10 +26,34 @@ the GitHub repository.
 This crate has two default features:
 - `embed-fonts`: See the description of [`hayro-interpret`](https://docs.rs/hayro-interpret/latest/hayro_interpret/#cargo-features) for more information.
 - `embed-cmaps`: See the description of [`hayro-interpret`](https://docs.rs/hayro-interpret/latest/hayro_interpret/#cargo-features) for more information.
+- `std` (fork): enabled by default. Without it the crate builds with `core` and `alloc` only:
+  `hayro-interpret` runs without `std` (no ICC colour management), images are resized with a
+  box filter instead of `pic-scale`, and SIMD uses the baseline level instead of runtime detection.
 */
 
+#![cfg_attr(not(feature = "std"), no_std)]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
+
+extern crate alloc;
+
+// Fork (no_std): heap items that the std prelude would otherwise provide.
+#[allow(unused_imports)]
+mod prelude {
+    pub(crate) use alloc::boxed::Box;
+    pub(crate) use alloc::vec::Vec;
+    pub(crate) use alloc::{format, vec};
+    #[cfg(not(feature = "std"))]
+    pub(crate) use core_maths::CoreFloat;
+}
+
+use prelude::*;
+
+// Fork (no_std): the same choice as hayro-syntax, a BTreeMap without std (keys must be Ord).
+#[cfg(feature = "std")]
+pub(crate) use rustc_hash::FxHashMap;
+#[cfg(not(feature = "std"))]
+pub(crate) type FxHashMap<K, V> = alloc::collections::BTreeMap<K, V>;
 
 use fearless_simd::Level;
 use glyph_cache::GlyphCache;
@@ -44,11 +68,13 @@ use hayro_interpret::util::{RectExt, TransformExt};
 use hayro_interpret::{BlendMode, Context, DrawMode, DrawProps, ImageDrawProps, SoftMask};
 use hayro_interpret::{ClipPath, interpret_page};
 use kurbo::{Affine, BezPath, Rect};
+#[cfg(not(feature = "std"))]
+use image::Scaler;
+#[cfg(feature = "std")]
 use pic_scale::Scaler;
-use rustc_hash::FxHashMap;
-use std::cell::RefCell;
-use std::ops::RangeInclusive;
-use std::rc::Rc;
+use core::cell::RefCell;
+use core::ops::RangeInclusive;
+use alloc::rc::Rc;
 
 pub use hayro_interpret;
 pub use hayro_interpret::hayro_syntax;
@@ -86,11 +112,19 @@ pub(crate) struct GlobalState {
 impl GlobalState {
     pub(crate) fn new(cache: &RenderCache<'_>, settings: &RenderSettings) -> Self {
         Self {
+            #[cfg(feature = "std")]
             level: Level::new(),
+            // Fork (no_std): no runtime CPU detection without std; a caller-supplied level is a
+            // later step.
+            #[cfg(not(feature = "std"))]
+            level: Level::baseline(),
             outline_cache: cache.outline_cache.clone(),
             glyph_cache: cache.glyph_cache.clone(),
             hinting_cache: cache.hinting_cache.clone(),
+            #[cfg(feature = "std")]
             scaler: Scaler::new(image::RESAMPLING_FUNCTION),
+            #[cfg(not(feature = "std"))]
+            scaler: Scaler,
             force_image_interpolation: settings.force_image_interpolation,
             aliasing_threshold: settings.aliasing_threshold,
             hinting: settings.hinting,

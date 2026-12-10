@@ -108,6 +108,22 @@ class HayroVendor(unittest.TestCase):
         self.assertIn('"dep:moxcms"', std)
         self.assertIn('"hayro-font/std"', std)
 
+    def test_hayro_requests_std_and_pic_scale_only_through_its_std_feature(self):
+        # Fork commit 4: without `std`, neither pic-scale nor a std or png feature enters the graph.
+        manifest = (BASE / "vendor/hayro-0.10.0/Cargo.toml").read_text()
+        for dependency in ("hayro-interpret", "vello_cpu", "ab_glyph_rasterizer", "fearless_simd"):
+            section = manifest.split(f"[dependencies.{dependency}]")[1].split("\n[")[0]
+            self.assertNotIn('"std"', section, dependency)
+            self.assertNotIn('"png"', section, dependency)
+            self.assertIn("default-features = false", section, dependency)
+        pic_scale = manifest.split("[dependencies.pic-scale]")[1].split("\n[")[0]
+        self.assertIn("optional = true", pic_scale)
+        features = manifest.split("[features]")[1].split("\n[")[0]
+        self.assertIn('"std"', features.split("default = [")[1].split("]")[0])
+        std = features.split("std = [")[1].split("]")[0]
+        for feature in ('"dep:pic-scale"', '"hayro-interpret/std"', '"vello_cpu/std"', '"vello_cpu/png"'):
+            self.assertIn(feature, std)
+
 
 if __name__ == "__main__":
     unittest.main()

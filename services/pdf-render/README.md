@@ -85,7 +85,20 @@ file, so a fork step that drops a module empties the file instead of deleting it
      bilevel mask table is a compile-time `static` in both builds instead of a
      `LazyLock`, and a clip-path cache key hashes the path elements' `Debug`
      text, because `BezPath::to_svg` needs `kurbo/std`.
-   - `hayro`, together with optional `pic-scale`, follows in a separate commit.
+   - **Done: `hayro`**, together with optional `pic-scale` (step 2). Its `std`
+     feature (default on) carries `pic-scale`, `hayro-interpret/std`,
+     `ab_glyph_rasterizer/std`, `fearless_simd/std`, `kurbo/std`,
+     `rustc-hash/std`, `vello_cpu/std` and `vello_cpu/png`, so the default
+     build keeps upstream's set plus the `libm` features that the `no_std`
+     build needs (`ab_glyph_rasterizer`, `fearless_simd`, `kurbo`,
+     `vello_cpu`). Without `std`: `core_maths::CoreFloat` for float methods,
+     `FxHashMap` → `BTreeMap` (`GlyphKey` derives `Ord` only there),
+     `fearless_simd::Level::baseline()` instead of runtime CPU detection, and a
+     box filter instead of `pic-scale` (below). On a soft-float target such as
+     `x86_64-unknown-none`, `fearless_simd` also needs
+     `--cfg disable_dispatch_sse2 --cfg disable_dispatch_sse4_2
+     --cfg disable_dispatch_avx2 --cfg disable_dispatch_avx512` in `RUSTFLAGS`;
+     the consumer build sets these, not this fork.
    From this step on, only the normalised `Cargo.toml` carries dependency
    changes: `Cargo.toml.orig` inherits its dependencies from the upstream
    workspace root, which is not vendored.
@@ -101,6 +114,11 @@ file, so a fork step that drops a module empties the file instead of deleting it
    `(255 - c) * (255 - k) / 255` per channel; `Lab` goes to XYZ with the
    dictionary's white point, a Bradford adaptation to D65 and the sRGB matrix
    and transfer curve. The `/BlackPoint` is ignored, as upstream does.
+   **Done for `pic-scale`** (with `hayro` above): an area-average box filter
+   replaces Hermite resampling. Both have non-negative weights, so
+   premultiplied colour never exceeds alpha, but resized images differ from
+   upstream; no visual comparison has been made yet. An empty source gives a
+   cleared target; a length mismatch panics, as upstream's `unwrap` does.
    It is registered for B (scope) and U (user-visible meaning) and must be
    listed as a known limit wherever FR-A04 output is shown.
 3. **Done (first fork commit).** `hayro-syntax` is requested without its `std`
@@ -117,9 +135,16 @@ file, so a fork step that drops a module empties the file instead of deleting it
    with the PDF process (B's scope on #536).
 6. With the step-4 consumer lockfile, B's C3 inventory covers the `unsafe`
    code of `simd-adler32`, `zune-jpeg`, `pic-scale`, `vello_cpu`,
-   `fearless_simd` and `bytemuck`. It also lists `siphasher/std` as enabled
+   `fearless_simd` and `bytemuck`, and `smallvec`'s `union` feature (through
+   `read-fonts`). It also lists `siphasher/std` as enabled
    upstream and inert: `phf_shared` 0.13.1 asks for plain `siphasher = "1.0"`,
    and `siphasher` has no `cfg(feature = "std")` code outside its tests.
+   On `x86_64-unknown-none` (soft float), `fearless_simd` 1.3.0 and
+   `vello_common`/`vello_cpu` 0.4.0 raise the future-incompatibility lint
+   for enabling the `sse` target feature (rust-lang/rust#117938). The
+   consumer's `disable_dispatch_*` flags remove every SSE dispatch path, so
+   only the scalar fallback is reachable; those flags and the 1.100.0
+   toolchain pin are therefore load-bearing.
 
 Upstream security fixes are tracked against the commit above; the fork is
 removed once upstream covers these points.

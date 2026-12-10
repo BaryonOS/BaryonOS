@@ -1,3 +1,387 @@
+--- a/hayro-0.10.0/Cargo.toml
++++ b/hayro-0.10.0/Cargo.toml
+@@ -29,11 +29,22 @@
+ 
+ [features]
+ default = [
++    "std",
+     "embed-fonts",
+     "embed-cmaps",
+ ]
+ embed-cmaps = ["hayro-interpret/embed-cmaps"]
+ embed-fonts = ["hayro-interpret/embed-fonts"]
++std = [
++    "dep:pic-scale",
++    "hayro-interpret/std",
++    "ab_glyph_rasterizer/std",
++    "fearless_simd/std",
++    "kurbo/std",
++    "rustc-hash/std",
++    "vello_cpu/std",
++    "vello_cpu/png",
++]
+ 
+ [lib]
+ name = "hayro"
+@@ -45,15 +56,20 @@
+ 
+ [dependencies.ab_glyph_rasterizer]
+ version = "0.1.10"
+-features = ["std"]
++features = ["libm"]
+ default-features = false
+ 
+ [dependencies.bytemuck]
+ version = "1"
+ features = ["bytemuck_derive"]
+ 
++[dependencies.core_maths]
++version = "0.1.1"
++
+ [dependencies.fearless_simd]
+ version = "1.0.0"
++features = ["libm"]
++default-features = false
+ 
+ [dependencies.hayro-interpret]
+ version = "0.10.0"
+@@ -61,6 +77,8 @@
+ 
+ [dependencies.kurbo]
+ version = "0.13.0"
++features = ["libm"]
++default-features = false
+ 
+ [dependencies.pic-scale]
+ version = "0.7.12"
+@@ -69,16 +87,17 @@
+     "sse",
+     "avx",
+ ]
++optional = true
+ default-features = false
+ 
+ [dependencies.rustc-hash]
+ version = "2"
++default-features = false
+ 
+ [dependencies.vello_cpu]
+ version = "0.4"
+ features = [
+-    "std",
+-    "png",
++    "libm",
+     "u8_pipeline",
+ ]
+ default-features = false
+--- a/hayro-0.10.0/src/glyph.rs
++++ b/hayro-0.10.0/src/glyph.rs
+@@ -1,9 +1,10 @@
++use crate::prelude::*;
+ use crate::{Renderer, convert_fill_rule};
+ use hayro_interpret::font::{Glyph, GlyphRun, OutlineGlyph};
+ use hayro_interpret::hayro_cmap::WritingMode;
+ use hayro_interpret::{DrawMode, DrawProps, FillRule, Paint, StrokeProps};
+ use kurbo::{Affine, BezPath, Rect, Shape};
+-use std::rc::Rc;
++use alloc::rc::Rc;
+ use vello_cpu::color::AlphaColor;
+ 
+ const MIN_HINTING_PPEM: f64 = 4.0;
+--- a/hayro-0.10.0/src/glyph_cache.rs
++++ b/hayro-0.10.0/src/glyph_cache.rs
+@@ -1,8 +1,9 @@
++use crate::prelude::*;
+ use crate::Renderer;
+ use ab_glyph_rasterizer::{Rasterizer, point};
+ use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape};
+-use rustc_hash::FxHashMap;
+-use std::sync::Arc;
++use crate::FxHashMap;
++use alloc::sync::Arc;
+ use vello_cpu::color::palette::css::BLACK;
+ use vello_cpu::color::{AlphaColor, Srgb};
+ use vello_cpu::peniko::{self, ImageAlphaType, ImageQuality, ImageSampler};
+@@ -14,6 +15,7 @@
+ pub(crate) type GlyphCache = FxHashMap<GlyphKey, Option<Arc<CachedGlyph>>>;
+ 
+ #[derive(Clone, Copy, PartialEq, Eq, Hash)]
++#[cfg_attr(not(feature = "std"), derive(PartialOrd, Ord))]
+ pub(crate) struct GlyphKey {
+     glyph: u128,
+     hinted: bool,
+--- a/hayro-0.10.0/src/image.rs
++++ b/hayro-0.10.0/src/image.rs
+@@ -1,17 +1,24 @@
++use crate::prelude::*;
+ use crate::Renderer;
+ use fearless_simd::{Level, Select, Simd, SimdBase, SimdInto, mask8x32, u8x32, u16x16};
+ use hayro_interpret::util::x_y_advances;
+ use hayro_interpret::{FillRule, ImageData, ImageDrawProps, LumaData, Paint, RgbData};
+ use kurbo::{Affine, Rect};
++#[cfg(feature = "std")]
+ use pic_scale::{
+     ImageSize, ImageStore, ImageStoreMut, PicScaleError, Resampling, ResamplingFunction, Scaler,
+ };
+-use std::sync::Arc;
++use alloc::sync::Arc;
+ use vello_cpu::peniko::{Compose, Fill, ImageQuality, ImageSampler, Mix};
+ use vello_cpu::{Image, ImageSource, Mask, PixelMetadata, Pixmap, peniko};
+ 
+ // Hermite has no negative weights, so resampled premultiplied color never exceeds alpha.
++#[cfg(feature = "std")]
+ pub(super) const RESAMPLING_FUNCTION: ResamplingFunction = ResamplingFunction::Hermite;
++
++/// Fork (no_std): `pic-scale` needs std; images are resized with [`box_resize`] instead.
++#[cfg(not(feature = "std"))]
++pub(crate) struct Scaler;
+ 
+ #[derive(Clone, Copy)]
+ enum ImagePixelFormat {
+@@ -569,6 +576,7 @@
+     }
+ }
+ 
++#[cfg(feature = "std")]
+ fn resize_image_data(
+     scaler: &Scaler,
+     data: Vec<u8>,
+@@ -613,6 +621,7 @@
+     }
+ }
+ 
++#[cfg(feature = "std")]
+ fn resize_image_data_impl<const N: usize>(
+     scaler: &Scaler,
+     data: Vec<u8>,
+@@ -632,6 +641,67 @@
+             .unwrap();
+     let plan = plan(scaler, source_size, target_size).unwrap();
+     plan.resample(&src, &mut dst).unwrap();
++    out
++}
++
++#[cfg(not(feature = "std"))]
++fn resize_image_data(
++    _scaler: &Scaler,
++    data: Vec<u8>,
++    src_width: u32,
++    src_height: u32,
++    new_width: u32,
++    new_height: u32,
++    pixel_format: ImagePixelFormat,
++) -> Vec<u8> {
++    let channels = match pixel_format {
++        ImagePixelFormat::Luma => 1,
++        ImagePixelFormat::Rgb => 3,
++        ImagePixelFormat::PremultipliedRgba => 4,
++    };
++    box_resize(&data, channels, src_width, src_height, new_width, new_height)
++}
++
++/// Fork (no_std): area average over the source pixels that each target pixel covers.
++/// Like Hermite it has no negative weights, so premultiplied colour never exceeds alpha.
++/// Panics on a length mismatch, as the upstream `pic-scale` path does through `unwrap`.
++#[cfg(any(test, not(feature = "std")))]
++fn box_resize(
++    data: &[u8],
++    channels: usize,
++    src_width: u32,
++    src_height: u32,
++    new_width: u32,
++    new_height: u32,
++) -> Vec<u8> {
++    let (sw, sh) = (src_width as usize, src_height as usize);
++    let (dw, dh) = (new_width as usize, new_height as usize);
++    assert_eq!(data.len(), sw * sh * channels, "image data does not match its size");
++    let mut out = vec![0; dw * dh * channels];
++    if sw == 0 || sh == 0 {
++        return out;
++    }
++    // Source range [start, end) covered by target index `i`; never empty.
++    let span = |i: usize, src: usize, dst: usize| {
++        let start = (i * src / dst).min(src - 1);
++        (start, ((i + 1) * src / dst).clamp(start + 1, src))
++    };
++    for dy in 0..dh {
++        let (y0, y1) = span(dy, sh, dh);
++        for dx in 0..dw {
++            let (x0, x1) = span(dx, sw, dw);
++            let count = ((y1 - y0) * (x1 - x0)) as u64;
++            for c in 0..channels {
++                let mut sum = 0_u64;
++                for y in y0..y1 {
++                    for x in x0..x1 {
++                        sum += u64::from(data[(y * sw + x) * channels + c]);
++                    }
++                }
++                out[(dy * dw + dx) * channels + c] = ((sum + count / 2) / count) as u8;
++            }
++        }
++    }
+     out
+ }
+ 
+@@ -810,3 +880,31 @@
+ const fn div_255(value: u16) -> u16 {
+     (value + 255) >> 8
+ }
++
++#[cfg(test)]
++mod box_resize_tests {
++    use super::box_resize;
++
++    #[test]
++    fn halving_averages_each_block_per_channel() {
++        let data = [0, 100, 10, 100, 20, 100, 30, 100, 40, 0, 50, 0, 60, 0, 70, 0];
++        // 4x2 two-channel image to 2x1: each target pixel averages a 2x2 block.
++        assert_eq!(box_resize(&data, 2, 4, 2, 2, 1), [25, 50, 45, 50]);
++    }
++
++    #[test]
++    fn one_axis_may_grow_while_the_other_shrinks() {
++        assert_eq!(box_resize(&[10, 20, 30, 40], 1, 2, 2, 4, 1), [20, 20, 30, 30]);
++    }
++
++    #[test]
++    fn an_empty_source_gives_a_cleared_target() {
++        assert_eq!(box_resize(&[], 3, 0, 5, 2, 1), [0; 6]);
++    }
++
++    #[test]
++    #[should_panic(expected = "image data does not match its size")]
++    fn a_length_mismatch_panics_like_upstream() {
++        let _ = box_resize(&[0; 3], 1, 2, 2, 1, 1);
++    }
++}
+--- a/hayro-0.10.0/src/lib.rs
++++ b/hayro-0.10.0/src/lib.rs
+@@ -26,10 +26,34 @@
+ This crate has two default features:
+ - `embed-fonts`: See the description of [`hayro-interpret`](https://docs.rs/hayro-interpret/latest/hayro_interpret/#cargo-features) for more information.
+ - `embed-cmaps`: See the description of [`hayro-interpret`](https://docs.rs/hayro-interpret/latest/hayro_interpret/#cargo-features) for more information.
++- `std` (fork): enabled by default. Without it the crate builds with `core` and `alloc` only:
++  `hayro-interpret` runs without `std` (no ICC colour management), images are resized with a
++  box filter instead of `pic-scale`, and SIMD uses the baseline level instead of runtime detection.
+ */
+ 
++#![cfg_attr(not(feature = "std"), no_std)]
+ #![forbid(unsafe_code)]
+ #![deny(missing_docs)]
++
++extern crate alloc;
++
++// Fork (no_std): heap items that the std prelude would otherwise provide.
++#[allow(unused_imports)]
++mod prelude {
++    pub(crate) use alloc::boxed::Box;
++    pub(crate) use alloc::vec::Vec;
++    pub(crate) use alloc::{format, vec};
++    #[cfg(not(feature = "std"))]
++    pub(crate) use core_maths::CoreFloat;
++}
++
++use prelude::*;
++
++// Fork (no_std): the same choice as hayro-syntax, a BTreeMap without std (keys must be Ord).
++#[cfg(feature = "std")]
++pub(crate) use rustc_hash::FxHashMap;
++#[cfg(not(feature = "std"))]
++pub(crate) type FxHashMap<K, V> = alloc::collections::BTreeMap<K, V>;
+ 
+ use fearless_simd::Level;
+ use glyph_cache::GlyphCache;
+@@ -44,11 +68,13 @@
+ use hayro_interpret::{BlendMode, Context, DrawMode, DrawProps, ImageDrawProps, SoftMask};
+ use hayro_interpret::{ClipPath, interpret_page};
+ use kurbo::{Affine, BezPath, Rect};
++#[cfg(not(feature = "std"))]
++use image::Scaler;
++#[cfg(feature = "std")]
+ use pic_scale::Scaler;
+-use rustc_hash::FxHashMap;
+-use std::cell::RefCell;
+-use std::ops::RangeInclusive;
+-use std::rc::Rc;
++use core::cell::RefCell;
++use core::ops::RangeInclusive;
++use alloc::rc::Rc;
+ 
+ pub use hayro_interpret;
+ pub use hayro_interpret::hayro_syntax;
+@@ -86,11 +112,19 @@
+ impl GlobalState {
+     pub(crate) fn new(cache: &RenderCache<'_>, settings: &RenderSettings) -> Self {
+         Self {
++            #[cfg(feature = "std")]
+             level: Level::new(),
++            // Fork (no_std): no runtime CPU detection without std; a caller-supplied level is a
++            // later step.
++            #[cfg(not(feature = "std"))]
++            level: Level::baseline(),
+             outline_cache: cache.outline_cache.clone(),
+             glyph_cache: cache.glyph_cache.clone(),
+             hinting_cache: cache.hinting_cache.clone(),
++            #[cfg(feature = "std")]
+             scaler: Scaler::new(image::RESAMPLING_FUNCTION),
++            #[cfg(not(feature = "std"))]
++            scaler: Scaler,
+             force_image_interpolation: settings.force_image_interpolation,
+             aliasing_threshold: settings.aliasing_threshold,
+             hinting: settings.hinting,
+--- a/hayro-0.10.0/src/mask.rs
++++ b/hayro-0.10.0/src/mask.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::{GlobalState, Renderer, convert_blend_mode, derive_settings};
+ use hayro_interpret::{BlendMode, CacheKey, MaskType, SoftMask};
+ use kurbo::Rect;
+--- a/hayro-0.10.0/src/paint.rs
++++ b/hayro-0.10.0/src/paint.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::Renderer;
+ use hayro_interpret::Paint;
+ use hayro_interpret::encode::{EncodedShadingType, texture_dimensions};
+@@ -5,7 +6,7 @@
+ use hayro_interpret::pattern::Pattern;
+ use hayro_interpret::util::x_y_advances;
+ use kurbo::{Affine, BezPath, Rect};
+-use std::sync::Arc;
++use alloc::sync::Arc;
+ use vello_cpu::color::{AlphaColor, DynamicColor, Srgb};
+ use vello_cpu::peniko::{ColorStop, Gradient, ImageQuality, ImageSampler};
+ use vello_cpu::{Image, ImageSource, PaintType, PixelMetadata, Pixmap, peniko};
+--- a/hayro-0.10.0/src/path.rs
++++ b/hayro-0.10.0/src/path.rs
+@@ -1,7 +1,8 @@
++use crate::prelude::*;
+ use crate::{Renderer, convert_fill_rule};
+ use hayro_interpret::{DrawMode, DrawProps, FillRule, StrokeProps};
+ use kurbo::{Affine, BezPath, Point, Rect, Shape};
+-use std::f64::consts::SQRT_2;
++use core::f64::consts::SQRT_2;
+ 
+ const MIN_DASH_PERIOD: f32 = 0.1;
+ 
+--- a/hayro-0.10.0/src/tiling.rs
++++ b/hayro-0.10.0/src/tiling.rs
+@@ -1,9 +1,13 @@
++// Only CoreFloat is used; std's inherent float methods win when std is in the graph.
++#[cfg(not(feature = "std"))]
++#[allow(unused_imports)]
++use crate::prelude::*;
+ use crate::Renderer;
+ use hayro_interpret::pattern::TilingPattern;
+ use hayro_interpret::util::x_y_advances;
+ use kurbo::{Affine, Rect};
+-use std::ops::{Range, RangeInclusive};
+-use std::sync::Arc;
++use core::ops::{Range, RangeInclusive};
++use alloc::sync::Arc;
+ use vello_cpu::peniko::{ImageQuality, ImageSampler};
+ use vello_cpu::{Image, ImageSource, Pixmap, peniko};
+ 
 --- a/hayro-interpret-0.10.0/Cargo.toml
 +++ b/hayro-interpret-0.10.0/Cargo.toml
 @@ -29,11 +29,20 @@

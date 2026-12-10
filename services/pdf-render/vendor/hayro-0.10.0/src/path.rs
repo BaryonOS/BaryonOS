@@ -1,7 +1,8 @@
+use crate::prelude::*;
 use crate::{Renderer, convert_fill_rule};
 use hayro_interpret::{DrawMode, DrawProps, FillRule, StrokeProps};
 use kurbo::{Affine, BezPath, Point, Rect, Shape};
-use std::f64::consts::SQRT_2;
+use core::f64::consts::SQRT_2;
 
 const MIN_DASH_PERIOD: f32 = 0.1;
 
