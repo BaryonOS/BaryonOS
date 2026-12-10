@@ -1122,6 +1122,25 @@ fn delete_undelete_and_purge_refuse_before_any_request() {
 }
 
 #[test]
+fn release_unloads_only_a_clean_idle_document_without_requests() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let sent = host.borrow().requests.len();
+            e.replace_contents(b"unsaved").unwrap();
+            assert_eq!(e.release(), Err(Error::UnsavedChanges));
+            assert_eq!(e.draft().unwrap().contents, b"unsaved");
+            e.discard_changes().unwrap();
+            assert_eq!(e.release(), Ok(()));
+            assert!(e.draft().is_none() && !e.is_dirty());
+            assert_eq!(e.release(), Ok(()));
+            assert_eq!(host.borrow().requests.len(), sent);
+            // Nothing loaded: a mutation needs a fresh open.
+            assert_eq!(e.delete(1), Err(Error::NotLoaded));
+        })
+    });
+}
+
+#[test]
 fn readonly_library_reads_but_never_mutates() {
     run(|| {
         library_case(EditMode::ReadOnly, |host, e| {
