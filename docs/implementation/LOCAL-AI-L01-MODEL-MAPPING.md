@@ -44,7 +44,7 @@ The `native-ai-job` profile runs one capability-free ring-3 SSE2 job twice besid
 an FPU canary (`kernel/src/m2/m3/ai_job.rs:1-6`; `experiments/ai/native-job/README.md:28`)
 on a tiny two-layer fixture, not Qwen (`tools/run_ai_job.py:32-36`). Each process has
 the same layout: ELF segments in `0x40000000..0x60000000`
-(`crates/kernel-core/src/user.rs:100-101`), a report page at `DATA = 0x40010000`, a
+(`crates/kernel-core/src/user.rs:100-101`), a report page at `DATA = 0x40020000`, a
 64 KiB heap at `HEAP = 0x60000000` and a 64 KiB stack below `0x7ffff000`
 (`kernel/src/m2/m3.rs:370-380`, `kernel/src/m2/m3.rs:1186-1195`). The profile excludes
 `milestone-m4` (the capability engine) and `process-memory` (heap growth)

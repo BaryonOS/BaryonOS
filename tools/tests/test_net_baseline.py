@@ -158,5 +158,19 @@ class AiLeakSequenceTest(unittest.TestCase):
                 ai_leak_sequence(bad)
 
 
+class AfterPairBoundsTest(unittest.TestCase):
+    """ADR-K-SCHED-CONTINUE I4: the service runner bounds each case's AFTER count."""
+
+    def test_min_and_max_accepted_max_plus_one_rejected(self):
+        from run_network_service import check_after_pairs
+        for case, low, high in (("normal", 0, 2), ("revoke", 0, 3), ("device-reset", 0, 0), ("baseline", 1, 2)):
+            with self.subTest(case):
+                check_after_pairs(case, low)
+                check_after_pairs(case, high)
+                with self.assertRaisesRegex(ValueError, "AFTER pair count"):
+                    check_after_pairs(case, high + 1)
+        with self.subTest("baseline needs APP_A's pair"), self.assertRaisesRegex(ValueError, "AFTER pair count"):
+            check_after_pairs("baseline", 0)
+
 if __name__ == "__main__":
     unittest.main()

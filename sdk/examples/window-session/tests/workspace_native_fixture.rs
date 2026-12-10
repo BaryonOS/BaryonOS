@@ -29,7 +29,7 @@ fn render_workspace_shell_oracles() {
         return;
     };
     let directory = std::path::PathBuf::from(directory);
-    let backing = vec![0; MAX_PIXELS];
+    let mut backing = vec![0; MAX_PIXELS];
     let scale = std::env::var("OS_WINDOW_SHELL_SCALE")
         .unwrap_or_else(|_| "1".into())
         .parse::<u32>()
@@ -40,6 +40,8 @@ fn render_workspace_shell_oracles() {
         _ => panic!("unsupported native fixture scale"),
     };
     let mut scene = Scene::new(width, height, scale, [1, 2]).unwrap();
+    // Native main computes the dock Frost before its first frame.
+    scene.refresh_frost(&mut backing).unwrap();
     scene.pointer = (width - 20, 50 * scale);
     let mut damage = Damage::new(width, height).unwrap();
     for phase in [

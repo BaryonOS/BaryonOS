@@ -66,6 +66,9 @@ struct Evidence {
     /// L01 R8b: the six distinct forged handle values given to the persona.
     #[cfg(feature = "test-net-service-ai-deny")]
     ai_forged: [u64; 6],
+    /// Service loop count (word 408) the AI fence waits for after the exit.
+    #[cfg(feature = "test-net-service-ai-deny")]
+    ai_settle: u64,
     exhaustion_released: u64,
     sweep_settle: u64,
     sweep_pre_released: u64,
@@ -90,6 +93,8 @@ static mut EVIDENCE: Evidence = Evidence {
     ai_released: 0,
     #[cfg(feature = "test-net-service-ai-deny")]
     ai_forged: [0; 6],
+    #[cfg(feature = "test-net-service-ai-deny")]
+    ai_settle: 0,
     exhaustion_released: 0,
     sweep_settle: 0,
     sweep_pre_released: 0,
@@ -501,6 +506,12 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
                 put(s, slot, 112, 1);
             }
         }
+    }
+    // FR-R02: the persona starts only after the service's BASE sample, so its
+    // exit is a sampled client exit with an AFTER pair (I4: a wake is a hint).
+    #[cfg(feature = "test-net-service-ai-deny")]
+    if s.processes[3].status != Status::Dead && word(s, 3, 112) == 0 && network::baseline::taken() {
+        put(s, 3, 112, 1);
     }
     #[cfg(feature = "test-net-service-ai-deny")]
     if evidence().ai_released == 0 {
@@ -923,6 +934,16 @@ fn ai_fence(s: &mut State) {
         b"AI_EARLY_EXIT",
     );
     if evidence().snapshots[3].is_none() {
+        return;
+    }
+    // I4 (#602): a message the service took before the persona's exit shows in
+    // its words only at the end of that loop iteration. Judge two loop-top
+    // bumps (word 408) later; a stalled service only times the apps out.
+    let loops = word(s, 0, 408);
+    if evidence().ai_settle == 0 {
+        evidence().ai_settle = loops + 2;
+    }
+    if loops < evidence().ai_settle {
         return;
     }
     for at in AI_FENCE.into_iter().chain([544]) {

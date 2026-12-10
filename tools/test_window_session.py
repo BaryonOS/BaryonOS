@@ -262,6 +262,20 @@ class WindowRunnerTests(unittest.TestCase):
     def test_compositor_snapshot_requires_main_shell_counters(self):
         self.assertLessEqual({"SHELL", "SHELL_READY", "INPUT"}, window.SNAPSHOT_FIELDS["COMPOSITOR"])
 
+    def test_session_route_pages_match_compositor_page_enum(self):
+        # SHELL is `scene.shell.page() as u64`; #520 dropped a variant and the route kept stale codes.
+        root = Path(__file__).resolve().parents[1]
+        body = re.search(r"pub enum Page \{([^}]*)\}",
+                         (root / "sdk/examples/window-session/src/shell.rs").read_text())[1]
+        code = {name: index for index, name in enumerate(re.findall(r"(\w+),", body))}
+        variant = {"lock": "Lock", "covered": "Lock", "users": "Users", "personal": "Auth",
+                   "guest": "Auth", "hardware": "Auth", "desktop": "Desktop", "calculator": "Desktop",
+                   "search": "Search", "settings": "Settings", "session": "Session", "shutdown": "Session"}
+        calls = re.findall(r'shell_page\("([a-z0-9-]+)", (\d+)\)', (root / "tools/run_window_session.py").read_text())
+        self.assertGreaterEqual(len(calls), 18)
+        for name, page in calls:
+            self.assertEqual(int(page), code[variant[name.split("-")[0]]], name)
+
     def test_kernel_activity_samples_each_compositor_counter_once(self):
         source = (Path(__file__).resolve().parents[1] / "kernel/src/m2/m3/window_session.rs").read_text()
         activity = re.search(r"let activity = \[(.*?)\];", source, re.DOTALL)
@@ -272,6 +286,12 @@ class WindowRunnerTests(unittest.TestCase):
         expected = {424, 432, 440, 448, 456, 464, 480, 496, 504, 512, 520, 528, 536}
         self.assertEqual(set(offsets), expected)
         self.assertEqual(len(offsets), len(expected))
+
+    def test_material_batch_ticks_reach_the_runner(self):
+        source = (Path(__file__).resolve().parents[1] / "kernel/src/m2/m3/window_session.rs").read_text()
+        self.assertEqual(source.count('(680, b"BATCH_TICKS")'), 1)
+        self.assertIn("BATCH_TICKS", window.SNAPSHOT_FIELDS["MATERIAL"])
+        self.assertEqual(window.numbers(block(BATCH_TICKS=37), "WINDOW:MATERIAL:BATCH_TICKS"), [37])
 
     def test_exact_snapshot_rejects_missing_duplicate_or_oversized_fields(self):
         raw=block()
