@@ -259,13 +259,13 @@ fn holders_ok(expected: &[u64]) -> bool {
     let issue = e.right_holders(SESSION_ISSUE, &mut pids);
     // B I2 (#536): under KS exactly one holder, the boot-placed service.
     #[cfg(feature = "test-task-grant-volume-ks")]
-    let issue_ok = ks::issue_ok(e, issue, pids[0]);
+    let issue_ok = session::issue_ok(e, issue, pids[0]);
     #[cfg(not(feature = "test-task-grant-volume-ks"))]
     let issue_ok = issue == (0, 0);
     let (holders, nodes) = e.right_holders(SESSION_OBSERVE, &mut pids);
     // A condition 3 (c7389876760): the service never holds OBSERVE.
     #[cfg(feature = "test-task-grant-volume-ks")]
-    let issue_ok = issue_ok && !pids[..holders].contains(&ks::issuer());
+    let issue_ok = issue_ok && !pids[..holders].contains(&session::issuer());
     issue_ok
         && nodes == holders
         && holders == expected.len()
@@ -317,7 +317,7 @@ pub(super) fn manifest(s: &mut State) {
     let issuer = {
         let service = s.processes[SERVICE].pid;
         e.register(service).unwrap_or_else(|_| fail(b"REGISTER"));
-        ks::set_issuer(service);
+        session::set_issuer(SERVICE, service);
         service
     };
     let issue = e
@@ -1180,7 +1180,8 @@ fn probe_evidence(s: &State, owner: u64, helper: u64, n2_out: [u64; 5]) {
 #[cfg(feature = "test-task-grant-volume-ks")]
 pub(super) mod ks {
     use super::*;
-    use capability_core::{Engine, DERIVE, REVOKE, SESSION_LOCKED, TRANSFER};
+    use capability_core::{DERIVE, REVOKE, SESSION_LOCKED, TRANSFER};
+    use session::holds;
 
     /// A condition 1 (c7389876760): the exact live slots; slot 4 stays dead.
     pub(in super::super) const LIVE: [usize; 5] = [BROKER, OWNER, VOLUME, HELPER, SERVICE];
@@ -1245,77 +1246,14 @@ pub(super) mod ks {
         session::SESSION_RETIRE,
     ];
 
-    /// The PID boot placed in the service slot; 0 before the manifest and
-    /// after the kernel's own end-of-case cleanup.
-    static mut ISSUER: u64 = 0;
-    /// Per slot and call `0xD0..=0xD4`: dispatched calls and `NoSys` answers.
-    static mut CALLS: [[u32; 5]; MAX] = [[0; 5]; MAX];
-    static mut NOSYS: [[u32; 5]; MAX] = [[0; 5]; MAX];
     /// B I1c: the kernel-injected volume-slot negatives, kept apart.
     static mut INJECTED: [[u32; 5]; 2] = [[0; 5]; 2];
-    static mut INJECTING: bool = false;
     /// The owner's received status and content, read before its reaping.
     static mut OWNER_SEEN: [u64; 3] = [0; 3];
 
     // SAFETY (all statics above): single CPU with IF=0 in the kernel; they are
     // written only on the serialised syscall, manifest and poll paths, which
     // never run concurrently, and every access is a plain copy.
-    pub(in super::super) fn issuer() -> u64 {
-        // SAFETY: See above.
-        unsafe { ptr::addr_of!(ISSUER).read() }
-    }
-    pub(super) fn set_issuer(pid: u64) {
-        // SAFETY: See above.
-        unsafe { ptr::addr_of_mut!(ISSUER).write(pid) }
-    }
-
-    /// B I1: `0xD2`-`0xD4` pass the slot gate only for the live process that
-    /// boot placed in the service slot, identified by its never-reused PID.
-    pub(in super::super) fn issuer_slot(state: &State, slot: usize) -> bool {
-        let issuer = issuer();
-        slot == SERVICE
-            && issuer != 0
-            && state.processes[SERVICE].pid == issuer
-            && state.processes[SERVICE].status != Status::Dead
-    }
-
-    pub(in super::super) fn count(slot: usize, number: u64, rax: i64) {
-        let Some(call) = number.checked_sub(0xd0).filter(|call| *call < 5) else {
-            return;
-        };
-        let call = call as usize;
-        let nosys = u32::from(rax == Error::NoSys.code());
-        // SAFETY: See above.
-        unsafe {
-            if ptr::addr_of!(INJECTING).read() {
-                let injected = &mut *ptr::addr_of_mut!(INJECTED);
-                injected[0][call] += 1;
-                injected[1][call] += nosys;
-            } else if slot < MAX {
-                (*ptr::addr_of_mut!(CALLS))[slot][call] += 1;
-                (*ptr::addr_of_mut!(NOSYS))[slot][call] += nosys;
-            }
-        }
-    }
-
-    fn holds(e: &Engine, right: u64, pid: u64) -> bool {
-        let mut pids = [0u64; MAX_PROCESSES];
-        let (holders, _) = e.right_holders(right, &mut pids);
-        pids[..holders].contains(&pid)
-    }
-
-    /// B I2 at every `holders_ok`: exactly one `SESSION_ISSUE` node, held by
-    /// the issuer, without TRANSFER or DERIVE; none once the issuer is gone.
-    pub(super) fn issue_ok(e: &Engine, issue: (usize, usize), first: u64) -> bool {
-        let issuer = issuer();
-        if issuer == 0 {
-            return issue == (0, 0);
-        }
-        issue == (1, 1)
-            && first == issuer
-            && !holds(e, DERIVE, issuer)
-            && !holds(e, TRANSFER, issuer)
-    }
 
     /// B I5: only the armed, ready issuer's zero-code exit gets an exit
     /// witness. Faults and other exits retain the same terminal failure.
@@ -1334,13 +1272,13 @@ pub(super) mod ks {
 
     /// B I5: an issuer exit or fault before the case ends is terminal (raw 35).
     pub(super) fn issuer_ended() -> ! {
-        set_issuer(0);
+        session::clear_issuer();
         fail(b"KS_ISSUER_ENDED")
     }
 
     pub(super) fn manifest(s: &mut State, issue: u64, keys: [u64; 2]) {
         let e = m4::engine();
-        let service = issuer();
+        let service = session::issuer();
         let broker = s.processes[BROKER].pid;
         // B I2, per bit on the service's single handle (#840 D2 pattern).
         require(
@@ -1401,8 +1339,6 @@ pub(super) mod ks {
         #[cfg(feature = "test-task-grant-volume-ks-i1a-forged")]
         let boot_volume_pid = s.processes[SERVICE].pid;
         require(boot_volume_pid != 0, b"KS_INJECTED_IDENTITY");
-        // SAFETY: See above.
-        unsafe { ptr::addr_of_mut!(INJECTING).write(true) };
         for number in SESSION_CALLS {
             let slot = s.processes[..s.amount]
                 .iter()
@@ -1417,8 +1353,10 @@ pub(super) mod ks {
             let (rax, _) = session::syscall(s, slot, number, [0; 6]);
             require(rax == Error::NoSys.code(), b"KS_INJECTED_NEGATIVE");
         }
+        // The injected calls were counted in the volume slot, which makes no
+        // session call before the manifest ends; move them apart.
         // SAFETY: See above.
-        unsafe { ptr::addr_of_mut!(INJECTING).write(false) };
+        unsafe { ptr::addr_of_mut!(INJECTED).write(session::take_calls(VOLUME)) };
         serial::write(b"TASKGRANT:KS_INJECTED_IDENTITY:PASS\n");
     }
 
@@ -1471,7 +1409,7 @@ pub(super) mod ks {
             return None;
         }
         let e = m4::engine();
-        let issuer = issuer();
+        let issuer = session::issuer();
         let mut pids = [0; MAX_PROCESSES];
         let issue = e.right_holders(SESSION_ISSUE, &mut pids);
         require(
@@ -1479,7 +1417,7 @@ pub(super) mod ks {
                 && word(s, SERVICE, S_I5_READY) == 1
                 && word(s, SERVICE, S_CUE) == 0
                 && word(s, SERVICE, S_DONE) == 0
-                && issuer_slot(s, SERVICE)
+                && session::issuer_slot(s, SERVICE)
                 && s.processes[SERVICE].status != Status::Dying
                 && e.process_usage(issuer).map(|usage| usage.handles) == Ok(1)
                 && issue == (1, 1)
@@ -2016,14 +1954,9 @@ pub(super) mod ks {
         // B I1 and the pinned totals (KS1 = exactly 4 broker session calls,
         // client-gone first; KS3 = 6: setup 1, (a) 1 + sweep 1, (b) 1 +
         // recheck 1 + sweep 1): exact counts per slot, printed for the runner.
+        let (calls, nosys) = session::calls();
         // SAFETY: See above.
-        let (calls, nosys, injected) = unsafe {
-            (
-                ptr::addr_of!(CALLS).read(),
-                ptr::addr_of!(NOSYS).read(),
-                ptr::addr_of!(INJECTED).read(),
-            )
-        };
+        let injected = unsafe { ptr::addr_of!(INJECTED).read() };
         let negative = [0, 0, 1, 1, 1];
         let helper_calls = if CASE == 5 { [0, 2, 1, 1, 1] } else { negative };
         let expected: [([u32; 5], [u32; 5]); 6] = [
@@ -2078,7 +2011,7 @@ TASKGRANT:KS_DIALOG_NEGATIVE:NOT_RUN:SLOT4_NEVER_SPAWNED\n",
 
         // The kernel's own teardown; the issuer is cleared first, so this is
         // not an I5 issuer end.
-        set_issuer(0);
+        session::clear_issuer();
         for &slot in alive {
             s.processes[slot].status = Status::Dying;
             s.cleanup(slot);

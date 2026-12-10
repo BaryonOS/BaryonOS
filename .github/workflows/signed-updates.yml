@@ -104,3 +104,82 @@ jobs:
             build/run/policy-envelopes-*/result.json
             build/run/policy-envelopes-*/serial.txt
             build/run/policy-envelopes-*/stderr.txt
+
+  b04-secure-boot-test:
+    # B04-T3 TEST chain under OVMF Secure Boot (spec: docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md).
+    # ubuntu-26.04: the runner pins the secboot CODE and snakeoil VARS of ovmf 2025.11-3ubuntu7.3 (resolute only).
+    name: b04-secure-boot-test
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned QEMU 10.2.1 and OVMF
+        uses: ./.github/actions/setup-qemu
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+        with:
+          system-python: 'true'
+      - name: Rust 1.100.0 and targets
+        shell: bash
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned sbsigntool from the signed Ubuntu archive
+        # Not in the offline QEMU bundle. Exact version, Ubuntu-signed indexes, verified with dpkg.
+        shell: bash
+        env:
+          SBSIGNTOOL_VERSION: 0.9.4-3.1ubuntu9
+        run: |
+          set -euo pipefail
+          sources="$RUNNER_TEMP/b04-ubuntu.sources"
+          lists="$RUNNER_TEMP/b04-apt-lists"
+          apt_options=(-o "Dir::Etc::sourcelist=$sources" -o "Dir::Etc::sourceparts=-"
+            -o "Dir::State::lists=$lists" -o APT::Update::Error-Mode=any -o Acquire::Retries=3)
+          install_from() {
+            sudo rm -rf "$lists"; mkdir -p "$lists/partial"
+            printf '%s\n' 'Types: deb' 'Targets: Packages' "URIs: $1" \
+              'Suites: resolute resolute-updates resolute-security' 'Components: main' \
+              'Architectures: amd64' 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' > "$sources"
+            sudo apt-get "${apt_options[@]}" update &&
+              sudo apt-get "${apt_options[@]}" install -y --no-install-recommends --no-remove \
+                "sbsigntool=$SBSIGNTOOL_VERSION"
+          }
+          install_from 'https://snapshot.ubuntu.com/ubuntu/20261108T000000Z' ||
+            { echo '::warning::Ubuntu snapshot unavailable; using the signed Ubuntu archive with the same pin.'
+              install_from 'https://archive.ubuntu.com/ubuntu'; }
+          actual="$(dpkg-query -W -f='${Version}' sbsigntool)"
+          test "$actual" = "$SBSIGNTOOL_VERSION" || { echo "::error::sbsigntool: expected $SBSIGNTOOL_VERSION, got $actual"; exit 1; }
+          dpkg-query -W sbsigntool openssl
+          sha256sum "$(command -v sbsign)" "$(command -v openssl)"
+          openssl version
+      - name: Strict preflight
+        run: python3 -B tools/preflight.py --strict
+      - name: Fetch locked dependencies before offline TEST builds
+        run: |
+          cargo +1.100.0 fetch --locked
+          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
+      - name: Secure Boot runner host tests
+        run: python3 -B -m unittest discover -s tools/tests -p 'test_run_secure_boot.py' -v
+      - name: B04 Secure Boot TEST chain (5 cases)
+        # No --evidence: that option writes a committed docs/verification directory.
+        run: python3 -B -u tools/run_secure_boot.py --case all
+      - name: Preserve B04 secure-boot reports
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
+          name: b04-secure-boot-reports
+          path: |
+            build/run/secure-boot-*/result.json
+            build/run/secure-boot-*/serial.txt
+            build/run/secure-boot-*/stderr.txt
