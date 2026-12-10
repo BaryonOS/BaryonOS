@@ -211,7 +211,10 @@ fn main() -> ExitCode {
     for (name, bytes) in files() {
         let path = dir.join(name);
         if mode == "--out" {
-            std::fs::write(&path, &bytes).unwrap();
+            if let Err(error) = std::fs::write(&path, &bytes) {
+                eprintln!("write {name}: {error}");
+                ok = false;
+            }
         } else if std::fs::read(&path).ok().as_deref() != Some(bytes.as_slice()) {
             eprintln!("differs: {name}");
             ok = false;

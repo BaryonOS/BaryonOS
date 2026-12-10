@@ -138,7 +138,7 @@ pub fn parse(blob: &[u8]) -> Result<Fixture<'_>, Error> {
 }
 
 impl Fixture<'_> {
-    /// The fixture peer record, or `None` (every `open` then refuses).
+    /// The fixture's peer record and its authorised role and pin.
     pub fn authorised(&self) -> (NonZeroU64, Authorised) {
         (
             self.record,

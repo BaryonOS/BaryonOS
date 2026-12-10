@@ -131,13 +131,17 @@ fn main() {
         }
         Some(stream) => {
             fields[1].push('1');
-            stream.set_nonblocking(false).unwrap();
-            stream
-                .set_read_timeout(Some(deadline.saturating_duration_since(Instant::now())))
-                .unwrap();
-            let connection = ServerConnection::new(Arc::new(config(dir, leaf))).unwrap();
-            let mut tls = StreamOwned::new(connection, stream);
-            serve(&mut tls, &read(dir, "TEST-tls1-principal.crt"), &mut fields)
+            // A zero read timeout is an error in std: an accept at the deadline is a timeout.
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                Err("deadline reached before the exchange".to_string())
+            } else {
+                stream.set_nonblocking(false).unwrap();
+                stream.set_read_timeout(Some(remaining)).unwrap();
+                let connection = ServerConnection::new(Arc::new(config(dir, leaf))).unwrap();
+                let mut tls = StreamOwned::new(connection, stream);
+                serve(&mut tls, &read(dir, "TEST-tls1-principal.crt"), &mut fields)
+            }
         }
     };
     while prober.accept().is_ok() {

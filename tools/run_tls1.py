@@ -151,6 +151,8 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
     manifest = validate_build(frozen, feature)
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
+    if qemu is None:
+        raise RuntimeError("Missing QEMU")
     code, variables = firmware()
     directory = private_path(BUILD / "run" / ("tls1-" + uuid.uuid4().hex))
     directory.mkdir(parents=True, exist_ok=False)
