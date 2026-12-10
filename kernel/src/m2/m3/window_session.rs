@@ -906,8 +906,10 @@ fn save_ack(s: &State) {
     let pid = s.processes[MATERIAL].pid;
     let acks = word(s, MATERIAL, 480);
     let [last_pid, last] = runtime().save_ack;
-    runtime().save_ack = [pid, acks];
-    if acks > if last_pid == pid { last } else { 0 } {
+    let last = if last_pid == pid { last } else { 0 };
+    // High-water mark per PID: an app that lowers word 480 cannot retrigger records.
+    runtime().save_ack = [pid, last.max(acks)];
+    if acks > last {
         print_number(b"SAVE:ACK:COUNT:", acks);
         print_number(b"SAVE:ACK:OBJECT:", word(s, MATERIAL, 688));
         print_number(b"SAVE:ACK:LENGTH:", word(s, MATERIAL, 448));
