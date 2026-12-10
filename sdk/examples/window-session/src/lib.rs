@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 #[cfg(test)]
 extern crate std;
+pub mod app_exit;
 pub mod boot;
 pub mod clipboard;
 pub mod idle;

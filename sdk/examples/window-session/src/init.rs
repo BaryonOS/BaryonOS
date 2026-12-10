@@ -9,6 +9,7 @@ use nieuw_os_sdk_runtime::{
     Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
 use nieuw_os_window_session::{
+    app_exit::{self, Stop, APP_ENDED},
     boot::CONTROL,
     idle::{Idle, InitState, NativeIdle},
     recovery::{ready_bit, Group, Recovery},
@@ -24,6 +25,8 @@ struct Boot {
     input_epoch: u64,
     launch: LaunchImage,
     process: ChildProcess,
+    /// OBSERVE-only status handles for `apps`, startup words 192 + 8 * i.
+    observe: [ChildProcess; 2],
 }
 impl Boot {
     fn group(self) -> Group {
@@ -58,6 +61,7 @@ fn read() -> Boot {
         input_epoch: support::word(128),
         launch: LaunchImage::from_handle(handle(136)),
         process: ChildProcess::from_handle(handle(144)),
+        observe: [192, 200].map(|at| ChildProcess::from_handle(handle(at))),
     };
     if boot.generation == 0
         || boot.surface_epoch == 0
@@ -76,17 +80,35 @@ fn read() -> Boot {
 fn tick() -> u64 {
     native::monotonic_ticks().unwrap_or_else(|_| fail(4))
 }
-fn send(to: SendEndpoint, op: u8) {
-    let m = Outgoing::new(CONTROL, &[op]).unwrap_or_else(|_| fail(5));
+/// `false` when the peer refused or stayed full; the caller decides whether
+/// that is fatal.
+fn try_send(to: SendEndpoint, payload: &[u8]) -> bool {
+    let m = Outgoing::new(CONTROL, payload).unwrap_or_else(|_| fail(5));
     let start = tick();
     loop {
         match native::send(to, &m) {
-            Ok(()) => return,
+            Ok(()) => return true,
             Err(e) if e.is_again() && tick() - start < 200 => {
                 let _ = native::yield_now();
             }
-            Err(_) => fail(6),
+            Err(_) => return false,
         }
+    }
+}
+fn send(to: SendEndpoint, op: u8) {
+    if !try_send(to, &[op]) {
+        fail(6)
+    }
+}
+/// The compositor kind (0 clean, 1 abnormal) once app `i` has ended.
+fn ended(boot: &Boot, i: usize) -> Option<u8> {
+    app_exit::kind(native::status(boot.observe[i]).unwrap_or_else(|_| fail(19)))
+}
+/// Ended apps get nothing. An app that ends during the send is not fatal: the
+/// next status pass marks it ended.
+fn send_app(boot: &Boot, gone: u8, i: usize, op: u8) {
+    if gone & 1 << i == 0 && !try_send(boot.apps[i], &[op]) && ended(boot, i).is_none() {
+        fail(6)
     }
 }
 #[no_mangle]
@@ -107,6 +129,10 @@ fn run() -> ! {
     let mut rebound = 0u8;
     let mut stopping = false;
     let mut stopped = 0u8;
+    let mut asked = 0u8;
+    // Apps that ended on their own, and those the current compositor was told.
+    let mut gone = 0u8;
+    let mut reported = 0u8;
     let mut start = tick();
     let mut restarts = 0u64;
     let mut rejected = 0u64;
@@ -143,12 +169,7 @@ fn run() -> ! {
                     {
                         rebound |= 1 << i
                     }
-                    (Some(i), 3) if i < 2 && stopping => {
-                        stopped |= 1 << i;
-                        if i == 0 {
-                            send(boot.apps[1], 5);
-                        }
-                    }
+                    (Some(i), 3) if i < 2 && stopping => stopped |= 1 << i,
                     (Some(i), 6) if i < 2 && stopping => {
                         stopping = false;
                         stopped = 0;
@@ -157,7 +178,7 @@ fn run() -> ! {
                     (Some(2), 9) if running && !recovering && !stopping => {
                         stopping = true;
                         stopped = 0;
-                        send(boot.apps[0], 5);
+                        asked = 0;
                     }
                     _ => rejected += 1,
                 }
@@ -175,9 +196,14 @@ fn run() -> ! {
             };
             mask |= bit;
         }
-        if !running && !recovering && mask == 31 {
-            for to in boot.apps {
-                send(to, 2);
+        for i in 0..boot.apps.len() {
+            if gone & 1 << i == 0 && ended(&boot, i).is_some() {
+                gone |= 1 << i;
+            }
+        }
+        if !running && !recovering && (mask | gone) == 31 {
+            for i in 0..boot.apps.len() {
+                send_app(&boot, gone, i, 2);
             }
             running = true;
             support::put(440, 1);
@@ -197,8 +223,8 @@ fn run() -> ! {
                     pause = 0;
                     rebound = 0;
                     start = tick();
-                    for to in boot.apps {
-                        send(to, 7);
+                    for i in 0..boot.apps.len() {
+                        send_app(&boot, gone, i, 7);
                     }
                 }
                 ProcessStatus::Killed => fail(10),
@@ -206,7 +232,7 @@ fn run() -> ! {
         }
         if recovery
             .as_ref()
-            .is_some_and(|state| state.can_restart(pause))
+            .is_some_and(|state| state.can_restart(pause | gone))
         {
             let process = native::restart_service_group(boot.launch, boot.process)
                 .unwrap_or_else(|_| fail(11));
@@ -217,15 +243,18 @@ fn run() -> ! {
                 || updated.pids[2..].iter().any(|p| boot.pids[2..].contains(p))
                 || updated.surface_epoch == boot.surface_epoch
                 || updated.input_epoch == boot.input_epoch
+                || updated.observe != boot.observe
             {
                 fail(12);
             }
             recovery
                 .as_mut()
                 .unwrap_or_else(|| fail(18))
-                .installed(updated.group(), pause)
+                .installed(updated.group(), pause | gone)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
+            // The replacement compositor has not heard of ended apps yet.
+            reported = 0;
             mask = 3;
             pause = 0;
             rebound = 0;
@@ -240,14 +269,14 @@ fn run() -> ! {
                 .unwrap_or_else(|| fail(18))
                 .rebind_sent(boot.group(), mask, pause)
                 .unwrap_or_else(|_| fail(18));
-            for to in boot.apps {
-                send(to, 8);
+            for i in 0..boot.apps.len() {
+                send_app(&boot, gone, i, 8);
             }
             pause = 4;
         }
         if recovery
             .as_ref()
-            .is_some_and(|state| state.complete(rebound))
+            .is_some_and(|state| state.complete(rebound | gone))
         {
             recovering = false;
             recovery = None;
@@ -256,10 +285,34 @@ fn run() -> ! {
         if recovering && tick().saturating_sub(start) > 6000 {
             fail(15);
         }
-        if stopping && stopped == 3 {
-            send(boot.comp, 5);
-            support::put(504, 1);
-            native::exit(0);
+        if running && !recovering && !stopping {
+            for i in 0..boot.apps.len() {
+                if (gone & !reported) & 1 << i == 0 {
+                    continue;
+                }
+                let kind = ended(&boot, i).unwrap_or_else(|| fail(19));
+                if try_send(boot.comp, &[APP_ENDED, i as u8, kind]) {
+                    reported |= 1 << i;
+                } else if native::status(boot.process).unwrap_or_else(|_| fail(9))
+                    == ProcessStatus::Running
+                {
+                    fail(6);
+                } // A dead compositor: recovery starts on the next pass.
+            }
+        }
+        if stopping {
+            match app_exit::next_stop(stopped | gone, asked, boot.apps.len()) {
+                Stop::Ask(i) => {
+                    asked |= 1 << i;
+                    send_app(&boot, gone, i, 5);
+                }
+                Stop::Wait => {}
+                Stop::Done => {
+                    send(boot.comp, 5);
+                    support::put(504, 1);
+                    native::exit(0);
+                }
+            }
         }
         for (at, v) in [
             (400, u64::from(mask)),
@@ -274,7 +327,7 @@ fn run() -> ! {
             registry_empty,
             received: received_this_pass,
             running,
-            ready_mask: mask,
+            ready_mask: mask | gone,
             recovering,
             recovery_pending: recovery.is_some(),
             stopping,
