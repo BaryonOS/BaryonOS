@@ -30,7 +30,7 @@ def snapshots(case="normal"):
                SAVED_BYTES=len(d.TEXT) if saved else 0,SAVED_SUM=d.TEXT_SUM if saved else 0,
                SCREEN={"ready":1,"list":1,"restored":1,"deleted":8,"purged":8,"confirm":9}.get(name,2),DRAFT_DIRTY=int(name in ("editor","dirty")),
                DRAFT_BYTES=length,DRAFT_SUM=0 if ready else d.volume.FNV_OFFSET if editor else d.TEXT_SUM,
-               OBJECT=d.U64_MAX if ready else 0,SCALE=1,ERRORS=int(name == "readonly"))
+               OBJECT=d.U64_MAX if ready and name != "restored" else 0,SCALE=1,ERRORS=int(name == "readonly"))
         values.append(v)
     return values
 

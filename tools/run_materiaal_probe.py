@@ -209,7 +209,8 @@ def phase_matches(name: str, value: dict, case: str) -> bool:
     if name == "confirm":
         return screen == 9 and closed
     if name == "restored":
-        return screen == 1 and closed
+        # Native: undelete returns to Material with the restored object 0 selected.
+        return screen == 1 and dirty == saves == 0 and value["OBJECT"] == 0
     return False
 
 
