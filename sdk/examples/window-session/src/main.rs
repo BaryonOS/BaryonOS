@@ -237,6 +237,9 @@ fn run() -> ! {
     // static exists. Apps cannot map this userspace process's backing store.
     let backing = unsafe { &mut *BACKING.0.get() };
     backing.fill(0xf2f1ec);
+    // Screen size, scale and wallpaper are fixed for this process, so the
+    // dock Frost is computed once here and every frame copies the cache.
+    scene.refresh_frost(backing).unwrap_or_else(|_| fail(41));
     #[cfg(feature = "session-preview")]
     scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
     scene
@@ -444,6 +447,11 @@ fn run() -> ! {
                     ShellCommand::Shutdown => send(
                         boot.registry,
                         &Outgoing::new(CONTROL, &[9]).unwrap_or_else(|_| fail(18)),
+                    ),
+                    // Init treats [10] like [9] and asks the kernel for a reset (K).
+                    ShellCommand::Restart => send(
+                        boot.registry,
+                        &Outgoing::new(CONTROL, &[10]).unwrap_or_else(|_| fail(18)),
                     ),
                     _ => {}
                 }

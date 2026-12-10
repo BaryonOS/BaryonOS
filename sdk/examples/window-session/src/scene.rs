@@ -3,6 +3,8 @@
 //! Coordinates and rectangles use physical pixels; app surfaces are copied
 //! into compositor-owned backing before rendering.
 
+use nieuw_os_graphics::blur::frost_scratch_len_downsampled;
+use nieuw_os_graphics::tokens::dark::MATERIAL_GLASS;
 use nieuw_os_graphics::{theme, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
@@ -14,6 +16,10 @@ pub mod sem1;
 
 pub const MAX_PIXELS: usize = 1_400_000;
 pub const WINDOWS: usize = 2;
+/// Dock Frost: logical blur radius and downsample factor (ui/graphics bench:
+/// factor 4 fits the frame budget at scale 2).
+pub const FROST_BLUR: u32 = 16;
+pub const FROST_FACTOR: u32 = 4;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
 #[derive(Clone, Copy, Debug)]
@@ -40,12 +46,12 @@ const WORK_ALIASES: [&[&str]; WINDOWS] = [
 const MOVE_HINT: &str =
     "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
 const MOVE_HINT_SHORT: &str = "Verplaatsen · Enter · Esc";
-/// Veld text on the trusted header (0x18242f); contrast is covered by tests.
-pub const HEADER_TEXT: u32 = 0xc5ccc9;
+/// Veld text on the trusted header (Orbitaal panel); contrast is covered by tests.
+pub const HEADER_TEXT: u32 = theme::ORBITAAL_DARK.muted;
 /// Keys that always reach the trusted shell or the outer native routes.
 /// Shift+F10 remains the application context-menu chord.
 pub fn trusted_shell_key(key: KeyboardEvent) -> bool {
-    (key.key == PhysicalKey::L && key.modifiers.super_key())
+    (matches!(key.key, PhysicalKey::L | PhysicalKey::A) && key.modifiers.super_key())
         || matches!(
             key.key,
             PhysicalKey::F3 | PhysicalKey::Menu | PhysicalKey::F12
@@ -129,6 +135,21 @@ pub struct Scene {
     switcher: Option<usize>,
     switcher_keys: [bool; PhysicalKey::Menu as usize + 1],
     switcher_mouse_capture: bool,
+    /// Reduced transparency: the dock is opaque glass and Frost is never
+    /// computed. A later U05 "no blur" setting switches only this.
+    pub transparency_opaque: bool,
+    /// Backing index of the dock Frost cache, after both app surfaces.
+    frost_offset: usize,
+    /// (width, height, scale) the cache was computed for: everything the
+    /// wallpaper behind the dock depends on.
+    frost: Option<(u32, u32, u32)>,
+    /// Frost computations so far; a cache hit does not count.
+    pub frost_renders: u64,
+}
+/// Backing words the dock Frost needs: the cache plus its blur scratch.
+fn frost_len(width: u32, scale: u32) -> usize {
+    let height = 64 * scale;
+    (width * height) as usize + frost_scratch_len_downsampled(width, height, 0, FROST_FACTOR)
 }
 impl Scene {
     /// Construct the two-window scene for a supported physical-pixel viewport.
@@ -176,7 +197,7 @@ impl Scene {
             offset += (ww * hh * scale * scale) as usize;
             window
         });
-        if offset > MAX_PIXELS {
+        if offset + frost_len(width, scale) > MAX_PIXELS {
             return Err(Invalid);
         }
         for window in windows {
@@ -210,7 +231,62 @@ impl Scene {
             switcher: None,
             switcher_keys: [false; PhysicalKey::Menu as usize + 1],
             switcher_mouse_capture: false,
+            transparency_opaque: false,
+            frost_offset: offset,
+            frost: None,
+            frost_renders: 0,
         })
+    }
+
+    /// Recomputes the dock Frost into `backing` only when what lies behind
+    /// the dock changed (screen size or scale; the wallpaper is fixed per
+    /// palette). Returns whether it computed. The app surfaces in `backing`
+    /// are never touched; the cache follows them.
+    pub fn refresh_frost(&mut self, backing: &mut [u32]) -> Result<bool, Invalid> {
+        let key = (self.width, self.height, self.scale);
+        if self.transparency_opaque || self.frost == Some(key) {
+            return Ok(false);
+        }
+        self.frost = None;
+        let dock = self.dock();
+        let cache = (dock.width * dock.height) as usize;
+        let end = self.frost_offset + frost_len(dock.width, self.scale);
+        let (cache, scratch) = backing
+            .get_mut(self.frost_offset..end)
+            .ok_or(Invalid)?
+            .split_at_mut(cache);
+        let mut c = Canvas::new(dock, cache).map_err(|_| Invalid)?;
+        // shortcut: Frost samples the wallpaper only; windows moved under the
+        // dock are not blurred into it. Key the cache on window frames too
+        // if the dock ever shows them through.
+        theme::wallpaper(
+            &mut c,
+            Rect::new(0, 0, self.width, self.height),
+            theme::ORBITAAL_DARK,
+        );
+        c.frosted_rounded_rect_downsampled(
+            dock,
+            0,
+            FROST_BLUR * self.scale,
+            MATERIAL_GLASS & 0x00ff_ffff,
+            (MATERIAL_GLASS >> 24) as u8,
+            FROST_FACTOR,
+            scratch,
+        )
+        .map_err(|_| Invalid)?;
+        self.frost = Some(key);
+        self.frost_renders += 1;
+        Ok(true)
+    }
+
+    /// The cached dock Frost when it is current and transparency is on.
+    pub fn frost_backdrop<'b>(&self, backing: &'b [u32]) -> Option<(Rect, &'b [u32])> {
+        let dock = self.dock();
+        let len = (dock.width * dock.height) as usize;
+        (!self.transparency_opaque && self.frost == Some((self.width, self.height, self.scale)))
+            .then(|| backing.get(self.frost_offset..self.frost_offset + len))
+            .flatten()
+            .map(|pixels| (dock, pixels))
     }
 
     /// Return the title-bar frame for a valid window index.
@@ -1703,8 +1779,15 @@ impl Scene {
                 }
             }
         }
-        let palette = theme::MATERIAAL;
-        theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), palette);
+        let palette = theme::ORBITAAL_DARK;
+        // The cached Frost overwrites every dock pixel: skip the wallpaper
+        // under a dock-only tile (pixels are identical, the cost is not).
+        let under_frost = self.frost_backdrop(backing).is_some_and(|(dock, _)| {
+            rect.y >= dock.y && rect.x >= 0 && rect.x as u32 + rect.width <= dock.width
+        });
+        if !under_frost {
+            theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), palette);
+        }
         let s = self.scale;
         let font = Font::new(Size::Body, Weight::Semibold, s == 2);
         for index in [1 - self.focused, self.focused] {
@@ -1729,9 +1812,9 @@ impl Scene {
                 ),
                 10 * s,
                 if index == self.focused {
-                    palette.border
+                    nieuw_os_graphics::tokens::dark::COLOR_LINE_STRONG & 0x00ff_ffff
                 } else {
-                    theme::SHELL_LINE
+                    palette.border
                 },
             );
             c.rounded_rect(
@@ -1858,6 +1941,7 @@ impl Scene {
             self.scale,
             self.focused,
             self.hovered_task(),
+            self.frost_backdrop(backing),
         );
         self.system_foreground(&mut c);
         self.render_switcher(&mut c, backing)?;
@@ -1903,7 +1987,7 @@ impl Scene {
             return Ok(());
         }
         let r = self.switcher_bounds();
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
         c.fill_rect(r, p.border);
@@ -2007,7 +2091,7 @@ impl Scene {
         {
             return;
         }
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let r = self.notifications_bounds();
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
@@ -2095,7 +2179,7 @@ impl Scene {
         if !self.window_menu_is_open() || !self.window_menu_paint_bounds().intersects(c.bounds()) {
             return;
         }
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let r = self.window_menu_bounds();
         let s = self.scale;
         c.soft_shadow(r, 12 * s, theme::SHADOW, 40)
@@ -2148,7 +2232,7 @@ impl Scene {
         if !self.palette_is_open() || !self.palette_paint_bounds().intersects(c.bounds()) {
             return;
         }
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let r = self.palette_bounds();
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);

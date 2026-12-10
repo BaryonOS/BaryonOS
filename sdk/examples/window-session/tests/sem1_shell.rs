@@ -20,7 +20,8 @@ const SIZES: [(u32, u32, u32); 5] = [
     (1600, 1000, 2),
     (1920, 1080, 2),
 ];
-const PAGES: [Page; 9] = [
+const PAGES: [Page; 10] = [
+    Page::Launcher,
     Page::Lock,
     Page::Users,
     Page::Auth,
