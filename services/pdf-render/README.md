@@ -83,13 +83,17 @@ files are kept byte-identical.
   `hayro-interpret` includes `assets/LAB.icc` (484 bytes, generated with LCMS2)
   and `assets/CGATS001Compat-v2-micro.icc` (8,464 bytes, from
   saucecontrol/Compact-ICC-Profiles) by `include_bytes!` in `src/color/lab.rs`
-  and `src/color/device_cmyk.rs`. Both are CC0-1.0, as stated in
-  `assets/README.md`; `assets/CGATS_LICENSE.txt` is the CC0-1.0 text. Without
-  `moxcms` (fork step 2) these profiles are no longer read, but they stay in
-  the source until the fork removes their `include_bytes!`.
+  and `src/color/device_cmyk.rs`. Their provenance differs:
+  - `CGATS001Compat-v2-micro.icc`: CC0-1.0; `assets/CGATS_LICENSE.txt` is
+    the CC0-1.0 text and covers this profile only.
+  - `LAB.icc`: CC0-1.0 according to the upstream `assets/README.md` only
+    (file SHA-256 starting `f68d76f2`); there is no separate licence file.
+  Without `moxcms` (fork step 2) these profiles are no longer read. Every fork
+  commit message states whether the two ICC assets are still linked into the
+  binary (an `include_bytes!` that remains) or removed.
 - **Only with `embed-fonts`** (off here): the Foxit Type 1 fonts in
-  `hayro-font-0.6.0/assets/`, covered by `LICENSE_FOXIT` (PDFium authors,
-  BSD-3-Clause style).
+  `hayro-font-0.6.0/assets/`, covered by `LICENSE_FOXIT`, the PDFium BSD-3-Clause
+  licence verbatim. Its notice is needed only in a build with `embed-fonts`.
 - **Only with `embed-cmaps`** (off here): the CMaps of the registry crate
   `hayro-cmap`, covered by its `assets/LICENSE.txt`.
 
