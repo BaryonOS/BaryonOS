@@ -2,14 +2,18 @@
 //! derivations, the session rule for hardware profiles, the domain-2 record
 //! formats ([`records`]), the sealed epoch secret ([`epoch`]), the
 //! recovery-key codec ([`rk`]) and the recovery protector ([`recovery`]).
+//! Second slice: the A/B slot sets of item 6 ([`sets`]) and the counter rules
+//! of item 4 ([`transition`]).
 //!
-//! Not in this slice: TPM commands, the transition state machine and the
-//! trust-state check. Host tests prove the model, not a native run.
+//! Not yet: TPM commands and the trust-state check. Host tests prove the
+//! model, not a native run.
 
 pub mod epoch;
 pub mod records;
 pub mod recovery;
 pub mod rk;
+pub mod sets;
+pub mod transition;
 
 use hkdf_protected::Hkdf;
 use sha2_kdf::{Digest, Sha256};
@@ -37,6 +41,12 @@ pub enum O2Error {
     PasswordSession,
     /// An empty user secret; O2 never seals without user authentication.
     EmptySecret,
+    /// No usable slot set (ADR item 6): recovery follows.
+    NoSet,
+    /// Refused with no state change: the freeze of ADR item 6, or an item-4
+    /// step whose precondition on the approvals and the counter does not hold
+    /// (a pending transition must complete or be abandoned first).
+    Busy,
 }
 
 /// Where the TPM protector runs.

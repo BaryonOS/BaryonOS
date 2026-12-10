@@ -527,3 +527,379 @@ fn blob_refuses_a_length_its_u16_cannot_hold() {
         &data[1..]
     );
 }
+
+// Second slice: the A/B slot sets of ADR item 6 and the counter rules of item 4.
+use keyring_core::o2::sets::{self, Pending, Side, Slots};
+use keyring_core::o2::transition::{self, Booted, EpochCounter};
+
+/// Only its digest matters to the set logic.
+const RCV: &[u8] = b"O2RCV01 stand-in";
+type Side4 = [Option<Vec<u8>>; 4];
+
+/// One complete set in slot order.
+fn set_bytes(set_seq: u64, d1_revision: u64, appr: &Approvals) -> Side4 {
+    let seal = encoded(|o| seal().encode(o));
+    let appr = encoded(|o| appr.encode(o));
+    let state = State::new(State {
+        set_seq,
+        d1_revision,
+        set_digests: set_digests(&seal, &appr, RCV),
+        ..state()
+    })
+    .unwrap();
+    [encoded(|o| state.encode(o)), seal, appr, RCV.to_vec()].map(Some)
+}
+
+fn slots(side: &Side4) -> Slots<'_> {
+    core::array::from_fn(|i| side[i].as_deref())
+}
+
+/// Both PCR 13 branches of one PCR 7 state at generation 3.
+fn pair(pcr7: u8, bound: u64) -> [Approval; 2] {
+    [Branch::Closed, Branch::Open].map(|branch| Approval {
+        bound,
+        ..approval(branch, 3, pcr7)
+    })
+}
+
+fn booted(pcr7: u8) -> Booted {
+    Booted {
+        branch: Branch::Closed,
+        pcr7: [pcr7; 32],
+        generation: 3,
+    }
+}
+
+/// Domain 2 and the epoch counter with a power-loss budget: every COMMIT,
+/// TRANSACT and increment uses one step; with none left it does not happen.
+/// Account 42, domain-1 content revision `d1`.
+struct Device {
+    sides: [Side4; 2],
+    counter: u64,
+    d1: u64,
+    budget: usize,
+    lost: bool,
+}
+
+impl Device {
+    fn new(appr: &Approvals, counter: u64) -> Self {
+        Self {
+            sides: [set_bytes(5, 77, appr), Default::default()],
+            counter,
+            d1: 77,
+            budget: usize::MAX,
+            lost: false,
+        }
+    }
+
+    fn restart(&mut self) {
+        (self.budget, self.lost) = (usize::MAX, false);
+    }
+
+    fn step(&mut self) -> Result<(), O2Error> {
+        if self.budget == 0 {
+            self.lost = true;
+            return Err(O2Error::Busy);
+        }
+        self.budget -= 1;
+        Ok(())
+    }
+
+    fn commit(&mut self, side: Side, slot: usize, record: &[u8]) -> Result<(), O2Error> {
+        self.step()?;
+        self.sides[side as usize][slot] = Some(record.to_vec());
+        Ok(())
+    }
+
+    fn delete(&mut self, side: Side) -> Result<(), O2Error> {
+        self.step()?;
+        self.sides[side as usize] = Default::default();
+        Ok(())
+    }
+
+    fn select(&self) -> Result<sets::Selection, O2Error> {
+        sets::select(&slots(&self.sides[0]), &slots(&self.sides[1]), 42, self.d1)
+    }
+
+    fn approvals(&self) -> Approvals {
+        let side = self.select().unwrap().side as usize;
+        Approvals::decode(self.sides[side][2].as_deref().unwrap()).unwrap()
+    }
+
+    /// A set write that changes `O2APPR01` and `O2STATE01`, then the promotion.
+    fn set_write(&mut self, appr: &Approvals) -> Result<(), O2Error> {
+        let cur = self.select()?;
+        let [_, seal, _, rcv] = self.sides[cur.side as usize].clone();
+        let (seal, rcv, appr) = (seal.unwrap(), rcv.unwrap(), encoded(|o| appr.encode(o)));
+        let (a, b) = (slots(&self.sides[0]), slots(&self.sides[1]));
+        let (free, state) = sets::stage(&a, &b, self.d1, cur.state, &seal, &appr, &rcv)?;
+        let records = [encoded(|o| state.encode(o)), seal, appr, rcv];
+        for slot in sets::COMMIT_ORDER {
+            self.commit(free, slot, &records[slot])?;
+        }
+        self.delete(cur.side)
+    }
+
+    /// Pre-UNLOCK selection and unseal, the raise, then on the first
+    /// writable mount the resume or abort and the cleanup set write.
+    fn boot(&mut self, state: &Booted) -> Result<(), O2Error> {
+        let pending = self.select()?.pending;
+        let appr = self.approvals();
+        let opens = |a: &Approval| state.approves(a) && a.bound >= self.counter;
+        assert!(appr.entries().iter().any(opens), "no approval opens U");
+        let counter = transition::raise_counter(self, &appr, state)?;
+        if let Pending::Abort(side) | Pending::Resume(side) = pending {
+            self.delete(side)?; // no domain-1 history to PURGE in this model
+        }
+        match transition::cleanup(&appr, counter)? {
+            Some(kept) => self.set_write(&kept),
+            None => Ok(()),
+        }
+    }
+}
+
+impl EpochCounter for Device {
+    fn read(&mut self) -> Result<u64, O2Error> {
+        Ok(self.counter)
+    }
+
+    fn advance(&mut self) -> Result<(), O2Error> {
+        self.step()?;
+        self.counter += 1;
+        Ok(())
+    }
+}
+
+#[test]
+fn selection_ignores_incomplete_sets_and_refuses_ambiguity() {
+    let one = set_bytes(5, 77, &approvals());
+    let empty = Side4::default();
+    let sel = sets::select(&slots(&one), &slots(&empty), 42, 77).unwrap();
+    assert_eq!(
+        (sel.side, sel.state.set_seq, sel.pending),
+        (Side::A, 5, Pending::None)
+    );
+    let none = sets::select(&slots(&empty), &slots(&empty), 42, 77);
+    assert_eq!(none.err(), Some(O2Error::NoSet));
+    let foreign = sets::select(&slots(&empty), &slots(&one), 43, 77);
+    assert_eq!(foreign.err(), Some(O2Error::Account));
+    let same_seq = sets::select(&slots(&one), &slots(&one), 42, 77);
+    assert_eq!(same_seq.err(), Some(O2Error::NoSet));
+
+    // An altered record, a missing record and an undecodable O2STATE01 each
+    // leave an incomplete set: ignored before UNLOCK, deleted after it.
+    let mut altered = one.clone();
+    altered[3] = Some(b"O2RCV01 altered".to_vec());
+    let mut missing = one.clone();
+    missing[2] = None;
+    let mut garbled = one.clone();
+    garbled[0].as_mut().unwrap()[0] ^= 1;
+    for broken in [&altered, &missing, &garbled] {
+        let sel = sets::select(&slots(broken), &slots(&one), 42, 77).unwrap();
+        assert_eq!((sel.side, sel.pending), (Side::B, Pending::Abort(Side::A)));
+        assert!(sets::frozen(&slots(broken), &slots(&one)));
+    }
+    assert!(!sets::frozen(&slots(&one), &slots(&empty)));
+
+    // The newer set is current only at its own domain-1 content revision.
+    let newer = set_bytes(6, 78, &approvals());
+    let sel = sets::select(&slots(&one), &slots(&newer), 42, 78).unwrap();
+    assert_eq!(
+        (sel.side, sel.state.set_seq, sel.pending),
+        (Side::B, 6, Pending::Resume(Side::A))
+    );
+    let sel = sets::select(&slots(&newer), &slots(&one), 42, 77).unwrap();
+    assert_eq!(
+        (sel.side, sel.state.set_seq, sel.pending),
+        (Side::B, 5, Pending::Abort(Side::A))
+    );
+}
+
+#[test]
+fn staging_fills_set_seq_and_digests_and_respects_the_freeze() {
+    let (one, empty) = (set_bytes(5, 77, &approvals()), Side4::default());
+    let seal = encoded(|o| seal().encode(o));
+    let appr = encoded(|o| Approvals::new(&pair(1, 9)).unwrap().encode(o));
+    let (side, next) =
+        sets::stage(&slots(&empty), &slots(&one), 77, state(), &seal, &appr, RCV).unwrap();
+    assert_eq!((side, next.set_seq), (Side::A, 6));
+    assert!(next.completes(&seal, &appr, RCV));
+
+    let mut staging = empty.clone();
+    staging[1] = Some(seal.clone());
+    let busy = sets::stage(
+        &slots(&one),
+        &slots(&staging),
+        77,
+        state(),
+        &seal,
+        &appr,
+        RCV,
+    );
+    assert_eq!(busy.err(), Some(O2Error::Busy));
+    let other = State {
+        account: 43,
+        ..state()
+    };
+    let foreign = sets::stage(&slots(&one), &slots(&empty), 77, other, &seal, &appr, RCV);
+    assert_eq!(foreign.err(), Some(O2Error::Account));
+}
+
+#[test]
+fn a_rotation_selects_the_set_that_opens_domain_1_after_power_loss_at_every_step() {
+    // S-ADR #1056 item 3: stage the new set with d1_revision r+1, the
+    // domain-1 COMMIT to r+1, the PURGE and the promotion (4 + 1 + 1 + 1
+    // steps). The EPOCH_ADVANCE of ADR item 6 step 3 is not modelled here.
+    for budget in 0..=7 {
+        let mut dev = Device::new(&Approvals::new(&pair(1, 9)).unwrap(), 9);
+        let cur = dev.select().unwrap();
+        let rotated = State {
+            d1_revision: 78,
+            ..cur.state
+        };
+        let [_, seal, appr, rcv] = dev.sides[0].clone().map(Option::unwrap);
+        let (a, b) = (slots(&dev.sides[0]), slots(&dev.sides[1]));
+        let (free, next) = sets::stage(&a, &b, 77, rotated, &seal, &appr, &rcv).unwrap();
+        let records = [encoded(|o| next.encode(o)), seal, appr, rcv];
+        dev.budget = budget;
+        let run = |dev: &mut Device| -> Result<(), O2Error> {
+            for slot in sets::COMMIT_ORDER {
+                dev.commit(free, slot, &records[slot])?;
+            }
+            dev.step()?;
+            dev.d1 = 78;
+            dev.step()?; // PURGE
+            dev.delete(cur.side)
+        };
+        assert_eq!(run(&mut dev).is_err(), budget < 7);
+        let sel = dev.select().unwrap();
+        let expected = match budget {
+            0 => (77, Pending::None),
+            1..=4 => (77, Pending::Abort(free)),
+            5 | 6 => (78, Pending::Resume(cur.side)),
+            _ => (78, Pending::None),
+        };
+        assert_eq!(
+            (sel.state.d1_revision, sel.pending),
+            expected,
+            "budget {budget}"
+        );
+    }
+}
+
+#[test]
+fn the_counter_rules_refuse_out_of_rule_bounds_and_pending_transitions() {
+    let current = Approvals::new(&pair(1, 9)).unwrap();
+    let pending = transition::approve_next(&current, 9, &pair(2, 10)).unwrap();
+    assert_eq!(pending.entries().len(), 4);
+    let again = transition::approve_next(&pending, 9, &pair(3, 10));
+    assert_eq!(again.err(), Some(O2Error::Busy));
+    let ahead = transition::approve_next(&current, 9, &pair(2, 11));
+    assert_eq!(ahead.err(), Some(O2Error::Format));
+    assert_eq!(
+        transition::approve_next(&current, 9, &[]).err(),
+        Some(O2Error::Format)
+    );
+
+    // A secret change and a rotation of U wait for the pending transition.
+    assert_eq!(transition::settled(&pending, 9), Err(O2Error::Busy));
+    assert_eq!(transition::settled(&current, 9), Ok(()));
+    assert_eq!(transition::cleanup(&current, 9), Ok(None));
+
+    // Abandonment: only while a transition is pending and the counter is
+    // still k, only for the states of A_k, and only with bound k+2.
+    let abandon = |appr: &Approvals, counter, resigned: &[Approval]| {
+        transition::abandon(appr, counter, resigned).err()
+    };
+    assert_eq!(abandon(&current, 9, &pair(1, 11)), Some(O2Error::Busy));
+    assert_eq!(abandon(&pending, 10, &pair(1, 12)), Some(O2Error::Busy));
+    assert_eq!(abandon(&pending, 9, &pair(2, 11)), Some(O2Error::Format));
+    assert_eq!(abandon(&pending, 9, &pair(1, 10)), Some(O2Error::Format));
+    assert_eq!(abandon(&pending, 9, &[]), Some(O2Error::Format));
+
+    // Only approvals of the booted state raise the counter, and a bound more
+    // than two ahead is refused without an increment.
+    let mut dev = Device::new(&current, 9);
+    let far = Approvals::new(&pair(1, 12)).unwrap();
+    assert_eq!(
+        transition::raise_counter(&mut dev, &far, &booted(1)),
+        Err(O2Error::Format)
+    );
+    assert_eq!(
+        transition::raise_counter(&mut dev, &pending, &booted(1)),
+        Ok(9)
+    );
+    let other_generation = Booted {
+        generation: 4,
+        ..booted(2)
+    };
+    assert_eq!(
+        transition::raise_counter(&mut dev, &pending, &other_generation),
+        Ok(9)
+    );
+    assert_eq!(
+        transition::raise_counter(&mut dev, &pending, &booted(2)),
+        Ok(10)
+    );
+}
+
+#[test]
+fn a_transition_survives_power_loss_at_every_step() {
+    // Item 4 steps 1 and 3: the set write that approves S_k+1, the firmware
+    // update (applied only after that set write), the first unseal in
+    // S_k+1, its raise and the cleanup set write: 5 + 1 + 5 steps.
+    let (a_k, a_next) = (pair(1, 9), pair(2, 10));
+    for budget in 0..=11 {
+        let mut dev = Device::new(&Approvals::new(&a_k).unwrap(), 9);
+        let next = transition::approve_next(&dev.approvals(), 9, &a_next).unwrap();
+        dev.budget = budget;
+        let step1 = dev.set_write(&next);
+        let state = booted(if step1.is_ok() { 2 } else { 1 });
+        let run = step1.and_then(|()| dev.boot(&state));
+        assert_eq!((run.is_err(), dev.lost), (budget < 11, budget < 11));
+        dev.restart();
+        dev.boot(&state).unwrap(); // asserts that an approval opens U
+        let (counter, kept) = match budget {
+            0..=3 => (9, a_k.to_vec()),
+            4 => (9, next.entries().to_vec()), // resumed; the update is still pending
+            _ => (10, a_next.to_vec()),        // A_k is revoked and dropped
+        };
+        assert_eq!(
+            (dev.counter, dev.approvals().entries()),
+            (counter, &kept[..]),
+            "budget {budget}"
+        );
+    }
+}
+
+#[test]
+fn an_abandonment_survives_power_loss_at_every_step() {
+    // Item 4 step 4 in S_k: the set write with A_k and A'_k (bound k+2) in
+    // place of A_k+1, the raise by two and the cleanup: 5 + 2 + 5 steps.
+    let (a_k, a_next, resigned) = (pair(1, 9), pair(2, 10), pair(1, 11));
+    let pending = Approvals::new(&[a_k[0], a_k[1], a_next[0], a_next[1]]).unwrap();
+    let abandoned = transition::abandon(&pending, 9, &resigned).unwrap();
+    assert_eq!(
+        abandoned.entries(),
+        &[a_k[0], a_k[1], resigned[0], resigned[1]]
+    );
+    for budget in 0..=12 {
+        let mut dev = Device::new(&pending, 9);
+        dev.budget = budget;
+        let run = dev
+            .set_write(&abandoned)
+            .and_then(|()| dev.boot(&booted(1)));
+        assert_eq!((run.is_err(), dev.lost), (budget < 12, budget < 12));
+        dev.restart();
+        dev.boot(&booted(1)).unwrap(); // A_k or A'_k opens U at every point
+        let (counter, kept) = match budget {
+            0..=3 => (9, pending.entries().to_vec()),
+            _ => (11, resigned.to_vec()), // k+1 revokes A_k, k+2 revokes A_k+1
+        };
+        assert_eq!(
+            (dev.counter, dev.approvals().entries()),
+            (counter, &kept[..]),
+            "budget {budget}"
+        );
+    }
+}
