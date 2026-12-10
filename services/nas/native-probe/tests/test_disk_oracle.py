@@ -489,16 +489,27 @@ class DiskOracleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             oracle.check_snapshot(raw, 11, 12)
 
-    def test_guest_domain_holds_ciphertext_only(self):
-        """ADR-P02-GUEST-VOLUME item 5b: domain-1 ciphertext passes; a plaintext
-        fixture there, or an unbounded guest clock, is refused."""
+    def test_guest_domain_stays_untouched(self):
+        """B/K N3 (#1025): until the sealed record framing is checked, domain 1
+        must be untouched. Ordinary plaintext, a fixture, and even
+        ciphertext-looking bytes there are refused, as is any domain-1 clock."""
+        self.assertTrue(oracle.check_image(image_bytes(), 11, 12))
+        plaintext = (b"guest notes, ordinary plaintext. " * 6)[:176]
         sealed = bytes((i * 37 + 11) & 0xFF for i in range(176))
-        self.assertTrue(oracle.check_image(image_bytes(guest=sealed), 11, 12))
-        with self.assertRaisesRegex(ValueError, "unrelated volume state"):
-            oracle.check_image(image_bytes(guest=disk.fixture(8, 1, 176)), 11, 12)
-        table = {"clocks": [21, oracle.GUEST_CLOCK_LIMIT + 1]}
+        for name, guest in [("plaintext", plaintext), ("sealed", sealed),
+                            ("fixture", disk.fixture(8, 1, 176))]:
+            with self.subTest(guest=name), self.assertRaises(ValueError):
+                oracle.check_image(image_bytes(guest=guest), 11, 12)
+        oracle.check_clocks({"clocks": [21, 0]}, 21, "fixed-probe")
         with self.assertRaisesRegex(ValueError, "publication count"):
-            oracle.check_clocks(table, 21, "fixed-probe")
+            oracle.check_clocks({"clocks": [21, 1]}, 21, "fixed-probe")
+        decoded = {"objects": [{"revision": 0, "versions": []}] * disk.OBJECTS,
+                   "collections": []}
+        self.assertTrue(oracle.untouched_or_sealed(decoded))
+        decoded["objects"] = list(decoded["objects"])
+        decoded["objects"][disk.PER_DOMAIN] = {
+            "revision": 1, "versions": [{"content_revision": None}]}
+        self.assertFalse(oracle.untouched_or_sealed(decoded))
 
     def test_retained_history_and_unrelated_mutations_are_rejected(self):
         for kwargs in [{"history": True}, {"other_object": True}]:

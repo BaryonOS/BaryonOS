@@ -653,13 +653,23 @@ const FLOOD: usize = 4;
 /// pair came back `Access`, before any disk access (normal stage only).
 const DOMAIN0_REFUSED: u64 = 616;
 
+/// K/B N3: guest word set to 1 once its own domain 1 was served and empty.
+const DOMAIN1_SERVED: u64 = 632;
+
 /// B N3: STAT of domain-0 object 1 through the guest's domain-1 pair (words
 /// 88/96, peer 184). The volume service binds the domain to the ingress the
-/// request arrived on, so the id must be refused, never served.
-fn domain0_refusal() {
+/// request arrived on, so the id must be refused, never served. Then the
+/// positive case on the same pair: every domain-1 object and collection is
+/// served, read-only, and never used, so domain 1 stays untouched on disk.
+fn domain1_pair() {
     let mut client = Client::new(Rpc::new(88, 96, 184), 1, 1);
     check(matches!(client.stat(1), Err((Status::Access, 0))), 189);
     support::put(DOMAIN0_REFUSED, 1);
+    check(
+        volume_core::archive::never_used(&mut client, 1) == Ok(true),
+        192,
+    );
+    support::put(DOMAIN1_SERVED, 1);
 }
 
 /// Receives one message on the shared RECV and classifies it on the
@@ -757,7 +767,7 @@ fn guest(recover: bool) -> ! {
     );
     key_status();
     if support::word(112) == 0 {
-        domain0_refusal();
+        domain1_pair();
     }
     let namespace = invitation.namespace;
     rpc.call(Frame::new(Op::UsageAt, 1), Some(NasError::Denied));

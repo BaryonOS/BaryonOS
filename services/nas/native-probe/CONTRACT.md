@@ -126,7 +126,14 @@ Fixture limitation (ADR-P02-GUEST-VOLUME-20261209): volume domain 1 lives on
 the same disposable disk as the NAS volume, because the probe runs on one
 QEMU machine. It represents client-local storage. The NAS and the provider
 never read it; the disk oracle checks that domain-0 objects 1..7 stay
-untouched and that domain 1 holds ciphertext only.
+untouched and that domain 1 is untouched (clock 0, no versions) until it can
+validate the sealed record framing of the guest's checkpoint (K/B N3, #1025).
+
+The volume service's domain-1 client identity (VOLUME word 168) is the guest
+PID (K/B N3, #592 addendum 17). At boot the kernel requires that this PID
+holds a SEND reaching the domain-1 ingress and differs from the domain-0
+client (word 160), else `CLIENT_AUTHORITY` fails; the service still refuses
+to start when both words are equal.
 
 ## Startup words
 
@@ -170,6 +177,7 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 568 | 0 | 0 | revoke repair: 1 after the kernel reaped the recovery principal | 0 |
 | 624 | spoof stage: SEND on the guest's shared RECV | 0 | 0 | 0 |
 | 616 | 0 | 0 | normal: 1 after a domain-0 STAT on the domain-1 pair came back `Access` | 0 |
+| 632 | 0 | 0 | normal: 1 after every domain-1 object and collection was served, empty | 0 |
 
 The guest writes words 576–608; the kernel only reads them. Where the guest
 runs the main flow (normal, recover, repair, revoke repair and the screen
@@ -202,8 +210,11 @@ in this stage.
 B N3: in the normal stage the guest sends one STAT for domain-0 object 1
 through its domain-1 pair. The volume service binds the domain to the ingress
 and answers `Access` before any disk access; the guest then sets word 616 and
-the kernel requires it (`DOMAIN0_REFUSAL`). The disk oracle still requires
-domain-0 objects 1..7 untouched.
+the kernel requires it (`DOMAIN0_REFUSAL`). On the same pair it then reads
+every domain-1 object and collection (STAT and collection STAT only); each is
+served and never used, the guest sets word 632 and the kernel requires it
+(`DOMAIN1_SERVED`). Both words are 0 in every other stage. The disk oracle
+still requires domain-0 objects 1..7 and all of domain 1 untouched.
 
 The recovery principal sets word 40 to 5 once its four handles are checked,
 then waits; it never exits. The queue-only Key Service uses its own unmodified
