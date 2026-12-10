@@ -48,10 +48,14 @@ administrator holds a protector (no escrow).
 
 **2. TPM protector: `PolicyAuthorize` with a device-local policy authority.**
 
-- **Policy authority key (PAK).** A TPM-resident ECC NIST P-256 signing key
-  (ECDSA with SHA-256, unrestricted `sign`, `fixedTPM | fixedParent |
-  userWithAuth`, `noDA` set because its authValue has 256 bits of entropy)
-  under the SRK of item 4 of the O2 decision. Its authValue is
+- **Policy authority key (PAK).** A loadable ECC NIST P-256 signing key
+  (ECDSA with SHA-256; `sign` set, `restricted` and `decrypt` clear;
+  `fixedTPM | fixedParent | userWithAuth | sensitiveDataOrigin`; `noDA` set
+  because its authValue has 256 bits of entropy) created under the SRK of
+  item 4 of the O2 decision. It is not made persistent: `TPM2_EvictControl`
+  needs ownerAuth, which the OS never holds. `O2STATE01` carries its public
+  area, name and `TPM2B_PRIVATE` (wrapped under the SRK, not secret), and it
+  is loaded per use like `O2SEAL02` (K condition C1). Its authValue is
   `HKDF-SHA256(salt = enrolment salt, IKM = U, info = "baryon-o2-pak-v1" ||
   account id u64 LE)`. Only a holder of `U` can sign. An attacker who knows
   the user secret but boots an unapproved state never obtains `U` and cannot
@@ -78,7 +82,13 @@ administrator holds a protector (no escrow).
   the anti-rollback mechanism: an approval for an old trust state, an old blob
   generation or a revoked configuration stops working once the counter moves
   on. It also closes residual R-O2-1 (blob rollback after a secret change)
-  without the separate S7 anchor domain.
+  without the separate S7 anchor domain. An NV name covers `TPMA_NV_WRITTEN`,
+  which the first `NV_Increment` sets, and reading an unwritten counter
+  fails. Enrolment therefore increments once after defining the counter and
+  before signing the first approval, and approvals use the written name
+  (K note N1). A redefined index gets a different name and starts at the
+  highest value any counter has held, so it cannot roll the epoch back; it
+  can only revoke, which recovery handles.
 
 **3. What may be approved (trust-state verification).** The PAK signs only
 after all of the following checks pass. Any failure means no approval.
@@ -185,8 +195,8 @@ recovery path opens `U`.
   open only a dead `U`.
 
 **6. Storage (S, domain 2, option A).** Records in domain 2: `O2STATE01`
-(account id, PAK public area and name, counter index and the last committed
-epoch, blob generation, recovery-key ID); `O2SEAL02` (the replacement for
+(account id, PAK public area, name and `TPM2B_PRIVATE`, counter index and the
+last committed epoch, blob generation, recovery-key ID); `O2SEAL02` (the replacement for
 `O2SEAL01`: SRK name, blob public and private, salt, generation);
 `O2APPR01` (up to four approvals: `P_CLOSED`/`P_OPEN` × current/next, each
 with its approved policy digest, policyRef and signature); `O2RCV01`. The
@@ -230,6 +240,37 @@ the `PolicyAuthorize` sequence of item 2. The recovery principal gets the same
 capability with ENROL. No other principal gets any part of it. There is no
 hierarchy change, no clear, no PCR extend and no NV write other than the
 epoch increment.
+
+K conditions ([#1060 issuecomment-7583097673](https://github.com/BaryonOS/BaryonOS/pull/1060#issuecomment-7583097673), accepted; C2–C9 are the
+acceptance criteria of the kernel side):
+
+- **C2** Typed requests only: APPROVE → `Sign`; EPOCH_READ → counter read;
+  EPOCH_ADVANCE → `PolicySecret`, `PolicyCommandCode(NV_Increment)`,
+  `NV_Increment`; UNSEAL adds `PolicyNV`, `VerifySignature` and
+  `PolicyAuthorize`. The principal never chooses a command code.
+- **C3** `Sign` and `VerifySignature` only on a handle the same principal
+  loaded from the PAK template in this boot; a digest of exactly 32 bytes,
+  ECDSA with SHA-256 and a NULL `TPM_ST_CHECKHASH` ticket.
+- **C4** Two fixed `Create` templates under ENROL (the sealed object and the
+  PAK). The principal supplies only the authValue and the sensitive data.
+- **C5** One constant epoch index in the owner range. Its definition is a
+  separate typed variant with exactly `TPM_NT_COUNTER | AUTHREAD |
+  POLICYWRITE`; the existing `NvDefineCounter` template is not exposed. The
+  kernel forwards only an empty owner password, never a principal-supplied
+  ownerAuth.
+- **C6** The deny list is unchanged except for the increment: no hierarchy,
+  clear, dictionary-attack reset, PCR, `EvictControl`, `ObjectChangeAuth`,
+  `Duplicate`, `Import` or other NV commands. No OS path extends PCR 13;
+  only the loader does, including `P_RECOVERY`.
+- **C7** One holder per boot: the AUTH slot in a normal boot; only the
+  recovery principal, with ENROL, in the boot the loader marked with
+  `P_RECOVERY`. No boot has both.
+- **C8** The PAK authValue is never logged or printed, and the kernel
+  zeroises command and response buffers after each transaction.
+- **C9** Kernel-core negatives without TPM traffic: `Sign` on the SRK, the
+  sealed object or an unloaded handle; a 31- or 33-byte digest or another
+  scheme; any other NV index; every C6 command; any O2 request from a
+  principal other than the boot's holder. All are refused.
 
 **8. TPM 2.0 as the production backend (owner decision 10).** The project
 owner confirmed TPM 2.0 as the intended production backend of the TPM
@@ -310,10 +351,13 @@ Not in C6: the extension needs H, K and R work that cannot land safely before
 the C6 cut-off. On C6, FR-S02 keeps `TEST_SECRET`, labelled as such, and the
 FR-S02 row stays open (#503 issuecomment-7552679020).
 
-**Open items (registered, not decided here):** defining the counter and the
-PAK in HAUTH profiles, where the OS has no ownerAuth (the loader phase, H and
-K; the question is with the project owner through the PR guard, and item 2
-follows the answer); detecting a complete disk rollback after a TPM
+**Open items (registered, not decided here):** defining the counter in
+HAUTH profiles, where the OS has no ownerAuth (the loader phase, H and K; the
+question is with the project owner through the PR guard, and item 2 follows
+the answer). After C1 the PAK needs no ownerAuth. If the increment policy
+contains the PAK name, a loader-phase definition needs a two-boot enrolment
+or an equivalent (K note N2); a wrong recorded name only yields an index
+that no approval matches, which fails closed; detecting a complete disk rollback after a TPM
 replacement, which needs the rollback anchor of ENCRYPTED-OBJECT-STORAGE.md §9; salted sessions on
 hardware (item 8 of the O2 decision); the PCR 7 event variance of real
 firmware (H). None of these may be implemented by weakening the rules above.
