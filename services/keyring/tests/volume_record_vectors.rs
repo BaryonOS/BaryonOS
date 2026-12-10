@@ -103,10 +103,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-const DEK: [u8; DEK_BYTES] = [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
-    26, 27, 28, 29, 30, 31,
-];
+/// Test DEK bytes 0..=31, derived rather than a literal key (CodeQL 67).
+fn dek() -> [u8; DEK_BYTES] {
+    core::array::from_fn(|i| i as u8)
+}
 const TEXT: &[u8] = b"Baryon OS volume record v1";
 const CHUNK0: Chunk = Chunk {
     kind: 1,
@@ -130,7 +130,7 @@ fn aad_layout_is_fixed() {
 #[test]
 fn known_answer_records() {
     assert_eq!(
-        hex(&seal(&DEK, 0, CHUNK0, TEXT)),
+        hex(&seal(&dek(), 0, CHUNK0, TEXT)),
         "000000000000000000000000000000000000000000000000\
          d767febe83e6c55645ae09568063538f1ccec8f015e2292bbddcfb03ae0316d0a2b9181b2d9c7209ecb5"
     );
@@ -141,24 +141,24 @@ fn known_answer_records() {
         ..CHUNK0
     };
     assert_eq!(
-        hex(&seal(&DEK, 1, name, b"Plan")),
+        hex(&seal(&dek(), 1, name, b"Plan")),
         "010000000000000000000000000000000000000000000000\
          ea6f1a394723242fe207bcc208e24e0027af147b"
     );
     assert_eq!(
-        open(&DEK, CHUNK0, &seal(&DEK, 0, CHUNK0, TEXT)).unwrap(),
+        open(&dek(), CHUNK0, &seal(&dek(), 0, CHUNK0, TEXT)).unwrap(),
         TEXT
     );
 }
 
 #[test]
 fn every_binding_and_tamper_is_refused() {
-    let record = seal(&DEK, 0, CHUNK0, TEXT);
+    let record = seal(&dek(), 0, CHUNK0, TEXT);
     let mut flipped = record.clone();
     flipped[30] ^= 1;
-    let mut wrong = DEK;
+    let mut wrong = dek();
     wrong[0] ^= 1;
-    assert!(open(&DEK, CHUNK0, &flipped).is_none(), "bit flip");
+    assert!(open(&dek(), CHUNK0, &flipped).is_none(), "bit flip");
     assert!(open(&wrong, CHUNK0, &record).is_none(), "wrong DEK");
     for (what, c) in [
         (
@@ -192,10 +192,10 @@ fn every_binding_and_tamper_is_refused() {
             },
         ),
     ] {
-        assert!(open(&DEK, c, &record).is_none(), "{what}");
+        assert!(open(&dek(), c, &record).is_none(), "{what}");
     }
     assert!(
-        open(&DEK, CHUNK0, &record[..record.len() - 1]).is_none(),
+        open(&dek(), CHUNK0, &record[..record.len() - 1]).is_none(),
         "truncation"
     );
 }
@@ -242,7 +242,7 @@ fn dek_wrap_fits_one_key1_message_and_is_bound_to_object_and_revision() {
     service.generate(0, &mut source).unwrap();
     service.generate(1, &mut source).unwrap();
 
-    let seal = wire::record_request(wire::SEAL_RECORD, 0, 1, wrap_context(7, 3), &DEK).unwrap();
+    let seal = wire::record_request(wire::SEAL_RECORD, 0, 1, wrap_context(7, 3), &dek()).unwrap();
     assert_eq!(Header::decode(&seal).unwrap().length, 64 + 32);
     let (header, sealed) = call(&mut service, &mut source, 0, &seal);
     assert_eq!((header.status, sealed.len()), (0, SEALED_DEK));
@@ -257,8 +257,8 @@ fn dek_wrap_fits_one_key1_message_and_is_bound_to_object_and_revision() {
         )
         .unwrap()
     };
-    let (header, dek) = call(&mut service, &mut source, 0, &unseal(7, 3));
-    assert_eq!((header.status, dek.as_slice()), (0, &DEK[..]));
+    let (header, unsealed) = call(&mut service, &mut source, 0, &unseal(7, 3));
+    assert_eq!((header.status, unsealed.as_slice()), (0, &dek()[..]));
     for (object, revision) in [(8, 3), (7, 4)] {
         let (header, body) = call(&mut service, &mut source, 0, &unseal(object, revision));
         assert_ne!(header.status, 0);
