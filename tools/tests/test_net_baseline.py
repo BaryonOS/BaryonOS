@@ -148,6 +148,8 @@ class AiLeakSequenceTest(unittest.TestCase):
             "persona report stop": self.serial(fail="NETSVC:FAIL:USER_RESULT"),
             "queue stop": self.serial(fail="NETSVC:FAIL:AI_QUEUED"),
             "every fence word printed": self.serial(fence=12),
+            "earlier fence word failed": self.serial(fence=2),
+            "later fence word failed": self.serial(fence=4),
             "persona skipped an attempt": self.serial(ipc=5),
             "app ran": self.serial().replace("NETSVC:MANIFEST:PASS\n", "NETSVC:MANIFEST:PASS\n" + N("NETSVC:APP_A_EXIT_TICKS", 1) + "\n"),
             "output after the stop": self.serial() + N("NETSVC:AI_RELEASE_TICKS", 3) + "\n",
