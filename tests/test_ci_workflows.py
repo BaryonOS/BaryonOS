@@ -4033,6 +4033,7 @@ REQUIRED_LEAF_COMPONENTS = frozenset({
     "image-export",
     "image-viewer",
     "net-config",
+    "net-fetch",
     "power-lifecycle-core",
     "presentation",
     "spreadsheet",

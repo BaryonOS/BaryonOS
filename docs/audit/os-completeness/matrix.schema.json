@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://nieuw-os.invalid/docs/audit/os-completeness/matrix.schema.json",
-  "title": "Nieuw OS completeness audit matrix",
+  "title": "Baryon OS completeness audit matrix",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "audit_basis", "items"],

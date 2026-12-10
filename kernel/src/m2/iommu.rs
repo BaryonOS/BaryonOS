@@ -22,7 +22,7 @@ use kernel_core::{
     Frames, Owner, PAGE,
 };
 
-const WINDOW: u64 = 0x3f20_0000;
+const WINDOW: u64 = super::paging::IOMMU_MMIO;
 pub(super) const IOVA_BASE: u64 = 0x10_0000;
 const MAX_PAGES: usize = 16;
 const LIMIT: usize = 1_000_000;
