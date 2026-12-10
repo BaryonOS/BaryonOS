@@ -40,10 +40,18 @@ def admin_principal(admin_pid: int) -> bytes:
     return b"NOSUSER1" + ADMIN_USER.to_bytes(8, "little") + bytes(16)
 
 
-def check_snapshot(snapshot: bytes, admin_pid: int, guest_pid: int) -> None:
+def identities(admin_pid: int, guest_pid: int) -> tuple[bytes, bytes]:
+    """The stored administrator and guest principals. The administrator is
+    stored as the fixture user, never as its PID, so comparing the principals
+    cannot catch equal PIDs; every checker compares the PIDs here (#907)."""
     admin, guest = admin_principal(admin_pid), principal(guest_pid)
     if admin_pid == guest_pid:
         raise ValueError("admin and guest must be different local principals")
+    return admin, guest
+
+
+def check_snapshot(snapshot: bytes, admin_pid: int, guest_pid: int) -> None:
+    admin, guest = identities(admin_pid, guest_pid)
     if len(snapshot) != SNAPSHOT_BYTES:
         raise ValueError("NAS snapshot length")
     namespaces = [snapshot[64 + i * NS_BYTES:96 + i * NS_BYTES] for i in range(2)]
@@ -140,7 +148,7 @@ def interrupt_snapshot(namespace: bytes, admin_pid: int, guest_pid: int, *,
                        generation: int, revoked_copy: bool) -> bytes:
     """Exact single-namespace snapshot: the Evicted tombstone, or the Revoked
     predecessor that still holds the guest's synthetic ciphertext copy."""
-    admin, guest = admin_principal(admin_pid), principal(guest_pid)
+    admin, guest = identities(admin_pid, guest_pid)
     if admin == guest or len(namespace) != 32 or namespace == bytes(32):
         raise ValueError("invalid interrupted-purge identity")
     expected = bytearray(SNAPSHOT_BYTES)
@@ -263,7 +271,7 @@ def check_resume_image(image: bytes, admin_pid: int, guest_pid: int, stage: str)
     core = RESUME_CORE_GENERATION[stage]
     volume = 1 + 2 * (core - 1)
     (current,) = authority_versions(image, volume, 0, "offline/resume")
-    admin, guest = admin_principal(admin_pid), principal(guest_pid)
+    admin, guest = identities(admin_pid, guest_pid)
     namespace = current[64:96]
     if admin == guest or namespace == bytes(32):
         raise ValueError("invalid offline/resume identity")
@@ -367,31 +375,33 @@ def check_volume_fault_image(image: bytes, admin_pid: int, guest_pid: int, stage
     return result
 
 
-# R41/FR-P01-S1 invite refusal: initialize, Invite A, Invite B and Accept A
-# are the only core publications (4); every refusal publishes nothing. Volume
-# revision 7 is 1 + 3 write/purge pairs, with no retained history.
-INVITE_REFUSAL_CORE_GENERATION = 4
-INVITE_REFUSAL_VOLUME_GENERATION = 7
+# R41/FR-P01-S1 invite refusal: initialize, Invite A, Invite B, Invite C, the
+# S5 withdrawal (Revoke) of C and Accept A are the only core publications (6);
+# every refusal publishes nothing. Volume revision 11 is 1 + 5 write/purge
+# pairs, with no retained history.
+INVITE_REFUSAL_CORE_GENERATION = 6
+INVITE_REFUSAL_VOLUME_GENERATION = 11
 # The product lifetime, and the kernel's stage tick limit that bounds `now`.
 INVITE_LIFETIME = 6000
 STAGE_TICK_LIMIT = 20000
 
 
 def check_invite_refusal_image(image: bytes, admin_pid: int, guest_pid: int) -> dict:
-    """Namespace A Active (accepted once, empty), namespace B still Offered.
-    B's nonce is random and its expiry a boot tick, so those 40 bytes are
-    checked by structure; every other byte of the snapshot is exact."""
+    """Namespace A Active (accepted once, empty), namespace B still Offered,
+    namespace C withdrawn (R41/FR-P01-S5: Revoked, epoch 2, invitation and
+    expiry cleared). B's nonce is random and its expiry a boot tick, so those
+    40 bytes are checked by structure; every other byte is exact."""
     (current,) = authority_versions(
         image, INVITE_REFUSAL_VOLUME_GENERATION, 0, "invite-refusal")
-    admin, guest = admin_principal(admin_pid), principal(guest_pid)
-    namespaces = [current[64 + i * NS_BYTES:96 + i * NS_BYTES] for i in range(2)]
+    admin, guest = identities(admin_pid, guest_pid)
+    namespaces = [current[64 + i * NS_BYTES:96 + i * NS_BYTES] for i in range(3)]
     if (admin == guest or any(ns == bytes(32) for ns in namespaces)
-            or namespaces[0] == namespaces[1]):
+            or len(set(namespaces)) != 3):
         raise ValueError("invalid invite-refusal identity")
     at = 64 + NS_BYTES
     nonce = current[at + 88:at + 120]
     (expires,) = struct.unpack_from("<Q", current, at + 120)
-    if nonce in (bytes(32), namespaces[1]):
+    if nonce in (bytes(32), *namespaces):
         raise ValueError("invite-refusal offer lost its invitation nonce")
     if not INVITE_LIFETIME < expires < STAGE_TICK_LIMIT + INVITE_LIFETIME:
         raise ValueError("invite-refusal offer expiry outside the boot tick bounds")
@@ -400,11 +410,11 @@ def check_invite_refusal_image(image: bytes, admin_pid: int, guest_pid: int) -> 
     struct.pack_into("<H", expected, 8, 1)
     struct.pack_into("<Q", expected, 16, INVITE_REFUSAL_CORE_GENERATION)
     expected[24:56] = admin
-    for index, status in enumerate((2, 1)):
+    for index, (status, epoch) in enumerate(((2, 1), (1, 1), (3, 2))):
         base = 64 + index * NS_BYTES
         expected[base:base + 32] = namespaces[index]
         expected[base + 32] = status
-        struct.pack_into("<Q", expected, base + 40, 1)
+        struct.pack_into("<Q", expected, base + 40, epoch)
         struct.pack_into("<I", expected, base + 48, INTERRUPT_QUOTA)
         expected[base + 56:base + 88] = guest
     expected[at + 88:at + 120] = nonce
@@ -417,10 +427,10 @@ def check_invite_refusal_image(image: bytes, admin_pid: int, guest_pid: int) -> 
         "image_sha256": hashlib.sha256(image).hexdigest(),
         "volume_generation": INVITE_REFUSAL_VOLUME_GENERATION,
         "core_generation": INVITE_REFUSAL_CORE_GENERATION,
-        "status": ["Active", "Offered"],
-        "epoch": 1,
+        "status": ["Active", "Offered", "Revoked"],
+        "epoch": [1, 1, 2],
         "quota": INTERRUPT_QUOTA,
-        "namespace_count": 2,
+        "namespace_count": 3,
         "offer_expires_tick": expires,
         "stored_ciphertext_bytes": 0,
         "authority_history_versions": 0,

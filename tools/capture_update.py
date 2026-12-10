@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import shutil
 from common import BUILD, ROOT
+from evidence_paths import report as scrub_report, scrub_tree
 
 
 def main() -> int:
@@ -33,6 +34,8 @@ def main() -> int:
         target.mkdir()
         for name in ("result.json", "serial.txt", "stderr.txt"):
             shutil.copy2(run / name, target / name)
+    # Publish without host paths (#713); the raw run directories stay local.
+    print(scrub_report(scrub_tree(destination)))
     sums = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(destination).as_posix()}"
             for path in sorted(destination.rglob("*")) if path.is_file()]
     (destination / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")

@@ -49,7 +49,7 @@ COUNTS = {"normal": [(16, 1), (27, 7), (11, 6)], "recover": [(4, 0), (4, 5), (0,
           "recover_other_user": [(0, 1), (0, 1), (0, 0)],
           "overview": [(16, 1), (32, 22), (11, 6), (5, 15)],
           "overview_unbound": [(16, 1), (27, 7), (11, 6), (0, 0)],
-          "invite_refusal": [(10, 1), (11, 6), (1, 5)]}
+          "invite_refusal": [(16, 1), (17, 8), (1, 7)]}
 REFUSAL = ("admin_unbound", "admin_locked", "recover_other_user")
 SCREEN = ("overview", "overview_unbound")
 READ_ONLY = ("recover", *REFUSAL)
@@ -198,9 +198,9 @@ class NasRunnerTests(unittest.TestCase):
                                                        "NAS:CLEANUP:PASS\n" + ticks * 2),
                     # A refused Accept that succeeded moves one error to ok.
                     serial.replace("NAS:RPC_OK:00000000000000000001\n"
-                                   "NAS:RPC_ERRORS:00000000000000000005",
+                                   "NAS:RPC_ERRORS:00000000000000000007",
                                    "NAS:RPC_OK:00000000000000000002\n"
-                                   "NAS:RPC_ERRORS:00000000000000000004"),
+                                   "NAS:RPC_ERRORS:00000000000000000006"),
                     # K condition 3: no normal-stage replay or offline markers.
                     serial.replace("NAS:MANIFEST:PASS\n",
                                    "NAS:MANIFEST:PASS\nNAS:GUEST_OFFLINE:PASS\n"),

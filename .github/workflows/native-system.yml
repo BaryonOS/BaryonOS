@@ -111,6 +111,12 @@ jobs:
           cargo +1.100.0 test --offline --locked --manifest-path drivers/tpm-crb/Cargo.toml
           python3 -B -u tools/run_tpm.py --case normal
           python3 -B -u tools/run_tpm.py --case absent
+          # B02 S7 anchor (#871/#891, REL-05): each case builds its own TEST profile and writes
+          # tpm-<case>-report.json; extend moves the anchor one step, conflict refuses a moved
+          # anchor (result 3), ambiguous survives one unknown NV_Extend outcome (served 3).
+          python3 -B -u tools/run_tpm.py --case anchor-extend
+          python3 -B -u tools/run_tpm.py --case anchor-conflict
+          python3 -B -u tools/run_tpm.py --case anchor-ambiguous
       - name: Independently revalidate raw images and capture compact evidence
         run: python3 -B tools/capture_system.py --destination docs/verification/full-release-system-ci
       - name: Native ring-3 unauthenticated UTC clock and malformed-call rejection

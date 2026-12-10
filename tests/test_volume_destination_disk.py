@@ -488,7 +488,10 @@ def single_rule_copies() -> dict[str, tuple[bytearray, int]]:
     two = copy(records(700, 1100))
     out: dict[str, tuple[bytearray, int]] = {
         "magic": (patched(base, 7, "<B", 2), SECTORS),
-        "version": (patched(base, 8, "<H", 2), SECTORS),
+        # Above every version the service mounts: since S09 wiring W1 it mounts
+        # through the v2 rule, where a v1 layout with version 2 is a valid v2
+        # copy (destination_disk.as_v2); version 3 is the I1 future version.
+        "version": (patched(base, 8, "<H", 3), SECTORS),
         "count 17": (patched(base, 10, "<B", 17), SECTORS),
         "header padding": (patched(base, 12, "<B", 1), SECTORS),
         "sequence 0": (patched(copy([]), 32, "<Q", 0), SECTORS),
@@ -598,13 +601,16 @@ def oracle_verdict(path: Path) -> str:
     result = dd.analyse(path)
     lines = [f"state={result['state']}"]
     if result["state"] == "mounted":
-        c = result["catalog"]
-        lines += [f"id={c['destination_id']}", f"sequence={c['sequence']}",
-                  f"next_entry={c['next_entry_id']}", f"next_free={c['next_free']}",
-                  f"formatted={c['formatted_sectors']}"]
-        lines += [f"record={r['id']},{r['first']},{r['length']},{r['trailer']},{r['sealed_sequence']},{r['label']}"
-                  for r in c["entries"]]
+        lines += catalog_lines(result["catalog"])
     return "\n".join(lines) + "\n"
+
+
+def catalog_lines(c: dict) -> list[str]:
+    lines = [f"id={c['destination_id']}", f"sequence={c['sequence']}",
+             f"next_entry={c['next_entry_id']}", f"next_free={c['next_free']}",
+             f"formatted={c['formatted_sectors']}"]
+    return lines + [f"record={r['id']},{r['first']},{r['length']},{r['trailer']},{r['sealed_sequence']},{r['label']}"
+                    for r in c["entries"]]
 
 
 class ReverseDifferential(unittest.TestCase):
@@ -645,6 +651,369 @@ class ReverseDifferential(unittest.TestCase):
             path = directory / f"{name}.img"
             path.write_bytes(data)
             (directory / f"{name}.expect").write_text(oracle_verdict(path), encoding="utf-8")
+
+
+# Catalog v2 (docs/implementation/S09-CATALOG-V2.md 3.2, 3.3, 4.1, 5.1-5.3).
+
+OWNER_A, OWNER_B, NONE = b"owner-profile-01", b"owner-profile-02", bytes(16)
+
+
+def rec2(ident: int, first: int, length: int, sealed: int) -> dict:
+    data = archive(length, ident)
+    return {"id": ident, "first": first, "length": length, "sealed_sequence": sealed,
+            "trailer": struct.unpack_from("<Q", data, length - 8)[0], "label": b"backup".hex()}
+
+
+def copy2(entries: list[dict], metas: list[dict], sequence: int, next_entry: int, owners=(),
+          ident: bytes = X, next_free: int = None) -> bytearray:
+    end = max((e["first"] + -(-e["length"] // dd.SECTOR) for e in entries), default=dd.DATA_START)
+    return dd.encode_copy_v2(ident, sequence, next_entry, end if next_free is None else next_free,
+                             SECTORS, entries, metas, owners)
+
+
+def image2(copy_a: bytes, copy_b: bytes, entries: list[dict] = ()) -> bytearray:
+    return dd.build_image(SECTORS, copy_a, copy_b, {r["first"]: archive(r["length"], r["id"]) for r in entries})
+
+
+def meta(index: int, field: int) -> int:
+    return dd.META_AT + index * dd.META + field
+
+
+# Base state L: a gap (22..40), a newer entry (3) below an older extent (2),
+# a removed ID (4: next entry 5), verified, unknown and unsynchronised times.
+R1, R2, R3 = rec2(1, 16, 700, 2), rec2(2, 40, 1100, 3), rec2(3, 20, 700, 5)
+M1 = {"time": 1_700_000_000, "source": 2, "verified": 6}
+M2 = {}
+M3 = {"time": 1_800_000_000, "source": 1, "verified": 5}
+ENTRIES = [R1, R2, R3]
+OWNERS = [OWNER_A, NONE, OWNER_B]
+
+
+def base(sequence: int = 7, metas=(M1, M2, M3), entries=ENTRIES, owners=OWNERS, **kw) -> bytearray:
+    return copy2(list(entries), list(metas), sequence, kw.pop("next_entry", 5), list(owners), **kw)
+
+
+def marked(sequence: int = 7) -> bytearray:
+    return base(sequence, metas=(M1, dict(M2, state=1), M3))
+
+
+def seal(new: dict, new_meta: dict, next_entry: int = 6, owner: bytes = OWNER_A, metas=(M1, M2, M3)) -> bytearray:
+    return base(8, metas=list(metas) + [new_meta], entries=ENTRIES + [new], owners=OWNERS + [owner],
+                next_entry=next_entry)
+
+
+def single_rule_v2_copies() -> dict[str, tuple[bytearray, str]]:
+    """5.2: one valid v2 copy (`base`) with exactly one rule broken."""
+    b = base()
+    checksum = bytearray(b)
+    checksum[dd.SUM_AT] ^= 1
+    two = patched(patched(b, meta(0, 17), "<B", 1), meta(1, 17), "<B", 1)
+    return {
+        "magic": (patched(b, 0, "<B", ord("O")), "magic"),
+        "version-0": (patched(b, 8, "<H", 0), "version"),
+        "checksum": (checksum, "checksum"),
+        "count": (patched(b, 10, "<B", 17), "count"),
+        "header-padding": (patched(b, 12, "<B", 1), "header padding"),
+        "sequence-0": (patched(b, 32, "<Q", 0), "sequence"),
+        "unused-record": (patched(b, rec(3, 0), "<Q", 9), "unused records"),
+        "unused-metadata": (patched(b, meta(3, 0), "<q", 5), "unused metadata"),
+        "unused-owner": (patched(b, dd.OWNERS_AT + 3 * dd.ID, "<B", 1), "unused owners"),
+        "tail": (patched(b, dd.TAIL_AT + 10, "<B", 1), "tail"),
+        "formatted-count": (patched(b, 56, "<Q", SECTORS - 1), "formatted count"),
+        "record-padding": (patched(b, rec(0, 41), "<B", 1), "record padding"),
+        "label-content": (patched(b, rec(0, 48), "<B", ord("/")), "label content"),
+        "entry-id-0": (patched(b, rec(0, 0), "<Q", 0), "entry id 0"),
+        "entry-length": (patched(b, rec(0, 16), "<Q", dd.MIN_ARCHIVE - 1), "entry length"),
+        "sealing-sequence-1": (patched(b, rec(0, 32), "<Q", 1), "sealing sequence"),
+        "sealing-above-copy": (patched(b, rec(2, 32), "<Q", 8), "sealing sequence above copy"),
+        "id-not-ascending": (patched(b, rec(1, 0), "<Q", 1), "ascending"),
+        "sealing-not-ascending": (patched(b, rec(2, 32), "<Q", 3), "sealing sequence ascending"),
+        "extent-past-formatted": (patched(b, rec(1, 8), "<Q", SECTORS - 2), "extent bounds"),
+        "extent-below-16": (patched(b, rec(0, 8), "<Q", 15), "extent bounds"),
+        "overlap": (patched(b, rec(2, 8), "<Q", 17), "overlap"),
+        "next-free-not-highest": (patched(b, 48, "<Q", 44), "next_free"),
+        "next-free-empty-below-16": (copy2([], [], 1, 1, next_free=15), "next_free"),
+        "next-entry-0": (patched(b, 40, "<Q", 0), "next entry"),
+        "entry-id-not-below-next": (patched(b, 40, "<Q", 3), "entry id"),
+        "time-negative": (patched(b, meta(0, 0), "<q", -1), "time"),
+        "source-3": (patched(b, meta(0, 16), "<B", 3), "source"),
+        "time-with-source-0": (patched(b, meta(1, 0), "<q", 5), "time source"),
+        "source-with-time-0": (patched(b, meta(1, 16), "<B", 1), "time source"),
+        "state-2": (patched(b, meta(0, 17), "<B", 2), "state"),
+        "verified-below-sealing": (patched(b, meta(2, 8), "<Q", 4), "verified"),
+        "verified-above-copy": (patched(b, meta(0, 8), "<Q", 8), "verified"),
+        "metadata-padding": (patched(b, meta(0, 20), "<B", 1), "metadata padding"),
+        "two-deleting": (two, "deleting count"),
+    }
+
+
+def v1_pair(sequence: int, *lengths: int) -> bytearray:
+    return copy(records(*lengths), sequence=sequence)
+
+
+def v2_pairs() -> dict[str, tuple[bytes, bytes, list, str]]:
+    """Pairs (L, H) for the 5.3 mount rule with the expected outcome:
+    "H" (mounted on H), "L" (H invalid, mounted on L) or "corrupt"."""
+    r5, m5 = rec2(5, 25, 1100, 8), {"time": 1_900_000_000, "source": 1}
+    tail5 = rec2(5, 50, 700, 8)
+    removed = copy2([R1, R3], [M1, M3], 8, 5, [OWNER_A, OWNER_B])
+    upgrade_low = v1_pair(3, 700, 1100)
+    upgrade_high = dd.encode_copy_v2(X, 4, 3, 21, SECTORS, records(700, 1100))
+    v2_low = dd.encode_copy_v2(X, 2, 2, 18, SECTORS, records(700))
+    every = ENTRIES + [r5, tail5]
+    return {
+        # Accepted transitions (5.3 table).
+        "upgrade": (upgrade_low, upgrade_high, records(700, 1100), "H"),
+        "upgrade-empty": (copy([]), dd.encode_copy_v2(X, 2, 1, 16, SECTORS), [], "H"),
+        "sync": (base(), base(8), ENTRIES, "H"),
+        "seal-in-gap": (base(), seal(r5, m5), every, "H"),
+        "seal-past-end": (base(), seal(tail5, m5), every, "H"),
+        "seal-time-unknown": (base(), seal(r5, {}, owner=NONE), every, "H"),
+        "mark": (base(), marked(8), ENTRIES, "H"),
+        "remove": (marked(), removed, ENTRIES, "H"),
+        "remove-last": (copy2([R1], [{"state": 1}], 3, 2), copy2([], [], 4, 2), [R1], "H"),
+        "record": (base(), base(8, metas=(M1, M2, dict(M3, verified=8))), ENTRIES, "H"),
+        "record-unverified": (base(), base(8, metas=(M1, dict(M2, verified=8), M3)), ENTRIES, "H"),
+        # Refused pairs.
+        "two-commits-ahead": (base(), base(9), ENTRIES, "corrupt"),
+        "equal-sequence": (base(), marked(7), ENTRIES, "corrupt"),
+        "other-destination": (base(), base(8, ident=Y), ENTRIES, "corrupt"),
+        "upgrade-between-v2": (base(), base(8, metas=({}, {}, {}), owners=()), ENTRIES, "corrupt"),
+        "upgrade-and-seal": (v1_pair(2, 700), dd.encode_copy_v2(X, 3, 3, 21, SECTORS, records(700, 1100)),
+                             records(700, 1100), "corrupt"),
+        "upgrade-two-ahead": (upgrade_low, patched(upgrade_high, 32, "<Q", 5), records(700, 1100), "corrupt"),
+        "v1-above-v2": (v2_low, v1_pair(3, 700), records(700), "corrupt"),
+        "seal-reused-id": (base(), seal(dict(r5, id=4), m5), every, "corrupt"),
+        "seal-next-entry-plus-2": (base(), seal(r5, m5, next_entry=7), every, "corrupt"),
+        "seal-wrong-sealing-sequence": (base(), seal(dict(r5, sealed_sequence=6), m5), every, "corrupt"),
+        "seal-verified": (base(), seal(r5, dict(m5, verified=8)), every, "corrupt"),
+        "seal-deleting": (base(), seal(r5, dict(m5, state=1)), every, "corrupt"),
+        "seal-and-record": (base(), seal(r5, m5, metas=(M1, M2, dict(M3, verified=8))), every, "corrupt"),
+        "mark-and-time": (base(), base(8, metas=(M1, {"state": 1, "time": 9, "source": 1}, M3)),
+                          ENTRIES, "corrupt"),
+        "mark-owner-changed": (base(), base(8, metas=(M1, {"state": 1}, M3), owners=(OWNER_A, OWNER_B, OWNER_B)),
+                               ENTRIES, "corrupt"),
+        "unmark": (marked(), base(8), ENTRIES, "corrupt"),
+        "remove-two": (marked(), copy2([R1], [M1], 8, 5, [OWNER_A]), ENTRIES, "corrupt"),
+        "remove-sealed": (base(), copy2([R1, R2], [M1, M2], 8, 5, [OWNER_A, NONE]), ENTRIES, "corrupt"),
+        "remove-next-entry-lower": (marked(), copy2([R1, R3], [M1, M3], 8, 4, [OWNER_A, OWNER_B]),
+                                    ENTRIES, "corrupt"),
+        "record-wrong-sequence": (base(), base(8, metas=(M1, M2, dict(M3, verified=7))), ENTRIES, "corrupt"),
+        "record-deleting": (marked(), base(8, metas=(M1, {"state": 1, "verified": 8}, M3)), ENTRIES, "corrupt"),
+        "record-two": (base(), base(8, metas=(dict(M1, verified=8), M2, dict(M3, verified=8))),
+                       ENTRIES, "corrupt"),
+        # H breaks a 5.2 rule, so only L is valid and is used (5.3: exactly one valid copy).
+        "mark-two-invalid": (base(), patched(patched(base(8), meta(0, 17), "<B", 1), meta(1, 17), "<B", 1),
+                             ENTRIES, "L"),
+        "remove-next-free-kept-invalid": (marked(), copy2([R1, R3], [M1, M3], 8, 5, [OWNER_A, OWNER_B],
+                                                          next_free=43), ENTRIES, "L"),
+    }
+
+
+def mount2(data: bytes) -> dict:
+    return dd.mount_v2(bytes(data[:dd.AREA]), SECTORS)
+
+
+class CopyValidityV2(unittest.TestCase):
+    """S09-CATALOG-V2 5.1, 5.2 and 4.1: a v2 copy is valid only if every rule holds."""
+
+    def test_base_copies_are_valid(self):
+        for name, raw in {"base": base(), "marked": marked(), "empty": copy2([], [], 1, 1)}.items():
+            with self.subTest(name):
+                decoded = dd.decode_copy_v2(bytes(raw), SECTORS)
+                self.assertEqual(decoded["version"], 2)
+        decoded = dd.decode_copy_v2(bytes(base()), SECTORS)
+        self.assertEqual([(e["id"], e["first"]) for e in decoded["entries"]], [(1, 16), (2, 40), (3, 20)])
+        self.assertEqual(decoded["next_free"], 43)  # N-V5: high-water mark over a gap
+        self.assertEqual([(e["time"], e["verified"], e["source"], e["deleting"], e["owner"])
+                          for e in decoded["entries"]],
+                         [(1_700_000_000, 6, 2, False, OWNER_A.hex()), (0, 0, 0, False, NONE.hex()),
+                          (1_800_000_000, 5, 1, False, OWNER_B.hex())])
+        self.assertTrue(dd.decode_copy_v2(bytes(marked()), SECTORS)["entries"][1]["deleting"])
+
+    def test_each_rule_broken_alone(self):
+        for name, (raw, rule) in single_rule_v2_copies().items():
+            with self.subTest(name):
+                with self.assertRaises(dd.Invalid) as caught:
+                    dd.decode_copy_v2(bytes(raw), SECTORS)
+                self.assertEqual(caught.exception.rule, rule)
+
+    def test_v1_view_unchanged(self):
+        # The v1 decoder refuses a v2 copy, and the v1 mount refuses it even beside a valid v1 twin (I1).
+        self.assertEqual(dd.check_copy(bytes(base()), SECTORS)[1], "version")
+        self.assertEqual(dd.mount(bytes(image(base(), copy(records(700))))[:dd.AREA], SECTORS)["state"], "corrupt")
+        with self.assertRaises(dd.Invalid) as caught:
+            dd.decode_copy_v2(bytes(copy(records(700))), SECTORS)
+        self.assertEqual(caught.exception.rule, "version")
+
+    def test_normalise(self):
+        v1 = dd.decode_copy(bytes(copy(records(700, 1100))), SECTORS)
+        n = dd.normalise(v1)
+        self.assertEqual(n["version"], 2)
+        self.assertTrue(all((e["time"], e["verified"], e["source"], e["deleting"], e["owner"])
+                            == (0, 0, 0, False, NONE.hex()) for e in n["entries"]))
+
+
+class MountV2(unittest.TestCase):
+    """S09-CATALOG-V2 5.3: the v2 service mount rule."""
+
+    def test_pairs_both_slot_orders(self):
+        for name, (low, high, entries, expected) in v2_pairs().items():
+            for order, (a, b) in (("a", (high, low)), ("b", (low, high))):
+                with self.subTest(f"{name}-{order}"):
+                    result = mount2(image2(a, b, entries))
+                    if expected == "corrupt":
+                        self.assertEqual(result["state"], "corrupt", result["reason"])
+                        continue
+                    self.assertEqual(result["state"], "mounted", result["reason"])
+                    want = high if expected == "H" else low
+                    self.assertEqual(result["slot"], "A" if (a is want) else "B")
+
+    def test_transition_names(self):
+        pairs = v2_pairs()
+        for name, want in (("sync", "SYNC"), ("seal-in-gap", "SEAL"), ("mark", "MARK"), ("remove", "REMOVE"),
+                           ("record", "RECORD"), ("upgrade", "UPGRADE")):
+            with self.subTest(name):
+                low, high = (dd.check_copy_v2(bytes(c), SECTORS)[0] for c in pairs[name][:2])
+                self.assertEqual(dd.pair_rule_v2(low, high), (1, want))
+
+    def test_remove_lowers_next_free(self):
+        low, high, entries, _ = v2_pairs()["remove"]
+        self.assertEqual(mount2(image2(high, low, entries))["catalog"]["next_free"], 22)
+
+    def test_invalid_high_copy_names_its_rule(self):
+        pairs = v2_pairs()
+        self.assertEqual(dd.check_copy_v2(bytes(pairs["mark-two-invalid"][1]), SECTORS)[1], "deleting count")
+        self.assertEqual(dd.check_copy_v2(bytes(pairs["remove-next-free-kept-invalid"][1]), SECTORS)[1],
+                         "next_free")
+
+    def test_v1_pairs_keep_the_v1_rule(self):
+        old, new = v1_pair(2, 700), v1_pair(5, 700, 1100, 300)
+        self.assertEqual(mount2(image(old, new))["catalog"]["version"], 1)  # two commits ahead: v1 extends
+        self.assertEqual(mount2(image(v1_pair(3, 700), v1_pair(3, 700, 1100)))["state"], "corrupt")
+        self.assertEqual(mount2(image(v1_pair(2, 700), v1_pair(3, 1100)))["state"], "corrupt")
+
+    def test_future_version_guard(self):
+        for version in (3, 0xFFFF):
+            future = patched(base(), 8, "<H", version)
+            torn = bytearray(future)
+            torn[dd.SUM_AT] ^= 1
+            for name, raw in (("sealed", future), ("torn", torn)):
+                with self.subTest(f"{version}-{name}"):
+                    result = mount2(image2(raw, base(), ENTRIES))
+                    self.assertEqual((result["state"], result["reason"]), ("corrupt", "future-version copy"))
+
+    def test_none_valid_blank_failed(self):
+        zero = bytes(dd.COPY)
+        self.assertEqual(mount2(image2(zero, zero))["state"], "blank")
+        self.assertEqual(mount2(image2(patched(base(), 0, "<B", 0), zero))["state"], "corrupt")
+        self.assertEqual(dd.mount_v2(bytes(image2(base(), base())), SECTORS, unreadable={5})["state"], "failed")
+        self.assertEqual(dd.mount_v2(bytes(dd.AREA - 1), SECTORS)["state"], "failed")
+
+
+def reverse_corpus_v2() -> dict[str, tuple[bytearray, str]]:
+    """Crafted v2 corpus: name -> (image, expected state)."""
+    corpus = {}
+    zero = bytes(dd.COPY)
+    good = base()
+    for name, (raw, _) in single_rule_v2_copies().items():
+        corpus[f"alone-a-{name}"] = (image2(raw, zero, ENTRIES), "corrupt")
+        corpus[f"bad-a-{name}"] = (image2(raw, good, ENTRIES), "mounted")
+        corpus[f"bad-b-{name}"] = (image2(good, raw, ENTRIES), "mounted")
+    for name, (low, high, entries, expected) in v2_pairs().items():
+        state = "corrupt" if expected == "corrupt" else "mounted"
+        corpus[f"pair-{name}-a"] = (image2(high, low, entries), state)
+        corpus[f"pair-{name}-b"] = (image2(low, high, entries), state)
+    for version in (3, 0xFFFF):
+        future = patched(good, 8, "<H", version)
+        torn = bytearray(future)
+        torn[dd.SUM_AT] ^= 1
+        corpus[f"future-{version}-a"] = (image2(future, good, ENTRIES), "corrupt")
+        corpus[f"future-{version}-torn-b"] = (image2(good, torn, ENTRIES), "corrupt")
+    corpus["single-base"] = (image2(good, zero, ENTRIES), "mounted")
+    corpus["single-marked-b"] = (image2(zero, marked(), ENTRIES), "mounted")
+    corpus["identical-base"] = (image2(good, good, ENTRIES), "mounted")
+    corpus["identical-empty"] = (image2(copy2([], [], 1, 1), copy2([], [], 1, 1)), "mounted")
+    corpus["blank"] = (image2(zero, zero), "blank")
+    # v1-only pairs: the v1 rule inside the v2 mount (3.2).
+    corpus["v1-identical"] = (image(v1_pair(3, 700, 1100), v1_pair(3, 700, 1100), records(700, 1100)), "mounted")
+    corpus["v1-one-ahead"] = (image(v1_pair(3, 700, 1100), v1_pair(2, 700), records(700, 1100)), "mounted")
+    corpus["v1-two-ahead"] = (image(v1_pair(2, 700), v1_pair(5, 700, 1100, 300), records(700, 1100, 300)),
+                              "mounted")
+    corpus["v1-equal-sequence"] = (image(v1_pair(3, 700), v1_pair(3, 700, 1100), records(700, 1100)), "corrupt")
+    corpus["v1-not-extending"] = (image(v1_pair(2, 700), v1_pair(3, 1100), records(1100)), "corrupt")
+    corpus["v1-single"] = (image(v1_pair(2, 700), zero, records(700)), "mounted")
+    return corpus
+
+
+def oracle_verdict_v2(path: Path) -> str:
+    """The oracle's v2-service verdict on an image file (mount_v2 over the whole
+    file as scope), in the `.expect` line format of the v2 reverse differential.
+    Each line ends with "\\n":
+
+        state=<mounted|blank|corrupt|failed>
+    and, only when mounted:
+        version=<1|2>
+        id=, sequence=, next_entry=, next_free=, formatted= and one record=
+            line per record, exactly as `oracle_verdict` (v1) writes them
+        for version 2 only, one line per record in record order:
+        meta=<time>,<verified>,<source>,<0|1 deleting>,<owner hex lowercase>
+
+    A mounted v1 catalog is reported as read (version=1, no meta lines)."""
+    data = path.read_bytes()
+    result = dd.mount_v2(data[:dd.AREA], len(data) // dd.SECTOR)
+    lines = [f"state={result['state']}"]
+    if result["state"] == "mounted":
+        c = result["catalog"]
+        lines += [f"version={c['version']}"] + catalog_lines(c)
+        if c["version"] == 2:
+            lines += [f"meta={e['time']},{e['verified']},{e['source']},{int(e['deleting'])},{e['owner']}"
+                      for e in c["entries"]]
+    return "\n".join(lines) + "\n"
+
+
+class ReverseDifferentialV2(unittest.TestCase):
+    """S09-CATALOG-V2 section 8 reverse differential, oracle side: the crafted
+    v2 corpus is judged by the v2 mount rule and, with DEST_REVERSE_OUT set,
+    written as `<name>.img` plus `<name>.expect` into `$DEST_REVERSE_OUT/v2/`
+    for the Rust v2 reader (the v1 reader reads only top-level files)."""
+
+    def test_corpus_outcomes(self):
+        corpus = reverse_corpus_v2()
+        self.assertGreaterEqual(len(corpus), 100)
+        with tempfile.TemporaryDirectory() as directory:
+            states = {}
+            for name, (data, expected) in corpus.items():
+                path = Path(directory) / f"{name}.img"
+                path.write_bytes(data)
+                verdict = oracle_verdict_v2(path)
+                states[name] = verdict.split("\n", 1)[0]
+                with self.subTest(name):
+                    self.assertEqual(states[name], f"state={expected}")
+                    self.assertTrue(verdict.endswith("\n"))
+        self.assertIn("state=mounted", states.values())
+        self.assertIn("state=corrupt", states.values())
+        self.assertIn("state=blank", states.values())
+        v2_meta = oracle_verdict_v2_bytes(corpus["pair-seal-in-gap-b"][0])
+        self.assertIn("version=2\n", v2_meta)
+        self.assertIn(f"meta=1900000000,0,1,0,{OWNER_A.hex()}\n", v2_meta)
+        self.assertNotIn("meta=", oracle_verdict_v2_bytes(corpus["v1-one-ahead"][0]))
+
+    @unittest.skipUnless(os.environ.get("DEST_REVERSE_OUT"), "DEST_REVERSE_OUT not set (reverse differential)")
+    def test_write_corpus(self):
+        directory = Path(os.environ["DEST_REVERSE_OUT"]) / "v2"
+        directory.mkdir(parents=True, exist_ok=True)
+        for name, (data, _) in reverse_corpus_v2().items():
+            path = directory / f"{name}.img"
+            path.write_bytes(data)
+            (directory / f"{name}.expect").write_text(oracle_verdict_v2(path), encoding="utf-8")
+
+
+def oracle_verdict_v2_bytes(data: bytes) -> str:
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "image.img"
+        path.write_bytes(data)
+        return oracle_verdict_v2(path)
 
 
 def expectations(path: Path) -> dict:

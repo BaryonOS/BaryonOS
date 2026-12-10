@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "fbcb04d6fdbddd69e420168cc60541400db46d35",
+  "assessment_basis": "parent_commit",
+  "branch": "k/vmfr1-loader-range",
+  "task": "K-VMFR1: bound only the firmware-placed loader image by LOADER_LIMIT (2^52) so the default build boots with 2 GiB or more of guest RAM (input for the R VM-FR probe, FR-R01/FR-R02/FR-R04)",
+  "previous_score": 46,
+  "criteria": [
+    "R01",
+    "R02",
+    "R03"
+  ],
+  "summary": "46/100 unchanged. The boot-protocol validators (stable and legacy wire) and the loader accept a loader image above 1 GiB, bounded by 2^52; every other retained range keeps the 1 GiB bound. No layout or ABI version change. Host tests and a 256 MiB M1 smoke pass; the 2 and 8 GiB VM-FR boots are R's run on this head. No criterion is accepted by this change."
+}
