@@ -202,6 +202,11 @@ mod supervisor;
 mod system;
 #[cfg(feature = "native-window-session")]
 mod window_session;
+/// Roles, the resident network service and the extra app slots.
+#[cfg(feature = "native-window-session")]
+const WINDOW_SESSION_SLOTS: usize = window_session::SLOTS;
+#[cfg(not(feature = "native-window-session"))]
+const WINDOW_SESSION_SLOTS: usize = 0;
 // The volume manifest owns exactly four process slots (five with the A03 dialog)
 // and the session bindings.
 // Before this guard such a union failed only at runtime in MANIFEST_STATE.
@@ -1227,12 +1232,9 @@ impl State {
         };
         let initial = if cfg!(feature = "native-net-service") {
             NET_SERVICE_PROCESSES
-        } else if cfg!(feature = "native-window-session-net") {
-            9 + 2 * (cfg!(feature = "test-window-session-net-resolve") as usize)
-        } else if cfg!(any(
-            feature = "native-system-materiaal-probe",
-            feature = "native-window-session"
-        )) {
+        } else if cfg!(feature = "native-window-session") {
+            WINDOW_SESSION_SLOTS
+        } else if cfg!(feature = "native-system-materiaal-probe") {
             8
         } else if cfg!(feature = "native-system-materiaal") {
             7
