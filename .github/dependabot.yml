@@ -121,6 +121,7 @@ updates:
       - /services/net-tls
       - /services/network-service
       - /services/network-service/protocol
+      - /services/pdf-render
       - /ui/graphics
       - /ui/native
       - /ui/surface-protocol
