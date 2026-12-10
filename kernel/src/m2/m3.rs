@@ -1224,7 +1224,7 @@ impl State {
         let initial = if cfg!(feature = "native-net-service") {
             NET_SERVICE_PROCESSES
         } else if cfg!(feature = "native-window-session-net") {
-            9
+            9 + 2 * (cfg!(feature = "test-window-session-net-resolve") as usize)
         } else if cfg!(any(
             feature = "native-system-materiaal-probe",
             feature = "native-window-session"
