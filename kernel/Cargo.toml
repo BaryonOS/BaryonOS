@@ -126,6 +126,11 @@ native-system-display-input = ["native-system", "display-input"]
 native-system-materiaal = ["native-system-display-input", "ipc-wait"]
 native-system-session-preview = ["native-system-materiaal"]
 native-window-session = ["native-system-materiaal"]
+# H05-T5f-1 (#564): kernel-only AUTH_SIGNAL (0x93) latches, the lock epoch and
+# the T5f-1/T5f-2 gates; default and existing profiles are unchanged. The AUTH
+# slot exists only in the window-session slot map (K review c7582124142 (5)).
+native-auth-signal = ["native-window-session"]
+native-window-session-auth = ["native-window-session", "native-auth-signal"]
 native-window-session-probe = ["native-window-session"]
 test-window-session-readonly = ["native-window-session-probe"]
 # U03 client read-only mode (G #585 (a')): the same BLOCK_READ-only volume
