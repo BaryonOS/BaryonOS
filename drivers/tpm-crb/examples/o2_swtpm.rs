@@ -8,9 +8,10 @@
 //! the asserted outcomes, then `O2:PASS`, or `O2:FAIL:` and exit status 1.
 use nieuw_os_tpm_crb::codec::{
     self, pak_point, refusal, Auth, Error, Name, NvDefinition, NvIndex, ObjectHandle, Password,
-    PolicySession, Refusal, Request, Response, Startup, DIGEST, EAO_PUBLIC, MAX_COMMAND,
-    MAX_PRIVATE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
+    PolicySession, Refusal, Request, Response, Startup, VerifiedTicket, DIGEST, EAO_PUBLIC,
+    MAX_COMMAND, MAX_PRIVATE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
 };
+use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -405,8 +406,10 @@ fn increment_policy(tpm: &mut Tpm, session: PolicySession, eao: ObjectHandle) ->
     tpm.ok("PolicySecret(EAO)", secret)?;
     policy_command_code(tpm, session)
 }
-/// Create (empty data) and Load of the epoch authority object.
-fn eao(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
+/// Create and Load of the epoch authority object; also returns the stored
+/// blobs for a later reload.
+type EaoBlobs = (Vec<u8>, [u8; EAO_PUBLIC]);
+fn eao(tpm: &mut Tpm, srk: ObjectHandle) -> Step<(ObjectHandle, EaoBlobs)> {
     let (mut private, mut public) = ([0u8; MAX_PRIVATE], [0u8; EAO_PUBLIC]);
     let create = Request::CreateEao {
         parent: srk,
@@ -418,15 +421,125 @@ fn eao(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
         })?
         .map_err(|e| format!("Create(EAO): {e:?}"))?;
     println!("CHECK Create(EAO) with data 0x00 accepted: {len} B private area, template echoed");
+    let blobs = (private[..len].to_vec(), public);
+    Ok((load_eao(tpm, srk, &blobs)?, blobs))
+}
+fn load_eao(tpm: &mut Tpm, srk: ObjectHandle, blobs: &EaoBlobs) -> Step<ObjectHandle> {
     let load = Request::LoadEao {
         parent: srk,
-        private: &private[..len],
-        public: &public,
+        private: &blobs.0,
+        public: &blobs.1,
     };
     match tpm.ok("Load(EAO)", load)? {
         Response::Object { handle, .. } => Ok(handle),
         other => Err(format!("Load(EAO): {other:?}")),
     }
+}
+/// B's policyRef: "baryon-o2-u" followed by the generation, u32 LE.
+fn approval_ref(generation: u32) -> [u8; 15] {
+    let mut r = [0; 15];
+    r[..11].copy_from_slice(b"baryon-o2-u");
+    r[11..].copy_from_slice(&generation.to_le_bytes());
+    r
+}
+/// PolicyGetDigest of a trial session, then its flush.
+fn trial_digest(tpm: &mut Tpm, session: PolicySession) -> Step<[u8; DIGEST]> {
+    let digest = match tpm.ok("PolicyGetDigest", Request::PolicyGetDigest { session })? {
+        Response::PolicyDigest(d) => d,
+        other => return Err(format!("PolicyGetDigest: {other:?}")),
+    };
+    tpm.ok("FlushContext(trial)", Request::FlushContext { session })?;
+    Ok(digest)
+}
+/// The PAK-approved part of the O2 policy: PolicyPCR {7,13}, then PolicyNV
+/// (epoch <= `bound`). Returns the first TPM refusal, if any.
+fn approved_steps(tpm: &mut Tpm, session: PolicySession, bound: u64) -> Step<Result<(), Error>> {
+    let pcr = Request::PolicyPcrSet {
+        session,
+        pcrs: PCRS,
+        digest: None,
+    };
+    let nv = Request::PolicyNvCounterAtMost {
+        session,
+        index: NvIndex::new(IDX_EPOCH).unwrap(),
+        bound,
+    };
+    for (name, request) in [("PolicyPCR{7,13}", pcr), ("PolicyNV(epoch <= bound)", nv)] {
+        if let Err(e) = tpm.run(name, request, |c, r| c.decode(r))? {
+            return Ok(Err(e));
+        }
+    }
+    Ok(Ok(()))
+}
+/// A PAK approval: approvedPolicy, policyRef, the PAK name and the ticket.
+struct Approval {
+    policy: [u8; DIGEST],
+    reference: [u8; 15],
+    key: Name,
+    ticket: VerifiedTicket,
+}
+/// The full O2 policy (#1060): the approved steps, PolicyAuthorize with the
+/// approval, then PolicyPassword (same digest as PolicyAuthValue).
+fn authorized_steps(
+    tpm: &mut Tpm,
+    session: PolicySession,
+    bound: u64,
+    approval: &Approval,
+) -> Step<Result<(), Error>> {
+    if let Err(e) = approved_steps(tpm, session, bound)? {
+        return Ok(Err(e));
+    }
+    let authorize = Request::PolicyAuthorize {
+        session,
+        approved_policy: &approval.policy,
+        policy_ref: &approval.reference,
+        key_sign: &approval.key,
+        ticket: &approval.ticket,
+    };
+    if let Err(e) = tpm.run("PolicyAuthorize(PAK approval)", authorize, |c, r| {
+        c.decode(r)
+    })? {
+        return Ok(Err(e));
+    }
+    tpm.run(
+        "PolicyPassword",
+        Request::PolicyPassword { session },
+        |c, r| c.decode(r),
+    )
+    .map(|out| out.map(drop))
+}
+/// Unseal of `item` through `authorized_steps`; the session is flushed when a
+/// step fails, and the unsealed bytes are compared and wiped.
+fn authorized_unseal(
+    tpm: &mut Tpm,
+    name: &str,
+    item: ObjectHandle,
+    bound: u64,
+    approval: &Approval,
+) -> Step<Result<(), Error>> {
+    let session = tpm.policy_session("StartAuthSession(policy)", false)?;
+    let mut plain = [0u8; MAX_SEALED];
+    let out = match authorized_steps(tpm, session, bound, approval)? {
+        Err(e) => Err(e),
+        Ok(()) => {
+            let request = Request::Unseal {
+                item,
+                session,
+                auth_value: &AV,
+            };
+            let out = tpm.run(name, request, |c, r| c.decode_unsealed(r, &mut plain))?;
+            let matches = matches!(out, Ok(n) if plain[..n] == SECRET);
+            plain.fill(0);
+            if out.is_ok() && !matches {
+                return Err(format!("{name}: unsealed data differs"));
+            }
+            out.map(drop)
+        }
+    };
+    if out.is_err() {
+        tpm.ok("FlushContext(policy)", Request::FlushContext { session })?;
+    }
+    Ok(out)
 }
 /// PolicyNV (8 B value <= `bound`) in a fresh policy session, flushed either
 /// way. Returns 0 or the TPM response code.
@@ -456,7 +569,7 @@ fn policy_command_code(tpm: &mut Tpm, session: PolicySession) -> Step<()> {
 /// counter with PolicyNV, the PAK with Sign, VerifySignature, PolicySecret
 /// and a refused PolicyAuthorize. Returns the loaded PAK.
 fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
-    let eao = eao(tpm, srk)?;
+    let (eao, eao_blobs) = eao(tpm, srk)?;
     let s = tpm.policy_session("StartAuthSession(trial)", true)?;
     increment_policy(tpm, s, eao)?;
     let increment = match tpm.ok("PolicyGetDigest", Request::PolicyGetDigest { session: s })? {
@@ -620,6 +733,112 @@ fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
         }
         other => return Err(format!("Sign(wrong PAK authValue): {other:?}")),
     }
+    // Positive chain (#1060): the PAK signs aHash = SHA-256(approvedPolicy ||
+    // policyRef), host-hashed as in the auth service; the sealed object's
+    // authPolicy is PolicyAuthorize(PAK, policyRef) then PolicyPassword.
+    let s = tpm.policy_session("StartAuthSession(trial)", true)?;
+    approved_steps(tpm, s, value)?.map_err(|e| format!("trial approved: {e:?}"))?;
+    let approved = trial_digest(tpm, s)?;
+    let reference = approval_ref(1);
+    let a_hash: [u8; DIGEST] = Sha256::new()
+        .chain_update(approved)
+        .chain_update(reference)
+        .finalize()
+        .into();
+    let sign = Request::Sign {
+        key: pak,
+        auth: pak_pw(),
+        digest: &a_hash,
+    };
+    let signature = match tpm.ok("Sign(aHash)", sign)? {
+        Response::Signature(s) => s,
+        other => return Err(format!("Sign(aHash): {other:?}")),
+    };
+    let verify = Request::VerifySignature {
+        key: pak,
+        digest: &a_hash,
+        signature: &signature,
+    };
+    let ticket = match tpm.ok("VerifySignature(aHash)", verify)? {
+        Response::Verified(t) => t,
+        other => return Err(format!("VerifySignature(aHash): {other:?}")),
+    };
+    let approval = Approval {
+        policy: approved,
+        reference,
+        key: name,
+        ticket,
+    };
+    let s = tpm.policy_session("StartAuthSession(trial)", true)?;
+    authorized_steps(tpm, s, value, &approval)?.map_err(|e| format!("trial authorized: {e:?}"))?;
+    let auth_policy = trial_digest(tpm, s)?;
+    // swtpm holds three transient objects (SRK, the O2 item and one more)
+    // and Create needs a free one.
+    tpm.ok("FlushContext(PAK)", Request::FlushObject { handle: pak })?;
+    let (mut sealed_private, mut sealed_public) = ([0u8; MAX_PRIVATE], [0u8; SEALED_PUBLIC]);
+    let create = Request::CreateSealed {
+        parent: srk,
+        auth_value: &AV,
+        auth_policy: &auth_policy,
+        data: &SECRET,
+    };
+    let n = tpm
+        .run("Create(authorized sealed)", create, |c, r| {
+            c.decode_create(r, &mut sealed_private, &mut sealed_public)
+        })?
+        .map_err(|e| format!("Create(authorized sealed): {e:?}"))?;
+    let load_sealed = |tpm: &mut Tpm| -> Step<ObjectHandle> {
+        tpm.load(
+            "Load(authorized sealed)",
+            srk,
+            &sealed_private[..n],
+            &sealed_public,
+        )?
+        .map_err(|e| format!("Load(authorized sealed): {e:?}"))
+    };
+    let item = load_sealed(tpm)?;
+    authorized_unseal(tpm, "Unseal(authorized)", item, value, &approval)?
+        .map_err(|e| format!("Unseal(authorized): {e:?}"))?;
+    println!("CHECK PolicyPCR + PolicyNV + PolicyAuthorize(PAK over host aHash) + PolicyPassword unsealed the data");
+    tpm.ok(
+        "FlushContext(authorized sealed)",
+        Request::FlushObject { handle: item },
+    )?;
+    let eao = load_eao(tpm, srk, &eao_blobs)?;
+    let s = tpm.policy_session("StartAuthSession(policy)", false)?;
+    increment_policy(tpm, s, eao)?;
+    let increment = Request::NvIncrement {
+        index: epoch,
+        auth: Auth::Policy(s),
+    };
+    tpm.ok("NV_Increment(epoch past the bound)", increment)?;
+    tpm.ok("FlushContext(EAO)", Request::FlushObject { handle: eao })?;
+    let item = load_sealed(tpm)?;
+    match authorized_unseal(
+        tpm,
+        "Unseal(authorized, epoch past bound)",
+        item,
+        value,
+        &approval,
+    )? {
+        Err(Error::Tpm(rc)) => {
+            println!("CHECK the same approval after one more epoch increment refused rc=0x{rc:03X}")
+        }
+        other => return Err(format!("approval past the epoch bound: {other:?}")),
+    }
+    tpm.ok(
+        "FlushContext(authorized sealed)",
+        Request::FlushObject { handle: item },
+    )?;
+    let load = Request::LoadPak {
+        parent: srk,
+        private: &private[..len],
+        public: &public,
+    };
+    let pak = match tpm.ok("Load(PAK) again", load)? {
+        Response::Object { handle, .. } => handle,
+        other => return Err(format!("Load(PAK) again: {other:?}")),
+    };
     Ok(pak)
 }
 fn extend13(tpm: &mut Tpm, fill: u8) -> Step<()> {

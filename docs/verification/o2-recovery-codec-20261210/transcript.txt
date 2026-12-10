@@ -117,6 +117,45 @@ CHECK PolicyAuthorize with a mismatched ticket refused rc=0x1C4
 STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
 STEP Sign(wrong PAK authValue) cmd=105B rsp=10B rc=0x9A2 decode=Tpm(2466)
 CHECK wrong PAK authValue (noDA) refused rc=0x9A2 TPM_RC_BAD_AUTH
+STEP StartAuthSession(trial) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyNV(epoch <= bound) cmd=49B rsp=19B rc=0x000 decode=ok
+STEP PolicyGetDigest cmd=14B rsp=44B rc=0x000 decode=ok
+STEP FlushContext(trial) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Sign(aHash) cmd=105B rsp=91B rc=0x000 decode=ok
+STEP VerifySignature(aHash) cmd=120B rsp=82B rc=0x000 decode=ok
+STEP StartAuthSession(trial) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyNV(epoch <= bound) cmd=49B rsp=19B rc=0x000 decode=ok
+STEP PolicyAuthorize(PAK approval) cmd=173B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyGetDigest cmd=14B rsp=44B rc=0x000 decode=ok
+STEP FlushContext(trial) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP FlushContext(PAK) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Create(authorized sealed) cmd=151B rsp=482B rc=0x000 decode=ok
+STEP Load(authorized sealed) cmd=267B rsp=59B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyNV(epoch <= bound) cmd=49B rsp=19B rc=0x000 decode=ok
+STEP PolicyAuthorize(PAK approval) cmd=173B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Unseal(authorized) cmd=59B rsp=85B rc=0x000 decode=ok
+CHECK PolicyPCR + PolicyNV + PolicyAuthorize(PAK over host aHash) + PolicyPassword unsealed the data
+STEP FlushContext(authorized sealed) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Load(EAO) cmd=204B rsp=59B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicySecret(EAO) cmd=73B rsp=29B rc=0x000 decode=ok
+STEP PolicyCommandCode(NV_Increment) cmd=18B rsp=10B rc=0x000 decode=ok
+STEP NV_Increment(epoch past the bound) cmd=31B rsp=51B rc=0x000 decode=ok
+STEP FlushContext(EAO) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Load(authorized sealed) cmd=267B rsp=59B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyNV(epoch <= bound) cmd=49B rsp=10B rc=0x126 decode=Tpm(294)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK the same approval after one more epoch increment refused rc=0x126
+STEP FlushContext(authorized sealed) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Load(PAK) again cmd=245B rsp=59B rc=0x000 decode=ok
 STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
 STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
 STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok

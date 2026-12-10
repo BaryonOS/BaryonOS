@@ -294,7 +294,9 @@ write policy is `PolicySecret(EAO)` followed by
 `PolicyCommandCode(NV_Increment)`. `Sign`, `PolicySecretObject`, `CreatePak` and `CreateEao` carry the password
 in clear (TEST/vTPM only, like `Unseal`). Host tests in
 `drivers/tpm-crb/tests/recovery.rs`; the swtpm round trip, including PolicyNV
-during lockout, is in `docs/verification/o2-recovery-codec-20261210/`.
+during lockout and the PolicyAuthorize chain with a host-hashed aHash (B:
+`approvedPolicy` and `aHash` are computed on the host, no `TPM2_Hash`), is in
+`docs/verification/o2-recovery-codec-20261210/`.
 
 ## Rollback, boot, updates and privacy
 
