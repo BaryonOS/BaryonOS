@@ -220,17 +220,24 @@ fn flush_reply(
         }
     };
     if failed {
-        surface.retire();
-        queue.retire();
-        let _ = native::close(context.boot.apps[index].surface_reply.handle());
-        let _ = native::close(context.boot.apps[index].input_reply.handle());
-        // The private startup page is zero-initialized and has one writer.
-        // This mask is observational only and confers no recovery authority.
-        let mask = retirement::record(support::word(retirement::MASK_OFFSET), index)
-            .unwrap_or_else(|| fail(40));
-        support::put(retirement::MASK_OFFSET, mask);
+        release_app(context.boot, index, surface, queue);
+        record_retirement(index);
     }
     failed
+}
+/// Retire one app's surface and input queue and close both reply handles.
+fn release_app(boot: &Bootstrap, index: usize, surface: &mut Receiver, queue: &mut Queue) {
+    surface.retire();
+    queue.retire();
+    let _ = native::close(boot.apps[index].surface_reply.handle());
+    let _ = native::close(boot.apps[index].input_reply.handle());
+}
+fn record_retirement(index: usize) {
+    // The private startup page is zero-initialized and has one writer.
+    // This mask is observational only and confers no recovery authority.
+    let mask = retirement::record(support::word(retirement::MASK_OFFSET), index)
+        .unwrap_or_else(|| fail(40));
+    support::put(retirement::MASK_OFFSET, mask);
 }
 #[no_mangle]
 #[link_section = ".text.entry"]
@@ -740,6 +747,39 @@ fn run() -> ! {
                     *reply = None;
                 }
                 native::exit(0);
+            }
+            // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
+            if message.sender() == boot.init_pid && message.tag() == CONTROL {
+                if let &[11, slot, kind @ (0 | 1)] = message.payload() {
+                    let index = usize::from(slot);
+                    if index < boot.apps.len() && !scene.shell.closed[index] {
+                        pending[index] = None;
+                        if !scene.is_retired(index) {
+                            // Every retirement path already released the app once.
+                            release_app(&boot, index, &mut surfaces[index], &mut queues[index]);
+                        }
+                        if kind == 0 {
+                            for owner in [&mut app_pointer_capture, &mut app_pointer_hover] {
+                                if *owner == Some(index) {
+                                    *owner = None;
+                                }
+                            }
+                            scene
+                                .close_leaf(index, &mut damage)
+                                .unwrap_or_else(|_| fail(41));
+                        } else if !scene.is_retired(index) {
+                            record_retirement(index);
+                            retire_rejected(
+                                index,
+                                &mut rejected,
+                                [&mut app_pointer_capture, &mut app_pointer_hover],
+                                &mut scene,
+                                &mut damage,
+                            );
+                        }
+                        continue;
+                    }
+                }
             }
             let Some(index) = boot.apps.iter().position(|a| a.pid == message.sender()) else {
                 rejected += 1;

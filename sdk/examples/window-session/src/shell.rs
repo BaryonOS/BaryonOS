@@ -77,6 +77,8 @@ pub struct Shell {
     notice: &'static str,
     pressed: Option<u8>,
     pub hidden: [bool; 2],
+    /// Apps that exited cleanly this session; never restored (#1041).
+    pub closed: [bool; 2],
     pub reduced_motion: bool,
     clock: [u8; 5],
     clock_valid: bool,
@@ -94,6 +96,7 @@ impl Shell {
             notice: "",
             pressed: None,
             hidden: [false; 2],
+            closed: [false; 2],
             reduced_motion: true,
             clock: *b"--:--",
             clock_valid: false,
@@ -453,6 +456,9 @@ impl Shell {
             10 | 13 => self.notice = "Deze functie is nog niet met een systeemdienst verbonden.",
             11 => self.open(Page::Settings),
             12 => return Command::Shutdown,
+            20 | 21 if self.closed[(action - 20) as usize] => {
+                self.notice = "Deze app is gesloten.";
+            }
             20 | 21 => {
                 self.hidden[(action - 20) as usize] = false;
                 self.open(Page::Desktop);
@@ -598,6 +604,8 @@ impl Shell {
                 if down {
                     if x < 180 * scale {
                         self.open(Page::Search);
+                    } else if x < 540 * scale && self.closed[usize::from(x >= 350 * scale)] {
+                        return Effect::take(true, Command::None);
                     } else if x < 350 * scale {
                         self.hidden[0] = false;
                         return Effect::take(true, Command::Activate(0));
@@ -682,6 +690,9 @@ impl Shell {
             let y = (height / scale) as i32 - 64;
             c.fill_rect(r(0, y, width / scale, 64), DOCK_BAR);
             for (x, w, label, icon, index) in DOCK_ITEMS {
+                if index < self.closed.len() && self.closed[index] {
+                    continue;
+                }
                 if hovered == Some(index) && focused != index {
                     c.rounded_rect(r(x, y + 8, w, 48), 8 * scale, DOCK_HOVER);
                 }
@@ -932,6 +943,18 @@ mod visual_interaction_tests {
         assert_eq!(shell.query(), "rek");
         assert_eq!(press(&mut shell, PhysicalKey::Enter), Command::Activate(1));
         assert_eq!(shell.page(), Page::Desktop);
+    }
+    #[test]
+    fn search_result_for_a_closed_app_does_not_activate_it() {
+        let mut shell = Shell::new(false);
+        shell.closed[1] = true;
+        shell.open(Page::Search);
+        for key in [PhysicalKey::R, PhysicalKey::E, PhysicalKey::K] {
+            press(&mut shell, key);
+        }
+        assert_eq!(press(&mut shell, PhysicalKey::Enter), Command::None);
+        assert_eq!(shell.page(), Page::Search);
+        assert_eq!(shell.notice, "Deze app is gesloten.");
     }
     #[test]
     fn search_tab_reaches_results_and_reverse_tab_returns_to_field() {
