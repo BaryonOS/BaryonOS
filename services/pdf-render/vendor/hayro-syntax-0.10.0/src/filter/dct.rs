@@ -56,6 +56,13 @@ pub(crate) fn decode(
         out_colorspace = ColorSpace::RGB;
     }
 
+    // Fork (limits): the decoded size from the JPEG header, before the decoder allocates.
+    let (width, height) = decoder.dimensions()?;
+    let channels = u32::try_from(out_colorspace.num_components()).ok()?;
+    if !crate::filter::decode_fits(width as u32, height as u32, channels) {
+        return None;
+    }
+
     decoder.set_options(DecoderOptions::default().jpeg_set_out_colorspace(out_colorspace));
     let mut decoded = decoder.decode().ok()?;
 

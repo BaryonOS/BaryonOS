@@ -56,6 +56,13 @@ pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterRe
         },
     };
     let has_alpha = image.has_alpha();
+    // Fork (limits): the decoded size from the codestream header (8 bits per channel, alpha
+    // included), before the decoder allocates. The full size is checked even when a
+    // smaller target resolution is requested.
+    let channels = u32::from(cs.num_components()) + u32::from(has_alpha);
+    if !crate::filter::decode_fits(width, height, channels) {
+        return None;
+    }
     let mut decoder_context = hayro_jpeg2000::DecoderContext::default();
     let bitmap = image.decode(&mut decoder_context).ok()?.data_u8().ok()?;
 

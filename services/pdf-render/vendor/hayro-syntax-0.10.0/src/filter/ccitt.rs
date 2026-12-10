@@ -23,6 +23,11 @@ pub(crate) fn decode(
         params.get::<u32>(ROWS).unwrap_or(0)
     };
     let output_len = (columns as usize).checked_mul(rows as usize)?;
+    // Fork (limits): with known rows, the decoded size before any allocation; with unknown
+    // rows (0), the decoders stop growing at `MAX_OUTPUT` and the image is refused.
+    if !crate::filter::decode_fits(columns, rows, 1) {
+        return None;
+    }
 
     let settings = DecodeSettings {
         columns,
@@ -55,6 +60,8 @@ pub(crate) fn decode(
             white: u8,
             last_byte_mask: u8,
             decoded_rows: u32,
+            // Fork (limits): a row would have grown the output past `MAX_OUTPUT`.
+            over: bool,
         }
 
         impl Decoder for BitPackDecoder {
@@ -62,6 +69,10 @@ pub(crate) fn decode(
                 let start = self.decoded_rows as usize * self.stride;
                 let end = start + self.stride;
 
+                if self.over || end > crate::filter::MAX_OUTPUT {
+                    self.over = true;
+                    return;
+                }
                 if self.output.len() < end {
                     self.output.resize(end, self.white);
                 }
@@ -99,11 +110,12 @@ pub(crate) fn decode(
             white,
             last_byte_mask: 0xFF_u8 << ((8 - columns % 8) % 8),
             decoded_rows: 0,
+            over: false,
         };
         let result = hayro_ccitt::decode(data, &mut decoder, &settings);
 
         // Lenient: return partial output if at least one row decoded (0001763.pdf).
-        if result.is_err() && decoder.decoded_rows == 0 {
+        if decoder.over || result.is_err() && decoder.decoded_rows == 0 {
             return None;
         }
 
@@ -118,6 +130,8 @@ pub(crate) fn decode(
             columns: u32,
             white: u8,
             decoded_rows: u32,
+            // Fork (limits): a row would have grown the output past `MAX_OUTPUT`.
+            over: bool,
         }
 
         impl Decoder for Luma8Decoder {
@@ -125,6 +139,10 @@ pub(crate) fn decode(
                 let start = self.decoded_rows as usize * self.columns as usize;
                 let end = start + self.columns as usize;
 
+                if self.over || end > crate::filter::MAX_OUTPUT {
+                    self.over = true;
+                    return;
+                }
                 if self.output.len() < end {
                     self.output.resize(end, self.white);
                 }
@@ -144,10 +162,11 @@ pub(crate) fn decode(
             columns,
             white,
             decoded_rows: 0,
+            over: false,
         };
         let result = hayro_ccitt::decode(data, &mut decoder, &settings);
 
-        if result.is_err() && decoder.decoded_rows == 0 {
+        if decoder.over || result.is_err() && decoder.decoded_rows == 0 {
             return None;
         }
 

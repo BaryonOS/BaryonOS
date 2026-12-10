@@ -20,6 +20,11 @@ pub(crate) fn decode(
         .transpose()
         .ok()?;
     let page = hayro_jbig2::Page::new_embedded(data, globals.as_ref(), &settings).ok()?;
+    // Fork (limits): the page size from the segment headers (one byte per pixel once
+    // expanded), before the decoder allocates the page bitmap.
+    if !crate::filter::decode_fits(page.width(), page.height(), 1) {
+        return None;
+    }
     let bitmap = page.decode().ok()?;
 
     // Expand to 8 bpc unless indexed, for easier RGBA8 conversion.

@@ -19,6 +19,33 @@ use crate::object::dict::keys::*;
 use crate::object::stream::{DecodeFailure, FilterResult, ImageDecodeParams};
 use core::ops::Deref;
 
+/// Fork (limits): the most bytes one filter stage, or one decoded image, may produce
+/// (64 MiB). A small compressed stream cannot inflate past it; over it the stream or image
+/// is refused, not truncated.
+pub(crate) const MAX_OUTPUT: usize = 64 * 1024 * 1024;
+
+/// Fork (limits): whether `more` bytes still fit after `have` bytes of filter output.
+pub(crate) fn output_fits(have: usize, more: usize) -> bool {
+    have.checked_add(more)
+        .is_some_and(|total| total <= MAX_OUTPUT)
+}
+
+/// Fork (limits): whether a decoded image of `width`×`height`×`channels` bytes fits the
+/// decode budget. Called with the dimensions from the codec header, before the decoder
+/// allocates; `checked_mul` in `u64`, so an absurd header is refused, never wrapped.
+#[cfg_attr(not(feature = "images"), allow(dead_code))]
+pub(crate) fn decode_fits(width: u32, height: u32, channels: u32) -> bool {
+    let fits = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|pixels| pixels.checked_mul(u64::from(channels)))
+        .is_some_and(|bytes| bytes <= MAX_OUTPUT as u64);
+    #[cfg(all(test, feature = "std"))]
+    if !fits {
+        fork_limit_tests::BUDGET_REFUSALS.with(|n| n.set(n.get() + 1));
+    }
+    fits
+}
+
 /// A data filter.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Filter {
@@ -67,6 +94,24 @@ impl Filter {
         params: &Dict<'_>,
         #[cfg_attr(not(feature = "images"), allow(unused))] image_params: &ImageDecodeParams,
     ) -> Result<FilterResult<'static>, DecodeFailure> {
+        // Fork (limits): no stage may return more than `MAX_OUTPUT` bytes. The decoders
+        // stop earlier; this is the check for every stage, including the shrinking ones.
+        self.apply_unbounded(data, params, image_params)
+            .and_then(|result| {
+                if result.data.len() <= MAX_OUTPUT {
+                    Ok(result)
+                } else {
+                    Err(DecodeFailure::StreamDecode)
+                }
+            })
+    }
+
+    fn apply_unbounded(
+        &self,
+        data: &[u8],
+        params: &Dict<'_>,
+        #[cfg_attr(not(feature = "images"), allow(unused))] image_params: &ImageDecodeParams,
+    ) -> Result<FilterResult<'static>, DecodeFailure> {
         match self {
             Self::AsciiHexDecode => ascii_hex::decode(data)
                 .map(FilterResult::from_data)
@@ -103,5 +148,219 @@ impl Filter {
             }
             _ => Err(DecodeFailure::StreamDecode),
         }
+    }
+}
+
+// Fork (limits): the filter-output cap and the per-codec decode budget, each just within and
+// over the limit. A refusal counted by `decode_fits` (per test thread) shows the budget, not
+// another decode failure, refused the image.
+#[cfg(all(test, feature = "std"))]
+mod fork_limit_tests {
+    use super::{MAX_OUTPUT, decode_fits, lzw_flate::flate, output_fits, run_length};
+    use crate::object::Dict;
+    use crate::object::stream::ImageDecodeParams;
+    use alloc::vec;
+    use alloc::vec::Vec;
+    use core::cell::Cell;
+
+    std::thread_local! {
+        pub(crate) static BUDGET_REFUSALS: Cell<u32> = const { Cell::new(0) };
+    }
+
+    fn refusals() -> u32 {
+        BUDGET_REFUSALS.with(Cell::get)
+    }
+
+    #[test]
+    fn the_budget_helpers_refuse_overflow_instead_of_wrapping() {
+        assert!(decode_fits(8192, 8192, 1));
+        assert!(!decode_fits(8193, 8192, 1));
+        assert!(!decode_fits(u32::MAX, u32::MAX, u32::MAX));
+        assert!(output_fits(MAX_OUTPUT - 1, 1));
+        assert!(!output_fits(MAX_OUTPUT, 1));
+        assert!(!output_fits(usize::MAX, 1));
+    }
+
+    #[test]
+    fn a_flate_bomb_is_refused_past_the_output_cap() {
+        let at_cap = miniz_oxide::deflate::compress_to_vec(&vec![0; MAX_OUTPUT], 6);
+        assert_eq!(
+            flate::decode(&at_cap, &Dict::default()).map(|d| d.len()),
+            Some(MAX_OUTPUT)
+        );
+        let over = miniz_oxide::deflate::compress_to_vec(&vec![0; MAX_OUTPUT + 1], 6);
+        // A small stream that would inflate one byte past the cap.
+        assert!(over.len() < 1 << 20);
+        assert_eq!(flate::decode(&over, &Dict::default()), None);
+    }
+
+    #[test]
+    fn run_length_output_is_refused_past_the_cap() {
+        let runs = |n: usize| {
+            let mut data: Vec<u8> = [129, 0].repeat(n);
+            data.push(128);
+            data
+        };
+        // Each [129, 0] pair repeats 0 for 128 bytes.
+        assert_eq!(
+            run_length::decode(&runs(MAX_OUTPUT / 128)).map(|d| d.len()),
+            Some(MAX_OUTPUT)
+        );
+        assert_eq!(run_length::decode(&runs(MAX_OUTPUT / 128 + 1)), None);
+    }
+
+    fn params(width: u32, height: u32, num_components: Option<u8>) -> ImageDecodeParams {
+        ImageDecodeParams {
+            is_indexed: false,
+            bpc: None,
+            num_components,
+            target_dimension: None,
+            width,
+            height,
+        }
+    }
+
+    /// A baseline greyscale JPEG with one all-grey block per 8×8 of its declared size; for
+    /// a large declared size the scan data runs out after the header.
+    #[cfg(feature = "images")]
+    fn jpeg(width: u16, height: u16) -> Vec<u8> {
+        let [h1, h0] = height.to_be_bytes();
+        let [w1, w0] = width.to_be_bytes();
+        let mut data = vec![0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43, 0x00];
+        data.extend([1; 64]);
+        data.extend([
+            0xFF, 0xC0, 0x00, 0x0B, 0x08, h1, h0, w1, w0, 0x01, 0x01, 0x11, 0x00,
+        ]);
+        for class in [0x00, 0x10] {
+            // One Huffman code of length 1 for symbol 0 (DC difference 0, or AC end of block).
+            data.extend([0xFF, 0xC4, 0x00, 0x14, class, 1]);
+            data.extend([0; 15]);
+            data.push(0);
+        }
+        data.extend([0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00]);
+        data.extend([0x3F, 0xFF, 0xD9]);
+        data
+    }
+
+    #[cfg(feature = "images")]
+    #[test]
+    fn dct_checks_the_header_size_before_decoding() {
+        let before = refusals();
+        let small = super::dct::decode(&jpeg(8, 8), &Dict::default(), &params(8, 8, None));
+        assert_eq!(small.map(|r| r.data.len()), Some(64));
+        assert_eq!(refusals(), before);
+        // 16384×16384 grey = 256 MiB, declared in the header and the dictionary: refused.
+        let large = params(16384, 16384, None);
+        assert!(super::dct::decode(&jpeg(16384, 16384), &Dict::default(), &large).is_none());
+        assert_eq!(refusals(), before + 1);
+        // A small dictionary patches the oversized header down first (upstream), so the
+        // decoder allocates only the dictionary size.
+        let patched =
+            super::dct::decode(&jpeg(16384, 16384), &Dict::default(), &params(8, 8, None));
+        assert_eq!(patched.map(|r| r.data.len()), Some(64));
+        assert_eq!(refusals(), before + 1);
+    }
+
+    /// An embedded JBIG2 stream with only a page information segment.
+    #[cfg(feature = "images")]
+    fn jbig2(width: u32, height: u32) -> Vec<u8> {
+        let mut data = vec![0, 0, 0, 0, 0x30, 0x00, 0x01, 0, 0, 0, 19];
+        data.extend(width.to_be_bytes());
+        data.extend(height.to_be_bytes());
+        data.extend([0; 8]);
+        data.extend([0, 0, 0]);
+        data
+    }
+
+    #[cfg(feature = "images")]
+    #[test]
+    fn jbig2_checks_the_page_size_before_decoding() {
+        let before = refusals();
+        let _ = super::jbig2::decode(&jbig2(8, 8), &Dict::default(), &params(8, 8, None));
+        assert_eq!(refusals(), before);
+        // 16384×16384 one byte per pixel = 256 MiB from the segment header, under JBIG2's own
+        // 65535² limit, with a small dictionary: refused by the budget.
+        let large =
+            super::jbig2::decode(&jbig2(16384, 16384), &Dict::default(), &params(8, 8, None));
+        assert!(large.is_none());
+        assert_eq!(refusals(), before + 1);
+    }
+
+    /// A JPEG 2000 codestream main header (one greyscale component, one tile) and an empty
+    /// tile part.
+    #[cfg(feature = "images")]
+    fn jpx(width: u32, height: u32) -> Vec<u8> {
+        let mut data = vec![0xFF, 0x4F, 0xFF, 0x51, 0x00, 0x29, 0x00, 0x00];
+        for value in [width, height, 0, 0, width, height, 0, 0] {
+            data.extend(value.to_be_bytes());
+        }
+        data.extend([0x00, 0x01, 0x07, 0x01, 0x01]);
+        data.extend([
+            0xFF, 0x52, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x04, 0x04, 0x00, 0x01,
+        ]);
+        data.extend([0xFF, 0x5C, 0x00, 0x04, 0x00, 0x40]);
+        data.extend([
+            0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0E, 0x00, 0x01,
+        ]);
+        data.extend([0xFF, 0x93, 0xFF, 0xD9]);
+        data
+    }
+
+    #[cfg(feature = "images")]
+    #[test]
+    fn jpx_checks_the_codestream_size_before_decoding() {
+        let before = refusals();
+        let _ = super::jpx::decode(&jpx(8, 8), &params(8, 8, Some(1)));
+        assert_eq!(refusals(), before);
+        // 16384×16384 grey = 256 MiB from the SIZ marker, with a small dictionary: refused.
+        assert!(super::jpx::decode(&jpx(16384, 16384), &params(8, 8, Some(1))).is_none());
+        assert_eq!(refusals(), before + 1);
+    }
+
+    /// CCITT Group 3 1-D rows that are all white at the default 1728 columns, 17 bits each
+    /// (make-up code 1728 and terminating code 0).
+    #[cfg(feature = "images")]
+    fn white_rows(rows: usize) -> Vec<u8> {
+        let row = "01001101100110101";
+        let bits: Vec<u8> = row.repeat(rows).bytes().map(|b| b - b'0').collect();
+        bits.chunks(8)
+            .map(|chunk| {
+                chunk
+                    .iter()
+                    .enumerate()
+                    .fold(0, |byte, (i, bit)| byte | bit << (7 - i))
+            })
+            .collect()
+    }
+
+    #[cfg(feature = "images")]
+    #[test]
+    fn ccitt_checks_known_rows_and_stops_unknown_rows_at_the_cap() {
+        let before = refusals();
+        // Known rows: 1728 × 40000 bytes is over the budget, refused before allocation.
+        let known = super::ccitt::decode(&white_rows(1), &Dict::default(), &params(0, 40000, None));
+        assert!(known.is_none());
+        assert_eq!(refusals(), before + 1);
+        // Unknown rows (height 0): the output grows per row up to the cap and no further.
+        let within = MAX_OUTPUT / 1728;
+        let at = super::ccitt::decode(&white_rows(within), &Dict::default(), &params(0, 0, None));
+        assert_eq!(at.map(|r| r.data.len()), Some(within * 1728));
+        let over = super::ccitt::decode(
+            &white_rows(within + 1),
+            &Dict::default(),
+            &params(0, 0, None),
+        );
+        assert!(over.is_none());
+        // Indexed images keep one bit per pixel: 216 bytes per row, the same cap.
+        let indexed = |rows| {
+            let params = ImageDecodeParams {
+                is_indexed: true,
+                ..params(0, 0, None)
+            };
+            super::ccitt::decode(&white_rows(rows), &Dict::default(), &params)
+        };
+        let within = MAX_OUTPUT / 216;
+        assert_eq!(indexed(within).map(|r| r.data.len()), Some(within * 216));
+        assert!(indexed(within + 1).is_none());
     }
 }

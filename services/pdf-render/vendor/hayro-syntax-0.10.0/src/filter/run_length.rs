@@ -17,11 +17,18 @@ pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
                     break;
                 };
 
+                // Fork (limits): refuse output past `MAX_OUTPUT`.
+                if !crate::filter::output_fits(decoded.len(), bytes.len()) {
+                    return None;
+                }
                 decoded.extend(bytes);
             }
             _ => {
                 let length = 257 - length as usize;
                 let byte = reader.read_byte()?;
+                if !crate::filter::output_fits(decoded.len(), length) {
+                    return None;
+                }
                 decoded.reserve(length);
                 decoded.resize(decoded.len() + length, byte);
             }

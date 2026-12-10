@@ -47,6 +47,10 @@ pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
             .checked_add(digits[3].checked_mul(POW_85[3])?)?
             .checked_add(digits[4])?;
 
+        // Fork (limits): refuse output past `MAX_OUTPUT`.
+        if !crate::filter::output_fits(decoded.len(), output_len) {
+            return None;
+        }
         decoded.extend_from_slice(&value.to_be_bytes()[..output_len]);
         group.clear();
         Some(())
@@ -73,6 +77,9 @@ pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
             }
             b'z' => {
                 flush_group(&mut group, &mut decoded)?;
+                if !crate::filter::output_fits(decoded.len(), 4) {
+                    return None;
+                }
                 decoded.extend_from_slice(&[0, 0, 0, 0]);
             }
             b'~' => {

@@ -6,9 +6,11 @@ pub(crate) mod flate {
     pub(crate) fn decode(data: &[u8], params: &Dict<'_>) -> Option<Vec<u8>> {
         let data = zlib_body(data).unwrap_or(data);
         // Broken encoders can refer to data before the start, which should read as zeros.
-        let decoded = inflate(data, false)
-            .or_else(|_| inflate(data, true))
-            .unwrap_or_else(|partial| partial);
+        // Fork (limits): `None` from `inflate` means the output passed `MAX_OUTPUT`.
+        let decoded = match inflate(data, false)? {
+            Ok(decoded) => decoded,
+            Err(_) => inflate(data, true)?.unwrap_or_else(|partial| partial),
+        };
         predictor::apply(decoded, params)
     }
 
@@ -26,7 +28,8 @@ pub(crate) mod flate {
     }
 
     #[cfg(feature = "unsafe")]
-    fn inflate(mut data: &[u8], zero_window: bool) -> Result<Vec<u8>, Vec<u8>> {
+    fn inflate(mut data: &[u8], zero_window: bool) -> Option<Result<Vec<u8>, Vec<u8>>> {
+        use crate::filter::MAX_OUTPUT;
         use zlib_rs::{Inflate, InflateFlush, Status};
 
         static ZEROS: [u8; WINDOW_SIZE] = [0; WINDOW_SIZE];
@@ -41,7 +44,12 @@ pub(crate) mod flate {
         let initial = data.len().clamp(512, WINDOW_SIZE);
 
         loop {
-            out.resize((out.len() * 2).max(initial), 0);
+            // Fork (limits): grow up to `MAX_OUTPUT`; a full buffer at the cap is refused.
+            let target = (out.len() * 2).max(initial).min(MAX_OUTPUT);
+            if written == target {
+                return None;
+            }
+            out.resize(target, 0);
 
             let (total_in, total_out) = (inflate.total_in(), inflate.total_out());
             let result = inflate.decompress(data, &mut out[written..], InflateFlush::Finish);
@@ -54,18 +62,19 @@ pub(crate) mod flate {
                 Ok(Status::Ok | Status::BufError) if consumed != 0 || produced != 0 => {}
                 Ok(_) => {
                     out.truncate(written);
-                    return Ok(out);
+                    return Some(Ok(out));
                 }
                 Err(_) => {
                     out.truncate(written);
-                    return Err(out);
+                    return Some(Err(out));
                 }
             }
         }
     }
 
     #[cfg(not(feature = "unsafe"))]
-    fn inflate(mut data: &[u8], zero_window: bool) -> Result<Vec<u8>, Vec<u8>> {
+    fn inflate(mut data: &[u8], zero_window: bool) -> Option<Result<Vec<u8>, Vec<u8>>> {
+        use crate::filter::MAX_OUTPUT;
         use alloc::boxed::Box;
         use alloc::vec;
         use miniz_oxide::inflate::TINFLStatus;
@@ -78,8 +87,16 @@ pub(crate) mod flate {
         let mut written = start;
         let initial = data.len().clamp(512, WINDOW_SIZE);
 
+        // Fork (limits): the output after the zero window may hold at most `MAX_OUTPUT`.
+        let limit = start + MAX_OUTPUT;
+
         loop {
-            out.resize((out.len() * 2).max(initial), 0);
+            // Fork (limits): grow up to the limit; a full buffer at the limit is refused.
+            let target = (out.len() * 2).max(initial).min(limit);
+            if written == target {
+                return None;
+            }
+            out.resize(target, 0);
 
             let (status, consumed, produced) = decompress(
                 &mut decompressor,
@@ -95,10 +112,10 @@ pub(crate) mod flate {
                 out.truncate(written);
                 out.drain(..start);
 
-                return match status {
+                return Some(match status {
                     TINFLStatus::Done | TINFLStatus::FailedCannotMakeProgress => Ok(out),
                     _ => Err(out),
-                };
+                });
             }
         }
     }
@@ -157,6 +174,10 @@ pub(crate) mod lzw {
                     if new < table.size() {
                         let entry = table.get(new)?;
                         let first_byte = entry[0];
+                        // Fork (limits): refuse output past `MAX_OUTPUT`.
+                        if !crate::filter::output_fits(decoded.len(), entry.len()) {
+                            return None;
+                        }
                         decoded.extend_from_slice(entry);
 
                         if let Some(prev_code) = prev {
@@ -168,6 +189,9 @@ pub(crate) mod lzw {
                         let first_byte = prev_entry[0];
 
                         let new_entry = table.register(prev_code, first_byte)?;
+                        if !crate::filter::output_fits(decoded.len(), new_entry.len()) {
+                            return None;
+                        }
                         decoded.extend_from_slice(new_entry);
                     } else {
                         return None;
