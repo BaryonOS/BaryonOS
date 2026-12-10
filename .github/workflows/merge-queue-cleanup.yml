@@ -1,0 +1,59 @@
+# Queue lifecycle events prompt a bounded scan for merge groups that have left
+# the queue. Only the default-branch entrypoint can confirm and cancel retired
+# runs; current queue entries remain untouched. The same pass defers unstarted
+# pull request runs while merge-group jobs wait and records each deferral; the
+# schedule only resumes recorded deferrals (one API read when there are none).
+name: Retired merge group cleanup
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [requested, completed]
+    branches: [gh-readonly-queue/main/**]
+  schedule:
+    # Every 20 minutes, off the hour where GitHub delays schedules most: bounds a
+    # deferral near the 30-minute target once the queue falls quiet.
+    - cron: "4,24,44 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retired-merge-group-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: github.event_name == 'schedule' || (github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout the default branch
+        # No ref: workflow_run checks out trusted default-branch code, never a queue commit.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/merge_hold_recheck.py
+          sparse-checkout-cone-mode: false
+      - name: Cancel confirmed retired merge groups
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFERRED_FILE: deferred-runs.txt
+        run: python3 -B tools/merge_hold_recheck.py --cleanup-retired-groups --apply
+      - name: Name the deferral record
+        id: record
+        # Also after a failed pass: every run it deferred must stay resumable.
+        if: always() && hashFiles('deferred-runs.txt') != ''
+        run: echo "key=merge-queue-deferred-$(paste -sd- deferred-runs.txt)" >> "$GITHUB_OUTPUT"
+      - name: Record deferred runs for resumption
+        if: always() && steps.record.outputs.key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: deferred-runs.txt
+          key: ${{ steps.record.outputs.key }}

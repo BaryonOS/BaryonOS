@@ -18,9 +18,11 @@
 //! carries the private focus ring, caret and notice line, so notice-only
 //! controls are not compared vacuously.
 //!
-//! Deviation by design: the search field (Search control 0) is a text field.
-//! A click focuses it; Enter launches the first result; Space types. Its
-//! contract is asserted separately instead of pointer parity.
+//! Deviation by design: text fields (the search field, the sign-in password
+//! and the onboarding name and password fields) take typed input. A click
+//! focuses one; Enter launches the first search result, submits the password
+//! or goes to the next onboarding step; Space types. Their contract is
+//! asserted separately instead of pointer parity.
 //!
 //! Scene-owned controls: the title-bar minimise and window-menu buttons are
 //! public (`Scene::minimize_button`, `Scene::window_menu_button`) and are
@@ -50,8 +52,14 @@ enum Start {
     Settings,
     Session,
     Capability,
+    Welcome,
+    Language,
+    ProfileName,
+    Password,
+    Storage,
+    Summary,
 }
-const STARTS: [Start; 8] = [
+const STARTS: [Start; 14] = [
     Start::Lock,
     Start::Users,
     Start::AuthGuest,
@@ -60,6 +68,20 @@ const STARTS: [Start; 8] = [
     Start::Settings,
     Start::Session,
     Start::Capability,
+    Start::Welcome,
+    Start::Language,
+    Start::ProfileName,
+    Start::Password,
+    Start::Storage,
+    Start::Summary,
+];
+const ONBOARDING: [Start; 6] = [
+    Start::Welcome,
+    Start::Language,
+    Start::ProfileName,
+    Start::Password,
+    Start::Storage,
+    Start::Summary,
 ];
 
 fn event(key: PhysicalKey, action: KeyAction, shift: bool) -> KeyboardEvent {
@@ -113,6 +135,26 @@ fn reach(start: Start, d: Display) -> Shell {
         Start::Settings => (Shell::new(false), &[F3, I, N, S, Enter]),
         Start::Session => (Shell::new(false), &[Menu]),
         Start::Capability => (Shell::new(false), &[]),
+        // Users row 2 is "Nieuw profiel" while no local profile is listed.
+        Start::Welcome => (Shell::new(true), &[Enter, Tab, Tab, Enter]),
+        Start::Language => (Shell::new(true), &[Enter, Tab, Tab, Enter, Enter]),
+        Start::ProfileName => (Shell::new(true), &[Enter, Tab, Tab, Enter, Enter, Enter]),
+        Start::Password => (
+            Shell::new(true),
+            &[Enter, Tab, Tab, Enter, Enter, Enter, A, Enter],
+        ),
+        Start::Storage => (
+            Shell::new(true),
+            &[
+                Enter, Tab, Tab, Enter, Enter, Enter, A, Enter, B, Tab, B, Enter,
+            ],
+        ),
+        Start::Summary => (
+            Shell::new(true),
+            &[
+                Enter, Tab, Tab, Enter, Enter, Enter, A, Enter, B, Tab, B, Enter, Enter,
+            ],
+        ),
     };
     keys(&mut s, d, sequence);
     if start == Start::Capability {
@@ -126,6 +168,12 @@ fn reach(start: Start, d: Display) -> Shell {
         Start::Settings => Page::Settings,
         Start::Session => Page::Session,
         Start::Capability => Page::Capability,
+        Start::Welcome => Page::Welcome,
+        Start::Language => Page::Language,
+        Start::ProfileName => Page::ProfileName,
+        Start::Password => Page::Password,
+        Start::Storage => Page::Storage,
+        Start::Summary => Page::Summary,
     };
     assert_eq!(s.page(), expected, "{start:?} route at {d:?}");
     s
@@ -213,6 +261,16 @@ fn is_search_field(start: Start, k: usize) -> bool {
     start == Start::Search && k == 0
 }
 
+fn is_text_field(start: Start, k: usize) -> bool {
+    matches!(
+        (start, k),
+        (
+            Start::Search | Start::AuthLocal | Start::ProfileName | Start::Password,
+            0
+        ) | (Start::Password, 1)
+    )
+}
+
 #[test]
 fn tab_reaches_every_control_in_reading_order_and_shift_tab_reverses_without_trap() {
     for d in DISPLAYS {
@@ -245,8 +303,10 @@ fn tab_reaches_every_control_in_reading_order_and_shift_tab_reverses_without_tra
             // Escape leaves every temporary page; Lock is the root cover.
             let mut s = reach(start, d);
             press(&mut s, d, PhysicalKey::Escape, 0);
+            // Escape cancels onboarding back to the profile list.
             let expected = match start {
                 Start::Lock | Start::Users | Start::AuthGuest | Start::AuthLocal => Page::Lock,
+                start if ONBOARDING.contains(&start) => Page::Users,
                 _ => Page::Desktop,
             };
             assert_eq!(s.page(), expected, "{start:?} escape at {d:?}");
@@ -286,16 +346,15 @@ fn enter_and_space_activate_each_control_like_a_pointer_click() {
         for start in STARTS {
             let n = controls(&reach(start, d), d).len();
             for k in 0..n {
+                // Text fields type Space; their contract is tested below.
+                if is_text_field(start, k) {
+                    continue;
+                }
                 let click = by_pointer(start, d, k);
-                if !is_search_field(start, k) {
-                    let enter = by_key(start, d, k, PhysicalKey::Enter, 0);
-                    assert_eq!(enter, click, "Enter {start:?} control {k} at {d:?}");
-                }
-                // The search field types Space; its contract is tested below.
-                if !is_search_field(start, k) {
-                    let space = by_key(start, d, k, PhysicalKey::Space, 0);
-                    assert_eq!(space, click, "Space {start:?} control {k} at {d:?}");
-                }
+                let enter = by_key(start, d, k, PhysicalKey::Enter, 0);
+                assert_eq!(enter, click, "Enter {start:?} control {k} at {d:?}");
+                let space = by_key(start, d, k, PhysicalKey::Space, 0);
+                assert_eq!(space, click, "Space {start:?} control {k} at {d:?}");
             }
         }
     }
@@ -316,6 +375,59 @@ fn search_field_is_a_text_field_whose_enter_launches_the_first_result() {
 }
 
 #[test]
+fn session_and_onboarding_text_fields_focus_on_click_and_advance_on_enter() {
+    for d in DISPLAYS {
+        for (start, k) in [
+            (Start::AuthLocal, 0),
+            (Start::ProfileName, 0),
+            (Start::Password, 0),
+            (Start::Password, 1),
+        ] {
+            // A click only focuses: same page, no command, same frame as Tab×k.
+            let click = by_pointer(start, d, k);
+            let mut tabbed = reach(start, d);
+            tabs(&mut tabbed, d, k, false);
+            assert_eq!(click, observe(&tabbed, d, vec![]), "{start:?} {k} at {d:?}");
+            // Space types into the field instead of activating anything.
+            let space = by_key(start, d, k, PhysicalKey::Space, 0);
+            assert_eq!(space.page, click.page, "{start:?} {k} at {d:?}");
+            assert!(space.commands.is_empty());
+        }
+        // Natively the password service is unavailable: Enter stays on the
+        // page, says so, and the field collects no credential.
+        let mut s = reach(Start::AuthLocal, d);
+        keys(&mut s, d, &[PhysicalKey::A, PhysicalKey::B]);
+        assert_eq!(s.held_secret_bytes(), 0);
+        press(&mut s, d, PhysicalKey::Enter, 0);
+        assert_eq!(s.page(), Page::Auth);
+        assert_eq!(s.notice(), "Aanmelden is nu niet beschikbaar.");
+        // Enter with an empty name stays and asks for one; with a name it advances.
+        let mut s = reach(Start::ProfileName, d);
+        press(&mut s, d, PhysicalKey::Enter, 0);
+        assert_eq!(
+            (s.page(), s.notice()),
+            (Page::ProfileName, "Voer een profielnaam in.")
+        );
+        keys(&mut s, d, &[PhysicalKey::A, PhysicalKey::Enter]);
+        assert_eq!(s.page(), Page::Password);
+        // Enter in the confirmation field advances only when both match.
+        keys(
+            &mut s,
+            d,
+            &[
+                PhysicalKey::A,
+                PhysicalKey::Tab,
+                PhysicalKey::B,
+                PhysicalKey::Enter,
+            ],
+        );
+        assert_eq!(s.page(), Page::Password);
+        assert_eq!(s.notice(), "Wachtwoorden komen niet overeen");
+        assert_eq!(s.held_secret_bytes(), 0);
+    }
+}
+
+#[test]
 fn held_enter_or_space_activates_exactly_once() {
     let mut failures = Vec::new();
     for d in DISPLAYS {
@@ -330,6 +442,10 @@ fn held_enter_or_space_activates_exactly_once() {
                             failures
                                 .push(format!("held Space in field at {d:?}: {:?}", held.query));
                         }
+                        continue;
+                    }
+                    if is_text_field(start, k) && key == PhysicalKey::Space {
+                        // Typing repeats in every text field.
                         continue;
                     }
                     let once = by_key(start, d, k, key, 0);

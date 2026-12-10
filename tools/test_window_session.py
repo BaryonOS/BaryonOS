@@ -262,15 +262,36 @@ class WindowRunnerTests(unittest.TestCase):
     def test_compositor_snapshot_requires_main_shell_counters(self):
         self.assertLessEqual({"SHELL", "SHELL_READY", "INPUT"}, window.SNAPSHOT_FIELDS["COMPOSITOR"])
 
+    def test_session_route_pages_match_compositor_page_enum(self):
+        # SHELL is `scene.shell.page() as u64`; #520 dropped a variant and the route kept stale codes.
+        root = Path(__file__).resolve().parents[1]
+        body = re.search(r"pub enum Page \{([^}]*)\}",
+                         (root / "sdk/examples/window-session/src/shell.rs").read_text())[1]
+        code = {name: index for index, name in enumerate(re.findall(r"(\w+),", body))}
+        variant = {"lock": "Lock", "covered": "Lock", "users": "Users", "personal": "Auth",
+                   "guest": "Auth", "hardware": "Auth", "desktop": "Desktop", "calculator": "Desktop",
+                   "search": "Search", "settings": "Settings", "session": "Session", "shutdown": "Session"}
+        calls = re.findall(r'shell_page\("([a-z0-9-]+)", (\d+)\)', (root / "tools/run_window_session.py").read_text())
+        self.assertGreaterEqual(len(calls), 18)
+        for name, page in calls:
+            self.assertEqual(int(page), code[variant[name.split("-")[0]]], name)
+
     def test_kernel_activity_samples_each_compositor_counter_once(self):
         source = (Path(__file__).resolve().parents[1] / "kernel/src/m2/m3/window_session.rs").read_text()
         activity = re.search(r"let activity = \[(.*?)\];", source, re.DOTALL)
         self.assertIsNotNone(activity)
         offsets = [int(value) for value in re.findall(r"word\(s, COMP, (\d+)\)", activity.group(1))]
         # 464/480: frames completed on RETAIN must also produce a sample (#545).
-        expected = {424, 432, 440, 448, 456, 464, 480, 496, 504, 512, 520, 528}
+        # 536: the #589 leaf-retirement mask is a serial marker of its own.
+        expected = {424, 432, 440, 448, 456, 464, 480, 496, 504, 512, 520, 528, 536}
         self.assertEqual(set(offsets), expected)
         self.assertEqual(len(offsets), len(expected))
+
+    def test_material_batch_ticks_reach_the_runner(self):
+        source = (Path(__file__).resolve().parents[1] / "kernel/src/m2/m3/window_session.rs").read_text()
+        self.assertEqual(source.count('(680, b"BATCH_TICKS")'), 1)
+        self.assertIn("BATCH_TICKS", window.SNAPSHOT_FIELDS["MATERIAL"])
+        self.assertEqual(window.numbers(block(BATCH_TICKS=37), "WINDOW:MATERIAL:BATCH_TICKS"), [37])
 
     def test_exact_snapshot_rejects_missing_duplicate_or_oversized_fields(self):
         raw=block()
@@ -311,6 +332,22 @@ class WindowRunnerTests(unittest.TestCase):
         for x,y,expected in ((28,114,False),(907,623,False),(27,114,True),(908,623,True),(950,300,True),(50,30,True)):
             changed=bytearray(raw);changed[header+(y*1280+x)*3]^=1
             self.assertEqual(window.changed_outside(raw,bytes(changed),window.BODY),expected)
+
+    def test_capture_sync_waits_for_every_app_frame_and_reads_only_the_latest(self):
+        def comp(material, calculator):
+            prefix="WINDOW:COMPOSITOR:"
+            fields={name:0 for name in window.SNAPSHOT_FIELDS["COMPOSITOR"]}
+            fields.update(GENERATION=1,PID=5,MATERIAL=material,CALCULATOR=calculator)
+            return (prefix+"SNAPSHOT:BEGIN\n"+"".join(prefix+n+f":{v:020}\n" for n,v in fields.items())+prefix+"SNAPSHOT:END\n").encode()
+        apps=block("MATERIAL",GEN=7)+block("CALCULATOR",GEN=3)
+        self.assertTrue(window.capture_synced(apps+comp(7,3)))
+        for material,calculator in ((6,3),(7,2),(0,3),(8,3)):
+            self.assertFalse(window.capture_synced(apps+comp(material,calculator)))
+        # Only the latest snapshot of each role counts, in either order.
+        self.assertFalse(window.capture_synced(comp(7,3)+apps+block("MATERIAL",GEN=8)))
+        self.assertTrue(window.capture_synced(apps+comp(6,3)+comp(7,3)))
+        for missing in (apps, comp(7,3)+block("MATERIAL",GEN=7), comp(7,3)+block("CALCULATOR",GEN=3)):
+            self.assertFalse(window.capture_synced(missing))
 
     def test_repeated_numeric_records_keep_order_and_require_canonical_width(self):
         raw=b"WINDOW:RESTARTS:00000000000000000001\nother\nWINDOW:RESTARTS:00000000000000000002\n"

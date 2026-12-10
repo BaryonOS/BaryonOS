@@ -1,0 +1,335 @@
+{
+ "images": {
+  "A": {
+   "authenticode": {
+    "sha1": "5eb894d5f9b36d00e2a407fa77020610ea95b4ba",
+    "sha256": "9fa4aeef0ffb114f44ed283c283c76eefc07c3e7fb74f2d3828de29064f88689",
+    "sha384": "d2b73331b5d7c93ced544ea4f35e70294ed4a62d72e4240a962d5394e7ff7ecc9bca5ce2108465d9917e371030a7677a",
+    "sha512": "12d4cdae93945c74e7216d95a6151b7ac5fa84164b54630d425d367d7670597b1449c6eae45754245e7e8f0744dcf55e72d9f1d43adf933ee5cc75a7b465667b"
+   },
+   "file_sha256": "0065fdf6899b18282f517e265d33db97743126f744f0e0bc9accf2c09e274625",
+   "size": 29696
+  },
+  "B": {
+   "authenticode": {
+    "sha1": "2c7fff74ccc1146e57dee4fb6fb6c40b24d0d77d",
+    "sha256": "8d50dd91fc5c28fff90e42eb51f04cd9dfea701b56a36f0da8941e94a804643f",
+    "sha384": "0fffb29eebd21583fbe7e08eb0787ea7331b065b939ac72c09304725cec9f6232de4d86b0780cfc1722ac1f2e19d04db",
+    "sha512": "a2314a996678368c753ea98e597c4248af287fe7057aafd830bfa19d6f9675fdd98c72134bb313715fa623c6a20bf67f406b889d31dc50b450c7247ad75f92eb"
+   },
+   "file_sha256": "d0a992d15295c6c882c61ddef1132a4b3dac2d4c17b2c5217669f587bb67af02",
+   "size": 29696
+  },
+  "B_RET": {
+   "authenticode": {
+    "sha1": "70a4263e5e7e12707eebca8dc1ef3567f118966c",
+    "sha256": "662919f5a2a8ea74fd78f523e8a613c4a8273b4af89e4bd71423e8a4b776d1d8",
+    "sha384": "9c32abf2934113515d8e09b24dfe13e55079738d251799d7b6586eaa8161a45f976faf7988eb22f2d7ddd4c95eed9f6b",
+    "sha512": "25d8595fcd2749da19f5ddd5054fc88b5fa9543460ecede5da692a4c1d1129abb28da447031d277be5c705e3162bebe3de7b0a08affb7535efc2c83fec56c93d"
+   },
+   "file_sha256": "994645280f15aa5e9fa42096f878a911ca74b4a81592ff0d1494e5cf07e83272",
+   "size": 29696
+  }
+ },
+ "patches": {
+  "B": "file offset 0x6A98 in section .rdata: 0x43 'C' -> 0x58 'X' (string LOADER_PANIC)",
+  "B_RET": "entry RVA 0x3B80 = file offset 0x2F80 in section .text: 11 bytes -> 48b80e00000000000080c3 (movabs rax, EFI_NOT_FOUND; ret)"
+ },
+ "runs": {
+  "A1": {
+   "all_extends_sha256": "35566e635fc84067ec245ba918cbd04fde275f1a09b50817981aa3449f0f4982",
+   "bds": [
+    "BdsDxe: loading Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)",
+    "BdsDxe: starting Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)"
+   ],
+   "boot_order": [
+    "A"
+   ],
+   "extend_counts": {
+    "0": 4,
+    "1": 11,
+    "2": 1,
+    "3": 1,
+    "4": 3,
+    "5": 1,
+    "6": 1,
+    "7": 6
+   },
+   "loader_markers": [
+    "M1:FAIL:KERNEL_OPEN"
+   ],
+   "pcr4": [
+    {
+     "digests": {
+      "sha1": "cd0fdb4531a6ec41be2753ba042637d6e5f7f256",
+      "sha256": "3d6772b4f84ed47595d72a2c4c5ffd15f5bb72c7507fe26f2aaee2c69d5633ba",
+      "sha384": "77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71",
+      "sha512": "03020279c5ea3676d6630c82a9931343225e8eab81529b65c786aeb6a445d3852a34dd193178f938b6b47345a72d4b647df309c971f7c02f0ede296a136a1086"
+     },
+     "label": "EV_EFI_ACTION Calling"
+    },
+    {
+     "digests": {
+      "sha1": "9069ca78e7450a285173431b3e52c5c25299e473",
+      "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "sha384": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+      "sha512": "ec2d57691d9b2d40182ac565032054b7d784ba96b18bcb5be0bb4e70e3fb041eff582c8af66ee50256539f2181d7f9e53627c0189da7e75a4d5ef10ea93b20b3"
+     },
+     "label": "EV_SEPARATOR 00000000"
+    },
+    {
+     "digests": {
+      "sha1": "5eb894d5f9b36d00e2a407fa77020610ea95b4ba",
+      "sha256": "9fa4aeef0ffb114f44ed283c283c76eefc07c3e7fb74f2d3828de29064f88689",
+      "sha384": "d2b73331b5d7c93ced544ea4f35e70294ed4a62d72e4240a962d5394e7ff7ecc9bca5ce2108465d9917e371030a7677a",
+      "sha512": "12d4cdae93945c74e7216d95a6151b7ac5fa84164b54630d425d367d7670597b1449c6eae45754245e7e8f0744dcf55e72d9f1d43adf933ee5cc75a7b465667b"
+     },
+     "label": "EV_EFI_BOOT_SERVICES_APPLICATION A"
+    }
+   ],
+   "pcr4_final_observed": {
+    "sha1": "21edc771b1453db11f45c8294ebf7b1275fdcbdb",
+    "sha256": "00edee3f1bf7ba46ef9e47651beacb9fa130729497a03728923486a5f6bd0fd6",
+    "sha384": "d544dd3406f8ae37cc1d042280a68bb3e8c2ef25826ab080fd1b61b0c4ff3b10bd05fb1f6e85e411bf290073daa14a99",
+    "sha512": "4e9d6f9898aa887cb29415598c26f0451738b2ba6ebffacd1b7db73a3f3447b6aa187c161f037727e3ca4a2960e4f6d5b351439041458d6e4c382c7a9b825f38"
+   },
+   "pcr4_final_predicted": {
+    "sha1": "21edc771b1453db11f45c8294ebf7b1275fdcbdb",
+    "sha256": "00edee3f1bf7ba46ef9e47651beacb9fa130729497a03728923486a5f6bd0fd6",
+    "sha384": "d544dd3406f8ae37cc1d042280a68bb3e8c2ef25826ab080fd1b61b0c4ff3b10bd05fb1f6e85e411bf290073daa14a99",
+    "sha512": "4e9d6f9898aa887cb29415598c26f0451738b2ba6ebffacd1b7db73a3f3447b6aa187c161f037727e3ca4a2960e4f6d5b351439041458d6e4c382c7a9b825f38"
+   },
+   "qemu_exit": 35,
+   "timed_out": false
+  },
+  "A2": {
+   "all_extends_sha256": "35566e635fc84067ec245ba918cbd04fde275f1a09b50817981aa3449f0f4982",
+   "bds": [
+    "BdsDxe: loading Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)",
+    "BdsDxe: starting Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)"
+   ],
+   "boot_order": [
+    "A"
+   ],
+   "extend_counts": {
+    "0": 4,
+    "1": 11,
+    "2": 1,
+    "3": 1,
+    "4": 3,
+    "5": 1,
+    "6": 1,
+    "7": 6
+   },
+   "loader_markers": [
+    "M1:FAIL:KERNEL_OPEN"
+   ],
+   "pcr4": [
+    {
+     "digests": {
+      "sha1": "cd0fdb4531a6ec41be2753ba042637d6e5f7f256",
+      "sha256": "3d6772b4f84ed47595d72a2c4c5ffd15f5bb72c7507fe26f2aaee2c69d5633ba",
+      "sha384": "77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71",
+      "sha512": "03020279c5ea3676d6630c82a9931343225e8eab81529b65c786aeb6a445d3852a34dd193178f938b6b47345a72d4b647df309c971f7c02f0ede296a136a1086"
+     },
+     "label": "EV_EFI_ACTION Calling"
+    },
+    {
+     "digests": {
+      "sha1": "9069ca78e7450a285173431b3e52c5c25299e473",
+      "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "sha384": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+      "sha512": "ec2d57691d9b2d40182ac565032054b7d784ba96b18bcb5be0bb4e70e3fb041eff582c8af66ee50256539f2181d7f9e53627c0189da7e75a4d5ef10ea93b20b3"
+     },
+     "label": "EV_SEPARATOR 00000000"
+    },
+    {
+     "digests": {
+      "sha1": "5eb894d5f9b36d00e2a407fa77020610ea95b4ba",
+      "sha256": "9fa4aeef0ffb114f44ed283c283c76eefc07c3e7fb74f2d3828de29064f88689",
+      "sha384": "d2b73331b5d7c93ced544ea4f35e70294ed4a62d72e4240a962d5394e7ff7ecc9bca5ce2108465d9917e371030a7677a",
+      "sha512": "12d4cdae93945c74e7216d95a6151b7ac5fa84164b54630d425d367d7670597b1449c6eae45754245e7e8f0744dcf55e72d9f1d43adf933ee5cc75a7b465667b"
+     },
+     "label": "EV_EFI_BOOT_SERVICES_APPLICATION A"
+    }
+   ],
+   "pcr4_final_observed": {
+    "sha1": "21edc771b1453db11f45c8294ebf7b1275fdcbdb",
+    "sha256": "00edee3f1bf7ba46ef9e47651beacb9fa130729497a03728923486a5f6bd0fd6",
+    "sha384": "d544dd3406f8ae37cc1d042280a68bb3e8c2ef25826ab080fd1b61b0c4ff3b10bd05fb1f6e85e411bf290073daa14a99",
+    "sha512": "4e9d6f9898aa887cb29415598c26f0451738b2ba6ebffacd1b7db73a3f3447b6aa187c161f037727e3ca4a2960e4f6d5b351439041458d6e4c382c7a9b825f38"
+   },
+   "pcr4_final_predicted": {
+    "sha1": "21edc771b1453db11f45c8294ebf7b1275fdcbdb",
+    "sha256": "00edee3f1bf7ba46ef9e47651beacb9fa130729497a03728923486a5f6bd0fd6",
+    "sha384": "d544dd3406f8ae37cc1d042280a68bb3e8c2ef25826ab080fd1b61b0c4ff3b10bd05fb1f6e85e411bf290073daa14a99",
+    "sha512": "4e9d6f9898aa887cb29415598c26f0451738b2ba6ebffacd1b7db73a3f3447b6aa187c161f037727e3ca4a2960e4f6d5b351439041458d6e4c382c7a9b825f38"
+   },
+   "qemu_exit": 35,
+   "timed_out": false
+  },
+  "B": {
+   "all_extends_sha256": "34c0a8f878212447512404760168636285d69436feaf1aa1ee2c60e483d26870",
+   "bds": [
+    "BdsDxe: loading Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)",
+    "BdsDxe: starting Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)"
+   ],
+   "boot_order": [
+    "B"
+   ],
+   "extend_counts": {
+    "0": 4,
+    "1": 11,
+    "2": 1,
+    "3": 1,
+    "4": 3,
+    "5": 1,
+    "6": 1,
+    "7": 6
+   },
+   "loader_markers": [
+    "M1:FAIL:KERNEL_OPEN"
+   ],
+   "pcr4": [
+    {
+     "digests": {
+      "sha1": "cd0fdb4531a6ec41be2753ba042637d6e5f7f256",
+      "sha256": "3d6772b4f84ed47595d72a2c4c5ffd15f5bb72c7507fe26f2aaee2c69d5633ba",
+      "sha384": "77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71",
+      "sha512": "03020279c5ea3676d6630c82a9931343225e8eab81529b65c786aeb6a445d3852a34dd193178f938b6b47345a72d4b647df309c971f7c02f0ede296a136a1086"
+     },
+     "label": "EV_EFI_ACTION Calling"
+    },
+    {
+     "digests": {
+      "sha1": "9069ca78e7450a285173431b3e52c5c25299e473",
+      "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "sha384": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+      "sha512": "ec2d57691d9b2d40182ac565032054b7d784ba96b18bcb5be0bb4e70e3fb041eff582c8af66ee50256539f2181d7f9e53627c0189da7e75a4d5ef10ea93b20b3"
+     },
+     "label": "EV_SEPARATOR 00000000"
+    },
+    {
+     "digests": {
+      "sha1": "2c7fff74ccc1146e57dee4fb6fb6c40b24d0d77d",
+      "sha256": "8d50dd91fc5c28fff90e42eb51f04cd9dfea701b56a36f0da8941e94a804643f",
+      "sha384": "0fffb29eebd21583fbe7e08eb0787ea7331b065b939ac72c09304725cec9f6232de4d86b0780cfc1722ac1f2e19d04db",
+      "sha512": "a2314a996678368c753ea98e597c4248af287fe7057aafd830bfa19d6f9675fdd98c72134bb313715fa623c6a20bf67f406b889d31dc50b450c7247ad75f92eb"
+     },
+     "label": "EV_EFI_BOOT_SERVICES_APPLICATION B"
+    }
+   ],
+   "pcr4_final_observed": {
+    "sha1": "7ac91d16e2f3ffdbe23184cbe0673f94e3c2df17",
+    "sha256": "f232f4c4670737bc297cdbf6be844b63c706a373ea22dfedc07cf425ca6fbf0b",
+    "sha384": "cf4f9ee53b4fc88592c32ae661130f825c9980d9bb4e9739973c3193f12f542b3293c4b998c08bd3da1b7e61460fa9e4",
+    "sha512": "5c7969e5f7219ac6406a1b2684adf52116063fa86e8005175fdd2ebd3ac99a41b20a516e32790394c894a8b96289b7dd7467fb8c29c59ff98b668f340264a7d9"
+   },
+   "pcr4_final_predicted": {
+    "sha1": "7ac91d16e2f3ffdbe23184cbe0673f94e3c2df17",
+    "sha256": "f232f4c4670737bc297cdbf6be844b63c706a373ea22dfedc07cf425ca6fbf0b",
+    "sha384": "cf4f9ee53b4fc88592c32ae661130f825c9980d9bb4e9739973c3193f12f542b3293c4b998c08bd3da1b7e61460fa9e4",
+    "sha512": "5c7969e5f7219ac6406a1b2684adf52116063fa86e8005175fdd2ebd3ac99a41b20a516e32790394c894a8b96289b7dd7467fb8c29c59ff98b668f340264a7d9"
+   },
+   "qemu_exit": 35,
+   "timed_out": false
+  },
+  "BRA": {
+   "all_extends_sha256": "aa13025cc6f29cf1a58cafaed35843ef9a74381ca1c84a5db7ea8735e276511e",
+   "bds": [
+    "BdsDxe: loading Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)",
+    "BdsDxe: starting Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0)",
+    "BdsDxe: failed to start Boot0002 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x1,0x0): Not Found",
+    "BdsDxe: loading Boot0003 \"UEFI Misc Device 2\" from PciRoot(0x0)/Pci(0x2,0x0)",
+    "BdsDxe: starting Boot0003 \"UEFI Misc Device 2\" from PciRoot(0x0)/Pci(0x2,0x0)"
+   ],
+   "boot_order": [
+    "B_RET",
+    "A"
+   ],
+   "extend_counts": {
+    "0": 4,
+    "1": 12,
+    "2": 1,
+    "3": 1,
+    "4": 6,
+    "5": 1,
+    "6": 1,
+    "7": 6
+   },
+   "loader_markers": [
+    "M1:FAIL:KERNEL_OPEN"
+   ],
+   "pcr4": [
+    {
+     "digests": {
+      "sha1": "cd0fdb4531a6ec41be2753ba042637d6e5f7f256",
+      "sha256": "3d6772b4f84ed47595d72a2c4c5ffd15f5bb72c7507fe26f2aaee2c69d5633ba",
+      "sha384": "77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71",
+      "sha512": "03020279c5ea3676d6630c82a9931343225e8eab81529b65c786aeb6a445d3852a34dd193178f938b6b47345a72d4b647df309c971f7c02f0ede296a136a1086"
+     },
+     "label": "EV_EFI_ACTION Calling"
+    },
+    {
+     "digests": {
+      "sha1": "9069ca78e7450a285173431b3e52c5c25299e473",
+      "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "sha384": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+      "sha512": "ec2d57691d9b2d40182ac565032054b7d784ba96b18bcb5be0bb4e70e3fb041eff582c8af66ee50256539f2181d7f9e53627c0189da7e75a4d5ef10ea93b20b3"
+     },
+     "label": "EV_SEPARATOR 00000000"
+    },
+    {
+     "digests": {
+      "sha1": "70a4263e5e7e12707eebca8dc1ef3567f118966c",
+      "sha256": "662919f5a2a8ea74fd78f523e8a613c4a8273b4af89e4bd71423e8a4b776d1d8",
+      "sha384": "9c32abf2934113515d8e09b24dfe13e55079738d251799d7b6586eaa8161a45f976faf7988eb22f2d7ddd4c95eed9f6b",
+      "sha512": "25d8595fcd2749da19f5ddd5054fc88b5fa9543460ecede5da692a4c1d1129abb28da447031d277be5c705e3162bebe3de7b0a08affb7535efc2c83fec56c93d"
+     },
+     "label": "EV_EFI_BOOT_SERVICES_APPLICATION B_RET"
+    },
+    {
+     "digests": {
+      "sha1": "b6ae9742d3936a4291cfed8df775bc4657e368c0",
+      "sha256": "7044f06303e54fa96c3fcd1a0f11047c03d209074470b1fd60460c9f007e28a6",
+      "sha384": "31fddb567dadf4b80770255fa9fde526a6d33dfae40693baf1cb3f8840458e27b60fec855775ec516e6585260d772281",
+      "sha512": "624979ac584b48161fe6a8f18199351e5acff55ba24b258180bb697c3529a04690130bf3a7adad79fca784dd1d4cae7777a13eb482f99d5cd193625672927c94"
+     },
+     "label": "EV_EFI_ACTION Returning"
+    },
+    {
+     "digests": {
+      "sha1": "cd0fdb4531a6ec41be2753ba042637d6e5f7f256",
+      "sha256": "3d6772b4f84ed47595d72a2c4c5ffd15f5bb72c7507fe26f2aaee2c69d5633ba",
+      "sha384": "77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71",
+      "sha512": "03020279c5ea3676d6630c82a9931343225e8eab81529b65c786aeb6a445d3852a34dd193178f938b6b47345a72d4b647df309c971f7c02f0ede296a136a1086"
+     },
+     "label": "EV_EFI_ACTION Calling"
+    },
+    {
+     "digests": {
+      "sha1": "5eb894d5f9b36d00e2a407fa77020610ea95b4ba",
+      "sha256": "9fa4aeef0ffb114f44ed283c283c76eefc07c3e7fb74f2d3828de29064f88689",
+      "sha384": "d2b73331b5d7c93ced544ea4f35e70294ed4a62d72e4240a962d5394e7ff7ecc9bca5ce2108465d9917e371030a7677a",
+      "sha512": "12d4cdae93945c74e7216d95a6151b7ac5fa84164b54630d425d367d7670597b1449c6eae45754245e7e8f0744dcf55e72d9f1d43adf933ee5cc75a7b465667b"
+     },
+     "label": "EV_EFI_BOOT_SERVICES_APPLICATION A"
+    }
+   ],
+   "pcr4_final_observed": {
+    "sha1": "b1c9d1697aee64c4bec67a1fec04b28dbdb17229",
+    "sha256": "b9f11c8faf2865a21e719c05352cf12204f59209fd422854d8edbe0d68819273",
+    "sha384": "7a16f45bdaf914125e2b2e3c1d30855d8cb41e01cb15c28e9be391ab6d94a82413c9d5b151ca6c3f35379bfaaf124a7f",
+    "sha512": "83821a4ef7ab2885ec0dab77dd7f26fc5f72c651dc9e1584956dd48549a9b304a9f117959b7db59b1ce26620ea259cc7c6dccd621791737b4290837a5e42fa59"
+   },
+   "pcr4_final_predicted": {
+    "sha1": "b1c9d1697aee64c4bec67a1fec04b28dbdb17229",
+    "sha256": "b9f11c8faf2865a21e719c05352cf12204f59209fd422854d8edbe0d68819273",
+    "sha384": "7a16f45bdaf914125e2b2e3c1d30855d8cb41e01cb15c28e9be391ab6d94a82413c9d5b151ca6c3f35379bfaaf124a7f",
+    "sha512": "83821a4ef7ab2885ec0dab77dd7f26fc5f72c651dc9e1584956dd48549a9b304a9f117959b7db59b1ce26620ea259cc7c6dccd621791737b4290837a5e42fa59"
+   },
+   "qemu_exit": 35,
+   "timed_out": false
+  }
+ }
+}

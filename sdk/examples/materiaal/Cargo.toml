@@ -13,7 +13,7 @@ native = []
 verify-native-elf = []
 
 [dependencies]
-nieuw-os-materiaal = { path = "../../../ui/native" }
+nieuw-os-materiaal = { path = "../../../ui/native", features = ["inter-atlas"] }
 nieuw-os-surface-protocol = { path = "../../../ui/surface-protocol", features = ["client"] }
 nieuw-os-input-client = { path = "../../input-client" }
 nieuw-os-input-core = { path = "../../../services/input-core" }

@@ -12,7 +12,7 @@
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
 use super::{Scene, APP_NAMES, WINDOWS, WORK_NAMES};
-use crate::shell::{Page, DOCK_ITEMS};
+use crate::shell::{Field, Page, DOCK_ITEMS, DOCK_LAUNCHER};
 use nieuw_os_graphics::{Font, Rect, Size, Weight};
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
 
@@ -36,22 +36,16 @@ pub const DOCK: u32 = 20;
 /// Dock item with index `i` (0, 1 windows; 2 search) is `DOCK_ITEM + i`.
 pub const DOCK_ITEM: u32 = 21;
 pub const SYSTEM: u32 = 24;
+/// Icon-only dock button that opens the app launcher.
+pub const LAUNCHER: u32 = 25;
 pub const PANEL: u32 = 30;
 /// Panel control `i` is `CONTROL + i`.
 pub const CONTROL: u32 = 40;
 pub const NOTICE: u32 = 50;
-/// Capability request line `i` is `REQUEST + i`.
+/// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Most nodes this producer emits.
 pub const MAX_SHELL_NODES: usize = 24;
-
-/// The capability page's request lines, as drawn.
-const REQUEST_LINES: [&str; 4] = [
-    "Programma: Materiaal",
-    "Materiaal: gekozen document",
-    "Handeling: lezen · bestemming: dit apparaat",
-    "Duur: deze handeling · later intrekbaar",
-];
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -95,7 +89,7 @@ impl Scene {
             id: ROOT,
             role: Role::Window,
             states: States::ENABLED,
-            label: "Nieuw OS",
+            label: "Baryon OS",
             bounds: rect(Rect::new(0, 0, self.width, self.height))?,
             ..Node::default()
         })?;
@@ -171,6 +165,22 @@ impl Scene {
                     ..Node::default()
                 })?;
             }
+            let (x, width) = DOCK_LAUNCHER;
+            out.push(Node {
+                id: LAUNCHER,
+                parent: DOCK,
+                role: Role::Button,
+                states: States::ENABLED,
+                label: "Apps",
+                description: Some("Super+A"),
+                bounds: rect(Rect::new(
+                    x * s as i32,
+                    dock.y + 8 * s as i32,
+                    width * s,
+                    48 * s,
+                ))?,
+                ..Node::default()
+            })?;
             // The drawn label has no box; its hit region is the right dock end.
             out.push(Node {
                 id: SYSTEM,
@@ -204,8 +214,8 @@ impl Scene {
                 ..Node::default()
             })?;
             let body = Font::new(Size::Body, Weight::Regular, s == 2);
-            if shell.page() == Page::Capability {
-                for (line, label) in REQUEST_LINES.into_iter().enumerate() {
+            for (line, label) in shell.lines().into_iter().enumerate() {
+                if !label.is_empty() {
                     out.push(Node {
                         id: REQUEST + line as u32,
                         parent: PANEL,
@@ -227,18 +237,32 @@ impl Scene {
                 .flatten()
                 .enumerate()
             {
-                let field = shell.is_search_field(index);
+                let field = shell.field(index);
                 let mut states = States::ENABLED;
                 if index == shell.focus() {
                     states = states | States::FOCUSED;
                 }
+                // INV-7: a secret field exposes neither value nor length.
+                if let Some(Field::Secure { filled }) = field {
+                    states = states | States::SENSITIVE;
+                    if filled {
+                        states = states | States::HAS_CONTENT;
+                    }
+                }
                 out.push(Node {
                     id: CONTROL + index as u32,
                     parent: PANEL,
-                    role: if field { Role::TextField } else { Role::Button },
+                    role: match field {
+                        Some(Field::Text(_)) => Role::TextField,
+                        Some(Field::Secure { .. }) => Role::SecureTextField,
+                        None => Role::Button,
+                    },
                     states,
                     label: control.label,
-                    value: field.then(|| shell.query()),
+                    value: match field {
+                        Some(Field::Text(value)) => Some(value),
+                        _ => None,
+                    },
                     bounds: rect(control.bounds)?,
                     ..Node::default()
                 })?;

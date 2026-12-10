@@ -8,15 +8,12 @@ paths are optional convenience only.
 - **Live state:** the newest comment beginning with `HANDOFF A` on issue #536.
   The current one is
   https://github.com/BaryonOS/BaryonOS/issues/536#issuecomment-7544734780.
-- **Last updated:** 2026-12-09 (UTC), main 5d2fe7a1 (see "State 2026-12-09"
+- **Last updated:** 2026-12-09 (UTC), main 0c1a0375 (see "State 2026-12-09"
   below; the live HANDOFF comment wins over this file).
-- **Role contract:** `.agents/roles/specialist_a.md` on main still lists the
-  A04 engine choice as owner-reserved and forbids every `docs/progress.json`
-  edit. Both sentences are outdated against the owner record below
-  (issuecomment-7219526385) and ADR-PROGRESS-OWN-ROWS-20261127. The G-owned
-  correction is in open PR #836 (head 72a7a033, G routing note #503
-  issuecomment-7544601445). A does not edit the role file; until #836 lands,
-  this file and the owner record are the operative source.
+- **Role contract:** `.agents/roles/specialist_a.md` on main is current. The
+  G-owned correction (C1) landed as #836 `6c052f17`: A writes only the
+  `delivery_review` rows of A01–A04 (ADR-PROGRESS-OWN-ROWS-20261127), and the
+  A04 engine choice is settled by owner decision D below. C1 is resolved.
 
 ## Resume procedure
 
@@ -124,7 +121,7 @@ in the next own PR.
 | A01 SDK and API | accepted | — |
 | A02 install/update | open | A02-T1 verified (host); A02-T2 host fixture: single-source anchor model #650 `2178486c`, multi-source revocation fence #867 `8b2b48e2` (B bounded GO issuecomment-7407496805 on #867); native domain-2 anchor not available (B issuecomment-7405673396: only TEST domain-0 `0xB0` read landed as #862 `39b0b804`; `0xB1` extend in B's #870); A02-T3 GO with K and B (owner 27 Nov), no ADR yet |
 | A03 permissions | open | T1 host core verified; T2a #531 aa6d1c70; T2b #535 a004e3dc; T2c-1 #583 28e7ee1a; T2c-3 pin #579 95553a22; T2c-2 #593 7ee91d92; T2c-3 exit/fault retirement #635 2f9df421; trusted dialog: interface draft issuecomment-7219926332 with U, B and K design GO; session-principal binding specification `A03-SESSION-PRINCIPAL-SPEC.md` (GOLF A03 box 1, #667 issuecomment-7341956645) landed as #680 `9c9db341` with K, U and B GO (box 2); dialog-route freeze `A03-DIALOG-ROUTE-SPEC.md` (part of box 6): U and K delta reviews folded in (verdict 2 = explicit user deny; K native-step dependency in §9); U, K and B delta reviews folded in (D20, D21 added); slice 1 (dialog route, session-bound grants, TEST) #841 `d4c61496`; GOLF-3 box 3 receipt #846 `6c4e2ac6`; n5 commit predicate #854 `caa6d416`; uncounted cool-down pin #855 `a577f9a0` (closes B's n-a from the #854 review). Open: K's KS stack #853 (draft), U's box 4 #844 (draft, I4c/I7/I8 open per U issuecomment-7544558904), H box 9 (manifest issuecomment-7391111633 at `d4c61496`) |
-| A04 everyday apps | open | BR0 desk comparison `docs/handoffs/A/BR0-DESK-COMPARISON.md` landed as #859 `3cb00cb1` with B, N and G bounded consultations; K consultation still open; no engine choice recorded; A04-T3 blocked (H03 audio, S09, P01) |
+| A04 everyday apps | open | BR0 desk comparison `docs/handoffs/A/BR0-DESK-COMPARISON.md` landed as #859 `3cb00cb1`; engine choice Chromium by owner decision D (2026-12-09, below); a pinned Linux host build is in progress and is not acceptance; A04-T3 blocked (H03 audio, S09, P01) |
 
 Score: 46/100 (main 5d2fe7a1); A claims no criterion. Assessments
 `2026-11-25-a03-volume-read-broker-host.json`,
@@ -281,7 +278,25 @@ question is issuecomment-7227046940; do not assume its answer.
   issuecomment-7408355141 on #862); SDK compatibility GO for B's `0xB1` probe
   hunk in #870 at `eb4a8c15` (issuecomment-7408980310 on #870, owner grant
   issuecomment-7407306617 on #862).
-- Open A PRs: none. Open PRs A follows: #853 (K), #844 (U), #870 (B), #836 (G).
+- Open A PRs: #900 (N7a, N9), #920 (n1), #944 (A02-S1). #853 (K) landed as
+  `0c1a0375`, #924 as `54cc393c`, #836 (G) as `6c052f17`.
+- Owner decision D, A04 Chromium GO (#667 issuecomment-7550151239, owner A,
+  check J). A may download, study, build and integrate pinned Chromium source,
+  under these conditions:
+  - a current, supported and exactly pinned version; J verifies provenance,
+    licences and distribution conditions;
+  - a separate build environment outside the repository; check disk, memory
+    and CPU first and keep the host normally usable;
+  - no elevated system changes or extra cost without owner approval; no
+    publication of build output or local data;
+  - required build tools are kept apart from prebuilt browser binaries;
+  - the aim is native Baryon OS integration: a Linux host build is not A04
+    acceptance;
+  - capability isolation, the browser sandbox and network permissions stay
+    intact.
+  Status: pinned by commit (Linux Stable tag 159.0.8154.58), args.gn without
+  Widevine or proprietary codecs, J provenance review in progress; nothing is
+  distributed.
 - X-C1 (G forward issuecomment-7544543491): X-C1 was the cloud-sufficient
   handoff without local paths. It was resolved by the 27 Nov portable-handoff
   revision (assessment `2026-11-27-a-handoff-portable.json`); this revision
