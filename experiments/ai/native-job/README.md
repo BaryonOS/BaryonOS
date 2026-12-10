@@ -58,6 +58,22 @@ numeric-profile mismatch.
   and only the cancel signal and its count are kernel-side evidence. The cancel
   word is a test signal from the observer, not a product
   cancellation API. Out-of-memory, a missing model and a wrong digest are not covered.
+- Forward pass (L01 R5a): after the refusals, each lifetime runs the
+  `reference-forward` model (`src/forward.rs`) over a generated synthetic model:
+  2 layers, hidden 32, 4 heads, 2 KV heads, intermediate 64, vocabulary 256, on the
+  six byte tokens of "Hello!". Its 53,824 bytes of BF16 weights live in the 16
+  initial heap pages, because the report page and the 64 KiB stack cannot hold them;
+  a hidden-64 model does not fit that heap. The pass runs 128 times between two tick
+  reads, every repetition must give the same digest, then one weight's sign is
+  flipped and the digest must change (job codes 11-13 otherwise). The kernel prints
+  `AIJOB:RUNn:FORWARD:CORRUPTION_DETECTED` and the `FORWARD_*` words, requires both
+  lifetimes to agree and prints `AIJOB:FORWARD:PASS`; the runner requires the clean
+  digest, argmax ids, corrupted digest and work to equal the host oracle bit for bit.
+  Host tests (`tests/forward.rs`) check the same output bit-exactly against
+  `reference-forward` driven directly, and within 1e-5 relative (measured 5.1e-7)
+  of an independent f64 implementation; a reversed RoPE rotation or a wrong KV-head
+  mapping in that reference fails it. The weights are generated, not loaded: this is
+  no Qwen, tokenizer, artifact-verification or quality evidence.
 - Capabilities: none. The process has no IPC endpoint or network authority.
 
 Evidence: `native-ai-job` passed natively in QEMU (raw exit 33, `AIJOB:PASS`) locally

@@ -18,7 +18,7 @@ from network_service_peer import (ACK, FIN, PSH, RST, SYN, CLIENT_IP, CLIENT_MAC
                                   PEER_IP, PEER_MAC, REQUESTS, RESPONSES, RESET_PROBE, UDP_PAYLOADS,
                                   FrameDecoder, Machine, DiscardMachine, Peer, ProtocolError, checksum,
                                   framed, validate_transcript, SWEEP_PEERS, SWEEP_PORTS, UDP_PROBE_PORTS,
-                                  MAX_SWEEP_FRAMES)
+                                  MAX_SWEEP_FRAMES, SUBGRANT_REQUEST)
 from run_network_service import (BOOT, HELPER_FENCE, HELPER_ROLES, OFFSETS, REVOKE_ROLES, ROLES, ROOT, evaluate, execute_native,
                                  leak_sequence, native_limits, record_streams, sequence)
 
@@ -73,6 +73,23 @@ def transcript(case="normal"):
         feed(client_tcp(port, c.source, c.client_next, c.data_end, ACK))
         feed(client_tcp(port, c.source, c.client_next, c.data_end + 1, ACK))
         feed(client_tcp(port, c.source, c.client_next, c.data_end + 1, FIN | ACK))
+    if case == "subgrant":
+        # The helper holds 8082 first; app A opens 8080 only after it. The
+        # revocation cascade aborts both (app A also with the bare RST race).
+        for port, source, isn, request in ((8082, 40001, 300, SUBGRANT_REQUEST), (8080, 40000, 100, REQUESTS[0])):
+            feed(client_tcp(port, source, isn))
+            c = machine.connections[port]
+            feed(client_tcp(port, source, c.client_next, c.server_start, ACK))
+            feed(client_tcp(port, source, c.client_next, c.server_start, ACK | PSH, request))
+        for port, source in ((8080, 40000), (8082, 40001)):
+            c = machine.connections[port]
+            feed(client_tcp(port, source, c.client_next, c.server_start, RST | ACK))
+        c = machine.connections[8080]
+        feed(client_tcp(8080, 40000, c.client_next, 0, RST))
+        result = machine.summary()
+        result.update(actions=actions, wire_frames_sent=result["counts"]["server_frames"],
+                      connected=True, error=None, rejected_frame=None, passed=True)
+        return result
     if case in ("normal", "helper"):
         # Two owners open before either HTTP transaction completes.
         feed(client_tcp(8080, 40000, 100))
@@ -324,7 +341,59 @@ def native_serial(case="normal"):
     return "\n".join(lines) + "\n"
 
 
+def subgrant_serial():
+    """N04 item 4 serial shape, values from the first native run (9 December 2026)."""
+    def block(role, values, extra=None):
+        snapshot = dict.fromkeys(OFFSETS, 0)
+        snapshot.update(values)
+        lines = [] if extra is None else [f"NETSVC:{role}:{extra[0]}:{extra[1]:020d}"]
+        return lines + [f"NETSVC:{role}:{offset}:{snapshot[offset]:020d}" for offset in OFFSETS]
+    after = lambda handles, sockets: [f"NETSVC:AFTER:HANDLES:{handles:020d}", f"NETSVC:AFTER:SOCKETS:{sockets:020d}"]
+    lines = [*BOOT, "NETSVC:MANIFEST:PASS", "NETSVC:BASELINE:HANDLES:00000000000000000007",
+             "NETSVC:BASELINE:SOCKETS:00000000000000000000", "NETSVC:SUBGRANT_TICKS:00000000000000000005",
+             "NETSVC:SUBGRANT_RELEASE_TICKS:00000000000000000059", "NETSVC:REVOKE_TICKS:00000000000000000111",
+             *block("POLICY", {400: 1, 528: 1, 544: 1, 552: 111}, (560, 5)), *after(7, 2),
+             *block("HELPER", {400: 1, 424: 1, 432: 7, 440: 1, 480: 1, 528: 1, 544: 2, 552: 112}, (560, 6)),
+             "NETSVC:HELPER_EXIT_TICKS:00000000000000000116", *after(7, 0),
+             *block("APP_A", {400: 1, 424: 2, 432: 5, 440: 1, 448: 1, 480: 1, 504: 1, 528: 1, 544: 2, 552: 112}),
+             "NETSVC:APP_A_EXIT_TICKS:00000000000000000117", *after(5, 0),
+             *block("SERVICE", {400: 1, 408: 769, 416: 9, 424: 5, 432: 174, 440: 20, 464: 2, 472: 85, 488: 2,
+                                496: 3, 528: 1, 544: 3, 552: 111}, (624, 5))]
+    lines.extend(f"SYSTEM:{name}:{value:020d}" for name, value in (
+        ("NET_TX_SUBMITTED", 9), ("NET_TX_COMPLETED", 9), ("NET_RX_COMPLETED", 5), ("NET_RX_DELIVERED", 5),
+        ("NET_DENIED", 3), ("NET_TX_TIMEOUTS", 0), ("NET_RESETS", 1), ("NET_RESET_ACKS", 1)))
+    lines.extend(["NETSVC:ENTROPY_BYTES:00000000000000000008", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
+    return "\n".join(lines) + "\n"
+
+
 class PeerChecks(unittest.TestCase):
+    def test_subgrant_serial_requires_ordered_signals_and_attenuated_helper(self):
+        serial = subgrant_serial()
+        observed = sequence(serial, "subgrant")
+        self.assertEqual(observed["subgrant_ticks"], {"SUBGRANT": 5, "SUBGRANT_RELEASE": 59})
+        self.assertEqual(observed["subgrant_extra"], {"POLICY": 5, "HELPER": 6, "SERVICE": 5})
+        with self.assertRaises(ValueError):
+            sequence(serial, "revoke")
+        tick = lambda name, value: f"NETSVC:{name}_TICKS:{value:020d}"
+        mutations = {
+            "release-before-subgrant": (tick("SUBGRANT", 5) + "\n" + tick("SUBGRANT_RELEASE", 59),
+                                        tick("SUBGRANT_RELEASE", 59) + "\n" + tick("SUBGRANT", 5)),
+            "revoke-before-release": (tick("SUBGRANT_RELEASE", 59) + "\n" + tick("REVOKE", 111),
+                                      tick("REVOKE", 111) + "\n" + tick("SUBGRANT_RELEASE", 59)),
+            "helper-opened-after-release": ("NETSVC:HELPER:560:00000000000000000006",
+                                            "NETSVC:HELPER:560:00000000000000000060"),
+            "helper-missing-extra": ("NETSVC:HELPER:560:00000000000000000006\n", ""),
+            "helper-extra-udp": ("NETSVC:HELPER:456:00000000000000000000", "NETSVC:HELPER:456:00000000000000000001"),
+            "helper-closed-before-revoke": ("NETSVC:HELPER:552:00000000000000000112",
+                                            "NETSVC:HELPER:552:00000000000000000110"),
+            "service-unrevoked-helper": ("NETSVC:SERVICE:544:00000000000000000003",
+                                         "NETSVC:SERVICE:544:00000000000000000001"),
+        }
+        for name, (old, new) in mutations.items():
+            self.assertEqual(serial.count(old), 1, name)
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                sequence(serial.replace(old, new), "subgrant")
+
     def test_full_quota_budget_is_specific_to_exhaustion(self):
         self.assertEqual(native_limits("exhaustion"), (11_999, 150))
         for case in ("normal", "client-exit", "revoke", "device-reset", "helper"):
@@ -642,6 +711,49 @@ else:
             machine, c = held()
             with self.subTest(name=name), self.assertRaises(ProtocolError):
                 attempt(machine, c)
+
+    def test_subgrant_case_holds_helper_then_parent_until_cascade(self):
+        value = transcript("subgrant")
+        summary = validate_transcript(value, case="subgrant")
+        self.assertTrue(summary["complete"])
+        self.assertEqual({p: (c["phase"], c["source"]) for p, c in summary["cases"].items()},
+                         {"8082": ("revoked", 40001), "8080": ("revoked", 40000)})
+        self.assertEqual((summary["counts"]["held_requests"], summary["counts"]["revoke_rsts"]), (2, 3))
+        for wrong in ("revoke", "normal"):
+            with self.assertRaises(ProtocolError):
+                validate_transcript(value, case=wrong)
+        def held(parent=True):
+            machine = Machine("subgrant")
+            for port, source, request in ((8082, 40001, SUBGRANT_REQUEST), (8080, 40000, REQUESTS[0]))[:1 + parent]:
+                machine.handle(client_tcp(port, source, 100))
+                c = machine.connections[port]
+                machine.handle(client_tcp(port, source, c.client_next, c.server_start, ACK | PSH, request))
+            return machine, machine.connections[8082]
+        # Without either abort nothing is proven.
+        machine, _ = held()
+        c = machine.connections[8080]
+        machine.handle(client_tcp(8080, 40000, c.client_next, c.server_start, RST | ACK))
+        self.assertFalse(machine.summary()["complete"])
+        revoked = lambda m, h: m.handle(client_tcp(8082, 40001, h.client_next, h.server_start, RST | ACK))
+        attempts = {
+            "parent-before-helper": lambda m, h: Machine("subgrant").handle(client_tcp(8080, 40000, 1)),
+            "helper-wrong-source": lambda m, h: Machine("subgrant").handle(client_tcp(8082, 40004, 1)),
+            "helper-wrong-request": lambda m, h: [
+                (n := Machine("subgrant")).handle(client_tcp(8082, 40001, 1)),
+                n.handle(client_tcp(8082, 40001, 2, n.connections[8082].server_start, ACK | PSH, REQUESTS[0]))],
+            "helper-other-port": lambda m, h: m.handle(client_tcp(8081, 40003, 1)),
+            "helper-data-after-revoke": lambda m, h: [revoked(m, h), m.handle(
+                client_tcp(8082, 40001, h.client_next, h.server_start, ACK | PSH, b"x"))],
+            "helper-syn-after-revoke": lambda m, h: [revoked(m, h), m.handle(client_tcp(8082, 40001, 100))],
+            "helper-new-syn-after-revoke": lambda m, h: [revoked(m, h), m.handle(client_tcp(8082, 40003, 500))],
+            "helper-fin-while-held": lambda m, h: m.handle(
+                client_tcp(8082, 40001, h.client_next, h.server_start, FIN | ACK)),
+            "udp": lambda m, h: m.handle(client_udp(1)),
+        }
+        for name, attempt in attempts.items():
+            machine, h = held(parent=name != "helper-other-port")
+            with self.subTest(name=name), self.assertRaises(ProtocolError):
+                attempt(machine, h)
 
     def test_port_sweep_streams_every_port_at_both_quiescent_points(self):
         _, value = sweep_transcript()

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "3f62c5fa408a3603e87972f5032b07dc81ae6b1c",
+  "assessment_basis": "parent_commit",
+  "branch": "n/a05-http-fetch",
+  "task": "Add services/net-fetch: a bounded, allocation-free HTTP/1.1 GET client with a NET1 adapter for the FR-A05 interim download portal (plain http only, Sink begin/write/abort contract).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host library only: URL, request, header, Content-Length and chunked parsing, limits, timeouts and the Sink abort contract are host-tested, and the crate builds for x86_64-unknown-none. No portal process, grant flow, object write, native run or HTTPS is added; FR-A05 stays open."
+}
