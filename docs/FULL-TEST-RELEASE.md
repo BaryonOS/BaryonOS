@@ -158,6 +158,12 @@ It adds no new requirement and removes none.
 - Friday 11 December 2026 remains the delivery target for the full agreed
   functional VM scope. Deferred physical tests and human or external review do
   not defer user functions, native couplings or parts of the chosen UI/UX.
+  The VM delivery actually runs the applicable native, storage, interaction,
+  network and performance proofs, and includes the verifiable delivery package
+  and a reproducible start procedure.
+- Candidate 2 (R, #995) and U's #992 are part of this registration. A passing
+  build is not a working user route; #992 is a shared base and changes no
+  pixels yet.
 - Every row records four things separately: missing implementation, missing
   integration, missing executed evidence, and deferred physical (H) or human
   (A) review. Open H/A evidence never explains a missing app or service.
@@ -166,11 +172,17 @@ It adds no new requirement and removes none.
   implementation and integration, not an exclusion.
 - Orbitaal applies to the whole system, including the own apps and their full
   visible workspaces, dialogs, component states, motion and accessibility
-  settings; not only the shell.
+  settings; not only the shell. A wallpaper, Inter and Frost around otherwise
+  unchanged old apps do not qualify.
 - Each owner maps its own rows to existing code, branch or PR, the missing
   work, the next verifiable result and the current blocker. No owner reduces
   the scope unilaterally; infeasibility is reported with remaining work, cause
   and recovery plan.
+- Necessary parts without a concrete execution route are reported
+  immediately. Every reassignment states who delivers the code and integration
+  and who stays accountable. R updates the candidate continuously; U reviews
+  the actual native execution; evidence claims use the same source version and
+  candidate. No new planning or approval layer is introduced.
 - The visible product name is exactly "Baryon OS". Technical identifiers,
   historical evidence and the verbatim assignment below keep their wording.
 
