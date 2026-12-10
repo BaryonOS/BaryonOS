@@ -58,5 +58,5 @@ Accepting the installation update does not create a role. New write roles follow
 
 - Automated reads move off the personal REST quota.
 - An App outage stops App-based monitoring visibly; it never shifts silently to the personal account.
-- A root `AGENTS.md` line pointing to this record needs the owner's direct instruction to G, because `AGENTS.md` is loaded as session instructions.
+- A root `AGENTS.md` line pointing to this record, on the owner's direct instruction to G, lands as its own `docs(agents)` commit in #1092.
 - Score 46/100 unchanged; no criterion.
