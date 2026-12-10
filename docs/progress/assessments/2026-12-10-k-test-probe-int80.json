@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "99d6981d575c2057356aea34f5c2b104f19405c0",
+  "assessment_basis": "parent_commit",
+  "branch": "k/test-probe-int80-count",
+  "task": "K follow-up: userspace/tests/test_probe.py expected 6 int 0x80 sites in probe.elf, but K06 5f (#296) added four mode-20 IPC sites (send, receive, clock read, wait), so the binary has 10. The host test now expects 10 and checks each mode-20 site by its exact encoding, exactly once. The probe itself is unchanged.",
+  "previous_score": 46,
+  "criteria": [
+    "K03",
+    "K06"
+  ],
+  "summary": "46/100 unchanged. Host test expectation only; no kernel, probe, gate or evidence change. At main 99d6981d the probe built with tools/build_users.py --kind probe failed test_probe.py with 10 != 6; with this change all 13 tests pass. Two mutation checks fail as intended: the wait syscall number changed (site 'mode 20 IPC wait', 0 != 1) and one int 0x80 replaced by NOPs (9 != 10). test_probe.py runs only from tools/test_milestones.py, not in a hosted workflow; the M3 native gate was not re-run. K03 and K06 remain accepted."
+}
