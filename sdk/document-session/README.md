@@ -125,8 +125,10 @@ caller storage, refuses a declared or delivered length over that storage and
 wipes it on abort. `store` saves it as a new object through
 `DocumentSession::create`, so an occupied slot is reported, never
 overwritten. The app sees only an `Outcome`: `Saved` after COMMIT returned
-`Ok`; `Failed` for Full, Quota, Stale, Io, an occupied slot or a lost COMMIT
-reply; `Unavailable` without a write grant. The portal endpoint and its
+`Ok`; `NoSpace` for Full or Quota; `Unconfirmed` for a lost COMMIT reply
+(never retried; read the slot first); `Failed` for Stale, Io or an occupied
+slot; `Unavailable` without a write grant. `abort` is idempotent, and the
+caller wipes the body after `store` whatever the outcome. The portal endpoint and its
 `CreateOnly` binding (VOLUME-ENDPOINT-BINDINGS.md, I3) are not issued here.
 
 ## Checks and limits

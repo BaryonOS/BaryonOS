@@ -1669,7 +1669,7 @@ mod save_portal {
     }
 
     #[test]
-    fn quota_exhaustion_is_failed_and_stores_nothing() {
+    fn quota_exhaustion_is_no_space_and_stores_nothing() {
         run(|| {
             let host = Host::new();
             let full = vec![7u8; volume_core::MAX_LENGTH];
@@ -1679,7 +1679,7 @@ mod save_portal {
             for object in 0..PER_DOMAIN as u64 {
                 let outcome = store(&mut e, object, b"big", &full);
                 outcomes.push(outcome);
-                if outcome == Outcome::Failed {
+                if outcome == Outcome::NoSpace {
                     break;
                 }
                 e.discard_changes().ok();
@@ -1687,7 +1687,7 @@ mod save_portal {
             let failed = outcomes.len() - 1;
             // QUOTA = 40 chunks holds two 16-chunk objects per domain.
             assert_eq!(failed, 2);
-            assert_eq!(outcomes.last(), Some(&Outcome::Failed));
+            assert_eq!(outcomes.last(), Some(&Outcome::NoSpace));
             assert!(outcomes[..failed]
                 .iter()
                 .all(|o| matches!(o, Outcome::Saved { .. })));
@@ -1713,13 +1713,13 @@ mod save_portal {
     }
 
     #[test]
-    fn lost_commit_reply_is_failed_never_saved() {
+    fn lost_commit_reply_is_unconfirmed_never_saved() {
         run(|| {
             let host = Host::new();
             let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
             let mut e = portal_editor(&host, EditMode::ReadWrite, &mut d, &mut o, &mut s);
             host.borrow_mut().fault = Fault::DropCommit;
-            assert_eq!(store(&mut e, 0, b"f", b"body"), Outcome::Failed);
+            assert_eq!(store(&mut e, 0, b"f", b"body"), Outcome::Unconfirmed);
             assert!(e.is_uncertain());
         });
     }

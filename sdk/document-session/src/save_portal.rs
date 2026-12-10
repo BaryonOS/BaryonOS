@@ -62,6 +62,8 @@ impl<'a> Body<'a> {
         Ok(())
     }
 
+    /// Wipes the collected bytes and closes the body. Idempotent: a second
+    /// call, such as the sink's `abort` after a refused `write`, is harmless.
     pub fn abort(&mut self) {
         self.storage[..self.length].fill(0);
         self.length = 0;
@@ -79,22 +81,29 @@ pub enum Outcome {
     Saved {
         revision: u64,
     },
-    /// Full, Quota, Stale, Io, an occupied slot, or an unknown delivery.
+    /// Stale, Io, an occupied slot, or any other refusal; nothing was stored.
     Failed,
+    /// Full or Quota: nothing was stored, and freeing space may help.
+    NoSpace,
+    /// The COMMIT may or may not have been applied (lost reply). Never
+    /// retried; the caller reads the slot before offering another save.
+    Unconfirmed,
     /// No write grant: Access, NoSys, a read-only session, or an endpoint
-    /// revoked before anything was sent.
+    /// that refused a request before it was enqueued, so nothing was
+    /// committed.
     Unavailable,
 }
 
 /// Stores `body` as the new object `object` named `name`. Never retries: a
-/// lost COMMIT reply reports `Failed`, never `Saved`; the caller reads the
-/// slot before offering another save.
+/// lost COMMIT reply reports `Unconfirmed`, never `Saved`. `body` stays in the
+/// caller's storage; the caller wipes it (`Body::abort`) whatever the outcome.
 pub fn store<T: Transport>(
     session: &mut DocumentSession<'_, T>,
     object: u64,
     name: &[u8],
     body: &[u8],
 ) -> Outcome {
+    let was_uncertain = session.is_uncertain();
     let saved = session
         .create(object, name)
         .and_then(|()| session.replace_contents(body))
@@ -103,6 +112,7 @@ pub fn store<T: Transport>(
         Ok(crate::SaveOutcome::Saved { revision }) => Outcome::Saved { revision },
         // A created draft is always dirty, so `Unchanged` means nothing stored.
         Ok(crate::SaveOutcome::Unchanged { .. }) => Outcome::Failed,
+        Err(_) if !was_uncertain && session.is_uncertain() => Outcome::Unconfirmed,
         Err(error) => outcome(error),
     }
 }
@@ -115,6 +125,7 @@ fn outcome(error: Error) -> Outcome {
             delivery: Delivery::NotEnqueued,
             ..
         } => Outcome::Unavailable,
+        Error::Service(Status::Full | Status::Quota) => Outcome::NoSpace,
         _ => Outcome::Failed,
     }
 }
