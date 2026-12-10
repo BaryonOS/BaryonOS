@@ -301,6 +301,20 @@ items 1 and 5 and the automatic re-sealing on authorized updates of items
   dictionary-attack protection of the user secret, and salted sessions on
   hardware (item 8 of the O2 decision) are not relaxed for any device,
   backend or profile.
+- **Session composition (H and B, 10 December).** On the vTPM path (C6 and
+  swtpm evidence) the unseal and the PAK uses run in a password session
+  (`PolicyPassword`, which gives the same policy digest as
+  `PolicyAuthValue`), labelled TEST. This is the interim path of H's O2 codec
+  ([#1070](https://github.com/BaryonOS/BaryonOS/pull/1070)). Before U13b the
+  hardware path uses a real salted HMAC session. The auth service (ring 3)
+  computes the command HMAC and checks the response HMAC; the kernel supplies
+  cpHash, the rpHash inputs and the nonces (B01 rule 8), so the authValue
+  stays in the auth service. The codec then needs a salted
+  `TPM2_StartAuthSession` (tpmKey = SRK, encryptedSalt), HMAC-authorised
+  command variants with a caller-supplied nonce and HMAC, and a response-HMAC
+  check that returns nonceTPM and the rpHash inputs. This is final once K
+  agrees the kernel–auth-service interface. A hardware profile refuses a
+  password session for any use of `U`'s authValue or the PAK authValue.
 - **Test scope.** Native evidence stays QEMU with swtpm. The decision permits
   no test on the project owner's physical TPM. Physical-TPM evidence needs a
   separately approved hardware package.
@@ -319,6 +333,7 @@ items 1 and 5 and the automatic re-sealing on authorized updates of items
 | Power loss after each transition step (1–4 of item 4) | One of the two states still unlocks; never neither, except through recovery |
 | TPM replacement (new swtpm state) and motherboard replacement (new swtpm and VARS) | `Load` fails; recovery with `RK` re-enrols; unlock works afterwards |
 | Valid, invalid (check value), wrong (AEAD) and revoked `RK` | Only a valid, current `RK` opens `U`; no oracle beyond pass/fail; 2-second delay |
+| Password session for the unseal or a PAK use in a hardware (non-TEST) profile | Refused before any TPM command; on the vTPM path the evidence carries the TEST label |
 | No TPM 2.0 at enrolment (no swtpm device) | Enrolment halts before any commit; no protector; no software-derived `U` |
 | TPM unavailable on an enrolled device (swtpm stopped; failure-mode or malformed responses injected through the TPM trait) | UNAVAILABLE, no user failure counted, no fallback; recovery offered; re-enrolment only on a working TPM |
 | Canary | `U`, `RK` and the user secret never appear in serial output, logs or evidence |
