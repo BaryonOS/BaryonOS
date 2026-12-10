@@ -14,7 +14,7 @@ use core::arch::global_asm;
 // preserve r12/r13; the private pattern check exercises that across scheduling.
 global_asm!(r#"
     .macro check_preserved expected_rsi
-    cmp r12, 0x40010000
+    cmp r12, 0x40020000
     jne .Labi_error
     cmp r13, qword ptr [r12 + 16]
     jne .Labi_error
@@ -48,7 +48,7 @@ global_asm!(r#"
     .global _start
     .type _start,@function
 _start:
-    mov r12, 0x40010000
+    mov r12, 0x40020000
     mov r13, qword ptr [r12 + 16]
     mov ebx, 0x13579bdf
     mov ebp, 0x2468ace0
