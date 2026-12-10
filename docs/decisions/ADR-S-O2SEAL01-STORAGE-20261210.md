@@ -44,9 +44,11 @@ under the existing T5f-1 read-only grant and written only by init.
 2. **Objects and quota.** B's O2 recovery ADR draft (PR 1060, item 6) fixes
    eight records: `O2STATE01`, `O2SEAL02` (replacing the earlier name
    `O2SEAL01`), `O2APPR01` and `O2RCV01`, each in two slots A and B, at most
-   1 KiB each. The slots have no fixed role: the current set is the one whose
-   `O2STATE01` carries the newer generation, and the other set is the pending
-   set (B, PR 1060 comment 7585419152). That is exactly `PER_DOMAIN = 8` objects, with no
+   1 KiB each. The slots have no fixed role (B, PR 1060 comment 7585419152):
+   with one set present, that set is current; with two sets present, the
+   newer set is current only if its `O2STATE01.d1_revision` equals the
+   current domain-1 revision, and otherwise the older set is current
+   (item 3). That is exactly `PER_DOMAIN = 8` objects, with no
    spare. Each record fits one 4 KiB chunk. The storage conditions are:
    - **No history in domain 2.** The two slot sets already provide the
      previous generation. A DELETE in domain 2 frees its chunks at once and
@@ -79,7 +81,12 @@ under the existing T5f-1 read-only grant and written only by init.
    4. promotion: one domain-2 commit of 4 `SUB_DELETE`s of the old set. It
       needs no copy-on-write chunks.
    A resumed step 4 first runs the PURGE if the domain-1 history is not
-   empty. With two sets present, init uses the newer set only if its
+   empty. While two sets exist, the only domain-1 COMMIT the service accepts
+   for the key-state object is the rotation's export at r+1; any other
+   domain-1 key-state write is refused (`Busy`, no state change), so no
+   ordinary commit can move the revision onto or past `d1_revision`. A boot
+   with two sets resumes or aborts the rotation before any other domain-1
+   write. With two sets present, init uses the newer set only if its
    `O2STATE01.d1_revision` equals the current domain-1 revision; the domain-1
    revision is public table metadata, and AEAD stays the authenticity check.
 4. **Access.**
@@ -102,16 +109,25 @@ under the existing T5f-1 read-only grant and written only by init.
    the A1 anti-rollback floor), never by reinterpreting a version-1 volume in
    place. A volume without domain 2 mounts as before, and O2 stays unavailable
    on it (fail closed, no silent creation).
-6. **Scrub on free (revocation).** Chunks freed by a domain-2 DELETE and by a
-   PURGE of the domain-1 key-state object are overwritten with zeros before
-   they return to the pool. Order inside the request: the new table copy is
-   published and flushed, the freed chunks are overwritten and flushed, then
-   the reply is `Ok`. The table header records the chunk indices still to be
-   scrubbed (at most 4 per commit); the mount finishes any listed scrub before
-   it serves a request, and the allocator never hands out a listed chunk. A
-   failed overwrite answers `Io` with the commit already durable; the list
-   stays and the next mount retries. Cost: 8 sector writes per freed chunk and
-   one extra flush (a promotion: 32 sectors). This is a format change of the
+6. **Scrub on free (revocation).** Every chunk freed in domain 2 (DELETE,
+   promotion and COMMIT replacements, such as the old `O2SEAL02` after a
+   secret change) and every chunk freed from the domain-1 key-state object
+   (PURGE or `HISTORY` eviction) is overwritten with zeros before it returns
+   to the pool. Order inside the request: the new table copy is published and
+   flushed, the freed chunks are overwritten and flushed, then the reply is
+   `Ok`. The table header lists the chunk indices still to be scrubbed, at
+   most 4. An index leaves the list only after its overwrite and flush
+   succeeded. The mount finishes any listed scrub before it serves a request,
+   and the allocator never hands out a listed chunk. A failed overwrite
+   answers `Io` with the commit already durable; the list stays and the next
+   mount or request retries it first. A commit whose freed chunks would not
+   fit the list is refused (`Busy`, no table write) until the retry has
+   emptied it. Bounds: every domain-2 record and the domain-1 key-state export
+   (`PERSISTENT_BLOB`, well under 4 KiB) take one chunk, so a domain-2 commit
+   frees at most 4 chunks (4 records), a domain-1 key-state COMMIT at most 1
+   (eviction of the oldest version) and a PURGE at most `HISTORY = 2`.
+   Cost: 8 sector writes per freed chunk plus one flush, at most 32 sectors
+   per commit. This is a format change of the
    domain-2 version (item 5). It makes freed copies unreadable through the
    volume and on a plain virtual disk; it is no physical-erase claim, because
    SSD wear levelling needs separate hardware evidence.
@@ -134,8 +150,12 @@ under the existing T5f-1 read-only grant and written only by init.
 | RESTORE of a deleted domain-2 object | `NotFound`, no history kept |
 | Domain-1 COMMIT of the new export with a stale expected revision | `Stale`, rotation aborted, new set deleted |
 | Two sets present, newer `d1_revision` differs from the domain-1 revision | older set used; an AEAD failure goes to recovery, the other set is not tried |
-| Raw disk read after promotion or PURGE | freed chunks read as zeros |
+| Raw disk read after promotion or PURGE | freed chunks read as zeros (host test reads the raw image file) |
 | Power loss between the table publish and the scrub | the mount finishes the listed scrub before serving; no listed chunk is reused first |
+| Domain-1 key-state COMMIT other than the rotation's r+1 export while two sets exist | `Busy`, no state change |
+| Secret change replaces `O2SEAL02`; raw image read afterwards | the old blob's chunk reads as zeros |
+| Domain-1 key-state COMMIT evicts the oldest version; raw image read afterwards | the evicted chunk reads as zeros |
+| Commit while the scrub list cannot take its freed chunks | `Busy`, no table write, until the retry empties the list |
 | Volume without domain 2 asks for O2 state | `NotFound`/unavailable, fail closed, no creation |
 | Version-1 volume mounted by a domain-2 build | upgrade path only, refused otherwise |
 
