@@ -32,6 +32,9 @@ ENV = "NOS_OPS_STATUS"
 DEFAULT_MAX_AGE = 600  # the watcher backs off to 240 s when quiet, plus a 25 s debounce and the query
 
 
+REQUIRED = ("head", "draft", "mss", "rollup", "pending", "failing", "open_threads")
+
+
 class Fail(Exception):
     def __init__(self, code, msg):
         super().__init__(msg)
@@ -47,6 +50,10 @@ def load(path, max_age, now=None):
         observed = datetime.datetime.strptime(snap["observed"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
         if not isinstance(snap["prs"], dict) or not snap["main"]:
             raise ValueError("prs/main missing")
+        for n, p in snap["prs"].items():
+            if not isinstance(p, dict) or any(k not in p for k in REQUIRED) or not isinstance(p["head"], str) \
+                    or len(p["head"]) < 7 or not isinstance(p["failing"], list) or not isinstance(p["draft"], bool):
+                raise ValueError(f"PR record #{n} incomplete")
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise Fail(2, f"snapshot unreadable: {e}") from None
     now = now or datetime.datetime.now(datetime.timezone.utc)
@@ -64,15 +71,19 @@ def line(n, p):
 
 
 def run(argv, env=os.environ, out=sys.stdout, now=None):
-    ap = argparse.ArgumentParser(prog="ops_status.py")
-    ap.add_argument("--max-age", type=int, default=DEFAULT_MAX_AGE)
-    ap.add_argument("--json", action="store_true")
+    # The options are accepted before and after the subcommand; SUPPRESS keeps a subparser from resetting them.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--max-age", type=int, default=argparse.SUPPRESS)
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    ap = argparse.ArgumentParser(prog="ops_status.py", parents=[common])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    pr = sub.add_parser("pr")
+    pr = sub.add_parser("pr", parents=[common])
     pr.add_argument("numbers", nargs="+", type=int)
     pr.add_argument("--head", help="expected head SHA (prefix of at least 7 characters)")
-    sub.add_parser("queue")
+    sub.add_parser("queue", parents=[common])
     a = ap.parse_args(argv)
+    # Not set_defaults: the parent's action objects are shared, so a default there would reset the earlier value.
+    a.max_age, a.json, a.head = getattr(a, "max_age", DEFAULT_MAX_AGE), getattr(a, "json", False), getattr(a, "head", None)
     try:
         snap = load(env.get(ENV), a.max_age, now)
         prs = snap["prs"]
