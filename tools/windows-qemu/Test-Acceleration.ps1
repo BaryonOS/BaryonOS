@@ -18,29 +18,29 @@ function Assert-Reject([scriptblock]$Action, [string]$Pattern) {
     if (-not $rejected) { throw "Expected rejection matching $Pattern" }
 }
 
-Assert-Name (Select-NieuwOSAcceleration -Available $available -CheckOnly -Probe $neverProbe) "whpx" $false
+Assert-Name (Select-BaryonOSAcceleration -Available $available -CheckOnly -Probe $neverProbe) "whpx" $false
 $passed++
-Assert-Name (Select-NieuwOSAcceleration -Request Whpx -Available $available -CheckOnly -Probe $neverProbe) "whpx" $false
+Assert-Name (Select-BaryonOSAcceleration -Request Whpx -Available $available -CheckOnly -Probe $neverProbe) "whpx" $false
 $passed++
-Assert-Name (Select-NieuwOSAcceleration -Request Tcg -Available $available -Probe $neverProbe) "tcg" $false
+Assert-Name (Select-BaryonOSAcceleration -Request Tcg -Available $available -Probe $neverProbe) "tcg" $false
 $passed++
-Assert-Name (Select-NieuwOSAcceleration -Available "tcg" -Probe $neverProbe) "tcg" $false
+Assert-Name (Select-BaryonOSAcceleration -Available "tcg" -Probe $neverProbe) "tcg" $false
 $passed++
-Assert-Name (Select-NieuwOSAcceleration -Available $available -Probe { [pscustomobject]@{ Ready = $true; Reason = "synthetic success" } }) "whpx" $true
+Assert-Name (Select-BaryonOSAcceleration -Available $available -Probe { [pscustomobject]@{ Ready = $true; Reason = "synthetic success" } }) "whpx" $true
 $passed++
-Assert-Name (Select-NieuwOSAcceleration -Available $available -Probe { [pscustomobject]@{ Ready = $false; Reason = "synthetic initialization failure" } }) "tcg" $false
+Assert-Name (Select-BaryonOSAcceleration -Available $available -Probe { [pscustomobject]@{ Ready = $false; Reason = "synthetic initialization failure" } }) "tcg" $false
 $passed++
-Assert-Name (Select-NieuwOSAcceleration -Available $available -Probe { [pscustomobject]@{ Ready = $false; Reason = "synthetic timeout" } }) "tcg" $false
+Assert-Name (Select-BaryonOSAcceleration -Available $available -Probe { [pscustomobject]@{ Ready = $false; Reason = "synthetic timeout" } }) "tcg" $false
 $passed++
-Assert-Reject { Select-NieuwOSAcceleration -Request Whpx -Available "tcg" -Probe $neverProbe } "*does not list WHPX*"
+Assert-Reject { Select-BaryonOSAcceleration -Request Whpx -Available "tcg" -Probe $neverProbe } "*does not list WHPX*"
 $passed++
-Assert-Reject { Select-NieuwOSAcceleration -Request Whpx -Available $available -Probe { [pscustomobject]@{ Ready = $false; Reason = "synthetic timeout" } } } "*synthetic timeout*"
+Assert-Reject { Select-BaryonOSAcceleration -Request Whpx -Available $available -Probe { [pscustomobject]@{ Ready = $false; Reason = "synthetic timeout" } } } "*synthetic timeout*"
 $passed++
-Assert-Reject { Select-NieuwOSAcceleration -Available "whpx" -Probe { [pscustomobject]@{ Ready = $false; Reason = "synthetic failure" } } } "*No TCG fallback*"
+Assert-Reject { Select-BaryonOSAcceleration -Available "whpx" -Probe { [pscustomobject]@{ Ready = $false; Reason = "synthetic failure" } } } "*No TCG fallback*"
 $passed++
-Assert-Reject { Select-NieuwOSAcceleration -Request Tcg -Available "whpx" -Probe $neverProbe } "*does not provide TCG*"
+Assert-Reject { Select-BaryonOSAcceleration -Request Tcg -Available "whpx" -Probe $neverProbe } "*does not provide TCG*"
 $passed++
-Assert-Name (Select-NieuwOSAcceleration -Available "not-whpx`ntcg" -Probe $neverProbe) "tcg" $false
+Assert-Name (Select-BaryonOSAcceleration -Available "not-whpx`ntcg" -Probe $neverProbe) "tcg" $false
 $passed++
 
 $greeting = '{"QMP":{"version":{"qemu":{"major":10,"minor":2,"micro":1}},"capabilities":[]}}'
@@ -49,7 +49,7 @@ $statusReply = '{"return":{"status":"prelaunch","running":false},"id":"probe-sta
 $quitReply = '{"return":{},"id":"probe-quit"}'
 $validReplies = @($greeting, $capabilityReply, $statusReply, $quitReply) -join "`n"
 foreach ($status in @("prelaunch", "paused")) {
-    if (-not (Test-NieuwOSWhpxReply -OutputText ($validReplies.Replace("prelaunch", $status)) -ExitCode 0)) {
+    if (-not (Test-BaryonOSWhpxReply -OutputText ($validReplies.Replace("prelaunch", $status)) -ExitCode 0)) {
         throw "Valid paused QMP acknowledgements rejected: $status"
     }
     $passed++
@@ -66,12 +66,12 @@ foreach ($invalid in @(
     ($validReplies + "`nnot JSON"),
     ""
 )) {
-    if (Test-NieuwOSWhpxReply -OutputText $invalid -ExitCode 0) {
+    if (Test-BaryonOSWhpxReply -OutputText $invalid -ExitCode 0) {
         throw "Incomplete, duplicate or invalid QMP acknowledgements accepted."
     }
     $passed++
 }
-if (Test-NieuwOSWhpxReply -OutputText $validReplies -ExitCode 1) {
+if (Test-BaryonOSWhpxReply -OutputText $validReplies -ExitCode 1) {
     throw "Failed QEMU exit accepted as WHPX initialization success."
 }
 $passed++
@@ -83,7 +83,7 @@ foreach ($item in @(
     $reader = New-Object System.IO.StringReader($item.Text)
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        $reply = Read-NieuwOSQmpReply -Reader $reader -Clock $clock -Greeting:$item.Greeting -ExpectedId $item.Id
+        $reply = Read-BaryonOSQmpReply -Reader $reader -Clock $clock -Greeting:$item.Greeting -ExpectedId $item.Id
         if (-not $reply.Raw) { throw "QMP handshake did not return its expected response." }
         $passed++
     } finally { $reader.Dispose(); $clock.Stop() }
@@ -99,7 +99,7 @@ foreach ($item in @(
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $rejected = $false
     try {
-        try { Read-NieuwOSQmpReply -Reader $reader -Clock $clock -Greeting:$item.Greeting -ExpectedId $item.Id | Out-Null } catch { $rejected = $true }
+        try { Read-BaryonOSQmpReply -Reader $reader -Clock $clock -Greeting:$item.Greeting -ExpectedId $item.Id | Out-Null } catch { $rejected = $true }
         if (-not $rejected) { throw "Invalid QMP handshake response accepted." }
         $passed++
     } finally { $reader.Dispose(); $clock.Stop() }

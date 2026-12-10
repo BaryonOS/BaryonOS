@@ -46,12 +46,25 @@ EXCLUDED_PREFIXES = (
 )
 # Component evidence directories, for example drivers/usb/verification/.
 EXCLUDED_SEGMENT = "/verification/"
+# Exact paths of participant-facing localised material, exempt from this
+# language check only. One file per entry; never a prefix or a directory.
+# Each entry needs G's authorisation (owner decision, 2 December 2026).
+EXCLUDED_FILES = frozenset(
+    {
+        # Dutch U06 consent form; English version in CONSENT-EN.md beside it.
+        "docs/implementation/u06-study-kit/TOESTEMMING.md",
+    }
+)
 
 _WORD = re.compile(r"[a-z]+")
 
 
 def is_excluded(path: str) -> bool:
-    return path.startswith(EXCLUDED_PREFIXES) or EXCLUDED_SEGMENT in f"/{path}"
+    return (
+        path in EXCLUDED_FILES
+        or path.startswith(EXCLUDED_PREFIXES)
+        or EXCLUDED_SEGMENT in f"/{path}"
+    )
 
 
 def counts(text: str) -> tuple[int, int]:

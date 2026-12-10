@@ -34,6 +34,15 @@ class VmFrProfile(unittest.TestCase):
         self.assertEqual(option_values(self.args, "-accel"), ["tcg,thread=single"])
         self.assertEqual(option_values(self.args, "-m"), ["8192M"])
 
+    def test_memory_option_is_pinned(self):
+        args = run_vm_fr.qemu_args("qemu-system-x86_64", RUN_REL, SOCKET_REL, 2048)
+        self.assertEqual(option_values(args, "-m"), ["2048M"])
+        self.assertEqual([a for a in args if a != "2048M"], [a for a in self.args if a != "8192M"])
+        self.assertEqual(run_vm_fr.MEMORY_CHOICES, (2048, 8192))
+        for bad in ("1024", "4096", "x"):
+            with self.subTest(bad), self.assertRaises(SystemExit):
+                run_vm_fr.main(["--memory-mib", bad])
+
     def test_device_set(self):
         devices = [value.split(",")[0] for value in option_values(self.args, "-device")]
         self.assertEqual(devices, ["isa-debug-exit", "VGA", "virtio-blk-pci", "virtio-rng-pci",

@@ -26,6 +26,20 @@ optional context; client-specific notes are adapters and hold no state.
 - **Rules:** root `AGENTS.md`, `kernel/AGENTS.md`, `crates/AGENTS.md`, the
   Security Floor, D1–D3 and H1 (1.05). A merge is not acceptance.
 
+## Owner decisions (recorded once)
+
+- **Decision D (#667 issuecomment-7550151239, relayed by the PR guard on
+  9 December 2026; P, B, K and S):** the NAS anchor stays with the user:
+  - no escrow;
+  - TPM-bound where possible;
+  - migration, revocation, recovery after device loss, and multiple devices
+    are all in scope;
+  - recovery never revalidates revoked rights;
+  - no own cryptography, and no Security Floor relaxation.
+
+  P leads the C2 ADR (#958), and the tracks align their contracts
+  themselves. No new approval questions.
+
 ## Roadmap Golf (#667)
 
 K owns no open roadmap criterion. Its boxes are the kernel parts that other

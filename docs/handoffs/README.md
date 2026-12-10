@@ -137,6 +137,31 @@ that sprint is open, the following working rules apply to every specialist:
 These rules reorder existing work only. They add no approval step, label,
 review round or merge block, and leave enqueue autonomy unchanged.
 
+### Native test version priority (11 December 2026)
+
+Binding project-owner priority of 9 December 2026, relayed by the PR guard:
+by Friday 11 December 2026 there is an integrated native Baryon OS test
+version in the Orbitaal UI/UX. The old desktop look and the browser prototype
+do not count. Existing roles stay: U the native Orbitaal shell, R the
+integrated candidate, K boot, kernel and processes, A, B and S the app,
+session, rights and data couplings, CI the checks and the artifact route.
+There is no new task system and no new approval layer, and the deadline never
+slips silently: a concrete risk is reported early with its owner, dependency
+and consequence. The coverage list for the candidate is the single
+[acceptance matrix](../FULL-TEST-RELEASE.md#acceptatiematrix); the
+`docs/audit/os-completeness/` maps and `docs/FULL-TEST-RELEASE-CONTEXT.md`
+derive from or supplement it and are not separate lists. A test version is
+not acceptance: matrix rows, evidence levels and the Security Floor are
+unchanged.
+
+Binding project-owner sharpening of 9 December 2026, relayed by the PR guard:
+the delivery on Friday is the full agreed test release. No specialist slims
+it down on its own initiative, adds a new exclusion, or splits it into "slim
+now, the rest later". Internal builds may be incomplete, but they are never
+presented as the delivery; an incomplete item stays open in the matrix. Routine
+choices that would defer an agreed function or design element are not put to
+the project owner. The owner has chosen a real Frost blur, not a substitute.
+
 ## Rules
 
 - Graphify memory is optional context. Every binding fact must be reproducible
@@ -202,6 +227,17 @@ review round or merge block, and leave enqueue autonomy unchanged.
 - Personal e-mail addresses are confidential personal data
   (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202): never in public or shared text,
   and commits use only the verified noreply or a bot identity.
+- Stage only named paths (`git add <path>…`); never `git add -A`, `git add .`
+  or `git commit -a`. Before every push, draft pull requests included, read
+  `git diff --cached --stat` and run
+  `python3 -B tools/privacy_diff_scan.py --base "$(git merge-base origin/main HEAD)"`;
+  push only on exit 0. Build output (`target/`, `build/`) is never committed;
+  a new workspace adds its `target/` to `.gitignore` in the same change.
+  Cause: on 9 December 2026 about 10:24Z a draft pull request (#932, closed,
+  branch deleted, replaced by #934) pushed about 2,565 build files, 160 of
+  them with local home paths, through `git add -A`. The server-side pull
+  request ref stays reachable until GitHub Support purges it; that purge is a
+  project-owner action.
 - Times are UTC, taken from `date -u` when written.
 - Context rotation: prepare the checkpoint at 70 %, choose the moment at 75 %,
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).

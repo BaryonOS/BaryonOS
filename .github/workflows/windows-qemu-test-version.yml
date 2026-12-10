@@ -86,12 +86,12 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
         with:
-          package-path: build/windows-qemu/NieuwOS-Testversie-Windows-QEMU.zip
+          package-path: build/windows-qemu/BaryonOS-Testversie-Windows-QEMU.zip
           job-status: ${{ job.status }}
           full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
           name: nieuw-os-windows-qemu-test-version
           path: |
-            build/windows-qemu/NieuwOS-Testversie-Windows-QEMU.zip
+            build/windows-qemu/BaryonOS-Testversie-Windows-QEMU.zip
             build/windows-qemu/preview-result.json
             build/windows-qemu/preview-run/materiaal-*/result.json
             build/windows-qemu/preview-run/materiaal-*/serial.txt
