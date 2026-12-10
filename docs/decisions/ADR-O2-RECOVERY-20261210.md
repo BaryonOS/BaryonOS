@@ -56,14 +56,39 @@ administrator holds a protector (no escrow).
   needs ownerAuth, which the OS never holds. `O2STATE01` carries its public
   area, name and `TPM2B_PRIVATE` (wrapped under the SRK, not secret), and it
   is loaded per use like `O2SEAL02` (K condition C1). On hardware, every use
-  of the PAK authValue (`Sign`, `PolicySecret`) runs in a salted session, as
-  the unseal does (item 8 of the O2 decision): in a password session the
-  authValue crosses the TPM bus in clear and would let a bus observer sign
-  approvals. A password session is allowed only on a vTPM, labelled TEST. Its authValue is
+  of the PAK or EAO authValue (`Sign`, `PolicySecret`) runs in a salted
+  session, as the unseal does (item 8 of the O2 decision): in a password
+  session the authValue crosses the TPM bus in clear and would let a bus
+  observer sign approvals or advance the counter. A password session is
+  allowed only on a vTPM, labelled TEST. The PAK authValue is
   `HKDF-SHA256(salt = enrolment salt, IKM = U, info = "baryon-o2-pak-v1" ||
   account id u64 LE)`. Only a holder of `U` can sign. An attacker who knows
   the user secret but boots an unapproved state never obtains `U` and cannot
-  approve that state.
+  approve that state. Every rotation of `U` creates a new PAK under `U'`
+  (item 6), so a holder of a retired `U` cannot approve states for the new
+  sealed object.
+- **Epoch authority object (EAO; decision on J's B2, [#1060 issuecomment-7585800032](https://github.com/BaryonOS/BaryonOS/pull/1060#issuecomment-7585800032)).**
+  The counter's write policy cannot name the PAK: a rotation of `U` needs a
+  new PAK with a new name, and C6 forbids both `ObjectChangeAuth` and a
+  redefinition of the index. The write authority is therefore a separate
+  object that survives the rotation. At enrolment the auth service draws a
+  32-byte epoch secret `E` from KEY1 `RANDOM`. The EAO is a keyedHash data
+  object under the SRK with a fixed template (`fixedTPM | fixedParent |
+  userWithAuth | noDA`; `sign`, `decrypt` and `sensitiveDataOrigin` clear;
+  empty data; H confirms the template on swtpm) and the authValue
+  `HKDF-SHA256(salt = enrolment salt, IKM = E, info = "baryon-o2-epoch-v1" ||
+  account id u64 LE)`. `O2SEAL02` carries the EAO public and private area and
+  `E`, sealed with XChaCha20-Poly1305 under `HKDF-SHA256(salt = enrolment
+  salt, IKM = U, info = "baryon-o2-epoch-wrap-v1" || account id u64 LE)`. A
+  rotation of `U` re-seals `E` under `U'` and keeps the EAO, so its name and
+  the counter stay valid. The EAO serves only as the `PolicySecret`
+  authorization of EPOCH_ADVANCE. Consequence: a holder of a retired `U` also
+  knows `E` and can still advance the counter. Advancing only revokes
+  approvals, so this is a denial of service that ends in recovery, never an
+  approval or an unseal. The alternative, a counter re-enrolment at every
+  rotation, was rejected: it needs an NV definition with owner authorization
+  at every rotation, and the old index keeps old approvals valid unless it is
+  first advanced past every old bound.
 - **Sealed object.** As in item 2 of the O2 decision (keyedHash, `fixedTPM |
   fixedParent | adminWithPolicy`, `userWithAuth` clear, `noDA` clear,
   `sensitive.data = U`). Its `authPolicy` is `PolicyAuthorize(keySign =
@@ -78,22 +103,33 @@ administrator holds a protector (no escrow).
   exists for PCR 13 = `P_CLOSED` and one for `P_OPEN`, as in branch A and
   branch B of the O2 decision. Unseal runs `PolicyPCR`, `PolicyNV`,
   `VerifySignature`, `PolicyAuthorize`, `PolicyAuthValue` and then `Unseal`.
+  The auth service computes `approvedPolicy` and `aHash` on the host with
+  `sha2 =0.11.1` (answer to H's question in [#1060 issuecomment-7584751990](https://github.com/BaryonOS/BaryonOS/pull/1060#issuecomment-7584751990): host
+  hash, in production as well). The PAK is unrestricted, so `Sign` takes no
+  hash ticket, and a wrong digest makes `PolicyAuthorize` fail, which fails
+  closed. No `TPM2_Hash` command enters the capability.
 - **Epoch counter.** An NV counter index (`TPM_NT_COUNTER`), readable with an
   empty authValue (`AUTHREAD`) and exempt from dictionary-attack lockout
   (`NO_DA`), incremented only under the policy
-  `PolicySecret(PAK) ∘ PolicyCommandCode(NV_Increment)` (`POLICYWRITE`). An
-  approval bounded by `k` is valid while the counter is at most `k`.
-  Incrementing the counter past `k` revokes that approval permanently. This is
-  the anti-rollback mechanism: an approval for an old trust state, an old blob
-  generation or a revoked configuration stops working once the counter moves
-  on. It also closes residual R-O2-1 (blob rollback after a secret change)
-  without the separate S7 anchor domain. An NV name covers `TPMA_NV_WRITTEN`,
-  which the first `NV_Increment` sets, and reading an unwritten counter
-  fails. Enrolment therefore increments once after defining the counter and
-  before signing the first approval, and approvals use the written name
-  (K note N1). A redefined index gets a different name and starts at the
-  highest value any counter has held, so it cannot roll the epoch back; it
-  can only revoke, which recovery handles.
+  `PolicySecret(EAO) ∘ PolicyCommandCode(NV_Increment)` (`POLICYWRITE`). An
+  approval bounded by `k` is valid while the counter is at most `k`:
+  `PolicyNV` takes `operandB` = `k` as 8 bytes big-endian, offset 0 and
+  `TPM_EO_UNSIGNED_LE`. Incrementing the counter past `k` revokes that
+  approval permanently. This is the anti-rollback mechanism: an approval for
+  an old trust state, an old blob generation, a retired `U` or a revoked
+  configuration stops working once the counter moves on. It also closes
+  residual R-O2-1 (blob rollback after a secret change) without the separate
+  S7 anchor domain. An NV name covers `TPMA_NV_WRITTEN`, which the first
+  `NV_Increment` sets, and reading an unwritten counter fails. Enrolment
+  therefore increments once after defining the counter and before signing
+  the first approval, and approvals use the written name (K note N1). After
+  an undefinition, rollback safety comes only from the TPM rule that a new
+  counter index starts no lower than any counter that has existed on the TPM
+  (B03-REL05 assumption U6, unverified until the swtpm redefinition case);
+  a redefined index can therefore
+  only revoke. Its name is not guaranteed to differ: an identical definition
+  has the same name after its first increment. Recovery compares the name
+  from `NV_ReadPublic` with the recorded one (item 5, "same TPM").
 
 **3. What may be approved (trust-state verification).** The PAK signs only
 after all of the following checks pass. Any failure means no approval.
@@ -102,9 +138,11 @@ after all of the following checks pass. Any failure means no approval.
    section of the signed update manifest, signed under a dedicated
    `trust-state` role of the update-core `TrustPolicy` (threshold), separate
    from the package-signing role. It lists the permitted PCR 7 variable event
-   digests (`SecureBoot` = 1, `PK`, `KEK`, `db`, `dbx`), the permitted
-   authority certificate digest, and the anti-rollback floor (minimum loader,
-   kernel and recovery-image versions). A valid update or package signature
+   digests (`SecureBoot` = 1, `PK`, `KEK`, `db`, `dbx`), the `dbx` entries
+   themselves (so that containment is checked against a signed list, item
+   3.3), the permitted authority certificate digest, the anti-rollback floor
+   (minimum loader, kernel and recovery-image versions) and a sequence number
+   `tss_seq` that only increases (R). A valid update or package signature
    alone never approves a trust state.
 2. **Local prediction.** The device replays its own TCG event log for PCR 7.
    The replay must equal the current PCR 7, otherwise the log is untrusted
@@ -112,49 +150,77 @@ after all of the following checks pass. Any failure means no approval.
    the TSS names, using the TSS digests. Every other event is kept, so
    device-specific firmware events stay correct. For a staged variable update,
    the update payload digests must equal the TSS digests.
-3. **Monotonicity.** `SecureBoot` = 1; the new `dbx` contains the current
-   `dbx` (it never shrinks); the installed versions meet the floor. No
-   approval exists for Secure Boot off, a shrunken `dbx` or a version below
-   the floor.
+3. **Monotonicity.** `SecureBoot` = 1; the new `dbx` contains the reference
+   `dbx` (it never shrinks); the installed versions meet the reference floor.
+   The reference is the TSS at the high-water mark (item 3.5), never the
+   firmware variables, which an attacker with physical access can restore.
+   No approval exists for Secure Boot off, a shrunken `dbx` or a version
+   below the floor.
 4. **Possession of `U`.** This is only possible after a successful unseal in
    the current approved state plus the user secret, or in the trusted recovery
    environment after a valid `RK` (item 5).
+5. **High-water mark (decision on J's B3, [#1060 issuecomment-7585800032](https://github.com/BaryonOS/BaryonOS/pull/1060#issuecomment-7585800032)).**
+   `O2STATE01` records the `tss_seq` and the SHA-256 of the TSS of the newest
+   completed transition (item 4 step 3); enrolment sets it to the TSS it
+   approved. The PAK never signs for a TSS below
+   that mark, also not in recovery. A pending transition does not move the
+   mark, so abandoning it (item 4 step 4) re-approves the state at the mark,
+   under the conditions stated there.
 
 Regular signed updates under the same `db` certificate do not change PCR 7
 or PCR 13. They need no re-sealing.
 
-**4. Power-loss-safe transition.** Domain-2 generation commits (S option A)
-provide atomic multi-record writes. A transition from approved state `S_k` to
-`S_k+1` runs in this order:
+**4. Power-loss-safe transition.** The volume has no atomic multi-record
+write (S-ADR #1056 item 3). Every change to domain 2 is therefore a **set
+write** (item 6): the records of a complete new slot set are committed one by
+one into the free slots, `O2STATE01` last as the publication marker, and the
+old set is then deleted by one promotion. Records that do not change are
+copied byte for byte. A transition from approved state `S_k` to `S_k+1` runs
+in this order:
 
 1. At an unlock in `S_k`, while it holds `U` and before `SUPPLY_SECRET`, the
    auth service verifies the staged TSS. It signs `A_k+1` = (`S_k+1`, counter
-   at most `k+1`) and hands the record to init, which commits a generation
-   that holds `A_k` and `A_k+1` (item 6). A crash before the commit leaves
-   `S_k` unchanged.
-2. R applies the firmware variable update only after that commit is durable.
+   at most `k+1`) and hands the records to init, which writes a set whose
+   `O2APPR01` holds `A_k` and `A_k+1`. A crash before that set is complete
+   leaves `S_k` unchanged.
+2. R applies the firmware variable update only after that set write is
+   complete. Before the reboot, R records durably whether the firmware
+   accepted or rejected the update.
 3. The first successful unseal in `S_k+1` increments the counter to `k+1`.
-   This revokes `A_k`. A later commit removes `A_k`. A crash between the
-   increment and the commit leaves only a dead record, which is removed at the
-   next boot.
-4. If the update fails and `S_k` boots again, `A_k` still works. Abandoning
-   the transition re-signs the current state as `A'_k` with bound `k+2`,
-   commits `A_k` and `A'_k` in place of `A_k+1`, and then increments twice.
-   The counter at `k+1` revokes `A_k`; at `k+2` it revokes `A_k+1`, whose
-   bound is `k+1`. A bound of `k+1` for `A'_k` would leave `A_k+1` valid. A
-   crash at any point leaves `A_k` or `A'_k` usable in `S_k`.
+   This revokes `A_k`. A later set write removes `A_k` and moves the
+   high-water mark to the TSS of `S_k+1`. A crash between the increment and
+   that set write leaves only a dead record, which the cleanup rule below
+   removes.
+4. If `S_k` boots again, `A_k` still works and nothing is re-signed
+   automatically. Abandoning the transition is allowed only if R recorded
+   before the reboot that the firmware rejected the update, and the pending
+   TSS is not stricter than `S_k`: it adds no `dbx` entry and raises no
+   floor. A boot in `S_k` without that record is reported as "update not in
+   effect" (for example after a restore of the firmware variables), and both
+   approvals stay. A pending TSS that adds `dbx` entries or raises a floor is
+   never abandoned in a normal session; only the user, in the trusted
+   recovery environment after a valid `RK`, may abandon it, and the
+   interface states that the device then keeps the older revocation list.
+   An abandonment re-signs the current state as `A'_k` with bound `k+2`,
+   writes a set with `A_k` and `A'_k` in place of `A_k+1`, and then
+   increments twice. The counter at `k+1` revokes `A_k`; at `k+2` it revokes
+   `A_k+1`, whose bound is `k+1`. A bound of `k+1` for `A'_k` would leave
+   `A_k+1` valid. A crash at any point leaves `A_k` or `A'_k` usable in
+   `S_k`.
 
 After every successful unseal, the auth service moves the counter up to the
 highest bound among the live approvals for the booted state and the current
-blob generation, then commits the removal of every approval whose bound is
-below the counter. This single rule finishes step 3, step 4, a secret change
-and the cleanup after a crash between an increment and its commit (host core,
+blob generation. A cleanup set write, after any resume or abort of item 6,
+then drops every approval whose bound is below the counter. This single rule
+finishes step 3, step 4, a secret change, a rotation of `U` (item 6) and the
+cleanup after a crash between an increment and its set write (host core,
 `o2::transition`).
 
-A secret change uses the same order: new blob generation, new approvals with
-bound `k+1`, commit, increment, removal of the old blob. Encryption protection
-is never switched off. At every point at least one approved path or the
-recovery path opens `U`.
+A secret change uses the same order: a set write that stages the new blob
+generation with approvals bounded `k+1`; once that set is complete, the
+increment, which revokes the old blob's approvals; then the promotion, which
+removes the old blob. Encryption protection is never switched off. At every
+point at least one approved path or the recovery path opens `U`.
 
 **5. Recovery key and recovery environment.**
 
@@ -192,108 +258,182 @@ recovery path opens `U`.
   with the label TEST. Only the local console accepts `RK`; there is no
   remote or network entry, and every failed attempt waits two seconds.
 - **What recovery may do.** Recovery may re-approve the current PCR 7 for
-  `P_CLOSED`/`P_OPEN`, only through the full check of item 3, and then move
-  the counter forward. It may set a new user secret, which creates a new blob
-  generation. It may re-enrol on a new TPM: a new SRK, PAK, counter, blob and
-  approvals, using the same `U`. It may replace `RK`: a new protector, full
-  re-entry, commit, then removal of the old protector.
+  `P_CLOSED`/`P_OPEN`, only through the full check of item 3 (with the
+  high-water reference), and then move the counter forward. It may set a new
+  user secret, which creates a new blob generation. It may re-enrol on a new
+  TPM: a new SRK, PAK, EAO, counter, blob and approvals, using the same `U`.
+  It may abandon a pending transition (item 4 step 4). It may replace `RK`:
+  `RK'` is shown and re-entered in full, and a set write commits the new
+  protector and removes the old one. **Replacing is not revoking:** `U`
+  stays the same, so a retained copy of the old `O2RCV01` (a disk image or a
+  backup) still opens `U` with the old `RK`. A suspected compromise of `RK`
+  is routed to revocation only, and U's interface says so.
 - **What recovery never does.** It never approves a state only because `RK`
   was correct. It never restores an older key state or revocation list. It
   never restores NAS sessions or pairing: after a TPM or motherboard
   replacement the device identity is new, and the NAS decides about
-  re-pairing. It never approves a version below the floor. When the counter
-  of the same TPM is above the bound of every approval in the domain-2
-  records, those records are stale (rolled back). Recovery then refuses and
-  reports a rollback. A counter above the recorded epoch alone is not a
-  rollback: a crash between the increment of item 4 step 3 and its commit
-  leaves exactly that, with `A_k+1` still live.
-- **Revoking `RK`** (suspected compromise) rotates `U`. The Key Service
-  re-exports its persistent state under a new `U'`, and every protector is
-  created again through the enrolment path. Copies of an old protector then
-  open only a dead `U`. Bound: this holds against an attacker who reads the
-  raw disk after the rotation only because the volume overwrites freed
-  chunks (S-ADR #1056 item 6, scrub on free), and only on media where an
-  overwrite removes the data (plain virtual disks; SSD wear levelling needs
-  separate hardware evidence). Re-export keeps the existing key material:
-  revocation protects keys created after the rotation, not data that was
-  already exposed together with the old `RK`.
+  re-pairing. It never approves a version below the floor or a TSS below the
+  high-water mark.
+- **Same TPM, TPM changed and rollback.** The TPM is the enrolled one when
+  the SRK name equals `O2SEAL02.srk_name` and `NV_ReadPublic` of the epoch
+  index returns the name recorded in `O2STATE01`. Otherwise the TPM state has
+  changed (replacement, `TPM2_Clear`, an undefined or differently defined
+  index): recovery reports "TPM changed" and offers re-enrolment with `RK`,
+  never a rollback report. On the same TPM, when the counter is above the
+  bound of every approval in the current set, the records are stale (rolled
+  back): recovery refuses and reports a rollback. A counter above the
+  recorded epoch alone is not a rollback: a crash between the increment of
+  item 4 step 3 and its set write leaves exactly that, with `A_k+1` still
+  live. After a rollback report the user can restore the newest disk state
+  or reinstall. Recovery never re-enrols over rolled-back records; reading
+  them with `RK` for an export is a separate U and S item, not decided here.
+- **Recovery during dictionary-attack lockout.** The recovery session uses
+  the `U` it opened with `RK` and never needs the sealed object. Everything
+  else it uses is exempt from lockout: the SRK from the TCG provisioning
+  template, the PAK and the EAO have `noDA` set, and the index has `NO_DA`.
+  A new user secret set during lockout therefore completes (`Create`,
+  `Sign`, `PolicySecret`, `NV_Increment`). The new sealed object (`noDA`
+  clear) unseals only after the lockout ends, and the interface says so.
+- **Revoking `RK`** (suspected compromise) rotates `U` (item 6): a new `U'`,
+  PAK, sealed object and `RK'`, a re-export of the Key Service state under
+  `U'`, and a counter advance that revokes every approval of the old set
+  (decision on J's B1). The old `U` is then **retired**: a restored
+  pre-rotation disk image fails the policy, and recovery reports a rollback.
+  The bounds of this claim:
+  - Re-export keeps the existing key material. Whoever learned the old `U`
+    through the old `RK` keeps every key that existed before the rotation
+    (given a copy of the old export), and so any data written later under
+    those keys. Revocation protects keys created after the rotation.
+  - A holder of the old `U` also knows `E` and can advance the counter: a
+    denial of service that ends in recovery (item 2).
+  - Old copies on disk stay unreadable to a later raw-disk reader only
+    through the scrub of S-ADR #1056 item 6. This is a dependency and stays
+    conditional until S has native evidence. Freed chunks of a request that
+    power loss interrupted stay readable until the first writable mount after
+    UNLOCK finishes the listed scrub. The claim covers the guest-visible
+    image only: host files, qcow2 snapshots, backing files and backups are
+    not covered, and SSD wear levelling needs separate hardware evidence.
 
-**6. Storage (S, domain 2, option A).** Records in domain 2: `O2STATE01`
-(account id, PAK public area, name and `TPM2B_PRIVATE`, counter index and the
-last committed epoch, blob generation, recovery-key ID, PAK salt, and the
-domain-1 key-state revision `d1_revision` this protector set opens); `O2SEAL02` (the replacement for
-`O2SEAL01`: SRK name, blob public and private, salt, generation);
-`O2APPR01` (up to four approvals: `P_CLOSED`/`P_OPEN` × current/next, each
-with its approved policy digest, policyRef and signature); `O2RCV01`. The
-quota counts the current and the pending copy of each, so 8 records. Each
-record is at most 1 KiB. Before UNLOCK, auth and recovery may only read.
-Writes come only from the enrolment, approval, secret-change and recovery
-paths.
+**6. Storage (S, domain 2).** Domain 2 holds two slot sets, A and B, without
+a fixed role. A set has four records, each at most 1 KiB:
+
+- `O2STATE01`: account id, `set_seq`, `d1_revision`, PAK public area, name
+  and `TPM2B_PRIVATE`, enrolment salt, counter index and its recorded name,
+  last committed epoch, blob generation, recovery-key ID, the high-water
+  `tss_seq` and TSS digest (item 3.5), and SHA-256 over the exact encoded
+  `O2SEAL02`, `O2APPR01` and `O2RCV01` of the same set (3 × 32 bytes).
+- `O2SEAL02` (the replacement for `O2SEAL01`): SRK name, blob public and
+  private, salt, generation, EAO public and private, and the sealed `E`.
+- `O2APPR01`: up to four approvals (`P_CLOSED`/`P_OPEN` × current/next), each
+  with its approved policy digest, policyRef and signature.
+- `O2RCV01`.
+
+Before UNLOCK, auth and recovery may only read. Writes come only from the
+enrolment, approval, secret-change, rotation and recovery paths.
 
 S conditions (S-ADR [#1056](https://github.com/BaryonOS/BaryonOS/pull/1056),
-accepted): domain 2 keeps no history, because the current and pending copies
-already hold the previous generation. It has a reserved pool of 12 chunks (8
-committed plus 4 for the copy-on-write replacements of one commit), so
-`CHUNKS` grows from 64 to 76 and there is no spare record (`PER_DOMAIN = 8`).
-Init is the only writer, after T5f-2; the auth service and the recovery
-image hand finished records to init. Before UNLOCK, T5f-1 widens read-only to
-domains 1 and 2. Every generation commit holds at most `TRANSACT_MAX = 4`
-records:
+pinned at `d5ac57d991`): domain 2 keeps no history; it has a reserved pool of
+12 chunks (8 committed plus 4 spare), so `CHUNKS` grows from 64 to 76, and
+`PER_DOMAIN = 8` leaves no spare record. Init is the only writer, after
+T5f-2; the auth service and the recovery image hand finished records to
+init. Before UNLOCK, T5f-1 widens read-only to domains 1 and 2. The domain-2
+layout exists only on a newly provisioned keystate volume with a new layout
+version. An existing two-domain volume mounts as before and O2 stays
+unavailable on it (fail closed); this ADR claims O2 for no existing volume.
+Their migration is a separate S item.
 
-| Step | Records in one domain-2 commit |
+- **Set write.** Each record of a new set is one COMMIT of a new object into
+  a free slot; `O2STATE01` is written last and publishes the set. A set is
+  complete only if its `O2STATE01` exists and the three digests match its
+  other records. The digests give integrity and completeness only;
+  authenticity stays with AEAD and the TPM policy. `set_seq` is one above
+  the current set's. Promotion is one TRANSACT of four `SUB_DELETE`s of the
+  old set (no copy-on-write chunk, within `TRANSACT_MAX = 4`).
+- **`d1_revision`** is the content revision of the domain-1 key-state export
+  the set opens (`Version.revision`; PURGE and META leave it unchanged). Init
+  reads it after the first record of the set is staged, when domain 1 is
+  frozen. A rotation writes `r+1`, where `r` is the revision of the
+  domain-1 key-state object at that point; its COMMIT expects `r` and yields
+  content revision `r+1`.
+- **Selection** (pre-UNLOCK, read-only). Incomplete sets are ignored. With
+  one complete set, it is current. With two, the newer one (higher
+  `set_seq`) is current only if its `d1_revision` equals the current content
+  revision; otherwise the older one is. AEAD and the TPM policy stay the
+  authenticity check: a failure goes to recovery, and the other set is never
+  tried.
+- **Resume or abort** (on the first writable mount after UNLOCK, before any
+  other domain-1 or domain-2 write; the pre-UNLOCK mount does neither). An
+  incomplete set is deleted. With two complete sets, a current newer set is
+  resumed (the PURGE if the domain-1 history is not empty, then the
+  promotion); a newer set that is not current is deleted.
+- **Freeze.** While two sets exist, complete or being staged, every other
+  write is refused with `Busy` and no state change: in domain 1 every
+  key-state write except a rotation's own export, and in domain 2 every
+  write except the staging, promotion or deletion of the set in progress.
+  The cleanup set write of item 4 therefore waits for the resume or abort.
+
+| Change | Records that differ in the new set |
 |---|---|
-| Item 4, step 1 (approval of `S_k+1`) | `O2APPR01` (1) |
-| Item 4, step 3 (removal of `A_k`, epoch `k+1`) | `O2APPR01`, `O2STATE01` (2) |
-| Item 4, step 4 (abandoned transition) | `O2APPR01`, `O2STATE01` (2) |
-| Secret change | `O2SEAL02`, `O2APPR01`, `O2STATE01` (3); the old blob is removed in a later commit (at most 2) |
-| Recovery re-enrolment on a new TPM | `O2STATE01`, `O2SEAL02`, `O2APPR01` (3); `O2RCV01` unchanged |
-| `RK` replacement | new `O2RCV01`, `O2STATE01` (2); the old protector is removed in a later commit (at most 2) |
-| `RK` revocation (rotation of `U`) | all four records (4) |
+| Item 4 step 1 (approval of `S_k+1`) | `O2APPR01`, `O2STATE01` |
+| Item 4 cleanup and abandonment | `O2APPR01`, `O2STATE01` |
+| Secret change | `O2SEAL02`, `O2APPR01`, `O2STATE01` |
+| Recovery re-enrolment on a new TPM | `O2SEAL02`, `O2APPR01`, `O2STATE01` |
+| `RK` replacement | `O2RCV01`, `O2STATE01` |
+| Rotation of `U` | all four |
 
-The rotation of `U` also re-exports the domain-1 state, which is a separate
-one-domain commit. The records live in two slot sets A and B without a fixed
-role. The order (agreed with S, #1056 at `303d042949`) keeps one committed
-protector set that opens the committed domain-1 state at every point:
+Every set write is four COMMITs (8 of 12 chunks in use while two sets exist)
+and one promotion.
 
-1. One domain-2 commit writes the four new records, sealing `U'`, into the
-   free slot set; their `O2STATE01.d1_revision` is the current domain-1
-   revision `r` plus one.
-2. One domain-1 COMMIT of the export under `U'` with expected revision
-   `r+1`. `Stale` aborts the rotation, and the new set is deleted.
-3. A PURGE of the domain-1 key-state history.
-4. Promotion: one domain-2 commit of four `SUB_DELETE`s of the old set.
+**Rotation of `U`** (revocation of `RK`, item 5). It starts only when no
+transition of item 4 is pending. Before the first write, `RK'` is shown and
+re-entered in full; a mismatch writes nothing. The order (agreed with S on
+#1056) keeps one current set that opens the committed domain-1 state at every
+point:
 
-A resumed step 4 first runs the PURGE if the domain-1 history is not empty.
-While two sets exist, the only domain-1 key-state COMMIT accepted is the
-rotation's own `r+1` export (anything else: `Busy`), and a boot that finds two
-sets resumes or aborts the rotation before any other domain-1 write.
-Selection: with one set present, that set is current; with two, the newer set
-is current only if its `d1_revision` equals the current domain-1 revision,
-otherwise the older. AEAD stays the authenticity check; a failure goes to
-recovery and the other set is never tried. Freed chunks are scrubbed (S-ADR
-item 6).
+1. Stage the new set: a new PAK and sealed object under `U'`, approvals of
+   the current trust state signed by the new PAK with bound `k+1`, `O2RCV01`
+   under `RK'`, the EAO kept and `E` re-sealed under `U'`, and
+   `d1_revision = r+1`; `O2STATE01` last.
+2. One domain-1 COMMIT of the export under `U'` with expected revision `r`;
+   the committed version has content revision `r+1`. `Stale` aborts the
+   rotation, and the new set is deleted.
+3. EPOCH_ADVANCE to `k+1`, which revokes every approval of the old set
+   (bound `k`). A boot that later finds only the old set fails the policy,
+   and recovery reports a rollback.
+4. A PURGE of the domain-1 key-state history.
+5. Promotion.
+
+After a power loss following step 2, the new set is current: the next unseal
+advances the counter (rule of item 4) and the first writable mount after
+UNLOCK runs steps 4 and 5. Residual: until that unseal, a restored
+pre-rotation image still unlocks.
 
 **7. Kernel capability (K).** The kernel-composed O2 capability of the AUTH
 slot gains `APPROVE` (`Sign` with the PAK over a 32-byte digest, using an
-authValue derived from `U`), `EPOCH_READ` and `EPOCH_ADVANCE`. The ENROL right
-additionally covers creating the PAK and defining the counter. `UNSEAL` uses
-the `PolicyAuthorize` sequence of item 2. The recovery principal gets the same
+authValue derived from `U`), `EPOCH_READ` and `EPOCH_ADVANCE` (with the EAO
+as the `PolicySecret` authorization). The ENROL right additionally covers
+creating the PAK and the EAO and defining the counter. `UNSEAL` uses the
+`PolicyAuthorize` sequence of item 2. The recovery principal gets the same
 capability with ENROL. No other principal gets any part of it. There is no
 hierarchy change, no clear, no PCR extend and no NV write other than the
 epoch increment.
 
 K conditions ([#1060 issuecomment-7583097673](https://github.com/BaryonOS/BaryonOS/pull/1060#issuecomment-7583097673), accepted; C2–C9 are the
-acceptance criteria of the kernel side):
+acceptance criteria of the kernel side; the deltas marked *EAO* follow J's B2
+and need K's GO):
 
 - **C2** Typed requests only: APPROVE → `Sign`; EPOCH_READ → counter read;
-  EPOCH_ADVANCE → `PolicySecret`, `PolicyCommandCode(NV_Increment)`,
+  EPOCH_ADVANCE → `PolicySecret` (EAO), `PolicyCommandCode(NV_Increment)`,
   `NV_Increment`; UNSEAL adds `PolicyNV`, `VerifySignature` and
-  `PolicyAuthorize`. The principal never chooses a command code.
+  `PolicyAuthorize`. The principal never chooses a command code. *(EAO)*
 - **C3** `Sign` and `VerifySignature` only on a handle the same principal
   loaded from the PAK template in this boot; a digest of exactly 32 bytes,
-  ECDSA with SHA-256 and a NULL `TPM_ST_CHECKHASH` ticket.
-- **C4** Two fixed `Create` templates under ENROL (the sealed object and the
-  PAK). The principal supplies only the authValue and the sensitive data.
+  ECDSA with SHA-256 and a NULL `TPM_ST_HASHCHECK` ticket. The EAO handle is
+  accepted only as the `PolicySecret` authorization inside EPOCH_ADVANCE;
+  `Sign`, `Unseal` or any other use of it is refused. *(EAO)*
+- **C4** Three fixed `Create` templates under ENROL (the sealed object, the
+  PAK and the EAO). The principal supplies only the authValue and the
+  sensitive data. *(EAO)*
 - **C5** One constant epoch index in the owner range. Its definition is a
   separate typed variant with exactly `TPM_NT_COUNTER | AUTHREAD |
   POLICYWRITE | NO_DA`; the existing `NvDefineCounter` template is not
@@ -305,8 +445,9 @@ acceptance criteria of the kernel side):
   it, a lockout caused by wrong user secrets would also block the epoch read
   and every `PolicyNV`, so recovery could not run its rollback check. The
   index authValue is empty, so dictionary-attack protection adds nothing
-  there. `PolicyNV` itself was not measured; that it behaves the same is an
-  inference. This needs K's GO, as for the rest of C5.
+  there. H measured `PolicyNV` during lockout as well ([#1060 issuecomment-7584751990](https://github.com/BaryonOS/BaryonOS/pull/1060#issuecomment-7584751990),
+  #1080): with `NO_DA` set it succeeds, without it the TPM returns
+  `TPM_RC_LOCKOUT`. This needs K's GO, as for the rest of C5.
 - **C6** The deny list is unchanged except for the increment: no hierarchy,
   clear, dictionary-attack reset, PCR, `EvictControl`, `ObjectChangeAuth`,
   `Duplicate`, `Import` or other NV commands. No OS path extends PCR 13;
@@ -314,12 +455,14 @@ acceptance criteria of the kernel side):
 - **C7** One holder per boot: the AUTH slot in a normal boot; only the
   recovery principal, with ENROL, in the boot the loader marked with
   `P_RECOVERY`. No boot has both.
-- **C8** The PAK authValue is never logged or printed, and the kernel
-  zeroises command and response buffers after each transaction.
+- **C8** The PAK and EAO authValues and `E` are never logged or printed, and
+  the kernel zeroises command and response buffers after each transaction.
+  *(EAO)*
 - **C9** Kernel-core negatives without TPM traffic: `Sign` on the SRK, the
-  sealed object or an unloaded handle; a 31- or 33-byte digest or another
-  scheme; any other NV index; every C6 command; any O2 request from a
-  principal other than the boot's holder. All are refused.
+  sealed object, the EAO or an unloaded handle; `PolicySecret` on the EAO
+  outside EPOCH_ADVANCE; a 31- or 33-byte digest or another scheme; any other
+  NV index; every C6 command; any O2 request from a principal other than the
+  boot's holder. All are refused. *(EAO)*
 
 **8. TPM 2.0 as the production backend (owner decision 10).** The project
 owner confirmed TPM 2.0 as the intended production backend of the TPM
@@ -347,7 +490,7 @@ items 1 and 5 and the automatic re-sealing on authorized updates of items
   hardware (item 8 of the O2 decision) are not relaxed for any device,
   backend or profile.
 - **Session composition (H and B, 10 December).** On the vTPM path (C6 and
-  swtpm evidence) the unseal and the PAK uses run in a password session
+  swtpm evidence) the unseal and the PAK and EAO uses run in a password session
   (`PolicyPassword`, which gives the same policy digest as
   `PolicyAuthValue`), labelled TEST. This is the interim path of H's O2 codec
   ([#1070](https://github.com/BaryonOS/BaryonOS/pull/1070)). Before U13b the
@@ -359,7 +502,8 @@ items 1 and 5 and the automatic re-sealing on authorized updates of items
   command variants with a caller-supplied nonce and HMAC, and a response-HMAC
   check that returns nonceTPM and the rpHash inputs. This is final once K
   agrees the kernel–auth-service interface. A hardware profile refuses a
-  password session for any use of `U`'s authValue or the PAK authValue.
+  password session for any use of `U`'s authValue, the PAK authValue or the EAO
+  authValue.
 - **Test scope.** Native evidence stays QEMU with swtpm. The decision permits
   no test on the project owner's physical TPM. Physical-TPM evidence needs a
   separately approved hardware package.
@@ -370,7 +514,7 @@ items 1 and 5 and the automatic re-sealing on authorized updates of items
 |---|---|
 | Regular signed update, same `db` certificate | PCR 7 unchanged; unlock works; no re-seal |
 | `db`/`dbx` update with a valid TSS | Pre-approval, reboot, unlock in the new state; counter moves; old state then fails |
-| Key revocation in `dbx` | As above; booting the revoked loader is refused by firmware; rollback of `dbx` fails closed |
+| Key revocation in `dbx` | As above; booting the revoked loader is refused by firmware; the old `dbx` is never re-approved (high-water mark; see the firmware-variable restore case) |
 | Unexpected PCR 7 change, no TSS | Policy failure → UNAVAILABLE, no user failure counted; recovery offered |
 | Secure Boot disabled | No approval; recovery refuses until Secure Boot is enforcing |
 | Invalid or revoked update/TSS signature | No approval; state unchanged |
@@ -384,9 +528,22 @@ items 1 and 5 and the automatic re-sealing on authorized updates of items
 | Dictionary-attack lockout after wrong user secrets | Unseal fails with `TPM_RC_LOCKOUT`; the epoch read and `PolicyNV` still work (`NO_DA`), so recovery can run its rollback check |
 | Abandoned transition (item 4 step 4), power loss after each step | `A_k` or `A'_k` unlocks `S_k`; after both increments `A_k+1` fails in `S_k+1` |
 | Crash between the step-3 increment and its commit | Next unlock in `S_k+1` succeeds with `A_k+1`; cleanup removes `A_k`; no rollback is reported |
-| Rotation of `U`, power loss after each step (1–4) | One protector set opens the committed domain-1 state; selection by `d1_revision`; no AEAD trial of the other set |
+| Rotation of `U`, power loss after each step (1–5) | One set opens the committed domain-1 state; selection by `set_seq` and `d1_revision`; no AEAD trial of the other set |
 | Domain-1 key-state write other than the rotation's `r+1` export while two sets exist | `Busy`, no state change |
-| Raw image read after promotion, PURGE or a secret change | Freed chunks, including the old `O2RCV01`, `O2SEAL02` and domain-1 exports, read as zeros |
+| Raw image read after promotion, PURGE or a secret change | Freed chunks, including the old `O2RCV01`, `O2SEAL02` and domain-1 exports, read as zeros (conditional on S's scrub evidence) |
+| Rotation of `U`, then the pre-rotation disk image restored | Policy failure (counter `k+1` above every old bound); recovery reports a rollback |
+| Firmware variables restored before the first unlock in `S_k+1` | `A_k` unlocks `S_k`, reported as "update not in effect"; no abandonment; `A_k+1` stays; once `S_k+1` has completed, neither a normal session nor recovery re-approves the old `dbx` |
+| Abandonment without an R-recorded rejection, or of a TSS that adds `dbx` entries | Refused in a normal session; a stricter TSS is abandoned only in recovery |
+| TSS below the high-water mark | No approval, also in recovery |
+| Counter advanced by a holder of a retired `U` (old `E`) | Approvals revoked, recovery offered; no approval and no unseal |
+| Dictionary-attack lockout, then a new user secret in recovery | `Create`, `Sign`, `PolicySecret` and `NV_Increment` succeed; the new blob unseals after the lockout ends |
+| `TPM2_Clear` | `Load` fails; "TPM changed"; re-enrolment with `RK`; no rollback report |
+| Epoch index undefined, then redefined identically or differently (empty ownerAuth) | Identical: the counter starts no lower, no rollback; different: name mismatch, "TPM changed", re-enrolment |
+| `RK` replaced, raw image read | The old `O2RCV01` chunk reads as zeros (scrub dependency) |
+| Power loss between a free and its scrub | The pre-UNLOCK mount keeps the listed chunks reserved; the first writable mount after UNLOCK scrubs them before any write |
+| Crash while staging a set; a digest mismatch in a set | Set ignored before UNLOCK, deleted on the first writable mount; the previous set stays current |
+| Domain-2 write other than the set in progress while two sets exist | `Busy`, no state change |
+| Existing two-domain volume | O2 unavailable, fail closed |
 | Canary | `U`, `RK` and the user secret never appear in serial output, logs or evidence |
 
 Cases that need Secure Boot enforcing run on the B04-pinned secboot OVMF pair.
@@ -399,19 +556,25 @@ separate runner profile or are reported as not established.
 - **B:** this ADR (draft PR, 10 Dec). Host core: record codecs, `RK`
   encoding and check, recovery protector, trust-state verification, and the
   transition state machine over a TPM trait with power-loss injection at every
-  step. Draft Sat 12 Dec 18:00Z.
+  step. The first slice ([#1085](https://github.com/BaryonOS/BaryonOS/pull/1085))
+  takes this head's record changes: `set_seq`, the three set digests, the
+  index name and the high-water mark in `O2STATE01`; the EAO and the sealed
+  `E` in `O2SEAL02`; the session rule for the EAO. Draft Sat 12 Dec 18:00Z.
 - **H:** codec for `PolicyAuthorize`, `VerifySignature`, `Sign`, `PolicyNV`,
   `PolicySecret`, `PolicyCommandCode`, `NV_DefineSpace` (counter),
-  `NV_Increment` and `NV_Read`. Most NV and policy commands already exist in
-  `drivers/tpm-crb/src/codec.rs`; new are `PolicyAuthorize`,
-  `VerifySignature`, `Sign` with an unrestricted P-256 key and `PolicyNV`
-  with `TPM_EO_UNSIGNED_LE`. Targets, not commitments: host codec and tests
-  Fri 11 Dec 12:00Z, swtpm round trip Fri 16:00Z. B gives H the exact
-  interfaces before Fri 11 Dec 06:00Z.
-- **K:** capability extension of item 7. It starts about one working day after
-  H's codec head, as for the O2 kernel side.
-- **R:** the TSS section and the `trust-state` role in update-core; ordering of
-  the variable update after the approval commit; the recovery boot entry with
+  `NV_Increment` and `NV_Read`, and the EAO `Create` template. Most NV and
+  policy commands already exist in `drivers/tpm-crb/src/codec.rs`; new are
+  `PolicyAuthorize`, `VerifySignature`, `Sign` with an unrestricted P-256
+  key and `PolicyNV` with `TPM_EO_UNSIGNED_LE`. No `TPM2_Hash`: the hashes
+  are computed on the host (item 2). Targets, not commitments: host codec
+  and tests Fri 11 Dec 12:00Z, swtpm round trip Fri 16:00Z. B gives H the
+  exact interfaces before Fri 11 Dec 06:00Z.
+- **K:** capability extension of item 7, including the EAO deltas. It starts
+  about one working day after H's codec head, as for the O2 kernel side.
+- **R:** the TSS section (with `tss_seq` and the `dbx` entry list) and the
+  `trust-state` role in update-core; ordering of the variable update after
+  the approval set write, and a durable record, before the reboot, of
+  whether the firmware accepted it; the recovery boot entry with
   `P_RECOVERY`.
 - **S:** domain-2 records and quota of item 6 in the S-ADR that B reviews.
 - **U:** `RK` display and full re-entry at installation; unlock-failure texts;
@@ -424,8 +587,8 @@ FR-S02 row stays open (#503 issuecomment-7552679020).
 **Open items (registered, not decided here):** defining the counter in
 HAUTH profiles, where the OS has no ownerAuth (the loader phase, H and K; the
 question is with the project owner through the PR guard, and item 2 follows
-the answer). After C1 the PAK needs no ownerAuth. If the increment policy
-contains the PAK name, a loader-phase definition needs a two-boot enrolment
+the answer). After C1 the PAK and the EAO need no ownerAuth. The increment
+policy contains the EAO name, so a loader-phase definition needs a two-boot enrolment
 or an equivalent (K note N2); a wrong recorded name only yields an index
 that no approval matches, which fails closed; detecting a complete disk rollback after a TPM
 replacement, which needs the rollback anchor of ENCRYPTED-OBJECT-STORAGE.md §9; salted sessions on
