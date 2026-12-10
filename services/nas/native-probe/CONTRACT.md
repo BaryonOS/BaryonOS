@@ -152,6 +152,17 @@ NAS or volume authority.
 Opcodes: 1 Invite, 2 Accept, 3 Open, 4 Stage, 5 Commit, 6 Read, 7 Usage,
 8 SetQuota, 9 Revoke, 10 Evict, 11 Shutdown, 12 UsageAt, 13 Close, 14 Cancel,
 15 Head.
+
+Status meaning after a namespace purge (#943; native-core `purge`): a
+`NotFound` reply for an id that was valid before means that the namespace was
+withdrawn and purged. Withdrawing a namespace is `Evict` followed by `purge`;
+`purge` is not a wire opcode and is accepted only for an `Evicted` row.
+`Denied` means the caller has no authority for the request. `Conflict` means an
+authorized caller hit a state precondition, such as `purge` on a row that is
+not `Evicted`. A client shows a known share that answers `NotFound` as
+withdrawn by the NAS administrator; none of these replies grants or restores a
+right.
+
 The parser also checks **unused fields per opcode**, token form,
 reply form and empty error replies. Session decoding grants no rights:
 the core re-checks caller, live handle, namespace and epoch.
