@@ -1612,3 +1612,115 @@ fn history_prefix_stale_revision_or_busy_upload_preserves_output() {
         })
     });
 }
+
+mod save_portal {
+    use super::*;
+    use nieuw_os_document_session::save_portal::{store, Body, CollectError, Outcome};
+
+    fn portal_editor<'a>(
+        host: &Rc<RefCell<Host>>,
+        mode: EditMode,
+        d: &'a mut [u8],
+        o: &'a mut [u8],
+        s: &'a mut [u8],
+    ) -> DocumentSession<'a, Port> {
+        editor(
+            host,
+            mode,
+            Buffers {
+                draft: d,
+                original: o,
+                staging: s,
+            },
+        )
+    }
+
+    #[test]
+    fn body_refuses_oversize_and_wipes_on_abort() {
+        let mut storage = [0xaa; 4];
+        let mut body = Body::new(&mut storage);
+        assert_eq!(body.write(b"x"), Err(CollectError::NotStarted));
+        assert_eq!(body.begin(Some(5)), Err(CollectError::TooLarge));
+        body.begin(None).unwrap();
+        body.write(b"abc").unwrap();
+        assert_eq!(body.contents(), b"abc");
+        assert_eq!(body.write(b"de"), Err(CollectError::TooLarge));
+        assert_eq!(body.contents(), b"");
+        assert_eq!(body.write(b"d"), Err(CollectError::NotStarted));
+        assert_eq!(storage, [0, 0, 0, 0xaa]);
+    }
+
+    #[test]
+    fn creates_once_and_never_overwrites_an_occupied_slot() {
+        run(|| {
+            let host = Host::new();
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut e = portal_editor(&host, EditMode::ReadWrite, &mut d, &mut o, &mut s);
+            assert_eq!(
+                store(&mut e, 0, b"page.html", b"<p>hi</p>"),
+                Outcome::Saved { revision: 1 }
+            );
+            assert_eq!(store(&mut e, 0, b"page.html", b"other"), Outcome::Failed);
+            e.discard_changes().ok();
+            e.open(0).unwrap();
+            assert_eq!(e.draft().unwrap().contents, b"<p>hi</p>");
+            assert_eq!(host.borrow().service.table().entries[0].revision, 1);
+        });
+    }
+
+    #[test]
+    fn quota_exhaustion_is_failed_and_stores_nothing() {
+        run(|| {
+            let host = Host::new();
+            let full = vec![7u8; volume_core::MAX_LENGTH];
+            let (mut d, mut o, mut s) = (full.clone(), full.clone(), full.clone());
+            let mut e = portal_editor(&host, EditMode::ReadWrite, &mut d, &mut o, &mut s);
+            let mut outcomes = Vec::new();
+            for object in 0..PER_DOMAIN as u64 {
+                let outcome = store(&mut e, object, b"big", &full);
+                outcomes.push(outcome);
+                if outcome == Outcome::Failed {
+                    break;
+                }
+                e.discard_changes().ok();
+            }
+            let failed = outcomes.len() - 1;
+            // QUOTA = 40 chunks holds two 16-chunk objects per domain.
+            assert_eq!(failed, 2);
+            assert_eq!(outcomes.last(), Some(&Outcome::Failed));
+            assert!(outcomes[..failed]
+                .iter()
+                .all(|o| matches!(o, Outcome::Saved { .. })));
+            assert!(!host.borrow().service.table().entries[failed].present);
+        });
+    }
+
+    #[test]
+    fn read_only_or_revoked_endpoint_is_unavailable() {
+        run(|| {
+            let host = Host::new();
+            let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+            let mut e = portal_editor(&host, EditMode::ReadOnly, &mut d, &mut o, &mut s);
+            assert_eq!(store(&mut e, 0, b"f", b"body"), Outcome::Unavailable);
+            drop(e);
+            let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+            let mut e = portal_editor(&host, EditMode::ReadWrite, &mut d, &mut o, &mut s);
+            let root = host.borrow().request_root;
+            host.borrow_mut().engine.revoke(2, root).unwrap();
+            assert_eq!(store(&mut e, 0, b"f", b"body"), Outcome::Unavailable);
+            assert!(!host.borrow().service.table().entries[0].present);
+        });
+    }
+
+    #[test]
+    fn lost_commit_reply_is_failed_never_saved() {
+        run(|| {
+            let host = Host::new();
+            let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+            let mut e = portal_editor(&host, EditMode::ReadWrite, &mut d, &mut o, &mut s);
+            host.borrow_mut().fault = Fault::DropCommit;
+            assert_eq!(store(&mut e, 0, b"f", b"body"), Outcome::Failed);
+            assert!(e.is_uncertain());
+        });
+    }
+}
