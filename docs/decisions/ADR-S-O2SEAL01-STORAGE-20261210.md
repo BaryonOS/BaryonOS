@@ -77,9 +77,12 @@ under the existing T5f-1 read-only grant and written only by init.
      and completeness only; authenticity stays with AEAD and the TPM policy.
    - A set is complete only if its `O2STATE01` exists and the three other
      slots hold records whose digests all match. An incomplete set is never
-     used: before anything else, a boot or a new rotation deletes it (one
-     TRANSACT of at most 4 `SUB_DELETE`s). A crash during staging therefore
-     leaves the previous complete set in force.
+     used. The read-only pre-UNLOCK mount (T5f-1) ignores it and selects
+     among complete sets only; its slots stay occupied, so no new rotation
+     can start. On the first writable mount after UNLOCK (T5f-2), init
+     deletes it before any other domain-2 write (one TRANSACT of at most 4
+     `SUB_DELETE`s). A crash during staging therefore leaves the previous
+     complete set in force.
    - Each single COMMIT and each TRANSACT is the existing one-domain atomic
      patch (every precondition checked before one table write, the new table
      copy published after the barrier), so every step leaves either its
@@ -107,7 +110,8 @@ under the existing T5f-1 read-only grant and written only by init.
    empty. While two sets exist (complete or being staged), the only domain-1
    COMMIT the service accepts for the key-state object is the rotation's
    export; any other domain-1 key-state write is refused (`Busy`, no state
-   change). A boot with two sets resumes or aborts the rotation before any
+   change). A boot with two sets selects as above before UNLOCK, and resumes or aborts
+   the rotation on the first writable mount after UNLOCK, before any
    other domain-1 write.
 4. **Access.**
    - Read before UNLOCK: the T5f-1 service-enforced domain limit widens from
@@ -171,7 +175,7 @@ under the existing T5f-1 read-only grant and written only by init.
 | App, guest or NAS ingress names domain 2 | `Access`, no state change, counted |
 | Write to domain 2 before T5f-2 | refused (read-only grant) |
 | Domain 0 full, then re-seal commit to domain 2 | succeeds (reserved chunks) |
-| Crash while staging a new set (before or after some records, before `O2STATE01`) | previous complete set stays current; the incomplete set is deleted before any other domain-2 write |
+| Crash while staging a new set (before or after some records, before `O2STATE01`) | pre-UNLOCK read-only mount ignores the incomplete set and uses the previous complete set; the first writable mount after UNLOCK deletes it before any other domain-2 write |
 | `O2STATE01` present but another record's digest differs | set incomplete, never used, deleted |
 | Crash after the PURGE (step 3), before promotion | object revision moved, content revision unchanged; the new set is selected and step 4 resumes |
 | Domain-1 export committed, then META on the key-state object | content revision unchanged; selection unchanged |
