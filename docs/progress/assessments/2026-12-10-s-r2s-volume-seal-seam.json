@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "553cf13db82ef322dbe4e4bed81c369f269d9579",
+  "assessment_basis": "parent_commit",
+  "branch": "s/r2s-volume-seam",
+  "task": "B02 R2-S host seam: volume_core::seal seals and opens object revisions through an S-owned KEY1 transport on keyring_core::volume",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The non-default volume-core feature seal adds a Key1 transport trait (one 256-byte request and reply) and the FR-B02V write path (KEY1 RANDOM, SealingDek per revision, per-chunk seal of 4056 plaintext bytes per 4 KiB chunk, SEAL_RECORD wrap, 88-byte DekBlob) and read path (UNSEAL_RECORD, open_object after every chunk verified, fail closed while the Key Service is not ready). Five host tests drive the real keyring dispatchers. Measured on x86_64-unknown-none: linking the seal path into volume-service raises .text from 50,549 to 68,531 bytes at opt-level s (67,795 at z), above the 65,536-byte app text bound, so the native wiring needs a layout or scope decision. The service does not call the module yet; there is no native evidence and B02 stays open.",
+  "criteria": [
+    "B02"
+  ]
+}
