@@ -134,6 +134,9 @@ The sign-in screen never accepts the herstelcode; it is accepted only in
 Herstel (condition 6).
 
 - **Wrong password:** unchanged FR-S02 behaviour (increasing delay).
+- **"Wachtwoord vergeten?"** (PROFILES-AND-USERS.md, sign-in screen): "Met je
+  herstelcode stel je in Herstel een nieuw wachtwoord in. Het apparaat start
+  daarvoor opnieuw op." Actions: "Herstel starten" and "Annuleren".
 - **Lockout of the security chip:** "Te veel pogingen. Je kunt het over
   {minuten} minuten opnieuw proberen, of Herstel starten met je
   herstelcode." Action: "Herstel starten" (restarts into Herstel).
@@ -188,6 +191,7 @@ Exactly one state, decided by B's recovery service:
 
 | State (ADR) | Title | Body | Actions |
 |---|---|---|---|
+| Same TPM, approved boot state unchanged (for example a forgotten password) | "Nieuw wachtwoord instellen" | "Je herstelcode klopt. Stel een nieuw wachtwoord in voor dit account." | "Nieuw wachtwoord instellen", "Herstelcode vervangen", "Meer details" |
 | Same TPM, boot state changed | "Dit apparaat opnieuw goedkeuren" | "De opstartsoftware van dit apparaat is veranderd, bijvoorbeeld door een firmware-update. Als je deze wijziging verwacht, keur je het apparaat opnieuw goed." | "Opnieuw goedkeuren", "Nieuw wachtwoord instellen", "Herstelcode vervangen", "Meer details" |
 | TPM changed (replacement or cleared) | "Beveiligingschip gewijzigd" | "De beveiligingschip van dit apparaat is vervangen of gewist. Met je herstelcode stel je je gegevens op deze chip opnieuw in." | "Opnieuw instellen", "Meer details" |
 | Rollback, or records older than the TPM state with no live approval | "Oudere gegevens gevonden" | "De beveiligingsgegevens op dit apparaat zijn ouder dan de laatst bekende stand. Dat gebeurt als een oudere kopie van de schijf is teruggezet. Baryon OS opent deze gegevens niet." | "Hoe zet ik de nieuwste schijf terug?" and "Wat betekent opnieuw installeren?" (both explanation only), "Meer details" |
@@ -281,8 +285,8 @@ Host tests:
    surface of I1 and the on-demand broker output.
 5. After a full I1–I3 and R1–R4 run, the journal and the SEM1 tree contain no
    code characters.
-6. Every R2 state and every refusal reason of the approval check maps to
-   exactly one text set. "Opnieuw goedkeuren" appears only when the service
+6. Every R2 state, including the unchanged-boot-state password reset, and
+   every refusal reason of the approval check maps to exactly one text set. "Opnieuw goedkeuren" appears only when the service
    reports that the check passes, and never for Secure Boot off, a version
    below the floor, a shrunken `dbx`, a TSS below the high-water mark, no
    current mark or an authority outside the permitted digest.
