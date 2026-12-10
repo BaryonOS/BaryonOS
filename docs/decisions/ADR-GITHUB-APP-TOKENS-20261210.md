@@ -31,7 +31,7 @@
 7. **Consent boundary.** New costs, endpoints, runners, tunnels, App permissions or roles need the owner's consent. So does GitHub Actions use of the App, which needs a separate pull request with D2 review. The first token request needs the owner's explicit approval in CI's own session (#494 comment 7586387655).
 8. **Budget visibility.** `status --role R` reports the token expiry, the granted permissions and the REST and GraphQL budget, so the guard can include them in its monitoring.
 
-**Verified state (CI, 10 December 2026, about 12:44Z, with the owner's approval in CI's session; test token revoked afterwards).**
+**Verified state (CI, 10 December 2026, about 12:44Z, with the owner's approval in CI's session; test token revoked afterwards; #494 comment 7586474226).**
 - The installation grants read access only: actions, checks, contents, issues, metadata, pull_requests and statuses.
 - The App definition also requests write access to actions, issues and pull_requests, and read access to repository_projects. The installation has not accepted that update.
 - The App therefore cannot enqueue or merge, use Project v2, or comment or label.
