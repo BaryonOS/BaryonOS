@@ -78,6 +78,7 @@ REQUIRED_PRESERVATION_CALLS = frozenset({
     ("net-broker-quality.yml", "native-network-slirp-faults", "Preserve compact evidence and report archive availability"),
     ("process-management.yml", "k05-native-supervisor", "Preserve compact evidence and report archive availability"),
     ("signed-updates.yml", "b03-native-update", "Preserve compact evidence and report archive availability"),
+    ("signed-updates.yml", "b04-secure-boot-test", "Preserve B04 secure-boot reports"),
     ("storage-resilience.yml", "s08", "Preserve compact evidence and report archive availability"),
     ("volume-acceptance.yml", "m6e", "Preserve compact evidence and report archive availability"),
     ("windows-qemu-test-version.yml", "package-and-verify", "Preserve compact evidence and report archive availability"),
