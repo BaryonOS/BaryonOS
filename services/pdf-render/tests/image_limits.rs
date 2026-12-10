@@ -245,3 +245,29 @@ fn an_image_axis_beyond_u16_is_refused_and_counted() {
     );
     assert_eq!(wide(65535), Refusals::default());
 }
+
+#[test]
+fn raw_image_data_is_narrowed_before_it_is_copied() {
+    // Codex P2 r4876043179: an unfiltered 1×1 8-bit image with 16 MiB of raw data. No
+    // filter stage bounds it, and the direct 8-bit path copied the whole raw stream
+    // before truncating it to one sample.
+    let raw = vec![0_u8; 16 * MIB];
+    let (alpha, refusals, largest) = render(&pdf("10 0 0 10 0 0", (BLACK_GREY, &raw), &[]));
+    assert_eq!(alpha, 255);
+    assert_eq!(refusals, Refusals::default());
+    assert!(largest < MIB, "largest allocation {largest} bytes");
+}
+
+#[test]
+fn raw_soft_mask_data_is_narrowed_before_it_is_copied() {
+    // The same for the 8-bit fast path of a soft mask: one opaque sample, 16 MiB raw.
+    let masked = BLACK_GREY.replace(">>", "/SMask 6 0 R >>");
+    let mask = "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 \
+                /ColorSpace /DeviceGray /BitsPerComponent 8 >>";
+    let raw = vec![0xff_u8; 16 * MIB];
+    let (alpha, refusals, largest) =
+        render(&pdf("10 0 0 10 0 0", (&masked, &[0]), &[(mask, &raw)]));
+    assert_eq!(alpha, 255);
+    assert_eq!(refusals, Refusals::default());
+    assert!(largest < MIB, "largest allocation {largest} bytes");
+}

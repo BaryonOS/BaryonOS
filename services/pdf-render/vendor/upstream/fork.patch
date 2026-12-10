@@ -2562,12 +2562,18 @@
  
 --- a/hayro-interpret-0.10.0/src/x_object/decode/image.rs
 +++ b/hayro-interpret-0.10.0/src/x_object/decode/image.rs
-@@ -1,3 +1,4 @@
+@@ -1,5 +1,9 @@
 +use crate::prelude::*;
  use super::mask::decode_mask;
- use super::{DecodeContext, decode_context, decode_u8_samples, fix_image_length, unpack_samples};
+-use super::{DecodeContext, decode_context, decode_u8_samples, fix_image_length, unpack_samples};
++use super::{
++    DecodeContext, decode_context, decode_u8_samples, fix_image_length, narrow_borrowed,
++    unpack_samples,
++};
  use crate::color::{ColorComponents, ToLuma, ToRgb};
-@@ -26,6 +27,8 @@
+ use crate::interpret::state::ActiveTransferFunction;
+ use crate::x_object::image::ImageXObject;
+@@ -26,6 +30,8 @@
      target_dimension: Option<(u32, u32)>,
      color_key_mask: Option<SmallVec<[u16; 4]>>,
      decoded_color_key_mask: Option<LumaData>,
@@ -2576,7 +2582,7 @@
  }
  
  impl<'a, 'b> ImageDecoder<'a, 'b> {
-@@ -39,12 +42,19 @@
+@@ -39,12 +45,19 @@
              target_dimension,
              color_key_mask,
              decoded_color_key_mask: None,
@@ -2596,7 +2602,20 @@
  
          Some(DecodedImage { image, alpha })
      }
-@@ -161,6 +171,13 @@
+@@ -87,6 +100,12 @@
+         };
+ 
+         let mut components = if let Some(invert) = direct_invert {
++            narrow_borrowed(
++                &mut self.ctx.decoded.data,
++                self.ctx.width,
++                self.ctx.height,
++                num_components,
++            );
+             fix_image_length(
+                 self.ctx.decoded.data.to_mut(),
+                 self.ctx.width,
+@@ -161,6 +180,13 @@
              .convert_in_place(&mut decoded)
              .is_none()
          {
@@ -2610,7 +2629,7 @@
              let mut output = vec![0; self.ctx.width as usize * self.ctx.height as usize * 3];
              self.ctx.color_space.convert(&decoded, &mut output)?;
              decoded = output;
-@@ -215,9 +232,12 @@
+@@ -215,9 +241,12 @@
              .get::<Stream<'_>>(SMASK)
              .or_else(|| dict.get::<Stream<'_>>(MASK))
          {
@@ -2629,8 +2648,9 @@
 --- a/hayro-interpret-0.10.0/src/x_object/decode/mask.rs
 +++ b/hayro-interpret-0.10.0/src/x_object/decode/mask.rs
 @@ -1,20 +1,24 @@
+-use super::{DecodeContext, decode_context, fix_image_length, unpack_samples};
 +use crate::prelude::*;
- use super::{DecodeContext, decode_context, fix_image_length, unpack_samples};
++use super::{DecodeContext, decode_context, fix_image_length, narrow_borrowed, unpack_samples};
  use crate::LumaData;
  use crate::function::interpolate;
  use crate::x_object::image::{ImageKind, ImageXObject};
@@ -2662,7 +2682,20 @@
  
  pub(crate) struct DecodedMask {
      pub(crate) luma: LumaData,
-@@ -119,7 +123,7 @@
+@@ -66,6 +70,12 @@
+         )
+     } else if fast_path {
+         let mut decoded = ctx.decoded.data;
++        narrow_borrowed(
++            &mut decoded,
++            ctx.width,
++            ctx.height,
++            ctx.color_space.num_components() as usize,
++        );
+         let should_invert = invert ^ (ctx.decode_arr.as_slice() == inverted_default.as_slice());
+         if should_invert {
+             for byte in decoded.to_mut() {
+@@ -119,7 +129,7 @@
      let xor_mask = if should_invert { u64::MAX } else { 0 };
      let full_bytes = width / 8;
      let tail_bits = width % 8;
@@ -2681,16 +2714,17 @@
  use crate::InterpreterWarning;
  use crate::color::ColorSpace;
  use crate::function::interpolate;
-@@ -13,7 +14,7 @@
+@@ -13,7 +14,8 @@
  use hayro_syntax::object::dict::keys::*;
  use hayro_syntax::object::stream::{FilterResult, ImageColorSpace, ImageDecodeParams};
  use smallvec::SmallVec;
 -use std::iter;
++use alloc::borrow::Cow;
 +use core::iter;
  
  struct DecodeContext<'a> {
      decoded: FilterResult<'a>,
-@@ -100,6 +101,17 @@
+@@ -100,6 +102,17 @@
          .map(|a| a.iter::<(f32, f32)>().collect::<SmallVec<_>>())
          .unwrap_or(color_space.default_decode_arr(bits_per_component as f32));
  
@@ -2708,6 +2742,32 @@
      Some(DecodeContext {
          decoded,
          width,
+@@ -109,6 +122,25 @@
+         bits_per_component,
+         decode_arr,
+     })
++}
++
++/// Fork (limits): an unfiltered stream is a borrowed view of the raw data, which no filter
++/// stage bounds. Before the first copy of 8-bit samples, narrow it to the
++/// `width × height × components` samples the dictionary allows (checked), so the owned copy
++/// is never larger than the sample budget already checked (Codex P2 r4876043179).
++fn narrow_borrowed(data: &mut Cow<'_, [u8]>, width: u32, height: u32, components: usize) {
++    let Cow::Borrowed(raw) = data else {
++        return;
++    };
++    let raw: &[u8] = raw;
++    let samples = (width as usize)
++        .checked_mul(height as usize)
++        .and_then(|n| n.checked_mul(components));
++    if let Some(samples) = samples
++        && raw.len() > samples
++    {
++        *data = Cow::Borrowed(&raw[..samples]);
++    }
+ }
+ 
+ #[must_use]
 --- a/hayro-interpret-0.10.0/src/x_object/form.rs
 +++ b/hayro-interpret-0.10.0/src/x_object/form.rs
 @@ -8,7 +8,7 @@
