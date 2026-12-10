@@ -12,6 +12,7 @@
 **/target/
 /drivers/rtc/target/
 /services/net-protocol/target/
+/services/network-service/target/
 /services/nas/*/target/
 /build/
 /out/
