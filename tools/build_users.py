@@ -136,7 +136,7 @@ def inspect_user(path):
                              memsz=memsz, page_start=start, page_end=end))
     if sum(s["flags"] == 5 and s["address"] <= entry < s["address"] + s["filesz"] for s in segments) != 1:
         raise ValueError("user entry not in exactly one loaded RX segment")
-    if not any(s["flags"] == 6 and s["address"] == 0x40010000 and s["memsz"] >= 32 for s in segments):
+    if not any(s["flags"] == 6 and s["address"] == 0x40020000 and s["memsz"] >= 32 for s in segments):
         raise ValueError("missing user probe data interface")
     return dict(entry=entry, segments=segments)
 

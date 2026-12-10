@@ -217,8 +217,8 @@ mod ipc {
     const ROWS: u64 = DATA + 0x100;
     const RESULTS: u64 = DATA + 0xc00;
     const MAX_ROWS: usize = 32;
-    const MSG: u64 = 0x40011000;
-    const OUT: u64 = 0x40012000;
+    const MSG: u64 = 0x40021000;
+    const OUT: u64 = 0x40022000;
     const TIMEOUT_TICKS: u64 = 2400;
     // Client messages, 0x200 apart inside the private MSG page.
     const ONE_CAP: u64 = MSG;
