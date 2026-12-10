@@ -32,6 +32,45 @@ def upstream(archive: Path) -> dict:
     return files
 
 
+def unified(crate: str, name: str, old: bytes, new: bytes) -> list:
+    return list(difflib.unified_diff(
+        old.decode().splitlines(keepends=True), new.decode().splitlines(keepends=True),
+        fromfile=f"a/{crate}/{name}", tofile=f"b/{crate}/{name}"))
+
+
+def tree(vendor: Path, crate: str) -> dict:
+    paths = list((vendor / crate).rglob("*"))
+    if any(path.is_symlink() for path in paths):
+        raise ValueError("vendored source symlink refused")
+    return {path.relative_to(vendor / crate).as_posix(): path.read_bytes()
+            for path in paths if path.is_file()}
+
+
+def record(base: Path = BASE) -> dict:
+    """Re-record local hashes and fork.patch after a deliberate fork commit.
+
+    Archive and upstream hashes are never rewritten; the file set must stay
+    upstream's, so verify() still refuses added or removed files afterwards.
+    """
+    vendor = base / "vendor"
+    ledger = vendor / "upstream/source-verification.json"
+    proof = json.loads(ledger.read_text())
+    diff = []
+    for crate in CRATES:
+        original, actual = upstream(vendor / "upstream" / f"{crate}.crate"), tree(vendor, crate)
+        if set(original) != set(actual):
+            raise ValueError(f"vendored file set changed: {crate}")
+        for name in sorted(actual):
+            proof["crates"][crate]["files"][name]["local_sha256"] = sha256(actual[name])
+            if original[name] != actual[name]:
+                diff.extend(unified(crate, name, original[name], actual[name]))
+    patch = "".join(diff).encode()
+    (vendor / "upstream/fork.patch").write_bytes(patch)
+    proof["fork_patch_sha256"] = sha256(patch)
+    ledger.write_text(json.dumps(proof, indent=1) + "\n")
+    return verify(base)
+
+
 def verify(base: Path = BASE) -> dict:
     vendor = base / "vendor"
     proof = json.loads((vendor / "upstream/source-verification.json").read_text())
@@ -44,11 +83,7 @@ def verify(base: Path = BASE) -> dict:
         if sha256(archive.read_bytes()) != expected["archive_sha256"]:
             raise ValueError(f"upstream archive checksum mismatch: {crate}")
         original = upstream(archive)
-        paths = list((vendor / crate).rglob("*"))
-        if any(path.is_symlink() for path in paths):
-            raise ValueError("vendored source symlink refused")
-        actual = {path.relative_to(vendor / crate).as_posix(): path.read_bytes()
-                  for path in paths if path.is_file()}
+        actual = tree(vendor, crate)
         # Added or removed files are refused; a fork changes existing files only.
         if set(original) != set(actual) or set(actual) != set(expected["files"]):
             raise ValueError(f"vendored file set changed: {crate}")
@@ -60,10 +95,7 @@ def verify(base: Path = BASE) -> dict:
                 raise ValueError(f"vendored source changed: {crate}/{name}")
             if original[name] != actual[name]:
                 changed.append(f"{crate}/{name}")
-                diff.extend(difflib.unified_diff(
-                    original[name].decode().splitlines(keepends=True),
-                    actual[name].decode().splitlines(keepends=True),
-                    fromfile=f"a/{crate}/{name}", tofile=f"b/{crate}/{name}"))
+                diff.extend(unified(crate, name, original[name], actual[name]))
     patch = (vendor / "upstream/fork.patch").read_bytes()
     if sha256(patch) != proof["fork_patch_sha256"]:
         raise ValueError("fork patch checksum mismatch")
@@ -74,4 +106,5 @@ def verify(base: Path = BASE) -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(verify()))
+    import sys
+    print(json.dumps(record() if sys.argv[1:] == ["--record"] else verify()))

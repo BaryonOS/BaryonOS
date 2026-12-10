@@ -64,6 +64,35 @@ class HayroVendor(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "exact source delta"):
                 module.verify(base)
 
+    def test_record_captures_a_deliberate_change_but_not_an_added_file(self):
+        directory, base = copy()
+        with directory:
+            source = base / "vendor/hayro-font-0.6.0/src/lib.rs"
+            source.write_bytes(source.read_bytes() + b"// fork\n")
+            result = module.record(base)
+            self.assertIn("hayro-font-0.6.0/src/lib.rs", result["changed_files"])
+            self.assertIn(b"+// fork", (base / "vendor/upstream/fork.patch").read_bytes())
+            (base / "vendor/hayro-font-0.6.0/build.rs").write_text("fn main() {}\n")
+            with self.assertRaisesRegex(ValueError, "file set changed"):
+                module.record(base)
+
+    def test_record_does_not_launder_a_changed_archive(self):
+        directory, base = copy()
+        with directory:
+            archive = base / "vendor/upstream/hayro-0.10.0.crate"
+            archive.write_bytes(archive.read_bytes() + b"\x00")
+            with self.assertRaisesRegex(ValueError, "archive checksum mismatch"):
+                module.record(base)
+
+    def test_hayro_syntax_is_requested_without_std_and_unsafe(self):
+        # B C1: Cargo features are additive, so only the fork can drop them.
+        for crate in ("hayro-interpret-0.10.0", "hayro-font-0.6.0"):
+            manifest = (BASE / "vendor" / crate / "Cargo.toml").read_text()
+            section = manifest.split("[dependencies.hayro-syntax]")[1].split("\n[")[0]
+            self.assertNotIn('"std"', section, crate)
+            self.assertNotIn('"unsafe"', section, crate)
+            self.assertIn("default-features = false", section, crate)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -96,11 +96,11 @@
     },
     "Cargo.toml": {
      "upstream_sha256": "231d8769199e6196025bf29452111337d48c43702d1ca04e682bf4707e7f857a",
-     "local_sha256": "231d8769199e6196025bf29452111337d48c43702d1ca04e682bf4707e7f857a"
+     "local_sha256": "a8527fb188c3087e2df0f750dd3571d4f59742fa5c3908ebc9b0474b33a5cc37"
     },
     "Cargo.toml.orig": {
      "upstream_sha256": "af76cdf6394de5018b42134c8621daeb280afbc1ca283c66531ca8dd10aad3b1",
-     "local_sha256": "af76cdf6394de5018b42134c8621daeb280afbc1ca283c66531ca8dd10aad3b1"
+     "local_sha256": "8f5637acb753572cb34b8cf15cafb8038e80c7dad147f168ce39175361cfce4f"
     },
     "LICENSE-APACHE": {
      "upstream_sha256": "0cec06e0e55fbc3dc5cee4fca9b607f66cb8f4e4dbcf3b3c013594dd156732e9",
@@ -341,11 +341,11 @@
     },
     "Cargo.toml": {
      "upstream_sha256": "8e831a2717e2d0047fb723da6b0a86c85439ce4800f773ca3ed25319eea44522",
-     "local_sha256": "8e831a2717e2d0047fb723da6b0a86c85439ce4800f773ca3ed25319eea44522"
+     "local_sha256": "0b0e32554305e0f65f12096e6f35b4554c73b7c863efe725708b710e073f4e49"
     },
     "Cargo.toml.orig": {
      "upstream_sha256": "fd9bc6598511f5749b2f52a2225269d83b358f29df4ca53fd7b5a3874604cf96",
-     "local_sha256": "fd9bc6598511f5749b2f52a2225269d83b358f29df4ca53fd7b5a3874604cf96"
+     "local_sha256": "818b886a0b083970466a130d5911c17bd75cfae190432fe28a29037f8bc10802"
     },
     "LICENSE-APACHE": {
      "upstream_sha256": "0cec06e0e55fbc3dc5cee4fca9b607f66cb8f4e4dbcf3b3c013594dd156732e9",
@@ -510,5 +510,5 @@
    }
   }
  },
- "fork_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ "fork_patch_sha256": "c5ca833be665c174d8173684765b726b94bb253490a157f8692aa11ff1bca2d5"
 }

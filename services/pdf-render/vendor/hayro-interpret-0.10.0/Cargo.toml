@@ -64,11 +64,7 @@ default-features = false
 
 [dependencies.hayro-syntax]
 version = "0.10.0"
-features = [
-    "std",
-    "images",
-    "unsafe",
-]
+features = ["images"]
 default-features = false
 
 [dependencies.kurbo]

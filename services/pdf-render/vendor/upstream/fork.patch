@@ -1,0 +1,47 @@
+--- a/hayro-interpret-0.10.0/Cargo.toml
++++ b/hayro-interpret-0.10.0/Cargo.toml
+@@ -64,11 +64,7 @@
+ 
+ [dependencies.hayro-syntax]
+ version = "0.10.0"
+-features = [
+-    "std",
+-    "images",
+-    "unsafe",
+-]
++features = ["images"]
+ default-features = false
+ 
+ [dependencies.kurbo]
+--- a/hayro-interpret-0.10.0/Cargo.toml.orig
++++ b/hayro-interpret-0.10.0/Cargo.toml.orig
+@@ -13,7 +13,7 @@
+ hayro-cmap = { workspace = true }
+ hayro-font = { workspace = true }
+ hayro-postscript = { workspace = true }
+-hayro-syntax = { workspace = true, features = ["std", "images", "unsafe"] }
++hayro-syntax = { workspace = true, features = ["images"] }
+ kurbo = { workspace = true }
+ smallvec = { workspace = true }
+ moxcms = { workspace = true, features = ["in_place"] }
+--- a/hayro-font-0.6.0/Cargo.toml
++++ b/hayro-font-0.6.0/Cargo.toml
+@@ -44,7 +44,6 @@
+ 
+ [dependencies.hayro-syntax]
+ version = "0.10.0"
+-features = ["std"]
+ default-features = false
+ 
+ [dependencies.kurbo]
+--- a/hayro-font-0.6.0/Cargo.toml.orig
++++ b/hayro-font-0.6.0/Cargo.toml.orig
+@@ -12,7 +12,7 @@
+ [dependencies]
+ bitflags = { workspace = true }
+ hayro-cmap = { workspace = true }
+-hayro-syntax = { workspace = true, features = ["std"] }
++hayro-syntax = { workspace = true }
+ kurbo = { workspace = true }
+ phf = { workspace = true, features = ["macros"] }
+ rustc-hash = { workspace = true }

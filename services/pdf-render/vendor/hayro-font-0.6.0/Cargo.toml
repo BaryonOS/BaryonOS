@@ -44,7 +44,6 @@ default-features = false
 
 [dependencies.hayro-syntax]
 version = "0.10.0"
-features = ["std"]
 default-features = false
 
 [dependencies.kurbo]

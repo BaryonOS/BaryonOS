@@ -53,6 +53,11 @@ security tracking covers both commits.
 added or removed file, an unrecorded source change, and a patch that is not the
 exact delta. `tools/tests/test_hayro_vendor.py` holds the negative cases.
 
+After a deliberate fork change, `python3 -B services/pdf-render/verify_vendor.py --record`
+re-records the local hashes, `fork.patch` and its checksum, then verifies. It
+never rewrites an archive or upstream hash and still refuses an added or removed
+file, so a fork step that drops a module empties the file instead of deleting it.
+
 ## Planned fork changes (separate commits, each in `fork.patch`)
 
 1. `no_std` + `alloc` for `hayro`, `hayro-interpret` and `hayro-font`.
@@ -64,8 +69,14 @@ exact delta. `tools/tests/test_hayro_vendor.py` holds the negative cases.
    of by profile, so colours differ from upstream Hayro and other viewers.
    It is registered for B (scope) and U (user-visible meaning) and must be
    listed as a known limit wherever FR-A04 output is shown.
-3. `hayro-syntax` is requested without its `std` and `unsafe` features (the
-   latter pulls in `zlib-rs`, `memchr` and SIMD paths).
+3. **Done (first fork commit).** `hayro-syntax` is requested without its `std`
+   and `unsafe` features (the latter pulls in `zlib-rs`, `memchr` and SIMD
+   paths): `["images"]` for `hayro-interpret`, none for `hayro-font`, in both
+   `Cargo.toml` and `Cargo.toml.orig`. Effect, by source reading only:
+   `hayro-syntax` uses its safe scalar search instead of `memchr`, `miniz_oxide`
+   instead of `zlib-rs`, and `Rc`/`BTreeMap` instead of `Arc`/`HashMap`, so
+   `PdfData` is no longer `Send + Sync`. A build must confirm that the
+   still-`std` `hayro-interpret` does not require those bounds; none has run.
 4. The default `embed-fonts` and `embed-cmaps` features stay off.
 5. Banded rendering, so a page is rendered in bounded strips, and controlled
    rejection of corrupt or encrypted PDFs; parser isolation and limits stay
