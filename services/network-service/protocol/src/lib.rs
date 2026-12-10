@@ -9,8 +9,13 @@ pub const DATA: usize = SIZE - HEADER;
 /// Longest Resolve hostname: bounded by one request body, not the 253-byte
 /// DNS maximum. shortcut: longer names need a multi-message request format.
 pub const MAX_NAME: usize = DATA;
-/// At most this many IPv4 addresses (4 bytes each) in one Resolve reply.
+/// At most this many addresses (4 bytes, or 16 for family 6) in one Resolve reply.
 pub const MAX_RESOLVED: usize = 8;
+/// Header byte 46 (#925): 0 = IPv4 in bytes 40..44; 6 = IPv6, whose 16-byte
+/// address leads the data area of OpenTcp and SendUdp.
+pub const FAMILY_IPV4: u8 = 0;
+pub const FAMILY_IPV6: u8 = 6;
+pub const IPV6: usize = 16;
 const REPLY: u16 = 0x8000;
 #[repr(u16)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -23,7 +28,8 @@ pub enum Operation {
     SendUdp = 6,
     ReceiveUdp = 7,
     Retire = 8,
-    /// IPv4 lookup through the caller's granted, lease-provided DNS server.
+    /// A (family 0) or AAAA (family 6) lookup through the caller's granted,
+    /// lease-provided DNS server.
     Resolve = 9,
 }
 impl Operation {
@@ -125,6 +131,7 @@ pub struct HeaderFields {
     pub argument: u32,
     pub address: [u8; 4],
     pub port: u16,
+    pub family: u8,
 }
 #[derive(Clone, Copy)]
 pub struct Packet {
@@ -138,6 +145,27 @@ fn get32(bytes: &[u8], at: usize) -> u32 {
 }
 fn get64(bytes: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
+}
+/// E1 (#925): refuse IPv6 destinations that alias IPv4 (`::ffff:0:0/96`,
+/// `::/96` except `::1`) or need a scope or multicast grant (`fe80::/10`,
+/// `ff00::/8`). `::1` stays a grant-configuration question, as 127/8 does.
+pub fn valid_ipv6_destination(a: &[u8; IPV6]) -> bool {
+    let aliases =
+        a[..10] == [0; 10] && (a[10..12] == [0xff, 0xff] || a[10..12] == [0, 0] && *a != LOOPBACK6);
+    !aliases && a[0] != 0xff && !(a[0] == 0xfe && a[1] & 0xc0 == 0x80)
+}
+const LOOPBACK6: [u8; IPV6] = {
+    let mut a = [0; IPV6];
+    a[15] = 1;
+    a
+};
+/// Bytes of IPv6 address before the payload in the data area.
+fn address_length(h: &HeaderFields) -> usize {
+    if h.family == FAMILY_IPV6 && matches!(h.operation, Operation::OpenTcp | Operation::SendUdp) {
+        IPV6
+    } else {
+        0
+    }
 }
 /// ASCII LDH hostname, optional trailing dot, labels of 1..=63 bytes that
 /// start and end alphanumeric. Checked again by the service's DNS encoder.
@@ -154,6 +182,13 @@ pub fn valid_name(name: &[u8]) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
         })
 }
+fn resolved_size(family: u8) -> usize {
+    if family == FAMILY_IPV6 {
+        IPV6
+    } else {
+        4
+    }
+}
 impl HeaderFields {
     fn encode(self, status: Status, reply: bool) -> [u8; SIZE] {
         let mut b = [0; SIZE];
@@ -169,6 +204,7 @@ impl HeaderFields {
         b[36..40].copy_from_slice(&self.argument.to_le_bytes());
         b[40..44].copy_from_slice(&self.address);
         b[44..46].copy_from_slice(&self.port.to_le_bytes());
+        b[46] = self.family;
         b
     }
 }
@@ -186,6 +222,7 @@ impl Packet {
             }
             _ => 0,
         };
+        let length = length + address_length(&header);
         if data.len() != length || length > DATA {
             return Err(Error::Argument);
         }
@@ -227,7 +264,7 @@ impl Packet {
         }
         Operation::decode(op & !REPLY)?;
         Status::decode(get32(bytes, 32))?;
-        if bytes[46..48] != [0, 0] {
+        if !matches!(bytes[46], FAMILY_IPV4 | FAMILY_IPV6) || bytes[47] != 0 {
             return Err(Error::Reserved);
         }
         let mut out = [0; SIZE];
@@ -240,9 +277,21 @@ impl Packet {
         if h.request == 0 || h.epoch == 0 || p.status() != Status::Ok {
             return Err(Error::Identity);
         }
-        let data_length = match h.operation {
+        if h.family == FAMILY_IPV6
+            && (!matches!(
+                h.operation,
+                Operation::OpenTcp | Operation::SendUdp | Operation::Resolve
+            ) || h.address != [0; 4])
+        {
+            return Err(Error::Reserved);
+        }
+        let address = address_length(&h);
+        if address != 0 && !valid_ipv6_destination(p.ipv6().as_ref().unwrap()) {
+            return Err(Error::Argument);
+        }
+        let payload = match h.operation {
             Operation::SendTcp | Operation::SendUdp => {
-                if h.argument as usize > DATA {
+                if h.argument as usize > DATA - address {
                     return Err(Error::Argument);
                 }
                 h.argument as usize
@@ -267,6 +316,7 @@ impl Packet {
                 0
             }
         };
+        let data_length = address + payload;
         if !matches!(h.operation, Operation::OpenTcp | Operation::SendUdp)
             && (h.address != [0; 4] || h.port != 0)
         {
@@ -296,6 +346,7 @@ impl Packet {
             || h.epoch != expected.epoch
             || h.address != expected.address
             || h.port != expected.port
+            || h.family != expected.family
             || h.operation != Operation::OpenTcp && h.connection != expected.connection
         {
             return Err(Error::Binding);
@@ -336,7 +387,9 @@ impl Packet {
                     }
                 }
                 Operation::Resolve
-                    if length == 0 || length % 4 != 0 || length > 4 * MAX_RESOLVED =>
+                    if length == 0
+                        || length % resolved_size(h.family) != 0
+                        || length > resolved_size(h.family) * MAX_RESOLVED =>
                 {
                     return Err(Error::Argument);
                 }
@@ -359,6 +412,12 @@ impl Packet {
             argument: 0,
             address: bytes[40..44].try_into().unwrap(),
             port: get16(bytes, 44),
+            // Echo only a defined family: a refused byte 46 replies as IPv4.
+            family: if bytes[46] == FAMILY_IPV6 {
+                FAMILY_IPV6
+            } else {
+                FAMILY_IPV4
+            },
         })
     }
     pub fn header(&self) -> HeaderFields {
@@ -370,7 +429,13 @@ impl Packet {
             argument: get32(&self.bytes, 36),
             address: self.bytes[40..44].try_into().unwrap(),
             port: get16(&self.bytes, 44),
+            family: self.bytes[46],
         }
+    }
+    /// The IPv6 destination of a family 6 OpenTcp or SendUdp.
+    pub fn ipv6(&self) -> Option<[u8; IPV6]> {
+        (address_length(&self.header()) != 0)
+            .then(|| self.bytes[HEADER..HEADER + IPV6].try_into().unwrap())
     }
     pub fn status(&self) -> Status {
         Status::decode(get32(&self.bytes, 32)).unwrap()
@@ -392,6 +457,7 @@ impl Packet {
         } else {
             0
         };
-        &self.bytes[HEADER..HEADER + length.min(DATA)]
+        let start = HEADER + address_length(&h);
+        &self.bytes[start..start + length.min(SIZE - start)]
     }
 }

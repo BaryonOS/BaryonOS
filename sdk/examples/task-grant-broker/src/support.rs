@@ -37,7 +37,7 @@ pub fn send(endpoint: SendEndpoint, tag: u64, payload: &[u8]) -> Result<(), ()> 
     Err(())
 }
 
-pub(crate) const STARTUP: u64 = 0x4001_0000;
+pub(crate) const STARTUP: u64 = 0x4002_0000;
 
 global_asm!(
     r#"
