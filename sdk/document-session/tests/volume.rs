@@ -1720,7 +1720,7 @@ mod save_portal {
     }
 
     #[test]
-    fn lost_commit_reply_is_unconfirmed_never_saved() {
+    fn lost_commit_reply_is_unconfirmed_never_reported_saved() {
         run(|| {
             let host = Host::new();
             let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
@@ -1728,6 +1728,9 @@ mod save_portal {
             host.borrow_mut().fault = Fault::DropCommit;
             assert_eq!(store(&mut e, 0, b"f", b"body"), Outcome::Unconfirmed);
             assert!(e.is_uncertain());
+            // The COMMIT landed; only its reply was lost, so `Saved` would be
+            // right by luck and `Failed` would be wrong.
+            assert!(host.borrow().service.table().entries[0].present);
             // A later save on the uncertain session never claims failure.
             assert_eq!(store(&mut e, 1, b"g", b"body"), Outcome::Unconfirmed);
         });

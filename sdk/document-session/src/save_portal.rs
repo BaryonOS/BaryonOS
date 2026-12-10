@@ -101,8 +101,10 @@ pub enum Outcome {
 /// Stores `body` as the new object `object` named `name`. Never retries: a
 /// lost COMMIT reply reports `Unconfirmed`, never `Saved`. `body` stays in the
 /// caller's storage; the caller wipes it (`Body::abort`) whatever the outcome.
-/// After a definite failure the draft this call created is discarded, so the
-/// session can take the next save; a draft from before the call is untouched.
+/// A dirty draft on `session` makes this refuse before anything is sent; a
+/// clean loaded document is replaced, whatever the outcome, so use a session
+/// that holds nothing the caller still needs. After a definite failure the
+/// draft this call created is discarded, so the session can take the next save.
 pub fn store<T: Transport>(
     session: &mut DocumentSession<'_, T>,
     object: u64,
