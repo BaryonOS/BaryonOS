@@ -525,6 +525,8 @@ class VarStoreResetTests(unittest.TestCase):
             for result, path, data in zip(results, paths, stores):
                 after = path.read_bytes()
                 self.assertEqual(after, template.read_bytes() if result["Reset"] else data)
+            self.assertEqual(sorted(p.name for p in root.iterdir()),
+                             sorted(["template.fd"] + [p.name for p in paths]))  # no temporary file left
             return results
 
     def test_full_firmware_only_store_is_reset(self):
@@ -538,6 +540,7 @@ class VarStoreResetTests(unittest.TestCase):
     def test_rollback_floor_secure_boot_and_unknown_data_keep_the_store(self):
         kept = [
             [(0x3F, FLOOR, "NieuwOsMinVersion", bytes(8))],
+            [(0x3C, FLOOR, "NieuwOsMinVersion", bytes(8))],  # deleted records count too
             [(0x3F, GLOBAL, "PK", bytes(40))],
             [(0x3E, GLOBAL, "conout", bytes(8))],  # names are case-sensitive
             [(0x3F, "d719b2cb-3d3a-4596-a3bc-dad00e67656f", "db", bytes(40))],
@@ -555,8 +558,13 @@ class VarStoreResetTests(unittest.TestCase):
         trailing[-16] = 0  # bytes after the last record are not erased flash
         odd_state = bytearray(good)
         odd_state[0x64 + 2] = 0x12
-        results = self.decide([bytes(truncated), bytes(trailing), bytes(odd_state), good[:0x40], b"\x00" * 4096])
-        self.assertEqual([r["Reset"] for r in results], [False] * 5)
+        bad_start = bytearray(good)
+        last = good.rindex(b"\xaa\x55")  # the final live record, past the threshold
+        bad_start[last:last + 2] = b"\x00\x00"
+        stores = [bytes(truncated), bytes(trailing), bytes(odd_state), bytes(bad_start),
+                  good[:0x30000], good[:0x40], b"\x00" * 4096]
+        results = self.decide(stores)
+        self.assertEqual([r["Reset"] for r in results], [False] * len(stores))
         self.assertTrue(all(r["Message"] for r in results))
 
 
