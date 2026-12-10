@@ -109,12 +109,19 @@ impl AuthSignal {
     }
 
     /// Kernel launch path: binds the role of `slot` to this fresh pid. A new
-    /// instance never inherits an unconsumed latch.
-    pub fn launched(&mut self, slot: usize, pid: u64) {
+    /// instance never inherits an unconsumed latch. A relaunch over a still
+    /// bound principal first retires it (K delta review c7582429000 R1), so a
+    /// consumed T5f-1 never carries over to an instance that did not give it.
+    pub fn launched(&mut self, slot: usize, pid: u64) -> bool {
+        let mut revoke = false;
         if let Some(i) = self.index(slot) {
+            if self.principals[i].is_some() {
+                revoke = self.retired(slot);
+            }
             self.principals[i] = Some(pid);
             self.retire_latch(slot);
         }
+        revoke
     }
 
     /// Kernel teardown path (exit, fault, kill, restart): unbinds the role and
@@ -364,6 +371,22 @@ mod tests {
         assert!(!s.retired(AUTH_SLOT));
         assert!(!s.retired(KEY_SLOT));
         assert_eq!(s.epoch, 1);
+    }
+
+    #[test]
+    fn auth_relaunch_without_retire_fails_closed() {
+        let mut s = booted();
+        assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
+        assert_eq!(s.t5f1(0), 0);
+        assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
+        // Restart in place: no `retired` seen before the new launch.
+        assert!(s.launched(AUTH_SLOT, AUTH_PID + 1));
+        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.signal(KEY, call(QUERY, 0), 0), 2);
+        // A first launch or a KEY relaunch is no lock.
+        let mut s = booted();
+        assert!(!s.launched(KEY_SLOT, KEY_PID + 1));
+        assert_eq!(s.signal(AUTH, call(QUERY, 0), 0), 1);
     }
 
     #[test]

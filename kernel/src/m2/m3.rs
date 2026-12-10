@@ -1532,8 +1532,9 @@ impl State {
         }
         self.processes[slot] = p;
         // K1: the AUTH (AUTH_SLOT) and KEY (1) roles bind only here, to the kernel-issued pid.
+        // A relaunch over a bound AUTH between T5f-1 and T5f-2 acts as LOCK.
         #[cfg(feature = "native-auth-signal")]
-        self.auth.launched(slot, pid);
+        let _revoke_t5f1_grant = self.auth.launched(slot, pid);
         #[cfg(feature = "native-smp-m3")]
         {
             // Publish every new shared kernel alias before making the task
