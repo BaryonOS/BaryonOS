@@ -216,6 +216,9 @@ pub struct Refusals {
     /// refused soft mask is not drawn (fail closed: a mask may hide content), a refused
     /// tiling cell paints nothing, and a refused stencil pattern is not drawn.
     pub sub_pixmaps: u32,
+    /// Images and stencil masks that did not decode, so nothing was drawn for them: over
+    /// the decode budget (the image, its mask stream or its RGB copy), or invalid data.
+    pub undecoded: u32,
 }
 
 pub(crate) struct Renderer<'a> {

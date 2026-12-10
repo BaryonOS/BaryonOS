@@ -314,7 +314,23 @@
      }
  
      fn draw_pixmap(&mut self, pixmap: Arc<Pixmap>, quality: ImageQuality, transform: Affine) {
-@@ -479,6 +561,13 @@
+@@ -430,11 +512,15 @@
+         let (x, y) = x_y_advances(&transform);
+         let target_width = (x.length() * image.width() as f64).ceil() as u32;
+         let target_height = (y.length() * image.height() as f64).ceil() as u32;
++        // Fork (limits): the decoders return nothing for a refused or invalid image, and
++        // the closures below then never run; count that so the page reports it.
++        let mut decoded = false;
+ 
+         match image {
+             hayro_interpret::Image::Stencil(s) => {
+                 s.with_stencil(
+                     |stencil, paint| {
++                        decoded = true;
+                         transform *= Affine::scale_non_uniform(
+                             stencil.scale_factors.0 as f64,
+                             stencil.scale_factors.1 as f64,
+@@ -479,6 +565,13 @@
                              }
                              Paint::Pattern(_) => {
                                  let (width, height) = (self.ctx.width(), self.ctx.height());
@@ -328,7 +344,25 @@
                                  let stencil_rect = Rect::new(
                                      0.0,
                                      0.0,
-@@ -569,6 +658,7 @@
+@@ -537,6 +630,7 @@
+             hayro_interpret::Image::Raster(r) => {
+                 r.with_rgba(
+                     |image, alpha| {
++                        decoded = true;
+                         let (sx, sy) = image.scale_factors();
+                         transform *= Affine::scale_non_uniform(sx as f64, sy as f64);
+                         self.ctx.set_transform(transform);
+@@ -545,6 +639,9 @@
+                     Some((target_width, target_height)),
+                 );
+             }
++        }
++        if !decoded {
++            self.global.count(|r| r.undecoded += 1);
+         }
+ 
+         self.ctx
+@@ -569,6 +666,7 @@
      }
  }
  
@@ -336,7 +370,7 @@
  fn resize_image_data(
      scaler: &Scaler,
      data: Vec<u8>,
-@@ -613,6 +703,7 @@
+@@ -613,6 +711,7 @@
      }
  }
  
@@ -344,7 +378,7 @@
  fn resize_image_data_impl<const N: usize>(
      scaler: &Scaler,
      data: Vec<u8>,
-@@ -632,6 +723,67 @@
+@@ -632,6 +731,67 @@
              .unwrap();
      let plan = plan(scaler, source_size, target_size).unwrap();
      plan.resample(&src, &mut dst).unwrap();
@@ -412,7 +446,7 @@
      out
  }
  
-@@ -810,3 +962,31 @@
+@@ -810,3 +970,31 @@
  const fn div_255(value: u16) -> u16 {
      (value + 255) >> 8
  }
@@ -500,7 +534,7 @@
  
  pub use hayro_interpret;
  pub use hayro_interpret::hayro_syntax;
-@@ -81,29 +108,122 @@
+@@ -81,29 +108,125 @@
      aliasing_threshold: Option<u8>,
      hinting: bool,
      glyph_caching: bool,
@@ -614,6 +648,9 @@
 +    /// refused soft mask is not drawn (fail closed: a mask may hide content), a refused
 +    /// tiling cell paints nothing, and a refused stencil pattern is not drawn.
 +    pub sub_pixmaps: u32,
++    /// Images and stencil masks that did not decode, so nothing was drawn for them: over
++    /// the decode budget (the image, its mask stream or its RGB copy), or invalid data.
++    pub undecoded: u32,
  }
  
  pub(crate) struct Renderer<'a> {
@@ -626,7 +663,7 @@
      pub(crate) in_type3_glyph: bool,
  }
  
-@@ -147,6 +267,9 @@
+@@ -147,6 +270,9 @@
  
  impl<'a, 'r> Device<'a> for Renderer<'r> {
      fn draw_image(&mut self, image: hayro_interpret::Image<'a, '_>, props: ImageDrawProps<'a>) {
@@ -636,7 +673,7 @@
          Self::draw_pdf_image(self, image, props);
      }
  
-@@ -178,10 +301,16 @@
+@@ -178,10 +304,16 @@
      }
  
      fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, draw_mode: &DrawMode) {
@@ -653,7 +690,7 @@
          Self::draw_rect(self, rect, props, draw_mode);
      }
  
-@@ -191,6 +320,9 @@
+@@ -191,6 +323,9 @@
          props: DrawProps<'a>,
          draw_mode: &DrawMode,
      ) {
@@ -663,7 +700,7 @@
          Self::draw_glyph_run(self, glyph_run, props, draw_mode);
      }
  }
-@@ -203,9 +335,15 @@
+@@ -203,9 +338,15 @@
      pub(crate) outline_cache: Rc<RefCell<OutlineCache>>,
      pub(crate) glyph_cache: Rc<RefCell<GlyphCache>>,
      pub(crate) hinting_cache: HintingCache,
@@ -679,7 +716,7 @@
      /// Create a new render cache.
      pub fn new() -> Self {
          Self {
-@@ -213,6 +351,7 @@
+@@ -213,6 +354,7 @@
              outline_cache: Rc::new(RefCell::new(FxHashMap::default())),
              glyph_cache: Rc::new(RefCell::new(GlyphCache::default())),
              hinting_cache: HintingCache::new(),
@@ -687,7 +724,7 @@
          }
      }
  }
-@@ -228,6 +367,14 @@
+@@ -228,6 +370,14 @@
      pub hinting: bool,
      /// Whether rasterized glyphs should be cached and reused.
      pub glyph_caching: bool,
@@ -702,7 +739,7 @@
  }
  
  impl Default for RenderSettings {
-@@ -237,6 +384,7 @@
+@@ -237,6 +387,7 @@
              aliasing_threshold: None,
              hinting: true,
              glyph_caching: true,
@@ -710,7 +747,7 @@
          }
      }
  }
-@@ -418,3 +566,270 @@
+@@ -418,3 +569,270 @@
  
      peniko::BlendMode::new(mix, Compose::SrcOver)
  }

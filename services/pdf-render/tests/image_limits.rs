@@ -112,8 +112,9 @@ fn an_image_whose_mask_is_over_the_budget_is_not_drawn_without_it() {
     bomb.push(128);
     let mask = "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 \
                 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /RunLengthDecode >>";
-    let (alpha, _, _) = render(&pdf("10 0 0 10 0 0", (&masked, &[0]), &[(mask, &bomb)]));
+    let (alpha, refusals, _) = render(&pdf("10 0 0 10 0 0", (&masked, &[0]), &[(mask, &bomb)]));
     assert_eq!(alpha, 0, "image drawn without its refused mask");
+    assert_eq!(refusals.undecoded, 1, "refusal not reported");
 }
 
 #[test]
@@ -122,9 +123,10 @@ fn packed_samples_are_bounded_before_they_are_expanded() {
     // 128 MiB. It is refused before that allocation.
     let image = "<< /Type /XObject /Subtype /Image /Width 32768 /Height 4096 \
                  /ColorSpace /DeviceGray /BitsPerComponent 1 >>";
-    let (alpha, _, largest) = render(&pdf("10 0 0 10 0 0", (image, &[0]), &[]));
+    let (alpha, refusals, largest) = render(&pdf("10 0 0 10 0 0", (image, &[0]), &[]));
     assert!(largest < 64 * MIB, "largest allocation {largest} bytes");
     assert_eq!(alpha, 0);
+    assert_eq!(refusals.undecoded, 1, "refusal not reported");
     // Just within the budget (one byte per sample, 64 MiB) the image still decodes.
     let image = "<< /Type /XObject /Subtype /Image /Width 16384 /Height 4096 \
                  /ColorSpace /DeviceGray /BitsPerComponent 1 >>";
@@ -146,12 +148,22 @@ fn the_rgb_copy_of_a_one_component_image_is_bounded_too() {
              {separation} /BitsPerComponent 1 >>"
         )
     };
-    let (alpha, _, largest) = render(&pdf("10 0 0 10 0 0", (&image(16384, 4096), &[0]), &[]));
+    let (alpha, refusals, largest) =
+        render(&pdf("10 0 0 10 0 0", (&image(16384, 4096), &[0]), &[]));
     assert!(largest <= 64 * MIB, "largest allocation {largest} bytes");
     assert_eq!(alpha, 0);
-    // Control: a small Separation image is drawn.
-    let (alpha, _, _) = render(&pdf("10 0 0 10 0 0", (&image(8, 8), &[0; 8]), &[]));
+    assert_eq!(refusals.undecoded, 1, "refusal not reported");
+    // Control: a small Separation image is drawn and nothing is reported.
+    let (alpha, refusals, _) = render(&pdf("10 0 0 10 0 0", (&image(8, 8), &[0; 8]), &[]));
     assert_eq!(alpha, 255);
+    assert_eq!(refusals, Refusals::default());
+    // The same for an Indexed image with an RGB palette (Codex on #1064).
+    let indexed = "<< /Type /XObject /Subtype /Image /Width 16384 /Height 4096 \
+                   /ColorSpace [/Indexed /DeviceRGB 1 <FF000000FF00>] /BitsPerComponent 1 >>";
+    let (alpha, refusals, largest) = render(&pdf("10 0 0 10 0 0", (indexed, &[0]), &[]));
+    assert!(largest <= 64 * MIB, "largest allocation {largest} bytes");
+    assert_eq!(alpha, 0);
+    assert_eq!(refusals.undecoded, 1, "refusal not reported");
 }
 
 #[test]
@@ -174,7 +186,7 @@ fn an_image_axis_beyond_u16_is_refused_and_counted() {
         wide(65536),
         Refusals {
             images: 1,
-            sub_pixmaps: 0
+            ..Refusals::default()
         }
     );
     assert_eq!(wide(65535), Refusals::default());

@@ -512,11 +512,15 @@ impl Renderer<'_> {
         let (x, y) = x_y_advances(&transform);
         let target_width = (x.length() * image.width() as f64).ceil() as u32;
         let target_height = (y.length() * image.height() as f64).ceil() as u32;
+        // Fork (limits): the decoders return nothing for a refused or invalid image, and
+        // the closures below then never run; count that so the page reports it.
+        let mut decoded = false;
 
         match image {
             hayro_interpret::Image::Stencil(s) => {
                 s.with_stencil(
                     |stencil, paint| {
+                        decoded = true;
                         transform *= Affine::scale_non_uniform(
                             stencil.scale_factors.0 as f64,
                             stencil.scale_factors.1 as f64,
@@ -626,6 +630,7 @@ impl Renderer<'_> {
             hayro_interpret::Image::Raster(r) => {
                 r.with_rgba(
                     |image, alpha| {
+                        decoded = true;
                         let (sx, sy) = image.scale_factors();
                         transform *= Affine::scale_non_uniform(sx as f64, sy as f64);
                         self.ctx.set_transform(transform);
@@ -634,6 +639,9 @@ impl Renderer<'_> {
                     Some((target_width, target_height)),
                 );
             }
+        }
+        if !decoded {
+            self.global.count(|r| r.undecoded += 1);
         }
 
         self.ctx
