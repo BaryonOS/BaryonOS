@@ -61,9 +61,8 @@ item 6. It changes no score, criterion, weight or acceptance requirement.
 
 **Consequences:** B owns the TPM repair and its regression test; CI owns the
 queue actions in item 2; J, B, A, K, N and U own the work assigned in items 3
-and 4 and map it to their own matrix rows. New shared-memory and
-network-permission interfaces need their own ADR and security review before
-implementation.
+and 4 and map it to their own matrix rows. The capability-safe shared memory of item 4 (K + B) needs its own ADR
+and security review before implementation.
 
 **Rollback:** only by a new decision of the project owner. Reverting this file
 does not authorise quarantining the TPM step or changing the engine choices.
