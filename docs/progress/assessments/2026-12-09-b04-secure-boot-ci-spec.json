@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "612398cc09385d4d42e72ebe991e102fd75044cf",
+  "assessment_basis": "parent_commit",
+  "branch": "b/b04-secure-boot-ci-spec",
+  "task": "B04-T3: specify the hosted Secure Boot job for the CI owner (owner decision of 9 Dec 2026)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The B04 CI request becomes a job specification for the CI owner: ubuntu-26.04 because the runner pins the resolute OVMF build, the five cases with their markers and raw exits, the report paths and the B D2 checklist. No workflow, code or native evidence changes; B04 stays open.",
+  "criteria": [
+    "B04"
+  ]
+}

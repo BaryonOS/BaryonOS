@@ -219,6 +219,8 @@ test-h03-audio-bootstrap = ["native-sdk-app"]
 test-h03-audio-ipc = ["test-h03-audio-bootstrap"]
 # H03-T3b row 4: TEST-only full-receiver case on the same ingresses.
 test-h03-audio-full = ["test-h03-audio-ipc"]
+# H03-T3b row 5: TEST-only AUDIO right (0xC0 audio_status) on the row-3 IPC case.
+test-h03-audio-right = ["test-h03-audio-ipc"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
@@ -380,6 +382,9 @@ test-net-service-helper = ["native-net-service"]
 # L01 R8 (LP-05): a client-ELF persona standing in for the AI process is refused direct NIC,
 # delegated IPC and spawn attempts; the apps start only after a zero-egress fence.
 test-net-service-ai-deny = ["native-net-service"]
+# L01 R8b red control: the persona also holds a real SEND alias and ignores every
+# result; the run must stop with AI_SERVICE_EFFECT.
+test-net-service-ai-deny-leak = ["test-net-service-ai-deny"]
 # FR-R02: app B is held until app A, the designated baseline client, has exited.
 test-net-service-baseline = ["native-net-service"]
 # FR-R02 slice 4: app A leaks one connecting socket; the run must stop with BASELINE_LEAK.

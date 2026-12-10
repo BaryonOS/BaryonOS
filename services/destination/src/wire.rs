@@ -102,6 +102,15 @@ pub fn data(body: &[u8; SIZE]) -> &[u8] {
     &body[64..64 + length]
 }
 
+/// Backup time and source of a SEAL at feature level 2 (S09-CATALOG-V2 5.4):
+/// `aux` carries the time (i64 as u64) and `count` the source, under the rule
+/// of 4.1; a v1 SEAL (both 0) gives "unknown" (0, 0). `None` is `Invalid`.
+/// [`validate`] still admits only the v1 form until the service writes v2.
+pub fn seal_time(h: &Header) -> Option<(i64, u8)> {
+    let (time, source) = (h.aux as i64, u8::try_from(h.count).ok()?);
+    crate::catalog::v2::time_valid(time, source).then_some((time, source))
+}
+
 /// Check 2 of 2.2: version, then operation (`NoSys`), then every other field
 /// per the field-rule table (`Invalid`). `epoch` and `request_id` are check 5.
 pub fn validate(body: &[u8; SIZE]) -> Result<Header, Status> {

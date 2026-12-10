@@ -4,7 +4,7 @@
 //! an observer. All callbacks run on one CPU with IF=0.
 use super::*;
 use capability_core::{
-    BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, PROCESS_EXITED,
+    BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
 #[cfg(feature = "native-window-session-net")]
@@ -43,6 +43,10 @@ const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // reusing nodes/frames reclaimed by teardown.
 const GROUP_NODES: usize = 48;
 const GROUP_ENDPOINTS: usize = 12;
+/// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
+/// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
+/// app self-exit path). The kernel never reads these words back.
+const INIT_APP_PROCESS: u64 = 192;
 const SPAWN_FRAME_MARGIN: usize = 64;
 
 #[derive(Clone, Copy)]
@@ -88,7 +92,7 @@ struct Runtime {
         feature = "native-window-session-probe",
         feature = "native-session-route"
     ))]
-    compositor_activity: [u64; 12],
+    compositor_activity: [u64; 13],
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route"
@@ -135,7 +139,7 @@ static mut RUNTIME: Runtime = Runtime {
         feature = "native-window-session-probe",
         feature = "native-session-route"
     ))]
-    compositor_activity: [u64::MAX; 12],
+    compositor_activity: [u64::MAX; 13],
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route"
@@ -231,6 +235,17 @@ pub(super) fn manifest(s: &mut State) {
     });
     let (material_control, init_material) = channel(e, app, init);
     let (calc_control, init_calc) = channel(e, calc, init);
+    // One OBSERVE-only leaf per app, never KILL: init may learn that an app
+    // ended, not end it.
+    let app_processes = [app, calc].map(|pid| {
+        let observe = e.create_process_with(init, pid, OBSERVE).unwrap();
+        require(
+            e.check_process(init, observe, OBSERVE).is_ok()
+                && e.check_process(init, observe, KILL).is_err(),
+            b"APP_PROCESS_RIGHTS",
+        );
+        observe
+    });
     let (doc_reply, volume_reply) = channel(e, app, volume);
     let (doc_ingress, app_document) = channel(e, volume, app);
     let root = e.create_endpoint(volume).unwrap();
@@ -376,6 +391,9 @@ pub(super) fn manifest(s: &mut State) {
         (152, registry_root),
     ] {
         put(s, INIT, at, value);
+    }
+    for (index, handle) in app_processes.into_iter().enumerate() {
+        put(s, INIT, INIT_APP_PROCESS + index as u64 * 8, handle);
     }
     construct_group(s);
     #[cfg(feature = "native-window-session-net")]
@@ -674,7 +692,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         runtime().app_generations = [u64::MAX; 2];
         runtime().compositor_commits = u64::MAX;
         runtime().compositor_sample_tick = u64::MAX;
-        runtime().compositor_activity = [u64::MAX; 12];
+        runtime().compositor_activity = [u64::MAX; 13];
     }
     runtime().restarts = r
         .restarts
@@ -713,7 +731,9 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
             runtime().init_done = true;
             runtime().stop_tick = s.ticks;
         }
-        MATERIAL | CALC => require(s.last_event.code == 0, b"APP_EXIT"),
+        // Product: an app may end on its own with any code; init reports it
+        // to the compositor. Probe builds keep the strict check.
+        MATERIAL | CALC => require(s.last_event.code == 0 || APP_ENDS_SURVIVABLE, b"APP_EXIT"),
         COMP => {} // Only init may decide whether/when to replace this group.
         _ => other_exit(s, slot),
     }
@@ -725,7 +745,17 @@ pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64)
     print_number(b"WINDOW:FAULT_RIP:", context[17]);
     // ProcessStatus::Faulted carries the vector, not the exception error code.
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, context[15]);
-    require(slot == COMP, b"CRITICAL_SERVICE_FAULT");
+    require(survivable_fault(slot), b"CRITICAL_SERVICE_FAULT");
+}
+/// The product profile survives an app's own exit, fault or invalid return;
+/// probe and session-route builds keep app ends fatal so their tests stay
+/// strict. Every other service fault stays critical.
+const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
+    feature = "native-window-session-probe",
+    feature = "native-session-route"
+));
+fn survivable_fault(slot: usize) -> bool {
+    slot == COMP || APP_ENDS_SURVIVABLE && APPS.contains(&slot)
 }
 /// Kernel return-layout validation rejected saved user registers before iret.
 /// Classify this as a general-protection failure (13) for the typed process
@@ -735,7 +765,7 @@ pub(super) fn observe_invalid_return(s: &State, slot: usize) {
     print_number(b"WINDOW:INVALID_RETURN_PID:", s.processes[slot].pid);
     print_number(b"WINDOW:INVALID_RETURN_RIP:", s.last_event.rip);
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, 13);
-    require(slot == COMP, b"CRITICAL_INVALID_RETURN");
+    require(survivable_fault(slot), b"CRITICAL_INVALID_RETURN");
 }
 
 /// Diagnostic observations are app-reported counters, never authority, a
@@ -861,6 +891,8 @@ fn snapshots(s: &State) {
             word(s, COMP, 512),
             word(s, COMP, 520),
             word(s, COMP, 528),
+            // #589: observational leaf-retirement mask (bit per app leaf).
+            word(s, COMP, 536),
         ];
         let previous = *runtime();
         if previous.compositor_sample_tick == u64::MAX
@@ -889,6 +921,7 @@ fn snapshots(s: &State) {
                 (512, b"WINDOW:COMPOSITOR:BUTTONS:"),
                 (520, b"WINDOW:COMPOSITOR:SHELL:"),
                 (528, b"WINDOW:COMPOSITOR:SHELL_READY:"),
+                (536, b"WINDOW:COMPOSITOR:RETIRED:"),
             ] {
                 print_number(label, word(s, COMP, at));
             }

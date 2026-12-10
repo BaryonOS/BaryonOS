@@ -980,7 +980,8 @@ fn k05_rights_constants_and_known_mask() {
     assert_eq!(SESSION_ISSUE, 262144);
     assert_eq!(SESSION_OBSERVE, 524288);
     assert_eq!(ARTIFACT_FILL, 1048576);
-    assert_eq!(KNOWN_RIGHTS, 2097151);
+    assert_eq!(AUDIO, 2097152);
+    assert_eq!(KNOWN_RIGHTS, 4194303);
     assert_eq!(ANCHOR & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(SESSION_ISSUE & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(SESSION_OBSERVE & (DERIVE | TRANSFER | REVOKE), 0);
@@ -988,6 +989,7 @@ fn k05_rights_constants_and_known_mask() {
     assert_eq!(ARTIFACT_MAP_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ARTIFACT_VERIFY_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ARTIFACT_FILL_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
+    assert_eq!(AUDIO_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ARTIFACT_MAP_RIGHTS & ARTIFACT_VERIFY_RIGHTS, 0);
     assert_eq!(
         ARTIFACT_FILL_RIGHTS & (ARTIFACT_MAP_RIGHTS | ARTIFACT_VERIFY_RIGHTS),
@@ -1153,6 +1155,30 @@ fn k05_running_child_without_handles_stays_an_orphan_candidate() {
         assert_eq!(e.stats().process_objects, 0);
         e.exit(2).unwrap();
         assert_eq!(e.stats().processes, 1);
+    });
+}
+
+#[test]
+fn k05_observe_only_process_handle_cannot_kill_or_widen() {
+    run(|e| {
+        setup(e, 3);
+        assert_atomic(e, Error::Invalid, |e| e.create_process_with(1, 2, 0));
+        assert_atomic(e, Error::Invalid, |e| e.create_process_with(1, 2, DERIVE));
+        assert_atomic(e, Error::Invalid, |e| {
+            e.create_process_with(1, 2, OBSERVE | TRANSFER)
+        });
+        let observe = e.create_process_with(1, 2, OBSERVE).unwrap();
+        assert_eq!(
+            e.check_process(1, observe, OBSERVE).unwrap().state,
+            PROCESS_RUNNING
+        );
+        assert!(e.check_process(1, observe, KILL).is_err());
+        assert!(e.derive(1, observe, OBSERVE).is_err());
+        // Still one live Process object per child, whatever its rights.
+        assert_atomic(e, Error::Invalid, |e| e.create_process(1, 2));
+        assert!(e.process_died(2, PROCESS_EXITED, 7));
+        let view = e.check_process(1, observe, OBSERVE).unwrap();
+        assert_eq!((view.state, view.code), (PROCESS_EXITED, 7));
     });
 }
 
@@ -1824,6 +1850,79 @@ fn power_generation_exhaustion_retires_sole_object_without_wrap() {
     });
 }
 
+// H03-T3b row 5 (ADR-H-AUDIO-HW-OWNER-20261127 B1): AUDIO is one
+// manifest-only, typed, non-delegable object; close or exit ends it.
+#[test]
+fn audio_is_sole_typed_manifest_authority() {
+    run(|e| {
+        setup(e, 2);
+        let audio = e.create_audio(1).unwrap();
+        let key = e.check_audio(1, audio).unwrap();
+        assert_eq!(e.stats().audio_objects, 1);
+        assert_eq!(e.process_usage(1).unwrap().audio_objects, 1);
+        assert_atomic(e, Error::Quota, |e| e.create_audio(2));
+        assert_atomic(e, Error::BadHandle, |e| e.check_audio(2, audio));
+        assert_atomic(e, Error::BadHandle, |e| e.check_audio(1, audio ^ 1 << 32));
+        assert_atomic(e, Error::Type, |e| e.check_power(1, audio));
+        assert_atomic(e, Error::Type, |e| e.check_artifact_fill(1, audio));
+        assert_atomic(e, Error::Type, |e| e.check_endpoint(1, audio, SEND));
+        let power = e.create_power(1).unwrap();
+        let fill = e.create_artifact_fill(1).unwrap();
+        let endpoint = e.create_endpoint(1).unwrap();
+        for other in [power, fill, endpoint] {
+            assert_atomic(e, Error::Type, |e| e.check_audio(1, other));
+        }
+        assert_eq!(e.check_audio(1, audio), Ok(key));
+    });
+}
+
+#[test]
+fn audio_cannot_derive_delegate_transfer_or_revoke() {
+    run(|e| {
+        setup(e, 2);
+        let audio = e.create_audio(1).unwrap();
+        let (_, send) = destination(e);
+        for rights in [AUDIO, AUDIO | DERIVE, AUDIO | TRANSFER, ALL_RIGHTS] {
+            assert_atomic(e, Error::Invalid, |e| e.derive(1, audio, rights));
+            assert_atomic(e, Error::Invalid, |e| {
+                e.bootstrap_delegate(1, audio, 2, rights)
+            });
+            assert_atomic(e, Error::Invalid, |e| e.check_delegation(1, audio, rights));
+            assert_atomic(e, Error::Invalid, |e| {
+                e.send(1, send, &cap_message(audio, rights))
+            });
+        }
+        assert_atomic(e, Error::Invalid, |e| e.revoke(1, audio));
+    });
+}
+
+#[test]
+fn audio_close_and_exit_reclaim_without_restoring_stale_handle() {
+    run(|e| {
+        setup(e, 3);
+        let audio = e.create_audio(1).unwrap();
+        let key = e.check_audio(1, audio).unwrap();
+        e.close(1, audio).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.check_audio(1, audio));
+        assert_eq!(e.stats().audio_objects, 0);
+        let again = e.create_audio(2).unwrap();
+        let second = e.check_audio(2, again).unwrap();
+        assert_ne!(key, second);
+        e.exit(2).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.check_audio(2, again));
+        assert_eq!(e.stats().audio_objects, 0);
+        assert_eq!(e.stats().nodes, 0);
+        e.audio[0].generation = u32::MAX;
+        let last = e.create_audio(1).unwrap();
+        e.exit(1).unwrap();
+        assert!(e.audio[0].retired);
+        assert_eq!(e.stats().retired_audio_objects, 1);
+        assert_atomic(e, Error::Quota, |e| e.create_audio(3));
+        assert_atomic(e, Error::BadHandle, |e| e.check_audio(1, last));
+        assert!(e.check_invariants());
+    });
+}
+
 // L01 S1 (ADR-L01-ARTIFACT-MAP-20261127, design test 6): both artifact rights
 // are manifest-only, non-delegable, PID- and generation-bound, and neither
 // implies the other.
@@ -2209,6 +2308,7 @@ fn rights_bits_are_disjoint_and_artifact_fill_never_satisfies_a_session_check() 
         SESSION_ISSUE,
         SESSION_OBSERVE,
         ARTIFACT_FILL,
+        AUDIO,
     ];
     let mut union = 0;
     for (i, a) in bits.iter().enumerate() {
@@ -2219,7 +2319,7 @@ fn rights_bits_are_disjoint_and_artifact_fill_never_satisfies_a_session_check() 
         union |= a;
     }
     assert_eq!(union, KNOWN_RIGHTS);
-    assert_eq!(KNOWN_RIGHTS, (1 << 21) - 1);
+    assert_eq!(KNOWN_RIGHTS, (1 << 22) - 1);
     // R5: an ARTIFACT_FILL handle never passes a SESSION_* check, and a
     // session handle never passes the FILL check.
     run(|e| {

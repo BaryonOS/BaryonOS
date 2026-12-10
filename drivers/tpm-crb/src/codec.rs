@@ -170,6 +170,15 @@ pub enum Request<'a> {
         session: PolicySession,
         code: u32,
     },
+    /// `PolicySecret` with `authHandle` = `TPM_RH_OWNER` (password session):
+    /// proves knowledge of ownerAuth without changing it. Empty nonceTPM,
+    /// cpHashA and policyRef and expiration 0, so the TPM returns an empty
+    /// timeout and a NULL ticket. The password is written into the command
+    /// buffer in clear; the caller wipes that buffer and flushes the session.
+    PolicySecret {
+        session: PolicySession,
+        owner_auth: Password<'a>,
+    },
     /// Owner-authorized `NV_DefineSpace` with an explicit public area.
     NvDefineSpace {
         owner_auth: Password<'a>,
@@ -271,6 +280,7 @@ pub(crate) enum Expectation {
     SessionEmpty,
     Counter,
     Session { nonce_len: u8 },
+    NullTicket,
     Data { size: u16 },
     Secret,
     Pcr { pcr: u8 },
@@ -441,6 +451,13 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             (26, 0x17f, Tail::None, Expectation::Empty, false)
         }
         Request::PolicyCommandCode { .. } => (18, 0x16c, Tail::None, Expectation::Empty, false),
+        Request::PolicySecret { owner_auth, .. } => (
+            41 + owner_auth.0.len(),
+            0x151,
+            Tail::Password,
+            Expectation::NullTicket,
+            false,
+        ),
         Request::NvDefineSpace { owner_auth, public } => {
             let size_ok = match (public.attributes >> 4) & 0xf {
                 NT_ORDINARY => (1..=MAX_NV_DATA as u16).contains(&public.size),
@@ -620,6 +637,18 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         Request::PolicyCommandCode { session, code } => {
             w.u32(session.0);
             w.u32(code);
+        }
+        Request::PolicySecret {
+            session,
+            owner_auth,
+        } => {
+            w.u32(RH_OWNER);
+            w.u32(session.0);
+            w.auth(owner_auth);
+            w.u16(0);
+            w.u16(0);
+            w.u16(0);
+            w.u32(0);
         }
         Request::NvDefineSpace { owner_auth, public } => {
             w.u32(RH_OWNER);
@@ -908,6 +937,13 @@ pub(crate) fn validate(
             let mut nonce_tpm = [0; DIGEST];
             nonce_tpm[..n].copy_from_slice(&body[6..]);
             Ok(Response::Session { handle, nonce_tpm })
+        }
+        // Empty timeout, then the NULL ticket {TPM_ST_AUTH_SECRET, TPM_RH_NULL, empty digest}.
+        Expectation::NullTicket => {
+            if body != [0, 0, 0x80, 0x23, 0x40, 0, 0, 7, 0, 0] {
+                return Err(Error::Protocol);
+            }
+            Ok(Response::Empty)
         }
         Expectation::Data { size } => {
             if body.len() != 2 + usize::from(size) || u16at(body, 0) != size {

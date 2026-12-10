@@ -336,7 +336,10 @@ sdk/examples/image-probe/build.py
 sdk/examples/image-probe/linker.ld
 sdk/examples/image-probe/src/main.rs
 sdk/examples/image-viewer/Cargo.toml
+sdk/examples/image-viewer/build.py
+sdk/examples/image-viewer/linker.ld
 sdk/examples/image-viewer/src/lib.rs
+sdk/examples/image-viewer/src/main.rs
 sdk/examples/image-viewer/tests/viewer.rs
 sdk/examples/input-service/Cargo.toml
 sdk/examples/input-service/build.py
@@ -645,11 +648,13 @@ services/net-tls/src/lib.rs
 services/net-tls/src/profile.rs
 services/net-tls/src/random.rs
 services/net-tls/src/time.rs
+services/net-tls/src/tls1.rs
 services/net-tls/tests/loopback.rs
 services/net-tls/tests/openssl_peer.mjs
 services/net-tls/tests/profile.rs
 services/net-tls/tests/random.rs
 services/net-tls/tests/time.rs
+services/net-tls/tests/tls1.rs
 services/network-service/Cargo.toml
 services/network-service/protocol/Cargo.toml
 services/network-service/protocol/src/lib.rs
@@ -772,6 +777,7 @@ tools/run_dispi.py
 tools/run_display_probe.py
 tools/run_fpu.py
 tools/run_graphics.py
+tools/run_image_viewer.py
 tools/run_images.py
 tools/run_ipc_wait.py
 tools/run_keyring.py
