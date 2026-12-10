@@ -7,9 +7,9 @@
 //! one `STEP` line per command with the TPM response code, `CHECK` lines for
 //! the asserted outcomes, then `O2:PASS`, or `O2:FAIL:` and exit status 1.
 use nieuw_os_tpm_crb::codec::{
-    self, refusal, Auth, Error, NvDefinition, NvIndex, ObjectHandle, Password, PolicySession,
-    Refusal, Request, Response, Startup, DIGEST, MAX_COMMAND, MAX_PRIVATE, MAX_SEALED,
-    SEALED_PUBLIC,
+    self, pak_point, refusal, Auth, Error, Name, NvDefinition, NvIndex, ObjectHandle, Password,
+    PolicySession, Refusal, Request, Response, Startup, DIGEST, MAX_COMMAND, MAX_PRIVATE,
+    MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
 };
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
@@ -30,6 +30,12 @@ const NO_DA: u32 = 1 << 25;
 const RC_RETRY: u32 = 0x922;
 const RC_INITIALIZE: u32 = 0x100;
 const MAX_WRONG: usize = 40;
+// O2 recovery (#1060): the epoch counter and a digest to sign. The PAK's
+// TEST authValue is drawn per run (`pak_av`).
+const IDX_EPOCH: u32 = 0x0100_B3D2;
+const SIGNED: [u8; DIGEST] = [0x44; DIGEST];
+const CC_NV_INCREMENT: u32 = 0x134;
+const RC_NV_UNINITIALIZED: u32 = 0x14a;
 
 type Step<T> = Result<T, String>;
 
@@ -363,6 +369,196 @@ fn nv_read_rc(tpm: &mut Tpm, index: u32) -> Step<u32> {
     }
 }
 
+/// 32 bytes from the OS RNG.
+fn random() -> [u8; DIGEST] {
+    let mut v = [0; DIGEST];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut v))
+        .expect("/dev/urandom");
+    v
+}
+fn pak_av() -> &'static [u8; DIGEST] {
+    static AV: std::sync::OnceLock<[u8; DIGEST]> = std::sync::OnceLock::new();
+    AV.get_or_init(random)
+}
+fn pak_pw() -> Password<'static> {
+    Password::new(pak_av()).unwrap()
+}
+/// PolicyNV (8 B value <= `bound`) in a fresh policy session, flushed either
+/// way. Returns 0 or the TPM response code.
+fn policy_nv(tpm: &mut Tpm, name: &str, index: u32, bound: u64) -> Step<u32> {
+    let session = tpm.policy_session("StartAuthSession(policy)", false)?;
+    let request = Request::PolicyNvCounterAtMost {
+        session,
+        index: NvIndex::new(index).unwrap(),
+        bound,
+    };
+    let rc = match tpm.run(name, request, |c, r| c.decode(r))? {
+        Ok(_) => 0,
+        Err(Error::Tpm(rc)) => rc,
+        Err(e) => return Err(format!("{name}: {e:?}")),
+    };
+    tpm.ok("FlushContext(policy)", Request::FlushContext { session })?;
+    Ok(rc)
+}
+fn policy_command_code(tpm: &mut Tpm, session: PolicySession) -> Step<()> {
+    let request = Request::PolicyCommandCode {
+        session,
+        code: CC_NV_INCREMENT,
+    };
+    tpm.ok("PolicyCommandCode(NV_Increment)", request).map(drop)
+}
+/// Recovery commands of #1060 c7583190128 against the loaded SRK: the epoch
+/// counter with PolicyNV, the PAK with Sign, VerifySignature, PolicySecret
+/// and a refused PolicyAuthorize. Returns the loaded PAK.
+fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
+    let s = tpm.policy_session("StartAuthSession(trial)", true)?;
+    policy_command_code(tpm, s)?;
+    let increment = match tpm.ok("PolicyGetDigest", Request::PolicyGetDigest { session: s })? {
+        Response::PolicyDigest(d) => d,
+        other => return Err(format!("PolicyGetDigest: {other:?}")),
+    };
+    tpm.ok("FlushContext(trial)", Request::FlushContext { session: s })?;
+    let epoch = NvIndex::new(IDX_EPOCH).unwrap();
+    let define = Request::NvDefineEpoch {
+        index: epoch,
+        auth_policy: &increment,
+    };
+    tpm.ok("NV_DefineSpace(epoch)", define)?;
+    let rc = policy_nv(tpm, "PolicyNV(epoch, unwritten)", IDX_EPOCH, 1)?;
+    if rc != RC_NV_UNINITIALIZED {
+        return Err(format!("PolicyNV on an unwritten epoch: rc 0x{rc:03X}"));
+    }
+    println!("CHECK PolicyNV on the unwritten epoch refused rc=0x{rc:03X}");
+    let s = tpm.policy_session("StartAuthSession(policy)", false)?;
+    policy_command_code(tpm, s)?;
+    let increment = Request::NvIncrement {
+        index: epoch,
+        auth: Auth::Policy(s),
+    };
+    tpm.ok("NV_Increment(epoch)", increment)?;
+    let read = Request::NvReadCounter {
+        index: epoch,
+        auth: pw(),
+    };
+    let value = match tpm.ok("NV_Read(epoch)", read)? {
+        Response::Counter(v) if v > 0 => v,
+        other => return Err(format!("epoch read: {other:?}")),
+    };
+    if policy_nv(tpm, "PolicyNV(epoch <= value)", IDX_EPOCH, value)? != 0 {
+        return Err("PolicyNV at the epoch value refused".into());
+    }
+    let rc = policy_nv(tpm, "PolicyNV(epoch <= value - 1)", IDX_EPOCH, value - 1)?;
+    if rc == 0 {
+        return Err("PolicyNV below the epoch value accepted".into());
+    }
+    println!("CHECK PolicyNV epoch <= value passes, <= value - 1 refused rc=0x{rc:03X}");
+    let (mut private, mut public) = ([0u8; MAX_PRIVATE], [0u8; PAK_PUBLIC]);
+    let create = Request::CreatePak {
+        parent: srk,
+        auth_value: pak_pw(),
+    };
+    let len = tpm
+        .run("Create(PAK)", create, |c, r| {
+            c.decode_pak(r, &mut private, &mut public)
+        })?
+        .map_err(|e| format!("Create(PAK): {e:?}"))?;
+    let (x, y) = pak_point(&public);
+    if x == [0; DIGEST] || y == [0; DIGEST] {
+        return Err("PAK point is zero".into());
+    }
+    println!("CHECK Create(PAK) returned a {len} B private area and the K C4 public area");
+    let load = Request::LoadPak {
+        parent: srk,
+        private: &private[..len],
+        public: &public,
+    };
+    let (pak, name) = match tpm.ok("Load(PAK)", load)? {
+        Response::Object { handle, name } => {
+            (handle, Name::new(name).map_err(|e| format!("{e:?}"))?)
+        }
+        other => return Err(format!("Load(PAK): {other:?}")),
+    };
+    let sign = Request::Sign {
+        key: pak,
+        auth: pak_pw(),
+        digest: &SIGNED,
+    };
+    let signature = match tpm.ok("Sign(PAK)", sign)? {
+        Response::Signature(s) => s,
+        other => return Err(format!("Sign: {other:?}")),
+    };
+    let verify = Request::VerifySignature {
+        key: pak,
+        digest: &SIGNED,
+        signature: &signature,
+    };
+    let ticket = match tpm.ok("VerifySignature", verify)? {
+        Response::Verified(t) => t,
+        other => return Err(format!("VerifySignature: {other:?}")),
+    };
+    println!(
+        "CHECK VerifySignature returned a ticket, hierarchy 0x{:08X}",
+        ticket.hierarchy()
+    );
+    let other = [0x45; DIGEST];
+    let verify = Request::VerifySignature {
+        key: pak,
+        digest: &other,
+        signature: &signature,
+    };
+    match tpm.run("VerifySignature(other digest)", verify, |c, r| c.decode(r))? {
+        Err(Error::Tpm(rc)) => {
+            println!("CHECK signature over another digest refused rc=0x{rc:03X}")
+        }
+        other => return Err(format!("VerifySignature(other digest): {other:?}")),
+    }
+    let s = tpm.policy_session("StartAuthSession(policy)", false)?;
+    let secret = Request::PolicySecretObject {
+        session: s,
+        key: pak,
+        auth: pak_pw(),
+    };
+    tpm.ok("PolicySecret(PAK)", secret)?;
+    tpm.ok("FlushContext(policy)", Request::FlushContext { session: s })?;
+    println!("CHECK PolicySecret with the PAK authValue accepted");
+    // The ticket covers SIGNED, not H(approvedPolicy || policyRef).
+    let s = tpm.policy_session("StartAuthSession(policy)", false)?;
+    let policy_ref = *b"baryon-o2-u\x01\x00\x00\x00";
+    let authorize = Request::PolicyAuthorize {
+        session: s,
+        approved_policy: &[0x41; DIGEST],
+        policy_ref: &policy_ref,
+        key_sign: &name,
+        ticket: &ticket,
+    };
+    match tpm.run(
+        "PolicyAuthorize(ticket for another digest)",
+        authorize,
+        |c, r| c.decode(r),
+    )? {
+        Err(Error::Tpm(rc)) => {
+            println!("CHECK PolicyAuthorize with a mismatched ticket refused rc=0x{rc:03X}")
+        }
+        other => return Err(format!("PolicyAuthorize: {other:?}")),
+    }
+    tpm.ok("FlushContext(policy)", Request::FlushContext { session: s })?;
+    let wrong = random();
+    assert_ne!(&wrong, pak_av());
+    let sign = Request::Sign {
+        key: pak,
+        auth: Password::new(&wrong).unwrap(),
+        digest: &SIGNED,
+    };
+    // An object without DA protection answers TPM_RC_BAD_AUTH, not AUTH_FAIL.
+    match tpm.run("Sign(wrong PAK authValue)", sign, |c, r| c.decode(r))? {
+        Err(Error::Tpm(rc)) if rc & 0x8bf == 0x8a2 => {
+            println!("CHECK wrong PAK authValue (noDA) refused rc=0x{rc:03X} TPM_RC_BAD_AUTH")
+        }
+        other => return Err(format!("Sign(wrong PAK authValue): {other:?}")),
+    }
+    Ok(pak)
+}
 fn extend13(tpm: &mut Tpm, fill: u8) -> Step<()> {
     let request = Request::PcrExtend {
         pcr: 13,
@@ -436,6 +632,7 @@ fn o2(tpm: &mut Tpm) -> Step<()> {
     tpm.unseal("Unseal(open)", item, &AV, Some(&branches))?
         .map_err(|e| format!("Unseal open: {e:?}"))?;
     println!("CHECK Unseal in the open state returned the sealed data");
+    let pak = recovery(tpm, srk)?;
     // Dictionary-attack lockout through wrong authValues.
     let mut tries = 0;
     loop {
@@ -461,6 +658,24 @@ fn o2(tpm: &mut Tpm) -> Step<()> {
     if noda != 0 {
         return Err("NO_DA index unreadable during lockout".into());
     }
+    // B's #1060 question: PolicyNV with the empty index auth during lockout.
+    let da = policy_nv(tpm, "PolicyNV(NO_DA clear, lockout)", IDX_DA, u64::MAX)?;
+    let noda = policy_nv(tpm, "PolicyNV(NO_DA set, lockout)", IDX_NODA, u64::MAX)?;
+    let epoch = policy_nv(tpm, "PolicyNV(epoch, lockout)", IDX_EPOCH, u64::MAX)?;
+    println!("CHECK lockout: PolicyNV, NO_DA clear: rc=0x{da:03X}");
+    println!("CHECK lockout: PolicyNV, NO_DA set: rc=0x{noda:03X}");
+    println!("CHECK lockout: PolicyNV, epoch (EPOCH_ATTRIBUTES): rc=0x{epoch:03X}");
+    if noda != 0 || epoch != 0 {
+        return Err("a NO_DA index failed PolicyNV during lockout".into());
+    }
+    let sign = Request::Sign {
+        key: pak,
+        auth: pak_pw(),
+        digest: &SIGNED,
+    };
+    tpm.ok("Sign(PAK, lockout)", sign)?;
+    println!("CHECK lockout: Sign with the noDA PAK accepted");
+    tpm.ok("FlushContext(PAK)", Request::FlushObject { handle: pak })?;
     tpm.ok("FlushContext(item)", Request::FlushObject { handle: item })?;
     tpm.ok("FlushContext(SRK)", Request::FlushObject { handle: srk })?;
     Ok(())

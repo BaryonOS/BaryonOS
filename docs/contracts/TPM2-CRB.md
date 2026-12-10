@@ -64,7 +64,7 @@ capability holder, revocation, deadlines and process death.
 `Transport` is not Clone/Copy and does not release its Io during a
 hardware transaction. API: acquire(now,deadline)→Ticket, poll_ready,
 execute(&codec::Command,now,deadline,cancel_ticks)→Ticket, poll,
-poll_raw (CreateSealed and Unseal only), cancel,
+poll_raw (CreateSealed, Unseal and CreatePak only), cancel,
 release(now,deadline)→Ticket, poll_released, detach.
 Tickets are non-0, checked monotonic and must not be swapped between
 operations. Wrong tickets do not change the active transaction and perform
@@ -264,6 +264,29 @@ with TPM_RC_VALUE, not at Unseal. The creation ticket digest is 1..=64 B
 (libtpms uses SHA-512). Host tests in `drivers/tpm-crb/tests/o2.rs`; the
 swtpm round trip `drivers/tpm-crb/examples/o2_swtpm.rs` and its transcript
 are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
+
+### O2 recovery codecs (B, #1060 c7583190128)
+
+The codec also encodes, per #1060: `Sign` of a 32 B digest with the PAK
+(ECDSA-SHA256, NULL hashcheck ticket) decoded to `EcdsaP256` (r and s of
+1..=32 B, left-padded; other schemes, hashes or sizes are `Protocol`);
+`VerifySignature` (ECDSA-SHA256) decoded to an opaque `VerifiedTicket`
+(TPM_ST_VERIFIED, 32..=64 B digest, no digest in `Debug`);
+`PolicyAuthorize` with a 0..=32 B `policyRef`, a SHA-256 `Name` and that
+ticket; `PolicyNvCounterAtMost`, a `PolicyNV` whose authHandle and nvIndex
+are the index (empty AUTHREAD password), comparing the 8 B value at offset 0
+with TPM_EO_UNSIGNED_LE; `PolicySecretObject`, a `PolicySecret` authorized by
+a loaded object; `NvDefineEpoch`, the owner-authorized (empty ownerAuth) 8 B
+counter with `EPOCH_ATTRIBUTES` = 0x0204_0018 (B's NO_DA amendment, K GO
+pending); `CreatePak` with the fixed K C4 template (ECC P-256, ECDSA-SHA256,
+sign, fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth | noDA),
+whose response decodes only through `Command::decode_pak` into caller-owned
+buffers (`pak_point` gives the public point) and through `Transport::poll_raw`;
+and `LoadPak`, which checks the public area against the template before
+submission. `Sign`, `PolicySecretObject` and `CreatePak` carry the password
+in clear (TEST/vTPM only, like `Unseal`). Host tests in
+`drivers/tpm-crb/tests/recovery.rs`; the swtpm round trip, including PolicyNV
+during lockout, is in `docs/verification/o2-recovery-codec-20261210/`.
 
 ## Rollback, boot, updates and privacy
 

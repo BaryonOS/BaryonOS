@@ -1,0 +1,55 @@
+# O2 recovery codecs: swtpm round trip (TEST)
+
+Source: branch `h/o2-recovery-codec-20261210`, stacked on
+`h/o2-transport-raw-20261210` (PR #1079) @ `94618b00`. Specification: B on
+#1060 (comment c7583190128), epoch attributes per #1060 @ `afcee9a3`.
+Run: `cargo +1.100.0 run --offline --locked --manifest-path drivers/tpm-crb/Cargo.toml --example o2_swtpm -- /usr/bin/swtpm <empty state dir>`,
+started 2026-12-10T11:38Z, exit 0, 129 STEP lines, `O2:PASS`. Backend:
+swtpm 0.10.1 (libtpms defaults, DA maxTries 3), disposable state directory.
+`transcript.txt` is the complete stdout (SHA-256 `4f0903a537e47737f71ce940aa297dae662d425c2f769a1c04e008aabc93beb3`).
+
+The run repeats the O2 sealing round trip of
+`docs/verification/o2-vtpm-codec-20261210/` and adds the recovery commands.
+Every TPM command is encoded and every response decoded by
+`nieuw_os_tpm_crb::codec`. The PAK authValue and the wrong value are drawn
+from the OS RNG per run and never printed.
+
+## Checked (recovery)
+
+| Step | Result |
+|---|---|
+| `NV_DefineSpace` of the epoch (`EPOCH_ATTRIBUTES` 0x0204_0018, authPolicy = PolicyCommandCode(NV_Increment)) | ok |
+| PolicyNV (value <= 1) on the unwritten epoch | `0x14A` TPM_RC_NV_UNINITIALIZED |
+| NV_Increment under that policy, then NV_Read | counter > 0 |
+| PolicyNV with bound = counter value | ok |
+| PolicyNV with bound = counter value - 1 | `0x126` TPM_RC_POLICY |
+| Create of the PAK (K C4 template) under the SRK | 126 B private area, public area matches the template, non-zero point |
+| Load of the PAK, Sign (ECDSA-SHA256) of a 32 B digest | ok |
+| VerifySignature of that signature | TPMT_TK_VERIFIED, hierarchy `0x40000001` |
+| VerifySignature over another digest | `0x2DB` TPM_RC_SIGNATURE |
+| PolicySecret with authHandle = PAK and its authValue | ok, NULL ticket |
+| PolicyAuthorize with a ticket for another digest | `0x1C4` TPM_RC_VALUE |
+| Sign with a wrong PAK authValue | `0x9A2` TPM_RC_BAD_AUTH (noDA object, not counted) |
+
+## PolicyNV during lockout (B, #1060)
+
+After the DA lockout of the O2 run (3 wrong authValues on the noDA-clear
+sealed object):
+
+| Index | PolicyNV (empty index auth) |
+|---|---|
+| ordinary, AUTHREAD, NO_DA clear | `0x921` TPM_RC_LOCKOUT |
+| ordinary, AUTHREAD, NO_DA set | success |
+| epoch, `EPOCH_ATTRIBUTES` (NO_DA set) | success |
+
+Sign with the noDA PAK during lockout: success.
+
+## Limits
+
+swtpm only; no physical TPM, no CRB MMIO path, no kernel or loader consumer.
+The positive PolicyAuthorize chain (Sign over aHash = SHA-256(approvedPolicy
+|| policyRef), then PolicyPCR -> PolicyNV -> PolicyAuthorize ->
+PolicyAuthValue -> Unseal) is not run yet: it needs aHash, which this codec
+does not compute. Passwords travel in clear in password sessions (TEST/vTPM
+only); hardware needs salted HMAC sessions (#1060 item 2). `EPOCH_ATTRIBUTES`
+follows B's NO_DA amendment, pending K's GO.

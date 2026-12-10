@@ -1,0 +1,430 @@
+//! O2 recovery codecs (#1060 c7583190128): golden structure and refusals.
+//! The live round trip is `examples/o2_swtpm.rs`.
+use nieuw_os_tpm_crb::codec::{
+    self, pak_point, EcdsaP256, Error, Name, NvIndex, ObjectHandle, Password, PolicySession,
+    Request, Response, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_PRIVATE, PAK_PUBLIC,
+};
+
+const PAK: u32 = 0x8000_0001;
+const SRK: u32 = 0x8000_0000;
+const EPOCH: u32 = 0x0100_b3d2;
+const PW_TAIL: [u8; 5] = [0, 0, 1, 0, 0];
+const DIGEST: [u8; 32] = [0x44; 32];
+
+fn obj(v: u32) -> ObjectHandle {
+    ObjectHandle::new(v).unwrap()
+}
+fn session() -> PolicySession {
+    PolicySession::new(0x0300_0000, 32).unwrap()
+}
+fn enc(request: Request<'_>) -> Vec<u8> {
+    let mut out = [0u8; MAX_COMMAND];
+    let bytes = codec::encode(request, &mut out).unwrap().bytes().to_vec();
+    assert_eq!(
+        u32::from_be_bytes(bytes[2..6].try_into().unwrap()) as usize,
+        bytes.len()
+    );
+    bytes
+}
+fn enc_err(request: Request<'_>) -> Error {
+    let mut out = [0u8; MAX_COMMAND];
+    codec::encode(request, &mut out)
+        .err()
+        .expect("encode accepted")
+}
+fn tpm2b(data: &[u8]) -> Vec<u8> {
+    [(data.len() as u16).to_be_bytes().as_slice(), data].concat()
+}
+fn head(tag: u16, body: &[u8]) -> Vec<u8> {
+    let mut v = tag.to_be_bytes().to_vec();
+    v.extend(((10 + body.len()) as u32).to_be_bytes());
+    v.extend(0u32.to_be_bytes());
+    v.extend(body);
+    v
+}
+/// Response with parameters and a password trailer.
+fn pw_rsp(params: &[u8]) -> Vec<u8> {
+    let mut b = (params.len() as u32).to_be_bytes().to_vec();
+    b.extend(params);
+    b.extend(PW_TAIL);
+    head(codec::SESSIONS, &b)
+}
+fn error(rc: u32) -> Vec<u8> {
+    let mut v = head(codec::NO_SESSIONS, &[]);
+    v[6..10].copy_from_slice(&rc.to_be_bytes());
+    v
+}
+fn decode(request: Request<'_>, response: &[u8]) -> Result<Response, Error> {
+    let mut out = [0u8; MAX_COMMAND];
+    codec::encode(request, &mut out).unwrap().decode(response)
+}
+fn sign() -> Request<'static> {
+    Request::Sign {
+        key: obj(PAK),
+        auth: Password::new(&[0x50; 32]).unwrap(),
+        digest: &DIGEST,
+    }
+}
+fn signature(alg: u16, hash: u16, r: &[u8], s: &[u8]) -> Vec<u8> {
+    let mut p = alg.to_be_bytes().to_vec();
+    p.extend(hash.to_be_bytes());
+    p.extend(tpm2b(r));
+    p.extend(tpm2b(s));
+    pw_rsp(&p)
+}
+fn verified(tag: u16, digest: &[u8]) -> Vec<u8> {
+    let mut b = tag.to_be_bytes().to_vec();
+    b.extend(0x4000_0001u32.to_be_bytes());
+    b.extend(tpm2b(digest));
+    head(codec::NO_SESSIONS, &b)
+}
+const SIG: EcdsaP256 = EcdsaP256 {
+    r: [0x0a; 32],
+    s: [0x0b; 32],
+};
+fn verify() -> Request<'static> {
+    Request::VerifySignature {
+        key: obj(PAK),
+        digest: &DIGEST,
+        signature: &SIG,
+    }
+}
+fn ticket(len: usize) -> codec::VerifiedTicket {
+    match decode(verify(), &verified(0x8022, &vec![0x7e; len])) {
+        Ok(Response::Verified(t)) => t,
+        other => panic!("{other:?}"),
+    }
+}
+/// PAK public area as `Create` returns it.
+fn pak_public(x: u8, y: u8) -> Vec<u8> {
+    let mut v = vec![
+        0x00, 0x23, 0x00, 0x0b, 0x00, 0x04, 0x04, 0x72, 0x00, 0x00, 0x00, 0x10, 0x00, 0x18, 0x00,
+        0x0b, 0x00, 0x03, 0x00, 0x10,
+    ];
+    v.extend(tpm2b(&[x; 32]));
+    v.extend(tpm2b(&[y; 32]));
+    v
+}
+fn pak_created(public: &[u8]) -> Vec<u8> {
+    let mut p = tpm2b(&[0x66; 126]);
+    p.extend(tpm2b(public));
+    p.extend(tpm2b(&[0x11; 40]));
+    p.extend(tpm2b(&[0x22; 32]));
+    p.extend([0x80, 0x21, 0x40, 0, 0, 1]);
+    p.extend(tpm2b(&[0x33; 64]));
+    pw_rsp(&p)
+}
+
+#[test]
+fn sign_and_verify_golden_structure() {
+    let c = enc(sign());
+    assert_eq!(c.len(), 105);
+    assert_eq!(&c[6..10], &0x15du32.to_be_bytes());
+    assert_eq!(&c[10..14], &PAK.to_be_bytes());
+    assert_eq!(&c[14..18], &41u32.to_be_bytes(), "password session, 32 B");
+    assert_eq!(&c[18..22], &0x4000_0009u32.to_be_bytes());
+    assert_eq!(&c[59..93], &tpm2b(&DIGEST)[..]);
+    // ECDSA, SHA-256, TPM_ST_HASHCHECK, TPM_RH_NULL, empty digest.
+    assert_eq!(
+        &c[93..],
+        &[0, 0x18, 0, 0x0b, 0x80, 0x24, 0x40, 0, 0, 7, 0, 0]
+    );
+    let c = enc(verify());
+    assert_eq!(c.len(), 120);
+    assert_eq!(&c[0..2], &codec::NO_SESSIONS.to_be_bytes());
+    assert_eq!(&c[6..10], &0x177u32.to_be_bytes());
+    assert_eq!(&c[14..48], &tpm2b(&DIGEST)[..]);
+    assert_eq!(&c[48..52], &[0, 0x18, 0, 0x0b]);
+    assert_eq!(&c[52..86], &tpm2b(&[0x0a; 32])[..]);
+    assert_eq!(&c[86..], &tpm2b(&[0x0b; 32])[..]);
+}
+
+#[test]
+fn signature_decoding_pads_and_refuses_other_algorithms_and_sizes() {
+    let ok = decode(sign(), &signature(0x18, 0x0b, &[0x0a; 32], &[0x0b; 31]));
+    let mut s = [0x0b; 32];
+    s[0] = 0;
+    assert_eq!(ok, Ok(Response::Signature(EcdsaP256 { r: [0x0a; 32], s })));
+    for bad in [
+        signature(0x14, 0x0b, &[1; 32], &[1; 32]), // RSASSA
+        signature(0x18, 0x0c, &[1; 32], &[1; 32]), // SHA-384
+        signature(0x18, 0x0b, &[1; 33], &[1; 32]),
+        signature(0x18, 0x0b, &[1; 32], &[]),
+    ] {
+        assert_eq!(decode(sign(), &bad), Err(Error::Protocol));
+    }
+    let good = signature(0x18, 0x0b, &[1; 32], &[1; 32]);
+    for len in 0..good.len() {
+        assert!(decode(sign(), &good[..len]).is_err(), "prefix {len}");
+    }
+}
+
+#[test]
+fn verified_ticket_needs_the_tag_and_a_32_to_64_byte_digest() {
+    assert_eq!(ticket(32).hierarchy(), 0x4000_0001);
+    ticket(64);
+    for bad in [
+        verified(0x8021, &[1; 32]),
+        verified(0x8022, &[1; 31]),
+        verified(0x8022, &[1; 65]),
+    ] {
+        assert_eq!(decode(verify(), &bad), Err(Error::Protocol));
+    }
+    let good = verified(0x8022, &[1; 32]);
+    for len in 0..good.len() {
+        assert!(decode(verify(), &good[..len]).is_err(), "prefix {len}");
+    }
+    assert!(
+        !format!("{:?}", ticket(32)).contains("126"),
+        "no digest in Debug"
+    );
+}
+
+#[test]
+fn policy_authorize_carries_ref_name_and_ticket_and_bounds_the_ref() {
+    let name = Name::new(
+        [[0, 0x0b].as_slice(), &[0x77; 32]]
+            .concat()
+            .try_into()
+            .unwrap(),
+    )
+    .unwrap();
+    let t = ticket(64);
+    let reference = *b"baryon-o2-u\x01\x00\x00\x00";
+    let request = |r: &'static [u8], t: &codec::VerifiedTicket| -> Vec<u8> {
+        enc(Request::PolicyAuthorize {
+            session: session(),
+            approved_policy: &[0x41; 32],
+            policy_ref: r,
+            key_sign: &name,
+            ticket: t,
+        })
+    };
+    let c = request(Box::leak(Box::new(reference)), &t);
+    assert_eq!(c.len(), 94 + 15 + 64);
+    assert_eq!(&c[0..2], &codec::NO_SESSIONS.to_be_bytes());
+    assert_eq!(&c[6..10], &0x16au32.to_be_bytes());
+    assert_eq!(&c[14..48], &tpm2b(&[0x41; 32])[..]);
+    assert_eq!(&c[48..65], &tpm2b(&reference)[..]);
+    assert_eq!(&c[65..101], &tpm2b(name.bytes())[..]);
+    assert_eq!(&c[101..107], &[0x80, 0x22, 0x40, 0, 0, 1]);
+    assert_eq!(&c[107..], &tpm2b(&[0x7e; 64])[..]);
+    assert_eq!(request(&[1; 32], &t).len(), 190, "largest PolicyAuthorize");
+    let err = enc_err(Request::PolicyAuthorize {
+        session: session(),
+        approved_policy: &[0x41; 32],
+        policy_ref: &[1; 33],
+        key_sign: &name,
+        ticket: &t,
+    });
+    assert_eq!(err, Error::Input);
+    let mut other = [0x77u8; 34];
+    other[..2].copy_from_slice(&[0, 0x0c]);
+    assert_eq!(Name::new(other), Err(Error::Input));
+    assert_eq!(ObjectHandle::new(0x8100_0001), Err(Error::Input));
+    // No authorization area: the response has no sessions.
+    let mut out = [0u8; MAX_COMMAND];
+    let command = codec::encode(
+        Request::PolicyAuthorize {
+            session: session(),
+            approved_policy: &[0x41; 32],
+            policy_ref: &[],
+            key_sign: &name,
+            ticket: &t,
+        },
+        &mut out,
+    )
+    .unwrap();
+    assert_eq!(
+        command.decode(&head(codec::NO_SESSIONS, &[])),
+        Ok(Response::Empty)
+    );
+    assert_eq!(command.decode(&error(0x99d)), Err(Error::Tpm(0x99d)));
+}
+
+#[test]
+fn policy_nv_compares_the_counter_unsigned_at_most_the_bound() {
+    let request = || Request::PolicyNvCounterAtMost {
+        session: session(),
+        index: NvIndex::new(EPOCH).unwrap(),
+        bound: 0x0102_0304_0506_0708,
+    };
+    let c = enc(request());
+    assert_eq!(c.len(), 49);
+    assert_eq!(&c[6..10], &0x149u32.to_be_bytes());
+    assert_eq!(&c[10..14], &EPOCH.to_be_bytes(), "authHandle");
+    assert_eq!(&c[14..18], &EPOCH.to_be_bytes(), "nvIndex");
+    assert_eq!(&c[18..22], &0x0300_0000u32.to_be_bytes());
+    assert_eq!(
+        &c[22..35],
+        &[0, 0, 0, 9, 0x40, 0, 0, 9, 0, 0, 0, 0, 0],
+        "empty password"
+    );
+    assert_eq!(&c[35..], &[0, 8, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 9]);
+    assert_eq!(decode(request(), &pw_rsp(&[])), Ok(Response::Empty));
+    for rc in [0x14a, 0x126, 0x921] {
+        assert_eq!(decode(request(), &error(rc)), Err(Error::Tpm(rc)));
+    }
+}
+
+#[test]
+fn policy_secret_object_and_epoch_definition_are_fixed() {
+    let c = enc(Request::PolicySecretObject {
+        session: session(),
+        key: obj(PAK),
+        auth: Password::new(&[0x50; 32]).unwrap(),
+    });
+    assert_eq!(c.len(), 73);
+    assert_eq!(&c[6..10], &0x151u32.to_be_bytes());
+    assert_eq!(&c[10..14], &PAK.to_be_bytes());
+    assert_eq!(
+        &c[63..],
+        &[0; 10],
+        "empty nonceTPM, cpHashA, policyRef; expiration 0"
+    );
+    let policy = [0x5c; 32];
+    let c = enc(Request::NvDefineEpoch {
+        index: NvIndex::new(EPOCH).unwrap(),
+        auth_policy: &policy,
+    });
+    assert_eq!(EPOCH_ATTRIBUTES, 0x0204_0018);
+    assert_eq!(c.len(), 77);
+    assert_eq!(&c[6..10], &0x12au32.to_be_bytes());
+    assert_eq!(&c[10..14], &0x4000_0001u32.to_be_bytes());
+    assert_eq!(
+        &c[14..27],
+        &[0, 0, 0, 9, 0x40, 0, 0, 9, 0, 0, 0, 0, 0],
+        "empty ownerAuth"
+    );
+    assert_eq!(&c[27..31], &[0, 0, 0, 46], "empty index auth, public size");
+    assert_eq!(&c[31..41], &[1, 0, 0xb3, 0xd2, 0, 0x0b, 2, 4, 0, 0x18]);
+    assert_eq!(&c[41..75], &tpm2b(&policy)[..]);
+    assert_eq!(&c[75..], &[0, 8]);
+    let mut out = [0u8; MAX_COMMAND];
+    let command = codec::encode(
+        Request::NvDefineEpoch {
+            index: NvIndex::new(EPOCH).unwrap(),
+            auth_policy: &policy,
+        },
+        &mut out,
+    )
+    .unwrap();
+    assert!(command.is_nv_mutation());
+}
+
+#[test]
+fn pak_create_and_load_use_the_fixed_template_and_decode_only_into_caller_buffers() {
+    let request = || Request::CreatePak {
+        parent: obj(SRK),
+        auth_value: Password::new(&[0x50; 32]).unwrap(),
+    };
+    let c = enc(request());
+    assert_eq!(c.len(), 97);
+    assert_eq!(&c[6..10], &0x153u32.to_be_bytes());
+    assert_eq!(&c[27..29], &[0, 36], "inSensitive: userAuth only");
+    assert_eq!(&c[29..63], &tpm2b(&[0x50; 32])[..]);
+    assert_eq!(&c[63..65], &[0, 0], "no sensitive data");
+    let template = &pak_public(0, 0)[..20];
+    assert_eq!(&c[65..67], &[0, 24]);
+    assert_eq!(&c[67..87], template);
+    assert_eq!(&c[87..], &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    let good = pak_created(&pak_public(0xa1, 0xb2));
+    let mut out = [0u8; MAX_COMMAND];
+    let command = codec::encode(request(), &mut out).unwrap();
+    assert_eq!(command.decode(&good), Err(Error::Input), "never a Response");
+    let (mut private, mut public) = ([0u8; MAX_PRIVATE], [0u8; PAK_PUBLIC]);
+    assert_eq!(
+        command.decode_pak(&good, &mut private, &mut public),
+        Ok(126)
+    );
+    assert_eq!(pak_point(&public), ([0xa1; 32], [0xb2; 32]));
+    let mut restricted = pak_public(0xa1, 0xb2);
+    restricted[6] |= 0x01; // restricted
+    let mut short = pak_public(0xa1, 0xb2);
+    short[21] = 31;
+    for bad in [
+        pak_created(&restricted),
+        good[..good.len() - 1].to_vec(),
+        error(0x1df),
+    ] {
+        let (mut private, mut public) = ([0xa5u8; MAX_PRIVATE], [0xa5u8; PAK_PUBLIC]);
+        assert!(command.decode_pak(&bad, &mut private, &mut public).is_err());
+        assert!(private.iter().chain(public.iter()).all(|&b| b == 0xa5));
+    }
+    let area: [u8; PAK_PUBLIC] = pak_public(0xa1, 0xb2).try_into().unwrap();
+    let load = |private: &'static [u8], public: &'static [u8; PAK_PUBLIC]| Request::LoadPak {
+        parent: obj(SRK),
+        private,
+        public,
+    };
+    let area: &'static [u8; PAK_PUBLIC] = Box::leak(Box::new(area));
+    let c = enc(load(&[0x66; MAX_PRIVATE], area));
+    assert_eq!(c.len(), 119 + MAX_PRIVATE, "largest LoadPak");
+    assert_eq!(&c[6..10], &0x157u32.to_be_bytes());
+    assert_eq!(&c[c.len() - 90..], &tpm2b(area)[..]);
+    let wrong: &'static [u8; PAK_PUBLIC] = Box::leak(Box::new(restricted.try_into().unwrap()));
+    assert_eq!(enc_err(load(&[0x66; 16], wrong)), Error::Protocol);
+    assert_eq!(enc_err(load(&[], area)), Error::Input);
+    assert_eq!(enc_err(load(&[0x66; MAX_PRIVATE + 1], area)), Error::Input);
+}
+
+#[test]
+fn tpm_errors_of_the_new_commands_surface_without_panic() {
+    for rc in [0x2db, 0x99d, 0x14a, 0x9a2] {
+        assert_eq!(decode(sign(), &error(rc)), Err(Error::Tpm(rc)));
+        assert_eq!(decode(verify(), &error(rc)), Err(Error::Tpm(rc)));
+    }
+}
+
+#[test]
+fn every_new_response_prefix_is_refused() {
+    let mut out = [0u8; MAX_COMMAND];
+    let pak = codec::encode(
+        Request::CreatePak {
+            parent: obj(SRK),
+            auth_value: Password::new(&[0x50; 32]).unwrap(),
+        },
+        &mut out,
+    )
+    .unwrap();
+    let good = pak_created(&pak_public(0xa1, 0xb2));
+    for len in 0..good.len() {
+        let (mut private, mut public) = ([0u8; MAX_PRIVATE], [0u8; PAK_PUBLIC]);
+        assert!(
+            pak.decode_pak(&good[..len], &mut private, &mut public)
+                .is_err(),
+            "{len}"
+        );
+    }
+    let nv = || Request::PolicyNvCounterAtMost {
+        session: session(),
+        index: NvIndex::new(EPOCH).unwrap(),
+        bound: 1,
+    };
+    let good = pw_rsp(&[]);
+    for len in 0..good.len() {
+        assert!(decode(nv(), &good[..len]).is_err(), "PolicyNV prefix {len}");
+    }
+    let area: &'static [u8; PAK_PUBLIC] = Box::leak(Box::new(pak_public(1, 2).try_into().unwrap()));
+    let load = || Request::LoadPak {
+        parent: obj(PAK),
+        private: &[0x66; 16],
+        public: area,
+    };
+    let mut name = vec![0, 0x0b];
+    name.extend([0x77; 32]);
+    let mut p = 0x8000_0002u32.to_be_bytes().to_vec();
+    let mut params = tpm2b(&name);
+    let mut b = (params.len() as u32).to_be_bytes().to_vec();
+    b.append(&mut params);
+    b.extend(PW_TAIL);
+    p.extend(b);
+    let good = head(codec::SESSIONS, &p);
+    assert!(matches!(decode(load(), &good), Ok(Response::Object { .. })));
+    for len in 0..good.len() {
+        assert!(
+            decode(load(), &good[..len]).is_err(),
+            "LoadPak prefix {len}"
+        );
+    }
+}
