@@ -146,12 +146,21 @@ its `glifo?/libm` feature) without building it. The built font crates are
 5. Banded rendering, so a page is rendered in bounded strips, and controlled
    rejection of corrupt or encrypted PDFs; parser isolation and limits stay
    with the PDF process (B's scope on #536).
-6. With the step-4 consumer lockfile, B's C3 inventory covers the `unsafe`
-   code of `simd-adler32`, `zune-jpeg`, `pic-scale`, `vello_cpu`,
-   `fearless_simd` and `bytemuck`, and `smallvec`'s `union` feature (through
-   `read-fonts`). It also lists `siphasher/std` as enabled
-   upstream and inert: `phf_shared` 0.13.1 asks for plain `siphasher = "1.0"`,
-   and `siphasher` has no `cfg(feature = "std")` code outside its tests.
+6. **Done (step 4, B condition C3).** [UNSAFE-INVENTORY.md](UNSAFE-INVENTORY.md)
+   is B's inventory of every crate in the linked `no_std` graph, with its
+   `unsafe` count, root `forbid(unsafe_code)`, build script and enabled
+   features. It replaces the earlier six-crate list: `pic-scale` is optional
+   and off, and `simd-adler32` is absent because `miniz_oxide` is built
+   without `simd`. `siphasher/std` is enabled upstream and inert:
+   `phf_shared` 0.13.1 asks for plain `siphasher = "1.0"`, and `siphasher`
+   has no `cfg(feature = "std")` code outside its tests.
+   **Fork invariant (`hayro-syntax` 0.10.0):** with its `unsafe` feature off,
+   the only `unsafe` block is `CachedPages::new` in `page.rs`, which extends
+   the `XRef` borrow to `'static` for a self-referential cache. It is sound
+   only while `pages` is declared (and so dropped) before `_xref`, the struct
+   keeps its own `Rc` strong count, and `get()` narrows to the self lifetime.
+   No fork change and no dependency update may reorder those fields or expose
+   `Pages<'static>`; a version bump of `hayro-syntax` needs this re-checked.
    On `x86_64-unknown-none` (soft float), `fearless_simd` 1.3.0 and
    `vello_common`/`vello_cpu` 0.4.0 raise the future-incompatibility lint
    for enabling the `sse` target feature (rust-lang/rust#117938). The
