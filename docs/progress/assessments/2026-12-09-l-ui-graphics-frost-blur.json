@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "0375fbba1b98c0e56f7528b6d6d572c79e846816",
+  "assessment_basis": "parent_commit",
+  "branch": "l/ui-graphics-frost-blur-20261209",
+  "criteria": [
+    "U06"
+  ],
+  "task": "Frost backdrop blur primitive in ui/graphics (owner decision of 9 December 2026): Canvas::backdrop_blur, Canvas::frosted_rounded_rect, frost_scratch_len, blur_damage and MAX_BLUR_RADIUS, with host tests for identity, bounds, symmetry, error atomicity and the scratch bound. The interface was agreed with U; the accessibility switch, lock-screen and Kern rules and the backdrop cache stay in the shell.",
+  "previous_score": 46,
+  "summary": "Score unchanged. A host-tested rendering primitive only; no native shell integration or user validation. U06 stays open until polish is validated natively and with users."
+}
