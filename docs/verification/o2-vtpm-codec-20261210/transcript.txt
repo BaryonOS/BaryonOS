@@ -38,6 +38,12 @@ CHECK Unseal in the closed state returned the sealed data
 STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
 STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
 STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Unseal(policy without PolicyOR) cmd=59B rsp=10B rc=0x99D decode=Tpm(2461)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK policy digest differs from authPolicy refused rc=0x99D class=PolicyFail
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
 STEP PolicyOR cmd=86B rsp=10B rc=0x000 decode=ok
 STEP Unseal(wrong authValue) cmd=59B rsp=10B rc=0x98E decode=Tpm(2446)
 STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok

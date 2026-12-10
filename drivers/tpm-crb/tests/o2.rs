@@ -412,7 +412,8 @@ fn unseal_refusals_map_to_auth_fail_lockout_and_policy_fail() {
     for (rc, kind) in [
         (0x98e, Refusal::AuthFail),   // TPM_RC_AUTH_FAIL, session 1
         (0x921, Refusal::Lockout),    // TPM_RC_LOCKOUT
-        (0x999, Refusal::PolicyFail), // TPM_RC_POLICY_FAIL, session 1
+        (0x99D, Refusal::PolicyFail), // TPM_RC_POLICY_FAIL, session 1
+        (0x999, Refusal::Other),      // 0x19 is no TPM 2.0 format-one code
         (0x101, Refusal::Other),      // TPM_RC_FAILURE
     ] {
         let mut plain = [0xa5u8; MAX_SEALED];

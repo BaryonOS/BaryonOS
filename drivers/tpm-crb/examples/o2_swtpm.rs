@@ -277,11 +277,11 @@ impl Tpm {
         name: &str,
         item: ObjectHandle,
         auth_value: &[u8; DIGEST],
-        branches: &[[u8; DIGEST]],
+        branches: Option<&[[u8; DIGEST]]>,
     ) -> Step<Result<(), Error>> {
         let session = self.policy_session("StartAuthSession(policy)", false)?;
         let mut plain = [0u8; MAX_SEALED];
-        let out = match self.policy_steps(session, true, Some(branches))? {
+        let out = match self.policy_steps(session, true, branches)? {
             Err(e) => Err(e),
             Ok(()) => {
                 let request = Request::Unseal {
@@ -402,17 +402,24 @@ fn o2(tpm: &mut Tpm) -> Step<()> {
     let item = tpm
         .load("Load(sealed)", srk, private, &public)?
         .map_err(|e| format!("Load: {e:?}"))?;
-    tpm.unseal("Unseal(closed)", item, &AV, &branches)?
+    tpm.unseal("Unseal(closed)", item, &AV, Some(&branches))?
         .map_err(|e| format!("Unseal closed: {e:?}"))?;
     println!("CHECK Unseal in the closed state returned the sealed data");
-    let wrong = tpm.unseal("Unseal(wrong authValue)", item, &WRONG_AV, &branches)?;
+    // A session without PolicyOR holds a branch digest, not the authPolicy.
+    let no_or = tpm.unseal("Unseal(policy without PolicyOR)", item, &AV, None)?;
+    expect_refusal(
+        "policy digest differs from authPolicy",
+        no_or,
+        Refusal::PolicyFail,
+    )?;
+    let wrong = tpm.unseal("Unseal(wrong authValue)", item, &WRONG_AV, Some(&branches))?;
     expect_refusal("wrong authValue", wrong, Refusal::AuthFail)?;
     let mut tampered = private.to_vec();
     *tampered.last_mut().unwrap() ^= 1;
     let loaded = tpm.load("Load(tampered)", srk, &tampered, &public)?;
     expect_refusal("tampered private area", loaded, Refusal::Integrity)?;
     extend13(tpm, 0xc2)?;
-    match tpm.unseal("Unseal(neither state)", item, &AV, &branches)? {
+    match tpm.unseal("Unseal(neither state)", item, &AV, Some(&branches))? {
         Err(Error::Tpm(rc)) => println!("CHECK neither PCR state refused rc=0x{rc:03X}"),
         other => return Err(format!("neither state: {other:?}")),
     }
@@ -426,21 +433,26 @@ fn o2(tpm: &mut Tpm) -> Step<()> {
     let item = tpm
         .load("Load(after reset)", srk, private, &public)?
         .map_err(|e| format!("Load after reset: {e:?}"))?;
-    tpm.unseal("Unseal(open)", item, &AV, &branches)?
+    tpm.unseal("Unseal(open)", item, &AV, Some(&branches))?
         .map_err(|e| format!("Unseal open: {e:?}"))?;
     println!("CHECK Unseal in the open state returned the sealed data");
     // Dictionary-attack lockout through wrong authValues.
     let mut tries = 0;
     loop {
         tries += 1;
-        match tpm.unseal("Unseal(wrong authValue)", item, &WRONG_AV, &branches)? {
+        match tpm.unseal("Unseal(wrong authValue)", item, &WRONG_AV, Some(&branches))? {
             Err(Error::Tpm(rc)) if refusal(rc) == Refusal::Lockout => break,
             Err(Error::Tpm(rc)) if refusal(rc) == Refusal::AuthFail && tries < MAX_WRONG => {}
             other => return Err(format!("lockout loop at {tries}: {other:?}")),
         }
     }
     println!("CHECK lockout reached after {tries} further wrong-authValue attempts");
-    let right = tpm.unseal("Unseal(right authValue, lockout)", item, &AV, &branches)?;
+    let right = tpm.unseal(
+        "Unseal(right authValue, lockout)",
+        item,
+        &AV,
+        Some(&branches),
+    )?;
     expect_refusal("correct authValue during lockout", right, Refusal::Lockout)?;
     let da = nv_read_rc(tpm, IDX_DA)?;
     let noda = nv_read_rc(tpm, IDX_NODA)?;

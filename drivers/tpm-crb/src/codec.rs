@@ -152,7 +152,7 @@ pub const fn refusal(rc: u32) -> Refusal {
     match rc & 0x3f {
         0x0e => Refusal::AuthFail,
         0x1f => Refusal::Integrity,
-        0x19 => Refusal::PolicyFail,
+        0x1d => Refusal::PolicyFail, // TPM_RC_POLICY_FAIL = RC_FMT1 + 0x01D
         _ => Refusal::Other,
     }
 }
