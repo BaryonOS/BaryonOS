@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+import tomllib
 import unittest
 
 BASE = Path(__file__).resolve().parents[2] / "services/pdf-render"
@@ -123,6 +124,34 @@ class HayroVendor(unittest.TestCase):
         std = features.split("std = [")[1].split("]")[0]
         for feature in ('"dep:pic-scale"', '"hayro-interpret/std"', '"vello_cpu/std"', '"vello_cpu/png"'):
             self.assertIn(feature, std)
+
+
+    def test_the_consumer_lockfile_takes_hayro_only_from_the_fork(self):
+        # B condition C2: no hayro crate may come from a registry.
+        lock = tomllib.loads((BASE / "Cargo.lock").read_text())
+        packages = {package["name"]: package for package in lock["package"]}
+        for name in ("hayro", "hayro-interpret", "hayro-font"):
+            self.assertIn(name, packages)
+            self.assertNotIn("source", packages[name], name)
+        for name in ("pic-scale", "pxfm", "moxcms", "png", "rayon", "zlib-rs", "memchr"):
+            self.assertNotIn(name, packages, name)
+        manifest = tomllib.loads((BASE / "Cargo.toml").read_text())
+        self.assertIs(manifest["dependencies"]["hayro"]["default-features"], False)
+        self.assertEqual(
+            {name: entry["path"] for name, entry in manifest["patch"]["crates-io"].items()},
+            {
+                "hayro": "vendor/hayro-0.10.0",
+                "hayro-interpret": "vendor/hayro-interpret-0.10.0",
+                "hayro-font": "vendor/hayro-font-0.6.0",
+            },
+        )
+
+    def test_the_consumer_turns_off_every_simd_dispatch_on_the_soft_float_target(self):
+        # B condition C3: fearless_simd must not reach an SSE path on x86_64-unknown-none.
+        config = tomllib.loads((BASE / ".cargo/config.toml").read_text())
+        flags = config["target"]["x86_64-unknown-none"]["rustflags"]
+        for level in ("sse2", "sse4_2", "avx2", "avx512"):
+            self.assertIn(f"disable_dispatch_{level}", flags)
 
 
 if __name__ == "__main__":

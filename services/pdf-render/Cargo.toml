@@ -1,0 +1,23 @@
+[package]
+name = "pdf-render"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+description = "FR-A04: no_std consumer of the vendored Hayro fork; pins its dependency graph."
+
+[workspace]
+exclude = ["vendor"]
+
+[dependencies]
+hayro = { version = "=0.10.0", default-features = false }
+
+# The vendored hayro asks for hayro-interpret and hayro-font by registry
+# version; redirect both to the fork (B condition C2).
+[patch.crates-io]
+hayro = { path = "vendor/hayro-0.10.0" }
+hayro-interpret = { path = "vendor/hayro-interpret-0.10.0" }
+hayro-font = { path = "vendor/hayro-font-0.6.0" }
+
+[profile.release]
+panic = "abort"

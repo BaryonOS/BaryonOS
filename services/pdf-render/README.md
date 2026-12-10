@@ -58,6 +58,19 @@ re-records the local hashes, `fork.patch` and its checksum, then verifies. It
 never rewrites an archive or upstream hash and still refuses an added or removed
 file, so a fork step that drops a module empties the file instead of deleting it.
 
+The `pdf-render` crate in this directory is the consumer of the fork. It asks
+for `hayro` without default features and redirects `hayro`, `hayro-interpret`
+and `hayro-font` to `vendor/` with `[patch.crates-io]`; its `Cargo.lock`
+pins the graph, and the host tests check that no hayro crate has a registry
+source (B condition C2). `.cargo/config.toml` sets the `fearless_simd`
+`disable_dispatch_*` cfgs for `x86_64-unknown-none` (C3); Cargo reads that file
+only when it runs from this directory, so build from here:
+`cargo +1.100.0 check --locked --target x86_64-unknown-none`.
+The lock also lists `glifo` 0.5.0 with `skrifa` 0.49.0 and `read-fonts`
+0.46.0: Cargo locks the optional `glifo` dependency of `vello_cpu` (named by
+its `glifo?/libm` feature) without building it. The built font crates are
+`skrifa` 0.50.0 and `read-fonts` 0.47.0, through `hayro-interpret`.
+
 ## Planned fork changes (separate commits, each in `fork.patch`)
 
 1. `no_std` + `alloc` for `hayro`, `hayro-interpret` and `hayro-font`, one crate
