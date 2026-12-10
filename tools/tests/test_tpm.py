@@ -21,7 +21,7 @@ class NativeTpmTranscriptTests(unittest.TestCase):
               "LOADER-TPM:PASS\nLOADER-TPM:RNG:ABSENT\n")
 
     HAUTH = ("LOADER-HAUTH:BEGIN\nLOADER-HAUTH:PERMANENT:{permanent:016x}\n{mode}\n"
-             "LOADER-HAUTH:BOUND\n{lockout}\nLOADER-HAUTH:PCR13:CLOSED\n"
+             "LOADER-HAUTH:BOUND\n{lockout}\n{daparams}\nLOADER-HAUTH:PCR13:CLOSED\n"
              + "".join(f"{line}\n" for line in probe.closed_banks(0xF) + probe.closed_events(0xF)) +
              "LOADER-HAUTH:EVENTLOG:CLOSED\n"
              "LOADER-HAUTH:READ:REFUSED\nLOADER-HAUTH:OWNER:REFUSED\n"
@@ -36,8 +36,9 @@ class NativeTpmTranscriptTests(unittest.TestCase):
                     + "".join(f"{step}\n" for step in steps))
         if case in probe.PROVISIONED:
             mode, lockout, bits = probe.hauth_mode(case, boot)
+            daparams = probe.DA_SET if lockout == probe.SET else probe.DA_KEPT
             hauth = self.HAUTH.format(permanent=0x400 | bits, mode=mode, lockout=lockout,
-                                      da=int(case in probe.DA_SEEDED))
+                                      daparams=daparams, da=int(case in probe.DA_SEEDED))
             return self.LOADER.replace("RNG:ABSENT", "RNG:PASS") + hauth + self.transcript("normal")
         if case == "loader-probe":
             return self.LOADER + self.transcript("normal")
@@ -331,6 +332,10 @@ class NativeTpmTranscriptTests(unittest.TestCase):
             (repaired, "loader-hauth", 0), (repaired, "loader-hauth", 1), (repaired, case, 1),
             (repaired.replace(probe.SET, probe.KEPT), case, 0),
             (repaired + probe.KEPT + "\n", case, 0),
+            # The DA parameters follow the lockoutAuth step: one line, the matching one.
+            (repaired.replace(probe.DA_SET, probe.DA_KEPT), case, 0),
+            (repaired.replace(probe.DA_SET + "\n", ""), case, 0),
+            (repaired + probe.DA_KEPT + "\n", case, 0),
             *((repaired.replace("HAUTH:PERMANENT:0000000000000401", f"HAUTH:PERMANENT:{value:016x}"), case, 0)
               for value in (0x400, 0x405)),
         ):

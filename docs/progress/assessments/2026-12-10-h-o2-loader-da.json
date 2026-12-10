@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "726867b3dc3da7bee1880e7b5b55432ea530637e",
+  "assessment_basis": "parent_commit",
+  "branch": "h/o2-loader-da-20261210",
+  "task": "Loader DA parameters in HAUTH profiles per B's O2 ADR note (#564 c7581921528 item 7): DictionaryAttackParameters codec command, the loader step with read-back, and run_tpm marker checks.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host codec tests and native QEMU/swtpm TEST runs only; no hardware TPM, no lockout-timing measurement, and no criterion is accepted."
+}

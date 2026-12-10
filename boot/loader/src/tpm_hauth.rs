@@ -42,6 +42,12 @@ const RC_BAD_AUTH: u64 = 0x9a2;
 /// (Part 2 `TPM_PT`; libtpms 0.10 `src/tpm2/TpmTypes.h`).
 const PT_PERMANENT: u32 = 0x200;
 const PT_LOCKOUT_COUNTER: u32 = 0x20e;
+/// `TPM_PT_MAX_AUTH_FAIL`, `TPM_PT_LOCKOUT_INTERVAL`, `TPM_PT_LOCKOUT_RECOVERY`:
+/// `PT_VAR + 15..=17`.
+const PT_DA: [u32; 3] = [0x20f, 0x210, 0x211];
+/// HAUTH DA parameters (B, #564 ADR item 7): maxTries 32, recoveryTime 600 s,
+/// lockoutRecovery 86400 s. Other profiles keep the TPM's own values.
+const DA_PARAMETERS: [u32; 3] = [32, 600, 86_400];
 /// `EV_IPL` (TCG PC Client Platform Firmware Profile, OS-loader measurements).
 const EV_IPL: u32 = 0x0d;
 /// `EFI_TCG2_EVENT_LOG_FORMAT_TCG_2`: the crypto-agile log.
@@ -171,7 +177,7 @@ fn bind(fw: &Firmware, tpm: &Tpm, secret: &mut [u8; MAX_NV_DATA]) -> Result<(), 
     } else {
         serial::write(b"LOADER-HAUTH:LOCKOUT:KEPT\n");
     }
-    Ok(())
+    tpm.da_parameters(&secret[32..])
 }
 
 /// The TEST enrollment step: fresh `HAUTH`, a bound `LREC`, then ownerAuth.
@@ -461,6 +467,35 @@ impl Tpm {
             } if values[0].property == id => Ok(values[0].value),
             _ => Err((b"PROPERTY", u64::from(id))),
         }
+    }
+
+    fn da(&self) -> Result<[u32; 3], Fail> {
+        Ok([
+            self.property(PT_DA[0])?,
+            self.property(PT_DA[1])?,
+            self.property(PT_DA[2])?,
+        ])
+    }
+
+    /// Pins `DA_PARAMETERS` with the lockout authValue just bound; a TPM that
+    /// already holds them is left unwritten (no NV write per boot).
+    fn da_parameters(&self, lockout: &[u8]) -> Result<(), Fail> {
+        if self.da()? == DA_PARAMETERS {
+            serial::write(b"LOADER-HAUTH:DAPARAMS:KEPT\n");
+            return Ok(());
+        }
+        let [max_tries, recovery_time, lockout_recovery] = DA_PARAMETERS;
+        self.command(Request::DictionaryAttackParameters {
+            lockout_auth: Password::new(lockout).map_err(codec_fail)?,
+            max_tries,
+            recovery_time,
+            lockout_recovery,
+        })?;
+        if self.da()? != DA_PARAMETERS {
+            return Err((b"DA_PARAMS", 0));
+        }
+        serial::write(b"LOADER-HAUTH:DAPARAMS:SET\n");
+        Ok(())
     }
 
     fn pcr13(&self) -> Result<[u8; 32], Fail> {
