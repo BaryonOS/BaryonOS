@@ -631,18 +631,19 @@ ruleset_required = true
 evidence = []
 
 [[workflow]]
-# Event-driven cleanup of confirmed retired queue groups; never a gate.
+# Event-driven cleanup of confirmed retired queue groups and merge-group priority
+# (defer/resume of pull request runs, scheduled resume check); never a gate.
 path = ".github/workflows/merge-queue-cleanup.yml"
 owner = "ci-owner"
 granularity = "job"
-events = ["workflow_run"]
+events = ["workflow_run", "schedule"]
 obligation = []
 
 [[workflow.job]]
 id = "cleanup"
 class = "operational"
 activation = "workflow-run"
-condition = "github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository"
+condition = "github.event_name == 'schedule' || (github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository)"
 timeout_minutes = 5
 evidence = []
 
