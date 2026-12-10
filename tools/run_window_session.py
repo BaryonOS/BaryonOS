@@ -568,7 +568,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         calculator_recall: bool = False, calculator_undo: bool = False,
         calculator_result: bool = False, readonly: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
-        xhci_session: bool = False) -> dict:
+        xhci_session: bool = False, leaf_loss: bool = False) -> dict:
     limit = max_harness_timeout(scale, clipboard, workspace)
     if not 30 <= timeout <= limit:
         raise ValueError(f"Timeout must be bounded 30..{limit} seconds at scale {scale} for this mode")
@@ -1622,6 +1622,32 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         "app_input": locked_input,
                     }
                     report["locked_f7_gate"] = True
+                    if leaf_loss:
+                        # #589 option B, TEST injection (fault-injection build only):
+                        # F11 makes Materiaal's next surface reply expire, so the
+                        # compositor retires leaf 0 on the real lost-reply path.
+                        # This proves fallback, peer input and lock/unlock; no recovery claim.
+                        if comp(observed_serial()).get("FOCUSED") != 0:
+                            key("f6")
+                        shell_key("f11")
+                        shell_key("down")
+                        wait("leaf-retired", lambda raw, s:
+                             comp(raw).get("RETIRED") == 1 and comp(raw).get("SHELL_READY") == 1)
+                        key("f6")
+                        key("1")
+                        shell_key("meta_l", "l")
+                        wait("leaf-loss-locked", lambda raw, s:
+                             comp(raw).get("SHELL") == 0 and comp(raw).get("SHELL_READY") == 1)
+                        # Enter on Lock opens Users (1); the guest is the
+                        # focused first control there, a second Enter opens Auth.
+                        shell_key("ret")
+                        observe("leaf-loss users", lambda raw: comp(raw).get("SHELL") == 1)
+                        shell_key("ret")
+                        observe("leaf-loss guest auth", lambda raw: comp(raw).get("SHELL") == 2)
+                        shell_key("ret")
+                        wait("leaf-loss-unlocked", lambda raw, s: comp(raw).get("SHELL") == 4
+                             and comp(raw).get("SHELL_READY") == 1 and comp(raw).get("RETIRED") == 1)
+                        report["leaf_loss_gate"] = True
                 key("f10")
             process.wait(timeout=max(0.1, deadline - time.monotonic()))
             raw = observed_serial()
@@ -1764,7 +1790,10 @@ if __name__ == "__main__":
     parser.add_argument("--av", action="store_true", help="Add the USB keyboard/mouse (xHCI 00:07.0) and virtio-snd (00:08.0, out.wav) devices; no audio or USB claim by itself")
     parser.add_argument("--xhci-session", action="store_true", help="With --smoke-only: boot the session-xhci-hid build; --av must reach USB:SESSION:READY/XHCI:SESSION:LIVE, without --av NO_DEVICE")
     parser.add_argument("--calculator-result", action="store_true", help="Only explicit current-result selection and clipboard transfer to Material")
+    parser.add_argument("--leaf-loss", action="store_true", help="#589 TEST fixture: after the trusted lock checks, retire Materiaal's leaf by an injected lost reply; needs --workspace")
     args = parser.parse_args()
+    if args.leaf_loss and not args.workspace:
+        parser.error("--leaf-loss needs --workspace")
     raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom,
                             smoke=args.smoke_only, recovery_handshake=args.recovery_handshake_only,
                             clipboard=args.clipboard, workspace=args.workspace,
@@ -1773,6 +1802,7 @@ if __name__ == "__main__":
                             library=args.library, library_parent=args.library_cold_parent,
                             calculator_recall=args.calculator_recall, calculator_undo=args.calculator_undo,
                             calculator_result=args.calculator_result,
+                            leaf_loss=args.leaf_loss,
                             readonly=args.readonly, readonly_parent=args.readonly_parent,
                             readonly_mode=args.readonly_mode, av=args.av,
                             xhci_session=args.xhci_session)["passed"] else 1)
