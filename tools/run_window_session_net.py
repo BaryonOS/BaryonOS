@@ -58,7 +58,6 @@ from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
 import volume_disk
 import network_slirp_oracle as slirp
-from network_slirp_oracle import namespace_ids
 from run_net_link import check_qmp
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
@@ -256,7 +255,7 @@ def evaluate_case(case: str, serial: bytes, raw_exit: int | None, wire: dict, or
 def require_isolation(parent_namespaces: list[str]) -> None:
     """Refuse unless this is PID 1 of fresh namespaces whose only link is loopback."""
     if (os.getpid() != 1 or any(current == parent for current, parent in
-                                zip(namespace_ids(), parent_namespaces, strict=True))
+                                zip(slirp.namespace_ids(), parent_namespaces, strict=True))
             or [name for _, name in socket.if_nameindex()] != ["lo"]):
         raise RuntimeError("the window network smoke must run inside its private loopback-only namespace")
 
@@ -477,6 +476,6 @@ if __name__ == "__main__":
     command = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
                "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", str(Path(__file__).resolve()),
                "--timeout", str(args.timeout), "--bios-rom", str(args.bios_rom.resolve()),
-               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *namespace_ids()]
+               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *slirp.namespace_ids()]
     raise SystemExit(subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
                                     check=False).returncode)
