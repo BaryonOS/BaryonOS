@@ -40,8 +40,20 @@ cargo +1.90.0 test --manifest-path sdk/examples/diagnostics-help/Cargo.toml --lo
 python3 -B sdk/examples/diagnostics-help/build.py
 ```
 
+Native smoke in the calculator slot of the window-session probe (QEMU):
+
+```bash
+NOS_FORMAT_APP=diagnostics-help python3 -B tools/build.py --kernel-feature native-window-session-probe
+python3 -B tools/run_diagnostics_help.py --smoke
+```
+
+The runner compares the slot body with host frames of the same library
+(`tests/native_frame.rs`): the help list, then the no-source diagnostics frame
+after F6 focus and a real Tab key, then F10 and raw QEMU exit 33. It shows
+native delivery of input and pixels, not independent drawing correctness.
+
 ## Not yet done
 
-No native boot (the six-app slot launch path is open kernel work), no native
-journal source, no export destination, no high-contrast mode and no human UI
-test.
+The app runs in place of the calculator, not in a slot of its own (K's app-slot
+work). No native journal source, no export destination, no high-contrast mode
+and no human UI test.
