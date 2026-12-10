@@ -321,7 +321,7 @@ fn render_eight_session_states_at_reference_resolutions() {
                 ));
                 scene.shell.hidden = [false, false];
                 images.push((
-                    "5 · Materiaal en Rekenmachine".to_owned(),
+                    "5 · Bestanden en Rekenmachine".to_owned(),
                     snapshot(&scene, &backing, "two-windows", directory.as_deref()),
                 ));
                 press(&mut scene.shell, PhysicalKey::F3, width, height, scale);

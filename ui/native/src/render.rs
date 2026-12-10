@@ -473,9 +473,9 @@ impl<'a> Frame<'a> {
             Screen::Editor => layout.editor.y + layout.editor.height,
             Screen::Material if !view.list_loaded => {
                 let label = if matches!(view.status, Status::Failed(_)) {
-                    "Je materiaal kon niet worden geladen."
+                    "Je bestanden konden niet worden geladen."
                 } else {
-                    "Je materiaal wordt geladen."
+                    "Je bestanden worden geladen."
                 };
                 layout.list_top + lines(label, width(layout.content_left)) * d::LINE_HEIGHT
             }
@@ -697,9 +697,9 @@ impl<'a> Frame<'a> {
                         layout.content_left,
                         layout.list_top,
                         if matches!(self.view.status, Status::Failed(_)) {
-                            "Je materiaal kon niet worden geladen."
+                            "Je bestanden konden niet worden geladen."
                         } else {
-                            "Je materiaal wordt geladen."
+                            "Je bestanden worden geladen."
                         },
                         viewport.logical_width() - layout.content_left - d::PAD,
                         p.muted,
@@ -1258,7 +1258,7 @@ impl<'a> Frame<'a> {
             visit(SemanticNode {
                 id: SemanticId::Window,
                 role: Role::Window,
-                label: "Materiaal",
+                label: "Bestanden",
                 bounds: self.view.viewport.bounds(),
                 enabled: true,
                 ..SemanticNode::EMPTY
@@ -1493,7 +1493,7 @@ impl<'a> Frame<'a> {
                     SemanticId::Back,
                     Some(SemanticId::Window),
                     Role::Button,
-                    "Terug naar materiaal",
+                    "Terug naar bestanden",
                     None,
                     l.back,
                     Some(Focus::Back),
@@ -1922,7 +1922,7 @@ fn menu_label(index: usize, tool: DocumentTool) -> &'static str {
 pub fn status_label(status: Status) -> &'static str {
     use nieuw_os_document_session::volume::Error as S;
     match status {
-        Status::Ready => "Je materiaal op dit apparaat.",
+        Status::Ready => "Je bestanden op dit apparaat.",
         Status::ReadOnly => "Alleen lezen op dit apparaat.",
         Status::Opened => "Document geopend.",
         Status::Dirty => "Wijzigingen nog niet opgeslagen.",
@@ -2170,7 +2170,7 @@ impl Paint<'_> {
                 "Herstellen bewaart eerdere inhoud als een nieuwe revisie.",
             ),
             Screen::Filter => (
-                "Je materiaal ordenen",
+                "Je bestanden ordenen",
                 "Bekijk alles, losse documenten of een eigen collectie.",
             ),
             _ => return,

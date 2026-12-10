@@ -2091,12 +2091,12 @@ fn vm_desktop_guest_navigation_semantics_and_storage_impl() {
         .activate_semantic(SemanticId::Desktop(Target::Material), ui.view().generation)
         .is_err());
     assert!(ui
-        .set_semantic_value(SemanticId::Desktop(Target::SearchField), generation, "mat")
+        .set_semantic_value(SemanticId::Desktop(Target::SearchField), generation, "bes")
         .is_err());
     ui.set_semantic_value(
         SemanticId::Desktop(Target::SearchField),
         ui.view().generation,
-        "mat",
+        "bes",
     )
     .unwrap();
     activate(&mut ui, Target::Material);

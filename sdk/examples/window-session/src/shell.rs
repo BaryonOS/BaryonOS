@@ -15,7 +15,7 @@ pub const DOCK_MARKER: u32 = 0x5c6570;
 /// Dock buttons: logical x, width, label, icon and index (0, 1 windows; 2 search).
 pub const DOCK_ITEMS: [(i32, u32, &str, Icon, usize); 3] = [
     (16, 152, "Zoeken", Icon::Search, 2),
-    (188, 152, "Materiaal", Icon::Folder, 0),
+    (188, 152, "Bestanden", Icon::Folder, 0),
     (360, 172, "Rekenmachine", Icon::Apps, 1),
 ];
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -128,7 +128,7 @@ impl Shell {
             Page::Search => "Zoeken en starten",
             Page::Settings => "Snelle instellingen",
             Page::Session => "Sessie",
-            Page::Capability => "Toegang tot materiaal",
+            Page::Capability => "Toegang tot bestanden",
             _ => "Baryon OS",
         }
     }
@@ -141,7 +141,7 @@ impl Shell {
             }
             Page::Auth => "Nog geen accountdienst. Voer geen wachtwoord in.",
             Page::Unlocking => "De lokale testwerkruimte wordt zichtbaar.",
-            Page::Search => "Apps, materiaal, instellingen en acties",
+            Page::Search => "Apps, bestanden, instellingen en acties",
             Page::Settings => "Lokale bediening, zonder leveranciersaccount.",
             Page::Session => "Openbare VM-testsessie",
             Page::Capability => "Systeemoppervlak · aanvraagvoorbeeld, geen grant",
@@ -324,7 +324,7 @@ impl Shell {
                 }
             }
             Page::Search => {
-                add(0, 104, "Zoek apps, materiaal of acties", Icon::Search, 14);
+                add(0, 104, "Zoek apps, bestanden of acties", Icon::Search, 14);
                 let compact = p.height / scale < 416;
                 let (first, gap) = if compact { (156, 44) } else { (164, 48) };
                 for (i, (label, icon, action)) in self.results().into_iter().flatten().enumerate() {
@@ -375,8 +375,8 @@ impl Shell {
         let mut at = 0;
         for (label, terms, icon, action) in [
             (
-                "Materiaal",
-                "materiaal documenten bestanden",
+                "Bestanden",
+                "bestanden documenten mappen files",
                 Icon::Folder,
                 20,
             ),
@@ -387,8 +387,8 @@ impl Shell {
                 21,
             ),
             (
-                "Mijn materiaal openen",
-                "mijn materiaal document openen",
+                "Documenten openen",
+                "documenten document openen recent",
                 Icon::Material,
                 20,
             ),
@@ -761,8 +761,8 @@ impl Shell {
             c.text(p.x + 28 * s, p.y + 76 * s, self.detail(), body, 0x5c6570);
             if self.page == Page::Capability {
                 for (n, label) in [
-                    "Programma: Materiaal",
-                    "Materiaal: gekozen document",
+                    "Programma: Bestanden",
+                    "Bestanden: gekozen document",
                     "Handeling: lezen · bestemming: dit apparaat",
                     "Duur: deze handeling · later intrekbaar",
                 ]

@@ -22,8 +22,8 @@ pub struct Window {
     pub geometry: Geometry,
     pub offset: usize,
 }
-const APP_NAMES: [&str; WINDOWS] = ["Materiaal", "Rekenmachine"];
-const WORK_NAMES: [&str; WINDOWS] = ["Mijn materiaal", "Berekening"];
+const APP_NAMES: [&str; WINDOWS] = ["Bestanden", "Rekenmachine"];
+const WORK_NAMES: [&str; WINDOWS] = ["Mijn bestanden", "Berekening"];
 const WORK_TYPES: [&str; WINDOWS] = ["Documenten", "Gereedschap"];
 const WORK_ALIASES: [&[&str]; WINDOWS] = [
     &[
@@ -2194,7 +2194,7 @@ impl Scene {
             r.x + 56 * s as i32,
             r.y + 48 * s as i32,
             if self.palette_query().is_empty() {
-                "Zoek materiaal of gereedschap"
+                "Zoek bestanden of gereedschap"
             } else {
                 self.palette_query()
             },
