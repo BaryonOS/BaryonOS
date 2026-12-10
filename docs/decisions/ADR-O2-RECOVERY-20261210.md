@@ -79,7 +79,8 @@ administrator holds a protector (no escrow).
   branch B of the O2 decision. Unseal runs `PolicyPCR`, `PolicyNV`,
   `VerifySignature`, `PolicyAuthorize`, `PolicyAuthValue` and then `Unseal`.
 - **Epoch counter.** An NV counter index (`TPM_NT_COUNTER`), readable with an
-  empty authValue (`AUTHREAD`), incremented only under the policy
+  empty authValue (`AUTHREAD`) and exempt from dictionary-attack lockout
+  (`NO_DA`), incremented only under the policy
   `PolicySecret(PAK) ∘ PolicyCommandCode(NV_Increment)` (`POLICYWRITE`). An
   approval bounded by `k` is valid while the counter is at most `k`.
   Incrementing the counter past `k` revokes that approval permanently. This is
@@ -137,8 +138,18 @@ provide atomic multi-record writes. A transition from approved state `S_k` to
    increment and the commit leaves only a dead record, which is removed at the
    next boot.
 4. If the update fails and `S_k` boots again, `A_k` still works. Abandoning
-   the transition re-signs the current state with bound `k+1` and then
-   increments, which revokes `A_k+1`.
+   the transition re-signs the current state as `A'_k` with bound `k+2`,
+   commits `A_k` and `A'_k` in place of `A_k+1`, and then increments twice.
+   The counter at `k+1` revokes `A_k`; at `k+2` it revokes `A_k+1`, whose
+   bound is `k+1`. A bound of `k+1` for `A'_k` would leave `A_k+1` valid. A
+   crash at any point leaves `A_k` or `A'_k` usable in `S_k`.
+
+After every successful unseal, the auth service moves the counter up to the
+highest bound among the live approvals for the booted state and the current
+blob generation, then commits the removal of every approval whose bound is
+below the counter. This single rule finishes step 3, step 4, a secret change
+and the cleanup after a crash between an increment and its commit (host core,
+`o2::transition`).
 
 A secret change uses the same order: new blob generation, new approvals with
 bound `k+1`, commit, increment, removal of the old blob. Encryption protection
@@ -191,8 +202,11 @@ recovery path opens `U`.
   never restores NAS sessions or pairing: after a TPM or motherboard
   replacement the device identity is new, and the NAS decides about
   re-pairing. It never approves a version below the floor. When the counter
-  of the same TPM is ahead of the epoch in the domain-2 records, those records
-  are stale (rolled back). Recovery then refuses and reports a rollback.
+  of the same TPM is above the bound of every approval in the domain-2
+  records, those records are stale (rolled back). Recovery then refuses and
+  reports a rollback. A counter above the recorded epoch alone is not a
+  rollback: a crash between the increment of item 4 step 3 and its commit
+  leaves exactly that, with `A_k+1` still live.
 - **Revoking `RK`** (suspected compromise) rotates `U`. The Key Service
   re-exports its persistent state under a new `U'`, and every protector is
   created again through the enrolment path. Copies of an old protector then
@@ -259,9 +273,17 @@ acceptance criteria of the kernel side):
   PAK). The principal supplies only the authValue and the sensitive data.
 - **C5** One constant epoch index in the owner range. Its definition is a
   separate typed variant with exactly `TPM_NT_COUNTER | AUTHREAD |
-  POLICYWRITE`; the existing `NvDefineCounter` template is not exposed. The
-  kernel forwards only an empty owner password, never a principal-supplied
-  ownerAuth.
+  POLICYWRITE | NO_DA`; the existing `NvDefineCounter` template is not
+  exposed. The kernel forwards only an empty owner password, never a
+  principal-supplied ownerAuth. `NO_DA` amends K's original template after H's
+  swtpm 0.10.1 measurement ([#1060 issuecomment-7584021704](https://github.com/BaryonOS/BaryonOS/pull/1060#issuecomment-7584021704)):
+  during lockout, an empty-auth `NV_Read` of a `NO_DA`-clear index returns
+  `TPM_RC_LOCKOUT`, and the same index with `NO_DA` stays readable. Without
+  it, a lockout caused by wrong user secrets would also block the epoch read
+  and every `PolicyNV`, so recovery could not run its rollback check. The
+  index authValue is empty, so dictionary-attack protection adds nothing
+  there. `PolicyNV` itself was not measured; that it behaves the same is an
+  inference. This needs K's GO, as for the rest of C5.
 - **C6** The deny list is unchanged except for the increment: no hierarchy,
   clear, dictionary-attack reset, PCR, `EvictControl`, `ObjectChangeAuth`,
   `Duplicate`, `Import` or other NV commands. No OS path extends PCR 13;
@@ -336,6 +358,9 @@ items 1 and 5 and the automatic re-sealing on authorized updates of items
 | Password session for the unseal or a PAK use in a hardware (non-TEST) profile | Refused before any TPM command; on the vTPM path the evidence carries the TEST label |
 | No TPM 2.0 at enrolment (no swtpm device) | Enrolment halts before any commit; no protector; no software-derived `U` |
 | TPM unavailable on an enrolled device (swtpm stopped; failure-mode or malformed responses injected through the TPM trait) | UNAVAILABLE, no user failure counted, no fallback; recovery offered; re-enrolment only on a working TPM |
+| Dictionary-attack lockout after wrong user secrets | Unseal fails with `TPM_RC_LOCKOUT`; the epoch read and `PolicyNV` still work (`NO_DA`), so recovery can run its rollback check |
+| Abandoned transition (item 4 step 4), power loss after each step | `A_k` or `A'_k` unlocks `S_k`; after both increments `A_k+1` fails in `S_k+1` |
+| Crash between the step-3 increment and its commit | Next unlock in `S_k+1` succeeds with `A_k+1`; cleanup removes `A_k`; no rollback is reported |
 | Canary | `U`, `RK` and the user secret never appear in serial output, logs or evidence |
 
 Cases that need Secure Boot enforcing run on the B04-pinned secboot OVMF pair.
