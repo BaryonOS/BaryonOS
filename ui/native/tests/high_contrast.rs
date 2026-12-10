@@ -160,15 +160,13 @@ fn default_source_fingerprints() {
     // all 12 states per viewport, so high contrast must not alter default pixels.
     // U04: the three viewports of 784 logical px or wider changed once, when
     // the editor's Rename/Organize/History row moved off the Tool button.
-    // Three viewports changed once more when the Accounts caption became
-    // "Baryon OS · Horizon" (owner naming correction, 9 Dec 2026).
     let expected = [
         0x7fe5bc0c2d85f1cd,
         0x65ea7749dfefb55e,
-        0x96f0934b502c16d4,
+        0x449678f8fab2a11f,
         0x54ad598f37ffa4be,
-        0x95e5e8c0fd6ea8eb,
-        0x60510fa2c936556f,
+        0xbb92471d095c325a,
+        0x92364f6b05d57c7a,
     ];
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {

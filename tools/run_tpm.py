@@ -31,6 +31,7 @@ SEED = {"loader-hauth-squat": (0, "squat"), "loader-hauth-foreign-owner": (0, "f
         "loader-hauth-owner-squat": (0, "owner-squat"), "loader-hauth-unbound": (1, "unbound"),
         "loader-hauth-cut": (0, "cut"), "loader-hauth-owner-squat-empty": (0, "owner-squat-empty"),
         "loader-hauth-da-counted": (0, "da-counted"), "loader-hauth-lockout-cut": (0, "lockout-cut"),
+        "loader-hauth-foreign-planted": (0, "foreign-planted"),
         **{f"loader-hauth-cut-{seed}": (0, seed) for seed in ("hauth-defined", "hauth-written", "lrec-written")},
         # REL-05 §7.9: a never-provisioned TPM, and a TPM2_Clear after a provisioning boot.
         "loader-hauth-unenrolled": (0, "fresh"), "loader-hauth-cleared": (1, "clear"),
@@ -90,6 +91,8 @@ HALT = {("loader-hauth-no-rng", 0): (0, (PROVISION, CLOSED, "LOADER-HAUTH:FAIL:R
         # Owner squat kept by a foreign ownerAuth: the HAUTH Name check refuses it.
         ("loader-hauth-owner-squat", 0): (1, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:PUBLIC:000000000100b304")),
         ("loader-hauth-unbound", 1): (5, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:UNBOUND:0000000000000000")),
+        # Planted HAUTH and BOUND LREC under a foreign ownerAuth: PolicySecret(owner) refuses HAUTH[:32].
+        ("loader-hauth-foreign-planted", 0): (1, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:OWNER_MISMATCH:0000000000000000")),
         ("loader-hauth-unenrolled", 0): (0, (CLOSED, *UNENROLLED)),
         ("loader-hauth-cleared", 1): (0, (CLOSED, *UNENROLLED))}
 HALT_EXIT = 35  # loader serial::exit(0x11), as tools/test.py pins for M1:FAIL

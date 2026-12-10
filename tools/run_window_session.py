@@ -231,7 +231,7 @@ SNAPSHOT_FIELDS = {
                  "SAVE_ACKS", "REVISION", "SAVED_BYTES", "SAVED_SUM", "SCREEN", "DIRTY", "DRAFT_BYTES", "DRAFT_SUM", "OBJECT", "SCALE", "ERRORS", "PROBES"},
     "CALCULATOR": {"PID", "SERVICE_GENERATION", "SURFACE_EPOCH", "INPUT_EPOCH", "READY", "GEN", "FRAMES",
                    "EVALUATIONS", "FAILURES", "EXPRESSION_BYTES", "EXPRESSION_SUM", "CURRENT", "CARET", "ACTIVE", "SCALE", "ERRORS", "ANSWER_LOW", "ANSWER_HIGH", "HAS_ANSWER", "PROBES"},
-    "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY"},
+    "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY", "RETIRED"},
 }
 
 
@@ -465,6 +465,20 @@ def snapshots(raw: bytes, role: str) -> list[dict]:
         result.append(current)
     return result
 
+
+
+def capture_synced(raw: bytes) -> bool:
+    """Option A1 (#825): each app's last presented SUR1 frame (GEN) equals the
+    compositor's completed frame for that surface (MATERIAL/CALCULATOR).
+    Read-only: it sends no input and changes no guest state."""
+    compositor = snapshots(raw, "COMPOSITOR")
+    if not compositor:
+        return False
+    for role in ("MATERIAL", "CALCULATOR"):
+        app = snapshots(raw, role)
+        if not app or compositor[-1][role] != app[-1]["GEN"]:
+            return False
+    return True
 
 def numbers(raw: bytes, name: str) -> list[int]:
     return [int(m[1]) for m in re.finditer(rb"(?:^|\n)" + re.escape(name.encode()) + rb":([0-9]{20})\n", raw)]
@@ -711,6 +725,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 while True:
                     raw = observed_serial()
                     state = {role: snapshots(raw, role) for role in ("MATERIAL", "CALCULATOR")}
+                    if predicate(raw, state) and not capture_synced(raw):
+                        # A1: a pure, phase-deadline-bounded wait; a timeout fails the phase.
+                        if process.poll() is not None or time.monotonic() >= deadline:
+                            raise TimeoutError("Native capture sync missing: " + name)
+                        time.sleep(0.05)
+                        continue
                     if predicate(raw, state):
                         path = private_path(directory / "candidate.ppm", regular=(directory / "candidate.ppm").exists())
                         control.command("screendump", {"filename": str(path)})

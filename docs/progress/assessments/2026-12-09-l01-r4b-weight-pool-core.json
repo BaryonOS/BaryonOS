@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "612398cc09385d4d42e72ebe991e102fd75044cf",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-r4b-weight-pool-core-20261209",
+  "criteria": [
+    "L01"
+  ],
+  "task": "L01 R4b: kernel-core WeightPool, a second based instance of the existing Frames allocator with a page-index base, a hard quota of ceil(artifact_length / PAGE) fixed at creation, all-or-nothing allocation through allocate_many for the artifact owner class only, and release into this pool only. Eight host tests cover quota overrun, no fallback, disjoint ranges, refusal of DMA, User and Kernel owners (B-R4-4), one zero callback per page, release and reuse, and base/overflow refusal. Host-only; no kernel consumer yet.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. L01 remains open: R4b is host-tested kernel-core metadata only; the kernel admission, AI memory profile, private cap (R4c), native negative cases (R4d), native Qwen inference, model download and native failure paths remain."
+}
