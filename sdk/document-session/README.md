@@ -125,7 +125,7 @@ caller storage, refuses a declared or delivered length over that storage and
 wipes it on abort. `store` saves it as a new object through
 `DocumentSession::create`, so an occupied slot is reported, never
 overwritten. The app sees only an `Outcome`: `Saved` after COMMIT returned
-`Ok`; `NoSpace` for Full or Quota; `Unconfirmed` for a lost COMMIT reply
+`Ok`; `NoSpace` for Full or Quota; `Unconfirmed` for a lost COMMIT reply, now or earlier on the session
 (never retried; read the slot first); `Failed` for Stale, Io or an occupied
 slot; `Unavailable` without a write grant. `abort` is idempotent, and the
 caller wipes the body after `store` whatever the outcome. After a definite

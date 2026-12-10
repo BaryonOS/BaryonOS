@@ -1728,6 +1728,8 @@ mod save_portal {
             host.borrow_mut().fault = Fault::DropCommit;
             assert_eq!(store(&mut e, 0, b"f", b"body"), Outcome::Unconfirmed);
             assert!(e.is_uncertain());
+            // A later save on the uncertain session never claims failure.
+            assert_eq!(store(&mut e, 1, b"g", b"body"), Outcome::Unconfirmed);
         });
     }
 }

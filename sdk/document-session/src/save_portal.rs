@@ -85,8 +85,9 @@ pub enum Outcome {
     Failed,
     /// Full or Quota: nothing was stored, and freeing space may help.
     NoSpace,
-    /// The COMMIT may or may not have been applied (lost reply). Never
-    /// retried; the caller reads the slot before offering another save.
+    /// This or an earlier COMMIT on the session may or may not have been
+    /// applied (lost reply). Never retried; the caller reads the slot before
+    /// offering another save.
     Unconfirmed,
     /// No write grant: Access, NoSys, a read-only session, or an endpoint
     /// that refused a request before it was enqueued, so nothing was
@@ -105,7 +106,6 @@ pub fn store<T: Transport>(
     name: &[u8],
     body: &[u8],
 ) -> Outcome {
-    let was_uncertain = session.is_uncertain();
     if let Err(error) = session.create(object, name) {
         return outcome(error);
     }
@@ -113,7 +113,7 @@ pub fn store<T: Transport>(
     let result = match saved {
         Ok(crate::SaveOutcome::Saved { revision }) => return Outcome::Saved { revision },
         // Keep the draft: the caller reads the slot before deciding anything.
-        Err(_) if !was_uncertain && session.is_uncertain() => return Outcome::Unconfirmed,
+        Err(_) if session.is_uncertain() => return Outcome::Unconfirmed,
         // A created draft is always dirty, so `Unchanged` means nothing stored.
         Ok(crate::SaveOutcome::Unchanged { .. }) => Outcome::Failed,
         Err(error) => outcome(error),
@@ -133,6 +133,8 @@ fn outcome(error: Error) -> Outcome {
             ..
         } => Outcome::Unavailable,
         Error::Service(Status::Full | Status::Quota) => Outcome::NoSpace,
+        // An earlier lost COMMIT reply: that save may have landed.
+        Error::Uncertain => Outcome::Unconfirmed,
         _ => Outcome::Failed,
     }
 }
