@@ -185,6 +185,7 @@ is 64 MiB of RGBA8. Every guarded buffer holds at most 4 bytes per pixel.
 |---|---|---|---|
 | L2, consumer | `render_page`, before `hayro::render` allocates a render context or pixmap | `ceil(scale·w)·ceil(scale·h) ≤ MAX_PIXELS` with `checked_mul` in `u64`; each axis `≤ u16::MAX`, because hayro casts each axis with a saturating `as u16`; a non-finite or negative size is refused | `RenderError::PageTooLarge` |
 | L1, `hayro` | `draw_image` (`image.rs`), before the resize, RGBA and alpha buffers | working size `≤ max_pixels` (with the 2-pixel border of a Type3 glyph image), and all images of the render cumulatively `≤ 4 × max_pixels` | the image is not drawn; `Refusals::images` |
+| L1, `hayro` | image with an alpha of another size (`image.rs` `draw_image_with_alpha_mask`) | the image and its alpha are reserved together before either is allocated | fail closed: neither is drawn, never the image without its alpha; `Refusals::images` |
 | L1, `hayro` | stencil-pattern mask (`image.rs`) | the RGB copy of the stencil as an image, and the mask pixmap as a sub-pixmap | the stencil is not drawn; counted |
 | L1, `hayro` | soft mask (`mask.rs`) | sub-pixmap | fail closed: the content or transparency group under the mask is not drawn; `Refusals::sub_pixmaps` |
 | L1, `hayro` | tiling cell (`tiling.rs`) | sub-pixmap | the cell is one transparent pixel, so the pattern paints nothing; counted |

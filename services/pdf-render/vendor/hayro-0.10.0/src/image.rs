@@ -81,6 +81,30 @@ impl RenderImageData {
     }
 }
 
+// Fork (limits): the axis scales of a transform, as `prepare_image` takes them.
+fn scales(transform: &Affine) -> (f32, f32) {
+    let (x, y) = x_y_advances(transform);
+    (x.length() as f32, y.length() as f32)
+}
+
+// Fork (limits): the working size of an image: downscaled to the drawn size when that is
+// smaller, otherwise the source size. Every buffer `prepare_image` builds fits in it.
+fn working_size(width: u32, height: u32, (x_scale, y_scale): (f32, f32)) -> (u32, u32) {
+    if x_scale < 1.0 || y_scale < 1.0 {
+        let w = (width as f32 * x_scale)
+            .ceil()
+            .max(1.0)
+            .min((u16::MAX / 2) as f32) as u32;
+        let h = (height as f32 * y_scale)
+            .ceil()
+            .max(1.0)
+            .min((u16::MAX / 2) as f32) as u32;
+        (w, h)
+    } else {
+        (width, height)
+    }
+}
+
 impl Renderer<'_> {
     fn draw_image_with_alpha_mask(&mut self, image_data: RenderImageData, alpha_data: LumaData) {
         let img_width = image_data.width();
@@ -98,9 +122,29 @@ impl Renderer<'_> {
             interpolate: alpha_data.interpolate,
         };
 
-        self.ctx.push_layer(None, None, None, None, None);
+        // Fork (limits): reserve the image and its alpha together before either is
+        // allocated. If either is refused, draw neither (fail closed): never the image
+        // without its alpha.
+        let (image_w, image_h) = working_size(img_width, img_height, scales(&image_transform));
+        let (mask_w, mask_h) =
+            working_size(alpha_data.width, alpha_data.height, scales(&mask_transform));
+        if !(self.reserve_image(image_w, image_h) && self.reserve_image(mask_w, mask_h)) {
+            return;
+        }
+        // No recursion: the solid image's size and interpolation always match `alpha_data`.
         self.ctx.set_transform(image_transform);
-        self.draw_image(image_data, None);
+        let image = self.prepare_image(image_data, None, false);
+        self.ctx.set_transform(mask_transform);
+        let mask = self.prepare_image(RenderImageData::Solid(mask_image), Some(alpha_data), false);
+        self.ctx.set_transform(image_transform);
+        let (Some((image, image_quality, image_at)), Some((mask, mask_quality, mask_at))) =
+            (image, mask)
+        else {
+            return;
+        };
+
+        self.ctx.push_layer(None, None, None, None, None);
+        self.draw_pixmap(image, image_quality, image_at);
 
         self.ctx.push_layer(
             None,
@@ -109,9 +153,7 @@ impl Renderer<'_> {
             None,
             None,
         );
-        self.ctx.set_transform(mask_transform);
-        // No recursion: the solid image's size and interpolation always match `alpha_data`.
-        self.draw_image(RenderImageData::Solid(mask_image), Some(alpha_data));
+        self.draw_pixmap(mask, mask_quality, mask_at);
         self.ctx.pop_layer();
         self.ctx.pop_layer();
         self.ctx.set_transform(image_transform);
@@ -119,6 +161,30 @@ impl Renderer<'_> {
 
     fn draw_image(&mut self, image_data: impl Into<RenderImageData>, alpha_data: Option<LumaData>) {
         let image_data = image_data.into();
+        let interpolate = image_data.interpolate() || self.global.force_image_interpolation;
+        if let Some(a) = &alpha_data
+            && (a.width != image_data.width()
+                || a.height != image_data.height()
+                || (a.interpolate || self.global.force_image_interpolation) != interpolate)
+        {
+            return self.draw_image_with_alpha_mask(image_data, alpha_data.unwrap());
+        }
+        if let Some((pixmap, quality, transform)) = self.prepare_image(image_data, alpha_data, true)
+        {
+            self.draw_pixmap(pixmap, quality, transform);
+        }
+    }
+
+    // Fork (limits): build the pixmap of an image without drawing it. With `reserve` the
+    // budget is checked here; without it the caller has reserved the working size.
+    // `draw_image` sends an alpha that differs in size or interpolation to
+    // `draw_image_with_alpha_mask` first, so the branch for it below is not reached.
+    fn prepare_image(
+        &mut self,
+        image_data: RenderImageData,
+        alpha_data: Option<LumaData>,
+        reserve: bool,
+    ) -> Option<(Arc<Pixmap>, ImageQuality, Affine)> {
         let cur_transform = *self.ctx.transform();
         let mut additional_transform = Affine::IDENTITY;
 
@@ -135,7 +201,8 @@ impl Renderer<'_> {
                 || a.height != img_height
                 || (a.interpolate || self.global.force_image_interpolation) != interpolate)
         {
-            return self.draw_image_with_alpha_mask(image_data, alpha_data.unwrap());
+            self.draw_image_with_alpha_mask(image_data, alpha_data.unwrap());
+            return None;
         }
 
         let mut quality = if interpolate {
@@ -147,32 +214,16 @@ impl Renderer<'_> {
         let has_alpha = alpha_data.is_some();
         let mut may_have_transparency = has_alpha;
         let needs_resize = x_scale < 1.0 || y_scale < 1.0;
-        let (new_width, new_height) = if needs_resize {
-            let w = (img_width as f32 * x_scale)
-                .ceil()
-                .max(1.0)
-                .min((u16::MAX / 2) as f32) as u32;
-            let h = (img_height as f32 * y_scale)
-                .ceil()
-                .max(1.0)
-                .min((u16::MAX / 2) as f32) as u32;
-            if self.in_type3_glyph {
-                quality = ImageQuality::High;
-            }
-            (w, h)
-        } else {
-            (img_width, img_height)
-        };
+        if needs_resize && self.in_type3_glyph {
+            quality = ImageQuality::High;
+        }
+        let (new_width, new_height) = working_size(img_width, img_height, (x_scale, y_scale));
 
         // Fork (limits): every buffer below is at most `new_width`×`new_height` pixels of
-        // RGBA8, plus a 2-pixel border on each side for a Type3 glyph image (see the padding
-        // below); an image over the budget is skipped and counted.
-        let pad = if self.in_type3_glyph { 4 } else { 0 };
-        if !self.global.image_fits(
-            new_width.saturating_add(pad),
-            new_height.saturating_add(pad),
-        ) {
-            return;
+        // RGBA8, plus the Type3 border (see `reserve_image`); an image over the budget is
+        // skipped and counted.
+        if reserve && !self.reserve_image(new_width, new_height) {
+            return None;
         }
 
         let mut needs_premultiplication = has_alpha;
@@ -405,11 +456,19 @@ impl Renderer<'_> {
             },
         );
 
-        self.draw_pixmap(
+        Some((
             Arc::new(pixmap),
             quality,
             cur_transform * additional_transform,
-        );
+        ))
+    }
+
+    // Fork (limits): reserve an image working buffer, with the 2-pixel border on each side
+    // that a Type3 glyph image gets (see the padding in `prepare_image`).
+    fn reserve_image(&self, width: u32, height: u32) -> bool {
+        let pad = if self.in_type3_glyph { 4 } else { 0 };
+        self.global
+            .image_fits(width.saturating_add(pad), height.saturating_add(pad))
     }
 
     fn draw_pixmap(&mut self, pixmap: Arc<Pixmap>, quality: ImageQuality, transform: Affine) {

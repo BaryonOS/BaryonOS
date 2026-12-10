@@ -663,6 +663,35 @@ mod fork_limit_tests {
     }
 
     #[test]
+    fn an_image_is_never_drawn_without_its_alpha() {
+        // A 5×5 black image with a 10×10 opaque soft mask: the sizes differ, so hayro draws
+        // the image and then its alpha. At scale 2 the image works at 5×5, the alpha at 10×10.
+        let alpha = stream(
+            "/Type /XObject /Subtype /Image /Width 10 /Height 10 \
+             /ColorSpace /DeviceGray /BitsPerComponent 8",
+            &vec![0xff; 100],
+        );
+        let image = stream(
+            "/Type /XObject /Subtype /Image /Width 5 /Height 5 \
+             /ColorSpace /DeviceGray /BitsPerComponent 8 /SMask 6 0 R",
+            &vec![0; 25],
+        );
+        let doc = pdf(
+            "/XObject << /Im0 5 0 R >>",
+            "q 10 0 0 10 0 0 cm /Im0 Do Q",
+            &[(5, image), (6, alpha)],
+        );
+        let (blank, _) = centre(&pdf("", "", &[]), 0);
+        let (drawn, ok) = centre(&doc, 100);
+        assert_eq!(ok, Refusals::default());
+        assert_ne!(drawn, blank);
+        // The image (25 pixels) fits, its alpha (100 pixels) does not: neither is drawn.
+        let (skipped, refused) = centre(&doc, 99);
+        assert!(refused.images >= 1);
+        assert_eq!(skipped, blank);
+    }
+
+    #[test]
     fn images_share_one_cumulative_total_per_render() {
         let images = 5;
         let mut objects = vec![];
