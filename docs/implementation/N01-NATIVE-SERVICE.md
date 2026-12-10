@@ -35,7 +35,10 @@ merged source.
 - Kernel bootstrap binds two actual app PIDs and, per app, a separate RECV
   and fixed SEND reply endpoint. Untrusted requests supply no PID/reply capability.
 - Each app may use only its bootstrap-selected IPv4 address and five TCP
-  ports, plus one UDP port. Apps receive no NetworkSource/Entropy.
+  ports, plus at most one UDP port. UDP port 0 means no UDP, never "any
+  port": SendUdp, ReceiveUdp and Resolve get Access before any port
+  comparison, and no datagram is accepted for that app. Apps receive no
+  NetworkSource/Entropy.
 - One TCP socket per app, 4096-B RX/TX, at most 208 B of data per IPC. UDP has
   one 208-B receive slot per app; backpressure does not overwrite the old
   datagram.
@@ -64,6 +67,63 @@ Open.argument is timeout 1..6000 ticks (100 Hz); Send.argument is data
 length ≤208. State returns Closed0, Connecting1, Established2, PeerClosed3,
 Closing4, TimedOut5. Retire closes only the app's own authority; no app can
 stop the service globally.
+
+### NET1 IPv6 address extension (R75, contract only)
+
+Status: slices 1 and 2 implemented in the codec and host service (host tests
+only). The service grants no IPv6 destination: every family 6 request is
+refused. This section fixes the wire form so that the SDK and grant slices
+that follow need no new layout.
+
+- **Family byte.** Byte 46, which today must be 0, becomes `family`:
+  0 = IPv4 (the current form, unchanged), 6 = IPv6. Every other value is
+  `Malformed`. Byte 47 stays reserved and must be 0. VERSION stays 1: a
+  version 1 decoder that predates this section rejects family 6 as a
+  reserved-byte error, so it can never be read as an IPv4 request.
+- **Where an IPv6 address goes.** The IPv4 field at 40..44 must be 0 when
+  family = 6. The 16-byte address (network order) is the first 16 bytes of
+  the data area (48..64). OpenTcp then has data length 16. For SendUdp,
+  `argument` stays the payload length, the payload follows at 64, and its
+  limit is `DATA - 16` = 192 B. The trailing-zero rule covers everything after
+  the address and payload.
+- **Address classes that alias another family or scope.** For family 6 the
+  decoder refuses the following as `Malformed`, before any grant lookup:
+  IPv4-mapped `::ffff:0:0/96` and IPv4-compatible `::/96` addresses
+  (including the unspecified `::`, but not `::1`, see below), because a
+  dual-stack stack would reach an IPv4 destination under IPv6 grant rules;
+  multicast `ff00::/8`, because NET1 has no multicast grant; and link-local
+  `fe80::/10`, because the wire form carries no zone or interface index. A link-local destination needs an
+  explicit scope field and its own grant review first. Loopback `::1` follows
+  the IPv4 `127.0.0.0/8` rule: a destination grant that names it is a
+  configuration fault, so a request to `::1` can match no grant and is
+  refused with `Access`. Translated prefixes such as NAT64 `64:ff9b::/96`
+  are ordinary IPv6 destinations from the host's view and need no special
+  case: only an exact grant that names them admits them.
+- **Which operations take family 6.** OpenTcp and SendUdp (destination) and
+  Resolve (an AAAA query, with no address and the name at 48). Every other
+  operation requires family 0. A reply repeats the request's family byte,
+  and the SDK rejects a reply whose family differs. A Resolve reply for
+  family 6 holds at most 8 addresses of 16 B (128 B, within DATA).
+  ReceiveUdp replies carry no source address, as today.
+- **Grant order (security invariant).** The service checks the family before
+  any destination comparison. For family 6 the destination must match an
+  IPv6 grant exactly (address and port range). An IPv4 grant never admits an
+  IPv6 destination, and the reverse also holds. While no IPv6 grant exists,
+  every family 6 request is refused with `Access`. It never falls through to
+  the IPv4 comparison, where its zeroed IPv4 field could match a grant.
+- **What does not change.** DATA stays 208 B for IPv4 and for every
+  operation that carries no IPv6 address, so TLS1 (N03) and the existing SDK
+  calls keep their limits. The 256-byte payload, tag, epoch, token and replay
+  rules stay as they are. Addresses remain transport data, not peer identity.
+- **Slices after this contract.** (1) Codec: encode and decode with family,
+  plus negative tests for families 1–5 and 7–255, a nonzero IPv4 field with
+  family 6, family 6 on the other operations, a 193-byte IPv6 UDP payload,
+  a reply with a mismatched family and every refused address class above.
+  (2) Service: refuse family 6 with `Access` before the grant check, plus a
+  host test proving that an IPv4 grant does not admit it, including a mapped
+  address whose embedded IPv4 address matches an IPv4 grant. (3) IPv6 destination grants in the kernel
+  manifest (B and K). (4) net-stack `proto-ipv6` and the native
+  QEMU/libslirp proof.
 
 SDK: `Session::new(Transport,epoch,service_pid,SendEndpoint,ReceiveEndpoint,budget)`;
 `open/state/send/receive/close/send_udp/receive_udp/retire`. Buffer errors
@@ -131,6 +191,18 @@ frames: invalid checksum, wrong source port, valid echo and a second valid
 datagram with different content. Each app waits 25 actual monotonic ticks
 before receiving. Both first echoes must be preserved; the service counts
 at least four malformed/scope rejections and two drops from full UDP slots.
+
+Unsolicited UDP needs no full native port sweep. In a static configuration
+every IPv4 UDP frame is consumed in `ingress` before the TCP/IP stack sees
+it; with DHCP, only server-to-client DHCP datagrams (source port 67,
+destination port 68) reach the DHCP client first, and every other UDP frame
+is consumed. The stack is built without UDP sockets, so this filter is what
+keeps UDP silent: no UDP probe can cause a reply. A datagram is delivered only when source address, source
+port and destination port `45000 + slot` all match one owner's grant. The
+host test `every_udp_destination_port_is_closed_except_each_owners_grant`
+checks all 65,536 destination ports from both granted source ports and an
+ungranted one. The native N04 sweep then confirms the same code path with
+its 16 service, common and boundary ports.
 
 Apps also check a wrong TCP port, another slot's connection token, old tokens
 after reopen, malformed reserved bytes before SDK startup and a rejected

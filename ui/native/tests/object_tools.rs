@@ -204,3 +204,75 @@ fn tool_control_is_disjoint_and_semantic_at_both_native_scales() {
         assert!(layout.tool.width > 0);
     }
 }
+
+#[test]
+fn readonly_rename_and_organize_show_the_readonly_refusal() {
+    use nieuw_os_document_session::volume::Error as StorageError;
+    use nieuw_os_materiaal::controller::Status;
+    run(|| {
+        let expected = Error::Storage(StorageError::ReadOnly);
+        for (physical, control) in [(PhysicalKey::F2, false), (PhysicalKey::G, true)] {
+            let host = Host::new();
+            host.borrow_mut().seed(0, b"Original");
+            let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadOnly,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.open(0).unwrap();
+            // A fresh open shows no refusal yet, so the explanation is new on screen.
+            assert_ne!(ui.view().status, Status::Failed(expected));
+            let generation = ui.view().generation;
+            let requests = host.borrow().requests.len();
+            let result = ui.deliver(InputEnvelope {
+                epoch: INPUT_EPOCH,
+                sequence: 1,
+                generation: 1,
+                event: Event::Key(KeyboardEvent {
+                    key: physical,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers {
+                        left_control: control,
+                        ..Default::default()
+                    },
+                }),
+            });
+            assert_eq!(result, Err(expected));
+            let view = ui.view();
+            assert_eq!(view.status, Status::Failed(expected));
+            assert!(
+                view.dirty && view.generation > generation,
+                "refusal must repaint"
+            );
+            assert_eq!(view.screen, Screen::Editor);
+            assert_eq!(view.contents, Some("Original"));
+            assert!(!ui.document().is_dirty() && !ui.document().is_saving());
+            assert_eq!(host.borrow().requests.len(), requests);
+            // The Read tool stays silent, as for Ctrl+S.
+            ui.switch_tool().unwrap();
+            assert_eq!(ui.view().tool, DocumentTool::Read);
+            let status = ui.view().status;
+            let result = ui.deliver(InputEnvelope {
+                epoch: INPUT_EPOCH,
+                sequence: 2,
+                generation: 1,
+                event: Event::Key(KeyboardEvent {
+                    key: physical,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers {
+                        left_control: control,
+                        ..Default::default()
+                    },
+                }),
+            });
+            assert_eq!(result, Err(Error::InvalidInput));
+            assert_eq!(ui.view().status, status);
+            assert_eq!(host.borrow().requests.len(), requests);
+        }
+    });
+}

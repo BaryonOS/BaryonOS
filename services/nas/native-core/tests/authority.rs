@@ -128,9 +128,18 @@ fn invitation_is_bound_to_recipient_and_expires_at_exact_boundary() {
     let invitation = service
         .invite(ADMIN, ALICE, 100, 100, 10, &mut entropy)
         .unwrap();
+    // FR-P01: an invitation is not reusable for another offer to the same recipient.
+    let other = service
+        .invite(ADMIN, ALICE, 100, 100, 10, &mut entropy)
+        .unwrap();
     let writes = disk.0.borrow().writes;
-    assert_eq!(service.accept(BOB, &invitation, 100), Err(Error::Denied));
     let mut forged = invitation;
+    forged.namespace = other.namespace;
+    assert_eq!(service.accept(ALICE, &forged, 100), Err(Error::Denied));
+    forged.namespace = [0xEE; 32];
+    assert_eq!(service.accept(ALICE, &forged, 100), Err(Error::NotFound));
+    assert_eq!(service.accept(BOB, &invitation, 100), Err(Error::Denied));
+    forged = invitation;
     forged.recipient = BOB;
     assert_eq!(service.accept(BOB, &forged, 100), Err(Error::Denied));
     forged = invitation;
@@ -141,6 +150,8 @@ fn invitation_is_bound_to_recipient_and_expires_at_exact_boundary() {
     assert_eq!(service.accept(ALICE, &forged, 100), Err(Error::Denied));
     assert_eq!(service.accept(ALICE, &invitation, 110), Err(Error::Expired));
     assert_eq!(disk.0.borrow().writes, writes);
+    // The other offer is untouched by the refused cross-offer attempt.
+    service.accept(ALICE, &other, 109).unwrap();
 }
 
 #[test]
@@ -151,6 +162,90 @@ fn accepted_invitation_cannot_replay_even_after_recovery() {
     assert_eq!(service.accept(ALICE, &invitation, 100), Err(Error::Denied));
     let mut service = Service::recover(service.into_storage(), &mut entropy, &mut work).unwrap();
     assert_eq!(service.accept(ALICE, &invitation, 100), Err(Error::Denied));
+    assert!(service.open(ALICE, &invitation.namespace).is_ok());
+}
+
+/// FR-P01: an offer the administrator withdraws before acceptance is an old
+/// invitation. Only the administrator can withdraw it, the withdrawal is
+/// durable, and no later accept or open turns it back into authority.
+#[test]
+fn withdrawn_offer_is_refused_durably_and_only_admin_can_withdraw() {
+    let mut work = Box::new(Workspace::new());
+    let (mut service, disk, mut entropy) = fixture(&mut work);
+    let invitation = service
+        .invite(ADMIN, ALICE, 100, 100, 10, &mut entropy)
+        .unwrap();
+    let offered = disk.0.borrow().writes;
+    // Neither the invited guest nor an uninvited third user can withdraw it.
+    for caller in [ALICE, BOB] {
+        assert_eq!(
+            service.revoke(caller, &invitation.namespace),
+            Err(Error::Denied)
+        );
+        assert_eq!(
+            service.evict(caller, &invitation.namespace),
+            Err(Error::Denied)
+        );
+    }
+    assert_eq!(disk.0.borrow().writes, offered);
+    let usage = service.usage(ADMIN, &invitation.namespace).unwrap();
+    assert_eq!(usage.status, NamespaceStatus::Offered);
+
+    service.revoke(ADMIN, &invitation.namespace).unwrap();
+    let withdrawn = disk.0.borrow().writes;
+    assert_eq!(withdrawn, offered + 1);
+    assert_eq!(service.accept(ALICE, &invitation, 100), Err(Error::Denied));
+    assert!(matches!(
+        service.open(ALICE, &invitation.namespace),
+        Err(Error::Denied)
+    ));
+    assert_eq!(disk.0.borrow().writes, withdrawn);
+
+    let mut service = Service::recover(service.into_storage(), &mut entropy, &mut work).unwrap();
+    assert_eq!(service.accept(ALICE, &invitation, 100), Err(Error::Denied));
+    assert!(matches!(
+        service.open(ALICE, &invitation.namespace),
+        Err(Error::Denied)
+    ));
+    let usage = service.usage(ADMIN, &invitation.namespace).unwrap();
+    assert_eq!(usage.status, NamespaceStatus::Revoked);
+    assert_eq!((usage.epoch, usage.used, usage.reserved), (2, 0, 0));
+    assert_eq!(disk.0.borrow().writes, withdrawn);
+
+    service.evict(ADMIN, &invitation.namespace).unwrap();
+    assert_eq!(service.accept(ALICE, &invitation, 100), Err(Error::Denied));
+    assert!(matches!(
+        service.open(ALICE, &invitation.namespace),
+        Err(Error::Denied)
+    ));
+    let usage = service.usage(ADMIN, &invitation.namespace).unwrap();
+    assert_eq!(usage.status, NamespaceStatus::Evicted);
+}
+
+/// FR-P01: a restart neither resets nor extends the lifetime of an offer that
+/// was not accepted, and a forged expiry stays refused after recovery.
+#[test]
+fn unaccepted_offer_keeps_its_exact_expiry_across_recovery() {
+    let mut work = Box::new(Workspace::new());
+    let (mut service, disk, mut entropy) = fixture(&mut work);
+    let invitation = service
+        .invite(ADMIN, ALICE, 100, 100, 10, &mut entropy)
+        .unwrap();
+    let mut service = Service::recover(service.into_storage(), &mut entropy, &mut work).unwrap();
+    let writes = disk.0.borrow().writes;
+    let mut forged = invitation;
+    forged.expires += 1;
+    assert_eq!(service.accept(ALICE, &forged, 110), Err(Error::Denied));
+    assert_eq!(service.accept(ALICE, &invitation, 110), Err(Error::Expired));
+    assert_eq!(
+        service.accept(ALICE, &invitation, u64::MAX),
+        Err(Error::Expired)
+    );
+    assert_eq!(disk.0.borrow().writes, writes);
+    let usage = service.usage(ADMIN, &invitation.namespace).unwrap();
+    assert_eq!((usage.status, usage.epoch), (NamespaceStatus::Offered, 1));
+
+    service.accept(ALICE, &invitation, 109).unwrap();
     assert!(service.open(ALICE, &invitation.namespace).is_ok());
 }
 
@@ -434,17 +529,22 @@ fn crash_at_each_eviction_commit_preserves_only_possible_durable_outcome() {
 fn resource_limits_and_invalid_inputs_leave_durable_state_unchanged() {
     let mut work = Box::new(Workspace::new());
     let (mut service, disk, mut entropy) = fixture(&mut work);
-    for (quota, now, lifetime) in [
-        (0, 0, 1),
-        (MAX_QUOTA + 1, 0, 1),
-        (1, 0, 0),
-        (1, u64::MAX, 1),
+    let (writes, drawn) = (disk.0.borrow().writes, entropy.0);
+    // FR-P01: no offer to the administrator itself or to the null identity.
+    for (recipient, quota, now, lifetime) in [
+        (ALICE, 0, 0, 1),
+        (ALICE, MAX_QUOTA + 1, 0, 1),
+        (ALICE, 1, 0, 0),
+        (ALICE, 1, u64::MAX, 1),
+        (ADMIN, 1, 0, 1),
+        (Principal([0; 32]), 1, 0, 1),
     ] {
         assert!(matches!(
-            service.invite(ADMIN, ALICE, quota, now, lifetime, &mut entropy),
+            service.invite(ADMIN, recipient, quota, now, lifetime, &mut entropy),
             Err(Error::Invalid)
         ));
     }
+    assert_eq!((disk.0.borrow().writes, entropy.0), (writes, drawn));
     let invite = pair(&mut service, &mut entropy, ALICE);
     let session = service.open(ALICE, &invite.namespace).unwrap();
     for _ in 1..SESSIONS {
@@ -775,5 +875,165 @@ fn head_cannot_observe_uncertain_storage_until_recovery() {
         assert_eq!(recovered.head(ALICE, a, 0), Err(Error::Stale));
         let fresh = recovered.open(ALICE, &alice.namespace).unwrap();
         assert_eq!(recovered.head(ALICE, fresh, 0), Ok(u64::from(committed)));
+    }
+}
+
+fn fill(service: &mut Service<'_, Memory>, entropy: &mut TestEntropy) -> Vec<Invitation> {
+    (0..NAMESPACES)
+        .map(|i| {
+            let peer = Principal([20 + i as u8; 32]);
+            pair(service, entropy, peer)
+        })
+        .collect()
+}
+
+#[test]
+fn only_an_explicit_purge_of_an_evicted_tombstone_frees_a_slot() {
+    let mut work = Box::new(Workspace::new());
+    let (mut service, _, mut entropy) = fixture(&mut work);
+    let rows = fill(&mut service, &mut entropy);
+    let offer = |s: &mut Service<'_, Memory>, e: &mut TestEntropy| {
+        s.invite(ADMIN, ALICE, MAX_QUOTA, 100, 10, e)
+    };
+    assert!(matches!(
+        offer(&mut service, &mut entropy),
+        Err(Error::Full)
+    ));
+    let victim = &rows[1];
+    let owner = victim.recipient;
+    assert_eq!(
+        service.purge(ADMIN, &victim.namespace),
+        Err(Error::Conflict)
+    );
+    service.revoke(ADMIN, &victim.namespace).unwrap();
+    assert_eq!(
+        service.purge(ADMIN, &victim.namespace),
+        Err(Error::Conflict)
+    );
+    assert!(matches!(
+        offer(&mut service, &mut entropy),
+        Err(Error::Full)
+    ));
+    service.evict(ADMIN, &victim.namespace).unwrap();
+    assert_eq!(service.purge(owner, &victim.namespace), Err(Error::Denied));
+    assert_eq!(service.purge(ADMIN, &[9; 32]), Err(Error::NotFound));
+    service.purge(ADMIN, &victim.namespace).unwrap();
+    assert_eq!(
+        service.purge(ADMIN, &victim.namespace),
+        Err(Error::NotFound)
+    );
+
+    let mut service = Service::recover(service.into_storage(), &mut entropy, &mut work).unwrap();
+    assert!(matches!(
+        service.usage(ADMIN, &victim.namespace),
+        Err(Error::NotFound)
+    ));
+    assert!(matches!(
+        service.open(owner, &victim.namespace),
+        Err(Error::NotFound)
+    ));
+    assert_eq!(service.accept(owner, victim, 100), Err(Error::NotFound));
+    for row in rows.iter().filter(|r| r.namespace != victim.namespace) {
+        assert_eq!(
+            service.usage(ADMIN, &row.namespace).unwrap().status,
+            NamespaceStatus::Active
+        );
+    }
+    let fresh = offer(&mut service, &mut entropy).unwrap();
+    assert!(rows.iter().all(|r| r.namespace != fresh.namespace));
+    assert!(matches!(
+        offer(&mut service, &mut entropy),
+        Err(Error::Full)
+    ));
+    service.accept(ALICE, &fresh, 100).unwrap();
+}
+
+#[test]
+fn purge_compacts_rows_and_the_moved_row_keeps_its_live_handles() {
+    let mut work = Box::new(Workspace::new());
+    let (mut service, _, mut entropy) = fixture(&mut work);
+    let a = pair(&mut service, &mut entropy, ALICE);
+    let b = pair(&mut service, &mut entropy, BOB);
+    let old = service.open(ALICE, &a.namespace).unwrap();
+    let bs = service.open(BOB, &b.namespace).unwrap();
+    let first = service.stage(BOB, bs, 0, 0, &[6; 40]).unwrap();
+    service.commit(BOB, bs, first).unwrap();
+    let pending = service.stage(BOB, bs, 1, 0, &[7; 20]).unwrap();
+    service.evict(ADMIN, &a.namespace).unwrap();
+    service.purge(ADMIN, &a.namespace).unwrap();
+
+    let moved = service.usage_at(ADMIN, 0).unwrap();
+    assert_eq!(moved.namespace, b.namespace);
+    assert_eq!((moved.used, moved.reserved), (40, 20));
+    assert!(matches!(service.usage_at(ADMIN, 1), Err(Error::NotFound)));
+    assert_eq!(service.commit(BOB, bs, pending), Ok(1));
+    let mut out = [0; 40];
+    assert_eq!(service.read(BOB, bs, 0, 1, &mut out), Ok(40));
+    assert_eq!(out, [6; 40]);
+
+    // A new offer to the same owner lands in the freed slot with epoch 1;
+    // the handle from the purged namespace must stay dead there.
+    let again = pair(&mut service, &mut entropy, ALICE);
+    assert_eq!(
+        service.usage_at(ADMIN, 1).unwrap().namespace,
+        again.namespace
+    );
+    assert_eq!(service.usage(ADMIN, &again.namespace).unwrap().epoch, 1);
+    assert_eq!(
+        service.read(ALICE, old, 0, 1, &mut [0; 8]),
+        Err(Error::Stale)
+    );
+    assert!(matches!(
+        service.stage(ALICE, old, 0, 0, &[1]),
+        Err(Error::Stale)
+    ));
+    assert_eq!(service.usage(ADMIN, &b.namespace).unwrap().reserved, 0);
+}
+
+#[test]
+fn purging_the_last_row_frees_it_in_place() {
+    let mut work = Box::new(Workspace::new());
+    let (mut service, _, mut entropy) = fixture(&mut work);
+    let a = pair(&mut service, &mut entropy, ALICE);
+    let b = pair(&mut service, &mut entropy, BOB);
+    let session = service.open(ALICE, &a.namespace).unwrap();
+    service.evict(ADMIN, &b.namespace).unwrap();
+    service.purge(ADMIN, &b.namespace).unwrap();
+    assert_eq!(service.usage_at(ADMIN, 0).unwrap().namespace, a.namespace);
+    assert!(matches!(service.usage_at(ADMIN, 1), Err(Error::NotFound)));
+    assert!(service.stage(ALICE, session, 0, 0, &[1]).is_ok());
+}
+
+#[test]
+fn crash_at_the_purge_commit_leaves_only_a_possible_durable_outcome() {
+    let mut work = Box::new(Workspace::new());
+    for committed in [false, true] {
+        let (mut service, disk, mut entropy) = fixture(&mut work);
+        let a = pair(&mut service, &mut entropy, ALICE);
+        let b = pair(&mut service, &mut entropy, BOB);
+        service.evict(ADMIN, &a.namespace).unwrap();
+        fail_next(&disk, 1, committed);
+        assert_eq!(service.purge(ADMIN, &a.namespace), Err(Error::Unknown));
+        assert!(service.is_poisoned());
+        assert_eq!(
+            service.purge(ADMIN, &a.namespace),
+            Err(Error::ReopenRequired)
+        );
+        disk.0.borrow_mut().fail_at = None;
+        let mut service =
+            Service::recover(service.into_storage(), &mut entropy, &mut work).unwrap();
+        let a_left = service.usage(ADMIN, &a.namespace);
+        if committed {
+            assert!(matches!(a_left, Err(Error::NotFound)));
+            assert_eq!(service.usage_at(ADMIN, 0).unwrap().namespace, b.namespace);
+        } else {
+            assert_eq!(a_left.unwrap().status, NamespaceStatus::Evicted);
+            service.purge(ADMIN, &a.namespace).unwrap();
+        }
+        assert_eq!(
+            service.usage(ADMIN, &b.namespace).unwrap().status,
+            NamespaceStatus::Active
+        );
+        assert!(service.open(BOB, &b.namespace).is_ok());
     }
 }

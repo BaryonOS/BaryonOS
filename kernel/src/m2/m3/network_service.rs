@@ -13,6 +13,10 @@ const REVOKE: bool = cfg!(feature = "test-net-service-revoke");
 /// N04 port-sweep case: the revoke manifest plus a full listener sweep at two
 /// quiescent points. Idle processes use the existing bounded timed IPC wait.
 const PORT_SWEEP: bool = cfg!(feature = "test-net-service-port-sweep");
+/// N04 item 4: the revoke manifest with app B's slot held for a helper (mode
+/// 15). The TEST policy (not a production issuer) first subgrants it one of app
+/// A's TCP ports, then revokes app A; the service's cascade closes the helper.
+const SUBGRANT: bool = cfg!(feature = "test-net-service-subgrant");
 // Aggregate fixture deadline only; socket, IPC and app deadlines are unchanged.
 // The 480-second case budget at 100 Hz. Local QEMU 10.2.1 TCG runs finished both
 // sweeps at ticks 24,817 and 23,455. Hosted runs on 25 November 2026 took about
@@ -29,19 +33,51 @@ const SWEEP_FRAMES: u64 = 65_535 + SWEEP_UDP;
 /// Ticks after a sweep's last probe arrived before the next phase may start.
 const SWEEP_SETTLE: u64 = 50;
 const HELPER: bool = cfg!(feature = "test-net-service-helper");
+/// L01 R8 (LP-05): slot 3 is a client-ELF persona standing in for the AI
+/// process (tag NETAI001, not an `ai_artifact` manifest principal). It starts
+/// with no handle (`AI_HANDLES`); its own endpoint carries no network or launch
+/// authority. It tries direct NIC access, delegation over forged IPC handles and a spawn.
+const AI_DENY: bool = cfg!(feature = "test-net-service-ai-deny");
+/// L01 R8b red control: the persona also holds one real SEND alias to the
+/// service, numerically equal to a forged value, and ignores every result. Only
+/// the kernel fence (`AI_SERVICE_EFFECT`) may stop the run.
+const AI_LEAK: bool = cfg!(feature = "test-net-service-ai-deny-leak");
+/// Refused 0x70/0x72 calls: six forged handles on receive, one forged send and
+/// a send plus a receive on the persona's own (non-network) endpoint.
+pub(super) const AI_NET_ATTEMPTS: u64 = 9;
+/// Refused 0x20 sends on the six forged handle values.
+const AI_IPC_ATTEMPTS: u64 = 6;
+/// Refused 0x50 spawns: six forged image handles and the own endpoint.
+const AI_SPAWN_ATTEMPTS: u64 = 7;
+/// Service words that must still be zero when the persona has exited: wire
+/// TX/RX (416/424) and every request, rejection, owner and backend counter.
+#[cfg(feature = "test-net-service-ai-deny")]
+const AI_FENCE: [u64; 11] = [416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496];
 const BASELINE: bool = cfg!(feature = "test-net-service-baseline");
 const DEVICE_RESET: bool = cfg!(feature = "test-net-service-device-reset");
 const EXHAUSTION: bool = cfg!(feature = "test-net-service-exhaustion");
 // Full 12,768-pair workload: CI QEMU 8.2 reached 10,867 pairs by tick 6,000.
 // This aggregate fixture deadline does not change any socket or IPC deadline.
 const EXHAUSTION_TICK_DEADLINE: u64 = 12_000;
-pub(super) const PROCESSES: usize = if REVOKE || HELPER { 4 } else { 3 };
+pub(super) const PROCESSES: usize = if REVOKE || HELPER || AI_DENY { 4 } else { 3 };
 struct Evidence {
     snapshots: [Option<[u64; 21]>; 4],
     kernel_tables: usize,
     exits: [u64; 4],
     revoke_requested: u64,
+    subgrant_requested: u64,
+    subgrant_released: u64,
+    /// Subgrant ticks outside `OFFSETS`, read at exit: service 624, policy and
+    /// helper 560 (app A's entry stays 0).
+    late: [u64; 4],
     helper_released: u64,
+    ai_released: u64,
+    /// L01 R8b: the six distinct forged handle values given to the persona.
+    #[cfg(feature = "test-net-service-ai-deny")]
+    ai_forged: [u64; 6],
+    /// Service loop count (word 408) the AI fence waits for after the exit.
+    #[cfg(feature = "test-net-service-ai-deny")]
+    ai_settle: u64,
     exhaustion_released: u64,
     sweep_settle: u64,
     sweep_pre_released: u64,
@@ -62,7 +98,15 @@ static mut EVIDENCE: Evidence = Evidence {
     kernel_tables: 0,
     exits: [0; 4],
     revoke_requested: 0,
+    subgrant_requested: 0,
+    subgrant_released: 0,
+    late: [0; 4],
     helper_released: 0,
+    ai_released: 0,
+    #[cfg(feature = "test-net-service-ai-deny")]
+    ai_forged: [0; 6],
+    #[cfg(feature = "test-net-service-ai-deny")]
+    ai_settle: 0,
     exhaustion_released: 0,
     sweep_settle: 0,
     sweep_pre_released: 0,
@@ -100,7 +144,7 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
         0 => NETWORK_SERVICE_ELF,
         1 | 2 => NETWORK_CLIENT_ELF,
-        3 if REVOKE || HELPER => NETWORK_CLIENT_ELF,
+        3 if REVOKE || HELPER || AI_DENY => NETWORK_CLIENT_ELF,
         _ => panic!("N01 starts one service and two clients (plus an N04 test process)"),
     }
 }
@@ -140,6 +184,28 @@ pub(super) fn manifest(s: &mut State) {
                 .all(|p| p.status == Status::Dead),
         b"MANIFEST_STATE",
     );
+    require(
+        !(AI_DENY
+            && (HELPER
+                || BASELINE
+                || REVOKE
+                || DEVICE_RESET
+                || EXHAUSTION
+                || cfg!(feature = "test-net-service-client-exit")
+                // Also covers the link and slirp families, which imply dhcp.
+                || cfg!(feature = "test-net-service-dhcp"))),
+        b"AI_DENY_PROFILE",
+    );
+    // REVOKE already excludes HELPER, BASELINE and AI_DENY above.
+    require(
+        !(SUBGRANT
+            && (PORT_SWEEP
+                || DEVICE_RESET
+                || EXHAUSTION
+                || cfg!(feature = "test-net-service-client-exit")
+                || cfg!(feature = "test-net-service-dhcp"))),
+        b"SUBGRANT_PROFILE",
+    );
     let ids = [s.processes[0].pid, s.processes[1].pid, s.processes[2].pid];
     let [service, app_a, app_b] = ids;
     let e = m4::engine();
@@ -160,9 +226,12 @@ pub(super) fn manifest(s: &mut State) {
             (48, order),
             (64, service),
             (72, 0),
+            (136, u64::from(SUBGRANT)),
         ] {
             put(s, 3, at, value);
         }
+        // Trusted words: the service holds slot 1 at startup for the helper.
+        put(s, 0, 216, u64::from(SUBGRANT));
         if PORT_SWEEP {
             for slot in 1..4 {
                 put(s, slot, 128, PORT_SWEEP_TICK_DEADLINE);
@@ -182,10 +251,24 @@ pub(super) fn manifest(s: &mut State) {
             put(s, 3, at, value);
         }
     }
+    let ai = AI_DENY.then_some(s.processes[3].pid);
+    if let Some(pid) = ai {
+        e.register(pid).unwrap();
+        for (at, value) in [
+            (32, u64::from_le_bytes(*b"NETAI001")),
+            (40, EPOCH),
+            (104, u64::from(AI_LEAK)),
+        ] {
+            put(s, 3, at, value);
+        }
+    }
+    let mut leak_alias = 0;
     let network = e.create_network(service).unwrap();
     let key = e.check_network(service, network).unwrap();
     network::bind(service, network, key);
     let entropy = e.create_entropy(service).unwrap();
+    // Live handle values in the service's and both apps' tables.
+    let mut live = [network, entropy, 0, 0, 0, 0, 0, 0, 0, 0];
     for (at, value) in [
         (32, u64::from_le_bytes(*b"NETSVC01")),
         (40, EPOCH),
@@ -204,7 +287,8 @@ pub(super) fn manifest(s: &mut State) {
         let slot = index + 1;
         // The optional alias exists only in this negative fixture. The helper
         // is not in the service's app registry and receives no reply endpoint.
-        let (ingress, send, alias) = channel(e, service, app, helper);
+        let alias_to = if AI_LEAK && index == 0 { ai } else { helper };
+        let (ingress, send, alias) = channel(e, service, app, alias_to);
         let (reply, response, _) = channel(e, app, service, None);
         if let Some(pid) = helper {
             put(s, 3, 48 + index as u64 * 8, alias);
@@ -221,6 +305,10 @@ pub(super) fn manifest(s: &mut State) {
         {
             evidence().slot_handles[index] = (ingress, response);
         }
+        if index == 0 {
+            leak_alias = alias;
+        }
+        live[2 + index * 4..6 + index * 4].copy_from_slice(&[send, reply, ingress, response]);
         let at = 56 + index as u64 * 24;
         for (offset, value) in [(at, ingress), (at + 8, response), (at + 16, app)] {
             put(s, 0, offset, value);
@@ -237,7 +325,7 @@ pub(super) fn manifest(s: &mut State) {
             (96, 9000 + index as u64),
             (
                 104,
-                if HELPER {
+                if HELPER || AI_DENY {
                     5
                 } else if BASELINE && index != 0 {
                     13
@@ -247,6 +335,8 @@ pub(super) fn manifest(s: &mut State) {
                     4
                 } else if DEVICE_RESET {
                     3
+                } else if SUBGRANT && index != 0 {
+                    15
                 } else if index != 0 {
                     0
                 } else if REVOKE {
@@ -257,6 +347,10 @@ pub(super) fn manifest(s: &mut State) {
             ),
         ] {
             put(s, slot, offset, value);
+        }
+        if SUBGRANT && index == 0 {
+            // App A opens only after the helper's connection is held.
+            put(s, slot, 136, 1);
         }
         // Bootstrap proves app endpoints convey only message authority. The
         // actual negative NIC syscall is additionally exercised by each app.
@@ -273,6 +367,41 @@ pub(super) fn manifest(s: &mut State) {
         require(
             e.check_network(app, network).is_err() && e.check_entropy(app, entropy).is_err(),
             b"FOREIGN_HANDLE",
+        );
+    }
+    if let Some(pid) = ai {
+        // Numbers only: a value from another process's table is no authority.
+        // Values repeat across tables (slot | generation << 32), so take the
+        // first six distinct ones: NIC, entropy, then app A's and B's routes.
+        let mut forged = [0; 6];
+        let mut count = 0;
+        for value in live {
+            if count < 6 && !forged[..count].contains(&value) {
+                forged[count] = value;
+                count += 1;
+            }
+        }
+        require(count == 6, b"AI_FORGED_DISTINCT");
+        require(!AI_LEAK || forged.contains(&leak_alias), b"AI_LEAK_ALIAS");
+        #[cfg(feature = "test-net-service-ai-deny")]
+        {
+            evidence().ai_forged = forged;
+        }
+        for (index, value) in forged.into_iter().enumerate() {
+            put(s, 3, 48 + index as u64 * 8, value);
+            require(
+                value != 0
+                    && e.check_network(pid, value).is_err()
+                    && e.check_entropy(pid, value).is_err()
+                    && e.check_launch(pid, value).is_err()
+                    && e.check_block(pid, value, capability_core::BLOCK_READ)
+                        .is_err(),
+                b"AI_AUTHORITY",
+            );
+        }
+        require(
+            e.process_usage(pid).map(|usage| usage.handles) == Ok(usize::from(AI_LEAK)),
+            b"AI_HANDLES",
         );
     }
     require(e.check_invariants(), b"ENGINE");
@@ -302,11 +431,20 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     let label: &[u8] = match slot {
         0 => b"NETSVC:SERVICE:",
         1 => b"NETSVC:APP_A:",
+        2 if SUBGRANT => b"NETSVC:HELPER:",
         2 => b"NETSVC:APP_B:",
         _ if HELPER => b"NETSVC:HELPER:",
+        _ if AI_DENY => b"NETSVC:AI:",
         _ => b"NETSVC:POLICY:",
     };
     // Snapshot and emit before generic cleanup destroys the process mapping.
+    // The subgrant tick goes first: policy 552 must stay the line that the
+    // baseline AFTER pair follows.
+    if SUBGRANT && slot != 1 {
+        let at = if slot == 0 { 624 } else { 560 };
+        evidence().late[slot] = word(s, slot, at);
+        print_field(label, at, evidence().late[slot]);
+    }
     for (at, value) in OFFSETS.iter().zip(values) {
         print_field(label, *at, value);
     }
@@ -329,10 +467,19 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
         print_number(b"NETSVC:APP_A_EXIT_TICKS:", s.ticks);
     }
     if slot == 2 {
-        print_number(b"NETSVC:APP_B_EXIT_TICKS:", s.ticks);
+        let label: &[u8] = if SUBGRANT {
+            b"NETSVC:HELPER_EXIT_TICKS:"
+        } else {
+            b"NETSVC:APP_B_EXIT_TICKS:"
+        };
+        print_number(label, s.ticks);
     }
     if HELPER && slot == 3 {
         print_number(b"NETSVC:HELPER_EXIT_TICKS:", s.ticks);
+    }
+    if AI_DENY && slot == 3 {
+        require(evidence().ai_released == 0, b"AI_LATE_EXIT");
+        print_number(b"NETSVC:AI_EXIT_TICKS:", s.ticks);
     }
     // This records status for runtime-spawned children. The bootstrap
     // processes deliberately have no Process object, so `false` is expected.
@@ -404,6 +551,16 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
             }
         }
     }
+    // FR-R02: the persona starts only after the service's BASE sample, so its
+    // exit is a sampled client exit with an AFTER pair (I4: a wake is a hint).
+    #[cfg(feature = "test-net-service-ai-deny")]
+    if s.processes[3].status != Status::Dead && word(s, 3, 112) == 0 && network::baseline::taken() {
+        put(s, 3, 112, 1);
+    }
+    #[cfg(feature = "test-net-service-ai-deny")]
+    if evidence().ai_released == 0 {
+        ai_fence(s);
+    }
     // FR-R02 baseline: app B may start only after app A's exit (and so its
     // verdict), so the designated client's AFTER sample sees an idle peer
     // slot. A synchronization signal only, written once.
@@ -470,15 +627,20 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     if PORT_SWEEP {
         sweep_fixture(s);
     }
+    if SUBGRANT {
+        subgrant_fixture(s);
+    }
     // Test driver: once app A reports a live, idle connection, ask the policy
     // process to revoke. The authority itself is the policy's endpoint.
     if REVOKE
         && evidence().revoke_requested == 0
+        && (!SUBGRANT || evidence().subgrant_released != 0)
         && s.processes[1].status != Status::Dead
         && s.processes[3].status != Status::Dead
         && word(s, 1, 544) == 1
     {
-        put(s, 3, 104, 1);
+        // The subgrant profile's policy step 1 was the subgrant.
+        put(s, 3, 104, 1 + u64::from(SUBGRANT));
         evidence().revoke_requested = s.ticks.max(1);
         print_number(b"NETSVC:REVOKE_TICKS:", s.ticks);
     }
@@ -521,6 +683,9 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         check_n01(&service);
         if HELPER {
             check_helper(&service);
+        }
+        if AI_DENY {
+            check_ai();
         }
     }
     network::print_and_check(service[3], service[4]);
@@ -610,16 +775,19 @@ fn check_device_reset(service: &[u64; 21]) {
 /// promptly after the policy revocation and every later use denied.
 fn check_revoke(service: &[u64; 21]) {
     let e = evidence();
+    // The subgrant helper uses no UDP and opens one connection, where app B
+    // runs its full N01 flow; its revoked bit comes from the cascade.
+    let udp = u64::from(!SUBGRANT);
     require(
-        service[7] == 1
-            && service[8] == 1
-            && service[9] == 6
+        service[7] == udp
+            && service[8] == udp
+            && service[9] == if SUBGRANT { 2 } else { 6 }
             && service[13] == 3
             && service[14] == 0
-            && service[15] >= 2
-            && service[16] >= 1
+            && service[15] >= 2 * udp
+            && service[16] >= udp
             && service[18] == 0
-            && service[19] == 1,
+            && service[19] == if SUBGRANT { 3 } else { 1 },
         b"REVOKE_SERVICE_EVIDENCE",
     );
     let [_, a, b, policy] = e.snapshots.map(Option::unwrap);
@@ -637,7 +805,11 @@ fn check_revoke(service: &[u64; 21]) {
             && a[19] == 2,
         b"REVOKED_APP_EVIDENCE",
     );
-    check_full_app(&b);
+    if SUBGRANT {
+        check_subgrant(&b);
+    } else {
+        check_full_app(&b);
+    }
     require(
         policy[1] == 1
             && policy[17] == 1
@@ -652,6 +824,48 @@ fn check_revoke(service: &[u64; 21]) {
     require(
         requested != 0 && requested <= sent && sent <= handled && handled <= closed,
         b"REVOKE_ORDER",
+    );
+}
+/// Synchronization signals only, each written once: helper held (544 = 1) →
+/// policy step 1 (subgrant); helper done (544 = 2) → app A may open.
+fn subgrant_fixture(s: &mut State) {
+    let e = evidence();
+    let live = |slot: usize| s.processes[slot].status != Status::Dead;
+    if e.subgrant_requested == 0 {
+        if live(2) && live(3) && word(s, 2, 544) == 1 {
+            put(s, 3, 104, 1);
+            e.subgrant_requested = s.ticks.max(1);
+            print_number(b"NETSVC:SUBGRANT_TICKS:", s.ticks.max(1));
+        }
+    } else if e.subgrant_released == 0 && live(1) && live(2) && word(s, 2, 544) == 2 {
+        put(s, 1, 112, 1);
+        e.subgrant_released = s.ticks.max(1);
+        print_number(b"NETSVC:SUBGRANT_RELEASE_TICKS:", s.ticks.max(1));
+    }
+}
+/// N04 item 4: the helper used only the subgranted port, and the parent's
+/// revocation closed it (cascade) after app A's live connection was opened.
+fn check_subgrant(helper: &[u64; 21]) {
+    let e = evidence();
+    let [service, a, _, policy] = e.snapshots.map(Option::unwrap);
+    require(
+        helper[1] == 1 && helper[17] == 1 && helper[18] == 0 && helper[19] == 2,
+        b"SUBGRANT_HELPER_EVIDENCE",
+    );
+    let [granted, _, opened, sent] = e.late;
+    // Subgrant: kernel request <= policy send <= service grant <= helper open
+    // <= helper done; then app A, the revoke and the helper's closed state.
+    require(
+        e.subgrant_requested != 0
+            && e.subgrant_requested <= sent
+            && sent <= granted
+            && granted <= opened
+            && opened <= e.subgrant_released
+            && e.subgrant_released <= e.revoke_requested
+            && policy[20] <= service[20]
+            && service[20] <= helper[20]
+            && service[20] <= a[20],
+        b"SUBGRANT_ORDER",
     );
 }
 /// Synchronization signals only: the peer drives both sweeps and validates every
@@ -807,6 +1021,75 @@ fn check_helper(service: &[u64; 21]) {
             && helper[20] <= e.helper_released
             && e.exits[1..].iter().all(|tick| *tick >= e.helper_released),
         b"HELPER_CAUSALITY",
+    );
+}
+/// LP-05 fence: the registered apps wait until the persona has exited. The
+/// verdict uses kernel counters and service memory, never the persona's report.
+#[cfg(feature = "test-net-service-ai-deny")]
+fn ai_fence(s: &mut State) {
+    require(
+        s.processes[..3].iter().all(|p| p.status != Status::Dead),
+        b"AI_EARLY_EXIT",
+    );
+    if evidence().snapshots[3].is_none() {
+        return;
+    }
+    // I4 (#602): a message the service took before the persona's exit shows in
+    // its words only at the end of that loop iteration. Judge two loop-top
+    // bumps (word 408) later; a stalled service only times the apps out.
+    let loops = word(s, 0, 408);
+    if evidence().ai_settle == 0 {
+        evidence().ai_settle = loops + 2;
+    }
+    if loops < evidence().ai_settle {
+        return;
+    }
+    for at in AI_FENCE.into_iter().chain([544]) {
+        let value = word(s, 0, at);
+        require(value == 0, b"AI_SERVICE_EFFECT");
+        print_field(b"NETSVC:AI_FENCE:", at, value);
+    }
+    let (submitted, denied) = network::ai_fence();
+    let spawn_denied = supervisor::spawn_denied();
+    let queued = m4::engine().stats().queued_messages as u64;
+    print_number(b"NETSVC:AI_TX_SUBMITTED:", submitted);
+    print_number(b"NETSVC:AI_NET_DENIED:", denied);
+    print_number(b"NETSVC:AI_SPAWN_DENIED:", spawn_denied);
+    print_number(b"NETSVC:AI_QUEUED:", queued);
+    for (index, value) in evidence().ai_forged.into_iter().enumerate() {
+        print_field(b"NETSVC:AI_FORGED:", index as u64, value);
+    }
+    require(submitted == 0, b"AI_WIRE_TX");
+    require(denied == AI_NET_ATTEMPTS, b"AI_NET_DENIED");
+    require(spawn_denied == AI_SPAWN_ATTEMPTS, b"AI_SPAWN_DENIED");
+    require(queued == 0, b"AI_QUEUED");
+    evidence().ai_released = s.ticks.max(1);
+    print_number(b"NETSVC:AI_RELEASE_TICKS:", s.ticks.max(1));
+    for slot in 1..3 {
+        put(s, slot, 112, 1);
+    }
+}
+fn check_ai() {
+    let e = evidence();
+    let ai = e.snapshots[3].unwrap();
+    for (index, at) in OFFSETS.iter().enumerate() {
+        let expected = match at {
+            400 | 528 => 1,
+            408 => AI_NET_ATTEMPTS,
+            416 => AI_IPC_ATTEMPTS,
+            424 => AI_SPAWN_ATTEMPTS,
+            544 => AI_NET_ATTEMPTS + AI_IPC_ATTEMPTS + AI_SPAWN_ATTEMPTS,
+            552 => continue,
+            _ => 0,
+        };
+        require(ai[index] == expected, b"AI_EVIDENCE");
+    }
+    require(
+        ai[20] > 0
+            && ai[20] <= e.exits[3]
+            && e.exits[3] <= e.ai_released
+            && e.exits[1..3].iter().all(|tick| *tick >= e.ai_released),
+        b"AI_CAUSALITY",
     );
 }
 fn check_full_app(app: &[u64; 21]) {

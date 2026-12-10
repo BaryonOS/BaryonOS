@@ -52,9 +52,12 @@ class WorkflowVerifierTests(unittest.TestCase):
                     if check["name"] == key)
 
     def test_integrated_workflows_preserve_all_reporting_cases(self):
-        """A valid baseline retains 21 workflow files and 49 preservation calls."""
+        """A valid baseline retains 21 workflow files and 51 preservation calls."""
         report = self.report()
-        self.assertTrue(report["passed"], report["failed_checks"])
+        # The frozen 8 Nov verifier pins package retention at one day; the owner's
+        # 9 Dec feedback-period decision keeps manual test versions for 14 days.
+        # test_ci_workflows pins the current values of all three uploads.
+        self.assertEqual(report["failed_checks"], ["retention"])
         self.assertEqual(report["archive_workflow_count"], 21)
         self.assertEqual(len(report["archive_workflows"]), 21)
         for name in ("native-xhci.yml", "native-hid-input.yml", "native-hw-inventory.yml"):
@@ -75,16 +78,19 @@ class WorkflowVerifierTests(unittest.TestCase):
             # Native network extensions add their own DHCP/link/route/sweep reports;
             # N02-T6 adds one libslirp evidence call; the N02 resolver-fault job (#662) adds one more,
             # and the N02 internet-egress job (#692) one more.
-            # Window gates retain seven report/serial proof artifacts from seven
+            # Window gates retain eight report/serial proof artifacts from eight
             # static calls: host, leg proof, library cold, library read-only
-            # (U03-4), leg compact, read-only compile and packaging collections.
+            # (U03-4), library read-only mode (U03, #902), leg compact,
+            # read-only compile and packaging collections.
             # H06 adds one HW-INV inventory workflow/preservation invocation.
             # The ci-impact-shadow job adds one plan call in ci.yml.
             # A03-T2c-2 adds one task-grant-volume call in nas-core.yml.
             # L01 S1 (#703) and R3c (#822) add native-ai-artifact calls.
             # H04-TXDOWN (#600) adds one net-link-txdown call.
+            # U03 read-only mode (#902) adds one native-window-session call.
+            # B04-T3 adds one b04-secure-boot-reports call in signed-updates.yml.
             self.assertEqual(sum(check["name"].startswith(prefix)
-                                 for check in report["checks"]), 50)
+                                 for check in report["checks"]), 52)
         self.assertEqual(sum(check["name"].startswith("report-shell:")
                              for check in report["checks"]), 28)
         self.assertEqual(sum(check["name"].startswith("package-check:")
@@ -98,6 +104,8 @@ class WorkflowVerifierTests(unittest.TestCase):
         self.assertTrue(VERIFIER.preservation_condition(workflow, "native-window-session", step))
         readonly = dict(step, id="window-library-readonly-proof", name="Preserve complete library read-only proof")
         self.assertTrue(VERIFIER.preservation_condition(workflow, "native-window-session", readonly))
+        mode = dict(step, id="window-library-readonly-mode-proof", name="Preserve complete library read-only mode proof")
+        self.assertTrue(VERIFIER.preservation_condition(workflow, "native-window-session", mode))
         self.assertFalse(VERIFIER.preservation_condition(workflow, "native-window-session",
                                                          dict(readonly, name="Preserve complete library cold proof")))
         for path, job, changed in (

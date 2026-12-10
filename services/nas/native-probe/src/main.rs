@@ -959,18 +959,27 @@ fn offered(row: &Frame, invitation: &Frame) -> bool {
         && row.data[0] == NamespaceStatus::Offered as u8
         && row.data[4..12] == [0; 8]
 }
+/// One 128-byte offer to the guest (the code budget keeps this out of line).
+#[inline(never)]
+fn invite(rpc: &mut Rpc) -> Frame {
+    let mut create = Frame::new(Op::Invite, 1);
+    create.value = 128;
+    rpc.call(create, None)
+}
+/// Row `index` still equals its snapshot `row`, or the stage fails at `step`.
+#[inline(never)]
+fn unchanged(rpc: &mut Rpc, index: u64, row: &Frame, step: u64) {
+    check(same_row(&usage_at(rpc, index, None), row), step);
+}
 
-/// R41/FR-P01-S1, administrator: two offers to the guest, A (accepted, then
-/// replayed) and B (left to expire). After each refusal the row is compared
-/// with its snapshot: nothing changed (B condition: status and state).
+/// R41/FR-P01-S1, administrator: offers to the guest, A (accepted, then
+/// replayed), B (left to expire) and, R41/FR-P01-S5, C (withdrawn before the
+/// guest sees it). After each refusal the row is compared with its snapshot:
+/// nothing changed (B condition: status and state).
 fn admin_invite_refusal() -> ! {
     let mut rpc = Rpc::new(56, 64, 160);
-    let mut create = Frame::new(Op::Invite, 1);
-    create.value = 128;
-    let a = rpc.call(create, None);
-    let mut create = Frame::new(Op::Invite, 1);
-    create.value = 128;
-    let b = rpc.call(create, None);
+    let a = invite(&mut rpc);
+    let b = invite(&mut rpc);
     check(
         a.namespace != b.namespace && a.data[..32] != b.data[..32],
         152,
@@ -978,11 +987,21 @@ fn admin_invite_refusal() -> ! {
     let row_a = usage_at(&mut rpc, 0, None);
     let row_b = usage_at(&mut rpc, 1, None);
     check(offered(&row_a, &a) && offered(&row_b, &b), 153);
+    // S5: offer C, then withdraw it while it is still `Offered`.
+    let c = invite(&mut rpc);
+    let mut row_c = usage_at(&mut rpc, 2, None);
+    check(offered(&row_c, &c), 171);
+    rpc.call(named(Op::Revoke, c.namespace), None);
+    // Withdrawn: exactly the offered row with the epoch one higher and
+    // `Revoked`; the quota and the empty usage do not move.
+    row_c.revision = 2;
+    row_c.data[0] = NamespaceStatus::Revoked as u8;
+    unchanged(&mut rpc, 2, &row_c, 172);
     // Wrong ingress: the guest's exact invite on the administrator ingress.
     // The caller is the administrator user, not the owner: canonical Denied.
     rpc.call(accept_of(&a), Some(NasError::Denied));
-    check(same_row(&usage_at(&mut rpc, 0, None), &row_a), 154);
-    for invitation in [&a, &b] {
+    unchanged(&mut rpc, 0, &row_a, 154);
+    for invitation in [&a, &b, &c] {
         send(
             SendEndpoint::from_handle(handle(72)),
             COORD,
@@ -990,9 +1009,11 @@ fn admin_invite_refusal() -> ! {
         )
         .unwrap_or_else(|_| fail(155));
     }
-    // 1: the guest's forged-nonce Accept was refused.
+    // 1: the guest's forged-nonce Accept was refused, and its Accept and
+    // Open of the withdrawn C.
     wait(1);
-    check(same_row(&usage_at(&mut rpc, 0, None), &row_a), 156);
+    unchanged(&mut rpc, 0, &row_a, 156);
+    unchanged(&mut rpc, 2, &row_c, 173);
     notify(2);
     // 3: the guest accepted A once, and its replay was refused.
     wait(3);
@@ -1007,28 +1028,37 @@ fn admin_invite_refusal() -> ! {
     );
     // 4: B expired; only then are the final rows read.
     wait_long(4);
-    check(same_row(&usage_at(&mut rpc, 0, None), &active), 158);
-    check(same_row(&usage_at(&mut rpc, 1, None), &row_b), 159);
+    unchanged(&mut rpc, 0, &active, 158);
+    unchanged(&mut rpc, 1, &row_b, 159);
+    unchanged(&mut rpc, 2, &row_c, 174);
     rpc.call(Frame::new(Op::Shutdown, 1), None);
     finish()
 }
 
+/// One invitation the administrator forwarded on the coordination channel,
+/// exactly as delivered; `step` names which one did not arrive.
+#[inline(never)]
+fn delivered(step: u64) -> Frame {
+    let bytes = receive(
+        ReceiveEndpoint::from_handle(handle(80)),
+        support::word(168),
+        COORD,
+    )
+    .unwrap_or_else(|_| fail(step));
+    let invitation = Frame::decode(&bytes, true).unwrap_or_else(|_| fail(162));
+    check(invitation.op == Op::Invite, 163);
+    invitation
+}
+
 /// R41/FR-P01-S1, guest: the forged nonce, the one valid Accept, its replay,
 /// and the expiry of the separate invite B on the kernel monotonic clock.
+/// R41/FR-P01-S5: the withdrawn C, intact, opens no authority.
+/// R41/FR-P01-S4: A's invitation presented for B's or an unknown namespace.
 fn guest_invite_refusal() -> ! {
     let mut rpc = Rpc::new(56, 64, 160);
-    let mut invitations = [Frame::new(Op::Invite, 1), Frame::new(Op::Invite, 1)];
-    for (at, invitation) in invitations.iter_mut().enumerate() {
-        let bytes = receive(
-            ReceiveEndpoint::from_handle(handle(80)),
-            support::word(168),
-            COORD,
-        )
-        .unwrap_or_else(|_| fail(160 + at as u64));
-        *invitation = Frame::decode(&bytes, true).unwrap_or_else(|_| fail(162));
-        check(invitation.op == Op::Invite, 163);
-    }
-    let [a, b] = invitations;
+    let a = delivered(160);
+    let b = delivered(161);
+    let c = delivered(168);
     // The guest rights probes of every guest: no administrator authority.
     rpc.call(Frame::new(Op::UsageAt, 1), Some(NasError::Denied));
     rpc.call(named(Op::Revoke, a.namespace), Some(NasError::Denied));
@@ -1044,6 +1074,19 @@ fn guest_invite_refusal() -> ! {
     let mut forged = accept_of(&a);
     forged.data[0] ^= 1;
     rpc.call(forged, Some(NasError::Denied));
+    // S4: A's exact nonce and expiry on B's namespace bind to nothing (host
+    // twin: #914); an unknown namespace is NotFound. B's row is re-read at
+    // the end (159): no durable write.
+    forged = accept_of(&a);
+    forged.namespace = b.namespace;
+    rpc.call(forged, Some(NasError::Denied));
+    forged = accept_of(&a);
+    forged.namespace = [0xEE; 32];
+    rpc.call(forged, Some(NasError::NotFound));
+    // S5: the withdrawn offer, presented exactly as delivered: no Accept and
+    // no Open turns it back into authority (host twin: #899).
+    rpc.call(accept_of(&c), Some(NasError::Denied));
+    rpc.call(named(Op::Open, c.namespace), Some(NasError::Denied));
     notify(1);
     wait(2);
     rpc.call(accept_of(&a), None);

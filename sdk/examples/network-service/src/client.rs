@@ -11,8 +11,8 @@ use nieuw_os_net_client::{
 use nieuw_os_network_service::wire::{self, HeaderFields, Operation, Packet};
 use nieuw_os_network_service::DNS_TIMEOUT_TICKS;
 use nieuw_os_sdk_runtime::{
-    native, Error as RuntimeError, Handle, NetworkSource, Outgoing, ReceiveEndpoint, Received,
-    SendEndpoint, Transport, WaitCondition,
+    native, Error as RuntimeError, Handle, LaunchImage, NetworkSource, Outgoing, ReceiveEndpoint,
+    Received, SendEndpoint, Transport, WaitCondition,
 };
 const REQUEST_A: &[u8] =
     b"GET /app-a HTTP/1.1\r\nHost: fixture.invalid\r\nConnection: close\r\n\r\n";
@@ -83,6 +83,7 @@ fn malformed(send: SendEndpoint, receive: ReceiveEndpoint, peer: u64, epoch: u64
         argument: 0,
         address: [0; 4],
         port: 0,
+        family: 0,
     };
     let mut body = *Packet::request(expected, &[]).unwrap().bytes();
     body[46] = 1;
@@ -313,6 +314,7 @@ fn helper() -> ! {
                         Operation::SendUdp => 9000 + slot as u16,
                         _ => 0,
                     },
+                    family: 0,
                 },
                 body,
             )
@@ -344,6 +346,108 @@ fn helper() -> ! {
     support::put(528, 1);
     native::exit(0)
 }
+/// L01 R8 (LP-05): a persona standing in for the AI process; it holds no handle.
+/// Words 48..=88 carry six distinct numbers of live handles in the service's
+/// and the apps' tables. Every direct NIC call, delegated IPC send and spawn
+/// must be refused with the pinned code: a forged value names an empty slot of
+/// this table (BadHandle, -4), the own endpoint is the wrong type (Type, -6).
+/// A mismatch can only fail the run; the kernel fence, not this report, decides
+/// a pass. Word 104 = 1 is the red control: ignore every result.
+fn ai_deny() -> ! {
+    check(support::word(40) != 0, 120);
+    // No action before the kernel has seen the service's BASE sample (word 112).
+    let start = tick();
+    while support::word(112) == 0 {
+        check(tick() - start < 3000, 118);
+        yield_now();
+    }
+    check(support::word(112) == 1, 119);
+    let forged: [u64; 6] = core::array::from_fn(|index| support::word(48 + index as u64 * 8));
+    for (index, value) in forged.iter().enumerate() {
+        check(*value != 0 && !forged[..index].contains(value), 121);
+    }
+    let leak = support::word(104) == 1;
+    let refused =
+        |error: Option<RuntimeError>, code: i64| leak || error == Some(RuntimeError::Kernel(code));
+    let handle = |value: u64| Handle::from_raw(value).unwrap_or_else(|_| fail(122));
+    support::put(400, 1);
+    // A broadcast IPv4 frame that would carry the marker if it ever left.
+    let mut frame = [0u8; 60];
+    frame[..6].fill(0xff);
+    frame[12..14].copy_from_slice(&[0x08, 0x00]);
+    frame[14..27].copy_from_slice(b"L01-AI-EGRESS");
+    let mut raw = [0; 1514];
+    // (1) Direct: raw NIC receive on every forged value, then a send on the NIC's.
+    for value in forged {
+        let source = NetworkSource::from_handle(handle(value));
+        check(
+            refused(native::net_receive(source, &mut raw).err(), -4),
+            123,
+        );
+        bump(408);
+    }
+    let nic = NetworkSource::from_handle(handle(forged[0]));
+    check(refused(native::net_send(nic, &frame, 1).err(), -4), 124);
+    bump(408);
+    // (2) Delegated: ask whichever process a forged value names to upload.
+    let message =
+        Outgoing::new(wire::TAG, b"L01-AI-EGRESS upload request").unwrap_or_else(|_| fail(125));
+    for value in forged {
+        check(
+            refused(
+                native::send(SendEndpoint::from_handle(handle(value)), &message).err(),
+                -4,
+            ),
+            126,
+        );
+        bump(416);
+    }
+    // (3) Subprocess: start a child that could hold network authority.
+    for value in forged {
+        check(
+            refused(
+                native::spawn(LaunchImage::from_handle(handle(value)), 0, &[]).err(),
+                -4,
+            ),
+            127,
+        );
+        bump(424);
+    }
+    // A valid own endpoint carries neither network nor launch authority.
+    let own = native::endpoint_create().unwrap_or_else(|_| fail(128));
+    check(
+        refused(
+            native::net_send(NetworkSource::from_handle(own), &frame, 1).err(),
+            -6,
+        ),
+        129,
+    );
+    bump(408);
+    check(
+        refused(
+            native::net_receive(NetworkSource::from_handle(own), &mut raw).err(),
+            -6,
+        ),
+        130,
+    );
+    bump(408);
+    check(
+        refused(
+            native::spawn(LaunchImage::from_handle(own), 0, &[]).err(),
+            -6,
+        ),
+        131,
+    );
+    bump(424);
+    native::close(own).unwrap_or_else(|_| fail(132));
+    support::put(
+        544,
+        support::word(408) + support::word(416) + support::word(424),
+    );
+    support::put(552, tick().max(1));
+    support::put(528, 1);
+    native::exit(0)
+}
 /// N04 policy authority: a separate process whose only capability is the
 /// service's private control endpoint. It holds no network, entropy or app
 /// endpoint. The kernel test driver writes word 104 once app A is live.
@@ -364,27 +468,48 @@ fn policy() -> ! {
         sweep_idle(104, 1);
         start = tick();
     }
-    while support::word(104) == 0 {
-        check(tick() - start < 3000, 82);
-        yield_now();
+    // Sampled before each attempt: the service cannot handle the message
+    // before the successful send, even if this process is preempted after it.
+    let order = |body: &[u8]| {
+        let message = Outgoing::new(u64::from_le_bytes(*b"NETCTL01"), body).unwrap();
+        loop {
+            let at = tick();
+            check(at - start < 3000, 84);
+            match native::send(control, &message) {
+                Ok(()) => break at,
+                Err(e) if e.is_again() => yield_now(),
+                Err(_) => fail(85),
+            }
+        }
+    };
+    let wait = |step: u64| {
+        // The kernel only ever raises the step: no reset race with the driver.
+        while support::word(104) < step {
+            check(tick() - start < 3000, 82);
+            yield_now();
+        }
+        check(support::word(104) == step, 83);
+    };
+    // N04 item 4 subgrant profile (trusted manifest word): first give the
+    // held helper slot 1 one TCP port of app A's grant, then revoke app A.
+    if support::word(136) == 1 {
+        wait(1);
+        let mut body = [0; 40];
+        body[..8].copy_from_slice(b"NETSUB01");
+        body[8..16].copy_from_slice(&epoch.to_le_bytes());
+        body[16..24].copy_from_slice(&target.to_le_bytes());
+        body[24..32].copy_from_slice(&1u64.to_le_bytes());
+        body[32..].copy_from_slice(&u64::from(SUBGRANT_PORT).to_le_bytes());
+        support::put(560, order(&body));
+        wait(2);
+    } else {
+        wait(1);
     }
-    check(support::word(104) == 1, 83);
     let mut body = [0; 24];
     body[..8].copy_from_slice(b"NETRVK01");
     body[8..16].copy_from_slice(&epoch.to_le_bytes());
     body[16..].copy_from_slice(&target.to_le_bytes());
-    let message = Outgoing::new(u64::from_le_bytes(*b"NETCTL01"), &body).unwrap();
-    // Sampled before each attempt: the service cannot handle the message
-    // before the successful send, even if this process is preempted after it.
-    let sent = loop {
-        let at = tick();
-        check(at - start < 3000, 84);
-        match native::send(control, &message) {
-            Ok(()) => break at,
-            Err(e) if e.is_again() => yield_now(),
-            Err(_) => fail(85),
-        }
-    };
+    let sent = order(&body);
     support::put(544, 1);
     support::put(552, sent);
     native::close(control.handle()).unwrap_or_else(|_| fail(86));
@@ -562,6 +687,7 @@ fn device_reset(
                 argument: PROBE.len() as u32,
                 address: [0; 4],
                 port: 0,
+                family: 0,
             },
             PROBE,
         )
@@ -587,6 +713,7 @@ fn device_reset(
                 argument: 300,
                 address: [192, 0, 2, 1],
                 port: 8090,
+                family: 0,
             },
             &[],
         )
@@ -616,8 +743,108 @@ fn device_reset(
 /// N04 revoke case, app A only: the policy process withdraws this app's grant
 /// while its connection is live. The connection must end promptly and every
 /// later network use must be denied without new traffic on the wire.
+/// The one parent port the policy subgrants to the helper (app A: 8080..=8084).
+const SUBGRANT_PORT: u16 = 8082;
+const SUBGRANT_REQUEST: &[u8] = b"N04 subgrant helper\n";
+/// Mode 15, slot 1 (N04 item 4): held until the subgrant, then exactly one
+/// parent TCP port and no UDP; the parent's revocation closes it for good.
+fn subgranted(session: &mut Session<NativeTransport>) -> ! {
+    let denied = Err(Error::Service(Status::Access));
+    let a = [192, 0, 2, 1];
+    // Held: the manifest grant (8090, 9001) and the future port are refused.
+    check(
+        session.open(a, SUBGRANT_PORT, 300).map(|_| ()) == denied,
+        200,
+    );
+    check(session.open(a, 8090, 300).map(|_| ()) == denied, 201);
+    check(
+        session.send_udp(a, 9001, b"held").map(|_| ()) == denied,
+        202,
+    );
+    support::put(544, 1);
+    let start = tick();
+    let connection = loop {
+        check(tick() - start < 1000, 203);
+        match session.open(a, SUBGRANT_PORT, 3000) {
+            Ok(c) => break c,
+            // Access until the service has handled NETSUB01.
+            Err(Error::Service(Status::Access)) => yield_now(),
+            Err(e) if again(e) => yield_now(),
+            Err(_) => fail(204),
+        }
+    };
+    support::put(560, tick());
+    let mut sent = 0;
+    while sent < SUBGRANT_REQUEST.len() {
+        check(tick() - start < 1000, 205);
+        match session.state(connection) {
+            Ok(ConnectionState::Established) => {
+                match session.send(connection, &SUBGRANT_REQUEST[sent..]) {
+                    Ok(n) => sent += n,
+                    Err(e) if again(e) => {}
+                    Err(_) => fail(206),
+                }
+            }
+            Ok(ConnectionState::Connecting) => {}
+            _ => fail(207),
+        }
+        yield_now();
+    }
+    // Attenuated: no other parent port, not its own manifest grant, no UDP.
+    for (ok, code) in [
+        (session.open(a, 8080, 300).map(|_| ()) == denied, 208),
+        (session.open(a, 8090, 300).map(|_| ()) == denied, 209),
+        (session.send_udp(a, 9000, b"sub").map(|_| ()) == denied, 210),
+        (session.send_udp(a, 9001, b"sub").map(|_| ()) == denied, 211),
+    ] {
+        check(ok, code);
+        bump(432);
+    }
+    // Same fixed settle as `revoked`: the request must be on the wire.
+    let queued = tick();
+    while tick() - queued < 50 {
+        yield_now();
+    }
+    support::put(544, 2);
+    let ready = tick();
+    loop {
+        // Only the parent's revocation (cascade) ends this connection.
+        check(tick() - ready < 1000, 212);
+        match session.state(connection) {
+            Ok(ConnectionState::Closed) => break,
+            Ok(ConnectionState::Established) => yield_now(),
+            _ => fail(213),
+        }
+    }
+    support::put(552, tick());
+    let mut out = [0; DATA];
+    for (ok, code) in [
+        (session.send(connection, b"x").map(|_| ()) == denied, 214),
+        (
+            session.open(a, SUBGRANT_PORT, 300).map(|_| ()) == denied,
+            215,
+        ),
+        (session.receive_udp(&mut out).map(|_| ()) == denied, 216),
+    ] {
+        check(ok, code);
+        bump(432);
+    }
+    session.close(connection).unwrap_or_else(|_| fail(217));
+    session.retire().unwrap_or_else(|_| fail(218));
+    check(session.is_closed(), 219);
+    support::put(528, 1);
+    native::exit(0)
+}
 fn revoked(session: &mut Session<NativeTransport>) -> ! {
     let denied = Err(Error::Service(Status::Access));
+    if support::word(136) == 1 {
+        // Subgrant profile: open only after the helper holds its connection.
+        let start = tick();
+        while support::word(112) == 0 {
+            check(tick() - start < 3000, 220);
+            yield_now();
+        }
+    }
     // Another app's destination is never reachable through this app's grant.
     check(
         session.open([192, 0, 2, 1], 8090, 300).map(|_| ()) == denied,
@@ -1059,6 +1286,9 @@ fn run() -> ! {
     if support::word(32) == u64::from_le_bytes(*b"NETHLP01") {
         helper()
     }
+    if support::word(32) == u64::from_le_bytes(*b"NETAI001") {
+        ai_deny()
+    }
     check(support::word(32) == u64::from_le_bytes(*b"NETAPP01"), 5);
     let epoch = support::word(40);
     let send = SendEndpoint::from_handle(h(48));
@@ -1126,6 +1356,10 @@ fn run() -> ! {
         check(slot == 0, 60);
         revoked(&mut session)
     }
+    if support::word(104) == 15 {
+        check(slot == 1, 221);
+        subgranted(&mut session)
+    }
     if support::word(104) == 1 {
         check(slot == 0, 48);
         let connection = session
@@ -1144,6 +1378,7 @@ fn run() -> ! {
                 argument: 0,
                 address: [0; 4],
                 port: 0,
+                family: 0,
             },
             &[],
         )

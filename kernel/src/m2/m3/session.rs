@@ -12,8 +12,12 @@
 //! `native-task-grant-volume` (A03 slice K, #536) the manifest binds the
 //! sessions and no process holds `SESSION_ISSUE`, so only `0xD0` and `0xD1`
 //! exist there; `0xD2`–`0xD4` answer `NoSys` before argument validation.
+//! A profile may set one issuer record (B I1, #536; B C1/C2, #844): the live
+//! process with the recorded slot and PID also passes that gate for
+//! `0xD2`–`0xD4`. Only `test-task-grant-volume-ks` sets it (slot 5); every
+//! other slot still gets `NoSys`, counted per slot here in every profile.
 use super::*;
-use capability_core::{Error, MAX_PROCESSES, PROCESS_KILLED};
+use capability_core::{Engine, Error, DERIVE, MAX_PROCESSES, PROCESS_KILLED, TRANSFER};
 
 pub(super) const SESSION_OF: u64 = 0xd0;
 pub(super) const SESSION_QUERY: u64 = 0xd1;
@@ -32,12 +36,123 @@ pub(super) fn retire_kills() -> u64 {
     unsafe { ptr::addr_of!(RETIRE_KILLS).read() }
 }
 
+/// The issuer record: boot slot and never-reused PID. `None` until the active
+/// profile's manifest sets it, once; the PID becomes 0 when the issuer ends.
+static mut ISSUER: Option<(usize, u64)> = None;
+/// Per slot and call `0xD0..=0xD4`: dispatched calls and `NoSys` answers.
+static mut CALLS: [[u32; 5]; MAX] = [[0; 5]; MAX];
+static mut NOSYS: [[u32; 5]; MAX] = [[0; 5]; MAX];
+
+// SAFETY (the three statics above): single CPU with IF=0 in the kernel; they
+// are written only on the serialised manifest, syscall and poll paths, which
+// never run concurrently, and every access is a plain copy.
+// Profiles that set no issuer never call the setter or the readers, hence
+// their `allow(dead_code)`.
+pub(super) fn issuer() -> u64 {
+    // SAFETY: See above.
+    unsafe { ptr::addr_of!(ISSUER).read() }.map_or(0, |(_, pid)| pid)
+}
+
+/// B C1 (#844): set once at manifest time, before any ring-3 instruction; a
+/// second set or PID 0 ends the run.
+#[allow(dead_code)]
+pub(super) fn set_issuer(slot: usize, pid: u64) {
+    // SAFETY: See above.
+    if unsafe { ptr::addr_of!(ISSUER).read() }.is_some() || pid == 0 {
+        serial::fail(b"SESSION_ISSUER_RECORD");
+    }
+    // SAFETY: See above.
+    unsafe { ptr::addr_of_mut!(ISSUER).write(Some((slot, pid))) };
+}
+
+/// The issuer ended (or the profile's own teardown): the slot stays recorded,
+/// so the record can never be set again.
+#[allow(dead_code)]
+pub(super) fn clear_issuer() {
+    // SAFETY: See above.
+    unsafe {
+        if let Some((slot, _)) = ptr::addr_of!(ISSUER).read() {
+            ptr::addr_of_mut!(ISSUER).write(Some((slot, 0)));
+        }
+    }
+}
+
+/// B I1 and C2: `0xD2`-`0xD4` pass the slot gate only for the live process in
+/// the recorded slot, identified by its never-reused PID.
+pub(super) fn issuer_slot(state: &State, slot: usize) -> bool {
+    // SAFETY: See above.
+    unsafe { ptr::addr_of!(ISSUER).read() }.is_some_and(|(issuer_slot, issuer)| {
+        slot == issuer_slot
+            && issuer != 0
+            && state.processes[slot].pid == issuer
+            && state.processes[slot].status != Status::Dead
+    })
+}
+
+fn count(slot: usize, number: u64, rax: i64) {
+    let Some(call) = number.checked_sub(0xd0).filter(|call| *call < 5) else {
+        return;
+    };
+    let call = call as usize;
+    let nosys = u32::from(rax == Error::NoSys.code());
+    // SAFETY: See above.
+    unsafe {
+        if slot < MAX {
+            // Now counted in every profile: saturate, never wrap or panic.
+            let calls = &mut (*ptr::addr_of_mut!(CALLS))[slot][call];
+            *calls = calls.saturating_add(1);
+            let nosys_count = &mut (*ptr::addr_of_mut!(NOSYS))[slot][call];
+            *nosys_count = nosys_count.saturating_add(nosys);
+        }
+    }
+}
+
+/// The per-slot counts: dispatched calls and `NoSys` answers.
+#[allow(dead_code)]
+pub(super) fn calls() -> ([[u32; 5]; MAX], [[u32; 5]; MAX]) {
+    // SAFETY: See above.
+    unsafe { (ptr::addr_of!(CALLS).read(), ptr::addr_of!(NOSYS).read()) }
+}
+
+/// Moves one slot's counts out (kernel-injected calls are kept apart).
+#[allow(dead_code)]
+pub(super) fn take_calls(slot: usize) -> [[u32; 5]; 2] {
+    // SAFETY: See above.
+    unsafe {
+        let taken = [(*ptr::addr_of!(CALLS))[slot], (*ptr::addr_of!(NOSYS))[slot]];
+        (*ptr::addr_of_mut!(CALLS))[slot] = [0; 5];
+        (*ptr::addr_of_mut!(NOSYS))[slot] = [0; 5];
+        taken
+    }
+}
+
+#[allow(dead_code)]
+pub(super) fn holds(e: &Engine, right: u64, pid: u64) -> bool {
+    let mut pids = [0u64; MAX_PROCESSES];
+    let (holders, _) = e.right_holders(right, &mut pids);
+    pids[..holders].contains(&pid)
+}
+
+/// B I2 at every holder check: exactly one `SESSION_ISSUE` node, held by the
+/// issuer, without TRANSFER or DERIVE; none once the issuer is gone.
+#[allow(dead_code)]
+pub(super) fn issue_ok(e: &Engine, issue: (usize, usize), first: u64) -> bool {
+    let issuer = issuer();
+    if issuer == 0 {
+        return issue == (0, 0);
+    }
+    issue == (1, 1) && first == issuer && !holds(e, DERIVE, issuer) && !holds(e, TRANSFER, issuer)
+}
+
 pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (i64, u64) {
     let mut record = [0u64; 5];
     let (rax, rdx) = match call(state, slot, number, args, &mut record) {
         Ok(value) => (0, value),
         Err(error) => (error.code(), 0),
     };
+    count(slot, number, rax);
+    #[cfg(feature = "test-task-grant-volume-ask")]
+    super::system::n7_count(state, slot, number, args, rax);
     #[cfg(any(
         feature = "test-task-grant-volume-session-observe",
         feature = "native-system-nas-probe"
@@ -61,12 +176,16 @@ fn call(
     args: [u64; 6],
     record: &mut [u64; 5],
 ) -> Result<u64, Error> {
+    // B I1 (#536): evaluated before any handle lookup and additive to the
+    // engine's own SESSION_ISSUE check.
+    let issuer = issuer_slot(state, slot);
     // B condition 4 (#536): defence in depth on top of the engine check.
     // P04 box 1: the NAS profile has the same two calls (K1).
     if cfg!(any(
         feature = "native-task-grant-volume",
         feature = "native-system-nas-probe"
     )) && !matches!(number, SESSION_OF | SESSION_QUERY)
+        && !issuer
     {
         return Err(Error::NoSys);
     }

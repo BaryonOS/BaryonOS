@@ -162,6 +162,52 @@ class SerialTimeoutFixtureTest(unittest.TestCase):
         self.assertFalse(run_hw_inventory.cpu_halted(Control("EFL=00000006 [-----P-] CPL=0 II=0 A20=1 SMM=0 HLT=0\r\n")))
 
 
+class OpenQmpTest(unittest.TestCase):
+    """The paused-guest QMP bootstrap gets exactly one reconnect, and only while QEMU runs."""
+
+    class Process:
+        def __init__(self, alive):
+            self.alive = alive
+
+        def poll(self):
+            return None if self.alive else 1
+
+    def run_with(self, outcomes, alive=True):
+        calls = []
+
+        def fake(path, deadline, process):
+            calls.append(path)
+            outcome = outcomes[len(calls) - 1]
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        original = run_hw_inventory.Qmp
+        run_hw_inventory.Qmp = fake
+        try:
+            return run_hw_inventory.open_qmp(Path("q.sock"), 0.0, self.Process(alive)), len(calls)
+        finally:
+            run_hw_inventory.Qmp = original
+
+    def test_first_success_needs_one_attempt(self):
+        self.assertEqual(self.run_with(["control"]), (("control", 1), 1))
+
+    def test_missing_greeting_reconnects_once(self):
+        self.assertEqual(self.run_with([ValueError("Missing QMP greeting"), "control"]), (("control", 2), 2))
+
+    def test_second_failure_is_raised(self):
+        with self.assertRaisesRegex(ValueError, "greeting"):
+            self.run_with([ValueError("Missing QMP greeting"), ValueError("Missing QMP greeting")])
+
+    def test_exited_qemu_is_not_retried(self):
+        with self.assertRaisesRegex(RuntimeError, "socket"):
+            self.run_with([RuntimeError("QEMU did not open its private QMP socket")], alive=False)
+
+    def test_other_errors_are_not_retried(self):
+        with self.assertRaises(TimeoutError):
+            self.run_with([TimeoutError("deadline")])
+
+
 class EvaluateTest(unittest.TestCase):
     def test_captured_iommu_log_passes_every_oracle(self):
         checks, inventory, error = run_hw_inventory.evaluate(LOG, "iommu", QMP, True)

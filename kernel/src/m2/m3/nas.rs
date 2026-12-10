@@ -524,10 +524,10 @@ pub(super) fn manifest(s: &mut State) {
     let (guest_coord, admin_coord_send) = channel(e, guest, admin);
     let (volume_ingress, nas_volume) = channel(e, volume, nas);
     let (volume_reply, volume_reply_send) = channel(e, nas, volume);
-    let (volume_other, unused_send) = channel(e, volume, admin);
-    e.close(admin, unused_send).unwrap();
-    let (unused_reply, volume_other_reply) = channel(e, admin, volume);
-    e.close(admin, unused_reply).unwrap();
+    let (volume_other, guest_volume) = channel(e, volume, guest); // ADR-P02-GUEST-VOLUME
+    let (guest_volume_reply, volume_other_reply) = channel(e, guest, volume);
+    let ends = [volume_other, volume_ingress];
+    guest_volume_authority(e, [guest, volume], [guest_volume, guest_volume_reply], ends);
     // P04 box 2 (B RB1, RB3; K): the NAS's third RECV ingress. The screen
     // holds SEND only, so derive and transfer fail their right checks.
     let [overview_ingress, overview_send, screen_reply, nas_screen_reply] = if SCREEN_STAGE {
@@ -667,6 +667,7 @@ pub(super) fn manifest(s: &mut State) {
             );
         }
     }
+    guest_volume_words(s, [guest_volume, guest_volume_reply, volume]);
     // #110: the cold guest receives the exact boot-1 pair; a normal guest
     // must start without one, so a normal run can never be fed tokens.
     match (RECOVER, replay::read()) {
@@ -919,14 +920,17 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         [(3, 0), (15, 2), (12, 2), (0, 0)]
     } else if INVITE_REFUSAL {
         // Derived from the stage-15 probe script (K c7546261938 condition 1).
-        // Admin ok 10: Invite A, Invite B, UsageAt 0 and 1 (snapshots),
-        // UsageAt 0 after its own wrong-ingress Accept, after the forged
-        // nonce and after the replay, UsageAt 0 and 1 after the expiry,
-        // Shutdown. Admin errors 1: the wrong-ingress Accept, canonical
-        // Denied. Guest ok 1: Accept A. Guest errors 5: UsageAt and Revoke
-        // rights probes, forged nonce, replay (all Denied), and B Expired.
-        // NAS: the sum of both, (11, 6).
-        [(10, 1), (11, 6), (1, 5), (0, 0)]
+        // Admin ok 16: Invite A, Invite B, UsageAt 0 and 1 (snapshots),
+        // S5's Invite C, UsageAt 2, Revoke C and UsageAt 2 (withdrawn),
+        // UsageAt 0 after its own wrong-ingress Accept, UsageAt 0 and 2
+        // after the forged nonce and C refusals, UsageAt 0 after the replay,
+        // UsageAt 0, 1 and 2 after the expiry, Shutdown. Admin errors 1: the
+        // wrong-ingress Accept, canonical Denied. Guest ok 1: Accept A. Guest
+        // errors 9: UsageAt and Revoke rights probes, forged nonce, S4's A
+        // invitation on B's namespace, S5's Accept and Open of the withdrawn
+        // C, replay (all Denied), S4's unknown namespace (NotFound), and B
+        // Expired. NAS: the sum of both, (17, 10).
+        [(16, 1), (17, 10), (1, 9), (0, 0)]
     } else if OVERVIEW {
         // The normal flow, plus the screen's 4 UsageAt (2 rows, 2 NotFound),
         // 13 Denied ingress refusals (RB1), then 2 UsageAt and 1 Usage that
@@ -1149,4 +1153,34 @@ fn refusal(s: &mut State) {
     );
     serial::write(b"NAS:ADMIN_REFUSED:PASS\n");
     evidence().refused = true;
+}
+/// ADR-P02-GUEST-VOLUME-20261209 item 1, guest `CLIENT_AUTHORITY`: the guest's
+/// only new pair reaches the domain-1 volume ingress, never the NAS's domain-0
+/// ingress, and neither handle carries an entropy, block, launch or network right.
+fn guest_volume_authority(
+    e: &capability_core::Engine,
+    [guest, volume]: [u64; 2],
+    [send, reply]: [u64; 2],
+    [domain1, domain0]: [u64; 2],
+) {
+    let target = e.endpoint_object(guest, send).ok();
+    require(
+        target.is_some()
+            && target == e.endpoint_object(volume, domain1).ok()
+            && target != e.endpoint_object(volume, domain0).ok()
+            && [send, reply].iter().all(|&h| {
+                e.check_entropy(guest, h).is_err()
+                    && e.check_block(guest, h, BLOCK_READ).is_err()
+                    && e.check_launch(guest, h).is_err()
+                    && e.check_network(guest, h).is_err()
+            }),
+        b"CLIENT_AUTHORITY",
+    );
+}
+/// ADR-P02-GUEST-VOLUME-20261209 item 1: guest words 88/96/184 mirror the NAS's
+/// volume client layout (SEND, reply RECV, volume PID), here for domain 1.
+fn guest_volume_words(s: &State, [send, reply, volume]: [u64; 3]) {
+    for (offset, value) in [(88, send), (96, reply), (184, volume)] {
+        put(s, GUEST, offset, value);
+    }
 }

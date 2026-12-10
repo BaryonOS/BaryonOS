@@ -35,7 +35,7 @@ def snapshot():
     return bytes(raw)
 
 
-def image_bytes(raw=None, *, history=False, other_object=False, generation=21):
+def image_bytes(raw=None, *, history=False, other_object=False, generation=21, guest=None):
     raw = snapshot() if raw is None else raw
     with tempfile.TemporaryDirectory(prefix="nieuw-os-nas-oracle-") as directory:
         path = Path(directory) / "synthetic.img"
@@ -50,8 +50,21 @@ def image_bytes(raw=None, *, history=False, other_object=False, generation=21):
         "content_sum": disk.fnv(raw), "chunks": list(range(len(chunks))),
         "sums": [disk.fnv(chunk) for chunk in chunks],
     }
-    for g in [generation - 1, generation]:
+    if guest is not None:  # one guest commit (domain 1, object 8) after the NAS's last
+        start = (disk.FIRST + disk.DATA_START + len(chunks) * disk.CHUNK_SECTORS) * disk.SECTOR
+        image[start:start + len(guest)] = guest
+        sealed = {"revision": 1, "length": len(guest), "name": b"guest-queue-v1",
+                  "content_sum": disk.fnv(guest), "chunks": [len(chunks)],
+                  "sums": [disk.fnv(guest)]}
+    top = generation + (guest is not None)
+    for t in [top - 1, top]:
+        g = min(t, generation)
         entries = [disk.empty_entry() for _ in range(disk.OBJECTS)]
+        if guest is not None and t == top:
+            entries[disk.PER_DOMAIN] = dict(
+                disk.empty_entry(), revision=1, request_id=t, created=1, modified=1,
+                present=True, current=copy.deepcopy(sealed),
+            )
         entries[0] = dict(
             disk.empty_entry(), revision=g, request_id=g, created=1, modified=g,
             present=True, current=copy.deepcopy(current),
@@ -61,8 +74,8 @@ def image_bytes(raw=None, *, history=False, other_object=False, generation=21):
             entries[1] = dict(
                 disk.empty_entry(), revision=1, request_id=1, created=1, modified=1,
             )
-        for index, sector in enumerate(disk.encode_table(g, g, entries, clocks=[g, 0])):
-            start = (disk.FIRST + (g % 2) * disk.TABLE_SECTORS + index) * disk.SECTOR
+        for index, sector in enumerate(disk.encode_table(t, t, entries, clocks=[g, t - g])):
+            start = (disk.FIRST + (t % 2) * disk.TABLE_SECTORS + index) * disk.SECTOR
             image[start:start + disk.SECTOR] = sector
     return bytes(image)
 
@@ -169,6 +182,11 @@ class OfflineResumeOracleTests(unittest.TestCase):
             oracle.check_resume_image(resume_image("resume"), 11, 12, "repair")
         with self.assertRaises(ValueError):
             oracle.check_resume_image(resume_image("resume"), 11, 11, "resume")
+        # #907: the image is otherwise exact for guest PID 11, so only the
+        # equal-PID guard can refuse it.
+        oracle.check_resume_image(resume_image("resume", guest=11), 10, 11, "resume")
+        with self.assertRaises(ValueError):
+            oracle.check_resume_image(resume_image("resume", guest=11), 11, 11, "resume")
 
 
 def revoke_window_image(*, current=None, retained=None, generation=8):
@@ -281,51 +299,72 @@ class VolumeFaultOracleTests(unittest.TestCase):
 
 OFFER = bytes([0xD3]) * 32
 OTHER = bytes([0xE4]) * 32
+WITHDRAWN = bytes([0xF5]) * 32
 
 
-def invite_refusal_snapshot(*, core=4, statuses=(2, 1), nonce=OFFER, expires=6107,
-                            epoch=1, quota=128, guest=12, object_revision=0):
-    """Independent copy of the R41 two-namespace layout (not the oracle's)."""
+def invite_refusal_snapshot(*, core=6, statuses=(2, 1, 3), nonce=OFFER, expires=6107,
+                            epoch=1, quota=128, guest=12, object_revision=0,
+                            withdrawn_epoch=2, withdrawn_nonce=bytes(32),
+                            withdrawn_expires=0, withdrawn_id=WITHDRAWN):
+    """Independent copy of the R41 three-namespace layout (not the oracle's):
+    A Active, B Offered, and the S5 withdrawn offer C."""
     raw = bytearray(17216)
     raw[:8] = b"NOSNAS01"
     struct.pack_into("<H", raw, 8, 1)
     struct.pack_into("<Q", raw, 16, core)
     raw[24:56] = b"NOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
-    for index, (namespace, status) in enumerate(zip((NAMESPACE, OTHER), statuses)):
+    epochs = (epoch, epoch, withdrawn_epoch)
+    for index, (namespace, status) in enumerate(zip((NAMESPACE, OTHER, withdrawn_id), statuses)):
         at = 64 + index * 4288
         raw[at:at + 32] = namespace
         raw[at + 32] = status
-        struct.pack_into("<Q", raw, at + 40, epoch)
+        struct.pack_into("<Q", raw, at + 40, epochs[index])
         struct.pack_into("<I", raw, at + 48, quota)
         raw[at + 56:at + 88] = b"NOSPROC1" + guest.to_bytes(8, "little") + bytes(16)
     at = 64 + 4288
     raw[at + 88:at + 120] = nonce
     struct.pack_into("<Q", raw, at + 120, expires)
+    at = 64 + 2 * 4288
+    raw[at + 88:at + 120] = withdrawn_nonce
+    struct.pack_into("<Q", raw, at + 120, withdrawn_expires)
     struct.pack_into("<Q", raw, 64 + 128, object_revision)
     return bytes(raw)
 
 
-def invite_refusal_image(generation=7, retained=None, **changes):
+def invite_refusal_image(generation=11, retained=None, **changes):
     return interrupted_image("repair", current=invite_refusal_snapshot(**changes),
                              retained=retained, generation=generation)
 
 
 class InviteRefusalOracleTests(unittest.TestCase):
-    def test_accepted_and_still_offered_namespaces_pass(self):
+    def test_accepted_offered_and_withdrawn_namespaces_pass(self):
         report = oracle.check_invite_refusal_image(invite_refusal_image(), 11, 12)
         self.assertEqual((report["core_generation"], report["volume_generation"],
-                          report["status"], report["offer_expires_tick"]),
-                         (4, 7, ["Active", "Offered"], 6107))
+                          report["status"], report["epoch"], report["offer_expires_tick"]),
+                         (6, 11, ["Active", "Offered", "Revoked"], [1, 1, 2], 6107))
         self.assertNotIn(OFFER.hex(), json.dumps(report))
 
     def test_published_refusal_or_altered_rows_are_rejected(self):
         for label, image in [
-            ("extra publication", invite_refusal_image(generation=9, core=5)),
-            ("history kept", invite_refusal_image(retained=invite_refusal_snapshot(core=3))),
-            ("expired offer consumed", invite_refusal_image(statuses=(2, 2))),
-            ("accept lost", invite_refusal_image(statuses=(1, 1))),
+            ("extra publication", invite_refusal_image(generation=13, core=7)),
+            ("withdrawal not published", invite_refusal_image(generation=9, core=5,
+                                                               statuses=(2, 1, 1),
+                                                               withdrawn_epoch=1)),
+            ("history kept", invite_refusal_image(retained=invite_refusal_snapshot(core=5))),
+            ("expired offer consumed", invite_refusal_image(statuses=(2, 2, 3))),
+            ("accept lost", invite_refusal_image(statuses=(1, 1, 3))),
+            # R41/FR-P01-S5: the withdrawn offer accepted, kept, or half-cleared.
+            ("withdrawn offer accepted", invite_refusal_image(statuses=(2, 1, 2))),
+            ("withdrawal undone", invite_refusal_image(statuses=(2, 1, 1))),
+            ("withdrawn offer evicted", invite_refusal_image(statuses=(2, 1, 4))),
+            ("withdrawal epoch kept", invite_refusal_image(withdrawn_epoch=1)),
+            ("withdrawn nonce kept", invite_refusal_image(withdrawn_nonce=OFFER)),
+            ("withdrawn expiry kept", invite_refusal_image(withdrawn_expires=6107)),
+            ("withdrawn id reused", invite_refusal_image(withdrawn_id=OTHER)),
+            ("withdrawn row missing", invite_refusal_image(withdrawn_id=bytes(32))),
             ("nonce cleared", invite_refusal_image(nonce=bytes(32))),
             ("nonce is the id", invite_refusal_image(nonce=OTHER)),
+            ("nonce is another id", invite_refusal_image(nonce=WITHDRAWN)),
             ("expiry cleared", invite_refusal_image(expires=0)),
             ("expiry beyond the stage", invite_refusal_image(expires=26000)),
             ("epoch moved", invite_refusal_image(epoch=2)),
@@ -337,6 +376,10 @@ class InviteRefusalOracleTests(unittest.TestCase):
                 oracle.check_invite_refusal_image(image, 11, 12)
         with self.assertRaises(ValueError):
             oracle.check_invite_refusal_image(invite_refusal_image(), 11, 11)
+        # #907: exact for guest PID 11 apart from the equal PIDs.
+        oracle.check_invite_refusal_image(invite_refusal_image(guest=11), 10, 11)
+        with self.assertRaises(ValueError):
+            oracle.check_invite_refusal_image(invite_refusal_image(guest=11), 11, 11)
 
 
 class InterruptedPurgeOracleTests(unittest.TestCase):
@@ -385,6 +428,16 @@ class InterruptedPurgeOracleTests(unittest.TestCase):
             oracle.check_interrupted_image(interrupted_image("repair"), 11, 12, "cold")
         with self.assertRaises(ValueError):
             oracle.check_interrupted_image(interrupted_image("repair"), 12, 11, "repair")
+        # #907: the administrator is stored as the fixture user, so an image
+        # built for guest PID 11 is exact for (11, 11) except the equal PIDs.
+        current = oracle.interrupt_snapshot(NAMESPACE, 10, 11, generation=6, revoked_copy=False)
+        for stage in ("repair", "interrupt"):
+            retained = (oracle.interrupt_snapshot(NAMESPACE, 10, 11, generation=5, revoked_copy=True)
+                        if stage == "interrupt" else None)
+            image = interrupted_image(stage, current=current, retained=retained)
+            oracle.check_interrupted_image(image, 10, 11, stage)
+            with self.subTest(stage=stage), self.assertRaises(ValueError):
+                oracle.check_interrupted_image(image, 11, 11, stage)
         with tempfile.TemporaryDirectory(prefix="nieuw-os-nas-oracle-cli-") as directory:
             path = Path(directory) / "synthetic.img"
             path.write_bytes(interrupted_image("repair"))
@@ -454,6 +507,17 @@ class DiskOracleTests(unittest.TestCase):
         raw[64 + oracle.NS_BYTES:96 + oracle.NS_BYTES] = raw[64:96]
         with self.assertRaises(ValueError):
             oracle.check_snapshot(raw, 11, 12)
+
+    def test_guest_domain_holds_ciphertext_only(self):
+        """ADR-P02-GUEST-VOLUME item 5b: domain-1 ciphertext passes; a plaintext
+        fixture there, or an unbounded guest clock, is refused."""
+        sealed = bytes((i * 37 + 11) & 0xFF for i in range(176))
+        self.assertTrue(oracle.check_image(image_bytes(guest=sealed), 11, 12))
+        with self.assertRaisesRegex(ValueError, "unrelated volume state"):
+            oracle.check_image(image_bytes(guest=disk.fixture(8, 1, 176)), 11, 12)
+        table = {"clocks": [21, oracle.GUEST_CLOCK_LIMIT + 1]}
+        with self.assertRaisesRegex(ValueError, "publication count"):
+            oracle.check_clocks(table, 21, "fixed-probe")
 
     def test_retained_history_and_unrelated_mutations_are_rejected(self):
         for kwargs in [{"history": True}, {"other_object": True}]:

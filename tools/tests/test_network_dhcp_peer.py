@@ -520,7 +520,7 @@ class LinkRunnerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.runner.link_sequence(good, {}, 2)
 
-    def serial(self, case="link", service=None, network=None, link=None, netlink=None):
+    def serial(self, case="link", service=None, network=None, link=None, netlink=None, late=()):
         """A synthetic native serial that sequence() accepts unless overridden."""
         r = self.runner
         svc = dict.fromkeys(r.OFFSETS, 0)
@@ -537,11 +537,13 @@ class LinkRunnerTest(unittest.TestCase):
         # AFTER pair; then the service snapshot and the broker counters.
         lines = list(r.BOOT) + ["NETSVC:MANIFEST:PASS", num("NETSVC:BASELINE:HANDLES", 6),
                                 num("NETSVC:BASELINE:SOCKETS", 0)]
-        for role, tick in (("APP_A", 2486), ("APP_B", 2490)):
-            lines += [num(f"NETSVC:{role}:{offset}", 0) for offset in r.OFFSETS]
-            lines += [num(f"NETSVC:{role}_EXIT_TICKS", tick), num("NETSVC:AFTER:HANDLES", 6),
-                      num("NETSVC:AFTER:SOCKETS", 0)]
+        apps = {role: [num(f"NETSVC:{role}:{offset}", 0) for offset in r.OFFSETS]
+                + [num(f"NETSVC:{role}_EXIT_TICKS", tick)] for role, tick in (("APP_A", 2486), ("APP_B", 2490))}
+        pair = [num("NETSVC:AFTER:HANDLES", 6), num("NETSVC:AFTER:SOCKETS", 0)]
+        lines += [line for role in apps if role not in late for line in apps[role] + pair]
         lines += [num(f"NETSVC:SERVICE:{offset}", svc[offset]) for offset in r.OFFSETS]
+        # `late` apps exit after the service (ADR-K-SCHED-CONTINUE I4), so without a pair.
+        lines += [line for role in late for line in apps[role]]
         lines += [num(f"SYSTEM:{name}", value) for name, value in net.items()]
         lines += [num("NETSVC:ENTROPY_BYTES", 12)]
         if case == "link":
@@ -589,6 +591,19 @@ class LinkRunnerTest(unittest.TestCase):
         with self.subTest("kernel summary in dhcp case"), self.assertRaisesRegex(ValueError, "Unknown/reordered"):
             self.runner.sequence(self.serial("dhcp", netlink=[]).replace(
                 "NETSVC:CLEANUP:PASS", "SYSTEM:NETLINK_EPOCH:" + "0" * 19 + "3\nNETSVC:CLEANUP:PASS"))
+
+    def test_after_pair_count_is_a_range_under_continuation(self):
+        """ADR-K-SCHED-CONTINUE I4: an app may exit after the service; min 0, max 2."""
+        for late in ((), ("APP_B",), ("APP_A", "APP_B")):
+            with self.subTest(late=late):
+                observed = self.runner.sequence(self.serial("dhcp", netlink=[], late=late))
+                self.assertEqual(len(observed["baseline"]["after"]), 2 - len(late))
+        for case in ("dhcp", "link", "slirp"):
+            with self.subTest(case):
+                self.runner.check_after_pairs(case, 0)
+                self.runner.check_after_pairs(case, 2)
+                with self.assertRaisesRegex(ValueError, "AFTER pair count"):
+                    self.runner.check_after_pairs(case, 3)
 
     def test_on_poll_exception_kills_qemu_stand_in(self):
         from run_network_service import execute_native

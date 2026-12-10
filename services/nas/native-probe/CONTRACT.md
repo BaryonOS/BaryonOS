@@ -31,7 +31,7 @@ ELFs and `build-report.json` under `build/nas-probe/users`. Binaries stay
 out of Git. The builder uses the existing `inspect_user`, logging and
 hash helpers; no second ELF loader or filesystem.
 
-Both images keep startup data `0x40010000`, at most one RW/NX page.
+Both images keep startup data `0x40020000`, at most one RW/NX page.
 The probe uses the same 64-KiB stack `0x7ffef000..0x7ffff000` and the existing
 64-KiB private heap `0x60000000..0x60010000`. Only the NAS role places one
 valid `Workspace` in the heap, without heap growth, allocator or second
@@ -57,7 +57,7 @@ Proposed slots, still to be bound by the root integrator:
 | 0 | NAS / `nas-probe.elf` | two RECV ingresses, two SEND replies, SEND/RECV to own volume domain, entropy source, `SESSION_OBSERVE` (P04 box 1) |
 | 1 | administrator / `nas-probe.elf` | SEND to NAS admin ingress, RECV on own NAS reply, SEND/RECV to guest coordination |
 | 2 | existing volume service / `nas-volume.elf` | scoped block READ/WRITE/FLUSH (cold READ-only), two own RECV ingresses and fixed SEND replies |
-| 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination |
+| 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination, SEND/RECV to volume domain 1 only (ADR-P02-GUEST-VOLUME-20261209) |
 | 4 | screen / `nas-probe.elf` (P04 box 2 stages only) | SEND only to the NAS overview ingress, RECV on own NAS reply; nothing else |
 
 In the P04 box 2 stages the NAS (slot 0) also holds a third RECV ingress, the
@@ -72,8 +72,9 @@ A role field or PID in a payload grants no authority.
 
 NAS owns volume domain 0, object 0. The second volume ingress remains
 isolated; assign a different manifest PID and close unused delegated
-SEND handles before start. Give administrator/guest no NAS volume, block,
-entropy, launch or network grant. Handles are slot/generation **within one process**; equal numbers
+SEND handles before start. Give the administrator no volume grant; give the
+guest only the domain-1 volume pair; give neither a block, entropy, launch or
+network grant. Handles are slot/generation **within one process**; equal numbers
 in different processes are no proof of identity or delegation.
 
 For the guest, `LocalBinding` makes a public `NOSPROC1 + PID` principal
@@ -84,6 +85,12 @@ process origin, **not** a cryptographic device identity or persistent
 account identity. Manifest PIDs must stably denote the same
 roles in the cold probe; product identity/restart delegation is not derived here.
 Transport/TLS, peer pins and LAN/internet rights remain NET ownership.
+
+Fixture limitation (ADR-P02-GUEST-VOLUME-20261209): volume domain 1 lives on
+the same disposable disk as the NAS volume, because the probe runs on one
+QEMU machine. It represents client-local storage. The NAS and the provider
+never read it; the disk oracle checks that domain-0 objects 1..7 stay
+untouched and that domain 1 holds ciphertext only.
 
 ## Startup words
 
@@ -100,15 +107,15 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 64 | own NAS reply RECV | guest RECV | own NAS reply RECV |
 | 72 | guest coordination SEND | admin reply SEND | admin coordination SEND |
 | 80 | guest coordination RECV | guest reply SEND | admin coordination RECV |
-| 88 | 0 | volume SEND | 0 |
-| 96 | 0 | volume reply RECV | 0 |
+| 88 | 0 | volume SEND | domain-1 volume SEND |
+| 96 | 0 | volume reply RECV | domain-1 volume reply RECV |
 | 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9, admin unbound 10, admin locked 11, recover other user 12, overview 13, unbound overview 14, invite refusal 15 | same | same |
 | 208 | 0 | repair: 1 after `finish_cleanup` | 0 |
 | 120 | 0 | 1 | 3 |
 | 160 | NAS PID | admin PID | NAS PID |
 | 168 | guest PID | guest PID | admin PID |
 | 176 | own PID | own PID | own PID |
-| 184 | 0 | volume PID | 0 |
+| 184 | 0 | volume PID | volume PID |
 | 200 | guest-exit observation | 0 | 0 |
 | 216 | 0 | 0 | offline: NAS-exit observation |
 | 480 | 0 | `SESSION_OBSERVE` handle | 0 |
@@ -152,6 +159,17 @@ NAS or volume authority.
 Opcodes: 1 Invite, 2 Accept, 3 Open, 4 Stage, 5 Commit, 6 Read, 7 Usage,
 8 SetQuota, 9 Revoke, 10 Evict, 11 Shutdown, 12 UsageAt, 13 Close, 14 Cancel,
 15 Head.
+
+Status meaning after a namespace purge (#943; native-core `purge`): a
+`NotFound` reply for an id that was valid before means that the namespace was
+withdrawn and purged. Withdrawing a namespace is `Evict` followed by `purge`;
+`purge` is not a wire opcode and is accepted only for an `Evicted` row.
+`Denied` means the caller has no authority for the request. `Conflict` means an
+authorized caller hit a state precondition, such as `purge` on a row that is
+not `Evicted`. A client shows a known share that answers `NotFound` as
+withdrawn by the NAS administrator; none of these replies grants or restores a
+right.
+
 The parser also checks **unused fields per opcode**, token form,
 reply form and empty error replies. Session decoding grants no rights:
 the core re-checks caller, live handle, namespace and epoch.
@@ -476,8 +494,8 @@ FR-P01 requires an old, reused or expired invitation to be refused. The
 host suite (`native-core/tests/authority.rs`) covers each refusal; stage 15
 (`test-system-nas-invite-refusal`, a writable new disk, four slots, no
 token channel) repeats them natively. The administrator invites the guest
-twice: A, then B. Each invitation keeps the product lifetime of 6000
-monotonic ticks. The administrator snapshots both rows with `UsageAt` and
+three times: A, B and, for R41/FR-P01-S5, C. Each invitation keeps the
+product lifetime of 6000 monotonic ticks. The administrator snapshots both rows with `UsageAt` and
 compares them after every refusal: the status, epoch, quota and usage must
 not move.
 
@@ -496,21 +514,44 @@ not move.
    the expiry, and presents B intact; the result is `Expired`. The
    administrator waits for that with `ipc_wait` on its coordination RECV,
    never by yield count, then requires B's row to be unchanged.
+5. Withdrawn offer (S5; host twin in #899): the administrator revokes C
+   while it is still `Offered`, before the guest acts. Its row must then be
+   exactly the offered row with the epoch one higher and `Revoked`. The
+   guest presents C exactly as delivered: `Accept` gives `Denied` and
+   `Open` gives `Denied`. The administrator re-reads C after the guest's
+   refusals and at the end; the row does not move.
+6. Cross-offer invitation (S4; host twin in #914): right after step 2 the
+   guest presents A's exact nonce and expiry with B's namespace and gets
+   `Denied`, then with an unknown namespace and gets `NotFound`. B's row
+   is re-read at the end and A's after step 2: nothing moved, and the
+   disk oracle's generation and revision count no extra write.
 
-Counts (administrator, NAS, guest): (10, 1), (11, 6), (1, 5). The guest's
+Counts (administrator, NAS, guest): (16, 1), (17, 10), (1, 9). The guest's
 one `RIGHTS_DENIED` is its refused RECV on the administrator ingress; the
 wrong-ingress Accept is a reply, not a NAS rights refusal. The kernel
 prints `NAS:STAGE_TICKS` before the case marker, and the runner requires
 6000 <= ticks < 20000 (the stage limit) and gives the stage a 360 s QEMU
-bound instead of 240 s. The disk oracle requires core generation 4 and
-volume revision 7: refusals publish nothing. A is `Active`, B is `Offered`,
-and every byte is exact except B's random nonce and expiry tick, which are
-checked by structure.
+bound instead of 240 s. The disk oracle requires core generation 6 and
+volume revision 11: the three invitations, C's withdrawal and A's accept
+publish; refusals publish nothing. A is `Active`, B is `Offered`, C is
+`Revoked` with epoch 2 and its invitation and expiry cleared, and every
+byte is exact except B's random nonce and expiry tick, which are checked by
+structure.
 
 Mutation control: weakening a check in `accept` (owner, nonce, status or
 the expiry comparison) turns the stage red, because the reply status
 differs from the expected one. The exact `now >= expires` boundary stays a
-host test; native QEMU cannot hit a single tick reliably.
+host test; native QEMU cannot hit a single tick reliably. For C, a
+withdrawal that skips `Offered` rows fails the administrator's row check
+(step 172), and an `open` that admits `Revoked` fails the guest (step 96).
+The refusal of C's `Accept` is overdetermined: the withdrawal clears the
+nonce and expiry, and `VolumeStorage::replace` validates every snapshot
+before it writes, so a `Revoked` row that keeps them is never published
+(such a mutant failed the administrator's `Revoke`, step 96, with core
+generation 4). No single-condition mutant of `accept` turns that call green.
+For S4, an `accept` that looks the offer up by nonce before namespace
+accepts A through B's namespace and fails the guest (step 96); on the base
+without the S4 calls that mutant stays green.
 
 Evidence limit: local QEMU IPC with PID-based TEST identities. The
 "incorrect peer" over the network, separate LAN/internet permission and

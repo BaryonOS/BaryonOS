@@ -26,10 +26,10 @@ def exact_ipc(path):
     if plan['entry'] != 0x40000000 or len(segments) != 3:
         raise ValueError('IPC entry/segment count changed')
     text, data, readonly = segments
-    if not (text['address'] == 0x40000000 and text['flags'] == 5 and 0 < text['memsz'] <= 65536
-            and data['address'] == 0x40010000 and data['flags'] == 6
+    if not (text['address'] == 0x40000000 and text['flags'] == 5 and 0 < text['memsz'] <= 0x20000
+            and data['address'] == 0x40020000 and data['flags'] == 6
             and data['filesz'] == data['memsz'] == 12288
-            and readonly['address'] == 0x40013000 and readonly['flags'] == 4
+            and readonly['address'] == 0x40023000 and readonly['flags'] == 4
             and readonly['filesz'] == readonly['memsz'] == 4096):
         raise ValueError('IPC fixture memory layout changed')
     return plan
@@ -142,15 +142,15 @@ class IpcArtifact(unittest.TestCase):
                               (self.phoff + 56 + 4, 4)]:
             with self.subTest(offset=offset, value=value):
                 self.reject([('<I', offset, value)])
-        self.reject([('<Q', self.phoff + 112 + 16, 0x40014000),
-                     ('<Q', self.phoff + 112 + 24, 0x40014000)])
+        self.reject([('<Q', self.phoff + 112 + 16, 0x40024000),
+                     ('<Q', self.phoff + 112 + 24, 0x40024000)])
 
     def test_reject_entry_in_data_or_readonly_and_page_overlap(self):
-        for entry in [0, 0x40010000, 0x40013000, 0x60000000]:
+        for entry in [0, 0x40020000, 0x40023000, 0x60000000]:
             with self.subTest(entry=entry):
                 self.reject([('<Q', 24, entry)])
-        self.reject([('<Q', self.phoff + 112 + 16, 0x40012000),
-                     ('<Q', self.phoff + 112 + 24, 0x40012000)])
+        self.reject([('<Q', self.phoff + 112 + 16, 0x40022000),
+                     ('<Q', self.phoff + 112 + 24, 0x40022000)])
 
     def test_reject_size_overflow_alignment_and_control_shrink(self):
         for offset, value in [(self.phoff + 8, (1 << 64) - 1),

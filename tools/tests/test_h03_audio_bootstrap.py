@@ -10,7 +10,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 FEATURE = "test-h03-audio-bootstrap"
 IPC_FEATURE = "test-h03-audio-ipc"
-H03_FEATURES = {FEATURE, IPC_FEATURE}
+FULL_FEATURE = "test-h03-audio-full"
+RIGHT_FEATURE = "test-h03-audio-right"
+H03_FEATURES = {FEATURE, IPC_FEATURE, FULL_FEATURE, RIGHT_FEATURE}
 sys.path.insert(0, str(ROOT / "tools"))
 
 
@@ -19,6 +21,8 @@ class H03BootstrapIsolationTests(unittest.TestCase):
         features = tomllib.loads((ROOT / "kernel/Cargo.toml").read_text())["features"]
         self.assertEqual(features[FEATURE], ["native-sdk-app"])
         self.assertEqual(features[IPC_FEATURE], [FEATURE])
+        self.assertEqual(features[FULL_FEATURE], [IPC_FEATURE])
+        self.assertEqual(features[RIGHT_FEATURE], [IPC_FEATURE])
 
         def reaches_h03(name: str, seen: set[str]) -> bool:
             if name == FEATURE:
@@ -28,7 +32,7 @@ class H03BootstrapIsolationTests(unittest.TestCase):
             seen.add(name)
             return any(reaches_h03(dep, seen) for dep in features.get(name, ()) if dep in features)
 
-        # CE3: exactly the two H03 TEST features reach the capless constructor.
+        # CE3: exactly the three H03 TEST features reach the capless constructor.
         self.assertEqual({name for name in features if reaches_h03(name, set())}, H03_FEATURES)
 
         spec = importlib.util.spec_from_file_location("h03_build_profiles", ROOT / "tools/build.py")

@@ -24,6 +24,7 @@ import tempfile
 import zlib
 
 from common import ROOT, QEMU_MACHINES, sha256, source_hash
+from evidence_paths import report as scrub_report, scrub_tree
 from run_graphics import frame_checks, ppm, valid_sequence
 
 FRAMES = ("initial", "a", "ab", "after-backspace", "typed")
@@ -348,6 +349,9 @@ def capture(run_directory, destination):
             input_sha256={name:digest(value) for name,value in raw.items()},
             files={name:sha256(staged/name) for name in sorted(ARCHIVE_FILES)})
         (staged/"capture.json").write_text(json.dumps(captured, indent=2)+"\n")
+        # Publish without host paths (#713); the raw run directories stay local.
+        print(scrub_report(scrub_tree(staged)))
+        captured = read_json((staged/"capture.json").read_bytes())
         again, again_identities = snapshot(root, raw, report["qmp_transport"])
         executable, identity, tool_hash = tool
         tool_raw, final_identity = read_file(directory(executable.parent), executable.name, 64*1024*1024)

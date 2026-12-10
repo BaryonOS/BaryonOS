@@ -1,0 +1,381 @@
+//! Host analogues of the native negatives N1-N8 in #564 c7552865463, U's
+//! changes C1-C3 (#564 c7553262563) and the strict AUTH1 parse. Native
+//! evidence on window-session is still required.
+use super::*;
+
+const HZ: u64 = 100;
+const SURFACE: u32 = 7;
+const GOOD: &[u8] = b"correct horse";
+
+fn svc() -> Service {
+    Service::new(HZ, SURFACE, true)
+}
+
+/// Sends from the bound surface and checks the receive buffer was wiped.
+fn send(s: &mut Service, now: u64, mut msg: [u8; SIZE]) -> Step {
+    let step = s.request(SURFACE, now, &mut msg);
+    assert_eq!(msg, [0; SIZE], "receive buffer must be wiped on every path");
+    step
+}
+
+fn decode(r: [u8; SIZE]) -> (i32, Snapshot, Vec<u8>) {
+    let (_, _, status, snap, extra) = decode_reply(&r).expect("well-formed reply");
+    (status, snap, extra.to_vec())
+}
+
+fn reply_of(step: Step) -> (i32, Snapshot, Vec<u8>) {
+    match step {
+        Step::Reply(r) => decode(r),
+        _ => panic!("expected a reply"),
+    }
+}
+
+fn verify_msg(id: u64, secret: &[u8]) -> [u8; SIZE] {
+    wire::verify(id, 42, Method::Password, secret).unwrap()
+}
+
+/// VERIFY with `secret`; the stand-in verifier accepts only GOOD.
+fn attempt(s: &mut Service, now: u64, secret: &[u8]) -> (i32, Snapshot, Vec<u8>) {
+    match send(s, now, verify_msg(1, secret)) {
+        Step::Verify { secret, .. } => {
+            let ok = secret.as_bytes() == GOOD;
+            decode(s.verified(now, ok, [9; TICKET]).unwrap())
+        }
+        other => reply_of(other),
+    }
+}
+
+fn activate(s: &mut Service, now: u64, ticket: [u8; TICKET]) -> Step {
+    send(s, now, wire::request(ACTIVATE, 2, &ticket).unwrap())
+}
+
+fn unlock(s: &mut Service, now: u64) {
+    assert_eq!(attempt(s, now, GOOD).0, GRANTED);
+    assert!(matches!(activate(s, now, [9; TICKET]), Step::Unlock));
+    assert_eq!(decode(s.unlocked(now, true).unwrap()).0, GRANTED);
+    assert_eq!(s.state(), State::Unlocked);
+}
+
+fn list(s: &mut Service, start: u8) -> Vec<(u64, Vec<u8>)> {
+    let (status, _, extra) = reply_of(send(
+        s,
+        0,
+        wire::request(LIST, 6, &[start, 0, 0, 0, 0, 0, 0, 0]).unwrap(),
+    ));
+    assert_eq!(status, GRANTED);
+    let count = usize::from(extra[1]);
+    assert_eq!(extra.len(), 8 + count * ENTRY);
+    (0..count)
+        .map(|i| {
+            let e = &extra[8 + i * ENTRY..8 + (i + 1) * ENTRY];
+            let id = u64::from_le_bytes(e[..8].try_into().unwrap());
+            (id, e[9..9 + usize::from(e[8])].to_vec())
+        })
+        .collect()
+}
+
+#[test]
+fn strict_parse_rejects_noncanonical_messages() {
+    let good = verify_msg(5, GOOD);
+    assert!(matches!(
+        parse(&good),
+        Some(Request::Verify { account: 42, .. })
+    ));
+    let mut bad = Vec::new();
+    for (at, value) in [
+        (1, 2u8),
+        (12, 1),
+        (0, VERIFY | REPLY),
+        (HEADER + 9, 1),
+        (HEADER + 8, 3),
+    ] {
+        let mut m = good;
+        m[at] = value;
+        bad.push(m);
+    }
+    let mut padded = good;
+    padded[SIZE - 1] = 1;
+    bad.push(padded);
+    let mut long = good;
+    long[HEADER + 14] = GOOD.len() as u8 + 1; // secret_len disagrees with body_len
+    bad.push(long);
+    bad.push(wire::request(STATUS, 1, &[0]).unwrap());
+    bad.push(wire::request(CANCEL, 1, &[0]).unwrap());
+    bad.push(wire::request(ACTIVATE, 1, &[0; TICKET - 1]).unwrap());
+    bad.push(wire::request(LOCK, 1, &[1, 0, 0, 0, 0, 0, 0, 1]).unwrap());
+    bad.push(wire::request(LOCK, 1, &[4, 0, 0, 0, 0, 0, 0, 0]).unwrap());
+    bad.push(wire::request(LIST, 1, &[0, 0, 0, 0, 0, 0, 0, 1]).unwrap());
+    bad.push(wire::request(VERIFY, 1, &[0; 16]).unwrap()); // empty secret
+    bad.push(wire::request(9, 1, &[]).unwrap());
+    let enrol = wire::enrol(1, b"Ada", GOOD).unwrap();
+    assert!(matches!(
+        parse(&enrol),
+        Some(Request::Enrol { name: b"Ada", .. })
+    ));
+    for (at, value) in [(HEADER + 3, 1u8), (HEADER + 8, 0xff), (HEADER + 11, 8)] {
+        let mut m = enrol;
+        m[at] = value; // reserved byte, invalid UTF-8, secret_len mismatch
+        bad.push(m);
+    }
+    for m in &bad {
+        assert_eq!(parse(m), None);
+    }
+    assert!(wire::enrol(1, b"Ada", b"short").is_none());
+    assert!(wire::enrol(1, &[b'a'; MAX_NAME + 1], GOOD).is_none());
+    assert!(wire::verify(1, 1, Method::LocalPin, &[]).is_none());
+    assert!(wire::verify(1, 1, Method::LocalPin, &[1; MAX_SECRET + 1]).is_none());
+    assert!(parse(&wire::verify(1, 1, Method::LocalPin, &[1; MAX_SECRET]).unwrap()).is_some());
+    assert!(parse(&wire::enrol(1, &[b'a'; MAX_NAME], &[1; MAX_SECRET]).unwrap()).is_some());
+    assert_eq!(
+        parse(&wire::request(LOCK, 1, &[2, 0, 0, 0, 0, 0, 0, 0]).unwrap()),
+        Some(Request::Lock {
+            reason: Reason::Idle
+        })
+    );
+}
+
+#[test]
+fn n3_invalid_is_counted_and_wiped() {
+    let mut s = svc();
+    let mut m = verify_msg(3, GOOD);
+    m[1] = 9;
+    let (status, snap, _) = reply_of(send(&mut s, 0, m));
+    assert_eq!((status, snap.failures), (INVALID, 1));
+}
+
+#[test]
+fn n4_foreign_sender_is_dropped_without_reply() {
+    let mut s = svc();
+    let mut m = verify_msg(1, GOOD);
+    assert!(matches!(s.request(SURFACE + 1, 0, &mut m), Step::Drop));
+    assert_eq!(m, [0; SIZE]);
+    assert_eq!(s.snapshot(0).failures, 0);
+    s.rebind(SURFACE + 1);
+    assert!(matches!(send(&mut s, 0, verify_msg(1, GOOD)), Step::Drop));
+}
+
+#[test]
+fn n1_wrong_secret_is_denied_without_ticket() {
+    let mut s = svc();
+    let (status, snap, extra) = attempt(&mut s, 0, b"wrong");
+    assert_eq!(
+        (status, snap.failures, s.state()),
+        (DENIED, 1, State::Locked)
+    );
+    assert!(extra.is_empty());
+    assert_eq!(reply_of(activate(&mut s, 0, [9; TICKET])).0, DENIED);
+}
+
+#[test]
+fn n2_backoff_throttles_even_the_correct_secret_in_ms() {
+    let mut s = svc();
+    for _ in 0..4 {
+        attempt(&mut s, 0, b"wrong");
+    }
+    let (status, snap, _) = attempt(&mut s, HZ, GOOD);
+    assert_eq!((status, snap.retry_after_ms), (THROTTLED, 1000));
+    assert_eq!(attempt(&mut s, 2 * HZ, GOOD).0, GRANTED);
+    let schedule: Vec<u64> = (1..=14).map(delay_secs).collect();
+    assert_eq!(
+        schedule,
+        [0, 0, 0, 2, 4, 8, 16, 32, 64, 128, 256, 300, 300, 300]
+    );
+}
+
+#[test]
+fn n2_exhausted_budget_is_terminal_and_locked() {
+    let mut s = svc();
+    let mut now = 0;
+    for _ in 0..MAX_FAILURES {
+        now += MAX_DELAY_SECS * HZ;
+        attempt(&mut s, now, b"wrong");
+    }
+    assert_eq!(s.state(), State::Unavailable);
+    now += MAX_DELAY_SECS * HZ;
+    assert_eq!(attempt(&mut s, now, GOOD).0, UNAVAILABLE);
+    assert_eq!(
+        reply_of(send(&mut s, now, wire::request(STATUS, 1, &[]).unwrap())).0,
+        UNAVAILABLE
+    );
+}
+
+#[test]
+fn one_request_in_flight() {
+    let mut s = svc();
+    assert!(matches!(
+        send(&mut s, 0, verify_msg(1, GOOD)),
+        Step::Verify { .. }
+    ));
+    assert_eq!(reply_of(send(&mut s, 0, verify_msg(2, GOOD))).0, BUSY);
+    assert_eq!(
+        reply_of(send(&mut s, 0, wire::request(CANCEL, 3, &[]).unwrap())).0,
+        BUSY
+    );
+}
+
+#[test]
+fn full_path_grants_once_and_resets_the_counter() {
+    let mut s = svc();
+    attempt(&mut s, 0, b"wrong");
+    let (status, _, ticket) = attempt(&mut s, 0, GOOD);
+    assert_eq!((status, ticket.as_slice()), (GRANTED, &[9u8; TICKET][..]));
+    assert!(matches!(activate(&mut s, 0, [9; TICKET]), Step::Unlock));
+    let (status, snap, extra) = decode(s.unlocked(0, true).unwrap());
+    assert_eq!(
+        (status, snap.failures, &extra[..4]),
+        (GRANTED, 0, &1u32.to_le_bytes()[..])
+    );
+    assert_eq!(snap.flags, TEST_SECRET | KEYS_LIVE);
+    // A stray ACTIVATE never moves an unlocked session.
+    assert_eq!(reply_of(activate(&mut s, 0, [9; TICKET])).0, DENIED);
+    assert_eq!(s.state(), State::Unlocked);
+}
+
+#[test]
+fn tickets_are_one_time_bound_and_expire() {
+    let mut s = svc();
+    attempt(&mut s, 0, GOOD);
+    assert_eq!(reply_of(activate(&mut s, 0, [8; TICKET])).0, DENIED);
+    assert_eq!(s.state(), State::Locked);
+    assert_eq!(reply_of(activate(&mut s, 0, [9; TICKET])).0, DENIED);
+
+    attempt(&mut s, 0, GOOD);
+    assert_eq!(
+        reply_of(activate(&mut s, TICKET_SECS * HZ, [9; TICKET])).0,
+        DENIED
+    );
+
+    attempt(&mut s, 0, GOOD);
+    assert_eq!(
+        reply_of(send(&mut s, 0, wire::request(CANCEL, 3, &[]).unwrap())).0,
+        GRANTED
+    );
+    assert_eq!(reply_of(activate(&mut s, 0, [9; TICKET])).0, DENIED);
+}
+
+#[test]
+fn n5_surface_exit_returns_to_locked() {
+    let mut s = svc();
+    attempt(&mut s, 0, GOOD);
+    s.surface_exited();
+    assert_eq!(s.state(), State::Locked);
+    assert_eq!(reply_of(activate(&mut s, 0, [9; TICKET])).0, DENIED);
+
+    assert!(matches!(
+        send(&mut s, 0, verify_msg(1, GOOD)),
+        Step::Verify { .. }
+    ));
+    s.surface_exited();
+    assert!(
+        s.verified(0, true, [9; TICKET]).is_none(),
+        "abandoned verify grants nothing"
+    );
+    assert_eq!(s.state(), State::Locked);
+}
+
+#[test]
+fn n6_failed_unlock_step_stays_locked() {
+    let mut s = svc();
+    attempt(&mut s, 0, GOOD);
+    assert!(matches!(activate(&mut s, 0, [9; TICKET]), Step::Unlock));
+    assert_eq!(decode(s.unlocked(0, false).unwrap()).0, LOCKED);
+    assert_eq!(s.state(), State::Locked);
+    assert!(s.unlocked(0, true).is_none());
+}
+
+#[test]
+fn lock_clears_keys_live_only_when_confirmed() {
+    let mut s = svc();
+    unlock(&mut s, 0);
+    let lock = || wire::request(LOCK, 4, &[1, 0, 0, 0, 0, 0, 0, 0]).unwrap();
+    assert!(matches!(send(&mut s, 0, lock()), Step::Lock));
+    let (status, snap, _) = decode(s.lock_done(0, true).unwrap());
+    assert_eq!(
+        (status, snap.flags, s.state()),
+        (GRANTED, TEST_SECRET, State::Locked)
+    );
+
+    unlock(&mut s, 0);
+    assert!(matches!(send(&mut s, 0, lock()), Step::Lock));
+    let (status, snap, _) = decode(s.lock_done(0, false).unwrap());
+    assert_eq!((status, snap.flags & KEYS_LIVE), (UNAVAILABLE, KEYS_LIVE));
+    assert_eq!(s.state(), State::Unavailable);
+}
+
+#[test]
+fn n7_test_flag_is_on_every_reply() {
+    let mut s = svc();
+    let mut empty = verify_msg(2, GOOD);
+    empty[HEADER + 14] = 0;
+    let replies = [
+        reply_of(send(&mut s, 0, wire::request(STATUS, 1, &[]).unwrap())),
+        reply_of(send(&mut s, 0, empty)),
+        attempt(&mut s, 0, b"wrong"),
+        attempt(&mut s, 0, GOOD),
+    ];
+    for (_, snap, _) in replies {
+        assert_eq!(snap.flags & TEST_SECRET, TEST_SECRET);
+    }
+    assert_eq!(
+        Service::new(HZ, SURFACE, false).snapshot(0).flags & TEST_SECRET,
+        0
+    );
+}
+
+#[test]
+fn c2_enrol_only_first_or_unlocked_and_nothing_partial() {
+    let mut s = svc();
+    let enrol = |name: &[u8]| wire::enrol(5, name, GOOD).unwrap();
+    // First account while LOCKED: allowed; a failed commit creates nothing.
+    match send(&mut s, 0, enrol(b"Ada")) {
+        Step::Enrol { name, secret } => {
+            assert_eq!((name.as_bytes(), secret.as_bytes()), (&b"Ada"[..], GOOD));
+        }
+        _ => panic!("expected enrol"),
+    }
+    assert_eq!(decode(s.enrolled(0, None).unwrap()).0, UNAVAILABLE);
+    assert!(list(&mut s, 0).is_empty());
+
+    assert!(matches!(send(&mut s, 0, enrol(b"Ada")), Step::Enrol { .. }));
+    let (status, _, extra) = decode(s.enrolled(0, Some(11)).unwrap());
+    assert_eq!(
+        (status, extra.as_slice()),
+        (GRANTED, &11u64.to_le_bytes()[..])
+    );
+    assert!(s.enrolled(0, Some(12)).is_none(), "one outcome per request");
+
+    // A second account from LOCKED is refused and counted.
+    let (status, snap, _) = reply_of(send(&mut s, 0, enrol(b"Grace")));
+    assert_eq!((status, snap.failures), (INVALID, 1));
+    unlock(&mut s, 0);
+    assert!(matches!(
+        send(&mut s, 0, enrol(b"Grace")),
+        Step::Enrol { .. }
+    ));
+    assert_eq!(decode(s.enrolled(0, Some(12)).unwrap()).0, GRANTED);
+    assert_eq!(
+        list(&mut s, 0),
+        [(11, b"Ada".to_vec()), (12, b"Grace".to_vec())]
+    );
+}
+
+#[test]
+fn c3_list_is_paged_bounded_and_readable_while_locked() {
+    let mut s = svc();
+    for i in 0..MAX_ACCOUNTS as u64 {
+        assert!(s.add_account(i, Name::new(format!("user{i}").as_bytes()).unwrap()));
+    }
+    assert!(!s.add_account(99, Name::new(b"extra").unwrap()));
+    assert_eq!(s.state(), State::Locked);
+    let first = list(&mut s, 0);
+    let second = list(&mut s, LIST_PAGE as u8);
+    assert_eq!(
+        (first.len(), second.len()),
+        (LIST_PAGE, MAX_ACCOUNTS - LIST_PAGE)
+    );
+    assert_eq!(second[0], (LIST_PAGE as u64, b"user5".to_vec()));
+    assert!(list(&mut s, 200).is_empty());
+    unlock(&mut s, 0);
+    let (status, _, _) = reply_of(send(&mut s, 0, wire::enrol(5, b"x", GOOD).unwrap()));
+    assert_eq!(status, INVALID, "registry full");
+}

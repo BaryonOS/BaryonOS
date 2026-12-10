@@ -21,7 +21,6 @@ use core::{
 #[cfg(feature = "native-memory")]
 use kernel_core::pressure::{Level as MemoryPressure, ReclaimBudget};
 use kernel_core::{user, Frames, Kind, Owner, PAGE};
-#[cfg(feature = "native-smp-m3")]
 use smp_lock::sched;
 #[cfg(feature = "display-input")]
 mod display;
@@ -134,6 +133,8 @@ mod ai_job;
 compile_error!("native-ai-artifact is a separate single-CPU M4 acceptance profile");
 #[cfg(feature = "native-ai-artifact")]
 mod ai_artifact;
+#[cfg(feature = "native-ai-artifact-load")]
+mod ai_block;
 #[cfg(feature = "native-cap-digest-bench")]
 mod cap_bench;
 #[cfg(all(
@@ -216,6 +217,85 @@ mod window_session;
     )
 ))]
 compile_error!("native-task-grant-volume is a separate four- or five-process single-CPU profile");
+// B I4 (#536): the KS session-end cases build only on the non-ask volume
+// profile (which already excludes the window session and every probe above),
+// one case per build.
+#[cfg(all(
+    feature = "test-task-grant-volume-ks",
+    any(
+        feature = "test-task-grant-volume-ask",
+        feature = "test-task-grant-volume-session-observe",
+        feature = "test-task-grant-volume-denied",
+        feature = "native-window-session"
+    )
+))]
+compile_error!("the KS session-end cases use the non-ask volume profile only");
+#[cfg(all(
+    feature = "test-task-grant-volume-ks",
+    not(any(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks1-n5b",
+        feature = "test-task-grant-volume-ks1-n15",
+        feature = "test-task-grant-volume-ks3",
+        feature = "test-task-grant-volume-ks4",
+        feature = "test-task-grant-volume-ks5",
+        feature = "test-task-grant-volume-ks-i5"
+    ))
+))]
+compile_error!("choose exactly one KS case");
+#[cfg(any(
+    all(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks3"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks4"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks3",
+        feature = "test-task-grant-volume-ks4"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks5",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1-n5b",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1-n15",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks1-n5b",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks-i5",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks1-n5b",
+            feature = "test-task-grant-volume-ks1-n15",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    )
+))]
+compile_error!("choose exactly one KS case");
 #[cfg(all(
     feature = "native-system-nas-probe",
     any(
@@ -470,7 +550,7 @@ const NETWORK_CLIENT_ELF: &[u8] = include_bytes!(env!("NOS_NETWORK_CLIENT_ELF"))
 const NET_SERVICE_PROCESSES: usize = system::PROCESSES;
 #[cfg(not(feature = "native-net-service"))]
 const NET_SERVICE_PROCESSES: usize = 0;
-const DATA: u64 = 0x40010000;
+const DATA: u64 = 0x40020000;
 const HEAP: u64 = 0x60000000;
 // B03: ML-DSA-65 verification in the ring-3 update service needs about
 // 200 KiB of stack; this profile maps 512 KiB instead of the usual 64 KiB.
@@ -564,6 +644,9 @@ struct Process {
     wait: Option<wait::WaitSet>,
     #[cfg(feature = "process-memory")]
     heap_pages: u64,
+    /// FR-R02: IRQ0 ticks taken while this process ran at CPL3.
+    #[cfg(feature = "native-window-session")]
+    cpu_ticks: u64,
     /// R3-2: the only CPU that runs this process (no migration in 5d-2).
     #[cfg(feature = "native-smp-m3")]
     home: usize,
@@ -594,6 +677,8 @@ impl Process {
             wait: None,
             #[cfg(feature = "process-memory")]
             heap_pages: 0,
+            #[cfg(feature = "native-window-session")]
+            cpu_ticks: 0,
             #[cfg(feature = "native-smp-m3")]
             home: 0,
             #[cfg(feature = "native-smp-m3")]
@@ -677,6 +762,9 @@ struct State {
     /// Periodic timer/0xe8 generations acknowledged by each real selection.
     #[cfg(feature = "native-smp-m3")]
     cpu_quantum: [sched::Quantum; smp::MAX_CPUS],
+    /// Single-CPU mirror of `cpu_quantum`: timer generation of the last real selection.
+    #[cfg(not(feature = "native-smp-m3"))]
+    quantum: sched::Quantum,
     #[cfg(feature = "native-smp-m3-migrate")]
     migration_stage: u8,
     #[cfg(feature = "native-smp-m3-migrate")]
@@ -929,6 +1017,9 @@ fn process_elf(slot: usize) -> &'static [u8] {
             feature = "test-system-nas-overview-unbound"
         ))]
         4 => SYSTEM_APP_ELF,
+        // A03 KS: the same client ELF as the role-4 TEST session service.
+        #[cfg(feature = "test-task-grant-volume-ks")]
+        5 => KEYRING_SERVICE_ELF,
         _ => panic!("system workers are launched by init"),
     }
 }
@@ -976,6 +1067,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
     tpm_fixture::prepare(frames, &mut kernel);
     #[cfg(all(feature = "milestone-m5", not(feature = "native-net-service")))]
     m5::prepare(frames, &mut kernel);
+    #[cfg(feature = "native-ai-artifact-load")]
+    ai_block::prepare(frames, &mut kernel);
     #[cfg(feature = "native-keyring")]
     keyring::prepare(frames, &mut kernel);
     #[cfg(feature = "native-system-net")]
@@ -1030,6 +1123,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
             ptr::addr_of_mut!((*state).cpu_switches).write([0; smp::MAX_CPUS]);
             ptr::addr_of_mut!((*state).cpu_quantum).write([sched::Quantum::new(); smp::MAX_CPUS]);
         }
+        #[cfg(not(feature = "native-smp-m3"))]
+        ptr::addr_of_mut!((*state).quantum).write(sched::Quantum::new());
         #[cfg(feature = "native-smp-m3-migrate")]
         {
             ptr::addr_of_mut!((*state).migration_stage).write(0);
@@ -1159,7 +1254,17 @@ impl State {
         } else {
             self.amount
         };
-        for slot in 0..initial {
+        // A03 KS (#536): the session service must be registered before the
+        // sessions it opens bind their members, and the engine registers in
+        // rising PID order, so slot 5 spawns second; slot 4 is never spawned.
+        #[cfg(feature = "test-task-grant-volume-ks")]
+        let order = {
+            let _ = initial;
+            [0, 5, 1, 2, 3].into_iter()
+        };
+        #[cfg(not(feature = "test-task-grant-volume-ks"))]
+        let order = 0..initial;
+        for slot in order {
             self.spawn_process(slot);
         }
 
@@ -1392,9 +1497,19 @@ impl State {
         } else if slot == 0 {
             if mode() == 0 && self.round >= 2 {
                 2
+            } else if cfg!(feature = "test-m3-syscall-spin") {
+                // Kernel mode() stays 0: all 16 processes and the 64-tick check.
+                21
             } else {
                 mode()
             }
+        } else if cfg!(feature = "test-m3-syscall-spin")
+            && slot == 1
+            && mode() == 0
+            && self.round < 2
+        {
+            // Slot 1 polls the fixture's again call (-8) in both mode-0 rounds.
+            22
         } else {
             0
         };
@@ -1585,6 +1700,8 @@ impl State {
         if let Some(next) = sdk_app::poll(state) {
             return Some(next);
         }
+        #[cfg(feature = "native-ai-artifact-load")]
+        ai_block::poll(state.ticks);
         #[cfg(feature = "native-ai-artifact")]
         ai_artifact::poll(state);
         #[cfg(any(feature = "native-qsim", feature = "native-smp-m3-soak"))]
@@ -1609,12 +1726,19 @@ impl State {
         self.select_with_continuation(None)
     }
 
+    /// Timer IRQs only ever grow; a u32 wrap can only deny a continuation.
+    #[cfg(not(feature = "native-smp-m3"))]
+    fn schedule_events(&self) -> sched::ScheduleEvents {
+        sched::ScheduleEvents {
+            deferred_timer: self.timer_interrupts as u32,
+            reschedule: 0,
+        }
+    }
+
     /// A candidate is only the just-descheduled caller of an ordinary syscall.
     /// All observers, kill/wait refresh and the existing return validator still
     /// run; the final event-generation test is made here, with IF=0.
     fn select_with_continuation(&mut self, mut continuation: Option<usize>) -> *const u64 {
-        #[cfg(not(feature = "native-smp-m3"))]
-        let _ = &mut continuation;
         debug_assert!(lock::kernel_held(), "K-1: mutation without KERNEL");
         'selection: loop {
             #[cfg(feature = "native-smp-m3")]
@@ -1627,8 +1751,18 @@ impl State {
             wait::refresh(self);
             #[cfg(feature = "native-tpm-crb")]
             tpm_fixture::poll(self.ticks);
+            // Revalidated after the refreshes above; `take` makes it single-use (I5).
             #[cfg(not(feature = "native-smp-m3"))]
-            let start = if self.current < self.amount {
+            let candidate = continuation.take().filter(|&slot| {
+                slot < self.amount
+                    && slot == self.current
+                    && self.processes[slot].status == Status::Ready
+                    && self.quantum.can_continue(self.schedule_events())
+            });
+            #[cfg(not(feature = "native-smp-m3"))]
+            let start = if let Some(slot) = candidate {
+                slot
+            } else if self.current < self.amount {
                 (self.current + 1) % self.amount
             } else {
                 0
@@ -1637,7 +1771,7 @@ impl State {
                 #[cfg(not(feature = "native-smp-m3"))]
                 let slot = (start + _offset) % self.amount;
                 #[cfg(not(feature = "native-smp-m3"))]
-                let continuing = false;
+                let continuing = candidate == Some(slot);
                 #[cfg(feature = "native-smp-m3")]
                 let (slot, continuing) = {
                     let candidate = continuation.take().filter(|&slot| {
@@ -1748,6 +1882,8 @@ impl State {
                         self.selections += 1;
                         #[cfg(feature = "native-smp-m3")]
                         self.cpu_quantum[cpu()].record_dispatch(smp::m3_schedule_events());
+                        #[cfg(not(feature = "native-smp-m3"))]
+                        self.quantum.record_dispatch(self.schedule_events());
                     }
                     let p = &mut self.processes[slot];
                     p.status = Status::Running;
@@ -2332,6 +2468,9 @@ fn event(source: *const u64) -> *const u64 {
     let state = unsafe { (&mut *ptr::addr_of_mut!(STATE)).assume_init_mut() };
     let current = state.current;
     assert!(current < state.amount);
+    // Fixtures can respawn a fresh process into `current` before selection.
+    #[cfg(not(feature = "native-smp-m3"))]
+    let entry_pid = state.processes[current].pid;
     let mut context = [0u64; 22];
     // SAFETY: Live normalized full ring-3 frame (CS checked in `m3_event`).
     // RSP frame source is on mapped stack.
@@ -2405,6 +2544,10 @@ fn event(source: *const u64) -> *const u64 {
             state.ticks + 1
         };
         state.timer_interrupts += 1;
+        #[cfg(feature = "native-window-session")]
+        {
+            state.processes[current].cpu_ticks += 1;
+        }
         #[cfg(feature = "test-system-s3")]
         system::tick_after_wake(state);
         if state.last_tick != 0 {
@@ -2461,7 +2604,9 @@ fn event(source: *const u64) -> *const u64 {
         #[allow(unused_variables)]
         let supervisor_call = false;
         #[cfg(feature = "display-input")]
-        let supervisor_call = supervisor_call || matches!(number, 0x80..=0x84);
+        let supervisor_call = supervisor_call
+            || matches!(number, 0x80..=0x84)
+            || cfg!(feature = "session-xhci-hid") && number == 0x85;
         #[cfg(feature = "native-supervisor")]
         if matches!(number, 0x30 | 0x50..=0x52) {
             let (rax, rdx) = supervisor::syscall(state, current, number, args);
@@ -2539,7 +2684,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "display-input")]
-        if matches!(number, 0x80..=0x84) {
+        if matches!(number, 0x80..=0x84) || cfg!(feature = "session-xhci-hid") && number == 0x85 {
             let (rax, rdx) = if number <= 0x81 {
                 display::syscall(state, current, number, args)
             } else {
@@ -2581,6 +2726,15 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
+        // H03-T3b row 5: the 0xC0-0xCF AUDIO block; 0xC1-0xCF are reserved (-2).
+        #[cfg(feature = "test-h03-audio-right")]
+        let supervisor_call = supervisor_call || matches!(number, 0xC0..=0xCF);
+        #[cfg(feature = "test-h03-audio-right")]
+        if matches!(number, 0xC0..=0xCF) {
+            let (rax, rdx) = sdk_app::syscall(state, current, number, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
         #[cfg(feature = "ipc-wait")]
         let supervisor_call = supervisor_call || number == 0x22;
         #[cfg(feature = "ipc-wait")]
@@ -2613,6 +2767,7 @@ fn event(source: *const u64) -> *const u64 {
                     || cfg!(feature = "milestone-m6a") && matches!(number, 0x42 | 0x43)
                     // O13 latch: the native-volume broker only, never m6/m6b/m6c.
                     || cfg!(feature = "native-volume") && number == 0x44))
+            && !(cfg!(feature = "native-ai-artifact-load") && matches!(number, 0x40 | 0x41))
         {
             let (rax, rdx) = m4::syscall(state, current, number, args);
             #[cfg(feature = "milestone-m6b")]
@@ -2630,6 +2785,12 @@ fn event(source: *const u64) -> *const u64 {
             || cfg!(feature = "native-volume") && number == 0x44)
         {
             let (rax, rdx) = m5::syscall(state, current, number, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        if matches!(number, 0x40 | 0x41) {
+            let (rax, rdx) = ai_block::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
@@ -2700,6 +2861,10 @@ fn event(source: *const u64) -> *const u64 {
                         };
                         terminate = true;
                         state.exited = true;
+                    }
+                    // Fixture only: a poll that never succeeds (again, -8).
+                    15 if cfg!(feature = "test-m3-syscall-spin") => {
+                        p.context[14] = (-8i64) as u64;
                     }
                     _ => p.context[14] = (-2i64) as u64,
                 }
@@ -2881,6 +3046,15 @@ fn event(source: *const u64) -> *const u64 {
             assert!(state.processes[..16]
                 .iter()
                 .all(|p| p.selected >= 4 && read_word(p.physical(DATA + 8)) > 0));
+            if cfg!(feature = "test-m3-syscall-spin") {
+                // Slot 0's ordinary syscalls must continue it inside its quantum.
+                assert!(state.syscall_calls > 2 * state.selections);
+                // Slot 1's again (-8) results must each end its turn, so its
+                // loop count cannot outrun its genuine selections.
+                let poller = &state.processes[1];
+                assert!(read_word(poller.physical(DATA + 8)) <= poller.selected + 1);
+                serial::write(b"M3:SYSCALL_SPIN:PASS\n");
+            }
             state.complete_round();
         }
     }
@@ -2900,7 +3074,21 @@ fn event(source: *const u64) -> *const u64 {
         state.select_with_continuation(candidate)
     };
     #[cfg(not(feature = "native-smp-m3"))]
-    let next = state.select();
+    let next = {
+        // Single-CPU form of the SMP candidate above; the pid check rejects a
+        // process that an observer respawned into the caller's slot. An
+        // `again` result (-8) means the caller polls for another process's
+        // progress, so it selects like a yield instead of spinning its quantum.
+        let candidate = (vector == 128
+            && !matches!(context[14], 1 | 2)
+            && !terminate
+            && state.current == current
+            && state.processes[current].pid == entry_pid
+            && state.processes[current].status == Status::Ready
+            && state.processes[current].context[14] != (-8i64) as u64)
+            .then_some(current);
+        state.select_with_continuation(candidate)
+    };
     if vector == 128 {
         state.max_syscall_cycles =
             core::cmp::max(state.max_syscall_cycles, clock().saturating_sub(begin));
@@ -3094,6 +3282,8 @@ fn retire_authority(_slot: usize, _pid: u64) {
     }
     #[cfg(feature = "milestone-m5")]
     m5::detach(_pid);
+    #[cfg(feature = "native-ai-artifact-load")]
+    ai_block::detach(_pid);
     #[cfg(feature = "native-keyring")]
     keyring::detach(_pid);
     #[cfg(feature = "native-system-net")]

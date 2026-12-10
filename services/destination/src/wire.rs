@@ -102,6 +102,46 @@ pub fn data(body: &[u8; SIZE]) -> &[u8] {
     &body[64..64 + length]
 }
 
+/// META record size and records per reply (S09-CATALOG-V2 5.4).
+pub const META_RECORD: usize = 32;
+pub const META_MAX: usize = 5;
+const _: () = assert!(META_RECORD * META_MAX <= DATA);
+
+/// One META record (S09-CATALOG-V2 5.4): entry ID, backup time, verified
+/// sequence, source, state (1 = `deleting`), six zero bytes. The verified
+/// sequence is reported only on the control lane, 0 elsewhere; the record
+/// never carries the owner. Not yet served: META waits for the v2 service.
+pub fn meta_record(
+    id: u64,
+    entry: &crate::catalog::v2::Attributes,
+    control_lane: bool,
+) -> [u8; META_RECORD] {
+    let mut out = [0; META_RECORD];
+    put64(&mut out, 0, id);
+    out[8..16].copy_from_slice(&entry.backup_time.to_le_bytes());
+    put64(
+        &mut out,
+        16,
+        if control_lane {
+            entry.verified_sequence
+        } else {
+            0
+        },
+    );
+    out[24] = entry.time_source;
+    out[25] = u8::from(entry.deleting);
+    out
+}
+
+/// Backup time and source of a SEAL at feature level 2 (S09-CATALOG-V2 5.4):
+/// `aux` carries the time (i64 as u64) and `count` the source, under the rule
+/// of 4.1; a v1 SEAL (both 0) gives "unknown" (0, 0). `None` is `Invalid`.
+/// [`validate`] still admits only the v1 form until the service writes v2.
+pub fn seal_time(h: &Header) -> Option<(i64, u8)> {
+    let (time, source) = (h.aux as i64, u8::try_from(h.count).ok()?);
+    crate::catalog::v2::time_valid(time, source).then_some((time, source))
+}
+
 /// Check 2 of 2.2: version, then operation (`NoSys`), then every other field
 /// per the field-rule table (`Invalid`). `epoch` and `request_id` are check 5.
 pub fn validate(body: &[u8; SIZE]) -> Result<Header, Status> {
@@ -157,5 +197,30 @@ pub fn validate(body: &[u8; SIZE]) -> Result<Header, Status> {
         Ok(h)
     } else {
         Err(Status::Invalid)
+    }
+}
+
+/// Catalog v2 control operations (S09-CATALOG-V2 5.4); not admitted by
+/// [`validate`] until the service writes v2.
+pub const DELETE: u16 = 12;
+pub const RECORD_VERIFY: u16 = 14;
+
+/// DELETE origins in `count` (S09-CATALOG-V2 6): the user confirmed the entry
+/// in the trusted dialog, a retention policy, administrator space management.
+pub const ORIGIN_USER: u32 = 1;
+pub const ORIGIN_POLICY: u32 = 2;
+pub const ORIGIN_ADMIN: u32 = 3;
+
+/// Check 2 field rules of DELETE and RECORD-VERIFY at feature level 2
+/// (S09-CATALOG-V2 5.4, 6). `false` is `Invalid` -1; any other operation is
+/// `false`. DELETE carries the requester owner ID as its 16 data bytes.
+pub fn control_v2_fields(h: &Header) -> bool {
+    let common = h.entry != 0 && h.offset == 0 && h.name_length == 0 && h.aux == 0;
+    match h.operation {
+        DELETE => {
+            common && h.length as usize == ID && (ORIGIN_USER..=ORIGIN_ADMIN).contains(&h.count)
+        }
+        RECORD_VERIFY => common && h.length == 0 && h.count == 0,
+        _ => false,
     }
 }
