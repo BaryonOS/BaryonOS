@@ -522,3 +522,84 @@ either job locally (NOT RUN); hosted CI is not run.
 - One writer, one instance, one volume identity. The init PID check is defence
   in depth; authority comes from the endpoint object.
 - Evidence is QEMU TCG only; no hardware, no human audit.
+
+## FR-B02V — volume records under per-object DEKs (B02 R2 contract)
+
+Contract decision of 9 Dec 2026 (route #610 c7553112109) for FR-O05. KEY1
+messages hold at most 240 body bytes, so the Key Service cannot seal documents
+itself. The volume service encrypts every stored record (content, name, object
+metadata, volume manifest and search index) with a data-encryption key (DEK)
+and asks the Key Service only to wrap and unwrap that DEK.
+
+**DEK lifecycle.** Every `(object ID, revision)` pair receives its own fresh
+32-byte DEK; volume-level records (manifest, search index) use object ID 0 and
+their own revision. The DEK comes from KEY1 `RANDOM` and lives only in volume
+memory (zeroized on drop). A DEK that was unwrapped for reading can only open
+records; writing a new revision always takes a fresh DEK. The host module must
+enforce this with separate sealing and opening types.
+
+**Wrap.** `SEAL_RECORD` on the volume's own KEY1 endpoint with the existing
+64-byte `NOSCTX01` context: volume ID, object ID, revision, chunk `u32::MAX`
+(reserved, never a data chunk), length 32, kind 3 (object metadata) and schema
+`0xDE01` (DEK wrap v1). Request body 96 bytes, reply 72 bytes
+(`nonce[24] | ciphertext[32] | tag[16]`); `UNSEAL_RECORD` with the same context
+returns the DEK. No keyring change is needed. The volume stores, per revision,
+`NOSDEK01 | version u16 = 1 | suite u16 = 1 | key index u8 | zero[3] | sealed[72]`
+(88 bytes). Rotation rewraps DEKs only; revoking the key index makes every DEK
+wrapped under it unreadable.
+
+**Record.** `nonce[24] | ciphertext[length] | tag[16]`, XChaCha20-Poly1305 from
+the already pinned `chacha20poly1305 =0.11.0` (no new dependency). The nonce is
+the per-DEK seal counter (u64 LE) followed by 16 zero bytes. The counter starts
+at 0 and increases on every seal under that DEK, across all kinds and chunks.
+The canonical 64-byte little-endian AAD is:
+
+| Offset | Content |
+|---|---|
+| 0 | `NOSVOL01` (8 bytes) |
+| 8, 10 | Format version 1, suite 1 (both u16) |
+| 12 | Record kind u8, the keyring kinds 1–5 |
+| 13 | Reserved zero byte |
+| 14 | Encoding schema within the kind (u16, non-zero) |
+| 16 | Volume ID (16 bytes) |
+| 32, 40 | Object ID and revision (both u64) |
+| 48 | Chunk index (u32; `u32::MAX` refused) |
+| 52 | Chunk plaintext length (u32) |
+| 56 | Total plaintext length of this object revision and kind (u64) |
+
+The key index is not part of the record AAD, so a rewrap does not re-encrypt
+records.
+
+**Reader rules.** Chunks are opened in index order. The sum of their lengths
+must equal the total in every AAD, and no index may be missing or extra. A read
+releases plaintext only after every chunk it contains has verified. Any KEY1
+error, malformed reply or AEAD failure returns a volume error and no plaintext.
+
+**Lock.** The O5 freeze (L2) scrubs the volume DEK cache. While the Key Service
+is locked, unwrap fails, so the volume refuses reads until unlock (KL5, fail
+closed).
+
+**Vectors.** `services/keyring/tests/volume_record_vectors.rs` fixes the AAD
+layout and two known-answer records. It also covers refusal of a bit flip, the
+wrong DEK, a swapped object, revision, chunk, kind or schema, a total-length
+mismatch and truncation, and a DEK wrap round trip through the real
+`wire::dispatch_record` that fits one KEY1 message, is bound to object and
+revision and is refused on another domain endpoint. R2-H moves the reference
+encoders into the crate and keeps these vectors unchanged.
+
+**Host module (R2-H).** `keyring_core::volume` (`services/keyring/src/volume.rs`,
+`no_std`, no allocation, no new dependency) implements this contract:
+`SealingDek` (a fresh DEK that seals and is wrapped), `OpeningDek` (an
+unwrapped DEK that only opens), the KEY1 wrap and unwrap request builders and
+reply parsers, `open_object` for the reader rules and the 88-byte `DekBlob`.
+Both key types wipe their DEK on drop and are neither `Clone` nor `Debug`. The
+vector file keeps its reference encoders as an independent oracle and checks
+that the module reproduces every vector byte for byte. Status: host-tested only;
+no native consumer uses it yet (R2-S and R2-N).
+
+**Not covered here (registered separately).** The rollback anchor
+(ENCRYPTED-OBJECT-STORAGE.md §9): replay of an older revision's ciphertext is
+not detected by AEAD alone. The O2 TPM-bound secret: without a vTPM path the key
+state is protected by a TEST secret, and F2 confidentiality is not claimed. The
+long-term suite decision (§4.1, AES-256-GCM-SIV candidate). Next steps R1, K1,
+R2-H, R2-S and R2-N follow the route on #610.
