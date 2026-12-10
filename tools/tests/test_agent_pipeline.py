@@ -539,6 +539,76 @@ class Planning(unittest.TestCase):
         self.assertEqual([pipeline.order(), pipeline.order()], [expected, expected])
 
 
+class PrivacyBeforePush(unittest.TestCase):
+    """The controller's own scanner runs over every task commit before publication (synthetic data)."""
+
+    HOME = "/" + "home" + "/" + "zqsynth"  # assembled so this file's own scan stays clean
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="pipeline-privacy-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "controller"
+        (self.root / "tools").mkdir(parents=True)
+        environment = mock.patch.dict(os.environ, {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8",
+                                                   "HOME": tmp.name}, clear=True)
+        environment.start()
+        self.addCleanup(environment.stop)
+        scanner = Path(ap.__file__).resolve().parent / "privacy_diff_scan.py"
+        (self.root / "tools" / "privacy_diff_scan.py").write_bytes(scanner.read_bytes())
+        patch = mock.patch.object(ap, "ROOT", self.root)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.git("init", "-q", "-b", "main")
+        (self.root / ".git" / "info" / "exclude").write_text("tools/\n", encoding="utf-8")
+        self.base = self.commit("README.md", "clean\n")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              cwd=self.root, env=ap.controller_environment(), check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if text is None:
+            self.git("rm", "-q", "--", name)
+        else:
+            path.write_text(text, encoding="utf-8")
+            self.git("add", "--", name)
+        self.git("commit", "-q", "-m", "change")
+        return self.git("rev-parse", "HEAD")
+
+    def test_clean_task_commits_pass(self):
+        self.commit("docs/a.md", "an ordinary line\n")
+        ap.privacy_scan(self.base, self.commit("src/b.rs", "fn main() {}\n"))
+
+    def test_a_value_deleted_by_a_later_task_commit_is_refused_without_echo(self):
+        self.commit("docs/a.md", f"seen at {self.HOME}/x\n")
+        self.commit("docs/a.md", None)
+        head = self.commit("docs/b.md", "clean\n")
+        with self.assertRaisesRegex(ap.TaskError, "Privacy scan refused the push") as caught:
+            ap.privacy_scan(self.base, head)
+        self.assertIn("docs/a.md:1: home-path", str(caught.exception))
+        self.assertNotIn(self.HOME, str(caught.exception))
+
+    def test_publish_scans_before_any_push(self):
+        pipeline = object.__new__(ap.Pipeline)
+        pipeline.dry_run, pipeline.policy = False, {}
+        task = mock.Mock(base="b" * 40, verified_head="h" * 40, worktree=self.root, targets=())
+        with mock.patch.object(ap, "require_pipeline_release"), \
+                mock.patch.object(ap.Pipeline, "integrate"), \
+                mock.patch.object(ap.Pipeline, "changed", return_value=[]), \
+                mock.patch.object(ap, "load_policy", return_value={}), \
+                mock.patch.object(ap, "out_of_scope", return_value=False), \
+                mock.patch.object(ap, "sh", side_effect=lambda args, *a, **k: "b" * 40 if args[1] == "rev-parse" and not a
+                                  else "h" * 40 if args[1] == "rev-parse" else "") as shell, \
+                mock.patch.object(ap, "privacy_scan", side_effect=ap.TaskError("Privacy scan refused")) as scan, \
+                self.assertRaisesRegex(ap.TaskError, "Privacy scan refused"):
+            pipeline.publish(task)
+        scan.assert_called_once_with("b" * 40, "h" * 40)
+        self.assertFalse([c for c in shell.call_args_list if c.args[0][:2] in (["git", "push"], ["gh", "pr"])])
+
+
 class GitAndEngines(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())

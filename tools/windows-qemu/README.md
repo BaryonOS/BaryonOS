@@ -17,9 +17,6 @@ launcher. This is not an installer, daily-use release or proof that Baryon OS
 works on a physical Windows PC. The included `manifest.json` binds the kernel,
 loader and firmware to the source version.
 
-`Start-NieuwOS.ps1` is retained as a legacy script identifier; its filename is
-not a statement about the current project name.
-
 ## Starting the VM
 
 1. Install a 64-bit QEMU build for Windows from the
@@ -29,7 +26,7 @@ not a statement about the current project name.
    directory and run:
 
    ```powershell
-   .\Start-NieuwOS.ps1 -QemuPath "C:\Program Files\qemu\qemu-system-x86_64.exe"
+   .\Start-BaryonOS.ps1 -QemuPath "C:\Program Files\qemu\qemu-system-x86_64.exe"
    ```
 
    Omit `-QemuPath` when `qemu-system-x86_64.exe` is on `PATH` or installed
@@ -40,7 +37,7 @@ not a statement about the current project name.
    or creating `state\`:
 
    ```powershell
-   .\Start-NieuwOS.ps1 -CheckOnly
+   .\Start-BaryonOS.ps1 -CheckOnly
    ```
 
    The default `-Acceleration Auto` setting checks whether QEMU offers WHPX.
@@ -55,7 +52,7 @@ not a statement about the current project name.
    To require hardware acceleration without an automatic fallback:
 
    ```powershell
-   .\Start-NieuwOS.ps1 -Acceleration Whpx
+   .\Start-BaryonOS.ps1 -Acceleration Whpx
    ```
 
    WHPX uses CPU virtualisation through Windows Hypervisor Platform. That
@@ -89,7 +86,7 @@ This image is intended for exploring the current native research workspace.
 The profile has a limited scope and complete product/release acceptance has not
 been reached. This bundle does not prove networking, audio, physical hardware,
 complete desktop control, accessibility or the complete storage/recovery
-matrix. Earlier `Start-NieuwOS.ps1 -CheckOnly` and synthetic launcher tests
+matrix. Earlier `Start-BaryonOS.ps1 -CheckOnly` and synthetic launcher tests
 were executed in real Windows PowerShell without starting a VM. The new
 profile/licence checks and eight-process session must be checked again locally
 for this exact source and ZIP. VM-operation evidence on Windows or Linux is

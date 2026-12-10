@@ -1,5 +1,7 @@
 # AUDIT-05 — productvolwassenheid en functionele probleemoplossing
 
+*Redactionele noot (ADR-PRODUCT-NAME-20261209): de huidige zichtbare productnaam is "Baryon OS"; het citaat hieronder behoudt de oorspronkelijke tekst.*
+
 **Bronmetadata:** primaire repositorybron: *Nieuw OS — “Add OS specialist
 agent profiles”*, auteur/organisatie S.W.J.B.M. van Ieperen, 3 november 2026,
 commit `beafdedfc188154fe7285848fbd411e651013f54`
@@ -10,7 +12,7 @@ toetsvragen, geen geverifieerde beschrijvingen van hun gedrag.
 
 ## Managementsamenvatting
 
-Nieuw OS heeft een aantoonbare eigen technische basis en beperkte native
+Baryon OS heeft een aantoonbare eigen technische basis en beperkte native
 gebruiksketens, maar het beschikbare bewijs rechtvaardigt geen dagelijks
 bruikbare productrelease. Het is meer dan een webdesktop: eigen loader/kernel,
 ring-3-apps, capability-IPC, opslag, vensterherstel en netwerkdienst hebben
@@ -33,6 +35,8 @@ Er is geen vergelijkende prestatietest, menselijke taakstudie, fysieke
 hardwaretest of onafhankelijke menselijke audit door deze sessie uitgevoerd.
 
 ## 1. Opdracht, bron en bevoegdheidsgrens
+
+*Redactionele noot (ADR-PRODUCT-NAME-20261209): de huidige zichtbare productnaam is "Baryon OS"; het citaat hieronder behoudt de oorspronkelijke tekst.*
 
 - Letterlijke opdracht: “Beoordeel de productvolwassenheid van Nieuw OS en
   vergelijk functionele probleemoplossing met volwassen besturingssystemen.”
@@ -156,7 +160,7 @@ Ontwerp en implementatie hieronder betreffen uitsluitend de bevroren
 Nieuw-OS-bron beafdedf. De testkolom benoemt afzonderlijk opgeslagen historische
 deeluitvoeringen, geen nieuwe tests of actuele-head-acceptatie.
 
-| Referentiekader | Productdoel/toetsvraag (geen beschrijving van bestaand OS) | Ontwerp Nieuw OS (E1) | Implementatie Nieuw OS (E2/E3) | Historische tests Nieuw OS (E4–E6) | Ontbrekende keten / bewijsgrens |
+| Referentiekader | Productdoel/toetsvraag (geen beschrijving van bestaand OS) | Ontwerp Baryon OS (E1) | Implementatie Baryon OS (E2/E3) | Historische tests Baryon OS (E4–E6) | Ontbrekende keten / bewijsgrens |
 |---|---|---|---|---|---|
 | Windows | Toetsvraag: kunnen gewone taken met bestaand werk, meerdere apps en herstel na app-/updatefout zonder gegevensverlies worden uitgevoerd? | Dagelijkse taken en geïntegreerde release-eisen (B13). | E3: eigen kernel, apps, volume en updater (B1/B3/B4/B6). | U01/K05/B03: begrensde native positieve/negatieve proeven en herhaalde deelgates (B2/B3/B6). | Import/export, installer, dagelijkse apps, updates met gebruikersdata en support nog niet integraal bewezen (B13). |
 | macOS | Toetsvraag: is setup/login/document-/apparaatgebruik herkenbaar en blijft na onderbreking duidelijk waar werk en rechten staan? | ADR-058, Materiaal en taakonderzoek (B9/B16). | E3: native sessie/compositor en lokale NAS-bouwstenen; `UnavailableBroker` weigert echte auth (B3/B8/B9). | U01-document-/vensterherstel en lokale NAS-replay na koude boot (B3/B8). | Auth, multidevice, volledige afwerking en menselijke continuïteitstaken zijn open (B9/B16). |

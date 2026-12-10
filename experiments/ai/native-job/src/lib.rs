@@ -4,6 +4,8 @@
 #![forbid(unsafe_code)]
 
 use baryon_ai_reference_forward::{Bf16, Budget, DecoderLayer, KvCache, LayerConfig, Model};
+
+pub mod forward;
 pub use baryon_ai_reference_forward::{Cancel, Error, NoCancel};
 
 pub const CONFIG: LayerConfig = LayerConfig {
@@ -27,33 +29,40 @@ pub const OUTPUT: usize = STEPS * VOCAB;
 const H: usize = CONFIG.hidden;
 const KV: usize = CONFIG.kv_heads * CONFIG.head_dim;
 const I: usize = CONFIG.intermediate;
+const LAYER_ELEMENTS: usize = layer_elements(CONFIG);
+const ELEMENTS: usize = LAYERS * LAYER_ELEMENTS + VOCAB * H + H;
+const SCRATCH: usize = 8 * H + 3 * KV + 2 * I + STEPS;
+
 /// (rows, columns) of one layer: input norm, q, q bias, k, k bias, v, v bias,
 /// o, post norm, gate, up, down.
-const SHAPES: [(usize, usize); 12] = [
-    (1, H),
-    (H, H),
-    (1, H),
-    (KV, H),
-    (1, KV),
-    (KV, H),
-    (1, KV),
-    (H, H),
-    (1, H),
-    (I, H),
-    (I, H),
-    (H, I),
-];
-const LAYER_ELEMENTS: usize = {
-    let mut total = 0;
-    let mut i = 0;
-    while i < SHAPES.len() {
-        total += SHAPES[i].0 * SHAPES[i].1;
+const fn layer_shapes(c: LayerConfig) -> [(usize, usize); 12] {
+    let (h, kv, i) = (c.hidden, c.kv_heads * c.head_dim, c.intermediate);
+    [
+        (1, h),
+        (h, h),
+        (1, h),
+        (kv, h),
+        (1, kv),
+        (kv, h),
+        (1, kv),
+        (h, h),
+        (1, h),
+        (i, h),
+        (i, h),
+        (h, i),
+    ]
+}
+
+/// BF16 elements of one layer.
+const fn layer_elements(c: LayerConfig) -> usize {
+    let shapes = layer_shapes(c);
+    let (mut total, mut i) = (0, 0);
+    while i < shapes.len() {
+        total += shapes[i].0 * shapes[i].1;
         i += 1;
     }
     total
-};
-const ELEMENTS: usize = LAYERS * LAYER_ELEMENTS + VOCAB * H + H;
-const SCRATCH: usize = 8 * H + 3 * KV + 2 * I + STEPS;
+}
 
 /// BF16 weights, exact multiples of 1/16 in [-1, 1].
 pub struct Weights([u8; 2 * ELEMENTS]);
@@ -81,6 +90,65 @@ fn tensor<'a>(rest: &mut &'a [u8], rows: usize, columns: usize) -> Result<Bf16<'
     Bf16::new(rows, columns, head)
 }
 
+/// Borrow the next layer's twelve tensors from `rest` in `layer_shapes` order.
+fn layer<'a>(config: LayerConfig, rest: &mut &'a [u8]) -> Result<DecoderLayer<'a>, Error> {
+    let mut t = [None; 12];
+    for (slot, &(r, c)) in t.iter_mut().zip(layer_shapes(config).iter()) {
+        *slot = Some(tensor(rest, r, c)?);
+    }
+    let t = t.map(|x| x.ok_or(Error::Shape));
+    Ok(DecoderLayer {
+        config,
+        input_norm: t[0]?,
+        q: t[1]?,
+        q_bias: t[2]?,
+        k: t[3]?,
+        k_bias: t[4]?,
+        v: t[5]?,
+        v_bias: t[6]?,
+        o: t[7]?,
+        post_norm: t[8]?,
+        gate: t[9]?,
+        up: t[10]?,
+        down: t[11]?,
+    })
+}
+
+/// Decode `tokens` from position 0, writing one `V`-logit row per token into
+/// `rows`. Shared by the fixture and the forward model so both run the same loop.
+#[allow(clippy::too_many_arguments)]
+fn decode<const H_: usize, const V: usize>(
+    model: &Model<'_, '_>,
+    config: &LayerConfig,
+    tokens: &[u32],
+    caches: &mut [KvCache<'_>],
+    scratch: &mut [f32],
+    rows: &mut [f32],
+    budget: &mut Budget<'_>,
+) -> Result<(), Error> {
+    let (mut hidden, mut normed, mut staging) = ([0f32; H_], [0f32; H_], [0f32; V]);
+    for (position, (&id, out)) in tokens.iter().zip(rows.as_chunks_mut::<V>().0).enumerate() {
+        let len = config.scratch_len(position + 1).ok_or(Error::Shape)?;
+        model.step(
+            id,
+            position as u32,
+            caches,
+            &mut hidden,
+            scratch.get_mut(..len).ok_or(Error::Shape)?,
+            budget,
+        )?;
+        model.logits(
+            &hidden,
+            config.rms_epsilon,
+            &mut normed,
+            &mut staging,
+            out,
+            budget,
+        )?;
+    }
+    Ok(())
+}
+
 /// Run the fixture prompt through the model and return the logits after each
 /// token and the work charged. Every call starts from empty caches.
 pub fn run(weights: &Weights, logits: &mut [f32; OUTPUT]) -> Result<u64, Error> {
@@ -99,29 +167,7 @@ pub fn request(
     logits: &mut [f32],
 ) -> Result<u64, Error> {
     let mut rest: &[u8] = &weights.0;
-    let mut layer = || -> Result<DecoderLayer<'_>, Error> {
-        let mut t = [None; 12];
-        for (slot, &(r, c)) in t.iter_mut().zip(SHAPES.iter()) {
-            *slot = Some(tensor(&mut rest, r, c)?);
-        }
-        let t = t.map(|x| x.ok_or(Error::Shape));
-        Ok(DecoderLayer {
-            config: CONFIG,
-            input_norm: t[0]?,
-            q: t[1]?,
-            q_bias: t[2]?,
-            k: t[3]?,
-            k_bias: t[4]?,
-            v: t[5]?,
-            v_bias: t[6]?,
-            o: t[7]?,
-            post_norm: t[8]?,
-            gate: t[9]?,
-            up: t[10]?,
-            down: t[11]?,
-        })
-    };
-    let layers = [layer()?, layer()?];
+    let layers = [layer(CONFIG, &mut rest)?, layer(CONFIG, &mut rest)?];
     let embedding = tensor(&mut rest, VOCAB, H)?;
     let norm = tensor(&mut rest, 1, H)?;
     let model = Model {
@@ -140,38 +186,24 @@ pub fn request(
         KvCache::new(CONFIG.kv_heads, CONFIG.head_dim, &mut k0, &mut v0)?,
         KvCache::new(CONFIG.kv_heads, CONFIG.head_dim, &mut k1, &mut v1)?,
     ];
-    let (mut hidden, mut normed, mut scratch) = ([0f32; H], [0f32; H], [0f32; SCRATCH]);
+    let mut scratch = [0f32; SCRATCH];
     if tokens.len() > caches[0].capacity() {
         return Err(Error::ContextLimit);
     }
     if logits.len() != tokens.len() * VOCAB {
         return Err(Error::Shape);
     }
-    let (mut staging, mut rows) = ([0f32; VOCAB], [0f32; OUTPUT]);
+    let mut rows = [0f32; OUTPUT];
     let mut budget = Budget::new(u64::MAX, cancel);
-    for (position, (&id, out)) in tokens
-        .iter()
-        .zip(rows.as_chunks_mut::<VOCAB>().0)
-        .enumerate()
-    {
-        let len = CONFIG.scratch_len(position + 1).ok_or(Error::Shape)?;
-        model.step(
-            id,
-            position as u32,
-            &mut caches,
-            &mut hidden,
-            scratch.get_mut(..len).ok_or(Error::Shape)?,
-            &mut budget,
-        )?;
-        model.logits(
-            &hidden,
-            CONFIG.rms_epsilon,
-            &mut normed,
-            &mut staging,
-            out,
-            &mut budget,
-        )?;
-    }
+    decode::<H, VOCAB>(
+        &model,
+        &CONFIG,
+        tokens,
+        &mut caches,
+        &mut scratch,
+        &mut rows,
+        &mut budget,
+    )?;
     // Checked slicing keeps a panic path (and its int3 padding) out of the gated ELF.
     logits.copy_from_slice(rows.get(..logits.len()).ok_or(Error::Shape)?);
     Ok(u64::MAX - budget.remaining())
@@ -192,7 +224,7 @@ pub fn argmax(logits: &[f32; OUTPUT]) -> [u8; STEPS] {
 }
 
 /// FNV-1a over the little-endian bit patterns of `logits`.
-pub fn digest(logits: &[f32; OUTPUT]) -> u64 {
+pub fn digest(logits: &[f32]) -> u64 {
     logits
         .iter()
         .flat_map(|v| v.to_bits().to_le_bytes())
@@ -281,6 +313,23 @@ mod tests {
         let mut logits = [0.; OUTPUT];
         assert_eq!(run(&w, &mut logits), Ok(4992));
         assert_eq!(digest(&logits), 17_951_869_293_258_106_953);
+    }
+
+    #[test]
+    fn forward_model_is_pinned_and_a_flipped_weight_is_detected() {
+        // The R5a host oracle values the native job must reproduce bit for bit.
+        let mut w = [0u8; forward::BYTES];
+        forward::fill(&mut w);
+        let mut logits = [0.; forward::OUTPUT];
+        assert_eq!(forward::run(&w, &mut logits), Ok(164_352));
+        assert_eq!(digest(&logits), 13_890_032_472_379_265_390);
+        assert_eq!(
+            forward::argmax(&logits).to_le_bytes()[..forward::STEPS],
+            [139, 133, 22, 22, 22, 22]
+        );
+        forward::corrupt(&mut w);
+        assert_eq!(forward::run(&w, &mut logits), Ok(164_352));
+        assert_eq!(digest(&logits), 3_823_736_197_571_620_700);
     }
 
     #[test]

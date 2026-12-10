@@ -7,6 +7,7 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import time
 import uuid
@@ -67,10 +68,12 @@ def run_cold(*, build_directory: Path, parent_run: Path, reference_run: Path,
             (code, "OVMF_CODE.fd"), (variables, "OVMF_VARS.template.fd"),
             (variables, "OVMF_VARS.fd"), (bios_rom, "bios-256k.bin"), (vga_rom, "VGA.rom"),
         ):
-            source = preview.private_path(Path(source), regular=True)
+            # Host firmware lives outside the checkout (as in the preview runner); bind it by type, links and size.
+            source = Path(source)
+            details = source.lstat()
             maximum = 32 * 1024 * 1024 if name.startswith("OVMF_") else 1024 * 1024
-            if not 0 < source.stat().st_size <= maximum:
-                raise ValueError("Oversized or empty cold firmware input")
+            if not stat.S_ISREG(details.st_mode) or details.st_nlink != 1 or not 0 < details.st_size <= maximum:
+                raise ValueError("Oversized, empty or non-regular cold firmware input")
             preview.publish(directory / name, source.read_bytes())
         firmware = {
             "ovmf_code_sha256": preview.sha256(directory / "OVMF_CODE.fd"),

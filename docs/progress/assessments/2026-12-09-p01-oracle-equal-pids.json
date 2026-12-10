@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "efc07daca6648909fe48edd375b2882612ef069a",
+  "assessment_basis": "parent_commit",
+  "branch": "p/nas-oracle-equal-pids",
+  "task": "#907: NAS image oracles reject equal administrator and guest PIDs",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. A test-oracle hardening: every NAS disk-image checker now rejects equal administrator and guest PIDs through one shared helper, with a negative per checker that fails without the fix. No production code, native stage or criterion acceptance changes.",
+  "criteria": [
+    "P01"
+  ]
+}

@@ -104,6 +104,12 @@ a peer. All open device buffer lifetimes remain at the hardware/driver boundary.
   caller-owned sockets/buffers; no public mutable stack bypass.
 - `grant`/`revoke`: only with opaque policy context, bounded endpoint and
   rights, real monotonic time and generation binding.
+- `subgrant` (ADR-NET-ISSUER-20261125 decision 2A, host model): only the
+  policy context issues a helper child grant, with the parent's exact
+  destination, at most its rights and deadline, depth one and a slot of its
+  own (`GrantLimit`, no eviction). Revoking the parent revokes every child and
+  fences their sessions; revoking a child leaves the parent and siblings
+  unchanged. A regrant after revoke never revives an old parent or child token.
 - `connect`/`send`/`receive`/`close`/`cancel`: opaque caller, grant and socket token;
   explicit results for deny/stale/limit/clock/timeout/quarantine/backend.
 - Poll/ingress/egress are exclusively the trusted service/device seam,

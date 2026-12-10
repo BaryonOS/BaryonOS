@@ -134,6 +134,9 @@ test-window-session-readonly = ["native-window-session-probe"]
 # leg and its negative control.
 test-window-session-readonly-mode = ["native-window-session-probe"]
 native-hid-input-probe = ["native-window-session"]
+# Friday candidate: keep the xHCI USB keyboard/mouse live in the M3 session
+# (statics, no probe exit) and expose raw boot reports through 0x85.
+session-xhci-hid = ["native-window-session", "native-usb-hid-probe"]
 native-window-session-hidpi = ["native-window-session"]
 # FR-L04: the L02 qsim job service and caller as two extra session processes.
 native-window-session-qsim = ["native-window-session"]
@@ -208,6 +211,8 @@ test-h03-audio-bootstrap = ["native-sdk-app"]
 test-h03-audio-ipc = ["test-h03-audio-bootstrap"]
 # H03-T3b row 4: TEST-only full-receiver case on the same ingresses.
 test-h03-audio-full = ["test-h03-audio-ipc"]
+# H03-T3b row 5: TEST-only AUDIO right (0xC0 audio_status) on the row-3 IPC case.
+test-h03-audio-right = ["test-h03-audio-ipc"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
@@ -235,6 +240,12 @@ test-task-grant-volume-ask-denied = ["test-task-grant-volume-ask"]
 # D3 timeout: the stub stays silent; broker word 512 is a TEST-only shortened
 # deadline (it can only shorten the 12 000-tick product value).
 test-task-grant-volume-ask-timeout = ["test-task-grant-volume-ask"]
+# N7a (B1, #536): the ask profile with broker word 472 = 0 (no recorded
+# domain owner); every owner ask and READ is denied with zero prompts.
+test-task-grant-volume-ask-unowned = ["test-task-grant-volume-ask"]
+# N9 (#536): the plain volume profile with the helper bound to the owner's
+# session (same user, other PID); every helper request is still denied.
+test-task-grant-volume-helper-same-session = ["native-task-grant-volume"]
 # A03 KS (#536; B I1-I8 c7390334175): the non-ask volume profile plus a
 # labelled TEST session service in slot 5, the single SESSION_ISSUE holder.
 # Each case is one gated build (tools/build.py), never in a product list.
@@ -369,6 +380,9 @@ test-net-service-helper = ["native-net-service"]
 # L01 R8 (LP-05): a client-ELF persona standing in for the AI process is refused direct NIC,
 # delegated IPC and spawn attempts; the apps start only after a zero-egress fence.
 test-net-service-ai-deny = ["native-net-service"]
+# L01 R8b red control: the persona also holds a real SEND alias and ignores every
+# result; the run must stop with AI_SERVICE_EFFECT.
+test-net-service-ai-deny-leak = ["test-net-service-ai-deny"]
 # FR-R02: app B is held until app A, the designated baseline client, has exited.
 test-net-service-baseline = ["native-net-service"]
 # FR-R02 slice 4: app A leaks one connecting socket; the run must stop with BASELINE_LEAK.
