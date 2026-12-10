@@ -1020,12 +1020,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Some(Launch::Missing { .. }) => {
                     self.notice.set("Deze app staat niet in deze opstartimage.")
                 }
-                Some(Launch::Job { id, started }) => match self.jobs.start(id) {
+                Some(Launch::Job { id, started, busy }) => match self.jobs.start(id) {
                     Ok(()) => {
                         self.notice.set(started);
                         return Command::StartJob(id);
                     }
-                    Err(_) => self.notice.set("Loopt al"),
+                    Err(_) => self.notice.set(busy),
                 },
                 _ => {}
             },

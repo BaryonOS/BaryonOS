@@ -18,11 +18,11 @@ fn one_job_at_a_time_and_only_its_own_finish_counts() {
 
 #[test]
 fn qsim_slot_says_simulatie_everywhere() {
-    let Launch::Job { id, started } = QSIM_SLOT.launch else {
+    let Launch::Job { id, started, busy } = QSIM_SLOT.launch else {
         panic!("qsim slot must be a job");
     };
     assert_eq!(id, QSIM_SLOT.id);
-    for text in [QSIM_SLOT.label, QSIM_SLOT.row(), started] {
+    for text in [QSIM_SLOT.label, QSIM_SLOT.row(), started, busy] {
         assert!(text.contains("simulatie"), "{text}");
         assert!(!text.contains("QPU"), "{text}");
     }
@@ -83,7 +83,7 @@ mod with_slot {
         assert_eq!(shell.notice(), "Kwantumsimulator gestart (simulatie)");
         // A second start while it runs is refused visibly, never queued.
         assert_eq!(press(&mut shell, PhysicalKey::Enter), Command::None);
-        assert_eq!(shell.notice(), "Loopt al");
+        assert_eq!(shell.notice(), "Kwantumsimulator loopt al (simulatie)");
         assert_eq!(shell.jobs().running(), Some("kwantumsimulator"));
         // Only the running job's outcome is shown; then a new start works.
         assert!(!shell.job_finished("other", "x"));

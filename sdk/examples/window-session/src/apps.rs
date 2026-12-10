@@ -12,10 +12,11 @@ pub enum Launch {
     /// notice, and never starts or activates anything.
     Missing { row: &'static str },
     /// Asks for windowless job `id`: no window, no focus change. The shell
-    /// shows `started` at once and refuses a second start while it runs.
+    /// shows `started` at once and refuses a second start with `busy`.
     Job {
         id: &'static str,
         started: &'static str,
+        busy: &'static str,
     },
 }
 
@@ -104,5 +105,6 @@ pub const QSIM_SLOT: AppSlot = AppSlot {
     launch: Launch::Job {
         id: "kwantumsimulator",
         started: "Kwantumsimulator gestart (simulatie)",
+        busy: "Kwantumsimulator loopt al (simulatie)",
     },
 };
