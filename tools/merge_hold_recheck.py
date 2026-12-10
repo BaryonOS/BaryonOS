@@ -93,8 +93,6 @@ QUEUE_SECONDS = 120  # Leave room for an in-flight read/retry and checkout in th
 # (cancelled) while a merge-group job waits for a runner, and re-run afterwards.
 PRIORITY_WAIT = timedelta(minutes=5)
 RESUME_AFTER = timedelta(minutes=30)  # anti-starvation: resume even while the queue waits
-# shortcut: only cancelled runs created in the last day are considered for resumption;
-# widen this if queue activity can pause for longer than a day.
 MARKER_PREFIX = "merge-queue-deferred-"  # actions/cache keys saved on main by the cleanup workflow
 MARKER_KEY = re.compile(r"merge-queue-deferred-([1-9][0-9]{0,19}(?:-[1-9][0-9]{0,19}){0,19})")
 MARKER_PAGES = 2
@@ -774,8 +772,15 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
         if not all(at_head(number, sha, fresh=True) for number in numbers):
             stats["skipped"]["head moved or pull request closed"] += 1
             continue
-        mutate(run_path + "/cancel", "deferred",
-               f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})")
+        try:
+            mutate(run_path + "/cancel", "deferred",
+                   f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})")
+        except OSError as exc:  # HTTPError included
+            # A timeout, reset or 5xx may hide an applied cancellation: record it anyway (a
+            # record of a run that was not cancelled settles on resume). A 4xx was refused.
+            if apply and record and not (isinstance(exc, error.HTTPError) and exc.code < 500):
+                record(run["id"])
+            raise
         if apply and record:
             record(run["id"])
 

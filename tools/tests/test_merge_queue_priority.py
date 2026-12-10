@@ -284,6 +284,38 @@ class MergeGroupPriorityTests(TestCase):
                 # Recorded right after its POST, so a later error cannot lose it.
                 self.assertEqual(recorded, [(1, [cancel(1)])] if apply else [])
 
+    def test_an_ambiguous_cancel_failure_is_recorded_a_refusal_is_not(self):
+        for failure, recorded_ids in ((http_error("/cancel", 502), [1]), (TimeoutError(), [1]),
+                                      (http_error("/cancel", 409), [])):
+            with self.subTest(failure=type(failure).__name__):
+                api, recorded = FakeApi(10), []
+                api.add(pr_run(1), [job()])
+
+                def post(path, method="POST"):
+                    raise failure
+                with self.assertRaises(OSError):
+                    cleanup.cleanup_retired_groups(activity(), REPO, api.get, post, apply=True,
+                                                   priority=True, now=NOW, record=recorded.append)
+                self.assertEqual(recorded, recorded_ids)
+
+    def test_a_record_of_a_run_that_was_never_cancelled_settles_without_rerun(self):
+        api = FakeApi(0)
+        api.add(pr_run(1, status="completed", conclusion="success"), [job("completed", "success")])
+        self.apply(api)
+        self.assertEqual((api.posts, api.deleted), ([], [1001]))
+
+    def test_records_off_main_or_with_malformed_keys_are_ignored(self):
+        for change in ({"ref": "refs/pull/7/merge"}, {"key": "merge-queue-deferred-1-x"},
+                       {"key": "merge-queue-deferred-01"}, {"key": "merge-queue-deferred-"}):
+            with self.subTest(change=change):
+                api = FakeApi(0)
+                api.add(pr_run(1, status="completed", conclusion="cancelled"),
+                        [job("completed", "cancelled")])
+                api.markers[0].update(change)
+                self.apply(api)
+                self.assertEqual((api.posts, api.deleted), ([], []))
+                self.assertNotIn(("GET", f"{PREFIX}/actions/runs/1"), api.trace)
+
     def test_scheduled_pass_without_records_reads_once_and_never_defers(self):
         api = FakeApi(10)
         api.add(pr_run(1), [job()])
