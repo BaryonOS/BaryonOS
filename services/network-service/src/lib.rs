@@ -668,7 +668,7 @@ impl<'a> Service<'a> {
             .cancel(owner.client)
             .map_err(|_| Fault::Transport)?;
         self.needs_poll = true;
-        Ok(())
+        self.revoke_children(slot, now)
     }
     /// Trusted policy-authority notification, never an app RPC: withdraws one
     /// owner's destination grant for the rest of this epoch. A live connection
@@ -679,7 +679,11 @@ impl<'a> Service<'a> {
     /// its real completion; revocation never fakes a discard of DMA-live data.
     pub fn revoke(&mut self, slot: usize, now: u64) -> Result<(), Fault> {
         self.revoke_one(slot, now)?;
-        // Cascade: a subgranted helper never outlives its parent's grant.
+        self.revoke_children(slot, now)
+    }
+    /// Cascade for revoke and retire: a subgranted helper never outlives its
+    /// parent's grant.
+    fn revoke_children(&mut self, slot: usize, now: u64) -> Result<(), Fault> {
         for child in 0..CLIENTS {
             if self.owners[child].parent == Some(slot) && !self.owners[child].revoked {
                 self.revoke_one(child, now)?;
@@ -1098,6 +1102,7 @@ impl<'a> Service<'a> {
                     .close(owner.client)
                     .map_err(|_| Fault::Transport)?;
                 self.needs_poll = true;
+                self.revoke_children(slot, now)?;
                 (Status::Ok, 0)
             }
         };

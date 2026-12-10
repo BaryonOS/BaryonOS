@@ -1419,6 +1419,28 @@ fn helper_revocation_does_not_reach_the_parent() {
         assert_eq!(s.subgrant(0, 1, 8081, 0), Ok(false));
     });
 }
+/// Retiring the parent, by its own Retire or by the trusted adapter, ends the
+/// helper's delegated grant as revocation does; the helper never revives.
+#[test]
+fn parent_retirement_revokes_the_helper() {
+    for adapter in [false, true] {
+        service!(s, configuration(), {
+            assert!(s.hold_for_subgrant(1, 0).unwrap());
+            assert_eq!(s.subgrant(0, 1, 8080, 0), Ok(true));
+            if adapter {
+                s.retire_slot(0, 0).unwrap();
+            } else {
+                let p = request(Operation::Retire, 1, 0, 0, [0; 4], 0, &[]);
+                assert_eq!(rpc(&mut s, 0, &p, 0).status(), Status::Ok);
+            }
+            assert_eq!(s.revoked_mask(), 2, "retirement did not reach the helper");
+            let p = request(Operation::OpenTcp, 1, 0, 300, PEER, 8080, &[]);
+            assert_eq!(rpc(&mut s, 1, &p, 0).status(), Status::Access);
+            assert!(!s.hold_for_subgrant(1, 0).unwrap());
+            assert_eq!(s.subgrant(0, 1, 8080, 0), Ok(false));
+        });
+    }
+}
 #[test]
 fn udp_port_zero_grants_no_udp_and_accepts_no_datagram() {
     let mut config = configuration();
