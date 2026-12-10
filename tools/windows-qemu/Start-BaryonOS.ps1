@@ -61,7 +61,7 @@ if ($windowSession -and (
     throw "Window research bundle requires its eight-process public workspace and 1280x720 desktop loader; authentication is not integrated."
 }
 $requiredFiles = @(
-    "Start-BaryonOS.ps1", "Acceleration.ps1", "README.md",
+    "Start-BaryonOS.ps1", "Acceleration.ps1", "VarStore.ps1", "README.md",
     "OVMF_CODE.fd", "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom",
     "licenses/OVMF-COPYRIGHT", "licenses/SeaBIOS-COPYRIGHT",
     "licenses/OpenSans-NOTICE.md", "licenses/OpenSans-Apache-2.0.txt",
@@ -94,6 +94,7 @@ $accelerators = (& $QemuPath -accel help 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0) { throw "Could not query QEMU accelerators." }
 # Load code only after it has passed the same manifest hash check as the loader.
 . (Join-Path $bundle "Acceleration.ps1")
+. (Join-Path $bundle "VarStore.ps1")
 $selection = Select-BaryonOSAcceleration -Request $Acceleration -Available $accelerators -CheckOnly:$CheckOnly -Probe {
     Test-BaryonOSWhpx -QemuPath $QemuPath
 }
@@ -109,8 +110,12 @@ $state = Join-Path $bundle "state"
 New-Item -ItemType Directory -Path $state -Force | Out-Null
 $vars = Join-Path $state "OVMF_VARS.fd"
 $volume = Join-Path $state "volume.img"
+$varsTemplate = Join-Path $bundle "OVMF_VARS.template.fd"
 if (-not (Test-Path -LiteralPath $vars -PathType Leaf)) {
-    Copy-Item -LiteralPath (Join-Path $bundle "OVMF_VARS.template.fd") -Destination $vars
+    Copy-Item -LiteralPath $varsTemplate -Destination $vars
+} else {
+    $store = Update-BaryonOSVarStore -Path $vars -Template $varsTemplate
+    if ($store.Reset) { Write-Output $store.Message } elseif ($store.Message) { Write-Warning $store.Message }
 }
 if (-not (Test-Path -LiteralPath $volume -PathType Leaf)) {
     Copy-Item -LiteralPath (Join-Path $bundle "volume.empty.img") -Destination $volume

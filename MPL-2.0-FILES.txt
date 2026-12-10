@@ -872,6 +872,7 @@ tools/windows-qemu/Acceleration.ps1
 tools/windows-qemu/Start-NieuwOS.ps1
 tools/windows-qemu/Test-Acceleration.ps1
 tools/windows-qemu/Test-Launcher.ps1
+tools/windows-qemu/VarStore.ps1
 ui/graphics/Cargo.toml
 ui/graphics/scripts/generate_font.py
 ui/graphics/src/damage.rs

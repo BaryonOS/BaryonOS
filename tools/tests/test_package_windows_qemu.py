@@ -1,8 +1,12 @@
 import hashlib
 import json
+import shutil
+import struct
+import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
@@ -403,6 +407,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         (repo / "tools/windows-qemu").mkdir(parents=True)
         (repo / "tools/windows-qemu/Start-BaryonOS.ps1").write_text("launcher")
         (repo / "tools/windows-qemu/Acceleration.ps1").write_text("acceleration helper")
+        (repo / "tools/windows-qemu/VarStore.ps1").write_text("variable store helper")
         (repo / "tools/windows-qemu/README.md").write_text("instructions")
         self.graphics_fixture(repo)
         output = self.root / "bundle.zip"
@@ -472,6 +477,87 @@ class WindowsQemuPackageTests(unittest.TestCase):
                         verify_source=False,
                     )
             self.assertFalse(raced_output.exists())
+
+
+GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+FLOOR = "50402e54-a387-47bc-8f75-dcd79cd0a603"  # boot/loader/src/signed.rs FLOOR_GUID
+
+
+def var_store(records, size=0x40000):
+    """A synthetic authenticated OVMF store: (state, guid, name, data) records, then erased flash."""
+    fv = bytearray(0x48)
+    fv[0x20:0x28] = struct.pack("<Q", 0x48 + size)
+    fv[0x28:0x2C] = b"_FVH"
+    fv[0x30:0x32] = struct.pack("<H", 0x48)
+    body = bytearray(uuid.UUID("aaf32c78-947b-439a-a180-2e144ec37792").bytes_le
+                     + struct.pack("<IBBHI", size, 0x5A, 0xFE, 0, 0))
+    for state, guid, name, data in records:
+        encoded = (name + "\0").encode("utf-16-le")
+        body += (struct.pack("<HBBI8s16sIII", 0x55AA, state, 0, 7, bytes(8), bytes(16), 0, len(encoded), len(data))
+                 + uuid.UUID(guid).bytes_le + encoded + data)
+        body += b"\xff" * (-len(body) % 4)
+    return bytes(fv + body + b"\xff" * (size - len(body)))
+
+
+@unittest.skipUnless(shutil.which("pwsh"), "PowerShell (pwsh) is not installed")
+class VarStoreResetTests(unittest.TestCase):
+    """#1072: the launcher resets a full store only when the firmware owns every live variable."""
+
+    CHURN = [(0x3C, GLOBAL, "ConOut", bytes(200))] * 700  # deleted records, about 60 % of the store
+    LIVE = [(0x3F, GLOBAL, "ConOut", bytes(103)), (0x3F, "eb704011-1402-11d3-8e77-00a0c969723b", "MTC", bytes(4))]
+
+    def decide(self, stores):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            template = root / "template.fd"
+            template.write_bytes(var_store([]))
+            paths = []
+            for index, data in enumerate(stores):
+                paths.append(root / f"{index}.fd")
+                paths[-1].write_bytes(data)
+            helper = Path(__file__).resolve().parents[1] / "windows-qemu/VarStore.ps1"
+            command = (f". '{helper}'; foreach ($p in @({', '.join(repr(str(p)) for p in paths)})) "
+                       f"{{ Update-BaryonOSVarStore -Path $p -Template '{template}' | ConvertTo-Json -Compress }}")
+            output = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", command],
+                                    check=True, capture_output=True, text=True, timeout=120).stdout
+            results = [json.loads(line) for line in output.splitlines() if line.strip()]
+            self.assertEqual(len(results), len(stores))
+            for result, path, data in zip(results, paths, stores):
+                after = path.read_bytes()
+                self.assertEqual(after, template.read_bytes() if result["Reset"] else data)
+            return results
+
+    def test_full_firmware_only_store_is_reset(self):
+        result, = self.decide([var_store(self.CHURN + self.LIVE)])
+        self.assertTrue(result["Reset"])
+
+    def test_store_below_threshold_is_kept_silently(self):
+        result, = self.decide([var_store(self.CHURN[:100] + self.LIVE)])
+        self.assertEqual(result, {"Reset": False, "Message": None})
+
+    def test_rollback_floor_secure_boot_and_unknown_data_keep_the_store(self):
+        kept = [
+            [(0x3F, FLOOR, "NieuwOsMinVersion", bytes(8))],
+            [(0x3F, GLOBAL, "PK", bytes(40))],
+            [(0x3E, GLOBAL, "conout", bytes(8))],  # names are case-sensitive
+            [(0x3F, "d719b2cb-3d3a-4596-a3bc-dad00e67656f", "db", bytes(40))],
+        ]
+        results = self.decide([var_store(self.CHURN + self.LIVE + extra) for extra in kept])
+        for result, extra in zip(results, kept):
+            self.assertFalse(result["Reset"])
+            self.assertIn(extra[0][2], result["Message"])
+
+    def test_unreadable_stores_are_kept(self):
+        good = var_store(self.CHURN + self.LIVE)
+        truncated = bytearray(good)
+        truncated[0x64 + 36:0x64 + 40] = struct.pack("<I", 0x7FFFFFFF)  # name runs past the store
+        trailing = bytearray(good)
+        trailing[-16] = 0  # bytes after the last record are not erased flash
+        odd_state = bytearray(good)
+        odd_state[0x64 + 2] = 0x12
+        results = self.decide([bytes(truncated), bytes(trailing), bytes(odd_state), good[:0x40], b"\x00" * 4096])
+        self.assertEqual([r["Reset"] for r in results], [False] * 5)
+        self.assertTrue(all(r["Message"] for r in results))
 
 
 if __name__ == "__main__":

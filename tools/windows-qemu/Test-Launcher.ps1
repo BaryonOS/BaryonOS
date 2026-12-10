@@ -10,7 +10,7 @@ $notoNotices = @(
     "licenses/noto-sans-mono-bitmap-MIT.txt"
 )
 $files = @(
-    "Start-BaryonOS.ps1", "Acceleration.ps1", "README.md",
+    "Start-BaryonOS.ps1", "Acceleration.ps1", "VarStore.ps1", "README.md",
     "OVMF_CODE.fd", "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom",
     "licenses/OVMF-COPYRIGHT", "licenses/SeaBIOS-COPYRIGHT",
     "licenses/OpenSans-NOTICE.md", "licenses/OpenSans-Apache-2.0.txt",
@@ -23,7 +23,7 @@ try {
     foreach ($relative in $files) {
         $path = Join-Path $root $relative
         New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
-        if ($relative -eq "Start-BaryonOS.ps1" -or $relative -eq "Acceleration.ps1") {
+        if ($relative -in @("Start-BaryonOS.ps1", "Acceleration.ps1", "VarStore.ps1")) {
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot $relative) -Destination $path
         } else {
             [System.IO.File]::WriteAllText($path, "Synthetic launcher test: $relative")
