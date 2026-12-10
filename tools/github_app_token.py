@@ -29,6 +29,7 @@ import contextlib
 import fcntl
 import json
 import os
+import socket
 import stat
 import subprocess
 import sys
@@ -44,6 +45,9 @@ KEY_PATH = Path.home() / ".config" / "github-apps" / "baryonos-monitor.pem"
 CLIENT_ID_PATH = KEY_PATH.with_name("baryonos-monitor.client-id")
 CLIENT_ID_ENV = "MONITOR_APP_CLIENT_ID"
 RENEW_MARGIN_SECONDS = 600
+# Key broker under a separate OS user (#494 c7587658686, B review c7587811356). When its socket
+# exists, the monitor role takes its read-only token from the broker and never opens a key.
+BROKER_SOCKET = Path("/run/baryonos-ghapp/broker.sock")
 
 # Highest permission set the installation may hold (verified on #494 c7586517669). More than this
 # fails closed: a new write scope must be reviewed (B, #494 c7587133409 R3) before tokens are minted again.
@@ -175,11 +179,51 @@ def _write_private(path: Path, data: dict) -> None:
     os.replace(tmp, path)
 
 
+def find_installation(jwt: str, transport) -> int:
+    """The single installation on OWNER; fails closed above INSTALLATION_CEILING."""
+    status, installs = transport("GET", "/app/installations", jwt)
+    if status != 200 or not isinstance(installs, list):
+        raise Fail("app-auth", f"installations HTTP {status}")
+    match = [i for i in installs if i.get("account", {}).get("login") == OWNER]
+    if len(match) != 1:
+        raise Fail("installation-missing", OWNER)
+    excess = sorted(name for name, level in match[0].get("permissions", {}).items()
+                    if _LEVEL.get(level, 99) > _LEVEL.get(INSTALLATION_CEILING.get(name, ""), 0))
+    if excess:
+        raise Fail("installation-permissions-exceeded", ",".join(excess))
+    return int(match[0]["id"])
+
+
+def broker_request(request: dict, socket_path: Path = BROKER_SOCKET, timeout: float = 60) -> dict:
+    """One JSON line to the key broker and one JSON line back; fails closed on any refusal."""
+    raw = b""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(timeout)
+        try:
+            conn.connect(str(socket_path))
+            conn.sendall(json.dumps(request).encode() + b"\n")
+            while not raw.endswith(b"\n") and len(raw) < 65536:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                raw += chunk
+        except OSError as exc:
+            raise Fail("broker-unreachable", type(exc).__name__) from exc
+    try:
+        reply = json.loads(raw)
+    except ValueError as exc:
+        raise Fail("broker-reply") from exc
+    if not isinstance(reply, dict) or not reply.get("ok"):
+        raise Fail("broker-refused", str(reply.get("code", "?")) if isinstance(reply, dict) else "?")
+    return reply
+
+
 class TokenSource:
     """Mints, caches and renews one role's installation token. Never puts the token in output."""
 
     def __init__(self, role: str, env: dict[str, str] | None = None, transport=http, signer=sign,
-                 key: Path = KEY_PATH, now=time.time) -> None:
+                 key: Path = KEY_PATH, now=time.time, broker: Path = BROKER_SOCKET,
+                 broker_call=None) -> None:
         if role not in ROLES:
             raise Fail("unknown-role", role)
         self.role = role
@@ -189,6 +233,8 @@ class TokenSource:
         self.signer = signer
         self.key = key
         self.now = now
+        self.broker = broker
+        self.broker_call = broker_call or broker_request
         self.directory = cache_dir(env)
         self.path = self.directory / f"{role}.json"
 
@@ -212,20 +258,23 @@ class TokenSource:
             return None
         return data
 
+    def _from_broker(self) -> dict:
+        if self.role != "monitor":
+            raise Fail("broker-role", self.role)
+        reply = self.broker_call({"op": "monitor-token"}, self.broker)
+        token, expires = reply.get("token"), reply.get("expires_at", "")
+        if not isinstance(token, str) or not token or reply.get("permissions") != self.permissions:
+            raise Fail("permission-mismatch", "broker reply")
+        epoch = calendar.timegm(time.strptime(expires, "%Y-%m-%dT%H:%M:%SZ"))
+        return {"token": token, "expires_at": expires, "expires_epoch": epoch, "permissions": self.permissions}
+
     def _mint(self) -> dict:
+        if self.broker.exists():
+            return self._from_broker()
         check_key(self.key)
         jwt = app_jwt(client_id(self.env), int(self.now()), lambda data: self.signer(data, self.key))
-        status, installs = self.transport("GET", "/app/installations", jwt)
-        if status != 200 or not isinstance(installs, list):
-            raise Fail("app-auth", f"installations HTTP {status}")
-        match = [i for i in installs if i.get("account", {}).get("login") == OWNER]
-        if len(match) != 1:
-            raise Fail("installation-missing", OWNER)
-        excess = sorted(name for name, level in match[0].get("permissions", {}).items()
-                        if _LEVEL.get(level, 99) > _LEVEL.get(INSTALLATION_CEILING.get(name, ""), 0))
-        if excess:
-            raise Fail("installation-permissions-exceeded", ",".join(excess))
-        status, token = self.transport("POST", f"/app/installations/{match[0]['id']}/access_tokens", jwt,
+        installation = find_installation(jwt, self.transport)
+        status, token = self.transport("POST", f"/app/installations/{installation}/access_tokens", jwt,
                                        {"repositories": [REPOSITORY], "permissions": self.permissions})
         if status != 201 or "token" not in token:
             raise Fail("token-request", f"HTTP {status} {token.get('message', '')}")

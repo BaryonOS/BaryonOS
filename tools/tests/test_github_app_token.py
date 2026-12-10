@@ -70,7 +70,46 @@ class HelperTest(TestCase):
 
     def source(self, role="monitor", now=NOW):
         return REAL_SOURCE(role, env=self.env, transport=self.github, signer=fake_signer, key=self.key,
-                               now=lambda: now)
+                               now=lambda: now, broker=self.runtime / "absent.sock")
+
+    def broker_source(self, reply, role="monitor"):
+        sock = self.runtime / "broker.sock"
+        sock.touch()
+        self.broker_calls = []
+
+        def call(request, path):
+            self.broker_calls.append((request, path))
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        return REAL_SOURCE(role, env=self.env, transport=self.github, signer=fake_signer, key=self.key,
+                               now=lambda: NOW, broker=sock, broker_call=call)
+
+    def test_broker_supplies_monitor_token_without_key(self):
+        self.key.unlink()
+        reply = {"ok": True, "token": SECRET, "expires_at": "2027-01-15T08:30:00Z",
+                 "permissions": dict(gat.ROLES["monitor"])}
+        self.assertEqual(self.broker_source(reply).token(), SECRET)
+        self.assertEqual(self.broker_calls[0][0], {"op": "monitor-token"})
+        self.assertEqual(self.github.calls, [])
+
+    def test_broker_reply_with_other_permissions_is_refused(self):
+        reply = {"ok": True, "token": SECRET, "expires_at": "2027-01-15T08:30:00Z",
+                 "permissions": {"issues": "write", "metadata": "read"}}
+        with self.assertRaises(gat.Fail) as ctx:
+            self.broker_source(reply).token()
+        self.assertEqual(ctx.exception.code, "permission-mismatch")
+
+    def test_broker_refusal_has_no_key_fallback(self):
+        with self.assertRaises(gat.Fail) as ctx:
+            self.broker_source(gat.Fail("broker-refused", "uid")).token()
+        self.assertEqual(ctx.exception.code, "broker-refused")
+        self.assertEqual(self.github.calls, [])
+
+    def test_broker_request_fails_closed_without_socket(self):
+        with self.assertRaises(gat.Fail) as ctx:
+            gat.broker_request({"op": "status"}, self.runtime / "absent.sock", timeout=1)
+        self.assertEqual(ctx.exception.code, "broker-unreachable")
 
     def test_unknown_role_is_refused(self):
         with self.assertRaises(gat.Fail) as ctx:
