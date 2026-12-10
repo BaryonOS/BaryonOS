@@ -569,9 +569,9 @@ fn step(s: &mut State) -> bool {
                 links() == 0 && store().link.is_none() && store().registry.grants() == 0,
                 b"FINAL_LINKS",
             );
-            if !release(s) {
-                return false;
-            }
+            // Every probe is dead, so no kernel entry polls again: finish the
+            // chunked release (about 2 * PAGES / RESERVE_CHUNK bounded steps) here.
+            while !release(s) {}
             finish(s)
         }
         _ => fail(b"STAGE"),
