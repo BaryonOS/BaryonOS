@@ -94,7 +94,7 @@ struct Runtime {
         feature = "native-window-session-probe",
         feature = "native-session-route"
     ))]
-    compositor_activity: [u64; 12],
+    compositor_activity: [u64; 13],
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route"
@@ -148,7 +148,7 @@ static mut RUNTIME: Runtime = Runtime {
         feature = "native-window-session-probe",
         feature = "native-session-route"
     ))]
-    compositor_activity: [u64::MAX; 12],
+    compositor_activity: [u64::MAX; 13],
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route"
@@ -680,7 +680,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         runtime().app_generations = [u64::MAX; 2];
         runtime().compositor_commits = u64::MAX;
         runtime().compositor_sample_tick = u64::MAX;
-        runtime().compositor_activity = [u64::MAX; 12];
+        runtime().compositor_activity = [u64::MAX; 13];
     }
     runtime().restarts = r
         .restarts
@@ -879,6 +879,8 @@ fn snapshots(s: &State) {
             word(s, COMP, 512),
             word(s, COMP, 520),
             word(s, COMP, 528),
+            // #589: observational leaf-retirement mask (bit per app leaf).
+            word(s, COMP, 536),
         ];
         let previous = *runtime();
         if previous.compositor_sample_tick == u64::MAX
@@ -907,6 +909,7 @@ fn snapshots(s: &State) {
                 (512, b"WINDOW:COMPOSITOR:BUTTONS:"),
                 (520, b"WINDOW:COMPOSITOR:SHELL:"),
                 (528, b"WINDOW:COMPOSITOR:SHELL_READY:"),
+                (536, b"WINDOW:COMPOSITOR:RETIRED:"),
             ] {
                 print_number(label, word(s, COMP, at));
             }
