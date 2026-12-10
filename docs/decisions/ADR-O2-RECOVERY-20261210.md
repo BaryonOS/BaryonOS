@@ -3,6 +3,8 @@
 **Status:** proposed. B decides the security architecture under the project
 owner's binding decision of 10 December 2026, relayed by the PR guard in
 [#503 issuecomment-7581977801](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7581977801).
+Owner decision 10 of the same day ([#503 issuecomment-7582382848](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7582382848))
+confirms TPM 2.0 as the intended production backend; item 8 applies it.
 The interfaces need a boundary GO from K (kernel), R (update and recovery
 process), S (storage), U (recovery interface) and H (TPM codec). J reviews the
 record only. Scope: QEMU with swtpm. No change to any physical TPM, firmware
@@ -30,7 +32,7 @@ fail-closed behaviour and no escrow.
 **Decision:** two protectors of `U` (TPM and recovery key). Re-sealing goes
 through `PolicyAuthorize` with a device-local policy authority key that only a
 holder of `U` can use. Approvals are bounded by a TPM NV epoch counter and are
-given only to trust states that pass the verification of item 3. Items 1–7
+given only to trust states that pass the verification of item 3. Items 1–8
 set out the details.
 
 **1. Two protectors of the same `U`.** `U` is generated once at enrolment from
@@ -112,8 +114,9 @@ provide atomic multi-record writes. A transition from approved state `S_k` to
 
 1. At an unlock in `S_k`, while it holds `U` and before `SUPPLY_SECRET`, the
    auth service verifies the staged TSS. It signs `A_k+1` = (`S_k+1`, counter
-   at most `k+1`) and commits a generation that holds `A_k` and `A_k+1`. A
-   crash before the commit leaves `S_k` unchanged.
+   at most `k+1`) and hands the record to init, which commits a generation
+   that holds `A_k` and `A_k+1` (item 6). A crash before the commit leaves
+   `S_k` unchanged.
 2. R applies the firmware variable update only after that commit is durable.
 3. The first successful unseal in `S_k+1` increments the counter to `k+1`.
    This revokes `A_k`. A later commit removes `A_k`. A crash between the
@@ -136,6 +139,18 @@ recovery path opens `U`.
   separate random 64-bit public recovery-key ID. The installer commits the
   recovery protector only after the user has re-entered the complete key. A
   mismatch commits nothing.
+- **Presentation (U conditions, accepted).** `RK` is shown only on a trusted
+  compositor surface: no copy button and no clipboard, excluded from capture
+  (FR-A09) and from the switcher preview, and wiped after the commit. The
+  public recovery-key ID is shown at installation and again in the recovery
+  environment. In v1 the user writes the key on a recovery card; this step
+  cannot be skipped. Re-entry uses eight group fields or one field that
+  ignores separators, with Crockford normalisation; a mismatch names the
+  group, locally only, so it is no oracle. Screen-reader output is available
+  on demand only, through the assist broker, and is never logged. Unlock
+  failure and recovery screens show visible waiting and a plain-language
+  rollback refusal; NAS re-pairing is shown as the next step and never done
+  automatically.
 - **Recovery protector `O2RCV01`.** `key = HKDF-SHA256(salt = 32 random
   bytes, IKM = RK, info = "baryon-o2-recovery-v1" || account id u64 LE ||
   recovery-key ID)`. `U` is sealed with XChaCha20-Poly1305
@@ -180,6 +195,33 @@ record is at most 1 KiB. Before UNLOCK, auth and recovery may only read.
 Writes come only from the enrolment, approval, secret-change and recovery
 paths.
 
+S conditions (S-ADR [#1056](https://github.com/BaryonOS/BaryonOS/pull/1056),
+accepted): domain 2 keeps no history, because the current and pending copies
+already hold the previous generation. It has a reserved pool of 12 chunks (8
+committed plus 4 for the copy-on-write replacements of one commit), so
+`CHUNKS` grows from 64 to 76 and there is no spare record (`PER_DOMAIN = 8`).
+Init is the only writer, after T5f-2; the auth service and the recovery
+image hand finished records to init. Before UNLOCK, T5f-1 widens read-only to
+domains 1 and 2. Every generation commit holds at most `TRANSACT_MAX = 4`
+records:
+
+| Step | Records in one domain-2 commit |
+|---|---|
+| Item 4, step 1 (approval of `S_k+1`) | `O2APPR01` (1) |
+| Item 4, step 3 (removal of `A_k`, epoch `k+1`) | `O2APPR01`, `O2STATE01` (2) |
+| Item 4, step 4 (abandoned transition) | `O2APPR01`, `O2STATE01` (2) |
+| Secret change | `O2SEAL02`, `O2APPR01`, `O2STATE01` (3); the old blob is removed in a later commit (at most 2) |
+| Recovery re-enrolment on a new TPM | `O2STATE01`, `O2SEAL02`, `O2APPR01` (3); `O2RCV01` unchanged |
+| `RK` replacement | new `O2RCV01`, `O2STATE01` (2); the old protector is removed in a later commit (at most 2) |
+| `RK` revocation (rotation of `U`) | all four records (4) |
+
+The rotation of `U` also re-exports the domain-1 state, which is a separate
+one-domain commit. Its order (new protectors as pending copies, then the
+domain-1 re-export, then promotion, so that at every point one committed
+protector set opens the committed domain-1 state) is fixed in the host-core
+draft and checked with S against the pending-copy semantics before it is
+implemented.
+
 **7. Kernel capability (K).** The kernel-composed O2 capability of the AUTH
 slot gains `APPROVE` (`Sign` with the PAK over a 32-byte digest, using an
 authValue derived from `U`), `EPOCH_READ` and `EPOCH_ADVANCE`. The ENROL right
@@ -188,6 +230,35 @@ the `PolicyAuthorize` sequence of item 2. The recovery principal gets the same
 capability with ENROL. No other principal gets any part of it. There is no
 hierarchy change, no clear, no PCR extend and no NV write other than the
 epoch increment.
+
+**8. TPM 2.0 as the production backend (owner decision 10).** The project
+owner confirmed TPM 2.0 as the intended production backend of the TPM
+protector ([#503 issuecomment-7582382848](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7582382848)). This answers U20 of
+B03-REL05-TRIAL-BOOT-TPM.md. The decision covers the recovery mechanism of
+items 1 and 5 and the automatic re-sealing on authorized updates of items
+2–4. It binds the following:
+
+- **No software fallback.** Without a working TPM 2.0 there is no TPM
+  protector and no substitute for one. `U` is never derived from the user
+  secret alone, never stored under a key held outside the TPM, and never
+  sealed in firmware variables, a file or a software TPM on the device. A
+  TPM is unavailable when it is absent, does not complete `TPM2_Startup` and
+  `TPM2_SelfTest`, reports failure mode (`TPM_RC_FAILURE`), times out at its
+  interface, or returns responses that fail the codec's checks.
+- **Behaviour when unavailable.** Enrolment halts before any protector is
+  committed and reports that the device has no supported TPM 2.0. On an
+  enrolled device, unlock returns UNAVAILABLE, counts no user failure and
+  offers recovery. Recovery keeps the options of item 5: a valid `RK` in the
+  trusted recovery environment re-enrols on a working TPM 2.0. It never
+  creates a protector without one.
+- **Hardware security conditions stay.** Secure Boot enforcing, the binding
+  to PCR 7 and PCR 13, a monotonic `dbx` and version floor,
+  dictionary-attack protection of the user secret, and salted sessions on
+  hardware (item 8 of the O2 decision) are not relaxed for any device,
+  backend or profile.
+- **Test scope.** Native evidence stays QEMU with swtpm. The decision permits
+  no test on the project owner's physical TPM. Physical-TPM evidence needs a
+  separately approved hardware package.
 
 ## Verification (QEMU and swtpm; owner item 4)
 
@@ -203,6 +274,8 @@ epoch increment.
 | Power loss after each transition step (1–4 of item 4) | One of the two states still unlocks; never neither, except through recovery |
 | TPM replacement (new swtpm state) and motherboard replacement (new swtpm and VARS) | `Load` fails; recovery with `RK` re-enrols; unlock works afterwards |
 | Valid, invalid (check value), wrong (AEAD) and revoked `RK` | Only a valid, current `RK` opens `U`; no oracle beyond pass/fail; 2-second delay |
+| No TPM 2.0 at enrolment (no swtpm device) | Enrolment halts before any commit; no protector; no software-derived `U` |
+| TPM unavailable on an enrolled device (swtpm stopped; failure-mode or malformed responses injected through the TPM trait) | UNAVAILABLE, no user failure counted, no fallback; recovery offered; re-enrolment only on a working TPM |
 | Canary | `U`, `RK` and the user secret never appear in serial output, logs or evidence |
 
 Cases that need Secure Boot enforcing run on the B04-pinned secboot OVMF pair.
@@ -218,8 +291,12 @@ separate runner profile or are reported as not established.
   step. Draft Sat 12 Dec 18:00Z.
 - **H:** codec for `PolicyAuthorize`, `VerifySignature`, `Sign`, `PolicyNV`,
   `PolicySecret`, `PolicyCommandCode`, `NV_DefineSpace` (counter),
-  `NV_Increment` and `NV_Read`, after the O2 codec targets of 10–11 Dec. ETA
-  requested.
+  `NV_Increment` and `NV_Read`. Most NV and policy commands already exist in
+  `drivers/tpm-crb/src/codec.rs`; new are `PolicyAuthorize`,
+  `VerifySignature`, `Sign` with an unrestricted P-256 key and `PolicyNV`
+  with `TPM_EO_UNSIGNED_LE`. Targets, not commitments: host codec and tests
+  Fri 11 Dec 12:00Z, swtpm round trip Fri 16:00Z. B gives H the exact
+  interfaces before Fri 11 Dec 06:00Z.
 - **K:** capability extension of item 7. It starts about one working day after
   H's codec head, as for the O2 kernel side.
 - **R:** the TSS section and the `trust-state` role in update-core; ordering of
@@ -227,7 +304,7 @@ separate runner profile or are reported as not established.
   `P_RECOVERY`.
 - **S:** domain-2 records and quota of item 6 in the S-ADR that B reviews.
 - **U:** `RK` display and full re-entry at installation; unlock-failure texts;
-  recovery-environment screens.
+  recovery-environment screens (UX spec Mon 14 Dec 15:00Z).
 
 Not in C6: the extension needs H, K and R work that cannot land safely before
 the C6 cut-off. On C6, FR-S02 keeps `TEST_SECRET`, labelled as such, and the
@@ -235,8 +312,9 @@ FR-S02 row stays open (#503 issuecomment-7552679020).
 
 **Open items (registered, not decided here):** defining the counter and the
 PAK in HAUTH profiles, where the OS has no ownerAuth (the loader phase, H and
-K); detecting a complete disk rollback after a TPM replacement, which needs
-the rollback anchor of ENCRYPTED-OBJECT-STORAGE.md §9; salted sessions on
+K; the question is with the project owner through the PR guard, and item 2
+follows the answer); detecting a complete disk rollback after a TPM
+replacement, which needs the rollback anchor of ENCRYPTED-OBJECT-STORAGE.md §9; salted sessions on
 hardware (item 8 of the O2 decision); the PCR 7 event variance of real
 firmware (H). None of these may be implemented by weakening the rules above.
 
