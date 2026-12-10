@@ -265,6 +265,25 @@ impl App {
         u32::from(self.geometry.assigned.height) / self.scale
     }
 
+    fn logical_width(&self) -> u32 {
+        u32::from(self.geometry.assigned.width) / self.scale
+    }
+
+    /// Body-text lines wrapped to the window width, in display order.
+    fn wrapped(&self, lines: &[&'static str], emit: &mut impl FnMut(&'static str)) {
+        let font = Font::new(Size::Body, Weight::Regular, self.scale == 2);
+        let width = (self.logical_width() - 2 * PAD) * self.scale;
+        for line in lines {
+            wrap(line, font, width, emit);
+        }
+    }
+
+    fn wrapped_count(&self, lines: &[&'static str]) -> usize {
+        let mut count = 0;
+        self.wrapped(lines, &mut |_| count += 1);
+        count
+    }
+
     /// Lines that fit between `top` and the footer.
     fn fit(&self, top: u32) -> usize {
         (self.logical_height().saturating_sub(FOOTER + top) / LINE).max(1) as usize
@@ -272,7 +291,7 @@ impl App {
 
     fn rows(&self) -> usize {
         match (self.tab, self.open) {
-            (Tab::Help, true) => TOPICS[self.topic].lines.len(),
+            (Tab::Help, true) => self.wrapped_count(TOPICS[self.topic].lines),
             (Tab::Diagnostics, _) => self.entries().count(),
             (Tab::Help, false) => 0,
         }
@@ -592,7 +611,7 @@ impl App {
                     Weight::Semibold,
                     palette.text,
                 );
-                self.lines(p, TOPIC_BODY, topic.lines.iter().copied(), palette.text);
+                self.lines(p, TOPIC_BODY, topic.lines, palette.text);
             }
             (Tab::Diagnostics, _) => self.diagnostics(p, width, palette),
         }
@@ -600,9 +619,9 @@ impl App {
         p.fill(0, footer, width, FOOTER, palette.surface);
         p.fill(0, footer, width, 1, theme::DIVIDER);
         let hint = match (self.tab, self.open) {
-            (Tab::Help, false) => "Pijltoetsen kiezen · Enter openen · Tab Diagnose",
-            (Tab::Help, true) => "Pijltoetsen scrollen · Esc terug · Tab Diagnose",
-            (Tab::Diagnostics, _) => "Pijltoetsen scrollen · Tab Hulp",
+            (Tab::Help, false) => "Enter openen · Tab Diagnose",
+            (Tab::Help, true) => "Esc terug · Tab Diagnose",
+            (Tab::Diagnostics, _) => "Tab Hulp · F1 Hulp",
         };
         p.text(
             PAD,
@@ -614,27 +633,20 @@ impl App {
         );
     }
 
-    fn lines<'a>(
-        &self,
-        p: &mut Paint<'_>,
-        top: u32,
-        lines: impl Iterator<Item = &'a str>,
-        color: u32,
-    ) {
-        for (row, line) in lines.skip(self.scroll).take(self.fit(top)).enumerate() {
-            p.text(
-                PAD,
-                top + row as u32 * LINE,
-                line,
-                Size::Body,
-                Weight::Regular,
-                color,
-            );
-        }
+    fn lines(&self, p: &mut Paint<'_>, top: u32, lines: &[&'static str], color: u32) {
+        let (first, count) = (self.scroll, self.fit(top));
+        let mut row = 0;
+        self.wrapped(lines, &mut |line| {
+            if (first..first + count).contains(&row) {
+                let y = top + (row - first) as u32 * LINE;
+                p.text(PAD, y, line, Size::Body, Weight::Regular, color);
+            }
+            row += 1;
+        });
     }
 
     fn diagnostics(&self, p: &mut Paint<'_>, width: u32, palette: Palette) {
-        let (title, lines): (&str, &[&str]) = match self.source {
+        let (title, lines): (&str, &'static [&'static str]) = match self.source {
             Source::NotGranted => (
                 "Geen diagnosebron toegekend",
                 &[
@@ -718,7 +730,42 @@ impl App {
             Weight::Semibold,
             palette.text,
         );
-        self.lines(p, CONTENT + 2 * LINE, lines.iter().copied(), palette.text);
+        self.lines(p, CONTENT + 2 * LINE, lines, palette.text);
+    }
+}
+
+/// Greedy word wrap of `line` into pieces at most `width` physical pixels
+/// wide; a word wider than `width` is broken between characters.
+// shortcut: re-wraps on every call (once per tile); cache the break points per
+// frame if wrapping shows up in native frame timings.
+fn wrap(line: &'static str, font: Font, width: u32, emit: &mut impl FnMut(&'static str)) {
+    let mut rest = line;
+    if rest.is_empty() {
+        return emit(rest);
+    }
+    while !rest.is_empty() {
+        if font.measure(rest) <= width {
+            return emit(rest);
+        }
+        let mut cut = None;
+        for (at, _) in rest.match_indices(' ').filter(|(at, _)| *at > 0) {
+            if font.measure(&rest[..at]) > width {
+                break;
+            }
+            cut = Some(at);
+        }
+        let cut = cut.unwrap_or_else(|| {
+            let mut end = rest.chars().next().map_or(rest.len(), char::len_utf8);
+            for (at, ch) in rest.char_indices().skip(1) {
+                if font.measure(&rest[..at + ch.len_utf8()]) > width {
+                    break;
+                }
+                end = at + ch.len_utf8();
+            }
+            end
+        });
+        emit(&rest[..cut]);
+        rest = rest[cut..].trim_start_matches(' ');
     }
 }
 
@@ -773,6 +820,36 @@ impl Paint<'_> {
         // Skip glyph work for lines outside this tile.
         if bounds.intersects(self.canvas.bounds()) {
             self.canvas.text(bounds.x, bounds.y, text, font, color);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use super::*;
+
+    #[test]
+    fn wrapping_fits_the_width_and_keeps_every_word() {
+        for double in [false, true] {
+            let font = Font::new(Size::Body, Weight::Regular, double);
+            for width in [40, 120, 272, 600] {
+                for topic in TOPICS {
+                    for line in topic.lines {
+                        let mut joined = std::string::String::new();
+                        wrap(line, font, width, &mut |piece| {
+                            assert!(
+                                font.measure(piece) <= width || piece.chars().count() == 1,
+                                "{piece:?} at {width}"
+                            );
+                            joined.push_str(piece);
+                        });
+                        // Nothing lost or reordered; only break spaces are dropped.
+                        let squeeze = |text: &str| text.replace(' ', "");
+                        assert_eq!(squeeze(&joined), squeeze(line));
+                    }
+                }
+            }
         }
     }
 }
