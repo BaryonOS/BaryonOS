@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a11-a12-storage-rule-r1-r3",
+  "task": "FR-A11/FR-A12: P's storage rule R1-R3 for installed apps (#592 c7581342415) as host tests in sdk/app-management and a section in A02-NATIVE-INSTALLER.md",
+  "previous_score": 46,
+  "criteria": [
+    "A01",
+    "A02",
+    "A03"
+  ],
+  "summary": "46/100 unchanged; no criterion is claimed. Two host tests encode P's rule: on a medium larger than the installer layout, every sector past the range stays byte-identical (SHA-256) after format, after install, update and remove, in every power-cut image of that scenario and after recovery, and no unflushed write lies outside the range (R1/R2); a REMOVE request carries no data-erase option, because every reserved byte, an extra byte and an attached capability are refused (R3). A02-NATIVE-INSTALLER.md section 2.1 records R1-R6 and the evidence. Host evidence: cargo test, clippy -D warnings and fmt on 1.100.0 for sdk/app-management, exit 0. No native installer service, no QEMU install/update/remove case and no document-volume image hash on native exist yet (A02 S2/S3 need K's scoped second TEST disk); R4-R6 remain open."
+}

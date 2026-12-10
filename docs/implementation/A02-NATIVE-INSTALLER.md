@@ -57,6 +57,19 @@ document only names the seams where it meets them.
    to `caller`, `request_id` and the service epoch, as the host model already
    requires.
 
+### 2.1 Storage rule for installed apps (P, #592 c7581342415)
+
+P's rule for FR-A11/FR-A12 adds no storage format. R1–R3 apply to the Friday
+candidate; R4–R6 are the target rule for the first app with private data and
+remain open.
+
+| Rule | Content | Evidence today |
+|---|---|---|
+| R1 | Package artifacts and the catalogue live only in the installer's own sector range (option B). They never go in the document volume, and `services/volume` gets no new domain. | Host: `block::tests::sectors_past_the_installer_range_stay_byte_identical` |
+| R2 | Install, update and remove touch only installer-owned sectors. User documents stay byte-identical; the native check is the document-volume image hash before and after (`remove` case, section 6). | Host: the same test hashes every sector past the range after format, after install–update–remove, in every power-cut image and after recovery. Native: not run (S2/S3 open) |
+| R3 | An installed app gets no persistent private-data grant, so there is no app data to place. Remove means package plus catalogue entry, nothing more. No "also delete app data" option exists while no app data exists. | Host: `protocol::tests::remove_carries_no_data_erase_option` (every reserved byte, an extra byte and an attached capability are refused). No UI offers such an option |
+| R4–R6 | Keep data on remove by default, erase only by an explicit choice in S's trusted dialog as a separate transaction after the remove commit; update keeps data under the same app identity, with old task rights revoked; data under the user's key. | Open: design and host model by P; no native erase path before the Friday candidate |
+
 ## 3. Options for the persistent medium
 
 | Option | Summary | Verdict |
