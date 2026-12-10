@@ -162,6 +162,18 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 544 | 0 | 0 | blob SEND to the recovery principal | 0 |
 | 552 | 0 | 0 | 0 (no separate blob RECV) | 0 |
 | 560 | 0 | 0 | recovery principal PID | 0 |
+| 576 | 0 | 0 | KEY1 replies accepted on the shared RECV (step 3b) | 0 |
+| 584 | 0 | 0 | shared-RECV drops: unknown sender | 0 |
+| 592 | 0 | 0 | shared-RECV drops: wrong shape (tag, length or caps) | 0 |
+| 600 | 0 | 0 | shared-RECV drops: extra blob for one custody operation | 0 |
+| 608 | 0 | 0 | shared-RECV drops: stale reply | 0 |
+
+The guest writes words 576–608; the kernel only reads them. Where the guest
+runs the main flow (normal, recover, repair, revoke repair and the screen
+stages) it sends one KEY1 STATUS and receives the reply through the shared
+RECV demux, which accepts only the kernel-recorded sender PID and the expected
+shape. At the guest exit the kernel requires words 576–608 to be
+`[1, 0, 0, 0, 0]` in those stages and all zero elsewhere (`KEY1_DEMUX`).
 
 The recovery principal sets word 40 to 5 once its four handles are checked,
 then waits; it never exits. The queue-only Key Service uses its own unmodified
