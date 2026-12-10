@@ -222,10 +222,12 @@ default focus.
   'Herstelcode intrekken'." Actions: "Vervangen", "Herstelcode intrekken",
   "Annuleren".
 - "Herstelcode intrekken" shows: "Na het intrekken werkt de oude code niet
-  meer op dit apparaat, en alles wat daarna wordt opgeslagen is alleen met de
-  nieuwe code te openen. Een oudere kopie van je schijf of een back-up blijft
-  met de oude code leesbaar. Vernietig die kopieën." Actions: "Intrekken",
-  "Annuleren".
+  meer op dit apparaat. Een oudere kopie van je schijf of een back-up blijft
+  met de oude code leesbaar. Zolang zo'n kopie bestaat, beschermt intrekken je
+  gegevens niet volledig: vernietig die kopieën." Actions: "Intrekken",
+  "Annuleren". (Re-export keeps the existing keys, so data written later under
+  them stays readable with the old code and an old copy; revoking protects
+  only keys created afterwards.)
 - Both continue through I1–I3 (new code, writing it down, full re-entry,
   commit) with the code-ID of the new code.
 - No text in this flow claims that revoking makes old copies or backups safe.
@@ -285,7 +287,8 @@ Host tests:
    below the floor, a shrunken `dbx`, a TSS below the high-water mark, no
    current mark or an authority outside the permitted digest.
 7. No R3 string claims that old copies or backups stop opening after a
-   replacement or a revocation.
+   replacement or a revocation, or that data saved after a revocation opens
+   only with the new code.
 8. No non-TEST build contains or can reach the fixed TEST code, and a
    non-TEST recovery environment refuses a record with the TEST marker.
 
