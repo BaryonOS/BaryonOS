@@ -48,6 +48,8 @@ native-acpi-s5 = ["milestone-m2", "dep:nieuw-os-acpi-power"]
 test-acpi-s5-corrupt-dsdt = ["native-acpi-s5"]
 # Internal: the shared S3 wake path; selected only through the profiles below.
 acpi-s3-core = ["dep:nieuw-os-acpi-power"]
+# S5 plan for the product window session, which has no isa-debug-exit device (R #995).
+acpi-s5-core = ["dep:nieuw-os-acpi-power"]
 # H05 step: IF0 M2 profile that suspends to RAM (ACPI S3) and resumes through
 # its own real-mode wake page, three validated cycles, then the normal exit.
 native-acpi-s3 = ["milestone-m2", "acpi-s3-core"]
@@ -125,7 +127,7 @@ native-display-probe = ["display-input"]
 native-system-display-input = ["native-system", "display-input"]
 native-system-materiaal = ["native-system-display-input", "ipc-wait"]
 native-system-session-preview = ["native-system-materiaal"]
-native-window-session = ["native-system-materiaal"]
+native-window-session = ["native-system-materiaal", "acpi-s5-core", "native-system-clock"]
 native-window-session-probe = ["native-window-session"]
 # FR-N01 Friday candidate (#529): the window session plus a ninth slot that runs
 # the ring-3 network service in its resident DHCP profile (manifest word 176 = 3)
@@ -257,6 +259,9 @@ test-task-grant-volume-ask-unowned = ["test-task-grant-volume-ask"]
 # N9 (#536): the plain volume profile with the helper bound to the owner's
 # session (same user, other PID); every helper request is still denied.
 test-task-grant-volume-helper-same-session = ["native-task-grant-volume"]
+# N9 ask (B n1, #536): the ask profile with the helper bound to the owner's
+# session; its OP_ASK on the owner's granted object is never a zero-prompt OK.
+test-task-grant-volume-ask-helper-same-session = ["test-task-grant-volume-ask"]
 # A03 KS (#536; B I1-I8 c7390334175): the non-ask volume profile plus a
 # labelled TEST session service in slot 5, the single SESSION_ISSUE holder.
 # Each case is one gated build (tools/build.py), never in a product list.
@@ -428,6 +433,9 @@ test-net-service-slirp-link = ["test-net-service-slirp", "test-net-service-link"
 # N04: the revoke manifest plus a full listener sweep at two quiescent points;
 # idle processes use the existing bounded wait ABI. The revoke case is unchanged.
 test-net-service-port-sweep = ["test-net-service-revoke", "ipc-wait"]
+# N04 item 4: app B's slot is held for a helper; the TEST policy subgrants it one
+# of app A's TCP ports, then revokes app A and the cascade closes the helper.
+test-net-service-subgrant = ["test-net-service-revoke"]
 test-system-tcp-recover = ["native-system-tcp", "test-system-recover"]
 # B01 entropy broker + Key Service profile: virtio-rng broker, two services, one app.
 native-keyring = ["milestone-m4", "dep:virtio-rng-driver"]
@@ -455,6 +463,7 @@ test-m3-exit = ["milestone-m3"]
 test-m3-b-exit = ["milestone-m3"]
 test-m3-invalid-rsp = ["milestone-m3"]
 test-m3-idle = ["milestone-m3"]
+test-m3-syscall-spin = ["milestone-m3"]
 test-m3-large-image = ["milestone-m3"]
 milestone-m4 = ["milestone-m3"]
 test-m4-copy = ["milestone-m4"]

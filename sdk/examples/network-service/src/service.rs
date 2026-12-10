@@ -574,6 +574,20 @@ fn run() -> ! {
         )
     }
     .unwrap_or_else(|_| fail(9));
+    // Trusted manifest word only: the N04 subgrant profile holds slot 1
+    // ungranted until the policy authority subgrants it (ADR-NET-ISSUER 2A).
+    let subgrant = match support::word(216) {
+        0 => false,
+        1 if control.is_some() => true,
+        _ => fail(43),
+    };
+    if subgrant
+        && !service
+            .hold_for_subgrant(1, now())
+            .unwrap_or_else(|_| fail(43))
+    {
+        fail(43)
+    }
     if dhcp && !watch {
         // Startup link notification only; link control is out of this profile.
         service.link_up(now()).unwrap_or_else(|_| fail(38));
@@ -595,6 +609,7 @@ fn run() -> ! {
     let mut disabled = [false; 2];
     let mut drain = false;
     let mut revoked_at = 0;
+    let mut subgranted_at = 0;
     support::put(LIVE_SOCKETS, service.live_sockets());
     support::put(400, 1);
     loop {
@@ -648,7 +663,7 @@ fn run() -> ! {
                     // endpoint may stop the service or withdraw an app grant.
                     if message.sender() != pid
                         || message.tag() != CONTROL
-                        || !matches!(p.len(), 16 | 24)
+                        || !matches!(p.len(), 16 | 24 | 40)
                         || word(8) != epoch
                     {
                         fail(18)
@@ -668,6 +683,24 @@ fn run() -> ! {
                             let handled = now();
                             service.revoke(slot, handled).unwrap_or_else(|_| fail(31));
                             revoked_at = handled.max(1);
+                        }
+                        (b"NETSUB01", 40) if subgrant => {
+                            let slot = |at| {
+                                usize::try_from(word(at))
+                                    .ok()
+                                    .filter(|slot| *slot < 2)
+                                    .unwrap_or_else(|| fail(18))
+                            };
+                            let (parent, child) = (slot(16), slot(24));
+                            let port = u16::try_from(word(32)).unwrap_or_else(|_| fail(18));
+                            let handled = now();
+                            // A refused subgrant leaves the child held: Access only.
+                            if service
+                                .subgrant(parent, child, port, handled)
+                                .unwrap_or_else(|_| fail(44))
+                            {
+                                subgranted_at = handled.max(1);
+                            }
                         }
                         _ => fail(18),
                     }
@@ -760,6 +793,7 @@ fn run() -> ! {
             (536, u64::from(disabled[0]) | (u64::from(disabled[1]) << 1)),
             (544, service.revoked_mask()),
             (552, revoked_at),
+            (624, subgranted_at),
             (LIVE_SOCKETS, service.live_sockets()),
         ] {
             support::put(at, value)

@@ -30,6 +30,14 @@ const SLOTS: usize = if cfg!(feature = "native-window-session-net") {
 const APPS: [usize; 2] = [MATERIAL, CALC];
 const GROUP: [usize; 3] = [COMP, SOURCE, POLICY];
 const GROUP_IMAGE: u32 = 0x5749_4e31;
+/// INIT report word: 1 = restart after cleanup, any other value = power off.
+#[cfg(not(any(
+    feature = "native-window-session-probe",
+    feature = "native-session-route",
+    feature = "native-smp",
+    feature = "native-hid-input-probe"
+)))]
+const INIT_RESTART_INTENT: u64 = 544;
 // U03 keeps two separate read-only legs: the word-112=0 service-refusal leaf
 // and the word-112=1 client read-only mode leaf. One build is one leg.
 #[cfg(all(
@@ -69,6 +77,13 @@ struct Runtime {
     last_mask: u64,
     last_recovery: u64,
     restarts: u64,
+    #[cfg(not(any(
+        feature = "native-window-session-probe",
+        feature = "native-session-route",
+        feature = "native-smp",
+        feature = "native-hid-input-probe"
+    )))]
+    restart_intent: bool,
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
@@ -121,6 +136,13 @@ static mut RUNTIME: Runtime = Runtime {
     last_mask: u64::MAX,
     last_recovery: u64::MAX,
     restarts: 0,
+    #[cfg(not(any(
+        feature = "native-window-session-probe",
+        feature = "native-session-route",
+        feature = "native-smp",
+        feature = "native-hid-input-probe"
+    )))]
+    restart_intent: false,
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
@@ -724,6 +746,18 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
             );
             runtime().init_done = true;
             runtime().stop_tick = s.ticks;
+            // Cleanup scrubs and unmaps init's page right after this observer,
+            // so the one read of its restart intent is here; poll acts on it
+            // only after WINDOW:CLEANUP:PASS.
+            #[cfg(not(any(
+                feature = "native-window-session-probe",
+                feature = "native-session-route",
+                feature = "native-smp",
+                feature = "native-hid-input-probe"
+            )))]
+            {
+                runtime().restart_intent = word(s, INIT, INIT_RESTART_INTENT) == 1;
+            }
         }
         MATERIAL | CALC => require(s.last_event.code == 0, b"APP_EXIT"),
         COMP => {} // Only init may decide whether/when to replace this group.
@@ -781,6 +815,7 @@ fn snapshots(s: &State) {
                 (632, b"SCALE"),
                 (472, b"ERRORS"),
                 (672, b"PROBES"),
+                (680, b"BATCH_TICKS"),
             ][..],
         ),
         (
@@ -947,6 +982,46 @@ pub(super) fn poll(s: &mut State) {
                 serial::write(b"WINDOW:INIT:SNAPSHOT:END\n");
             }
         }
+        // FR-R02 readout for release verifier R: one sample per 1000 ticks of
+        // the 100 Hz PIT (10 s). Product image only, by the S5 power-off
+        // predicate below: probe gates compare exact serial transcripts.
+        if !cfg!(any(
+            feature = "native-window-session-probe",
+            feature = "native-session-route",
+            feature = "native-smp"
+        )) && r.sample_tick != u64::MAX
+            && s.ticks / 1000 != r.sample_tick / 1000
+        {
+            // Full frame-table scan once per sample; a cached counter would
+            // need a hook in every Frames allocate/release path.
+            let free = s.free_count() as u64;
+            for (slot, p) in s.processes[..s.amount].iter().enumerate() {
+                if p.status == Status::Dead {
+                    continue;
+                }
+                // Same per-process slot count that sums to WINDOW:LIVE_HANDLES.
+                let handles = m4::engine()
+                    .process_usage(p.pid)
+                    .map_or(0, |usage| usage.handles);
+                let mut line = serial::Line::new();
+                line.push(b"RES:")
+                    .decimal(s.ticks)
+                    .push(b":")
+                    .decimal(free)
+                    .push(b":")
+                    .decimal(FRAME_COUNT as u64 - free)
+                    .push(b":")
+                    .decimal(slot as u64)
+                    .push(b":")
+                    .decimal(p.pid)
+                    .push(b":")
+                    .decimal(p.cpu_ticks)
+                    .push(b":")
+                    .decimal(handles as u64)
+                    .push(b"\n");
+                serial::write(line.as_bytes());
+            }
+        }
     }
     if !r.init_done {
         return;
@@ -1048,6 +1123,23 @@ pub(super) fn poll(s: &mut State) {
     print_number(b"WINDOW:LIVE_PROCESSES:", stats.processes as u64);
     print_number(b"WINDOW:LIVE_HANDLES:", stats.handles as u64);
     serial::write(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n");
+    // Product images carry no isa-debug-exit device (R #995): power off through
+    // the validated S5 plan once every process and broker is gone. Gate profiles
+    // keep the raw-33 debug exit; a missing plan falls through to it as well.
+    #[cfg(not(any(
+        feature = "native-window-session-probe",
+        feature = "native-session-route",
+        feature = "native-smp"
+    )))]
+    {
+        // SAFETY: Terminal path on the only CPU; power::off requires IF=0 so
+        // nothing runs between its PM1 read and write.
+        unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
+        if r.restart_intent {
+            crate::m2::power::reset();
+        }
+        crate::m2::power::off();
+    }
     serial::exit(0x10)
 }
 

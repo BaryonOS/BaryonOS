@@ -341,24 +341,39 @@ fn primary_buttons_preserve_accent_and_focus_when_hovered_at_both_scales() {
             let hovered = Frame::new(state);
             let x = (button.x + button.width / 2) * factor;
             let fill_y = (button.y + button.height - 8) * factor;
-            assert_eq!(pixel(&idle, x, fill_y), design::ACCENT);
+            assert_eq!(
+                pixel(&idle, x, fill_y),
+                nieuw_os_graphics::theme::ORBITAAL_DARK.accent
+            );
             assert_eq!(
                 pixel(&hovered, x, fill_y),
-                design::ACCENT,
+                nieuw_os_graphics::theme::ORBITAAL_DARK.accent,
                 "{screen:?} loses primary fill at {scale:?}"
             );
-            assert_eq!(pixel(&idle, x, button.y * factor), design::ACCENT);
-            assert_eq!(pixel(&hovered, x, button.y * factor), design::TEXT);
+            assert_eq!(
+                pixel(&idle, x, button.y * factor),
+                nieuw_os_graphics::theme::ORBITAAL_DARK.accent
+            );
+            assert_eq!(
+                pixel(&hovered, x, button.y * factor),
+                nieuw_os_graphics::theme::ORBITAAL_DARK.text
+            );
             let focus_y = (button.y - design::FOCUS_OFFSET) * factor;
-            assert_eq!(pixel(&idle, x, focus_y), design::ACCENT);
-            assert_eq!(pixel(&hovered, x, focus_y), design::ACCENT);
+            assert_eq!(
+                pixel(&idle, x, focus_y),
+                nieuw_os_graphics::theme::ORBITAAL_DARK.accent
+            );
+            assert_eq!(
+                pixel(&hovered, x, focus_y),
+                nieuw_os_graphics::theme::ORBITAAL_DARK.accent
+            );
 
             let label_y = (button.y + 14) * factor;
             let mut foreground_pixels = 0;
             for y in label_y..label_y + 16 * factor {
                 for x in (button.x + 24) * factor..(button.x + button.width - 24) * factor {
                     let original = pixel(&idle, x, y);
-                    if original != design::ACCENT {
+                    if original != nieuw_os_graphics::theme::ORBITAAL_DARK.accent {
                         assert_eq!(pixel(&hovered, x, y), original);
                         foreground_pixels += 1;
                     }
@@ -381,8 +396,11 @@ fn disabled_primary_and_secondary_hover_keep_their_distinct_styles() {
         state.editable = false;
         let layout = Frame::new(state).layout();
         for (button, expected) in [
-            (layout.new, design::LINE),
-            (layout.refresh, design::ACCENT_SOFT),
+            (layout.new, nieuw_os_graphics::theme::ORBITAAL_DARK.border),
+            (
+                layout.refresh,
+                nieuw_os_graphics::theme::ORBITAAL_DARK.accent_soft,
+            ),
         ] {
             state.cursor = Some(((button.x + 8) * factor, (button.y + 8) * factor));
             let frame = Frame::new(state);
