@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "9aaa4f14a4eca984f120e8c176a1b029b529d5f8",
+  "assessment_basis": "parent_commit",
+  "branch": "p/nas-user-states-20261209",
+  "task": "NAS user-facing state proposal for U (Friday 11 Dec candidate, option B)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. A documentation-only proposal maps each NAS core share status and reply to its meaning for the user, with draft English and Dutch text and the copy rules U set (no restored rights, no promise about local copies, generic not-found for unknown ids, no failure claim for Unknown). It changes no protocol or behaviour and establishes no native, client or acceptance evidence.",
+  "criteria": [
+    "P01"
+  ]
+}

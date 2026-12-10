@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "999edf78e03729201c1c41f7c75a346b39412293",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "s/catalog-v2-floor-handoff",
+  "task": "S09 catalog v2 floor handoff design for activation precondition A1 (B-965-1)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Design note only: the loader hands the enforced anti-rollback floor to the kernel in a versioned BootInfo extension, the kernel validates and copies it once before ring 3 and passes it read-only to the destination service at start, and the service allows the catalog v1-to-v2 upgrade only when the floor is known and at or above the guard build. Negative-test list for boot-protocol, the service gate, kernel and QEMU. No code, test or criterion changes; S09 acceptance remains open."
+}

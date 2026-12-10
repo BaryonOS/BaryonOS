@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "612398cc09385d4d42e72ebe991e102fd75044cf",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-r4a-s3-budget-20261209",
+  "criteria": [
+    "L01"
+  ],
+  "task": "L01 R4a: design addendum (section 9 of the model-mapping design) with the derived private-memory budget for the 64 MiB cap (about 27 MiB of data at the 1,024-token bound plus image and stack), a weight pool built as a second based instance of the existing Frames allocator with a run allocator and an artifact-sized quota, an AI-only QEMU memory profile, and the R4b-R4d slice and negative-test plan. Documentation only; nothing measured natively.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. L01 remains open: R4a is a reviewed plan only; the weight pool, private cap, native Qwen inference, model download and native failure paths remain."
+}

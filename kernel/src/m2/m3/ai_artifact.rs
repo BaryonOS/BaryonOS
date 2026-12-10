@@ -32,12 +32,17 @@ use kernel_core::{ARTIFACT_QUOTA, USER_QUOTA};
 const ID: u16 = 1;
 const PAGES: usize = ARTIFACT_QUOTA;
 /// 3,071 full pages plus 8 bytes: the last page has a 4,088-byte zero tail.
-const LENGTH: u64 = (PAGES as u64 - 1) * PAGE + 8;
+pub(super) const LENGTH: u64 = (PAGES as u64 - 1) * PAGE + 8;
 const TABLES: usize = 1 + PAGES.div_ceil(512);
 const _: () = assert!(LENGTH.div_ceil(PAGE) == PAGES as u64 && LENGTH % 8 == 0);
 const _: () = assert!(PAGES > USER_QUOTA, "the artifact must exceed USER_QUOTA");
 const BASE: u64 = paging::ARTIFACT_BASE;
-const TIMEOUT_TICKS: u64 = 12_000;
+const TIMEOUT_TICKS: u64 = if cfg!(feature = "native-ai-artifact-load") {
+    // The TEST disk path performs one bounded 128-byte READ per artifact slice.
+    1_000_000
+} else {
+    12_000
+};
 
 const VERIFIER: usize = 0;
 const HOLDER: usize = 1;
@@ -142,7 +147,7 @@ const EXIT: u64 = 0x1007;
 const PATCHECK: u64 = 0x1008;
 const HASH: u64 = 0x1009;
 #[cfg(feature = "native-ai-artifact-load")]
-const FILLALL: u64 = 0x100A;
+const BLOCK_FILLALL: u64 = 0x100B;
 
 const E_INVAL: i64 = -1;
 const E_NOSYS: i64 = -2;
@@ -244,6 +249,10 @@ struct Store {
     /// counts every `Filling` refusal must leave unchanged.
     #[cfg(feature = "native-ai-artifact-load")]
     fill: (u64, u64),
+    /// Only the launched filler of generation 6 owns this non-delegable READ
+    /// capability. The exact extent excludes the image's padded tail bytes.
+    #[cfg(feature = "native-ai-artifact-load")]
+    block: u64,
     #[cfg(feature = "native-ai-artifact-load")]
     stats0: Option<capability_core::Stats>,
 }
@@ -276,6 +285,8 @@ static mut STORE: Store = Store {
     submitted: [0; 32],
     #[cfg(feature = "native-ai-artifact-load")]
     fill: (0, 0),
+    #[cfg(feature = "native-ai-artifact-load")]
+    block: 0,
     #[cfg(feature = "native-ai-artifact-load")]
     stats0: None,
 };
@@ -2286,9 +2297,67 @@ fn step(s: &mut State) -> bool {
                 respawn(s, HOLDER);
                 next_filling(s, 6);
                 store().handles[1] = grant(s, HOLDER, Right::Map).unwrap();
+                let pid = s.processes[FILLER].pid;
+                require(
+                    entry_of(pid) == Some(FILLER) && PRINCIPALS[FILLER].1 == Class::System,
+                    b"BLOCK_PRINCIPAL",
+                );
+                let block = m4::engine()
+                    .create_block_device_with_rights(
+                        pid,
+                        capability_core::BlockScope {
+                            device: 0,
+                            first_sector: ai_block::FIRST_SECTOR,
+                            sector_count: ai_block::ARTIFACT_SECTORS,
+                        },
+                        capability_core::BLOCK_READ,
+                    )
+                    .unwrap_or_else(|_| fail(b"BLOCK_GRANT"));
+                store().block = block;
+                let before = m4::engine().stats();
+                require(
+                    m4::engine()
+                        .check_block(pid, block, capability_core::BLOCK_READ)
+                        .is_ok()
+                        && m4::engine()
+                            .check_block(s.processes[PEER].pid, block, capability_core::BLOCK_READ)
+                            .is_err()
+                        && m4::engine().derive(pid, block, capability_core::BLOCK_READ)
+                            == Err(Error::Access)
+                        && m4::engine().check_delegation(pid, block, capability_core::BLOCK_READ)
+                            == Err(Error::Access)
+                        && m4::engine().stats() == before,
+                    b"BLOCK_SCOPE_RIGHTS",
+                );
+                for (slot, sector, expected) in [
+                    (PEER, 0, None),
+                    (HOLDER, 0, None),
+                    (VERIFIER, 0, None),
+                    (FILLER, ai_block::ARTIFACT_SECTORS, Some(-5)),
+                    (FILLER, u64::MAX, Some(-5)),
+                ] {
+                    let (code, value) =
+                        ai_block::syscall(s, slot, 0x40, [block, sector, 0, 128, 0, 0]);
+                    require(
+                        code < 0 && expected.is_none_or(|e| code == e) && value == 0,
+                        b"BLOCK_DENIED",
+                    );
+                }
+                let (code, value) = ai_block::syscall(s, FILLER, 0x40, [block, 0, 511, 2, 0, 0]);
+                require(
+                    code == -1 && value == 0 && m4::engine().stats() == before,
+                    b"BLOCK_BOUNDARY",
+                );
+                pass(b"BLOCK_RIGHTS_AND_RANGE");
             }
             let f = store().fill.0;
-            let Some(r) = run(s, FILLER, FILLALL, [f, OUT, READ_CHUNK, LENGTH, 0, 0]) else {
+            let block = store().block;
+            let Some(r) = run(
+                s,
+                FILLER,
+                BLOCK_FILLALL,
+                [f, block, OUT, READ_CHUNK, LENGTH, 0],
+            ) else {
                 return false;
             };
             let a = store().registry.artifact().unwrap();
@@ -2296,11 +2365,15 @@ fn step(s: &mut State) -> bool {
                 rax(r) == 0
                     && r[1] == LENGTH
                     && r[2] == LENGTH.div_ceil(READ_CHUNK)
+                    && r[3] == LENGTH.div_ceil(128)
+                    && r[4] == 2
                     && a.state() == Life::Filling
                     && a.filled() == LENGTH
                     && a.cursor() == 0,
-                b"RING3_FILL",
+                b"BLOCK_RING3_FILL",
             );
+            pass(b"BLOCK_WRITE_FLUSH_DENIED");
+            print_number(b"AIART:BLOCK_READS:", r[3]);
         }
         #[cfg(feature = "native-ai-artifact-load")]
         77 => {
@@ -2436,6 +2509,7 @@ fn finish(s: &mut State) -> ! {
             && stats.artifact_map_objects == 0
             && stats.artifact_verify_objects == 0
             && stats.artifact_fill_objects == 0
+            && stats.block_objects == 0
             && m4::engine().check_invariants(),
         b"FINAL_ENGINE",
     );
