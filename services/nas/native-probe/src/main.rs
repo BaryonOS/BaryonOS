@@ -500,7 +500,26 @@ fn named(op: Op, namespace: [u8; 32]) -> Frame {
     frame.namespace = namespace;
     frame
 }
+/// Step 3b (a2), spoof stage only: the kernel-delegated SEND on the guest's
+/// shared KEY1 RECV (administrator word 624, 0 in every other stage).
+const SPOOF_SEND: u64 = 624;
+
 fn admin(recover: bool) -> ! {
+    if support::word(SPOOF_SEND) != 0 {
+        // Before the invitation, so the message is queued ahead of the guest's
+        // KEY1 STATUS. It copies the Key Service's STATUS reply exactly, so
+        // only the kernel-stamped sender PID can make the guest drop it.
+        let mut spoof = [0u8; KEY1_SIZE];
+        spoof[0] = 0x81;
+        spoof[2..4].copy_from_slice(&14u16.to_le_bytes());
+        spoof[4..12].copy_from_slice(&1u64.to_le_bytes());
+        send(
+            SendEndpoint::from_handle(handle(SPOOF_SEND)),
+            KEY1_TAG,
+            &spoof,
+        )
+        .unwrap_or_else(|_| fail(191));
+    }
     let mut rpc = Rpc::new(56, 64, 160);
     let invitation = if recover {
         let usage = rpc.call(Frame::new(Op::UsageAt, 1), None);

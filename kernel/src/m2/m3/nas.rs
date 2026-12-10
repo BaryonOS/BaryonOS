@@ -124,6 +124,14 @@ const KEY1_FLOOD: bool = REPAIR;
 /// must refuse the KEY1 reply as stale.
 const RECOVERY_EXIT: bool = REVOKE_REPAIR;
 const RECOVERY_EXITED: u64 = 568;
+/// Step 3b (a2), K #592 addendum 15a, TEST-only: the normal flow plus one
+/// extra SEND on the guest's shared RECV, delegated to the administrator
+/// before that RECV's root closes. The administrator sends one KEY1-shaped
+/// message on it; the guest must drop it as an unknown sender and still accept
+/// the Key Service's reply. Only this feature changes the custody holder set.
+const SPOOF: bool = cfg!(feature = "test-system-nas-key1-spoof");
+/// Administrator startup word: the spoof SEND, 0 in every other stage.
+const SPOOF_SEND_WORD: u64 = 624;
 /// Recovery principal word 40 while it waits on its blob channel.
 const RECOVERY_WAITING: u64 = 5;
 /// Key Service evidence words (its own layout): state (1 = Ready) and the
@@ -209,6 +217,7 @@ const _: () = assert!(
         + OVERVIEW as u8
         + OVERVIEW_UNBOUND as u8
         + INVITE_REFUSAL as u8
+        + SPOOF as u8
         <= 1,
     "each NAS stage feature excludes every other NAS stage feature"
 );
@@ -425,6 +434,8 @@ struct Evidence {
     session: [u64; 2],
     /// Set only at the end of `refusal`; a refusal case PASS requires it.
     refused: bool,
+    /// Spoof stage: the administrator's injected SEND, revoked at its exit.
+    spoof: u64,
 }
 static mut EVIDENCE: Evidence = Evidence {
     roles: [None; 5],
@@ -432,6 +443,7 @@ static mut EVIDENCE: Evidence = Evidence {
     repaired: 0,
     session: [0; 2],
     refused: false,
+    spoof: 0,
 };
 fn evidence() -> &'static mut Evidence {
     // SAFETY: KERNEL held, interrupts disabled; borrow ends before scheduling.
@@ -575,13 +587,22 @@ pub(super) fn manifest(s: &mut State) {
     // Service and the recovery principal, so the guest demultiplexes on the
     // kernel-stamped sender PID (words 536/560) and message shape.
     let (key_app, guest_key) = channel(e, keys, guest);
-    let (guest_key_reply, key_reply, recovery_blob_send) = {
+    let (guest_key_reply, key_reply, recovery_blob_send, spoof_send) = {
         let root = e.create_endpoint(guest).unwrap();
         let receive = e.derive(guest, root, RECV).unwrap();
         let keys_send = e.bootstrap_delegate(guest, root, keys, SEND).unwrap();
         let recovery_send = e.bootstrap_delegate(guest, root, recovery, SEND).unwrap();
+        // (a2) conditions 3 and 5: the labelled injection, keyed on the
+        // administrator's slot and launch PID, before the custody check.
+        let spoof = if SPOOF {
+            let spoof = e.bootstrap_delegate(guest, root, admin, SEND).unwrap();
+            serial::write(b"NAS:INJECT:KEY1_SPOOF:PASS\n");
+            spoof
+        } else {
+            0
+        };
         e.close(guest, root).unwrap();
-        (receive, keys_send, recovery_send)
+        (receive, keys_send, recovery_send, spoof)
     };
     let key_unused = {
         let root = e.create_endpoint(keys).unwrap();
@@ -686,6 +707,10 @@ pub(super) fn manifest(s: &mut State) {
             );
         }
     }
+    if SPOOF {
+        put(s, ADMIN, SPOOF_SEND_WORD, spoof_send);
+        evidence().spoof = spoof_send;
+    }
     for (slot, role, send, reply, coord_send, coord_recv, peer) in [
         (
             ADMIN,
@@ -720,7 +745,12 @@ pub(super) fn manifest(s: &mut State) {
         ] {
             put(s, slot, offset, value);
         }
-        for handle in [send, reply, coord_send, coord_recv] {
+        let spoof = if SPOOF && slot == ADMIN {
+            spoof_send
+        } else {
+            send
+        };
+        for handle in [send, reply, coord_send, coord_recv, spoof] {
             let pid = s.processes[slot].pid;
             require(
                 e.check_entropy(pid, handle).is_err()
@@ -833,7 +863,13 @@ pub(super) fn manifest(s: &mut State) {
         ),
         (
             admin,
-            &[admin_send, admin_reply, admin_coord_send, admin_coord],
+            &[
+                admin_send,
+                admin_reply,
+                admin_coord_send,
+                admin_coord,
+                spoof_send,
+            ][..if SPOOF { 5 } else { 4 }],
         ),
         (
             volume,
@@ -880,6 +916,7 @@ pub(super) fn manifest(s: &mut State) {
         [key_admin, key_app, key_unused],
         recovery_held,
         [guest_key, guest_key_reply, guest_blob_send, key_reply],
+        SPOOF.then_some((admin, spoof_send)),
     );
     // Strictly after the closure: the NAS never holds both session rights.
     let observe =
@@ -948,6 +985,8 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
                 accepted == 1 && unknown == 0 && shape == 0 && blob >= 1 && stale == 0
             } else if RECOVERY_EXIT {
                 key1 == [0, 0, 0, 0, 1] && word(s, GUEST, RECOVERY_EXITED) == 1
+            } else if SPOOF {
+                key1 == [1, 1, 0, 0, 0]
             } else {
                 key1 == [u64::from(GUEST_KEY1), 0, 0, 0, 0]
             },
@@ -988,7 +1027,24 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     if slot == NAS {
         evidence().repaired = word(s, slot, REPAIRED);
     }
-    if slot == GUEST && NORMAL {
+    if SPOOF && slot == ADMIN {
+        // (a2) condition 4: the administrator still holds the injected SEND
+        // (counted in the free-slot equation since the manifest); the kernel
+        // revokes it before the exit cleanup. The guest has exited by now, so
+        // only the slot, not the endpoint object, is required to be live.
+        let e = m4::engine();
+        let admin = s.processes[ADMIN].pid;
+        let spoof = evidence().spoof;
+        require(
+            e.close(admin, spoof).is_ok()
+                && e.close(admin, spoof).is_err()
+                && e.check_endpoint(admin, spoof, SEND).is_err()
+                && e.check_invariants(),
+            b"SPOOF_REVOKE",
+        );
+        serial::write(b"NAS:INJECT:KEY1_SPOOF_REVOKED:PASS\n");
+    }
+    if slot == GUEST && NORMAL && !SPOOF {
         // Snapshot before process cleanup: the guest's own published pair.
         let mut payload = [0; replay::BYTES];
         for (index, chunk) in payload.chunks_exact_mut(8).enumerate() {
@@ -1327,6 +1383,8 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"NAS:CASE:OVERVIEW_UNBOUND:PASS\n"
     } else if INVITE_REFUSAL {
         b"NAS:CASE:INVITE_REFUSAL:PASS\n"
+    } else if SPOOF {
+        b"NAS:CASE:KEY1_SPOOF:PASS\n"
     } else {
         b"NAS:CASE:NORMAL:PASS\n"
     });
@@ -1429,7 +1487,7 @@ fn guest_volume_words(s: &State, [send, reply, volume]: [u64; 3]) {
 /// domain-1 or the administrative ingress), one shared RECV for the KEY1 reply
 /// and the blob (option b) and its blob SEND. That shared RECV has exactly two
 /// SEND holders, the Key Service and the recovery principal, which are
-/// distinct processes (K condition 4).
+/// distinct processes (K condition 4); only the spoof stage adds `spoof`.
 fn key_custody_authority(
     e: &capability_core::Engine,
     held: &[(u64, &[u64])],
@@ -1437,6 +1495,7 @@ fn key_custody_authority(
     [admin_recv, app_recv, unused_recv]: [u64; 3],
     [admin_send, reply, blob_send, blob_recv]: [u64; 4],
     [guest_key, shared, guest_blob_send, key_reply]: [u64; 4],
+    spoof: Option<(u64, u64)>,
 ) {
     let object = |pid, handle| e.endpoint_object(pid, handle).ok();
     let admin = object(keys, admin_recv);
@@ -1454,7 +1513,11 @@ fn key_custody_authority(
         complete &= e.available_slots(pid) == MAX_SLOTS - 1 - handles.len();
         for &h in handles {
             if object(pid, h) == shared_object && e.check_endpoint(pid, h, SEND).is_ok() {
-                complete &= (pid == keys && h == key_reply) || (pid == recovery && h == blob_send);
+                // (a2) condition 2: the spoof holder exists only when its
+                // feature selected it at compile time.
+                complete &= (pid == keys && h == key_reply)
+                    || (pid == recovery && h == blob_send)
+                    || spoof == Some((pid, h));
                 shared_senders += 1;
             }
             if object(pid, h) == admin {
@@ -1476,7 +1539,7 @@ fn key_custody_authority(
             && object(recovery, reply).is_some()
             && e.check_endpoint(recovery, reply, SEND).is_err()
             && object(recovery, blob_send).is_some()
-            && shared_senders == 2
+            && shared_senders == 2 + usize::from(spoof.is_some())
             && keys != recovery
             && e.check_endpoint(guest, shared, SEND).is_err()
             && object(recovery, blob_send) == shared_object
