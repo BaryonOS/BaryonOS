@@ -77,6 +77,8 @@ fn status(error: vol::Error) -> Status {
 }
 
 /// Send `request`, wipe it (a wrap request carries the DEK), return its header.
+/// On any error `reply` is wiped too: a transport may have written a RANDOM or
+/// UNSEAL reply carrying a plaintext DEK before it failed.
 fn exchange(
     key1: &mut impl Key1,
     request: &mut [u8; wire::SIZE],
@@ -85,8 +87,13 @@ fn exchange(
     let header = Header::decode(request);
     let result = key1.exchange(request, reply);
     clear_bytes(request);
-    result?;
-    header.ok_or(Status::Invalid)
+    match (result, header) {
+        (Ok(()), Some(header)) => Ok(header),
+        (result, _) => {
+            clear_bytes(reply);
+            Err(result.err().unwrap_or(Status::Invalid))
+        }
+    }
 }
 
 /// Fresh DEK bytes from KEY1 RANDOM, checked against the request.
@@ -261,4 +268,45 @@ fn open_into(
             &mut out[..length],
         )
         .map_err(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Writes a DEK-like reply, then fails, as a broken transport might.
+    struct Leaky(Result<(), Status>);
+    impl Key1 for Leaky {
+        fn exchange(
+            &mut self,
+            _request: &[u8; wire::SIZE],
+            reply: &mut [u8; wire::SIZE],
+        ) -> Result<(), Status> {
+            reply.fill(0xA5);
+            self.0
+        }
+    }
+
+    #[test]
+    fn exchange_wipes_request_and_reply_on_every_error() {
+        let valid = wire::random_request(1, DEK_BYTES).unwrap();
+        // Transport error after writing a reply.
+        let (mut request, mut reply) = (valid, [0u8; wire::SIZE]);
+        assert_eq!(
+            exchange(&mut Leaky(Err(Status::Timeout)), &mut request, &mut reply),
+            Err(Status::Timeout)
+        );
+        assert!(request.iter().chain(reply.iter()).all(|b| *b == 0));
+        // Transport success but an undecodable request header.
+        let (mut request, mut reply) = ([0xFFu8; wire::SIZE], [0u8; wire::SIZE]);
+        assert_eq!(
+            exchange(&mut Leaky(Ok(())), &mut request, &mut reply),
+            Err(Status::Invalid)
+        );
+        assert!(request.iter().chain(reply.iter()).all(|b| *b == 0));
+        // Success keeps the reply for the parser; the request is still wiped.
+        let (mut request, mut reply) = (valid, [0u8; wire::SIZE]);
+        assert!(exchange(&mut Leaky(Ok(())), &mut request, &mut reply).is_ok());
+        assert!(request.iter().all(|b| *b == 0) && reply.iter().all(|b| *b == 0xA5));
+    }
 }
