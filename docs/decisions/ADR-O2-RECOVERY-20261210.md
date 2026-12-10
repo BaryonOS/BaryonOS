@@ -76,7 +76,10 @@ administrator holds a protector (no escrow).
   32-byte epoch secret `E` from KEY1 `RANDOM`. The EAO is a keyedHash data
   object under the SRK with a fixed template (`fixedTPM | fixedParent |
   userWithAuth | noDA`; `sign`, `decrypt` and `sensitiveDataOrigin` clear;
-  empty data; H confirms the template on swtpm) and the authValue
+  one fixed, non-secret data byte `0x00`, because libtpms refuses a keyedHash
+  data object with empty sensitive data: H measured `TPM_RC_ATTRIBUTES` on
+  swtpm 0.10.1, while the same template with 1 byte passes `Create` and
+  `Load`) and the authValue
   `HKDF-SHA256(salt = enrolment salt, IKM = E, info = "baryon-o2-epoch-v1" ||
   account id u64 LE)`. `O2SEAL02` carries the EAO public and private area and
   `E`, sealed with XChaCha20-Poly1305 under `HKDF-SHA256(salt = enrolment
@@ -178,7 +181,11 @@ after all of the following checks pass. Any failure means no approval.
    when its signature verifies under the set's PAK and `c_m` equals the
    counter. In a normal session the `authPolicy` of the blob that unsealed must
    recompute from that PAK's name; in recovery the auth service first proves the PAK
-   with a `Sign` under the authValue derived from `U`. Every approval
+   with a `Sign` under the authValue derived from `U`. The signature is
+   verified by a typed `MARK_VERIFY` kernel request: `VerifySignature` only
+   on this boot's PAK handle, a 32-byte digest and ECDSA-SHA256. The kernel
+   returns only pass or fail and never the ticket, so there is no host P-256
+   dependency (K, [#1060 issuecomment-7587163986](https://github.com/BaryonOS/BaryonOS/pull/1060#issuecomment-7587163986)). Every approval
    decision (a normal-session approval, an abandonment, a recovery
    re-approval or new secret) needs a current mark, whose TSS is the
    reference. With `c_m` below the counter the records lag the TPM: if a
@@ -337,6 +344,13 @@ point at least one approved path or the recovery path opens `U`.
   (decision on J's B1). The old `U` is then **retired**: a restored
   pre-rotation disk image fails the policy, and recovery reports a rollback.
   The bounds of this claim:
+  - It holds only for approvals the auth service signed under these rules.
+    The PAK has `userWithAuth` with an authValue from `U` and no policy, so
+    any holder of the old `U` (for example through the old `RK`) who can run
+    TPM commands under any OS that Secure Boot allows can sign approvals with
+    an arbitrarily high bound. A rotation advances the counter by one and
+    does not outrun them: the pre-rotation image then still unlocks once the
+    user types the old secret. This is open item O2-STAGED (J, [#1060 issuecomment-7587167536](https://github.com/BaryonOS/BaryonOS/pull/1060#issuecomment-7587167536)).
   - Re-export keeps the existing key material. Whoever learned the old `U`
     through the old `RK` keeps every key that existed before the rotation
     (given a copy of the old export), and so any data written later under
@@ -446,7 +460,10 @@ advances the counter (rule of item 4) and the first writable mount after
 UNLOCK runs steps 4 and 5. Residual: until that unseal, a restored
 pre-rotation image still unlocks.
 
-Residual for staged approvals (found while fixing J's B3'): an `RK` holder
+Residual for approvals signed outside the rules (open item O2-STAGED; J,
+[#1060 issuecomment-7587167536](https://github.com/BaryonOS/BaryonOS/pull/1060#issuecomment-7587167536)): any holder of `U` with TPM access can sign
+approvals with any bound, because the PAK needs only its authValue from `U`.
+One instance found while fixing J's B3': an `RK` holder
 who starts a recovery operation that signs ahead (an abandonment, bound
 `k+2`, or a new secret, bound `k+1`), saves the disk image before its
 increments and then restores the earlier image, keeps approvals and a mark
@@ -580,7 +597,7 @@ items 1 and 5 and the automatic re-sealing on authorized updates of items
 | Rotation of `U`, power loss after each step (1–5) | One set opens the committed domain-1 state; selection by `set_seq` and `d1_revision`; no AEAD trial of the other set |
 | Domain-1 key-state write other than the rotation's `r+1` export while two sets exist | `Busy`, no state change |
 | Raw image read after promotion, PURGE or a secret change | Freed chunks, including the old `O2RCV01`, `O2SEAL02` and domain-1 exports, read as zeros (conditional on S's scrub evidence) |
-| Rotation of `U`, then the pre-rotation disk image restored | Policy failure (counter `k+1` above every old bound); recovery reports a rollback |
+| Rotation of `U`, then the pre-rotation disk image restored | Policy failure (counter `k+1` above every old bound); recovery reports a rollback. Conditional: no approval signed outside the rules by a holder of the old `U` (O2-STAGED) |
 | Firmware variables restored before the first unlock in `S_k+1` | `A_k` unlocks `S_k`, reported as "update not in effect"; no abandonment; `A_k+1` stays; once `S_k+1` has completed, neither a normal session nor recovery re-approves the old `dbx` |
 | Abandonment without an R-recorded rejection, or of a TSS that adds `dbx` entries | Refused in a normal session; a stricter TSS is abandoned only in recovery |
 | TSS below the high-water mark | No approval, also in recovery |
@@ -622,8 +639,9 @@ separate runner profile or are reported as not established.
   and tests Fri 11 Dec 12:00Z, swtpm round trip Fri 16:00Z. B gives H the
   exact interfaces before Fri 11 Dec 06:00Z.
 - **K:** capability extension of item 7, including the EAO deltas. The mark
-  signature uses the existing `APPROVE` (`Sign` over a 32-byte digest); no
-  new command. It starts
+  signature uses the existing `APPROVE` (`Sign` over a 32-byte digest). The
+  new typed `MARK_VERIFY` request (item 3.5) is a small delta to C2, C3 and
+  C9. It starts
   about one working day after H's codec head, as for the O2 kernel side.
 - **R:** the TSS section (with `tss_seq` and the `dbx` entry list) and the
   `trust-state` role in update-core; ordering of the variable update after
@@ -639,7 +657,11 @@ the C6 cut-off. On C6, FR-S02 keeps `TEST_SECRET`, labelled as such, and the
 FR-S02 row stays open (#503 issuecomment-7552679020).
 
 **Open items (registered, not decided here):** O2-STAGED, approvals
-signed ahead and kept from a saved image (residual after item 6; J and K).
+signed outside the rules by any holder of `U` with TPM access, including
+ahead-signed approvals kept from a saved image (residual after item 6). The
+candidate mechanisms are a PAK `authPolicy` limited to the Baryon boot,
+counter re-enrolment, a `TPM_NT_EXTEND` index with `PolicyNV` equality
+(K), or never signing ahead (J and K).
 Defining the counter in
 HAUTH profiles, where the OS has no ownerAuth (the loader phase, H and K; the
 question is with the project owner through the PR guard, and item 2 follows
