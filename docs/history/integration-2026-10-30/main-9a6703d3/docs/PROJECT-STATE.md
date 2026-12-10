@@ -165,7 +165,7 @@ zes volledige bytegelijke frames en zelfstandig diskorakel na QMP-quit.
 Bron blijft eabc27b/c532, v3a1998a12, NIET nieuwe previewfixbron.
 
 Lokale schone ZIP:
-`C:\Users\simon\Downloads\NieuwOS-testversie-eabc27b-20261030\NieuwOS-Windows-Interactive-1.zip`,
+`<home>\Downloads\NieuwOS-testversie-eabc27b-20261030\NieuwOS-Windows-Interactive-1.zip`,
 2296965 bytes, SHA256
 b42be826377afb58f96c8178aa972128abad18ef7f9b4872e102a9e4a7e9ea57.
 Start: uitgepakt `NieuwOS\Start-NieuwOS.ps1` in dezelfde map, eigen state
@@ -980,7 +980,7 @@ aangetoond; geen rubricpunt toegekend.
 
 Basis `ad2b981` (`main` na PR #63), branch
 `codex/b02-persistent-keystate-20261030`, worktree
-`/home/simon/projects/nieuw-os-b02`; doelbranch `main`. Geteste werkboom:
+`<home>/projects/nieuw-os-b02`; doelbranch `main`. Geteste werkboom:
 bronfingerprint v3 `32da9d6159bffc70c9ef60dd2c33c678e4222ba8c6a2cc72b5a54a89d4c74504`.
 De andere zichtbare lokale sessie (worktree `simonvanieperen-studious-sniffle`,
 PR #62) heeft niet-gepushte IPC-WAIT-wijzigingen in `kernel/src/m2/m3.rs`,

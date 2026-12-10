@@ -1,0 +1,107 @@
+{
+  "schema": "baryonos.j20-rebuild-comparison.v1",
+  "source_commit": "7c42143e63d06b5487a0a48542f97f59f6082bb0",
+  "profile": "native-system-materiaal",
+  "source_fingerprint": "552400ef402395da82391c8cce64bb6134cf711b4de1ee94806d46c848483186",
+  "source_fingerprint_identical": true,
+  "toolchain": "1.100.0 (0ef1bc386 2026-11-09)",
+  "published_artifact_sha256": "d288a6a4349ff616139060a70c32f4d5a9cff21d4249f7dbb40a557229d20ab2",
+  "top_level_binaries": {
+    "kernel": {
+      "published_sha256": "486a403b1da4310fadfb010393778ee60398e8e6b7238589bb12eaf6d06fcf9a",
+      "rebuilt_sha256": "3ef3f559012ff94a0c5ab17df56440d0e95e09560500a82dbde9ead2efb49bc8",
+      "identical": false
+    },
+    "loader": {
+      "published_sha256": "7605019d8060e46a93c8aaed06f5644c7ec5852f315a4934189f17b2176934d2",
+      "rebuilt_sha256": "7605019d8060e46a93c8aaed06f5644c7ec5852f315a4934189f17b2176934d2",
+      "identical": true
+    }
+  },
+  "embedded_elfs": [
+    {
+      "role": "desktop-init",
+      "published_offset": 183200,
+      "published_bytes": 41816,
+      "published_sha256": "55f8fe63027fc6d323ed28daf87ed5aef65b122010103a21e724b4832b01f548",
+      "rebuilt_offset": 183200,
+      "rebuilt_bytes": 41832,
+      "rebuilt_sha256": "0c5d379fc6e3d096cd5d744e9f51f9cf7c432215f8ceb80540e029428cf90bdf",
+      "identical": false,
+      "load_segments_identical": true
+    },
+    {
+      "role": "keyring-service",
+      "published_offset": 225016,
+      "published_bytes": 109872,
+      "published_sha256": "4bccae8d4b8f195f96dc5c20ae78ce27a6a67e57449fce159d4bffef3d5a4288",
+      "rebuilt_offset": 225032,
+      "rebuilt_bytes": 109872,
+      "rebuilt_sha256": "1f9a512a1f767e68ec362645a7fd2c46b7ab26accba139ca3b69667e57a7680e",
+      "identical": false,
+      "load_segments_identical": false
+    },
+    {
+      "role": "volume-service",
+      "published_offset": 334888,
+      "published_bytes": 98640,
+      "published_sha256": "506c69b14e50ab9c01850d89ece3873e1fe99dd0a09d61f71b8bd852d3768aa6",
+      "rebuilt_offset": 334904,
+      "rebuilt_bytes": 98752,
+      "rebuilt_sha256": "3f7276d1d748dc38dc4503b6b954a8e4fb74460b9e27d3e8c19bbc4b262a5900",
+      "identical": false,
+      "load_segments_identical": false
+    },
+    {
+      "role": "materiaal-app",
+      "published_offset": 433528,
+      "published_bytes": 527768,
+      "published_sha256": "f60aadf79ae48d4ccdea237ab2abdab6462a65f74fe4f795c2d683997d029476",
+      "rebuilt_offset": 433656,
+      "rebuilt_bytes": 527800,
+      "rebuilt_sha256": "0f16d8180560f38d212d02edb3a03fd2b78a4bd7b7b74d8f64a92e895cf5fad6",
+      "identical": false,
+      "load_segments_identical": false
+    },
+    {
+      "role": "native-compositor",
+      "published_offset": 961296,
+      "published_bytes": 79816,
+      "published_sha256": "2c5d0bc54b5358c723e0a16fff0b068e9efbebf235c091923ce824f993a4739b",
+      "rebuilt_offset": 961456,
+      "rebuilt_bytes": 79680,
+      "rebuilt_sha256": "f1c74af05d7c6d037b31f94ff9f31e4dafbe8242826982acc81cbe233a724476",
+      "identical": false,
+      "load_segments_identical": false
+    },
+    {
+      "role": "input-source",
+      "published_offset": 1041112,
+      "published_bytes": 37792,
+      "published_sha256": "8e5b6e013609b6da039d11057d30949852237821357b34f037b6f0f1c327ec65",
+      "rebuilt_offset": 1041136,
+      "rebuilt_bytes": 37648,
+      "rebuilt_sha256": "a8a3bcba02fc5d18d26c86d72c35872ef235a90618f69c690c4300c853b51a64",
+      "identical": false,
+      "load_segments_identical": false
+    },
+    {
+      "role": "input-policy",
+      "published_offset": 1078904,
+      "published_bytes": 58336,
+      "published_sha256": "56f57a7bbb1117ff2426613946b89e34e96b578ef5cfd4a890ec546fa58b4d89",
+      "rebuilt_offset": 1078784,
+      "rebuilt_bytes": 58352,
+      "rebuilt_sha256": "9c65ff3abdfeb6bcef7a8eb16727838b26ab0a89b92c01896f6569e9fe78ceca",
+      "identical": false,
+      "load_segments_identical": false
+    }
+  ],
+  "complete_package_reproduced": false,
+  "evidence_limit": "This compares exact build outputs to the published package. Host firmware versions differ; complete package rebuilding was not attempted.",
+  "same_host_second_build": {
+    "separate_build_and_target_directories": true,
+    "kernel_identical": true,
+    "loader_identical": true
+  }
+}

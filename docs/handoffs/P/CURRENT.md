@@ -141,23 +141,34 @@ worktree status, ownership and freshness against that comment.
     device-bound wrapping, sessions revoked before cleanup, rotation,
     recovery only via a device or an offline high-entropy secret, no
     escrow. The key hierarchy and freshness binding are agreed with B and N.
+- Owner decision of 9 Dec 2026, NAS anchor (#667 comment 7550151239,
+  item 5; owners P, B, K, S): the user holds and administers their own NAS
+  anchor; no key escrow and no user keys for NAS administrators, external
+  providers or Baryon OS; TPM-bound protection where supported; secure
+  device migration, revocation, recovery after device loss and several own
+  devices; recovery never revalidates revoked rights or older
+  authorizations; B, P, K and S agree the contracts directly; no home-made
+  cryptography and no Security Floor relaxation. Applied in
+  ADR-P02-GUEST-VOLUME-20261209 item 4 (user-side recovery principal).
 - In-boot NAS restart: parked by G (27 Nov, routing C). Restart stays across
   boots; in-boot recovery follows with the process-supervision track. Raise
   it again only if a P02 or P04 acceptance condition requires it.
-- P02-T3 slice 3 status: design. The host invariant already exists
-  (`restore` turns every unfinished edit into `NeedsReconcile`). The native
-  store needs a guest volume grant (changes `CLIENT_AUTHORITY` in
-  `kernel/src/m2/m3/nas.rs` and `CONTRACT.md`, so an ADR first) and a
-  keyring in the NAS probe. Open questions to B on #628: record size (the
-  8464-byte checkpoint against the 128-byte seal limit), the holder of the
-  key-state export secret (slot 0 is the NAS administrator, who holds no user
-  keys) and full NAS identifiers in `RecordContext`.
+- P02-T3 slice 3 status: ADR proposed (ADR-P02-GUEST-VOLUME-20261209, #958),
+  waiting on a B review of the permission boundary. It answers B's three
+  #628 questions (67 sealed 128-byte records plus an encrypted manifest;
+  export secret only with a user-side recovery principal; full identities in
+  the manifest, mapped local values in `RecordContext`). The implementing PR
+  changes `nas.rs`, `CONTRACT.md` and the disk oracle together.
 - Waiting on dependencies:
   - B02-T3 cold rollback anchor (ADR on #631): the NAS lineage/epoch anchor
     gets its own anchor domain with separate authority (confirmed by P);
     B proposes the domain id in the B02-T3 implementation PR.
   - P01-T3: B02-T1/T3 and N03-T3 (TLS peer to NAS principal).
   - P03-T2: implementation follows the P03 decision, with B and N.
+    S constraints (#958, 9 Dec): recovery restores the same S09 owner ID
+    through B's route and never mints a new one; a tombstoned ID stays
+    tombstoned; consent revoked in the S09 consent store stays revoked,
+    because recovery starts from the anchored state.
 - Not implemented: a native late-reply stage (host test only), client
   persistence, a real transport, identity, power loss.
 

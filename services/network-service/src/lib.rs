@@ -37,6 +37,8 @@ pub struct Destination {
     pub ipv4: [u8; 4],
     pub tcp_first: u16,
     pub tcp_count: u16,
+    /// 0 = no UDP (never "any port"): SendUdp, ReceiveUdp and Resolve get
+    /// Access and no datagram is accepted for this slot.
     pub udp_port: u16,
 }
 #[derive(Clone, Copy)]
@@ -253,7 +255,6 @@ impl<'a> Service<'a> {
                 || d.tcp_count == 0
                 || d.tcp_count > 8
                 || d.tcp_first.checked_add(d.tcp_count - 1).is_none()
-                || d.udp_port == 0
             {
                 return Err(Fault::Configuration);
             }
@@ -573,6 +574,7 @@ impl<'a> Service<'a> {
                             && packet.destination_mac() == self.config.link.mac
                             && packet.destination_address() == self.config.link.ipv4
                             && packet.source_address() == d.ipv4
+                            && d.udp_port != 0
                             && packet.source_port() == d.udp_port
                             && packet.destination_port() == 45000 + i as u16
                             && packet.payload().len() <= DATA
@@ -720,6 +722,16 @@ impl<'a> Service<'a> {
                 .iter()
                 .all(|o| self.stack.state(o.client) == Ok(State::Closed))
     }
+    /// FR-R02 baseline count: owner TCP sockets whose transport state is not
+    /// `Closed` (an unreadable state counts as live, so the check fails closed).
+    /// Read-only; counted directly because `Counters::closed` only counts
+    /// `CloseTcp` requests, not retire, revoke or timeout.
+    pub fn live_sockets(&self) -> u64 {
+        self.owners
+            .iter()
+            .filter(|o| self.stack.state(o.client) != Ok(State::Closed))
+            .count() as u64
+    }
     fn state(&self, index: usize) -> Result<ConnectionState, Fault> {
         let owner = &self.owners[index];
         if owner.timed_out {
@@ -791,6 +803,15 @@ impl<'a> Service<'a> {
             return Ok(refusal(h, Status::Access));
         }
         let d = self.config.destinations[slot];
+        // udp_port 0 is "no UDP", never "any port": refuse before any comparison.
+        if matches!(
+            h.operation,
+            Operation::SendUdp | Operation::ReceiveUdp | Operation::Resolve
+        ) && d.udp_port == 0
+        {
+            self.counters.rejected = self.counters.rejected.saturating_add(1);
+            return Ok(refusal(h, Status::Access));
+        }
         if matches!(h.operation, Operation::OpenTcp | Operation::SendUdp)
             && (h.address != d.ipv4
                 || if h.operation == Operation::OpenTcp {

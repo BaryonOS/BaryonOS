@@ -30,6 +30,7 @@ import window_library
 
 FEATURE = "native-window-session-probe"
 READONLY_FEATURE = window_library.READONLY_FEATURE
+READONLY_MODE_FEATURE = window_library.READONLY_MODE_FEATURE
 HIDPI_FEATURE = "native-window-session-hidpi-probe"
 ROUTE_FEATURE = "native-session-route"
 NAMES = {"window-init", "window-compositor", "materiaal-app", "calculator-app",
@@ -230,12 +231,14 @@ SNAPSHOT_FIELDS = {
                  "SAVE_ACKS", "REVISION", "SAVED_BYTES", "SAVED_SUM", "SCREEN", "DIRTY", "DRAFT_BYTES", "DRAFT_SUM", "OBJECT", "SCALE", "ERRORS", "PROBES", "BATCH_TICKS"},
     "CALCULATOR": {"PID", "SERVICE_GENERATION", "SURFACE_EPOCH", "INPUT_EPOCH", "READY", "GEN", "FRAMES",
                    "EVALUATIONS", "FAILURES", "EXPRESSION_BYTES", "EXPRESSION_SUM", "CURRENT", "CARET", "ACTIVE", "SCALE", "ERRORS", "ANSWER_LOW", "ANSWER_HIGH", "HAS_ANSWER", "PROBES"},
-    "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY"},
+    "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY", "RETIRED"},
 }
 
 
 def generate_fixture(*, clipboard: bool = False, workspace: bool = False, scale: int = 1, library: bool = False,
-                     readonly: bool = False) -> dict:
+                     readonly: bool = False, readonly_mode: bool = False) -> dict:
+    if readonly_mode and not readonly:
+        raise ValueError("The client read-only mode oracle is part of the read-only gate")
     if readonly and (clipboard or workspace or scale != 1 or library):
         raise ValueError("The read-only oracle is a separate 100% library part gate")
     if library and (clipboard or workspace or scale != 1):
@@ -253,7 +256,8 @@ def generate_fixture(*, clipboard: bool = False, workspace: bool = False, scale:
                str(ROOT / "ui/native/Cargo.toml"), "--test",
                "library_native_fixture" if library or readonly else "window_native_fixture", "--",
                # One test per run: both library tests write into the same fixture directory.
-               *(["native_readonly_refusal_oracles"] if readonly
+               *(["native_readonly_mode_oracles"] if readonly_mode
+                 else ["native_readonly_refusal_oracles"] if readonly
                  else ["native_library_walkthrough_and_cold_controller_oracles"] if library else []),
                "--nocapture"]
     commands = [command]
@@ -273,7 +277,9 @@ def generate_fixture(*, clipboard: bool = False, workspace: bool = False, scale:
     if result.returncode or source_hash() != frozen:
         raise ValueError("Host fixture failed or source changed: " + str(directory))
     hashes, frames = {}, {}
-    if readonly:
+    if readonly_mode:
+        phases = window_library.READONLY_MODE_PHASES
+    elif readonly:
         phases = window_library.READONLY_PHASES
     elif library:
         phases = window_library.PHASES
@@ -313,7 +319,7 @@ def generate_fixture(*, clipboard: bool = False, workspace: bool = False, scale:
             frames["workspace-" + phase] = raw
     metadata = dict(kind="host-rendered real Controller/Frame oracle; not native execution",
                     source_sha256=frozen, source_fingerprint_version=3, generator_command=command,
-                    generator_commands=commands, clipboard_oracles=clipboard, library_oracles=library, readonly_oracles=readonly,
+                    generator_commands=commands, clipboard_oracles=clipboard, library_oracles=library, readonly_oracles=readonly, readonly_mode_oracles=readonly_mode,
                     workspace_regions=workspace_regions(scale) if workspace else {},
                     window_move_offsets=WINDOW_MOVE_OFFSETS if workspace else {},
                     scale=scale, viewport=[width, height],
@@ -460,6 +466,20 @@ def snapshots(raw: bytes, role: str) -> list[dict]:
     return result
 
 
+
+def capture_synced(raw: bytes) -> bool:
+    """Option A1 (#825): each app's last presented SUR1 frame (GEN) equals the
+    compositor's completed frame for that surface (MATERIAL/CALCULATOR).
+    Read-only: it sends no input and changes no guest state."""
+    compositor = snapshots(raw, "COMPOSITOR")
+    if not compositor:
+        return False
+    for role in ("MATERIAL", "CALCULATOR"):
+        app = snapshots(raw, role)
+        if not app or compositor[-1][role] != app[-1]["GEN"]:
+            return False
+    return True
+
 def numbers(raw: bytes, name: str) -> list[int]:
     return [int(m[1]) for m in re.finditer(rb"(?:^|\n)" + re.escape(name.encode()) + rb":([0-9]{20})\n", raw)]
 
@@ -491,7 +511,7 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
     switcher_geometry(scale)
     manifest = load_json(private_path(BUILD / "manifest.json", regular=True))
     expected_feature = FEATURE if scale == 1 else "native-window-session-hidpi-probe"
-    if feature == READONLY_FEATURE:
+    if feature in (READONLY_FEATURE, READONLY_MODE_FEATURE):
         if scale != 1:
             raise ValueError("The read-only profile requires the 100% profile")
         loader = "desktop-mode"
@@ -545,7 +565,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         library: bool = False, library_parent: Path | None = None,
         calculator_recall: bool = False, calculator_undo: bool = False,
         calculator_result: bool = False, readonly: bool = False,
-        readonly_parent: Path | None = None) -> dict:
+        readonly_parent: Path | None = None, readonly_mode: bool = False) -> dict:
     limit = max_harness_timeout(scale, clipboard, workspace)
     if not 30 <= timeout <= limit:
         raise ValueError(f"Timeout must be bounded 30..{limit} seconds at scale {scale} for this mode")
@@ -567,6 +587,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     if calculator_result and (smoke or recovery_handshake or clipboard or workspace or session_route or library or switcher
                               or calculator_recall or calculator_undo):
         raise ValueError("Calculator result transfer is a separate interaction gate")
+    if readonly_mode and not readonly:
+        raise ValueError("The client read-only mode runs inside the read-only gate (--readonly)")
     if readonly != (readonly_parent is not None):
         raise ValueError("The read-only gate needs exactly one writable library parent run")
     if readonly and (smoke or recovery_handshake or clipboard or workspace or session_route or switcher or library
@@ -575,13 +597,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     calculator = calculator_recall or calculator_undo or calculator_result
     width, height, body, calculator_body = profile_geometry(scale)
     switcher_bounds = switcher_geometry(scale)[4]
-    feature = ("native-session-route" if session_route else READONLY_FEATURE if readonly else
+    feature = ("native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
+               READONLY_FEATURE if readonly else
                "native-window-session-hidpi-probe" if scale == 2 else FEATURE)
     diagnostic = smoke or recovery_handshake or session_route or library or readonly
     private_path(BUILD)
     frozen = source_hash()
     manifest = validate_build(frozen, feature, scale)
-    fixture = (generate_fixture(readonly=True) if readonly else generate_fixture(library=True) if library else
+    fixture = (generate_fixture(readonly=True, readonly_mode=readonly_mode) if readonly else generate_fixture(library=True) if library else
                None if diagnostic or switcher or calculator else
                generate_fixture(clipboard=clipboard, workspace=workspace, scale=scale))
     parent = (window_library.cold_parent(readonly_parent, source=frozen) if readonly else
@@ -635,7 +658,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                   switcher_requested=switcher, switcher_gate=False, scale=scale, viewport=[width, height],
                   session_route_requested=session_route, session_route_gate=False,
                   library_requested=library, library_gate=False, library_cold=parent is not None and not readonly,
-                  readonly_requested=readonly, readonly_gate=False,
+                  readonly_requested=readonly, readonly_gate=False, readonly_mode_requested=readonly_mode,
                   library_parent=None if parent is None or readonly else {k: v for k, v in parent.items() if k != "image"},
                   readonly_parent=None if not readonly else {k: v for k, v in parent.items() if k != "image"},
                   native_scale200_gate=False, trusted_lock_gate=False, locked_f7_gate=False,
@@ -702,6 +725,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 while True:
                     raw = observed_serial()
                     state = {role: snapshots(raw, role) for role in ("MATERIAL", "CALCULATOR")}
+                    if predicate(raw, state) and not capture_synced(raw):
+                        # A1: a pure, phase-deadline-bounded wait; a timeout fails the phase.
+                        if process.poll() is not None or time.monotonic() >= deadline:
+                            raise TimeoutError("Native capture sync missing: " + name)
+                        time.sleep(0.05)
+                        continue
                     if predicate(raw, state):
                         path = private_path(directory / "candidate.ppm", regular=(directory / "candidate.ppm").exists())
                         control.command("screendump", {"filename": str(path)})
@@ -790,7 +819,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     all(snapshots(raw, role) for role in ("MATERIAL", "CALCULATOR"))
                     and comp(raw).get("GENERATION") == 1)
                 move(1260, 50)
-                window_library.walkthrough(key=key, wait=wait, cold=parent is not None and not readonly, readonly=readonly)
+                window_library.walkthrough(key=key, wait=wait, cold=parent is not None and not readonly, readonly=readonly, readonly_mode=readonly_mode)
                 key("f10")
             elif session_route:
                 # These are real compositor/input states plus unmasked captured
@@ -1587,7 +1616,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     raise ValueError("Read-only profile reported a failure marker")
                 disk_path = private_path(directory / "volume.img", regular=True)
                 report["volume_sha256"] = sha256(disk_path)
-                report["readonly_oracle"] = window_library.readonly_oracle(raw, parent, disk_path.read_bytes())
+                report["readonly_oracle"] = window_library.readonly_oracle(raw, parent, disk_path.read_bytes(),
+                                                                           mode=readonly_mode)
                 current_parent = window_library.cold_parent(readonly_parent, source=frozen)
                 if current_parent != parent:
                     raise ValueError("The writable parent evidence changed during the read-only run")
@@ -1711,6 +1741,7 @@ if __name__ == "__main__":
     parser.add_argument("--library-cold-parent", type=Path, help="Copy only a validated successful library run's disposable image for cold reopening")
     parser.add_argument("--readonly", action="store_true", help="Native read-only refusal (U03-T3 part 2): writes are refused by the volume service and the disk is unchanged; needs --readonly-parent")
     parser.add_argument("--readonly-parent", type=Path, help="A successful writable --library run directory of this source (other build directory allowed) whose disposable image is booted read-only")
+    parser.add_argument("--readonly-mode", action="store_true", help="With --readonly: the client read-only mode leaf (U03), where the client refuses edits and the service rejects nothing")
     parser.add_argument("--calculator-recall", action="store_true", help="Only recall/draft restoration, native pixel roundtrips and normal cleanup")
     parser.add_argument("--calculator-undo", action="store_true", help="Only the calculator undo/redo interaction, pixel roundtrips and normal cleanup")
     parser.add_argument("--calculator-result", action="store_true", help="Only explicit current-result selection and clipboard transfer to Material")
@@ -1723,4 +1754,5 @@ if __name__ == "__main__":
                             library=args.library, library_parent=args.library_cold_parent,
                             calculator_recall=args.calculator_recall, calculator_undo=args.calculator_undo,
                             calculator_result=args.calculator_result,
-                            readonly=args.readonly, readonly_parent=args.readonly_parent)["passed"] else 1)
+                            readonly=args.readonly, readonly_parent=args.readonly_parent,
+                            readonly_mode=args.readonly_mode)["passed"] else 1)

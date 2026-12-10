@@ -79,14 +79,22 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         ("recover-cut", "install-cut"),
         ("l2-export", "archive-export"), ("l2-restore", "l2-export"), ("l2-corrupt", "l2-export"),
         ("l2-used", "l2-restore"), ("l2-restore-cut", "l2-export"), ("recover-l2-cut", "l2-restore-cut"),
-        ("o13-latch", None), ("o13-latch-0x44", None), ("k5", None)]
+        ("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
+        # S09 R5 step 4: FORMAT of the disk-1 destination scope (S09-R5-DEST-FORMAT.md).
+        ("dest-format", None),
+        # Red control (K reservation): D1 bypassed; must end with raw 35, never green.
+        ("dest-format-red", None),
+        # TEST-only facility loss: read-only INFO, with kernel-owned endpoint evidence.
+        ("dest-format-revoke", None), ("dest-format-closed", None)]
 
 
 def main() -> int:
     frozen = source_hash()
     tests = test_inputs()
+    # Bind the content hash to a git commit (CI: the checked-out PR or queue SHA).
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     summary = {"schema_version": 1, "source_fingerprint_version": 3, "source_sha256": frozen,
-               "test_inputs": tests, "status": "running", "passed": False, "host": [], "stages": []}
+               "source_commit": commit or None, "test_inputs": tests, "status": "running", "passed": False, "host": [], "stages": []}
     path = BUILD / "volume-gate.json"
     save_json(path, summary)
     for command in HOST:
@@ -111,6 +119,11 @@ def main() -> int:
         report, volume = run_volume(case, volumes.get(parent))
         volumes[case] = volume
         summary["stages"].append({"case": case, "parent": parent, "passed": report["passed"],
+                                  "kernel_feature": report["kernel_feature"],
+                                  "red_control": report.get("red_control", False),
+                                  "kernel_sha256": report["kernel_sha256"],
+                                  "loader_sha256": report["loader_sha256"],
+                                  "ring3_sha256": report["ring3_sha256"],
                                   "run_directory": report["run_directory"],
                                   "volume_identity": report["volume_identity"],
                                   "before_sha256": report["before_sha256"],

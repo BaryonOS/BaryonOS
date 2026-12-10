@@ -1,11 +1,15 @@
 //! Local NAS acceptance manifest, not a network/E2EE or release manifest.
 use super::*;
 use capability_core::{
-    BlockScope, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, PROCESS_EXITED, RECV, SEND,
+    BlockScope, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, MAX_PROCESSES, PROCESS_EXITED, RECV,
+    SEND, SESSION_ACTIVE, SESSION_ISSUE, SESSION_LOCKED, SESSION_OBSERVE,
 };
 
-const ADMIN: usize = 0;
-const NAS: usize = 1;
+// P04 box 1: the NAS (slot 0) is the bootstrap session issuer, so it registers
+// before the administrator it binds; PIDs rise with the slot. Slots 0, 1 and 3
+// load the same probe ELF, whose role is startup word 120.
+const NAS: usize = 0;
+const ADMIN: usize = 1;
 const VOLUME: usize = 2;
 const GUEST: usize = 3;
 const RECOVER: bool = cfg!(feature = "test-system-nas-recover");
@@ -29,7 +33,9 @@ const REVOKE_REPAIR: bool = cfg!(feature = "test-system-nas-revoke-repair");
         feature = "test-system-nas-interrupt",
         feature = "test-system-nas-repair",
         feature = "test-system-nas-offline",
-        feature = "test-system-nas-resume"
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-fault-commit"
     )
 ))]
 compile_error!("test-system-nas-revoke-interrupt excludes every other NAS stage feature");
@@ -40,18 +46,182 @@ compile_error!("test-system-nas-revoke-interrupt excludes every other NAS stage 
         feature = "test-system-nas-interrupt",
         feature = "test-system-nas-repair",
         feature = "test-system-nas-offline",
-        feature = "test-system-nas-resume"
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-fault-commit"
     )
 ))]
 compile_error!("test-system-nas-revoke-repair excludes every other NAS stage feature");
+/// P04 box 5, TEST-only: on the passing offline image the volume service
+/// answers the first PURGE (revoke's history purge) or the first COMMIT
+/// (revoke's snapshot write) with `Io`, before any device or store access.
+const FAULT_PURGE: bool = cfg!(feature = "test-system-nas-fault-purge");
+const FAULT_COMMIT: bool = cfg!(feature = "test-system-nas-fault-commit");
+#[cfg(all(
+    feature = "test-system-nas-fault-purge",
+    any(
+        feature = "test-system-nas-fault-commit",
+        feature = "test-system-nas-recover",
+        feature = "test-system-nas-interrupt",
+        feature = "test-system-nas-repair",
+        feature = "test-system-nas-offline",
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-revoke-repair"
+    )
+))]
+compile_error!("test-system-nas-fault-purge excludes every other NAS stage feature");
+#[cfg(all(
+    feature = "test-system-nas-fault-commit",
+    any(
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-recover",
+        feature = "test-system-nas-interrupt",
+        feature = "test-system-nas-repair",
+        feature = "test-system-nas-offline",
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-revoke-repair"
+    )
+))]
+compile_error!("test-system-nas-fault-commit excludes every other NAS stage feature");
+/// P04 box 1, TEST-only refusal stages on the normal image, read-only: the
+/// administrator is unbound (10), in a `Locked` session (11), or in an
+/// `Active` session of FIXTURE user 2 on a store administered by user 1 (12).
+const ADMIN_UNBOUND: bool = cfg!(feature = "test-system-nas-admin-unbound");
+const ADMIN_LOCKED: bool = cfg!(feature = "test-system-nas-admin-locked");
+const OTHER_USER: bool = cfg!(feature = "test-system-nas-recover-other-user");
+const REFUSAL: bool = ADMIN_UNBOUND || ADMIN_LOCKED || OTHER_USER;
+/// P04 box 2, TEST-only (LP-21; B RB1-RB5, K c7386214864): the normal flow
+/// plus the read-only screen in slot 4, bound to the administrator session
+/// (13) or registered with no session (14). Only these stages have slot 4.
+const OVERVIEW: bool = cfg!(feature = "test-system-nas-overview");
+const OVERVIEW_UNBOUND: bool = cfg!(feature = "test-system-nas-overview-unbound");
+const SCREEN_STAGE: bool = OVERVIEW || OVERVIEW_UNBOUND;
+const SCREEN: usize = 4;
+const SLOTS: usize = if SCREEN_STAGE { 5 } else { 4 };
+/// The probe roles in expectation order; the volume service is not one.
+const ROLES: [usize; 4] = [ADMIN, NAS, GUEST, SCREEN];
+#[cfg(all(
+    feature = "test-system-nas-overview",
+    any(
+        feature = "test-system-nas-recover",
+        feature = "test-system-nas-interrupt",
+        feature = "test-system-nas-repair",
+        feature = "test-system-nas-offline",
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-revoke-repair",
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-fault-commit",
+        feature = "test-system-nas-admin-unbound",
+        feature = "test-system-nas-admin-locked",
+        feature = "test-system-nas-recover-other-user",
+        feature = "test-system-nas-overview-unbound",
+        feature = "test-system-nas-invite-refusal"
+    )
+))]
+compile_error!("test-system-nas-overview excludes every other NAS stage feature");
+#[cfg(all(
+    feature = "test-system-nas-overview-unbound",
+    any(
+        feature = "test-system-nas-recover",
+        feature = "test-system-nas-interrupt",
+        feature = "test-system-nas-repair",
+        feature = "test-system-nas-offline",
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-revoke-repair",
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-fault-commit",
+        feature = "test-system-nas-admin-unbound",
+        feature = "test-system-nas-admin-locked",
+        feature = "test-system-nas-recover-other-user",
+        feature = "test-system-nas-overview",
+        feature = "test-system-nas-invite-refusal"
+    )
+))]
+compile_error!("test-system-nas-overview-unbound excludes every other NAS stage feature");
+/// R41/FR-P01-S1, TEST-only (15): native invitation refusals on a writable
+/// image. Not a `REFUSAL` stage: those are read-only administrator refusals.
+const INVITE_REFUSAL: bool = cfg!(feature = "test-system-nas-invite-refusal");
+#[cfg(all(
+    feature = "test-system-nas-invite-refusal",
+    any(
+        feature = "test-system-nas-recover",
+        feature = "test-system-nas-interrupt",
+        feature = "test-system-nas-repair",
+        feature = "test-system-nas-offline",
+        feature = "test-system-nas-resume",
+        feature = "test-system-nas-revoke-interrupt",
+        feature = "test-system-nas-revoke-repair",
+        feature = "test-system-nas-fault-purge",
+        feature = "test-system-nas-fault-commit",
+        feature = "test-system-nas-admin-unbound",
+        feature = "test-system-nas-admin-locked",
+        feature = "test-system-nas-recover-other-user",
+        feature = "test-system-nas-overview",
+        feature = "test-system-nas-overview-unbound"
+    )
+))]
+compile_error!("test-system-nas-invite-refusal excludes every other NAS stage feature");
+const _: () = assert!(
+    RECOVER as u8
+        + INTERRUPT as u8
+        + REPAIR as u8
+        + OFFLINE as u8
+        + RESUME as u8
+        + REVOKE_INTERRUPT as u8
+        + REVOKE_REPAIR as u8
+        + FAULT_PURGE as u8
+        + FAULT_COMMIT as u8
+        + ADMIN_UNBOUND as u8
+        + ADMIN_LOCKED as u8
+        + OTHER_USER as u8
+        + OVERVIEW as u8
+        + OVERVIEW_UNBOUND as u8
+        + INVITE_REFUSAL as u8
+        <= 1,
+    "each NAS stage feature excludes every other NAS stage feature"
+);
+/// FIXTURE `user_id`s (no authentication claim): user 1 administers every
+/// store; the other-user stage boots its administrator as user 2.
+const ADMIN_USER: u64 = 1;
+const SESSION_USER: u64 = if OTHER_USER { 2 } else { ADMIN_USER };
+/// NAS startup words: its `SESSION_OBSERVE` handle, and the FIXTURE
+/// administrator user that `initialize` stores.
+const OBSERVE_WORD: u64 = 480;
+const ADMIN_USER_WORD: u64 = 488;
+/// Screen stages, NAS startup words: the overview ingress RECV, the SEND to
+/// the screen's reply endpoint, and the one screen PID it binds (B RB3).
+const OVERVIEW_WORD: u64 = 496;
+const SCREEN_REPLY_WORD: u64 = 504;
+const SCREEN_PID_WORD: u64 = 512;
+/// Fixture-only flag word: 1 once the kernel lets the reader go on. The
+/// screen waits on it for the guest exit, the administrator for the screen.
+const GO_WORD: u64 = 200;
+/// A stage in which the volume service injects one `Io` reply.
+const FAULT: bool = FAULT_PURGE || FAULT_COMMIT;
 /// A fixture stage in which the NAS process must die at its crash point.
 const CRASH: bool = INTERRUPT || REVOKE_INTERRUPT;
 /// A fixture stage that must run the explicit history repair.
 const FIXUP: bool = REPAIR || REVOKE_REPAIR;
-const NORMAL: bool =
-    !(RECOVER || INTERRUPT || REPAIR || OFFLINE || RESUME || REVOKE_INTERRUPT || REVOKE_REPAIR);
+const NORMAL: bool = !(RECOVER
+    || REFUSAL
+    || INTERRUPT
+    || REPAIR
+    || OFFLINE
+    || RESUME
+    || REVOKE_INTERRUPT
+    || REVOKE_REPAIR
+    || FAULT
+    || SCREEN_STAGE
+    || INVITE_REFUSAL);
 /// Role startup word 112: 0 normal, 1 cold, 2 interrupt, 3 repair,
-/// 4 offline, 5 resume, 6 revoke interrupt, 7 revoke repair.
+/// 4 offline, 5 resume, 6 revoke interrupt, 7 revoke repair, 8 purge fault,
+/// 9 commit fault, 10 unbound admin, 11 locked admin, 12 other user,
+/// 13 overview screen, 14 unbound overview screen, 15 invite refusal.
 const STAGE: u64 = if RECOVER {
     1
 } else if INTERRUPT {
@@ -66,9 +236,36 @@ const STAGE: u64 = if RECOVER {
     6
 } else if REVOKE_REPAIR {
     7
+} else if FAULT_PURGE {
+    8
+} else if FAULT_COMMIT {
+    9
+} else if ADMIN_UNBOUND {
+    10
+} else if ADMIN_LOCKED {
+    11
+} else if OTHER_USER {
+    12
+} else if OVERVIEW {
+    13
+} else if OVERVIEW_UNBOUND {
+    14
+} else if INVITE_REFUSAL {
+    15
 } else {
     0
 };
+/// VOLUME startup word 112, read only by a `test-volume-fault` nas-volume:
+/// 0 disarmed, 1 first PURGE, 2 first COMMIT. Every stage writes it.
+const VOLUME_ARM: u64 = if FAULT_PURGE {
+    1
+} else if FAULT_COMMIT {
+    2
+} else {
+    0
+};
+/// VOLUME word 200: armed-operation requests the volume service received.
+const VOLUME_ATTEMPTS: u64 = 200;
 /// Guest startup word 216: 1 only after the kernel observed the NAS exit.
 const NAS_EXITED: u64 = 216;
 /// NAS startup word 208: 1 only after its explicit repair.
@@ -76,6 +273,13 @@ const REPAIRED: u64 = 208;
 /// Probe exit code and word 40 for the fixture interruption, never success.
 const INTERRUPTED_EXIT: u64 = 3;
 const INTERRUPTED: u64 = 2;
+/// Fault-stage probe exit code and word 40: the NAS saw the injected `Io`,
+/// answered `Unknown`, then the administrator's Shutdown `ReopenRequired`.
+const FAULTED_EXIT: u64 = 4;
+const FAULTED: u64 = 3;
+/// Refusal stages: administrator word 40 once its request is out (10, 11)
+/// or its `Denied` reply checked (12). It then waits to be reaped.
+const REFUSED: u64 = 4;
 const WORDS: [u64; 8] = [40, 240, 400, 408, 416, 424, 448, 192];
 
 /// Exact boot-1 token replay (#110): private test handoff, never a product
@@ -187,14 +391,20 @@ mod replay {
 }
 
 struct Evidence {
-    roles: [Option<[u64; 8]>; 4],
+    roles: [Option<[u64; 8]>; 5],
     kernel_tables: usize,
     repaired: u64,
+    /// The NAS's observe handle and the administrator's session key.
+    session: [u64; 2],
+    /// Set only at the end of `refusal`; a refusal case PASS requires it.
+    refused: bool,
 }
 static mut EVIDENCE: Evidence = Evidence {
-    roles: [None; 4],
+    roles: [None; 5],
     kernel_tables: 0,
     repaired: 0,
+    session: [0; 2],
+    refused: false,
 };
 fn evidence() -> &'static mut Evidence {
     // SAFETY: KERNEL held, interrupts disabled; borrow ends before scheduling.
@@ -227,11 +437,25 @@ fn channel(e: &mut capability_core::Engine, owner: u64, sender: u64) -> (u64, u6
     e.close(owner, root).unwrap();
     (receive, send)
 }
+/// P04 box 1 (K2, B1): no process and no queued message holds
+/// `SESSION_ISSUE`, and `nas` alone holds `SESSION_OBSERVE` (`None` once it
+/// has ended).
+fn holders_ok(nas: Option<u64>) -> bool {
+    let e = m4::engine();
+    let mut pids = [0u64; MAX_PROCESSES];
+    let issue = e.right_holders(SESSION_ISSUE, &mut pids);
+    let (holders, nodes) = e.right_holders(SESSION_OBSERVE, &mut pids);
+    issue == (0, 0) && nodes == holders && pids[..holders] == *nas.as_slice()
+}
 pub(super) fn manifest(s: &mut State) {
     require(
         s.amount == MAX
-            && s.processes[..4].iter().all(|p| p.status != Status::Dead)
-            && s.processes[4..].iter().all(|p| p.status == Status::Dead),
+            && s.processes[..SLOTS]
+                .iter()
+                .all(|p| p.status != Status::Dead)
+            && s.processes[SLOTS..]
+                .iter()
+                .all(|p| p.status == Status::Dead),
         b"MANIFEST_STATE",
     );
     let [admin, nas, volume, guest] = [
@@ -241,9 +465,57 @@ pub(super) fn manifest(s: &mut State) {
         s.processes[GUEST].pid,
     ];
     let e = m4::engine();
-    for pid in [admin, nas, volume, guest] {
+    // K2 decision (#667 c7384111209): the issuer registers before the admin.
+    require(admin > nas, b"SESSION_PID_ORDER");
+    let screen = s.processes[SCREEN].pid;
+    require(!SCREEN_STAGE || screen > guest, b"SCREEN_PID_ORDER");
+    // P04 box 1 (K2): the NAS opens the FIXTURE stand-in for sign-in and binds
+    // the administrator, then closes SESSION_ISSUE before any ring-3
+    // instruction. The administrator holds no session right.
+    e.register(nas).unwrap();
+    let issue = e
+        .create_session_issue(nas)
+        .unwrap_or_else(|_| fail(b"SESSION_ISSUE"));
+    let key = if ADMIN_UNBOUND {
+        e.register(admin).unwrap();
+        0
+    } else {
+        let key = e
+            .session_open(nas, issue, SESSION_USER)
+            .unwrap_or_else(|_| fail(b"SESSION_OPEN"));
+        e.register_in_session(admin, nas, issue, key)
+            .unwrap_or_else(|_| fail(b"SESSION_BIND"));
+        if ADMIN_LOCKED {
+            // Engine session state only; keyring LOCK is untouched (K3).
+            e.session_set_state(nas, issue, key, SESSION_LOCKED)
+                .unwrap_or_else(|_| fail(b"SESSION_LOCK"));
+        }
+        key
+    };
+    for pid in [volume, guest] {
         e.register(pid).unwrap();
     }
+    e.close(nas, issue)
+        .unwrap_or_else(|_| fail(b"SESSION_ISSUE_CLOSE"));
+    require(
+        e.session_open(nas, issue, ADMIN_USER) == Err(Error::BadHandle),
+        b"SESSION_ISSUE_CLOSED",
+    );
+    // P04 box 2 (K): the session launches the screen, modelled by
+    // register_child, which needs no SESSION_ISSUE; PIDs must rise, so the
+    // screen (slot 4) registers last, after the closure. The unbound stage
+    // registers it with no session (RB2's "outside the session").
+    let screen_slots = if SCREEN_STAGE {
+        if OVERVIEW {
+            e.register_child(screen, admin)
+        } else {
+            e.register(screen)
+        }
+        .unwrap_or_else(|_| fail(b"SCREEN_REGISTER"));
+        e.available_slots(screen)
+    } else {
+        0
+    };
     let (admin_ingress, admin_send) = channel(e, nas, admin);
     let (guest_ingress, guest_send) = channel(e, nas, guest);
     let (admin_reply, nas_admin_reply) = channel(e, admin, nas);
@@ -256,6 +528,35 @@ pub(super) fn manifest(s: &mut State) {
     e.close(admin, unused_send).unwrap();
     let (unused_reply, volume_other_reply) = channel(e, admin, volume);
     e.close(admin, unused_reply).unwrap();
+    // P04 box 2 (B RB1, RB3; K): the NAS's third RECV ingress. The screen
+    // holds SEND only, so derive and transfer fail their right checks.
+    let [overview_ingress, overview_send, screen_reply, nas_screen_reply] = if SCREEN_STAGE {
+        let (overview_ingress, overview_send) = channel(e, nas, screen);
+        let (screen_reply, nas_screen_reply) = channel(e, screen, nas);
+        let admin_object = e.endpoint_object(nas, admin_ingress);
+        require(
+            admin_object.is_ok()
+                && e.derive(screen, overview_send, SEND).is_err()
+                && e.bootstrap_delegate(screen, overview_send, admin, SEND)
+                    .is_err()
+                && [overview_send, screen_reply].iter().all(|h| {
+                    e.endpoint_object(screen, *h)
+                        .is_ok_and(|o| Ok(o) != admin_object)
+                })
+                && e.available_slots(screen) == screen_slots - 2
+                && e.check_invariants(),
+            b"OVERVIEW_GRANT",
+        );
+        serial::write(b"NAS:OVERVIEW_GRANT:PASS\n");
+        [
+            overview_ingress,
+            overview_send,
+            screen_reply,
+            nas_screen_reply,
+        ]
+    } else {
+        [0; 4]
+    };
     let entropy = e.create_entropy(nas).unwrap();
     let block = e
         .create_block_device_with_rights(
@@ -265,7 +566,7 @@ pub(super) fn manifest(s: &mut State) {
                 first_sector: 4,
                 sector_count: 580,
             },
-            if RECOVER {
+            if RECOVER || REFUSAL {
                 BLOCK_READ
             } else {
                 BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH
@@ -287,8 +588,39 @@ pub(super) fn manifest(s: &mut State) {
         (168, guest),
         (176, nas),
         (184, volume),
+        (ADMIN_USER_WORD, ADMIN_USER),
     ] {
         put(s, NAS, offset, value);
+    }
+    if SCREEN_STAGE {
+        for (offset, value) in [
+            (OVERVIEW_WORD, overview_ingress),
+            (SCREEN_REPLY_WORD, nas_screen_reply),
+            (SCREEN_PID_WORD, screen),
+        ] {
+            put(s, NAS, offset, value);
+        }
+        // The screen: role 4, nothing but its two handles (K).
+        for (offset, value) in [
+            (32, 1),
+            (56, overview_send),
+            (64, screen_reply),
+            (112, STAGE),
+            (120, 4),
+            (160, nas),
+            (176, screen),
+        ] {
+            put(s, SCREEN, offset, value);
+        }
+        for handle in [overview_send, screen_reply] {
+            require(
+                e.check_entropy(screen, handle).is_err()
+                    && e.check_block(screen, handle, BLOCK_READ).is_err()
+                    && e.check_launch(screen, handle).is_err()
+                    && e.check_network(screen, handle).is_err(),
+                b"CLIENT_AUTHORITY",
+            );
+        }
     }
     for (slot, role, send, reply, coord_send, coord_recv, peer) in [
         (
@@ -363,15 +695,56 @@ pub(super) fn manifest(s: &mut State) {
         (80, volume_other),
         (88, volume_reply_send),
         (72, volume_other_reply),
-        (120, u64::from(RECOVER)),
+        (112, VOLUME_ARM),
+        (120, u64::from(RECOVER || REFUSAL)),
         (160, nas),
         (168, admin),
         (176, volume),
     ] {
         put(s, VOLUME, offset, value);
     }
+    // Strictly after the closure: the NAS never holds both session rights.
+    let observe =
+        session::grant_observe(s, NAS, OBSERVE_WORD).unwrap_or_else(|_| fail(b"SESSION_OBSERVE"));
+    let e = m4::engine();
+    let state = if ADMIN_LOCKED {
+        SESSION_LOCKED
+    } else {
+        SESSION_ACTIVE
+    };
+    require(
+        e.session_of(nas, observe, admin).map(|r| (r.key, r.user, r.state))
+            == if ADMIN_UNBOUND {
+                Err(Error::Type)
+            } else {
+                Ok((key, SESSION_USER, state))
+            }
+            // B2: the observer itself is an unbound system principal.
+            && e.session_of(nas, observe, nas) == Err(Error::Type)
+            && e.live_sessions() == usize::from(!ADMIN_UNBOUND)
+            && holders_ok(Some(nas))
+            // K: the screen joins the administrator's session (no second
+            // session), or holds none in the unbound stage.
+            && (!SCREEN_STAGE
+                || e.session_of(nas, observe, screen).map(|r| (r.key, r.user, r.state))
+                    == if OVERVIEW {
+                        Ok((key, SESSION_USER, SESSION_ACTIVE))
+                    } else {
+                        Err(Error::Type)
+                    }),
+        b"SESSION_BOOTSTRAP",
+    );
+    // B5: from here every NAS session call must be session_of on a permitted
+    // target: the administrator, and in the screen stages the screen.
+    if SCREEN_STAGE {
+        session::probe_log::watch(&[admin, screen]);
+    } else {
+        session::probe_log::watch(&[admin]);
+    }
+    evidence().session = [observe, key];
+    serial::write(b"NAS:SESSION_BOOTSTRAP:PASS\n");
     require(e.check_invariants(), b"MANIFEST_ENGINE");
-    let releasable: usize = s.processes[..4]
+    let releasable: usize = s.processes[..SLOTS]
         .iter()
         .map(|p| p.count + p.kernel_frames.len() + p.paging.as_ref().unwrap().owned_table_count())
         .sum();
@@ -382,9 +755,25 @@ pub(super) fn manifest(s: &mut State) {
     serial::write(b"NAS:MANIFEST:PASS\n");
 }
 pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
-    require([ADMIN, NAS, GUEST].contains(&slot), b"UNEXPECTED_EXIT");
+    require(
+        [ADMIN, NAS, GUEST].contains(&slot) || (OVERVIEW && slot == SCREEN),
+        b"UNEXPECTED_EXIT",
+    );
     let words = WORDS.map(|offset| word(s, slot, offset));
-    if CRASH && slot == NAS {
+    if FAULT && slot == NAS {
+        // Only the fixture exit after exactly one injected volume `Io`; a NAS
+        // success, retry or missing fault fails here, never below.
+        if s.last_event.code != FAULTED_EXIT
+            || words[0] != FAULTED
+            || words[1] != 0
+            || word(s, VOLUME, VOLUME_ATTEMPTS) != 1
+        {
+            print_number(b"NAS:ERROR:SLOT:", slot as u64);
+            print_number(b"NAS:ERROR:STEP:", words[1]);
+            fail(b"VOLUME_FAULT_RESULT");
+        }
+        serial::write(b"NAS:VOLUME_FAULT:PASS\n");
+    } else if CRASH && slot == NAS {
         // Only the exact fixture crash point counts; any other NAS exit fails.
         if s.last_event.code != INTERRUPTED_EXIT || words[0] != INTERRUPTED || words[1] != 0 {
             print_number(b"NAS:ERROR:SLOT:", slot as u64);
@@ -430,11 +819,17 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
         put(s, GUEST, NAS_EXITED, 1);
         serial::write(b"NAS:NAS_OFFLINE:PASS\n");
     }
-    if slot == GUEST && NORMAL {
+    if slot == GUEST && (NORMAL || SCREEN_STAGE) {
         // Fixture-only observation; a userland readiness message is not exit.
-        require(word(s, ADMIN, 200) == 0, b"OFFLINE_FLAG");
-        put(s, ADMIN, 200, 1);
+        // Screen stages: the screen reads the rows after the guest's commit,
+        // and the administrator's revoke and evict wait for the screen.
+        let reader = if SCREEN_STAGE { SCREEN } else { ADMIN };
+        require(word(s, reader, GO_WORD) == 0, b"OFFLINE_FLAG");
+        put(s, reader, GO_WORD, 1);
         serial::write(b"NAS:GUEST_OFFLINE:PASS\n");
+    }
+    if slot == SCREEN {
+        screen_done(s);
     }
 }
 pub(super) fn observe_fault(_: &mut State, slot: usize, _: &[u64; 22], _: u64) {
@@ -446,7 +841,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     m5::broker_tick(s);
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     if s.ticks >= 20_000 {
-        for slot in 0..4 {
+        for slot in 0..SLOTS {
             if s.processes[slot].status != Status::Dead {
                 print_number(b"NAS:TIMEOUT:SLOT:", slot as u64);
                 print_number(b"NAS:TIMEOUT:STEP:", word(s, slot, 240));
@@ -468,7 +863,29 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         s.processes[ADMIN].status = Status::Dying;
         s.cleanup(ADMIN);
     }
-    if [ADMIN, NAS, GUEST]
+    if REFUSAL
+        && evidence().roles[GUEST].is_some()
+        && evidence().roles[ADMIN].is_none()
+        && word(s, ADMIN, 40) == REFUSED
+        && word(s, NAS, if OTHER_USER { 408 } else { 416 }) != 0
+    {
+        refusal(s);
+    }
+    if OVERVIEW_UNBOUND
+        && evidence().roles[GUEST].is_some()
+        && evidence().roles[SCREEN].is_none()
+        && word(s, SCREEN, 40) == REFUSED
+        && word(s, NAS, 416) != 0
+    {
+        // The NAS answered the session-less screen with no reply (box 1
+        // behaviour); record its words and reap it like refusal() does.
+        evidence().roles[SCREEN] = Some(WORDS.map(|offset| word(s, SCREEN, offset)));
+        s.processes[SCREEN].status = Status::Dying;
+        s.cleanup(SCREEN);
+        serial::write(b"NAS:SCREEN_REFUSED:PASS\n");
+        screen_done(s);
+    }
+    if ROLES[..SLOTS - 1]
         .iter()
         .any(|slot| evidence().roles[*slot].is_none())
     {
@@ -478,29 +895,69 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     // Cold: the guest's exact-token COMMIT replay adds one Stale reply.
     // Interrupt: the evict request is never answered. Repair: no replay.
     let expected = if RECOVER {
-        [(4, 0), (4, 5), (0, 5)]
+        [(4, 0), (4, 5), (0, 5), (0, 0)]
+    } else if FAULT {
+        // Admin: UsageAt; Revoke Unknown, Usage and Shutdown ReopenRequired.
+        // Guest: two Denied rights probes before the fault.
+        [(1, 3), (1, 5), (0, 2), (0, 0)]
+    } else if REFUSAL {
+        // One UsageAt: no reply for an unbound or Locked administrator, a
+        // canonical Denied reply for an Active session of another user.
+        let other = u64::from(OTHER_USER);
+        [(0, other), (0, other), (0, 0), (0, 0)]
     } else if CRASH {
         // Revoke interrupt: the same requests, the revoke is never answered.
-        [(2, 0), (6, 2), (4, 2)]
+        [(2, 0), (6, 2), (4, 2), (0, 0)]
     } else if FIXUP {
         // Revoke repair: the administrator's Evict now writes, same counts.
-        [(4, 0), (4, 3), (0, 3)]
+        [(4, 0), (4, 3), (0, 3), (0, 0)]
     } else if OFFLINE {
         // Guest: Accept, Open, Stage, Commit, Close; its offline edit is
         // never delivered. Resume: two head reconciles, then one commit.
-        [(3, 0), (8, 2), (5, 2)]
+        [(3, 0), (8, 2), (5, 2), (0, 0)]
     } else if RESUME {
-        [(3, 0), (15, 2), (12, 2)]
+        [(3, 0), (15, 2), (12, 2), (0, 0)]
+    } else if INVITE_REFUSAL {
+        // Derived from the stage-15 probe script (K c7546261938 condition 1).
+        // Admin ok 16: Invite A, Invite B, UsageAt 0 and 1 (snapshots),
+        // S5's Invite C, UsageAt 2, Revoke C and UsageAt 2 (withdrawn),
+        // UsageAt 0 after its own wrong-ingress Accept, UsageAt 0 and 2
+        // after the forged nonce and C refusals, UsageAt 0 after the replay,
+        // UsageAt 0, 1 and 2 after the expiry, Shutdown. Admin errors 1: the
+        // wrong-ingress Accept, canonical Denied. Guest ok 1: Accept A. Guest
+        // errors 7: UsageAt and Revoke rights probes, forged nonce, S5's
+        // Accept and Open of the withdrawn C, replay (all Denied), and B
+        // Expired. NAS: the sum of both, (17, 8).
+        [(16, 1), (17, 8), (1, 7), (0, 0)]
+    } else if OVERVIEW {
+        // The normal flow, plus the screen's 4 UsageAt (2 rows, 2 NotFound),
+        // 13 Denied ingress refusals (RB1), then 2 UsageAt and 1 Usage that
+        // must equal the first rows: nothing changed.
+        [(16, 1), (32, 22), (11, 6), (5, 15)]
     } else {
-        [(16, 1), (27, 7), (11, 6)]
+        // Normal; the unbound screen's one request gets no reply (RB2).
+        [(16, 1), (27, 7), (11, 6), (0, 0)]
     };
-    for (slot, (ok, errors)) in [ADMIN, NAS, GUEST].into_iter().zip(expected) {
+    for (slot, (ok, errors)) in ROLES[..SLOTS - 1].iter().copied().zip(expected) {
         let words = evidence().roles[slot].unwrap();
         require(
             words[1] == 0
                 && words[2] == ok
                 && words[3] == errors
-                && words[4] == u64::from(slot == GUEST)
+                && words[4]
+                    == if REFUSAL {
+                        // Only the NAS's ingress refusal, never a guest probe.
+                        u64::from(slot == NAS && !OTHER_USER)
+                    } else {
+                        // The unbound screen adds the NAS's one refusal.
+                        // Stage 15 (K condition 2): the guest's 1 is its
+                        // kernel-refused RECV on the administrator ingress;
+                        // the administrator's wrong-ingress Accept passes the
+                        // sender and session checks and is a canonical Denied
+                        // reply from `accept`, so it counts in `errors`, never
+                        // as a NAS rights refusal.
+                        u64::from(slot == GUEST || (OVERVIEW_UNBOUND && slot == NAS))
+                    }
                 && words[5] == 0
                 && (1..=65536).contains(&words[6]),
             b"ROLE_EVIDENCE",
@@ -515,7 +972,8 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     require(
         s.processes[VOLUME].status != Status::Dead
             && word(s, VOLUME, 192) == 1
-            && word(s, VOLUME, 376) == 0,
+            && word(s, VOLUME, 376) == 0
+            && word(s, VOLUME, VOLUME_ATTEMPTS) == u64::from(FAULT),
         b"VOLUME_STATE",
     );
     let (entropy, _, entropy_idle) = keyring::broker_summary();
@@ -525,7 +983,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"BROKER_STATE",
     );
     require(
-        if RECOVER {
+        if RECOVER || REFUSAL {
             published[1..] == [0, 0]
         } else {
             published[1] > 0 && published[2] > 0
@@ -541,6 +999,37 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         print_number(label, value);
     }
     serial::write(b"NAS:BROKERS:PASS\n");
+    let (_, _, calls) = session::probe_log::of(NAS);
+    require(
+        calls > 0 && session::probe_log::foreign() == 0,
+        b"SESSION_TARGET",
+    );
+    if SCREEN_STAGE {
+        // K, B n2: the screen was queried on every request it sent, as the
+        // kernel answered: 20 times in its Active session (the same key and
+        // user as the administrator), once and refused when unbound.
+        let (hits, first) = session::probe_log::hits(1);
+        require(
+            hits == if OVERVIEW { 20 } else { 1 }
+                && first
+                    == Some(if OVERVIEW {
+                        (
+                            0,
+                            [
+                                evidence().session[1],
+                                SESSION_USER,
+                                u64::from(SESSION_ACTIVE),
+                            ],
+                        )
+                    } else {
+                        (Error::Type.code(), [0; 3])
+                    })
+                && session::probe_log::foreign_of(NAS) == 0,
+            b"SCREEN_SESSION",
+        );
+        serial::write(b"NAS:SCREEN_SESSION:PASS\n");
+    }
+    serial::write(b"NAS:SESSION_TARGET:PASS\n");
     s.processes[VOLUME].status = Status::Dying;
     s.cleanup(VOLUME);
     let stats = m4::engine().stats();
@@ -555,7 +1044,10 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
             && stats.launch_objects == 0
             && stats.process_objects == 0
             && stats.network_objects == 0
-            && m4::engine().check_invariants(),
+            && m4::engine().check_invariants()
+            && m4::engine().session_orphans(&mut [0; MAX_PROCESSES]) == 0
+            && m4::engine().live_sessions() == 0
+            && holders_ok(None),
         b"ENGINE_CLEANUP",
     );
     let grown = s
@@ -568,6 +1060,13 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"FRAME_CLEANUP",
     );
     serial::write(b"NAS:CLEANUP:PASS\n");
+    // K note 1 on #815: a refusal case passes only after its verdict ran.
+    require(!REFUSAL || evidence().refused, b"REFUSAL_UNRUN");
+    if INVITE_REFUSAL {
+        // K condition 4: the measured margin to the 20,000-tick stage limit,
+        // which also bounds the guest's 6000-tick expiry wait.
+        print_number(b"NAS:STAGE_TICKS:", s.ticks);
+    }
     serial::write(if RECOVER {
         b"NAS:CASE:RECOVER:PASS\n"
     } else if INTERRUPT {
@@ -582,9 +1081,74 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"NAS:CASE:REVOKE_INTERRUPT:PASS\n"
     } else if REVOKE_REPAIR {
         b"NAS:CASE:REVOKE_REPAIR:PASS\n"
+    } else if FAULT_PURGE {
+        b"NAS:CASE:FAULT_PURGE:PASS\n"
+    } else if FAULT_COMMIT {
+        b"NAS:CASE:FAULT_COMMIT:PASS\n"
+    } else if ADMIN_UNBOUND {
+        b"NAS:CASE:ADMIN_UNBOUND:PASS\n"
+    } else if ADMIN_LOCKED {
+        b"NAS:CASE:ADMIN_LOCKED:PASS\n"
+    } else if OTHER_USER {
+        b"NAS:CASE:RECOVER_OTHER_USER:PASS\n"
+    } else if OVERVIEW {
+        b"NAS:CASE:OVERVIEW:PASS\n"
+    } else if OVERVIEW_UNBOUND {
+        b"NAS:CASE:OVERVIEW_UNBOUND:PASS\n"
+    } else if INVITE_REFUSAL {
+        b"NAS:CASE:INVITE_REFUSAL:PASS\n"
     } else {
         b"NAS:CASE:NORMAL:PASS\n"
     });
     serial::write(b"M1:PASS\n");
     serial::exit(0x10)
+}
+/// P04 box 2: the screen has exited (bound) or been reaped (unbound), its
+/// words recorded; only now may the administrator revoke and evict.
+fn screen_done(s: &mut State) {
+    let words = evidence().roles[SCREEN].unwrap();
+    require(
+        words[0] == if OVERVIEW { 1 } else { REFUSED } && word(s, ADMIN, GO_WORD) == 0,
+        b"SCREEN_RESULT",
+    );
+    put(s, ADMIN, GO_WORD, 1);
+    serial::write(b"NAS:SCREEN_DONE:PASS\n");
+}
+/// P04 box 1 refusal verdict (K3, K5, B5). The NAS and the waiting
+/// administrator are reaped like the crash stages' administrator; the PASS
+/// rests on the kernel's own record of the NAS's one session call, never on
+/// what ring 3 reports about it. The read-only disk pins the unchanged state.
+fn refusal(s: &mut State) {
+    let admin = s.processes[ADMIN].pid;
+    for slot in [NAS, ADMIN] {
+        require(evidence().roles[slot].is_none(), b"REFUSAL_EXITED");
+        evidence().roles[slot] = Some(WORDS.map(|offset| word(s, slot, offset)));
+        s.processes[slot].status = Status::Dying;
+        s.cleanup(slot);
+    }
+    let [observe, key] = evidence().session;
+    let (log, count, total) = session::probe_log::of(NAS);
+    let call = log[0];
+    let (rax, head) = if ADMIN_UNBOUND {
+        (Error::Type.code(), [0; 3])
+    } else {
+        let state = if ADMIN_LOCKED {
+            SESSION_LOCKED
+        } else {
+            SESSION_ACTIVE
+        };
+        (0, [key, SESSION_USER, u64::from(state)])
+    };
+    require(
+        total == 1
+            && count == 1
+            && call.number == session::SESSION_OF
+            && call.args == [observe, admin]
+            && call.rax == rax
+            && call.record[..3] == head
+            && session::probe_log::foreign() == 0,
+        b"SESSION_REFUSAL",
+    );
+    serial::write(b"NAS:ADMIN_REFUSED:PASS\n");
+    evidence().refused = true;
 }

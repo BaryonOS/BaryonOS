@@ -81,7 +81,6 @@ compile_error!("native-fpu is a separate M3 acceptance profile");
         feature = "native-qsim",
         feature = "native-qsim-job",
         feature = "native-memory",
-        feature = "process-memory",
         feature = "ipc-wait",
         feature = "native-smp",
         feature = "native-smp-m3",
@@ -135,6 +134,8 @@ mod ai_job;
 compile_error!("native-ai-artifact is a separate single-CPU M4 acceptance profile");
 #[cfg(feature = "native-ai-artifact")]
 mod ai_artifact;
+#[cfg(feature = "native-ai-artifact-load")]
+mod ai_block;
 #[cfg(feature = "native-cap-digest-bench")]
 mod cap_bench;
 #[cfg(all(
@@ -157,15 +158,29 @@ mod qsim_job;
 #[cfg_attr(feature = "native-ipc-wait", path = "m3/wait_fixture.rs")]
 #[cfg_attr(feature = "native-task-grant", path = "m3/task_grant.rs")]
 #[cfg_attr(feature = "test-session-principal", path = "m3/session_fixture.rs")]
+#[cfg_attr(feature = "test-h03-audio-bootstrap", path = "m3/h03_audio.rs")]
 mod sdk_app;
-// A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), TEST-only for now.
-#[cfg(feature = "test-session-principal")]
+#[cfg(all(
+    feature = "test-h03-audio-bootstrap",
+    any(
+        feature = "native-ipc-wait",
+        feature = "native-task-grant",
+        feature = "test-session-principal"
+    )
+))]
+compile_error!("the H03 audio bootstrap is a separate TEST fixture");
+// A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), TEST-only for
+// now; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
+#[cfg(any(
+    feature = "test-session-principal",
+    feature = "native-task-grant-volume",
+    feature = "native-system-nas-probe"
+))]
 mod session;
 #[cfg(all(
     feature = "test-session-principal",
     any(
         feature = "native-smp-m3",
-        feature = "native-smp-legacy",
         feature = "native-ipc-wait",
         feature = "native-task-grant",
         feature = "native-system"
@@ -187,6 +202,101 @@ mod supervisor;
 mod system;
 #[cfg(feature = "native-window-session")]
 mod window_session;
+// The volume manifest owns exactly four process slots (five with the A03 dialog)
+// and the session bindings.
+// Before this guard such a union failed only at runtime in MANIFEST_STATE.
+#[cfg(all(
+    feature = "native-task-grant-volume",
+    any(
+        feature = "native-system-net",
+        feature = "native-system-random",
+        feature = "native-system-images",
+        feature = "native-system-materiaal",
+        feature = "native-system-nas-probe",
+        feature = "native-window-session",
+        feature = "native-smp-m3"
+    )
+))]
+compile_error!("native-task-grant-volume is a separate four- or five-process single-CPU profile");
+// B I4 (#536): the KS session-end cases build only on the non-ask volume
+// profile (which already excludes the window session and every probe above),
+// one case per build.
+#[cfg(all(
+    feature = "test-task-grant-volume-ks",
+    any(
+        feature = "test-task-grant-volume-ask",
+        feature = "test-task-grant-volume-session-observe",
+        feature = "test-task-grant-volume-denied",
+        feature = "native-window-session"
+    )
+))]
+compile_error!("the KS session-end cases use the non-ask volume profile only");
+#[cfg(all(
+    feature = "test-task-grant-volume-ks",
+    not(any(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks1-n5b",
+        feature = "test-task-grant-volume-ks1-n15",
+        feature = "test-task-grant-volume-ks3",
+        feature = "test-task-grant-volume-ks4",
+        feature = "test-task-grant-volume-ks5",
+        feature = "test-task-grant-volume-ks-i5"
+    ))
+))]
+compile_error!("choose exactly one KS case");
+#[cfg(any(
+    all(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks3"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1",
+        feature = "test-task-grant-volume-ks4"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks3",
+        feature = "test-task-grant-volume-ks4"
+    ),
+    all(
+        feature = "test-task-grant-volume-ks5",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1-n5b",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks1-n15",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks1-n5b",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    ),
+    all(
+        feature = "test-task-grant-volume-ks-i5",
+        any(
+            feature = "test-task-grant-volume-ks1",
+            feature = "test-task-grant-volume-ks1-n5b",
+            feature = "test-task-grant-volume-ks1-n15",
+            feature = "test-task-grant-volume-ks3",
+            feature = "test-task-grant-volume-ks4",
+            feature = "test-task-grant-volume-ks5"
+        )
+    )
+))]
+compile_error!("choose exactly one KS case");
 #[cfg(all(
     feature = "native-system-nas-probe",
     any(
@@ -268,6 +378,22 @@ compile_error!("native-keyring is a separate opt-in M4 profile");
     )
 ))]
 compile_error!("native-supervisor is a separate opt-in M4 profile");
+// FR-R02 diagnostic cycle events (#749), TEST-only. Slice 1 designates its
+// images only in the single-CPU K05 supervisor case; on SMP a frame release
+// after a kill can still be pending at the sample point.
+#[cfg(feature = "diag-cycle-memory")]
+mod cycle;
+#[cfg(all(
+    feature = "diag-cycle-memory",
+    any(
+        not(feature = "native-supervisor"),
+        feature = "native-system",
+        feature = "native-smp-m3"
+    )
+))]
+compile_error!(
+    "diag-cycle-memory designates cycle images only in the single-CPU native-supervisor case"
+);
 #[cfg(all(
     feature = "native-qsim",
     any(
@@ -343,9 +469,14 @@ const SOAK_IPC_ELF: &[u8] = include_bytes!(env!("NOS_IPC_ELF"));
 #[cfg(feature = "native-qsim-job")]
 const ELF: &[u8] = include_bytes!(env!("NOS_QSIM_JOB_ELF"));
 #[cfg(feature = "native-sdk-app")]
+#[cfg_attr(feature = "test-h03-audio-ipc", allow(dead_code))]
 const SDK_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_SDK_SERVICE_ELF"));
 #[cfg(feature = "native-sdk-app")]
+#[cfg_attr(feature = "test-h03-audio-ipc", allow(dead_code))]
 const SDK_APP_ELF: &[u8] = include_bytes!(env!("NOS_SDK_APP_ELF"));
+// H03-T3b row 3: broker and both clients run the scripted IPC probe.
+#[cfg(feature = "test-h03-audio-ipc")]
+const H03_IPC_ELF: &[u8] = include_bytes!(env!("NOS_IPC_ELF"));
 #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
 const SUPERVISOR_ELF: &[u8] = include_bytes!(env!("NOS_SUPERVISOR_ELF"));
 #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
@@ -386,6 +517,7 @@ const UPDATE_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_UPDATE_SERVICE_ELF"))
 #[cfg_attr(feature = "native-net-service", allow(dead_code))]
 const VOLUME_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_VOLUME_SERVICE_ELF"));
 #[cfg(all(feature = "native-volume", not(feature = "native-system")))]
+#[cfg_attr(feature = "test-volume-dest-format", allow(dead_code))]
 const VOLUME_APP_ELF: &[u8] = include_bytes!(env!("NOS_VOLUME_APP_ELF"));
 #[cfg(all(feature = "milestone-m6b", not(feature = "milestone-m6c")))]
 const ELF: &[u8] = include_bytes!(env!("NOS_M6B_ELF"));
@@ -653,7 +785,7 @@ struct EventRecord {
 /// Only reached while holding `lock::KERNEL` (K-1, K-4).
 static mut STATE: MaybeUninit<State> = MaybeUninit::uninit();
 #[cfg(feature = "native-smp-m3-soak")]
-static mut SOAK_IPC_READY: bool = false;
+static SOAK_IPC_READY: AtomicBool = AtomicBool::new(false);
 /// The `KERNEL` guard of the section in progress. A slot instead of a local,
 /// because `complete_round` resumes user mode from deep inside `m3_event`
 /// without unwinding it. Only the holder touches it, so KERNEL makes it exclusive.
@@ -666,7 +798,7 @@ static mut CPU_CURRENT: [usize; smp::MAX_CPUS] = [MAX; smp::MAX_CPUS];
 /// Set once `m3_go` released the APs (shortcut: no spawn after that point,
 /// because a spawn would then need kernel-half rounds; K05 on SMP adds it).
 #[cfg(feature = "native-smp-m3")]
-static mut M3_LIVE: bool = false;
+static M3_LIVE: AtomicBool = AtomicBool::new(false);
 #[cfg(feature = "native-smp-m3")]
 fn cpu() -> usize {
     smp::cpu_index()
@@ -789,16 +921,23 @@ fn process_elf(slot: usize) -> &'static [u8] {
 #[cfg(feature = "native-ai-artifact")]
 fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
-        0..=2 => include_bytes!(env!("NOS_AI_ARTIFACT_ELF")),
-        _ => panic!("artifact acceptance has three processes"),
+        slot if slot < ai_artifact::SLOTS => include_bytes!(env!("NOS_AI_ARTIFACT_ELF")),
+        _ => panic!("artifact acceptance has one probe per artifact slot"),
     }
 }
-#[cfg(feature = "native-sdk-app")]
+#[cfg(all(feature = "native-sdk-app", not(feature = "test-h03-audio-ipc")))]
 fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
         0 => SDK_SERVICE_ELF,
         1 => SDK_APP_ELF,
         _ => panic!("native SDK profile has only service and app"),
+    }
+}
+#[cfg(feature = "test-h03-audio-ipc")]
+fn process_elf(slot: usize) -> &'static [u8] {
+    match slot {
+        0..=2 => H03_IPC_ELF,
+        _ => panic!("H03 IPC profile has a broker and two clients"),
     }
 }
 #[cfg(feature = "native-update")]
@@ -812,6 +951,12 @@ fn process_elf(slot: usize) -> &'static [u8] {
 fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
         0 => VOLUME_SERVICE_ELF,
+        // S09 R5 case 34: the destination service and the test-only dialog (B's D3).
+        #[cfg(feature = "test-volume-dest-format")]
+        1 => include_bytes!(env!("NOS_DEST_SERVICE_ELF")),
+        #[cfg(feature = "test-volume-dest-format")]
+        2 => include_bytes!(env!("NOS_DEST_DIALOG_ELF")),
+        #[cfg(not(feature = "test-volume-dest-format"))]
         1 | 2 => VOLUME_APP_ELF,
         _ => panic!("native volume profile has one service and two apps"),
     }
@@ -856,6 +1001,18 @@ fn process_elf(slot: usize) -> &'static [u8] {
         4 => RANDOM_PROBE_ELF,
         #[cfg(feature = "native-system-images")]
         4 => IMAGE_PROBE_ELF,
+        // A03 slice 1: the task-grant client ELF as the role-3 TEST dialog stub.
+        #[cfg(feature = "test-task-grant-volume-ask")]
+        4 => KEYRING_SERVICE_ELF,
+        // P04 box 2: the NAS probe ELF in its screen role (startup word 120).
+        #[cfg(any(
+            feature = "test-system-nas-overview",
+            feature = "test-system-nas-overview-unbound"
+        ))]
+        4 => SYSTEM_APP_ELF,
+        // A03 KS: the same client ELF as the role-4 TEST session service.
+        #[cfg(feature = "test-task-grant-volume-ks")]
+        5 => KEYRING_SERVICE_ELF,
         _ => panic!("system workers are launched by init"),
     }
 }
@@ -903,6 +1060,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
     tpm_fixture::prepare(frames, &mut kernel);
     #[cfg(all(feature = "milestone-m5", not(feature = "native-net-service")))]
     m5::prepare(frames, &mut kernel);
+    #[cfg(feature = "native-ai-artifact-load")]
+    ai_block::prepare(frames, &mut kernel);
     #[cfg(feature = "native-keyring")]
     keyring::prepare(frames, &mut kernel);
     #[cfg(feature = "native-system-net")]
@@ -986,7 +1145,7 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
             smp::m3_go(m3_ap_timer as *const () as u64);
             #[cfg(feature = "native-smp-m3-load")]
             ptr::addr_of_mut!((*state).load_started_ms).write(smp::m3_time_ms());
-            ptr::addr_of_mut!(M3_LIVE).write(true);
+            M3_LIVE.store(true, Ordering::Release);
         }
         #[cfg(feature = "native-cap-digest-bench")]
         cap_bench::run(m4::engine());
@@ -1047,6 +1206,9 @@ impl State {
             2
         } else if cfg!(feature = "milestone-m5") && (14..=16).contains(&m5_case()) {
             4
+        } else if cfg!(feature = "native-ai-artifact-load") {
+            // ai_artifact::SLOTS: the R3c load sub-feature adds the filler.
+            4
         } else if cfg!(feature = "milestone-m4") {
             3
         } else if mode() != 0 || self.round >= 2 {
@@ -1066,8 +1228,15 @@ impl State {
         } else if cfg!(any(
             feature = "native-system-net",
             feature = "native-system-random",
-            feature = "native-system-images"
+            feature = "native-system-images",
+            feature = "test-task-grant-volume-ask"
         )) {
+            5
+        } else if cfg!(any(
+            feature = "test-system-nas-overview",
+            feature = "test-system-nas-overview-unbound"
+        )) {
+            // P04 box 2 (K c7386214864): slot 4 is the LP-21 screen.
             5
         } else if cfg!(feature = "native-system") {
             4
@@ -1076,7 +1245,17 @@ impl State {
         } else {
             self.amount
         };
-        for slot in 0..initial {
+        // A03 KS (#536): the session service must be registered before the
+        // sessions it opens bind their members, and the engine registers in
+        // rising PID order, so slot 5 spawns second; slot 4 is never spawned.
+        #[cfg(feature = "test-task-grant-volume-ks")]
+        let order = {
+            let _ = initial;
+            [0, 5, 1, 2, 3].into_iter()
+        };
+        #[cfg(not(feature = "test-task-grant-volume-ks"))]
+        let order = 0..initial;
+        for slot in order {
             self.spawn_process(slot);
         }
 
@@ -1110,9 +1289,7 @@ impl State {
             smp_ipc_manifest(self);
         }
         #[cfg(feature = "native-smp-m3-soak")]
-        unsafe {
-            SOAK_IPC_READY = false;
-        }
+        SOAK_IPC_READY.store(false, Ordering::Release);
         if cfg!(feature = "test-m3-large-image") {
             serial::write(b"M3:LARGE_IMAGE:PASS\n");
         }
@@ -1342,7 +1519,7 @@ impl State {
         {
             // Publish every new shared kernel alias before making the task
             // dispatchable. Boot construction precedes the M3 go barrier.
-            if unsafe { ptr::addr_of!(M3_LIVE).read() } {
+            if M3_LIVE.load(Ordering::Acquire) {
                 kernel_round();
             }
             assert!(!ON_CPU[slot].load(Ordering::Acquire));
@@ -1468,13 +1645,14 @@ impl State {
                 return Some(next);
             }
         }
+        // Not an atomic read-modify-write: KERNEL serialises this check-then-store
+        // through `state: &mut State`; the atomic only publishes the flag.
         #[cfg(feature = "native-smp-m3-soak")]
-        if m4::soak_done() && unsafe { !SOAK_IPC_READY } {
+        if m4::soak_done() && !SOAK_IPC_READY.load(Ordering::Acquire) {
             smp_ipc_manifest(state);
             write_word(state.processes[8].physical(DATA), 20);
             write_word(state.processes[9].physical(DATA), 20);
-            // SAFETY: KERNEL/IF=0 serializes setup and every observer.
-            unsafe { SOAK_IPC_READY = true };
+            SOAK_IPC_READY.store(true, Ordering::Release);
         }
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         if let Some(next) = supervisor::poll(state) {
@@ -1503,6 +1681,8 @@ impl State {
         if let Some(next) = sdk_app::poll(state) {
             return Some(next);
         }
+        #[cfg(feature = "native-ai-artifact-load")]
+        ai_block::poll(state.ticks);
         #[cfg(feature = "native-ai-artifact")]
         ai_artifact::poll(state);
         #[cfg(any(feature = "native-qsim", feature = "native-smp-m3-soak"))]
@@ -2473,20 +2653,38 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
-        #[cfg(feature = "test-session-principal")]
+        #[cfg(any(
+            feature = "test-session-principal",
+            feature = "native-task-grant-volume",
+            feature = "native-system-nas-probe"
+        ))]
         let supervisor_call = supervisor_call || matches!(number, 0xd0..=0xd4);
-        #[cfg(feature = "test-session-principal")]
+        #[cfg(any(
+            feature = "test-session-principal",
+            feature = "native-task-grant-volume",
+            feature = "native-system-nas-probe"
+        ))]
         if matches!(number, 0xd0..=0xd4) {
             let (rax, rdx) = session::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
-        // L01: the whole 0xA0-0xAF block is profile-owned; 0xA4-0xAF are -2.
+        // L01: the whole 0xA0-0xAF block is profile-owned; 0xA4-0xAF are -2,
+        // except 0xA4/0xA5 in the `native-ai-artifact-load` sub-feature.
         #[cfg(feature = "native-ai-artifact")]
         let supervisor_call = supervisor_call || matches!(number, 0xA0..=0xAF);
         #[cfg(feature = "native-ai-artifact")]
         if matches!(number, 0xA0..=0xAF) {
             let (rax, rdx) = ai_artifact::syscall(state, current, number, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
+        // H03-T3b row 5: the 0xC0-0xCF AUDIO block; 0xC1-0xCF are reserved (-2).
+        #[cfg(feature = "test-h03-audio-right")]
+        let supervisor_call = supervisor_call || matches!(number, 0xC0..=0xCF);
+        #[cfg(feature = "test-h03-audio-right")]
+        if matches!(number, 0xC0..=0xCF) {
+            let (rax, rdx) = sdk_app::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
@@ -2498,6 +2696,22 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
+        #[cfg(feature = "native-tpm-s7-anchor")]
+        let supervisor_call = supervisor_call || number == 0xB0;
+        #[cfg(feature = "native-tpm-s7-anchor")]
+        if number == 0xB0 {
+            let (rax, rdx) = tpm_fixture::anchor_read(state, current, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
+        #[cfg(feature = "test-tpm-s7-anchor-extend")]
+        let supervisor_call = supervisor_call || number == 0xB1;
+        #[cfg(feature = "test-tpm-s7-anchor-extend")]
+        if number == 0xB1 {
+            let (rax, rdx) = tpm_fixture::anchor_extend(state, current, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
         #[cfg(feature = "milestone-m4")]
         if number >= 0x10
             && !supervisor_call
@@ -2506,6 +2720,7 @@ fn event(source: *const u64) -> *const u64 {
                     || cfg!(feature = "milestone-m6a") && matches!(number, 0x42 | 0x43)
                     // O13 latch: the native-volume broker only, never m6/m6b/m6c.
                     || cfg!(feature = "native-volume") && number == 0x44))
+            && !(cfg!(feature = "native-ai-artifact-load") && matches!(number, 0x40 | 0x41))
         {
             let (rax, rdx) = m4::syscall(state, current, number, args);
             #[cfg(feature = "milestone-m6b")]
@@ -2526,9 +2741,17 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
+        #[cfg(feature = "native-ai-artifact-load")]
+        if matches!(number, 0x40 | 0x41) {
+            let (rax, rdx) = ai_block::syscall(state, current, number, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
         #[cfg(feature = "process-memory")]
         if number == 4 {
             let (status, base) = heap::syscall(state, current, args);
+            #[cfg(feature = "native-ai-job")]
+            ai_job::observe_heap(current, args[0], status, base);
             state.processes[current].context[14] = status as u64;
             state.processes[current].context[12] = base;
         }
@@ -2985,6 +3208,8 @@ fn retire_authority(_slot: usize, _pid: u64) {
     }
     #[cfg(feature = "milestone-m5")]
     m5::detach(_pid);
+    #[cfg(feature = "native-ai-artifact-load")]
+    ai_block::detach(_pid);
     #[cfg(feature = "native-keyring")]
     keyring::detach(_pid);
     #[cfg(feature = "native-system-net")]
@@ -3392,7 +3617,7 @@ fn smp_ipc_manifest(state: &mut State) {
 #[cfg(feature = "native-smp-m3-ipc")]
 fn smp_ipc_done(state: &State) -> bool {
     #[cfg(feature = "native-smp-m3-soak")]
-    if unsafe { !SOAK_IPC_READY } {
+    if !SOAK_IPC_READY.load(Ordering::Acquire) {
         return false;
     }
     // Engine mutations are audited at the completed syscall/cleanup/bootstrap

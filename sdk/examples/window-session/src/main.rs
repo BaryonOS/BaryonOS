@@ -49,6 +49,25 @@ struct ReplyContext<'a> {
     focused: usize,
 }
 const INPUT_POLL_TICKS: u64 = 2;
+
+/// Count a rejected leaf, release its pointer grab and hover, and retire it.
+fn retire_rejected(
+    index: usize,
+    rejected: &mut u64,
+    pointer: [&mut Option<usize>; 2],
+    scene: &mut Scene,
+    damage: &mut Damage,
+) {
+    *rejected += 1;
+    for owner in pointer {
+        if *owner == Some(index) {
+            *owner = None;
+        }
+    }
+    scene
+        .retire_leaf(index, damage)
+        .unwrap_or_else(|_| fail(40));
+}
 fn fail(code: u64) -> ! {
     support::put(488, code);
     native::exit(code)
@@ -687,16 +706,13 @@ fn run() -> ! {
                     focused: scene.focused,
                 },
             ) {
-                rejected += 1;
-                if app_pointer_capture == Some(index) {
-                    app_pointer_capture = None;
-                }
-                if app_pointer_hover == Some(index) {
-                    app_pointer_hover = None;
-                }
-                scene
-                    .retire_leaf(index, &mut damage)
-                    .unwrap_or_else(|_| fail(40));
+                retire_rejected(
+                    index,
+                    &mut rejected,
+                    [&mut app_pointer_capture, &mut app_pointer_hover],
+                    &mut scene,
+                    &mut damage,
+                );
             }
         }
         for _ in 0..16 {
@@ -766,16 +782,13 @@ fn run() -> ! {
                         focused: scene.focused,
                     },
                 ) {
-                    rejected += 1;
-                    if app_pointer_capture == Some(index) {
-                        app_pointer_capture = None;
-                    }
-                    if app_pointer_hover == Some(index) {
-                        app_pointer_hover = None;
-                    }
-                    scene
-                        .retire_leaf(index, &mut damage)
-                        .unwrap_or_else(|_| fail(40));
+                    retire_rejected(
+                        index,
+                        &mut rejected,
+                        [&mut app_pointer_capture, &mut app_pointer_hover],
+                        &mut scene,
+                        &mut damage,
+                    );
                 }
                 continue;
             }
@@ -865,16 +878,13 @@ fn run() -> ! {
                     focused: scene.focused,
                 },
             ) {
-                rejected += 1;
-                if app_pointer_capture == Some(index) {
-                    app_pointer_capture = None;
-                }
-                if app_pointer_hover == Some(index) {
-                    app_pointer_hover = None;
-                }
-                scene
-                    .retire_leaf(index, &mut damage)
-                    .unwrap_or_else(|_| fail(40));
+                retire_rejected(
+                    index,
+                    &mut rejected,
+                    [&mut app_pointer_capture, &mut app_pointer_hover],
+                    &mut scene,
+                    &mut damage,
+                );
             }
         }
         if scene.set_clipboard_notice(clipboard.notice()) {

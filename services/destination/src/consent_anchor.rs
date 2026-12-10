@@ -23,6 +23,10 @@
 //! revocations draw from the same pool, and only revocations may use the
 //! reserve. `startup` takes the domain budget as a parameter (S7 passes the
 //! kernel's actual value, at least 5).
+//!
+//! Dialog outcome (#808, B on #787): [`Revoked`] is the outcome column of the
+//! per-failure-class table in 3.4 rule 3, one variant per copy row. It follows
+//! from what the next startup does with the chain, not from the error name.
 
 pub type Digest = [u8; 32];
 
@@ -83,7 +87,9 @@ pub struct Store {
 pub trait Records {
     /// The authenticated store, or `None` when missing or unauthenticated.
     fn load(&self) -> Option<Store>;
-    /// A1: atomic replace with read-back; `false` keeps the previous copy.
+    /// A1: atomic replace with read-back. `false` usually keeps the previous
+    /// copy, but the write may still have reached the disk (for example a
+    /// failure reported at the final barrier; B N1).
     fn write(&mut self, s: &Store) -> bool;
     /// `D(S)`; domain-separated from [`Records::intent`].
     fn digest(&self, s: &Store) -> Digest;
@@ -117,14 +123,32 @@ pub enum Fail {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Revoked {
-    /// Durable: the last extend succeeded.
+    /// X landed (acknowledged, or settled by a `read()` showing the value
+    /// after X): the store is live and no deny-all follows.
     Done,
-    /// In-boot only; the dialog says it was not saved and may be undone by a
-    /// restart. Never reported as done.
+    /// The store with the change is written and the chain is still at the
+    /// value before X (`RateLimited` on X, or a settling `read()` shows `p`):
+    /// the boot is deny-all and the next startup rolls it forward once
+    /// (3.4 R5 (d)).
+    Written,
+    /// As `Written`, but the settling `read()` of X failed: the next startup
+    /// rolls forward or denies everything.
+    WrittenUnsettled,
+    /// Known that I has not landed: in-boot only, and a restart may undo it.
+    /// Retry only through a new `read()`.
     NotSaved,
-    /// As `NotSaved`, but because this boot's extend budget is spent
-    /// (`RateLimited` or the reserve used up); the dialog says so (B R5).
+    /// I may have landed, but its settling `read()` failed.
+    NotSavedUnsettled,
+    /// Nothing was extended because this boot's budget is spent (the reserve
+    /// refuses, or `RateLimited` on I; B R5 (a)).
     BudgetSpent,
+    /// I landed but the store write A1 failed: deny-all for this destination
+    /// only in this boot; the next startup denies everything unless the write
+    /// reached the disk anyway (B N1).
+    Incomplete,
+    /// An observed `Conflict`: whole-store deny-all for the rest of the boot
+    /// (B R4).
+    Conflict,
 }
 
 /// B: an extend that fails at kernel step 1 (`Conflict`) or 2
@@ -329,27 +353,20 @@ impl Facility {
         refund(&mut self.used, &res);
         match res {
             Ok(()) => {}
-            Err(AnchorError::Conflict) => {
-                self.deny(Denial::Anchor(AnchorError::Conflict));
-                return Revoked::NotSaved;
-            }
+            Err(AnchorError::Conflict) => return self.conflict(),
             Err(AnchorError::RateLimited) => return Revoked::BudgetSpent,
             // Settle by a new read, never by a second extend (B R3): `p` means
             // I landed; `c` means it did not; any other value is a chain moved
-            // under its only holder, i.e. `Conflict` (B R4); a failing read
-            // leaves it unsettled.
+            // under its only holder, i.e. `Conflict` (B R4).
             Err(_) => match a.read() {
                 Ok(x) if x == p => {}
                 Ok(x) if x == c => return Revoked::NotSaved,
-                Ok(_) => {
-                    self.deny(Denial::Anchor(AnchorError::Conflict));
-                    return Revoked::NotSaved;
-                }
-                Err(_) => return Revoked::NotSaved,
+                Ok(_) => return self.conflict(),
+                Err(_) => return Revoked::NotSavedUnsettled,
             },
         }
-        // The chain is past every earlier store: a failure from here on is
-        // deny-all in this boot; the next startup denies or rolls forward.
+        // The chain is past every earlier store; the unsaved bit keeps deny-all
+        // for this destination, and the next startup denies or rolls forward.
         let next = Store {
             prev: p,
             // Fold every pending in-boot revocation into this store (B R5 (b)).
@@ -357,28 +374,42 @@ impl Facility {
             ..s
         };
         if !r.write(&next) {
-            self.deny(Denial::Stale);
-            return Revoked::NotSaved;
+            return Revoked::Incomplete;
         }
+        let d = r.digest(&next);
         self.used += 1;
-        let res = a.extend(&p, &r.digest(&next));
+        let res = a.extend(&p, &d);
         refund(&mut self.used, &res);
-        match res {
-            Ok(()) => {
-                self.live = Some(next);
-                self.unsaved = Unsaved::default();
-                Revoked::Done
+        let e = match res {
+            Ok(()) => return self.done(next),
+            Err(AnchorError::Conflict) => return self.conflict(),
+            Err(e) => e,
+        };
+        // A refused X is a budget refusal after A1 (3.4 R5 (d)); any other
+        // failure is settled by a new read like I (B R3 applied to X).
+        let written = if e == AnchorError::RateLimited {
+            Revoked::Written
+        } else {
+            match a.read() {
+                Ok(x) if x == a.after(&p, &d) => return self.done(next),
+                Ok(x) if x == p => Revoked::Written,
+                Ok(_) => return self.conflict(),
+                Err(_) => Revoked::WrittenUnsettled,
             }
-            Err(e) => {
-                self.deny(Denial::Anchor(e));
-                // The dialog shows the budget message for a refused X too (B R5).
-                if e == AnchorError::RateLimited {
-                    Revoked::BudgetSpent
-                } else {
-                    Revoked::NotSaved
-                }
-            }
-        }
+        };
+        self.deny(Denial::Anchor(e));
+        written
+    }
+
+    fn conflict(&mut self) -> Revoked {
+        self.deny(Denial::Anchor(AnchorError::Conflict));
+        Revoked::Conflict
+    }
+
+    fn done(&mut self, next: Store) -> Revoked {
+        self.live = Some(next);
+        self.unsaved = Unsaved::default();
+        Revoked::Done
     }
 
     /// Recovery after denial (3.4 rule 5): a new empty store on top of

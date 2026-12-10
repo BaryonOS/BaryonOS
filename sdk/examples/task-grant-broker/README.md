@@ -42,6 +42,39 @@ bootstrap ABI. A second decision of the same form (words 360..400) is applied
 by the broker after the owner's close, so the owner holds a fresh grant when it
 exits. The negative profile `test-task-grant-denied` omits both.
 
+### Dialog route, host step only (A03 box 6)
+
+`src/dialog.rs` implements the host step of the dialog grant route
+(`docs/handoffs/A/A03-DIALOG-ROUTE-SPEC.md`, section 9 step 1): the frozen
+`OP_ASK`, `PROMPT`, `DECISION` and `KEEPALIVE` codec, the verdict
+classification, the allow validator, and the pending-table, keepalive and
+cool-down state machine with the section 6 default timing values. Host unit
+tests exercise each host-reachable refusal of that code, including nonce
+consumption after a failed validation and the rule that only an explicit deny
+counts toward the session refusal. It is **not wired** into the native broker:
+the fixture above remains the only grant source until the native step (after
+K's session-principal change) adds the endpoints, the dialog stub and the
+section 8 native cases.
+
+Host preparation for native slice 1 (still not wired): `Session::from_record`
+decodes the kernel session record in wire order (`key, user, state,
+unlock_epoch, switch_epoch`; only `Active` decodes). `decode_request` accepts
+`OP_ASK`, which `handle` always denies. `Broker::ask_in_session` applies the
+section 5 order (session, owner scope, ask word, export or invalid ask,
+covering grant, then the pending table), so an owner mismatch makes zero
+prompts. A reply that carries OK or data is re-checked against the session
+with the same key, user and `switch_epoch` (`unlock_epoch` is not compared,
+U1 resume rule); a pending entry still compares the whole record (D19). A
+dialog decision is committed only through `trusted_grant_in_session`, which
+re-checks owner scope, the registered revision and the absence of
+`RIGHT_EXPORT`. The unscoped `trusted_grant` and `handle` exist only in host
+tests and under the Cargo feature `fixture-profile`, which `tools/build.py`
+sets for the `native-task-grant` broker alone. The volume broker (all
+`native-task-grant-volume` profiles) is built without it, so it serves every
+request through `handle_in_session` with the owner from kernel word 472, and
+commits the bootstrap grant words through `trusted_grant_in_session`.
+`STATUS_DENIED_NO_SESSION` (6) is host-only until the native wire assigns it.
+
 ## Exit notification (A03-T2c-3, owner option A)
 
 Each client owns the RECV side of its reply endpoint; the broker holds only a

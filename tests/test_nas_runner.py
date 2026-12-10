@@ -43,26 +43,51 @@ class FakeQemu:
 COUNTS = {"normal": [(16, 1), (27, 7), (11, 6)], "recover": [(4, 0), (4, 5), (0, 5)],
           "interrupt": [(2, 0), (6, 2), (4, 2)], "repair": [(4, 0), (4, 3), (0, 3)],
           "offline": [(3, 0), (8, 2), (5, 2)], "resume": [(3, 0), (15, 2), (12, 2)],
-          "revoke_interrupt": [(2, 0), (6, 2), (4, 2)], "revoke_repair": [(4, 0), (4, 3), (0, 3)]}
+          "revoke_interrupt": [(2, 0), (6, 2), (4, 2)], "revoke_repair": [(4, 0), (4, 3), (0, 3)],
+          "fault_purge": [(1, 3), (1, 5), (0, 2)], "fault_commit": [(1, 3), (1, 5), (0, 2)],
+          "admin_unbound": [(0, 0), (0, 0), (0, 0)], "admin_locked": [(0, 0), (0, 0), (0, 0)],
+          "recover_other_user": [(0, 1), (0, 1), (0, 0)],
+          "overview": [(16, 1), (32, 22), (11, 6), (5, 15)],
+          "overview_unbound": [(16, 1), (27, 7), (11, 6), (0, 0)],
+          "invite_refusal": [(16, 1), (17, 8), (1, 7)]}
+REFUSAL = ("admin_unbound", "admin_locked", "recover_other_user")
+SCREEN = ("overview", "overview_unbound")
+READ_ONLY = ("recover", *REFUSAL)
+# Cold boots after a volume fault reuse an existing stage's kernel build.
+STAGE = {"fault_purge_repair": "revoke_repair", "fault_commit_resume": "resume"}
+FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
 
 
-def transcript(case):
+def transcript(case, ticks=7000):
+    case = STAGE.get(case, case)
     numbers = [("ADMIN_PID", 1), ("GUEST_PID", 4)]
-    for slot, (ok, errors) in zip((0, 1, 3), COUNTS[case]):
+    for slot, (ok, errors) in zip((1, 0, 3, 4), COUNTS[case]):
+        denied = (slot == 0 and case in ("admin_unbound", "admin_locked")) if case in REFUSAL \
+            else slot == 3 or (slot == 0 and case == "overview_unbound")
         numbers.extend([("ROLE_SLOT", slot), ("RPC_OK", ok), ("RPC_ERRORS", errors),
-                        ("RIGHTS_DENIED", int(slot == 3)), ("STACK_TOUCHED", 4096)])
+                        ("RIGHTS_DENIED", int(denied)), ("STACK_TOUCHED", 4096)])
     numbers.extend([("ENTROPY_BYTES", 256), ("DISK_READS", 1),
-                    ("DISK_WRITES", int(case != "recover")),
-                    ("DISK_FLUSHES", int(case != "recover"))])
-    head = (["NAS:REPLAY_INPUT:PASS", "NAS:MANIFEST:PASS"] if case == "recover"
-            else ["NAS:MANIFEST:PASS"])
+                    ("DISK_WRITES", int(case not in READ_ONLY)),
+                    ("DISK_FLUSHES", int(case not in READ_ONLY))])
+    head = ["NAS:REPLAY_INPUT:PASS"] if case == "recover" else []
+    head += ["NAS:OVERVIEW_GRANT:PASS"] if case in SCREEN else []
+    head += ["NAS:SESSION_BOOTSTRAP:PASS", "NAS:MANIFEST:PASS"]
     export = {"normal": ["NAS:REPLAY_EXPORT:PASS", "NAS:GUEST_OFFLINE:PASS"],
               "interrupt": ["NAS:PURGE_INTERRUPTED:PASS"],
               "offline": ["NAS:NAS_OFFLINE:PASS"],
-              "revoke_interrupt": ["NAS:REVOKE_INTERRUPTED:PASS"]}.get(case, [])
+              "revoke_interrupt": ["NAS:REVOKE_INTERRUPTED:PASS"],
+              "fault_purge": ["NAS:VOLUME_FAULT:PASS"],
+              "fault_commit": ["NAS:VOLUME_FAULT:PASS"],
+              **{refusal: ["NAS:ADMIN_REFUSED:PASS"] for refusal in REFUSAL},
+              "overview": ["NAS:GUEST_OFFLINE:PASS", "NAS:SCREEN_DONE:PASS"],
+              "overview_unbound": ["NAS:GUEST_OFFLINE:PASS", "NAS:SCREEN_REFUSED:PASS",
+                                   "NAS:SCREEN_DONE:PASS"]}.get(case, [])
+    screen = ["NAS:SCREEN_SESSION:PASS"] if case in SCREEN else []
     return "\n".join([*runner.BOOT, *head,
                       *[f"NAS:{name}:{value:020d}" for name, value in numbers],
-                      *export, "NAS:BROKERS:PASS", "NAS:CLEANUP:PASS",
+                      *export, "NAS:BROKERS:PASS", *screen, "NAS:SESSION_TARGET:PASS",
+                      "NAS:CLEANUP:PASS",
+                      *([f"NAS:STAGE_TICKS:{ticks:020d}"] if case == "invite_refusal" else []),
                       f"NAS:CASE:{case.upper()}:PASS", "M1:PASS"]) + "\n"
 
 
@@ -94,6 +119,102 @@ class NasRunnerTests(unittest.TestCase):
         for case in runner.FEATURES:
             result = runner.evaluate(case, transcript(case), 33, False)
             self.assertEqual((result["admin_pid"], result["guest_pid"]), (1, 4))
+
+    def test_refusal_stages_need_the_kernel_verdict_and_a_read_only_disk(self):
+        for case in REFUSAL:
+            serial = transcript(case)
+            for bad in (serial.replace("NAS:ADMIN_REFUSED:PASS\n", ""),
+                        serial.replace("NAS:DISK_WRITES:00000000000000000000",
+                                       "NAS:DISK_WRITES:00000000000000000001"),
+                        # The NAS answered instead of refusing at ingress.
+                        serial.replace("NAS:RIGHTS_DENIED:00000000000000000001",
+                                       "NAS:RIGHTS_DENIED:00000000000000000000")):
+                with self.subTest(case=case):
+                    if bad == serial:
+                        continue
+                    with self.assertRaises(ValueError):
+                        runner.evaluate(case, bad, 33, False)
+
+    def test_screen_stages_need_the_screen_evidence_and_no_handoff(self):
+        # P04 box 2: fresh writable disks, no token channel, and every screen
+        # marker and role count is required (B RB1-RB3, K).
+        for case in SCREEN:
+            self.assertNotIn(case, runner.PARENTS)
+            self.assertNotIn(case, runner.READ_ONLY)
+            self.assertIn(case, runner.NO_HANDOFF)
+            serial = transcript(case)
+            role = "NAS:ROLE_SLOT:00000000000000000004\n"
+            group = serial[serial.index(role):serial.index("NAS:ENTROPY_BYTES:")]
+            for bad in (serial.replace("NAS:OVERVIEW_GRANT:PASS\n", ""),
+                        serial.replace("NAS:SCREEN_DONE:PASS\n", ""),
+                        serial.replace("NAS:SCREEN_SESSION:PASS\n", ""),
+                        serial.replace(group, ""),
+                        serial.replace("NAS:SCREEN_DONE:PASS\nNAS:BROKERS:PASS\n",
+                                       "NAS:BROKERS:PASS\nNAS:SCREEN_DONE:PASS\n"),
+                        # The screen's grant must be judged before the bootstrap.
+                        serial.replace("NAS:OVERVIEW_GRANT:PASS\nNAS:SESSION_BOOTSTRAP:PASS\n",
+                                       "NAS:SESSION_BOOTSTRAP:PASS\nNAS:OVERVIEW_GRANT:PASS\n"),
+                        serial.replace("NAS:CASE:" + case.upper(), "NAS:CASE:NORMAL")):
+                with self.subTest(case=case):
+                    self.assertNotEqual(bad, serial)
+                    with self.assertRaises(ValueError):
+                        runner.evaluate(case, bad, 33, False)
+        # The bound screen's Denied replies, and the unbound one's refusal at
+        # the NAS ingress, are both required.
+        bound = transcript("overview")
+        unbound = transcript("overview_unbound")
+        for case, bad in (
+                ("overview", bound.replace("NAS:RPC_ERRORS:00000000000000000015",
+                                           "NAS:RPC_ERRORS:00000000000000000014")),
+                ("overview_unbound", unbound.replace("NAS:SCREEN_REFUSED:PASS\n", "")),
+                ("overview_unbound", unbound.replace(
+                    "NAS:ROLE_SLOT:00000000000000000000\nNAS:RPC_OK:00000000000000000027\n"
+                    "NAS:RPC_ERRORS:00000000000000000007\nNAS:RIGHTS_DENIED:00000000000000000001",
+                    "NAS:ROLE_SLOT:00000000000000000000\nNAS:RPC_OK:00000000000000000027\n"
+                    "NAS:RPC_ERRORS:00000000000000000007\nNAS:RIGHTS_DENIED:00000000000000000000"))):
+            with self.subTest(case=case, bad=bad[-40:]):
+                with self.assertRaises(ValueError):
+                    runner.evaluate(case, bad, 33, False)
+        # A screen stage's evidence never passes as a four-role stage.
+        with self.assertRaises(ValueError):
+            runner.evaluate("normal", bound, 33, False)
+
+    def test_invite_refusal_needs_its_counts_ticks_and_a_new_disk(self):
+        # R41/FR-P01-S1: a fresh writable disk, no token channel, the derived
+        # counts (K condition 1) and the stage tick count (K condition 4).
+        case = "invite_refusal"
+        self.assertNotIn(case, runner.PARENTS)
+        self.assertNotIn(case, runner.READ_ONLY)
+        self.assertIn(case, runner.NO_HANDOFF)
+        self.assertEqual(runner.FEATURES[case], "test-system-nas-invite-refusal")
+        self.assertEqual(runner.TIMEOUT, {case: 360})
+        serial = transcript(case)
+        self.assertEqual(runner.evaluate(case, serial, 33, False)["stage_ticks"], 7000)
+        ticks = "NAS:STAGE_TICKS:00000000000000007000\n"
+        for bad in (serial.replace(ticks, ""),
+                    serial.replace(ticks, "NAS:STAGE_TICKS:00000000000000005999\n"),
+                    serial.replace(ticks, "NAS:STAGE_TICKS:00000000000000020000\n"),
+                    serial.replace(ticks, "") .replace("NAS:CLEANUP:PASS\n",
+                                                       "NAS:CLEANUP:PASS\n" + ticks * 2),
+                    # A refused Accept that succeeded moves one error to ok.
+                    serial.replace("NAS:RPC_OK:00000000000000000001\n"
+                                   "NAS:RPC_ERRORS:00000000000000000007",
+                                   "NAS:RPC_OK:00000000000000000002\n"
+                                   "NAS:RPC_ERRORS:00000000000000000006"),
+                    # K condition 3: no normal-stage replay or offline markers.
+                    serial.replace("NAS:MANIFEST:PASS\n",
+                                   "NAS:MANIFEST:PASS\nNAS:GUEST_OFFLINE:PASS\n"),
+                    serial.replace("NAS:CASE:INVITE_REFUSAL", "NAS:CASE:NORMAL")):
+            with self.subTest(bad=bad[-60:]):
+                self.assertNotEqual(bad, serial)
+                with self.assertRaises(ValueError):
+                    runner.evaluate(case, bad, 33, False)
+        # The tick line survives the safe-serial filter (an archived run kept it).
+        self.assertIn(ticks, runner.safe_serial_evidence(serial))
+        # The stage's tick line never passes in another stage.
+        with self.assertRaises(ValueError):
+            runner.evaluate("normal", transcript("normal").replace(
+                "NAS:CASE:NORMAL", ticks + "NAS:CASE:NORMAL"), 33, False)
 
     def test_bad_exit_timeout_and_late_failure_rejected(self):
         serial = transcript("normal")
@@ -187,10 +308,27 @@ class NasRunnerTests(unittest.TestCase):
     def test_stage_parents_are_fixed(self):
         self.assertEqual(runner.PARENTS,
                          {"recover": "normal", "repair": "interrupt", "resume": "offline",
-                          "revoke_repair": "revoke_interrupt"})
+                          "revoke_repair": "revoke_interrupt", "fault_purge": "offline",
+                          "fault_purge_repair": "fault_purge", "fault_commit": "offline",
+                          "fault_commit_resume": "fault_commit", "admin_unbound": "normal",
+                          "admin_locked": "normal", "recover_other_user": "normal"})
         self.assertEqual(list(runner.FEATURES),
                          ["normal", "recover", "interrupt", "repair", "offline", "resume",
-                          "revoke_interrupt", "revoke_repair"])
+                          "revoke_interrupt", "revoke_repair", "fault_purge",
+                          "fault_purge_repair", "fault_commit", "fault_commit_resume",
+                          "admin_unbound", "admin_locked", "recover_other_user",
+                          "overview", "overview_unbound", "invite_refusal"])
+        self.assertEqual(runner.FEATURES["fault_purge"], "test-system-nas-fault-purge")
+        self.assertEqual(runner.FEATURES["fault_commit"], "test-system-nas-fault-commit")
+        self.assertEqual(runner.FEATURES["fault_purge_repair"], "test-system-nas-revoke-repair")
+        self.assertEqual(runner.FEATURES["fault_commit_resume"], "test-system-nas-resume")
+        self.assertEqual(runner.VOLUME_FAULT, ("fault_purge", "fault_commit"))
+        for case in ("fault_purge", "fault_purge_repair", "fault_commit", "fault_commit_resume"):
+            self.assertIn(case, runner.NO_HANDOFF)
+        # Every parent runs before its child in the gate order.
+        order = list(runner.FEATURES)
+        for child, parent in runner.PARENTS.items():
+            self.assertLess(order.index(parent), order.index(child))
         self.assertEqual(runner.FEATURES["revoke_interrupt"], "test-system-nas-revoke-interrupt")
         self.assertEqual(runner.FEATURES["revoke_repair"], "test-system-nas-revoke-repair")
         self.assertIn("revoke_interrupt", runner.NO_HANDOFF)
@@ -222,6 +360,62 @@ class NasRunnerTests(unittest.TestCase):
                 runner.evaluate(case, text, 33, False)
         self.assertIn(marker, runner.safe_serial_evidence(serial))
 
+    def test_volume_fault_requires_its_marker_counts_and_kernel_pass(self):
+        marker = "NAS:VOLUME_FAULT:PASS\n"
+        for case in ("fault_purge", "fault_commit"):
+            serial = transcript(case)
+            self.assertEqual(runner.evaluate(case, serial, 33, False)["roles"][0]["RPC_ERRORS"], 3)
+            mutations = [
+                # Fault never fired, fired twice, NAS success, wrong exit code
+                # or word 40: the kernel fails the boot instead of this marker.
+                serial.replace(marker, ""),
+                serial.replace(marker, "NAS:FAIL:VOLUME_FAULT_RESULT\n"),
+                serial + marker,
+                # A crash-window marker is not a volume fault.
+                serial.replace(marker, "NAS:REVOKE_INTERRUPTED:PASS\n"),
+                # An answered revoke (one more admin success) is not the fault.
+                serial.replace("NAS:RPC_OK:00000000000000000001\nNAS:RPC_ERRORS:00000000000000000003",
+                               "NAS:RPC_OK:00000000000000000002\nNAS:RPC_ERRORS:00000000000000000002"),
+                serial.replace(f"NAS:CASE:{case.upper()}:PASS", "NAS:CASE:REVOKE_INTERRUPT:PASS"),
+            ]
+            for text in mutations:
+                with self.subTest(case=case, text=text[-90:]), self.assertRaises(ValueError):
+                    runner.evaluate(case, text, 33, False)
+            with self.subTest(case=case, exit=35), self.assertRaises(ValueError):
+                runner.evaluate(case, serial.replace(marker, "NAS:FAIL:VOLUME_FAULT_RESULT\n"),
+                                35, False)
+        # The marker in any other stage, or the cold boots' own markers swapped.
+        for case in ("normal", "revoke_interrupt", "fault_purge_repair", "fault_commit_resume"):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                runner.evaluate(case, transcript(case).replace(
+                    "NAS:BROKERS:PASS", marker + "NAS:BROKERS:PASS"), 33, False)
+        with self.assertRaises(ValueError):
+            runner.evaluate("fault_purge_repair", transcript("resume"), 33, False)
+        self.assertEqual(runner.evaluate("fault_purge_repair", transcript("revoke_repair"),
+                                         33, False)["roles"][0]["RPC_OK"], 4)
+        self.assertIn(marker, runner.safe_serial_evidence(transcript("fault_purge")))
+        self.assertIn("NAS:FAIL:VOLUME_FAULT_RESULT",
+                      runner.safe_serial_evidence("NAS:FAIL:VOLUME_FAULT_RESULT\n"))
+
+    def test_only_the_fault_stages_accept_the_volume_fault_build(self):
+        def report(volume):
+            return {"binaries": {"nas-probe": {"features": ["native"]},
+                                 "nas-volume": {"features": volume}}}
+        plain, fault = ["native"], ["native", "test-volume-fault"]
+        for case in runner.FEATURES:
+            wanted = fault if case in ("fault_purge", "fault_commit") else plain
+            runner.check_volume_features(case, report(wanted))
+            # S condition 2: the fault build in a normal (or any other) stage
+            # fails, and so does a fault stage without the fault.
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                runner.check_volume_features(case, report(plain if wanted == fault else fault))
+        with self.assertRaises(ValueError):
+            runner.check_volume_features("normal", {"binaries": {
+                "nas-probe": {"features": ["native", "test-volume-fault"]},
+                "nas-volume": {"features": plain}}})
+        with self.assertRaises(ValueError):
+            runner.check_volume_features("normal", {"synthetic": True})
+
     def test_offline_stage_requires_the_nas_exit_marker_and_resume_must_write(self):
         offline, resume = transcript("offline"), transcript("resume")
         marker = "NAS:NAS_OFFLINE:PASS\n"
@@ -245,7 +439,8 @@ class NasRunnerTests(unittest.TestCase):
                  "NAS:NAS_OFFLINE:PASS", "NAS:CASE:OFFLINE:PASS", "NAS:CASE:RESUME:PASS",
                  "NAS:FAIL:NAS_EXIT_FLAG",
                  "NAS:FAIL:INTERRUPT_RESULT", "NAS:FAIL:REPAIR_STATE",
-                 "NAS:FAIL:ADMIN_NOT_WAITING", "NAS:FAIL:ADMIN_EXITED"]
+                 "NAS:FAIL:ADMIN_NOT_WAITING", "NAS:FAIL:ADMIN_EXITED",
+                 "NAS:FAIL:REFUSAL_UNRUN"]
         self.assertEqual(runner.safe_serial_evidence("\n".join(lines) + "\n"), "\n".join(lines) + "\n")
 
 
@@ -298,7 +493,10 @@ class NasLifecycleTests(unittest.TestCase):
         (esp / "EFI/BOOT/BOOTX64.EFI").write_bytes(b"synthetic loader")
         return {
             "source_sha256": "fixed source",
-            "nas_probe": {"synthetic": True},
+            "nas_probe": {"binaries": {
+                "nas-probe": {"features": ["native"]},
+                "nas-volume": {"features": ["native", *(
+                    ["test-volume-fault"] if feature in FAULT_FEATURES else [])]}}},
             "kernel_feature": feature,
             "kernel": {"sha256": runner.sha256(esp / "kernel.elf")},
             "loader": {"sha256": runner.sha256(esp / "EFI/BOOT/BOOTX64.EFI")},
@@ -408,6 +606,28 @@ class NasLifecycleTests(unittest.TestCase):
         (runner.ROOT / offline["image"]).write_bytes(b"\0" * (1 << 20))
         with self.assertRaises(ValueError):
             self.run_silently("resume", offline)
+
+    def test_volume_fault_chain_boots_only_on_its_exact_passing_parents(self):
+        patcher = patch.object(runner, "check_volume_fault_image", self.fake_interrupted_oracle)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        offline = self.run_silently("offline")
+        self.assertIs(offline["passed"], True, offline.get("error"))
+        for fault, child in (("fault_purge", "fault_purge_repair"),
+                             ("fault_commit", "fault_commit_resume")):
+            with self.subTest(fault=fault):
+                with self.assertRaises(ValueError):
+                    self.run_silently(fault, None)
+                faulted = self.run_silently(fault, offline)
+                self.assertIs(faulted["passed"], True, faulted.get("error"))
+                self.assertIn("readonly=off", " ".join(faulted["command"]))
+                for parent in (offline, dict(faulted, passed=False)):
+                    with self.assertRaises(ValueError):
+                        self.run_silently(child, parent)
+                cold = self.run_silently(child, faulted)
+                self.assertIs(cold["passed"], True, cold.get("error"))
+        self.assertEqual(self.oracle_stages, ["offline", "fault_purge", "fault_purge_repair",
+                                              "fault_commit", "fault_commit_resume"])
 
     def test_missing_short_or_unframed_capture_fails_the_normal_run(self):
         for capture in (b"", runner.REPLAY_MAGIC + PAYLOAD[:-1], b"NOSRPL02" + PAYLOAD,

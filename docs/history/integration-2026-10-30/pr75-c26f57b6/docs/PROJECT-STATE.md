@@ -179,7 +179,7 @@ benoeming is operationeel uitgesteld bij ontbreken van een bevestigde keuze,
 geen reviewer/organisatie aangewezen of benadering/betaalde opdracht
 geautoriseerd. Dit is geen door manager verzonnen persoonskeuze namens Simon.
 SEC meldt intakepakket
-`/home/simon/.copilot/session-state/64b7983c499b41acafcf5d0fec22e019/files/B05-human-review-intake.json`,
+`<home>/.copilot/session-state/64b7983c499b41acafcf5d0fec22e019/files/B05-human-review-intake.json`,
 10/10Gitbronblobs doorSEC geverifieerd; niet door manager herhaald, geen audit.
 Directie bewaakt benodigde menselijke/organisatorische voorwaarde,
 geen AI/model als vervanging. Alle62FR en fysieke/menselijke gates blijven open, honderd koude
@@ -193,12 +193,12 @@ en `verification/teamleader-delivery-20261030.json`.
 
 **Controle en hervatten:** `python3 -B tools/progress.py --write`,
 `python3 -B tools/progress.py --check` en `git diff --check` zijn exit0.
-Eigen validator `python3 -B /home/simon/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/verify-management-handoff.py`
+Eigen validator `python3 -B <home>/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/verify-management-handoff.py`
 is exit0: criteria/evidence gelijk aan caa2c14, oude historie in volgorde,
 beide nieuwste PR65-teksten/assessments letterlijk behouden, één actueel
 handoff,24unieke app-ID's en geen runtimeverschil met main94.
 Commandotijden0,031/0,033/0,010s; invariantchecks0,028s. Log
-`/home/simon/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/teamleader-management-validation.log`,
+`<home>/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/teamleader-management-validation.log`,
 compact bewijs `verification/teamleader-management-20261030.json`.
 Donor6e3bc3f is gepubliceerd/remoteexact, expliciet vrijgegeven en door
 ontvanger op16151b9 geaccepteerd. Geen managerqueuewrites meer.
@@ -264,11 +264,11 @@ hetzelfde als een door de manager waargenomen draaiende build. Concrete
 deelbewijzen en nog niet uitgevoerde native gates zijn in de queue gescheiden.
 
 **Beschikbare deelbundel, door buildteam/Windowsverifier gerapporteerd:**
-`C:\Users\simon\Downloads\NieuwOS-testversie-eabc27b-20261030\NieuwOS-Windows-Interactive-1.zip`,
+`<home>\Downloads\NieuwOS-testversie-eabc27b-20261030\NieuwOS-Windows-Interactive-1.zip`,
 2.296.965 bytes, SHA-256
 `b42be826377afb58f96c8178aa972128abad18ef7f9b4872e102a9e4a7e9ea57`.
 Start vanuit PowerShell:
-`& "C:\Users\simon\Downloads\NieuwOS-testversie-eabc27b-20261030\NieuwOS\Start-NieuwOS.ps1"`.
+`& "<home>\Downloads\NieuwOS-testversie-eabc27b-20261030\NieuwOS\Start-NieuwOS.ps1"`.
 Dit is de oude geteste `eabc27b`/`c532ba88`-deelversie, niet de nieuwe
 reviewfixbron en niet de volledige testrelease. Eigenaren rapporteren echte
 Windows-QEMU 11.1/SDL-invoer, zes Linux-bytegelijke frames en een diskoracle.
@@ -356,7 +356,7 @@ geen kernel-, SDK-, driver-, app- of toolcodewijziging. `python3 -B
 tools/progress.py --write`, `python3 -B tools/progress.py --check` en
 `git diff --check` zijn uitgevoerd, alle exit 0; de SVG bleef bytegelijk
 omdat score/datum niet veranderden. Volledig lokaal commandolog:
-`/home/simon/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/teamleader-validation.log`.
+`<home>/.copilot/session-state/3c9dee7ff8e342deb2a0374357d86212/files/teamleader-validation.log`.
 Ook de initiële rubriccheck en het lezen van beide oudere brongebonden
 bewijsnotities via `git show` slaagden (exit 0). Daarna zijn ook
 `git show 3d2e1aba218feb39e02a1a5d257c5eb63f50e26b:docs/verification/full-release-interactive-review/README.md`
@@ -879,7 +879,7 @@ zes volledige bytegelijke frames en zelfstandig diskorakel na QMP-quit.
 Bron blijft eabc27b/c532, v3a1998a12, NIET nieuwe previewfixbron.
 
 Lokale schone ZIP:
-`C:\Users\simon\Downloads\NieuwOS-testversie-eabc27b-20261030\NieuwOS-Windows-Interactive-1.zip`,
+`<home>\Downloads\NieuwOS-testversie-eabc27b-20261030\NieuwOS-Windows-Interactive-1.zip`,
 2296965 bytes, SHA256
 b42be826377afb58f96c8178aa972128abad18ef7f9b4872e102a9e4a7e9ea57.
 Start: uitgepakt `NieuwOS\Start-NieuwOS.ps1` in dezelfde map, eigen state
@@ -1694,7 +1694,7 @@ aangetoond; geen rubricpunt toegekend.
 
 Basis `ad2b981` (`main` na PR #63), branch
 `codex/b02-persistent-keystate-20261030`, worktree
-`/home/simon/projects/nieuw-os-b02`; doelbranch `main`. Geteste werkboom:
+`<home>/projects/nieuw-os-b02`; doelbranch `main`. Geteste werkboom:
 bronfingerprint v3 `32da9d6159bffc70c9ef60dd2c33c678e4222ba8c6a2cc72b5a54a89d4c74504`.
 De andere zichtbare lokale sessie (worktree `simonvanieperen-studious-sniffle`,
 PR #62) heeft niet-gepushte IPC-WAIT-wijzigingen in `kernel/src/m2/m3.rs`,

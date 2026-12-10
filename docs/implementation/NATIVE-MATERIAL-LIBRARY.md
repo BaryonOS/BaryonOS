@@ -70,6 +70,16 @@ name, collection, revisions, history and canaries. A second fresh VM
 on a verified copy of only that test image demonstrates cold
 reopening; reading must leave the disk unchanged.
 
+The writable walkthrough ends with a rename of the saved, reopened document
+(F2 to `Reisverslag`, then Ctrl+S, phase `library-renamed-saved`, three save
+acknowledgements). The disk decoder then requires the renamed save as the
+current version (revision 5) with the original bytes, and the restored revision 4
+and the edited revision 3 in history under the old name `Reisnotities`. The cold
+reopen finds and opens the document under its new name. The writable probe does
+not print the volume `COMMITS` word, so the native commit is shown by the save
+acknowledgement and the stopped-disk revision; the host fixture asserts that the
+service commit counter rises by one.
+
 ### Read-only refusal gate (U03-T3 part 2)
 
 A separate part gate boots a verified copy of the library image on the
@@ -78,13 +88,16 @@ read-only (`tools/run_window_session.py --readonly --readonly-parent <writable
 library run directory>`). The parent run must come from the same source with the
 writable probe build, in any build directory of the checkout. Real keystrokes
 open the document, try to organize it into a new collection (refused), edit the
-draft and try to save it (refused), then type the original text back so the app
+draft and try to save it (refused), then type the original text back. They then
+rename the document (F2), which changes only the draft, and try to save the
+renamed draft (refused), then rename it back to `Reisverslag` so the draft is clean and the app
 can quit. Every step is compared with a complete host-rendered app image, and the
 status line shows the specific deny copy (`Geen toestemming voor dit document.
 Er is niets gewijzigd.`). After shutdown the runner requires, from the kernel's
-live service words, `READ_ONLY=1`, exactly two `REJECTED` requests (one refused
-organize and one refused save), zero `COMMITS`, `UNKNOWN` and `UNCERTAIN`, and
-zero block writes and flushes. It also hashes the stopped disk image against the
+live service words, `READ_ONLY=1`, exactly three `REJECTED` requests (one refused
+organize, one refused content save and one refused rename-then-save), zero `COMMITS`, `UNKNOWN` and `UNCERTAIN`, and
+zero block writes and flushes. The host fixture pins the service count per step:
+the rename alone adds no rejection and each refused save adds exactly one. It also hashes the stopped disk image against the
 parent's bytes. Because the image is then byte-identical, the existing cold-reopen
 gate on the parent is the cold reopen of the post-refusal image; a future hosted job
 is to run it after this gate and compare the volume hashes. The gate is not a full native gate (`native_gate` stays false).

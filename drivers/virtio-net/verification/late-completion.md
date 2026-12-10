@@ -39,7 +39,7 @@ Twee nieuwe hostmodeltests controleren:
 Omgeving: bestaande Rust 1.90.0 en C-wrapper, geen installatie.
 
 ```sh
-export PATH=/home/simon/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
+export PATH=<home>/.cargo/bin:/tmp/nieuw-os-c-toolchain/bin:$PATH
 export CC=/tmp/nieuw-os-c-toolchain/bin/cc
 export CARGO_TARGET_DIR="$PWD/build/driver-net"
 cargo +1.90.0 test --offline --locked -p virtio-net-driver

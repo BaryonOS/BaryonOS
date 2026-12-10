@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "39d7056e2565104921db3da4971fc6f7fc0e8c4a",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/sanitise-ci-evidence-paths-20261203",
+  "task": "CI sanitisation, C1 route: in-place redaction of local account path forms in nine CI evidence files with rule R'' (#667 issuecomment-7347632249, issuecomment-7375806165)",
+  "previous_score": 43,
+  "summary": "43/100 unchanged. Evidence hygiene only: 39 local account path forms in nine Windows QEMU, native test version and host linker preflight records were replaced in place by placeholders with rule R'' (R' plus WSL home and backslash-path rules, committed alone). The redaction record docs/verification/ci-sanitise-20261203/ lists the original and new blob and SHA-256 per file; the issue274 lists and the 9 November style record keep naming the pre-sanitisation values and stay unchanged. No evidence result, verdict, hash binder or criterion changed."
+}

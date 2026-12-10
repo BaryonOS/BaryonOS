@@ -287,6 +287,14 @@ pub fn mount_rule(area: &[[u8; SECTOR]; AREA_SECTORS], scope_sectors: u64) -> Mo
                 .copy_from_slice(&area[slot * COPY_SECTORS as usize + sector]);
         }
     }
+    // A v1 writer must not select its valid twin and overwrite a v2 copy
+    // during the upgrade's mixed-copy window. A damaged checksum does not
+    // make a recognised future-version header safe to replace.
+    if copies.iter().any(|copy| {
+        copy[..MAGIC.len()] == MAGIC && u16::from_le_bytes([copy[8], copy[9]]) > VERSION
+    }) {
+        return Mount::Corrupt;
+    }
     let a = decode(&copies[0], scope_sectors);
     let b = decode(&copies[1], scope_sectors);
     let selection = |catalog: Catalog| Selection {

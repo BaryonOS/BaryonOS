@@ -87,11 +87,55 @@ path or specific tool is needed to resume.
 
 ### Local work
 
-The live handoff records the TXDOWN branch and its source commit. The
-feature-off baseline waits for K's linker pin on main and precedes any
-TXDOWN source edit. K confirmed [standalone gate feasibility](https://github.com/BaryonOS/BaryonOS/pull/602#issuecomment-7229194974)
-at the patch level. A standalone change would need its own exact-source
-ELF layout checks and native S3 regressions. #602 remains held.
+H04-TXDOWN landed through #696 as `ad1f7a0c` on 2 December 2026. Its
+native evidence is in `docs/verification/h04-txdown-20261202/`. #600 closed
+after N's #830; the service's -27 path still lacks a native edge case, and
+G3 remains required before physical H04. K's capless endpoint constructor
+landed through #832 as `e07485f4` on 3 December 2026. H owns the VM-SND-1
+fixture bootstrap in a new cfg-gated kernel file, subject to K and B review.
+K confirmed H's narrow `m3.rs` TEST dispatch and three-process roster write
+set on [#564](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7393590262).
+The separate H03 bootstrap fixture landed through #860 as `b812ef32` on
+4 December 2026 after exact-head K and B source GO. The landing tree matches
+the reviewed patch tree; source-bound local native boot evidence is in
+[h03-audio-bootstrap-20261204](../../verification/h03-audio-bootstrap-20261204/README.md).
+It exits before ring-3 execution. H03-T3b row 3 (`test-h03-audio-ipc`,
+branch `claude/h03-audio-ipc-row3-20261209`) adds scripted ring-3
+request/reply over the four ingresses: per-ingress refusal, CE2 derived-handle
+refusal, ordinary-IPC transfer, CE1 `Closed` and post-exit `Revoked`, and
+cleanup, with local native evidence in
+[h03-audio-ipc-20261209](../../verification/h03-audio-ipc-20261209/README.md).
+Row 3 landed as #883 (`769eed7a`); K accepts the
+client-owned ordinary endpoints (the broker holds `MAX_OWNED_ENDPOINTS`, 4)
+with a quota follow-up for later rows. H03-T3b row 4
+(`test-h03-audio-full`, branch `claude/h03-audio-full-row4-20261209`, with
+main `769eed7a` merged in, draft #896) fills the broker's receiver table and shows one- and
+two-cap refusal on every ingress, then saturates one data ingress: `Again` at
+`QUEUE_CAPACITY`, `Access`
+still first on the full lane, Flush and the other client progress, exact drain
+and resumption; B's n1 (`verify` compares a1/a2) is folded in. Local native
+evidence is in
+[h03-audio-full-20261209](../../verification/h03-audio-full-20261209/README.md).
+B and K gave exact-head GO on #896 at `a67aa945`. H03-T3b row 5
+(`test-h03-audio-right`, branch `claude/h03-audio-right-row5-20261209`,
+stacked on #896) issues the manifest-only AUDIO right (bit 21) to the broker
+and adds `0xC0 audio_status`, with native refusal of client calls, derive and
+ordinary-IPC attachment, and the object ending at broker exit; local native
+evidence is in
+[h03-audio-right-20261209](../../verification/h03-audio-right-20261209/README.md).
+K allocates the bit and the block; A reviews the SDK mirror. PCM output and
+physical audio remain open.
+
+Since the owner decision of 9 December 2026
+([#667](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7547262867)),
+H owns the single physical test package. Physical tests are deferred, and
+every track sends its required and optional physical steps to H.
+The H04 TXDOWN hosted job landed through #833 as `c931529f` on the same day;
+the service's native -27 edge case and physical H04 remain open.
+A03 box 9 independent verification remains gated by #844 landing and the
+hosted box 8 steps. The owner lifted the temporary GOLF-only order on
+3 December 2026 ([decision](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7393417099));
+H may continue its assigned work from the latest handoff.
 
 ### Invariants and reserved values
 
@@ -136,6 +180,9 @@ ELF layout checks and native S3 regressions. #602 remains held.
   The implementation requires an exact shared write set and GO from
   both K and B on the diff. See the
   [broker boundary](../../../drivers/virtio-snd/TRANSPORT.md#ring-3-broker-boundary-proposal-no-implementation).
+- X-C2 (Copilot cloud-agent limits, moved here from the role file by #836):
+  H's reply on whether H work fits those limits (TCG only, 59-minute session,
+  no local scratch or Graphify OAuth) is still open.
 - K measures whether #602 (C3 scheduler) slows the H04-T3 net-link gates
   (27–52 % on hosted TCG; #602 issuecomment-7218963989); #602 is held until
   the cause is known.
@@ -210,26 +257,19 @@ ELF layout checks and native S3 regressions. #602 remains held.
 
 ## Next executable task
 
-1. Verify K's linker pin is present on `origin/main` and fast-forward the
-   clean H04-TXDOWN branch to that verified head after landing.
-   Capture the feature-off byte-identity baseline before editing.
-   Implement #600 according to issue comments 7219928487, 7222111549 and
-   7222382170, with N review on #529. T5f follows TXDOWN. K-9 follows
-   #602, #634 and TXDOWN.
-2. H03-T3b: coordinate the approved four-endpoint ingress write set with
-   B and K. The [native fixture plan](https://github.com/BaryonOS/BaryonOS/issues/564#issuecomment-7229052695)
-   records the per-endpoint refusals, ordinary IPC control, saturated
-   Flush and revocation observations. After verifying the reviewed ingress
-   path, implement the output-only broker using the AUDIO right and the
-   reserved syscall range. Preserve the transport oracle in §7 and the
-   Security Floor review of mint, use, transfer and revocation.
-3. H05-T5c slices 2–4: slice 2 needs B's LOCK/UNLOCK key erasure
-   (`ADR-KEYRING-LOCK-20261126`, UNLOCK still open); slice 3 is S's
-   post-wake remount; slice 4 is the ring-3 re-grant. Also T5e with B and S,
-   and H05-T5d-P after O5.
-4. Physical H02–H06 work once the owner names a target machine (one
-   bundled request: target identity, signer, wake source, R03 transport,
-   capture equipment).
+1. Implement the first bounded ring-3 H03-T3b broker/client IPC slice on a
+   fresh branch from the #860 landing. Preserve only the four broker-owned,
+   boot-created capless ingresses and ordinary client-owned replies. Add
+   native negatives and an ordinary IPC control; the #860 marker proves boot
+   wiring only. Keep saturated data queues, bounded Flush, revocation,
+   cleanup and PCM in separately reviewable slices with K and B review.
+2. For A03 box 9, wait for #844 and the hosted box 8 cases, then
+   independently verify A's exact-SHA case manifest under the plan on #564
+   (issuecomment-7387080486). Record the source SHA, image hashes, profile,
+   raw exits and evidence limits.
+3. Continue H02-T6, G-16 USB MSC, H05 T5e/T5f and physical H02–H06 only
+   when the relevant owner decisions, dependent interfaces and execution
+   order permit them. Preserve the Security Floor and D1–D3.
 
 Merge procedure: when every applicable gate is green and no review thread is
 unresolved, mark the PR ready (Project #5 Status In Review). Immediately

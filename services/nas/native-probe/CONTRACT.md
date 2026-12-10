@@ -16,7 +16,11 @@ Rust 1.90.0, `x86_64-unknown-none`, `no_std`, static ELF64, no allocator
 or external package. The single `nas-probe.elf` contains three roles. The separate
 process address spaces and their kernel grants determine authority, not the code
 or a role field from a request. `nas-volume.elf` builds the **unmodified**
-existing `sdk/examples/volume-docs/src/service.rs` with its own linker.
+existing `sdk/examples/volume-docs/src/service.rs` with its own linker. Only
+the two volume-fault stages build it with `--volume-fault` (cargo feature
+`test-volume-fault`, declared only in this crate), which compiles in one
+TEST-only fault path; every other stage, `volume-docs` and S09 build without
+it, and `build-report.json` records each binary's feature set.
 
 ```sh
 NOS_BUILD_DIR=build/nas-probe python3 -B services/nas/native-probe/build.py
@@ -50,10 +54,14 @@ Proposed slots, still to be bound by the root integrator:
 
 | Slot | Role / image | Only functional grants |
 |---|---|---|
-| 0 | administrator / `nas-probe.elf` | SEND to NAS admin ingress, RECV on own NAS reply, SEND/RECV to guest coordination |
-| 1 | NAS / `nas-probe.elf` | two RECV ingresses, two SEND replies, SEND/RECV to own volume domain, entropy source |
+| 0 | NAS / `nas-probe.elf` | two RECV ingresses, two SEND replies, SEND/RECV to own volume domain, entropy source, `SESSION_OBSERVE` (P04 box 1) |
+| 1 | administrator / `nas-probe.elf` | SEND to NAS admin ingress, RECV on own NAS reply, SEND/RECV to guest coordination |
 | 2 | existing volume service / `nas-volume.elf` | scoped block READ/WRITE/FLUSH (cold READ-only), two own RECV ingresses and fixed SEND replies |
 | 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination |
+| 4 | screen / `nas-probe.elf` (P04 box 2 stages only) | SEND only to the NAS overview ingress, RECV on own NAS reply; nothing else |
+
+In the P04 box 2 stages the NAS (slot 0) also holds a third RECV ingress, the
+overview ingress, and a SEND to the screen's reply endpoint.
 
 Only the trusted kernel manifest mints/delegates these existing
 process-bound capabilities. No NAS/guest request can create capabilities.
@@ -68,8 +76,10 @@ SEND handles before start. Give administrator/guest no NAS volume, block,
 entropy, launch or network grant. Handles are slot/generation **within one process**; equal numbers
 in different processes are no proof of identity or delegation.
 
-For this probe `LocalBinding` makes a public `NOSPROC1 + PID` principal
-from the actually checked sender. This proves only local
+For the guest, `LocalBinding` makes a public `NOSPROC1 + PID` principal
+from the actually checked sender. Since P04 box 1 the administrator is the
+A03 session principal `NOSUSER1 + user_id` instead (see below); a stored
+`NOSPROC1` principal gives no administrator authority. This proves only local
 process origin, **not** a cryptographic device identity or persistent
 account identity. Manifest PIDs must stably denote the same
 roles in the cold probe; product identity/restart delegation is not derived here.
@@ -78,7 +88,9 @@ Transport/TLS, peer pins and LAN/internet rights remain NET ownership.
 ## Startup words
 
 All offsets are bytes in the existing private startup page. Not listed:
-zero. The existing volume service uses its **own unmodified** layout.
+zero. The existing volume service uses its **own unmodified** layout, except
+that the kernel writes VOLUME word 112 in every stage (0, or the fault
+stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 
 | Offset | Administrator (role 0) | NAS (role 1) | Guest (role 3) |
 |---|---|---|---|
@@ -90,7 +102,7 @@ zero. The existing volume service uses its **own unmodified** layout.
 | 80 | guest coordination RECV | guest reply SEND | admin coordination RECV |
 | 88 | 0 | volume SEND | 0 |
 | 96 | 0 | volume reply RECV | 0 |
-| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7 | same | same |
+| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9, admin unbound 10, admin locked 11, recover other user 12, overview 13, unbound overview 14, invite refusal 15 | same | same |
 | 208 | 0 | repair: 1 after `finish_cleanup` | 0 |
 | 120 | 0 | 1 | 3 |
 | 160 | NAS PID | admin PID | NAS PID |
@@ -99,6 +111,8 @@ zero. The existing volume service uses its **own unmodified** layout.
 | 184 | 0 | volume PID | 0 |
 | 200 | guest-exit observation | 0 | 0 |
 | 216 | 0 | 0 | offline: NAS-exit observation |
+| 480 | 0 | `SESSION_OBSERVE` handle | 0 |
+| 488 | 0 | administrator `user_id` (fixture 1) | 0 |
 
 In the normal fixture, only kernel `observe_exit(GUEST)` sets admin word 200
 from 0 to 1 and emits `NAS:GUEST_OFFLINE:PASS`. The administrator never writes
@@ -243,7 +257,7 @@ guest 0/3. Both disk states are checked by `disk_oracle.py --stage`.
 
 Evidence limit: a controlled NAS process exit between two volume RPCs while
 the volume service stays alive. Not covered: power loss, torn or reordered
-writes, disk errors, remote sessions, or physical erasure of freed sectors (the oracle checks logical volume state only).
+writes, device-level disk errors, remote sessions, or physical erasure of freed sectors (the oracle checks logical volume state only). A volume-service `Io` reply during revoke is covered separately below.
 
 ## Interrupted revoke purge and repair (P04, LP-25 revoke window)
 
@@ -275,8 +289,63 @@ successes/errors: admin 4/0, NAS 4/3, guest 0/3. Both disk states are checked
 by `disk_oracle.check_revoke_window_image`.
 
 Evidence limit: the same as P04-T1 (a controlled NAS process exit between two
-volume RPCs; no power loss, torn writes, disk errors, remote sessions or
-physical erasure).
+volume RPCs; no power loss, torn writes, device-level disk errors, remote
+sessions or physical erasure). See the next section for a volume-service
+`Io` reply at revoke's PURGE or COMMIT.
+
+## Volume-service Io during revoke (P04 box 5)
+
+Two TEST-only kernel features, `test-system-nas-fault-purge` (stage 8) and
+`test-system-nas-fault-commit` (stage 9), exclude every other NAS stage
+feature at compile time. Both boot writable on the exact passing `offline`
+image (Active, 96 synthetic bytes, core generation 4, volume generation 7),
+so revoke's snapshot COMMIT and history PURGE are the first COMMIT and PURGE
+the volume service sees in that boot.
+
+Volume side: the kernel writes VOLUME word 112 = 1 (PURGE) or 2 (COMMIT); every
+other stage writes 0. A `test-volume-fault` `nas-volume` reads it at startup;
+any other value refuses startup with `Invalid`. It counts each request of the
+armed operation on the NAS ingress in word 200 and answers only the first with
+the canonical `Io` error reply, before any device or store access and without
+counting it as `rejected`. No other reply, capability or counter changes.
+
+NAS side: native-core is unchanged. The volume client maps the write's `Io`
+to `Unknown`; `persist` poisons the core. The administrator gets `Unknown`
+for Revoke, then `ReopenRequired` for Usage and for Shutdown. A poisoned core
+can never shut down, so the probe fixture exits with code 4 and word 40 = 3
+only after it saw the `Io` on the armed operation and answered the
+administrator's Shutdown with `ReopenRequired`. The kernel accepts that exit
+only in these stages, only for the NAS slot, only with word 40 = 3 and only
+if VOLUME word 200 is exactly 1 (never fired, a retry or NAS success fail as
+`VOLUME_FAULT_RESULT`); it then emits `NAS:VOLUME_FAULT:PASS`. In every other
+stage exit 4 fails (as `INTERRUPT_RESULT` in the interrupt stages, otherwise
+as `ROLE_RESULT`), and VOLUME word 200 must stay 0.
+Expected successes/errors: admin 1/3, NAS 1/5, guest 0/2 (its Denied rights
+probes run before the fault).
+
+Disk oracle (`check_volume_fault_image`, logical volume state only): after
+the PURGE fault the image is exactly the revoke-window image (Revoked current
+at core 5 holding the 96 bytes, the Active commit retained, volume generation
+8); after the COMMIT fault it is exactly the offline image (streamed but
+uncommitted data sectors are not authority state). A cold boot follows each:
+
+- PURGE fault, case `fault_purge_repair` (the revoke-repair kernel stage on
+  that image): plain recovery returns `ReopenRequired`, the explicit repair
+  purges the history, the namespace is Revoked, the guest gets `Denied` for
+  administration and Open, and the administrator's Evict ends in the exact
+  repaired tombstone. No authority revival and no deletion before the evict.
+- COMMIT fault, case `fault_commit_resume` (the offline-resume kernel stage on
+  that image): the namespace is still Active at revision 1; the guest is
+  **not** denied, because no revoke became durable, and the administrator was
+  never told it had. Its reconciled commit lands as revision 2. Nothing was
+  deleted or claimed deleted; the administrator has to revoke again.
+
+Evidence limit: an `Io` status returned by the volume service on the real IPC
+reply path, chosen by a TEST-only compile-time feature. Not covered: a
+block-device or controller error, power loss, torn writes, evict-window
+faults, remote sessions or physical erasure. No claim is made about cleaning
+up the upload session left open after the COMMIT `Io` (it stays open until
+the boot ends) or about reusing its streamed sectors.
 
 ## Offline edit across a NAS cold restart (P02-T3)
 
@@ -310,6 +379,157 @@ Evidence limit: local QEMU IPC and a controlled NAS exit followed by a second
 boot on the same disk. Not covered: real transport, remote identity, power
 loss, a NAS restart while the client device keeps running, or persistence of
 the client's queue across the guest's own restart.
+
+## Session-bound administrator (P04 box 1)
+
+The NAS no longer trusts the administrator's PID. On every administrator
+ingress it calls `session_of` (0xD0) with its `SESSION_OBSERVE` handle (word
+480) on the kernel-supplied `Received.sender`, never on a payload field. Only
+an `Active` bound session yields a principal `NOSUSER1 + user_id` (8 bytes,
+little-endian; user 0 never); `Locked`, `Revoked`, `Closed` and no session
+(`Type`) are `Denied` and the request gets no reply. The principal acts as
+administrator only if it equals the stored administrator (fixture user 1,
+word 488 at initialization); another user gets a canonical `Denied` reply. Immediately before `SetQuota`, `Revoke` and `Evict`
+commit, the NAS repeats `session_of` and requires the same session key and
+user; a mismatch becomes a canonical `Denied` reply with no storage write.
+`Evict` is two core transactions (the revoke persist, then the eviction
+persist) with one volume IPC between the re-check and its final persist; the
+request linearises at the re-check (B n1 on #815).
+A guest request from a caller that is the stored administrator is `Denied`.
+
+Boot order (K2 option a): the NAS moves to slot 0 and the administrator to
+slot 1, because `register_in_session` registers after its issuer and PIDs
+must rise. The kernel manifest registers the NAS, gives it the bootstrap
+`SESSION_ISSUE` handle, opens a fixture session for user 1, registers the
+administrator in that session, then closes the issue handle before any
+ring-3 instruction (`BadHandle` pin) and grants `SESSION_OBSERVE`. The NAS
+holds no issue right at run time. `NAS:SESSION_BOOTSTRAP:PASS` pins that
+order; `NAS:SESSION_TARGET:PASS` requires at least one `session_of` on the
+administrator and zero NAS session calls on any other target. The whole
+`native-system-nas-probe` profile refuses to build with the legacy kernel.
+
+Refusal stages, each a read-only cold boot of the passing normal image:
+stage 10 registers the administrator without a session (`Type`), stage 11
+locks its session, stage 12 opens the session for user 2. The administrator
+sends one `UsageAt`; the kernel then reaps NAS and administrator and requires
+exactly one NAS session call, `session_of(observe, admin)` with the expected
+result, before `NAS:ADMIN_REFUSED:PASS`. No disk byte changes.
+
+Evidence limit: `user_id` 1 and 2 are FIXTURE values from the kernel
+manifest; this stage proves the binding, not who the user is (no
+authentication claim). Not covered: a native retire stage and a session
+state change during a run (deferred with S2 integration, K4), remote
+guests, and the open B6 item. User 0 is never an administrator.
+
+## Read-only overview screen (P04 box 2)
+
+LP-21: the administration screen shows only quota, usage, identity and
+status. Box 2 adds its read-only half as a fixture process: the screen role
+(startup word 120 = 4) in manifest slot 4, built only under the stage
+features `test-system-nas-overview` (stage 13) and
+`test-system-nas-overview-unbound` (stage 14). Every four-slot stage and its
+evidence is unchanged.
+
+- RB1: the NAS selects the operation set by the endpoint a request arrived
+  on, its own overview RECV (word 496), never by a request field. There only
+  `Usage` (7) and `UsageAt` (12) run; every other operation is a canonical
+  `Denied` reply before the core sees it, with no state change.
+- RB2: the overview ingress is session-bound like the administrator ingress
+  (`session_of` on the kernel-supplied sender; the bound viewer PID, word
+  512, is pinned first). A screen outside the session gets no reply.
+- RB3: the kernel manifest creates the overview channel with the existing
+  `channel()` helper, so the screen's handle carries `SEND` only. The
+  manifest asserts that `derive` and `bootstrap_delegate` on it are refused,
+  that no screen handle names the administrator ingress endpoint, and that
+  the screen's free handle slots fall by exactly its two handles
+  (`NAS:OVERVIEW_GRANT:PASS`). The screen holds no administrator SEND,
+  entropy, block, launch, network or session right.
+- Binding: `register_child(screen, admin)` puts the screen in the
+  administrator's session (no second session, no `SESSION_ISSUE`). PIDs
+  must rise, so the screen registers last, after the issue closure. Stage 14
+  registers it with no session.
+- Ordering, fixture-only: the kernel sets screen word 200 after it observed
+  the guest exit, so the guest's commit is in the rows. It sets the
+  administrator's word 200 only after the screen exited (stage 13) or was
+  reaped after its refusal (stage 14), so no administrator action runs while
+  the screen reads (`NAS:SCREEN_DONE:PASS`).
+
+Stage 13: the screen enumerates `UsageAt` 0..4 (two 16-byte rows, then
+`NotFound` twice), sends each of the 13 other operations well formed and
+gets `Denied` for each, then reads `UsageAt` 0 and 1 and `Usage` again and
+requires the same rows. Stage 14: one `UsageAt`, no reply, and the kernel
+reaps the screen (`NAS:SCREEN_REFUSED:PASS`). In both, the kernel's own
+session-call record decides (`NAS:SCREEN_SESSION:PASS`): exactly 20
+`session_of` calls on the screen with the administrator's key and user
+(stage 13) or exactly one answered `Type` (stage 14), and no NAS session
+call on any target outside {administrator, screen}. Both stages write the
+same final disk as the normal stage, which the disk oracle checks.
+
+Evidence limit: a fixture screen role in the probe ELF, not U's native
+screen process; FIXTURE `user_id`; no human or hardware evidence. Actions
+(`SetQuota`, `Revoke`, `Evict`) stay with slot 1 until the trusted dialog of
+box 6 (RB4).
+
+## Native invitation refusals (R41/FR-P01-S1)
+
+FR-P01 requires an old, reused or expired invitation to be refused. The
+host suite (`native-core/tests/authority.rs`) covers each refusal; stage 15
+(`test-system-nas-invite-refusal`, a writable new disk, four slots, no
+token channel) repeats them natively. The administrator invites the guest
+three times: A, B and, for R41/FR-P01-S5, C. Each invitation keeps the
+product lifetime of 6000 monotonic ticks. The administrator snapshots both rows with `UsageAt` and
+compares them after every refusal: the status, epoch, quota and usage must
+not move.
+
+1. Wrong ingress: the administrator sends the guest's exact Accept for A on
+   the administrator ingress. Sender and session checks pass; the core
+   refuses a caller that is not the owner, so the result is a canonical
+   `Denied` reply and A stays `Offered`.
+2. Forged nonce: the guest's Accept for A with one nonce byte flipped and
+   the expiry intact gives `Denied`; A stays `Offered`.
+3. Replay: the guest accepts A once, then replays the identical Accept and
+   gets `Denied`. A is `Active` with nothing staged; `Accept` opens no
+   session.
+4. Expiry (B c7545472773, option b): the guest sleeps on the kernel
+   monotonic clock (`ipc_wait` chunks through `clock::sleep_until`) until
+   B's expiry tick. It re-reads the clock, requires it to be at or after
+   the expiry, and presents B intact; the result is `Expired`. The
+   administrator waits for that with `ipc_wait` on its coordination RECV,
+   never by yield count, then requires B's row to be unchanged.
+5. Withdrawn offer (S5; host twin in #899): the administrator revokes C
+   while it is still `Offered`, before the guest acts. Its row must then be
+   exactly the offered row with the epoch one higher and `Revoked`. The
+   guest presents C exactly as delivered: `Accept` gives `Denied` and
+   `Open` gives `Denied`. The administrator re-reads C after the guest's
+   refusals and at the end; the row does not move.
+
+Counts (administrator, NAS, guest): (16, 1), (17, 8), (1, 7). The guest's
+one `RIGHTS_DENIED` is its refused RECV on the administrator ingress; the
+wrong-ingress Accept is a reply, not a NAS rights refusal. The kernel
+prints `NAS:STAGE_TICKS` before the case marker, and the runner requires
+6000 <= ticks < 20000 (the stage limit) and gives the stage a 360 s QEMU
+bound instead of 240 s. The disk oracle requires core generation 6 and
+volume revision 11: the three invitations, C's withdrawal and A's accept
+publish; refusals publish nothing. A is `Active`, B is `Offered`, C is
+`Revoked` with epoch 2 and its invitation and expiry cleared, and every
+byte is exact except B's random nonce and expiry tick, which are checked by
+structure.
+
+Mutation control: weakening a check in `accept` (owner, nonce, status or
+the expiry comparison) turns the stage red, because the reply status
+differs from the expected one. The exact `now >= expires` boundary stays a
+host test; native QEMU cannot hit a single tick reliably. For C, a
+withdrawal that skips `Offered` rows fails the administrator's row check
+(step 172), and an `open` that admits `Revoked` fails the guest (step 96).
+The refusal of C's `Accept` is overdetermined: the withdrawal clears the
+nonce and expiry, and `VolumeStorage::replace` validates every snapshot
+before it writes, so a `Revoked` row that keeps them is never published
+(such a mutant failed the administrator's `Revoke`, step 96, with core
+generation 4). No single-condition mutant of `accept` turns that call green.
+
+Evidence limit: local QEMU IPC with PID-based TEST identities. The
+"incorrect peer" over the network, separate LAN/internet permission and
+FR-P01 acceptance stay open (N03, #879).
 
 ## Exact boot-1 token replay — leaf requirement, root binding still open
 

@@ -927,6 +927,17 @@ fn client_rejects_inconsistent_stat_and_list_replies() {
     let mut bad = reply;
     bad[64 + 88..64 + 92].copy_from_slice(&u32::MAX.to_le_bytes());
     assert_eq!(validate_reply(&stat, &bad, EPOCH), Err(Status::Protocol));
+    // history_count above HISTORY is refused (without a panic) before the
+    // client or SDK `stat` decodes data[71] into `Stat::history_count`.
+    for count in [volume_core::HISTORY + 1, usize::from(u8::MAX)] {
+        let mut bad = reply;
+        bad[64 + 71] = count as u8;
+        assert_eq!(
+            validate_reply(&stat, &bad, EPOCH),
+            Err(Status::Protocol),
+            "history_count {count}"
+        );
+    }
     // A version of zero, for an object without history (so no ordering rule
     // applies).
     client(&mut service, &mut disk, 0)

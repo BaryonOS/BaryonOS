@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "6fd4c5d4edc2c8882926b745b513e615f7a8c83b",
+  "assessment_basis": "parent_commit",
+  "branch": "design/p04-box2-admin-copy",
+  "task": "UI-U P04 box 2: copy table for the native LP-21 NAS administration screen before P's native stage",
+  "previous_score": 43,
+  "criteria": [
+    "P04"
+  ],
+  "summary": "Score unchanged (46/100 at the base; previous_score records the header value). Design text only: docs/design/NAS-ADMIN-SCREEN-COPY.md gives the Dutch and English strings, row and accessible-name templates, status mapping, refresh rules and read-failure mapping for the read-only box 2 screen under P-1 (no wire change), identity option (a) and B's holder option (b) with RB1-RB5. No code, wire format, capability grant or native evidence changes; P04 item (2), the native LP-21 screen, stays open."
+}

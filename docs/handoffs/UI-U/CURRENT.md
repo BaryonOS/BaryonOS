@@ -5,7 +5,7 @@ backlog: tasks live in GitHub issues, `docs/progress.json` and the roadmap
 ledger. Newer ADRs and live repository evidence take precedence over this file.
 The canonical live state is the latest `HANDOFF UI-U` comment on the open UI-U
 pull request or, when none is open, on the most recently landed UI-U pull
-request (as of 2 December 2026: [#702](https://github.com/BaryonOS/BaryonOS/pull/702)). This file and GitHub are
+request (as of 9 December 2026: [#812 issuecomment-7549703263](https://github.com/BaryonOS/BaryonOS/pull/812#issuecomment-7549703263)). This file and GitHub are
 sufficient to resume; local paths below are optional additions.
 
 ## Resuming
@@ -46,6 +46,11 @@ context; client-specific start prompts are adapters and hold no state.
 - **Owner decisions of 27 November 2026 (ADR-U-OWNER-20261127):** compact
   recovery copy and layout, U02 budgets with R under R02-L1, the native
   accessibility broker (GO) and the first U06 study (protocol §12 answered).
+- **Owner decisions of 9 December 2026 (via G):** R and U set the R02-L1/U02
+  budgets jointly, without an owner question. The first frozen cell is a KVM
+  regression cell (p95 at most baseline p95 x 1.10, n >= 30). The baseline is
+  never recorded again after a failed measurement. Recorded on #530
+  (c7550164843). U06 user research stays deferred (ADR-USER-RESEARCH-END-20261203).
 - **Working agreements:** one primary open PR per cycle (at most one dependent
   child); own worktree with separate `NOS_BUILD_DIR`/`NOS_TARGET_DIR` inside
   the checkout (`build/` is ignored; the FPU runner rejects a build directory
@@ -55,18 +60,21 @@ context; client-specific start prompts are adapters and hold no state.
 
 | Field | Value |
 |---|---|
-| cycle_id | `UI-U-GOLF-20261202` |
+| cycle_id | `UI-U-C14-20261209` |
 | Owner | UI-U specialist |
-| Task | Roadmap Golf (#667): U03 first (native permission refusal part 2, understandable denial), then U02 with R, session-principal flow for A03 |
+| Task | #589 F1 unlock after leaf retirement (#959, U05). A03 box 4 on #844 with I7, on the head of K's D2 PR after #853. U02 interaction markers for the R KVM budget cell. #943 NAS "withdrawn by the NAS administrator" copy after #933 |
 | Branch and PR | See the latest `HANDOFF UI-U` comment; do not infer an active source branch from this pointer |
-| Evidence scope | Local KVM native evidence for the read-only refusal gate; hosted run, human trials and acceptance are separate. Nothing here accepts a criterion |
-| Next | Land #684 and #702, then U03-4 (CI), the U03-5 evidence-level decision and the U03-6 acceptance request; then U02-2 with R and A03 box 4 |
+| Evidence scope | Host tests and mutation checks; native, hosted, human and acceptance evidence are separate. Nothing here accepts a criterion |
+| Next | Landing checks for #915 (U03 limit 3; the U03-4 pin is with CI afterwards) and #928 (ADR-U04-ASSIST-RIGHTS-20261209). #959 Ready once its hosted checks are green. Then box 4, then the U02 marker PR. #767 stays parked |
 
 ## Previous cycles
 
+- `UI-U-GOLF-20261202`: U03 read-only refusals (#523, #702, #915), U03-6 acceptance pack (#847), U04 S1/S2 SEM1 (#824, #829), broker design (#812) and ADR #928.
+
 - `UI-U-GOLF-20261202` earlier steps: step-0 rows in #676; compact workspace
   action labels landed as #664 (`64db6a09`); deny copy in #684; native
-  read-only refusal gate in #702.
+  read-only refusal gate in #702 (`b774f619`); S09 activation consent
+  specification in #748 (`bee73b51`).
 - `UI-U-C12-20261127`: owner decisions and U06 protocol recorded in #629,
   merged as `dc29612c`; the landing and resume HANDOFF are on #629.
 - `UI-U-C13-20261127`: compact failure layout, save-progress bar and SR11,

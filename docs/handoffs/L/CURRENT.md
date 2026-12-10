@@ -4,7 +4,6 @@ Compact resume pointer for the local system AI and quantum runtime specialist
 (L01, L02). This file is not a backlog: tasks come from `docs/progress.json`,
 issues and pull requests. Newer ADRs and live evidence take precedence over it.
 The canonical live state is the latest `HANDOFF L` comment on issue #534
-(as of 2 December 2026, the newest `HANDOFF L` comment on #534 at the time of reading)
 and the open L pull requests; this file is sufficient to resume from the repository and
 GitHub alone; a local session needs nothing beyond them.
 
@@ -18,7 +17,15 @@ GitHub alone; a local session needs nothing beyond them.
   extended to L (ADR-SPECIALIST-TEAM-20261125, #527). Since 26 November L
   enqueues its own merge-ready pull requests in the merge queue; "BaryonOS - PR
   Bewaker" coordinates and verifies landings. Never `--admin`, never auto-merge;
-  CI pull requests go first.
+  CI pull requests do not jump the queue (#667 issuecomment-7376817595, which
+  supersedes the earlier CI-first order).
+- Shared allocations (capability bits, syscall numbers): before assigning one,
+  compare `main` with the open reservations in pull requests and issues; K
+  assigns kernel bits and codes.
+- Owner directive, 3 December 2026 (relayed by the PR guard): A owns the logical
+  artifact-read contract and its SDK compatibility; L keeps the AI/model-store
+  consumer and the mapping/fill implementation. L involves A only when a change
+  alters the contract meaning or the SDK interface.
 - Pre-enqueue checks: `mergeStateStatus` CLEAN, `autoMergeRequest` null, no
   unresolved review threads, no queued or in-progress run on the head; check
   `autoMergeRequest` again after enqueueing. A red `merge-hold` that reports only
@@ -55,12 +62,12 @@ GitHub alone; a local session needs nothing beyond them.
 | Field | Value |
 |---|---|
 | cycle_id | `L-20261202-golf-l01` |
-| Landed since 27 November | #624 mapping ADR (`6874c110`); #633 sealed artifact model and rights (`538eaa05`); #654 artifact generation binding (`893e1fe6`); #581 serde_json bump (`7561b381`); #660 bounded artifact read and inactive shared mapping tables (`bc12d35f`) |
-| Open | #688 S1 host policy (GOLF L01 R2a: dual-right refusal, artifact registry, contract rows `0xA0`–`0xA3`); this step-0 refresh of the L01 `delivery_review` rows |
+| Landed | R0–R2b; R3a #775; R3b #777; R3c slices 1–2b; R8 #905 (`7ee7d42f`); R9 slices 1–3 (#758, #785 and the slice 3 PR). The R3c hosted step (`run_ai_artifact.py --load`) is on `main` in `native-foundation.yml` |
+| Open | R3c slice 3 #893 and R7a/R7b #918 (merge queue); R8b #955; R4a #957 (S3 budget and weight-pool plan, K and B review); R7c after C1 option (a), #938 and #893; K n3 (kernel counter for refused IPC sends) after #893 lands and H's `m3.rs` window closes |
 | Checklist | GOLF L01 on #667 ([issuecomment-7341938459](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7341938459)), boxes R0–R10; every L pull request names the box it closes |
 | Tracking | issue #534 (L01); tested heads, hosted runs and D3 assessments are recorded in each pull request |
-| Coordination | K owns and reviews kernel files and the artifact syscall codes; B gives GO on the security conditions (condition 1 done on #688; condition 2, system principals only with a native third-party-manifest refusal, is due in R2b before any kernel grant path) |
-| Score | 43/100; L01 open; L02 accepted |
+| Coordination | K owns and reviews kernel files, capability bits and the artifact syscall codes; B gives GO on the security conditions (B's conditions 6 and 7 from the #777 GO bind R3c); A decides the artifact-read contract and SDK interface |
+| Score | 46/100; L01 open; L02 accepted |
 
 ## Resuming
 
@@ -83,16 +90,14 @@ through `NOS_TOKENIZER_SWEEP`); without them only the committed fixtures run.
 The single next safe action is stated in the latest `HANDOFF L` comment; the
 longer-term order follows the GOLF L01 checklist:
 
-1. R2a: land #688 after K's review of the registry and the artifact codes.
-2. R2b: S1 native activation in profile `native-ai-artifact` (syscalls
-   `0xA0`–`0xA3`, kernel-filled synthetic artifact, verifier/holder/peer
-   principals, design §5 tests 7–16, runner `tools/run_ai_artifact.py`); K
-   reviews kernel, paging and audit hunks, B gives GO on the grant path, and
-   the CI owner adds the hosted step.
-3. R3 S2 ring-3 verifier and loader; R4 S3 weight pool and private cap; R5
-   native Qwen inference of the agreed tasks; R6 measured bounds; R7 separate
-   model download; R8 native network denial; R9 native failure paths; R10
+1. R3c: land #893; then release the `m3.rs` writer window to H on #534.
+2. R4: S3 weight pool and private cap in slices R4a (plan, #957) to R4d
+   (native negative cases); R5 native Qwen inference of the agreed tasks; R6
+   measured bounds; R7c the downloader role; R8b follow-ups (#955, K n3); R9
+   the remaining paths (missing model, wrong digest, out of memory); R10
    independent verification and evidence to the PR guard.
+3. CI owns every hosted workflow step; L sends the exact runner, case, raw exit
+   and report path in the pull request body.
 4. L02: no reopen without a concrete technical trigger.
 
 ## Cloud agent limits (GitHub Copilot cloud agent)

@@ -67,7 +67,7 @@ jobs:
           python3 -B tools/ci_impact.py validate .github/ci-impact.toml
           python3 -B tools/ci_impact.py coverage --strict
       - name: Node 24.22.1
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.22.1
           package-manager-cache: false
@@ -197,10 +197,14 @@ jobs:
           coverage xml
       - name: Root Rust host tests
         run: |
-          cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
-          cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --all-targets -- -D warnings
+          cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
+          cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --all-targets -- -D warnings
           # S09 C3 (P10): lint the no_std library as the native destination profile will link it.
           cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features --target x86_64-unknown-none -- -D warnings
+          # S09 R5 (#823): the ring-3 destination service, with and without the test-only destination ID.
+          cargo +1.100.0 test --locked -p destination-native --features test-dest-id
+          cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none -- -D warnings
+          cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none --features test-dest-id -- -D warnings
           cargo +1.100.0 fmt --all -- --check
       - name: S09 R3 destination oracle cross-check (fail closed)
         # Both directions of the Rust core / Python oracle differential (S09-DESTINATION-SERVICE.md 8.2 R5).
@@ -216,7 +220,7 @@ jobs:
           echo "forward corpus: $forward Rust-written images"
           # Floors are the corpus sizes on 2 December 2026; a smaller corpus or a skipped test fails the step.
           test "$forward" -ge 30
-          for check in RustCrossCheck ReverseDifferential; do
+          for check in RustCrossCheck ReverseDifferential ReverseDifferentialV2; do
             log="$RUNNER_TEMP/dest-$check.log"
             python3 -B -m unittest -v "tests.test_volume_destination_disk.$check" > "$log" 2>&1 || { cat "$log"; exit 1; }
             cat "$log"
@@ -226,6 +230,11 @@ jobs:
           echo "reverse corpus: $reverse oracle-written images"
           test "$reverse" -ge 185
           cargo +1.100.0 test --locked -p destination-core --test reverse_differential
+          # Catalog v2 (S09-CATALOG-V2 8): oracle images in the v2 subdirectory, floor = corpus size on 9 December 2026.
+          reverse_v2=$(find "$DEST_REVERSE_OUT/v2" -maxdepth 1 -name '*.img' | wc -l)
+          echo "reverse v2 corpus: $reverse_v2 oracle-written images"
+          test "$reverse_v2" -ge 190
+          cargo +1.100.0 test --locked -p destination-core --test reverse_differential_v2
       - name: SDK tests and lint
         run: |
           cargo +1.100.0 test --manifest-path sdk/Cargo.toml --locked
@@ -616,6 +625,8 @@ jobs:
             build/ci-session-principal-normal/logs/*.stdout.txt
             build/ci-session-principal-normal/logs/*.stderr.txt
             build/ci-session-principal-normal/run/session-principal-normal-*/result.json
+            build/ci-session-principal-normal/run/session-principal-normal-*/serial.txt
+            build/ci-session-principal-normal/run/session-principal-normal-*/stderr.txt
             build/ci-task-grant-normal/manifest.json
             build/ci-task-grant-normal/native-task-grant-normal.json
             build/ci-task-grant-normal/logs/*.json

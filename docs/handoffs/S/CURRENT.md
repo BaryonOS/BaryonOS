@@ -11,8 +11,7 @@ in `docs/progress.json`, the S09 specifications and GitHub.
   properties.
 - **Mandate:** the project owner's specialist assignment of 24 November 2026
   under `ADR-MERGE-DELEGATION-20261123`: S commits, reviews, repairs and
-  squash-merges its own PRs with the expected-head procedure. One primary
-  open PR at a time. No force-push, admin bypass, direct `main` push or
+  squash-merges its own PRs with the expected-head procedure. No force-push, admin bypass, direct `main` push or
   weakened test.
 - **Working rules:** a new cycle starts on a fresh branch from `origin/main`;
   native evidence is bound to the tested head; a merged slice does not accept
@@ -20,16 +19,17 @@ in `docs/progress.json`, the S09 specifications and GitHub.
 
 ## Current cycle
 
-- **cycle_id:** S-20261126-3. Landed on `main` on 26 November 2026: N38
-  slices 1 and 2 with the 34-stage M6e gate (PR #555, `2289a271`), the
-  `seeded-read` image variant for A03-T2c (PR #561, `fb4a40fa`), the
-  catalog v2 specification revision 1 (PR #572, `9508ebfa`, tracking #569)
-  and the post-wake remount design revision 0 (PR #580, `54c9f462`,
-  tracking #564) and `Status::Quarantined` -24 with design
-  revision 1 (PR #587, `43101e46`). On 27 November 2026 the post-wake
-  remount design revision 2 (#564 follow-ups 1–6, documentation only) landed
-  (PR #594, `095c0d24`), followed by the K5 native fixtures with the
-  35-stage M6e gate (PR #623, `09238416`). None of them accepts S09.
+- **cycle_id:** S-20261209-1 (refreshed 9 December 2026). The catalog v2
+  host pieces are landing: the v2 codec and validator, the v2 mount rule
+  (PR #908, `a5df4edf`) and the transition check are on `main`; the
+  pre-write check (#911), the bounded region write (#916), the SEAL
+  backup-time rule (#919), the META encoder (#927) and the DELETE and
+  RECORD-VERIFY field rules (#930) are queued or ready. The service wiring
+  plan W1–W6 with B's binding conditions is
+  `docs/implementation/S09-CATALOG-V2-WIRING.md` (PR #950, B GO). Earlier
+  cycle S-20261126-3 (N38, `seeded-read`, catalog v2 specification,
+  post-wake remount design, K5 fixtures) is complete on `main`. None of
+  these accepts S09.
 - **Owner:** the S session ("BaryonOS - Specialist S"). Merge order is
   coordinated by the PR guard; S enqueues its own merge-ready PRs.
   Immediately before enqueueing (PR guard, 26 November 2026):
@@ -37,13 +37,16 @@ in `docs/progress.json`, the S09 specifications and GitHub.
   --json databaseId,workflowName,status --jq '[.[] | select(.status !=
   "completed" and .workflowName != "Merge hold")]'` must print exactly `[]`;
   any other output, including empty output on an API error, means wait.
-- **Open PRs:** at most one primary S PR; its number, head and state are in
-  the live handoff. S pushes and enqueues its own merge-ready PRs without a
-  guard or owner permission (`ADR-MERGE-QUEUE-AUTONOMY-20261126`,
-  `ADR-GOVERNANCE-AUTONOMY-20261127` item 4); a change to the lead-owned
-  `docs/DECISIONS.md` still follows its own review rule. Copilot review quota
-  is exhausted until 3 December 2026 and Codex review quota is exhausted; use
-  an independent subagent review.
+- **Open PRs:** their numbers, heads and states are in the live handoff. S
+  pushes its own PRs and enqueues a merge-ready one without a per-PR owner
+  permission (`ADR-MERGE-QUEUE-AUTONOMY-20261126`,
+  `ADR-GOVERNANCE-AUTONOMY-20261127` item 4), but only after the PR guard
+  reports green on the exact head and the pre-enqueue checks under "Merge
+  procedure" pass. Only the PR guard polls GitHub, CI and the merge queue
+  (owner steering of 3 December 2026); S runs no pollers and does one live
+  check right before an enqueue or a repair. A change to the lead-owned
+  `docs/DECISIONS.md` still follows its own review rule. Codex review quota
+  is exhausted; use an independent subagent review.
 - **Roadmap sprint (#667):** S works on S09 only. Its remaining items are the
   `remaining` fields of the S09 `delivery_review` rows in `docs/progress.json`
   and the `GOLF S09` checklist comment on #667, one box per item with its
@@ -52,7 +55,7 @@ in `docs/progress.json`, the S09 specifications and GitHub.
   ID and evidence links to the PR guard, which performs formal acceptance.
 - **Live handoff:** the newest comment starting with `HANDOFF S` on the
   coordination issue #610; currently
-  https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7229219907 (verify
+  https://github.com/BaryonOS/BaryonOS/issues/610#issuecomment-7549726171 (verify
   that no newer one exists)
   (task, invariants, write set, branch and HEAD, decisions, commands with
   exit codes, not run, risks, next safe action). This file plus that comment
@@ -79,7 +82,9 @@ in `docs/progress.json`, the S09 specifications and GitHub.
 
 ### Local work
 
-None outside the ADR branch.
+W1 of the wiring plan (v2 mount, INFO level 2, B-W1-1) is prepared on a
+local branch from `main`; it is opened as a draft from `main` only after all
+host pieces have landed.
 
 ### Owner decisions of 27 November 2026
 
@@ -171,22 +176,27 @@ None outside the ADR branch.
 
 ## Next executable task
 
-The open boxes of the `GOLF S09` checklist on #667, in this order unless a
-dependency forces another: R4 (volume read-only and create-only bindings,
-N19/N20); catalog v2 host completion (mixed-copy rule, DELETE/META/
-RECORD-VERIFY, N-V1 to N-V21, oracle and R3 extended to v2); R5 (destination
-service natively in the test-only disk-1 profile, after CI's hosted R3 run);
-R6; O1 remembered-VERIFY store; O12 owner-binding design with B and U; R7
-with U; R8 review and the owner's activation decision. The post-wake remount
-code and its native PW cases follow H's T5d-T, T5e and UNLOCK.
+Landing checks of the queued catalog v2 host pieces on the PR guard's
+signal; then the wiring slices W1–W6 of
+`docs/implementation/S09-CATALOG-V2-WIRING.md` in order, one draft PR from
+`main` each, with B's exact-head review. The remaining open boxes of the
+`GOLF S09` checklist on #667 follow: R4, R5, R6, O1 remembered-VERIFY store,
+R7 with U, R8 review and the owner's activation decision. The post-wake
+remount code and its native PW cases follow H's T5d-T, T5e and UNLOCK.
 
 Merge procedure (owner decision of 26 November 2026, confirmed in the S
-session): S enqueues its own merge-ready PRs in the merge queue without a
-per-PR lane grant (mergeStateStatus `CLEAN`, `autoMergeRequest` null, no
-unresolved thread, open-run check exactly `[]`, then the GraphQL
+session, amended on 2 and 3 December 2026): S enqueues its own merge-ready
+PRs in the merge queue without a per-PR lane grant, after the PR guard's green
+on the exact head. Immediately before the enqueue, one live check requires
+mergeStateStatus `CLEAN`, `autoMergeRequest` null, no unresolved thread and
+the open-run check above printing exactly `[]`. Then
+`python3 -B tools/privacy_diff_scan.py --base "$(git merge-base origin/main
+HEAD)"` must exit 0 on a local detached merge of the head with current
+`origin/main`; that merge is pushed only for a real integration conflict or a
+changed gate, not because the PR is behind. The enqueue itself is the GraphQL
 `enqueuePullRequest` mutation with `expectedHeadOid`; `gh pr merge` on a
-`BLOCKED` PR silently enables auto-merge); the PR guard
-coordinates order and dependencies. Non-blocking review comments on a pushed
+`BLOCKED` PR silently enables auto-merge. The PR guard coordinates order and
+dependencies. Non-blocking review comments on a pushed
 PR are answered, resolved and recorded on the tracking issue, not pushed.
 
 Primary sources for this procedure, checked on 27 November 2026:

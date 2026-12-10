@@ -1,7 +1,7 @@
 # L0-specificatie — K06 stap 5e: procesbrede TLB-shootdown op `active_cpus`
 
 **Datum:** 6 november 2026 · **Basis:** de head van stap 06 (5c-2) [nog niet gebouwd]
-**Branch/worktree:** `feat/k06-5e-proc-shootdown` in `/home/simon/projects/nieuw-os-k06-5e`
+**Branch/worktree:** `feat/k06-5e-proc-shootdown` in `<home>/projects/nieuw-os-k06-5e`
 **Spec:** `K06-SMP.md` §2 (INV-1, INV-4, INV-5), §5 punt 6, §7.1, §7.2, §9.3, §9.9–9.10; ADR-072, -075;
 auditbevinding F18.
 

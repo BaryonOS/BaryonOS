@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 28
+revision = 35
 
 [policy]
 mode = "select"
@@ -141,8 +141,8 @@ evidence = ["sdk/examples/calculator/src/main.rs:6", "sdk/examples/calculator/sr
 [[crate_escape]]
 crate = "sdk/examples/image-viewer"
 when = "root"
-inputs = ["services/image-codec/fixtures/**"]
-evidence = ["sdk/examples/image-viewer/tests/viewer.rs:7", "sdk/examples/image-viewer/tests/viewer.rs:8"]
+inputs = ["sdk/examples/calculator/src/bootstrap.rs", "sdk/examples/system/src/support.rs", "services/image-codec/fixtures/**"]
+evidence = ["sdk/examples/image-viewer/src/main.rs:14", "sdk/examples/image-viewer/src/main.rs:11", "sdk/examples/image-viewer/tests/viewer.rs:7", "sdk/examples/image-viewer/tests/viewer.rs:8"]
 
 [[crate_escape]]
 crate = "sdk/examples/image-export"
@@ -618,6 +618,22 @@ ruleset_required = true
 evidence = []
 
 [[workflow]]
+# Event-driven cleanup of confirmed retired queue groups; never a gate.
+path = ".github/workflows/merge-queue-cleanup.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_run"]
+obligation = []
+
+[[workflow.job]]
+id = "cleanup"
+class = "operational"
+activation = "workflow-run"
+condition = "github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository"
+timeout_minutes = 5
+evidence = []
+
+[[workflow]]
 path = ".github/workflows/nas-core.yml"
 owner = "ci-owner"
 granularity = "workflow"
@@ -733,6 +749,17 @@ condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || 
 timeout_minutes = 40
 input_sets = ["native"]
 evidence = ["native-foundation-evidence"]
+
+[[workflow.job]]
+# L01 S1 (#703): native-ai-artifact TEST profile; the runner owns the serial sequence and exit 33.
+id = "native-ai-artifact"
+class = "rwa"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 30
+input_sets = ["native"]
+evidence = ["native-ai-artifact-evidence", "native-ai-artifact-load-evidence"]
 
 [[workflow]]
 path = ".github/workflows/native-hid-input.yml"
@@ -1111,6 +1138,18 @@ timeout_minutes = 55
 input_sets = ["native"]
 evidence = ["native-system-evidence"]
 
+[[workflow.job]]
+# H04-TXDOWN (#600, #696): TX held across link edges, its own job outside native-system (K602 H1, #602).
+id = "net-link-txdown"
+name = "native-system net-link TX across link edges (H04-TXDOWN)"
+class = "rwa"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 25
+input_sets = ["native"]
+evidence = ["native-system-net-link-txdown-evidence"]
+
 [[workflow]]
 path = ".github/workflows/native-window-session.yml"
 owner = "ci-owner"
@@ -1152,11 +1191,11 @@ max_parallel = 5
 input_sets = ["native"]
 evidence = []
 variant = [
-  { id = "native-scale1", check_name = "native-window-session (native-scale1)", matrix = { leg = "native-scale1", mode = "native", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-scale-1-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-scale-1-proof", "native-window-session-native-scale1-evidence"] },
-  { id = "native-scale2", check_name = "native-window-session (native-scale2)", matrix = { leg = "native-scale2", mode = "native", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-scale-2-proof", timeout = 60 }, evidence = ["native-window-library-cold-proof", "native-window-scale-2-proof", "native-window-session-native-scale2-evidence"] },
-  { id = "library", check_name = "native-window-session (library)", matrix = { leg = "library", mode = "library", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-library-write-proof", timeout = 75 }, evidence = ["native-window-library-cold-proof", "native-window-library-write-proof", "native-window-session-library-evidence"] },
-  { id = "switcher-scale1", check_name = "native-window-session (switcher-scale1)", matrix = { leg = "switcher-scale1", mode = "switcher", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-switcher-scale1-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-session-switcher-scale1-evidence", "native-window-switcher-scale1-proof"] },
-  { id = "switcher-scale2", check_name = "native-window-session (switcher-scale2)", matrix = { leg = "switcher-scale2", mode = "switcher", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-switcher-scale2-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-session-switcher-scale2-evidence", "native-window-switcher-scale2-proof"] },
+  { id = "native-scale1", check_name = "native-window-session (native-scale1)", matrix = { leg = "native-scale1", mode = "native", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-scale-1-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-scale-1-proof", "native-window-session-native-scale1-evidence"] },
+  { id = "native-scale2", check_name = "native-window-session (native-scale2)", matrix = { leg = "native-scale2", mode = "native", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-scale-2-proof", timeout = 60 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-scale-2-proof", "native-window-session-native-scale2-evidence"] },
+  { id = "library", check_name = "native-window-session (library)", matrix = { leg = "library", mode = "library", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-library-write-proof", timeout = 75 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-library-write-proof", "native-window-session-library-evidence"] },
+  { id = "switcher-scale1", check_name = "native-window-session (switcher-scale1)", matrix = { leg = "switcher-scale1", mode = "switcher", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-switcher-scale1-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-switcher-scale1-evidence", "native-window-switcher-scale1-proof"] },
+  { id = "switcher-scale2", check_name = "native-window-session (switcher-scale2)", matrix = { leg = "switcher-scale2", mode = "switcher", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-switcher-scale2-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-switcher-scale2-evidence", "native-window-switcher-scale2-proof"] },
 ]
 
 [[workflow.job]]
@@ -1294,6 +1333,16 @@ needs = ["net-broker-quality"]
 condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
 timeout_minutes = 25
 evidence = ["native-network-slirp-faults-evidence"]
+
+[[workflow.job]]
+# N02 box 5 (#692): one GET to 1.1.1.1:80 behind a default-deny egress namespace; non-required.
+id = "native-network-internet"
+class = "advisory"
+activation = "automatic"
+needs = ["net-broker-quality"]
+condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
+timeout_minutes = 25
+evidence = ["native-network-internet-evidence"]
 
 [[workflow]]
 path = ".github/workflows/net-tls-quality.yml"

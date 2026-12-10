@@ -30,6 +30,13 @@ register. Newer ADRs and live GitHub state take precedence over this file.
     decides.
   - **C:** G decides.
   - **D:** reserved items or a material risk go to the project owner.
+- **Domains and collaboration (owner, 3 December 2026, about 15:15Z,
+  ADR-DOMAINS-COLLABORATION-20261203):** G settles organisational boundaries
+  and category C, and decides the maintenance owner of a component when it is
+  unclear. G is not a general approver of routine work. Owner questions
+  outside every mandate go as one short decision package (facts, sources,
+  hard constraints, consequences, one preferred route), never as a choice
+  menu.
 - **Governance and Graphify mandate (owner, 27 November 2026, recorded as
   ADR-GOVERNANCE-AUTONOMY-20261127):** G formalises owner decisions already
   taken in binding documentation, including protected governance files,
@@ -72,6 +79,7 @@ OBSERVE, RECALL, CLASSIFY, ABSTRACT, VALIDATE, REMEMBER, APPLY, MEASURE, CORRECT
 | Owner decisions and operational history | issue #503 (PR guard) and #494 (CI) |
 | Durable G handoff and newer handoff notes | comments on PR #585 (first: issuecomment-7204907599) |
 | Specialist role contracts | `.agents/roles/specialist_*.md` (G-C1) |
+| Rubric v3 working proposal (not a decision) | `docs/handoffs/G/RUBRIC-V3-PROPOSAL.md` |
 | Volatile working state (pilot cases, scores, drafts) | local scratch of the G session, never committed; an addition only, never the canonical state |
 
 Live state (branch, HEAD, open items, owner questions) is never kept here

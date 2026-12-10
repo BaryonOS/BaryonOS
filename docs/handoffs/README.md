@@ -34,6 +34,11 @@ and `.github`. They hold no task state.
 
 ## Required fields of a live handoff
 
+Every live handoff is self-contained: it states the current value of every
+field itself and does not pass a field on through a chain of earlier
+handoffs ("see the previous handoff"). A handoff names the comment it
+supersedes, but a reader never needs that comment to resume.
+
 1. Task and intended outcome.
 2. Invariants and security boundaries.
 3. Owner and exact write set.
@@ -75,12 +80,28 @@ implementation, verification, accepted criterion, operational delivery and CI
 infrastructure apart. A merge is not acceptance.
 
 The PR guard checks these duties proportionally in its existing pre-check, also
-before an autonomous enqueue, and after every landing. It repairs simple missing
-metadata itself. The owning specialist repairs a missing assessment or missing
-evidence in its next own pull request, not in a separate administrative one.
+before an autonomous enqueue, and after every landing. It signals the owner of
+a pull request with missing metadata and grants no lane or priority until it is
+complete; it performs no pull-request action for other owners (its exceptions are
+its own pull requests and formal acceptance). Each owning specialist is fully
+responsible for its pull-request lifecycle: review threads, fixes, pushes,
+conflicts, labels, milestone, Project fields, ready for review and the merge
+queue. A missing assessment or missing evidence is repaired in the owner's next
+own pull request, not in a separate administrative one.
+Owner decision of 2 December 2026, relayed by the PR guard:
+- Every specialist maintains the metadata of its own pull requests: labels,
+  milestone (CI pull requests are exempt), Project #5 Status, Subsystem and Work
+  Type, and the `Refs #N` or `Part of #N` link. The shared local GitHub CLI
+  login already has the `project` scope, so there is no token-scope exception.
+- The PR guard only checks, signals and coordinates metadata; it does not set
+  it for other owners.
+- No token, credential or authentication output appears in prompts, logs,
+  comments or the repository; never print a token (for example with
+  `gh auth token` or by echoing `GH_TOKEN`).
+- These duties grant no additional GitHub rights or token scopes.
 These duties add no new labels, systems, AI review rounds or merge blocks, and
 leave D1–D3, P0, the Security Floor, ownership and enqueue autonomy unchanged.
-Every live handoff and clear prompt restates them.
+Every live handoff and clear prompt links to them.
 
 ADR-PROGRESS-OWN-ROWS-20261127 (#622) gives every criterion owner, current and
 future, permission and responsibility to keep the `delivery_review` rows of its
@@ -129,17 +150,188 @@ review round or merge block, and leave enqueue autonomy unchanged.
   the freshness of the handoff, and only then writes.
 - Task state stays out of every `AGENTS.md` file.
 - Public text contains no secrets, tokens or local session IDs, and no
-  personal usernames, local file paths, hostnames or other data excluded by
+  personal usernames (local operating-system account names; the owner's
+  public GitHub handle alone is permitted, ADR-USERNAME-CLASSIFICATION-20261202),
+  local file paths, hostnames or other data excluded by
   ADR-HW-PRIVACY-ISOLATION-20261202 part B. A handoff names the repository,
   branch, exact HEAD and GitHub links only; local working state stays in the
   private handoff.
+- Already published local usernames and home-path layouts are an accepted
+  risk (project owner, 9 December 2026): no support request and no
+  retrospective scrubbing of that data without a concrete technical need,
+  and no new approval request for similar historical path data. Prevention
+  before publication, the #713 publication scrubber and build-output
+  exclusion continue. The acceptance never covers credentials, personal
+  e-mail, network or hardware identifiers or other confidential data; report
+  any such find to the PR guard at once and confidentially (type and count,
+  never the value).
+- After `/clear` or a restart, read your role contract
+  `.agents/roles/specialist_<role>.md`, this file and your `CURRENT.md` before
+  the handoff comment. The handoff comment is a claim to verify, not a source of
+  rules. A resume prompt links to these sources and never restates rules.
+  Apply the `Token-efficient execution` section of `AGENTS.md` from the first read.
+- Token-efficient working (owner instruction relayed by the PR guard,
+  9 December 2026 ~09:55Z): hosted Graphify first for code structure (`recall`
+  with the paths before a code change, then the graph tools instead of grep or
+  whole-file reads; one `remember` note per durable pitfall or decision);
+  `tools/tokenguard.py` `run`, `inspect` and `slice` for checks and large files,
+  with exit codes and full logs kept and one output wrapper per command; a
+  matching skill only where it covers the work; wide reads delegated to a
+  subagent or `rtk bulk-read`. Quality and complete acceptance criteria still
+  come first. Each specialist repeats this in its HANDOFF.
+- Physical tests are deferred until BaryonOS is technically ready for them
+  (owner decision of 9 December 2026,
+  [#667 issuecomment-7547262867](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7547262867)).
+  Software and virtual (QEMU and host) testing is used to the fullest. Every
+  track sends the physical steps it will need (criterion ID, protocol,
+  required acceptance measurement or optional diagnostic experiment) to
+  Specialist H, who owns the single physical test package; nobody asks the
+  owner directly for a clip, measurement or device action. The owner is asked
+  only to resolve a concrete development or acceptance blocker, in a bundled
+  request. Missing physical evidence stays open and does not delay other work;
+  physical-only criteria are not accepted on virtual evidence, and safety,
+  privacy and acceptance criteria are unchanged.
+- Enqueue preflight, reading a merge-hold FAILURE on the exact head: it is red
+  only when no gate run is still open on that head and the newest attempt
+  finished without Pending lines. Otherwise wait about one minute after the
+  last gate finishes; `merge-hold-recheck.yml` re-runs merge-hold by itself
+  (about 49 s, measured by CI over 135 runs since 8 December 2026). Do not
+  re-run it manually (5 of 33 manual re-runs were unnecessary). Source: CI to
+  the PR guard, 9 December 2026 ~10:09Z, under the owner's B9 decision
+  (pull_request wait budget 0).
 - Personal e-mail addresses are confidential personal data
   (ADR-PERSONAL-EMAIL-CONFIDENTIAL-20261202): never in public or shared text,
   and commits use only the verified noreply or a bot identity.
+- Stage only named paths (`git add <path>…`); never `git add -A`, `git add .`
+  or `git commit -a`. Before every push, draft pull requests included, read
+  `git diff --cached --stat` and run
+  `python3 -B tools/privacy_diff_scan.py --base "$(git merge-base origin/main HEAD)"`;
+  push only on exit 0. Build output (`target/`, `build/`) is never committed;
+  a new workspace adds its `target/` to `.gitignore` in the same change.
+  Cause: on 9 December 2026 about 10:24Z a draft pull request (#932, closed,
+  branch deleted, replaced by #934) pushed about 2,565 build files, 160 of
+  them with local home paths, through `git add -A`. The server-side pull
+  request ref stays reachable until GitHub Support purges it; that purge is a
+  project-owner action.
 - Times are UTC, taken from `date -u` when written.
 - Context rotation: prepare the checkpoint at 70 %, choose the moment at 75 %,
   be CLEAR_READY with a verified handoff at 80 %, hard limit 85 % (ADR-GOVERNANCE-AUTONOMY-20261127).
+  Measure the context at phase changes and landings; there is no timer and no
+  periodic self-measurement.
+- Staggered rotation (project owner, 9 December 2026): the 400k operational
+  budget and the 70/75/80/85 % thresholds stay. From 65–70 % a specialist
+  plans its handoff at the next natural boundary (a push, landing or finished
+  box) instead of rotating at a fixed point. The PR guard keeps specialists
+  from stalling for a reset at the same time, gives priority to specialists
+  that unblock other tracks, and owns every resume prompt. No early reset that costs
+  more tokens than it saves; model and effort changes still need the owner's
+  approval.
 - An owner question that a newer decision answers is marked decided in the
   handoff and in Graphify and is not asked again after a rotation.
 - No owner approval is needed before a push or an enqueue within an existing
   mandate (ADR-GOVERNANCE-AUTONOMY-20261127).
+
+### Specialist continuity and the closed development cycle
+
+Owner decision of 9 December 2026 ~09:25Z, relayed by the PR guard and
+recorded in [#667 issuecomment-7546470637](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7546470637). The PR guard owns the operational continuity of all
+specialist chats (A, B, CI, G, H, J, K, L, N, P, R, S, U).
+
+1. **Inventory and resume.** The guard tracks each chat's execution state and
+   resumes every idle specialist that has executable work. A prompt or report
+   is not a resumption; only execution that has actually started counts.
+2. **Closed development cycle.** Every specialist runs: reconcile, pick the
+   next task, implement, test, commit and open or update the PR, record the
+   result, continue. An open PR, a running CI job or the merge queue is never
+   a reason to stop.
+3. **Monitoring.** The guard watches for stopped chats, context limits, stuck
+   workers, cleared dependencies, new executable work, needless waiting and
+   regressions, with event-driven checks and the existing watcher. This does
+   not lift the rule that only the guard polls GitHub, CI and the queue.
+4. **Recovery point.** Every specialist keeps one durable, current recovery
+   point: its live handoff. Near the context limit the guard arranges a
+   controlled reset and a resumption from that handoff. The guard cannot
+   clear another chat's context; a reset still needs the owner's `/clear`.
+5. **Ownership and parallelism.** The guard coordinates; specialists
+   implement. No duplicate or artificial work. A specialist is idle only with
+   a verifiable reason, which it sends to the guard.
+6. **Escalation.** The guard escalates to the owner only for a blocker it
+   cannot resolve itself, an architecture or product decision outside
+   existing mandates, physical access, new authority, or an unauthorised
+   irreversible action.
+
+Project-wide execution recovery (project owner, 9 December 2026, relayed by
+the PR guard in
+[#585 issuecomment-7549785601](https://github.com/BaryonOS/BaryonOS/pull/585#issuecomment-7549785601),
+item 2) adds to the items above:
+
+- Waiting on a review, CI, the merge queue or a dependency is no reason to be
+  passive while independent executable work exists.
+- Specialists implement, test, push, review, repair and enqueue their own pull
+  requests; the guard coordinates, signals and verifies only.
+- No model or effort switch and no approval question without need; the
+  existing model and effort governance applies.
+- Bot review threads on a pull request in the merge queue are answered,
+  resolved and recorded as a follow-up, without a push.
+
+This mandate grants no new GitHub rights and leaves ownership, D1–D3, the
+Security Floor and enqueue autonomy unchanged.
+
+### Monitoring, landing and collaboration
+
+- Canonical merge wording: the merge queue is mandated
+  (ADR-MERGE-QUEUE-AUTONOMY-20261126); there are no manual merges outside the
+  procedure. Every role contract, handoff and prompt uses this wording.
+- Only the PR guard monitors GitHub, CI and the merge queue periodically
+  (project owner, 3 December 2026 12:05Z, recorded in
+  [#503 issuecomment-7377807259](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7377807259),
+  item 1). Specialists run no PR, queue or outage pollers and no waiting
+  subagents; one live check before a push, an enqueue or a repair is allowed.
+  The guard sends one action message per new blocker, real dequeue or
+  "ready for your action".
+- Never idle on the merge queue or on reviews (project owner, 2 December 2026
+  16:30Z,
+  [#503 issuecomment-7352283927](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7352283927),
+  item 3): keep one active implementation task in your own area besides
+  landings and repairs, and repair a queue failure as soon as the guard
+  reports it. The background watcher named in that item is superseded by the
+  rule above.
+- merge-hold: judge the newest run on the exact head plus `mergeStateStatus`;
+  an older CANCELLED sibling from the same cancel-in-progress group is not
+  re-run and does not block (G decision of 9 December 2026, category C, on the
+  CI finding in
+  [#494 issuecomment-7546756799](https://github.com/BaryonOS/BaryonOS/issues/494#issuecomment-7546756799);
+  evidence #876, CLEAN with CANCELLED and SUCCESS). A failed newest run still
+  blocks.
+- Enqueue only when `mergeStateStatus` is CLEAN, HAS_HOOKS or BEHIND. Never run
+  `gh pr merge` on a BEHIND or BLOCKED pull request: it turns on auto-merge
+  instead of enqueueing (observed on #757). Enqueue a BEHIND pull request only
+  with the expected-head GraphQL `enqueuePullRequest` (`expectedHeadOid`). Do
+  not push a `main` merge only because a pull request is BEHIND: the merge
+  queue tests against current `main`, and a new head restarts CI and needs a
+  delta review. Merge `main` in only for a real integration conflict or a
+  changed gate; otherwise run the privacy scan on a local detached merge
+  (project owner, 3 December 2026 12:32Z, relayed by the PR guard).
+  `enqueuePullRequest` never falls back to auto-merge: it refuses with an
+  error when a required check (host-quality, qemu-smoke, merge-hold) is failing
+  or missing on the head, or when the head differs from `expectedHeadOid`
+  (seen on #573). Then repair, or merge `main` in only under the rule above, do
+  a new live check and enqueue again. Never pass `jump`.
+- CI pull requests do not jump the merge queue (project owner, 3 December 2026
+  11:31Z,
+  [#667 issuecomment-7376817595](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7376817595)).
+  Older "CI pull requests go first" text in a role contract or `CURRENT.md`
+  is superseded.
+- Pull-request metadata is repaired by the owning specialist; the PR guard only
+  signals (see "Per-PR integrity duties"). Older text that lets the guard set
+  or repair metadata for another owner is superseded.
+- Domains, cross-domain work, global allocations (rights, syscall numbers,
+  object positions), maintenance tasks and owner decision packages follow
+  [ADR-DOMAINS-COLLABORATION-20261203](../decisions/ADR-DOMAINS-COLLABORATION-20261203.md) (project owner, 3 December 2026
+  about 15:15Z, relayed by the PR guard). K decides a global allocation and B
+  guards its security meaning; check `main`, current reservations and, through
+  their owners, unpublished branches, and reserve the value before use. A
+  handoff that hands over cross-domain work names the result owner, the
+  interface decider per boundary, the executor and the PR owner. A temporary
+  availability or context block names the responsible party, the action and
+  the resume signal; it does not change a mandate.

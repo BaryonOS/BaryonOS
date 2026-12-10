@@ -1,0 +1,47 @@
+{
+  "kind": "sanitised-copy",
+  "statement": "sanitised copy, not the original",
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7352792950",
+  "procedure": "ADR-SANITISATION-PROCEDURE-20261202, in-place exception",
+  "base_commit": "1bacddde85b3f82e0d217ba60fa9ac5124389d78",
+  "tool": "docs/verification/stack130-sanitise_workspace.py",
+  "redaction_function": "rename (R): personal workspace name -> project-owner-workspace; owner's first name as a person -> role",
+  "replacements": {
+    "project-owner-workspace": 4,
+    "door de projecteigenaar": 8,
+    "De projecteigenaar": 18
+  },
+  "files": [
+    {
+      "path": "docs/verification/stack130-historical-central.json",
+      "original_sha256": "a5d93607f17ed302ccf55425deac8c0b65d3191f295e8d2017a1540ad4dcc6a1",
+      "original_git_blob": "d05ae2b0c41d6850614ba54efeb1b2ec54e77ece",
+      "sanitised_sha256": "c01eeb2f29854e4f91f1e8f39825e0d7d553a6e10f7ef2891dd5e32a3d99ca8a",
+      "sanitised_git_blob": "fbdbbfee99beeba14ad0cf590b946ca0953e3619"
+    },
+    {
+      "path": "docs/verification/stack130-validation.json",
+      "original_sha256": "935963c5a331cc775647604426deb3b6c9ddf21f388235e934f612cd06765ae2",
+      "original_git_blob": "f19f748e9e832cae22b16843335108bfc4a367ae",
+      "sanitised_sha256": "a557d97acb02b80e4b6b46eb98abe5b4de952b43aa816db677fd34108541ca3c",
+      "sanitised_git_blob": "dbf94ad7419320cd25305dedbcc19c14e444920d"
+    },
+    {
+      "path": "docs/verification/stack130-SHA256SUMS",
+      "original_sha256": "420d1cc8d0a3fc937a4945ba647316aadbf18b7556a10c9427cd19acd719961c",
+      "original_git_blob": "ec0a7e453dbe6407eaf4c7546e8f2e42a40b7b8e",
+      "sanitised_sha256": "231caa42dad0aa82ef71454a3ee5a931236abffba8ffac7e97524868bf0e1537",
+      "sanitised_git_blob": "ff6de787953b91dff1e041c2cbf414f4418582ac"
+    }
+  ],
+  "overlays_no_longer_reproducing_historical_bytes": [
+    "024cede12dbe16697ef6a5221d95297be0f6c56d:docs/PROJECT-STATE.md",
+    "b42b551cb80aedac2e88147a4ef5047db741e81b:README.md",
+    "b42b551cb80aedac2e88147a4ef5047db741e81b:docs/progress.json",
+    "b42b551cb80aedac2e88147a4ef5047db741e81b:docs/PROJECT-STATE.md",
+    "159ad799d2a94fb6542d60e26ed8bbd22bdbd752:docs/PROJECT-STATE.md",
+    "13782f92f74725920a125a2b7a5e0ec8bc8231be:docs/PROJECT-STATE.md"
+  ],
+  "not_changed": "public GitHub handle, permitted repository URLs and all other text",
+  "signed": false
+}

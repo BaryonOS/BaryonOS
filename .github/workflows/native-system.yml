@@ -111,6 +111,12 @@ jobs:
           cargo +1.100.0 test --offline --locked --manifest-path drivers/tpm-crb/Cargo.toml
           python3 -B -u tools/run_tpm.py --case normal
           python3 -B -u tools/run_tpm.py --case absent
+          # B02 S7 anchor (#871/#891, REL-05): each case builds its own TEST profile and writes
+          # tpm-<case>-report.json; extend moves the anchor one step, conflict refuses a moved
+          # anchor (result 3), ambiguous survives one unknown NV_Extend outcome (served 3).
+          python3 -B -u tools/run_tpm.py --case anchor-extend
+          python3 -B -u tools/run_tpm.py --case anchor-conflict
+          python3 -B -u tools/run_tpm.py --case anchor-ambiguous
       - name: Independently revalidate raw images and capture compact evidence
         run: python3 -B tools/capture_system.py --destination docs/verification/full-release-system-ci
       - name: Native ring-3 unauthenticated UTC clock and malformed-call rejection
@@ -276,3 +282,64 @@ jobs:
             build/tcp-loss-ci/run/system-*/stderr.txt
             build/tcp-loss-ci/run/system-*/volume.after.img
             build/tcp-loss-ci/esp/
+
+  net-link-txdown:
+    # H04-TXDOWN (#600, #696): a TX held across one link edge, across down and up, and the unheld
+    # control. A separate job, so the native-system job's duration (K602 H1, #602) is unchanged.
+    name: native-system net-link TX across link edges (H04-TXDOWN)
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/net-link-txdown-ci
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/net-link-txdown-ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and real targets
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+      - name: Fetch locked build dependencies before the native builders
+        run: cargo +1.100.0 fetch --locked
+      - name: Native virtio-net TX held across one edge, across down and up, and the unheld control
+        run: |
+          set -euo pipefail
+          for pair in txdown1:test-system-net-link-txdown txdown2:test-system-net-link-txdown2 txctl:test-system-net-link-txctl; do
+            case=${pair%%:*}
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/net-link-$case-ci"
+            python3 -B tools/build.py --kernel-feature "${pair#*:}"
+            python3 -B -u tools/run_net_link.py --case "$case"
+          done
+      - name: Preserve tracked source integrity
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+      - name: Preserve compact evidence and report archive availability
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
+          name: native-system-net-link-txdown-evidence
+          required-paths: |
+            build/net-link-txdown1-ci/manifest.json
+            build/net-link-txdown2-ci/manifest.json
+            build/net-link-txctl-ci/manifest.json
+          path: |
+            build/net-link-tx*-ci/manifest.json
+            build/net-link-tx*-ci/logs/
+            build/net-link-tx*-ci/run/system-*/result.json
+            build/net-link-tx*-ci/run/system-*/network-peer.json
+            build/net-link-tx*-ci/run/system-*/link-control.json
+            build/net-link-tx*-ci/run/system-*/serial.txt
+            build/net-link-tx*-ci/run/system-*/stderr.txt

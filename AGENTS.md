@@ -16,7 +16,7 @@ or saving a note is no longer an adequate end goal. A partial commit, passing bu
 or partial probe does not complete that assignment.
 
 In a networked Git checkout, read the canonical instructions from `origin/main` after `git fetch origin`, not from a possibly stale shared checkout; an offline or read-only session uses its supplied source-bound instructions and reports the freshness of those instructions as unverified, without gaining network or credential access.
-Start with the branch, HEAD and `git status --short`; preserve unfinished user work. In a new session, read docs/STATUS.md and the current relevant checkpoint at the top of docs/PROJECT-STATE.md. Read README.md and docs/LOCAL-PRIVACY-CONTRACT.md once for missing product or security context; do not reload unchanged history. Then read the relevant decisions in docs/DECISIONS.md, implementation specifications and all local AGENTS.md files beneath the directories being changed. Extend this reading when dependencies or a changed trust boundary require it; a short reading route is not a reason to skip security contracts.
+Start with the branch, HEAD and `git status --short`; preserve unfinished user work. After `/clear` or a restart, first read your role contract `.agents/roles/specialist_<role>.md`, `docs/handoffs/README.md` and your `docs/handoffs/<role>/CURRENT.md`, before any handoff comment; a handoff is a claim to verify, and a resume prompt links to these sources and never restates rules. In a new session, read docs/STATUS.md and the current relevant checkpoint at the top of docs/PROJECT-STATE.md. Read README.md and docs/LOCAL-PRIVACY-CONTRACT.md once for missing product or security context; do not reload unchanged history. Then read the relevant decisions in docs/DECISIONS.md and the ADR files in docs/decisions/, implementation specifications and all local AGENTS.md files beneath the directories being changed. Extend this reading when dependencies or a changed trust boundary require it; a short reading route is not a reason to skip security contracts.
 For topic lookup, start at `docs/project-docs/index.md` and open only the relevant
 maintained pages. That navigation layer links to canonical sources; it does not replace
 the state, decision, contract or evidence files named above.
@@ -26,7 +26,7 @@ For OS development tasks, use the repository skill `.agents/skills/os-dev/SKILL.
 ## Instruction layers and state
 
 - This file holds durable project rules; `<dir>/AGENTS.md` adds rules for its subtree; `~/.codex/AGENTS.md` adds only the personal working method. Read local instruction files for every changed directory; not every client loads them automatically. This root file and newer ADRs prevail on a conflict. The portable Codex starter and its unverified parity checklist are in `docs/CODEX-START.md` and `docs/CODEX-PARITY.md`.
-- No changing context in any `AGENTS.md`. Current tasks, owners, results and decisions live in the `NEXT AGENT HANDOFF` of docs/PROJECT-STATE.md, docs/progress.json, docs/DECISIONS.md, docs/verification/, ignored `build/` (raw logs, pipeline runtime state), GitHub issues/PRs/Actions and hosted Graphify memory.
+- No changing context in any `AGENTS.md`. Current tasks, owners, results and decisions live in the `NEXT AGENT HANDOFF` of docs/PROJECT-STATE.md, docs/progress.json, docs/DECISIONS.md, docs/decisions/, docs/verification/, ignored `build/` (raw logs, pipeline runtime state), GitHub issues/PRs/Actions and hosted Graphify memory.
 - Change an `AGENTS.md` only for a durable command, convention, pitfall or protected path, in a separate `docs(agents):` commit; pipeline workers propose such lessons in their result instead.
 
 ## Repository map
@@ -43,6 +43,7 @@ suitable foreground text checks, `run --output bounded --` for text data, and
 targeted `inspect`/`slice` reads. Interactive, protocol, background and TTY-sensitive
 commands use the native execution tool. Preserve exit codes and full local logs.
 Avoid repeated catalog reads, duplicate wrappers and unchanged historical context.
+Every session applies this section: Graphify first for structure, then verify in source; read only the task-relevant parts of files (`inspect`/`slice`); keep tool output compact; send a link to the one record instead of repeating text to several recipients; and do not repeat a test without a changed cause.
 Expand reads and checks whenever a contract, trust boundary or failure requires it.
 The plugin does not replace hosted Graphify, native gates or existing permissions.
 Quality and complete acceptance criteria take precedence over context reduction;
@@ -76,11 +77,25 @@ Quantum is an explicit third research track: post-quantum protection, local quan
 ## Collaboration
 
 Use one primary agent by default. Add at most one focused reviewer when risk warrants it; routine corrections do not require repeated reviews. An explicit instruction for **maximum useful parallelisation** overrides this soft default: then use all genuinely available independent agent slots without exceeding platform limits, permissions, security boundaries or one owner per shared interface. Claim agents are running only after a successful start; when quota or an execution environment is unavailable, record tasks as queued, not active. Give every agent a task ID, goal, permitted write files, interfaces, acceptance criteria and delivery format. No simultaneous writers to the same file.
+Specialist domains, cross-domain roles (result owner, interface decider, executor, PR owner), global allocations, maintenance ownership and owner decision packages follow `docs/decisions/ADR-DOMAINS-COLLABORATION-20261203.md`; a file path or PR authorship alone gives no decision right.
 Canonical role contracts live in `.agents/roles/`: `os_architect`, `os_builder`,
 `os_verifier` and `os_security_reviewer`. Client role adapters reference those files.
 Use the available verifier or security reviewer; no optional `independent` role is
 required. Role instructions grant no tool permissions. Architect/researcher and security reviewer begin read-only. A builder implements one small step. A verifier checks the result independently. Review by a second AI is not an independent human audit.
 The lead agent integrates changes, resolves conflicts on evidence and tests the combined version. AGENTS.md and agent roles constrain behaviour, not technical access; actual boundaries come from permissions, sandboxes and credentials.
+
+## Model and effort governance (owner decisions of 2 December 2026, ADR-MODEL-GOVERNANCE-20261202)
+
+Applies to every current and future specialist, including the PR guard. It adds no instruction layer; it limits model and effort changes only.
+
+- **Stability is the default.** Keep the current model and effort unless a change has demonstrated or convincingly argued net value. Any specialist may propose a change; none is permanently bound to a model.
+- **Threshold.** A proposal is justified only when the current model is demonstrably unsuitable for the remaining work, another model is expected to need substantially fewer total tokens or to reduce a real quality or security risk, and a sufficiently large, coherent follow-up workload pays for the switching cost. A temporary peak or dip in complexity is not enough; do not scale down after one complex task without reviewing the whole remaining workload.
+- **Integral cost.** Compare continuing (remaining execution plus expected rework) with switching (request, coordination, guard review, handover, prompt, re-orientation, remaining execution, rework, owner time). Use realistic estimates; state missing measurements instead of inventing savings.
+- **Approval.** Every model or effort change needs the project owner's prior approval. A specialist reports the need to the PR guard; the guard filters weak, repeated or combinable proposals and puts only recommended changes to the owner, with: chat, current and recommended model and effort, brief rationale, scope of the follow-up work, expected point to scale back. No one switches by itself. Proposals do not block other executable work.
+- **Handover after approval.** The specialist finishes the atomic task or sets a safe checkpoint and writes a compact handoff in the existing structure; the guard checks it for completeness, currency and consistency with Git and GitHub, and writes the standalone follow-up prompt; the owner runs `/clear`, selects the model and effort, and sends the prompt; the specialist resumes from a clean context. Combine the switch with a context reset or task transition that is needed anyway.
+- **Context.** No model switch inside a built-up context, no `/compact` instead of `/clear` for a switch, no full transcripts as handover, no periodic model reviews or extra reports. Handovers link existing files, ADRs, Graphify and handoff records; confidential information stays out of the public repository. The PR guard follows the same protocol for its own switch and prepares its handover and prompt before the reset.
+- **Context-rotation basis (owner decisions of 2 December 2026; the later one prevails).** The operational context budget is 400,000 tokens per session, not the nominal model window; the thresholds of ADR-GOVERNANCE-AUTONOMY-20261127 item 3 (70 % prepare, 75 % decide, 80 % CLEAR_READY, 85 % hard limit) apply to that budget. They are preventive upper bounds, not targets: advise an earlier `/clear` only for a natural task transition, context pollution, repeated compactions or a demonstrable net token saving, and weigh caching and re-orientation cost. Combine a necessary reset with an owner-approved model change where sensible. Use existing Token Guard functionality, no parallel or periodic monitoring; session IDs stay internal. The owner runs every reset and approves any change of this configuration.
+- The PR guard keeps all prompts for resumption, `/clear` and model or effort switches, plus every existing duty for PRs, CI, queues, integration and acceptance. All security, privacy, quality, performance and acceptance criteria remain unchanged.
 
 ## Graphify: hosted MCP only (decision of 5–6 November 2026)
 
@@ -123,13 +138,13 @@ The CI workflows in `.github/workflows/` define the actual hosted gates. `python
 - Kernel, boot, drivers, services, SDK and core crates are `#![no_std]` (or `cfg_attr(not(test), no_std)`). Keep existing `#![forbid(unsafe_code)]` and `#![deny(unsafe_op_in_unsafe_fn)]`; every `unsafe` block has a local `// SAFETY:` comment.
 - Tests: Rust `#[cfg(test)]` and `tests/*.rs`; Python `unittest` in `tests/`, `tools/tests/`, `userspace/tests/`; native gates pair a `tools/build.py` profile with a `tools/run_*.py` runner. Run Python as `python3 -B`; reuse existing entry points.
 - Commits use `type(scope): summary`. PRs follow `.github/pull_request_template.md`: a verification table with command, exit status and evidence, plus a Not run list.
-- New ADRs go at the top of docs/DECISIONS.md as `ADR-<TOPIC>-<YYYYMMDD>`. Workflow actions are pinned to a full commit SHA with `persist-credentials: false`. Licensing follows LICENSING.md and MPL-2.0-FILES.txt.
+- New ADRs are separate files `docs/decisions/ADR-<TOPIC>-<YYYYMMDD>.md` (see docs/decisions/README.md); docs/DECISIONS.md is the historical register. Workflow actions are pinned to a full commit SHA with `persist-credentials: false`. Licensing follows LICENSING.md and MPL-2.0-FILES.txt.
 
 ## Protected files
 
 Unattended pipeline workers must never change policy, their evaluators, or evidence. A lead may change these only in an explicitly scoped, reviewed PR, with relevant tests; Specialist G may change the governance documentation among them when the change only formalises an owner-approved decision (ADR-GOVERNANCE-AUTONOMY-20261127):
 - Any `AGENTS.md` or `CLAUDE.md` at **any directory depth**, `.agents/**`, `.claude/**`, `.codex/**`, `.github/**`, `tools/agent_gate.py`, `tools/agent_pipeline.py`, `tools/agent_adapters.py`, `tools/roadmap_runner.py`, `tools/common.py`, `tools/progress.py`, and the CI gate selector and enforcer `tools/ci_impact.py` and `tools/merge_hold.py` (their catalogue `.github/ci-impact.toml` is covered by `.github/**`).
-- `docs/progress.json` and generated `README.md`, `docs/PROGRESS.md`, `docs/assets/progress.svg`; `docs/PROJECT-STATE.md` and `docs/DECISIONS.md` are lead-owned; exception: each criterion owner maintains its own criterion's `delivery_review` rows (ADR-PROGRESS-OWN-ROWS-20261127).
+- `docs/progress.json` and generated `README.md`, `docs/PROGRESS.md`, `docs/assets/progress.svg`; `docs/PROJECT-STATE.md`, `docs/DECISIONS.md`, `docs/decisions/**` and `tools/validate_adrs.py` are lead-owned; exception: each criterion owner maintains its own criterion's `delivery_review` rows (ADR-PROGRESS-OWN-ROWS-20261127).
 - Historical `docs/verification/**` and `docs/history/**`; new evidence must use a new child directory. Vendored or licensed source: `services/keyring/vendor/`, `services/image-codec/vendor/`, `experiments/quantum/third-party/`, `.agents/skills/os-dev/references/`, `LICENSE`, `plugins/token-guard/LICENSE`, `docs/third-party/licenses/`.
 - `ui/prototype/tokens.css` (frozen), `ui/design/system/tokens.css` (generated), `CODEX-WORKFLOW.md` section 4/Sources, and `tools/update-keys/TEST-*`. Do not commit private keys, `.env*`, `build/`, `target/` or `graphify-out/`.
 
@@ -152,7 +167,7 @@ close findings, accept criteria or override another workstream's ownership.
 ## Definition of done
 
 Report the commit/baseline version, changed files, exact commands executed, exit status, relevant log paths, new assumptions and remaining risks. 'Not run' is not a passing test result.
-Update docs/PROJECT-STATE.md after each milestone. Record architecture changes in docs/DECISIONS.md. Add only meaningful tests. Use existing scripts such as tools/preflight.py and tools/build.py and the current commands in .github/workflows/; check availability and applicability before running them. Do not reimplement existing tooling or fabricate execution.
+Update docs/PROJECT-STATE.md after each milestone. Record architecture changes as a new ADR file in docs/decisions/ (docs/DECISIONS.md is the historical register). Add only meaningful tests. Use existing scripts such as tools/preflight.py and tools/build.py and the current commands in .github/workflows/; check availability and applicability before running them. Do not reimplement existing tooling or fabricate execution.
 
 ## Code review rules
 

@@ -7,10 +7,14 @@ mod common;
 
 use common::*;
 use destination_core::{
-    catalog::{self, Catalog, Mount, Record},
+    catalog::{
+        self,
+        v2::{Attributes, CopyV2},
+        Catalog, Mount, Record,
+    },
     device, fnv64,
     service::State,
-    wire, Status, FNV_OFFSET, SECTOR,
+    wire, Status, FNV_OFFSET, MAX_ENTRIES, SECTOR,
 };
 
 /// Independent encoder: (id, first, length, label) records.
@@ -270,6 +274,41 @@ fn n4_write_paths_refuse_out_of_region() {
     assert_eq!(disk.writes, 2);
 }
 
+/// N-V10 (I3, host half): the region path writes only inside its region and
+/// never below sector 16. Entry case: a CREATE reservation `[100, 200)` in a
+/// gap below the tail refuses `region_end`; erase case: the extent `[300,
+/// 302)` refuses one sector on either side; both refuse sectors 0-15 even
+/// when the region covers them. Nothing reaches the device.
+/// Kills: the v1 `>= max(16, next_free)` rule alone, which with `next_free`
+/// 100 admits sectors 200, 299 and 302.
+#[test]
+fn n_v10_region_write_path_stays_inside_its_region() {
+    let mut disk = SimDisk::new(400);
+    let data = [0x5a; SECTOR];
+    for (region, sector) in [
+        (100..200, 200),
+        (100..200, 99),
+        (300..302, 299),
+        (300..302, 302),
+        (0..400, 0),
+        (0..400, 15),
+    ] {
+        assert_eq!(
+            device::write_within(&mut disk, region.clone(), sector, &data),
+            Err(Status::Access),
+            "region write at {sector} in {region:?}"
+        );
+    }
+    assert_eq!(disk.writes, 0);
+    for (region, sector) in [(100..200, 100), (100..200, 199), (300..302, 301)] {
+        assert_eq!(
+            device::write_within(&mut disk, region, sector, &data),
+            Ok(())
+        );
+    }
+    assert_eq!(disk.writes, 3);
+}
+
 /// N4 (service): an export after a sealed entry writes only at or beyond
 /// the committed `next_free`; the sealed extent and sectors 0-15 stay
 /// byte-identical until SEAL's catalog writes.
@@ -408,6 +447,88 @@ fn mount_rule_single_and_identical_copies() {
     assert_eq!(selection.target(), 0);
     assert_eq!(selection.catalog.entries().len(), 2);
     let _ = (e1, e2);
+}
+
+/// V2 downgrade boundary under the v2 mount rule (W1): a version above 2
+/// fails closed whatever its checksum (I1), and a valid v2 copy at the v1
+/// copy's own sequence is no transition. A torn v2 copy is only an invalid
+/// copy for a v2 service, which mounts the v1 twin and writes nothing at
+/// mount (N-V3, v2 side). The guarded v1 rule keeps its own unit tests.
+#[test]
+fn future_version_beside_v1_fails_closed_without_writes() {
+    let (base, _, _, _) = two_entry_image();
+    let catalog = catalog::decode(&copy_of(&base, 0), SECTORS).unwrap();
+    let v2 = CopyV2 {
+        catalog,
+        attributes: [Attributes::default(); MAX_ENTRIES],
+    }
+    .encode(SECTORS)
+    .unwrap();
+    for version in [2u16, 3] {
+        for slot in 0..2 {
+            for valid_checksum in [false, true] {
+                let mut image = base.clone();
+                let mut future = v2;
+                future[8..10].copy_from_slice(&version.to_le_bytes());
+                if version != 2 {
+                    resum(&mut future);
+                }
+                if !valid_checksum {
+                    future[2047] ^= 1;
+                }
+                if version == 2 && valid_checksum {
+                    assert!(catalog::v2::decode(&future, SECTORS).is_some());
+                }
+                put_copy(&mut image, slot, &future);
+                let mut h = H::cold(image);
+                if version == 2 && !valid_checksum {
+                    assert_eq!(h.svc.state(), State::Mounted, "slot {slot}");
+                    assert_eq!(*h.svc.catalog(), catalog, "slot {slot}");
+                    assert_eq!(h.info().0, Status::Ok);
+                    assert_eq!(h.disk.writes, 0, "slot {slot}");
+                    continue;
+                }
+                assert_eq!(
+                    h.svc.state(),
+                    State::Corrupt,
+                    "version {version}, slot {slot}, checksum {valid_checksum}"
+                );
+                assert_eq!(h.info().0, Status::Corrupt);
+                assert_eq!(h.control(req(wire::FORMAT), &[]).status, Status::Corrupt);
+                assert_eq!(
+                    h.disk.writes, 0,
+                    "version {version}, slot {slot}, checksum {valid_checksum}"
+                );
+            }
+        }
+    }
+
+    // The v1 rule keeps its I1 guard for v1-only consumers: a torn v2 copy
+    // beside a valid v1 twin is `Corrupt` there, while the service (v2 rule)
+    // mounts the twin, as asserted above.
+    for slot in 0..2 {
+        let mut image = base.clone();
+        let mut torn = v2;
+        torn[2047] ^= 1;
+        put_copy(&mut image, slot, &torn);
+        let mut area = [[0; SECTOR]; 16];
+        area.copy_from_slice(&image[..16]);
+        assert_eq!(
+            catalog::mount_rule(&area, SECTORS),
+            Mount::Corrupt,
+            "slot {slot}"
+        );
+    }
+
+    // An unrelated invalid copy still permits the ordinary single-copy
+    // recovery path; the new refusal is restricted to future versions.
+    let mut image = base;
+    let mut unrelated = copy_of(&image, 0);
+    unrelated[8..10].copy_from_slice(&0u16.to_le_bytes());
+    put_copy(&mut image, 0, &unrelated);
+    let h = H::cold(image);
+    assert_eq!(h.svc.state(), State::Mounted);
+    assert_eq!(h.disk.writes, 0);
 }
 
 /// N8: catalog damage, blank candidate and catalog read errors.

@@ -21,6 +21,7 @@ import uuid
 from common import (ROOT, BUILD, environment, firmware, qemu_machine, sha256,
                     source_hash, without_acpi_diagnostics)
 from build_users import inspect_user
+import net_baseline
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, network_arguments
 from network_service_peer import (Peer, validate_transcript, REQUESTS, RESPONSES, RESET_PROBE,
@@ -30,7 +31,10 @@ from network_service_peer import (Peer, validate_transcript, REQUESTS, RESPONSES
 FEATURE = "native-net-service"
 FEATURES = {"normal": FEATURE, "client-exit": "test-net-service-client-exit", "revoke": "test-net-service-revoke",
             "device-reset": "test-net-service-device-reset", "exhaustion": "test-net-service-exhaustion",
-            "helper": "test-net-service-helper", "port-sweep": "test-net-service-port-sweep"}
+            "helper": "test-net-service-helper", "ai-deny": "test-net-service-ai-deny",
+            "ai-deny-leak": "test-net-service-ai-deny-leak",
+            "baseline": "test-net-service-baseline",
+            "baseline-leak": "test-net-service-baseline-leak", "port-sweep": "test-net-service-port-sweep"}
 # Exhaustion must finish before tick 12,000; the other native cases retain
 # their existing inclusive 6,000-tick boundary and 90-second host default.
 EXHAUSTION_TICK_DEADLINE = 12_000
@@ -50,10 +54,30 @@ OFFSETS = (240, 400, 408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496,
 ROLES = ("SERVICE", "APP_A", "APP_B")
 REVOKE_ROLES = ROLES + ("POLICY",)
 HELPER_ROLES = ROLES + ("HELPER",)
+AI_ROLES = ROLES + ("AI",)
+# L01 R8 (LP-05): service words that stay zero until the AI persona has exited,
+# and the persona's refused NIC, IPC and spawn attempts (kernel constants).
+AI_FENCE = (416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496, 544)
+AI_ATTEMPTS = {"NET": 9, "IPC": 6, "SPAWN": 7}
+AI_COUNTERS = ("TX_SUBMITTED", "NET_DENIED", "SPAWN_DENIED", "QUEUED")
+# The persona tries six distinct forged handle values (kernel AI_FORGED lines).
+AI_FORGED = 6
+# L01 R8b red control: a real alias the persona ignores; only the fence may stop it.
+AI_LEAK = "NETSVC:FAIL:AI_SERVICE_EFFECT"
 # Before normal app release, only the six sender denials may change.
 HELPER_FENCE = (432, 440, 448, 456, 464, 472, 480, 488, 496, 544)
 REQUIRED = BOOT + ("NETSVC:MANIFEST:PASS", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS")
 FORBIDDEN = ("FAIL", "PANIC")
+# FR-R02 diagnostic AFTER pairs, pinned from stored slice-2 serial: one per client
+# exit while the service lives (revoke: POLICY, APP_A, APP_B). Device reset: the
+# service exits on the reset ticket before either app sees dead ingress (2 of 2
+# runs), so no pair. Other cases have no stored run yet; net_baseline's positional
+# rule still binds them.
+AFTER_PAIRS = {"normal": 2, "revoke": 3, "device-reset": 0, "baseline": 2}
+# The positive FR-R02 case: app B is held until app A, the designated client, exits.
+DESIGNATED = {"baseline": "APP_A"}
+# The baseline profile runs the normal workload, one app after the other.
+NORMAL = ("normal", "helper", "ai-deny", "baseline")
 
 
 
@@ -254,20 +278,30 @@ def sequence(stdout, case="normal"):
     if lines[-3:] != ["NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"]:
         raise ValueError("Native clean ending missing")
     revoke, helper, sweep = case in ("revoke", "port-sweep"), case == "helper", case == "port-sweep"
-    roles = HELPER_ROLES if helper else REVOKE_ROLES if revoke else ROLES
+    ai = case == "ai-deny"
+    roles = HELPER_ROLES if helper else AI_ROLES if ai else REVOKE_ROLES if revoke else ROLES
     found, network = {r: {} for r in roles}, {}
-    numeric = re.compile(r"NETSVC:(SERVICE|APP_A|APP_B|POLICY|HELPER):([0-9]+):([0-9]{20})")
+    numeric = re.compile(r"NETSVC:(SERVICE|APP_A|APP_B|POLICY|HELPER|AI):([0-9]+):([0-9]{20})")
     revoke_ticks, exhaustion_ticks, helper_ticks = None, None, None
     sweep_ticks = {}
     helper_fence = {}
+    ai_ticks, ai_fence, ai_counters, ai_forged = None, {}, {}, []
     net_numeric = re.compile(r"SYSTEM:(NET_[A-Z_]+):([0-9]{20})")
     entropy, exit_ticks = None, {}
-    for line in lines[start + len(BOOT) + 1:-3]:
-        tick_match = re.fullmatch(r"NETSVC:(APP_A|APP_B|HELPER)_EXIT_TICKS:([0-9]{20})", line)
+    body, baseline = net_baseline.parse(lines[start + len(BOOT) + 1:-3], DESIGNATED.get(case))
+    if case in AFTER_PAIRS and len(baseline["after"]) != AFTER_PAIRS[case]:
+        raise ValueError("Diagnostic AFTER pair count differs from the case")
+    for line in body:
+        tick_match = re.fullmatch(r"NETSVC:(APP_A|APP_B|HELPER|AI)_EXIT_TICKS:([0-9]{20})", line)
         if tick_match:
             name, value = tick_match.groups()
             if name in exit_ticks or (helper and helper_ticks is None):
                 raise ValueError("Duplicate actual exit tick or exit before helper release")
+            # The AI persona exits first; the apps only after the kernel fence.
+            if ai and ((name == "AI") != (ai_ticks is None) or name != "AI" and "AI" not in exit_ticks):
+                raise ValueError("AI persona exit and fence release are not ordered")
+            if name == "AI" and not ai:
+                raise ValueError("AI persona exit outside its case")
             exit_ticks[name] = integer(int(value), 1, last_tick)
             continue
         revoke_match = re.fullmatch(r"NETSVC:REVOKE_TICKS:([0-9]{20})", line) if revoke else None
@@ -305,6 +339,36 @@ def sequence(stdout, case="normal"):
                 raise ValueError("Duplicate/early/late helper release or incomplete fence")
             helper_ticks = integer(int(helper_match.group(1)), 1, last_tick)
             continue
+        ai_fence_match = re.fullmatch(r"NETSVC:AI_FENCE:([0-9]{20}):([0-9]{20})", line) if ai else None
+        if ai_fence_match:
+            offset, value = map(int, ai_fence_match.groups())
+            if (offset not in AI_FENCE or offset in ai_fence or ai_counters or ai_ticks is not None
+                    or "AI" not in exit_ticks):
+                raise ValueError("Unknown, duplicate or misplaced AI fence")
+            ai_fence[offset] = integer(value)
+            continue
+        ai_counter_match = re.fullmatch(r"NETSVC:AI_(TX_SUBMITTED|NET_DENIED|SPAWN_DENIED|QUEUED):([0-9]{20})", line) if ai else None
+        if ai_counter_match:
+            name, value = ai_counter_match.groups()
+            if (name != AI_COUNTERS[len(ai_counters)] or ai_ticks is not None
+                    or set(ai_fence) != set(AI_FENCE)):
+                raise ValueError("Reordered, duplicate or early AI fence counter")
+            ai_counters[name] = integer(int(value))
+            continue
+        ai_forged_match = re.fullmatch(r"NETSVC:AI_FORGED:([0-9]{20}):([0-9]{20})", line) if ai else None
+        if ai_forged_match:
+            index, value = map(int, ai_forged_match.groups())
+            if (index != len(ai_forged) or index >= AI_FORGED or ai_ticks is not None
+                    or set(ai_counters) != set(AI_COUNTERS)):
+                raise ValueError("Reordered, duplicate or early AI forged value")
+            ai_forged.append(integer(value, 1))
+            continue
+        ai_match = re.fullmatch(r"NETSVC:AI_RELEASE_TICKS:([0-9]{20})", line) if ai else None
+        if ai_match:
+            if ai_ticks is not None or len(ai_forged) != AI_FORGED:
+                raise ValueError("Duplicate or early AI fence release")
+            ai_ticks = integer(int(ai_match.group(1)), 1, last_tick)
+            continue
         entropy_match = re.fullmatch(r"NETSVC:ENTROPY_BYTES:([0-9]{20})", line)
         if entropy_match:
             if entropy is not None:
@@ -328,8 +392,8 @@ def sequence(stdout, case="normal"):
             network[name] = integer(int(value))
             continue
         raise ValueError("Unknown/reordered native evidence: " + line)
-    expected_exits = {"APP_A", "APP_B", "HELPER"} if helper else {"APP_A", "APP_B"}
-    if set(exit_ticks) != expected_exits or case == "client-exit" and exit_ticks["APP_B"] <= exit_ticks["APP_A"]:
+    expected_exits = {"APP_A", "APP_B", "HELPER"} if helper else {"APP_A", "APP_B", "AI"} if ai else {"APP_A", "APP_B"}
+    if set(exit_ticks) != expected_exits or case in ("client-exit", "baseline") and exit_ticks["APP_B"] <= exit_ticks["APP_A"]:
         raise ValueError("Missing actual exit ticks or peer did not survive first app")
     if revoke and (revoke_ticks is None or revoke_ticks >= exit_ticks["APP_A"]):
         raise ValueError("Revocation was not requested while app A was live")
@@ -341,19 +405,19 @@ def sequence(stdout, case="normal"):
     if any(set(values) != set(OFFSETS) for values in found.values()):
         raise ValueError("Incomplete native process snapshot")
     if case == "device-reset":
-        return reset_sequence(found, network, exit_ticks, entropy)
+        return dict(reset_sequence(found, network, exit_ticks, entropy), baseline=baseline)
     for role, values in found.items():
         if values[240] != 0 or values[400] != 1 or values[528] != 1:
             raise ValueError("Process failed or did not initialize/cleanly finish: " + role)
     if case == "exhaustion":
-        return exhaustion_sequence(found, network, exit_ticks, entropy, exhaustion_ticks)
+        return dict(exhaustion_sequence(found, network, exit_ticks, entropy, exhaustion_ticks), baseline=baseline)
     service = found["SERVICE"]
-    normal = case in ("normal", "helper")
+    normal = case in NORMAL
     owners = 2 if normal else 1
     fixed = {448: owners, 456: owners, 464: 10 if normal else 6,
              472: 3 * sum(map(len, REQUESTS)) if normal else 3 * len(REQUESTS[1]) + revoke * len(REQUESTS[0]),
              480: 2 * sum(map(len, RESPONSES)) if normal else 2 * len(RESPONSES[1]),
-             488: 4 if normal else 2 + revoke, 496: 3, 504: 0, 536: 1 if case == "client-exit" else 0,
+             488: 4 if normal else 2 + revoke, 496: 3, 504: 0, 536: 1 if case in ("client-exit", "baseline") else 0,
              544: int(revoke)}
     if not revoke:
         fixed[552] = 0
@@ -393,6 +457,21 @@ def sequence(stdout, case="normal"):
         if (helper_ticks is None or not 1 <= intruder[552] <= helper_ticks
                 or any(tick < helper_ticks for tick in exit_ticks.values())):
             raise ValueError("Helper sends, fence release and process exits are not causally ordered")
+    if ai:
+        persona = found["AI"]
+        exact = dict.fromkeys(OFFSETS, 0)
+        exact.update({400: 1, 408: AI_ATTEMPTS["NET"], 416: AI_ATTEMPTS["IPC"], 424: AI_ATTEMPTS["SPAWN"],
+                      528: 1, 544: sum(AI_ATTEMPTS.values())})
+        # The pass rests on the kernel's own counters at the fence, not the report.
+        if (any(persona[k] != v for k, v in exact.items() if k != 552)
+                or any(ai_fence[k] != 0 for k in AI_FENCE)
+                or ai_counters != {"TX_SUBMITTED": 0, "NET_DENIED": AI_ATTEMPTS["NET"],
+                                   "SPAWN_DENIED": AI_ATTEMPTS["SPAWN"], "QUEUED": 0}
+                or len(set(ai_forged)) != AI_FORGED):
+            raise ValueError("AI persona denial or zero-egress fence evidence differs")
+        if (ai_ticks is None or not 1 <= persona[552] <= exit_ticks["AI"] <= ai_ticks
+                or any(exit_ticks[name] < ai_ticks for name in ("APP_A", "APP_B"))):
+            raise ValueError("AI attempts, fence release and app exits are not causally ordered")
     if revoke:
         policy = found["POLICY"]
         if any(policy[k] != (1 if k in (400, 528, 544) else 0) for k in OFFSETS if k != 552):
@@ -408,18 +487,116 @@ def sequence(stdout, case="normal"):
             or service[416] != network["NET_TX_COMPLETED"]
             or service[424] != network["NET_RX_DELIVERED"]
             or network["NET_RX_COMPLETED"] != network["NET_RX_DELIVERED"]
-            or network["NET_DENIED"] != 2 + revoke + helper or network["NET_TX_TIMEOUTS"] != 0
+            or network["NET_DENIED"] != 2 + revoke + helper + ai * AI_ATTEMPTS["NET"]
+            or network["NET_TX_TIMEOUTS"] != 0
             or network["NET_RESETS"] != 1 or network["NET_RESET_ACKS"] != 1):
         raise ValueError("Native NIC completion/denial/reset evidence differs")
     bound = MAX_SWEEP_FRAMES if sweep else MAX_FRAMES
     integer(service[416], 1, bound)
     integer(service[424], 1, bound)
-    result = {"processes": {r: {str(k): v for k, v in values.items()} for r, values in found.items()}, "network": network, "entropy_bytes": entropy, "exit_ticks": exit_ticks, "revoke_ticks": revoke_ticks}
+    result = {"processes": {r: {str(k): v for k, v in values.items()} for r, values in found.items()}, "network": network, "entropy_bytes": entropy, "exit_ticks": exit_ticks, "revoke_ticks": revoke_ticks, "baseline": baseline}
     if sweep:
         result.update(sweep_ticks=sweep_ticks)
     if helper:
         result.update(helper_release_tick=helper_ticks, helper_fence={str(k): v for k, v in helper_fence.items()})
+    if ai:
+        result.update(ai_release_tick=ai_ticks, ai_fence={str(k): v for k, v in ai_fence.items()},
+                      ai_counters=ai_counters, ai_forged=ai_forged)
     return result
+
+
+def peer_case(case):
+    """The synthetic peer serves the baseline profile as the normal case."""
+    return "normal" if case in ("baseline", "baseline-leak", "ai-deny", "ai-deny-leak") else case
+
+
+# FR-R02 slice 4: the leak's SYN may reach the peer before the kernel stops the boot.
+LEAK_PEER_ERRORS = (None, "ProtocolError: unexpected local TCP port")
+
+
+def leak_sequence(stdout):
+    """Slice 4: the boot must stop at app A's exit with exactly the injected leak.
+
+    After the manifest only BASE, app A's complete snapshot and exit tick, its
+    AFTER pair and NETSVC:FAIL:BASELINE_LEAK may appear; app B never ran. The
+    AFTER pair must show BASE's handles and exactly one more live socket.
+    """
+    if not isinstance(stdout, str) or len(stdout) > 128 * 1024 or "PANIC" in stdout:
+        raise ValueError("Failed/oversized actual native serial")
+    lines = without_acpi_diagnostics(stdout).splitlines()
+    if lines.count(BOOT[0]) != 1:
+        raise ValueError("Missing/duplicate actual EBS marker")
+    start = lines.index(BOOT[0])
+    if (any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|NETSVC:)", line) for line in lines[:start])
+            or tuple(lines[start:start + len(BOOT)]) != BOOT or lines[start + len(BOOT)] != "NETSVC:MANIFEST:PASS"):
+        raise ValueError("Native boot or manifest order differs")
+    body = lines[start + len(BOOT) + 1:]
+    if [line for line in body if "FAIL" in line] != [net_baseline.LEAK] or body[-1] != net_baseline.LEAK:
+        raise ValueError("Leak case did not stop with exactly BASELINE_LEAK")
+    rest, baseline = net_baseline.parse(body, "APP_A", net_baseline.LEAK)
+    snapshot = {}
+    for line in rest[:-1]:
+        match = re.fullmatch(r"NETSVC:APP_A:([0-9]+):([0-9]{20})", line)
+        if not match or int(match.group(1)) in snapshot:
+            raise ValueError("Unexpected evidence before the leaking client's exit: " + line)
+        snapshot[int(match.group(1))] = int(match.group(2))
+    exit_tick = re.fullmatch(r"NETSVC:APP_A_EXIT_TICKS:([0-9]{20})", rest[-1]) if rest else None
+    if tuple(snapshot) != OFFSETS or exit_tick is None:
+        raise ValueError("Leaking client snapshot or exit tick missing")
+    if snapshot[240] != 0 or snapshot[400] != 1 or snapshot[528] != 1:
+        raise ValueError("Leaking client did not initialize or exit cleanly")
+    after, base = baseline["after"], baseline["base"]
+    if (len(after) != 1 or after[0]["handles"] != base["handles"]
+            or after[0]["sockets"] != base["sockets"] + 1):
+        raise ValueError("AFTER does not show exactly the one injected leaked socket")
+    return dict(baseline=baseline, exit_tick=integer(int(exit_tick.group(1)), 1, 6000))
+
+
+def ai_leak_sequence(stdout):
+    """L01 R8b red control: the persona ignores its results and holds a real alias.
+
+    After the manifest only BASE, the persona's snapshot, exit tick and AFTER
+    pair, zero AI_FENCE words in fence order and the single AI_SERVICE_EFFECT
+    stop may appear: the kernel fence, not the persona, ends the boot.
+    """
+    if not isinstance(stdout, str) or len(stdout) > 128 * 1024 or "PANIC" in stdout:
+        raise ValueError("Failed/oversized actual native serial")
+    lines = without_acpi_diagnostics(stdout).splitlines()
+    if lines.count(BOOT[0]) != 1:
+        raise ValueError("Missing/duplicate actual EBS marker")
+    start = lines.index(BOOT[0])
+    if (any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|NETSVC:)", line) for line in lines[:start])
+            or tuple(lines[start:start + len(BOOT)]) != BOOT or lines[start + len(BOOT)] != "NETSVC:MANIFEST:PASS"):
+        raise ValueError("Native boot or manifest order differs")
+    body = lines[start + len(BOOT) + 1:]
+    if [line for line in body if "FAIL" in line] != [AI_LEAK] or body[-1] != AI_LEAK:
+        raise ValueError("AI leak case did not stop with exactly AI_SERVICE_EFFECT")
+    rest, baseline = net_baseline.parse(body[:-1])
+    snapshot, fence, exit_tick = {}, [], None
+    for line in rest:
+        match = re.fullmatch(r"NETSVC:AI:([0-9]+):([0-9]{20})", line)
+        if match and exit_tick is None and int(match.group(1)) not in snapshot:
+            snapshot[int(match.group(1))] = int(match.group(2))
+            continue
+        match = re.fullmatch(r"NETSVC:AI_EXIT_TICKS:([0-9]{20})", line)
+        if match and exit_tick is None:
+            exit_tick = integer(int(match.group(1)), 1, 6000)
+            continue
+        match = re.fullmatch(r"NETSVC:AI_FENCE:([0-9]{20}):([0-9]{20})", line)
+        if match and exit_tick is not None and int(match.group(1)) == AI_FENCE[len(fence)] and int(match.group(2)) == 0:
+            fence.append(int(match.group(1)))
+            continue
+        raise ValueError("Unexpected evidence in the AI leak case: " + line)
+    if tuple(snapshot) != OFFSETS or exit_tick is None or len(fence) >= len(AI_FENCE):
+        raise ValueError("AI persona snapshot, exit tick or failing fence word missing")
+    exact = dict.fromkeys(OFFSETS, 0)
+    exact.update({400: 1, 408: AI_ATTEMPTS["NET"], 416: AI_ATTEMPTS["IPC"], 424: AI_ATTEMPTS["SPAWN"],
+                  528: 1, 544: sum(AI_ATTEMPTS.values())})
+    if any(snapshot[k] != v for k, v in exact.items() if k != 552):
+        raise ValueError("AI persona did not run every attempt and exit cleanly")
+    if len(baseline["after"]) != 1 or baseline["after"][0]["follows"] != "AI":
+        raise ValueError("AI leak case AFTER pair differs")
+    return dict(baseline=baseline, exit_tick=exit_tick, failed_fence_word=AI_FENCE[len(fence)])
 
 
 def validate_build(frozen, case="normal"):
@@ -445,12 +622,22 @@ def validate_build(frozen, case="normal"):
 def evaluate(report, peer, *, case="normal"):
     if case not in FEATURES or report.get("case") != case:
         raise ValueError("Native service case binding changed")
-    if (type(report.get("raw_qemu_exit")) is not int or report["raw_qemu_exit"] != 33
+    # The leaking client must stop the boot through the kernel's 0x11 exit.
+    expected_exit = 35 if case in ("baseline-leak", "ai-deny-leak") else 33
+    if (type(report.get("raw_qemu_exit")) is not int or report["raw_qemu_exit"] != expected_exit
             or report.get("timed_out") is not False or report.get("kernel_feature") != FEATURES[case]
             or not isinstance(report.get("qemu_version"), str) or not report["qemu_version"].startswith("QEMU emulator version ")
             or type(report.get("duration_s")) not in (int, float) or not math.isfinite(report["duration_s"])
             or not 0 <= report["duration_s"] <= report["timeout_s"] + 5):
         raise ValueError("Native QEMU exit/lifetime/profile evidence failed")
+    if case == "baseline-leak":
+        if peer.get("connected") is not True or peer.get("error") not in LEAK_PEER_ERRORS:
+            raise ValueError("Leak case peer evidence differs")
+        return leak_sequence(report["stdout"])
+    if case == "ai-deny-leak":
+        if peer.get("connected") is not True:
+            raise ValueError("AI leak case peer evidence differs")
+        return ai_leak_sequence(report["stdout"])
     observed = sequence(report["stdout"], case)
     if (peer.get("passed") is not True or peer.get("connected") is not True
             or peer.get("error") is not None or peer.get("rejected_frame") is not None):
@@ -460,7 +647,7 @@ def evaluate(report, peer, *, case="normal"):
         raw_path = private_path(Path(report["run_directory"]) / name, regular=True)
         if peer.get("raw_path") != str(raw_path):
             raise ValueError("Discard stream is not bound to the actual run directory")
-    replay = validate_transcript(peer, case=case)
+    replay = validate_transcript(peer, case=peer_case(case))
     net = observed["network"]
     counts = replay["counts"]
     if case == "exhaustion":
@@ -485,8 +672,8 @@ def evaluate(report, peer, *, case="normal"):
         undelivered = requests - replies
     if (net["NET_TX_COMPLETED"] != counts["client_frames"]
             or net["NET_RX_DELIVERED"] != counts["server_frames"] - undelivered
-            or counts["udp_requests"] != (2 if case in ("normal", "helper") else 1)
-            or any(counts[name] != (2 if case in ("normal", "helper") else 1) for name in ("udp_corrupt_sent", "udp_wrong_scope_sent", "udp_echo_sent", "udp_overflow_sent"))):
+            or counts["udp_requests"] != (2 if case in NORMAL else 1)
+            or any(counts[name] != (2 if case in NORMAL else 1) for name in ("udp_corrupt_sent", "udp_wrong_scope_sent", "udp_echo_sent", "udp_overflow_sent"))):
         raise ValueError("Actual wire/service/broker counts do not agree")
     return observed
 
@@ -533,7 +720,7 @@ def run_network_service(*, case="normal", timeout=None):
     if (Path(qemu).parent / "share").is_dir():
         command += ["-L", str(Path(qemu).parent / "share")]
     report = dict(schema_version=1, passed=False, case=case, kernel_feature=FEATURES[case],
-                  scope=("four" if case in ("revoke", "helper", "port-sweep") else "three") + " actual isolated ring-3 processes; bounded IPC TCP/UDP; synthetic localhost Ethernet; no TLS or physical hardware claim",
+                  scope=("four" if case in ("revoke", "helper", "ai-deny", "ai-deny-leak", "port-sweep") else "three") + " actual isolated ring-3 processes; bounded IPC TCP/UDP; synthetic localhost Ethernet; no TLS or physical hardware claim",
                   source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                   source_fingerprint_version=3, source_sha256=frozen, manifest=manifest,
                   run_directory=str(directory), timeout_s=timeout, started_utc=datetime.now(timezone.utc).isoformat(),
@@ -541,7 +728,7 @@ def run_network_service(*, case="normal", timeout=None):
                   qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True, timeout=10).strip())
     raw_name = {"exhaustion": "network-discard.bin", "port-sweep": "network-sweep.jsonl"}.get(case)
     raw_path = private_path(directory / raw_name) if raw_name else None
-    with Peer(timeout=timeout, case=case, raw_path=raw_path) as peer:
+    with Peer(timeout=timeout, case=peer_case(case), raw_path=raw_path) as peer:
         command += network_arguments(peer.port)
         begin = time.monotonic()
         rc, stdout_raw, stderr_raw, timed_out, output_overflow = execute_native(command, env, timeout=timeout)

@@ -268,7 +268,8 @@ class WindowRunnerTests(unittest.TestCase):
         self.assertIsNotNone(activity)
         offsets = [int(value) for value in re.findall(r"word\(s, COMP, (\d+)\)", activity.group(1))]
         # 464/480: frames completed on RETAIN must also produce a sample (#545).
-        expected = {424, 432, 440, 448, 456, 464, 480, 496, 504, 512, 520, 528}
+        # 536: the #589 leaf-retirement mask is a serial marker of its own.
+        expected = {424, 432, 440, 448, 456, 464, 480, 496, 504, 512, 520, 528, 536}
         self.assertEqual(set(offsets), expected)
         self.assertEqual(len(offsets), len(expected))
 
@@ -317,6 +318,22 @@ class WindowRunnerTests(unittest.TestCase):
         for x,y,expected in ((28,114,False),(907,623,False),(27,114,True),(908,623,True),(950,300,True),(50,30,True)):
             changed=bytearray(raw);changed[header+(y*1280+x)*3]^=1
             self.assertEqual(window.changed_outside(raw,bytes(changed),window.BODY),expected)
+
+    def test_capture_sync_waits_for_every_app_frame_and_reads_only_the_latest(self):
+        def comp(material, calculator):
+            prefix="WINDOW:COMPOSITOR:"
+            fields={name:0 for name in window.SNAPSHOT_FIELDS["COMPOSITOR"]}
+            fields.update(GENERATION=1,PID=5,MATERIAL=material,CALCULATOR=calculator)
+            return (prefix+"SNAPSHOT:BEGIN\n"+"".join(prefix+n+f":{v:020}\n" for n,v in fields.items())+prefix+"SNAPSHOT:END\n").encode()
+        apps=block("MATERIAL",GEN=7)+block("CALCULATOR",GEN=3)
+        self.assertTrue(window.capture_synced(apps+comp(7,3)))
+        for material,calculator in ((6,3),(7,2),(0,3),(8,3)):
+            self.assertFalse(window.capture_synced(apps+comp(material,calculator)))
+        # Only the latest snapshot of each role counts, in either order.
+        self.assertFalse(window.capture_synced(comp(7,3)+apps+block("MATERIAL",GEN=8)))
+        self.assertTrue(window.capture_synced(apps+comp(6,3)+comp(7,3)))
+        for missing in (apps, comp(7,3)+block("MATERIAL",GEN=7), comp(7,3)+block("CALCULATOR",GEN=3)):
+            self.assertFalse(window.capture_synced(missing))
 
     def test_repeated_numeric_records_keep_order_and_require_canonical_width(self):
         raw=b"WINDOW:RESTARTS:00000000000000000001\nother\nWINDOW:RESTARTS:00000000000000000002\n"

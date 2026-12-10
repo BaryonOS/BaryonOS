@@ -10,12 +10,13 @@ use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
     controller::{Controller, Error as ControllerError, InputEnvelope, Screen, Status},
     render::{Error as RenderError, Frame, SemanticId, SemanticNode},
-    TILE_PIXELS,
+    sem1, TILE_PIXELS,
 };
 use nieuw_os_surface_protocol::{
     client::{BatchTile, Session as Surface},
     Geometry, Rectangle, BATCH_MAX_TILES,
 };
+use ui_core::semantics::Actions;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Evidence {
@@ -58,6 +59,7 @@ pub enum Error {
     Surface(nieuw_os_surface_protocol::client::Error),
     Controller(nieuw_os_materiaal::controller::Error),
     Accessibility(RenderError),
+    Semantics(sem1::Error),
     Cleanup(nieuw_os_sdk_runtime::Error),
     Unsaved,
 }
@@ -239,6 +241,37 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             node_count,
             generation,
         })
+    }
+    /// Encode the current tree as a SEM1 snapshot body into `out`. Returns the
+    /// body length and the generation an `ACT` must name. Publishes nothing.
+    pub fn sem1_snapshot(&self, out: &mut [u8]) -> Result<(usize, u64), Error> {
+        let view = self.controller.view();
+        let length = sem1::encode(view, out).map_err(Error::Semantics)?;
+        Ok((length, view.generation))
+    }
+    /// Apply one SEM1 `ACT` (U04 INV-5, N-A4). The node must exist in the
+    /// current tree and advertise `action` there; the controller then
+    /// revalidates node, action bit, enabled state and `generation` as for
+    /// every app-local semantic action. A refusal changes no state.
+    pub fn act_sem1(
+        &mut self,
+        generation: u64,
+        node: u32,
+        action: Actions,
+        value: Option<&str>,
+    ) -> Result<(), Error> {
+        let resolved = sem1::resolve(self.controller.view(), node).map_err(Error::Semantics)?;
+        let result = match resolved {
+            Some((id, advertised)) if advertised.contains(action) => match (action, value) {
+                (Actions::ACTIVATE, None) => self.controller.activate_semantic(id, generation),
+                (Actions::SET_VALUE, Some(text)) => {
+                    self.controller.set_semantic_value(id, generation, text)
+                }
+                _ => Err(ControllerError::InvalidInput),
+            },
+            _ => Err(ControllerError::InvalidInput),
+        };
+        self.semantic_operation(result)
     }
     /// Dispatch an action within this app after the controller revalidates the
     /// node, action bit, enabled state, and snapshot generation.

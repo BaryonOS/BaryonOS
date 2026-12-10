@@ -1,0 +1,43 @@
+{
+  "kind": "sanitised-copy",
+  "statement": "sanitised copy, not the original",
+  "decision": "https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7342729293",
+  "procedure": "ADR-SANITISATION-PROCEDURE-20261202, in-place exception",
+  "group": "docs/verification/phase0-product-guides-english-20261117",
+  "base_commit": "99ebae84468243fb20653b9bfa2f171aa8f6f5ac",
+  "tool": "docs/verification/phase0-20261117/sanitise_phase0_paths.py",
+  "redaction_function": "sanitise (R): literal Linux home root of the account -> <home>/",
+  "placeholder_classes": [
+    "<home>/"
+  ],
+  "binders_inside_group": [],
+  "files": [
+    {
+      "path": "docs/verification/phase0-product-guides-english-20261117/verification.json",
+      "replacements": {
+        "<home>/": 2
+      },
+      "original_sha256": "767d7800cfa23f6ab6a05c7248b8a1166fa01e5627dab1593a31c75311c66f2d",
+      "original_git_blob": "e9ac88369c69a705a0e98c3f631cfa4446dd24d7",
+      "sanitised_sha256": "afca65a38afc8269fa695d81aae88a20c2f16aee489496227e79e80cd1b4b072",
+      "sanitised_git_blob": "28b4514c3a05fa16e2e5211f04b874b073303183",
+      "outside_records": [
+        {
+          "record": "docs/verification/phase0-english-integration-20261117/manifest.json",
+          "value": "sha256",
+          "pinned_commit": "18faac9806969483c7f146cb5f2994f83c9aea11"
+        },
+        {
+          "record": "docs/verification/phase0-pr346-main-20261117/integration.json",
+          "value": "sha256",
+          "pinned_commit": "18faac9806969483c7f146cb5f2994f83c9aea11"
+        },
+        {
+          "record": "docs/verification/phase0-pr346-cloud-20261118/integration.json",
+          "value": "sha256",
+          "pinned_commit": "18faac9806969483c7f146cb5f2994f83c9aea11"
+        }
+      ]
+    }
+  ]
+}

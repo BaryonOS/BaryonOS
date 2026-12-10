@@ -3,6 +3,31 @@
 version = 4
 
 [[package]]
+name = "catalog-core"
+version = "0.1.0"
+
+[[package]]
+name = "linked_list_allocator"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b23ac50abb8261cb38c6e2a7192d3302e0836dac1628f6a93b82b4fad185897"
+
+[[package]]
+name = "nieuw-os-catalog-client"
+version = "0.1.0"
+dependencies = [
+ "catalog-core",
+ "nieuw-os-sdk-runtime",
+]
+
+[[package]]
+name = "nieuw-os-heap-allocator"
+version = "0.1.0"
+dependencies = [
+ "linked_list_allocator",
+]
+
+[[package]]
 name = "nieuw-os-image-codec"
 version = "0.1.0"
 dependencies = [
@@ -17,10 +42,24 @@ dependencies = [
 name = "nieuw-os-image-viewer"
 version = "0.1.0"
 dependencies = [
+ "nieuw-os-heap-allocator",
  "nieuw-os-image-codec",
+ "nieuw-os-input-client",
  "nieuw-os-input-core",
+ "nieuw-os-sdk-runtime",
  "nieuw-os-surface-protocol",
  "ui-core",
+]
+
+[[package]]
+name = "nieuw-os-input-client"
+version = "0.1.0"
+dependencies = [
+ "nieuw-os-catalog-client",
+ "nieuw-os-input-core",
+ "nieuw-os-sdk-runtime",
+ "ui-core",
+ "zeroize",
 ]
 
 [[package]]
@@ -42,6 +81,10 @@ dependencies = [
 [[package]]
 name = "nieuw-os-surface-protocol"
 version = "0.1.0"
+dependencies = [
+ "nieuw-os-catalog-client",
+ "nieuw-os-sdk-runtime",
+]
 
 [[package]]
 name = "nieuw-os-usb-core"
@@ -65,9 +108,9 @@ checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zune-core"
-version = "0.5.3"
+version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
+checksum = "c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18"
 
 [[package]]
 name = "zune-inflate"

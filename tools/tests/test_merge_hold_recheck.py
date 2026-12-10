@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import tomllib
+from http.client import RemoteDisconnected
 from pathlib import Path
 from unittest import TestCase, main, mock
 from urllib import error
@@ -96,6 +97,99 @@ def decide(runs, payload=None, **kwargs):
     api = FakeApi(runs, **kwargs)
     lines = recheck_module.recheck(payload or event(), REPO, WATCHED, api.get, api.post, api.sleep)
     return api, lines
+
+
+class ClientRetryTests(TestCase):
+    def test_successful_get_and_empty_post_keep_the_existing_contract(self):
+        get, post = recheck_module.client("test-token")
+        with mock.patch.object(recheck_module.request, "urlopen",
+                               side_effect=[io.BytesIO(b'{"ok": true}'), io.BytesIO(b"")]) as opened, \
+                mock.patch.object(recheck_module.time, "sleep") as slept:
+            self.assertEqual(get("/repos/o/r"), {"ok": True})
+            self.assertEqual(post("/repos/o/r/actions/runs/1/rerun"), {})
+        requests = [call.args[0] for call in opened.call_args_list]
+        self.assertEqual([req.get_method() for req in requests], ["GET", "POST"])
+        self.assertEqual([req.data for req in requests], [None, b"{}"])
+        self.assertEqual(requests[0].full_url, recheck_module.API + "/repos/o/r")
+        self.assertEqual(requests[0].get_header("Authorization"), "Bearer test-token")
+        self.assertTrue(all(call.kwargs == {"timeout": 20} for call in opened.call_args_list))
+        slept.assert_not_called()
+
+    def test_get_recovers_from_transient_read_failures_with_bounded_delays(self):
+        for failure in (error.URLError("Temporary failure in name resolution"),
+                        RemoteDisconnected("connection closed"), TimeoutError("read timed out")):
+            with self.subTest(failure=type(failure).__name__):
+                with mock.patch.object(recheck_module.request, "urlopen",
+                                       side_effect=[failure, failure, io.BytesIO(b'{"ok": true}')]) as opened, \
+                        mock.patch.object(recheck_module.time, "sleep") as slept:
+                    get, _ = recheck_module.client("test-token")
+                    self.assertEqual(get("/repos/o/r"), {"ok": True})
+                self.assertEqual(opened.call_count, 3)
+                self.assertEqual(slept.call_args_list, [mock.call(2), mock.call(5)])
+
+    def test_get_closes_a_server_error_before_retrying(self):
+        responses = [io.BytesIO(b"unavailable"), io.BytesIO(b"bad gateway")]
+        failures = [error.HTTPError("https://api.github.com/repos/o/r", code, "error", {}, body)
+                    for code, body in zip((503, 502), responses)]
+        def closed_before_sleep(_):
+            self.assertTrue(responses[0].closed)
+            if opened.call_count == 2:
+                self.assertTrue(responses[1].closed)
+        with mock.patch.object(recheck_module.request, "urlopen",
+                               side_effect=[*failures, io.BytesIO(b'{"ok": true}')]) as opened, \
+                mock.patch.object(recheck_module.time, "sleep", side_effect=closed_before_sleep) as slept:
+            get, _ = recheck_module.client("test-token")
+            self.assertEqual(get("/repos/o/r"), {"ok": True})
+        self.assertEqual(opened.call_count, 3)
+        self.assertEqual(slept.call_args_list, [mock.call(2), mock.call(5)])
+
+    def test_get_exhaustion_raises_the_final_error(self):
+        for failures in ([OSError("one"), OSError("two"), OSError("last")],
+                         [error.HTTPError("https://api.github.com/repos/o/r", 503, "error", {}, None)
+                          for _ in range(3)]):
+            with self.subTest(failure=type(failures[0]).__name__):
+                with mock.patch.object(recheck_module.request, "urlopen", side_effect=failures) as opened, \
+                        mock.patch.object(recheck_module.time, "sleep") as slept:
+                    get, _ = recheck_module.client("test-token")
+                    with self.assertRaises(OSError) as raised:
+                        get("/repos/o/r")
+                self.assertIs(raised.exception, failures[-1])
+                self.assertEqual(opened.call_count, 3)
+                self.assertEqual(slept.call_args_list, [mock.call(2), mock.call(5)])
+
+    def test_get_never_retries_client_errors_or_malformed_json(self):
+        for code in (400, 401, 403, 404, 409, 429):
+            with self.subTest(code=code):
+                failure = error.HTTPError("https://api.github.com/repos/o/r", code, "error", {}, None)
+                with mock.patch.object(recheck_module.request, "urlopen", side_effect=failure) as opened, \
+                        mock.patch.object(recheck_module.time, "sleep") as slept:
+                    get, _ = recheck_module.client("test-token")
+                    with self.assertRaises(error.HTTPError) as raised:
+                        get("/repos/o/r")
+                self.assertIs(raised.exception, failure)
+                opened.assert_called_once()
+                slept.assert_not_called()
+        with mock.patch.object(recheck_module.request, "urlopen", return_value=io.BytesIO(b"not JSON")) as opened, \
+                mock.patch.object(recheck_module.time, "sleep") as slept:
+            get, _ = recheck_module.client("test-token")
+            with self.assertRaises(json.JSONDecodeError):
+                get("/repos/o/r")
+        opened.assert_called_once()
+        slept.assert_not_called()
+
+    def test_post_never_retries_even_transient_errors(self):
+        for failure in (error.URLError("Temporary failure in name resolution"),
+                        RemoteDisconnected("connection closed"), TimeoutError("read timed out"),
+                        error.HTTPError("https://api.github.com/repos/o/r", 503, "error", {}, None)):
+            with self.subTest(failure=type(failure).__name__):
+                with mock.patch.object(recheck_module.request, "urlopen", side_effect=failure) as opened, \
+                        mock.patch.object(recheck_module.time, "sleep") as slept:
+                    _, post = recheck_module.client("test-token")
+                    with self.assertRaises(OSError) as raised:
+                        post("/repos/o/r/actions/runs/1/rerun")
+                self.assertIs(raised.exception, failure)
+                opened.assert_called_once()
+                slept.assert_not_called()
 
 
 class RecheckTests(TestCase):
