@@ -45,7 +45,7 @@ class ProbeArtifact(unittest.TestCase):
         self.assertEqual(self.plan['entry'], 0x40000000)
         self.assertEqual(len(self.plan['segments']), 2)
         self.assertEqual(self.text['address'], 0x40000000)
-        self.assertEqual(self.data['address'], 0x40010000)
+        self.assertEqual(self.data['address'], 0x40020000)
         self.assertEqual((self.data['filesz'], self.data['memsz']), (32, 32))
         self.assertEqual(self.raw[self.data['offset']:self.data['offset'] + 32], bytes(32))
         self.assertLessEqual(self.text['memsz'], 4096)
@@ -77,9 +77,11 @@ class ProbeArtifact(unittest.TestCase):
         # RDI deliberately contains the exit code and is not cleared here.
         expected = bytes.fromhex('b8 02 00 00 00 31 f6 31 d2 45 31 d2 45 31 c0 45 31 c9 cd 80 0f 0b')
         self.assertTrue(self.code.endswith(expected), self.code[-len(expected):].hex())
-        # Normal/unknown/invalid-argument prelude, yield, invalid-RSP and exit,
-        # plus the four mode-20 IPC sites added by K06 5f (#296), each exactly once.
-        self.assertEqual(self.code.count(bytes.fromhex('cd 80')), 10)
+        # Normal/unknown/invalid-argument prelude, yield, syscall spin, again
+        # spin, the four IPC sites (send, receive, wait and its clock read),
+        # invalid-RSP and exit.
+        self.assertEqual(self.code.count(bytes.fromhex('cd 80')), 12)
+        # The four mode-20 sites added by K06 5f (#296) each occur exactly once.
         for label, opcode in [
             ('mode 20 IPC send', 'b8 20 00 00 00 cd 80'),
             ('mode 20 IPC receive', 'b8 21 00 00 00 cd 80'),
@@ -99,6 +101,9 @@ class ProbeArtifact(unittest.TestCase):
             ('mode 15 dispatch', '48 83 f8 0f'),
             ('explicit nonzero exit code 7', 'bf 07 00 00 00'),
             ('mode 16 dispatch', '48 83 f8 10'),
+            ('mode 22 dispatch', '48 83 f8 16'),
+            ('again spin: fixture call 15 with zero args, expect -8',
+             'b8 0f 00 00 00 31 ff 31 f6 31 d2 45 31 d2 45 31 c0 45 31 c9 cd 80 48 83 f8 f8'),
             ('zero ABI-info args, invalid return RSP, no normal continuation',
              '31 c0 31 ff 31 f6 31 d2 45 31 d2 45 31 c0 45 31 c9 31 e4 cd 80 0f 0b'),
         ]:
@@ -147,7 +152,7 @@ class ProbeArtifact(unittest.TestCase):
                        ('<Q', self.phoff + 56 + 24, 0x40000200)])
 
     def test_rejects_entry_in_data_outside_image_or_rx_bss(self):
-        for entry in [0, 0x40010000, 0x60000000]:
+        for entry in [0, 0x40020000, 0x60000000]:
             with self.subTest(entry=entry):
                 self.rejected([('<Q', 24, entry)])
         self.rejected([('<Q', self.phoff + 40, self.text['filesz'] + 1),

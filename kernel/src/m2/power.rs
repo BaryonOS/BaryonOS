@@ -6,12 +6,22 @@
 //! in `native-system-power` only init's non-delegable POWER capability can,
 //! and only behind the storage gate in m3/system.rs (ADR-076). The plan never
 //! leaves the kernel. SCI_EN/ACPI-mode switching via SMI_CMD is not performed.
-#[cfg(any(feature = "native-acpi-s5", feature = "native-system-power"))]
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
 use crate::serial;
 use boot_protocol::acpi::PhysicalRead;
-#[cfg(any(feature = "native-acpi-s5", feature = "native-system-power"))]
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
 use core::fmt::Write;
 use core::{arch::asm, ptr};
+#[cfg(feature = "acpi-s5-core")]
+use nieuw_os_acpi_power::parse_reset;
 use nieuw_os_acpi_power::{
     fadt_dsdt_address, parse_s5, AcpiTableSnapshot, Error, S5Plan, TableSnapshot,
 };
@@ -225,9 +235,17 @@ fn extract(
     }
 }
 
-#[cfg(any(feature = "native-acpi-s5", feature = "native-system-power"))]
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
 struct Serial;
-#[cfg(any(feature = "native-acpi-s5", feature = "native-system-power"))]
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
 impl Write for Serial {
     fn write_str(&mut self, text: &str) -> core::fmt::Result {
         serial::write(text.as_bytes());
@@ -258,7 +276,16 @@ pub(crate) fn ready() -> bool {
     matches!(unsafe { *ptr::addr_of!(STATE) }, State::Ready(_))
 }
 
-#[cfg(any(feature = "native-acpi-s5", feature = "native-system-power"))]
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
+// Window-session gate profiles (probe, session route, SMP) keep the debug exit.
+#[cfg_attr(
+    not(any(feature = "native-acpi-s5", feature = "native-system-power")),
+    allow(dead_code)
+)]
 /// Powers off through S5 when the snapshot validated; otherwise reports why
 /// and returns without any port I/O, so the caller's normal exit stays visible.
 /// Callers run with IF=0 on the only CPU, so nothing runs between their
@@ -312,4 +339,53 @@ pub(crate) fn off() {
         // SAFETY: Terminal CPL0 halt with interrupts disabled.
         unsafe { asm!("cli", "hlt", options(nomem, nostack)) };
     }
+}
+
+/// Restarts through the FADT RESET_REG of the discovery snapshot. A missing,
+/// unsupported or rejected register reports why and returns without port I/O,
+/// as does a write without effect, so the caller's S5 power-off follows.
+/// Callers run with IF=0 on the only CPU.
+#[cfg(feature = "acpi-s5-core")]
+// Only the product window session restarts; gate profiles keep the debug exit.
+#[cfg_attr(
+    any(
+        feature = "native-window-session-probe",
+        feature = "native-session-route",
+        feature = "native-smp",
+        feature = "native-hid-input-probe"
+    ),
+    allow(dead_code)
+)]
+pub(crate) fn reset() {
+    // SAFETY: Written once during discovery on this CPU; read-only from here.
+    let fadt = unsafe { &*ptr::addr_of!(FADT) };
+    let length = u32::from_le_bytes([fadt[4], fadt[5], fadt[6], fadt[7]]) as usize;
+    let register = match fadt
+        .get(..length)
+        .ok_or(Error::TableTooLarge)
+        .and_then(parse_reset)
+    {
+        Ok(register) => register,
+        Err(error) => {
+            let _ = writeln!(Serial, "POWER:RESET:REJECTED:{error:?}");
+            return;
+        }
+    };
+    let _ = writeln!(
+        Serial,
+        "POWER:RESET:PORT={:#06x}:VALUE={:#04x}",
+        register.port(),
+        register.value()
+    );
+    serial::write(b"POWER:RESET:WRITE\n");
+    // SAFETY: Port and value are the checksum-validated FADT RESET_REG, a
+    // System-I/O byte register; terminal path, IF=0, single CPU.
+    unsafe {
+        asm!("out dx, al", in("dx") register.port(), in("al") register.value(), options(nomem, nostack, preserves_flags));
+    }
+    // shortcut: a fixed spin, not a calibrated delay; QEMU resets at the write.
+    for _ in 0..1u32 << 24 {
+        core::hint::spin_loop();
+    }
+    serial::write(b"POWER:RESET:NO_EFFECT\n");
 }

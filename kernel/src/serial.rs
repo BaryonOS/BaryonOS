@@ -95,7 +95,11 @@ impl Line {
 
     #[cfg(any(
         all(feature = "native-smp", not(feature = "native-smp-legacy")),
-        feature = "diag-cycle-memory"
+        feature = "diag-cycle-memory",
+        all(
+            feature = "native-window-session",
+            not(feature = "native-hid-input-probe")
+        )
     ))]
     pub fn decimal(&mut self, mut value: u64) -> &mut Self {
         let mut digits = [0u8; 20];
