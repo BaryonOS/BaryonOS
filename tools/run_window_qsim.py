@@ -72,7 +72,8 @@ def validate_serial(text: str) -> dict:
     order += [positions[0], cases[0], frames_at, *end]
     if tuple(lines[-len(SESSION_END):]) != SESSION_END:
         raise ValueError("Session did not end with its own cleanup markers")
-    order.append(len(lines) - len(SESSION_END))
+    # Exactly one session end: job lines after an earlier end cannot hide.
+    order.append(single(SESSION_END[0]))
     if order != sorted(order):
         raise ValueError("Job ended after the session or before its manifest")
     if SERVICES_READY not in lines[:order[-1]]:
@@ -112,13 +113,21 @@ def validate_build(frozen: str) -> dict:
     return manifest
 
 
-def serial(path: Path) -> str:
+def serial(path: Path, *, live: bool = False) -> str:
     if not path.exists():
         return ""
     path = private_path(path, regular=True)
     if path.stat().st_size > SERIAL_LIMIT:
         raise ValueError("Oversized native serial")
-    return path.read_bytes().decode("utf-8", "strict")
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8", "strict")
+    except UnicodeDecodeError as error:
+        # While QEMU still writes, a poll may end inside one character: drop only
+        # that truncated tail. Invalid bytes, and the final read, stay strict.
+        if not live or error.end != len(data) or error.reason != "unexpected end of data":
+            raise
+        return data[:error.start].decode("utf-8", "strict")
 
 
 def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
@@ -166,7 +175,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                                        stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
             control = QmpPipe(process, deadline)
             while True:
-                text = serial(directory / "serial.txt")
+                text = serial(directory / "serial.txt", live=True)
                 if any(word in text for word in FORBIDDEN):
                     raise ValueError("Failure marker before shutdown")
                 lines = text.splitlines()

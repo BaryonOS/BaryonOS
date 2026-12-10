@@ -1,6 +1,7 @@
 """Host checks of the FR-L04 window-session qsim runner oracle; never OS execution."""
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -55,10 +56,13 @@ class WindowQsimOracle(unittest.TestCase):
             runner.validate_serial(transcript(end=["WINDOW:CLEANUP:PASS", "WINDOW:CASE:PASS"]))
 
     def test_job_after_session_end_or_without_ready_services_is_rejected(self):
-        parts = {"cases": [], "cleanup": [], "ready": [runner.SERVICES_READY], "end": list(runner.SESSION_END)}
-        late = transcript(**parts) + "\n".join(list(runner.JOB_CASES)) + "\n"
-        with self.assertRaises(ValueError):
-            runner.validate_serial(late)
+        # Complete job evidence, only placed after the session ended.
+        job = transcript(boot=[], manifest=[], early=[], ready=[], end=[]).splitlines()
+        with self.assertRaisesRegex(ValueError, "Session did not end"):
+            runner.validate_serial(transcript(fields=[], cases=[], cleanup=[], end=[*runner.SESSION_END, *job]))
+        with self.assertRaisesRegex(ValueError, "exactly once: WINDOW:CLEANUP:PASS"):
+            runner.validate_serial(transcript(fields=[], cases=[], cleanup=[],
+                                              end=[*runner.SESSION_END, *job, *runner.SESSION_END]))
         with self.assertRaises(ValueError):
             runner.validate_serial(transcript(ready=[]))
 
@@ -86,7 +90,20 @@ class WindowQsimOracle(unittest.TestCase):
                 number("QSIMJOB:CLIENT_PID:", 10), number("QSIMJOB:SERVICE_MAX_WORK:", 1),
                 number("QSIMJOB:SERVICE_PEAK_ARENA:", 1), number("QSIMJOB:JOB_TICKS:", 1)]]))
 
-    def test_profile_builds_with_the_product_window_users_and_desktop_loader(self):
+    def test_live_serial_poll_tolerates_only_a_truncated_final_character(self):
+        build_dir = Path(__file__).resolve().parents[2] / "build"
+        build_dir.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build_dir) as folder:
+            path = Path(folder) / "serial.txt"
+            path.write_bytes("M1:PASS\n".encode() + "\u2713".encode()[:2])
+            self.assertEqual(runner.serial(path, live=True), "M1:PASS\n")
+            with self.assertRaises(UnicodeDecodeError):
+                runner.serial(path)
+            path.write_bytes(b"M1:\xffPASS\n")
+            with self.assertRaises(UnicodeDecodeError):
+                runner.serial(path, live=True)
+
+    def test_profile_is_in_the_window_and_kernel_feature_lists(self):
         self.assertIn(runner.FEATURE, build.WINDOW_FEATURES)
         self.assertIn(runner.FEATURE, build.KERNEL_FEATURES)
 
