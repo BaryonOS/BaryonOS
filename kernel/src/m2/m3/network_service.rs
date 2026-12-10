@@ -34,6 +34,10 @@ const HELPER: bool = cfg!(feature = "test-net-service-helper");
 /// with no handle (`AI_HANDLES`); its own endpoint carries no network or launch
 /// authority. It tries direct NIC access, delegation over forged IPC handles and a spawn.
 const AI_DENY: bool = cfg!(feature = "test-net-service-ai-deny");
+/// L01 R8b red control: the persona also holds one real SEND alias to the
+/// service, numerically equal to a forged value, and ignores every result. Only
+/// the kernel fence (`AI_SERVICE_EFFECT`) may stop the run.
+const AI_LEAK: bool = cfg!(feature = "test-net-service-ai-deny-leak");
 /// Refused 0x70/0x72 calls: six forged handles on receive, one forged send and
 /// a send plus a receive on the persona's own (non-network) endpoint.
 pub(super) const AI_NET_ATTEMPTS: u64 = 9;
@@ -43,6 +47,7 @@ const AI_IPC_ATTEMPTS: u64 = 6;
 const AI_SPAWN_ATTEMPTS: u64 = 7;
 /// Service words that must still be zero when the persona has exited: wire
 /// TX/RX (416/424) and every request, rejection, owner and backend counter.
+#[cfg(feature = "test-net-service-ai-deny")]
 const AI_FENCE: [u64; 11] = [416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496];
 const BASELINE: bool = cfg!(feature = "test-net-service-baseline");
 const DEVICE_RESET: bool = cfg!(feature = "test-net-service-device-reset");
@@ -58,6 +63,9 @@ struct Evidence {
     revoke_requested: u64,
     helper_released: u64,
     ai_released: u64,
+    /// L01 R8b: the six distinct forged handle values given to the persona.
+    #[cfg(feature = "test-net-service-ai-deny")]
+    ai_forged: [u64; 6],
     exhaustion_released: u64,
     sweep_settle: u64,
     sweep_pre_released: u64,
@@ -80,6 +88,8 @@ static mut EVIDENCE: Evidence = Evidence {
     revoke_requested: 0,
     helper_released: 0,
     ai_released: 0,
+    #[cfg(feature = "test-net-service-ai-deny")]
+    ai_forged: [0; 6],
     exhaustion_released: 0,
     sweep_settle: 0,
     sweep_pre_released: 0,
@@ -214,15 +224,21 @@ pub(super) fn manifest(s: &mut State) {
     let ai = AI_DENY.then_some(s.processes[3].pid);
     if let Some(pid) = ai {
         e.register(pid).unwrap();
-        for (at, value) in [(32, u64::from_le_bytes(*b"NETAI001")), (40, EPOCH)] {
+        for (at, value) in [
+            (32, u64::from_le_bytes(*b"NETAI001")),
+            (40, EPOCH),
+            (104, u64::from(AI_LEAK)),
+        ] {
             put(s, 3, at, value);
         }
     }
-    let mut forged = [0; 6];
+    let mut leak_alias = 0;
     let network = e.create_network(service).unwrap();
     let key = e.check_network(service, network).unwrap();
     network::bind(service, network, key);
     let entropy = e.create_entropy(service).unwrap();
+    // Live handle values in the service's and both apps' tables.
+    let mut live = [network, entropy, 0, 0, 0, 0, 0, 0, 0, 0];
     for (at, value) in [
         (32, u64::from_le_bytes(*b"NETSVC01")),
         (40, EPOCH),
@@ -241,7 +257,8 @@ pub(super) fn manifest(s: &mut State) {
         let slot = index + 1;
         // The optional alias exists only in this negative fixture. The helper
         // is not in the service's app registry and receives no reply endpoint.
-        let (ingress, send, alias) = channel(e, service, app, helper);
+        let alias_to = if AI_LEAK && index == 0 { ai } else { helper };
+        let (ingress, send, alias) = channel(e, service, app, alias_to);
         let (reply, response, _) = channel(e, app, service, None);
         if let Some(pid) = helper {
             put(s, 3, 48 + index as u64 * 8, alias);
@@ -259,9 +276,9 @@ pub(super) fn manifest(s: &mut State) {
             evidence().slot_handles[index] = (ingress, response);
         }
         if index == 0 {
-            // Exact numeric values of live handles in other processes' tables.
-            forged = [network, entropy, send, reply, ingress, response];
+            leak_alias = alias;
         }
+        live[2 + index * 4..6 + index * 4].copy_from_slice(&[send, reply, ingress, response]);
         let at = 56 + index as u64 * 24;
         for (offset, value) in [(at, ingress), (at + 8, response), (at + 16, app)] {
             put(s, 0, offset, value);
@@ -318,6 +335,22 @@ pub(super) fn manifest(s: &mut State) {
     }
     if let Some(pid) = ai {
         // Numbers only: a value from another process's table is no authority.
+        // Values repeat across tables (slot | generation << 32), so take the
+        // first six distinct ones: NIC, entropy, then app A's and B's routes.
+        let mut forged = [0; 6];
+        let mut count = 0;
+        for value in live {
+            if count < 6 && !forged[..count].contains(&value) {
+                forged[count] = value;
+                count += 1;
+            }
+        }
+        require(count == 6, b"AI_FORGED_DISTINCT");
+        require(!AI_LEAK || forged.contains(&leak_alias), b"AI_LEAK_ALIAS");
+        #[cfg(feature = "test-net-service-ai-deny")]
+        {
+            evidence().ai_forged = forged;
+        }
         for (index, value) in forged.into_iter().enumerate() {
             put(s, 3, 48 + index as u64 * 8, value);
             require(
@@ -331,7 +364,7 @@ pub(super) fn manifest(s: &mut State) {
             );
         }
         require(
-            e.process_usage(pid).map(|usage| usage.handles) == Ok(0),
+            e.process_usage(pid).map(|usage| usage.handles) == Ok(usize::from(AI_LEAK)),
             b"AI_HANDLES",
         );
     }
@@ -904,6 +937,9 @@ fn ai_fence(s: &mut State) {
     print_number(b"NETSVC:AI_NET_DENIED:", denied);
     print_number(b"NETSVC:AI_SPAWN_DENIED:", spawn_denied);
     print_number(b"NETSVC:AI_QUEUED:", queued);
+    for (index, value) in evidence().ai_forged.into_iter().enumerate() {
+        print_field(b"NETSVC:AI_FORGED:", index as u64, value);
+    }
     require(submitted == 0, b"AI_WIRE_TX");
     require(denied == AI_NET_ATTEMPTS, b"AI_NET_DENIED");
     require(spawn_denied == AI_SPAWN_ATTEMPTS, b"AI_SPAWN_DENIED");

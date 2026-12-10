@@ -55,6 +55,8 @@ class NativeTpmTranscriptTests(unittest.TestCase):
                       "TPMCRB:ANCHOR_RESULT:00000000000000000003"]
             if case in probe.ANCHOR_AMBIGUOUS_CASES:
                 extra.insert(0, probe.ANCHOR_UNKNOWN)
+            if case in probe.ANCHOR_REVOKE_CASES:
+                extra.insert(0, probe.ANCHOR_REVOKED)
         extra += (["TPMCRB:RELEASED:PASS", "TPMCRB:PASS"] if case != "absent"
                   else ["TPMCRB:ABSENT:PASS"])
         return text + "\n".join(extra + [f"TPMCRB:{k}:{v:020d}" for k, v in values.items()]) + "\n"
@@ -98,6 +100,28 @@ class NativeTpmTranscriptTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             probe.evaluate(probe.ANCHOR_UNKNOWN + "\n" + extend, "anchor-extend")
 
+    def test_revocation_requires_one_injected_close_one_service_and_no_delivery(self):
+        good = self.transcript("anchor-revoke")
+        self.assertEqual(probe.FEATURES["anchor-revoke"], "test-tpm-s7-anchor-revoke")
+        result = probe.evaluate(good, "anchor-revoke")
+        self.assertEqual((result["ANCHOR_RESULT"], result["ANCHOR_SERVED"]), (5, 1))
+        for bad in (
+            good.replace(probe.ANCHOR_REVOKED + "\n", ""),
+            good.replace(probe.ANCHOR_REVOKED, probe.ANCHOR_REVOKED + "\n" + probe.ANCHOR_REVOKED),
+            probe.ANCHOR_UNKNOWN + "\n" + good,
+            # A delivered status (Unavailable) instead of the closed-handle refusal.
+            good.replace("TPMCRB:ANCHOR_RESULT:00000000000000000005",
+                         "TPMCRB:ANCHOR_RESULT:00000000000000000001"),
+            good.replace("TPMCRB:ANCHOR_SERVED:00000000000000000001",
+                         "TPMCRB:ANCHOR_SERVED:00000000000000000000"),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                probe.evaluate(bad, "anchor-revoke")
+        # The revocation marker is fault-injection evidence only.
+        for case in ("anchor-extend", "anchor-ambiguous", "normal"):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                probe.evaluate(probe.ANCHOR_REVOKED + "\n" + self.transcript(case), case)
+
     def test_extend_state_accepts_only_one_domain_zero_chain_step(self):
         seeded = {"anchor": {"attributes": tpm_seed.ATTR_ANCHOR | tpm_seed.WRITTEN,
                              "name": "frozen-name",
@@ -108,9 +132,12 @@ class NativeTpmTranscriptTests(unittest.TestCase):
         probe.check_state("anchor-extend", 0, {"seeded": seeded, "after": advanced})
         probe.check_state("anchor-conflict", 0, {"seeded": seeded, "after": seeded})
         probe.check_state("anchor-ambiguous", 0, {"seeded": seeded, "after": advanced})
+        # A revoked extend never reaches the TPM: the chain must not move.
+        probe.check_state("anchor-revoke", 0, {"seeded": seeded, "after": seeded})
         twice = seeded | {"anchor": seeded["anchor"] | {"sha256": hashlib.sha256(
             hashlib.sha256(tpm_seed.ANCHOR_NEXT + tpm_seed.ANCHOR_EVENT).digest()).hexdigest()}}
-        for case, after in (("anchor-ambiguous", seeded), ("anchor-ambiguous", twice),
+        for case, after in (("anchor-revoke", advanced), ("anchor-revoke", twice),
+                            ("anchor-ambiguous", seeded), ("anchor-ambiguous", twice),
                             ("anchor-extend", seeded),
                             ("anchor-extend", advanced | {"hauth": {"rc": 0}}),
                             ("anchor-conflict", advanced)):
@@ -536,7 +563,9 @@ class TpmSeedTests(unittest.TestCase):
         for name, permanent, hauth, lrec in (("hauth-defined", 0, "NAME_HAUTH", None),
                                              ("hauth-written", 0, "NAME_HAUTH_WRITTEN", None),
                                              ("lrec-written", 0, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
-                                             ("lockout-cut", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN")):
+                                             ("lockout-cut", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
+                                             # Publicly identical to lockout-cut: only PolicySecret tells them apart.
+                                             ("foreign-planted", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN")):
             with self.subTest(name=name):
                 directory = self.directory / name
                 (directory / "state").mkdir(parents=True)

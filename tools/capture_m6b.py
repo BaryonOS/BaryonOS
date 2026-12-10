@@ -9,6 +9,7 @@ import tempfile
 from common import ROOT, BUILD, environment, save_json, sha256, source_hash
 from capture_m6 import inside_run, read_json, raw_checks
 from capture_gate import _replace_archive
+from evidence_paths import report as scrub_report, scrub_tree
 from m6b_disk import Volume, synthetic_initial, verify_volume
 from run_m6b import BOOT, CUTS, FAILURES, WINDOWS_CRASH_EXIT, normal_success, unique_markers
 from run import is_success
@@ -214,6 +215,8 @@ def capture(destination=None):
         save_json(staged/'capture.json',dict(passed=True,source_sha256=frozen,groups=len(groups),
             vm_invocations=len(runs),scope='Raw output, exit, image, hash, exact coverage and recovery links rechecked.',
             files={p.name:sha256(p) for p in staged.iterdir() if p.is_file()}))
+        # Publish without host paths (#713); the raw run directories stay local.
+        print(scrub_report(scrub_tree(staged)))
         _replace_archive(staged,destination)
     print(f'M6b capture passed: {len(groups)} groups, {len(runs)} distinct actual VM runs')
 

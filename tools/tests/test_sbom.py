@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Host tests for tools/sbom.py on a fixture repository and on this checkout; no build or QEMU."""
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from common import ROOT  # noqa: E402
+from sbom import SbomError, build  # noqa: E402
+
+A = "a" * 64
+B = "b" * 64
+CRATES_IO = 'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+
+
+def lock(*packages: str) -> str:
+    return "version = 4\n" + "".join(f"\n[[package]]\n{p}" for p in packages)
+
+
+def reg(name: str, version: str, digest: str) -> str:
+    return f'name = "{name}"\nversion = "{version}"\n{CRATES_IO}checksum = "{digest}"\n'
+
+
+class Fixture(unittest.TestCase):
+    def repo(self, files: dict[str, str]) -> Path:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for path, text in files.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text, encoding="utf-8")
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        self.commit(root)
+        return root
+
+    @staticmethod
+    def commit(root: Path) -> str:
+        git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+               "-c", "commit.gpgsign=false"]
+        subprocess.run([*git, "add", "."], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "fixture"], check=True)
+        return subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+    def test_components_dedupe_licences_and_vendor(self):
+        vendor = "svc/vendor/hmac-0.13.0/"
+        root = self.repo({
+            "Cargo.lock": lock(reg("cc", "1.0.0", A), 'name = "kernel"\nversion = "0.1.0"\n'),
+            "svc/Cargo.lock": lock(reg("cc", "1.0.0", A), reg("zz", "2.0.0", B)),
+            vendor + "Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT OR Apache-2.0"\n',
+            vendor + "Cargo.lock": lock(reg("upstream-only", "9.9.9", A)),
+            vendor + "src/lib.rs": "// patched\n",
+            "svc/vendor/upstream/hmac-0.13.0.crate": "upstream archive\n",
+        })
+        sbom = build(root)
+        refs = [c["bom-ref"] for c in sbom["components"]]
+        self.assertEqual(refs, ["pkg:cargo/cc@1.0.0", "pkg:cargo/zz@2.0.0", "vendored:svc/vendor/hmac-0.13.0"])
+        cc = sbom["components"][0]
+        self.assertEqual(cc["hashes"], [{"alg": "SHA-256", "content": A}])
+        self.assertEqual([p["value"] for p in cc["properties"] if p["name"] == "baryon:lockfile"],
+                         ["Cargo.lock", "svc/Cargo.lock"])
+        self.assertNotIn("licenses", cc)
+        hmac = sbom["components"][2]
+        self.assertEqual(hmac["licenses"], [{"expression": "MIT OR Apache-2.0"}])
+        # Patched code carries no upstream purl; the upstream release is its ancestor.
+        self.assertNotIn("purl", hmac)
+        upstream = hashlib.sha256(b"upstream archive\n").hexdigest()
+        self.assertEqual(hmac["pedigree"]["ancestors"], [{
+            "type": "library", "name": "hmac", "version": "0.13.0", "purl": "pkg:cargo/hmac@0.13.0",
+            "hashes": [{"alg": "SHA-256", "content": upstream}]}])
+        props = {p["name"]: p["value"] for p in sbom["metadata"]["properties"]}
+        self.assertEqual((props["baryon:lockfiles"], props["baryon:first-party-crates"]), ("2", "1"))
+        head = sbom["metadata"]["component"]["version"]
+        # The recorded commit binds the bytes: a working-tree edit changes nothing, a commit does.
+        before = hmac["hashes"][0]["content"]
+        (root / vendor / "src/lib.rs").write_text("// patched again\n", encoding="utf-8")
+        self.assertEqual(build(root), sbom)
+        after = self.commit(root)
+        moved = build(root)
+        self.assertEqual(moved["metadata"]["component"]["version"], after)
+        self.assertNotEqual(moved["components"][2]["hashes"][0]["content"], before)
+        self.assertEqual(build(root, source_commit=head), sbom)
+
+    def test_vendored_path_package_is_not_first_party(self):
+        root = self.repo({
+            "Cargo.lock": lock('name = "app"\nversion = "0.1.0"\n', 'name = "hmac"\nversion = "0.13.0"\n'),
+            "v/vendor/hmac-0.13.0/Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT"\n',
+            "v/vendor/upstream/hmac-0.13.0.crate": "x\n",
+        })
+        props = {p["name"]: p["value"] for p in build(root)["metadata"]["properties"]}
+        self.assertEqual(props["baryon:first-party-crates"], "1")
+
+    def test_rejects_unfaithful_records(self):
+        cases = {
+            "checksum differs": {"Cargo.lock": lock(reg("cc", "1.0.0", A)), "b/Cargo.lock": lock(reg("cc", "1.0.0", B))},
+            "malformed checksum": {"Cargo.lock": lock(reg("cc", "1.0.0", "A" * 64))},
+            "unsupported source": {"Cargo.lock": lock('name = "g"\nversion = "1.0.0"\nsource = "git+https://x/y#abc"\n')},
+            "expected 4": {"Cargo.lock": "version = 3\n"},
+            "needs package name": {"Cargo.lock": lock(), "v/vendor/x/Cargo.toml": '[package]\nname = "x"\nversion = "1.0.0"\n'},
+            "no tracked Cargo.lock": {"README": "x\n"},
+            "no upstream archive": {"Cargo.lock": lock(),
+                                    "v/vendor/x/Cargo.toml": '[package]\nname = "x"\nversion = "1.0.0"\nlicense = "MIT"\n'},
+        }
+        for message, files in cases.items():
+            with self.subTest(message), self.assertRaisesRegex(SbomError, message):
+                build(self.repo(files))
+        with self.assertRaisesRegex(SbomError, "unknown revision"):
+            build(self.repo({"Cargo.lock": lock()}), source_commit="no-such-revision")
+
+
+class Checkout(unittest.TestCase):
+    def test_this_checkout_is_complete_and_deterministic(self):
+        first = build(ROOT)
+        self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(build(ROOT), sort_keys=True))
+        vendored = [c for c in first["components"] if c["bom-ref"].startswith("vendored:")]
+        self.assertGreaterEqual(len(vendored), 3)
+        self.assertTrue(all(c.get("licenses") and c["pedigree"]["ancestors"] and "purl" not in c for c in vendored))
+        registry = [c for c in first["components"] if c["bom-ref"].startswith("pkg:cargo/")]
+        self.assertGreater(len(registry), 100)
+
+
+if __name__ == "__main__":
+    unittest.main()

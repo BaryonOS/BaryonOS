@@ -70,6 +70,22 @@ pub fn check_manifest(entries: &[(u64, Role)]) -> Result<(), ArtifactError> {
     Ok(())
 }
 
+/// L01 R7 (design section 4.7, D2): refuse a manifest in which a `Map` or
+/// `Verify` principal also holds a network client slot. `networked` lists the
+/// principals that do. The consumer and the verifier stay offline; only a
+/// `Fill` principal (the downloader) may hold a network slot. It reuses
+/// `Exclusive`: network egress is one more authority that MAP and VERIFY
+/// never share. Callers run [`check_manifest`] as well.
+pub fn check_offline(entries: &[(u64, Role)], networked: &[u64]) -> Result<(), ArtifactError> {
+    if entries
+        .iter()
+        .any(|(principal, role)| *role != Role::Fill && networked.contains(principal))
+    {
+        return Err(ArtifactError::Exclusive);
+    }
+    Ok(())
+}
+
 /// What a verdict, a read or a link is bound to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Binding {
@@ -1119,6 +1135,28 @@ mod tests {
         assert_eq!(check_manifest(&all), Err(ArtifactError::Exclusive));
         assert_eq!(
             check_manifest(&[(7, Fill), (7, Fill)]),
+            Err(ArtifactError::Exclusive)
+        );
+    }
+
+    // L01 R7 D2: MAP and VERIFY principals never hold a network slot; the
+    // FILL principal (the downloader) may; unrelated networked principals pass.
+    #[test]
+    fn manifest_keeps_map_and_verify_offline() {
+        use Role::{Fill, Map, Verify};
+        let manifest = [(0, Verify), (1, Map), (3, Fill)];
+        assert_eq!(check_offline(&manifest, &[]), Ok(()));
+        assert_eq!(check_offline(&manifest, &[3]), Ok(()));
+        assert_eq!(check_offline(&manifest, &[2, 4]), Ok(()));
+        assert_eq!(check_offline(&[], &[0, 1]), Ok(()));
+        for networked in [[0], [1]] {
+            assert_eq!(
+                check_offline(&manifest, &networked),
+                Err(ArtifactError::Exclusive)
+            );
+        }
+        assert_eq!(
+            check_offline(&manifest, &[3, 1]),
             Err(ArtifactError::Exclusive)
         );
     }

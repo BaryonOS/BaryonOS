@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 FEATURE = "test-h03-audio-bootstrap"
 IPC_FEATURE = "test-h03-audio-ipc"
 FULL_FEATURE = "test-h03-audio-full"
-H03_FEATURES = {FEATURE, IPC_FEATURE, FULL_FEATURE}
+RIGHT_FEATURE = "test-h03-audio-right"
+H03_FEATURES = {FEATURE, IPC_FEATURE, FULL_FEATURE, RIGHT_FEATURE}
 sys.path.insert(0, str(ROOT / "tools"))
 
 
@@ -21,6 +22,7 @@ class H03BootstrapIsolationTests(unittest.TestCase):
         self.assertEqual(features[FEATURE], ["native-sdk-app"])
         self.assertEqual(features[IPC_FEATURE], [FEATURE])
         self.assertEqual(features[FULL_FEATURE], [IPC_FEATURE])
+        self.assertEqual(features[RIGHT_FEATURE], [IPC_FEATURE])
 
         def reaches_h03(name: str, seen: set[str]) -> bool:
             if name == FEATURE:

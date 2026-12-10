@@ -193,8 +193,14 @@ def validate_guest(report: dict, bound: dict, frozen: str, machine: str, qemu: s
 
 
 def check_guest_run(report: dict, bound: dict, frozen: str, machine: str, qemu: str, build: Path,
-                    required: tuple[str, ...], memory_mib: int = 256) -> None:
-    """Exit, command, snapshot and serial-artifact binding shared with run_ai_job."""
+                    required: tuple[str, ...], memory_mib: int = 256, artifact_image: bool = False) -> None:
+    """Exit, command, snapshot and serial-artifact binding shared with run_ai_job.
+
+    With ``artifact_image`` (L01 R3c load profile) run.py pins the run directory
+    and the read-only TEST image as descriptors, so the command names
+    ``/proc/self/fd/<n>`` paths and appends the image drive; run.py's own
+    binding flags must then all hold.
+    """
     if (type(report.get("raw_qemu_exit")) is not int or report["raw_qemu_exit"] != 33
             or report.get("timed_out") is not False or report.get("passed") is not True
             or report.get("expected_exit") != 33 or report.get("artifact_binding_passed") is not True
@@ -205,11 +211,27 @@ def check_guest_run(report: dict, bound: dict, frozen: str, machine: str, qemu: 
     if not directory.is_relative_to((build / "run").resolve()) or not directory.is_relative_to(ROOT):
         raise ValueError("VM evidence escaped its private build root")
     relative = directory.relative_to(ROOT).as_posix()
+    image_args: list[str] = []
+    if artifact_image:
+        command = report.get("command")
+        fds = [re.fullmatch(r"if=pflash,unit=0,format=raw,readonly=on,file=/proc/self/fd/([0-9]+)/OVMF_CODE\.fd", arg)
+               for arg in command] if isinstance(command, list) and all(isinstance(a, str) for a in command) else []
+        images = [re.fullmatch(r"if=none,id=artifact-test,format=raw,readonly=on,file=/proc/self/fd/([0-9]+)", arg)
+                  for arg in command] if fds else []
+        fds, images = [m.group(1) for m in fds if m], [m.group(1) for m in images if m]
+        if (len(fds) != 1 or len(images) != 1 or fds[0] == images[0]
+                or not all(report.get(flag) is True for flag in (
+                    "artifact_image_readonly", "artifact_image_path_bound", "artifact_run_directory_bound"))):
+            raise ValueError("Read-only artifact image or pinned run directory not bound")
+        relative = f"/proc/self/fd/{fds[0]}"
+        image_args = ["-drive", f"if=none,id=artifact-test,format=raw,readonly=on,file=/proc/self/fd/{images[0]}",
+                      "-device", "virtio-blk-pci,drive=artifact-test,id=artifactblk,addr=0x5,disable-legacy=on,"
+                      "num-queues=1,queue-size=8,serial=NOS-ARTIFACT-TEST"]
     expected_command = [qemu, "-machine", machine, "-accel", "tcg,thread=single", "-cpu", "qemu64", "-smp", "1", "-m", f"{memory_mib}M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
         "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={relative}/OVMF_CODE.fd",
         "-drive", f"if=pflash,unit=1,format=raw,file={relative}/OVMF_VARS.fd",
         "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{relative}/esp",
-        "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"]
+        "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"] + image_args
     if (Path(qemu).parent / "share").is_dir():
         expected_command += ["-L", str(Path(qemu).parent / "share")]
     if (report.get("command") != expected_command
