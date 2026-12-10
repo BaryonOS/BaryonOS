@@ -70,10 +70,13 @@ under the existing T5f-1 read-only grant and written only by init.
    - Each record of a new set is one ordinary COMMIT into a free slot (a new
      object, so no copy-on-write chunk; 8 of 12 chunks in use once the set is
      complete). `O2STATE01` is written last and is the publication marker. It
-     carries the content checksums (`content_sum`, reported by STAT) of the
-     other three records of its set and `d1_revision` (below).
+     carries SHA-256 digests over the exact encoded bytes of `O2SEAL02`,
+     `O2APPR01` and `O2RCV01` of the same slot set (3 x 32 bytes; format
+     fixed by B, PR 1085) and `d1_revision` (below). Init computes and checks
+     the digests; the volume still does no cryptography. They give integrity
+     and completeness only; authenticity stays with AEAD and the TPM policy.
    - A set is complete only if its `O2STATE01` exists and the three other
-     slots hold exactly the recorded checksums. An incomplete set is never
+     slots hold records whose digests all match. An incomplete set is never
      used: before anything else, a boot or a new rotation deletes it (one
      TRANSACT of at most 4 `SUB_DELETE`s). A crash during staging therefore
      leaves the previous complete set in force.
@@ -166,7 +169,7 @@ under the existing T5f-1 read-only grant and written only by init.
 | Write to domain 2 before T5f-2 | refused (read-only grant) |
 | Domain 0 full, then re-seal commit to domain 2 | succeeds (reserved chunks) |
 | Crash while staging a new set (before or after some records, before `O2STATE01`) | previous complete set stays current; the incomplete set is deleted before any other domain-2 write |
-| `O2STATE01` present but another slot's checksum differs | set incomplete, never used, deleted |
+| `O2STATE01` present but another record's digest differs | set incomplete, never used, deleted |
 | Crash after the PURGE (step 3), before promotion | object revision moved, content revision unchanged; the new set is selected and step 4 resumes |
 | Domain-1 export committed, then META on the key-state object | content revision unchanged; selection unchanged |
 | Existing two-domain volume under a domain-2 build | mounts as before, O2 unavailable |
