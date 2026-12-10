@@ -47,38 +47,26 @@ and pull requests. Newer ADRs and live evidence take precedence over it.
 
 ## Current cycle
 
-Checkpoint **2026-11-27T21:32:54Z**. [HANDOFF N on
-#529](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7228304319)
-carries the branch, worktree and log locations. Check #529 for later updates. N01 remains accepted. N02, N03
-and N04 remain open at 43/100.
+Checkpoint **2026-12-09**. The latest [HANDOFF N on
+#529](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7549813319)
+carries open pull requests and their order; check #529 for later updates.
+Score 46/100. N01 and N02 are accepted; N03 and N04 remain open with the items
+listed in `docs/progress.json`.
 
-- **N02.** The clean published branch
-  [`codex/n02-slirp-timeout-20261127`](https://github.com/BaryonOS/BaryonOS/commit/d9ec9616bfbae9033a9ebf9ff5bc15d8ae4f9c3d)
-  implements ring-3 mode 8 and a loopback-only network namespace containing libslirp,
-  DNS and HTTP controls. Host oracle/DHCP suites, formatting, target Clippy and
-  namespace checks passed. Existing libslirp and N01 controls passed at raw QEMU exit
-  33. The [N02
-  checkpoint](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7227579418)
-  records the evidence. N has added the [build selector](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7228526798)
-  under CI's scoped assignment. Native mode 8 still requires the [K kernel
-  fixture](https://github.com/BaryonOS/BaryonOS/issues/614#issuecomment-7228025405).
-- **N03.** [B1
-  preflight](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7227862853)
-  records ML-KEM validation against NIST vectors, strict Ed25519 and portable target
-  compilation. A scratch host TLS oracle exercised the strict verifier for both the
-  certificate and CertificateVerify. Native provider integration, native handshake,
-  trusted calendar and independent security review remain open.
-- **N04.** The extend-chain host model and two-slot torn-write recovery landed in
-  #575 and #584. B's open [#649](https://github.com/BaryonOS/BaryonOS/pull/649)
-  carries the S7 host foundation. The independent [network regression
-  review](https://github.com/BaryonOS/BaryonOS/pull/649#issuecomment-7227967069)
-  covers head `c680505e` and eleven native QEMU network cases. Native S7 still needs
-  the authorized TEST grant, authenticated loader binding, TPM compare/read-back and
-  source-bound swtpm evidence. The [U13c
-  decision](https://github.com/BaryonOS/BaryonOS/issues/529#issuecomment-7227825311)
-  authorizes staging the signed TEST record at a second path and promotion after both
-  accepted-serial copies advance. Decision 5A stays in force pending joint native 5B
-  acceptance. The store model assumes a single writer.
+- **N02.** Accepted by the PR guard on hosted native evidence (boxes 1–7 of
+  `GOLF N02` on #667; `docs/verification/n02-acceptance-20261203/`). The
+  earlier wait on a K fixture for mode 8 ended with #662. A physical NIC stays
+  in H scope; DNS over TCP and IPv6 are not claimed.
+- **NET1 (IPv6, R75).** Address contract (#925) and RA/SLAAC host slice (#901)
+  landed; the codec with the family byte (#935) follows #938.
+- **N03.** The TLS1 host service slice (#946) is under review. The native TLS1
+  slice follows K's conditions K1–K4; native handshake, entropy lease, trusted
+  calendar time, P3 peer verification and negatives remain open.
+- **N04.** Item 5 (UDP port sweep) is covered by #953. Item 4 has its host
+  broker core in #956 (helper subgrants, ADR-NET-ISSUER-20261125 decision 2A);
+  the native helper route remains. Item 1 (native S5) waits on B's native S7;
+  items 2 and 3 remain native. Decision 5A stays in force pending joint native
+  5B acceptance.
 
 ## Lessons
 
@@ -101,13 +89,10 @@ and N04 remain open at 43/100.
 
 ## Next executable task
 
-1. Start N04 S5 when B publishes the native S7 interface and TEST/QEMU/swtpm proof.
-  Verify the domain-0 grant, instance and extend budget, and B02 protected-slot route
-  before binding the separate policy process. Preserve broker authority and exercise
-  the condition 9 cold, torn-write, replay and lost-reply cases.
-2. If K releases the N02 fixture first, integrate the exact K and N commits, verify
-   mode 8 and the unchanged controls, then open one N PR with source-bound evidence.
-   Physical NIC, router and authorized internet acceptance remain open.
-3. Review H04's in-flight TX amendment when H releases it. Preserve the distinct
-  completion mapping to `Completed` and its counter. H owns the driver and kernel
-  implementation.
+1. Land the open N pull requests in the order of the latest HANDOFF N.
+2. N04 item 4 native: a helper process using an attenuated subgrant through
+   the network service, with descendant revocation observed natively.
+3. Start N04 S5 when B publishes the native S7 interface and TEST/QEMU/swtpm
+   proof; exercise the condition 9 cold, torn-write, replay and lost-reply
+   cases.
+4. N03 native TLS1 slice under K1–K4 after #946.

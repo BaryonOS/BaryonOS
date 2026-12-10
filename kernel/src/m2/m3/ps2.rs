@@ -84,6 +84,8 @@ pub fn counts() -> [u64; 5] {
     let r = runtime();
     [r.started, r.ready, r.samples, r.denied, r.discarded]
 }
+#[cfg(feature = "session-xhci-hid")]
+const HID_RECORD: usize = 9;
 fn error(f: Fault) -> i64 {
     match f {
         Fault::Busy => -8,
@@ -180,6 +182,24 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             out[..SIZE].copy_from_slice(&bytes);
             m4::write_plan(&output, &out);
             Ok(SIZE as u64)
+        }
+        // Raw USB boot report for the same input owner: [tag, 8 report bytes],
+        // tag 1 = keyboard (8 B), 2 = mouse (3 B, zero padded). No decoding here.
+        #[cfg(feature = "session-xhci-hid")]
+        0x85 => {
+            if a[2] != HID_RECORD as u64 || a[3..].iter().any(|n| *n != 0) {
+                return Err(-1);
+            }
+            if runtime().owner != Some((pid, key)) {
+                return Err(-5);
+            }
+            let output = m4::plan(s, slot, a[1], HID_RECORD as u64, true).map_err(|_| -3)?;
+            let (tag, report) = crate::m2::xhci::session_poll().ok_or(-8)?;
+            let mut out = [0; 320];
+            out[0] = tag;
+            out[1..HID_RECORD].copy_from_slice(&report);
+            m4::write_plan(&output, &out);
+            Ok(HID_RECORD as u64)
         }
         _ => Err(-2),
     }

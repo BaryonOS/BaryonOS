@@ -174,6 +174,45 @@ It adds no new requirement and removes none.
 - The visible product name is exactly "Baryon OS". Technical identifiers,
   historical evidence and the verbatim assignment below keep their wording.
 
+<a id="integrated-candidate-coverage"></a>
+## Integrated candidate coverage
+
+The integrated candidate is an internal integration step towards the delivery of Friday 11 December 2026. It does not narrow the agreed scope. That delivery remains the full agreed native BaryonOS test release with the Orbitaal UI/UX (project-owner decision, [#530 c7552269687](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7552269687)). The table records what the candidate image does today and accepts no matrix row: every FR row below stays `open`. Rows marked *missing* are required for the delivery; they are not optional or deferred.
+
+### Candidate 2 (2026-12-09)
+
+| Field | Value |
+|---|---|
+| Source | main `7db521a8d037ab8de1b626e7a7d65288c1dda450`; source fingerprint v3 `23591a9a0d942302a2bb1ed290a3f96a17b30e245306b8994a1d9dd43f705f0e` |
+| Profile | `python3 -B tools/build.py --kernel-feature native-window-session` (loader `desktop-mode`, 1280×720, 100 %), exit 0. This profile builds the `sdk/examples/window-session` compositor with the trusted shell, taskbar and apps ([U, #530 c7552216234](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7552216234)). Candidate 1 (`native-system-session-preview`, main `5c37df3d`) built the older `ui/native` path and is superseded. |
+| Image | `esp/kernel.elf` `4fe667e56283de2cf05d30f91b499878ea0fff4445f8aeaf2b088335cd8e67a2`; `esp/EFI/BOOT/BOOTX64.EFI` `fd2b0527363b2d0174791354a5fc3937bcb79f04cb76204cc32ba41600460263` |
+| Package | `tools/package_windows_qemu.py` without changes, exit 0. ZIP `fe3957f70fce8bed64d2fae978d9c70903de5f82ad100b3d91a18b78be186db1`. Firmware: distribution packages `ovmf` 2025.11-3ubuntu7.4 and `seabios` 1.17.0-1ubuntu1. The bundle manifest classifies the session as `public-workspace-research` with `authentication_integrated: false`. |
+| Interactive walk | Contents of the extracted ZIP, booted with the launcher's QEMU arguments on a Linux host. Differences from the Windows launcher: KVM instead of WHPX or TCG, and no display plus a QMP socket instead of SDL. Input went through QMP keyboard and relative-pointer events; screenshots came from QMP `screendump`. First frame `af3fc48c0c75f78c68840f24235f3c801b094f614d676dc25d1d776c75362dc4` (PPM). The Windows launcher itself was not run. |
+| Scripted native route | The runner accepts only the fault-injecting probe image, so the same source was built as `native-window-session-probe` in a separate build and target directory. `tools/run_window_session.py --clipboard --workspace`: `passed: true`, `native_gate: true`, raw QEMU exit 33, 40.9 s, KVM, `pc-q35-8.2`. This is probe evidence for the product routes, not evidence about the product image. |
+
+| Route | FR rows | State | Observed on candidate 2 | Gap and owner |
+|---|---|---|---|---|
+| Boot to the workspace | FR-K01, FR-U01, FR-U04 | partial | The packaged image boots to a workspace with Materiaal and Calculator open, a top bar and a taskbar (Zoeken, Materiaal, Rekenmachine, Systeem), within 8 s under KVM. | The visible product name is still "Nieuw OS"; the Orbitaal slices S1–S8 have not landed (U). The clock shows "--:--" and the lock screen shows "Datum en tijd nog niet beschikbaar" (U with K). The bundle, launcher and README still say "NieuwOS" (U, then CI). |
+| First use and local profile | FR-S01 | missing | There is no onboarding. The session starts as a public VM guest; the user chooser shows "Lokale gebruiker · nog niet gekoppeld". | Onboarding and a persistent local profile (U, with B for keys and S for storage). |
+| Lock and unlock | FR-S02, FR-B04 | partial | Meta+L locks. Unlocking goes Welcome → "Wie gaat er werken?" → "Open testsessie" without a secret, and the app state is intact afterwards. The screen states "schermbediening is geen accountbeveiliging". The probe route shows that input stays with the shell while locked. | Authentication with a real key boundary (B with U). |
+| Open apps, window control, switching | FR-K02, FR-U01, FR-U02 | partial | Minimise, restore through the taskbar, Alt+Tab focus switching and Alt+N notifications work interactively. The probe route also covers window moves, the window menu, the clipboard and high contrast. Only two apps exist. | The remaining agreed apps (A; see below). |
+| Create, edit, rename, save and reopen a document | FR-A01, FR-A02 | partial | New document, typed text, Opslaan (revision 1), Hernoemen, and leaving with unsaved changes (Bewaren / Annuleren / Wijzigingen verwerpen), then saved (revision 2). Calculator: 12*3 = 36; 1/0 shows "Delen door nul kan niet." | Large UTF-8 input, external revision changes, I/O errors and full storage were not exercised. |
+| Data after a cold restart | FR-O01, FR-S04 | partial | After a host power cut (QMP `quit`) and a new boot on the same disk image, the document reopens with its name, its content and revision 2. One run only. | Independent byte inspection of the disk (D evidence) and a repeated cold leg on this profile (S). |
+| Search | FR-O07, FR-A01, FR-U03 | partial | The search overlay lists apps, material, settings and actions. Library search finds a document by a word in its name, but not by a word that occurs only in its content. For no results it shows "Nog geen documenten", which is misleading. | Content search (S with B02; interface draft #982). Copy for the no-result state (U). |
+| Settings | FR-S03 | missing | Quick Settings only. "Beweging verminderen" cannot be changed ("Deze native slice gebruikt geen animaties."); connection and storage are shown as status only. | A settings service with persistence after a restart (U with S). |
+| Shut down and restart | FR-S04 | failing | "Afsluiten" ends every session process cleanly (`WINDOW:CLEANUP:PASS`, `LIVE_PROCESSES:0`). The VM then stays on for more than 60 s with the last frame frozen on the session menu. "Opnieuw starten" is labelled not available. | Power-off after the session ends and an honest final state (K, which is already working on the hanging session menu). Restart (K with U). |
+| Network and browser | FR-N01–N04, FR-A05 | missing | The launcher starts QEMU with `-nic none`; the top bar shows "Offline". | Network coupling into the product profile (N; #972 is in flight). Network device in the launcher (CI with N). |
+| NAS | FR-P01–P06 | missing | Not present in the candidate. | NAS coupling and user-facing states (P; #984 is a draft). |
+| Further apps and app management | FR-A03–A15 | missing | Only Materiaal and Calculator. | Image viewer, PDF, audio, video, screenshot, system information and help, installation, update and removal, default tools, tables and presentations (A; #944 is queued). |
+| Audio and USB devices | FR-H01, FR-H02 | missing | The launcher configures no audio or USB device. | Audio broker and USB/xHCI wiring (H). |
+| On-device AI | FR-L01–L03 | missing | Not present. | The L test fixtures are not a user function. Any AI entry point in the shell must state that it is not available in this test version (L with U, [#530 c7552179557](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7552179557)). |
+| Frosted surfaces (Frost) | FR-U04 | missing | No backdrop blur in the image. | Real backdrop blur `frosted_rounded_rect` in `ui/graphics` (L). Native KVM frame-budget check in the candidate (R). |
+| Permissions, denials and recovery | FR-K03, FR-U03 | partial | The unsaved-change guard and the calculator's error state work. The probe route passes its fault-injection and recovery phases. | Denial and revocation routes in the product image were not exercised (B with A). |
+| Distribution of the package | FR-R04 | partial | The ZIP is built from main. The licence audit fails on the Open Sans, Inter and Noto texts until #983 lands. Dispatched ZIPs are kept for 14 days once #985 lands. | Licence texts (J, #983). Retention (CI, #985). |
+| Endurance and cold starts | FR-R02 | IN PROGRESS | Not run on candidate 2. The budget file and the cold-start and 24 h runners are being built (#530 c7553279125). | R, decided by the project owner (#530 c7553419736). C3: 100-cold-start loop. C4: 24 h as regression and reference evidence. C6: 100 cold starts and the full 24 h, ending Sat ~09:00Z. Stays IN PROGRESS until the C6 runs are complete and verified. HW-FR stays open separately. |
+
+Not run on candidate 2: the Windows launcher on a Windows host, the 200 % profile, hosted CI runs, physical hardware and human review.
+
 <a id="acceptatiematrix"></a>
 ## Acceptance matrix
 

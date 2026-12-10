@@ -9,6 +9,9 @@
 //! signal word this observer writes into the job's own report page. It must
 //! also report a working-memory request over its quota that the kernel heap
 //! refused (-7, R9 slice 3) and one granted page at the expected base.
+//! R5a: each lifetime also reports a reference-forward pass over a synthetic
+//! model whose repetitions agreed, and a different digest after one corrupted
+//! weight; the observer compares both lifetimes, the runner the host oracle.
 use super::{fpu, print_number, read_word, write_word, State, Status, DATA};
 use crate::serial;
 use core::ptr;
@@ -28,6 +31,22 @@ const CONTEXT_REFUSED: u64 = 400;
 const CANCELLED: u64 = 408;
 const MEMORY_REFUSED: u64 = 416;
 const MEMORY_GROWN: u64 = 424;
+const FORWARD_STATUS: u64 = 432;
+const FORWARD_DIGEST: u64 = 440;
+const FORWARD_ARGMAX: u64 = 448;
+const FORWARD_CORRUPT_DIGEST: u64 = 456;
+const FORWARD_MACS: u64 = 464;
+const FORWARD_START_TICKS: u64 = 472;
+const FORWARD_END_TICKS: u64 = 480;
+const FORWARD_REPS: u64 = 488;
+/// Words both lifetimes must report identically: digest, argmax, corrupted
+/// digest and work per pass.
+const FORWARD_SAME: [u64; 4] = [
+    FORWARD_DIGEST,
+    FORWARD_ARGMAX,
+    FORWARD_CORRUPT_DIGEST,
+    FORWARD_MACS,
+];
 /// The first page heap growth grants: `HEAP` plus the 16 initial heap pages
 /// (`heap::INITIAL_PAGES`, and the `heap_pages = 16` set at spawn).
 const GROWN_BASE: u64 = super::HEAP + 16 * kernel_core::PAGE;
@@ -66,6 +85,7 @@ struct Evidence {
     argmax: u64,
     digest: u64,
     bits: [u64; WORDS],
+    forward: [u64; 4],
 }
 static mut EVIDENCE: Evidence = Evidence {
     baseline: 0,
@@ -82,6 +102,7 @@ static mut EVIDENCE: Evidence = Evidence {
     argmax: 0,
     digest: 0,
     bits: [0; WORDS],
+    forward: [0; 4],
 };
 fn evidence() -> &'static mut Evidence {
     // SAFETY: This observer runs only under the KERNEL-held IF=0 event loop on
@@ -159,6 +180,9 @@ fn print_run(s: &State, run: u64, job_irqs: u64) {
     let mut label = *b"AIJOB:RUN0:REFUSED:MEMORY_QUOTA\n";
     label[9] = digit;
     serial::write(&label);
+    let mut label = *b"AIJOB:RUN0:FORWARD:CORRUPTION_DETECTED\n";
+    label[9] = digit;
+    serial::write(&label);
     let mut label = *b"AIJOB:RUN0:ITERATIONS:";
     label[9] = digit;
     print_number(&label, word(s, 0, ITERATIONS));
@@ -186,6 +210,21 @@ fn print_run(s: &State, run: u64, job_irqs: u64) {
         label[15] = b'0' + (i / 10) as u8;
         label[16] = b'0' + (i % 10) as u8;
         print_number(&label, word(s, 0, BITS + 8 * i as u64));
+    }
+    for (name, offset) in [
+        (b"FORWARD_DIGEST:".as_slice(), FORWARD_DIGEST),
+        (b"FORWARD_ARGMAX:", FORWARD_ARGMAX),
+        (b"FORWARD_CORRUPT_DIGEST:", FORWARD_CORRUPT_DIGEST),
+        (b"FORWARD_MACS:", FORWARD_MACS),
+        (b"FORWARD_START_TICKS:", FORWARD_START_TICKS),
+        (b"FORWARD_END_TICKS:", FORWARD_END_TICKS),
+        (b"FORWARD_REPS:", FORWARD_REPS),
+    ] {
+        let mut label = [0u8; 40];
+        label[..11].copy_from_slice(b"AIJOB:RUN0:");
+        label[9] = digit;
+        label[11..11 + name.len()].copy_from_slice(name);
+        print_number(&label[..11 + name.len()], word(s, 0, offset));
     }
 }
 
@@ -240,6 +279,20 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         b"JOB_MEMORY_QUOTA",
     );
     e.heap = [0, 0];
+    let (fstart, fend) = (
+        word(s, 0, FORWARD_START_TICKS),
+        word(s, 0, FORWARD_END_TICKS),
+    );
+    require(
+        word(s, 0, FORWARD_STATUS) == 1
+            && word(s, 0, FORWARD_CORRUPT_DIGEST) != word(s, 0, FORWARD_DIGEST)
+            && word(s, 0, FORWARD_MACS) > 0
+            && word(s, 0, FORWARD_REPS) > 0
+            && e.spawn_ticks <= fstart
+            && fstart <= fend
+            && fend <= start,
+        b"JOB_FORWARD",
+    );
     require(word(s, 0, MISMATCHES) == 0, b"JOB_MISMATCHES");
     require(word(s, 0, ITERATIONS) >= MIN_ITERATIONS, b"JOB_ITERATIONS");
     require(
@@ -259,6 +312,9 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         e.macs = word(s, 0, MACS);
         e.argmax = word(s, 0, ARGMAX);
         e.digest = word(s, 0, DIGEST);
+        for (value, offset) in e.forward.iter_mut().zip(FORWARD_SAME) {
+            *value = word(s, 0, offset);
+        }
         for (i, bits) in e.bits.iter_mut().enumerate() {
             *bits = word(s, 0, BITS + 8 * i as u64);
         }
@@ -273,6 +329,13 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
                     .enumerate()
                     .all(|(i, bits)| *bits == word(s, 0, BITS + 8 * i as u64)),
             b"RUN_BITS_DIFFER",
+        );
+        require(
+            e.forward
+                .iter()
+                .zip(FORWARD_SAME)
+                .all(|(value, offset)| *value == word(s, 0, offset)),
+            b"FORWARD_RUNS_DIFFER",
         );
         // Release the canary only after both AI lifetimes completed.
         write_word(s.processes[1].physical(DATA + 160), 1);
@@ -357,7 +420,7 @@ pub(super) fn poll(s: &mut State) {
                 && restores == saves,
             b"ENTRY_SWITCH_COUNTS",
         );
-        serial::write(b"AIJOB:CONTEXT_ISOLATION:PASS\nAIJOB:CLEANUP:PASS\nAIJOB:PASS\nM1:PASS\n");
+        serial::write(b"AIJOB:FORWARD:PASS\nAIJOB:CONTEXT_ISOLATION:PASS\nAIJOB:CLEANUP:PASS\nAIJOB:PASS\nM1:PASS\n");
         serial::exit(0x10)
     }
 }
