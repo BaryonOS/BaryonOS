@@ -585,9 +585,11 @@ fn selected_narrow_glyph_and_caret_use_same_pixel_edges_at_both_scales() {
 }
 
 #[test]
-fn longest_signed_answer_fits_with_actual_body_raster_at_both_scene_sizes() {
+fn longest_signed_answer_raster_uses_body_at_1x_and_title_at_2x() {
     use nieuw_os_graphics::{Canvas, Rect as GraphicRect};
-    for (width, height, scale) in [(320, 484, 1), (640, 608, 2)] {
+    // Measured with the Inter atlas: at 1x the answer is 287 px at title size
+    // against 272 px, so it falls back to body; at 2x it is 569 px against 576.
+    for (width, height, scale, title_fits) in [(320, 484, 1, false), (640, 608, 2, true)] {
         let view = Viewport::new(width, height, scale).unwrap();
         let layout = Layout::new(view);
         let mut model = Model::new();
@@ -596,22 +598,26 @@ fn longest_signed_answer_fits_with_actual_body_raster_at_both_scene_sizes() {
         let answer = model.answer().unwrap().value.format();
         let body = Font::new(Size::Body, Weight::Semibold, scale == 2);
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
-        assert!(title.measure(answer.as_str()) > layout.width * scale);
-        assert!(body.measure(answer.as_str()) <= layout.width * scale);
+        assert_eq!(
+            title.measure(answer.as_str()) <= layout.width * scale,
+            title_fits
+        );
+        let font = if title_fits { title } else { body };
+        assert!(font.measure(answer.as_str()) <= layout.width * scale);
         let pixels = image(&model, view);
         let region = GraphicRect::new(
             (layout.x * scale) as i32,
             (layout.result_y * scale) as i32,
             layout.width * scale,
-            body.height(),
+            font.height(),
         );
         let mut expected =
             vec![render::design::BACKGROUND; (region.width * region.height) as usize];
         Canvas::new(region, &mut expected).unwrap().text(
-            region.x + region.width as i32 - body.measure(answer.as_str()) as i32,
+            region.x + region.width as i32 - font.measure(answer.as_str()) as i32,
             region.y,
             answer.as_str(),
-            body,
+            font,
             render::design::TEXT,
         );
         for row in 0..region.height {

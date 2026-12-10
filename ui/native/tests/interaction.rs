@@ -301,7 +301,7 @@ fn sr06_failed_save_blocks_actions(modal: bool) {
             )
             .unwrap();
         assert!(rect.width > 0);
-        assert_eq!(tile[0], design::LINE);
+        assert_eq!(tile[0], nieuw_os_graphics::theme::ORBITAAL_DARK.border);
         let mut sequence = 0;
         for reverse in [false, false, true, true] {
             sequence += 1;

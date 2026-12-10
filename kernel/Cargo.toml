@@ -246,6 +246,9 @@ test-task-grant-volume-ask-unowned = ["test-task-grant-volume-ask"]
 # N9 (#536): the plain volume profile with the helper bound to the owner's
 # session (same user, other PID); every helper request is still denied.
 test-task-grant-volume-helper-same-session = ["native-task-grant-volume"]
+# N9 ask (B n1, #536): the ask profile with the helper bound to the owner's
+# session; its OP_ASK on the owner's granted object is never a zero-prompt OK.
+test-task-grant-volume-ask-helper-same-session = ["test-task-grant-volume-ask"]
 # A03 KS (#536; B I1-I8 c7390334175): the non-ask volume profile plus a
 # labelled TEST session service in slot 5, the single SESSION_ISSUE holder.
 # Each case is one gated build (tools/build.py), never in a product list.
