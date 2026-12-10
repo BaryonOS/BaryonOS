@@ -68,12 +68,21 @@ AI_LEAK = "NETSVC:FAIL:AI_SERVICE_EFFECT"
 HELPER_FENCE = (432, 440, 448, 456, 464, 472, 480, 488, 496, 544)
 REQUIRED = BOOT + ("NETSVC:MANIFEST:PASS", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS")
 FORBIDDEN = ("FAIL", "PANIC")
-# FR-R02 diagnostic AFTER pairs, pinned from stored slice-2 serial: one per client
-# exit while the service lives (revoke: POLICY, APP_A, APP_B). Device reset: the
-# service exits on the reset ticket before either app sees dead ingress (2 of 2
-# runs), so no pair. Other cases have no stored run yet; net_baseline's positional
-# rule still binds them.
-AFTER_PAIRS = {"normal": 2, "revoke": 3, "device-reset": 0, "baseline": 2}
+# FR-R02 diagnostic AFTER pairs as (min, max): one per client exit while the
+# service lives. Max is the stored slice-2 count (revoke: POLICY, APP_A, APP_B).
+# ADR-K-SCHED-CONTINUE I4 (a wake stays a hint): a client's exit record after the
+# service's last reply falls before or after the service's own exit by tick
+# timing, so min is only what the workload guarantees. Baseline: the designated
+# hold keeps APP_B until APP_A exits. Device reset: the service exits on the reset
+# ticket before either app sees dead ingress (2 of 2 runs), independent of I4.
+# Other cases have no stored run yet; net_baseline's positional rule binds them all.
+AFTER_PAIRS = {"normal": (0, 2), "revoke": (0, 3), "device-reset": (0, 0), "baseline": (1, 2)}
+
+
+def check_after_pairs(case, count):
+    low, high = AFTER_PAIRS.get(case, (0, count))
+    if not low <= count <= high:
+        raise ValueError("Diagnostic AFTER pair count differs from the case")
 # The positive FR-R02 case: app B is held until app A, the designated client, exits.
 DESIGNATED = {"baseline": "APP_A"}
 # The baseline profile runs the normal workload, one app after the other.
@@ -289,8 +298,7 @@ def sequence(stdout, case="normal"):
     net_numeric = re.compile(r"SYSTEM:(NET_[A-Z_]+):([0-9]{20})")
     entropy, exit_ticks = None, {}
     body, baseline = net_baseline.parse(lines[start + len(BOOT) + 1:-3], DESIGNATED.get(case))
-    if case in AFTER_PAIRS and len(baseline["after"]) != AFTER_PAIRS[case]:
-        raise ValueError("Diagnostic AFTER pair count differs from the case")
+    check_after_pairs(case, len(baseline["after"]))
     for line in body:
         tick_match = re.fullmatch(r"NETSVC:(APP_A|APP_B|HELPER|AI)_EXIT_TICKS:([0-9]{20})", line)
         if tick_match:
