@@ -17,28 +17,17 @@ impl ImageColorSpace {
     }
 }
 
-/// Fork (limits): the image size and component count from the SIZ marker, read from a bare
-/// codestream or from the `jp2c` box of a JP2 file. `None` (refused) when not found.
-pub(crate) fn codestream_size(mut data: &[u8]) -> Option<(u32, u32, u16)> {
-    while !data.starts_with(&[0xFF, 0x4F]) {
-        let word = |at: usize| Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?));
-        let (length, header) = match word(0)? {
-            0 => (data.len(), 8),
-            1 => {
-                let high = u64::from(word(8)?) << 32 | u64::from(word(12)?);
-                (usize::try_from(high).ok()?, 16)
-            }
-            length => (usize::try_from(length).ok()?, 8),
-        };
-        let body = data.get(header..length)?;
-        data = if data.get(4..8)? == b"jp2c" {
-            body
-        } else {
-            data.get(length..)?
-        };
-    }
+/// Fork (limits): the image size and component count from the SIZ marker of the codestream
+/// hayro-jpeg2000 decodes: a bare codestream, or the one `jp2c` box of a JP2 file. `None`
+/// (refused) when there is none.
+pub(crate) fn codestream_size(data: &[u8]) -> Option<(u32, u32, u16)> {
+    let codestream = if data.starts_with(&[0xFF, 0x4F]) {
+        data
+    } else {
+        only_jp2c(data)?
+    };
     // SOC, then SIZ: marker, Lsiz, Rsiz, Xsiz, Ysiz, XOsiz, YOsiz, four tile fields, Csiz.
-    let siz = data.get(2..42)?;
+    let siz = codestream.get(2..42)?;
     if siz[..2] != [0xFF, 0x51] {
         return None;
     }
@@ -46,6 +35,52 @@ pub(crate) fn codestream_size(mut data: &[u8]) -> Option<(u32, u32, u16)> {
     let width = word(6).checked_sub(word(14))?;
     let height = word(10).checked_sub(word(18))?;
     Some((width, height, u16::from_be_bytes([siz[38], siz[39]])))
+}
+
+/// Fork (limits): the body of the only `jp2c` box, with the boxes read as hayro-jpeg2000 reads
+/// them without `strict`: a box longer than the file runs to its end, and a box whose header
+/// cannot be read ends the file. Upstream decodes the last `jp2c` box, so a file with more than
+/// one is refused rather than guessing which one is decoded.
+fn only_jp2c(mut data: &[u8]) -> Option<&[u8]> {
+    let mut found = None;
+    while !data.is_empty() {
+        let word = |at: usize| {
+            let bytes = data.get(at..at + 4)?;
+            Some(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+        };
+        let (Some(length), Some(kind)) = (word(0), word(4)) else {
+            break;
+        };
+        let (header, body_length) = match length {
+            0 => (8, None),
+            1 => {
+                let (Some(high), Some(low)) = (word(8), word(12)) else {
+                    break;
+                };
+                let Some(body) = (u64::from(high) << 32 | u64::from(low)).checked_sub(16) else {
+                    break;
+                };
+                (16, Some(body))
+            }
+            _ => {
+                let Some(body) = length.checked_sub(8) else {
+                    break;
+                };
+                (8, Some(u64::from(body)))
+            }
+        };
+        let rest = &data[header..];
+        let body_length = body_length
+            .and_then(|body| usize::try_from(body).ok())
+            .filter(|&body| body <= rest.len())
+            .unwrap_or(rest.len());
+        let (body, next) = rest.split_at(body_length);
+        if kind == u32::from_be_bytes(*b"jp2c") && found.replace(body).is_some() {
+            return None;
+        }
+        data = next;
+    }
+    found
 }
 
 pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterResult<'static>> {
@@ -95,10 +130,11 @@ pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterRe
         return None;
     }
     // Fork (limits): the decoder's working memory, which its API does not expose: one `f32`
-    // plane per codestream component at the full image size, plus one `f32` coefficient
-    // plane (per tile upstream; bounded here by the full size).
+    // plane per codestream component at the full image size, plus per tile an `f32`
+    // coefficient plane, the IDWT output and the IDWT scratch (about a quarter), bounded here
+    // by three more full-size planes.
     let (full_width, full_height, components) = codestream_size(data)?;
-    if !crate::filter::working_fits(full_width, full_height, u32::from(components) + 1) {
+    if !crate::filter::working_fits(full_width, full_height, u32::from(components) + 3) {
         return None;
     }
     let mut decoder_context = hayro_jpeg2000::DecoderContext::default();

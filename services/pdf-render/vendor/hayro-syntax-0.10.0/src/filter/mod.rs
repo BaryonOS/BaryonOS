@@ -196,8 +196,8 @@ mod fork_limit_tests {
         assert!(decode_fits(8192, 8192, 1));
         assert!(!decode_fits(8193, 8192, 1));
         assert!(!decode_fits(u32::MAX, u32::MAX, u32::MAX));
-        assert!(working_fits(8192, 4096, 2));
-        assert!(!working_fits(8192, 4097, 2));
+        assert!(working_fits(4096, 4096, 4));
+        assert!(!working_fits(4096, 4097, 4));
         assert!(!working_fits(u32::MAX, u32::MAX, u32::MAX));
         assert!(output_fits(MAX_OUTPUT - 1, 1));
         assert!(!output_fits(MAX_OUTPUT, 1));
@@ -374,23 +374,33 @@ mod fork_limit_tests {
         data.extend([0, 0, 0, 15]);
         data.extend(*b"colr");
         data.extend([1, 0, 0, 0, 0, 0, 17]);
-        let length = u32::try_from(codestream.len() + 8).unwrap();
-        data.extend(length.to_be_bytes());
-        data.extend(*b"jp2c");
-        data.extend(codestream);
+        data.extend(jp2_box(b"jp2c", codestream));
+        data
+    }
+
+    /// A JP2 box of `kind` around `body`.
+    #[cfg(feature = "images")]
+    fn jp2_box(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut data = u32::try_from(body.len() + 8)
+            .unwrap()
+            .to_be_bytes()
+            .to_vec();
+        data.extend(kind);
+        data.extend(body);
         data
     }
 
     #[cfg(feature = "images")]
     #[test]
-    fn jpx_reads_the_component_count_from_the_codestream() {
+    fn jpx_reads_the_component_count_from_the_decoded_codestream() {
         use super::jpx::codestream_size;
         assert_eq!(codestream_size(&jpx(8, 8)), Some((8, 8, 1)));
         assert_eq!(
             codestream_size(&jp2(&jpx(300, 200), 300, 200)),
             Some((300, 200, 1))
         );
-        // An XL box length and a box that runs to the end.
+        // An XL box length, a box that runs to the end, and a box longer than the file (as
+        // upstream without `strict`: its body runs to the end).
         let mut xl = vec![0, 0, 0, 1, b'j', b'p', b'2', b'c', 0, 0, 0, 0, 0, 0, 0, 0];
         xl.extend(jpx(5, 6));
         let len = xl.len() as u64;
@@ -399,22 +409,43 @@ mod fork_limit_tests {
         let mut open = vec![0, 0, 0, 0, b'j', b'p', b'2', b'c'];
         open.extend(jpx(7, 9));
         assert_eq!(codestream_size(&open), Some((7, 9, 1)));
-        // Truncated, a box shorter than its header, and no codestream: refused.
+        let mut overlong = vec![0, 0, 0x10, 0, b'j', b'p', b'2', b'c'];
+        overlong.extend(jpx(3, 4));
+        assert_eq!(codestream_size(&overlong), Some((3, 4, 1)));
+        // An unreadable box header ends the file, as upstream; the codestream before it counts.
+        let mut trailing = jp2_box(b"jp2c", &jpx(6, 2));
+        trailing.extend([0, 0, 0, 4, b'f', b'r']);
+        assert_eq!(codestream_size(&trailing), Some((6, 2, 1)));
+        // Upstream decodes the last of several `jp2c` boxes: more than one is refused.
+        let mut two = jp2_box(b"jp2c", &jpx(8, 8));
+        two.extend(jp2_box(b"jp2c", &jpx(8192, 4097)));
+        assert_eq!(codestream_size(&two), None);
+        // Truncated SIZ and no codestream: refused.
         assert_eq!(codestream_size(&jpx(8, 8)[..20]), None);
-        assert_eq!(codestream_size(&[0, 0, 0, 4, b'j', b'p', b'2', b'c']), None);
-        assert_eq!(codestream_size(&[0, 0, 0, 8, b'f', b'r', b'e', b'e']), None);
+        assert_eq!(codestream_size(&jp2_box(b"free", &[])), None);
+    }
+
+    #[cfg(feature = "images")]
+    #[test]
+    fn jpx_refuses_a_file_with_several_codestreams() {
+        // J's probe: a small first `jp2c` and a last one just over the working bound, which
+        // upstream decodes.
+        let mut data = jp2(&jpx(8, 8), 8, 8);
+        data.extend(jp2_box(b"jp2c", &jpx(4096, 4097)));
+        assert!(super::jpx::decode(&data, &params(8, 8, None)).is_none());
     }
 
     #[cfg(feature = "images")]
     #[test]
     fn jpx_bounds_its_working_planes_before_decoding() {
         let before = refusals();
-        // Grey 8192×4097: 32 MiB of output fits `decode_fits`, but one f32 plane for the
-        // component plus one coefficient plane is just over 256 MiB: refused.
-        assert!(super::jpx::decode(&jpx(8192, 4097), &params(8, 8, Some(1))).is_none());
+        // Grey 4096×4097: 16 MiB of output fits `decode_fits`, but one f32 plane for the
+        // component plus three for the tile (coefficients, IDWT output and scratch) is just
+        // over 256 MiB: refused.
+        assert!(super::jpx::decode(&jpx(4096, 4097), &params(8, 8, Some(1))).is_none());
         assert_eq!(refusals(), before + 1);
         // The same codestream inside a JP2 file.
-        let wrapped = jp2(&jpx(8192, 4097), 8192, 4097);
+        let wrapped = jp2(&jpx(4096, 4097), 4096, 4097);
         assert!(super::jpx::decode(&wrapped, &params(8, 8, None)).is_none());
         assert_eq!(refusals(), before + 2);
     }

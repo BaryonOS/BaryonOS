@@ -2762,34 +2762,23 @@
      // Expand to 8 bpc unless indexed, for easier RGBA8 conversion.
 --- a/hayro-syntax-0.10.0/src/filter/jpx.rs
 +++ b/hayro-syntax-0.10.0/src/filter/jpx.rs
-@@ -15,6 +15,37 @@
+@@ -15,6 +15,72 @@
              Self::Unknown(num) => *num,
          }
      }
 +}
 +
-+/// Fork (limits): the image size and component count from the SIZ marker, read from a bare
-+/// codestream or from the `jp2c` box of a JP2 file. `None` (refused) when not found.
-+pub(crate) fn codestream_size(mut data: &[u8]) -> Option<(u32, u32, u16)> {
-+    while !data.starts_with(&[0xFF, 0x4F]) {
-+        let word = |at: usize| Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?));
-+        let (length, header) = match word(0)? {
-+            0 => (data.len(), 8),
-+            1 => {
-+                let high = u64::from(word(8)?) << 32 | u64::from(word(12)?);
-+                (usize::try_from(high).ok()?, 16)
-+            }
-+            length => (usize::try_from(length).ok()?, 8),
-+        };
-+        let body = data.get(header..length)?;
-+        data = if data.get(4..8)? == b"jp2c" {
-+            body
-+        } else {
-+            data.get(length..)?
-+        };
-+    }
++/// Fork (limits): the image size and component count from the SIZ marker of the codestream
++/// hayro-jpeg2000 decodes: a bare codestream, or the one `jp2c` box of a JP2 file. `None`
++/// (refused) when there is none.
++pub(crate) fn codestream_size(data: &[u8]) -> Option<(u32, u32, u16)> {
++    let codestream = if data.starts_with(&[0xFF, 0x4F]) {
++        data
++    } else {
++        only_jp2c(data)?
++    };
 +    // SOC, then SIZ: marker, Lsiz, Rsiz, Xsiz, Ysiz, XOsiz, YOsiz, four tile fields, Csiz.
-+    let siz = data.get(2..42)?;
++    let siz = codestream.get(2..42)?;
 +    if siz[..2] != [0xFF, 0x51] {
 +        return None;
 +    }
@@ -2797,10 +2786,56 @@
 +    let width = word(6).checked_sub(word(14))?;
 +    let height = word(10).checked_sub(word(18))?;
 +    Some((width, height, u16::from_be_bytes([siz[38], siz[39]])))
++}
++
++/// Fork (limits): the body of the only `jp2c` box, with the boxes read as hayro-jpeg2000 reads
++/// them without `strict`: a box longer than the file runs to its end, and a box whose header
++/// cannot be read ends the file. Upstream decodes the last `jp2c` box, so a file with more than
++/// one is refused rather than guessing which one is decoded.
++fn only_jp2c(mut data: &[u8]) -> Option<&[u8]> {
++    let mut found = None;
++    while !data.is_empty() {
++        let word = |at: usize| {
++            let bytes = data.get(at..at + 4)?;
++            Some(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
++        };
++        let (Some(length), Some(kind)) = (word(0), word(4)) else {
++            break;
++        };
++        let (header, body_length) = match length {
++            0 => (8, None),
++            1 => {
++                let (Some(high), Some(low)) = (word(8), word(12)) else {
++                    break;
++                };
++                let Some(body) = (u64::from(high) << 32 | u64::from(low)).checked_sub(16) else {
++                    break;
++                };
++                (16, Some(body))
++            }
++            _ => {
++                let Some(body) = length.checked_sub(8) else {
++                    break;
++                };
++                (8, Some(u64::from(body)))
++            }
++        };
++        let rest = &data[header..];
++        let body_length = body_length
++            .and_then(|body| usize::try_from(body).ok())
++            .filter(|&body| body <= rest.len())
++            .unwrap_or(rest.len());
++        let (body, next) = rest.split_at(body_length);
++        if kind == u32::from_be_bytes(*b"jp2c") && found.replace(body).is_some() {
++            return None;
++        }
++        data = next;
++    }
++    found
  }
  
  pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterResult<'static>> {
-@@ -56,6 +87,20 @@
+@@ -56,6 +122,21 @@
          },
      };
      let has_alpha = image.has_alpha();
@@ -2812,10 +2847,11 @@
 +        return None;
 +    }
 +    // Fork (limits): the decoder's working memory, which its API does not expose: one `f32`
-+    // plane per codestream component at the full image size, plus one `f32` coefficient
-+    // plane (per tile upstream; bounded here by the full size).
++    // plane per codestream component at the full image size, plus per tile an `f32`
++    // coefficient plane, the IDWT output and the IDWT scratch (about a quarter), bounded here
++    // by three more full-size planes.
 +    let (full_width, full_height, components) = codestream_size(data)?;
-+    if !crate::filter::working_fits(full_width, full_height, u32::from(components) + 1) {
++    if !crate::filter::working_fits(full_width, full_height, u32::from(components) + 3) {
 +        return None;
 +    }
      let mut decoder_context = hayro_jpeg2000::DecoderContext::default();
@@ -3018,7 +3054,7 @@
          &self,
          data: &[u8],
          params: &Dict<'_>,
-@@ -105,3 +170,310 @@
+@@ -105,3 +170,341 @@
          }
      }
  }
@@ -3048,8 +3084,8 @@
 +        assert!(decode_fits(8192, 8192, 1));
 +        assert!(!decode_fits(8193, 8192, 1));
 +        assert!(!decode_fits(u32::MAX, u32::MAX, u32::MAX));
-+        assert!(working_fits(8192, 4096, 2));
-+        assert!(!working_fits(8192, 4097, 2));
++        assert!(working_fits(4096, 4096, 4));
++        assert!(!working_fits(4096, 4097, 4));
 +        assert!(!working_fits(u32::MAX, u32::MAX, u32::MAX));
 +        assert!(output_fits(MAX_OUTPUT - 1, 1));
 +        assert!(!output_fits(MAX_OUTPUT, 1));
@@ -3226,23 +3262,33 @@
 +        data.extend([0, 0, 0, 15]);
 +        data.extend(*b"colr");
 +        data.extend([1, 0, 0, 0, 0, 0, 17]);
-+        let length = u32::try_from(codestream.len() + 8).unwrap();
-+        data.extend(length.to_be_bytes());
-+        data.extend(*b"jp2c");
-+        data.extend(codestream);
++        data.extend(jp2_box(b"jp2c", codestream));
++        data
++    }
++
++    /// A JP2 box of `kind` around `body`.
++    #[cfg(feature = "images")]
++    fn jp2_box(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
++        let mut data = u32::try_from(body.len() + 8)
++            .unwrap()
++            .to_be_bytes()
++            .to_vec();
++        data.extend(kind);
++        data.extend(body);
 +        data
 +    }
 +
 +    #[cfg(feature = "images")]
 +    #[test]
-+    fn jpx_reads_the_component_count_from_the_codestream() {
++    fn jpx_reads_the_component_count_from_the_decoded_codestream() {
 +        use super::jpx::codestream_size;
 +        assert_eq!(codestream_size(&jpx(8, 8)), Some((8, 8, 1)));
 +        assert_eq!(
 +            codestream_size(&jp2(&jpx(300, 200), 300, 200)),
 +            Some((300, 200, 1))
 +        );
-+        // An XL box length and a box that runs to the end.
++        // An XL box length, a box that runs to the end, and a box longer than the file (as
++        // upstream without `strict`: its body runs to the end).
 +        let mut xl = vec![0, 0, 0, 1, b'j', b'p', b'2', b'c', 0, 0, 0, 0, 0, 0, 0, 0];
 +        xl.extend(jpx(5, 6));
 +        let len = xl.len() as u64;
@@ -3251,22 +3297,43 @@
 +        let mut open = vec![0, 0, 0, 0, b'j', b'p', b'2', b'c'];
 +        open.extend(jpx(7, 9));
 +        assert_eq!(codestream_size(&open), Some((7, 9, 1)));
-+        // Truncated, a box shorter than its header, and no codestream: refused.
++        let mut overlong = vec![0, 0, 0x10, 0, b'j', b'p', b'2', b'c'];
++        overlong.extend(jpx(3, 4));
++        assert_eq!(codestream_size(&overlong), Some((3, 4, 1)));
++        // An unreadable box header ends the file, as upstream; the codestream before it counts.
++        let mut trailing = jp2_box(b"jp2c", &jpx(6, 2));
++        trailing.extend([0, 0, 0, 4, b'f', b'r']);
++        assert_eq!(codestream_size(&trailing), Some((6, 2, 1)));
++        // Upstream decodes the last of several `jp2c` boxes: more than one is refused.
++        let mut two = jp2_box(b"jp2c", &jpx(8, 8));
++        two.extend(jp2_box(b"jp2c", &jpx(8192, 4097)));
++        assert_eq!(codestream_size(&two), None);
++        // Truncated SIZ and no codestream: refused.
 +        assert_eq!(codestream_size(&jpx(8, 8)[..20]), None);
-+        assert_eq!(codestream_size(&[0, 0, 0, 4, b'j', b'p', b'2', b'c']), None);
-+        assert_eq!(codestream_size(&[0, 0, 0, 8, b'f', b'r', b'e', b'e']), None);
++        assert_eq!(codestream_size(&jp2_box(b"free", &[])), None);
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn jpx_refuses_a_file_with_several_codestreams() {
++        // J's probe: a small first `jp2c` and a last one just over the working bound, which
++        // upstream decodes.
++        let mut data = jp2(&jpx(8, 8), 8, 8);
++        data.extend(jp2_box(b"jp2c", &jpx(4096, 4097)));
++        assert!(super::jpx::decode(&data, &params(8, 8, None)).is_none());
 +    }
 +
 +    #[cfg(feature = "images")]
 +    #[test]
 +    fn jpx_bounds_its_working_planes_before_decoding() {
 +        let before = refusals();
-+        // Grey 8192×4097: 32 MiB of output fits `decode_fits`, but one f32 plane for the
-+        // component plus one coefficient plane is just over 256 MiB: refused.
-+        assert!(super::jpx::decode(&jpx(8192, 4097), &params(8, 8, Some(1))).is_none());
++        // Grey 4096×4097: 16 MiB of output fits `decode_fits`, but one f32 plane for the
++        // component plus three for the tile (coefficients, IDWT output and scratch) is just
++        // over 256 MiB: refused.
++        assert!(super::jpx::decode(&jpx(4096, 4097), &params(8, 8, Some(1))).is_none());
 +        assert_eq!(refusals(), before + 1);
 +        // The same codestream inside a JP2 file.
-+        let wrapped = jp2(&jpx(8192, 4097), 8192, 4097);
++        let wrapped = jp2(&jpx(4096, 4097), 4096, 4097);
 +        assert!(super::jpx::decode(&wrapped, &params(8, 8, None)).is_none());
 +        assert_eq!(refusals(), before + 2);
 +    }
