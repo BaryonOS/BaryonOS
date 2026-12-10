@@ -39,11 +39,9 @@ label on `main` (for example the "Materiaal" label in
    This replaces the "parked under GOLF" scope of section 7 of the design
    document for the sweep.
 
-**Consequences:** G derivation, not owner text: the PR guard's relay of
-10 December asked that reviewers block new visible "Materiaal", and the root
-`AGENTS.md` code-review rules let reviewers block a change that breaks a
-recorded decision; reviewers therefore treat a breach of item 2 as a
-blocking finding. The design rationale and the Collecties-to-Projecten
+**Consequences:** G derivation, not owner text: following the PR guard's
+relay to G of 10 December, reviewers treat a breach of item 2 as a blocking
+finding. The design rationale and the Collecties-to-Projecten
 mapping stay in `docs/design/FILES-AND-PROJECTS-NAMING.md`.
 
 **Rollback:** only by a new decision of the project owner.
