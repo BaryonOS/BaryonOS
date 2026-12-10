@@ -106,6 +106,7 @@ fn run() -> ! {
     let mut recovery: Option<Recovery> = None;
     let mut rebound = 0u8;
     let mut stopping = false;
+    let mut restart = false;
     let mut stopped = 0u8;
     let mut start = tick();
     let mut restarts = 0u64;
@@ -154,7 +155,9 @@ fn run() -> ! {
                         stopped = 0;
                         support::put(496, 1);
                     }
-                    (Some(2), 9) if running && !recovering && !stopping => {
+                    // [10] restarts: the same save/discard/cancel flow as [9].
+                    (Some(2), op @ (9 | 10)) if running && !recovering && !stopping => {
+                        restart = op == 10;
                         stopping = true;
                         stopped = 0;
                         send(boot.apps[0], 5);
@@ -257,6 +260,8 @@ fn run() -> ! {
             fail(15);
         }
         if stopping && stopped == 3 {
+            // Restart intent for the kernel, read once at this exit.
+            support::put(544, u64::from(restart));
             send(boot.comp, 5);
             support::put(504, 1);
             native::exit(0);

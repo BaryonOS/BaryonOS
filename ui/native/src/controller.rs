@@ -8,9 +8,11 @@ use crate::{
         MAX_SEMANTIC_NODES,
     },
     text::{self, VisualPosition},
+    undo::Journal,
     workspace::Workspace,
     Rect, Viewport,
 };
+use core::ops::Range;
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::{
     volume::{
@@ -246,6 +248,8 @@ pub struct Controller<'a, T> {
     /// Keys consumed while the document menu was open; their repeats and
     /// release stay out of the editor even after the menu is dismissed.
     menu_owned_keys: [bool; 256],
+    /// Undo for the open draft only; reset whenever other bytes are loaded.
+    undo: Journal,
 }
 
 impl<'a, T: Transport> Controller<'a, T> {
@@ -313,6 +317,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             document_menu: None,
             menu_pressed: None,
             menu_owned_keys: [false; 256],
+            undo: Journal::new(),
         })
     }
 
@@ -366,6 +371,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.document.is_dirty() {
             return Err(self.failed(Error::Storage(StorageError::UnsavedChanges)));
         }
+        self.undo.clear();
         self.document
             .close()
             .map_err(|e| self.failed(Error::Cleanup(e)))
@@ -578,6 +584,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Err(error) = self.document.open(object) {
             return Err(self.failed(Error::Storage(error)));
         }
+        self.undo.clear();
         self.workspace.metadata = Some(
             self.document
                 .metadata()
@@ -615,6 +622,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Err(error) = self.document.create(object as u64, b"Nieuw document") {
             return Err(self.failed(Error::Storage(error)));
         }
+        self.undo.clear();
         self.screen = Screen::Editor;
         self.tool = DocumentTool::Write;
         self.focus = Focus::Document;
@@ -897,6 +905,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         let result = self
             .document
             .restore_history(stat.revision, self.workspace.selected_history);
+        if matches!(
+            result,
+            Ok(_) | Err(StorageError::CommittedRefreshFailed { .. })
+        ) {
+            self.undo.clear();
+        }
         match result {
             Ok(revision) => self.status = Status::Restored { revision },
             Err(StorageError::CommittedRefreshFailed { revision }) => {
@@ -1162,8 +1176,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.dragging = false;
         self.pressed = None;
         let current_length = self.view().contents.ok_or(Error::InvalidUtf8)?.len();
-        self.document
-            .replace_range(0..current_length, value.as_bytes())
+        self.replace_text(0..current_length, value)
             .map_err(|error| self.failed(Error::Storage(error)))?;
         self.focus = Focus::Document;
         self.caret = value.len();
@@ -1352,6 +1365,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.document
                     .discard_changes()
                     .map_err(|e| self.failed(Error::Storage(e)))?;
+                self.undo.clear();
                 self.screen = Screen::Material;
                 self.focus = Focus::New;
                 self.status = Status::Ready;
@@ -1495,8 +1509,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         let first_row = metrics.position_with_affinity(contents, start, true).row;
         let last_row = metrics.position(contents, contents.len()).row;
         let previous = (old.status, old.can_save, old.document_dirty, old.scroll);
-        self.document
-            .replace_range(range, replacement.as_bytes())
+        self.replace_text(range, replacement)
             .map_err(|e| self.failed(Error::Storage(e)))?;
         self.caret = start + replacement.len();
         self.caret_trailing = false;
@@ -1534,6 +1547,76 @@ impl<'a, T: Transport> Controller<'a, T> {
             );
         }
         self.invalidate_generation()
+    }
+    /// Every draft text edit passes here so the journal mirrors the draft.
+    /// Removed bytes are captured first and dropped again if the SDK refuses.
+    fn replace_text(&mut self, range: Range<usize>, replacement: &str) -> Result<(), StorageError> {
+        let removed = self
+            .document
+            .draft()
+            .and_then(|draft| draft.contents.get(range.clone()))
+            .unwrap_or(&[]);
+        let fits = Journal::fits(removed.len());
+        let staged = fits && !removed.is_empty();
+        if staged {
+            self.undo
+                .record(range.start, removed, replacement.len(), false, false);
+        }
+        if let Err(error) = self
+            .document
+            .replace_range(range.clone(), replacement.as_bytes())
+        {
+            if staged {
+                self.undo.pop();
+            }
+            return Err(error);
+        }
+        if !fits {
+            self.undo.clear();
+        } else if !staged {
+            let mut characters = replacement.chars();
+            let typed = characters.next().is_some() && characters.next().is_none();
+            let closes = replacement.chars().all(char::is_whitespace);
+            self.undo
+                .record(range.start, &[], replacement.len(), typed, closes);
+        }
+        Ok(())
+    }
+    /// Reverts the newest journaled edit and selects the restored text. An
+    /// empty journal is a no-op; nothing is saved or sent to storage.
+    pub fn undo(&mut self) -> Result<(), Error> {
+        if self.tool == DocumentTool::Read
+            || self.document_menu.is_some()
+            || self.screen != Screen::Editor
+        {
+            return Err(Error::InvalidInput);
+        }
+        let Some((range, removed)) = self.undo.last() else {
+            return Ok(());
+        };
+        // Defence in depth: a stale journal must never split a UTF-8 character.
+        let valid = self
+            .view()
+            .contents
+            .is_some_and(|text| text.get(range.clone()).is_some())
+            && core::str::from_utf8(removed).is_ok();
+        if !valid {
+            self.undo.clear();
+            return Err(self.failed(Error::InvalidInput));
+        }
+        let restored = range.start + removed.len();
+        let result = self.document.replace_range(range.clone(), removed);
+        result.map_err(|e| self.failed(Error::Storage(e)))?;
+        self.undo.pop();
+        self.dragging = false;
+        self.pressed = None;
+        self.focus = Focus::Document;
+        self.anchor = range.start;
+        self.caret = restored;
+        self.caret_trailing = false;
+        self.update_edit_status();
+        self.ensure_caret();
+        self.invalidate()
     }
     fn clipboard_edit_context(&self) -> bool {
         self.screen == Screen::Editor
@@ -2019,6 +2102,18 @@ impl<'a, T: Transport> Controller<'a, T> {
                 || (matches!(event.key, PhysicalKey::Up | PhysicalKey::Down)
                     && metrics.position(contents, next).row > target_row);
             return self.move_caret(next, event.modifiers.shift());
+        }
+        if event.key == PhysicalKey::Z
+            && event.modifiers.control()
+            && !event.modifiers.shift()
+            && !event.modifiers.alt()
+            && !event.modifiers.super_key()
+        {
+            return if self.tool == DocumentTool::Write {
+                self.undo()
+            } else {
+                Ok(())
+            };
         }
         if event.modifiers.control() || event.modifiers.alt() || event.modifiers.super_key() {
             return Ok(());

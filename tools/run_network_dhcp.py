@@ -91,11 +91,19 @@ SUMMARIES = {"dhcp": "network-dhcp-report.json", "link": "network-dhcp-link-repo
              "route": "network-dhcp-route-report.json", "slirp": "network-dhcp-slirp-report.json",
              **{case: f"network-dhcp-{case}-report.json" for case in (*ISOLATED, INTERNET)}}
 LAST_TICK = 6000
-# FR-R02 diagnostic AFTER pairs, pinned from stored slice-2 serial (dhcp 2 runs,
-# slirp 2, link 1): one per app exit while the service lives. The two slirp runs
-# exit A/B in either order, so only the count and position are pinned. Other
-# cases have no stored run yet; net_baseline's positional rule still binds them.
-AFTER_PAIRS = {"dhcp": 2, "link": 2, "slirp": 2}
+# FR-R02 diagnostic AFTER pairs as (min, max): one per app exit while the service
+# lives. Max is the stored slice-2 count (dhcp 2 runs, slirp 2, link 1; the slirp
+# runs exit A/B in either order). ADR-K-SCHED-CONTINUE I4 (a wake stays a hint): an
+# app's exit record after the service's last reply falls before or after the
+# service's own exit by tick timing, and no app is held, so min is 0. Other cases
+# have no stored run yet; net_baseline's positional rule binds them all.
+AFTER_PAIRS = {"dhcp": (0, 2), "link": (0, 2), "slirp": (0, 2)}
+
+
+def check_after_pairs(case, count):
+    low, high = AFTER_PAIRS.get(case, (0, count))
+    if not low <= count <= high:
+        raise ValueError("Diagnostic AFTER pair count differs from the case")
 OFFSETS = (240, 400, 408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496, 504, 512, 520, 528,
            536, 544, 552, 560, 568, 576, 584, 592, 600, 608, 616, 624, 632, 640, 648, 656, 664)
 # Kernel summary of the one link cycle (link case only), each exactly once.
@@ -213,8 +221,7 @@ def sequence(stdout, case="dhcp"):
     found, network, exit_ticks, entropy, link = {r: {} for r in ROLES}, {}, {}, None, {}
     numeric = re.compile(r"NETSVC:(SERVICE|APP_A|APP_B):([0-9]+):([0-9]{20})")
     body, baseline = net_baseline.parse(lines[start + len(BOOT) + 1:-3])
-    if case in AFTER_PAIRS and len(baseline["after"]) != AFTER_PAIRS[case]:
-        raise ValueError("Diagnostic AFTER pair count differs from the case")
+    check_after_pairs(case, len(baseline["after"]))
     for line in body:
         if match := re.fullmatch(r"NETSVC:(APP_A|APP_B)_EXIT_TICKS:([0-9]{20})", line):
             name, value = match.groups()

@@ -448,7 +448,7 @@ jobs:
           assert report["passed"] is True and report["readonly_gate"] is True
           assert report["readonly_mode_requested"] is True
           assert report["library_gate"] is False and report["native_gate"] is False
-          assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 5
+          assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 6
           assert report["kernel_feature"] == "test-window-session-readonly-mode"
           counters = report["readonly_oracle"]["counters"]
           assert counters["WINDOW:VOLUME:REJECTED"] == 0, counters
@@ -947,7 +947,7 @@ jobs:
         # runtime acceptance. The package manifest keeps that boundary explicit.
         run: |
           python3 -B -u tools/package_windows_qemu.py \
-            --output "$CI_EVIDENCE_DIR/NieuwOS-Venstersessie-Windows-QEMU.zip" \
+            --output "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" \
             --ovmf-code "$OS_OVMF_CODE" \
             --ovmf-vars "$OS_OVMF_VARS" \
             --seabios-bios /usr/share/seabios/bios-256k.bin \
@@ -957,7 +957,7 @@ jobs:
             --ovmf-version "$(dpkg-query -W -f='${Version}' ovmf)" \
             --seabios-version "$(dpkg-query -W -f='${Version}' seabios)" \
             2>&1 | tee "$CI_EVIDENCE_DIR/package.json"
-          sha256sum "$CI_EVIDENCE_DIR/NieuwOS-Venstersessie-Windows-QEMU.zip" > "$CI_EVIDENCE_DIR/package.sha256"
+          sha256sum "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" > "$CI_EVIDENCE_DIR/package.sha256"
       - name: Preserve tracked source integrity
         run: |
           git diff --exit-code
@@ -973,7 +973,7 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
         with:
-          package-path: ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/NieuwOS-Venstersessie-Windows-QEMU.zip' || '' }}
+          package-path: ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/BaryonOS-Venstersessie-Windows-QEMU.zip' || '' }}
           job-status: ${{ job.status }}
           full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
           name: native-window-session-scale-${{ matrix.scale }}-evidence-and-windows-bundle

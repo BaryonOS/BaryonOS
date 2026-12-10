@@ -849,3 +849,205 @@ fn real_tcp_receive_queued_before_revoke_is_never_delivered_after_revoke() {
 fn explicit_finish_with_unread_rx_never_passes_it_to_reused_caller_slot() {
     conversation(Conversation::FinishUnread);
 }
+
+// ADR-NET-ISSUER-20261125 decision 2A (helper subgrants) and 3A (no automatic
+// re-enable after revoke). Host model only; no native helper route is shown.
+fn subgrant(broker: &mut Broker<'_>, parent: Grant, helper: u64, rights: Rights) -> Grant {
+    broker
+        .subgrant(&authority(), parent, caller(helper), rights, 400, 0)
+        .unwrap()
+}
+
+fn live_grants(broker: &Broker<'_>) -> usize {
+    broker
+        .grants
+        .iter()
+        .filter(|slot| slot.policy.is_some())
+        .count()
+}
+
+#[test]
+fn subgrant_is_exact_attenuated_and_only_usable_by_the_helper() {
+    with_broker(|broker| {
+        let parent = grant(broker, 2, Rights::Both);
+        let child = subgrant(broker, parent, 3, Rights::Send);
+        assert_eq!(
+            broker.connect(caller(2), child, destination(), 100, 0),
+            Err(Error::Denied)
+        );
+        assert_eq!(
+            broker.connect(caller(3), parent, destination(), 100, 0),
+            Err(Error::Denied)
+        );
+        assert_eq!(
+            broker.connect(
+                caller(3),
+                child,
+                Destination::new([192, 0, 2, 1], 443).unwrap(),
+                100,
+                0
+            ),
+            Err(Error::Denied)
+        );
+        let connection = connect(broker, child, 3);
+        let mut out = [0x5a; 8];
+        assert_eq!(
+            broker.receive(caller(3), connection, &mut out, 0),
+            Err(Error::Denied)
+        );
+        assert_eq!(out, [0x5a; 8]);
+        assert!(broker.quarantine().is_none());
+    });
+}
+
+#[test]
+fn subgrant_amplification_is_refused_before_any_slot_is_allocated() {
+    with_broker(|broker| {
+        let parent = grant(broker, 2, Rights::Send);
+        let child = subgrant(broker, parent, 3, Rights::Send);
+        let foreign = PolicyAuthority { instance: 2 };
+        let cases = [
+            (
+                foreign.instance,
+                parent,
+                4,
+                Rights::Send,
+                400,
+                Error::Denied,
+            ),
+            (1, parent, 4, Rights::Both, 400, Error::Denied),
+            (1, parent, 4, Rights::Receive, 400, Error::Denied),
+            (1, parent, 4, Rights::Send, 501, Error::InvalidDeadline),
+            (1, parent, 4, Rights::Send, 0, Error::InvalidDeadline),
+            (1, parent, 2, Rights::Send, 400, Error::Denied),
+            (1, child, 4, Rights::Send, 300, Error::Denied),
+            (
+                1,
+                Grant {
+                    generation: parent.generation + 1,
+                    ..parent
+                },
+                4,
+                Rights::Send,
+                400,
+                Error::StaleGrant,
+            ),
+            (
+                1,
+                Grant {
+                    instance: 2,
+                    ..parent
+                },
+                4,
+                Rights::Send,
+                400,
+                Error::StaleGrant,
+            ),
+        ];
+        for (instance, parent, helper, rights, deadline, error) in cases {
+            let authority = PolicyAuthority { instance };
+            assert_eq!(
+                broker.subgrant(&authority, parent, caller(helper), rights, deadline, 0),
+                Err(error)
+            );
+        }
+        assert_eq!(live_grants(broker), 2);
+    });
+}
+
+#[test]
+fn parent_revoke_cuts_every_child_and_fences_child_sessions() {
+    with_broker(|broker| {
+        let parent = grant(broker, 2, Rights::Both);
+        let first = subgrant(broker, parent, 3, Rights::Both);
+        let second = subgrant(broker, parent, 4, Rights::Receive);
+        let connection = connect(broker, first, 3);
+        broker.revoke(&authority(), parent).unwrap();
+        assert_eq!(broker.quarantine(), Some(Quarantine::Revoked));
+        assert_eq!(live_grants(broker), 0);
+        assert!(broker.sockets.iter().all(|slot| slot.session.is_none()));
+        for (subject, child) in [(3, first), (4, second)] {
+            assert_eq!(
+                broker.connect(caller(subject), child, destination(), 100, 0),
+                Err(Error::StaleGrant)
+            );
+        }
+        assert_eq!(
+            broker.state(caller(3), connection, 0),
+            Err(Error::StaleConnection)
+        );
+    });
+}
+
+#[test]
+fn child_revoke_leaves_parent_and_siblings_unchanged() {
+    with_broker(|broker| {
+        let parent = grant(broker, 2, Rights::Both);
+        let first = subgrant(broker, parent, 3, Rights::Both);
+        let second = subgrant(broker, parent, 4, Rights::Both);
+        broker.revoke(&authority(), first).unwrap();
+        assert!(broker.quarantine().is_none());
+        assert_eq!(
+            broker.connect(caller(3), first, destination(), 100, 0),
+            Err(Error::StaleGrant)
+        );
+        connect(broker, parent, 2);
+        connect(broker, second, 4);
+    });
+}
+
+#[test]
+fn regrant_after_revoke_never_revives_the_old_parent_or_child() {
+    with_broker(|broker| {
+        let parent = grant(broker, 2, Rights::Both);
+        let child = subgrant(broker, parent, 3, Rights::Both);
+        broker.revoke(&authority(), parent).unwrap();
+        assert!(broker.quarantine().is_none(), "idle revoke");
+        let regrant = grant(broker, 2, Rights::Both);
+        let fresh = grant(broker, 3, Rights::Both);
+        assert_eq!(regrant.slot, parent.slot);
+        assert!(regrant.generation > parent.generation);
+        assert_eq!(fresh.slot, child.slot);
+        for (subject, old) in [(2, parent), (3, child)] {
+            assert_eq!(
+                broker.connect(caller(subject), old, destination(), 100, 0),
+                Err(Error::StaleGrant)
+            );
+            assert_eq!(broker.revoke(&authority(), old), Err(Error::StaleGrant));
+        }
+        assert_eq!(live_grants(broker), 2);
+        connect(broker, regrant, 2);
+    });
+}
+
+#[test]
+fn children_count_against_the_grant_limit_and_never_evict() {
+    with_broker(|broker| {
+        let parent = grant(broker, 2, Rights::Both);
+        let children: Vec<Grant> = (3..3 + MAX_GRANTS as u64 - 1)
+            .map(|helper| subgrant(broker, parent, helper, Rights::Both))
+            .collect();
+        assert_eq!(
+            broker.subgrant(&authority(), parent, caller(99), Rights::Both, 400, 0),
+            Err(Error::GrantLimit)
+        );
+        assert_eq!(live_grants(broker), MAX_GRANTS);
+        connect(broker, children[MAX_GRANTS - 2], 3 + MAX_GRANTS as u64 - 2);
+    });
+}
+
+#[test]
+fn child_expires_no_later_than_its_parent() {
+    with_broker(|broker| {
+        let parent = grant(broker, 2, Rights::Both);
+        let child = subgrant(broker, parent, 3, Rights::Both);
+        broker.poll(400).unwrap();
+        assert_eq!(
+            broker.connect(caller(3), child, destination(), 50, 400),
+            Err(Error::StaleGrant)
+        );
+        broker
+            .connect(caller(2), parent, destination(), 50, 400)
+            .unwrap();
+    });
+}

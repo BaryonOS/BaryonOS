@@ -14,18 +14,18 @@ SECTIONS {
   .text : ALIGN(4096) { KEEP(*(.text.entry)) *(.text .text.*) } :text
   /* Compiler constants stay in the RX image; the guard page holds only the guard. */
   .rodata : { *(.rodata .rodata.*) } :text
-  ASSERT(. <= 0x40010000, "artifact probe text overlaps DATA")
-  . = 0x40010000;
+  ASSERT(. <= 0x40020000, "artifact probe text overlaps DATA")
+  . = 0x40020000;
   .data : ALIGN(4096) { KEEP(*(.data.report)) *(.data .data.*) *(.got .got.*) } :data
-  ASSERT(artifact_report == 0x40010000, "artifact probe DATA ABI moved")
-  ASSERT(. <= 0x40011000, "artifact probe report exceeds one page")
-  . = 0x40011000;
+  ASSERT(artifact_report == 0x40020000, "artifact probe DATA ABI moved")
+  ASSERT(. <= 0x40021000, "artifact probe report exceeds one page")
+  . = 0x40021000;
   .bss (NOLOAD) : { KEEP(*(.bss.buffer)) *(.bss .bss.*) *(COMMON) } :data
-  ASSERT(artifact_buffer == 0x40011000, "artifact probe buffer moved")
-  ASSERT(. == 0x40023000, "artifact probe buffer must end at the guard page")
-  . = 0x40023000;
+  ASSERT(artifact_buffer == 0x40021000, "artifact probe buffer moved")
+  ASSERT(. == 0x40033000, "artifact probe buffer must end at the guard page")
+  . = 0x40033000;
   .guard : ALIGN(4096) { KEEP(*(.artifact_guard)) } :guard
-  ASSERT(artifact_guard == 0x40023000, "artifact probe guard page moved")
+  ASSERT(artifact_guard == 0x40033000, "artifact probe guard page moved")
   ASSERT(SIZEOF(.guard) == 0x1000, "artifact probe guard is exactly one page")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }
 }

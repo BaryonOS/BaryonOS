@@ -36,6 +36,11 @@ FLIP_WORD = LENGTH // 8 - 1  # generation 1: bit 0 of this word flipped (kernel 
 BASE = 0x8000_0000
 READ_CHUNK = 65536
 READ_CALLS = -(-LENGTH // READ_CHUNK) + 1
+ARTIFACT_FIRST_SECTOR = 4
+SECTOR_BYTES = 512
+ARTIFACT_SECTORS = -(-LENGTH // SECTOR_BYTES)
+ARTIFACT_IMAGE_SECTORS = ARTIFACT_FIRST_SECTOR + ARTIFACT_SECTORS
+ARTIFACT_READS = -(-LENGTH // 128)
 USER_QUOTA = 2048
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
 END = ("AIART:CLEANUP:PASS", "AIART:PASS", "M1:PASS")
@@ -81,6 +86,19 @@ def reference_digest(length: int = LENGTH) -> str:
     return hashlib.sha256(artifact_bytes(length)).hexdigest()
 
 
+def create_artifact_disk(path: Path) -> dict:
+    """Place the public TEST artifact in one bounded extent of a new raw image."""
+    data = artifact_bytes()
+    padding = (-len(data)) % SECTOR_BYTES
+    with path.open("xb") as disk:
+        disk.write(bytes(ARTIFACT_FIRST_SECTOR * SECTOR_BYTES))
+        disk.write(data)
+        disk.write(bytes(padding))
+    return {"path": str(path), "sha256": sha256(path), "artifact_sha256": hashlib.sha256(data).hexdigest(),
+            "first_sector": ARTIFACT_FIRST_SECTOR, "sector_count": ARTIFACT_SECTORS,
+            "capacity_sectors": ARTIFACT_IMAGE_SECTORS, "bytes": path.stat().st_size}
+
+
 def generation_digests() -> tuple[str, str]:
     """Host SHA-256 of the exact bytes the kernel fills: (generation 1, generation 2)."""
     first = hashlib.sha256(artifact_bytes(flip_word=FLIP_WORD)).hexdigest()
@@ -123,7 +141,10 @@ def expected_lines(digest: str, flipped: str, load: bool = False) -> list[str]:
     def load_tail(digest: str) -> list[str]:
         """R3c 2b, load only: generation 3 refusals, the F7 aborts (3-5) and the ring-3 refill (6)."""
         return [*FILLING[:6], abort("EXIT"), *released(3), FILLING[6], abort("FAULT"), *fault(4, BASE),
-                *released(4), FILLING[7], abort("CLOSE"), *released(5), FILLING[8], *created(6), FILLING[9],
+                *released(4), FILLING[7], abort("CLOSE"), *released(5), FILLING[8],
+                # The block-backed fill runs before the seal, which prints created(6).
+                "AIART:BLOCK_RIGHTS_AND_RANGE:PASS", "AIART:BLOCK_WRITE_FLUSH_DENIED:PASS",
+                f"AIART:BLOCK_READS:{number(ARTIFACT_READS)}", *created(6), FILLING[9],
                 FILLING[10], "AIART:VERIFIED:PASS", f"AIART:VERIFIER_DIGEST:{digest}", f"AIART:LINK:LINKS:{number(1)}",
                 FILLING[11], f"AIART:UNMAP:LINKS:{number(0)}", *released(6)]
 
@@ -215,6 +236,17 @@ def validate_build(build: Path, frozen: str, feature: str = FEATURE) -> dict:
             "probe_sha256": report["probe_sha256"]}
 
 
+def check_artifact_image(guest: dict, disk: dict, digest: str) -> None:
+    """Bind the load run to the exact readonly image the host created (run.py artifact fixture fields)."""
+    if disk.get("artifact_sha256") != digest:
+        raise ValueError("Artifact image extent does not hold the reference bytes")
+    if (guest.get("artifact_image_readonly") is not True or guest.get("artifact_run_directory_bound") is not True
+            or guest.get("artifact_image_path_bound") is not True):
+        raise ValueError("Readonly artifact image fixture was not attached and bound")
+    if not guest.get("artifact_image_initial_sha256") == guest.get("artifact_image_final_sha256") == disk.get("sha256"):
+        raise ValueError("Readonly artifact image differs from the host image or changed during the run")
+
+
 def run_ai_artifact(load: bool = False) -> dict:
     feature = LOAD_FEATURE if load else FEATURE
     build = private_path(BUILD).resolve(strict=True)
@@ -229,7 +261,7 @@ def run_ai_artifact(load: bool = False) -> dict:
     if qemu is None:
         raise RuntimeError("Missing QEMU")
     qemu_hash = sha256(Path(qemu))
-    private_path(build / "run")
+    run_root = private_path(build / "run")
     inputs = private_path(build / ("ai-artifact-inputs-" + uuid.uuid4().hex[:10]))
     inputs.mkdir()
     shutil.copyfile(build / "users/artifact_probe.elf", inputs / "artifact_probe.elf")
@@ -245,13 +277,23 @@ def run_ai_artifact(load: bool = False) -> dict:
     try:
         if not all(checks.values()):
             raise ValueError("Source changed while freezing build inputs")
+        # Only the load profile gets the separate readonly virtio-blk image; the base profile stays unchanged.
+        disk = None
+        if load:
+            run_root.mkdir(exist_ok=True)
+            disk = create_artifact_disk(run_root / f"ai-artifact-image-{uuid.uuid4().hex[:10]}.raw")
+            report["artifact_disk"] = disk
         guest = run_guest(feature, timeout=300, required_markers=required, expected_exit=33,
                           forbidden_markers=FORBIDDEN, expected_kernel_sha256=bound["expected"]["esp/kernel.elf"],
-                          expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"])
+                          expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"],
+                          **({"artifact_readonly_image": disk["path"]} if load else {}))
         report["guest"] = guest
         report["raw_qemu_exit"] = guest.get("raw_qemu_exit")
-        check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, required)
+        check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, required, artifact_image=load)
         checks["guest_exit_command_and_artifacts"] = True
+        if load:
+            check_artifact_image(guest, disk, bound["digest"])
+            checks["readonly_artifact_image_bound_and_unchanged"] = True
         report["observed"] = validate_sequence(guest["stdout"], bound["digest"], bound["flipped"], load)
         checks["serial_sequence_strict"] = True
         checks["after_run_source_unchanged"] = source_hash() == frozen

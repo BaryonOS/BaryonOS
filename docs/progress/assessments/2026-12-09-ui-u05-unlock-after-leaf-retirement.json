@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "4f1258575a179b48b080cb787e2276d0e024e1c4",
+  "assessment_basis": "parent_commit",
+  "branch": "fix/u-unlock-after-leaf-retirement",
+  "task": "UI-U U05 issue 589 F1: unlock no longer stays on Page::Unlocking after a leaf was retired",
+  "previous_score": 46,
+  "criteria": [
+    "U05"
+  ],
+  "summary": "46/100 unchanged. Scene::finish_unlock required a nonzero completed frame from both leaves, but a retired leaf never completes another frame, so lock then unlock after a leaf failure stayed on the Unlocking cover. A retired leaf now shows the compositor's own fallback and is gated only by drained damage; live leaves keep the nonzero-frame requirement. A new leaf_fallback regression test covers each single retired leaf and both retired; it fails without the fix (mutation check). Host evidence on 1.100.0: window-session tests, clippy -D warnings and fmt each exit 0. No native run: no native leg retires a leaf and then locks and unlocks. U05 stays open; the rest of issue 589 (presentation-lost recovery and marker) is not addressed."
+}

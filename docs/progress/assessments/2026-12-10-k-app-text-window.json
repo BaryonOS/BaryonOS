@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "f788bbf5bc960b1f0785059da54f004e01cd6f7b",
+  "assessment_basis": "parent_commit",
+  "branch": "k/app-text-window",
+  "task": "K-ROUTE1-TEXT128: raise the user-app text window from 64 KiB to 128 KiB by moving the fixed startup/data page from 0x40010000 to 0x40020000 in both kernel paths and every user linker script (route 1 for the KEY1 volume service of #1067, FR-B02V)",
+  "previous_score": 46,
+  "criteria": [
+    "B02"
+  ],
+  "summary": "46/100 unchanged. The kernel DATA constant (m2 and m2_legacy) and every user linker script now place the startup page at 0x40020000; the whole-text bound is 0x20000 and stays enforced by the linker ASSERTs plus tools/tests/test_app_startup_layout.py, which compares the kernel constant, all user linker scripts and runtime startup constants. Layout-derived fixture addresses moved by +0x10000. Host suites, the default build with an M1 smoke (raw exit 33) and the named native profiles were run locally on this head; hosted CI, the remaining native profiles and the #1067 KEY1 build on top of this change are not run here. No criterion is accepted by this change."
+}
