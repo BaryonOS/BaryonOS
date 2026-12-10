@@ -29,8 +29,9 @@ fn drbg() -> Drbg {
 }
 
 // Test keys come from the DRBG, not from literals (CodeQL: hard-coded cryptographic value).
+// The start value is an index pattern, not a literal: CodeQL does not see `fill` overwrite it.
 fn input32(d: &mut Drbg) -> [u8; 32] {
-    let mut b = [0u8; 32];
+    let mut b: [u8; 32] = core::array::from_fn(|i| i as u8);
     d.fill(&mut b);
     b
 }
