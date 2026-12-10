@@ -234,7 +234,9 @@ fn end(s: &mut State, failure: Option<&[u8]>) {
     let before = m4::engine().stats();
     let free = s.free_count();
     let mut released = 0usize;
-    for slot in SLOTS {
+    // A refusal before the spawn (IDLE) leaves slots the job never owned untouched.
+    let spawned = PHASE.load(Relaxed) == RUNNING;
+    for slot in SLOTS.into_iter().filter(|_| spawned) {
         let p = &s.processes[slot];
         if p.status == Status::Dead {
             continue;
