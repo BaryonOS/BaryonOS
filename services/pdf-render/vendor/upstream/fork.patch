@@ -47,7 +47,16 @@
  
  [lib]
  name = "hayro_font"
-@@ -44,11 +55,12 @@
+@@ -38,17 +49,21 @@
+ [dependencies.bitflags]
+ version = "2.10"
+ 
++[dependencies.core_maths]
++version = "0.1.1"
++
+ [dependencies.hayro-cmap]
+ version = "0.1.2"
+ default-features = false
  
  [dependencies.hayro-syntax]
  version = "0.10.0"
@@ -61,7 +70,7 @@
  
  [dependencies.phf]
  version = "0.13.1"
-@@ -57,13 +69,19 @@
+@@ -57,13 +72,19 @@
  
  [dependencies.rustc-hash]
  version = "2"
@@ -124,7 +133,7 @@
                      inverse.insert(GlyphId::new(u32::from(*gid)), cid as u16);
 --- a/hayro-font-0.6.0/src/lib.rs
 +++ b/hayro-font-0.6.0/src/lib.rs
-@@ -12,9 +12,31 @@
+@@ -12,9 +12,32 @@
    substitute for the 14 PDF standard fonts.
  */
  
@@ -143,7 +152,8 @@
 +    pub(crate) use alloc::vec::Vec;
 +    pub(crate) use alloc::{format, vec};
 +    #[cfg(not(feature = "std"))]
-+    pub(crate) use kurbo::common::FloatFuncs;
++    // `kurbo::common::FloatFuncs` disappears once any crate enables `kurbo/std`.
++    pub(crate) use core_maths::CoreFloat;
 +}
 +
 +// Fork (no_std): same choice as hayro-syntax, a BTreeMap without std (keys must be Ord).
@@ -156,7 +166,7 @@
  use crate::cid::Type0Font;
  use crate::generated::{
      glyph_names, mac_expert, mac_os_roman, mac_roman, standard, tex_glyph_names, win_ansi,
-@@ -33,14 +55,13 @@
+@@ -33,14 +56,13 @@
  use kurbo::{BezPath, Vec2};
  use outline::OutlineFont;
  use program::FontProgram;

@@ -341,7 +341,7 @@
     },
     "Cargo.toml": {
      "upstream_sha256": "8e831a2717e2d0047fb723da6b0a86c85439ce4800f773ca3ed25319eea44522",
-     "local_sha256": "3fd988e1116f92617b4e05dc48374150246404596c0738c59d1e8cdf28b249bb"
+     "local_sha256": "17d057167dcbaaa29da090bc4b19b94376c9ddb8067542a87f9da4d44585b63d"
     },
     "Cargo.toml.orig": {
      "upstream_sha256": "fd9bc6598511f5749b2f52a2225269d83b358f29df4ca53fd7b5a3874604cf96",
@@ -473,7 +473,7 @@
     },
     "src/lib.rs": {
      "upstream_sha256": "dee760f20ebb1d9cf3e1fa1250e2f3acde472eb60597b611ddab0cffead17506",
-     "local_sha256": "31f840590dbb898340bac80487ec21d8a1772850cb2a1b7ce073a7b51d8e1a07"
+     "local_sha256": "f65547fe97675d2c9ef48edc09ebfbb9e5dd7717b5968fd9dd03aefa5149fed0"
     },
     "src/outline.rs": {
      "upstream_sha256": "9620cb5e81ea9698c3ad398e40f12e701240a906160f1ab49509c92d0638602d",
@@ -510,5 +510,5 @@
    }
   }
  },
- "fork_patch_sha256": "8f9d7476e80b50601667d537ef8a1ff7e4819ce6c67ca5da29c30d698403f3a3"
+ "fork_patch_sha256": "5a1b44e883270d3b43ba2947aedc21e87c9622369de5af1f6ef17e2e20f632f5"
 }

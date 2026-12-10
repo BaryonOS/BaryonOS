@@ -27,7 +27,8 @@ mod prelude {
     pub(crate) use alloc::vec::Vec;
     pub(crate) use alloc::{format, vec};
     #[cfg(not(feature = "std"))]
-    pub(crate) use kurbo::common::FloatFuncs;
+    // `kurbo::common::FloatFuncs` disappears once any crate enables `kurbo/std`.
+    pub(crate) use core_maths::CoreFloat;
 }
 
 // Fork (no_std): same choice as hayro-syntax, a BTreeMap without std (keys must be Ord).
