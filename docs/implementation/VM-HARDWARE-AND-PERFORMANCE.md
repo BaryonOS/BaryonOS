@@ -51,7 +51,7 @@ serial path; the kernel is also still single-core.
 
 ## Implemented in the Windows launcher
 
-`Start-NieuwOS.ps1 -Acceleration Auto` (default):
+`Start-BaryonOS.ps1 -Acceleration Auto` (default):
 
 1. Check bundle hashes, including the new `Acceleration.ps1` helper.
 2. Query `-accel help`. A listed WHPX backend proves only that QEMU was built

@@ -254,6 +254,10 @@ real hardware. A physical run still requires the owner decisions listed in
 
 ## Physical test protocols
 
+The cross-track [physical test package](../implementation/PHYSICAL-TEST-PACKAGE.md)
+collects every deferred physical step, separates required acceptance measurements
+from optional diagnostic experiments, and orders them in phases.
+
 [physical-protocols.json](physical-protocols.json) defines one versioned
 protocol per physical test. Each lists its criterion and FULL-TEST-RELEASE rows,
 preconditions, exact operator, serial and host steps with time limits, required

@@ -77,6 +77,7 @@ updates:
       - /sdk/app-management
       - /sdk/display-client
       - /sdk/examples/audio-clip
+      - /sdk/examples/audio-player
       - /sdk/examples/calculator
       - /sdk/examples/compositor
       - /sdk/examples/desktop-init

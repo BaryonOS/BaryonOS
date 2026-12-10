@@ -155,6 +155,7 @@ fn rpc(
             } else {
                 0
             },
+            family: 0,
         },
         data,
     )
@@ -272,6 +273,7 @@ fn dhcp_probes_gate_same_transport_and_dns_has_no_fallback() {
                 argument: 300,
                 address: SERVER,
                 port: 8080,
+                family: 0,
             },
             &[],
         )
@@ -626,6 +628,7 @@ fn router_address_grants_nothing() {
                     },
                     address: router,
                     port,
+                    family: 0,
                 },
                 data,
             )

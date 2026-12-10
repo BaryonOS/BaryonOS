@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the TEST-only H03-T3b audio ingress profiles (row 2 bootstrap, row 3 IPC, row 4 full receiver)."""
+"""Run the TEST-only H03-T3b audio ingress profiles (row 2 bootstrap, row 3 IPC, row 4 full receiver, row 5 AUDIO right)."""
 from __future__ import annotations
 import argparse
 import json
@@ -8,7 +8,7 @@ from run import run_guest
 
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
 FEATURES = {"bootstrap": "test-h03-audio-bootstrap", "ipc": "test-h03-audio-ipc",
-            "full": "test-h03-audio-full"}
+            "full": "test-h03-audio-full", "right": "test-h03-audio-right"}
 IPC = (
     "H03:IPC:MANIFEST:PASS",
     "H03:IPC:BROKER:PASS",
@@ -38,8 +38,18 @@ FULL = (
 )
 
 
+# Row 5 issues the AUDIO right during the manifest, before the IPC census.
+RIGHT = ("H03:RIGHT:ISSUE_ONCE:PASS",) + IPC[:-2] + (
+    "H03:RIGHT:BROKER_STATUS:PASS",
+    "H03:RIGHT:CLIENT_REFUSED:PASS",
+    "H03:RIGHT:NO_DERIVE:PASS",
+    "H03:RIGHT:NO_TRANSFER:PASS",
+    "H03:RIGHT:EXIT_ENDED:PASS",
+) + IPC[-2:]
+
+
 def expected(case: str) -> tuple[str, ...]:
-    return BOOT + ("H03:BOOTSTRAP:PASS",) + {"ipc": IPC, "full": FULL}.get(case, ())
+    return BOOT + ("H03:BOOTSTRAP:PASS",) + {"ipc": IPC, "full": FULL, "right": RIGHT}.get(case, ())
 
 
 def main() -> int:
