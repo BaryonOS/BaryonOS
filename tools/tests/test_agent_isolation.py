@@ -393,8 +393,13 @@ class Publication(unittest.TestCase):
             return ""
         with mock.patch.object(ap, "sh", side_effect=controller) as run, \
                 mock.patch.object(ap, "load_policy", return_value={}), \
-                mock.patch.object(ap, "require_pipeline_release"):
+                mock.patch.object(ap, "require_pipeline_release"), \
+                mock.patch.object(ap, "privacy_scan") as scan:
+            # The privacy scan has its own tests; here it must run once, before any push.
+            scan.side_effect = lambda base, head: self.assertFalse(
+                any(c.args[0][:2] == ["git", "push"] for c in run.call_args_list))
             pipeline.publish(task)
+        scan.assert_called_once_with(task.base, task.verified_head)
         publication = [c for c in run.call_args_list if c.args[0][:2] in (["git", "push"], ["gh", "pr"])]
         self.assertEqual(len(publication), 2)
         for call in publication:

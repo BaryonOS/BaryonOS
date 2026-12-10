@@ -2,6 +2,10 @@
 
 pub const PAGE_SIZE: u64 = 4096;
 pub const ADDRESS_LIMIT: u64 = 1 << 30;
+/// Wire bound for the firmware-placed loader image only (x86-64 physical-address
+/// ceiling, 52 bits). This fixes M1 only: the M2+ kernels still identity-map every
+/// retained range, and `map_kind` stops above 2 GiB (1 GiB with `native-smp`).
+pub const LOADER_LIMIT: u64 = 1 << 52;
 pub const KERNEL_START: u64 = 0x0200_0000;
 pub const KERNEL_LEN: u64 = 0x0100_0000;
 pub const ABI_MAJOR: u16 = 1;
@@ -90,12 +94,16 @@ pub struct Range {
 
 impl Range {
     fn retained(start: u64, length: u64) -> Result<Self, Error> {
+        Self::retained_below(start, length, ADDRESS_LIMIT)
+    }
+
+    fn retained_below(start: u64, length: u64, limit: u64) -> Result<Self, Error> {
         let end = start.checked_add(length).ok_or(Error::Range)?;
         if start == 0
             || !start.is_multiple_of(PAGE_SIZE)
             || length == 0
             || !length.is_multiple_of(PAGE_SIZE)
-            || end > ADDRESS_LIMIT
+            || end > limit
         {
             return Err(Error::Range);
         }
@@ -113,7 +121,7 @@ impl BootInfo {
             Range::retained(self.kernel_reserved_start, self.kernel_reserved_len)?,
             Range::retained(self.stack_start, self.stack_len)?,
             Range::retained(self.bootinfo_start, self.bootinfo_len)?,
-            Range::retained(self.loader_start, self.loader_len)?,
+            Range::retained_below(self.loader_start, self.loader_len, LOADER_LIMIT)?,
             Range::retained(self.memory_map_addr, self.memory_map_capacity)?,
             if self.smp_info_len == 0 && self.smp_trampoline_page == 0 {
                 Range { start: 0, end: 0 }
@@ -454,6 +462,23 @@ mod tests {
             mutate(&mut h);
             assert!(h.validate_header(h.bootinfo_start).is_err());
         }
+    }
+
+    #[test]
+    fn loader_image_above_one_gib_is_retained_below_loader_limit() {
+        let mut h = header();
+        // OVMF with 2 GiB or more RAM places the loader image above 1 GiB (VM-FR).
+        h.loader_start = 0x7fe0_0000;
+        assert_eq!(h.validate_header(h.bootinfo_start), Ok(()));
+        assert_eq!(validate_memory_map(&h, &valid_map(&h)), Ok(()));
+        h.loader_start = LOADER_LIMIT - h.loader_len;
+        assert_eq!(h.validate_header(h.bootinfo_start), Ok(()));
+        h.loader_start += PAGE_SIZE;
+        assert_eq!(h.validate_header(h.bootinfo_start), Err(Error::Range));
+        // Every other retained range keeps the 1 GiB bound.
+        let mut h = header();
+        h.memory_map_addr = ADDRESS_LIMIT;
+        assert_eq!(h.validate_header(h.bootinfo_start), Err(Error::Range));
     }
 
     #[test]

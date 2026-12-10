@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "00198c2dc3af52d646a25ee7759f1443a2451340",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/h03-audio-right-row5-20261209",
+  "task": "H03-T3b row 5: TEST-only manifest-only AUDIO right for the ring-3 audio broker and 0xC0 audio_status, with native negatives.",
+  "previous_score": 46,
+  "summary": "46/100, unchanged. Native QEMU at the source commit proves for a TEST fixture that kernel bootstrap issues exactly one AUDIO object to the broker (a second create is Quota), that 0xC0 succeeds only for the broker's handle and refuses every client handle without side effect, that 0xC1 and a nonzero unused argument are refused, that the right cannot be derived or attached to ordinary IPC, and that it ends with the broker, with full cleanup. PCM output, a hosted native job and physical audio remain unverified. H03 and H02-H06 acceptance remain open."
+}
