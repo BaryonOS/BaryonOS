@@ -278,7 +278,8 @@ are the index (empty AUTHREAD password), comparing the 8 B value at offset 0
 with TPM_EO_UNSIGNED_LE; `PolicySecretObject`, a `PolicySecret` authorized by
 a loaded object; `NvDefineEpoch`, the owner-authorized (empty ownerAuth) 8 B
 counter with `EPOCH_ATTRIBUTES` = 0x0204_0018 (B's NO_DA amendment, K GO
-pending); `CreatePak` with the fixed K C4 template (ECC P-256, ECDSA-SHA256,
+#1080 c7584774170 on condition that the index authValue stays empty and
+writes stay policy-only; the encoder always sends an empty index auth); `CreatePak` with the fixed K C4 template (ECC P-256, ECDSA-SHA256,
 sign, fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth | noDA),
 whose response decodes only through `Command::decode_pak` into caller-owned
 buffers (`pak_point` gives the public point) and through `Transport::poll_raw`;

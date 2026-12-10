@@ -54,7 +54,8 @@ const SRK_HEAD: [u8; 22] = [
 ];
 const SRK_PUBLIC: usize = 90;
 /// O2 epoch counter (#1060 @afcee9a3: K C5 with B's NO_DA amendment, K GO
-/// pending): TPM_NT_COUNTER | POLICYWRITE | AUTHREAD | NO_DA.
+/// #1080 c7584774170): TPM_NT_COUNTER | POLICYWRITE | AUTHREAD | NO_DA. The
+/// index authValue stays empty and writes stay policy-only (K's condition).
 pub const EPOCH_ATTRIBUTES: u32 = 0x0204_0018;
 /// O2 PAK template head (K C4): ECC, SHA-256, fixedTPM | fixedParent |
 /// sensitiveDataOrigin | userWithAuth | noDA | sign (restricted and decrypt

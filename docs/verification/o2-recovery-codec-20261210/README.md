@@ -52,4 +52,4 @@ The positive PolicyAuthorize chain (Sign over aHash = SHA-256(approvedPolicy
 PolicyAuthValue -> Unseal) is not run yet: it needs aHash, which this codec
 does not compute. Passwords travel in clear in password sessions (TEST/vTPM
 only); hardware needs salted HMAC sessions (#1060 item 2). `EPOCH_ATTRIBUTES`
-follows B's NO_DA amendment, pending K's GO.
+follows B's NO_DA amendment, K GO on #1080 (c7584774170).
