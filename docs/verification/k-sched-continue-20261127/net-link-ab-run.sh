@@ -6,7 +6,8 @@ D=~/projects/BaryonOS-scratch/k/net-ab
 declare -A TREE=([a]=$D/a [b]=$D/b [c]=$HOME/projects/BaryonOS-worktrees/k-sched)
 export NOS_QEMU_MACHINE=pc-q35-8.2
 run() { local s=$1 n=$2 tag=$1$2; local out=$D/link-logs/$tag; mkdir -p $out; local T=${TREE[$s]}
-  ( cd $T && export NOS_TARGET_DIR=$T/target/net-ab CARGO_TARGET_DIR=$T/target/net-ab
+  ( cd "$T" || { echo "exit=cd-failed" > $out/exit.txt; exit 1; }
+    export NOS_TARGET_DIR=$T/target/net-ab CARGO_TARGET_DIR=$T/target/net-ab
     rc=0
     export NOS_BUILD_DIR=$T/build/link-ab-$tag
     timeout 900 python3 -B tools/build.py --kernel-feature test-system-net-link >> $out/stdout.txt 2>&1 || rc=$?
