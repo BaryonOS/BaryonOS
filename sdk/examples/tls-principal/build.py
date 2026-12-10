@@ -29,7 +29,7 @@ TEST_MARKERS = (b"BTLS1FX1", b"BARYON-OS TEST-ONLY TLS1 TIME FIXTURE")
 def test_material(image: bytes) -> list[str]:
     found = [marker.decode() for marker in TEST_MARKERS if marker in image]
     for path in sorted(FIXTURES.glob("TEST-tls1-*")):
-        if path.suffix in {".der", ".pub", ".seed"} and path.read_bytes() in image:
+        if path.suffix in {".crt", ".pub", ".seed"} and path.read_bytes() in image:
             found.append(path.name)
     return found
 

@@ -57,7 +57,7 @@ fn config(dir: &Path, leaf: &str) -> ServerConfig {
     });
     let mut roots = RootCertStore::empty();
     roots
-        .add(CertificateDer::from(read(dir, "TEST-tls1-ca.der")))
+        .add(CertificateDer::from(read(dir, "TEST-tls1-ca.crt")))
         .unwrap();
     let client = WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider.clone())
         .build()
@@ -94,8 +94,8 @@ fn main() {
     };
     let dir = Path::new(dir);
     let leaf = match case.as_str() {
-        "genuine" => "TEST-tls1-peer.der",
-        "other-ca" => "TEST-tls1-other-peer.der",
+        "genuine" => "TEST-tls1-peer.crt",
+        "other-ca" => "TEST-tls1-other-peer.crt",
         _ => panic!("case"),
     };
     let deadline = Instant::now() + Duration::from_secs(seconds.parse().unwrap());
@@ -137,7 +137,7 @@ fn main() {
                 .unwrap();
             let connection = ServerConnection::new(Arc::new(config(dir, leaf))).unwrap();
             let mut tls = StreamOwned::new(connection, stream);
-            serve(&mut tls, &read(dir, "TEST-tls1-principal.der"), &mut fields)
+            serve(&mut tls, &read(dir, "TEST-tls1-principal.crt"), &mut fields)
         }
     };
     while prober.accept().is_ok() {

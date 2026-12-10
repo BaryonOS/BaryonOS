@@ -180,12 +180,12 @@ fn files() -> Vec<(&'static str, Vec<u8>)> {
     let pin: [u8; 32] = Sha256::digest(peer_key.subject_public_key_info()).into();
     let principal_seed = seed("principal");
     vec![
-        ("TEST-tls1-ca.der", ca_der.clone()),
-        ("TEST-tls1-other-ca.der", other_der),
-        ("TEST-tls1-peer.der", peer),
-        ("TEST-tls1-other-peer.der", other_peer),
+        ("TEST-tls1-ca.crt", ca_der.clone()),
+        ("TEST-tls1-other-ca.crt", other_der),
+        ("TEST-tls1-peer.crt", peer),
+        ("TEST-tls1-other-peer.crt", other_peer),
         ("TEST-tls1-peer-ed25519.seed", seed("peer").to_vec()),
-        ("TEST-tls1-principal.der", principal.clone()),
+        ("TEST-tls1-principal.crt", principal.clone()),
         ("TEST-tls1-time-ed25519.pub", time_key.1.clone()),
         (
             "TEST-tls1-fixture.bin",

@@ -83,7 +83,7 @@ class ProductImage(unittest.TestCase):
         build = principal_build()
         fixtures = ROOT / "sdk/examples/tls-principal/fixtures"
         self.assertEqual(build.test_material(b"\0" * 4096), [])
-        for name in ("TEST-tls1-ca.der", "TEST-tls1-time-ed25519.pub", "TEST-tls1-principal.der"):
+        for name in ("TEST-tls1-ca.crt", "TEST-tls1-time-ed25519.pub", "TEST-tls1-principal.crt"):
             with self.subTest(name=name):
                 image = b"\0" * 64 + (fixtures / name).read_bytes() + b"\0" * 64
                 self.assertEqual(build.test_material(image), [name])
