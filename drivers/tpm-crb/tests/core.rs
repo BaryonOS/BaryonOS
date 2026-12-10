@@ -592,6 +592,31 @@ fn instant_completion_does_not_require_observing_busy() {
     let id = t.execute(&startup(&mut b), 3, 20, 5).unwrap();
     assert_eq!(t.poll(id, 3), Ok(Poll::Complete(Response::Empty)));
 }
+/// The S7 anchor-ambiguous TEST injection relies on this: an executed command
+/// first polled at its deadline loses its response with an unknown effect,
+/// even when the TPM answered inside the submit tick.
+#[test]
+fn completed_command_first_polled_at_deadline_is_discarded_as_unknown() {
+    let (mut t, s) = model();
+    ready(&mut t);
+    s.borrow_mut().auto_response = Some(empty());
+    let mut b = [0; 128];
+    let id = t.execute(&startup(&mut b), 3, 4, 5).unwrap();
+    assert_eq!(
+        t.poll(id, 4),
+        Err(Failure {
+            fault: Fault::Timeout,
+            effect: Effect::Unknown
+        })
+    );
+    assert!(!t.is_quarantined());
+    assert_eq!(t.phase(), Phase::Ready);
+    assert!(!s
+        .borrow()
+        .trace
+        .iter()
+        .any(|a| matches!(a, Access::ReadBuffer(..))));
+}
 #[test]
 fn stale_success_is_poisoned_before_start_and_cannot_complete() {
     let (mut t, s) = model();

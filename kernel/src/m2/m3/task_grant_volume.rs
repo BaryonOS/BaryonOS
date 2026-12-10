@@ -50,6 +50,31 @@ const ASK: bool = cfg!(feature = "test-task-grant-volume-ask");
 const ASK_DENIED: bool = cfg!(feature = "test-task-grant-volume-ask-denied");
 /// D3: the stub never answers; the broker's deadline denies.
 const ASK_TIMEOUT: bool = cfg!(feature = "test-task-grant-volume-ask-timeout");
+/// N7a (B1, #536): the ask profile with no recorded domain owner. Only broker
+/// word 472 differs; every owner ask is denied with zero prompts.
+const UNOWNED: bool = cfg!(feature = "test-task-grant-volume-ask-unowned");
+#[cfg(all(
+    feature = "test-task-grant-volume-ask-unowned",
+    any(
+        feature = "test-task-grant-volume-ask-denied",
+        feature = "test-task-grant-volume-ask-timeout"
+    )
+))]
+compile_error!("choose exactly one task-grant volume ask case");
+/// N9 (#536): the non-ask profile with the helper bound to the owner's
+/// session. Same user, same session record, other PID: every helper request is
+/// still denied, because a grant binds the kernel-supplied sender PID.
+const SAME_SESSION: bool = cfg!(feature = "test-task-grant-volume-helper-same-session");
+#[cfg(all(
+    feature = "test-task-grant-volume-helper-same-session",
+    any(
+        feature = "test-task-grant-volume-ask",
+        feature = "test-task-grant-volume-denied",
+        feature = "test-task-grant-volume-session-observe",
+        feature = "test-task-grant-volume-ks"
+    )
+))]
+compile_error!("N9 runs on the plain volume profile only");
 /// Broker word 512, written only in the D3 profile: a TEST deadline of 300
 /// ticks (about 3 s), never the 12 000-tick product value (spec section 6).
 const TEST_DEADLINE_WORD: u64 = 512;
@@ -63,6 +88,9 @@ const OBSERVE_WORD: u64 = 480;
 /// Broker words (A03 slice 1): the domain owner's user ID in every volume
 /// case; in ask mode the dialog PID, `PROMPT` send and `DECISION` receive.
 const OWNER_WORD: u64 = 472;
+/// The manifest's domain owner: written once into `OWNER_WORD` and rechecked
+/// against the same value by the kernel gate (M3). 0 means no recorded owner.
+const DOMAIN_OWNER: u64 = if UNOWNED { 0 } else { OWNER_USER };
 const DIALOG_PID: u64 = 488;
 const PROMPT_SEND: u64 = 496;
 const DECISION_RECV: u64 = 504;
@@ -303,7 +331,9 @@ pub(super) fn manifest(s: &mut State) {
     e.register_in_session(owner, issuer, issue, key_o)
         .unwrap_or_else(|_| fail(b"REGISTER"));
     e.register(volume).unwrap_or_else(|_| fail(b"REGISTER"));
-    e.register_in_session(helper, issuer, issue, key_h)
+    // N9: `key_h` stays open without members; the broker's exit retires it.
+    let helper_key = if SAME_SESSION { key_o } else { key_h };
+    e.register_in_session(helper, issuer, issue, helper_key)
         .unwrap_or_else(|_| fail(b"REGISTER"));
     // The dialog is a trusted service, bound to no session; it registers last.
     let dialog = if ASK {
@@ -452,7 +482,7 @@ pub(super) fn manifest(s: &mut State) {
         (176, owner),
         (184, helper),
         (408, volume),
-        (OWNER_WORD, OWNER_USER),
+        (OWNER_WORD, DOMAIN_OWNER),
     ] {
         put(s, BROKER, offset, value);
     }
@@ -540,7 +570,12 @@ pub(super) fn manifest(s: &mut State) {
     };
     require(
         record(owner) == Ok((key_o, OWNER_USER, SESSION_ACTIVE, 0, 1))
-            && record(helper) == Ok((key_h, HELPER_USER, SESSION_ACTIVE, 0, 0))
+            && record(helper)
+                == if SAME_SESSION {
+                    record(owner)
+                } else {
+                    Ok((key_h, HELPER_USER, SESSION_ACTIVE, 0, 0))
+                }
             && record(volume) == Err(Error::Type)
             && (!ASK || record(dialog) == Err(Error::Type))
             // B condition 5: the planted value aliases no live helper slot,
@@ -602,6 +637,9 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
         }
     };
     require(!evidence().clients[index].exited, b"DUPLICATE_EXIT");
+    if SAME_SESSION && slot == HELPER {
+        same_session_exit(s);
+    }
     let mut statuses = [0u64; 10];
     for (i, status) in statuses.iter_mut().enumerate() {
         *status = word(s, slot, 192 + i as u64 * 8);
@@ -621,6 +659,32 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
     require(
         slot != OWNER || word(s, BROKER, 152) == 0,
         b"RETIRED_BEFORE_END",
+    );
+}
+
+/// N9 (B): the helper's exit, before its cleanup, leaves the shared session
+/// Active. While the owner is still live it stays bound to `key_o` and the
+/// broker has not yet retired its grant, so the helper's denials ran against a
+/// target that a live owner grant covered.
+fn same_session_exit(s: &State) {
+    let [observe, key_o, _] = evidence().session;
+    let e = m4::engine();
+    let broker = s.processes[BROKER].pid;
+    let active = |r: Result<capability_core::SessionRecord, Error>| {
+        r.map(|r| (r.key, r.state)) == Ok((key_o, SESSION_ACTIVE))
+    };
+    let owner_live = !evidence().clients[0].exited;
+    print_number(
+        b"TASKGRANT:N9_OWNER_LIVE_AT_HELPER_EXIT:",
+        owner_live as u64,
+    );
+    require(
+        active(e.session_query(broker, observe, key_o))
+            && active(e.session_of(broker, observe, s.processes[HELPER].pid))
+            && (!owner_live
+                || active(e.session_of(broker, observe, s.processes[OWNER].pid))
+                    && word(s, BROKER, 152) == 0),
+        b"N9_HELPER_EXIT",
     );
 }
 
@@ -644,19 +708,26 @@ fn entry(pid: u64, op: u64, object: u64, status: u64) -> u64 {
 fn ask_evidence(s: &State, owner: ClientEvidence, helper: ClientEvidence) {
     // Explicit deny and timeout both start the cool-down: the second ask is
     // denied with zero prompts. Only the timeout's prompt log records no verdict.
-    let (status, verdict, second) = if ASK_TIMEOUT {
-        (NO, 0, 0)
+    // N7a: with no recorded owner both owner asks are denied before any prompt.
+    let (status, verdict, first, second) = if UNOWNED {
+        (NO, 0, 0, 0)
+    } else if ASK_TIMEOUT {
+        (NO, 0, 1, 0)
     } else if ASK_DENIED {
-        (NO, 2, 0)
+        (NO, 2, 1, 0)
     } else {
-        (OK, 1, 1)
+        (OK, 1, 1, 1)
     };
     let asked = |prompted: u64| entry(owner.pid, OP_ASK, 1, status) | (prompted << 8);
-    let prompt = (owner.pid << 32) | (1 << 16) | (RIGHT_READ << 8) | verdict;
-    let prompts = 1 + second;
+    let prompt = if first == 1 {
+        (owner.pid << 32) | (1 << 16) | (RIGHT_READ << 8) | verdict
+    } else {
+        0
+    };
+    let prompts = first + second;
     for (offset, value) in [
         (ASK_LOG, 3),
-        (ASK_LOG + 8, asked(1)),
+        (ASK_LOG + 8, asked(first)),
         (ASK_LOG + 16, entry(helper.pid, OP_ASK, 1, NO)),
         (ASK_LOG + 24, asked(second)),
         (DIALOG_REFUSED, 0),
@@ -696,7 +767,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"SESSION_HOLDERS",
     );
     // Delta 1: the owner word stays the manifest owner for the whole run.
-    require(word(s, BROKER, OWNER_WORD) == OWNER_USER, b"OWNER_WORD");
+    require(word(s, BROKER, OWNER_WORD) == DOMAIN_OWNER, b"OWNER_WORD");
     if s.ticks >= TIMEOUT_TICKS {
         #[cfg(not(feature = "test-task-grant-volume-ks"))]
         let live = 0..PROCESSES;
@@ -766,7 +837,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     let owner = owner_evidence.pid;
     let helper = helper_evidence.pid;
     // The dialog's deny leaves the owner exactly where no fixture grant does.
-    let denied = DENIED || ASK_DENIED || ASK_TIMEOUT;
+    let denied = DENIED || ASK_DENIED || ASK_TIMEOUT || UNOWNED;
     let granted = if denied { NO } else { OK };
     // The broker's own decision log, in serving order (see task_grant.rs).
     let expected = [
@@ -914,6 +985,14 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
     if ASK {
         serial::write(b"TASKGRANT:ASK_ROUTE:PASS\nTASKGRANT:N7_OTHER_USER_ASK:PASS\n");
     }
+    if UNOWNED {
+        // Both routes denied (ask above, READ in the log) with zero prompts.
+        serial::write(b"TASKGRANT:N7A_UNOWNED_DENIED:PASS\n");
+    }
+    if SAME_SESSION {
+        // The unchanged log above: same session and user, other PID, denied.
+        serial::write(b"TASKGRANT:N9_SAME_SESSION_HELPER_DENIED:PASS\n");
+    }
     if ASK_TIMEOUT {
         // Labelled TEST value, not the product deadline (spec section 6).
         print_number(b"TASKGRANT:ASK_TEST_DEADLINE_TICKS:", TEST_DEADLINE);
@@ -951,7 +1030,9 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
         b"FRAME_CLEANUP",
     );
     serial::write(b"TASKGRANT:CLEANUP:PASS\n");
-    serial::write(if ASK_TIMEOUT {
+    serial::write(if UNOWNED {
+        b"TASKGRANT:CASE:VOLUME_ASK_UNOWNED:PASS\n"
+    } else if ASK_TIMEOUT {
         b"TASKGRANT:CASE:VOLUME_ASK_TIMEOUT:PASS\n"
     } else if ASK_DENIED {
         b"TASKGRANT:CASE:VOLUME_ASK_DENIED:PASS\n"
@@ -959,6 +1040,8 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
         b"TASKGRANT:CASE:VOLUME_ASK:PASS\n"
     } else if DENIED {
         b"TASKGRANT:CASE:VOLUME_DENIED:PASS\n"
+    } else if SAME_SESSION {
+        b"TASKGRANT:CASE:VOLUME_HELPER_SAME_SESSION:PASS\n"
     } else if OBSERVE_CASE {
         b"TASKGRANT:CASE:VOLUME_SESSION_OBSERVE:PASS\n"
     } else {

@@ -198,12 +198,12 @@ impl Tpm {
         }
     }
 
-    /// PolicyPCR {7,13} (current values), PolicyAuthValue or PolicyPassword,
+    /// PolicyPCR {7,13} (current values), the `assertion`,
     /// then PolicyOR if `or` is given. Returns the first TPM refusal, if any.
     fn policy_steps(
         &mut self,
         session: PolicySession,
-        password: bool,
+        assertion: Assertion,
         or: Option<&[[u8; DIGEST]]>,
     ) -> Step<Result<(), Error>> {
         let pcr = Request::PolicyPcrSet {
@@ -211,10 +211,9 @@ impl Tpm {
             pcrs: PCRS,
             digest: None,
         };
-        let auth = if password {
-            ("PolicyPassword", Request::PolicyPassword { session })
-        } else {
-            ("PolicyAuthValue", Request::PolicyAuthValue { session })
+        let auth = match assertion {
+            Assertion::PolicyPassword => ("PolicyPassword", Request::PolicyPassword { session }),
+            Assertion::PolicyAuthValue => ("PolicyAuthValue", Request::PolicyAuthValue { session }),
         };
         let mut steps = vec![("PolicyPCR{7,13}", pcr), auth];
         if let Some(branches) = or {
@@ -229,9 +228,9 @@ impl Tpm {
     }
 
     /// Trial policyDigest of `policy_steps`.
-    fn trial(&mut self, password: bool, or: Option<&[[u8; DIGEST]]>) -> Step<[u8; DIGEST]> {
+    fn trial(&mut self, assertion: Assertion, or: Option<&[[u8; DIGEST]]>) -> Step<[u8; DIGEST]> {
         let s = self.policy_session("StartAuthSession(trial)", true)?;
-        self.policy_steps(s, password, or)?
+        self.policy_steps(s, assertion, or)?
             .map_err(|e| format!("trial policy: {e:?}"))?;
         let digest = match self.ok("PolicyGetDigest", Request::PolicyGetDigest { session: s })? {
             Response::PolicyDigest(d) => d,
@@ -281,7 +280,7 @@ impl Tpm {
     ) -> Step<Result<(), Error>> {
         let session = self.policy_session("StartAuthSession(policy)", false)?;
         let mut plain = [0u8; MAX_SEALED];
-        let out = match self.policy_steps(session, true, branches)? {
+        let out = match self.policy_steps(session, Assertion::PolicyPassword, branches)? {
             Err(e) => Err(e),
             Ok(()) => {
                 let request = Request::Unseal {
@@ -303,6 +302,13 @@ impl Tpm {
         }
         Ok(out)
     }
+}
+
+/// Which authValue assertion a policy uses; both yield the same digest.
+#[derive(Clone, Copy)]
+enum Assertion {
+    PolicyAuthValue,
+    PolicyPassword,
 }
 
 fn pw() -> Password<'static> {
@@ -376,15 +382,15 @@ fn o2(tpm: &mut Tpm) -> Step<()> {
     let (srk, srk_name) = tpm.create_srk()?;
     nv_setup(tpm)?;
     // PCR 13 at its reset value stands for the "open" state.
-    let open = tpm.trial(false, None)?;
-    if tpm.trial(true, None)? != open {
+    let open = tpm.trial(Assertion::PolicyAuthValue, None)?;
+    if tpm.trial(Assertion::PolicyPassword, None)? != open {
         return Err("PolicyPassword digest differs from PolicyAuthValue".into());
     }
     println!("CHECK PolicyPassword digest equals PolicyAuthValue digest");
     extend13(tpm, 0xc1)?;
-    let closed = tpm.trial(false, None)?;
+    let closed = tpm.trial(Assertion::PolicyAuthValue, None)?;
     let branches = [closed, open];
-    let policy = tpm.trial(false, Some(&branches))?;
+    let policy = tpm.trial(Assertion::PolicyAuthValue, Some(&branches))?;
     let (mut private, mut public) = ([0u8; MAX_PRIVATE], [0u8; SEALED_PUBLIC]);
     let request = Request::CreateSealed {
         parent: srk,
