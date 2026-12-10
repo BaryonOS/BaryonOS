@@ -29,6 +29,12 @@ unsafe impl Sync for CallerBuffers {}
 #[no_mangle]
 static materiaal_document_buffers: CallerBuffers =
     CallerBuffers(UnsafeCell::new([[0; CAPACITY]; 3]));
+// Damage tiles live outside the 64 KiB user stack, like the document buffers.
+struct DamageTiles(UnsafeCell<[u64; nieuw_os_materiaal_app::DAMAGE_TILES]>);
+// SAFETY: Same single-thread, acquire-once rule as `CallerBuffers`.
+unsafe impl Sync for DamageTiles {}
+static MATERIAAL_DAMAGE: DamageTiles =
+    DamageTiles(UnsafeCell::new([0; nieuw_os_materiaal_app::DAMAGE_TILES]));
 
 global_asm!(
     r#"
@@ -227,10 +233,12 @@ pub extern "C" fn materiaal_main() -> ! {
     // A list failure is a genuine controller error screen, never an empty list
     // substituted for unavailable storage. Keep the application alive.
     let _ = controller.refresh();
-    // Bounded stack storage; larger surfaces safely retain dense painting.
-    let mut damage = [0; nieuw_os_materiaal_app::DAMAGE_TILES];
+    // Bounded static storage; larger surfaces safely retain dense painting.
+    // SAFETY: This is the sole access to this static, acquired once in the
+    // nonreturning entry and retained by the sole `App`.
+    let damage = unsafe { &mut *MATERIAAL_DAMAGE.0.get() };
     let mut app = if session_preview || window_session {
-        App::with_damage_cache(controller, input, surface, geometry, &mut damage)
+        App::with_damage_cache(controller, input, surface, geometry, damage)
     } else {
         // Historical diagnostic profiles retain their dense-frame oracle.
         App::new(controller, input, surface, geometry)
