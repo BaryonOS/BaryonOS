@@ -6,15 +6,15 @@ SECTIONS {
   . = 0x40000000;
   .text.entry : ALIGN(4096) { KEEP(*(.text.entry)) } :text
   ASSERT(SIZEOF(.text.entry) > 0 && SIZEOF(.text.entry) <= 0x1000, "entry stub exceeds one page")
-  . = 0x40010000;
+  . = 0x40020000;
   .data : ALIGN(4096) { KEEP(*(.app.startup)) *(.data .data.*) *(.got .got.*) } :data
   .bss (NOLOAD) : { *(.bss .bss.*) *(COMMON) } :data
-  ASSERT(app_startup == 0x40010000, "existing startup layout moved")
-  ASSERT(. <= 0x40011000, "app data exceeds one page")
-  . = 0x40014000;
+  ASSERT(app_startup == 0x40020000, "existing startup layout moved")
+  ASSERT(. <= 0x40021000, "app data exceeds one page")
+  . = 0x40024000;
   .rodata : ALIGN(4096) { *(.rodata .rodata.*) } :readonly
   ASSERT(SIZEOF(.rodata) <= 0x1C000, "service rodata exceeds the 112 KiB budget")
-  . = 0x40030000;
+  . = 0x40040000;
   .text : ALIGN(4096) { *(.text .text.*) } :code
   ASSERT(SIZEOF(.text) <= 0x40000, "service code exceeds the 256 KiB budget")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }

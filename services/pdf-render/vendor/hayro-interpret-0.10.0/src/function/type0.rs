@@ -86,6 +86,13 @@ impl Type0 {
             stride = stride.checked_mul(size as usize)?;
         }
 
+        // Fork (limits): every sample becomes an `f32`, so a 64 MiB stream of 1-bit samples
+        // would expand to 2 GiB. Refuse more than the decode budget in `f32` bytes before
+        // decoding.
+        if !u32::try_from(stride).is_ok_and(|n| hayro_syntax::decode_fits(n, 1, 4)) {
+            return None;
+        }
+
         let decoded = stream.decoded_data().ok()?;
 
         if decoded.len() * 8 / usize::from(bits_per_sample) < stride {

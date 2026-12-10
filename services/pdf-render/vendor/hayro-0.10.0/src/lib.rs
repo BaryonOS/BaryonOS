@@ -237,10 +237,11 @@ pub struct Refusals {
     /// refused soft mask is not drawn (fail closed: a mask may hide content), a refused
     /// tiling cell paints nothing, and a refused stencil pattern is not drawn.
     pub sub_pixmaps: u32,
-    /// Images, stencil masks, soft-mask forms, Form XObjects and annotation appearance
-    /// streams that did not decode, so nothing was drawn for them or under them: over the
-    /// decode budget (the image, its mask stream or its RGB copy, the mask form, the form
-    /// or the appearance stream), or invalid data. A soft mask with any refusal inside it
+    /// Images, stencil masks, soft-mask forms, Form XObjects, annotation appearance
+    /// streams and Type3 glyph procedures that did not decode, so nothing was drawn for
+    /// them or under them: over the decode budget (the image, its mask stream or its RGB
+    /// copy, the mask form or its `/TR` transfer function, the form, the appearance stream,
+    /// the glyph procedure, or a shading or shading pattern), or invalid data. A soft mask with any refusal inside it
     /// is refused as a whole (content under it is not drawn); that inner refusal is the
     /// one counted.
     pub undecoded: u32,
@@ -407,9 +408,9 @@ pub struct RenderSettings {
     pub glyph_caching: bool,
     /// Fork (limits): the most pixels one image buffer or sub-pixmap may have, or `None`
     /// (the default) for no limit, as upstream. Every guarded buffer holds at most 4 bytes
-    /// per pixel (RGBA8), so a budget of `n` pixels bounds each buffer at `4·n` bytes. The
-    /// image budget is also capped at the page area of the render, and all sub-pixmaps of
-    /// one render together at 4 times this budget. Over-budget items are skipped and
+    /// per pixel (RGBA8), so a budget of `n` pixels bounds each buffer at `4·n` bytes. All
+    /// image buffers of one render together, and separately all its sub-pixmaps, must fit
+    /// 4 times this budget; the page area is not a cap. Over-budget items are skipped and
     /// counted; see [`RenderCache::take_refusals`]. The page pixmap itself is the caller's
     /// to bound before calling [`render`].
     pub max_pixels: Option<NonZeroU64>,
@@ -987,7 +988,12 @@ mod fork_limit_tests {
 
     /// [`red_fill_over_the_cap`] with `dict` in front of its filter, e.g. a form's.
     fn red_fill_over_the_cap_as(dict: &str) -> Vec<u8> {
-        let ops = b"1 0 0 rg 0 0 10 10 re f ";
+        over_the_cap_as(dict, b"1 0 0 rg 0 0 10 10 re f ")
+    }
+
+    /// A RunLength stream with `dict` that decodes to `ops` (at most 128 bytes) followed by
+    /// spaces up to one byte past the 64 MiB filter cap.
+    fn over_the_cap_as(dict: &str, ops: &[u8]) -> Vec<u8> {
         let mut data = vec![(ops.len() - 1) as u8];
         data.extend(ops);
         // Each [129, b' '] pair repeats a space 128 times; the ops push the total over.
@@ -1120,6 +1126,183 @@ mod fork_limit_tests {
             centre(&doc(red_fill_over_the_cap_as(FORM)), 0),
             (NOTHING, undecoded())
         );
+    }
+
+    /// A Type3 font whose one glyph `a` (procedure `proc`, object 6) fills its 10×10 cell.
+    fn type3_font(proc: Vec<u8>) -> [(u32, Vec<u8>); 2] {
+        [
+            (
+                5,
+                b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 100 100] \
+                  /FontMatrix [0.1 0 0 0.1 0 0] /CharProcs << /a 6 0 R >> \
+                  /Encoding << /Type /Encoding /Differences [97 /a] >> \
+                  /FirstChar 97 /LastChar 97 /Widths [100] >>"
+                    .to_vec(),
+            ),
+            (6, proc),
+        ]
+    }
+
+    /// A shape glyph that fills its cell; [`red_fill_over_the_cap_as`] for the refused one.
+    fn glyph() -> Vec<u8> {
+        stream("", b"100 0 0 0 100 100 d1 0 0 100 100 re f")
+    }
+
+    #[test]
+    fn a_type3_glyph_over_the_decode_cap_is_counted_as_undecoded() {
+        // Codex P1 r4876702201: a glyph procedure that does not decode was dropped silently.
+        let doc = |proc| {
+            pdf(
+                "/Font << /F0 5 0 R >>",
+                "1 0 0 rg BT /F0 1 Tf (a) Tj ET",
+                &type3_font(proc),
+            )
+        };
+        assert_eq!(centre(&doc(glyph()), 0), (RED, Refusals::default()));
+        assert_eq!(
+            centre(&doc(red_fill_over_the_cap_as("")), 0),
+            (NOTHING, undecoded())
+        );
+    }
+
+    #[test]
+    fn a_soft_mask_with_an_undecodable_type3_glyph_inside_is_refused() {
+        // Codex P1 r4876702201: a white luminosity mask covered by a black Type3 glyph. If
+        // the glyph were dropped silently, the half-drawn white mask would show the red
+        // fill that the glyph hides; the refusal now refuses the whole mask.
+        let doc = |proc| {
+            let [font, proc] = type3_font(proc);
+            pdf(
+                "/ExtGState << /G0 10 0 R >>",
+                "/G0 gs 1 0 0 rg 0 0 10 10 re f",
+                &[
+                    font,
+                    proc,
+                    (
+                        10,
+                        b"<< /Type /ExtGState /SMask << /S /Luminosity /G 11 0 R >> >>".to_vec(),
+                    ),
+                    (
+                        11,
+                        stream(
+                            "/Type /XObject /Subtype /Form /BBox [0 0 10 10] \
+                             /Group << /S /Transparency /CS /DeviceGray >> \
+                             /Resources << /Font << /F0 5 0 R >> >>",
+                            b"1 g 0 0 10 10 re f 0 g BT /F0 1 Tf (a) Tj ET",
+                        ),
+                    ),
+                ],
+            )
+        };
+        let (blank, _) = centre(&pdf("", "", &[]), 0);
+        // The black glyph hides the fill.
+        assert_eq!(centre(&doc(glyph()), 0), (blank, Refusals::default()));
+        assert_eq!(
+            centre(&doc(red_fill_over_the_cap_as("")), 0),
+            (blank, undecoded())
+        );
+    }
+
+    const TR_FN: &str = "/FunctionType 4 /Domain [0 1] /Range [0 1]";
+
+    /// A red fill under an opaque alpha mask with transfer function `tr` (object 12).
+    fn alpha_mask_with_transfer(tr: &str, function: Option<Vec<u8>>) -> Pdf {
+        let mut objects = vec![
+            (
+                10,
+                format!("<< /Type /ExtGState /SMask << /S /Alpha /G 11 0 R /TR {tr} >> >>")
+                    .into_bytes(),
+            ),
+            (
+                11,
+                stream(
+                    "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >>",
+                    b"0 0 10 10 re f",
+                ),
+            ),
+        ];
+        objects.extend(function.map(|f| (12, f)));
+        pdf(
+            "/ExtGState << /G0 10 0 R >>",
+            "/G0 gs 1 0 0 rg 0 0 10 10 re f",
+            &objects,
+        )
+    }
+
+    #[test]
+    fn a_soft_mask_whose_transfer_function_does_not_decode_is_refused() {
+        // Codex P1 r4876819868: `{ pop 0 }` makes the opaque mask transparent. A rejected
+        // transfer function was treated as absent, which exposed the fill.
+        let (blank, _) = centre(&pdf("", "", &[]), 0);
+        assert_eq!(
+            centre(&alpha_mask_with_transfer("/Identity", None), 0),
+            (RED, Refusals::default())
+        );
+        let hides = stream(TR_FN, b"{ pop 0 }");
+        assert_eq!(
+            centre(&alpha_mask_with_transfer("12 0 R", Some(hides)), 0),
+            (blank, Refusals::default())
+        );
+        let refused = over_the_cap_as(TR_FN, b"{ pop 0 } ");
+        assert_eq!(
+            centre(&alpha_mask_with_transfer("12 0 R", Some(refused)), 0),
+            (blank, undecoded())
+        );
+    }
+
+    /// A red fill under a luminosity mask that paints white and then darkens itself with
+    /// `draw`, an axial shading (as `sh` or as a pattern) whose Type0 function has `samples`.
+    fn mask_darkened_by_shading(draw: &str, samples: &[u8]) -> Pdf {
+        let shading = "<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 10 0] \
+                       /Function 12 0 R >>";
+        let function = format!(
+            "/FunctionType 0 /Domain [0 1] /Range [0 1] /BitsPerSample 8 /Size [{}]",
+            samples.len()
+        );
+        pdf(
+            "/ExtGState << /G0 10 0 R >>",
+            "/G0 gs 1 0 0 rg 0 0 10 10 re f",
+            &[
+                (
+                    10,
+                    b"<< /Type /ExtGState /SMask << /S /Luminosity /G 11 0 R >> >>".to_vec(),
+                ),
+                (
+                    11,
+                    stream(
+                        &format!(
+                            "/Type /XObject /Subtype /Form /BBox [0 0 10 10] \
+                             /Group << /S /Transparency /CS /DeviceGray >> \
+                             /Resources << /Shading << /Sh0 {shading} >> \
+                             /Pattern << /P0 << /PatternType 2 /Shading {shading} >> >> >>"
+                        ),
+                        format!("1 g 0 0 10 10 re f {draw}").as_bytes(),
+                    ),
+                ),
+                (12, stream(&function, samples)),
+            ],
+        )
+    }
+
+    #[test]
+    fn a_soft_mask_with_a_refused_shading_inside_is_refused() {
+        // Codex P1 r4876908885 (B c7595773608): a shading whose function is over the sample
+        // budget was skipped silently, so the half-drawn white mask showed the red fill
+        // that the black shading hides. 16 MiB + 1 samples are over the f32 budget.
+        let (blank, _) = centre(&pdf("", "", &[]), 0);
+        let over = vec![0_u8; 16 * 1024 * 1024 + 1];
+        for draw in ["/Sh0 sh", "/Pattern cs /P0 scn 0 0 10 10 re f"] {
+            assert_eq!(
+                centre(&mask_darkened_by_shading(draw, &[0, 0]), 0),
+                (blank, Refusals::default()),
+                "{draw}"
+            );
+            assert_eq!(
+                centre(&mask_darkened_by_shading(draw, &over), 0),
+                (blank, undecoded()),
+                "{draw}"
+            );
+        }
     }
 
     #[test]

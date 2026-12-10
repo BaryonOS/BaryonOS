@@ -88,11 +88,19 @@ impl<'a> SoftMask<'a> {
         let group_stream = dict.get::<Stream<'_>>(G)?;
         // Fork (limits): keep a mask whose form does not decode as a refused mask rather
         // than dropping it, so the content under it fails closed.
-        let group = FormXObject::new(&group_stream);
         let transfer_function = dict
             .get::<Object<'_>>(TR)
             .and_then(|o| Function::new(&o))
             .map(TransferFunction::new);
+        // Fork (limits): a `/TR` that is present, not `/Identity`, and does not build (over
+        // the filter cap or the sample budget, or invalid) refuses the mask instead of
+        // applying no transfer function, which could expose what the mask hides.
+        let transfer_refused = transfer_function.is_none()
+            && dict.get::<Object<'_>>(TR).is_some()
+            && dict
+                .get::<Name<'_>>(TR)
+                .is_none_or(|name| name.deref() != IDENTITY);
+        let group = FormXObject::new(&group_stream).filter(|_| !transfer_refused);
         let (mask_type, background) = match dict.get::<Name<'_>>(S)?.deref() {
             LUMINOSITY => {
                 let black = Color::new(ColorSpace::device_gray(), smallvec![0.0], 1.0);
@@ -159,7 +167,8 @@ impl<'a> SoftMask<'a> {
         }
     }
 
-    /// Fork (limits): whether the mask's `/G` form did not decode. Content under a refused
+    /// Fork (limits): whether the mask's `/G` form or its `/TR` transfer function did not
+    /// decode. Content under a refused
     /// mask must not be drawn (fail closed: a mask may hide or redact content).
     pub fn is_refused(&self) -> bool {
         self.0.group.is_none()

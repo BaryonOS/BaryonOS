@@ -22,19 +22,33 @@ pub(crate) fn decode_into<B: ByteBuf>(data: &[u8]) -> Option<B> {
     }
 
     let data = &data[..end];
-    let mut decoded = B::with_capacity(data.len().div_ceil(2));
+    // Fork (limits): output past `MAX_OUTPUT` is refused while decoding, before it is
+    // allocated. Only the exact output size of whitespace-free input is reserved up front;
+    // input with whitespace grows on demand, so padding cannot reserve memory.
+    let mut len = 0_usize;
+    let mut push = |decoded: &mut B, byte: u8| -> Option<()> {
+        len += 1;
+        (len <= crate::filter::MAX_OUTPUT).then(|| decoded.push(byte))
+    };
 
+    let mut decoded;
     if !has_whitespace {
+        let size = data.len().div_ceil(2);
+        if size > crate::filter::MAX_OUTPUT {
+            return None;
+        }
+        decoded = B::with_capacity(size);
         let (chunks, remainder) = data.as_chunks::<2>();
 
         for &[hi, lo] in chunks {
-            decoded.push(decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?);
+            push(&mut decoded, decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?)?;
         }
 
         if let [hi] = remainder {
-            decoded.push(decode_hex_digit(*hi)? << 4);
+            push(&mut decoded, decode_hex_digit(*hi)? << 4)?;
         }
     } else {
+        decoded = B::default();
         let mut iter = data.iter().copied();
         let mut read_byte = || -> Option<u8> {
             loop {
@@ -48,10 +62,10 @@ pub(crate) fn decode_into<B: ByteBuf>(data: &[u8]) -> Option<B> {
         loop {
             match (read_byte(), read_byte()) {
                 (Some(hi), Some(lo)) => {
-                    decoded.push(decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?);
+                    push(&mut decoded, decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?)?;
                 }
                 (Some(hi), None) => {
-                    decoded.push(decode_hex_digit(hi)? << 4);
+                    push(&mut decoded, decode_hex_digit(hi)? << 4)?;
 
                     break;
                 }

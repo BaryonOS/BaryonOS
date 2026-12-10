@@ -3,10 +3,13 @@
 #![forbid(unsafe_code)]
 #[cfg(test)]
 extern crate std;
+pub mod apps;
 pub mod boot;
 pub mod clipboard;
 pub mod idle;
 pub mod input;
+#[cfg(any(test, feature = "test-window-session-issue"))]
+pub mod principal;
 pub mod recovery;
 pub mod retirement;
 pub mod scene;

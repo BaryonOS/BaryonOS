@@ -6,10 +6,10 @@ SECTIONS {
   . = 0x40000000;
   .text.entry : ALIGN(4096) { KEEP(*(.text.entry)) } :entry
   ASSERT(SIZEOF(.text.entry) > 0 && SIZEOF(.text.entry) <= 0x1000, "entry exceeds one page")
-  . = 0x40010000;
-  .startup : ALIGN(4096) { KEEP(*(.app.startup)) } :startup
-  ASSERT(app_startup == 0x40010000 && SIZEOF(.startup) == 1024, "startup ABI moved")
   . = 0x40020000;
+  .startup : ALIGN(4096) { KEEP(*(.app.startup)) } :startup
+  ASSERT(app_startup == 0x40020000 && SIZEOF(.startup) == 1024, "startup ABI moved")
+  . = 0x40030000;
   /* Consume static font pointer tables before the later writable wildcard. */
   .rodata : ALIGN(4096) { *(.data.rel.ro .data.rel.ro.*) *(.rodata .rodata.*) } :readonly
   /* Shared proportional UI atlas: bounded read-only pages, never writable. */

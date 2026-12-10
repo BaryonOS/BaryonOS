@@ -48,8 +48,9 @@ pub trait Device<'a> {
     fn begin_marked_content(&mut self, _tag: &[u8], _properties: Option<&Dict<'_>>) {}
     /// Called at the end of a marked content sequence (EMC).
     fn end_marked_content(&mut self) {}
-    /// Fork (limits): a Form XObject or an annotation appearance stream was not drawn
-    /// because it did not decode (over the filter output cap, or invalid data).
+    /// Fork (limits): a Form XObject, an annotation appearance stream, a Type3 glyph
+    /// procedure, a shading (`sh`) or a shading pattern was not drawn because it did not
+    /// decode or build (over the filter output cap or a sample budget, or invalid data).
     fn refused_form(&mut self) {}
 }
 

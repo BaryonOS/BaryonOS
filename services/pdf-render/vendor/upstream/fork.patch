@@ -544,7 +544,7 @@
  
  pub use hayro_interpret;
  pub use hayro_interpret::hayro_syntax;
-@@ -81,29 +108,156 @@
+@@ -81,29 +108,157 @@
      aliasing_threshold: Option<u8>,
      hinting: bool,
      glyph_caching: bool,
@@ -679,10 +679,11 @@
 +    /// refused soft mask is not drawn (fail closed: a mask may hide content), a refused
 +    /// tiling cell paints nothing, and a refused stencil pattern is not drawn.
 +    pub sub_pixmaps: u32,
-+    /// Images, stencil masks, soft-mask forms, Form XObjects and annotation appearance
-+    /// streams that did not decode, so nothing was drawn for them or under them: over the
-+    /// decode budget (the image, its mask stream or its RGB copy, the mask form, the form
-+    /// or the appearance stream), or invalid data. A soft mask with any refusal inside it
++    /// Images, stencil masks, soft-mask forms, Form XObjects, annotation appearance
++    /// streams and Type3 glyph procedures that did not decode, so nothing was drawn for
++    /// them or under them: over the decode budget (the image, its mask stream or its RGB
++    /// copy, the mask form or its `/TR` transfer function, the form, the appearance stream,
++    /// the glyph procedure, or a shading or shading pattern), or invalid data. A soft mask with any refusal inside it
 +    /// is refused as a whole (content under it is not drawn); that inner refusal is the
 +    /// one counted.
 +    pub undecoded: u32,
@@ -704,7 +705,7 @@
      pub(crate) in_type3_glyph: bool,
  }
  
-@@ -146,7 +300,14 @@
+@@ -146,7 +301,14 @@
  }
  
  impl<'a, 'r> Device<'a> for Renderer<'r> {
@@ -719,7 +720,7 @@
          Self::draw_pdf_image(self, image, props);
      }
  
-@@ -178,10 +339,16 @@
+@@ -178,10 +340,16 @@
      }
  
      fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, draw_mode: &DrawMode) {
@@ -736,7 +737,7 @@
          Self::draw_rect(self, rect, props, draw_mode);
      }
  
-@@ -191,6 +358,9 @@
+@@ -191,6 +359,9 @@
          props: DrawProps<'a>,
          draw_mode: &DrawMode,
      ) {
@@ -746,7 +747,7 @@
          Self::draw_glyph_run(self, glyph_run, props, draw_mode);
      }
  }
-@@ -203,9 +373,15 @@
+@@ -203,9 +374,15 @@
      pub(crate) outline_cache: Rc<RefCell<OutlineCache>>,
      pub(crate) glyph_cache: Rc<RefCell<GlyphCache>>,
      pub(crate) hinting_cache: HintingCache,
@@ -762,7 +763,7 @@
      /// Create a new render cache.
      pub fn new() -> Self {
          Self {
-@@ -213,6 +389,7 @@
+@@ -213,6 +390,7 @@
              outline_cache: Rc::new(RefCell::new(FxHashMap::default())),
              glyph_cache: Rc::new(RefCell::new(GlyphCache::default())),
              hinting_cache: HintingCache::new(),
@@ -770,22 +771,22 @@
          }
      }
  }
-@@ -228,6 +405,14 @@
+@@ -228,6 +406,14 @@
      pub hinting: bool,
      /// Whether rasterized glyphs should be cached and reused.
      pub glyph_caching: bool,
 +    /// Fork (limits): the most pixels one image buffer or sub-pixmap may have, or `None`
 +    /// (the default) for no limit, as upstream. Every guarded buffer holds at most 4 bytes
-+    /// per pixel (RGBA8), so a budget of `n` pixels bounds each buffer at `4·n` bytes. The
-+    /// image budget is also capped at the page area of the render, and all sub-pixmaps of
-+    /// one render together at 4 times this budget. Over-budget items are skipped and
++    /// per pixel (RGBA8), so a budget of `n` pixels bounds each buffer at `4·n` bytes. All
++    /// image buffers of one render together, and separately all its sub-pixmaps, must fit
++    /// 4 times this budget; the page area is not a cap. Over-budget items are skipped and
 +    /// counted; see [`RenderCache::take_refusals`]. The page pixmap itself is the caller's
 +    /// to bound before calling [`render`].
 +    pub max_pixels: Option<NonZeroU64>,
  }
  
  impl Default for RenderSettings {
-@@ -237,6 +422,7 @@
+@@ -237,6 +423,7 @@
              aliasing_threshold: None,
              hinting: true,
              glyph_caching: true,
@@ -793,7 +794,7 @@
          }
      }
  }
-@@ -338,6 +524,10 @@
+@@ -338,6 +525,10 @@
          device.ctx.push_clip_rect(&crop_box);
      }
  
@@ -804,7 +805,7 @@
      interpret_page(page, &mut state, &mut device);
  
      if clip_crop_box {
-@@ -418,3 +608,532 @@
+@@ -418,3 +609,714 @@
  
      peniko::BlendMode::new(mix, Compose::SrcOver)
  }
@@ -1187,7 +1188,12 @@
 +
 +    /// [`red_fill_over_the_cap`] with `dict` in front of its filter, e.g. a form's.
 +    fn red_fill_over_the_cap_as(dict: &str) -> Vec<u8> {
-+        let ops = b"1 0 0 rg 0 0 10 10 re f ";
++        over_the_cap_as(dict, b"1 0 0 rg 0 0 10 10 re f ")
++    }
++
++    /// A RunLength stream with `dict` that decodes to `ops` (at most 128 bytes) followed by
++    /// spaces up to one byte past the 64 MiB filter cap.
++    fn over_the_cap_as(dict: &str, ops: &[u8]) -> Vec<u8> {
 +        let mut data = vec![(ops.len() - 1) as u8];
 +        data.extend(ops);
 +        // Each [129, b' '] pair repeats a space 128 times; the ops push the total over.
@@ -1320,6 +1326,183 @@
 +            centre(&doc(red_fill_over_the_cap_as(FORM)), 0),
 +            (NOTHING, undecoded())
 +        );
++    }
++
++    /// A Type3 font whose one glyph `a` (procedure `proc`, object 6) fills its 10×10 cell.
++    fn type3_font(proc: Vec<u8>) -> [(u32, Vec<u8>); 2] {
++        [
++            (
++                5,
++                b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 100 100] \
++                  /FontMatrix [0.1 0 0 0.1 0 0] /CharProcs << /a 6 0 R >> \
++                  /Encoding << /Type /Encoding /Differences [97 /a] >> \
++                  /FirstChar 97 /LastChar 97 /Widths [100] >>"
++                    .to_vec(),
++            ),
++            (6, proc),
++        ]
++    }
++
++    /// A shape glyph that fills its cell; [`red_fill_over_the_cap_as`] for the refused one.
++    fn glyph() -> Vec<u8> {
++        stream("", b"100 0 0 0 100 100 d1 0 0 100 100 re f")
++    }
++
++    #[test]
++    fn a_type3_glyph_over_the_decode_cap_is_counted_as_undecoded() {
++        // Codex P1 r4876702201: a glyph procedure that does not decode was dropped silently.
++        let doc = |proc| {
++            pdf(
++                "/Font << /F0 5 0 R >>",
++                "1 0 0 rg BT /F0 1 Tf (a) Tj ET",
++                &type3_font(proc),
++            )
++        };
++        assert_eq!(centre(&doc(glyph()), 0), (RED, Refusals::default()));
++        assert_eq!(
++            centre(&doc(red_fill_over_the_cap_as("")), 0),
++            (NOTHING, undecoded())
++        );
++    }
++
++    #[test]
++    fn a_soft_mask_with_an_undecodable_type3_glyph_inside_is_refused() {
++        // Codex P1 r4876702201: a white luminosity mask covered by a black Type3 glyph. If
++        // the glyph were dropped silently, the half-drawn white mask would show the red
++        // fill that the glyph hides; the refusal now refuses the whole mask.
++        let doc = |proc| {
++            let [font, proc] = type3_font(proc);
++            pdf(
++                "/ExtGState << /G0 10 0 R >>",
++                "/G0 gs 1 0 0 rg 0 0 10 10 re f",
++                &[
++                    font,
++                    proc,
++                    (
++                        10,
++                        b"<< /Type /ExtGState /SMask << /S /Luminosity /G 11 0 R >> >>".to_vec(),
++                    ),
++                    (
++                        11,
++                        stream(
++                            "/Type /XObject /Subtype /Form /BBox [0 0 10 10] \
++                             /Group << /S /Transparency /CS /DeviceGray >> \
++                             /Resources << /Font << /F0 5 0 R >> >>",
++                            b"1 g 0 0 10 10 re f 0 g BT /F0 1 Tf (a) Tj ET",
++                        ),
++                    ),
++                ],
++            )
++        };
++        let (blank, _) = centre(&pdf("", "", &[]), 0);
++        // The black glyph hides the fill.
++        assert_eq!(centre(&doc(glyph()), 0), (blank, Refusals::default()));
++        assert_eq!(
++            centre(&doc(red_fill_over_the_cap_as("")), 0),
++            (blank, undecoded())
++        );
++    }
++
++    const TR_FN: &str = "/FunctionType 4 /Domain [0 1] /Range [0 1]";
++
++    /// A red fill under an opaque alpha mask with transfer function `tr` (object 12).
++    fn alpha_mask_with_transfer(tr: &str, function: Option<Vec<u8>>) -> Pdf {
++        let mut objects = vec![
++            (
++                10,
++                format!("<< /Type /ExtGState /SMask << /S /Alpha /G 11 0 R /TR {tr} >> >>")
++                    .into_bytes(),
++            ),
++            (
++                11,
++                stream(
++                    "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >>",
++                    b"0 0 10 10 re f",
++                ),
++            ),
++        ];
++        objects.extend(function.map(|f| (12, f)));
++        pdf(
++            "/ExtGState << /G0 10 0 R >>",
++            "/G0 gs 1 0 0 rg 0 0 10 10 re f",
++            &objects,
++        )
++    }
++
++    #[test]
++    fn a_soft_mask_whose_transfer_function_does_not_decode_is_refused() {
++        // Codex P1 r4876819868: `{ pop 0 }` makes the opaque mask transparent. A rejected
++        // transfer function was treated as absent, which exposed the fill.
++        let (blank, _) = centre(&pdf("", "", &[]), 0);
++        assert_eq!(
++            centre(&alpha_mask_with_transfer("/Identity", None), 0),
++            (RED, Refusals::default())
++        );
++        let hides = stream(TR_FN, b"{ pop 0 }");
++        assert_eq!(
++            centre(&alpha_mask_with_transfer("12 0 R", Some(hides)), 0),
++            (blank, Refusals::default())
++        );
++        let refused = over_the_cap_as(TR_FN, b"{ pop 0 } ");
++        assert_eq!(
++            centre(&alpha_mask_with_transfer("12 0 R", Some(refused)), 0),
++            (blank, undecoded())
++        );
++    }
++
++    /// A red fill under a luminosity mask that paints white and then darkens itself with
++    /// `draw`, an axial shading (as `sh` or as a pattern) whose Type0 function has `samples`.
++    fn mask_darkened_by_shading(draw: &str, samples: &[u8]) -> Pdf {
++        let shading = "<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 10 0] \
++                       /Function 12 0 R >>";
++        let function = format!(
++            "/FunctionType 0 /Domain [0 1] /Range [0 1] /BitsPerSample 8 /Size [{}]",
++            samples.len()
++        );
++        pdf(
++            "/ExtGState << /G0 10 0 R >>",
++            "/G0 gs 1 0 0 rg 0 0 10 10 re f",
++            &[
++                (
++                    10,
++                    b"<< /Type /ExtGState /SMask << /S /Luminosity /G 11 0 R >> >>".to_vec(),
++                ),
++                (
++                    11,
++                    stream(
++                        &format!(
++                            "/Type /XObject /Subtype /Form /BBox [0 0 10 10] \
++                             /Group << /S /Transparency /CS /DeviceGray >> \
++                             /Resources << /Shading << /Sh0 {shading} >> \
++                             /Pattern << /P0 << /PatternType 2 /Shading {shading} >> >> >>"
++                        ),
++                        format!("1 g 0 0 10 10 re f {draw}").as_bytes(),
++                    ),
++                ),
++                (12, stream(&function, samples)),
++            ],
++        )
++    }
++
++    #[test]
++    fn a_soft_mask_with_a_refused_shading_inside_is_refused() {
++        // Codex P1 r4876908885 (B c7595773608): a shading whose function is over the sample
++        // budget was skipped silently, so the half-drawn white mask showed the red fill
++        // that the black shading hides. 16 MiB + 1 samples are over the f32 budget.
++        let (blank, _) = centre(&pdf("", "", &[]), 0);
++        let over = vec![0_u8; 16 * 1024 * 1024 + 1];
++        for draw in ["/Sh0 sh", "/Pattern cs /P0 scn 0 0 10 10 re f"] {
++            assert_eq!(
++                centre(&mask_darkened_by_shading(draw, &[0, 0]), 0),
++                (blank, Refusals::default()),
++                "{draw}"
++            );
++            assert_eq!(
++                centre(&mask_darkened_by_shading(draw, &over), 0),
++                (blank, undecoded()),
++                "{draw}"
++            );
++        }
 +    }
 +
 +    #[test]
@@ -2138,12 +2321,13 @@
  use crate::convert::convert_transform;
 --- a/hayro-interpret-0.10.0/src/device.rs
 +++ b/hayro-interpret-0.10.0/src/device.rs
-@@ -48,6 +48,9 @@
+@@ -48,6 +48,10 @@
      fn begin_marked_content(&mut self, _tag: &[u8], _properties: Option<&Dict<'_>>) {}
      /// Called at the end of a marked content sequence (EMC).
      fn end_marked_content(&mut self) {}
-+    /// Fork (limits): a Form XObject or an annotation appearance stream was not drawn
-+    /// because it did not decode (over the filter output cap, or invalid data).
++    /// Fork (limits): a Form XObject, an annotation appearance stream, a Type3 glyph
++    /// procedure, a shading (`sh`) or a shading pattern was not drawn because it did not
++    /// decode or build (over the filter output cap or a sample budget, or invalid data).
 +    fn refused_form(&mut self) {}
  }
  
@@ -2186,7 +2370,22 @@
  
 --- a/hayro-interpret-0.10.0/src/font/type3.rs
 +++ b/hayro-interpret-0.10.0/src/font/type3.rs
-@@ -122,6 +122,10 @@
+@@ -34,7 +34,13 @@
+     state.text_state = TextState::default();
+ 
+     let program = glyph.glyph.program()?;
+-    let decoded = program.decoded_data().ok()?;
++    let Ok(decoded) = program.decoded_data() else {
++        // Fork (limits): a glyph procedure that does not decode (or is over the filter cap)
++        // is reported like a refused form, so an enclosing soft mask is refused and the
++        // consumer learns the render is incomplete.
++        device.refused_form();
++        return None;
++    };
+     let iter = TypedIter::new(decoded.as_ref());
+ 
+     let is_shape_glyph = {
+@@ -122,6 +128,10 @@
  
      fn pop_transparency_group(&mut self) {}
  
@@ -2244,6 +2443,20 @@
  use crate::function::{Interval, MAX_COMPONENTS, read_intervals};
  use hayro_syntax::bit_reader::BitReader;
  use hayro_syntax::object::Array;
+@@ -83,6 +84,13 @@
+                 stride,
+             });
+             stride = stride.checked_mul(size as usize)?;
++        }
++
++        // Fork (limits): every sample becomes an `f32`, so a 64 MiB stream of 1-bit samples
++        // would expand to 2 GiB. Refuse more than the decode budget in `f32` bytes before
++        // decoding.
++        if !u32::try_from(stride).is_ok_and(|n| hayro_syntax::decode_fits(n, 1, 4)) {
++            return None;
+         }
+ 
+         let decoded = stream.decoded_data().ok()?;
 --- a/hayro-interpret-0.10.0/src/function/type2.rs
 +++ b/hayro-interpret-0.10.0/src/function/type2.rs
 @@ -1,3 +1,4 @@
@@ -2340,7 +2553,47 @@
          let Some(rect) = annot.get::<Rect>(RECT) else {
              return;
          };
-@@ -583,9 +589,10 @@
+@@ -408,19 +414,29 @@
+             TypedInstruction::RenderingIntent(_) => {}
+             TypedInstruction::NonStrokeColorNamed(n) => {
+                 context.fill_paint_mut().color = n.0.into_iter().map(|n| n.as_f32()).collect();
+-                context.fill_paint_mut().pattern = n.1.and_then(|name| {
+-                    resources
+-                        .get_pattern(name)
+-                        .and_then(|d| Pattern::new(d, context, context.fill_paint()))
+-                });
++                let object = n.1.and_then(|name| resources.get_pattern(name));
++                let pattern = object
++                    .clone()
++                    .and_then(|d| Pattern::new(d, context, context.fill_paint()));
++                // Fork (limits): a shading pattern whose shading does not build (over a
++                // budget, or invalid) is reported, so an enclosing soft mask fails closed.
++                if pattern.is_none() && matches!(object, Some(Object::Dict(_))) {
++                    device.refused_form();
++                }
++                context.fill_paint_mut().pattern = pattern;
+             }
+             TypedInstruction::StrokeColorNamed(n) => {
+                 context.stroke_paint_mut().color = n.0.into_iter().map(|n| n.as_f32()).collect();
+-                context.stroke_paint_mut().pattern = n.1.and_then(|name| {
+-                    resources
+-                        .get_pattern(name)
+-                        .and_then(|d| Pattern::new(d, context, context.stroke_paint()))
+-                });
++                let object = n.1.and_then(|name| resources.get_pattern(name));
++                let pattern = object
++                    .clone()
++                    .and_then(|d| Pattern::new(d, context, context.stroke_paint()));
++                // Fork (limits): a shading pattern whose shading does not build (over a
++                // budget, or invalid) is reported, so an enclosing soft mask fails closed.
++                if pattern.is_none() && matches!(object, Some(Object::Dict(_))) {
++                    device.refused_form();
++                }
++                context.stroke_paint_mut().pattern = pattern;
+             }
+             TypedInstruction::BeginMarkedContentWithProperties(bdc) => {
+                 let properties = bdc
+@@ -583,9 +599,10 @@
                  let cache = context.interpreter_cache.object_cache.clone();
                  let warning_sink = context.settings.warning_sink.clone();
                  let transfer_function = context.compositing().transfer_function.clone();
@@ -2353,7 +2606,7 @@
                          |name| context.get_color_space(resources, name),
                          &warning_sink,
                          &cache,
-@@ -593,6 +600,9 @@
+@@ -593,6 +610,9 @@
                      )
                  }) {
                      x_object.draw(resources, context, device);
@@ -2363,6 +2616,27 @@
                  }
              }
              TypedInstruction::InlineImage(i) => {
+@@ -619,10 +639,17 @@
+ 
+                 let transfer_function = context.compositing().transfer_function.clone();
+ 
+-                if let Some(mut shading) = resources.get_shading(s.0).and_then(|o| {
+-                    let (dict, stream) = dict_or_stream(&o)?;
++                let object = resources.get_shading(s.0);
++                let shading = object.as_ref().and_then(|o| {
++                    let (dict, stream) = dict_or_stream(o)?;
+                     Shading::new(dict, stream, &context.interpreter_cache.object_cache)
+-                }) {
++                });
++                // Fork (limits): a shading that does not build (over a budget, or invalid) is
++                // reported, so an enclosing soft mask fails closed (Codex P1 r4876908885).
++                if object.is_some() && shading.is_none() {
++                    device.refused_form();
++                }
++                if let Some(mut shading) = shading {
+                     shading.background = None;
+ 
+                     let mut bbox = context.bbox();
 --- a/hayro-interpret-0.10.0/src/interpret/stack.rs
 +++ b/hayro-interpret-0.10.0/src/interpret/stack.rs
 @@ -1,3 +1,4 @@
@@ -2872,18 +3146,26 @@
          write!(f, "SoftMask({:032x})", self.0.dict_key)
      }
  }
-@@ -84,21 +86,29 @@
+@@ -84,21 +86,37 @@
          parent_resources: Resources<'a>,
      ) -> Option<Self> {
          let group_stream = dict.get::<Stream<'_>>(G)?;
 -        let group = FormXObject::new(&group_stream)?;
 +        // Fork (limits): keep a mask whose form does not decode as a refused mask rather
 +        // than dropping it, so the content under it fails closed.
-+        let group = FormXObject::new(&group_stream);
          let transfer_function = dict
              .get::<Object<'_>>(TR)
              .and_then(|o| Function::new(&o))
              .map(TransferFunction::new);
++        // Fork (limits): a `/TR` that is present, not `/Identity`, and does not build (over
++        // the filter cap or the sample budget, or invalid) refuses the mask instead of
++        // applying no transfer function, which could expose what the mask hides.
++        let transfer_refused = transfer_function.is_none()
++            && dict.get::<Object<'_>>(TR).is_some()
++            && dict
++                .get::<Name<'_>>(TR)
++                .is_none_or(|name| name.deref() != IDENTITY);
++        let group = FormXObject::new(&group_stream).filter(|_| !transfer_refused);
          let (mask_type, background) = match dict.get::<Name<'_>>(S)?.deref() {
              LUMINOSITY => {
 -                let cs = ColorSpace::new(
@@ -2911,7 +3193,7 @@
  
                  (MaskType::Luminosity, color)
              }
-@@ -111,8 +121,8 @@
+@@ -111,8 +129,8 @@
          };
          let nesting_depth = context.nesting_depth().saturating_add(1);
          let parent_resources_key = group
@@ -2922,7 +3204,7 @@
              .then(|| parent_resources.cache_key());
  
          Some(Self(Rc::new(Repr {
-@@ -144,9 +154,15 @@
+@@ -144,9 +162,16 @@
              state,
              self.0.nesting_depth,
          );
@@ -2934,7 +3216,8 @@
 +        }
 +    }
 +
-+    /// Fork (limits): whether the mask's `/G` form did not decode. Content under a refused
++    /// Fork (limits): whether the mask's `/G` form or its `/TR` transfer function did not
++    /// decode. Content under a refused
 +    /// mask must not be drawn (fail closed: a mask may hide or redact content).
 +    pub fn is_refused(&self) -> bool {
 +        self.0.group.is_none()
@@ -3309,6 +3592,58 @@
                  decoded.extend_from_slice(&[0, 0, 0, 0]);
              }
              b'~' => {
+--- a/hayro-syntax-0.10.0/src/filter/ascii_hex.rs
++++ b/hayro-syntax-0.10.0/src/filter/ascii_hex.rs
+@@ -22,19 +22,33 @@
+     }
+ 
+     let data = &data[..end];
+-    let mut decoded = B::with_capacity(data.len().div_ceil(2));
++    // Fork (limits): output past `MAX_OUTPUT` is refused while decoding, before it is
++    // allocated. Only the exact output size of whitespace-free input is reserved up front;
++    // input with whitespace grows on demand, so padding cannot reserve memory.
++    let mut len = 0_usize;
++    let mut push = |decoded: &mut B, byte: u8| -> Option<()> {
++        len += 1;
++        (len <= crate::filter::MAX_OUTPUT).then(|| decoded.push(byte))
++    };
+ 
++    let mut decoded;
+     if !has_whitespace {
++        let size = data.len().div_ceil(2);
++        if size > crate::filter::MAX_OUTPUT {
++            return None;
++        }
++        decoded = B::with_capacity(size);
+         let (chunks, remainder) = data.as_chunks::<2>();
+ 
+         for &[hi, lo] in chunks {
+-            decoded.push(decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?);
++            push(&mut decoded, decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?)?;
+         }
+ 
+         if let [hi] = remainder {
+-            decoded.push(decode_hex_digit(*hi)? << 4);
++            push(&mut decoded, decode_hex_digit(*hi)? << 4)?;
+         }
+     } else {
++        decoded = B::default();
+         let mut iter = data.iter().copied();
+         let mut read_byte = || -> Option<u8> {
+             loop {
+@@ -48,10 +62,10 @@
+         loop {
+             match (read_byte(), read_byte()) {
+                 (Some(hi), Some(lo)) => {
+-                    decoded.push(decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?);
++                    push(&mut decoded, decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?)?;
+                 }
+                 (Some(hi), None) => {
+-                    decoded.push(decode_hex_digit(hi)? << 4);
++                    push(&mut decoded, decode_hex_digit(hi)? << 4)?;
+ 
+                     break;
+                 }
 --- a/hayro-syntax-0.10.0/src/filter/ccitt.rs
 +++ b/hayro-syntax-0.10.0/src/filter/ccitt.rs
 @@ -23,6 +23,11 @@

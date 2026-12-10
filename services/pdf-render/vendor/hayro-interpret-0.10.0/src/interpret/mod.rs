@@ -414,19 +414,29 @@ pub fn interpret<'a>(
             TypedInstruction::RenderingIntent(_) => {}
             TypedInstruction::NonStrokeColorNamed(n) => {
                 context.fill_paint_mut().color = n.0.into_iter().map(|n| n.as_f32()).collect();
-                context.fill_paint_mut().pattern = n.1.and_then(|name| {
-                    resources
-                        .get_pattern(name)
-                        .and_then(|d| Pattern::new(d, context, context.fill_paint()))
-                });
+                let object = n.1.and_then(|name| resources.get_pattern(name));
+                let pattern = object
+                    .clone()
+                    .and_then(|d| Pattern::new(d, context, context.fill_paint()));
+                // Fork (limits): a shading pattern whose shading does not build (over a
+                // budget, or invalid) is reported, so an enclosing soft mask fails closed.
+                if pattern.is_none() && matches!(object, Some(Object::Dict(_))) {
+                    device.refused_form();
+                }
+                context.fill_paint_mut().pattern = pattern;
             }
             TypedInstruction::StrokeColorNamed(n) => {
                 context.stroke_paint_mut().color = n.0.into_iter().map(|n| n.as_f32()).collect();
-                context.stroke_paint_mut().pattern = n.1.and_then(|name| {
-                    resources
-                        .get_pattern(name)
-                        .and_then(|d| Pattern::new(d, context, context.stroke_paint()))
-                });
+                let object = n.1.and_then(|name| resources.get_pattern(name));
+                let pattern = object
+                    .clone()
+                    .and_then(|d| Pattern::new(d, context, context.stroke_paint()));
+                // Fork (limits): a shading pattern whose shading does not build (over a
+                // budget, or invalid) is reported, so an enclosing soft mask fails closed.
+                if pattern.is_none() && matches!(object, Some(Object::Dict(_))) {
+                    device.refused_form();
+                }
+                context.stroke_paint_mut().pattern = pattern;
             }
             TypedInstruction::BeginMarkedContentWithProperties(bdc) => {
                 let properties = bdc
@@ -629,10 +639,17 @@ pub fn interpret<'a>(
 
                 let transfer_function = context.compositing().transfer_function.clone();
 
-                if let Some(mut shading) = resources.get_shading(s.0).and_then(|o| {
-                    let (dict, stream) = dict_or_stream(&o)?;
+                let object = resources.get_shading(s.0);
+                let shading = object.as_ref().and_then(|o| {
+                    let (dict, stream) = dict_or_stream(o)?;
                     Shading::new(dict, stream, &context.interpreter_cache.object_cache)
-                }) {
+                });
+                // Fork (limits): a shading that does not build (over a budget, or invalid) is
+                // reported, so an enclosing soft mask fails closed (Codex P1 r4876908885).
+                if object.is_some() && shading.is_none() {
+                    device.refused_form();
+                }
+                if let Some(mut shading) = shading {
                     shading.background = None;
 
                     let mut bbox = context.bbox();
