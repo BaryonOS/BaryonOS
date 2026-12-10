@@ -39,9 +39,7 @@ label on `main` (for example the "Materiaal" label in
    This replaces the "parked under GOLF" scope of section 7 of the design
    document for the sweep.
 
-**Consequences:** G derivation, not owner text: following the PR guard's
-relay to G of 10 December, reviewers treat a breach of item 2 as a blocking
-finding. The design rationale and the Collecties-to-Projecten
+**Consequences:** the design rationale and the Collecties-to-Projecten
 mapping stay in `docs/design/FILES-AND-PROJECTS-NAMING.md`.
 
 **Rollback:** only by a new decision of the project owner.
