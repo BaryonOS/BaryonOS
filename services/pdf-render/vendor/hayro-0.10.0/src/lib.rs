@@ -240,8 +240,8 @@ pub struct Refusals {
     /// Images, stencil masks, soft-mask forms, Form XObjects, annotation appearance
     /// streams and Type3 glyph procedures that did not decode, so nothing was drawn for
     /// them or under them: over the decode budget (the image, its mask stream or its RGB
-    /// copy, the mask form or its `/TR` transfer function, the form, the appearance stream
-    /// or the glyph procedure), or invalid data. A soft mask with any refusal inside it
+    /// copy, the mask form or its `/TR` transfer function, the form, the appearance stream,
+    /// the glyph procedure, or a shading or shading pattern), or invalid data. A soft mask with any refusal inside it
     /// is refused as a whole (content under it is not drawn); that inner refusal is the
     /// one counted.
     pub undecoded: u32,
@@ -1248,6 +1248,61 @@ mod fork_limit_tests {
             centre(&alpha_mask_with_transfer("12 0 R", Some(refused)), 0),
             (blank, undecoded())
         );
+    }
+
+    /// A red fill under a luminosity mask that paints white and then darkens itself with
+    /// `draw`, an axial shading (as `sh` or as a pattern) whose Type0 function has `samples`.
+    fn mask_darkened_by_shading(draw: &str, samples: &[u8]) -> Pdf {
+        let shading = "<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 10 0] \
+                       /Function 12 0 R >>";
+        let function = format!(
+            "/FunctionType 0 /Domain [0 1] /Range [0 1] /BitsPerSample 8 /Size [{}]",
+            samples.len()
+        );
+        pdf(
+            "/ExtGState << /G0 10 0 R >>",
+            "/G0 gs 1 0 0 rg 0 0 10 10 re f",
+            &[
+                (
+                    10,
+                    b"<< /Type /ExtGState /SMask << /S /Luminosity /G 11 0 R >> >>".to_vec(),
+                ),
+                (
+                    11,
+                    stream(
+                        &format!(
+                            "/Type /XObject /Subtype /Form /BBox [0 0 10 10] \
+                             /Group << /S /Transparency /CS /DeviceGray >> \
+                             /Resources << /Shading << /Sh0 {shading} >> \
+                             /Pattern << /P0 << /PatternType 2 /Shading {shading} >> >> >>"
+                        ),
+                        format!("1 g 0 0 10 10 re f {draw}").as_bytes(),
+                    ),
+                ),
+                (12, stream(&function, samples)),
+            ],
+        )
+    }
+
+    #[test]
+    fn a_soft_mask_with_a_refused_shading_inside_is_refused() {
+        // Codex P1 r4876908885 (B c7595773608): a shading whose function is over the sample
+        // budget was skipped silently, so the half-drawn white mask showed the red fill
+        // that the black shading hides. 16 MiB + 1 samples are over the f32 budget.
+        let (blank, _) = centre(&pdf("", "", &[]), 0);
+        let over = vec![0_u8; 16 * 1024 * 1024 + 1];
+        for draw in ["/Sh0 sh", "/Pattern cs /P0 scn 0 0 10 10 re f"] {
+            assert_eq!(
+                centre(&mask_darkened_by_shading(draw, &[0, 0]), 0),
+                (blank, Refusals::default()),
+                "{draw}"
+            );
+            assert_eq!(
+                centre(&mask_darkened_by_shading(draw, &over), 0),
+                (blank, undecoded()),
+                "{draw}"
+            );
+        }
     }
 
     #[test]
