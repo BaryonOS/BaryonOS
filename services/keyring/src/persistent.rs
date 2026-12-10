@@ -263,9 +263,55 @@ impl Service {
             && self.revoke_pending.iter().all(|&bits| bits == 0)
     }
 
+    /// O5 mutation freeze (ADR-KEYRING-LOCK-20261126, owner amendment of 27
+    /// November 2026). From the first call, fail closed, every key mutation is
+    /// refused: durable GENERATE/REVOKE with `NotReady`, legacy
+    /// GENERATE/REVOKE/RESTORE and `restore_persistent` with `Invalid`. The
+    /// live state, including every pending allocation and revocation, is then
+    /// committed through `store` at a fresh generation. `Ok` means `store`
+    /// durably holds the final state and `lock_ready` turns true. After
+    /// `Failed` the freeze stays and a further call retries the commit; after
+    /// `Unknown` the instance never becomes ready for LOCK (recovery is a fresh
+    /// instance). Seal, unseal and export stay available; the freeze is never
+    /// lifted on this instance.
+    pub fn freeze_for_lock(
+        &mut self,
+        volume: &[u8; 16],
+        secret: &[u8; SECRET_BYTES],
+        store: &mut impl KeyStateStore,
+        source: &mut impl EntropySource,
+    ) -> Result<SnapshotInfo, WriteAheadError> {
+        self.frozen = true;
+        self.write_ahead = true;
+        self.check_store(volume)?;
+        // A fresh generation, as for a settled re-revoke: the store never sees
+        // a generation it may already hold.
+        self.key_generation = self
+            .key_generation
+            .checked_add(1)
+            .ok_or(WriteAheadError::Key(Status::Quota))?;
+        let info = self.commit_durable(volume, secret, store, source)?;
+        self.lock_committed = true;
+        Ok(info)
+    }
+
+    /// LOCK may erase this instance without losing an allocation or a
+    /// revocation: mutations are frozen and `freeze_for_lock` committed the
+    /// final state.
+    pub const fn lock_ready(&self) -> bool {
+        self.lock_committed && !self.uncertain
+    }
+
     /// Every check that can be made before mutating: a rejected call leaves
     /// the namespace and the mode unchanged.
     fn check_write_ahead(&self, volume: &[u8; 16]) -> Result<(), WriteAheadError> {
+        if self.frozen {
+            return Err(WriteAheadError::Key(Status::NotReady));
+        }
+        self.check_store(volume)
+    }
+
+    fn check_store(&self, volume: &[u8; 16]) -> Result<(), WriteAheadError> {
         if self.uncertain {
             return Err(WriteAheadError::Unknown);
         }
