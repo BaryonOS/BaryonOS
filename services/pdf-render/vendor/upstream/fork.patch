@@ -169,17 +169,19 @@
      }
  }
  
-@@ -91,9 +122,29 @@
+@@ -91,9 +122,31 @@
              interpolate: alpha_data.interpolate,
          };
  
 +        // Fork (limits): reserve the image and its alpha together before either is
 +        // allocated. If either is refused, draw neither (fail closed): never the image
-+        // without its alpha.
++        // without its alpha. A refused pair charges nothing to the cumulative total.
 +        let (image_w, image_h) = working_size(img_width, img_height, scales(&image_transform));
 +        let (mask_w, mask_h) =
 +            working_size(alpha_data.width, alpha_data.height, scales(&mask_transform));
++        let reserved = self.global.image_pixels.get();
 +        if !(self.reserve_image(image_w, image_h) && self.reserve_image(mask_w, mask_h)) {
++            self.global.image_pixels.set(reserved);
 +            return;
 +        }
 +        // No recursion: the solid image's size and interpolation always match `alpha_data`.
@@ -201,7 +203,7 @@
  
          self.ctx.push_layer(
              None,
-@@ -102,9 +153,7 @@
+@@ -102,9 +155,7 @@
              None,
              None,
          );
@@ -212,7 +214,7 @@
          self.ctx.pop_layer();
          self.ctx.pop_layer();
          self.ctx.set_transform(image_transform);
-@@ -112,6 +161,30 @@
+@@ -112,6 +163,30 @@
  
      fn draw_image(&mut self, image_data: impl Into<RenderImageData>, alpha_data: Option<LumaData>) {
          let image_data = image_data.into();
@@ -243,7 +245,7 @@
          let cur_transform = *self.ctx.transform();
          let mut additional_transform = Affine::IDENTITY;
  
-@@ -128,7 +201,8 @@
+@@ -128,7 +203,8 @@
                  || a.height != img_height
                  || (a.interpolate || self.global.force_image_interpolation) != interpolate)
          {
@@ -253,7 +255,7 @@
          }
  
          let mut quality = if interpolate {
-@@ -140,22 +214,25 @@
+@@ -140,22 +216,25 @@
          let has_alpha = alpha_data.is_some();
          let mut may_have_transparency = has_alpha;
          let needs_resize = x_scale < 1.0 || y_scale < 1.0;
@@ -295,7 +297,7 @@
  
          let mut needs_premultiplication = has_alpha;
          let mut rgba_data = if matches!(&image_data, RenderImageData::Solid(_)) && has_alpha {
-@@ -387,11 +464,24 @@
+@@ -387,11 +466,24 @@
              },
          );
  
@@ -322,7 +324,7 @@
      }
  
      fn draw_pixmap(&mut self, pixmap: Arc<Pixmap>, quality: ImageQuality, transform: Affine) {
-@@ -430,11 +520,15 @@
+@@ -430,11 +522,15 @@
          let (x, y) = x_y_advances(&transform);
          let target_width = (x.length() * image.width() as f64).ceil() as u32;
          let target_height = (y.length() * image.height() as f64).ceil() as u32;
@@ -338,7 +340,7 @@
                          transform *= Affine::scale_non_uniform(
                              stencil.scale_factors.0 as f64,
                              stencil.scale_factors.1 as f64,
-@@ -479,6 +573,13 @@
+@@ -479,6 +575,13 @@
                              }
                              Paint::Pattern(_) => {
                                  let (width, height) = (self.ctx.width(), self.ctx.height());
@@ -352,7 +354,7 @@
                                  let stencil_rect = Rect::new(
                                      0.0,
                                      0.0,
-@@ -537,6 +638,7 @@
+@@ -537,6 +640,7 @@
              hayro_interpret::Image::Raster(r) => {
                  r.with_rgba(
                      |image, alpha| {
@@ -360,7 +362,7 @@
                          let (sx, sy) = image.scale_factors();
                          transform *= Affine::scale_non_uniform(sx as f64, sy as f64);
                          self.ctx.set_transform(transform);
-@@ -545,6 +647,9 @@
+@@ -545,6 +649,9 @@
                      Some((target_width, target_height)),
                  );
              }
@@ -370,7 +372,7 @@
          }
  
          self.ctx
-@@ -569,6 +674,7 @@
+@@ -569,6 +676,7 @@
      }
  }
  
@@ -378,7 +380,7 @@
  fn resize_image_data(
      scaler: &Scaler,
      data: Vec<u8>,
-@@ -613,6 +719,7 @@
+@@ -613,6 +721,7 @@
      }
  }
  
@@ -386,7 +388,7 @@
  fn resize_image_data_impl<const N: usize>(
      scaler: &Scaler,
      data: Vec<u8>,
-@@ -632,6 +739,67 @@
+@@ -632,6 +741,67 @@
              .unwrap();
      let plan = plan(scaler, source_size, target_size).unwrap();
      plan.resample(&src, &mut dst).unwrap();
@@ -454,7 +456,7 @@
      out
  }
  
-@@ -810,3 +978,31 @@
+@@ -810,3 +980,31 @@
  const fn div_255(value: u16) -> u16 {
      (value + 255) >> 8
  }
@@ -777,7 +779,7 @@
          }
      }
  }
-@@ -418,3 +591,270 @@
+@@ -418,3 +591,297 @@
  
      peniko::BlendMode::new(mix, Compose::SrcOver)
  }
@@ -921,6 +923,33 @@
 +        // Each image is 10×10 = 100 pixels; the total of one render is 4 × max_pixels.
 +        assert_eq!(refusals(&doc, 100).images, 1);
 +        assert_eq!(refusals(&doc, 125).images, 0);
++    }
++
++    #[test]
++    fn a_refused_image_and_alpha_pair_charges_nothing() {
++        // A 10×10 image (100 pixels, fits) whose 11×11 alpha (121) does not, drawn at scale
++        // 2 so neither is downscaled, then four plain 10×10 images: exactly the 4 × 100
++        // cumulative total if the refused pair returned its image reservation.
++        let alpha = stream(
++            "/Type /XObject /Subtype /Image /Width 11 /Height 11 \
++             /ColorSpace /DeviceGray /BitsPerComponent 8",
++            &vec![0xff; 121],
++        );
++        let image = stream(
++            "/Type /XObject /Subtype /Image /Width 10 /Height 10 \
++             /ColorSpace /DeviceGray /BitsPerComponent 8 /SMask 6 0 R",
++            &vec![0; 100],
++        );
++        let mut objects = vec![(5, image), (6, alpha)];
++        let mut xobjects = String::from("/Im0 5 0 R ");
++        let mut content = String::from("q 20 0 0 20 0 0 cm /Im0 Do Q ");
++        for i in 1..=4 {
++            objects.push((10 + i, gray_image(10)));
++            xobjects.push_str(&format!("/Im{i} {} 0 R ", 10 + i));
++            content.push_str(&format!("q 10 0 0 10 0 0 cm /Im{i} Do Q "));
++        }
++        let doc = pdf(&format!("/XObject << {xobjects}>>"), &content, &objects);
++        assert_eq!(refusals(&doc, 100).images, 1, "only the alpha is refused");
 +    }
 +
 +    fn masked(content: &str, extra: &[(u32, Vec<u8>)]) -> Pdf {

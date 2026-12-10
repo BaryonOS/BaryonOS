@@ -55,11 +55,11 @@
     },
     "src/image.rs": {
      "upstream_sha256": "5aeb508084a9c3343aa2992f0c87bc615e0af3c9c872b76fa0a8b929460e0b4f",
-     "local_sha256": "3528e5cd5eec364e463fa2a39247610d724f97dbd1b24f791bd7cd7b52b3abb5"
+     "local_sha256": "ec4a9b8953bbec76b10002d48967a55ecad58a6f47d42074d2f03c7b00dc84d1"
     },
     "src/lib.rs": {
      "upstream_sha256": "53ff66343c3f76e199c5886399d6f2a73c882611b8da2939584fab8f22811fdd",
-     "local_sha256": "e3cf3810b35cb5696401676f2b2eae257b5e7bec4f8a570f9dc457a838541fd2"
+     "local_sha256": "67cb384b315a7121481c97afdde08354338759bc38c97e6f5c8b2015e0d46140"
     },
     "src/mask.rs": {
      "upstream_sha256": "06f9e22d154f4a918cc3d83becfb64148436b33cd809202ec98146a025f520ff",
@@ -751,5 +751,5 @@
    }
   }
  },
- "fork_patch_sha256": "7cbf2bf4d0b62bcc5f15afa437df7922a77bc8bcbaf6e4802b0f4fce715d124c"
+ "fork_patch_sha256": "ba3157471b2251727bf630673a8714ac0d7fb858ba94ce024c5af12758c69f00"
 }

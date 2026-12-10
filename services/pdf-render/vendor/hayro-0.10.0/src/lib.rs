@@ -733,6 +733,33 @@ mod fork_limit_tests {
         assert_eq!(refusals(&doc, 125).images, 0);
     }
 
+    #[test]
+    fn a_refused_image_and_alpha_pair_charges_nothing() {
+        // A 10×10 image (100 pixels, fits) whose 11×11 alpha (121) does not, drawn at scale
+        // 2 so neither is downscaled, then four plain 10×10 images: exactly the 4 × 100
+        // cumulative total if the refused pair returned its image reservation.
+        let alpha = stream(
+            "/Type /XObject /Subtype /Image /Width 11 /Height 11 \
+             /ColorSpace /DeviceGray /BitsPerComponent 8",
+            &vec![0xff; 121],
+        );
+        let image = stream(
+            "/Type /XObject /Subtype /Image /Width 10 /Height 10 \
+             /ColorSpace /DeviceGray /BitsPerComponent 8 /SMask 6 0 R",
+            &vec![0; 100],
+        );
+        let mut objects = vec![(5, image), (6, alpha)];
+        let mut xobjects = String::from("/Im0 5 0 R ");
+        let mut content = String::from("q 20 0 0 20 0 0 cm /Im0 Do Q ");
+        for i in 1..=4 {
+            objects.push((10 + i, gray_image(10)));
+            xobjects.push_str(&format!("/Im{i} {} 0 R ", 10 + i));
+            content.push_str(&format!("q 10 0 0 10 0 0 cm /Im{i} Do Q "));
+        }
+        let doc = pdf(&format!("/XObject << {xobjects}>>"), &content, &objects);
+        assert_eq!(refusals(&doc, 100).images, 1, "only the alpha is refused");
+    }
+
     fn masked(content: &str, extra: &[(u32, Vec<u8>)]) -> Pdf {
         let mut objects = vec![
             (

@@ -124,11 +124,13 @@ impl Renderer<'_> {
 
         // Fork (limits): reserve the image and its alpha together before either is
         // allocated. If either is refused, draw neither (fail closed): never the image
-        // without its alpha.
+        // without its alpha. A refused pair charges nothing to the cumulative total.
         let (image_w, image_h) = working_size(img_width, img_height, scales(&image_transform));
         let (mask_w, mask_h) =
             working_size(alpha_data.width, alpha_data.height, scales(&mask_transform));
+        let reserved = self.global.image_pixels.get();
         if !(self.reserve_image(image_w, image_h) && self.reserve_image(mask_w, mask_h)) {
+            self.global.image_pixels.set(reserved);
             return;
         }
         // No recursion: the solid image's size and interpolation always match `alpha_data`.
