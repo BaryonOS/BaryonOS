@@ -9,6 +9,7 @@ B recomputes it before the next lock is committed.
 
 Notes for the inventory:
 - **`hayro-syntax`** (PDF parser, untrusted input): the 12 tokens are mostly `cfg(feature = "unsafe")` text. With `unsafe` off there is **one** `unsafe` block: `page.rs` `CachedPages::new` transmutes the `XRef` borrow to `'static`. It is a self-referential cache. `Pages<'static>` borrows from an `Rc<XRef>` (Rc in no_std) owned by the same struct; field order drops `pages` before `_xref`; the struct's strong count makes `Rc::get_mut` impossible; `get()` narrows to the self lifetime. B judges it sound. A fork change that reorders those fields or exposes `Pages<'static>` breaks it, so the inventory records it as a fork invariant.
+  Forked in 3dda49d60: only `src/filter/*` changed, no `unsafe` added, and `page.rs` is pristine (B, #1064 c7587697961). A fork change to `page.rs` needs a new B check.
 - **Untrusted-data decoders with `unsafe`**: `zune-jpeg` (JPEG), `yoke`/`stable_deref_trait` (zero-copy font tables through `read-fonts`/`skrifa`), and `smallvec` with `union`. Containment stays the PDF process boundary and limits (B scope on #536), plus fuzzing before acceptance.
 - **Build scripts, none with network**: `libm` (emits cfgs only), `num-traits` (autocfg probe), `thiserror` (runs `rustc --version`; on 1.100.0 it does not emit `feature="std"`), and, host only, `proc-macro2` and `quote` (`rustc --version`). Host-only build crates: `syn` 2 and 3, `proc-macro2`, `quote`, `unicode-ident`, `synstructure`, `autocfg`, `fastrand`, `phf_generator`, and the derive/macro crates of bytemuck, fearless_simd, phf, thiserror, yoke and zerofrom.
 - Counts are `unsafe` tokens in `src/` with `//` comments and tests removed, a triage measure rather than a soundness count. "yes" in the forbid column means the crate root carries `#![forbid(unsafe_code)]`.
@@ -36,7 +37,7 @@ Notes for the inventory:
 | `hayro-jbig2` | 0.5.0 | crates.io | yes | 0 | no | – |
 | `hayro-jpeg2000` | 0.6.0 | crates.io | yes | 0 | no | – |
 | `hayro-postscript` | 0.2.0 | crates.io | yes | 0 | no | – |
-| `hayro-syntax` | 0.10.0 | crates.io | no | 12 | no | images |
+| `hayro-syntax` | 0.10.0 | fork (path) | no | 12 | no | images |
 | `kurbo` | 0.13.1 | crates.io | no | 0 | no | libm |
 | `libm` | 0.2.16 | crates.io | no | 56 | yes | arch |
 | `linebender_resource_handle` | 0.1.1 | crates.io | no | 0 | no | – |
