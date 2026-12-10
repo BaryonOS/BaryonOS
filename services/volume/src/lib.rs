@@ -14,6 +14,7 @@
 
 pub mod archive;
 pub mod client;
+pub mod seal;
 pub mod service;
 pub mod table;
 pub mod upload;

@@ -16,6 +16,8 @@ l2-install = []
 
 [dependencies]
 catalog-core = { path = "../catalog" }
+# R2-S (#610): FR-B02V record sealing through keyring_core::volume.
+keyring-core = { path = "../keyring" }
 
 # Tests of the L2 operations; skipped when the service is built without them.
 [[test]]
