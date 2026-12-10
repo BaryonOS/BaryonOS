@@ -14,7 +14,7 @@ global_asm!(
     .global _start
     .type _start,@function
 _start:
-    mov r12, 0x40010000
+    mov r12, 0x40020000
     mov r13, qword ptr [r12 + 16]
     mov r14, 0x60000000
     mov qword ptr [r14], r13

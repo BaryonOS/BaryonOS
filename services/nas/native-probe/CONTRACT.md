@@ -31,7 +31,7 @@ ELFs and `build-report.json` under `build/nas-probe/users`. Binaries stay
 out of Git. The builder uses the existing `inspect_user`, logging and
 hash helpers; no second ELF loader or filesystem.
 
-Both images keep startup data `0x40010000`, at most one RW/NX page.
+Both images keep startup data `0x40020000`, at most one RW/NX page.
 The probe uses the same 64-KiB stack `0x7ffef000..0x7ffff000` and the existing
 64-KiB private heap `0x60000000..0x60010000`. Only the NAS role places one
 valid `Workspace` in the heap, without heap growth, allocator or second
