@@ -41,26 +41,37 @@ under the existing T5f-1 read-only grant and written only by init.
    only O2 recovery state. No application, guest or NAS principal can reach
    it. It holds ciphertext and sealed blobs only; the volume service still
    holds no key and does no cryptography (ADR-051 unchanged).
-2. **Objects and quota.** Domain 2 holds at least three objects: the current
-   seal object, the pending re-seal object and the recovery record. B's
-   recovery ADR fixes the exact count. Domain 2 gets its **own small quota**
-   (one chunk per object unless B's ADR needs more). It does not use the shared
-   `QUOTA = 40`: with three domains at 40 chunks, `GUARANTEED_FREE =
-   CHUNKS - (DOMAINS - 1) * QUOTA` becomes negative and the compile-time
-   assertion in `services/volume/src/archive.rs` fails. Its chunks are
-   reserved at format time so that a full domain 0 or 1 cannot make a re-seal
-   fail with `Full`.
-3. **Power-loss-safe transition.** The re-seal writes the pending object with
-   the existing COMMIT barrier first. Only after B's protocol has verified it
-   does the pending object become current. A crash at any point leaves
-   either the old current object or a verified pending one; it never leaves
-   neither. The volume provides the atomic commit; B's ADR defines when a
-   pending object may be promoted.
+2. **Objects and quota.** B's O2 recovery ADR draft (PR 1060, item 6) fixes
+   eight records: `O2STATE01`, `O2SEAL02` (replacing the earlier name
+   `O2SEAL01`), `O2APPR01` and `O2RCV01`, each with a current and a pending
+   copy, at most 1 KiB each. That is exactly `PER_DOMAIN = 8` objects, with no
+   spare. Each record fits one 4 KiB chunk. The storage conditions are:
+   - **No history in domain 2.** The current and pending copies already
+     provide the previous generation. With the general `HISTORY = 2`, the
+     worst case would be 24 chunks.
+   - **Reserved pool of 12 chunks:** 8 committed chunks plus 4 for the
+     copy-on-write replacements of one commit (`TRANSACT_MAX = 4`). Domain 2
+     does not use the shared `QUOTA = 40`: with three domains at 40 chunks,
+     `GUARANTEED_FREE = CHUNKS - (DOMAINS - 1) * QUOTA` becomes negative and
+     the compile-time assertion in `services/volume/src/archive.rs` fails.
+   - **The pool is added, not carved out.** The domain-2 format grows
+     `CHUNKS` from 64 to 76, so the quota of domains 0 and 1 and
+     `GUARANTEED_FREE = 24` (a 16-chunk document still fits) stay unchanged.
+     A full domain 0 or 1 therefore cannot make a re-seal fail with `Full`.
+3. **Power-loss-safe transition.** A generation commit is the existing
+   one-domain atomic patch: every precondition is checked before a single
+   table write, and the new table copy is published after the COMMIT
+   barrier. It covers at most `TRANSACT_MAX = 4` records. Every step in B's
+   item 4 must fit that limit; a step that needs more would require a
+   versioned wire change, which this record does not propose. A crash leaves
+   either the previous generation or the complete new one. B's ADR defines
+   the transition order and when a pending copy may become current.
 4. **Access.**
    - Read before UNLOCK: the T5f-1 service-enforced domain limit widens from
      domain 1 to domains 1 and 2. The kernel grant stays one read-only grant
      over the whole volume; nothing becomes writable.
-   - Write: only init's enrolment and re-seal path, after T5f-2. Init reaches
+   - Write: only init, on the enrolment, approval, secret-change and
+     recovery paths (B's item 6), after T5f-2. Init reaches
      domain 2 through its existing ingress by an explicit system-domain
      selector, so the change adds **no new endpoint**. A request from any
      other ingress that names domain 2 gets `Access`, changes no state and is
@@ -83,6 +94,9 @@ under the existing T5f-1 read-only grant and written only by init.
 | App, guest or NAS ingress names domain 2 | `Access`, no state change, counted |
 | Write to domain 2 before T5f-2 | refused (read-only grant) |
 | Domain 0 full, then re-seal commit to domain 2 | succeeds (reserved chunks) |
+| Domain-2 generation commit with more than `TRANSACT_MAX` records | `Invalid`, no table write |
+| A ninth object or a record over 1 KiB in domain 2 | refused, domain 2 unchanged |
+| Domain 0/1 large-document bound in the domain-2 format | unchanged (`GUARANTEED_FREE = 24`) |
 | Power loss between the pending commit and the promotion | old current object stays valid, and the pending object is re-verified on boot |
 | Volume without domain 2 asks for O2 state | `NotFound`/unavailable, fail closed, no creation |
 | Version-1 volume mounted by a domain-2 build | upgrade path only, refused otherwise |
