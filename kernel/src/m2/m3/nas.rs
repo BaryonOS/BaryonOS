@@ -110,6 +110,11 @@ const SLOTS: usize = RECOVERY + 1;
 /// The probe roles in expectation order; the volume service is not one.
 const ROLES: [usize; 4] = [ADMIN, NAS, GUEST, SCREEN];
 const ROLE_COUNT: usize = if SCREEN_STAGE { 4 } else { 3 };
+/// Step 3b, guest words 576 (KEY1 replies accepted) and 584..608 (dropped
+/// unknown-sender, wrong-shape, extra-blob and stale messages on the shared
+/// RECV). Only the stages whose guest runs the main flow send one KEY1 STATUS.
+const KEY1_WORDS: [u64; 5] = [576, 584, 592, 600, 608];
+const GUEST_KEY1: bool = NORMAL || RECOVER || REPAIR || REVOKE_REPAIR || SCREEN_STAGE;
 /// Recovery principal word 40 while it waits on its blob channel.
 const RECOVERY_WAITING: u64 = 5;
 /// Key Service evidence words (its own layout): state (1 = Ready) and the
@@ -924,6 +929,12 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
         b"UNEXPECTED_EXIT",
     );
     let words = WORDS.map(|offset| word(s, slot, offset));
+    if slot == GUEST {
+        // K conditions 1-5, B-P02-1..3: exactly one KEY1 reply accepted on
+        // the shared RECV and, with no fault injected, nothing dropped.
+        let key1 = KEY1_WORDS.map(|offset| word(s, GUEST, offset));
+        require(key1 == [u64::from(GUEST_KEY1), 0, 0, 0, 0], b"KEY1_DEMUX");
+    }
     if FAULT && slot == NAS {
         // Only the fixture exit after exactly one injected volume `Io`; a NAS
         // success, retry or missing fault fails here, never below.
@@ -1140,8 +1151,9 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
             && word(s, VOLUME, VOLUME_ATTEMPTS) == u64::from(FAULT),
         b"VOLUME_STATE",
     );
-    // ADR-P02-GUEST-VOLUME item 4, step 3a: both started and wait; no KEY1
-    // request is sent yet, so the Key Service has seen no administrative one.
+    // ADR-P02-GUEST-VOLUME item 4: both started and wait. The guest's step 3b
+    // STATUS is a domain-0 request, so the Key Service has seen no
+    // administrative one.
     require(
         s.processes[KEYS].status != Status::Dead
             && word(s, KEYS, KEY_STATE) == 1

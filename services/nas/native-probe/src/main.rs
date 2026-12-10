@@ -15,6 +15,7 @@ use nieuw_os_nas_client::{Client as SyncClient, State};
 use nieuw_os_nas_core::{
     Entropy, Error as NasError, NamespaceStatus, Service, Session, Upload, Workspace, TOKEN_BYTES,
 };
+use nieuw_os_nas_probe::shared_recv::{Accepted, Dropped, SharedRecv, KEY1_SIZE, KEY1_TAG};
 use nieuw_os_nas_probe::{
     dispatch, user_principal, volume_transport, Delivery, Frame, Ingress, LocalBinding, NaspRemote,
     Op, RequestContext, SIZE, TAG,
@@ -612,6 +613,65 @@ fn admin(recover: bool) -> ! {
     finish()
 }
 
+/// Step 3b: guest evidence words. 576 = KEY1 replies accepted; 584..608 =
+/// dropped unknown-sender, wrong-shape, extra-blob and stale messages.
+const KEY1_ACCEPTED: u64 = 576;
+const KEY1_DROPPED: [(u64, Dropped); 4] = [
+    (584, Dropped::Unknown),
+    (592, Dropped::Shape),
+    (600, Dropped::Blob),
+    (608, Dropped::Stale),
+];
+
+/// One KEY1 STATUS round trip. The reply arrives on the shared RECV (word
+/// 528) and is demultiplexed on the kernel-stamped sender PID and the shape
+/// only; the expected PIDs are the kernel-written words 536 and 560.
+fn key_status() {
+    let mut shared =
+        SharedRecv::new(support::word(536), support::word(560)).unwrap_or_else(|| fail(180));
+    let mut request = [0u8; KEY1_SIZE];
+    request[0] = 1; // STATUS, empty body
+    request[4..12].copy_from_slice(&1u64.to_le_bytes());
+    send(SendEndpoint::from_handle(handle(520)), KEY1_TAG, &request).unwrap_or_else(|_| fail(181));
+    let from = ReceiveEndpoint::from_handle(handle(528));
+    for _ in 0..LIMIT {
+        bump(8);
+        match native::receive(from) {
+            Ok(message) => {
+                let caps = message.cap_count();
+                if caps != 0 {
+                    native::close_received_caps(&message).unwrap_or_else(|_| fail(182));
+                }
+                let kind = shared.classify(
+                    message.sender(),
+                    message.tag(),
+                    message.payload().len(),
+                    caps,
+                );
+                if kind == Ok(Accepted::Key1) {
+                    let reply = message.payload();
+                    // STATUS | REPLY, request 1, status Ok, 14-byte body.
+                    check(
+                        reply[0] == 0x81
+                            && reply[2..4] == 14u16.to_le_bytes()
+                            && reply[4..12] == 1u64.to_le_bytes()
+                            && reply[12..16] == [0; 4],
+                        183,
+                    );
+                    support::put(KEY1_ACCEPTED, 1);
+                    for (at, kind) in KEY1_DROPPED {
+                        support::put(at, shared.dropped(kind));
+                    }
+                    return;
+                }
+            }
+            Err(error) if error.is_again() => native::yield_now().unwrap_or_else(|_| fail(184)),
+            Err(_) => fail(185),
+        }
+    }
+    fail(186)
+}
+
 fn guest(recover: bool) -> ! {
     let mut rpc = Rpc::new(56, 64, 160);
     let bytes = receive(
@@ -625,6 +685,7 @@ fn guest(recover: bool) -> ! {
         invitation.op == if recover { Op::UsageAt } else { Op::Invite },
         42,
     );
+    key_status();
     let namespace = invitation.namespace;
     rpc.call(Frame::new(Op::UsageAt, 1), Some(NasError::Denied));
     rpc.call(named(Op::Revoke, namespace), Some(NasError::Denied));
