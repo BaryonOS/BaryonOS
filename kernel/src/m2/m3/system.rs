@@ -14,6 +14,9 @@ mod keylock;
     not(feature = "test-system-s3-lock-busy")
 ))]
 pub(super) use keylock::lock;
+// L1: the window session's own poll latches LOCKED (system::poll is not its loop).
+#[cfg(all(feature = "native-system-lock", feature = "native-window-session"))]
+pub(super) use keylock::latch;
 // KL2 (ADR-KEYRING-LOCK-20261126): SUSPEND requires LOCKED; kernel/Cargo.toml
 // makes every S3 profile carry LOCK, this pins it.
 #[cfg(all(feature = "test-system-s3", not(feature = "native-system-lock")))]

@@ -131,7 +131,7 @@ pub(crate) fn erased() -> bool {
 }
 /// Every event: after a LOCK, LOCKED latches only once `m3_restore` scrubbed the
 /// whole service stack and read it back as zero; a LOCK without that halts.
-pub(super) fn latch() {
+pub(crate) fn latch() {
     let st = state();
     // A ring-3 0x92 reaches this in its own kernel entry, before m3_restore has
     // run the scrub; LOCKED (and so `erased`) stays false until a later entry.
