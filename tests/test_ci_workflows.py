@@ -670,6 +670,14 @@ class WorkflowContractTests(unittest.TestCase):
         return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", index["run"]],
                               cwd=workspace, env=env, capture_output=True, text=True, check=False)
 
+    def test_package_retention_covers_manual_test_versions_only(self):
+        """Dispatched test-version ZIPs stay 14 days; PR and push ZIPs stay one day."""
+        by_id = {step.get("id"): step for step in self.actions[EVIDENCE_ACTION]["runs"]["steps"]}
+        self.assertEqual({name: by_id[name]["with"]["retention-days"]
+                          for name in ("reports", "full", "package")},
+                         {"reports": "3", "full": "1",
+                          "package": "${{ github.event_name == 'workflow_dispatch' && 14 || 1 }}"})
+
     def preserve_inputs(self, step, combination, env, outputs=None):
         """Render one preserve-evidence call for a matrix combination and step outputs."""
         action = self.actions[EVIDENCE_ACTION]
@@ -1032,6 +1040,14 @@ class WorkflowContractTests(unittest.TestCase):
                       preserve["with"]["path"].splitlines())
 
         system = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]
+        # Hosted TPM cases: CRB normal/absent plus the three B02 S7 anchor cases (#891).
+        tpm, = [step for step in system["steps"] if "tools/run_tpm.py" in step.get("run", "")]
+        self.assertEqual(re.findall(r"tools/run_tpm\.py --case (\S+)", tpm["run"]),
+                         ["normal", "absent", "anchor-extend", "anchor-conflict", "anchor-ambiguous"])
+        self.assertTrue(tpm["env"]["NOS_BUILD_DIR"].endswith("/build/tpm-ci"))
+        preserve_tpm, = [step for step in system["steps"]
+                         if step.get("uses") == "./.github/actions/preserve-evidence"]
+        self.assertIn("build/tpm-ci/tpm-*-report.json", preserve_tpm["with"]["path"].splitlines())
         tcp_steps = [step for step in system["steps"]
                      if "tools/test_tcp_system.py" in step.get("run", "")]
         self.assertEqual([step["run"] for step in tcp_steps], [
@@ -1050,7 +1066,7 @@ class WorkflowContractTests(unittest.TestCase):
 
     def test_public_prs_keep_minimal_token_permissions(self):
         """Allow narrowly scoped writes only for CodeQL, orphan-run cleanup, coverage uploads
-        and the merge-hold re-check."""
+        and the merge-hold re-check and retired-group cleanup."""
         for path, workflow in self.workflows.items():
             with self.subTest(path=path):
                 self.assertNotIn("pull_request_target", workflow["on"])
@@ -1079,6 +1095,12 @@ class WorkflowContractTests(unittest.TestCase):
                     self.assertEqual(permissions, {"actions": "write"})
                 elif (path, job_id) == (".github/workflows/merge-hold-recheck.yml", "recheck"):
                     # #494 B9: actions write only to re-run merge-hold.
+                    self.assertEqual(
+                        permissions,
+                        {"actions": "write", "contents": "read", "pull-requests": "read"},
+                    )
+                elif (path, job_id) == (".github/workflows/merge-queue-cleanup.yml", "cleanup"):
+                    # Default-branch code cancels only independently confirmed retired groups.
                     self.assertEqual(
                         permissions,
                         {"actions": "write", "contents": "read", "pull-requests": "read"},
@@ -2023,6 +2045,56 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             for key in ("if", "continue-on-error", "working-directory"):
                 self.assertNotIn(key, step)
 
+    def test_retired_merge_group_cleanup_runs_only_trusted_default_branch_code(self):
+        """Write authority is confined to the reviewed cleanup entrypoint and queue events."""
+        path = ".github/workflows/merge-queue-cleanup.yml"
+        workflow = self.workflows[path]
+        self.assertEqual(set(workflow), {"name", "on", "permissions", "concurrency", "jobs"})
+        self.assertEqual(workflow["name"], "Retired merge group cleanup")
+        self.assertEqual(workflow["on"], {"workflow_run": {
+            "workflows": ["CI"], "types": ["requested", "completed"],
+            "branches": ["gh-readonly-queue/main/**"],
+        }})
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        self.assertEqual(workflow["concurrency"], {
+            "group": "retired-merge-group-cleanup", "cancel-in-progress": "false",
+        })
+        self.assertEqual(list(workflow["jobs"]), ["cleanup"])
+        job = workflow["jobs"]["cleanup"]
+        condition = ("github.event.workflow_run.event == 'merge_group' && "
+                     "github.event.workflow_run.head_repository.full_name == github.repository")
+        self.assertEqual(job["if"], condition)
+        self.assertEqual(job["runs-on"], "ubuntu-slim")
+        self.assertEqual(job["timeout-minutes"], "5")
+        self.assertEqual(job["permissions"],
+                         {"actions": "write", "contents": "read", "pull-requests": "read"})
+        for key in ("needs", "continue-on-error", "strategy", "defaults", "container", "services", "env"):
+            self.assertNotIn(key, job)
+        checkout, cleanup = job["steps"]
+        self.assertEqual(checkout["uses"], "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1")
+        # No ref, repository or persisted credentials: workflow_run uses the default branch.
+        self.assertEqual(checkout["with"], {
+            "persist-credentials": "false", "sparse-checkout": "tools/merge_hold_recheck.py\n",
+            "sparse-checkout-cone-mode": "false",
+        })
+        self.assertNotIn("run", checkout)
+        self.assertNotIn("uses", cleanup)
+        self.assertEqual(cleanup["run"],
+                         "python3 -B tools/merge_hold_recheck.py --cleanup-retired-groups --apply")
+        self.assertEqual(cleanup["env"],
+                         {"GH_TOKEN": "${{ github.token }}", "REPO": "${{ github.repository }}"})
+        for step in (checkout, cleanup):
+            for key in ("if", "continue-on-error", "working-directory"):
+                self.assertNotIn(key, step)
+        with open(ROOT / ".github/ci-impact.toml", "rb") as handle:
+            catalogue = tomllib.load(handle)
+        entry, = [row for row in catalogue["workflow"] if row["path"] == path]
+        self.assertEqual(entry["events"], ["workflow_run"])
+        self.assertEqual(entry["job"], [{
+            "id": "cleanup", "class": "operational", "activation": "workflow-run",
+            "condition": condition, "timeout_minutes": 5, "evidence": [],
+        }])
+
     def test_only_artifact_uploads_can_tolerate_errors(self):
         """Storage failure may be optional; failed builds, tests and collectors are not."""
         for path, job_id, job in self.jobs():
@@ -2048,7 +2120,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertEqual(
             inputs["package-path"],
             "${{ matrix.scale == 1 && "
-            "'build/window-session-ci/evidence/NieuwOS-Venstersessie-Windows-QEMU.zip' || '' }}",
+            "'build/window-session-ci/evidence/BaryonOS-Venstersessie-Windows-QEMU.zip' || '' }}",
         )
         self.assertIn("${{ matrix.scale }}", inputs["name"])
 
@@ -2117,7 +2189,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         leaves = next(wf for wf in catalogue["workflow"] if wf["path"] == ".github/workflows/component-leaves.yml")
         matrix = [variant["matrix"] for job in leaves["job"] if job["id"] == "component-quality"
                   for variant in job["variant"]]
-        self.assertEqual(len(matrix), 16)
+        self.assertEqual(len(matrix), 17)
         self.assertTrue({"artifact-store", "materiaal-ui"}.isdisjoint(
             entry["component"] for entry in matrix
         ))
@@ -2229,7 +2301,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         runs = "\n".join(step.get("run", "") for step in job["steps"])
         for feature, case in (("native-task-grant-volume", "volume"),
                               ("test-task-grant-volume-denied", "volume-denied"),
-                              ("test-task-grant-volume-session-observe", "volume-session-observe")):
+                              ("test-task-grant-volume-session-observe", "volume-session-observe"),
+                              ("test-task-grant-volume-ask-unowned", "volume-ask-unowned"),
+                              ("test-task-grant-volume-helper-same-session", "volume-helper-same-session")):
             with self.subTest(case=case):
                 step, = [step for step in job["steps"] if f"--case {case}\n" in step.get("run", "")]
                 build_dir = f'NOS_BUILD_DIR="$PWD/build/ci-task-grant-{case}"'
@@ -2324,7 +2398,7 @@ WINDOW_STEP_ASSERTS = {
         'assert report["passed"] is True and report["readonly_gate"] is True',
         'assert report["readonly_mode_requested"] is True',
         'assert report["library_gate"] is False and report["native_gate"] is False',
-        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 5',
+        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 6',
         'assert report["kernel_feature"] == "test-window-session-readonly-mode"',
         'assert counters["WINDOW:VOLUME:REJECTED"] == 0, counters',
         'assert counters["WINDOW:BLOCK:READS"] > 0, counters',
@@ -3065,11 +3139,13 @@ class CiImpactShadowTests(unittest.TestCase):
         order = [
             "--test oracle_images",
             'test "$forward" -ge 30',
-            "for check in RustCrossCheck ReverseDifferential; do",
+            "for check in RustCrossCheck ReverseDifferential ReverseDifferentialV2; do",
             '"tests.test_volume_destination_disk.$check"',
             "grep -q 'skipped'",
             'test "$reverse" -ge 185',
             "--test reverse_differential",
+            'test "$reverse_v2" -ge 190',
+            "--test reverse_differential_v2",
         ]
         positions = [next(i for i, line in enumerate(run) if marker in line) for marker in order]
         self.assertEqual(positions, sorted(positions))
@@ -3570,8 +3646,9 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
                     # workflow_call: a local reusable workflow, itself scanned by these tests.
                     self.assertLessEqual(names, {"pull_request", "merge_group", "push", "schedule",
                                                  "workflow_dispatch", "workflow_run", "workflow_call"})
-                if "workflow_run" in names:  # internal re-check of this repository's own runs only
-                    self.assertEqual(path, ".github/workflows/merge-hold-recheck.yml")
+                if "workflow_run" in names:  # reviewed maintenance of this repository's own runs only
+                    self.assertIn(path, {".github/workflows/merge-hold-recheck.yml",
+                                         ".github/workflows/merge-queue-cleanup.yml"})
                 jobs = document.get("jobs") or {}
                 steps = [step for job in jobs.values() for step in job.get("steps") or []]
                 steps += (document.get("runs") or {}).get("steps") or []
@@ -3655,7 +3732,8 @@ class MergeGroupGateTests(unittest.TestCase):
             below_any |= {(path, job_id) for job_id in below - {GATE_JOB} if GATE_JOB in jobs}
         # L01 S1 (#703) adds native-foundation#native-ai-artifact below the gate.
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
-        self.assertEqual(len(below_any), 35)
+        # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
+        self.assertEqual(len(below_any), 36)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]

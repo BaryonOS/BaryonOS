@@ -116,8 +116,20 @@ still first on the full lane, Flush and the other client progress, exact drain
 and resumption; B's n1 (`verify` compares a1/a2) is folded in. Local native
 evidence is in
 [h03-audio-full-20261209](../../verification/h03-audio-full-20261209/README.md).
-It waits for exact-head K and B review. PCM output and physical
-audio remain open.
+B and K gave exact-head GO on #896 at `a67aa945`. H03-T3b row 5
+(`test-h03-audio-right`, branch `claude/h03-audio-right-row5-20261209`,
+stacked on #896) issues the manifest-only AUDIO right (bit 21) to the broker
+and adds `0xC0 audio_status`, with native refusal of client calls, derive and
+ordinary-IPC attachment, and the object ending at broker exit; local native
+evidence is in
+[h03-audio-right-20261209](../../verification/h03-audio-right-20261209/README.md).
+K allocates the bit and the block; A reviews the SDK mirror. PCM output and
+physical audio remain open.
+
+Since the owner decision of 9 December 2026
+([#667](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7547262867)),
+H owns the single physical test package. Physical tests are deferred, and
+every track sends its required and optional physical steps to H.
 The H04 TXDOWN hosted job landed through #833 as `c931529f` on the same day;
 the service's native -27 edge case and physical H04 remain open.
 A03 box 9 independent verification remains gated by #844 landing and the

@@ -32,6 +32,24 @@ MILESTONE_MARKERS = {
 # its runner reserves 60 seconds for measured boot and teardown. Callers still
 # have to opt in explicitly because the ordinary default remains 60 seconds.
 MAX_GUEST_TIMEOUT_S = 660
+# Fixed session-candidate PCI slots, checked with `info pci` on pc-q35-8.2:
+# 00:01 VGA, 00:02 ESP virtio-blk (automatic), 00:05 volume virtio-blk, 00:06 virtio-rng,
+# 00:07 xHCI, 00:08 virtio-snd (kernel/src/m2/snd.rs FIXTURE), 00:1f ICH9.
+SESSION_FIXED_SLOTS = {0x1: "VGA", 0x2: "ESP virtio-blk", 0x5: "volume virtio-blk",
+                       0x6: "virtio-rng", 0x7: "xHCI", 0x8: "virtio-snd", 0x1f: "ICH9"}
+SESSION_XHCI_SLOT = 0x7
+SESSION_SND_SLOT = 0x8
+
+
+def session_av_devices(rel):
+    """USB keyboard/mouse behind xHCI plus virtio-snd into `rel`/out.wav (FR-H01/FR-H02)."""
+    from run_virtio_snd import audiodev
+    return ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39",
+            "-device", f"qemu-xhci,id=xhci,bus=pcie.0,addr={SESSION_XHCI_SLOT:#x},p2=2,p3=0",
+            "-device", "usb-kbd,id=hid-kbd,bus=xhci.0,port=1,usb_version=1",
+            "-device", "usb-mouse,id=hid-mouse,bus=xhci.0,port=2,usb_version=1",
+            *audiodev(rel),
+            "-device", f"virtio-sound-pci,addr={SESSION_SND_SLOT:02x}.0,audiodev=snd0,streams=1"]
 
 
 def is_success(returncode, stdout, timed_out=False, *, required_markers=MARKERS,

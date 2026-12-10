@@ -132,6 +132,14 @@ native-window-session-probe = ["native-window-session"]
 # on the real virtio-net NIC. The service receives no client or control channel;
 # the kernel only reads its lease report into a read-only status record.
 native-window-session-net = ["native-window-session", "native-system-tcp"]
+# C4 (FR-N01/N02, TEST only): the same window session, but the service runs its
+# N02 client profile (word 176 = 1) and slots 9 and 10 hold two IPC-only
+# clients. App A resolves through libslirp DNS under its UDP/53 grant and gets
+# NXDOMAIN twice (no SOA, so not cacheable: two wire queries); app B has no UDP/53 grant and is refused (client mode 15).
+test-window-session-net-resolve = ["native-window-session-net"]
+# C4: one QMP link down/up on the same profile (word 176 = 2, client mode 12);
+# reuses the N02-T3b link machinery and kernel link summary.
+test-window-session-net-link = ["test-window-session-net-resolve", "test-system-net-link", "test-net-link-edges"]
 test-window-session-readonly = ["native-window-session-probe"]
 # U03 client read-only mode (G #585 (a')): the same BLOCK_READ-only volume
 # grant plus Materiaal bootstrap word 112 = 1 (EditMode::ReadOnly). It does not
@@ -139,6 +147,9 @@ test-window-session-readonly = ["native-window-session-probe"]
 # leg and its negative control.
 test-window-session-readonly-mode = ["native-window-session-probe"]
 native-hid-input-probe = ["native-window-session"]
+# Friday candidate: keep the xHCI USB keyboard/mouse live in the M3 session
+# (statics, no probe exit) and expose raw boot reports through 0x85.
+session-xhci-hid = ["native-window-session", "native-usb-hid-probe"]
 native-window-session-hidpi = ["native-window-session"]
 native-window-session-hidpi-probe = ["native-window-session-probe", "native-window-session-hidpi"]
 # Explicit public VM session route, reusing the existing read-only RTC syscall.
@@ -211,6 +222,8 @@ test-h03-audio-bootstrap = ["native-sdk-app"]
 test-h03-audio-ipc = ["test-h03-audio-bootstrap"]
 # H03-T3b row 4: TEST-only full-receiver case on the same ingresses.
 test-h03-audio-full = ["test-h03-audio-ipc"]
+# H03-T3b row 5: TEST-only AUDIO right (0xC0 audio_status) on the row-3 IPC case.
+test-h03-audio-right = ["test-h03-audio-ipc"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
@@ -238,6 +251,12 @@ test-task-grant-volume-ask-denied = ["test-task-grant-volume-ask"]
 # D3 timeout: the stub stays silent; broker word 512 is a TEST-only shortened
 # deadline (it can only shorten the 12 000-tick product value).
 test-task-grant-volume-ask-timeout = ["test-task-grant-volume-ask"]
+# N7a (B1, #536): the ask profile with broker word 472 = 0 (no recorded
+# domain owner); every owner ask and READ is denied with zero prompts.
+test-task-grant-volume-ask-unowned = ["test-task-grant-volume-ask"]
+# N9 (#536): the plain volume profile with the helper bound to the owner's
+# session (same user, other PID); every helper request is still denied.
+test-task-grant-volume-helper-same-session = ["native-task-grant-volume"]
 # A03 KS (#536; B I1-I8 c7390334175): the non-ask volume profile plus a
 # labelled TEST session service in slot 5, the single SESSION_ISSUE holder.
 # Each case is one gated build (tools/build.py), never in a product list.
@@ -372,6 +391,9 @@ test-net-service-helper = ["native-net-service"]
 # L01 R8 (LP-05): a client-ELF persona standing in for the AI process is refused direct NIC,
 # delegated IPC and spawn attempts; the apps start only after a zero-egress fence.
 test-net-service-ai-deny = ["native-net-service"]
+# L01 R8b red control: the persona also holds a real SEND alias and ignores every
+# result; the run must stop with AI_SERVICE_EFFECT.
+test-net-service-ai-deny-leak = ["test-net-service-ai-deny"]
 # FR-R02: app B is held until app A, the designated baseline client, has exited.
 test-net-service-baseline = ["native-net-service"]
 # FR-R02 slice 4: app A leaks one connecting socket; the run must stop with BASELINE_LEAK.
@@ -383,7 +405,10 @@ test-net-service-exhaustion = ["native-net-service", "ipc-wait"]
 # N02: the service acquires its address by DHCP and withdraws it on NAK.
 test-net-service-dhcp = ["native-net-service"]
 # N02-T3b: a QMP link down/up withdraws and re-acquires the DHCP lease.
-test-net-service-link = ["test-net-service-dhcp", "test-system-net-link"]
+test-net-service-link = ["test-net-service-dhcp", "test-system-net-link", "test-net-link-edges"]
+# Records the real link edge ticks and exposes the service link summary
+# (network.rs link::check_service); implied by the two link profiles above.
+test-net-link-edges = ["test-system-net-link"]
 # N02-T6: one DHCP lease, DNS and HTTP through QEMU's libslirp router.
 test-net-service-slirp = ["test-net-service-dhcp"]
 # N02 isolated resolver fixtures (TEST only, at most one per build; the slirp

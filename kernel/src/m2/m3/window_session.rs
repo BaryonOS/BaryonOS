@@ -23,7 +23,7 @@ const POLICY: usize = 6;
 const CALC: usize = 7;
 /// Boot slots: the eight roles, plus the resident network service when enabled.
 const SLOTS: usize = if cfg!(feature = "native-window-session-net") {
-    9
+    9 + 2 * (cfg!(feature = "test-window-session-net-resolve") as usize)
 } else {
     8
 };
@@ -71,27 +71,32 @@ struct Runtime {
     restarts: u64,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     app_generations: [u64; 2],
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     compositor_commits: u64,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     compositor_sample_tick: u64,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
-    compositor_activity: [u64; 12],
+    compositor_activity: [u64; 13],
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     input_progress: [[u64; 2]; 2],
 }
@@ -118,27 +123,32 @@ static mut RUNTIME: Runtime = Runtime {
     restarts: 0,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     app_generations: [u64::MAX; 2],
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     compositor_commits: u64::MAX,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     compositor_sample_tick: u64::MAX,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
-    compositor_activity: [u64::MAX; 12],
+    compositor_activity: [u64::MAX; 13],
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     input_progress: [[u64::MAX; 2]; 2],
 };
@@ -177,7 +187,7 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         POLICY => include_bytes!(env!("NOS_INPUT_POLICY_ELF")),
         CALC => include_bytes!(env!("NOS_CALCULATOR_ELF")),
         #[cfg(feature = "native-window-session-net")]
-        net::NET => NETWORK_SERVICE_ELF,
+        net::NET..=net::LAST => net::elf(slot),
         _ => panic!("window manifest image outside fixed roles"),
     }
 }
@@ -668,13 +678,14 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     runtime().presentation_retired = false;
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     {
         runtime().app_generations = [u64::MAX; 2];
         runtime().compositor_commits = u64::MAX;
         runtime().compositor_sample_tick = u64::MAX;
-        runtime().compositor_activity = [u64::MAX; 12];
+        runtime().compositor_activity = [u64::MAX; 13];
     }
     runtime().restarts = r
         .restarts
@@ -695,7 +706,8 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
     print_number(b"WINDOW:EXIT_STEP:", word(s, slot, 240));
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     if let Some(index) = APPS.iter().position(|candidate| *candidate == slot) {
         // Preserve the final complete app-reported snapshot in the serial
@@ -715,7 +727,7 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         }
         MATERIAL | CALC => require(s.last_event.code == 0, b"APP_EXIT"),
         COMP => {} // Only init may decide whether/when to replace this group.
-        _ => fail(b"CRITICAL_SERVICE_EXIT"),
+        _ => other_exit(s, slot),
     }
 }
 pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64) {
@@ -744,7 +756,8 @@ pub(super) fn observe_invalid_return(s: &State, slot: usize) {
 /// normal product profile omits them.
 #[cfg(any(
     feature = "native-window-session-probe",
-    feature = "native-session-route"
+    feature = "native-session-route",
+    feature = "session-xhci-hid"
 ))]
 fn snapshots(s: &State) {
     for (index, (slot, generation_at, prefix, fields)) in [
@@ -861,6 +874,8 @@ fn snapshots(s: &State) {
             word(s, COMP, 512),
             word(s, COMP, 520),
             word(s, COMP, 528),
+            // #589: observational leaf-retirement mask (bit per app leaf).
+            word(s, COMP, 536),
         ];
         let previous = *runtime();
         if previous.compositor_sample_tick == u64::MAX
@@ -889,6 +904,7 @@ fn snapshots(s: &State) {
                 (512, b"WINDOW:COMPOSITOR:BUTTONS:"),
                 (520, b"WINDOW:COMPOSITOR:SHELL:"),
                 (528, b"WINDOW:COMPOSITOR:SHELL_READY:"),
+                (536, b"WINDOW:COMPOSITOR:RETIRED:"),
             ] {
                 print_number(label, word(s, COMP, at));
             }
@@ -908,7 +924,8 @@ pub(super) fn poll(s: &mut State) {
         runtime().sample_tick = s.ticks;
         #[cfg(any(
             feature = "native-window-session-probe",
-            feature = "native-session-route"
+            feature = "native-session-route",
+            feature = "session-xhci-hid"
         ))]
         snapshots(s);
         if s.processes[INIT].status != Status::Dead {
@@ -946,7 +963,8 @@ pub(super) fn poll(s: &mut State) {
     }
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     {
         runtime().compositor_sample_tick = u64::MAX;
@@ -1135,4 +1153,15 @@ pub(super) fn poll(s: &mut State) {
     );
     serial::write(b"HID:CLEANUP:PASS\nHID:CASE:PASS\nM1:PASS\n");
     serial::exit(0x10)
+}
+
+/// Exit of a slot outside the fixed roles. Only the C4 TEST profiles have
+/// network slots that may exit (window_net.rs); otherwise it is critical.
+#[inline(always)]
+fn other_exit(_s: &State, _slot: usize) {
+    #[cfg(feature = "test-window-session-net-resolve")]
+    if net::exit(_s, _slot) {
+        return;
+    }
+    fail(b"CRITICAL_SERVICE_EXIT")
 }

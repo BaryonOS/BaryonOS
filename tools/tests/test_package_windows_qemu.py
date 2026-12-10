@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -73,6 +74,27 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertIn("-S", arguments)
         self.assertEqual(arguments[arguments.index("-nic") + 1], "none")
 
+    def test_launcher_attaches_user_networking_only_for_the_net_profile(self):
+        launcher = (package.ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text()
+        start = launcher.index("$arguments = @(")
+        split = launcher.index("    if ($network) {", start)
+        base = launcher[start:split]
+        self.assertNotIn("-nic", base)
+        self.assertNotIn("-netdev", base)
+        self.assertIn('$network = $manifest.kernel_feature -eq "native-window-session-net"', launcher)
+        self.assertIn('$expectedProcesses = if ($network) { 9 } else { 8 }', launcher)
+        branch = launcher[split:launcher.index("$configuration = [ordered]@{")]
+        network, offline = branch.split("} else {")
+        # Tested equals delivered: the exact argument list of the native runner's NETWORK.
+        self.assertEqual(re.findall(r'"([^"]+)"', network[network.index("@("):]), [
+            "-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv4Support,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv6Support,string=no",
+            "-netdev", "user,id=net0,restrict=off,ipv6=off",
+            "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile=",
+        ])
+        self.assertIn('@("-nic", "none")', offline)
+
     def window_profile(self, feature=None):
         kernel = bytearray(b"window-kernel")
         apps = []
@@ -107,7 +129,8 @@ class WindowsQemuPackageTests(unittest.TestCase):
         (graphics / "assets/font-provenance.json").write_text(json.dumps({
             "font": "Open Sans", "data_bytes": len(atlas), "data_sha256": hashlib.sha256(atlas).hexdigest(),
         }))
-        for name in ("THIRD-PARTY.md", "README.md", "licenses/Apache-2.0.txt"):
+        for name in ("THIRD-PARTY.md", "README.md", "licenses/Apache-2.0.txt",
+                     "licenses/OFL-Inter.txt"):
             (graphics / name).write_text("synthetic license fixture")
         native = repo / "ui/native"
         (native / "licenses").mkdir(parents=True)
@@ -255,13 +278,16 @@ class WindowsQemuPackageTests(unittest.TestCase):
             font = json.loads(archive.read("licenses/OpenSans-font-provenance.json"))
             self.assertEqual(font["data_sha256"], manifest["graphics"]["atlas_sha256"])
 
-    def test_both_desktop_bundles_include_the_original_noto_notices_and_hashes(self):
+    def test_both_desktop_bundles_include_the_original_font_notices_and_hashes(self):
         # Keep this required set independent of GRAPHICS_FILES: removing an
         # entry from the packager must not silently change the test's contract.
         notices = (
             ("ui/native/THIRD-PARTY.md", "licenses/NotoSansMono-NOTICE.md"),
             ("ui/native/licenses/NotoSansMono-OFL.txt", "licenses/NotoSansMono-OFL.txt"),
             ("ui/native/licenses/noto-sans-mono-bitmap-MIT.txt", "licenses/noto-sans-mono-bitmap-MIT.txt"),
+            # Each path named in the packaged Open Sans/Inter notice must exist.
+            ("ui/graphics/licenses/Apache-2.0.txt", "licenses/OpenSans-Apache-2.0.txt"),
+            ("ui/graphics/licenses/OFL-Inter.txt", "licenses/OFL-Inter.txt"),
         )
         for profile in (package.PROFILE, package.WINDOW_PROFILE):
             with self.subTest(profile=profile):
@@ -439,7 +465,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
             inputs[name] = path
         repo = self.root / "repo"
         (repo / "tools/windows-qemu").mkdir(parents=True)
-        (repo / "tools/windows-qemu/Start-NieuwOS.ps1").write_text("launcher")
+        (repo / "tools/windows-qemu/Start-BaryonOS.ps1").write_text("launcher")
         (repo / "tools/windows-qemu/Acceleration.ps1").write_text("acceleration helper")
         (repo / "tools/windows-qemu/README.md").write_text("instructions")
         self.graphics_fixture(repo)

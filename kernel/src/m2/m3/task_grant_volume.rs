@@ -50,6 +50,31 @@ const ASK: bool = cfg!(feature = "test-task-grant-volume-ask");
 const ASK_DENIED: bool = cfg!(feature = "test-task-grant-volume-ask-denied");
 /// D3: the stub never answers; the broker's deadline denies.
 const ASK_TIMEOUT: bool = cfg!(feature = "test-task-grant-volume-ask-timeout");
+/// N7a (B1, #536): the ask profile with no recorded domain owner. Only broker
+/// word 472 differs; every owner ask is denied with zero prompts.
+const UNOWNED: bool = cfg!(feature = "test-task-grant-volume-ask-unowned");
+#[cfg(all(
+    feature = "test-task-grant-volume-ask-unowned",
+    any(
+        feature = "test-task-grant-volume-ask-denied",
+        feature = "test-task-grant-volume-ask-timeout"
+    )
+))]
+compile_error!("choose exactly one task-grant volume ask case");
+/// N9 (#536): the non-ask profile with the helper bound to the owner's
+/// session. Same user, same session record, other PID: every helper request is
+/// still denied, because a grant binds the kernel-supplied sender PID.
+const SAME_SESSION: bool = cfg!(feature = "test-task-grant-volume-helper-same-session");
+#[cfg(all(
+    feature = "test-task-grant-volume-helper-same-session",
+    any(
+        feature = "test-task-grant-volume-ask",
+        feature = "test-task-grant-volume-denied",
+        feature = "test-task-grant-volume-session-observe",
+        feature = "test-task-grant-volume-ks"
+    )
+))]
+compile_error!("N9 runs on the plain volume profile only");
 /// Broker word 512, written only in the D3 profile: a TEST deadline of 300
 /// ticks (about 3 s), never the 12 000-tick product value (spec section 6).
 const TEST_DEADLINE_WORD: u64 = 512;
@@ -63,6 +88,9 @@ const OBSERVE_WORD: u64 = 480;
 /// Broker words (A03 slice 1): the domain owner's user ID in every volume
 /// case; in ask mode the dialog PID, `PROMPT` send and `DECISION` receive.
 const OWNER_WORD: u64 = 472;
+/// The manifest's domain owner: written once into `OWNER_WORD` and rechecked
+/// against the same value by the kernel gate (M3). 0 means no recorded owner.
+const DOMAIN_OWNER: u64 = if UNOWNED { 0 } else { OWNER_USER };
 const DIALOG_PID: u64 = 488;
 const PROMPT_SEND: u64 = 496;
 const DECISION_RECV: u64 = 504;
@@ -231,13 +259,13 @@ fn holders_ok(expected: &[u64]) -> bool {
     let issue = e.right_holders(SESSION_ISSUE, &mut pids);
     // B I2 (#536): under KS exactly one holder, the boot-placed service.
     #[cfg(feature = "test-task-grant-volume-ks")]
-    let issue_ok = ks::issue_ok(e, issue, pids[0]);
+    let issue_ok = session::issue_ok(e, issue, pids[0]);
     #[cfg(not(feature = "test-task-grant-volume-ks"))]
     let issue_ok = issue == (0, 0);
     let (holders, nodes) = e.right_holders(SESSION_OBSERVE, &mut pids);
     // A condition 3 (c7389876760): the service never holds OBSERVE.
     #[cfg(feature = "test-task-grant-volume-ks")]
-    let issue_ok = issue_ok && !pids[..holders].contains(&ks::issuer());
+    let issue_ok = issue_ok && !pids[..holders].contains(&session::issuer());
     issue_ok
         && nodes == holders
         && holders == expected.len()
@@ -289,7 +317,7 @@ pub(super) fn manifest(s: &mut State) {
     let issuer = {
         let service = s.processes[SERVICE].pid;
         e.register(service).unwrap_or_else(|_| fail(b"REGISTER"));
-        ks::set_issuer(service);
+        session::set_issuer(SERVICE, service);
         service
     };
     let issue = e
@@ -303,7 +331,9 @@ pub(super) fn manifest(s: &mut State) {
     e.register_in_session(owner, issuer, issue, key_o)
         .unwrap_or_else(|_| fail(b"REGISTER"));
     e.register(volume).unwrap_or_else(|_| fail(b"REGISTER"));
-    e.register_in_session(helper, issuer, issue, key_h)
+    // N9: `key_h` stays open without members; the broker's exit retires it.
+    let helper_key = if SAME_SESSION { key_o } else { key_h };
+    e.register_in_session(helper, issuer, issue, helper_key)
         .unwrap_or_else(|_| fail(b"REGISTER"));
     // The dialog is a trusted service, bound to no session; it registers last.
     let dialog = if ASK {
@@ -452,7 +482,7 @@ pub(super) fn manifest(s: &mut State) {
         (176, owner),
         (184, helper),
         (408, volume),
-        (OWNER_WORD, OWNER_USER),
+        (OWNER_WORD, DOMAIN_OWNER),
     ] {
         put(s, BROKER, offset, value);
     }
@@ -540,7 +570,12 @@ pub(super) fn manifest(s: &mut State) {
     };
     require(
         record(owner) == Ok((key_o, OWNER_USER, SESSION_ACTIVE, 0, 1))
-            && record(helper) == Ok((key_h, HELPER_USER, SESSION_ACTIVE, 0, 0))
+            && record(helper)
+                == if SAME_SESSION {
+                    record(owner)
+                } else {
+                    Ok((key_h, HELPER_USER, SESSION_ACTIVE, 0, 0))
+                }
             && record(volume) == Err(Error::Type)
             && (!ASK || record(dialog) == Err(Error::Type))
             // B condition 5: the planted value aliases no live helper slot,
@@ -602,6 +637,9 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
         }
     };
     require(!evidence().clients[index].exited, b"DUPLICATE_EXIT");
+    if SAME_SESSION && slot == HELPER {
+        same_session_exit(s);
+    }
     let mut statuses = [0u64; 10];
     for (i, status) in statuses.iter_mut().enumerate() {
         *status = word(s, slot, 192 + i as u64 * 8);
@@ -621,6 +659,32 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
     require(
         slot != OWNER || word(s, BROKER, 152) == 0,
         b"RETIRED_BEFORE_END",
+    );
+}
+
+/// N9 (B): the helper's exit, before its cleanup, leaves the shared session
+/// Active. While the owner is still live it stays bound to `key_o` and the
+/// broker has not yet retired its grant, so the helper's denials ran against a
+/// target that a live owner grant covered.
+fn same_session_exit(s: &State) {
+    let [observe, key_o, _] = evidence().session;
+    let e = m4::engine();
+    let broker = s.processes[BROKER].pid;
+    let active = |r: Result<capability_core::SessionRecord, Error>| {
+        r.map(|r| (r.key, r.state)) == Ok((key_o, SESSION_ACTIVE))
+    };
+    let owner_live = !evidence().clients[0].exited;
+    print_number(
+        b"TASKGRANT:N9_OWNER_LIVE_AT_HELPER_EXIT:",
+        owner_live as u64,
+    );
+    require(
+        active(e.session_query(broker, observe, key_o))
+            && active(e.session_of(broker, observe, s.processes[HELPER].pid))
+            && (!owner_live
+                || active(e.session_of(broker, observe, s.processes[OWNER].pid))
+                    && word(s, BROKER, 152) == 0),
+        b"N9_HELPER_EXIT",
     );
 }
 
@@ -644,19 +708,26 @@ fn entry(pid: u64, op: u64, object: u64, status: u64) -> u64 {
 fn ask_evidence(s: &State, owner: ClientEvidence, helper: ClientEvidence) {
     // Explicit deny and timeout both start the cool-down: the second ask is
     // denied with zero prompts. Only the timeout's prompt log records no verdict.
-    let (status, verdict, second) = if ASK_TIMEOUT {
-        (NO, 0, 0)
+    // N7a: with no recorded owner both owner asks are denied before any prompt.
+    let (status, verdict, first, second) = if UNOWNED {
+        (NO, 0, 0, 0)
+    } else if ASK_TIMEOUT {
+        (NO, 0, 1, 0)
     } else if ASK_DENIED {
-        (NO, 2, 0)
+        (NO, 2, 1, 0)
     } else {
-        (OK, 1, 1)
+        (OK, 1, 1, 1)
     };
     let asked = |prompted: u64| entry(owner.pid, OP_ASK, 1, status) | (prompted << 8);
-    let prompt = (owner.pid << 32) | (1 << 16) | (RIGHT_READ << 8) | verdict;
-    let prompts = 1 + second;
+    let prompt = if first == 1 {
+        (owner.pid << 32) | (1 << 16) | (RIGHT_READ << 8) | verdict
+    } else {
+        0
+    };
+    let prompts = first + second;
     for (offset, value) in [
         (ASK_LOG, 3),
-        (ASK_LOG + 8, asked(1)),
+        (ASK_LOG + 8, asked(first)),
         (ASK_LOG + 16, entry(helper.pid, OP_ASK, 1, NO)),
         (ASK_LOG + 24, asked(second)),
         (DIALOG_REFUSED, 0),
@@ -696,7 +767,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         b"SESSION_HOLDERS",
     );
     // Delta 1: the owner word stays the manifest owner for the whole run.
-    require(word(s, BROKER, OWNER_WORD) == OWNER_USER, b"OWNER_WORD");
+    require(word(s, BROKER, OWNER_WORD) == DOMAIN_OWNER, b"OWNER_WORD");
     if s.ticks >= TIMEOUT_TICKS {
         #[cfg(not(feature = "test-task-grant-volume-ks"))]
         let live = 0..PROCESSES;
@@ -766,7 +837,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     let owner = owner_evidence.pid;
     let helper = helper_evidence.pid;
     // The dialog's deny leaves the owner exactly where no fixture grant does.
-    let denied = DENIED || ASK_DENIED || ASK_TIMEOUT;
+    let denied = DENIED || ASK_DENIED || ASK_TIMEOUT || UNOWNED;
     let granted = if denied { NO } else { OK };
     // The broker's own decision log, in serving order (see task_grant.rs).
     let expected = [
@@ -914,6 +985,14 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
     if ASK {
         serial::write(b"TASKGRANT:ASK_ROUTE:PASS\nTASKGRANT:N7_OTHER_USER_ASK:PASS\n");
     }
+    if UNOWNED {
+        // Both routes denied (ask above, READ in the log) with zero prompts.
+        serial::write(b"TASKGRANT:N7A_UNOWNED_DENIED:PASS\n");
+    }
+    if SAME_SESSION {
+        // The unchanged log above: same session and user, other PID, denied.
+        serial::write(b"TASKGRANT:N9_SAME_SESSION_HELPER_DENIED:PASS\n");
+    }
     if ASK_TIMEOUT {
         // Labelled TEST value, not the product deadline (spec section 6).
         print_number(b"TASKGRANT:ASK_TEST_DEADLINE_TICKS:", TEST_DEADLINE);
@@ -951,7 +1030,9 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
         b"FRAME_CLEANUP",
     );
     serial::write(b"TASKGRANT:CLEANUP:PASS\n");
-    serial::write(if ASK_TIMEOUT {
+    serial::write(if UNOWNED {
+        b"TASKGRANT:CASE:VOLUME_ASK_UNOWNED:PASS\n"
+    } else if ASK_TIMEOUT {
         b"TASKGRANT:CASE:VOLUME_ASK_TIMEOUT:PASS\n"
     } else if ASK_DENIED {
         b"TASKGRANT:CASE:VOLUME_ASK_DENIED:PASS\n"
@@ -959,6 +1040,8 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
         b"TASKGRANT:CASE:VOLUME_ASK:PASS\n"
     } else if DENIED {
         b"TASKGRANT:CASE:VOLUME_DENIED:PASS\n"
+    } else if SAME_SESSION {
+        b"TASKGRANT:CASE:VOLUME_HELPER_SAME_SESSION:PASS\n"
     } else if OBSERVE_CASE {
         b"TASKGRANT:CASE:VOLUME_SESSION_OBSERVE:PASS\n"
     } else {
@@ -1097,7 +1180,8 @@ fn probe_evidence(s: &State, owner: u64, helper: u64, n2_out: [u64; 5]) {
 #[cfg(feature = "test-task-grant-volume-ks")]
 pub(super) mod ks {
     use super::*;
-    use capability_core::{Engine, DERIVE, REVOKE, SESSION_LOCKED, TRANSFER};
+    use capability_core::{DERIVE, REVOKE, SESSION_LOCKED, TRANSFER};
+    use session::holds;
 
     /// A condition 1 (c7389876760): the exact live slots; slot 4 stays dead.
     pub(in super::super) const LIVE: [usize; 5] = [BROKER, OWNER, VOLUME, HELPER, SERVICE];
@@ -1162,77 +1246,14 @@ pub(super) mod ks {
         session::SESSION_RETIRE,
     ];
 
-    /// The PID boot placed in the service slot; 0 before the manifest and
-    /// after the kernel's own end-of-case cleanup.
-    static mut ISSUER: u64 = 0;
-    /// Per slot and call `0xD0..=0xD4`: dispatched calls and `NoSys` answers.
-    static mut CALLS: [[u32; 5]; MAX] = [[0; 5]; MAX];
-    static mut NOSYS: [[u32; 5]; MAX] = [[0; 5]; MAX];
     /// B I1c: the kernel-injected volume-slot negatives, kept apart.
     static mut INJECTED: [[u32; 5]; 2] = [[0; 5]; 2];
-    static mut INJECTING: bool = false;
     /// The owner's received status and content, read before its reaping.
     static mut OWNER_SEEN: [u64; 3] = [0; 3];
 
     // SAFETY (all statics above): single CPU with IF=0 in the kernel; they are
     // written only on the serialised syscall, manifest and poll paths, which
     // never run concurrently, and every access is a plain copy.
-    pub(in super::super) fn issuer() -> u64 {
-        // SAFETY: See above.
-        unsafe { ptr::addr_of!(ISSUER).read() }
-    }
-    pub(super) fn set_issuer(pid: u64) {
-        // SAFETY: See above.
-        unsafe { ptr::addr_of_mut!(ISSUER).write(pid) }
-    }
-
-    /// B I1: `0xD2`-`0xD4` pass the slot gate only for the live process that
-    /// boot placed in the service slot, identified by its never-reused PID.
-    pub(in super::super) fn issuer_slot(state: &State, slot: usize) -> bool {
-        let issuer = issuer();
-        slot == SERVICE
-            && issuer != 0
-            && state.processes[SERVICE].pid == issuer
-            && state.processes[SERVICE].status != Status::Dead
-    }
-
-    pub(in super::super) fn count(slot: usize, number: u64, rax: i64) {
-        let Some(call) = number.checked_sub(0xd0).filter(|call| *call < 5) else {
-            return;
-        };
-        let call = call as usize;
-        let nosys = u32::from(rax == Error::NoSys.code());
-        // SAFETY: See above.
-        unsafe {
-            if ptr::addr_of!(INJECTING).read() {
-                let injected = &mut *ptr::addr_of_mut!(INJECTED);
-                injected[0][call] += 1;
-                injected[1][call] += nosys;
-            } else if slot < MAX {
-                (*ptr::addr_of_mut!(CALLS))[slot][call] += 1;
-                (*ptr::addr_of_mut!(NOSYS))[slot][call] += nosys;
-            }
-        }
-    }
-
-    fn holds(e: &Engine, right: u64, pid: u64) -> bool {
-        let mut pids = [0u64; MAX_PROCESSES];
-        let (holders, _) = e.right_holders(right, &mut pids);
-        pids[..holders].contains(&pid)
-    }
-
-    /// B I2 at every `holders_ok`: exactly one `SESSION_ISSUE` node, held by
-    /// the issuer, without TRANSFER or DERIVE; none once the issuer is gone.
-    pub(super) fn issue_ok(e: &Engine, issue: (usize, usize), first: u64) -> bool {
-        let issuer = issuer();
-        if issuer == 0 {
-            return issue == (0, 0);
-        }
-        issue == (1, 1)
-            && first == issuer
-            && !holds(e, DERIVE, issuer)
-            && !holds(e, TRANSFER, issuer)
-    }
 
     /// B I5: only the armed, ready issuer's zero-code exit gets an exit
     /// witness. Faults and other exits retain the same terminal failure.
@@ -1251,13 +1272,13 @@ pub(super) mod ks {
 
     /// B I5: an issuer exit or fault before the case ends is terminal (raw 35).
     pub(super) fn issuer_ended() -> ! {
-        set_issuer(0);
+        session::clear_issuer();
         fail(b"KS_ISSUER_ENDED")
     }
 
     pub(super) fn manifest(s: &mut State, issue: u64, keys: [u64; 2]) {
         let e = m4::engine();
-        let service = issuer();
+        let service = session::issuer();
         let broker = s.processes[BROKER].pid;
         // B I2, per bit on the service's single handle (#840 D2 pattern).
         require(
@@ -1318,8 +1339,6 @@ pub(super) mod ks {
         #[cfg(feature = "test-task-grant-volume-ks-i1a-forged")]
         let boot_volume_pid = s.processes[SERVICE].pid;
         require(boot_volume_pid != 0, b"KS_INJECTED_IDENTITY");
-        // SAFETY: See above.
-        unsafe { ptr::addr_of_mut!(INJECTING).write(true) };
         for number in SESSION_CALLS {
             let slot = s.processes[..s.amount]
                 .iter()
@@ -1334,8 +1353,10 @@ pub(super) mod ks {
             let (rax, _) = session::syscall(s, slot, number, [0; 6]);
             require(rax == Error::NoSys.code(), b"KS_INJECTED_NEGATIVE");
         }
+        // The injected calls were counted in the volume slot, which makes no
+        // session call before the manifest ends; move them apart.
         // SAFETY: See above.
-        unsafe { ptr::addr_of_mut!(INJECTING).write(false) };
+        unsafe { ptr::addr_of_mut!(INJECTED).write(session::take_calls(VOLUME)) };
         serial::write(b"TASKGRANT:KS_INJECTED_IDENTITY:PASS\n");
     }
 
@@ -1388,7 +1409,7 @@ pub(super) mod ks {
             return None;
         }
         let e = m4::engine();
-        let issuer = issuer();
+        let issuer = session::issuer();
         let mut pids = [0; MAX_PROCESSES];
         let issue = e.right_holders(SESSION_ISSUE, &mut pids);
         require(
@@ -1396,7 +1417,7 @@ pub(super) mod ks {
                 && word(s, SERVICE, S_I5_READY) == 1
                 && word(s, SERVICE, S_CUE) == 0
                 && word(s, SERVICE, S_DONE) == 0
-                && issuer_slot(s, SERVICE)
+                && session::issuer_slot(s, SERVICE)
                 && s.processes[SERVICE].status != Status::Dying
                 && e.process_usage(issuer).map(|usage| usage.handles) == Ok(1)
                 && issue == (1, 1)
@@ -1933,14 +1954,9 @@ pub(super) mod ks {
         // B I1 and the pinned totals (KS1 = exactly 4 broker session calls,
         // client-gone first; KS3 = 6: setup 1, (a) 1 + sweep 1, (b) 1 +
         // recheck 1 + sweep 1): exact counts per slot, printed for the runner.
+        let (calls, nosys) = session::calls();
         // SAFETY: See above.
-        let (calls, nosys, injected) = unsafe {
-            (
-                ptr::addr_of!(CALLS).read(),
-                ptr::addr_of!(NOSYS).read(),
-                ptr::addr_of!(INJECTED).read(),
-            )
-        };
+        let injected = unsafe { ptr::addr_of!(INJECTED).read() };
         let negative = [0, 0, 1, 1, 1];
         let helper_calls = if CASE == 5 { [0, 2, 1, 1, 1] } else { negative };
         let expected: [([u32; 5], [u32; 5]); 6] = [
@@ -1995,7 +2011,7 @@ TASKGRANT:KS_DIALOG_NEGATIVE:NOT_RUN:SLOT4_NEVER_SPAWNED\n",
 
         // The kernel's own teardown; the issuer is cleared first, so this is
         // not an I5 issuer end.
-        set_issuer(0);
+        session::clear_issuer();
         for &slot in alive {
             s.processes[slot].status = Status::Dying;
             s.cleanup(slot);

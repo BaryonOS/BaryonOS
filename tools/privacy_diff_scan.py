@@ -70,6 +70,10 @@ RULES = {
         r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAGE-SECRET-KEY-1[0-9A-Z]{20,}|"
         r"PuTTY-User-Key-File-\d|(?m:^\s*PrivateKey\s*=\s*[A-Za-z0-9+/]{42,43}=)")],
 }
+# Rules on a whole added file rather than a line; their findings are reported at line 0.
+FILE_RULES = ("key-file", "generated-binary")
+KEY_FILE = re.compile(r"(?i)\.(?:der|pem|key|p8|pk8|p12|pfx)$|(?:^|/)\.env(?:\.[^/]*)?$")
+BUILD_SUFFIX = re.compile(r"\.(?:o|rlib|rmeta|a|so)$")
 GENERIC_USERS = {"public", "default", "shared", "all users", "username", "user", "name", "me", "you", "example"}
 PLACEHOLDER = re.compile(r"^(?:[xX0]+|0+|[xX]+|(?i:redacted|example|placeholder|none|null|unknown|test|dummy|n/?a))$")
 
@@ -120,7 +124,7 @@ def load_allowlist(root: Path, rev: str | None = None) -> list[dict]:
         shown = subprocess.run(["git", "cat-file", "blob", f"{rev}:{ALLOWLIST}"], cwd=root, capture_output=True)
         if shown.returncode != 0:
             # Only "the base has no allowlist" means empty; any other git failure stops the scan.
-            subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"], cwd=root, check=True,
+            subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{rev}^{{tree}}"], cwd=root, check=True,
                            capture_output=True)
             return []
         text = shown.stdout.decode("utf-8")
@@ -131,7 +135,7 @@ def load_allowlist(root: Path, rev: str | None = None) -> list[dict]:
     for entry in entries:
         if set(entry) - {"rule", "paths", "cidr", "reason"} or not entry.get("reason") or not entry.get("paths"):
             raise ValueError(f"{ALLOWLIST}: every entry needs rule, paths and reason, and nothing else")
-        if entry["rule"] not in RULES:
+        if entry["rule"] not in RULES and entry["rule"] not in FILE_RULES:
             raise ValueError(f"{ALLOWLIST}: unknown rule {entry['rule']}")
         paths = entry["paths"]
         if not isinstance(paths, list) or not all(isinstance(glob, str) and glob for glob in paths):
@@ -196,17 +200,95 @@ def scan_line(path: str, text: str, entries: list[dict], denylist: list[str]) ->
     return found
 
 
+def _tlv(data: bytes, at: int) -> tuple[int, int, int] | None:
+    """(tag, content start, content end) of the DER element at `at`, or None if it is malformed."""
+    if at + 2 > len(data):
+        return None
+    tag, first = data[at], data[at + 1]
+    if first < 0x80:
+        start, length = at + 2, first
+    elif 0x81 <= first <= 0x83:
+        count = first & 0x7F
+        start = at + 2 + count
+        if start > len(data):
+            return None
+        length = int.from_bytes(data[at + 2:start], "big")
+        if length < 0x80 or data[at + 2] == 0:
+            return None  # DER uses the shortest length form
+    else:
+        return None
+    return (tag, start, start + length) if start + length <= len(data) else None
+
+
+def der_private_key(data: bytes) -> bool:
+    """True if the blob is exactly one DER PKCS#8, PKCS#1 RSA or SEC1 EC private key.
+
+    Conservative: the outer SEQUENCE must span the whole blob, a version INTEGER 0 or 1 must follow its
+    header, and the next elements must have the shape of one of the three structures.
+    """
+    outer = _tlv(data, 0)
+    if not outer or outer[0] != 0x30 or outer[2] != len(data):
+        return False
+    version = _tlv(data, outer[1])
+    if not version or version[0] != 0x02 or version[2] - version[1] != 1 or data[version[1]] not in (0, 1):
+        return False
+    elements, at = [], version[2]
+    while at < len(data) and len(elements) < 9:
+        element = _tlv(data, at)
+        if not element:
+            return False
+        elements.append(element)
+        at = element[2]
+    if at != len(data) or not elements:
+        return False
+    tags = [tag for tag, _, _ in elements]
+    if tags[0] == 0x30 and len(tags) >= 2 and tags[1] == 0x04:  # PKCS#8 PrivateKeyInfo / OneAsymmetricKey
+        algorithm = _tlv(data, elements[0][1])
+        return bool(algorithm and algorithm[0] == 0x06 and elements[1][2] > elements[1][1])
+    if data[version[1]] == 0 and len(tags) == 8 and set(tags) == {0x02}:  # PKCS#1 RSAPrivateKey
+        return True
+    # SEC1 ECPrivateKey: version 1, the private key, then optional [0] parameters and [1] public key.
+    return (data[version[1]] == 1 and tags[0] == 0x04 and elements[0][2] > elements[0][1]
+            and all(tag in (0xA0, 0xA1) for tag in tags[1:]) and tags[1:] == sorted(tags[1:]) and len(tags) <= 3)
+
+
+def _executable(data: bytes) -> bool:
+    """ELF, Mach-O (not the fat magic, which Java class files share), PE or an ar archive."""
+    if data[:4] == b"\x7fELF" or data[:8] == b"!<arch>\n":
+        return True
+    if data[:4] in (b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe"):
+        return True
+    if data[:2] == b"MZ" and len(data) >= 0x40:
+        offset = int.from_bytes(data[0x3C:0x40], "little")
+        return data[offset:offset + 4] == b"PE\0\0"
+    return False
+
+
+def file_findings(path: str, data: bytes, added: bool, entries: list[dict]) -> list[str]:
+    """Rules on a whole file: key files and build output by name or magic, and binary DER private keys."""
+    found = []
+    parts = path.split("/")
+    if added and KEY_FILE.search(path):
+        found.append("key-file")
+    if _executable(data) or BUILD_SUFFIX.search(path) or ("target" in parts[:-1] and path.endswith(".d")):
+        found.append("generated-binary")
+    if data[:1] == b"\x30" and der_private_key(data):
+        found.append("key-material")
+    return [rule for rule in found if not _allowed(entries, rule, path, "")]
+
+
 def _text(data: bytes) -> list[str]:
     """Lines of a blob; NUL bytes (binary, UTF-16) are dropped so ASCII values are still seen."""
     return data.replace(b"\x00", b"").decode("utf-8", errors="replace").splitlines()
 
 
-def added_lines(base: str, head: str, root: Path = ROOT) -> list[tuple[str, int, str]]:
+def added_lines(base: str, head: str, root: Path = ROOT,
+                files: list[tuple[str, bytes, bool]] | None = None) -> list[tuple[str, int, str]]:
     """(path, line, text) for every line head adds relative to base, plus each changed path (line 0).
 
     Files are compared blob by blob, so diff text can never be mistaken for a header, and renames,
     attributes and text conversion play no part: a moved file counts as added in full and binary or
-    UTF-16 content is searched byte-wise.
+    UTF-16 content is searched byte-wise. With files, (path, new blob, newly added) is appended per file.
     """
     raw = subprocess.run(
         ["git", "diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=AMT", base, head, "--"],
@@ -221,8 +303,11 @@ def added_lines(base: str, head: str, root: Path = ROOT) -> list[tuple[str, int,
             continue  # a submodule gitlink has no blob here; its path is scanned above
         if status == "T":
             old_mode = "missing"
-        new = _text(subprocess.run(["git", "cat-file", "blob", f"{head}:{path}"], cwd=root,
-                                   check=True, capture_output=True).stdout)
+        blob = subprocess.run(["git", "cat-file", "blob", f"{head}:{path}"], cwd=root,
+                              check=True, capture_output=True).stdout
+        if files is not None:
+            files.append((path, blob, status == "A"))
+        new = _text(blob)
         old_blob = subprocess.run(["git", "cat-file", "blob", f"{base}:{path}"], cwd=root, capture_output=True)
         old = _text(old_blob.stdout) if old_blob.returncode == 0 and old_mode not in ("missing", "160000") else []
         if not old:
@@ -235,10 +320,34 @@ def added_lines(base: str, head: str, root: Path = ROOT) -> list[tuple[str, int,
     return lines
 
 
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+
+def _git_out(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+
+
+def commits_in_range(base: str, head: str) -> list[str]:
+    """Commits in head not in base (nor in origin/main when this clone has it), oldest first."""
+    exclude = [] if base == EMPTY_TREE else [f"^{base}"]
+    main = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}"],
+                          cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    if main:
+        exclude.append(f"^{main}")
+    return _git_out("rev-list", "--reverse", head, *exclude, "--").split()
+
+
+def commit_parents(commit: str) -> list[str]:
+    return _git_out("rev-list", "--parents", "-n", "1", commit).split()[1:]
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", required=True, help="exact base commit (CI: the PR or merge-group base tip; locally: git merge-base origin/main HEAD)")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--each-commit", action="store_true",
+                        help="scan every commit in base..head against its parent, so a value added and later "
+                             "deleted inside the range is still found")
     args = parser.parse_args(argv)
     try:
         entries = load_allowlist(ROOT, args.base)
@@ -248,8 +357,23 @@ def main(argv=None) -> int:
               file=sys.stderr)
         return 1
     denylist = load_denylist()
-    findings = [(path, line, rule) for path, line, text in added_lines(args.base, args.head, ROOT)
-                for rule in scan_line(path, text, entries, denylist)]
+
+    def scan_pair(base: str, head: str) -> set[tuple[str, int, str]]:
+        files = []
+        found = {(path, line, rule) for path, line, text in added_lines(base, head, ROOT, files)
+                 for rule in scan_line(path, text, entries, denylist)}
+        return found | {(path, 0, rule) for path, data, added in files
+                        for rule in file_findings(path, data, added, entries)}
+
+    if not args.each_commit:
+        findings = sorted(scan_pair(args.base, args.head))
+    else:
+        findings = []
+        for commit in commits_in_range(args.base, args.head):
+            parents = commit_parents(commit) or [EMPTY_TREE]
+            # A merge only adds what is new against every parent, so merging main in adds nothing here.
+            found = set.intersection(*(scan_pair(parent, commit) for parent in parents))
+            findings += [(f"{commit[:12]}:{path}", line, rule) for path, line, rule in sorted(found)]
     for path, line, rule in findings:
         # Never print the value: the location and rule are enough to fix it. A path that itself holds a
         # value is withheld too, so the log does not republish it.
