@@ -264,7 +264,12 @@ impl<'a> Page<'a> {
     }
 
     fn page_streams(&self) -> &(Option<Box<[u8]>>, bool) {
-        let convert_single = |s: Stream<'_>| Some(s.decoded_data().ok()?.into_owned());
+        // Fork (limits): an unfiltered stream skips the filter-stage cap, so the length is
+        // checked here, before the copy.
+        let convert_single = |s: Stream<'_>| {
+            let data = s.decoded_data().ok()?;
+            (data.len() <= crate::filter::MAX_OUTPUT).then(|| data.into_owned())
+        };
 
         self.page_streams.get_or_init(|| {
             let decoded = if !self.inner.contains_key(CONTENTS) {

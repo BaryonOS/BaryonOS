@@ -96,7 +96,14 @@ fn draw_soft_mask(
         renderer.ctx.push_layer(None, None, None, None, None);
     }
 
+    // Fork (limits): content inside the mask that was refused (an image over the budget,
+    // a form that did not decode) leaves a half-drawn mask, which may expose what the
+    // mask hides. Refuse the whole mask instead; the inner refusal stays counted.
+    let before = global.refusals.get();
     mask.interpret(&mut renderer);
+    if global.refusals.get() != before {
+        return None;
+    }
 
     if apply_bg {
         renderer.ctx.pop_layer();

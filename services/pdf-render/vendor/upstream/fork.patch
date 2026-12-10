@@ -544,7 +544,7 @@
  
  pub use hayro_interpret;
  pub use hayro_interpret::hayro_syntax;
-@@ -81,29 +108,153 @@
+@@ -81,29 +108,156 @@
      aliasing_threshold: Option<u8>,
      hinting: bool,
      glyph_caching: bool,
@@ -679,9 +679,12 @@
 +    /// refused soft mask is not drawn (fail closed: a mask may hide content), a refused
 +    /// tiling cell paints nothing, and a refused stencil pattern is not drawn.
 +    pub sub_pixmaps: u32,
-+    /// Images, stencil masks and soft-mask forms that did not decode, so nothing was drawn
-+    /// for them or under them: over the decode budget (the image, its mask stream or its
-+    /// RGB copy, or the mask form), or invalid data.
++    /// Images, stencil masks, soft-mask forms, Form XObjects and annotation appearance
++    /// streams that did not decode, so nothing was drawn for them or under them: over the
++    /// decode budget (the image, its mask stream or its RGB copy, the mask form, the form
++    /// or the appearance stream), or invalid data. A soft mask with any refusal inside it
++    /// is refused as a whole (content under it is not drawn); that inner refusal is the
++    /// one counted.
 +    pub undecoded: u32,
 +    /// Pages whose content was refused: a `/Contents` stream over the decode budget or
 +    /// with invalid data, a `/Contents` array whose streams together exceed that budget,
@@ -701,9 +704,14 @@
      pub(crate) in_type3_glyph: bool,
  }
  
-@@ -147,6 +298,9 @@
+@@ -146,7 +300,14 @@
+ }
  
  impl<'a, 'r> Device<'a> for Renderer<'r> {
++    fn refused_form(&mut self) {
++        self.global.count(|r| r.undecoded += 1);
++    }
++
      fn draw_image(&mut self, image: hayro_interpret::Image<'a, '_>, props: ImageDrawProps<'a>) {
 +        if self.soft_mask_refused(props.soft_mask.as_ref()) {
 +            return;
@@ -711,7 +719,7 @@
          Self::draw_pdf_image(self, image, props);
      }
  
-@@ -178,10 +332,16 @@
+@@ -178,10 +339,16 @@
      }
  
      fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, draw_mode: &DrawMode) {
@@ -728,7 +736,7 @@
          Self::draw_rect(self, rect, props, draw_mode);
      }
  
-@@ -191,6 +351,9 @@
+@@ -191,6 +358,9 @@
          props: DrawProps<'a>,
          draw_mode: &DrawMode,
      ) {
@@ -738,7 +746,7 @@
          Self::draw_glyph_run(self, glyph_run, props, draw_mode);
      }
  }
-@@ -203,9 +366,15 @@
+@@ -203,9 +373,15 @@
      pub(crate) outline_cache: Rc<RefCell<OutlineCache>>,
      pub(crate) glyph_cache: Rc<RefCell<GlyphCache>>,
      pub(crate) hinting_cache: HintingCache,
@@ -754,7 +762,7 @@
      /// Create a new render cache.
      pub fn new() -> Self {
          Self {
-@@ -213,6 +382,7 @@
+@@ -213,6 +389,7 @@
              outline_cache: Rc::new(RefCell::new(FxHashMap::default())),
              glyph_cache: Rc::new(RefCell::new(GlyphCache::default())),
              hinting_cache: HintingCache::new(),
@@ -762,7 +770,7 @@
          }
      }
  }
-@@ -228,6 +398,14 @@
+@@ -228,6 +405,14 @@
      pub hinting: bool,
      /// Whether rasterized glyphs should be cached and reused.
      pub glyph_caching: bool,
@@ -777,7 +785,7 @@
  }
  
  impl Default for RenderSettings {
-@@ -237,6 +415,7 @@
+@@ -237,6 +422,7 @@
              aliasing_threshold: None,
              hinting: true,
              glyph_caching: true,
@@ -785,7 +793,7 @@
          }
      }
  }
-@@ -338,6 +517,10 @@
+@@ -338,6 +524,10 @@
          device.ctx.push_clip_rect(&crop_box);
      }
  
@@ -796,7 +804,7 @@
      interpret_page(page, &mut state, &mut device);
  
      if clip_crop_box {
-@@ -418,3 +601,419 @@
+@@ -418,3 +608,532 @@
  
      peniko::BlendMode::new(mix, Compose::SrcOver)
  }
@@ -1025,6 +1033,52 @@
 +        assert_eq!(skipped, blank);
 +    }
 +
++    #[test]
++    fn a_soft_mask_with_a_refused_image_inside_is_refused() {
++        // Codex P1: a white luminosity mask covered by a black 11×11 image. At max_pixels
++        // 100 the mask (10×10) fits but the image (121) does not; the half-drawn white mask
++        // would show the red fill that the image hides, so the whole mask is refused.
++        let doc = |cover: &str| {
++            pdf(
++                "/ExtGState << /G0 10 0 R >>",
++                "/G0 gs 1 0 0 rg 0 0 10 10 re f",
++                &[
++                    (
++                        10,
++                        b"<< /Type /ExtGState /SMask << /S /Luminosity /G 11 0 R >> >>".to_vec(),
++                    ),
++                    (
++                        11,
++                        stream(
++                            "/Type /XObject /Subtype /Form /BBox [0 0 10 10] \
++                             /Group << /S /Transparency /CS /DeviceGray >> \
++                             /Resources << /XObject << /Im0 12 0 R >> >>",
++                            format!("1 g 0 0 10 10 re f {cover}").as_bytes(),
++                        ),
++                    ),
++                    (12, gray_image(11)),
++                ],
++            )
++        };
++        let (blank, _) = centre(&pdf("", "", &[]), 0);
++        // The white mask alone shows the fill.
++        let (drawn, ok) = centre(&doc(""), 100);
++        assert_eq!(ok, Refusals::default());
++        assert_ne!(drawn, blank);
++        // Without a budget the black image hides the fill.
++        let cover = "q 11 0 0 11 0 0 cm /Im0 Do Q";
++        assert_eq!(centre(&doc(cover), 0), (blank, Refusals::default()));
++        let (skipped, refused) = centre(&doc(cover), 100);
++        assert_eq!(
++            refused,
++            Refusals {
++                images: 1,
++                ..Refusals::default()
++            }
++        );
++        assert_eq!(skipped, blank);
++    }
++
 +    fn tiling(step: &str, fill: &str) -> Pdf {
 +        pdf(
 +            "/Pattern << /P0 5 0 R >>",
@@ -1128,13 +1182,18 @@
 +    /// A RunLength content stream that fills the page red and then decodes to one byte
 +    /// past the 64 MiB filter cap with spaces, so the whole stream is refused.
 +    fn red_fill_over_the_cap() -> Vec<u8> {
++        red_fill_over_the_cap_as("")
++    }
++
++    /// [`red_fill_over_the_cap`] with `dict` in front of its filter, e.g. a form's.
++    fn red_fill_over_the_cap_as(dict: &str) -> Vec<u8> {
 +        let ops = b"1 0 0 rg 0 0 10 10 re f ";
 +        let mut data = vec![(ops.len() - 1) as u8];
 +        data.extend(ops);
 +        // Each [129, b' '] pair repeats a space 128 times; the ops push the total over.
 +        data.extend([129, b' '].repeat(64 * 1024 * 1024 / 128));
 +        data.push(128);
-+        stream("/Filter /RunLengthDecode", &data)
++        stream(&format!("{dict} /Filter /RunLengthDecode"), &data)
 +    }
 +
 +    fn contents_refused() -> Refusals {
@@ -1199,6 +1258,68 @@
 +            );
 +            assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()), "{contents}");
 +        }
++    }
++
++    #[test]
++    fn an_unfiltered_content_stream_over_the_cap_refuses_the_page() {
++        // Codex P2: with no filter no filter stage runs, so the page checks the length.
++        let unfiltered = |len: usize| {
++            let mut body = b"1 0 0 rg 0 0 10 10 re f".to_vec();
++            body.resize(len, b' ');
++            page_with_contents("4 0 R", &[(4, stream("", &body))])
++        };
++        let cap = 64 * 1024 * 1024;
++        assert_eq!(centre(&unfiltered(cap + 1), 0), (NOTHING, contents_refused()));
++        assert_eq!(centre(&unfiltered(cap), 0), (RED, Refusals::default()));
++    }
++
++    const FORM: &str = "/Type /XObject /Subtype /Form /BBox [0 0 10 10]";
++
++    fn undecoded() -> Refusals {
++        Refusals {
++            undecoded: 1,
++            ..Refusals::default()
++        }
++    }
++
++    #[test]
++    fn a_form_over_the_decode_cap_is_counted_as_undecoded() {
++        // Codex P2: a form that does not decode draws nothing and is counted.
++        let doc = |form| pdf("/XObject << /Fm0 5 0 R >>", "/Fm0 Do", &[(5, form)]);
++        assert_eq!(
++            centre(&doc(stream(FORM, b"1 0 0 rg 0 0 10 10 re f")), 0),
++            (RED, Refusals::default())
++        );
++        assert_eq!(
++            centre(&doc(red_fill_over_the_cap_as(FORM)), 0),
++            (NOTHING, undecoded())
++        );
++    }
++
++    #[test]
++    fn an_annotation_appearance_over_the_decode_cap_is_counted_as_undecoded() {
++        let doc = |appearance| {
++            page_with_contents(
++                "4 0 R /Annots [5 0 R]",
++                &[
++                    (4, stream("", b"")),
++                    (
++                        5,
++                        b"<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AP << /N 6 0 R >> >>"
++                            .to_vec(),
++                    ),
++                    (6, appearance),
++                ],
++            )
++        };
++        assert_eq!(
++            centre(&doc(stream(FORM, b"1 0 0 rg 0 0 10 10 re f")), 0),
++            (RED, Refusals::default())
++        );
++        assert_eq!(
++            centre(&doc(red_fill_over_the_cap_as(FORM)), 0),
++            (NOTHING, undecoded())
++        );
 +    }
 +
 +    #[test]
@@ -1309,7 +1430,22 @@
      let mut ctx = vello_cpu::RenderContext::new_with(width, height, derive_settings(&settings));
      ctx.set_aliasing_threshold(global.aliasing_threshold);
      let mut renderer = Renderer::new(&mut ctx, global);
-@@ -113,5 +128,5 @@
+@@ -81,7 +96,14 @@
+         renderer.ctx.push_layer(None, None, None, None, None);
+     }
+ 
++    // Fork (limits): content inside the mask that was refused (an image over the budget,
++    // a form that did not decode) leaves a half-drawn mask, which may expose what the
++    // mask hides. Refuse the whole mask instead; the inner refusal stays counted.
++    let before = global.refusals.get();
+     mask.interpret(&mut renderer);
++    if global.refusals.get() != before {
++        return None;
++    }
+ 
+     if apply_bg {
+         renderer.ctx.pop_layer();
+@@ -113,5 +135,5 @@
          rendered_mask = Mask::from_parts(map, rendered_mask.width(), rendered_mask.height());
      }
  
@@ -2000,6 +2136,18 @@
  use crate::cache::{Cache, CacheKey};
  use crate::color::{Color, ColorSpace};
  use crate::convert::convert_transform;
+--- a/hayro-interpret-0.10.0/src/device.rs
++++ b/hayro-interpret-0.10.0/src/device.rs
+@@ -48,6 +48,9 @@
+     fn begin_marked_content(&mut self, _tag: &[u8], _properties: Option<&Dict<'_>>) {}
+     /// Called at the end of a marked content sequence (EMC).
+     fn end_marked_content(&mut self) {}
++    /// Fork (limits): a Form XObject or an annotation appearance stream was not drawn
++    /// because it did not decode (over the filter output cap, or invalid data).
++    fn refused_form(&mut self) {}
+ }
+ 
+ /// A device that discards all drawing operations.
 --- a/hayro-interpret-0.10.0/src/encode.rs
 +++ b/hayro-interpret-0.10.0/src/encode.rs
 @@ -1,5 +1,6 @@
@@ -2036,6 +2184,19 @@
  
  mod type3;
  
+--- a/hayro-interpret-0.10.0/src/font/type3.rs
++++ b/hayro-interpret-0.10.0/src/font/type3.rs
+@@ -122,6 +122,10 @@
+ 
+     fn pop_transparency_group(&mut self) {}
+ 
++    fn refused_form(&mut self) {
++        self.0.refused_form();
++    }
++
+     fn draw_image(&mut self, image: Image<'a, '_>, props: ImageDrawProps<'a>) {
+         if matches!(image, Image::Stencil(_)) {
+             self.0.draw_image(image, props);
 --- a/hayro-interpret-0.10.0/src/function/mod.rs
 +++ b/hayro-interpret-0.10.0/src/function/mod.rs
 @@ -3,6 +3,7 @@
@@ -2164,6 +2325,44 @@
  
  pub(crate) mod path;
  pub(crate) mod stack;
+@@ -127,7 +127,13 @@
+         return;
+     }
+ 
+-    if let Some(apx) = appearance_stream(annot).and_then(|o| FormXObject::new(&o)) {
++    let appearance = appearance_stream(annot);
++    let form = appearance.as_ref().and_then(FormXObject::new);
++    // Fork (limits): an appearance stream that did not decode is reported, not dropped.
++    if appearance.is_some() && form.is_none() {
++        device.refused_form();
++    }
++    if let Some(apx) = form {
+         let Some(rect) = annot.get::<Rect>(RECT) else {
+             return;
+         };
+@@ -583,9 +589,10 @@
+                 let cache = context.interpreter_cache.object_cache.clone();
+                 let warning_sink = context.settings.warning_sink.clone();
+                 let transfer_function = context.compositing().transfer_function.clone();
+-                if let Some(x_object) = resources.get_x_object(x.0).and_then(|s| {
++                let stream = resources.get_x_object(x.0);
++                if let Some(x_object) = stream.as_ref().and_then(|s| {
+                     XObject::new(
+-                        &s,
++                        s,
+                         |name| context.get_color_space(resources, name),
+                         &warning_sink,
+                         &cache,
+@@ -593,6 +600,9 @@
+                     )
+                 }) {
+                     x_object.draw(resources, context, device);
++                } else if stream.as_ref().is_some_and(crate::x_object::is_form) {
++                    // Fork (limits): a form that did not decode is reported, not dropped.
++                    device.refused_form();
+                 }
+             }
+             TypedInstruction::InlineImage(i) => {
 --- a/hayro-interpret-0.10.0/src/interpret/stack.rs
 +++ b/hayro-interpret-0.10.0/src/interpret/stack.rs
 @@ -1,3 +1,4 @@
@@ -2289,6 +2488,16 @@
          f.write_str("TilingPattern")
      }
  }
+@@ -320,4 +321,8 @@
+     }
+ 
+     fn pop_transparency_group(&mut self) {}
+-}
++
++    fn refused_form(&mut self) {
++        self.inner.refused_form();
++    }
++}
 --- a/hayro-interpret-0.10.0/src/shading.rs
 +++ b/hayro-interpret-0.10.0/src/shading.rs
 @@ -2,6 +2,7 @@
@@ -2545,7 +2754,7 @@
              false,
 --- a/hayro-interpret-0.10.0/src/x_object/mod.rs
 +++ b/hayro-interpret-0.10.0/src/x_object/mod.rs
-@@ -17,7 +17,7 @@
+@@ -17,11 +17,19 @@
  use hayro_syntax::object::Stream;
  use hayro_syntax::object::dict::keys::*;
  use hayro_syntax::page::Resources;
@@ -2554,6 +2763,18 @@
  
  pub(crate) enum XObject<'a> {
      FormXObject(FormXObject<'a>),
+     ImageXObject(ImageXObject<'a>),
++}
++
++/// Fork (limits): whether `stream` is a Form XObject, so a failure to build it is reported.
++pub(crate) fn is_form(stream: &Stream<'_>) -> bool {
++    stream
++        .dict()
++        .get::<Name<'_>>(SUBTYPE)
++        .is_some_and(|subtype| subtype.deref() == FORM)
+ }
+ 
+ impl<'a> XObject<'a> {
 --- a/hayro-interpret-0.10.0/src/x_object/soft_mask.rs
 +++ b/hayro-interpret-0.10.0/src/x_object/soft_mask.rs
 @@ -14,10 +14,10 @@
@@ -3831,7 +4052,7 @@
      resources: Resources<'a>,
      ctx: ReaderContext<'a>,
  }
-@@ -245,34 +246,66 @@
+@@ -245,34 +246,71 @@
      }
  
      /// Return the decoded content stream of the page.
@@ -3839,8 +4060,24 @@
 +    /// Fork (limits): `None` when the page content was refused; see
 +    /// [`Page::contents_refused`].
      pub fn page_stream(&self) -> Option<&[u8]> {
--        let convert_single = |s: Stream<'_>| {
--            let data = s.decoded_data().ok()?;
++        self.page_streams().0.as_deref()
++    }
++
++    /// Fork (limits): whether the page content was refused: a `/Contents` stream that did
++    /// not decode (over the filter output cap, or invalid data), an array whose streams
++    /// together, with their separators, exceed that cap, an array element that is not a
++    /// stream, or a `/Contents` value that is neither a stream nor an array. A
++    /// refused page has no content at all, never the streams that remain (fail closed: a
++    /// dropped stream may hold a clip, a `Q` or an opaque overlay).
++    pub fn contents_refused(&self) -> bool {
++        self.page_streams().1
++    }
++
++    fn page_streams(&self) -> &(Option<Box<[u8]>>, bool) {
++        // Fork (limits): an unfiltered stream skips the filter-stage cap, so the length is
++        // checked here, before the copy.
+         let convert_single = |s: Stream<'_>| {
+             let data = s.decoded_data().ok()?;
 -            Some(data.into_owned())
 -        };
 -
@@ -3857,21 +4094,8 @@
 -                        collected.extend(stream);
 -                        // Streams must have at least one whitespace in-between.
 -                        collected.push(b' ');
-+        self.page_streams().0.as_deref()
-+    }
-+
-+    /// Fork (limits): whether the page content was refused: a `/Contents` stream that did
-+    /// not decode (over the filter output cap, or invalid data), an array whose streams
-+    /// together, with their separators, exceed that cap, an array element that is not a
-+    /// stream, or a `/Contents` value that is neither a stream nor an array. A
-+    /// refused page has no content at all, never the streams that remain (fail closed: a
-+    /// dropped stream may hold a clip, a `Q` or an opaque overlay).
-+    pub fn contents_refused(&self) -> bool {
-+        self.page_streams().1
-+    }
-+
-+    fn page_streams(&self) -> &(Option<Box<[u8]>>, bool) {
-+        let convert_single = |s: Stream<'_>| Some(s.decoded_data().ok()?.into_owned());
++            (data.len() <= crate::filter::MAX_OUTPUT).then(|| data.into_owned())
++        };
 +
 +        self.page_streams.get_or_init(|| {
 +            let decoded = if !self.inner.contains_key(CONTENTS) {
