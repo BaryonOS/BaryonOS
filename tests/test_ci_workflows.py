@@ -2292,7 +2292,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         runs = "\n".join(step.get("run", "") for step in job["steps"])
         for feature, case in (("native-task-grant-volume", "volume"),
                               ("test-task-grant-volume-denied", "volume-denied"),
-                              ("test-task-grant-volume-session-observe", "volume-session-observe")):
+                              ("test-task-grant-volume-session-observe", "volume-session-observe"),
+                              ("test-task-grant-volume-ask-unowned", "volume-ask-unowned"),
+                              ("test-task-grant-volume-helper-same-session", "volume-helper-same-session")):
             with self.subTest(case=case):
                 step, = [step for step in job["steps"] if f"--case {case}\n" in step.get("run", "")]
                 build_dir = f'NOS_BUILD_DIR="$PWD/build/ci-task-grant-{case}"'
