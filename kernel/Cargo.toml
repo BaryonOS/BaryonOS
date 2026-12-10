@@ -396,6 +396,12 @@ test-net-service-device-reset = ["native-net-service", "virtio-net-driver/test-d
 test-net-service-exhaustion = ["native-net-service", "ipc-wait"]
 # N02: the service acquires its address by DHCP and withdraws it on NAK.
 test-net-service-dhcp = ["native-net-service"]
+# N03 TLS1 slice A (K and B decisions on #1017), TEST only: network service,
+# TLS principal with the signed TEST fixture, Key Service RANDOM and one
+# consumer. Wrong-certificate and missing-time variants expect a refused open.
+test-net-service-tls1 = ["native-net-service", "process-memory"]
+test-net-service-tls1-wrong-cert = ["test-net-service-tls1"]
+test-net-service-tls1-no-time = ["test-net-service-tls1"]
 # N02-T3b: a QMP link down/up withdraws and re-acquires the DHCP lease.
 test-net-service-link = ["test-net-service-dhcp", "test-system-net-link"]
 # N02-T6: one DHCP lease, DNS and HTTP through QEMU's libslirp router.

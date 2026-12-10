@@ -62,17 +62,38 @@ struct Pending {
 }
 /// DHCP XIDs, retry jitter and DNS IDs/ports come only from the entropy grant
 /// this service already holds; a failed read is an error, never a constant
-/// fallback. One draw waits for at most 100,000 yielding polls or until the
+/// fallback. A busy broker is waited out for at most BUSY_TICKS; one draw then
+/// waits for at most 100,000 yielding polls or until the
 /// keyring's 64-tick device timeout, whichever ends first. After that timeout
 /// the keyring broker stays offline for every grant for the rest of the boot.
 struct Entropy {
     source: EntropySource,
     draws: u64,
 }
+/// The broker serves one request at a time. Another holder keeps it busy
+/// (EAGAIN) for at most its 64-tick device deadline plus the 64-tick completed
+/// lease; two such cycles are waited out by the clock, not by a yield count
+/// (a yield takes far longer on hosted TCG than locally).
+const BUSY_TICKS: u64 = 256;
+fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
+    let deadline = native::monotonic_ticks()
+        .map_err(|_| ())?
+        .saturating_add(BUSY_TICKS);
+    loop {
+        match native::entropy_request(source, length) {
+            Err(error)
+                if error.is_again() && native::monotonic_ticks().map_err(|_| ())? < deadline =>
+            {
+                native::yield_now().map_err(|_| ())?
+            }
+            ticket => return ticket.map_err(|_| ()),
+        }
+    }
+}
 impl RandomSource for Entropy {
     type Error = ();
     fn random_u32(&mut self) -> Result<u32, ()> {
-        let ticket = native::entropy_request(self.source, 4).map_err(|_| ())?;
+        let ticket = entropy_request(self.source, 4)?;
         let mut bytes = [0; 4];
         native::entropy_wait(self.source, ticket, &mut bytes, 100_000).map_err(|_| ())?;
         self.draws += 1;
@@ -364,7 +385,7 @@ fn run() -> ! {
         2 => (true, true),
         _ => fail(37),
     };
-    let ticket = native::entropy_request(entropy, 8).unwrap_or_else(|_| fail(6));
+    let ticket = entropy_request(entropy, 8).unwrap_or_else(|_| fail(6));
     let mut seed = [0; 8];
     native::entropy_wait(entropy, ticket, &mut seed, 100_000).unwrap_or_else(|_| fail(7));
     let random_seed = u64::from_le_bytes(seed);

@@ -23,6 +23,20 @@
 //! let ticks: u64 = 100;
 //! let time = certificate_time(Some(ticks));
 //! ```
+//!
+// Only without the feature: with it the entry exists and the example compiles
+// (the feature-enabled case is tests/tls_time.rs).
+#![cfg_attr(
+    not(feature = "test-signed-time-fixture"),
+    doc = r#"
+Without the TEST-only `test-signed-time-fixture` feature (every product
+build), the TEST fixture entry does not exist:
+```compile_fail
+use nieuw_os_sdk_runtime::tls_time::test_fixture;
+let time = test_fixture::certificate_time(1_796_126_400);
+```
+"#
+)]
 
 use crate::clock::{WallClockQuality, WallClockReading};
 
@@ -63,5 +77,22 @@ pub const fn certificate_time(
         Some(reading) => match reading.quality {
             WallClockQuality::UnauthenticatedRtc => Err(TimeUnavailable::UnauthenticatedRtc),
         },
+    }
+}
+
+/// TEST-only entry for a signed native TEST time fixture (B decision on #1017,
+/// conditions a1-a4). The caller must have verified the fixture signature with
+/// its dedicated TEST-only key before calling. The value is TEST time: it is
+/// not T1, not a product time claim and not N03 acceptance. It may feed only
+/// the certificate validity check of one TLS session, never the RTC, session
+/// clock, update freshness or any other consumer.
+#[cfg(feature = "test-signed-time-fixture")]
+pub mod test_fixture {
+    use super::CertificateTime;
+
+    pub const fn certificate_time(verified_unix_seconds: u64) -> CertificateTime {
+        CertificateTime {
+            unix_seconds: verified_unix_seconds,
+        }
     }
 }

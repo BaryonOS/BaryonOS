@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+# TEST-only signed native time fixture entry (B decision on #1017). Enabled
+# only by the TLS principal's TEST fixture feature; never by a product image.
+test-signed-time-fixture = []
+
 [dependencies]
 zeroize = { version = "=1.9.2", default-features = false }
 

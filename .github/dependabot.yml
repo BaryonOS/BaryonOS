@@ -103,6 +103,7 @@ updates:
       - /sdk/examples/spreadsheet
       - /sdk/examples/table-editor
       - /sdk/examples/tcp-probe
+      - /sdk/examples/tls-principal
       - /sdk/examples/window-session
       - /sdk/heap-allocator
       - /sdk/input-client

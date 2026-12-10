@@ -52,14 +52,14 @@ class WorkflowVerifierTests(unittest.TestCase):
                     if check["name"] == key)
 
     def test_integrated_workflows_preserve_all_reporting_cases(self):
-        """A valid baseline retains 21 workflow files and 51 preservation calls."""
+        """A valid baseline retains 22 workflow files and 53 preservation calls."""
         report = self.report()
         # The frozen 8 Nov verifier pins package retention at one day; the owner's
         # 9 Dec feedback-period decision keeps manual test versions for 14 days.
         # test_ci_workflows pins the current values of all three uploads.
         self.assertEqual(report["failed_checks"], ["retention"])
-        self.assertEqual(report["archive_workflow_count"], 21)
-        self.assertEqual(len(report["archive_workflows"]), 21)
+        self.assertEqual(report["archive_workflow_count"], 22)
+        self.assertEqual(len(report["archive_workflows"]), 22)
         for name in ("native-xhci.yml", "native-hid-input.yml", "native-hw-inventory.yml"):
             self.assertIn(".github/workflows/" + name, report["archive_workflows"])
         self.assertEqual(report["local_snapshot_baseline"], self.baseline)
@@ -89,8 +89,9 @@ class WorkflowVerifierTests(unittest.TestCase):
             # H04-TXDOWN (#600) adds one net-link-txdown call.
             # U03 read-only mode (#902) adds one native-window-session call.
             # B04-T3 adds one b04-secure-boot-reports call in signed-updates.yml.
+            # N03 TLS1 (#1017) adds one tls1-native workflow/preservation invocation.
             self.assertEqual(sum(check["name"].startswith(prefix)
-                                 for check in report["checks"]), 52)
+                                 for check in report["checks"]), 53)
         self.assertEqual(sum(check["name"].startswith("report-shell:")
                              for check in report["checks"]), 28)
         self.assertEqual(sum(check["name"].startswith("package-check:")

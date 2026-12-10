@@ -41,3 +41,12 @@ panic = "abort"
 opt-level = "s"
 codegen-units = 1
 lto = false
+
+# TEST-only QEMU fixture tools (B decision on #1017); host only, never a product.
+[[example]]
+name = "tls1_test_fixture"
+required-features = ["p3-test"]
+
+[[example]]
+name = "tls1_test_peer"
+required-features = ["p3-test"]
