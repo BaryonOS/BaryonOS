@@ -6,6 +6,11 @@ pub const ADDRESS_LIMIT: u64 = 1 << 30;
 /// ceiling, 52 bits). This fixes M1 only: the M2+ kernels still identity-map every
 /// retained range, and `map_kind` stops above 2 GiB (1 GiB with `native-smp`).
 pub const LOADER_LIMIT: u64 = 1 << 52;
+/// Ceiling for loader page allocations the M2+ kernels identity-map (stack,
+/// BootInfo, memory map, kernel reservation): `Frames` tracks only the first
+/// 256 MiB, and firmware allocates top-down, so at >= 2 GiB of RAM a 1 GiB
+/// bound placed them out of range.
+pub const ALLOCATION_LIMIT: u64 = 1 << 28;
 pub const KERNEL_START: u64 = 0x0200_0000;
 pub const KERNEL_LEN: u64 = 0x0100_0000;
 pub const ABI_MAJOR: u16 = 1;

@@ -113,6 +113,10 @@ impl<'a> Wave<'a> {
     pub const fn metadata_chunks(&self) -> usize {
         self.metadata_chunks
     }
+    /// The validated PCM16 sample bytes of the `data` chunk.
+    pub const fn samples(&self) -> &'a [u8] {
+        self.samples
+    }
     pub fn frames(&self) -> usize {
         self.samples.len() / (usize::from(self.channels) * 2)
     }

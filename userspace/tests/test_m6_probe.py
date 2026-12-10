@@ -25,10 +25,10 @@ def exact_m6(path):
     if plan['entry'] != 0x40000000 or len(plan['segments']) != 3:
         raise ValueError('M6 entry/segment count')
     text, data, readonly = plan['segments']
-    if not (text['address'] == 0x40000000 and text['flags'] == 5 and 0 < text['memsz'] <= 65536
-            and data['address'] == 0x40010000 and data['flags'] == 6
+    if not (text['address'] == 0x40000000 and text['flags'] == 5 and 0 < text['memsz'] <= 0x20000
+            and data['address'] == 0x40020000 and data['flags'] == 6
             and data['memsz'] == 16384 and data['filesz'] == 16384
-            and readonly['address'] == 0x40014000 and readonly['flags'] == 4
+            and readonly['address'] == 0x40024000 and readonly['flags'] == 4
             and 0 < readonly['memsz'] <= 4096):
         raise ValueError('M6 private memory ABI')
     return plan
@@ -89,8 +89,8 @@ class M6Artifact(unittest.TestCase):
                 name, _, _, _, value, _ = struct.unpack_from('<IBBHQQ', self.raw, at)
                 label = strings[name:].split(b'\0', 1)[0].decode('ascii')
                 symbols[label] = value
-        for name, address in [('_start', 0x40000000), ('m6_startup', 0x40010000),
-                              ('m6_message', 0x40011000), ('m6_output', 0x40012000), ('m6_sector', 0x40013000), ('m6_readonly', 0x40014000)]:
+        for name, address in [('_start', 0x40000000), ('m6_startup', 0x40020000),
+                              ('m6_message', 0x40021000), ('m6_output', 0x40022000), ('m6_sector', 0x40023000), ('m6_readonly', 0x40024000)]:
             self.assertEqual(symbols[name], address)
 
     def test_no_tls_dynamic_relocations_or_unexpected_allocatable_sections(self):
@@ -141,14 +141,14 @@ class M6Artifact(unittest.TestCase):
         self.reject([('<Q', self.phoff + 56 + 40, 8192)])
 
     def test_reject_entry_in_nonexecutable_data_or_alias_outside_image(self):
-        for entry in [0, 0x40010000, 0x40013000, 0x0001000040000000]:
+        for entry in [0, 0x40020000, 0x40023000, 0x0001000040000000]:
             self.reject([('<Q', 24, entry)])
 
     def test_reject_segment_overflow_overlap_and_bad_alignment(self):
         self.reject([('<Q', self.phoff + 40, (1 << 64) - 1)])
         self.reject([('<Q', self.phoff + 48, 4097)])
-        self.reject([('<Q', self.phoff + 112 + 16, 0x40012000),
-                     ('<Q', self.phoff + 112 + 24, 0x40012000)])
+        self.reject([('<Q', self.phoff + 112 + 16, 0x40022000),
+                     ('<Q', self.phoff + 112 + 24, 0x40022000)])
 
 
 if __name__ == '__main__':
