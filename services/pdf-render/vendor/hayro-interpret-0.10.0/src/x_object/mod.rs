@@ -24,6 +24,14 @@ pub(crate) enum XObject<'a> {
     ImageXObject(ImageXObject<'a>),
 }
 
+/// Fork (limits): whether `stream` is a Form XObject, so a failure to build it is reported.
+pub(crate) fn is_form(stream: &Stream<'_>) -> bool {
+    stream
+        .dict()
+        .get::<Name<'_>>(SUBTYPE)
+        .is_some_and(|subtype| subtype.deref() == FORM)
+}
+
 impl<'a> XObject<'a> {
     pub(crate) fn new(
         stream: &Stream<'a>,

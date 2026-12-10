@@ -321,4 +321,8 @@ impl<'a, T: Device<'a>> Device<'a> for StencilPatternDevice<'a, '_, T> {
     }
 
     fn pop_transparency_group(&mut self) {}
+
+    fn refused_form(&mut self) {
+        self.inner.refused_form();
+    }
 }

@@ -237,9 +237,12 @@ pub struct Refusals {
     /// refused soft mask is not drawn (fail closed: a mask may hide content), a refused
     /// tiling cell paints nothing, and a refused stencil pattern is not drawn.
     pub sub_pixmaps: u32,
-    /// Images, stencil masks and soft-mask forms that did not decode, so nothing was drawn
-    /// for them or under them: over the decode budget (the image, its mask stream or its
-    /// RGB copy, or the mask form), or invalid data.
+    /// Images, stencil masks, soft-mask forms, Form XObjects and annotation appearance
+    /// streams that did not decode, so nothing was drawn for them or under them: over the
+    /// decode budget (the image, its mask stream or its RGB copy, the mask form, the form
+    /// or the appearance stream), or invalid data. A soft mask with any refusal inside it
+    /// is refused as a whole (content under it is not drawn); that inner refusal is the
+    /// one counted.
     pub undecoded: u32,
     /// Pages whose content was refused: a `/Contents` stream over the decode budget or
     /// with invalid data, a `/Contents` array whose streams together exceed that budget,
@@ -297,6 +300,10 @@ impl<'r> Renderer<'r> {
 }
 
 impl<'a, 'r> Device<'a> for Renderer<'r> {
+    fn refused_form(&mut self) {
+        self.global.count(|r| r.undecoded += 1);
+    }
+
     fn draw_image(&mut self, image: hayro_interpret::Image<'a, '_>, props: ImageDrawProps<'a>) {
         if self.soft_mask_refused(props.soft_mask.as_ref()) {
             return;
@@ -826,6 +833,52 @@ mod fork_limit_tests {
         assert_eq!(skipped, blank);
     }
 
+    #[test]
+    fn a_soft_mask_with_a_refused_image_inside_is_refused() {
+        // Codex P1: a white luminosity mask covered by a black 11×11 image. At max_pixels
+        // 100 the mask (10×10) fits but the image (121) does not; the half-drawn white mask
+        // would show the red fill that the image hides, so the whole mask is refused.
+        let doc = |cover: &str| {
+            pdf(
+                "/ExtGState << /G0 10 0 R >>",
+                "/G0 gs 1 0 0 rg 0 0 10 10 re f",
+                &[
+                    (
+                        10,
+                        b"<< /Type /ExtGState /SMask << /S /Luminosity /G 11 0 R >> >>".to_vec(),
+                    ),
+                    (
+                        11,
+                        stream(
+                            "/Type /XObject /Subtype /Form /BBox [0 0 10 10] \
+                             /Group << /S /Transparency /CS /DeviceGray >> \
+                             /Resources << /XObject << /Im0 12 0 R >> >>",
+                            format!("1 g 0 0 10 10 re f {cover}").as_bytes(),
+                        ),
+                    ),
+                    (12, gray_image(11)),
+                ],
+            )
+        };
+        let (blank, _) = centre(&pdf("", "", &[]), 0);
+        // The white mask alone shows the fill.
+        let (drawn, ok) = centre(&doc(""), 100);
+        assert_eq!(ok, Refusals::default());
+        assert_ne!(drawn, blank);
+        // Without a budget the black image hides the fill.
+        let cover = "q 11 0 0 11 0 0 cm /Im0 Do Q";
+        assert_eq!(centre(&doc(cover), 0), (blank, Refusals::default()));
+        let (skipped, refused) = centre(&doc(cover), 100);
+        assert_eq!(
+            refused,
+            Refusals {
+                images: 1,
+                ..Refusals::default()
+            }
+        );
+        assert_eq!(skipped, blank);
+    }
+
     fn tiling(step: &str, fill: &str) -> Pdf {
         pdf(
             "/Pattern << /P0 5 0 R >>",
@@ -929,13 +982,18 @@ mod fork_limit_tests {
     /// A RunLength content stream that fills the page red and then decodes to one byte
     /// past the 64 MiB filter cap with spaces, so the whole stream is refused.
     fn red_fill_over_the_cap() -> Vec<u8> {
+        red_fill_over_the_cap_as("")
+    }
+
+    /// [`red_fill_over_the_cap`] with `dict` in front of its filter, e.g. a form's.
+    fn red_fill_over_the_cap_as(dict: &str) -> Vec<u8> {
         let ops = b"1 0 0 rg 0 0 10 10 re f ";
         let mut data = vec![(ops.len() - 1) as u8];
         data.extend(ops);
         // Each [129, b' '] pair repeats a space 128 times; the ops push the total over.
         data.extend([129, b' '].repeat(64 * 1024 * 1024 / 128));
         data.push(128);
-        stream("/Filter /RunLengthDecode", &data)
+        stream(&format!("{dict} /Filter /RunLengthDecode"), &data)
     }
 
     fn contents_refused() -> Refusals {
@@ -1000,6 +1058,68 @@ mod fork_limit_tests {
             );
             assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()), "{contents}");
         }
+    }
+
+    #[test]
+    fn an_unfiltered_content_stream_over_the_cap_refuses_the_page() {
+        // Codex P2: with no filter no filter stage runs, so the page checks the length.
+        let unfiltered = |len: usize| {
+            let mut body = b"1 0 0 rg 0 0 10 10 re f".to_vec();
+            body.resize(len, b' ');
+            page_with_contents("4 0 R", &[(4, stream("", &body))])
+        };
+        let cap = 64 * 1024 * 1024;
+        assert_eq!(centre(&unfiltered(cap + 1), 0), (NOTHING, contents_refused()));
+        assert_eq!(centre(&unfiltered(cap), 0), (RED, Refusals::default()));
+    }
+
+    const FORM: &str = "/Type /XObject /Subtype /Form /BBox [0 0 10 10]";
+
+    fn undecoded() -> Refusals {
+        Refusals {
+            undecoded: 1,
+            ..Refusals::default()
+        }
+    }
+
+    #[test]
+    fn a_form_over_the_decode_cap_is_counted_as_undecoded() {
+        // Codex P2: a form that does not decode draws nothing and is counted.
+        let doc = |form| pdf("/XObject << /Fm0 5 0 R >>", "/Fm0 Do", &[(5, form)]);
+        assert_eq!(
+            centre(&doc(stream(FORM, b"1 0 0 rg 0 0 10 10 re f")), 0),
+            (RED, Refusals::default())
+        );
+        assert_eq!(
+            centre(&doc(red_fill_over_the_cap_as(FORM)), 0),
+            (NOTHING, undecoded())
+        );
+    }
+
+    #[test]
+    fn an_annotation_appearance_over_the_decode_cap_is_counted_as_undecoded() {
+        let doc = |appearance| {
+            page_with_contents(
+                "4 0 R /Annots [5 0 R]",
+                &[
+                    (4, stream("", b"")),
+                    (
+                        5,
+                        b"<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AP << /N 6 0 R >> >>"
+                            .to_vec(),
+                    ),
+                    (6, appearance),
+                ],
+            )
+        };
+        assert_eq!(
+            centre(&doc(stream(FORM, b"1 0 0 rg 0 0 10 10 re f")), 0),
+            (RED, Refusals::default())
+        );
+        assert_eq!(
+            centre(&doc(red_fill_over_the_cap_as(FORM)), 0),
+            (NOTHING, undecoded())
+        );
     }
 
     #[test]

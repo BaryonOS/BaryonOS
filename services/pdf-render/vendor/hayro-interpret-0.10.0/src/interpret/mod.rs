@@ -127,7 +127,13 @@ fn interpret_annotation<'a>(
         return;
     }
 
-    if let Some(apx) = appearance_stream(annot).and_then(|o| FormXObject::new(&o)) {
+    let appearance = appearance_stream(annot);
+    let form = appearance.as_ref().and_then(FormXObject::new);
+    // Fork (limits): an appearance stream that did not decode is reported, not dropped.
+    if appearance.is_some() && form.is_none() {
+        device.refused_form();
+    }
+    if let Some(apx) = form {
         let Some(rect) = annot.get::<Rect>(RECT) else {
             return;
         };
@@ -583,9 +589,10 @@ pub fn interpret<'a>(
                 let cache = context.interpreter_cache.object_cache.clone();
                 let warning_sink = context.settings.warning_sink.clone();
                 let transfer_function = context.compositing().transfer_function.clone();
-                if let Some(x_object) = resources.get_x_object(x.0).and_then(|s| {
+                let stream = resources.get_x_object(x.0);
+                if let Some(x_object) = stream.as_ref().and_then(|s| {
                     XObject::new(
-                        &s,
+                        s,
                         |name| context.get_color_space(resources, name),
                         &warning_sink,
                         &cache,
@@ -593,6 +600,9 @@ pub fn interpret<'a>(
                     )
                 }) {
                     x_object.draw(resources, context, device);
+                } else if stream.as_ref().is_some_and(crate::x_object::is_form) {
+                    // Fork (limits): a form that did not decode is reported, not dropped.
+                    device.refused_form();
                 }
             }
             TypedInstruction::InlineImage(i) => {
