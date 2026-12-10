@@ -111,6 +111,14 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, "1536 MiB"):
                 run.run_guest("native-ai-artifact-weights", memory_mib=run.AI_MEMORY_MIB, **kwargs)
 
+    def test_weights_profile_memory_refuses_other_fixtures(self):
+        # The weights label alone must not admit 1536 MiB for TPM, M5, RTC, ACPI, reboot or volume runs.
+        for kwargs in ({"tpm_socket": "socket"}, {"m5_case": "read"}, {"m5_seed": 1},
+                       {"rtc_base": "2026-01-01T00:00:00"}, {"acpi_tables": ("t",)},
+                       {"reboot_on_reset": True}, {"volume_variant": "seeded"}):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, "1536 MiB"):
+                run.run_guest("native-ai-artifact-weights", memory_mib=run.AI_MEMORY_MIB, **kwargs)
+
     def test_other_memory_sizes_refused_with_artifact_image(self):
         for memory in (128, 512, 1024, 1535, 1537, 2048, True, "1536", 1536.0):
             with self.subTest(memory=memory), self.assertRaises(ValueError):

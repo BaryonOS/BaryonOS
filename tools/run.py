@@ -235,8 +235,13 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
     if type(memory_mib) is not int or memory_mib not in (128, 256, AI_MEMORY_MIB):
         raise ValueError("Choose the explicit 128 MiB OOM or 256 MiB regression profile")
     # The read-only artifact image or the kernel-filled weight-pool profile (L01 R4c), single CPU only.
+    # Without an image, only the bare weights label qualifies: no other fixture may ride along.
     if memory_mib == AI_MEMORY_MIB and (cpus != 1 or tcg_threads != "single" or (
-            artifact_readonly_image is None and label != "native-ai-artifact-weights")):
+            artifact_readonly_image is None and (
+                label != "native-ai-artifact-weights" or m5_case is not None or m5_seed is not None
+                or volume_variant is not None or hid_input_probe or xhci_case is not None
+                or usb_hid_case is not None or s3_case is not None or tpm_socket is not None
+                or rtc_base is not None or acpi_tables or reboot_on_reset or virtio_rng))):
         raise ValueError("1536 MiB is reserved for the single-CPU AI artifact profile")
     machine = qemu_machine()
     env = environment()

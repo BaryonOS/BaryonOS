@@ -293,9 +293,8 @@ class PinnedImageCommand(unittest.TestCase):
             return str(caught.exception)
 
     def test_exact_pinned_command_passes_the_command_check(self):
-        # Fails later on the (absent) artifact hashes, never on the command.
-        self.assertNotIn("command mismatch", self.check({}))
-        self.assertNotIn("not bound", self.check({}))
+        # Passes the command check and fails only later, on the fixture's absent guest artifacts.
+        self.assertEqual(self.check({}), "Unexpected guest artifact set")
 
     def test_missing_image_equal_fds_or_unbound_flags_are_refused(self):
         for report in ({"fds": ("3", None)}, {"fds": ("3", "3")}, {"artifact_image_path_bound": False},
