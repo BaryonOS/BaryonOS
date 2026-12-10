@@ -16,9 +16,18 @@
 2. **Token roles.** The helper has a fixed role table, and unknown role names are refused. Each role is a separate installation-token request with explicit `permissions` and `repositories: ["BaryonOS"]`.
    - The first role, `monitor`, is read-only: metadata, contents, pull_requests, checks, actions and statuses.
    - Regular monitoring uses read-only tokens. Authorised operational actions use separately restricted write roles from an allowlist of permitted mutations, enforced in the helper's code. A role inside that allowlist needs a design and B's GO, but no separate owner approval (#503 comment 7586512725: no new manual approval steps for regular work within this mandate).
-   - Outside the allowlist, and forbidden unless the owner decides otherwise: deleting logs, artifacts or evidence; unauthorised CI cancellations; reviews on behalf of independent reviewers; changes to merge holds; bypassing rulesets or quality conditions; Project v2 write access or any further App permission.
+   - Outside the allowlist, and forbidden unless the owner decides otherwise (#503 comment 7586512725; concrete paths from B's review, #1089 comment 7587133409, R3):
+     - deleting logs, artifacts or evidence, including any `DELETE` under `/actions/`;
+     - force-cancel; workflow enable and disable; `workflow_dispatch`; run and deployment approvals;
+     - reviews on behalf of reviewers: review submission, dismissal or requests; thread resolution or unresolution;
+     - `PATCH` or `DELETE` of comments, issues and pull requests (body, title, state, base);
+     - label changes outside a fixed allowlist, and never `acceptance-pending` or `pipeline:*` labels;
+     - comments containing `acceptance-released:` or bot commands (`@codex`, `@coderabbitai`, `@copilot`, or a leading `/`);
+     - enqueue and auto-merge; changes to merge holds; bypassing rulesets or quality conditions;
+     - Project v2 write access or any further App permission. `verify` fails when the installation gains permissions beyond the recorded set (for example contents, checks, statuses, workflows or administration write).
 3. **Per-process token only.**
-   - `exec --role R -- <cmd>` sets `GH_TOKEN`, and an empty private `GH_CONFIG_DIR`, only in that child process.
+   - Read-only roles only: `exec --role R -- <cmd>` sets `GH_TOKEN`, and an empty private `GH_CONFIG_DIR`, only in that child process.
+   - Write roles never use `exec` or a token cache that sessions can read. The helper performs each allowlisted mutation itself, with a fixed method, a path template under `/repos/BaryonOS/BaryonOS/`, and validated parameters and body. These calls use REST only, with no GraphQL under a write token (B, #1089 comment 7587133409, R1).
    - Nobody changes the global `gh` login.
    - No command prints a token; there is no `print-token`.
    - Tokens, JWTs and keys never appear in argv.
@@ -27,6 +36,7 @@
    - The private key exists only on the project owner's PC, in a user-private directory (0700, key file 0600, owned by the user, not a symlink). The helper refuses to run otherwise.
    - Only an `openssl` subprocess reads the key. There is no new dependency and no project-written cryptography.
    - The cached token lives only in the per-user runtime tmpfs. If that tmpfs is missing, the helper fails closed.
+   - While AI sessions run as the operating user that owns the key file, the 0600 key is a policy barrier, not a technical one. No write role is implemented before the key and write-token minting sit under a separate OS user or service that sessions cannot read. The owner sets this up; the alternative is a read-only installation (B, #1089 comment 7587133409, R2).
    - Keys, JWTs and tokens never enter AI context, prompts, logs, handoffs, issues, pull requests or any cloud session. Logs carry only the role, expiry, rate-limit budget and reason codes.
 6. **No bypass.** The App is not on any ruleset bypass list, which `verify` checks. Its use does not bypass merge-hold, branch protection, required checks or reviews, and cannot mark a check green. Merge-queue entry keeps its existing rules; it moves to an App role only under item 2.
 7. **Consent boundary.** New costs, endpoints, runners, tunnels or App permissions need the owner's consent; roles follow item 2. GitHub Actions use of the App needs a separate pull request with D2 review. The first token request had the owner's explicit approval in CI's own session (#494 comment 7586387655).
