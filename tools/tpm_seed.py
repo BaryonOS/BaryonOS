@@ -220,6 +220,13 @@ def lrec_written(tpm, secret=None):
     tpm.write_lrec(LREC_MAGIC + bytes(40) + hashlib.sha256(secret).digest()[:LREC_BINDING_LEN])
 
 
+def foreign_planted(tpm):
+    """A foreign owner plants HAUTH and a matching BOUND LREC under an ownerAuth that is not
+    HAUTH[:32]: the loader must halt OWNER_MISMATCH before BOUND and any lockoutAuth change."""
+    lrec_written(tpm)
+    foreign_owner(tpm)
+
+
 def lockout_cut(tpm):
     """Power cut between the ownerAuth and lockoutAuth changes of a provisioning boot: HAUTH and
     a BOUND LREC written, ownerAuth = HAUTH[:32], lockoutAuth still empty."""
@@ -260,6 +267,7 @@ SEEDS = {"squat": squat, "foreign-owner": foreign_owner, "owner-squat": owner_sq
          "owner-squat-empty": owner_squat_empty, "da-counted": da_counted,
          "unbound": unbound, "hauth-defined": hauth_defined, "hauth-written": hauth_written,
          "cut": cut, "lrec-written": lrec_written, "lockout-cut": lockout_cut,
+         "foreign-planted": foreign_planted,
          "fresh": fresh, "clear": clear,
          # The anchor TEST cases: genesis, absent index, or one prior advance.
          "anchor-seeded": anchor_seeded, "anchor-unseeded": fresh,
@@ -280,6 +288,15 @@ def observe(tpm):
     if facts["anchor"].get("attributes", 0) & WRITTEN:
         facts["anchor"]["sha256"] = hashlib.sha256(tpm.anchor()).hexdigest()
     return facts
+
+
+def shutdown(control: Path):
+    """Stop a swtpm through its control channel; CMD_SHUTDOWN stores the NV state."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stop:
+        stop.settimeout(5)
+        stop.connect(str(control))
+        stop.sendall(struct.pack(">I", 3))
+        stop.recv(4)
 
 
 @contextmanager
@@ -307,11 +324,7 @@ def server(binary, env, directory: Path):
             yield tpm
         finally:
             tpm.sock.close()
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stop:
-                stop.settimeout(5)
-                stop.connect(str(control))
-                stop.sendall(struct.pack(">I", 3))  # CMD_SHUTDOWN stores the NV state
-                stop.recv(4)
+            shutdown(control)
     finally:
         try:
             status = process.wait(timeout=5)

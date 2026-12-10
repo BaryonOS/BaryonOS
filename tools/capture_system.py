@@ -14,6 +14,7 @@ import subprocess
 import sys
 
 from common import ROOT, BUILD, QEMU_MACHINES, source_hash
+from evidence_paths import report as scrub_report, scrub_archive
 from run_system import FEATURE, MAX_TIMEOUT, OPAQUE_OBJECTS, check_disk, check_esp, check_image, evaluate, network_arguments
 from run_net_system import FEATURE as NETWORK_FEATURE, evaluate_network
 from run_tcp_system import FEATURE as TCP_FEATURE, evaluate_tcp
@@ -312,6 +313,10 @@ def capture(destination: Path, *, network=False, tcp=False) -> Path:
                               for entry in verified],
                       source_commits=[entry["report"]["source_commit"] for entry in verified])
     archive["capture-validation.json"] = (json.dumps(validation, indent=2) + "\n").encode()
+    # Publish without host paths (#713); the raw run directories stay local.
+    published = scrub_archive(archive)
+    archive = published.files
+    print(scrub_report(published))
 
     def stable():
         snapshot.stable()

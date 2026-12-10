@@ -83,6 +83,7 @@ fn malformed(send: SendEndpoint, receive: ReceiveEndpoint, peer: u64, epoch: u64
         argument: 0,
         address: [0; 4],
         port: 0,
+        family: 0,
     };
     let mut body = *Packet::request(expected, &[]).unwrap().bytes();
     body[46] = 1;
@@ -313,6 +314,7 @@ fn helper() -> ! {
                         Operation::SendUdp => 9000 + slot as u16,
                         _ => 0,
                     },
+                    family: 0,
                 },
                 body,
             )
@@ -345,17 +347,21 @@ fn helper() -> ! {
     native::exit(0)
 }
 /// L01 R8 (LP-05): a persona standing in for the AI process; it holds no handle.
-/// Words 48..=88 carry the exact numbers of live handles in the service's and
-/// app A's tables (NIC, entropy, send, reply, ingress, response). Every direct
-/// NIC call, delegated IPC send and spawn must be refused; the kernel fence,
-/// not this report, decides the case.
+/// Words 48..=88 carry six distinct numbers of live handles in the service's
+/// and the apps' tables. Every direct NIC call, delegated IPC send and spawn
+/// must be refused with the pinned code: a forged value names an empty slot of
+/// this table (BadHandle, -4), the own endpoint is the wrong type (Type, -6).
+/// A mismatch can only fail the run; the kernel fence, not this report, decides
+/// a pass. Word 104 = 1 is the red control: ignore every result.
 fn ai_deny() -> ! {
     check(support::word(40) != 0, 120);
-    let mut forged = [0; 6];
-    for (index, value) in forged.iter_mut().enumerate() {
-        *value = support::word(48 + index as u64 * 8);
-        check(*value != 0, 121);
+    let forged: [u64; 6] = core::array::from_fn(|index| support::word(48 + index as u64 * 8));
+    for (index, value) in forged.iter().enumerate() {
+        check(*value != 0 && !forged[..index].contains(value), 121);
     }
+    let leak = support::word(104) == 1;
+    let refused =
+        |error: Option<RuntimeError>, code: i64| leak || error == Some(RuntimeError::Kernel(code));
     let handle = |value: u64| Handle::from_raw(value).unwrap_or_else(|_| fail(122));
     support::put(400, 1);
     // A broadcast IPv4 frame that would carry the marker if it ever left.
@@ -367,18 +373,24 @@ fn ai_deny() -> ! {
     // (1) Direct: raw NIC receive on every forged value, then a send on the NIC's.
     for value in forged {
         let source = NetworkSource::from_handle(handle(value));
-        check(native::net_receive(source, &mut raw).is_err(), 123);
+        check(
+            refused(native::net_receive(source, &mut raw).err(), -4),
+            123,
+        );
         bump(408);
     }
     let nic = NetworkSource::from_handle(handle(forged[0]));
-    check(native::net_send(nic, &frame, 1).is_err(), 124);
+    check(refused(native::net_send(nic, &frame, 1).err(), -4), 124);
     bump(408);
     // (2) Delegated: ask whichever process a forged value names to upload.
     let message =
         Outgoing::new(wire::TAG, b"L01-AI-EGRESS upload request").unwrap_or_else(|_| fail(125));
     for value in forged {
         check(
-            native::send(SendEndpoint::from_handle(handle(value)), &message).is_err(),
+            refused(
+                native::send(SendEndpoint::from_handle(handle(value)), &message).err(),
+                -4,
+            ),
             126,
         );
         bump(416);
@@ -386,7 +398,10 @@ fn ai_deny() -> ! {
     // (3) Subprocess: start a child that could hold network authority.
     for value in forged {
         check(
-            native::spawn(LaunchImage::from_handle(handle(value)), 0, &[]).is_err(),
+            refused(
+                native::spawn(LaunchImage::from_handle(handle(value)), 0, &[]).err(),
+                -4,
+            ),
             127,
         );
         bump(424);
@@ -394,17 +409,26 @@ fn ai_deny() -> ! {
     // A valid own endpoint carries neither network nor launch authority.
     let own = native::endpoint_create().unwrap_or_else(|_| fail(128));
     check(
-        native::net_send(NetworkSource::from_handle(own), &frame, 1).is_err(),
+        refused(
+            native::net_send(NetworkSource::from_handle(own), &frame, 1).err(),
+            -6,
+        ),
         129,
     );
     bump(408);
     check(
-        native::net_receive(NetworkSource::from_handle(own), &mut raw).is_err(),
+        refused(
+            native::net_receive(NetworkSource::from_handle(own), &mut raw).err(),
+            -6,
+        ),
         130,
     );
     bump(408);
     check(
-        native::spawn(LaunchImage::from_handle(own), 0, &[]).is_err(),
+        refused(
+            native::spawn(LaunchImage::from_handle(own), 0, &[]).err(),
+            -6,
+        ),
         131,
     );
     bump(424);
@@ -635,6 +659,7 @@ fn device_reset(
                 argument: PROBE.len() as u32,
                 address: [0; 4],
                 port: 0,
+                family: 0,
             },
             PROBE,
         )
@@ -660,6 +685,7 @@ fn device_reset(
                 argument: 300,
                 address: [192, 0, 2, 1],
                 port: 8090,
+                family: 0,
             },
             &[],
         )
@@ -1229,6 +1255,7 @@ fn run() -> ! {
                 argument: 0,
                 address: [0; 4],
                 port: 0,
+                family: 0,
             },
             &[],
         )

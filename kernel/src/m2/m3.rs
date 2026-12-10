@@ -134,6 +134,8 @@ mod ai_job;
 compile_error!("native-ai-artifact is a separate single-CPU M4 acceptance profile");
 #[cfg(feature = "native-ai-artifact")]
 mod ai_artifact;
+#[cfg(feature = "native-ai-artifact-load")]
+mod ai_block;
 #[cfg(feature = "native-cap-digest-bench")]
 mod cap_bench;
 #[cfg(all(
@@ -1067,6 +1069,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
     tpm_fixture::prepare(frames, &mut kernel);
     #[cfg(all(feature = "milestone-m5", not(feature = "native-net-service")))]
     m5::prepare(frames, &mut kernel);
+    #[cfg(feature = "native-ai-artifact-load")]
+    ai_block::prepare(frames, &mut kernel);
     #[cfg(feature = "native-keyring")]
     keyring::prepare(frames, &mut kernel);
     #[cfg(feature = "native-system-net")]
@@ -1688,6 +1692,8 @@ impl State {
         if let Some(next) = sdk_app::poll(state) {
             return Some(next);
         }
+        #[cfg(feature = "native-ai-artifact-load")]
+        ai_block::poll(state.ticks);
         #[cfg(feature = "native-ai-artifact")]
         ai_artifact::poll(state);
         #[cfg(any(feature = "native-qsim", feature = "native-smp-m3-soak"))]
@@ -2564,7 +2570,9 @@ fn event(source: *const u64) -> *const u64 {
         #[allow(unused_variables)]
         let supervisor_call = false;
         #[cfg(feature = "display-input")]
-        let supervisor_call = supervisor_call || matches!(number, 0x80..=0x84);
+        let supervisor_call = supervisor_call
+            || matches!(number, 0x80..=0x84)
+            || cfg!(feature = "session-xhci-hid") && number == 0x85;
         #[cfg(feature = "native-supervisor")]
         if matches!(number, 0x30 | 0x50..=0x52) {
             let (rax, rdx) = supervisor::syscall(state, current, number, args);
@@ -2642,7 +2650,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "display-input")]
-        if matches!(number, 0x80..=0x84) {
+        if matches!(number, 0x80..=0x84) || cfg!(feature = "session-xhci-hid") && number == 0x85 {
             let (rax, rdx) = if number <= 0x81 {
                 display::syscall(state, current, number, args)
             } else {
@@ -2684,6 +2692,15 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
+        // H03-T3b row 5: the 0xC0-0xCF AUDIO block; 0xC1-0xCF are reserved (-2).
+        #[cfg(feature = "test-h03-audio-right")]
+        let supervisor_call = supervisor_call || matches!(number, 0xC0..=0xCF);
+        #[cfg(feature = "test-h03-audio-right")]
+        if matches!(number, 0xC0..=0xCF) {
+            let (rax, rdx) = sdk_app::syscall(state, current, number, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
         #[cfg(feature = "ipc-wait")]
         let supervisor_call = supervisor_call || number == 0x22;
         #[cfg(feature = "ipc-wait")]
@@ -2716,6 +2733,7 @@ fn event(source: *const u64) -> *const u64 {
                     || cfg!(feature = "milestone-m6a") && matches!(number, 0x42 | 0x43)
                     // O13 latch: the native-volume broker only, never m6/m6b/m6c.
                     || cfg!(feature = "native-volume") && number == 0x44))
+            && !(cfg!(feature = "native-ai-artifact-load") && matches!(number, 0x40 | 0x41))
         {
             let (rax, rdx) = m4::syscall(state, current, number, args);
             #[cfg(feature = "milestone-m6b")]
@@ -2733,6 +2751,12 @@ fn event(source: *const u64) -> *const u64 {
             || cfg!(feature = "native-volume") && number == 0x44)
         {
             let (rax, rdx) = m5::syscall(state, current, number, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
+        #[cfg(feature = "native-ai-artifact-load")]
+        if matches!(number, 0x40 | 0x41) {
+            let (rax, rdx) = ai_block::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
@@ -3197,6 +3221,8 @@ fn retire_authority(_slot: usize, _pid: u64) {
     }
     #[cfg(feature = "milestone-m5")]
     m5::detach(_pid);
+    #[cfg(feature = "native-ai-artifact-load")]
+    ai_block::detach(_pid);
     #[cfg(feature = "native-keyring")]
     keyring::detach(_pid);
     #[cfg(feature = "native-system-net")]

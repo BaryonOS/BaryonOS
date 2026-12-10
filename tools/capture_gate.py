@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import tempfile
 from common import ROOT, BUILD, save_json, sha256
+from evidence_paths import report as scrub_report, scrub_tree
 from run import is_success, MARKERS, FAIL_MARKERS, MILESTONE_MARKERS
 from gate_contract import M1_MARKERS, guest_expectation
 
@@ -234,6 +235,8 @@ def capture(phase: str, destination: str | None = None):
         save_json(staged / "suite.json", suite)
         save_json(staged / "guest-runs.json", runs)
 
+        # Publish without host paths (#713); the raw run directories stay local.
+        print(scrub_report(scrub_tree(staged)))
         _replace_archive(staged, destination)
     print(f"Captured {phase}: {len(suite['results'])} groups, {len(runs)} verified guest runs")
 

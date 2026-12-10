@@ -71,27 +71,32 @@ struct Runtime {
     restarts: u64,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     app_generations: [u64; 2],
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     compositor_commits: u64,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     compositor_sample_tick: u64,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
-    compositor_activity: [u64; 12],
+    compositor_activity: [u64; 13],
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     input_progress: [[u64; 2]; 2],
 }
@@ -118,27 +123,32 @@ static mut RUNTIME: Runtime = Runtime {
     restarts: 0,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     app_generations: [u64::MAX; 2],
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     compositor_commits: u64::MAX,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     compositor_sample_tick: u64::MAX,
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
-    compositor_activity: [u64::MAX; 12],
+    compositor_activity: [u64::MAX; 13],
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     input_progress: [[u64::MAX; 2]; 2],
 };
@@ -668,13 +678,14 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     runtime().presentation_retired = false;
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     {
         runtime().app_generations = [u64::MAX; 2];
         runtime().compositor_commits = u64::MAX;
         runtime().compositor_sample_tick = u64::MAX;
-        runtime().compositor_activity = [u64::MAX; 12];
+        runtime().compositor_activity = [u64::MAX; 13];
     }
     runtime().restarts = r
         .restarts
@@ -695,7 +706,8 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
     print_number(b"WINDOW:EXIT_STEP:", word(s, slot, 240));
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     if let Some(index) = APPS.iter().position(|candidate| *candidate == slot) {
         // Preserve the final complete app-reported snapshot in the serial
@@ -744,7 +756,8 @@ pub(super) fn observe_invalid_return(s: &State, slot: usize) {
 /// normal product profile omits them.
 #[cfg(any(
     feature = "native-window-session-probe",
-    feature = "native-session-route"
+    feature = "native-session-route",
+    feature = "session-xhci-hid"
 ))]
 fn snapshots(s: &State) {
     for (index, (slot, generation_at, prefix, fields)) in [
@@ -861,6 +874,8 @@ fn snapshots(s: &State) {
             word(s, COMP, 512),
             word(s, COMP, 520),
             word(s, COMP, 528),
+            // #589: observational leaf-retirement mask (bit per app leaf).
+            word(s, COMP, 536),
         ];
         let previous = *runtime();
         if previous.compositor_sample_tick == u64::MAX
@@ -889,6 +904,7 @@ fn snapshots(s: &State) {
                 (512, b"WINDOW:COMPOSITOR:BUTTONS:"),
                 (520, b"WINDOW:COMPOSITOR:SHELL:"),
                 (528, b"WINDOW:COMPOSITOR:SHELL_READY:"),
+                (536, b"WINDOW:COMPOSITOR:RETIRED:"),
             ] {
                 print_number(label, word(s, COMP, at));
             }
@@ -908,7 +924,8 @@ pub(super) fn poll(s: &mut State) {
         runtime().sample_tick = s.ticks;
         #[cfg(any(
             feature = "native-window-session-probe",
-            feature = "native-session-route"
+            feature = "native-session-route",
+            feature = "session-xhci-hid"
         ))]
         snapshots(s);
         if s.processes[INIT].status != Status::Dead {
@@ -946,7 +963,8 @@ pub(super) fn poll(s: &mut State) {
     }
     #[cfg(any(
         feature = "native-window-session-probe",
-        feature = "native-session-route"
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
     ))]
     {
         runtime().compositor_sample_tick = u64::MAX;

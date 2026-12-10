@@ -63,3 +63,22 @@ before distribution. The release packaging belongs to R after GOLF.
 and linked source tarballs, retrieved 2026-12-03;
 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), January 2004,
 §4. No supported-release or whole-firmware compliance is claimed.
+
+## Module-to-source update (2026-12-09)
+
+The [module-to-source map](j20-ovmf-source-map.json) parses both flash volumes
+of the exact image, including the tail the 7-Zip listing left open. It maps all
+128 modules to 126 edk2 `.inf` files by `FILE_GUID` and the `OvmfPkgX64.fdf`
+listing, with no unresolved GUID; method and limits are in
+[its verification record](../verification/j-ovmf-source-map-2026-12-09/README.md).
+The `TlsDxe` image carries the OpenSSL provider parameter
+`openssl-version` = `3.0.9`, which confirms the OpenSSL 3.0.9 finding above at
+the binary level for that module (`j-observed`).
+No brotli, oniguruma, mbedtls or libfdt module is present as a separate
+firmware file; whether any of them is statically linked into a module is
+not determined. Ubuntu's 36 active patches include 15 OpenSSL CVE backports
+in `OpensslLib`, a patch that removes the MbedTls include paths and one that
+disables brotli compression in host BaseTools.
+**Module completeness verdict: the module list is now
+determined; third-party licence completeness remains not yet determinable**
+until each module's linked library instances and the notices are reconciled.
