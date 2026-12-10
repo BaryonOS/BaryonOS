@@ -241,6 +241,11 @@ pub struct Refusals {
     /// for them or under them: over the decode budget (the image, its mask stream or its
     /// RGB copy, or the mask form), or invalid data.
     pub undecoded: u32,
+    /// Pages whose content was refused: a `/Contents` stream over the decode budget or
+    /// with invalid data, or a `/Contents` entry that is not a stream. Nothing of that
+    /// page's content is drawn (fail closed: a missing stream may drop a clip or an
+    /// overlay); counted once per render of the page.
+    pub contents: u32,
 }
 
 pub(crate) struct Renderer<'a> {
@@ -511,6 +516,10 @@ pub fn render_into<'a>(
         device.ctx.push_clip_rect(&crop_box);
     }
 
+    // Fork (limits): a refused page content draws nothing and is counted once.
+    if page.contents_refused() {
+        global.count(|r| r.contents += 1);
+    }
     interpret_page(page, &mut state, &mut device);
 
     if clip_crop_box {
@@ -883,5 +892,111 @@ mod fork_limit_tests {
         assert!(global.image_fits(u32::MAX, u32::MAX));
         assert_eq!(cache.take_refusals().sub_pixmaps, 1);
         assert_eq!(cache.take_refusals(), Refusals::default());
+    }
+
+    /// A one-page 10×10 PDF with the given `/Contents` value (none if empty); objects
+    /// from 4 on.
+    fn page_with_contents(contents: &str, objects: &[(u32, Vec<u8>)]) -> Pdf {
+        let contents = if contents.is_empty() {
+            String::new()
+        } else {
+            format!("/Contents {contents}")
+        };
+        let mut data = format!(
+            "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
+2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n\
+3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] {contents} >>\nendobj\n"
+        )
+        .into_bytes();
+        for (num, body) in objects {
+            data.extend(format!("{num} 0 obj\n").as_bytes());
+            data.extend(body);
+            data.extend(b"\nendobj\n");
+        }
+        data.extend(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
+        Pdf::new(data).unwrap()
+    }
+
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const NOTHING: [u8; 4] = [0, 0, 0, 0];
+
+    /// A content stream that fills the page red.
+    fn red_fill() -> Vec<u8> {
+        stream("", b"1 0 0 rg 0 0 10 10 re f")
+    }
+
+    /// A RunLength content stream that fills the page red and then decodes to one byte
+    /// past the 64 MiB filter cap with spaces, so the whole stream is refused.
+    fn red_fill_over_the_cap() -> Vec<u8> {
+        let ops = b"1 0 0 rg 0 0 10 10 re f ";
+        let mut data = vec![(ops.len() - 1) as u8];
+        data.extend(ops);
+        // Each [129, b' '] pair repeats a space 128 times; the ops push the total over.
+        data.extend([129, b' '].repeat(64 * 1024 * 1024 / 128));
+        data.push(128);
+        stream("/Filter /RunLengthDecode", &data)
+    }
+
+    fn contents_refused() -> Refusals {
+        Refusals {
+            contents: 1,
+            ..Refusals::default()
+        }
+    }
+
+    #[test]
+    fn a_content_stream_over_the_decode_cap_draws_nothing_and_is_counted() {
+        let doc = page_with_contents("4 0 R", &[(4, red_fill_over_the_cap())]);
+        assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()));
+        // The same page within the cap draws, refusing nothing.
+        let ok = page_with_contents("4 0 R", &[(4, red_fill())]);
+        assert_eq!(centre(&ok, 0), (RED, Refusals::default()));
+    }
+
+    #[test]
+    fn one_refused_stream_in_a_contents_array_refuses_the_whole_page() {
+        // First, middle and last: the valid streams around it are not drawn either.
+        for contents in [
+            "[4 0 R 5 0 R 6 0 R]",
+            "[5 0 R 4 0 R 6 0 R]",
+            "[5 0 R 6 0 R 4 0 R]",
+        ] {
+            let doc = page_with_contents(
+                contents,
+                &[
+                    (4, red_fill_over_the_cap()),
+                    (5, red_fill()),
+                    (6, red_fill()),
+                ],
+            );
+            assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()), "{contents}");
+        }
+    }
+
+    #[test]
+    fn a_contents_array_element_that_is_not_a_stream_refuses_the_whole_page() {
+        for contents in ["[4 0 R 7]", "[4 0 R 9 0 R]", "[4 0 R 5 0 R]"] {
+            // 9 0 R does not exist; 5 0 R is a dictionary, not a stream.
+            let doc = page_with_contents(
+                contents,
+                &[(4, red_fill()), (5, b"<< /Type /Foo >>".to_vec())],
+            );
+            assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()), "{contents}");
+        }
+    }
+
+    #[test]
+    fn a_valid_multi_stream_page_and_a_page_without_contents_are_unchanged() {
+        let doc = page_with_contents(
+            "[4 0 R 5 0 R]",
+            &[
+                (4, stream("", b"1 0 0 rg")),
+                (5, stream("", b"0 0 10 10 re f")),
+            ],
+        );
+        assert_eq!(centre(&doc, 0), (RED, Refusals::default()));
+        // An absent /Contents is an empty page, as upstream: nothing refused.
+        let empty = page_with_contents("", &[]);
+        assert_eq!(rendered(&empty, 0).1, Refusals::default());
     }
 }

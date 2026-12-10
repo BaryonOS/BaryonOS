@@ -185,7 +185,8 @@ pub struct Page<'a> {
     media_box: Rect,
     crop_box: Rect,
     rotation: Rotation,
-    page_streams: OnceLock<Option<Box<[u8]>>>,
+    // Fork (limits): the decoded content, and whether `/Contents` was refused.
+    page_streams: OnceLock<(Option<Box<[u8]>>, bool)>,
     resources: Resources<'a>,
     ctx: ReaderContext<'a>,
 }
@@ -245,34 +246,56 @@ impl<'a> Page<'a> {
     }
 
     /// Return the decoded content stream of the page.
+    ///
+    /// Fork (limits): `None` when the page content was refused; see
+    /// [`Page::contents_refused`].
     pub fn page_stream(&self) -> Option<&[u8]> {
-        let convert_single = |s: Stream<'_>| {
-            let data = s.decoded_data().ok()?;
-            Some(data.into_owned())
-        };
+        self.page_streams().0.as_deref()
+    }
 
-        self.page_streams
-            .get_or_init(|| {
-                if let Some(stream) = self.inner.get::<Stream<'_>>(CONTENTS) {
-                    convert_single(stream)
-                } else if let Some(array) = self.inner.get::<Array<'_>>(CONTENTS) {
-                    let streams = array.filter_iter::<Stream<'_>>().flat_map(convert_single);
+    /// Fork (limits): whether the page content was refused: a `/Contents` stream that did
+    /// not decode (over the filter output cap, or invalid data), an array element that is
+    /// not a stream, or a `/Contents` value that is neither a stream nor an array. A
+    /// refused page has no content at all, never the streams that remain (fail closed: a
+    /// dropped stream may hold a clip, a `Q` or an opaque overlay).
+    pub fn contents_refused(&self) -> bool {
+        self.page_streams().1
+    }
 
-                    let mut collected = vec![];
+    fn page_streams(&self) -> &(Option<Box<[u8]>>, bool) {
+        let convert_single = |s: Stream<'_>| Some(s.decoded_data().ok()?.into_owned());
 
-                    for stream in streams {
-                        collected.extend(stream);
-                        // Streams must have at least one whitespace in-between.
-                        collected.push(b' ');
-                    }
+        self.page_streams.get_or_init(|| {
+            let decoded = if !self.inner.contains_key(CONTENTS) {
+                // An absent `/Contents` is an empty page, as upstream.
+                return (None, false);
+            } else if let Some(stream) = self.inner.get::<Stream<'_>>(CONTENTS) {
+                convert_single(stream)
+            } else if let Some(array) = self.inner.get::<Array<'_>>(CONTENTS) {
+                let mut collected = vec![];
+                let mut streams = 0;
 
-                    Some(collected)
-                } else {
-                    None
+                for stream in array.filter_iter::<Stream<'_>>() {
+                    let Some(data) = convert_single(stream) else {
+                        return (None, true);
+                    };
+                    collected.extend(data);
+                    // Streams must have at least one whitespace in-between.
+                    collected.push(b' ');
+                    streams += 1;
                 }
-                .map(Vec::into_boxed_slice)
-            })
-            .as_deref()
+
+                // `filter_iter` skips elements that are not streams; any skipped one refuses.
+                (streams == array.raw_iter().count()).then_some(collected)
+            } else {
+                None
+            };
+
+            match decoded {
+                Some(data) => (Some(data.into_boxed_slice()), false),
+                None => (None, true),
+            }
+        })
     }
 
     /// Get the resources of the page.
