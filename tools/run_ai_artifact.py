@@ -126,7 +126,7 @@ WEIGHTS_SCOPE = ("Opt-in native-ai-artifact-weights TEST profile (L01 R4c): a se
                  "artifact (no model bytes) through it; generation 1 carries one flipped bit, is read and hashed "
                  "in ring 3, rejected and never mapped; generation 2 verifies against the build-time host SHA-256 "
                  "reference, maps read-only/NX into the holder, is scanned including the zero tail, unmapped, "
-                 "released, zeroed and returned to the pool. Evidence limits: QEMU TCG qemu64, one CPU, 1,536 MiB; "
+                 "released, zeroed and returned to the pool. The zero proof (every word read back) is reported by the kernel itself. Evidence limits: QEMU TCG qemu64, one CPU, 1,536 MiB; "
                  "no physical hardware, SMP, sleep/wake, performance, real-model or inference claim.")
 
 

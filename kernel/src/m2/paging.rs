@@ -1514,7 +1514,9 @@ pub fn audit_weight_tables(
     }
 }
 /// Drop the leaves recorded by `build_weight_tables` (weight pool) and free
-/// its tables (general pool). Only valid with zero links.
+/// its tables (general pool). Only valid with zero links. Single-CPU profile
+/// only: the kernel-CR3 flush (K-2) is local, so an SMP caller must first
+/// complete a shootdown round before any frame is released.
 #[cfg(feature = "native-ai-artifact-weights")]
 pub fn free_weight_tables(
     frames: &mut Frames<FRAME_COUNT>,
