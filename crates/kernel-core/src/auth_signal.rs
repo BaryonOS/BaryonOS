@@ -16,8 +16,12 @@
 pub const NOT_AUTHENTICATED: i64 = -28;
 /// Malformed call (unknown kind, wrong epoch or a non-zero unused argument).
 pub const INVALID: i64 = -22;
-/// Epoch query from a caller that is neither AUTH nor the Key Service.
+/// Any 0x93 kind from a caller that is not that kind's principal (K review
+/// c7582124142 (2)); [`NOT_AUTHENTICATED`] is reserved for the gates.
 pub const NOT_PRINCIPAL: i64 = -1;
+/// Epoch ceiling: QUERY returns the epoch as `i64`, so it never passes
+/// `i64::MAX`. At the ceiling E1/E2 fail closed with [`INVALID`].
+pub const EPOCH_CEILING: u64 = i64::MAX as u64;
 /// The fixed window-session roles occupy slots 0..FIXED_ROLES (K slot map,
 /// #614 c7581743490).
 pub const FIXED_ROLES: usize = 8;
@@ -114,12 +118,19 @@ impl AuthSignal {
     }
 
     /// Kernel teardown path (exit, fault, kill, restart): unbinds the role and
-    /// drops its unconsumed latch.
-    pub fn retired(&mut self, slot: usize) {
+    /// drops its unconsumed latch. An AUTH retire between T5f-1 and T5f-2 acts
+    /// as LOCK (K review c7582124142 (1)) and returns `true`, so the caller
+    /// revokes the post-wake read-only grant in the same KERNEL hold.
+    pub fn retired(&mut self, slot: usize) -> bool {
         if let Some(i) = self.index(slot) {
             self.principals[i] = None;
+            if slot == self.auth_slot && self.e1 == Latch::Consumed && self.e2 != Latch::Consumed {
+                self.lock();
+                return true;
+            }
             self.retire_latch(slot);
         }
+        false
     }
 
     fn retire_latch(&mut self, slot: usize) {
@@ -130,9 +141,10 @@ impl AuthSignal {
         }
     }
 
-    /// The 0x92 LOCK path, after a granted LOCK: epoch + 1, every latch gone.
+    /// The 0x92 LOCK path, after a granted LOCK: epoch + 1 (held at
+    /// [`EPOCH_CEILING`]), every latch gone.
     pub fn lock(&mut self) {
-        self.epoch = self.epoch.saturating_add(1);
+        self.epoch = self.epoch.saturating_add(1).min(EPOCH_CEILING);
         self.e1 = Latch::Empty;
         self.e2 = Latch::Empty;
     }
@@ -154,10 +166,10 @@ impl AuthSignal {
         match (kind, principal) {
             (QUERY, true) => return self.epoch as i64,
             (QUERY, false) => return NOT_PRINCIPAL,
-            (_, false) => return NOT_AUTHENTICATED,
+            (_, false) => return NOT_PRINCIPAL,
             _ => {}
         }
-        if a[1] != self.epoch {
+        if a[1] != self.epoch || self.epoch >= EPOCH_CEILING {
             return INVALID;
         }
         let latch = if kind == E1 {
@@ -165,9 +177,10 @@ impl AuthSignal {
         } else {
             &mut self.e2
         };
-        // One per epoch: a repeat (pending, expired or consumed) returns the
-        // first result and changes nothing, so the return is no oracle.
-        if *latch == Latch::Empty {
+        // An empty or expired latch (re)arms; a valid pending or consumed one
+        // stays as it is (no expiry refresh, no second consume). The return is
+        // 0 either way, so it is no oracle (K review c7582124142 (a)).
+        if *latch == Latch::Empty || matches!(*latch, Latch::Set { .. } if !latch.valid(now)) {
             *latch = Latch::Set { at: now };
         }
         0
@@ -267,14 +280,14 @@ mod tests {
         for c in others {
             // Epoch value does not change the answer (no epoch oracle).
             for epoch in [0, 1, 2] {
-                assert_eq!(s.signal(c, call(E1, epoch), 0), NOT_AUTHENTICATED);
+                assert_eq!(s.signal(c, call(E1, epoch), 0), NOT_PRINCIPAL);
             }
             assert_eq!(s, before);
         }
         assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
         assert_eq!(s, before);
         // AUTH cannot set UNLOCK READY either.
-        assert_eq!(s.signal(AUTH, call(E2, 1), 0), NOT_AUTHENTICATED);
+        assert_eq!(s.signal(AUTH, call(E2, 1), 0), NOT_PRINCIPAL);
         assert_eq!(s, before);
     }
 
@@ -308,21 +321,79 @@ mod tests {
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
         assert_eq!(s, after);
         assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
-        // An AUTH restart does not re-open a consumed epoch either.
-        s.retired(AUTH_SLOT);
-        s.launched(AUTH_SLOT, AUTH_PID + 1);
-        let fresh = Caller {
-            pid: AUTH_PID + 1,
-            ..AUTH
-        };
-        assert_eq!(s.signal(fresh, call(E1, 1), 0), 0);
-        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
         // T5f-2 likewise.
         assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
         assert_eq!(s.t5f2(0), 0);
         let done = s;
         assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
         assert_eq!(s, done);
+        // After T5f-2, an AUTH restart changes no latch and no epoch.
+        assert!(!s.retired(AUTH_SLOT));
+        s.launched(AUTH_SLOT, AUTH_PID + 1);
+        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.signal(KEY, call(QUERY, 0), 0), 1);
+    }
+
+    #[test]
+    fn auth_retire_between_t5f1_and_t5f2_acts_as_lock() {
+        let mut s = booted();
+        assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
+        assert_eq!(s.t5f1(0), 0);
+        assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
+        assert!(
+            s.retired(AUTH_SLOT),
+            "the caller must revoke the T5f-1 grant"
+        );
+        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.signal(KEY, call(QUERY, 0), 0), 2);
+        // The consumed epoch is gone: the fresh AUTH instance runs a new chain.
+        s.launched(AUTH_SLOT, AUTH_PID + 1);
+        let fresh = Caller {
+            pid: AUTH_PID + 1,
+            ..AUTH
+        };
+        assert_eq!(s.signal(fresh, call(E1, 1), 0), INVALID);
+        assert_eq!(s.signal(fresh, call(E1, 2), 0), 0);
+        assert_eq!(s.t5f1(0), 0);
+        assert_eq!(s.signal(KEY, call(E2, 2), 0), 0);
+        assert_eq!(s.t5f2(0), 0);
+        // Before T5f-1 or for KEY, a retire is no lock.
+        let mut s = booted();
+        assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
+        assert!(!s.retired(AUTH_SLOT));
+        assert!(!s.retired(KEY_SLOT));
+        assert_eq!(s.epoch, 1);
+    }
+
+    #[test]
+    fn expired_latch_rearms_but_a_valid_one_does_not_refresh() {
+        let mut s = booted();
+        assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
+        assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
+        let late = EXPIRY_TICKS + 10;
+        assert_eq!(s.t5f1(late), NOT_AUTHENTICATED);
+        assert_eq!(s.signal(AUTH, call(E1, 1), late), 0);
+        assert_eq!(s.t5f1(late + 1), 0);
+        assert_eq!(s.t5f2(late + 1), NOT_AUTHENTICATED);
+        assert_eq!(s.signal(KEY, call(E2, 1), late), 0);
+        assert_eq!(s.t5f2(late + 1), 0);
+    }
+
+    #[test]
+    fn epoch_ceiling_fails_closed() {
+        let mut s = booted();
+        s.epoch = EPOCH_CEILING - 1;
+        s.lock();
+        assert_eq!(s.epoch, EPOCH_CEILING);
+        s.lock();
+        assert_eq!(s.epoch, EPOCH_CEILING, "LOCK holds at the ceiling");
+        assert_eq!(s.signal(AUTH, call(QUERY, 0), 0), i64::MAX);
+        let before = s;
+        assert_eq!(s.signal(AUTH, call(E1, EPOCH_CEILING), 0), INVALID);
+        assert_eq!(s.signal(KEY, call(E2, EPOCH_CEILING), 0), INVALID);
+        assert_eq!(s, before);
+        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
     }
 
     #[test]
@@ -366,7 +437,7 @@ mod tests {
         let before = s;
         assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
         // The dead instance's pid no longer counts, even with the right slot.
-        assert_eq!(s.signal(AUTH, call(E1, 1), 0), NOT_AUTHENTICATED);
+        assert_eq!(s.signal(AUTH, call(E1, 1), 0), NOT_PRINCIPAL);
         assert_eq!(s.signal(AUTH, call(QUERY, 0), 0), NOT_PRINCIPAL);
         assert_eq!(s, before);
         // Restart in place (launch without a seen exit) drops the latch too.
@@ -374,7 +445,7 @@ mod tests {
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
         s.launched(AUTH_SLOT, AUTH_PID + 1);
         assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
-        assert_eq!(s.signal(AUTH, call(E1, 1), 0), NOT_AUTHENTICATED);
+        assert_eq!(s.signal(AUTH, call(E1, 1), 0), NOT_PRINCIPAL);
         // Key Service exit drops UNLOCK READY the same way.
         let mut s = booted();
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
@@ -476,7 +547,7 @@ mod tests {
         // Unlaunched roles have no principal at all.
         let mut empty = AuthSignal::new(AUTH_SLOT);
         assert_eq!(empty.signal(AUTH, call(QUERY, 0), 0), NOT_PRINCIPAL);
-        assert_eq!(empty.signal(AUTH, call(E1, 1), 0), NOT_AUTHENTICATED);
+        assert_eq!(empty.signal(AUTH, call(E1, 1), 0), NOT_PRINCIPAL);
     }
 
     #[test]
@@ -494,7 +565,7 @@ mod tests {
             live: true,
         };
         assert_eq!(s.signal(at_net, call(QUERY, 0), 0), NOT_PRINCIPAL);
-        assert_eq!(s.signal(at_net, call(E1, 1), 0), NOT_AUTHENTICATED);
+        assert_eq!(s.signal(at_net, call(E1, 1), 0), NOT_PRINCIPAL);
         s.launched(net, AUTH_PID + 1);
         let auth = Caller {
             slot: net,

@@ -1998,7 +1998,9 @@ impl State {
         debug_assert!(lock::kernel_held(), "K-1: mutation without KERNEL");
         // KL6: an exited, killed or restarted principal never leaves a latch.
         #[cfg(feature = "native-auth-signal")]
-        self.auth.retired(slot);
+        // An AUTH retire between T5f-1 and T5f-2 acts as LOCK; the post-wake
+        // grant it reports is revoked here once that grant site exists.
+        let _revoke_t5f1_grant = self.auth.retired(slot);
         #[cfg(feature = "native-smp-m3")]
         if self.processes[slot].quarantined {
             return;
