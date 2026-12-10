@@ -27,6 +27,8 @@ struct ImageDecoder<'a, 'b> {
     target_dimension: Option<(u32, u32)>,
     color_key_mask: Option<SmallVec<[u16; 4]>>,
     decoded_color_key_mask: Option<LumaData>,
+    // Fork (limits): a mask stream was present but did not decode.
+    mask_refused: bool,
 }
 
 impl<'a, 'b> ImageDecoder<'a, 'b> {
@@ -40,12 +42,19 @@ impl<'a, 'b> ImageDecoder<'a, 'b> {
             target_dimension,
             color_key_mask,
             decoded_color_key_mask: None,
+            mask_refused: false,
         })
     }
 
     fn decode(mut self) -> Option<DecodedImage> {
         let mut image = self.decode_image()?;
         let alpha = self.decode_alpha(&mut image);
+        // Fork (limits): fail closed. A mask may hide or redact content, so an image whose
+        // mask stream is over the decode budget (or otherwise does not decode) is not drawn,
+        // never drawn without its mask.
+        if self.mask_refused {
+            return None;
+        }
 
         Some(DecodedImage { image, alpha })
     }
@@ -216,9 +225,12 @@ impl<'a, 'b> ImageDecoder<'a, 'b> {
             .get::<Stream<'_>>(SMASK)
             .or_else(|| dict.get::<Stream<'_>>(MASK))
         {
-            let obj = ImageXObject::new_mask(&s_mask, &self.obj.warning_sink, &self.obj.cache)?;
+            let luma = ImageXObject::new_mask(&s_mask, &self.obj.warning_sink, &self.obj.cache)
+                .and_then(|obj| decode_mask(&obj, self.target_dimension))
+                .map(|decoded| decoded.luma);
+            self.mask_refused = luma.is_none();
 
-            decode_mask(&obj, self.target_dimension).map(|decoded| decoded.luma)
+            luma
         } else if self.color_key_mask.is_some() {
             self.decoded_color_key_mask
                 .take()

@@ -464,11 +464,16 @@ impl Renderer<'_> {
     }
 
     // Fork (limits): reserve an image working buffer, with the 2-pixel border on each side
-    // that a Type3 glyph image gets (see the padding in `prepare_image`).
+    // that a Type3 glyph image gets (see the padding in `prepare_image`). An axis that does
+    // not fit the pixmap's `u16` size is refused and counted like an image over the budget.
     fn reserve_image(&self, width: u32, height: u32) -> bool {
         let pad = if self.in_type3_glyph { 4 } else { 0 };
-        self.global
-            .image_fits(width.saturating_add(pad), height.saturating_add(pad))
+        let (width, height) = (width.saturating_add(pad), height.saturating_add(pad));
+        if width > u32::from(u16::MAX) || height > u32::from(u16::MAX) {
+            self.global.count(|r| r.images += 1);
+            return false;
+        }
+        self.global.image_fits(width, height)
     }
 
     fn draw_pixmap(&mut self, pixmap: Arc<Pixmap>, quality: ImageQuality, transform: Affine) {

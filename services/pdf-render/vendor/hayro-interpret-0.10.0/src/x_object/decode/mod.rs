@@ -101,6 +101,15 @@ fn decode_context<'a>(
         .map(|a| a.iter::<(f32, f32)>().collect::<SmallVec<_>>())
         .unwrap_or(color_space.default_decode_arr(bits_per_component as f32));
 
+    // Fork (limits): the sample decoders below allocate `width`×`height`×components
+    // samples from the dictionary size, also for raw or Flate streams that no codec
+    // checked, and pad missing data. Refuse before that, against the same budget as the
+    // codecs (`hayro_syntax::decode_fits`): one byte per sample, two for 16-bit samples.
+    if !hayro_syntax::decode_fits(width, height, u32::from(color_space.num_components())) {
+        (obj.warning_sink)(InterpreterWarning::ImageDecodeFailure);
+        return None;
+    }
+
     Some(DecodeContext {
         decoded,
         width,

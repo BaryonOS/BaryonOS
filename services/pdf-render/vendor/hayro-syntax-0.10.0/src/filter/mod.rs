@@ -33,8 +33,8 @@ pub(crate) fn output_fits(have: usize, more: usize) -> bool {
 /// Fork (limits): whether a decoded image of `width`×`height`×`channels` bytes fits the
 /// decode budget. Called with the dimensions from the codec header, before the decoder
 /// allocates; `checked_mul` in `u64`, so an absurd header is refused, never wrapped.
-#[cfg_attr(not(feature = "images"), allow(dead_code))]
-pub(crate) fn decode_fits(width: u32, height: u32, channels: u32) -> bool {
+/// Public for hayro-interpret, which checks its sample expansion against the same budget.
+pub fn decode_fits(width: u32, height: u32, channels: u32) -> bool {
     let fits = u64::from(width)
         .checked_mul(u64::from(height))
         .and_then(|pixels| pixels.checked_mul(u64::from(channels)))

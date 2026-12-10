@@ -1,0 +1,160 @@
+//! Image limits of the Hayro fork, end to end through `render_page` (#1064 review).
+//! An integration test so the counting allocator stays outside the
+//! `forbid(unsafe_code)` library crate.
+
+use pdf_render::hayro::hayro_interpret::InterpreterSettings;
+use pdf_render::hayro::hayro_syntax::Pdf;
+use pdf_render::hayro::{PixmapSettings, Refusals, RenderCache};
+use pdf_render::render_page;
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+
+/// Records the largest single allocation per thread, so parallel tests do not mix.
+struct Largest;
+
+std::thread_local! {
+    static LARGEST: Cell<usize> = const { Cell::new(0) };
+}
+
+// SAFETY: every call forwards to `System` with the caller's layout unchanged; the
+// thread-local is a `const`-initialised `Cell<usize>`, which neither allocates nor
+// registers a destructor, so recording it cannot re-enter the allocator.
+unsafe impl GlobalAlloc for Largest {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        LARGEST.with(|l| l.set(l.get().max(layout.size())));
+        // SAFETY: the caller upholds `GlobalAlloc::alloc`'s contract for `layout`.
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        LARGEST.with(|l| l.set(l.get().max(layout.size())));
+        // SAFETY: as above, for `alloc_zeroed`.
+        unsafe { System.alloc_zeroed(layout) }
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: `ptr` was allocated by `System` with `layout` (all paths above forward).
+        unsafe { System.dealloc(ptr, layout) }
+    }
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        LARGEST.with(|l| l.set(l.get().max(new_size)));
+        // SAFETY: `ptr` came from `System` with `layout`; the caller upholds `realloc`'s contract.
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Largest = Largest;
+
+const MIB: usize = 1024 * 1024;
+
+/// A 10×10 page that draws `/Im1` with `cm`, plus the given extra objects (from 5 on).
+fn pdf(cm: &str, image: (&str, &[u8]), extra: &[(&str, &[u8])]) -> Pdf {
+    let content = format!("q {cm} cm /Im1 Do Q");
+    let mut objects: Vec<(String, Vec<u8>)> = vec![
+        ("<< /Type /Catalog /Pages 2 0 R >>".into(), vec![]),
+        ("<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(), vec![]),
+        (
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Contents 4 0 R \
+             /Resources << /XObject << /Im1 5 0 R >> >> >>"
+                .into(),
+            vec![],
+        ),
+        (String::new(), content.into_bytes()),
+        (image.0.into(), image.1.to_vec()),
+    ];
+    for (dict, data) in extra {
+        objects.push(((*dict).into(), data.to_vec()));
+    }
+    let mut out = b"%PDF-1.7\n".to_vec();
+    for (index, (dict, data)) in objects.iter().enumerate() {
+        out.extend(format!("{} 0 obj\n", index + 1).bytes());
+        if index >= 3 {
+            let dict = dict.strip_suffix(">>").unwrap_or("<<");
+            out.extend(format!("{dict} /Length {} >>\nstream\n", data.len()).bytes());
+            out.extend(data);
+            out.extend(b"\nendstream\nendobj\n");
+        } else {
+            out.extend(format!("{dict}\nendobj\n").bytes());
+        }
+    }
+    out.extend(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
+    Pdf::new(out).unwrap()
+}
+
+/// Render at scale 1 and return the centre pixel's alpha, the refusals and the largest
+/// single allocation made while rendering.
+fn render(pdf: &Pdf) -> (u8, Refusals, usize) {
+    let pages = pdf.pages();
+    let cache = RenderCache::new();
+    LARGEST.with(|l| l.set(0));
+    let (pixmap, refusals) = render_page(
+        &pages[0],
+        &cache,
+        &InterpreterSettings::default(),
+        &PixmapSettings::default(),
+    )
+    .unwrap();
+    let largest = LARGEST.with(Cell::get);
+    (pixmap.data()[5 * 10 + 5].a, refusals, largest)
+}
+
+const BLACK_GREY: &str = "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 \
+                          /ColorSpace /DeviceGray /BitsPerComponent 8 >>";
+
+#[test]
+fn an_image_whose_mask_is_over_the_budget_is_not_drawn_without_it() {
+    // Control: the same black pixel without a mask is drawn opaque.
+    let (alpha, _, _) = render(&pdf("10 0 0 10 0 0", (BLACK_GREY, &[0]), &[]));
+    assert_eq!(alpha, 255);
+    // An all-zero (fully transparent) 1×1 soft mask whose RunLength stream decodes past
+    // the 64 MiB filter cap: the mask is refused, so the image must not appear.
+    let masked = BLACK_GREY.replace(">>", "/SMask 6 0 R >>");
+    let mut bomb = [129_u8, 0].repeat(64 * 8192 + 1);
+    bomb.push(128);
+    let mask = "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 \
+                /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /RunLengthDecode >>";
+    let (alpha, _, _) = render(&pdf("10 0 0 10 0 0", (&masked, &[0]), &[(mask, &bomb)]));
+    assert_eq!(alpha, 0, "image drawn without its refused mask");
+}
+
+#[test]
+fn packed_samples_are_bounded_before_they_are_expanded() {
+    // A 1-bit 32768×4096 raw image from one byte of data: its 8-bit expansion would be
+    // 128 MiB. It is refused before that allocation.
+    let image = "<< /Type /XObject /Subtype /Image /Width 32768 /Height 4096 \
+                 /ColorSpace /DeviceGray /BitsPerComponent 1 >>";
+    let (alpha, _, largest) = render(&pdf("10 0 0 10 0 0", (image, &[0]), &[]));
+    assert!(largest < 64 * MIB, "largest allocation {largest} bytes");
+    assert_eq!(alpha, 0);
+    // Just within the budget (one byte per sample, 64 MiB) the image still decodes.
+    let image = "<< /Type /XObject /Subtype /Image /Width 16384 /Height 4096 \
+                 /ColorSpace /DeviceGray /BitsPerComponent 1 >>";
+    let (alpha, _, largest) = render(&pdf("10 0 0 10 0 0", (image, &[0]), &[]));
+    assert_eq!(alpha, 255);
+    assert!(largest <= 64 * MIB, "largest allocation {largest} bytes");
+}
+
+#[test]
+fn an_image_axis_beyond_u16_is_refused_and_counted() {
+    // 65536×1 at native scale: within the pixel budget, but the pixmap's u16 width would
+    // wrap to 0. Refused and counted; 65535 still fits.
+    let wide = |width: usize| {
+        let dict = format!(
+            "<< /Type /XObject /Subtype /Image /Width {width} /Height 1 \
+             /ColorSpace /DeviceGray /BitsPerComponent 8 >>"
+        );
+        render(&pdf(
+            &format!("{width} 0 0 1 0 0"),
+            (&dict, &vec![0; width]),
+            &[],
+        ))
+        .1
+    };
+    assert_eq!(
+        wide(65536),
+        Refusals {
+            images: 1,
+            sub_pixmaps: 0
+        }
+    );
+    assert_eq!(wide(65535), Refusals::default());
+}

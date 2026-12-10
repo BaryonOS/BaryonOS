@@ -55,7 +55,7 @@
     },
     "src/image.rs": {
      "upstream_sha256": "5aeb508084a9c3343aa2992f0c87bc615e0af3c9c872b76fa0a8b929460e0b4f",
-     "local_sha256": "e06cadb616453b6a42073c42060ca2969fa4a2e9cad94e976b7e238c0f60b0f4"
+     "local_sha256": "45b36d722244af1cb171fdd69ef926dfa86f40a3ac5e68ae4f46726e6aabf589"
     },
     "src/lib.rs": {
      "upstream_sha256": "53ff66343c3f76e199c5886399d6f2a73c882611b8da2939584fab8f22811fdd",
@@ -296,7 +296,7 @@
     },
     "src/x_object/decode/image.rs": {
      "upstream_sha256": "6998161da4a224c8fa284e20d0f8be1d0a3aa8f2525b5b878a8874e35657da29",
-     "local_sha256": "21b64a9097dab99611a38200c3a7ae4b35db5dbf39fd310679a3432621d3744c"
+     "local_sha256": "fba9b221d49d8c485d0e82622cce69270d97bba74521e5d9d45dcae7c3f64e49"
     },
     "src/x_object/decode/mask.rs": {
      "upstream_sha256": "eadfab9c1699a0d9221b92f4ebb3ba53d448c8cca55ca7e541e89b2daf86adc0",
@@ -304,7 +304,7 @@
     },
     "src/x_object/decode/mod.rs": {
      "upstream_sha256": "c3b02a04161ec2ff0b461254d41930827e5aa4d74bc58c4f5c20638f1588c97f",
-     "local_sha256": "8ff1b82a2c4cf825baad5a6db7c25c50d6c065e75c64133314c900aa39e5fde0"
+     "local_sha256": "d629e2bb4b337e84b4d4e666d00340be08288ba380b8fd501af94a4ce1b46752"
     },
     "src/x_object/form.rs": {
      "upstream_sha256": "a0bf4907ee3ffe99d685c4d1693117e732a924d868738d277102195e9775ad9b",
@@ -634,7 +634,7 @@
     },
     "src/filter/mod.rs": {
      "upstream_sha256": "bd9ff9e3908808e648b9d3b6f08498ab9d857b1fae3219c0b07d6f940e037d7f",
-     "local_sha256": "8756e85ae01f387df70438ddf69f63ca4812a54e1433599bbeae53eeaac92d95"
+     "local_sha256": "c4ad7ef57989a7e5e6cec95efb4cd7e9f747dc6005e34f1b96e1e81a35f587cb"
     },
     "src/filter/png/mod.rs": {
      "upstream_sha256": "75dde26b7a395dde8dfe8e31fa0fe620b5a5950bc31201f382c48b4d51dfc45b",
@@ -751,5 +751,5 @@
    }
   }
  },
- "fork_patch_sha256": "f579bc514f37736eaf5ff61721a3945dd30458ee51d2586cfdc51cac182b3285"
+ "fork_patch_sha256": "83e412aa9dad5ab45adcefd7911951eba4f9ac3c59a4a4ea196ef1680d65c990"
 }
