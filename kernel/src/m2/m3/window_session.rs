@@ -1058,6 +1058,9 @@ pub(super) fn poll(s: &mut State) {
 pub(super) fn poll(s: &mut State) {
     keyring::broker_tick(s);
     m5::broker_tick(s);
+    // As in the non-probe poll: with LOCK compiled in, a 0x92 must latch here too.
+    #[cfg(feature = "native-system-lock")]
+    system::latch();
     require(!s.unexpected && s.ticks < 2_000, b"HID_TIMEOUT_OR_EVENT");
     require(
         s.processes[..8].iter().all(|p| p.status != Status::Dead),
