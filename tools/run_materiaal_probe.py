@@ -48,7 +48,7 @@ PHASES = {"normal": ("ready", "editor", "dirty", "saved", "list", "reopened"),
           "recover": ("ready", "reopened", "readonly"),
           "delete": ("ready", "deleted"),
           "undelete": ("ready", "deleted", "restored"),
-          "purge": ("ready", "deleted", "confirm", "purged", "editor", "dirty", "saved")}
+          "purge": ("ready", "deleted", "confirm", "purged", "editor", "dirty", "saved", "list", "reopened")}
 TEXT = b"nieuw os werkt"
 TEXT_SUM = volume.fnv(TEXT)
 U64_MAX = (1 << 64) - 1
@@ -336,7 +336,9 @@ def fr_o03_keys(case: str) -> tuple[tuple[str, tuple[tuple[str, ...], ...]], ...
     return (("deleted", open_deleted), ("confirm", (("shift", "delete"),)), ("purged", (("tab",), ("ret",))),
             ("editor", (("esc",), ("tab",), ("ret",))),
             ("dirty", tuple(("spc" if c == " " else c,) for c in TEXT.decode())),
-            ("saved", (("ctrl", "s"),)))
+            ("saved", (("ctrl", "s"),)),
+            # The kernel stop barrier needs saved -> list -> reopened, as in keyboard.
+            ("list", (("esc",),)), ("reopened", (("tab",),) * 4 + (("ret",),)))
 
 
 

@@ -55,6 +55,18 @@ impl Gate {
                 && f.draft_sum == self.sum
                 && f.f12 > self.f12;
         }
+        // FR-O03 delete/undelete never save: a clean list (1) or Recently
+        // deleted (8) view with no save ACK, then a later F12 press. A normal
+        // chain always has a save ACK before its F12, so it cannot take this.
+        if self.phase == 0
+            && !recovery
+            && f.save_acks == 0
+            && f.dirty == 0
+            && matches!(f.screen, 1 | 8)
+            && f.f12 > 0
+        {
+            return true;
+        }
         if f.generation <= self.generation || f.dirty != 0 {
             return false;
         }
@@ -121,6 +133,23 @@ mod tests {
             object: 8,
             ..Frame::default()
         }
+    }
+    #[test]
+    fn unsaved_view_stops_only_clean_after_f12_outside_recovery() {
+        let view = |screen, dirty, save_acks, f12| Frame {
+            generation: 3,
+            screen,
+            dirty,
+            save_acks,
+            f12,
+            ..Frame::default()
+        };
+        assert!(Gate::new().observe(view(8, 0, 0, 1), false, 14, 42));
+        assert!(Gate::new().observe(view(1, 0, 0, 1), false, 14, 42));
+        for f in [view(8, 0, 0, 0), view(8, 1, 0, 1), view(8, 0, 1, 1), view(2, 0, 0, 1), view(9, 0, 0, 1)] {
+            assert!(!Gate::new().observe(f, false, 14, 42));
+        }
+        assert!(!Gate::new().observe(view(1, 0, 0, 1), true, 14, 42));
     }
     #[test]
     fn save_alone_and_more_keys_cannot_stop() {
