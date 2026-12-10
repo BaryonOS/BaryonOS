@@ -264,3 +264,55 @@ fn retired_leaf_keeps_keyboard_move_and_window_menu_without_key_delivery() {
         assert_eq!(scene.focused, dead);
     }
 }
+
+/// A locked scene on `Page::Unlocking` after retiring `dead` leaves.
+fn unlocking(dead: &[usize]) -> Scene {
+    use nieuw_os_window_session::shell::Page;
+    use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    for &leaf in dead {
+        scene.retire_leaf(leaf, &mut damage).unwrap();
+    }
+    scene.shell.lock();
+    for _ in 0..3 {
+        scene.shell.key(
+            KeyboardEvent {
+                key: PhysicalKey::Enter,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers::default(),
+            },
+            scene.width,
+            scene.height,
+            scene.scale,
+        );
+    }
+    assert_eq!(scene.shell.page(), Page::Unlocking);
+    scene
+}
+
+#[test]
+fn unlock_after_retirement_waits_only_for_live_leaves_and_damage() {
+    use nieuw_os_window_session::shell::Page;
+    for dead in 0..2 {
+        let mut scene = unlocking(&[dead]);
+        let mut frames = [Some(1), Some(1)];
+        frames[dead] = None;
+        // Undrained damage and an incomplete live leaf still hold the cover.
+        assert!(!scene.finish_unlock(true, frames));
+        for live in [None, Some(0)] {
+            let mut incomplete = frames;
+            incomplete[1 - dead] = live;
+            assert!(!scene.finish_unlock(false, incomplete));
+        }
+        assert_eq!(scene.shell.page(), Page::Unlocking);
+        // The retired fallback never completes a frame; it must not block.
+        assert!(scene.finish_unlock(false, frames));
+        assert_eq!(scene.shell.page(), Page::Desktop);
+    }
+    // Both retired: only the compositor-drawn fallbacks remain.
+    let mut scene = unlocking(&[0, 1]);
+    assert!(!scene.finish_unlock(true, [None, None]));
+    assert!(scene.finish_unlock(false, [None, None]));
+    assert_eq!(scene.shell.page(), Page::Desktop);
+}

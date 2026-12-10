@@ -95,7 +95,7 @@ impl Scene {
             id: ROOT,
             role: Role::Window,
             states: States::ENABLED,
-            label: "Nieuw OS",
+            label: "Baryon OS",
             bounds: rect(Rect::new(0, 0, self.width, self.height))?,
             ..Node::default()
         })?;
