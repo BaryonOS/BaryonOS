@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "fbcb04d6fdbddd69e420168cc60541400db46d35",
+  "assessment_basis": "parent_commit",
+  "branch": "n/net1-ipv6-codec",
+  "task": "NET1 IPv6 slices 1 and 2 (#925): family byte and 16-byte address in the codec with negative tests for every refused family, operation and E1 address class; the network service refuses every family 6 request with Access before any grant comparison.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host codec and host service tests only: no IPv6 grant, SDK API, net-stack proto-ipv6 or native evidence. R75 is new scope; G assigns no points before the v3 allocation. N02 stays accepted and N03/N04 stay open."
+}

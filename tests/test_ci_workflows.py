@@ -670,6 +670,14 @@ class WorkflowContractTests(unittest.TestCase):
         return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", index["run"]],
                               cwd=workspace, env=env, capture_output=True, text=True, check=False)
 
+    def test_package_retention_covers_manual_test_versions_only(self):
+        """Dispatched test-version ZIPs stay 14 days; PR and push ZIPs stay one day."""
+        by_id = {step.get("id"): step for step in self.actions[EVIDENCE_ACTION]["runs"]["steps"]}
+        self.assertEqual({name: by_id[name]["with"]["retention-days"]
+                          for name in ("reports", "full", "package")},
+                         {"reports": "3", "full": "1",
+                          "package": "${{ github.event_name == 'workflow_dispatch' && 14 || 1 }}"})
+
     def preserve_inputs(self, step, combination, env, outputs=None):
         """Render one preserve-evidence call for a matrix combination and step outputs."""
         action = self.actions[EVIDENCE_ACTION]
@@ -2292,7 +2300,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         runs = "\n".join(step.get("run", "") for step in job["steps"])
         for feature, case in (("native-task-grant-volume", "volume"),
                               ("test-task-grant-volume-denied", "volume-denied"),
-                              ("test-task-grant-volume-session-observe", "volume-session-observe")):
+                              ("test-task-grant-volume-session-observe", "volume-session-observe"),
+                              ("test-task-grant-volume-ask-unowned", "volume-ask-unowned"),
+                              ("test-task-grant-volume-helper-same-session", "volume-helper-same-session")):
             with self.subTest(case=case):
                 step, = [step for step in job["steps"] if f"--case {case}\n" in step.get("run", "")]
                 build_dir = f'NOS_BUILD_DIR="$PWD/build/ci-task-grant-{case}"'
@@ -2387,7 +2397,7 @@ WINDOW_STEP_ASSERTS = {
         'assert report["passed"] is True and report["readonly_gate"] is True',
         'assert report["readonly_mode_requested"] is True',
         'assert report["library_gate"] is False and report["native_gate"] is False',
-        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 5',
+        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 6',
         'assert report["kernel_feature"] == "test-window-session-readonly-mode"',
         'assert counters["WINDOW:VOLUME:REJECTED"] == 0, counters',
         'assert counters["WINDOW:BLOCK:READS"] > 0, counters',
@@ -3717,7 +3727,8 @@ class MergeGroupGateTests(unittest.TestCase):
             below_any |= {(path, job_id) for job_id in below - {GATE_JOB} if GATE_JOB in jobs}
         # L01 S1 (#703) adds native-foundation#native-ai-artifact below the gate.
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
-        self.assertEqual(len(below_any), 35)
+        # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
+        self.assertEqual(len(below_any), 36)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
