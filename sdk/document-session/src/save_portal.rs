@@ -20,6 +20,9 @@ pub enum CollectError {
 }
 
 /// A fetched body held in caller storage. `abort` wipes what was collected.
+/// Framing is the fetcher's contract: net-fetch fails a body that ends before
+/// its declared length (`Truncated`, then `abort`) and ignores bytes past it,
+/// so only a complete body reaches `store`.
 pub struct Body<'a> {
     storage: &'a mut [u8],
     length: usize,
@@ -106,6 +109,7 @@ pub fn store<T: Transport>(
     name: &[u8],
     body: &[u8],
 ) -> Outcome {
+    // `create` sends only a STAT read, so a failure here stored nothing.
     if let Err(error) = session.create(object, name) {
         return outcome(error);
     }
