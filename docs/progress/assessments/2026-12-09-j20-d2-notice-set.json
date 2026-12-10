@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "c702dd78933d896f1925b70ab346a4aa44aab00d",
+  "assessment_basis": "parent_commit",
+  "branch": "j/j20-d2-notice-set",
+  "task": "Record the D2 distribution repair specification, the OVMF per-module licence reconciliation and the D2 notice set.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. All 126 OVMF modules reconcile as BSD-2-Clause-Patent; the statically linked OpenSSL 3.0.9 is labelled Apache-2.0 after its upstream LICENSE.txt rather than the Debian record. The D2 specification and notice set map every firmware binary to hash-checked licence texts. No bundle was reissued or reviewed; the OVMF-only Windows check, durable source hosting, the D3 election and a human legal audit remain open. No R03/EU-06/EU-08 criterion is accepted or reopened."
+}
