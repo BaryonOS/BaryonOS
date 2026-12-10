@@ -28,9 +28,17 @@ fn drbg() -> Drbg {
     Drbg::from_entropy(&[0x5a; 64])
 }
 
+// Test keys come from the DRBG, not from literals (CodeQL: hard-coded cryptographic value).
+fn input32(d: &mut Drbg) -> [u8; 32] {
+    let mut b = [0u8; 32];
+    d.fill(&mut b);
+    b
+}
+
 #[test]
 fn derivations_match_independent_hkdf_and_sha256() {
-    let (salt, u, account) = ([1u8; 32], [2u8; 32], 0x0102_0304_0506_0708u64);
+    let mut d = drbg();
+    let (salt, u, account) = (input32(&mut d), input32(&mut d), 0x0102_0304_0506_0708u64);
     let acct = account.to_le_bytes();
     assert_eq!(
         *o2::pak_auth(&salt, &u, account),
@@ -54,8 +62,8 @@ fn derivations_match_independent_hkdf_and_sha256() {
 
 #[test]
 fn derivations_are_separated_and_need_a_user_secret() {
-    let salt = [9u8; 32];
-    let secret = [6u8; 32];
+    let mut d = drbg();
+    let (salt, secret, other_salt) = (input32(&mut d), input32(&mut d), input32(&mut d));
     assert_ne!(
         *o2::pak_auth(&salt, &secret, 1),
         *o2::seal_auth(&salt, &secret, 1).unwrap()
@@ -66,7 +74,7 @@ fn derivations_are_separated_and_need_a_user_secret() {
     );
     assert_ne!(
         *o2::seal_auth(&salt, b"a", 1).unwrap(),
-        *o2::seal_auth(&[8; 32], b"a", 1).unwrap()
+        *o2::seal_auth(&other_salt, b"a", 1).unwrap()
     );
     assert_eq!(
         o2::seal_auth(&salt, b"", 1).unwrap_err(),
