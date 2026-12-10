@@ -134,6 +134,9 @@ test-window-session-readonly = ["native-window-session-probe"]
 # leg and its negative control.
 test-window-session-readonly-mode = ["native-window-session-probe"]
 native-hid-input-probe = ["native-window-session"]
+# Friday candidate: keep the xHCI USB keyboard/mouse live in the M3 session
+# (statics, no probe exit) and expose raw boot reports through 0x85.
+session-xhci-hid = ["native-window-session", "native-usb-hid-probe"]
 native-window-session-hidpi = ["native-window-session"]
 native-window-session-hidpi-probe = ["native-window-session-probe", "native-window-session-hidpi"]
 # Explicit public VM session route, reusing the existing read-only RTC syscall.
