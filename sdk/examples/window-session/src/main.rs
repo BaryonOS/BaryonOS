@@ -50,6 +50,15 @@ struct ReplyContext<'a> {
 }
 const INPUT_POLL_TICKS: u64 = 2;
 
+/// The RTC reading for the status clock. Pixel-oracle gate builds keep
+/// `--:--`: their host oracle frames carry no wall clock.
+fn wall_clock() -> Option<i64> {
+    if cfg!(any(feature = "fault-injection", feature = "hid-probe")) {
+        return None;
+    }
+    native::wall_clock_utc().ok().map(|r| r.unix_seconds)
+}
+
 /// Count a rejected leaf, release its pointer grab and hover, and retire it.
 fn retire_rejected(
     index: usize,
@@ -258,9 +267,7 @@ fn run() -> ! {
     backing.fill(0xf2f1ec);
     #[cfg(feature = "session-preview")]
     scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
-    scene
-        .shell
-        .set_clock(native::wall_clock_utc().ok().map(|r| r.unix_seconds));
+    scene.shell.set_clock(wall_clock());
     let mut surfaces = boot.apps.map(|app| {
         let index = usize::from(app.pid == boot.apps[1].pid);
         Receiver::new(app.pid, scene.windows[index].geometry, 200).unwrap_or_else(|_| fail(10))
@@ -316,10 +323,7 @@ fn run() -> ! {
         let turn_now = tick();
         if turn_now.saturating_sub(clock_tick) >= 6000 {
             clock_tick = turn_now;
-            if scene
-                .shell
-                .set_clock(native::wall_clock_utc().ok().map(|r| r.unix_seconds))
-            {
+            if scene.shell.set_clock(wall_clock()) {
                 scene.mark_clock_damage(&mut damage);
             }
         }
@@ -803,8 +807,8 @@ fn run() -> ! {
                         Ok(Action::Staged) => continue,
                         Ok(Action::Info(reply) | Action::Retain(reply)) => reply,
                         Ok(Action::Commit(token)) => {
-                            let result = surfaces[index]
-                                .commit_with(token, now, |rect, pixels| {
+                            let Some(result) = surfaces[index]
+                                .commit_batched(token, now, |rect, pixels| {
                                     let damaged = scene
                                         .copy_tile(index, rect, pixels, backing)
                                         .map_err(|_| ())?;
@@ -813,7 +817,13 @@ fn run() -> ! {
                                     }
                                     present(&scene, backing, &mut display, damaged)
                                 })
-                                .unwrap_or_else(|_| fail(30));
+                                .unwrap_or_else(|_| fail(30))
+                            else {
+                                // A deferred batch tile: blitted, no reply until
+                                // the batch's closing tile.
+                                commits += 1;
+                                continue;
+                            };
                             if result.status().is_ok() {
                                 commits += 1;
                             } else {
@@ -894,6 +904,8 @@ fn run() -> ! {
         for (at, v) in [
             (400, 1),
             (408, received),
+            // From SUR1 version 2 on, COMMITS counts blitted tiles, including
+            // deferred tiles of a batch that later fails: not confirmed tiles.
             (416, commits),
             (424, input_events),
             (432, rejected),

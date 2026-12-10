@@ -51,7 +51,7 @@ def user_elf(index):
     data = bytearray(8192 + 1024)
     data[:16] = b"\x7fELF\x02\x01\x01" + bytes(9)
     struct.pack_into("<HHIQQQIHHH", data, 16, 2, 62, 1, 0x40000000, 64, 0, 0, 64, 56, 2)
-    for i, (offset, address, flags, size) in enumerate(((4096, 0x40000000, 5, 8), (8192, 0x40010000, 6, 1024))):
+    for i, (offset, address, flags, size) in enumerate(((4096, 0x40000000, 5, 8), (8192, 0x40020000, 6, 1024))):
         struct.pack_into("<IIQQQQQQ", data, 64 + i * 56, 1, flags, offset, address, address, size, size, 4096)
     data[4096:4104] = bytes([index + 1]) * 8
     return bytes(data)

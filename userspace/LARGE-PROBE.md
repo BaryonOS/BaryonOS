@@ -13,8 +13,8 @@ Root owns the build tool and the real `test-m3-large-image` QEMU run. Output: `b
 Exact accounting, agreed with the kernel agent:
 
 - RX at `0x40000000`, one page; the file bytes are identical to normal `probe.elf`.
-- RW at `0x40010000`, 32 file bytes and 139264 memory bytes: 34 pages.
-- `.bss` starts at `0x40011000`, is SHT_NOBITS/NOLOAD and spans 33×4096 bytes. The bytes between the four data words and the next page boundary likewise belong to the segment memory to be zeroed.
+- RW at `0x40020000`, 32 file bytes and 139264 memory bytes: 34 pages.
+- `.bss` starts at `0x40021000`, is SHT_NOBITS/NOLOAD and spans 33×4096 bytes. The bytes between the four data words and the next page boundary likewise belong to the segment memory to be zeroed.
 - Image: 35 pages. With 16 heap and 16 stack pages: **67 user mappings**, above the old64limit and below the contract limit2048.
 
 Six host tests confirm these artifact properties, identical text bytes, source/linker/binary hashes and rejection of a mutated unsafe segment. This does not prove actually present/zeroed guest RAM or a successful process start. The real kernel run must create and audit all67 mappings, zero the large BSS and actually execute the existing user probe.

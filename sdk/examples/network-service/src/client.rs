@@ -83,6 +83,7 @@ fn malformed(send: SendEndpoint, receive: ReceiveEndpoint, peer: u64, epoch: u64
         argument: 0,
         address: [0; 4],
         port: 0,
+        family: 0,
     };
     let mut body = *Packet::request(expected, &[]).unwrap().bytes();
     body[46] = 1;
@@ -313,6 +314,7 @@ fn helper() -> ! {
                         Operation::SendUdp => 9000 + slot as u16,
                         _ => 0,
                     },
+                    family: 0,
                 },
                 body,
             )
@@ -353,6 +355,13 @@ fn helper() -> ! {
 /// a pass. Word 104 = 1 is the red control: ignore every result.
 fn ai_deny() -> ! {
     check(support::word(40) != 0, 120);
+    // No action before the kernel has seen the service's BASE sample (word 112).
+    let start = tick();
+    while support::word(112) == 0 {
+        check(tick() - start < 3000, 118);
+        yield_now();
+    }
+    check(support::word(112) == 1, 119);
     let forged: [u64; 6] = core::array::from_fn(|index| support::word(48 + index as u64 * 8));
     for (index, value) in forged.iter().enumerate() {
         check(*value != 0 && !forged[..index].contains(value), 121);
@@ -657,6 +666,7 @@ fn device_reset(
                 argument: PROBE.len() as u32,
                 address: [0; 4],
                 port: 0,
+                family: 0,
             },
             PROBE,
         )
@@ -682,6 +692,7 @@ fn device_reset(
                 argument: 300,
                 address: [192, 0, 2, 1],
                 port: 8090,
+                family: 0,
             },
             &[],
         )
@@ -1242,6 +1253,7 @@ fn run() -> ! {
                 argument: 0,
                 address: [0; 4],
                 port: 0,
+                family: 0,
             },
             &[],
         )
