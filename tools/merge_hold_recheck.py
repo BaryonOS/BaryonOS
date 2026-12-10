@@ -95,7 +95,10 @@ PRIORITY_WAIT = timedelta(minutes=5)
 RESUME_AFTER = timedelta(minutes=30)  # anti-starvation: resume even while the queue waits
 # shortcut: only cancelled runs created in the last day are considered for resumption;
 # widen this if queue activity can pause for longer than a day.
-RESUME_LOOKBACK = timedelta(days=1)
+MARKER_PREFIX = "merge-queue-deferred-"  # actions/cache keys saved on main by the cleanup workflow
+MARKER_KEY = re.compile(r"merge-queue-deferred-([1-9][0-9]{0,19}(?:-[1-9][0-9]{0,19}){0,19})")
+MARKER_PAGES = 2
+RESUMABLE_JOB_CONCLUSIONS = {"cancelled", "skipped", "success", "neutral"}
 
 
 class QueueBudgetExhausted(Exception):
@@ -115,7 +118,7 @@ def gate_workflows(catalogue):
 
 
 def client(token):
-    """Return get(path) and post(path); retry only transient read failures.
+    """Return get(path) and post(path, method="POST"); retry only transient read failures.
 
     GET has at most three attempts. POST is sent once: rerun and cancellation
     requests have their own confirmation rules and must not be blindly repeated.
@@ -144,7 +147,7 @@ def client(token):
                 if delay is None:
                     raise
             time.sleep(delay)
-    return (lambda path: send(path, "GET")), (lambda path: send(path, "POST"))
+    return (lambda path: send(path, "GET")), (lambda path, method="POST": send(path, method))
 
 
 def when(text):
@@ -482,20 +485,16 @@ def queue_identity(run, repo):
     return (branch, run["head_sha"], int(match[1]))
 
 
-def listed_runs(get, repo, query, newest=False):
-    """One complete, validated run listing; a changed or truncated listing raises.
-
-    With `newest`, a listing above GitHub's 1,000-result cap yields its newest 1,000 runs
-    (the API lists newest first) instead of raising; the caller must report the cap.
-    """
-    runs, total, cap = {}, 0, QUEUE_MAX_PAGES * 100
+def listed_runs(get, repo, query):
+    """One complete, validated run listing; a changed or truncated listing raises."""
+    runs, total = {}, 0
     for page in range(1, QUEUE_MAX_PAGES + 1):
         answer = get(f"/repos/{repo}/actions/runs?{query}&per_page=100&page={page}")
         batch, count = answer["workflow_runs"], answer["total_count"]
         if (not isinstance(batch, list) or type(count) is not int or count < 0
-                or (count > cap and not newest) or len(batch) > 100):
+                or count > QUEUE_MAX_PAGES * 100 or len(batch) > 100):
             raise ValueError("unexpected or truncated run listing")
-        total = max(total, min(count, cap))
+        total = max(total, count)
         for run in batch:
             if type(run.get("id")) is not int or run["id"] < 1:
                 raise ValueError("a listed run has a malformed id")
@@ -622,17 +621,48 @@ def pull_run_identity(run, repo):
     return run["path"], run["head_sha"], numbers
 
 
-def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, lines):
+def deferral_markers(get, repo):
+    """The deferral records the cleanup workflow saved on main, oldest first.
+
+    GitHub keeps no cancel reason, so only these records make a cancelled run resumable:
+    a run cancelled by hand or by a superseding push is never re-run. Keys hold run ids only.
+    """
+    markers, total = [], 0
+    for page in range(1, MARKER_PAGES + 1):
+        answer = get(f"/repos/{repo}/actions/caches?key={MARKER_PREFIX}&ref=refs%2Fheads%2Fmain"
+                     f"&sort=created_at&direction=desc&per_page=100&page={page}")
+        batch, total = answer["actions_caches"], answer["total_count"]
+        if not isinstance(batch, list) or type(total) is not int or len(batch) > 100:
+            raise ValueError("unexpected cache listing")
+        for entry in batch:
+            match = MARKER_KEY.fullmatch(str(entry.get("key")))
+            if match and entry.get("ref") == "refs/heads/main" and type(entry.get("id")) is int:
+                markers.append((when(entry.get("created_at")), entry["id"],
+                                [int(run_id) for run_id in match[1].split("-")]))
+        if len(batch) < 100:
+            break
+    return sorted(markers), total
+
+
+def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, lines,
+                         resume_only=False, record=None):
     """Defer not-yet-started pull_request runs while merge-group jobs wait; resume them later.
 
-    Stateless: every decision is derived from GitHub state read in this pass. Resumption
-    runs first, so the anti-starvation bound outranks new deferrals. `limit` is what is
-    left of the shared mutation budget; planned dry-run mutations count against it too.
-    A cancelled run is never treated as passing: it is re-run, never reported green.
+    Stateless apart from the deferral records: every decision is re-read from GitHub. Resume
+    runs first, so the anti-starvation bound outranks new deferrals. `queue_runs()` is called
+    only when needed; `limit` is what is left of the shared mutation budget (cancellations
+    and re-runs; planned dry-run mutations count too). `record(run_id)` is called after each
+    applied deferral. A cancelled run is never treated as passing: it is re-run, never green.
     """
-    stats["wait"] = wait = queue_wait(get, repo, queue_runs, now)
+    markers, total = deferral_markers(get, repo)
+    if total > len(markers) and total > 100 * MARKER_PAGES:
+        lines.append(f"::warning::{total} deferral records exist; this pass reads the newest "
+                     f"{100 * MARKER_PAGES}, older ones wait for a later pass.")
+    if resume_only and not markers:
+        return
+    stats["wait"] = wait = queue_wait(get, repo, queue_runs(), now)
     waiting = wait > PRIORITY_WAIT
-    pulls = {}
+    pulls, heads, resumed = {}, {}, set()
 
     def at_head(number, sha, fresh=False):
         if fresh or number not in pulls:
@@ -655,64 +685,70 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
         post(endpoint)  # never retry a mutating POST
         lines.append(f"{where}: {verb} requested.")
 
-    # Resume. A cancelled, never-started first attempt looks the same whether this pass,
-    # a superseding push (concurrency) or a person cancelled it; GitHub keeps no reason.
-    # Superseded runs are excluded because their head is no longer the pull request head;
-    # a manual cancellation of a queued run at the current head is re-run like a deferral.
-    since = (now - RESUME_LOOKBACK).strftime("%Y-%m-%dT%H:%M:%SZ")
-    cancelled = listed_runs(get, repo, f"event=pull_request&status=cancelled&created=%3E%3D{since}",
-                            newest=True)
-    if len(cancelled) >= QUEUE_MAX_PAGES * 100:
-        # Resume only re-runs, so a capped listing cannot cancel or pass anything; it can
-        # leave an older deferral cancelled, which must be visible rather than silent.
-        lines.append(f"::warning::Resume read only the newest {len(cancelled)} cancelled pull_request "
-                     "runs (GitHub listing cap); older deferrals are not resumed by this pass.")
-    heads, resumed = {}, set()
-    for run in sorted(cancelled.values(), key=lambda run: (when(run["updated_at"]), run["id"])):
+    def settled(reason):
+        stats["skipped"][reason] += 1
+        return True
+
+    def resume(run_id):
+        """True once a recorded deferral needs no further pass."""
+        run_path = f"/repos/{repo}/actions/runs/{run_id}"
+        try:
+            run = get(run_path)
+        except error.HTTPError as exc:
+            if exc.code != 404:
+                raise
+            exc.close()
+            return settled("deferred run deleted")
         identity = pull_run_identity(run, repo)
-        if identity is None or run.get("status") != "completed" or run.get("conclusion") != "cancelled":
-            continue  # forks, explicit re-runs and other conclusions are never resumed
+        if (run.get("id") != run_id or identity is None
+                or (run.get("status"), run.get("conclusion")) != ("completed", "cancelled")):
+            return settled("deferred run re-run or no longer cancelled")
         path, sha, numbers = identity
         if not any(at_head(number, sha) for number in numbers):
-            continue  # superseded or closed: not a deferral of the current head
+            return settled("deferred run superseded or pull request closed")
         age = now - when(run["updated_at"])
         stats["max_age"] = max(stats["max_age"], age)
         if waiting and age <= RESUME_AFTER:
             stats["skipped"]["held while merge-group jobs wait"] += 1
-            continue
+            return False
         if (path, sha) in resumed:
-            stats["skipped"]["workflow already resumed for this head"] += 1
-            continue
-        jobs, complete = run_jobs(get, repo, run["id"])
-        if not complete or not jobs or not all(
-                job.get("status") == "completed" and job.get("conclusion") == "cancelled"
-                and never_started(job) for job in jobs):
-            stats["skipped"]["cancelled after a job started"] += 1
-            continue
+            return settled("workflow already resumed for this head")
+        jobs, complete = run_jobs(get, repo, run_id)
+        # A job can start between the defer check and the cancel POST (the API has no
+        # precondition); that is still this automation's cancellation and is resumed. A job
+        # that failed before the cancellation took effect is a real result: never retried.
+        if not complete or not jobs or any(job.get("conclusion") not in RESUMABLE_JOB_CONCLUSIONS
+                                           for job in jobs):
+            return settled("deferred run has a failed or unlisted job")
         if sha not in heads:
             heads[sha] = head_runs(get, repo, sha)
-        # Stricter than "active or green": any other non-cancelled run of this workflow
-        # for the head (including a failure) already decides; never retry over it.
-        if any(other.get("path") == path and other.get("id") != run["id"]
+        # Any other non-cancelled run of this workflow for the head (including a failure)
+        # already decides; never add a second run for the same workflow and head.
+        if any(other.get("path") == path and other.get("id") != run_id
                and (other.get("status"), other.get("conclusion")) != ("completed", "cancelled")
                for other in heads[sha]):
-            stats["skipped"]["another run of the workflow decides this head"] += 1
-            continue
+            return settled("another run of the workflow decides this head")
         if stats["deferred"] + stats["resumed"] >= limit:
             raise QueueBudgetExhausted
-        run_path = f"/repos/{repo}/actions/runs/{run['id']}"
         fresh = get(run_path)
-        if (fresh.get("id") != run["id"] or pull_run_identity(fresh, repo) != identity
+        if (fresh.get("id") != run_id or pull_run_identity(fresh, repo) != identity
                 or fresh.get("status") != "completed" or fresh.get("conclusion") != "cancelled"
                 or fresh.get("updated_at") != run["updated_at"]
                 or not any(at_head(number, sha, fresh=True) for number in numbers)):
             stats["skipped"]["changed before resume"] += 1
-            continue
+            return False
         mutate(run_path + "/rerun", "resumed",
-               f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})")
+               f"#{numbers[0]}: run {run_id} ({json.dumps(run.get('name'))})")
         resumed.add((path, sha))
+        return True
 
-    if not waiting:
+    for _, cache_id, run_ids in markers:
+        done = [resume(run_id) for run_id in run_ids]  # every id: one held run blocks no other
+        if all(done) and apply:
+            # Housekeeping of this automation's own record, not a run mutation.
+            post(f"/repos/{repo}/actions/caches/{cache_id}", "DELETE")
+
+    if resume_only or not waiting:
         return
     queued = listed_runs(get, repo, "event=pull_request&status=queued")
     for run in sorted(queued.values(), key=lambda run: (when(run["created_at"]), run["id"])):
@@ -738,13 +774,10 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
         if not all(at_head(number, sha, fresh=True) for number in numbers):
             stats["skipped"]["head moved or pull request closed"] += 1
             continue
-        where = f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})"
-        mutate(run_path + "/cancel", "deferred", where)
-        # The cancel POST has no precondition: a job can take a runner between the job check
-        # and the POST. Resume never re-runs a run whose job started, so report it loudly.
-        if apply and not all(never_started(job) for job in run_jobs(get, repo, run["id"])[0]):
-            lines.append(f"::warning::{where} had a job start while it was deferred; "
-                         "it is not resumed automatically and needs a manual re-run.")
+        mutate(run_path + "/cancel", "deferred",
+               f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})")
+        if apply and record:
+            record(run["id"])
 
 
 def priority_summary(stats, apply):
@@ -759,17 +792,20 @@ def priority_summary(stats, apply):
             f"max defer age {minutes(stats['max_age'])}.")
 
 
-def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, now=None):
+def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, now=None,
+                           scheduled=False, record=None):
     """Cancel only active runs of absent groups with a live, newer replacement.
 
     Invoked by trusted default-branch workflow_run code. Never executes artifacts,
     changes check conclusions, or cancels an extant queue ref. Dry-run is the default.
     With `priority`, the same pass and budget then defer or resume pull_request runs
-    (prioritise_pull_runs).
+    (prioritise_pull_runs). A `scheduled` pass only resumes recorded deferrals.
     """
     trigger = event.get("workflow_run", {})
-    if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
-            or event.get("repository", {}).get("full_name") != repo
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        return ["Not a same-repository main queue CI activity; no cleanup."]
+    # A scheduled pass has no trigger to validate: it only resumes this automation's records.
+    if not scheduled and (event.get("repository", {}).get("full_name") != repo
             or event.get("action") not in {"requested", "completed"}
             or trigger.get("event") != "merge_group"
             or trigger.get("path") != ".github/workflows/ci.yml"
@@ -795,7 +831,7 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
     get = bounded_get
     lines = []
     try:
-        runs = active_queue_runs(get, repo)
+        runs = [] if scheduled else active_queue_runs(get, repo)
         groups = {}
         for run in runs:
             # A deliberate rerun may be investigating old evidence; leave it alone.
@@ -842,12 +878,16 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
                 if confirmed.get("status") == "completed":
                     lines[-1] = f"{where}: terminal conclusion {json.dumps(confirmed.get('conclusion'))}."
         if priority:
-            prioritise_pull_runs(get, post, repo, [run for run in runs if run["id"] not in cancelled],
+            prioritise_pull_runs(get, post, repo,
+                                 (lambda: active_queue_runs(get, repo)) if scheduled
+                                 else (lambda: [run for run in runs if run["id"] not in cancelled]),
                                  now or datetime.now(timezone.utc), apply,
-                                 QUEUE_CANCEL_LIMIT - cancellations, stats, priority_lines)
+                                 QUEUE_CANCEL_LIMIT - cancellations, stats, priority_lines,
+                                 resume_only=scheduled, record=record)
     except BudgetExhausted:
         lines.append("Cleanup budget reached; remaining candidates are deferred to the next CI activity.")
-    lines = lines or ["No active run had both an absent ref and a verified newer replacement."]
+    lines = lines or ["Scheduled resume check of recorded deferrals." if scheduled else
+                      "No active run had both an absent ref and a verified newer replacement."]
     return lines + priority_lines + ([priority_summary(stats, apply)] if priority else [])
 
 
@@ -863,8 +903,15 @@ def main(argv=()):
             event = json.load(handle)
         get, post = client(os.environ["GH_TOKEN"])
         if args.cleanup_retired_groups:
+            deferred_file = os.environ.get("DEFERRED_FILE")
+
+            def record(run_id):  # written at once: an error later in the pass must not lose it
+                with open(deferred_file, "a", encoding="utf-8") as handle:
+                    handle.write(f"{run_id}\n")
             lines = cleanup_retired_groups(event, os.environ["REPO"], get, post,
-                                           apply=args.apply, priority=True)
+                                           apply=args.apply, priority=True,
+                                           scheduled=os.environ.get("GITHUB_EVENT_NAME") == "schedule",
+                                           record=record if deferred_file else None)
         else:
             with open(CATALOGUE, "rb") as handle:
                 watched = gate_workflows(tomllib.load(handle))

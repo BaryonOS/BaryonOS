@@ -62,11 +62,15 @@ class FakeApi:
         self.pulls = {7: {"number": 7, "state": "open", "head": {"sha": HEAD},
                           "base": {"ref": "main", "repo": {"full_name": REPO}}}}
         self.overrides, self.counts = {}, Counter()
-        self.trace, self.posts = [], []
+        self.trace, self.posts, self.deleted, self.markers = [], [], [], []
 
-    def add(self, run, jobs):
+    def add(self, run, jobs, recorded=True):
+        """A completed run is a deferral record unless `recorded` is False (a manual cancel)."""
         (self.cancelled if run["status"] == "completed" else self.queued).append(run)
         self.jobs[run["id"]] = jobs
+        if run["status"] == "completed" and recorded:
+            self.markers.append({"id": 1000 + run["id"], "key": f"merge-queue-deferred-{run['id']}",
+                                 "ref": "refs/heads/main", "created_at": run["updated_at"]})
 
     def get(self, path):
         self.trace.append(("GET", path))
@@ -82,6 +86,9 @@ class FakeApi:
 
     def answer(self, path):
         parsed, query = urlsplit(path), parse_qs(urlsplit(path).query)
+        if parsed.path == PREFIX + "/actions/caches":
+            assert query["key"] == ["merge-queue-deferred-"] and query["ref"] == ["refs/heads/main"]
+            return {"total_count": len(self.markers), "actions_caches": self.markers}
         if parsed.path == PREFIX + "/actions/runs":
             if "head_sha" in query:
                 rows = [run for run in self.queued + self.cancelled + self.others
@@ -91,8 +98,7 @@ class FakeApi:
             elif query["status"] == ["queued"]:
                 rows = self.queued
             else:
-                assert query["status"] == ["cancelled"] and query["created"][0].startswith(">="), path
-                rows = self.cancelled
+                raise AssertionError(path)  # resume reads recorded run ids, never a listing
             return {"total_count": len(rows), "workflow_runs": rows}
         if parsed.path.startswith(PREFIX + "/git/ref/heads/"):
             return {"ref": "refs/heads/" + QUEUE_BRANCH, "object": {"type": "commit", "sha": "c" * 40}}
@@ -105,8 +111,12 @@ class FakeApi:
         run, = [run for run in self.queue + self.queued + self.cancelled if run["id"] == run_id]
         return run
 
-    def post(self, path):
-        self.trace.append(("POST", path))
+    def post(self, path, method="POST"):
+        self.trace.append((method, path))
+        if method == "DELETE":
+            assert path.startswith(PREFIX + "/actions/caches/"), path
+            self.deleted.append(int(path.rsplit("/", 1)[1]))
+            return {}
         self.posts.append(path)
         assert path.endswith(("/cancel", "/rerun")), path
         return {}
@@ -212,39 +222,6 @@ class MergeGroupPriorityTests(TestCase):
                 self.apply(api)
                 self.assertEqual(api.posts, [])
 
-    def test_a_job_starting_during_the_cancel_post_is_reported_not_silently_lost(self):
-        api = FakeApi(10)
-        api.add(pr_run(1), [job()])
-        api.overrides[jobs_path(1)] = lambda path, count: (
-            None if count == 1 else {"total_count": 1, "jobs": [job("completed", "cancelled",
-                                                                    started=True)]})
-        lines = self.apply(api)
-        self.assertEqual(api.posts, [cancel(1)])
-        self.assertTrue(any(line.startswith("::warning::#7: run 1") and "manual re-run" in line
-                            for line in lines), lines)
-
-    def test_dry_run_does_not_read_jobs_after_a_planned_defer(self):
-        api = FakeApi(10)
-        api.add(pr_run(1), [job()])
-        self.apply(api, apply=False)
-        self.assertEqual(api.counts[jobs_path(1)], 1)
-
-    def test_resume_listing_above_the_cap_uses_the_newest_runs_and_warns(self):
-        api = FakeApi(0)
-        api.add(pr_run(1, minutes_ago=4, status="completed", conclusion="cancelled"),
-                [job("completed", "cancelled")])
-        foreign = [{**pr_run(n, status="completed", conclusion="cancelled"),
-                    "head_repository": {"full_name": "fork/r"}} for n in range(2, 101)]
-        since = (NOW - cleanup.RESUME_LOOKBACK).strftime("%Y-%m-%dT%H:%M:%SZ")
-        listing = (f"{PREFIX}/actions/runs?event=pull_request&status=cancelled"
-                   f"&created=%3E%3D{since}&per_page=100&page=1")
-        api.overrides[listing] = {"total_count": 150, "workflow_runs": api.cancelled + foreign}
-        with mock.patch.object(cleanup, "QUEUE_MAX_PAGES", 1):
-            lines = self.apply(api)
-        self.assertEqual(api.posts, [rerun(1)])
-        self.assertTrue(any(line.startswith("::warning::Resume read only the newest 100")
-                            for line in lines), lines)
-
     def test_queued_listing_above_the_cap_still_fails_closed(self):
         api = FakeApi(10)
         api.add(pr_run(1), [job()])
@@ -254,6 +231,87 @@ class MergeGroupPriorityTests(TestCase):
             with self.assertRaises(ValueError):
                 self.apply(api)
         self.assertEqual(api.posts, [])
+
+    def test_only_recorded_deferrals_resume_never_a_manual_cancellation(self):
+        api = FakeApi(0)
+        api.add(pr_run(1, status="completed", conclusion="cancelled"), [job("completed", "cancelled")],
+                recorded=False)
+        api.add(pr_run(2, status="completed", conclusion="cancelled", path=CI),
+                [job("completed", "cancelled")])
+        self.apply(api)
+        self.assertEqual(api.posts, [rerun(2)])
+        self.assertNotIn(("GET", f"{PREFIX}/actions/runs/1"), api.trace)
+
+    def test_a_job_started_by_the_cancel_race_is_still_resumed(self):
+        api = FakeApi(0)
+        api.add(pr_run(1, status="completed", conclusion="cancelled"),
+                [job("completed", "cancelled", started=True), job("completed", "success", started=True)])
+        self.apply(api)
+        self.assertEqual(api.posts, [rerun(1)])
+
+    def test_settled_records_are_deleted_and_held_ones_kept(self):
+        api = FakeApi(10)
+        api.add(pr_run(1, minutes_ago=31, status="completed", conclusion="cancelled"),
+                [job("completed", "cancelled")])
+        api.add(pr_run(2, minutes_ago=5, status="completed", conclusion="cancelled", path=CI),
+                [job("completed", "cancelled")])
+        api.add(pr_run(3, minutes_ago=40, status="completed", conclusion="cancelled", sha=OLD_HEAD),
+                [job("completed", "cancelled")])
+        self.apply(api)
+        self.assertEqual(api.posts, [rerun(1)])
+        self.assertEqual(sorted(api.deleted), [1001, 1003])  # resumed, superseded; 2 is held
+
+    def test_a_deleted_run_settles_its_record(self):
+        api = FakeApi(0)
+        api.add(pr_run(1, status="completed", conclusion="cancelled"), [job("completed", "cancelled")])
+        api.overrides[f"{PREFIX}/actions/runs/1"] = http_error("/runs/1", 404)
+        self.apply(api)
+        self.assertEqual((api.posts, api.deleted), ([], [1001]))
+
+    def test_applied_deferrals_are_recorded_at_once_and_dry_runs_never(self):
+        for apply in (True, False):
+            with self.subTest(apply=apply):
+                api, recorded = FakeApi(10), []
+                api.add(pr_run(1), [job()])
+                api.add(pr_run(2, minutes_ago=3), [job()])
+                api.overrides[jobs_path(2)] = http_error("/jobs", 500)
+
+                def record(run_id):
+                    recorded.append((run_id, list(api.posts)))
+                with self.assertRaises(error.HTTPError):
+                    cleanup.cleanup_retired_groups(activity(), REPO, api.get, api.post, apply=apply,
+                                                   priority=True, now=NOW, record=record)
+                # Recorded right after its POST, so a later error cannot lose it.
+                self.assertEqual(recorded, [(1, [cancel(1)])] if apply else [])
+
+    def test_scheduled_pass_without_records_reads_once_and_never_defers(self):
+        api = FakeApi(10)
+        api.add(pr_run(1), [job()])
+        lines = cleanup.cleanup_retired_groups({}, REPO, api.get, api.post, apply=True,
+                                               priority=True, now=NOW, scheduled=True)
+        self.assertEqual(len(api.trace), 1)
+        self.assertEqual(api.posts, [])
+        self.assertIn("Scheduled resume check", lines[0])
+
+    def test_scheduled_pass_resumes_records_but_never_defers(self):
+        api = FakeApi(10)
+        api.add(pr_run(1, minutes_ago=31, status="completed", conclusion="cancelled"),
+                [job("completed", "cancelled")])
+        api.add(pr_run(2, path=CI), [job()])
+        cleanup.cleanup_retired_groups({}, REPO, api.get, api.post, apply=True,
+                                       priority=True, now=NOW, scheduled=True)
+        self.assertEqual(api.posts, [rerun(1)])
+
+    def test_record_listing_above_two_pages_warns(self):
+        api = FakeApi(0)
+        api.add(pr_run(1, status="completed", conclusion="cancelled"), [job("completed", "cancelled")])
+        listing = (f"{PREFIX}/actions/caches?key=merge-queue-deferred-&ref=refs%2Fheads%2Fmain"
+                   "&sort=created_at&direction=desc&per_page=100&page=1")
+        api.overrides[listing] = {"total_count": 150, "actions_caches": api.markers}
+        with mock.patch.object(cleanup, "MARKER_PAGES", 1):
+            lines = self.apply(api)
+        self.assertEqual(api.posts, [rerun(1)])
+        self.assertTrue(any(line.startswith("::warning::150 deferral records") for line in lines))
 
     def test_resume_after_the_merge_group_wait_clears(self):
         api = FakeApi(0)
@@ -284,8 +342,8 @@ class MergeGroupPriorityTests(TestCase):
             "failed sibling": ([pr_run(9, status="completed", conclusion="failure")], None, None),
             "head moved": ([], {"head": {"sha": OLD_HEAD}}, None),
             "pull closed": ([], {"state": "closed"}, None),
-            "job had started": ([], None, [job("completed", "cancelled", started=True)]),
-            "partly ran": ([], None, [job("completed", "cancelled"), job("completed", "success")]),
+            "a job failed": ([], None, [job("completed", "cancelled"), job("completed", "failure")]),
+            "a job timed out": ([], None, [job("completed", "timed_out", started=True)]),
         }
         for name, (others, pull_change, jobs) in cases.items():
             with self.subTest(name):
