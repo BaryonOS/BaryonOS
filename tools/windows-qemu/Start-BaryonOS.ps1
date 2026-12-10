@@ -61,7 +61,7 @@ if ($windowSession -and (
     throw "Window research bundle requires its eight-process public workspace and 1280x720 desktop loader; authentication is not integrated."
 }
 $requiredFiles = @(
-    "Start-NieuwOS.ps1", "Acceleration.ps1", "README.md",
+    "Start-BaryonOS.ps1", "Acceleration.ps1", "README.md",
     "OVMF_CODE.fd", "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom",
     "licenses/OVMF-COPYRIGHT", "licenses/SeaBIOS-COPYRIGHT",
     "licenses/OpenSans-NOTICE.md", "licenses/OpenSans-Apache-2.0.txt",
@@ -94,8 +94,8 @@ $accelerators = (& $QemuPath -accel help 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0) { throw "Could not query QEMU accelerators." }
 # Load code only after it has passed the same manifest hash check as the loader.
 . (Join-Path $bundle "Acceleration.ps1")
-$selection = Select-NieuwOSAcceleration -Request $Acceleration -Available $accelerators -CheckOnly:$CheckOnly -Probe {
-    Test-NieuwOSWhpx -QemuPath $QemuPath
+$selection = Select-BaryonOSAcceleration -Request $Acceleration -Available $accelerators -CheckOnly:$CheckOnly -Probe {
+    Test-BaryonOSWhpx -QemuPath $QemuPath
 }
 Write-Output "Acceleration: $($selection.Name). $($selection.Reason)"
 if ($selection.Name -eq "tcg" -and $Acceleration -eq "Auto") {

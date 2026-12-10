@@ -4,13 +4,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$root = Join-Path ([System.IO.Path]::GetTempPath()) ("Nieuw OS launcher test " + [guid]::NewGuid())
+$root = Join-Path ([System.IO.Path]::GetTempPath()) ("Baryon OS launcher test " + [guid]::NewGuid())
 $notoNotices = @(
     "licenses/NotoSansMono-NOTICE.md", "licenses/NotoSansMono-OFL.txt",
     "licenses/noto-sans-mono-bitmap-MIT.txt"
 )
 $files = @(
-    "Start-NieuwOS.ps1", "Acceleration.ps1", "README.md",
+    "Start-BaryonOS.ps1", "Acceleration.ps1", "README.md",
     "OVMF_CODE.fd", "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom",
     "licenses/OVMF-COPYRIGHT", "licenses/SeaBIOS-COPYRIGHT",
     "licenses/OpenSans-NOTICE.md", "licenses/OpenSans-Apache-2.0.txt",
@@ -23,7 +23,7 @@ try {
     foreach ($relative in $files) {
         $path = Join-Path $root $relative
         New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
-        if ($relative -eq "Start-NieuwOS.ps1" -or $relative -eq "Acceleration.ps1") {
+        if ($relative -eq "Start-BaryonOS.ps1" -or $relative -eq "Acceleration.ps1") {
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot $relative) -Destination $path
         } else {
             [System.IO.File]::WriteAllText($path, "Synthetic launcher test: $relative")
@@ -44,7 +44,7 @@ try {
     }
     $manifestPath = Join-Path $root "manifest.json"
     $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
-    $launcher = Join-Path $root "Start-NieuwOS.ps1"
+    $launcher = Join-Path $root "Start-BaryonOS.ps1"
 
     & $launcher -QemuPath $QemuPath -CheckOnly
     if (Test-Path -LiteralPath (Join-Path $root "state")) {

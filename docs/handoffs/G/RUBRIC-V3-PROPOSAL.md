@@ -408,3 +408,43 @@ Follow-up to the [owner-label comparison](https://github.com/BaryonOS/BaryonOS/p
 - **D09:** historical B-D09 assigns B the release-profile **criterion change** with K isolation and G drafting; A-2.2b assigns A the app-delivery implementation with B tests. These are different deliverables. The earlier single A candidate describes the delivery route only; it must not overwrite B's criterion task, K's isolation or the guard's formal progress acceptance. Criterion text, native proof and any scoring decision remain open.
 
 Use these distinctions in the existing task records when actionable; retain later explicit assignments. No task was reassigned, and no new review/approval layer, score or acceptance is created.
+
+# Suite workflows and weight readiness
+
+## G: suite workflows joined to default result owners — 2026-12-09
+
+With the default result owners accepted (open item 4), the four
+owner-relayed suite workflow components from
+[#541 comment 7406424119](https://github.com/BaryonOS/BaryonOS/issues/541#issuecomment-7406424119)
+map to routes in the crosswalk above as follows. This joins existing
+records; it assigns no new work and accepts nothing.
+
+| Workflow component | Route | Default result owner | Contributors (from the route rows) | Proof still to establish |
+|---|---|---|---|---|
+| Styled document → formulas/recalculation/chart → presentation → accessible PDF | D03 | U | A office/runtime formats, S storage | Integrated-chain execution plan, independent content/recalculation and accessible-PDF oracle, source-bound native receipt |
+| DOCX edit/export in the receive-and-send scenario | D06 | U | A interoperability/format implementation, S storage | Native evidence with format/loss limits and failure/permission cases; XLSX and PPTX round trips are separate rows within D06 |
+| Unsaved-work recovery after crash and cold restart | D07 | S | U recovery interaction, A app state | Proof that unsaved edits survive crash and cold restart; saved-data persistence alone is insufficient |
+| Linked-file permissions and read-only behaviour | none | not routed | Host oracle #857 (U); native leg named by K on #614 | Native deny/revoke and data-integrity proof on the agreed path |
+
+The fourth component has no route among the 43. Its nearest criteria are
+U03 and A03, and FR-A01/FR-U02 cover the user-facing behaviour. G does not
+assign it; the routing question goes to U on #541 together with item 2.
+
+## G: weight-proposal readiness — 2026-12-09
+
+A complete provisional 100-point proposal still cannot be traced end to end.
+State at main `769eed7a5`:
+
+| Input | State | Blocks weights? |
+|---|---|---|
+| 51 v2 criteria, 62 FR rows, 9 UC | Mapped above | No |
+| 43 route owners (item 4) | Accepted as defaults by the PR guard | No |
+| FR-R01/FR-R04 integrated release | R is result owner | No |
+| Suite per-capability staging (item 2) | Open with U since 4 December 2026 | Yes, for the suite share |
+| Linked-file permissions route | Unrouted (table above) | Yes, for that row only |
+| ADR-RELEASE-SCOPE-20261203 item 3 (item 3) | Open owner question in the #667 package | Yes, for the rows it scopes |
+
+G will draft weights for the non-blocked domains only once items 2 and 3 have
+an answer or an explicit owner decision to weight around them; weighting a
+partial scope now would fix shares the open items can still move. No score,
+weight, criterion or acceptance changes.

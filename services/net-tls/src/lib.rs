@@ -13,3 +13,5 @@ pub mod b1;
 pub mod profile;
 pub mod random;
 pub mod time;
+#[cfg(feature = "p3-test")]
+pub mod tls1;

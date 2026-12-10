@@ -32,6 +32,7 @@ FEATURE = "native-net-service"
 FEATURES = {"normal": FEATURE, "client-exit": "test-net-service-client-exit", "revoke": "test-net-service-revoke",
             "device-reset": "test-net-service-device-reset", "exhaustion": "test-net-service-exhaustion",
             "helper": "test-net-service-helper", "ai-deny": "test-net-service-ai-deny",
+            "ai-deny-leak": "test-net-service-ai-deny-leak",
             "baseline": "test-net-service-baseline",
             "baseline-leak": "test-net-service-baseline-leak", "port-sweep": "test-net-service-port-sweep",
             "subgrant": "test-net-service-subgrant"}
@@ -64,6 +65,10 @@ SUBGRANT_EXTRA = {"SERVICE": 624, "POLICY": 560, "HELPER": 560}
 AI_FENCE = (416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496, 544)
 AI_ATTEMPTS = {"NET": 9, "IPC": 6, "SPAWN": 7}
 AI_COUNTERS = ("TX_SUBMITTED", "NET_DENIED", "SPAWN_DENIED", "QUEUED")
+# The persona tries six distinct forged handle values (kernel AI_FORGED lines).
+AI_FORGED = 6
+# L01 R8b red control: a real alias the persona ignores; only the fence may stop it.
+AI_LEAK = "NETSVC:FAIL:AI_SERVICE_EFFECT"
 # Before normal app release, only the six sender denials may change.
 HELPER_FENCE = (432, 440, 448, 456, 464, 472, 480, 488, 496, 544)
 REQUIRED = BOOT + ("NETSVC:MANIFEST:PASS", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS")
@@ -289,7 +294,7 @@ def sequence(stdout, case="normal"):
     revoke_ticks, exhaustion_ticks, helper_ticks = None, None, None
     sweep_ticks = {}
     helper_fence = {}
-    ai_ticks, ai_fence, ai_counters = None, {}, {}
+    ai_ticks, ai_fence, ai_counters, ai_forged = None, {}, {}, []
     net_numeric = re.compile(r"SYSTEM:(NET_[A-Z_]+):([0-9]{20})")
     entropy, exit_ticks = None, {}
     body, baseline = net_baseline.parse(lines[start + len(BOOT) + 1:-3], DESIGNATED.get(case))
@@ -366,9 +371,17 @@ def sequence(stdout, case="normal"):
                 raise ValueError("Reordered, duplicate or early AI fence counter")
             ai_counters[name] = integer(int(value))
             continue
+        ai_forged_match = re.fullmatch(r"NETSVC:AI_FORGED:([0-9]{20}):([0-9]{20})", line) if ai else None
+        if ai_forged_match:
+            index, value = map(int, ai_forged_match.groups())
+            if (index != len(ai_forged) or index >= AI_FORGED or ai_ticks is not None
+                    or set(ai_counters) != set(AI_COUNTERS)):
+                raise ValueError("Reordered, duplicate or early AI forged value")
+            ai_forged.append(integer(value, 1))
+            continue
         ai_match = re.fullmatch(r"NETSVC:AI_RELEASE_TICKS:([0-9]{20})", line) if ai else None
         if ai_match:
-            if ai_ticks is not None or set(ai_counters) != set(AI_COUNTERS):
+            if ai_ticks is not None or len(ai_forged) != AI_FORGED:
                 raise ValueError("Duplicate or early AI fence release")
             ai_ticks = integer(int(ai_match.group(1)), 1, last_tick)
             continue
@@ -478,7 +491,8 @@ def sequence(stdout, case="normal"):
         if (any(persona[k] != v for k, v in exact.items() if k != 552)
                 or any(ai_fence[k] != 0 for k in AI_FENCE)
                 or ai_counters != {"TX_SUBMITTED": 0, "NET_DENIED": AI_ATTEMPTS["NET"],
-                                   "SPAWN_DENIED": AI_ATTEMPTS["SPAWN"], "QUEUED": 0}):
+                                   "SPAWN_DENIED": AI_ATTEMPTS["SPAWN"], "QUEUED": 0}
+                or len(set(ai_forged)) != AI_FORGED):
             raise ValueError("AI persona denial or zero-egress fence evidence differs")
         if (ai_ticks is None or not 1 <= persona[552] <= exit_ticks["AI"] <= ai_ticks
                 or any(exit_ticks[name] < ai_ticks for name in ("APP_A", "APP_B"))):
@@ -525,13 +539,13 @@ def sequence(stdout, case="normal"):
         result.update(helper_release_tick=helper_ticks, helper_fence={str(k): v for k, v in helper_fence.items()})
     if ai:
         result.update(ai_release_tick=ai_ticks, ai_fence={str(k): v for k, v in ai_fence.items()},
-                      ai_counters=ai_counters)
+                      ai_counters=ai_counters, ai_forged=ai_forged)
     return result
 
 
 def peer_case(case):
     """The synthetic peer serves the baseline profile as the normal case."""
-    return "normal" if case in ("baseline", "baseline-leak", "ai-deny") else case
+    return "normal" if case in ("baseline", "baseline-leak", "ai-deny", "ai-deny-leak") else case
 
 
 # FR-R02 slice 4: the leak's SYN may reach the peer before the kernel stops the boot.
@@ -576,6 +590,53 @@ def leak_sequence(stdout):
     return dict(baseline=baseline, exit_tick=integer(int(exit_tick.group(1)), 1, 6000))
 
 
+def ai_leak_sequence(stdout):
+    """L01 R8b red control: the persona ignores its results and holds a real alias.
+
+    After the manifest only BASE, the persona's snapshot, exit tick and AFTER
+    pair, zero AI_FENCE words in fence order and the single AI_SERVICE_EFFECT
+    stop may appear: the kernel fence, not the persona, ends the boot.
+    """
+    if not isinstance(stdout, str) or len(stdout) > 128 * 1024 or "PANIC" in stdout:
+        raise ValueError("Failed/oversized actual native serial")
+    lines = without_acpi_diagnostics(stdout).splitlines()
+    if lines.count(BOOT[0]) != 1:
+        raise ValueError("Missing/duplicate actual EBS marker")
+    start = lines.index(BOOT[0])
+    if (any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|NETSVC:)", line) for line in lines[:start])
+            or tuple(lines[start:start + len(BOOT)]) != BOOT or lines[start + len(BOOT)] != "NETSVC:MANIFEST:PASS"):
+        raise ValueError("Native boot or manifest order differs")
+    body = lines[start + len(BOOT) + 1:]
+    if [line for line in body if "FAIL" in line] != [AI_LEAK] or body[-1] != AI_LEAK:
+        raise ValueError("AI leak case did not stop with exactly AI_SERVICE_EFFECT")
+    rest, baseline = net_baseline.parse(body[:-1])
+    snapshot, fence, exit_tick = {}, [], None
+    for line in rest:
+        match = re.fullmatch(r"NETSVC:AI:([0-9]+):([0-9]{20})", line)
+        if match and exit_tick is None and int(match.group(1)) not in snapshot:
+            snapshot[int(match.group(1))] = int(match.group(2))
+            continue
+        match = re.fullmatch(r"NETSVC:AI_EXIT_TICKS:([0-9]{20})", line)
+        if match and exit_tick is None:
+            exit_tick = integer(int(match.group(1)), 1, 6000)
+            continue
+        match = re.fullmatch(r"NETSVC:AI_FENCE:([0-9]{20}):([0-9]{20})", line)
+        if match and exit_tick is not None and int(match.group(1)) == AI_FENCE[len(fence)] and int(match.group(2)) == 0:
+            fence.append(int(match.group(1)))
+            continue
+        raise ValueError("Unexpected evidence in the AI leak case: " + line)
+    if tuple(snapshot) != OFFSETS or exit_tick is None or len(fence) >= len(AI_FENCE):
+        raise ValueError("AI persona snapshot, exit tick or failing fence word missing")
+    exact = dict.fromkeys(OFFSETS, 0)
+    exact.update({400: 1, 408: AI_ATTEMPTS["NET"], 416: AI_ATTEMPTS["IPC"], 424: AI_ATTEMPTS["SPAWN"],
+                  528: 1, 544: sum(AI_ATTEMPTS.values())})
+    if any(snapshot[k] != v for k, v in exact.items() if k != 552):
+        raise ValueError("AI persona did not run every attempt and exit cleanly")
+    if len(baseline["after"]) != 1 or baseline["after"][0]["follows"] != "AI":
+        raise ValueError("AI leak case AFTER pair differs")
+    return dict(baseline=baseline, exit_tick=exit_tick, failed_fence_word=AI_FENCE[len(fence)])
+
+
 def validate_build(frozen, case="normal"):
     if case not in FEATURES:
         raise ValueError("Unknown native service build case")
@@ -600,7 +661,7 @@ def evaluate(report, peer, *, case="normal"):
     if case not in FEATURES or report.get("case") != case:
         raise ValueError("Native service case binding changed")
     # The leaking client must stop the boot through the kernel's 0x11 exit.
-    expected_exit = 35 if case == "baseline-leak" else 33
+    expected_exit = 35 if case in ("baseline-leak", "ai-deny-leak") else 33
     if (type(report.get("raw_qemu_exit")) is not int or report["raw_qemu_exit"] != expected_exit
             or report.get("timed_out") is not False or report.get("kernel_feature") != FEATURES[case]
             or not isinstance(report.get("qemu_version"), str) or not report["qemu_version"].startswith("QEMU emulator version ")
@@ -611,6 +672,10 @@ def evaluate(report, peer, *, case="normal"):
         if peer.get("connected") is not True or peer.get("error") not in LEAK_PEER_ERRORS:
             raise ValueError("Leak case peer evidence differs")
         return leak_sequence(report["stdout"])
+    if case == "ai-deny-leak":
+        if peer.get("connected") is not True:
+            raise ValueError("AI leak case peer evidence differs")
+        return ai_leak_sequence(report["stdout"])
     observed = sequence(report["stdout"], case)
     if (peer.get("passed") is not True or peer.get("connected") is not True
             or peer.get("error") is not None or peer.get("rejected_frame") is not None):
@@ -693,7 +758,7 @@ def run_network_service(*, case="normal", timeout=None):
     if (Path(qemu).parent / "share").is_dir():
         command += ["-L", str(Path(qemu).parent / "share")]
     report = dict(schema_version=1, passed=False, case=case, kernel_feature=FEATURES[case],
-                  scope=("four" if case in ("revoke", "helper", "ai-deny", "port-sweep", "subgrant") else "three") + " actual isolated ring-3 processes; bounded IPC TCP/UDP; synthetic localhost Ethernet; no TLS or physical hardware claim",
+                  scope=("four" if case in ("revoke", "helper", "ai-deny", "ai-deny-leak", "port-sweep", "subgrant") else "three") + " actual isolated ring-3 processes; bounded IPC TCP/UDP; synthetic localhost Ethernet; no TLS or physical hardware claim",
                   source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                   source_fingerprint_version=3, source_sha256=frozen, manifest=manifest,
                   run_directory=str(directory), timeout_s=timeout, started_utc=datetime.now(timezone.utc).isoformat(),
