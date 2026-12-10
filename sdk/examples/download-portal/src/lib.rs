@@ -26,9 +26,10 @@ use ui_core::{KeyAction, PhysicalKey};
 /// Longest address the field accepts, in bytes (ASCII only).
 pub const URL_MAX: usize = 256;
 /// Upper bound the native shell passes to `net_fetch::Limits::max_body`.
-// shortcut: one volume object holds at most 64 KiB today (services/volume
-// MAX_LENGTH); raise this with S's larger, versioned volume format.
-pub const MAX_BODY: u64 = 64 * 1024;
+// shortcut: a sealed volume object holds at most 64,896 bytes once FR-B02V is
+// wired (S, #1067); 63 KiB stays below it. Raise only with S's versioned
+// larger volume format, never by chunking across objects.
+pub const MAX_BODY: u64 = 63 * 1024;
 const PREFIX: &[u8] = b"http://";
 
 // Logical layout in 1x pixels; the renderer multiplies by the slot scale.
@@ -188,7 +189,7 @@ pub fn status(phase: Phase) -> &'static str {
             Failure::Denied => "Deze app heeft geen netwerkrecht voor dit adres.",
             Failure::Timeout => "Geen antwoord binnen de tijd.",
             Failure::Malformed => "Het antwoord van de server is ongeldig.",
-            Failure::TooLarge => "Het bestand is groter dan 64 KiB.",
+            Failure::TooLarge => "Het bestand is groter dan 63 KiB.",
             Failure::Quota => "Te weinig ruimte in Bestanden.",
             Failure::Truncated => "De verbinding stopte voor het einde.",
             Failure::Redirect(_) => "De server verwijst door. Het portaal volgt dat niet vanzelf.",

@@ -14,7 +14,7 @@ but it never parses, renders or runs what it fetched. Every frame shows the
 - Enter, or the button, fetches. The body is saved only after a second,
   explicit choice, and "Opgeslagen" appears only after the save step reports
   success. Escape cancels a fetch, a held body or a save; nothing is saved.
-- Redirects are reported, never followed. The fetch limit is 64 KiB, the largest object the current volume stores.
+- Redirects are reported, never followed. The fetch limit is 63 KiB, below the 64,896-byte limit of one sealed volume object.
 - The library never receives fetched bytes; it sees counts and outcomes only.
 
 ## Authority
