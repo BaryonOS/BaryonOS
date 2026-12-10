@@ -105,6 +105,18 @@ class WindowQsimOracle(unittest.TestCase):
             with self.assertRaises(UnicodeDecodeError):
                 runner.serial(path, live=True)
 
+    def test_failed_build_check_removes_an_older_passing_result(self):
+        with tempfile.TemporaryDirectory() as folder:
+            build_dir = Path(folder)
+            stale = build_dir / "native-window-qsim-result.json"
+            stale.write_text('{"passed": true}')
+            with unittest.mock.patch.multiple(runner, BUILD=build_dir, private_path=lambda path, **_: path,
+                                              source_hash=lambda: "0" * 64,
+                                              validate_build=unittest.mock.Mock(side_effect=ValueError("stale build"))):
+                with self.assertRaisesRegex(ValueError, "stale build"):
+                    runner.run(timeout=1, bios_rom=build_dir / "bios", vga_rom=build_dir / "vga")
+            self.assertFalse(stale.exists())
+
     def test_profile_is_in_the_window_and_kernel_feature_lists(self):
         self.assertIn(runner.FEATURE, build.WINDOW_FEATURES)
         self.assertIn(runner.FEATURE, build.KERNEL_FEATURES)

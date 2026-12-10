@@ -132,6 +132,8 @@ def serial(path: Path, *, live: bool = False) -> str:
 
 def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     private_path(BUILD)
+    # A run that fails before it publishes must not leave an older pass in place.
+    private_path(BUILD / "native-window-qsim-result.json").unlink(missing_ok=True)
     frozen = source_hash()
     manifest = validate_build(frozen)
     env = environment()
