@@ -9,7 +9,7 @@
 //! verifier it computes the SHA-256 (sha2 0.10.9, force-soft) of the bytes it
 //! read and submits that digest, never a kernel-supplied one.
 //!
-//! DATA (0x40010000): +8 loop counter, +16 kernel canary (never written),
+//! DATA (0x40020000): +8 loop counter, +16 kernel canary (never written),
 //! +32 command sequence, +40 number, +48..+88 six arguments, +96 done
 //! sequence, +104..+136 five result words, +0x200..+0x220 own digest.
 use core::arch::{asm, global_asm};
@@ -47,7 +47,7 @@ static mut artifact_buffer: [u8; 0x12000] = [0; 0x12000];
 #[allow(non_upper_case_globals)]
 static artifact_guard: [u8; 0x1000] = [0x5a; 0x1000];
 
-const DATA: u64 = 0x4001_0000;
+const DATA: u64 = 0x4002_0000;
 /// The verifier's own digest of the last complete `READALL`.
 const DIGEST: u64 = 0x200;
 

@@ -245,6 +245,12 @@ sdk/examples/audio-clip/src/lib.rs
 sdk/examples/audio-clip/src/main.rs
 sdk/examples/audio-clip/tests/clip.rs
 sdk/examples/audio-clip/tests/interop.py
+sdk/examples/audio-player/Cargo.toml
+sdk/examples/audio-player/src/broker.rs
+sdk/examples/audio-player/src/lib.rs
+sdk/examples/audio-player/src/wire.rs
+sdk/examples/audio-player/tests/broker.rs
+sdk/examples/audio-player/tests/player.rs
 sdk/examples/calculator/Cargo.toml
 sdk/examples/calculator/build.py
 sdk/examples/calculator/linker.ld
@@ -628,6 +634,10 @@ services/net-config/src/time.rs
 services/net-config/tests/dhcp_client.rs
 services/net-config/tests/service.rs
 services/net-config/tests/slaac.rs
+services/net-fetch/Cargo.toml
+services/net-fetch/src/lib.rs
+services/net-fetch/src/native.rs
+services/net-fetch/src/tests.rs
 services/net-protocol/Cargo.toml
 services/net-protocol/src/arp.rs
 services/net-protocol/src/dhcp.rs

@@ -49,8 +49,8 @@ not changed by this directory.
 
 ## Native test interface for the integrator
 
-Entry `0x40000000`, private RW report page `0x40010000`, separate NX rodata
-from `0x40011000`. The existing 64 KiB heap starts at `0x60000000`.
+Entry `0x40000000`, private RW report page `0x40020000`, separate NX rodata
+from `0x40021000`. The existing 64 KiB heap starts at `0x60000000`.
 The kernel manifest initialises case to zero and a pattern of its own. Only
 `abi_info` and `yield` of the existing `int 0x80` ABI are called.
 After completion the program keeps yielding, so that the kernel can assess the outcome and

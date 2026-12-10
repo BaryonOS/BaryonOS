@@ -507,6 +507,13 @@ matrix = { component = "net-config", manifest = "services/net-config/Cargo.toml"
 cargo = ["services/net-config/Cargo.toml"]
 evidence = []
 
+[[workflow.job.variant]]
+id = "net-fetch"
+check_name = "component-quality (net-fetch)"
+matrix = { component = "net-fetch", manifest = "services/net-fetch/Cargo.toml", toolchain = "1.100.0", features = "--features native" }
+cargo = ["services/net-fetch/Cargo.toml"]
+evidence = []
+
 [[workflow]]
 path = ".github/workflows/copilot-setup-steps.yml"
 owner = "ci-owner"
@@ -624,18 +631,19 @@ ruleset_required = true
 evidence = []
 
 [[workflow]]
-# Event-driven cleanup of confirmed retired queue groups; never a gate.
+# Event-driven cleanup of confirmed retired queue groups and merge-group priority
+# (defer/resume of pull request runs, scheduled resume check); never a gate.
 path = ".github/workflows/merge-queue-cleanup.yml"
 owner = "ci-owner"
 granularity = "job"
-events = ["workflow_run"]
+events = ["workflow_run", "schedule"]
 obligation = []
 
 [[workflow.job]]
 id = "cleanup"
 class = "operational"
 activation = "workflow-run"
-condition = "github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository"
+condition = "github.event_name == 'schedule' || (github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository)"
 timeout_minutes = 5
 evidence = []
 
@@ -1512,6 +1520,17 @@ condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || 
 timeout_minutes = 60
 input_sets = ["native"]
 evidence = ["b03-update-reports"]
+
+[[workflow.job]]
+id = "b04-secure-boot-test"
+name = "b04-secure-boot-test"
+class = "advisory"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 45
+input_sets = ["native"]
+evidence = ["b04-secure-boot-reports"]
 
 [[workflow]]
 path = ".github/workflows/storage-resilience.yml"

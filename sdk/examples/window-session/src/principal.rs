@@ -1,0 +1,335 @@
+//! A03 box 4: the trusted session flow that turns an authenticated sign-in
+//! into a kernel session principal (TEST profile only).
+//!
+//! Contract: docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md revision 5, 4.6,
+//! and the kernel ABI in docs/implementation/A03-SESSION-KERNEL-FIXTURE.md.
+//! The session service holds `SESSION_ISSUE` only, so this flow uses
+//! `session_open` (0xD2), `session_set_state` (0xD3) and `session_retire`
+//! (0xD4); 0xD0/0xD1 belong to observers such as the task-grant broker.
+//!
+//! Identity source: [`PrincipalBroker`] is the only caller of the binding
+//! path, and it runs only inside `AuthBroker::activate`, which `SessionFlow`
+//! calls after a granted reply for its own `AuthRequest`. The user id is that
+//! request's account. No public function takes a user id, key or PID, so an
+//! app-supplied identity has no route to `session_open`.
+//!
+//! Issuer (K, 3 December 2026): window-init (INIT, the launcher) is the single
+//! `SESSION_ISSUE` holder, never the restartable compositor; the kernel accepts
+//! 0xD2-0xD4 only from INIT's slot under `test-window-session-issue`.
+//!
+//! TEST limits (B3, #536 issuecomment-7342156145): authentication is the
+//! wrapped fixture broker, not B's O8 service; a VM guest gets no kernel
+//! session, so its apps stay unbound and the broker denies them.
+use crate::session::{AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerTicket};
+
+pub const ACTIVE: u64 = 1;
+pub const LOCKED: u64 = 2;
+/// One active and one locked session (spec 4.1, `MAX_SESSION_OBJECTS`).
+pub const SLOTS: usize = 2;
+
+/// Kernel refusals this flow distinguishes (`capability_core::Error` codes).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Refusal {
+    /// -10: stale generation, retiring or retired key.
+    Revoked,
+    /// -7: no free slot, or an epoch that cannot advance.
+    Quota,
+    Other(i64),
+}
+impl Refusal {
+    pub const fn from_code(code: i64) -> Self {
+        match code {
+            -10 => Self::Revoked,
+            -7 => Self::Quota,
+            other => Self::Other(other),
+        }
+    }
+}
+
+/// The three `SESSION_ISSUE` calls; the native adapter binds the issue handle.
+pub trait SessionCalls {
+    fn open(&mut self, user: u64) -> Result<u64, Refusal>;
+    fn set_state(&mut self, key: u64, state: u64) -> Result<u64, Refusal>;
+    fn retire(&mut self, key: u64) -> Result<u64, Refusal>;
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Error {
+    /// Both slots are held by other users; nothing is retired silently.
+    Full,
+    /// The held key is gone in the kernel; it is forgotten, sign in again.
+    Revoked,
+    /// No session is active for this operation.
+    NoSession,
+    Kernel(Refusal),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Held {
+    key: u64,
+    user: AccountId,
+    active: bool,
+    /// A replacement asked to retire it and the kernel refused; it is never
+    /// unlocked again, only retried (A a1 on #844).
+    retiring: bool,
+}
+
+pub struct Principal<K: SessionCalls> {
+    kernel: K,
+    held: [Option<Held>; SLOTS],
+}
+impl<K: SessionCalls> Principal<K> {
+    pub const fn new(kernel: K) -> Self {
+        Self {
+            kernel,
+            held: [None; SLOTS],
+        }
+    }
+
+    /// Key and user of the active session, for diagnostics and tests.
+    pub fn active(&self) -> Option<(u64, AccountId)> {
+        self.held
+            .iter()
+            .flatten()
+            .find(|held| held.active)
+            .map(|held| (held.key, held.user))
+    }
+
+    pub fn kernel(&self) -> &K {
+        &self.kernel
+    }
+
+    /// After authentication only (see the module comment). The same user's
+    /// locked session is unlocked with its key unchanged (U1); another user
+    /// first locks the active session, then gets a session of their own.
+    fn bind(&mut self, user: AccountId) -> Result<u64, Error> {
+        // A pending replacement completes before any sign-in, or none happens.
+        for index in 0..SLOTS {
+            if self.held[index].is_some_and(|held| held.retiring) {
+                self.retire_at(index)?;
+            }
+        }
+        if let Some(index) = self.find(|held| held.user == user) {
+            let held = self.held[index].ok_or(Error::NoSession)?;
+            if held.active {
+                return Ok(held.key);
+            }
+            self.lock()?;
+            return match self.kernel.set_state(held.key, ACTIVE) {
+                Ok(_) => {
+                    self.held[index] = Some(Held {
+                        active: true,
+                        ..held
+                    });
+                    Ok(held.key)
+                }
+                Err(refusal) => Err(self.drop_held(index, refusal)),
+            };
+        }
+        let free = self.find_free().ok_or(Error::Full)?;
+        self.lock()?;
+        let key = self.kernel.open(user.get()).map_err(Error::Kernel)?;
+        self.held[free] = Some(Held {
+            key,
+            user,
+            active: true,
+            retiring: false,
+        });
+        Ok(key)
+    }
+
+    /// Lock the active session; its key and generation stay valid.
+    pub fn lock(&mut self) -> Result<(), Error> {
+        let Some(index) = self.find(|held| held.active) else {
+            return Ok(());
+        };
+        let held = self.held[index].ok_or(Error::NoSession)?;
+        match self.kernel.set_state(held.key, LOCKED) {
+            Ok(_) => {
+                self.held[index] = Some(Held {
+                    active: false,
+                    ..held
+                });
+                Ok(())
+            }
+            Err(refusal) => Err(self.drop_held(index, refusal)),
+        }
+    }
+
+    /// Sign-out: retire the active session. A locked session is retired by
+    /// its own user's sign-out or by a replacement (`retire_all`). The caller has already cut input
+    /// and answered pending prompts (spec 4.6 order); it shows sign-in after.
+    pub fn sign_out(&mut self) -> Result<u64, Error> {
+        let index = self.find(|held| held.active).ok_or(Error::NoSession)?;
+        self.retire_at(index)
+    }
+
+    /// Replacement: the flow is reset or fails closed, or the service instance
+    /// is replaced. Every held key is retired before any new sign-in; a key
+    /// whose retirement fails for another reason stays held (still covered).
+    pub fn retire_all(&mut self) -> Result<(), Error> {
+        let mut result = Ok(());
+        for index in 0..SLOTS {
+            if self.held[index].is_some() {
+                if let Err(error) = self.retire_at(index) {
+                    result = Err(error);
+                }
+            }
+        }
+        result
+    }
+
+    fn retire_at(&mut self, index: usize) -> Result<u64, Error> {
+        let held = self.held[index].ok_or(Error::NoSession)?;
+        match self.kernel.retire(held.key) {
+            Ok(count) => {
+                self.held[index] = None;
+                Ok(count)
+            }
+            // Already retired by the kernel: the session is gone either way.
+            Err(Refusal::Revoked) => {
+                self.held[index] = None;
+                Ok(0)
+            }
+            Err(refusal) => {
+                self.held[index] = Some(Held {
+                    retiring: true,
+                    ..held
+                });
+                Err(Error::Kernel(refusal))
+            }
+        }
+    }
+
+    /// A refused state change: a stale key is forgotten and never presented
+    /// again; a key whose epoch cannot advance is retired.
+    fn drop_held(&mut self, index: usize, refusal: Refusal) -> Error {
+        match refusal {
+            Refusal::Revoked => {
+                self.held[index] = None;
+                Error::Revoked
+            }
+            Refusal::Quota => {
+                let _ = self.retire_at(index);
+                Error::Kernel(refusal)
+            }
+            Refusal::Other(_) => Error::Kernel(refusal),
+        }
+    }
+
+    fn find(&self, matches: impl Fn(&Held) -> bool) -> Option<usize> {
+        self.held
+            .iter()
+            .position(|held| held.as_ref().is_some_and(&matches))
+    }
+
+    fn find_free(&self) -> Option<usize> {
+        self.held.iter().position(Option::is_none)
+    }
+}
+
+/// Wraps the authentication broker: a granted activation completes only when
+/// the kernel session is bound, so the desktop never opens without one.
+/// Both fields stay private: direct access to `auth` could activate without `bind`.
+pub struct PrincipalBroker<B: AuthBroker, K: SessionCalls> {
+    auth: B,
+    principal: Principal<K>,
+}
+impl<B: AuthBroker, K: SessionCalls> PrincipalBroker<B, K> {
+    pub const fn new(auth: B, principal: Principal<K>) -> Self {
+        Self { auth, principal }
+    }
+
+    /// Lock the active kernel session before presenting the lock screen.
+    pub fn lock(&mut self) -> Result<(), Error> {
+        self.principal.lock()
+    }
+
+    /// Retire the active session after input and pending prompts are cut off.
+    pub fn sign_out(&mut self) -> Result<u64, Error> {
+        self.principal.sign_out()
+    }
+
+    /// Retire the other session only when one session is active and one locked.
+    /// The trusted caller must cut its input and deny its pending prompts first.
+    pub fn sign_out_other_locked(&mut self) -> Result<u64, Error> {
+        let held = &self.principal.held;
+        if held
+            .iter()
+            .flatten()
+            .filter(|session| session.active)
+            .count()
+            != 1
+            || held
+                .iter()
+                .flatten()
+                .filter(|session| !session.active)
+                .count()
+                != 1
+        {
+            return Err(Error::NoSession);
+        }
+        let index = self
+            .principal
+            .find(|session| !session.active)
+            .ok_or(Error::NoSession)?;
+        self.principal.retire_at(index)
+    }
+
+    /// Retire all held sessions when replacing or resetting the trusted flow.
+    pub fn retire_all(&mut self) -> Result<(), Error> {
+        self.principal.retire_all()
+    }
+}
+impl<B: AuthBroker, K: SessionCalls> AuthBroker for PrincipalBroker<B, K> {
+    fn method_available(&self, account: AccountId, method: AuthMethod) -> bool {
+        self.auth.method_available(account, method)
+    }
+    fn begin(&mut self, request: AuthRequest, password: &[u8]) -> Result<(), AuthFailure> {
+        self.auth.begin(request, password)
+    }
+    fn activate(&mut self, request: AuthRequest, ticket: &BrokerTicket) -> Result<(), AuthFailure> {
+        self.auth.activate(request, ticket)?;
+        self.principal
+            .bind(request.account())
+            .map(|_| ())
+            .map_err(|_| AuthFailure::ServiceFailure)
+    }
+}
+
+/// Native adapter over the runtime wrappers (TEST kernel profile only).
+#[cfg(all(
+    feature = "test-window-session-issue",
+    target_arch = "x86_64",
+    target_os = "none"
+))]
+pub mod native {
+    use super::{Refusal, SessionCalls};
+    use nieuw_os_sdk_runtime::{native, Error};
+
+    pub struct Kernel {
+        pub issue: u64,
+    }
+    impl SessionCalls for Kernel {
+        fn open(&mut self, user: u64) -> Result<u64, Refusal> {
+            native::session_open(self.issue, user).map_err(refusal)
+        }
+        fn set_state(&mut self, key: u64, state: u64) -> Result<u64, Refusal> {
+            native::session_set_state(self.issue, key, state).map_err(refusal)
+        }
+        fn retire(&mut self, key: u64) -> Result<u64, Refusal> {
+            native::session_retire(self.issue, key).map_err(refusal)
+        }
+    }
+    fn refusal(error: Error) -> Refusal {
+        match error {
+            Error::Kernel(code) => Refusal::from_code(code),
+            // A zero key or another ABI violation: fail closed, never bind.
+            _ => Refusal::Other(0),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "principal_tests.rs"]
+mod tests;
