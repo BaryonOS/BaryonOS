@@ -163,8 +163,15 @@ public-source and future-release judgements need further facts. D2–D4 stay
 with the project owner.
 
 D1 is decided by the project owner: pause the CI upload; CI execution is
-parked. D2 (SeaBIOS remedy), D3 (crate licence election) and D4 (Netherlands
-jurisdiction assumption) remain owner decisions.
+parked. The project owner decided D2–D4 on 9 December 2026
+([#667](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7550151239)).
+The [D2 distribution repair specification](../../legal/j20-d2-distribution-repair.md)
+states what any reissue requires, and the
+[D2 notice set](../../legal/j20-d2-notice-set.json) maps each firmware binary
+to its hash-checked licence texts. The per-module
+[OVMF licence reconciliation](../../legal/j20-ovmf-licences.json) labels the
+OpenSSL 3.0.9 tree Apache-2.0. The D1 pause stays in force; the D3 per-component
+election record is still open.
 
 ## Open J-50 conditions
 
@@ -173,7 +180,7 @@ jurisdiction assumption) remain owner decisions.
 | Reproduce the selected image and package hash | J for diagnosis; build owner after GOLF for any product fix | Reconcile source-location-dependent Cargo metadata with the six other user ELF differences; after GOLF, evaluate a path-independent build route and repeat the exact kernel and package comparison. |
 | Close the component inventory | J | Reconcile every package entry and embedded ELF with the Cargo graph, firmware modules, fonts, assets and model presence; classify bundled, build-only or outside profile. |
 | Decide crate licences and original-text distribution | Project owner for D3; J for evidence; R for release inclusion | Resolve D3, then assemble and validate one SPDX document, original upstream texts and matching notices. |
-| Resolve SeaBIOS source and licence duties in both bundles | Project owner for D2; J for judgement; R/CI for any package action | Record D2 and verify GPL-3.0 section 6 and all applicable licence-copy conditions for each actual distribution. |
+| Resolve SeaBIOS source and licence duties in both bundles | J for judgement; R/CI for any package action | D2 is recorded in the repair specification and notice set; review the exact reissued bundle bytes against items 1–4 and the OVMF-only variant once R supplies them. |
 | Complete provenance, contributors and targeted patents | J | Investigate material/source similarity and contributor rights; scan each risky technique with countries, search date, primary records and dispositions. |
 | Make three scenario decisions | J; project owner for D4 and distribution choice | Apply the four verdict forms with jurisdiction and versioned primary authority to public source, test image and supported release. |
 | Obtain independent full-dossier verification | A separate session or human | Re-run the final commands and store a new source-bound J verification record. |

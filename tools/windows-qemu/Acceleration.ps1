@@ -1,6 +1,6 @@
 # Selection policy for the interactive launcher. Native acceptance keeps its
 # explicitly pinned TCG profile. No host settings or devices are changed here.
-function Test-NieuwOSWhpxReply {
+function Test-BaryonOSWhpxReply {
     param([AllowEmptyString()][string]$OutputText, [int]$ExitCode)
     $capabilities = $status = $quit = 0
     $invalidReply = $false
@@ -26,7 +26,7 @@ function Test-NieuwOSWhpxReply {
 
 # Read one expected QMP handshake response under the shared ten-second budget.
 # Events may interleave, but unknown IDs, errors and excessive events fail shut.
-function Read-NieuwOSQmpReply {
+function Read-BaryonOSQmpReply {
     param($Reader, [System.Diagnostics.Stopwatch]$Clock, [string]$ExpectedId, [switch]$Greeting)
     for ($messages = 0; $messages -lt 32; $messages++) {
         $remaining = 10000 - [int]$Clock.ElapsedMilliseconds
@@ -54,7 +54,7 @@ function Read-NieuwOSQmpReply {
     throw "Too many QMP events during initialization."
 }
 
-function Test-NieuwOSWhpx {
+function Test-BaryonOSWhpx {
     param([Parameter(Mandatory = $true)][string]$QemuPath)
 
     $start = New-Object System.Diagnostics.ProcessStartInfo
@@ -76,7 +76,7 @@ function Test-NieuwOSWhpx {
         $started = $true
         $stderr = $process.StandardError.ReadToEndAsync()
         $observed = New-Object 'System.Collections.Generic.List[string]'
-        $greeting = Read-NieuwOSQmpReply -Reader $process.StandardOutput -Clock $clock -Greeting
+        $greeting = Read-BaryonOSQmpReply -Reader $process.StandardOutput -Clock $clock -Greeting
         $observed.Add($greeting.Raw)
         # Wait for the real greeting and each reply before sending the next
         # command. Exact UTF-8 bytes with LF avoid text-newline translation.
@@ -88,7 +88,7 @@ function Test-NieuwOSWhpx {
             $requestBytes = [System.Text.Encoding]::UTF8.GetBytes($request.Json + "`n")
             $process.StandardInput.BaseStream.Write($requestBytes, 0, $requestBytes.Length)
             $process.StandardInput.BaseStream.Flush()
-            $response = Read-NieuwOSQmpReply -Reader $process.StandardOutput -Clock $clock -ExpectedId $request.Id
+            $response = Read-BaryonOSQmpReply -Reader $process.StandardOutput -Clock $clock -ExpectedId $request.Id
             $observed.Add($response.Raw)
             if ($request.Id -eq "probe-status" -and $response.Reply.return.status -notin @("paused", "prelaunch")) {
                 throw "QMP reported an unpaused machine."
@@ -100,7 +100,7 @@ function Test-NieuwOSWhpx {
         }
         $output = $observed -join "`n"
         $errorOutput = $stderr.GetAwaiter().GetResult()
-        if (Test-NieuwOSWhpxReply -OutputText $output -ExitCode $process.ExitCode) {
+        if (Test-BaryonOSWhpxReply -OutputText $output -ExitCode $process.ExitCode) {
             return [pscustomobject]@{ Ready = $true; Reason = "WHPX initialized with the paused q35 test profile." }
         }
         # The console may contain paths or device diagnostics; report only the
@@ -122,7 +122,7 @@ function Test-NieuwOSWhpx {
     }
 }
 
-function Select-NieuwOSAcceleration {
+function Select-BaryonOSAcceleration {
     param(
         [ValidateSet("Auto", "Whpx", "Tcg")][string]$Request = "Auto",
         [Parameter(Mandatory = $true)][string]$Available,

@@ -1,0 +1,283 @@
+//! FR-A02 undo over the real controller, document session and v7 volume host
+//! harness. Host evidence only; it does not demonstrate a native editor run.
+#[allow(dead_code)]
+mod common;
+use common::*;
+use nieuw_os_document_session::{
+    volume::{Buffers, Error as StorageError},
+    EditMode,
+};
+use nieuw_os_input_core::Event;
+use nieuw_os_materiaal::{
+    controller::{Controller, DocumentTool, Error, Focus, InputEnvelope, Screen, Status},
+    undo,
+};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+
+struct Keys(u64);
+impl Keys {
+    fn send(
+        &mut self,
+        ui: &mut Controller<'_, Port>,
+        key: PhysicalKey,
+        modifiers: KeyboardModifiers,
+    ) -> Result<(), Error> {
+        self.0 += 1;
+        ui.deliver(InputEnvelope {
+            epoch: INPUT_EPOCH,
+            sequence: self.0,
+            generation: 1,
+            event: Event::Key(KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers,
+            }),
+        })
+    }
+    fn press(&mut self, ui: &mut Controller<'_, Port>, key: PhysicalKey) {
+        self.send(ui, key, KeyboardModifiers::default()).unwrap();
+    }
+    fn control(&mut self, ui: &mut Controller<'_, Port>, key: PhysicalKey) {
+        let modifiers = KeyboardModifiers {
+            left_control: true,
+            ..KeyboardModifiers::default()
+        };
+        self.send(ui, key, modifiers).unwrap();
+    }
+    fn shift(&mut self, ui: &mut Controller<'_, Port>, key: PhysicalKey) {
+        let modifiers = KeyboardModifiers {
+            left_shift: true,
+            ..KeyboardModifiers::default()
+        };
+        self.send(ui, key, modifiers).unwrap();
+    }
+}
+
+fn with_buffers(size: usize, run: impl FnOnce(Buffers<'_>)) {
+    let (mut d, mut o, mut s) = (vec![0; size], vec![0; size], vec![0; size]);
+    run(Buffers {
+        draft: &mut d,
+        original: &mut o,
+        staging: &mut s,
+    });
+}
+
+fn scenario(run: fn()) {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(run)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+/// Typed runs, a whole-word unit per Ctrl+Z, and undo back to the loaded
+/// bytes returns a clean editor that has nothing to save.
+#[test]
+fn ctrl_z_reverts_typed_words_to_the_clean_loaded_revision() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, "Café".as_bytes());
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.press(&mut ui, PhysicalKey::End);
+            for key in [
+                PhysicalKey::Space,
+                PhysicalKey::O,
+                PhysicalKey::K,
+                PhysicalKey::Space,
+                PhysicalKey::H,
+                PhysicalKey::I,
+            ] {
+                keys.press(&mut ui, key);
+            }
+            assert_eq!(ui.view().contents, Some("Café ok hi"));
+            assert_eq!(ui.view().status, Status::Dirty);
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("Café ok "));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("Café "));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("Café"));
+            assert!(!ui.document().is_dirty());
+            assert_eq!(ui.view().status, Status::Opened);
+            // An empty journal is a silent no-op, never an error or a save.
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("Café"));
+            assert_eq!(ui.view().status, Status::Opened);
+        });
+        assert_eq!(host.borrow_mut().bytes(0), "Café".as_bytes());
+    });
+}
+
+/// Keyboard selection over multi-byte UTF-8, replacement, undo, then
+/// save and reopen persist exactly the undone bytes.
+#[test]
+fn utf8_selection_replace_and_backspace_undo_then_save_and_reopen() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, "aé☕z".as_bytes());
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.press(&mut ui, PhysicalKey::Right);
+            keys.shift(&mut ui, PhysicalKey::Right);
+            keys.shift(&mut ui, PhysicalKey::Right);
+            assert_eq!((ui.view().anchor, ui.view().caret), (1, 6));
+            keys.press(&mut ui, PhysicalKey::X);
+            assert_eq!(ui.view().contents, Some("axz"));
+            keys.press(&mut ui, PhysicalKey::Backspace);
+            keys.press(&mut ui, PhysicalKey::Backspace);
+            assert_eq!(ui.view().contents, Some("z"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("az"));
+            assert_eq!((ui.view().anchor, ui.view().caret), (0, 1));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("axz"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            // The replaced UTF-8 selection returns intact and selected.
+            assert_eq!(ui.view().contents, Some("aé☕z"));
+            assert_eq!((ui.view().anchor, ui.view().caret), (1, 6));
+            keys.press(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("ayz"));
+            keys.control(&mut ui, PhysicalKey::S);
+            while !ui.advance_save().unwrap() {}
+            assert!(matches!(ui.view().status, Status::Saved { .. }));
+            ui.request_back().unwrap();
+            ui.open(0).unwrap();
+            assert_eq!(ui.view().contents, Some("ayz"));
+            // Reopen starts a fresh journal: the pre-save edits are gone.
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("ayz"));
+            assert!(!ui.document().is_dirty());
+        });
+        assert_eq!(host.borrow_mut().bytes(0), "ayz".as_bytes());
+    });
+}
+
+/// A refused edit must not leave a phantom journal entry; Ctrl+Z then
+/// reverts the last successful edit only.
+#[test]
+fn refused_oversize_insert_leaves_journal_and_bytes_unchanged() {
+    scenario(|| {
+        let host = Host::new();
+        with_buffers(16, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.create().unwrap();
+            ui.insert("éé").unwrap();
+            keys.control(&mut ui, PhysicalKey::A);
+            assert_eq!(
+                ui.insert(&"ü".repeat(9)),
+                Err(Error::Storage(StorageError::ContentTooLarge))
+            );
+            assert_eq!(ui.view().contents, Some("éé"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(""));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(""));
+        });
+    });
+}
+
+/// A large UTF-8 document: an edit that removes more than the bounded
+/// journal holds resets history instead of keeping a partial or stale one.
+#[test]
+fn large_utf8_document_oversize_removal_resets_history() {
+    scenario(|| {
+        let host = Host::new();
+        let large = "é".repeat(volume_core::MAX_LENGTH / 2);
+        host.borrow_mut().seed(0, large.as_bytes());
+        with_buffers(volume_core::MAX_LENGTH, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            assert_eq!(ui.view().contents, Some(large.as_str()));
+            // A small removal at the far end of 64 KiB still round-trips.
+            keys.control(&mut ui, PhysicalKey::A);
+            keys.press(&mut ui, PhysicalKey::Right);
+            keys.press(&mut ui, PhysicalKey::Backspace);
+            assert_eq!(ui.view().contents.unwrap().len(), large.len() - 2);
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(large.as_str()));
+            keys.press(&mut ui, PhysicalKey::Q);
+            keys.control(&mut ui, PhysicalKey::A);
+            keys.press(&mut ui, PhysicalKey::Backspace);
+            assert_eq!(ui.view().contents, Some(""));
+            assert!(large.len() > undo::BYTES);
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(""), "no partial or stale undo");
+            assert!(ui.document().is_dirty());
+            keys.press(&mut ui, PhysicalKey::Escape);
+            assert_eq!(ui.view().screen, Screen::ConfirmClose);
+        });
+        assert_eq!(host.borrow_mut().bytes(0), large.as_bytes());
+    });
+}
+
+/// Read tool, a running save and discarded work never apply journal edits.
+#[test]
+fn read_tool_saving_and_discard_refuse_or_clear_undo() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"base");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.press(&mut ui, PhysicalKey::A);
+            ui.switch_tool().unwrap();
+            assert_eq!(ui.view().tool, DocumentTool::Read);
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.undo(), Err(Error::InvalidInput));
+            assert_eq!(ui.view().contents, Some("abase"));
+            ui.switch_tool().unwrap();
+
+            ui.save().unwrap();
+            assert!(matches!(ui.view().status, Status::Saving { .. }));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("abase"));
+            assert_eq!(ui.undo(), Err(Error::Storage(StorageError::Busy)));
+            assert_eq!(ui.view().contents, Some("abase"));
+            ui.cancel_save().unwrap();
+
+            keys.press(&mut ui, PhysicalKey::Escape);
+            assert_eq!(ui.view().screen, Screen::ConfirmClose);
+            // Only the explicit Discard control may drop the draft.
+            while ui.view().focus != Focus::Discard {
+                keys.press(&mut ui, PhysicalKey::Tab);
+            }
+            keys.press(&mut ui, PhysicalKey::Enter);
+            assert_eq!(ui.view().screen, Screen::Material);
+            ui.open(0).unwrap();
+            assert_eq!(ui.view().contents, Some("base"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("base"));
+            assert!(!ui.document().is_dirty());
+        });
+    });
+}
+
+/// Shift+Ctrl+Z is reserved (no redo yet) and must not undo.
+#[test]
+fn shifted_ctrl_z_does_not_undo() {
+    scenario(|| {
+        let host = Host::new();
+        with_buffers(512, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.create().unwrap();
+            keys.press(&mut ui, PhysicalKey::B);
+            let modifiers = KeyboardModifiers {
+                left_control: true,
+                left_shift: true,
+                ..KeyboardModifiers::default()
+            };
+            keys.send(&mut ui, PhysicalKey::Z, modifiers).unwrap();
+            assert_eq!(ui.view().contents, Some("b"));
+        });
+    });
+}

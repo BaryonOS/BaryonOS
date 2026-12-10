@@ -925,10 +925,11 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         // after the forged nonce and C refusals, UsageAt 0 after the replay,
         // UsageAt 0, 1 and 2 after the expiry, Shutdown. Admin errors 1: the
         // wrong-ingress Accept, canonical Denied. Guest ok 1: Accept A. Guest
-        // errors 7: UsageAt and Revoke rights probes, forged nonce, S5's
-        // Accept and Open of the withdrawn C, replay (all Denied), and B
-        // Expired. NAS: the sum of both, (17, 8).
-        [(16, 1), (17, 8), (1, 7), (0, 0)]
+        // errors 9: UsageAt and Revoke rights probes, forged nonce, S4's A
+        // invitation on B's namespace, S5's Accept and Open of the withdrawn
+        // C, replay (all Denied), S4's unknown namespace (NotFound), and B
+        // Expired. NAS: the sum of both, (17, 10).
+        [(16, 1), (17, 10), (1, 9), (0, 0)]
     } else if OVERVIEW {
         // The normal flow, plus the screen's 4 UsageAt (2 rows, 2 NotFound),
         // 13 Denied ingress refusals (RB1), then 2 UsageAt and 1 Usage that
