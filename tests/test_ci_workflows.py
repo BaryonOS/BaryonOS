@@ -2180,7 +2180,11 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         leaves = next(wf for wf in catalogue["workflow"] if wf["path"] == ".github/workflows/component-leaves.yml")
         matrix = [variant["matrix"] for job in leaves["job"] if job["id"] == "component-quality"
                   for variant in job["variant"]]
-        self.assertEqual(len(matrix), 16)
+        components = [entry["component"] for entry in matrix]
+        self.assertEqual(sorted(c for c in set(components) if components.count(c) > 1), [],
+                         "duplicate component-leaves entries")
+        self.assertEqual(sorted(REQUIRED_LEAF_COMPONENTS - set(components)), [],
+                         "recorded component-leaves entries are missing")
         self.assertTrue({"artifact-store", "materiaal-ui"}.isdisjoint(
             entry["component"] for entry in matrix
         ))
@@ -4000,6 +4004,31 @@ class MergeGroupGateTests(unittest.TestCase):
                         plan.pop("plan_id")
                         plan.pop("catalogue")
                     self.assertEqual(gated, ungated)
+
+
+# Independent record of the standalone components the component-leaves matrix must
+# keep (test_deduplication_keeps_host_and_scalar_component_coverage). It replaces a
+# total count that every new leaf had to bump, which made parallel pull requests
+# conflict. A recorded leaf that disappears fails; a new leaf needs no edit here.
+# Defined after every line that .github/ci-impact.toml cites, so no citation moves.
+REQUIRED_LEAF_COMPONENTS = frozenset({
+    "acpi-power",
+    "ai-model-reader",
+    "ai-reference-forward",
+    "audio-clip",
+    "document-export",
+    "document-import",
+    "image-crop",
+    "image-export",
+    "image-viewer",
+    "net-config",
+    "power-lifecycle-core",
+    "presentation",
+    "spreadsheet",
+    "table-editor",
+    "usb",
+    "virtio-snd",
+})
 
 
 if __name__ == "__main__":

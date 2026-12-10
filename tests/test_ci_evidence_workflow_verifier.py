@@ -4,6 +4,7 @@ These fixtures execute the verifier and its bounded reporting simulations in
 temporary Git repositories. They do not execute workflow jobs or upload data.
 """
 
+from collections import Counter
 import importlib.util
 import json
 from pathlib import Path
@@ -13,12 +14,82 @@ import sys
 import tempfile
 import unittest
 
+import yaml
+
 
 ROOT = Path(__file__).resolve().parents[1]
 VERIFIER_PATH = ROOT / "docs/verification/ci-artifact-storage-20261108/verify_workflows.py"
 SPEC = importlib.util.spec_from_file_location("ci_evidence_workflow_verifier", VERIFIER_PATH)
 VERIFIER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VERIFIER)
+
+
+# Independent record of the preservation calls that must exist: (workflow file, job id,
+# step name). It replaces a total count that every new gate had to bump, which made
+# parallel pull requests conflict. A recorded call that disappears, is renamed or
+# moves fails the test; a new call needs no edit here, but the verifier still checks
+# it, and duplicates are rejected. Add a call here when it becomes mandatory evidence.
+REQUIRED_PRESERVATION_CALLS = frozenset({
+    ("ci.yml", "ci-impact-shadow", "Preserve the CI impact plan"),
+    ("ci.yml", "host-quality", "Preserve JavaScript coverage artifact"),
+    ("ci.yml", "host-quality", "Preserve Python coverage artifact"),
+    ("ci.yml", "host-quality", "Preserve Rust coverage artifact"),
+    ("ci.yml", "qemu-smoke", "Preserve compact QEMU diagnostics"),
+    ("entropy-keys.yml", "b01-native-supervisor", "Preserve compact evidence and report archive availability"),
+    ("kvm-pilot.yml", "kvm-pilot", "Preserve pilot evidence"),
+    ("materiaal-probe.yml", "materiaal-probe", "Preserve compact evidence and report archive availability"),
+    ("nas-core.yml", "nas-native-normal-cold", "Preserve compact evidence and report archive availability"),
+    ("nas-core.yml", "task-grant-volume", "Preserve compact QEMU diagnostics"),
+    ("native-display-input.yml", "native-display-input", "Preserve compact evidence and report archive availability"),
+    ("native-foundation.yml", "native-ai-artifact", "Preserve compact evidence and report archive availability"),
+    ("native-foundation.yml", "native-ai-artifact", "Preserve fill-load compact evidence and report archive availability"),
+    ("native-foundation.yml", "native-foundation", "Preserve compact evidence and report archive availability"),
+    ("native-hid-input.yml", "native-hid-input", "Preserve compact source-bound reports only"),
+    ("native-hw-inventory.yml", "native-hw-inventory", "Preserve compact evidence and report archive availability"),
+    ("native-power.yml", "native-power", "Preserve compact evidence and report archive availability"),
+    ("native-power.yml", "power-system-gate", "Preserve POWER-system gate report"),
+    ("native-rtc.yml", "native-rtc", "Preserve compact evidence and report archive availability"),
+    ("native-smp.yml", "diagnostic-clock", "Preserve ALL diagnostic evidence, including failures"),
+    ("native-smp.yml", "diagnostic-gate-rehearsal", "Preserve rehearsal evidence"),
+    ("native-smp.yml", "diagnostic-margin", "Preserve diagnostic evidence"),
+    ("native-smp.yml", "experimental-m3-m4-smp", "Preserve bounded legacy SMP evidence"),
+    ("native-smp.yml", "native-smp", "Preserve compact evidence and report archive availability"),
+    ("native-smp.yml", "smp-case-50", "Preserve case evidence"),
+    ("native-smp.yml", "smp-environment-probe", "Preserve environment probe"),
+    ("native-smp.yml", "smp-final-gate", "Preserve final gate evidence"),
+    ("native-smp.yml", "smp-matrix-aggregate", "Preserve aggregate report"),
+    ("native-smp.yml", "smp-soak-50", "Preserve soak evidence"),
+    ("native-system.yml", "native-system", "Preserve compact evidence and report archive availability"),
+    ("native-system.yml", "net-link-txdown", "Preserve compact evidence and report archive availability"),
+    ("native-window-session.yml", "host-checks", "Preserve compact evidence and report archive availability"),
+    ("native-window-session.yml", "native-window-session", "Preserve compact evidence and report archive availability"),
+    ("native-window-session.yml", "native-window-session", "Preserve complete base native proof"),
+    ("native-window-session.yml", "native-window-session", "Preserve complete library cold proof"),
+    ("native-window-session.yml", "native-window-session", "Preserve complete library read-only mode proof"),
+    ("native-window-session.yml", "native-window-session", "Preserve complete library read-only proof"),
+    ("native-window-session.yml", "native-window-session-kvm", "Preserve compact KVM evidence"),
+    ("native-window-session.yml", "normal-and-package", "Preserve compact evidence and report archive availability"),
+    ("native-window-session.yml", "readonly-compile", "Preserve compact evidence and report archive availability"),
+    ("native-xhci.yml", "native-xhci", "Preserve source-bound compact reports"),
+    ("net-broker-quality.yml", "native-network-extensions", "Preserve compact evidence and report archive availability"),
+    ("net-broker-quality.yml", "native-network-internet", "Preserve compact evidence and report archive availability"),
+    ("net-broker-quality.yml", "native-network-service", "Preserve compact evidence and report archive availability"),
+    ("net-broker-quality.yml", "native-network-slirp", "Preserve compact evidence and report archive availability"),
+    ("net-broker-quality.yml", "native-network-slirp-faults", "Preserve compact evidence and report archive availability"),
+    ("process-management.yml", "k05-native-supervisor", "Preserve compact evidence and report archive availability"),
+    ("signed-updates.yml", "b03-native-update", "Preserve compact evidence and report archive availability"),
+    ("storage-resilience.yml", "s08", "Preserve compact evidence and report archive availability"),
+    ("volume-acceptance.yml", "m6e", "Preserve compact evidence and report archive availability"),
+    ("windows-qemu-test-version.yml", "package-and-verify", "Preserve compact evidence and report archive availability"),
+})
+
+
+def record_problems(calls):
+    """Report recorded calls that are missing, and duplicate or unnamed calls."""
+    problems = [f"duplicate: {call}" for call, count in sorted(Counter(calls).items(), key=str) if count > 1]
+    problems += [f"unnamed: {call}" for call in calls if not call[2]]
+    problems += [f"missing: {call}" for call in sorted(REQUIRED_PRESERVATION_CALLS - set(calls))]
+    return problems
 
 
 class WorkflowVerifierTests(unittest.TestCase):
@@ -51,12 +122,26 @@ class WorkflowVerifierTests(unittest.TestCase):
         return next(check["passed"] for check in self.report()["checks"]
                     if check["name"] == key)
 
+    def preservation_calls(self):
+        """List every preserve-evidence step from the workflow YAML, independently of the verifier."""
+        calls = []
+        for path in sorted((self.repo / ".github/workflows").glob("*.y*ml")):
+            workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+            for job_id, job in workflow["jobs"].items():
+                calls.extend((path.name, job_id, step.get("name"))
+                             for step in job.get("steps", [])
+                             if step.get("uses") == "./.github/actions/preserve-evidence")
+        return calls
+
     def test_integrated_workflows_preserve_all_reporting_cases(self):
-        """A valid baseline retains 21 workflow files and 51 preservation calls."""
+        """Every recorded preservation call exists once and the verifier judged every call."""
         report = self.report()
         self.assertTrue(report["passed"], report["failed_checks"])
-        self.assertEqual(report["archive_workflow_count"], 21)
-        self.assertEqual(len(report["archive_workflows"]), 21)
+        calls = self.preservation_calls()
+        self.assertEqual(record_problems(calls), [])
+        workflows = sorted({".github/workflows/" + workflow for workflow, _job, _name in calls})
+        self.assertEqual(report["archive_workflows"], workflows)
+        self.assertEqual(report["archive_workflow_count"], len(workflows))
         for name in ("native-xhci.yml", "native-hid-input.yml", "native-hw-inventory.yml"):
             self.assertIn(".github/workflows/" + name, report["archive_workflows"])
         self.assertEqual(report["local_snapshot_baseline"], self.baseline)
@@ -64,32 +149,29 @@ class WorkflowVerifierTests(unittest.TestCase):
         self.assertTrue(all(comparison["status"] == "compared"
                             and comparison["remaining_configuration_preserved"]
                             for comparison in report["baseline_comparisons"].values()))
+        expected = Counter(".github/workflows/" + workflow for workflow, _job, _name in calls)
         for prefix in ("preservation-invocation:", "existing-preservation-step-unchanged:"):
-            # Experimental SMP adds one call. KVM adds one workflow/call, while
-            # H05 retains one workflow with distinct S5 and POWER-system calls.
-            # The K06 section 9 matrix adds eight (probe, case, soak, aggregate,
-            # final gate, clock diagnostic, margin diagnostic, gate rehearsal).
-            # Code coverage reporting adds three calls in ci.yml (Rust, Python,
-            # JavaScript), each counted by both prefixes.
-            # H02 adds one xHCI and one HID workflow/preservation invocation.
-            # Native network extensions add their own DHCP/link/route/sweep reports;
-            # N02-T6 adds one libslirp evidence call; the N02 resolver-fault job (#662) adds one more,
-            # and the N02 internet-egress job (#692) one more.
-            # Window gates retain eight report/serial proof artifacts from eight
-            # static calls: host, leg proof, library cold, library read-only
-            # (U03-4), library read-only mode (U03, #902), leg compact,
-            # read-only compile and packaging collections.
-            # H06 adds one HW-INV inventory workflow/preservation invocation.
-            # The ci-impact-shadow job adds one plan call in ci.yml.
-            # A03-T2c-2 adds one task-grant-volume call in nas-core.yml.
-            # L01 S1 (#703) and R3c (#822) add native-ai-artifact calls.
-            # H04-TXDOWN (#600) adds one net-link-txdown call.
-            self.assertEqual(sum(check["name"].startswith(prefix)
-                                 for check in report["checks"]), 51)
+            # The verifier records one check per call under each prefix; it must have
+            # judged exactly the calls the workflow YAML contains, per workflow.
+            observed = Counter(check["name"].removeprefix(prefix) for check in report["checks"]
+                               if check["name"].startswith(prefix))
+            self.assertEqual(observed, expected, prefix)
         self.assertEqual(sum(check["name"].startswith("report-shell:")
                              for check in report["checks"]), 28)
         self.assertEqual(sum(check["name"].startswith("package-check:")
                              for check in report["checks"]), 6)
+
+    def test_preservation_record_rejects_missing_duplicate_and_unnamed_calls(self):
+        """The explicit record still catches what the former exact count caught."""
+        calls = sorted(REQUIRED_PRESERVATION_CALLS)
+        self.assertEqual(record_problems(calls), [])
+        self.assertEqual(record_problems(calls + [("new.yml", "new-job", "Preserve new evidence")]), [])
+        self.assertEqual(record_problems(calls[1:]), [f"missing: {calls[0]}"])
+        self.assertEqual(record_problems(calls + calls[:1]), [f"duplicate: {calls[0]}"])
+        renamed = [(calls[0][0], calls[0][1], "Renamed step")] + calls[1:]
+        self.assertEqual(record_problems(renamed), [f"missing: {calls[0]}"])
+        unnamed = ("ci.yml", "host-quality", None)
+        self.assertEqual(record_problems(calls + [unnamed]), [f"unnamed: {unnamed}"])
 
     def test_only_the_library_cold_proof_may_be_leg_conditional(self):
         """The exact exception cannot suppress base, final, other legs' or another job's evidence."""
