@@ -1,6 +1,6 @@
 //! Bounded presentation state for real volume objects; never an authority.
-use nieuw_os_document_session::volume::{CollectionInfo, ListFilter, Stat};
-use volume_core::{COLLECTIONS, NAME};
+use nieuw_os_document_session::volume::{CollectionInfo, Deleted, ListFilter, Stat};
+use volume_core::{COLLECTIONS, NAME, PER_DOMAIN};
 
 pub const QUERY: usize = 64;
 pub const PREVIEW: usize = 2048;
@@ -21,6 +21,11 @@ pub struct Workspace {
     pub(crate) preview_scroll: usize,
     pub(crate) preview_complete: bool,
     pub(crate) preview_total: usize,
+    /// "Recent verwijderd" rows in the order `DocumentSession::deleted` returned.
+    pub(crate) deleted: [Deleted; PER_DOMAIN],
+    pub(crate) deleted_count: usize,
+    pub(crate) selected_deleted: usize,
+    pub(crate) deleted_scroll: usize,
 }
 impl Default for Workspace {
     fn default() -> Self {
@@ -51,6 +56,10 @@ impl Workspace {
             preview_scroll: 0,
             preview_complete: false,
             preview_total: 0,
+            deleted: [Deleted::EMPTY; PER_DOMAIN],
+            deleted_count: 0,
+            selected_deleted: 0,
+            deleted_scroll: 0,
         }
     }
     pub fn query(&self) -> &str {
@@ -82,6 +91,12 @@ impl Workspace {
     }
     pub fn preview_truncated(&self) -> bool {
         self.preview_len < self.preview_total
+    }
+    pub fn deleted(&self) -> &[Deleted] {
+        &self.deleted[..self.deleted_count]
+    }
+    pub fn deleted_scroll(&self) -> usize {
+        self.deleted_scroll
     }
     pub fn preview_scroll(&self) -> usize {
         self.preview_scroll

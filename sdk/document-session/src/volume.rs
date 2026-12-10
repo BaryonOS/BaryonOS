@@ -370,6 +370,43 @@ impl<T: Transport> VolumeSession<T> {
         })
     }
 
+    /// One "Recently deleted" entry for own `object`, or `None` when the slot
+    /// is present, never used or purged. Stamps first (S09-OWN-DOMAIN-READS
+    /// 2.2), then the name of the version its DELETE pushed (selector 1).
+    fn deleted_entry(&mut self, object: u64) -> Result<Option<Deleted>, Error> {
+        let revision = match self.stat(object) {
+            Ok(_) | Err(Error::NotFound { revision: 0, .. }) => return Ok(None),
+            Err(Error::NotFound { revision, .. }) => revision,
+            Err(error) => return Err(error),
+        };
+        let mut h = self.header(wire::VERSION_STAT, object)?;
+        h.revision = revision;
+        let (stamps, body) = self.exchange(&h, &[]).map_err(stale_is_conflict)?;
+        if stamps.count != 0 {
+            // Present again since STAT: a concurrent change, not a protocol fault.
+            return Err(Error::Conflict);
+        }
+        let deleted_at = volume_core::get64(wire::data(&body, 16), 8);
+        let mut h = self.header(wire::VERSION_STAT, object)?;
+        h.revision = revision;
+        h.name_length = 1;
+        let (reply, body) = match self.exchange(&h, &[]) {
+            Ok(named) => named,
+            Err(Error::NotFound { .. }) => return Ok(None),
+            Err(error) => return Err(stale_is_conflict(error)),
+        };
+        let name_length = reply.length as usize;
+        let mut name = [0; NAME];
+        name[..name_length].copy_from_slice(wire::data(&body, name_length));
+        Ok(Some(Deleted {
+            object,
+            revision,
+            deleted_at,
+            name_length,
+            name,
+        }))
+    }
+
     fn read(&mut self, object: u64, revision: u64, out: &mut [u8]) -> Result<(), Error> {
         self.read_version(object, revision, 0, out)
     }
@@ -423,6 +460,42 @@ pub struct HistoryPrefix {
     pub copied: usize,
     pub total: usize,
     pub truncated: bool,
+}
+
+/// A "Recently deleted" document: an own slot whose DELETE kept the content
+/// as history. `revision` is the CAS token for `undelete` and `purge`;
+/// `deleted_at` is the slot's `modified` stamp (domain clock of the DELETE).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Deleted {
+    pub object: u64,
+    pub revision: u64,
+    pub deleted_at: u64,
+    pub name_length: usize,
+    pub name: [u8; NAME],
+}
+
+impl Deleted {
+    pub const EMPTY: Self = Self {
+        object: 0,
+        revision: 0,
+        deleted_at: 0,
+        name_length: 0,
+        name: [0; NAME],
+    };
+
+    pub fn name(&self) -> &[u8] {
+        &self.name[..self.name_length]
+    }
+}
+
+/// A read or CAS against another object than the loaded one: `Stale` means
+/// that object changed, so report Conflict without marking the editor.
+fn stale_is_conflict(error: Error) -> Error {
+    if error == Error::Service(Status::Stale) {
+        Error::Conflict
+    } else {
+        error
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -944,6 +1017,95 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             return Err(Error::CommittedRefreshFailed { revision });
         }
         Ok(revision)
+    }
+
+    /// Move the loaded, saved document to "Recently deleted" (DELETE). The
+    /// content stays as history until `purge`; the returned revision is the
+    /// CAS token for `undelete`/`purge`. The editor then holds no document.
+    pub fn delete(&mut self, expected_revision: u64) -> Result<u64, Error> {
+        self.clean_write()?;
+        let loaded = self.expected_document(expected_revision)?;
+        let mut h = self.session.header(wire::DELETE, loaded.object)?;
+        h.revision = expected_revision;
+        let revision = match self.session.exchange(&h, &[]) {
+            Ok((reply, _)) => reply.revision,
+            Err(error) => return Err(self.failed(error, true)),
+        };
+        self.loaded = None;
+        self.buffers.draft.fill(0);
+        self.buffers.original.fill(0);
+        Ok(revision)
+    }
+
+    /// "Recently deleted" of the own domain, in slot order. Read-only; never
+    /// lists present, never-used or purged slots. All-or-nothing: `out` is
+    /// unchanged on any error, and a concurrent change reports Conflict.
+    pub fn deleted(&mut self, out: &mut [Deleted; PER_DOMAIN]) -> Result<usize, Error> {
+        self.available()?;
+        self.idle()?;
+        let mut staged = [Deleted::EMPTY; PER_DOMAIN];
+        let mut count = 0;
+        let base = (self.session.domain * PER_DOMAIN) as u64;
+        for object in base..base + PER_DOMAIN as u64 {
+            if let Some(entry) = self.session.deleted_entry(object)? {
+                staged[count] = entry;
+                count += 1;
+            }
+        }
+        *out = staged;
+        Ok(count)
+    }
+
+    /// Bring a "Recently deleted" document back (RESTORE of the version its
+    /// DELETE pushed) and load it. Like `restore_history`, a lost reply is
+    /// sticky uncertainty and a failed reload is CommittedRefreshFailed.
+    pub fn undelete(&mut self, deleted: &Deleted) -> Result<u64, Error> {
+        self.clean_write()?;
+        if deleted.revision == 0 || deleted.revision == u64::MAX {
+            return Err(Error::InvalidRequest);
+        }
+        let mut h = self.session.header(wire::RESTORE, deleted.object)?;
+        h.revision = deleted.revision;
+        h.aux = 1;
+        let revision = match self.session.exchange(&h, &[]) {
+            Ok((reply, _)) => reply.revision,
+            Err(error) => return Err(self.failed_elsewhere(error)),
+        };
+        if self.load(deleted.object, Some(revision)).is_err() {
+            self.conflict = true;
+            return Err(Error::CommittedRefreshFailed { revision });
+        }
+        Ok(revision)
+    }
+
+    /// Permanently delete a "Recently deleted" document (PURGE): its content
+    /// and space are released and it can no longer be undeleted. A present
+    /// object is refused, because PURGE would drop only its history.
+    pub fn purge(&mut self, deleted: &Deleted) -> Result<u64, Error> {
+        self.clean_write()?;
+        if deleted.revision == 0 || deleted.revision == u64::MAX {
+            return Err(Error::InvalidRequest);
+        }
+        match self.session.stat(deleted.object) {
+            Err(Error::NotFound { revision, .. }) if revision == deleted.revision => {}
+            Ok(_) | Err(Error::NotFound { .. }) => return Err(Error::Conflict),
+            Err(error) => return Err(error),
+        }
+        let mut h = self.session.header(wire::PURGE, deleted.object)?;
+        h.revision = deleted.revision;
+        self.session
+            .exchange(&h, &[])
+            .map(|(reply, _)| reply.revision)
+            .map_err(|error| self.failed_elsewhere(error))
+    }
+
+    /// `failed` for a mutation of an object other than the loaded draft:
+    /// keeps the uncertainty rule but never marks the draft conflicted.
+    fn failed_elsewhere(&mut self, error: Error) -> Error {
+        let conflict = self.conflict;
+        let error = self.failed(stale_is_conflict(error), true);
+        self.conflict = conflict;
+        error
     }
 
     pub fn begin_save(&mut self) -> Result<(), Error> {

@@ -34,6 +34,10 @@ pub enum Screen {
     Organize,
     History,
     Filter,
+    /// "Recent verwijderd": deleted documents that can be restored or purged.
+    Deleted,
+    /// "Definitief verwijderen?" for the selected Deleted row.
+    ConfirmPurge,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum DocumentTool {
@@ -69,6 +73,10 @@ pub enum Focus {
     RestoreHistory,
     Tool,
     ContextMenu,
+    RecentlyDeleted,
+    DeletedItem(usize),
+    /// Deleted footer "Terugzetten": undeletes the selected row.
+    RestoreDeleted,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Status {
@@ -93,6 +101,9 @@ pub enum Status {
     ClipboardTooLong,
     ClipboardUnavailable,
     Failed(Error),
+    Deleted,
+    Undeleted,
+    Purged,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -153,15 +164,21 @@ pub struct DocumentMenu {
     pub selected: usize,
 }
 impl DocumentMenu {
+    /// Rows 0-2 span the menu; the last row holds Verwijderen (4) left of
+    /// Annuleren (3), so five items fit the 208 px menu at 240 px heights.
     pub fn item(self, index: usize) -> Rect {
+        let width = self.bounds.width - 20;
+        let half = (width - 8) / 2;
         Rect {
-            x: self.bounds.x + 10,
+            x: self.bounds.x + 10 + if index == 3 { width - half } else { 0 },
             y: self.bounds.y + 10 + index.min(3) as u32 * 48,
-            width: self.bounds.width - 20,
+            width: if index >= 3 { half } else { width },
             height: 44,
         }
     }
 }
+/// Keyboard order of the document menu items: visual reading order.
+const MENU_ORDER: [usize; 5] = [0, 1, 2, 4, 3];
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PaintDamage(Option<Rect>);
@@ -472,6 +489,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.cursor = self
             .cursor
             .filter(|(x, y)| *x < viewport.width() && *y < viewport.height());
+        if let Focus::DeletedItem(index) = self.focus {
+            // Fewer rows may fit: keep the selected row visible.
+            self.focus_deleted(index);
+        }
         self.ensure_caret();
         self.invalidate()
     }
@@ -592,10 +613,19 @@ impl<'a, T: Transport> Controller<'a, T> {
             .document
             .list(&mut all)
             .map_err(|e| self.failed(Error::Storage(e)))?;
+        // A Recently deleted slot stays reserved until an explicit purge.
+        let mut deleted = [nieuw_os_document_session::volume::Deleted::EMPTY; PER_DOMAIN];
+        let removed = self
+            .document
+            .deleted(&mut deleted)
+            .map_err(|e| self.failed(Error::Storage(e)))?;
         let Some(object) = (0..PER_DOMAIN).find(|index| {
             !all[..count]
                 .iter()
                 .any(|entry| entry.object as usize == *index)
+                && !deleted[..removed]
+                    .iter()
+                    .any(|entry| entry.object as usize == *index)
         }) else {
             return Err(self.failed(Error::NoFreeObject));
         };
@@ -745,6 +775,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.pressed = None;
         self.dragging = false;
         match self.screen {
+            Screen::Deleted => return self.begin_purge(self.workspace.selected_deleted),
+            Screen::ConfirmPurge => return self.purge(),
             Screen::Rename => {
                 self.document
                     .rename_draft(&self.workspace.form[..self.workspace.form_len])
@@ -897,18 +929,168 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.focus = Focus::Document;
         self.invalidate()
     }
+    /// Move a Material row to "Recent verwijderd" (FR-O03). The row's listed
+    /// revision is the CAS token: a document changed since listing is a
+    /// Conflict, never a silent delete of newer content.
+    fn delete_object(&mut self, index: usize) -> Result<(), Error> {
+        let entry = *self
+            .objects
+            .get(index)
+            .filter(|_| index < self.object_count)
+            .ok_or(Error::InvalidInput)?;
+        if let Err(error) = self.document.open(entry.object) {
+            return Err(self.failed(Error::Storage(error)));
+        }
+        if let Err(error) = self.document.delete(entry.revision) {
+            return Err(self.failed(Error::Storage(error)));
+        }
+        self.workspace.metadata = None;
+        self.status = Status::Deleted;
+        self.refresh()?;
+        self.focus = if self.object_count > 0 {
+            Focus::Object(index.min(self.object_count - 1))
+        } else if self.editable {
+            Focus::New
+        } else {
+            Focus::Refresh
+        };
+        self.invalidate()
+    }
+    /// Editor menu "Verwijderen": a dirty draft is refused like history.
+    fn delete_loaded(&mut self) -> Result<(), Error> {
+        if self.screen != Screen::Editor || self.document.is_saving() {
+            return Err(Error::InvalidInput);
+        }
+        if self.document.is_dirty() {
+            self.status = Status::NeedsSave;
+            return self.invalidate();
+        }
+        let revision = self
+            .document
+            .draft()
+            .map(|d| d.loaded_revision)
+            .ok_or(Error::InvalidInput)?;
+        if let Err(error) = self.document.delete(revision) {
+            return Err(self.failed(Error::Storage(error)));
+        }
+        self.workspace.metadata = None;
+        self.screen = Screen::Material;
+        self.focus = if self.editable {
+            Focus::New
+        } else {
+            Focus::Refresh
+        };
+        self.status = Status::Deleted;
+        self.refresh()
+    }
+    fn load_deleted(&mut self) -> Result<(), Error> {
+        match self.document.deleted(&mut self.workspace.deleted) {
+            Ok(count) => {
+                self.workspace.deleted_count = count;
+                Ok(())
+            }
+            Err(error) => Err(self.failed(Error::Storage(error))),
+        }
+    }
+    /// Focus a Deleted row (clamped), or Terug when the list is empty.
+    fn focus_deleted(&mut self, index: usize) {
+        let count = self.workspace.deleted_count;
+        if count == 0 {
+            self.workspace.selected_deleted = 0;
+            self.workspace.deleted_scroll = 0;
+            self.focus = Focus::FormCancel;
+            return;
+        }
+        let index = index.min(count - 1);
+        self.workspace.selected_deleted = index;
+        let rows = Layout::for_screen(self.viewport, Screen::Deleted).deleted_rows();
+        let scroll = &mut self.workspace.deleted_scroll;
+        *scroll = (*scroll).min(index).max((index + 1).saturating_sub(rows));
+        self.focus = Focus::DeletedItem(index);
+    }
+    pub fn open_deleted(&mut self) -> Result<(), Error> {
+        self.dismiss_document_menu();
+        self.pressed = None;
+        self.dragging = false;
+        if self.screen != Screen::Material {
+            return Err(Error::InvalidInput);
+        }
+        self.load_deleted()?;
+        self.screen = Screen::Deleted;
+        self.workspace.deleted_scroll = 0;
+        self.focus_deleted(0);
+        self.invalidate()
+    }
+    /// Reread Deleted after a failed mutation without hiding its failure.
+    fn reload_deleted_quietly(&mut self) {
+        let mut rows = self.workspace.deleted;
+        if let Ok(count) = self.document.deleted(&mut rows) {
+            self.workspace.deleted = rows;
+            self.workspace.deleted_count = count;
+        }
+    }
+    fn undelete(&mut self, index: usize) -> Result<(), Error> {
+        self.pressed = None;
+        self.dragging = false;
+        if self.screen != Screen::Deleted || index >= self.workspace.deleted_count {
+            return Err(Error::InvalidInput);
+        }
+        let entry = self.workspace.deleted[index];
+        if let Err(error) = self.document.undelete(&entry) {
+            let error = self.failed(Error::Storage(error));
+            self.reload_deleted_quietly();
+            self.focus_deleted(index);
+            return Err(error);
+        }
+        self.workspace.metadata = None;
+        self.screen = Screen::Material;
+        self.focus = Focus::RecentlyDeleted;
+        self.status = Status::Undeleted;
+        self.refresh()
+    }
+    fn begin_purge(&mut self, index: usize) -> Result<(), Error> {
+        self.pressed = None;
+        self.dragging = false;
+        if self.screen != Screen::Deleted || index >= self.workspace.deleted_count {
+            return Err(Error::InvalidInput);
+        }
+        self.workspace.selected_deleted = index;
+        self.screen = Screen::ConfirmPurge;
+        self.focus = Focus::FormCancel;
+        self.invalidate()
+    }
+    fn purge(&mut self) -> Result<(), Error> {
+        let index = self.workspace.selected_deleted;
+        if self.screen != Screen::ConfirmPurge || index >= self.workspace.deleted_count {
+            return Err(Error::InvalidInput);
+        }
+        let entry = self.workspace.deleted[index];
+        self.screen = Screen::Deleted;
+        if let Err(error) = self.document.purge(&entry) {
+            let error = self.failed(Error::Storage(error));
+            self.reload_deleted_quietly();
+            self.focus_deleted(index);
+            return Err(error);
+        }
+        self.status = Status::Purged;
+        self.load_deleted()?;
+        self.focus_deleted(index);
+        self.invalidate()
+    }
     fn cancel_workspace(&mut self) -> Result<(), Error> {
         self.pressed = None;
         self.dragging = false;
-        self.screen = if self.screen == Screen::Filter {
-            Screen::Material
-        } else {
-            Screen::Editor
+        let from = self.screen;
+        self.screen = match from {
+            Screen::Filter | Screen::Deleted => Screen::Material,
+            Screen::ConfirmPurge => Screen::Deleted,
+            _ => Screen::Editor,
         };
-        self.focus = if self.screen == Screen::Material {
-            Focus::Search
-        } else {
-            Focus::Document
+        self.focus = match (from, self.screen) {
+            (Screen::Deleted, _) => Focus::RecentlyDeleted,
+            (_, Screen::Material) => Focus::Search,
+            (_, Screen::Deleted) => Focus::DeletedItem(self.workspace.selected_deleted),
+            _ => Focus::Document,
         };
         self.workspace.form.fill(0);
         self.workspace.form_len = 0;
@@ -967,6 +1149,16 @@ impl<'a, T: Transport> Controller<'a, T> {
                     }
                 }
             }
+            Screen::Deleted => {
+                let scroll = self.workspace.deleted_scroll;
+                let count = self.workspace.deleted_count;
+                for i in scroll..count.min(scroll + l.deleted_rows()) {
+                    visit(Focus::DeletedItem(i), l.deleted_slot(i - scroll), true);
+                }
+                visit(Focus::RestoreDeleted, l.form_restore, count > 0);
+                visit(Focus::FormConfirm, l.form_confirm, count > 0);
+            }
+            Screen::ConfirmPurge => visit(Focus::FormConfirm, l.form_confirm, true),
             _ => return,
         }
         visit(Focus::FormCancel, l.form_cancel, true);
@@ -1007,6 +1199,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 SemanticId::DocumentTool => 1,
                 SemanticId::Save => 2,
                 SemanticId::CancelDocumentMenu => 3,
+                SemanticId::DeleteDocument => 4,
                 _ => return Err(Error::InvalidInput),
             };
             return self.activate_menu_item(index);
@@ -1047,6 +1240,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             SemanticId::RestoreHistory => Focus::RestoreHistory,
             SemanticId::DocumentTool => Focus::Tool,
             SemanticId::DocumentMenu => Focus::ContextMenu,
+            SemanticId::RecentlyDeleted => Focus::RecentlyDeleted,
+            SemanticId::RestoreDeleted => Focus::RestoreDeleted,
+            SemanticId::DeletedItem(object) => Focus::DeletedItem(
+                self.workspace
+                    .deleted()
+                    .iter()
+                    .position(|entry| entry.object == object)
+                    .ok_or(Error::InvalidInput)?,
+            ),
             _ => return Err(Error::InvalidInput),
         };
         // An accepted semantic action may replace the screen or object list;
@@ -1089,6 +1291,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::RestoreHistory => SemanticId::RestoreHistory,
             Focus::Tool => SemanticId::DocumentTool,
             Focus::ContextMenu => SemanticId::DocumentMenu,
+            Focus::RecentlyDeleted => SemanticId::RecentlyDeleted,
+            Focus::RestoreDeleted => SemanticId::RestoreDeleted,
+            Focus::DeletedItem(index) => SemanticId::DeletedItem(
+                self.workspace
+                    .deleted()
+                    .get(index)
+                    .map(|entry| entry.object)
+                    .ok_or(Error::InvalidInput)?,
+            ),
             Focus::Document => return Err(Error::InvalidInput),
         };
         self.activate_semantic(id, self.generation)
@@ -1332,6 +1543,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let button = Layout::new(self.viewport).context_menu;
                 self.open_document_menu(Some((button.x, button.y + button.height)))
             }
+            Focus::RecentlyDeleted => self.open_deleted(),
+            Focus::DeletedItem(index) => self.undelete(index),
+            Focus::RestoreDeleted => self.undelete(self.workspace.selected_deleted),
         }
     }
     fn dismiss_document_menu(&mut self) -> bool {
@@ -1377,7 +1591,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
     fn activate_menu_item(&mut self, index: usize) -> Result<(), Error> {
-        if self.document_menu.is_none() || index > 3 || (index == 2 && !self.view().can_save) {
+        if self.document_menu.is_none()
+            || index > 4
+            || (matches!(index, 2 | 4) && !self.view().can_save)
+        {
             return Err(Error::InvalidInput);
         }
         self.dismiss_document_menu();
@@ -1394,6 +1611,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             1 => self.switch_tool(),
             2 => self.save(),
+            4 => self.delete_loaded(),
             _ => Ok(()),
         }
     }
@@ -1416,9 +1634,18 @@ impl<'a, T: Transport> Controller<'a, T> {
                     || (event.key == PhysicalKey::Tab && event.modifiers.shift());
                 let can_save = self.view().can_save;
                 let menu = self.document_menu.as_mut().unwrap();
-                loop {
-                    menu.selected = (menu.selected + if reverse { 3 } else { 1 }) % 4;
-                    if menu.selected != 2 || can_save {
+                let at = MENU_ORDER
+                    .iter()
+                    .position(|i| *i == menu.selected)
+                    .unwrap_or(0);
+                for step in 1..MENU_ORDER.len() {
+                    let next = MENU_ORDER[if reverse {
+                        (at + MENU_ORDER.len() - step) % MENU_ORDER.len()
+                    } else {
+                        (at + step) % MENU_ORDER.len()
+                    }];
+                    if !matches!(next, 2 | 4) || can_save {
+                        menu.selected = next;
                         break;
                     }
                 }
@@ -1677,7 +1904,30 @@ impl<'a, T: Transport> Controller<'a, T> {
                 {
                     *choice = Focus::Object(i);
                 }
-                prefix + self.object_count
+                // After the rows and paging, as the coordinator's FR-O03 order requires.
+                choices[prefix + self.object_count] = Focus::RecentlyDeleted;
+                prefix + self.object_count + 1
+            }
+            Screen::Deleted => {
+                let count = self.workspace.deleted_count;
+                for (i, choice) in choices.iter_mut().take(count).enumerate() {
+                    *choice = Focus::DeletedItem(i);
+                }
+                // Visual order: rows, then Terugzetten | Definitief wissen, then Terug.
+                if count > 0 {
+                    choices[count] = Focus::RestoreDeleted;
+                    choices[count + 1] = Focus::FormConfirm;
+                    choices[count + 2] = Focus::FormCancel;
+                    count + 3
+                } else {
+                    choices[0] = Focus::FormCancel;
+                    1
+                }
+            }
+            Screen::ConfirmPurge => {
+                choices[0] = Focus::FormCancel;
+                choices[1] = Focus::FormConfirm;
+                2
             }
             Screen::Editor => {
                 let saving = self.document.is_saving();
@@ -1772,6 +2022,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             (at + 1) % count
         }];
+        if let Focus::DeletedItem(index) = self.focus {
+            self.focus_deleted(index);
+        }
         if let Focus::Object(index) = self.focus {
             let rows = Layout::new(self.viewport).list_rows();
             if index < self.list_scroll {
@@ -1884,6 +2137,24 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.focus = Focus::Search;
             return self.invalidate();
         }
+        if press && self.screen == Screen::Material {
+            let m = event.modifiers;
+            if event.key == PhysicalKey::R && m.alt() && !m.control() && !m.super_key() {
+                return self.activate_focus_semantically(Focus::RecentlyDeleted);
+            }
+            if let Focus::Object(index) = self.focus {
+                if event.key == PhysicalKey::Delete && !m.shift() && !m.control() && !m.alt() {
+                    return self.delete_object(index);
+                }
+            }
+        }
+        if press && self.screen == Screen::Deleted && event.key == PhysicalKey::Delete {
+            if let Focus::DeletedItem(index) = self.focus {
+                if event.modifiers.shift() && !event.modifiers.control() {
+                    return self.begin_purge(index);
+                }
+            }
+        }
         if press && self.screen == Screen::Editor {
             if event.key == PhysicalKey::F2 {
                 return self.begin_rename();
@@ -1900,7 +2171,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             && press
             && matches!(
                 self.screen,
-                Screen::Rename | Screen::Organize | Screen::History | Screen::Filter
+                Screen::Rename
+                    | Screen::Organize
+                    | Screen::History
+                    | Screen::Filter
+                    | Screen::Deleted
+                    | Screen::ConfirmPurge
             )
         {
             return self.cancel_workspace();
@@ -2109,7 +2385,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         let layout = Layout::for_screen(self.viewport, self.screen);
         if matches!(
             self.screen,
-            Screen::Rename | Screen::Organize | Screen::History | Screen::Filter
+            Screen::Rename
+                | Screen::Organize
+                | Screen::History
+                | Screen::Filter
+                | Screen::Deleted
+                | Screen::ConfirmPurge
         ) {
             let mut hit = None;
             self.workspace_controls(|focus, bounds, enabled| {
@@ -2125,6 +2406,9 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             if layout.filter.contains(x, y) {
                 return Some(Focus::Filter);
+            }
+            if layout.recently_deleted.contains(x, y) {
+                return Some(Focus::RecentlyDeleted);
             }
         }
         if self.screen == Screen::Editor && self.viewport.logical_width() >= 700 {
@@ -2183,7 +2467,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                     None
                 }
             }
-            Screen::Rename | Screen::Organize | Screen::History | Screen::Filter => None,
+            Screen::Rename
+            | Screen::Organize
+            | Screen::History
+            | Screen::Filter
+            | Screen::Deleted
+            | Screen::ConfirmPurge => None,
             Screen::ConfirmClose => [
                 (layout.modal_save, Focus::SaveAndBack),
                 (layout.modal_cancel, Focus::KeepEditing),
@@ -2315,9 +2604,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let x = x / self.viewport.scale().factor();
                 let y = y / self.viewport.scale().factor();
                 if let Some(menu) = self.document_menu {
-                    let hit = (0..4).find(|i| menu.item(*i).contains(x, y));
+                    let hit = (0..5).find(|i| menu.item(*i).contains(x, y));
                     if input.changed.left() && input.buttons.left() {
-                        self.menu_pressed = hit.filter(|i| *i != 2 || self.view().can_save);
+                        self.menu_pressed =
+                            hit.filter(|i| !matches!(i, 2 | 4) || self.view().can_save);
                         if let Some(index) = self.menu_pressed {
                             self.document_menu.as_mut().unwrap().selected = index;
                         }
@@ -2347,8 +2637,11 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 if input.changed.left() && input.buttons.left() {
                     self.pressed = self.hit(x, y);
-                    if let Some(focus) = self.pressed {
-                        self.focus = focus;
+                    match self.pressed {
+                        // Keep the footer's target equal to the focused row.
+                        Some(Focus::DeletedItem(index)) => self.focus_deleted(index),
+                        Some(focus) => self.focus = focus,
+                        None => {}
                     }
                     if self.pressed == Some(Focus::Document) {
                         self.point_caret(x, y, false);
@@ -2362,7 +2655,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                     let pressed = self.pressed.take();
                     if let Some(pressed) = pressed {
                         if Some(pressed) == self.hit(x, y) {
-                            self.activate(pressed)?;
+                            // A row click only selects; the footer acts on the selection.
+                            if !matches!(pressed, Focus::DeletedItem(_)) {
+                                self.activate(pressed)?;
+                            }
                         }
                     }
                 }

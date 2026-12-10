@@ -84,6 +84,11 @@ fn drawn_label<'a>(
         SemanticId::NewDocument => Some(if wide { "Nieuw document" } else { "Nieuw" }),
         SemanticId::CollectionFilter => Some("Collecties"),
         SemanticId::DocumentMenu => Some("···"),
+        SemanticId::RecentlyDeleted => Some(if layout.recently_deleted.width >= 168 {
+            "Recent verwijderd"
+        } else {
+            "Verwijderd"
+        }),
         SemanticId::Rename => Some("Hernoemen"),
         SemanticId::Organize => Some("Ordenen"),
         SemanticId::History => Some("Geschiedenis"),

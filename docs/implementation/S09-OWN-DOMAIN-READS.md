@@ -77,8 +77,13 @@ reply); `name_length` = selector `s`, 0..=HISTORY; `length`, `count`, `aux` 0.
 2. `s == 0` (any slot, present or absent): reply `revision` = entry revision,
    `count` = present flag (0/1), `length` = 16, data = `created` u64 (0..8),
    `modified` u64 (8..16); `name_length`, `aux` 0.
-3. `s ≥ 1` and the entry is **absent** → `NotFound` with the entry revision.
-   No version field of a deleted-but-unpurged version is returned (R2).
+3. `s ≥ 1` and the entry is **absent** → `NotFound` with the entry revision,
+   except `s == 1` while `history_count > 0`: that names the version the
+   slot's DELETE pushed (FR-O03 "Recently deleted", 9 December 2026; Security
+   Floor review by B). No other version field of a deleted-but-unpurged slot
+   is returned, and archive writers still ask absent slots for `s == 0` only,
+   so archive content is unchanged (R2). The selector stays under the
+   domain check of 2.3.
 4. `s > history_count` → `NotFound` with the entry revision.
 4a. (Review change 1, option (a).) `s ≥ 1` unless current → history[0] →
    … → history[s − 1] have **consecutive revisions** (each step exactly 1)
@@ -89,8 +94,8 @@ reply); `name_length` = selector `s`, 0..=HISTORY; `length`, `count`, `aux` 0.
    rule therefore never names a version from before a DELETE, also after the
    slot was re-created by a COMMIT (which keeps the pre-delete history,
    `table.rs:199-206`). It is conservative: a RENAME or META gap hides the
-   older versions too. With this rule step 3 is implied (an absent entry's
-   current revision is 0); it is kept as explicit defence in depth.
+   older versions too. With this rule step 3 is implied for every
+   selector except the step-3 exception; it is kept as explicit defence in depth.
 5. Otherwise, for `v = history[s - 1]`: reply `revision` = entry revision,
    `aux` = `v.revision`, `name_length` = `length` = `v.name_length`, data =
    the name bytes; `count` 0. Length and checksum stay with STAT; `aux` lets
@@ -225,9 +230,13 @@ would reveal other domains' commit counts.
 | `created`/`modified` of **absent** slots with revision ≠ 0 (deleted or purged objects) | the object revision only (STAT `NotFound`) |
 
 **Not disclosed:** names, lengths, revisions or checksums of versions of an
-absent slot (deleted-but-unpurged, R2), an absent slot's history count, and
-the name of any history version behind a revision gap (4a), in particular
-versions from before a DELETE of a re-created object.
+absent slot (deleted-but-unpurged, R2), except the name and revision of the
+version its DELETE pushed (selector 1, the FR-O03 exception of 2.2 step 3);
+an absent slot's history count, except as the boolean "count > 0" that this
+exception reveals; and the name of any history version behind a revision gap
+(4a), in particular versions from before a DELETE of a re-created object.
+Archive content is unchanged by the exception: the writer asks absent slots
+for selector 0 only.
 This is consistent with R2 but is defence in depth, not a confidentiality
 boundary: READ with a history selector already returns a tombstone's
 content to its own domain, and RESTORE followed by STAT yields its names.
@@ -295,15 +304,17 @@ volume-core`, the `sdk/document-session` and `sdk/examples/materiaal` tests,
 
 - A native (on-target) v2 export path, native `walk` dispatch,
   the v2 range adapter and any native QEMU stage.
-- Tombstone version names or fields (`TOMBSTONES` stays clear by R2); an
-  absent slot's history count.
+- Tombstone version names or fields in archives (`TOMBSTONES` stays clear by
+  R2); an absent slot's history count beyond the boolean "count > 0" that the
+  FR-O03 exception of 2.2 step 3 reveals.
 - L2: provenance fields, INSTALL, table v3, any COLLECTION_STAT extension.
 - A volume-wide free-chunk read (the `Full` limit for 25–40 chunk replays).
 - Per-version timestamps, wall-clock time, a source volume/domain identifier
   (owner decision: none, also not behind a flag), and any read of another
   domain's clock or state.
 - (Closed by review change 1.) Versions from before a DELETE are neither
-  named on the wire (4a) nor exported: under the binding R2 and the owner's
+  named on the wire (4a; the only exception is the version the DELETE itself
+  pushed, on the still-absent slot, FR-O03) nor exported: under the binding R2 and the owner's
   "Nee, weigeren" the writer exports only the consecutive-revision prefix,
   and the archive's history count reflects only that prefix.
 
