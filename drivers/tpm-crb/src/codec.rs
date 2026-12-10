@@ -407,6 +407,14 @@ pub enum Request<'a> {
         auth: Password<'a>,
         new_auth: Password<'a>,
     },
+    /// `DictionaryAttackParameters` on `TPM_RH_LOCKOUT`: `lockout_auth` is the
+    /// lockout authValue (in clear in the buffer, as above); times in seconds.
+    DictionaryAttackParameters {
+        lockout_auth: Password<'a>,
+        max_tries: u32,
+        recovery_time: u32,
+        lockout_recovery: u32,
+    },
     /// `NV_ReadPublic` decoded into type, attributes, size and `authPolicy`.
     NvReadPublicArea {
         index: NvIndex,
@@ -1091,6 +1099,13 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             Expectation::SessionEmpty,
             true,
         ),
+        Request::DictionaryAttackParameters { lockout_auth, .. } => (
+            39 + lockout_auth.0.len(),
+            0x13a,
+            Tail::Password,
+            Expectation::SessionEmpty,
+            true,
+        ),
         Request::PcrRead { pcr } => {
             check_pcr(*pcr)?;
             (20, 0x17e, Tail::None, Expectation::Pcr { pcr: *pcr }, false)
@@ -1401,6 +1416,18 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             });
             w.auth(auth);
             w.tpm2b(new_auth.0);
+        }
+        Request::DictionaryAttackParameters {
+            lockout_auth,
+            max_tries,
+            recovery_time,
+            lockout_recovery,
+        } => {
+            w.u32(RH_LOCKOUT);
+            w.auth(lockout_auth);
+            w.u32(max_tries);
+            w.u32(recovery_time);
+            w.u32(lockout_recovery);
         }
         Request::PcrRead { pcr } => w.selection(pcr),
         Request::PcrReadBank { pcr, alg } => w.put(&selection(pcr, alg)),

@@ -190,7 +190,11 @@ owner-authorised `NV_Write` of 1–64 B at offset 0 (`authHandle` =
 `TPM_RH_OWNER`, `Request::NvWriteOwner`, for the OWNERWRITE `HAUTH`); and the
 policy-session read of the 64 B `HAUTH` secret (`Request::NvReadSecret`).
 Maximum sizes are 97, 63, 93, 131 and 35 B (a 32 B ownerAuth with 64 B of
-data). `HierarchyChangeAuth`, `NV_UndefineSpace`, the owner
+data). `DictionaryAttackParameters` (`authHandle` = `TPM_RH_LOCKOUT`,
+password session; 71 B with a 32 B lockoutAuth) lets the HAUTH loader pin
+maxTries 32, recoveryTime 600 s and lockoutRecovery 86400 s (B, #564 ADR
+item 7; `docs/verification/o2-loader-da-20261210/`); it carries the lockout
+secret in clear like the commands below. `HierarchyChangeAuth`, `NV_UndefineSpace`, the owner
 `NV_Write` and the `HAUTH` read carry the hierarchy secret in clear in the
 command or response buffer; the caller wipes those buffers and never formats
 them. A policy-session `NV_Read` exists only as that secret read: its

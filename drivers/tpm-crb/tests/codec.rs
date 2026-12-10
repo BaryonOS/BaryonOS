@@ -986,6 +986,25 @@ fn hierarchy_change_auth_golden_bytes_owner_and_lockout_only() {
 }
 
 #[test]
+fn dictionary_attack_parameters_golden_bytes_on_lockout() {
+    let req = || Request::DictionaryAttackParameters {
+        lockout_auth: Password::new(&SECRET).unwrap(),
+        max_tries: 32,
+        recovery_time: 600,
+        lockout_recovery: 86_400,
+    };
+    let mut want = hex("8002000000470000013a4000000a00000029400000090000000020");
+    want.extend_from_slice(&SECRET);
+    want.extend_from_slice(&hex("000000200000025800015180"));
+    assert_eq!(enc(req()), want);
+    let mut b = [0u8; MAX_COMMAND];
+    assert!(codec::encode(req(), &mut b).unwrap().is_nv_mutation());
+    let good = rsp_s(&[], &PW_TAIL);
+    assert_eq!(decode(req(), &good), Ok(Response::Empty));
+    truncations_fail(req, &good);
+}
+
+#[test]
 fn policy_secret_owner_golden_bytes_and_null_ticket_only() {
     let req = || Request::PolicySecret {
         session: session(),

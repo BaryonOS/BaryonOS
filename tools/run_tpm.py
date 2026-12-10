@@ -77,6 +77,9 @@ PROVISIONED = ("loader-hauth", "loader-hauth-unbound", "loader-hauth-owner-squat
 DA_SEEDED = ("loader-hauth-da-counted",)
 PROVISION, EXISTING = "LOADER-HAUTH:MODE:PROVISION", "LOADER-HAUTH:MODE:EXISTING"
 SET, KEPT = "LOADER-HAUTH:LOCKOUT:SET", "LOADER-HAUTH:LOCKOUT:KEPT"
+# HAUTH DA parameters (maxTries 32, recoveryTime 600 s, lockoutRecovery 86400 s) are
+# written with the lockoutAuth they follow, and kept unwritten when already set.
+DA_SET, DA_KEPT = "LOADER-HAUTH:DAPARAMS:SET", "LOADER-HAUTH:DAPARAMS:KEPT"
 CLOSED = "LOADER-HAUTH:HALT:PCR13:CLOSED"
 # REL-05 §7.9, section 10.1: without ownerAuth a cleared TPM is indistinguishable from a
 # never-provisioned one, so the verify-only loader halts both without a write.
@@ -124,7 +127,8 @@ def loader(case, boot=0):
 
 def hauth_markers(case, boot):
     mode, lockout, _ = hauth_mode(case, boot)
-    return ("LOADER-HAUTH:BEGIN", mode, "LOADER-HAUTH:BOUND", lockout, "LOADER-HAUTH:PCR13:CLOSED",
+    daparams = DA_SET if lockout == SET else DA_KEPT
+    return ("LOADER-HAUTH:BEGIN", mode, "LOADER-HAUTH:BOUND", lockout, daparams, "LOADER-HAUTH:PCR13:CLOSED",
             "LOADER-HAUTH:EVENTLOG:CLOSED", "LOADER-HAUTH:READ:REFUSED", "LOADER-HAUTH:OWNER:REFUSED",
             "LOADER-HAUTH:RESIDUE:NONE", "LOADER-HAUTH:PASS")
 
@@ -182,7 +186,8 @@ def evaluate(stdout, case, boot=0):
             raise ValueError(f"Expected exactly one {marker}")
     if case in PROVISIONED:
         mode, lockout, bits = hauth_mode(case, boot)
-        if ({PROVISION, EXISTING, SET, KEPT} - {mode, lockout}) & set(stdout.splitlines()):
+        daparams = DA_SET if lockout == SET else DA_KEPT
+        if ({PROVISION, EXISTING, SET, KEPT, DA_SET, DA_KEPT} - {mode, lockout, daparams}) & set(stdout.splitlines()):
             raise ValueError("HAUTH boot mode does not match the swtpm state")
         permanent = re.findall(r"^LOADER-HAUTH:PERMANENT:([0-9a-f]{16})$", stdout, re.M)
         if len(permanent) != 1 or (int(permanent[0], 16) & 0x5) != bits:
