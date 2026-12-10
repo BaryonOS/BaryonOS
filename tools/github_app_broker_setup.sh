@@ -58,10 +58,12 @@ for entry in "${EXPECTED_SHA256[@]}"; do
 done
 
 # M1: a new key, distinct from the key the operator could read.
-[[ -f $new_key && ! -L $new_key ]] || die "new key must be a regular file"
-install -m 0600 "$new_key" "$stage/app.pem"
+# F1 (B c7588082074): root never opens an operator-writable path; the operator reads and shreds them,
+# so a planted symlink reaches only what the operator could already reach. umask 077 keeps the copy 0600.
+as_operator() { runuser -u "$operator" -- "$@"; }
+as_operator cat -- "$new_key" >"$stage/app.pem" || die "the operator cannot read the new key"
 openssl pkey -in "$stage/app.pem" -noout 2>/dev/null || die "the new key is not a private key"
-if [[ -f $old_key ]] && cmp -s "$old_key" "$stage/app.pem"; then
+if as_operator cat -- "$old_key" 2>/dev/null | cmp -s - "$stage/app.pem"; then
   die "M1: the new key equals the old key; generate a new private key in the App settings"
 fi
 client_id=$(tr -d '[:space:]' <"$client_id_file")
@@ -94,7 +96,7 @@ install -d -o baryonos-ghapp -g baryonos-ghapp -m 0700 "$STATE"
 install -o baryonos-ghapp -g baryonos-ghapp -m 0600 "$stage/app.pem" "$STATE/app.pem"
 printf '%s\n' "$client_id" >"$stage/client-id"
 install -o baryonos-ghapp -g baryonos-ghapp -m 0600 "$stage/client-id" "$STATE/client-id"
-shred -u "$new_key"
+as_operator shred -u -- "$new_key"
 
 # Step 4: start the broker and check it as the operator (runuser starts with the new group list).
 systemd-analyze verify "$UNIT"
@@ -107,7 +109,8 @@ runuser -u "$operator" -- /usr/bin/python3 -I -B "$LIB/github_app_broker.py" req
   || die "status check failed; the old key is kept; see journalctl -u baryonos-ghapp"
 
 # Step 5: the operator-readable key copy goes only after the broker works.
-if [[ -f $old_key ]]; then shred -u "$old_key"; fi
+# shellcheck disable=SC2016 # $1 expands in the operator's shell
+as_operator sh -c '[ ! -e "$1" ] || shred -u -- "$1"' sh "$old_key"
 
 echo "Installed. sha256 of the installed files:"
 sha256sum "$LIB/github_app_broker.py" "$LIB/github_app_token.py" "$UNIT" "$CONF/clients"
