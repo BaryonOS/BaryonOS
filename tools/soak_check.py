@@ -22,8 +22,8 @@ import volume_disk as volume
 def soak_check(image: bytes, previous: dict | None, confirmed: list[dict]) -> dict:
     # Saved text is real user content, not an app fixture: decode every object opaquely.
     decoded = volume.analyse(image, opaque=frozenset(range(volume.OBJECTS)))
-    objects = [{"object": o["object"], "present": o["present"], "revision": o["revision"],
-                "collection": o["collection"], "tags": o["tags"], "kind": o["kind"],
+    objects = [{k: o[k] for k in ("object", "present", "revision", "request_id", "created", "modified",
+                                  "collection", "tags", "kind")} | {
                 "versions": [{k: v[k] for k in ("revision", "length", "name", "content_hex")} for v in o["versions"]]}
                for o in decoded["objects"]]
     state = {"generation": decoded["generation"], "objects": objects}
@@ -31,7 +31,8 @@ def soak_check(image: bytes, previous: dict | None, confirmed: list[dict]) -> di
         raise ValueError(f"table generation went back: {previous['generation']} -> {decoded['generation']}")
     latest = {}
     for save in confirmed:
-        if set(save) != {"object", "length", "content_sum"} or not 0 <= save["object"] < volume.OBJECTS:
+        if not isinstance(save, dict) or set(save) != {"object", "length", "content_sum"} \
+                or any(type(save[k]) is not int for k in save) or not 0 <= save["object"] < volume.OBJECTS:
             raise ValueError(f"malformed confirmed save: {save}")
         latest[save["object"]] = save  # a later save of the same object supersedes
     for index, save in latest.items():

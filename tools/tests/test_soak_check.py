@@ -12,7 +12,9 @@ def image(*tables):
     generation writes; each table in slot generation % 2, chunks in order."""
     raw, chunk = bytearray(v.empty_image_bytes()), 0
     entries = [v.empty_entry() for _ in range(v.OBJECTS)]
-    for generation, objects in tables:
+    for generation, objects, *touched in tables:
+        for obj in (touched[0] if touched else ()):  # metadata only: new request id and stamp
+            entries[obj] = dict(entries[obj], request_id=generation, modified=generation)
         for obj, data in objects.items():
             at = (v.FIRST + v.DATA_START + chunk * v.CHUNK_SECTORS) * v.SECTOR
             raw[at:at + len(data)] = data
@@ -49,6 +51,9 @@ class SoakCheck(unittest.TestCase):
             (self.second, None, [save(5, b"x")]),                     # confirmed save missing
             (self.second, soak_check(self.first, None, []), []),      # unconfirmed change
             (self.second, None, [{"object": 0, "length": 5}]),        # malformed record
+            (self.second, None, [{"object": "0", "length": 5, "content_sum": 0}]),  # wrong type
+            (self.second, None, [["object", 0]]),                     # not a record
+            (image((1, {0: b"hallo"}), (2, {}, {0})), soak_check(self.first, None, []), []),  # metadata-only change
         )
         for raw, previous, confirmed in cases:
             with self.assertRaises(ValueError):
