@@ -181,12 +181,13 @@ is 64 MiB of RGBA8. Every guarded buffer holds at most 4 bytes per pixel.
 | Layer | Site | Check | When it fails |
 |---|---|---|---|
 | L2, consumer | `render_page`, before `hayro::render` allocates a render context or pixmap | `ceil(scale·w)·ceil(scale·h) ≤ MAX_PIXELS` with `checked_mul` in `u64`; each axis `≤ u16::MAX`, because hayro casts each axis with a saturating `as u16`; a non-finite or negative size is refused | `RenderError::PageTooLarge` |
-| L1, `hayro` | `draw_image` (`image.rs`), before the resize, RGBA and alpha buffers | working size `≤ min(max_pixels, page area)` | the image is not drawn; `Refusals::images` |
+| L1, `hayro` | `draw_image` (`image.rs`), before the resize, RGBA and alpha buffers | working size `≤ max_pixels` (with the 2-pixel border of a Type3 glyph image), and all images of the render cumulatively `≤ 4 × max_pixels` | the image is not drawn; `Refusals::images` |
 | L1, `hayro` | stencil-pattern mask (`image.rs`) | the RGB copy of the stencil as an image, and the mask pixmap as a sub-pixmap | the stencil is not drawn; counted |
-| L1, `hayro` | soft mask (`mask.rs`) | sub-pixmap | the mask is not applied; `Refusals::sub_pixmaps` |
+| L1, `hayro` | soft mask (`mask.rs`) | sub-pixmap | fail closed: the content or transparency group under the mask is not drawn; `Refusals::sub_pixmaps` |
 | L1, `hayro` | tiling cell (`tiling.rs`) | sub-pixmap | the cell is one transparent pixel, so the pattern paints nothing; counted |
 
-- **Sub-pixmap budget.** Each sub-pixmap must be `≤ max_pixels`. All sub-pixmaps of one top-level render must fit, cumulatively, `4 × max_pixels` (256 MiB).
+- **Sub-pixmap and image budgets.** Each sub-pixmap and each image working buffer must be `≤ max_pixels`. All sub-pixmaps of one top-level render must fit, cumulatively, `4 × max_pixels` (256 MiB), and so must all image working buffers, in a separate count (B's decision on #1064). The image budget is not capped at the page area: an image larger than the render target, such as a zoomed crop, is drawn when it fits `max_pixels`.
+- **Refused soft masks fail closed.** A soft mask can hide or redact content, so content is never drawn without its mask. A draw under a refused mask is skipped; a transparency group under a refused mask is pushed with opacity 0, which keeps the push and pop pairs intact. No full-size mask is allocated for the refusal. U defines the notice the viewer shows for a page with refusals.
 - **Why a counter and not the nesting limits.** hayro-interpret allows 50 nested patterns or Type3 glyphs, so its nesting limits do not bound the total. The count is cumulative rather than live: the vello command list keeps every mask and paint referenced until the final render, so the cumulative total is never below the live total. Child renderers share the top-level `GlobalState`, and with it the count.
 - **Tiling cells.** hayro sizes a tiling cell from the visible area, so a cell does not grow past the page.
 - **How refusals reach the consumer.** `RenderCache::take_refusals` returns the counts since the last call; `render_page` returns them with the pixmap. Nothing is dropped silently and no refusal panics.

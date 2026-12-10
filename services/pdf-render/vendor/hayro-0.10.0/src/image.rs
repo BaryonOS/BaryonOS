@@ -165,8 +165,13 @@ impl Renderer<'_> {
         };
 
         // Fork (limits): every buffer below is at most `new_width`×`new_height` pixels of
-        // RGBA8; an image over the budget is skipped and counted.
-        if !self.global.image_fits(new_width, new_height) {
+        // RGBA8, plus a 2-pixel border on each side for a Type3 glyph image (see the padding
+        // below); an image over the budget is skipped and counted.
+        let pad = if self.in_type3_glyph { 4 } else { 0 };
+        if !self.global.image_fits(
+            new_width.saturating_add(pad),
+            new_height.saturating_add(pad),
+        ) {
             return;
         }
 

@@ -7,19 +7,27 @@ use vello_cpu::color::{AlphaColor, Srgb};
 use vello_cpu::{Mask, Pixmap, RenderSettings};
 
 impl Renderer<'_> {
-    pub(super) fn apply_soft_mask(&mut self, mask: Option<&SoftMask<'_>>) {
+    // Fork (limits): the rendered mask, or `None` if it was refused (cached either way).
+    fn soft_mask(&mut self, m: &SoftMask<'_>) -> Option<Mask> {
         let settings = *self.ctx.render_settings();
         let global = self.global;
-        let mask = mask.map(|m| {
-            let width = self.ctx.width();
-            let height = self.ctx.height();
+        let width = self.ctx.width();
+        let height = self.ctx.height();
+        self.soft_mask_cache
+            .entry(m.cache_key())
+            .or_insert_with(|| draw_soft_mask(m, settings, width, height, global))
+            .clone()
+    }
 
-            self.soft_mask_cache
-                .entry(m.cache_key())
-                .or_insert_with(|| draw_soft_mask(m, settings, width, height, global))
-                .clone()
-        })
-        .flatten();
+    /// Fork (limits): whether content drawn under `mask` must be skipped because the mask
+    /// was refused. Fail closed: a soft mask may hide or redact content, so content is
+    /// never drawn without its mask.
+    pub(super) fn soft_mask_refused(&mut self, mask: Option<&SoftMask<'_>>) -> bool {
+        mask.is_some_and(|m| self.soft_mask(m).is_none())
+    }
+
+    pub(super) fn apply_soft_mask(&mut self, mask: Option<&SoftMask<'_>>) {
+        let mask = mask.and_then(|m| self.soft_mask(m));
 
         if let Some(mask) = mask {
             self.ctx.set_mask(mask);
@@ -34,23 +42,19 @@ impl Renderer<'_> {
         mask: Option<SoftMask<'_>>,
         blend_mode: BlendMode,
     ) {
-        let settings = *self.ctx.render_settings();
-        let global = self.global;
+        let rendered = mask.as_ref().and_then(|m| self.soft_mask(m));
+        // Fork (limits): a group whose mask was refused is pushed fully transparent, so
+        // nothing in it shows (fail closed) and the push/pop pairing is kept.
+        let opacity = if mask.is_some() && rendered.is_none() {
+            0.0
+        } else {
+            opacity
+        };
         self.ctx.push_layer(
             None,
             Some(convert_blend_mode(blend_mode)),
             Some(opacity),
-            // TODO: Deduplicate
-            mask.map(|m| {
-                let width = self.ctx.width();
-                let height = self.ctx.height();
-
-                self.soft_mask_cache
-                    .entry(m.cache_key())
-                    .or_insert_with(|| draw_soft_mask(&m, settings, width, height, global))
-                    .clone()
-            })
-            .flatten(),
+            rendered,
             None,
         );
     }
