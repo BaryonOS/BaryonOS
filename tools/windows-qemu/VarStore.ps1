@@ -11,10 +11,10 @@
 
 # Vendor GUID -> case-sensitive names OVMF writes itself (template plus observed churn).
 $BaryonOSFirmwareOwned = @{
-    "8be4df61-93ca-11d2-aa0d-00e098032b8c" = "^(Boot[0-9A-F]{4}|BootOrder|ConIn|ConOut|ErrOut|Key[0-9A-F]{4}|Lang|PlatformLang|Timeout)$"
-    "eb704011-1402-11d3-8e77-00a0c969723b" = "^MTC$"
-    "4c19049f-4137-4dd3-9c10-8b97a83ffdfa" = "^MemoryTypeInformation$"
-    "04b37fe8-f6ae-480b-bdd5-37d98c5e89aa" = "^VarErrorFlag$"
+    "8be4df61-93ca-11d2-aa0d-00e098032b8c" = "^(Boot[0-9A-F]{4}|BootOrder|ConIn|ConOut|ErrOut|Key[0-9A-F]{4}|Lang|PlatformLang|Timeout)\z"
+    "eb704011-1402-11d3-8e77-00a0c969723b" = "^MTC\z"
+    "4c19049f-4137-4dd3-9c10-8b97a83ffdfa" = "^MemoryTypeInformation\z"
+    "04b37fe8-f6ae-480b-bdd5-37d98c5e89aa" = "^VarErrorFlag\z"
 }
 
 function Update-BaryonOSVarStore {

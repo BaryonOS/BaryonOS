@@ -543,6 +543,7 @@ class VarStoreResetTests(unittest.TestCase):
             [(0x3C, FLOOR, "NieuwOsMinVersion", bytes(8))],  # deleted records count too
             [(0x3F, GLOBAL, "PK", bytes(40))],
             [(0x3E, GLOBAL, "conout", bytes(8))],  # names are case-sensitive
+            [(0x3F, GLOBAL, "ConOut\n", bytes(8))],  # a trailing newline is not the name (\z, not $)
             [(0x3F, "d719b2cb-3d3a-4596-a3bc-dad00e67656f", "db", bytes(40))],
         ]
         results = self.decide([var_store(self.CHURN + self.LIVE + extra) for extra in kept])
