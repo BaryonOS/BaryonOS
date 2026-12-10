@@ -14,7 +14,7 @@ and the native run listed in section 8 pass on the implementation.
 | Concept (ADR) | Dutch UI | English UI | Notes |
 |---|---|---|---|
 | `RK` | Herstelcode | Recovery code | Never "sleutel" or "wachtwoord" in the UI (NAMING-AND-IA.md §4) |
-| Public recovery-key ID | Code-ID | Code ID | 64-bit value, shown as 4 groups of 4 Crockford base32 characters with the prefix `ID` |
+| Public recovery-key ID | Code-ID | Code ID | 64-bit value, shown as 13 Crockford base32 characters (the first carries the top 4 bits, so it is at most `F`) in groups of 4, 4 and 5 after the prefix `ID`: `ID-XXXX-XXXX-XXXXX` |
 | Trusted recovery environment | Herstel | Recovery | System level only |
 | User secret | Wachtwoord (or pincode) | Password (or PIN) | As at sign-in |
 | Recovery card | Herstelkaart | Recovery card | The paper the user writes on |
@@ -30,11 +30,15 @@ and the native run listed in section 8 pass on the implementation.
    (FR-A09) and from the switcher preview. It is wiped after the commit.
    **Precondition:** until FR-A09 capture exclusion exists natively, no build
    may show a real code. TEST builds show a fixed TEST code with the visible
-   label TEST.
+   label TEST. That code is public (like `tools/update-keys/TEST-*`) and is
+   compiled only into TEST profiles; every record made with it carries a TEST
+   marker, and a non-TEST recovery environment refuses such a record. Showing
+   a real code in production therefore depends on K's native FR-A09 evidence.
 2. The user writes the code on a herstelkaart. **This step cannot be skipped.**
-   v1 has no print, file export or USB save. This supersedes the "print, save
-   to USB" wording of step 5 in PROFILES-AND-USERS.md; those options return
-   only with a separate design and security decision (O-R2).
+   v1 has no print, file export or USB save, which also removes the printer
+   spool and file exfiltration paths. Step 5 of PROFILES-AND-USERS.md is
+   aligned in the same change; print and file export return only with a
+   separate design and security decision (O-R2).
 3. Commit happens only after **complete re-entry**. A mismatch commits nothing.
 4. Re-entry accepts eight group fields **or** one field that ignores
    separators, with Crockford normalisation (section 4.3). During installation
@@ -82,7 +86,7 @@ Shown after the password step, before the storage choice.
   at least 1.5× body size. Groups are separated by a visible gap and a hyphen
   that is not part of the code. Each group carries its number (1–8) in small
   text above it.
-- Below the code: "Code-ID: ID-XXXX-XXXX-XXXX-XXXX".
+- Below the code: "Code-ID: ID-XXXX-XXXX-XXXXX".
 - Actions: **"Ik heb de code opgeschreven"** (primary) and "Code laten
   voorlezen" (secondary, section 7.2). There is no copy, print or save action.
 - The switcher shows the window title only; no preview, no capture.
@@ -94,6 +98,8 @@ Shown after the password step, before the storage choice.
   is opgeschreven."
 - The code from I1 is no longer visible. "Terug naar de code" returns to I1
   with the same code, not a new one.
+- Stopping before the commit (Esc and "Toch stoppen", or a power-off) wipes
+  the code and commits nothing. A new run shows a new code.
 - Input: eight group fields that advance after four valid characters, or
   "Alles in één veld" (a toggle) for one field that ignores spaces and hyphens.
 - On "Bevestigen":
@@ -109,8 +115,10 @@ Lower case becomes upper case; `I` and `L` become `1`; `O` becomes `0`;
 spaces and hyphens are ignored. `U` is not in the alphabet and is refused at
 typing time with "De letter U komt niet voor in een herstelcode."; any other
 character outside Crockford base32 is refused with "Dit teken komt niet voor
-in een herstelcode." Pasting into an entry field is allowed (the user may use
-a password manager on the same device); I1 is never a paste source.
+in een herstelcode." I1 is never a paste source. During installation, pasting
+into I2 is allowed (the user may use a password manager on the same device).
+Herstel has no clipboard and accepts the code only from the local console
+(condition 6), so there is no paste in R1 or in the Herstel run of I1–I3.
 
 ### 4.4 Screen I3: "Herstelcode ingesteld"
 
@@ -145,11 +153,17 @@ Herstel (condition 6).
 
 - A banner across the top reads **"Herstel"**; TEST profiles add **"TEST"**
   in the same banner.
-- If the recovery image does not verify, or Secure Boot is not enforcing,
-  Herstel shows only "Herstel kan niet veilig starten op dit apparaat. Er is
-  niets gewijzigd." with "Opnieuw opstarten" and "Uitschakelen". No code entry.
-- Otherwise: "Voer je herstelcode in. Je vindt hem op je herstelkaart." and
-  "Gebruik de herstelkaart met code-ID ID-XXXX-XXXX-XXXX-XXXX." The code-ID
+- If the recovery image does not verify, or Secure Boot is not enforcing, the
+  **Baryon loader** draws the refusal, never the unverified image: "Herstel
+  kan niet veilig starten op dit apparaat. Er is niets gewijzigd." with
+  "Opnieuw opstarten" and "Uitschakelen". No code entry.
+- With more than one account on the device, R0 first asks "Voor welk account
+  wil je Herstel gebruiken?" and lists the same account names the sign-in
+  screen shows. Each account has its own herstelcode and code-ID, because the
+  recovery record is bound to the account. With one account this step is
+  skipped.
+- Then: "Voer je herstelcode in. Je vindt hem op je herstelkaart." and
+  "Gebruik de herstelkaart met code-ID ID-XXXX-XXXX-XXXXX." The code-ID
   lets the user pick the right card without revealing the code.
 
 ### 6.2 Screen R1: code entry
@@ -176,25 +190,47 @@ Exactly one state, decided by B's recovery service:
 |---|---|---|---|
 | Same TPM, boot state changed | "Dit apparaat opnieuw goedkeuren" | "De opstartsoftware van dit apparaat is veranderd, bijvoorbeeld door een firmware-update. Als je deze wijziging verwacht, keur je het apparaat opnieuw goed." | "Opnieuw goedkeuren", "Nieuw wachtwoord instellen", "Herstelcode vervangen", "Meer details" |
 | TPM changed (replacement or cleared) | "Beveiligingschip gewijzigd" | "De beveiligingschip van dit apparaat is vervangen of gewist. Met je herstelcode stel je je gegevens op deze chip opnieuw in." | "Opnieuw instellen", "Meer details" |
-| Rollback, or records older than the TPM state with no live approval | "Oudere gegevens gevonden" | "De beveiligingsgegevens op dit apparaat zijn ouder dan de laatst bekende stand. Dat gebeurt als een oudere kopie van de schijf is teruggezet. Baryon OS opent deze gegevens niet." | "Hoe zet ik de nieuwste schijf terug?" (explanation only), "Opnieuw installeren", "Meer details" |
-| Unfinished operation (resume rule) | "Een eerdere wijziging wordt afgemaakt" | "Een wijziging die eerder werd onderbroken, wordt eerst afgemaakt." | progress, then the matching state |
+| Rollback, or records older than the TPM state with no live approval | "Oudere gegevens gevonden" | "De beveiligingsgegevens op dit apparaat zijn ouder dan de laatst bekende stand. Dat gebeurt als een oudere kopie van de schijf is teruggezet. Baryon OS opent deze gegevens niet." | "Hoe zet ik de nieuwste schijf terug?" and "Wat betekent opnieuw installeren?" (both explanation only), "Meer details" |
+| Unfinished operation (resume or abandon rule) | "Een eerdere wijziging wordt afgehandeld" | "Een wijziging die eerder werd onderbroken, wordt eerst afgehandeld." | progress, then the matching state |
 | Lockout of the security chip active | notice added to the state above | "Je nieuwe wachtwoord werkt pas als de wachttijd van de beveiligingschip voorbij is: nog {minuten} minuten." | — |
 
-"Opnieuw goedkeuren" is never offered when Secure Boot is off or the boot
-software is below the floor. R2 then shows the Secure Boot text of section 5,
-or "Deze opstartsoftware is ouder dan toegestaan. Installeer een nieuwere
-versie."
+"Opnieuw goedkeuren" is shown **only when B's recovery service reports that
+the full approval check (ADR item 3, with a current high-water mark) passes
+for the current state**. A correct herstelcode alone never shows it. Every
+refusal of that check has one plain-language text set, with the technical
+reason only under "Meer details":
+
+| Refusal reason (ADR) | Text |
+|---|---|
+| Secure Boot off | the Secure Boot text of section 5 |
+| Version below the floor | "Deze opstartsoftware is ouder dan toegestaan. Installeer een nieuwere versie." |
+| Shrunken `dbx`, TSS below the high-water mark, no current mark, authority certificate outside the permitted digest | "Deze opstartstand kan niet worden goedgekeurd. Je gegevens blijven op slot. Er is niets gewijzigd." |
+
+After a refusal, "Nieuw wachtwoord instellen" and "Herstelcode vervangen" are
+offered only if the service allows them in that state.
+
+No R2 state offers reinstalling as an action. Reinstalling makes the data on
+this device unreadable; offering it as an action in Herstel needs a separate
+decision, a confirmation that says exactly that, and it may never have the
+default focus.
 
 ### 6.4 Screen R3: replacing or revoking the herstelcode
 
 - "Herstelcode vervangen" shows: "Je krijgt een nieuwe herstelcode. Vervangen
-  is geen intrekken: een oude kopie van je schijf of een back-up opent nog
-  steeds met de oude code. Denk je dat iemand je oude code kent, kies dan
+  is geen intrekken: een oudere kopie van je schijf of een back-up blijft met
+  de oude code leesbaar. Denk je dat iemand je oude code kent, kies dan
   'Herstelcode intrekken'." Actions: "Vervangen", "Herstelcode intrekken",
   "Annuleren".
+- "Herstelcode intrekken" shows: "Na het intrekken werkt de oude code niet
+  meer op dit apparaat, en alles wat daarna wordt opgeslagen is alleen met de
+  nieuwe code te openen. Een oudere kopie van je schijf of een back-up blijft
+  met de oude code leesbaar. Vernietig die kopieën." Actions: "Intrekken",
+  "Annuleren".
 - Both continue through I1–I3 (new code, writing it down, full re-entry,
-  commit) with the code-ID of the new code. Revoking adds: "Na het intrekken
-  opent een oudere kopie van je schijf niet meer."
+  commit) with the code-ID of the new code.
+- No text in this flow claims that revoking makes old copies or backups safe.
+  The ADR bounds revocation: the old recovery record is offline-checkable,
+  and O2-STAGED and the storage scrub (S-ADR #1056 item 6) are still open.
 - A mismatch at re-entry writes nothing.
 
 ### 6.5 Screen R4: done, and the NAS step
@@ -243,13 +279,20 @@ Host tests:
    surface of I1 and the on-demand broker output.
 5. After a full I1–I3 and R1–R4 run, the journal and the SEM1 tree contain no
    code characters.
-6. Every R2 state maps to exactly one text set; "Opnieuw goedkeuren" never
-   appears with Secure Boot off or below the floor.
+6. Every R2 state and every refusal reason of the approval check maps to
+   exactly one text set. "Opnieuw goedkeuren" appears only when the service
+   reports that the check passes, and never for Secure Boot off, a version
+   below the floor, a shrunken `dbx`, a TSS below the high-water mark, no
+   current mark or an authority outside the permitted digest.
+7. No R3 string claims that old copies or backups stop opening after a
+   replacement or a revocation.
+8. No non-TEST build contains or can reach the fixed TEST code, and a
+   non-TEST recovery environment refuses a record with the TEST marker.
 
 Native runs (QEMU with swtpm, TEST profile):
-7. Installation with a mismatch and then a match; the switcher preview and a
+9. Installation with a mismatch and then a match; the switcher preview and a
    capture of I1 show no code (needs FR-A09).
-8. Recovery after a simulated PCR 7 change; after a TPM clear (R2 "Beveiligingschip
+10. Recovery after a simulated PCR 7 change; after a TPM clear (R2 "Beveiligingschip
    gewijzigd" and the NAS step); after restoring an older disk image (the
    rollback state, with no re-approval offered).
 
