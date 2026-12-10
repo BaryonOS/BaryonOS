@@ -613,10 +613,19 @@ impl<'a, T: Transport> Controller<'a, T> {
             .document
             .list(&mut all)
             .map_err(|e| self.failed(Error::Storage(e)))?;
+        // A Recently deleted slot stays reserved until an explicit purge.
+        let mut deleted = [nieuw_os_document_session::volume::Deleted::EMPTY; PER_DOMAIN];
+        let removed = self
+            .document
+            .deleted(&mut deleted)
+            .map_err(|e| self.failed(Error::Storage(e)))?;
         let Some(object) = (0..PER_DOMAIN).find(|index| {
             !all[..count]
                 .iter()
                 .any(|entry| entry.object as usize == *index)
+                && !deleted[..removed]
+                    .iter()
+                    .any(|entry| entry.object as usize == *index)
         }) else {
             return Err(self.failed(Error::NoFreeObject));
         };

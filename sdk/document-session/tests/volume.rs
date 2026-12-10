@@ -17,7 +17,7 @@ use volume_core::{
     client::{Client, Transport as CoreTransport},
     service::Service,
     table::{self, Table},
-    upload, wire, Disk, Status, PER_DOMAIN, SECTOR, VOLUME_SECTORS,
+    upload, wire, Disk, Status, NAME, PER_DOMAIN, SECTOR, VOLUME_SECTORS,
 };
 
 const EPOCH: u64 = 17;
@@ -82,6 +82,7 @@ enum Fault {
     CorruptLateRead,
     DropRead,
     RemountRefused,
+    LongName,
 }
 
 struct Host {
@@ -181,6 +182,9 @@ impl Host {
         }
         if matches!(self.fault, Fault::BadReply) {
             response[8] ^= 1;
+        }
+        if matches!(self.fault, Fault::LongName) && header.operation == wire::VERSION_STAT {
+            response[40..44].copy_from_slice(&(NAME as u32 + 1).to_le_bytes());
         }
         if matches!(self.fault, Fault::ShortRead)
             && header.operation == wire::READ
@@ -1019,6 +1023,21 @@ fn history_preview_is_read_only_and_restore_is_a_new_revision() {
             assert_eq!(&preview[..6], b"second");
             assert_eq!(e.save(), Ok(SaveOutcome::Unchanged { revision: 3 }));
         })
+    });
+}
+
+#[test]
+fn an_over_long_deleted_name_is_a_protocol_fault_not_a_panic() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            assert_eq!(e.delete(1), Ok(2));
+            host.borrow_mut().fault = Fault::LongName;
+            let mut deleted = [Deleted::EMPTY; PER_DOMAIN];
+            assert!(matches!(
+                e.deleted(&mut deleted),
+                Err(Error::Protocol { .. })
+            ));
+        });
     });
 }
 

@@ -216,6 +216,30 @@ fn delete_key_restore_with_enter_keeps_identical_bytes() {
 }
 
 #[test]
+fn a_new_document_never_reuses_a_recently_deleted_slot() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        input.press(&mut ui, PhysicalKey::Delete);
+        assert_eq!(names(&ui), ["Boodschappen"]);
+        ui.create().unwrap();
+        input.press(&mut ui, PhysicalKey::A);
+        ui.save().unwrap();
+        assert!((0..10_000).any(|_| ui.advance_save().unwrap()));
+        // The deleted document is still recoverable; the new one took slot 2.
+        assert!(!host.borrow().service.table().entries[0].present);
+        assert!(host.borrow().service.table().entries[2].present);
+        input.press(&mut ui, PhysicalKey::Escape);
+        input.alt_r(&mut ui);
+        assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+    });
+}
+
+#[test]
 fn alt_r_on_an_empty_list_focuses_back_and_escape_returns() {
     run(|| {
         let host = seeded();
@@ -245,7 +269,7 @@ fn alt_r_on_an_empty_list_focuses_back_and_escape_returns() {
         input
             .key_with(&mut ui, PhysicalKey::S, KeyAction::Press, save)
             .unwrap();
-        while !ui.advance_save().unwrap() {}
+        assert!((0..10_000).any(|_| ui.advance_save().unwrap()));
         assert!(matches!(ui.view().status, Status::Saved { .. }));
     });
 }
@@ -316,7 +340,7 @@ fn editor_menu_delete_refuses_a_dirty_draft_then_deletes_a_saved_one() {
         assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
 
         ui.save().unwrap();
-        while !ui.advance_save().unwrap() {}
+        assert!((0..10_000).any(|_| ui.advance_save().unwrap()));
         // Keyboard path: Menu, then Shift+Tab lands on Annuleren and once
         // more on Verwijderen (reading order Verwijderen, Annuleren).
         input.press(&mut ui, PhysicalKey::Menu);
