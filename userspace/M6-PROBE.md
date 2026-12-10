@@ -24,12 +24,12 @@ and own target `build/m6-service-tests`. No external package added.
 
 One ELF contains real roles service0, client1 and test supervisor2. Every role
 has its own physical mappings. Virtual RX starts at40000000, control RW at
-40010000, Message input11000, output12000 and sector buffer13000. RO starts at
-40014000; the first512 bytes are0xa7 for the explicit input copy trial.
+40020000, Message input21000, output22000 and sector buffer23000. RO starts at
+40024000; the first512 bytes are0xa7 for the explicit input copy trial.
 A successful poll is copied directly into own values. No user pointer
 is passed on by the service as an asynchronous kernel/DMA buffer.
 
-All header offsets are u64 from40010000:
+All header offsets are u64 from40020000:
 
 | Offset | Meaning |
 |---:|---|

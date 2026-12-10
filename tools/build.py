@@ -71,7 +71,7 @@ NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fau
 NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user", "test-system-nas-overview", "test-system-nas-overview-unbound", "test-system-nas-invite-refusal")
 # A03 KS (#536, B I4b): TEST issuer cases, one case per build, in no product list.
 TASK_GRANT_KS_FEATURES = ("test-task-grant-volume-ks1", "test-task-grant-volume-ks1-n5b", "test-task-grant-volume-ks1-n15", "test-task-grant-volume-ks3", "test-task-grant-volume-ks4", "test-task-grant-volume-ks5", "test-task-grant-volume-ks-i5", "test-task-grant-volume-ks-i5-fault", "test-task-grant-volume-ks-i1a-forged")
-TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout", "test-task-grant-volume-ask-unowned", "test-task-grant-volume-helper-same-session", *TASK_GRANT_KS_FEATURES)
+TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout", "test-task-grant-volume-ask-unowned", "test-task-grant-volume-helper-same-session", "test-task-grant-volume-ask-helper-same-session", *TASK_GRANT_KS_FEATURES)
 RANDOM_FEATURES = ("native-system-random", "test-system-random-sdk", "test-system-random-unknown", "test-system-random-wrong-caller")
 IMAGE_FEATURES = ("native-system-images",)
 # S09 R5 (S09-R5-DEST-FORMAT.md section 4): the reserved destination-stage prefix.
@@ -168,7 +168,7 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    "test-smp-clock-masked", "test-smp-clock-divisor", "test-smp-clock-other-cpu",
                    "test-smp-scratch-stall", "test-smp-scratch-slow", "native-smp-m3", "test-smp-m3-fault", "test-smp-m3-fpu-skip", "test-m2-ro", "test-m2-nx",
                    "test-m2-absent", "test-m2-kernel-fault", "test-m2-double-fault",
-                   "milestone-m3", "test-m3-idle", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES),
+                   "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES),
                    "milestone-m4", *(f"test-m4-{case}" for case, _ in M4_CASES),
                    "native-smp-m4-revoke",
                    "native-smp-m3-exit",

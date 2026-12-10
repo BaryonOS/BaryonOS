@@ -83,6 +83,10 @@ class FakeApi:
 
     def answer(self, path):
         parsed, query = urlsplit(path), parse_qs(urlsplit(path).query)
+        if parsed.path == PREFIX + "/actions/caches":
+            return {"total_count": 0, "actions_caches": []}  # entrypoint priority pass only
+        if parsed.path == DETAIL + "/jobs":
+            return {"total_count": 0, "jobs": []}
         if parsed.path == PREFIX + "/actions/runs":
             assert query["event"] == ["merge_group"], path
             assert query["per_page"] == ["100"], path
