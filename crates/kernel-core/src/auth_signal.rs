@@ -179,14 +179,19 @@ impl AuthSignal {
         if a[1] != self.epoch || self.epoch >= EPOCH_CEILING {
             return INVALID;
         }
+        // A further E1 after T5f-1 consumed it is an AUTH-side state error
+        // (B decision c7582455688): -22, no state change.
+        if kind == E1 && self.e1 == Latch::Consumed {
+            return INVALID;
+        }
         let latch = if kind == E1 {
             &mut self.e1
         } else {
             &mut self.e2
         };
-        // An empty or expired latch (re)arms; a valid pending or consumed one
-        // stays as it is (no expiry refresh, no second consume). The return is
-        // 0 either way, so it is no oracle (K review c7582124142 (a)).
+        // An empty or expired latch (re)arms; a valid pending one (or a consumed
+        // E2) stays as it is (no expiry refresh, no second consume) and the
+        // return is 0 (K review c7582124142 (a)).
         if *latch == Latch::Empty || matches!(*latch, Latch::Set { .. } if !latch.valid(now)) {
             *latch = Latch::Set { at: now };
         }
@@ -324,9 +329,10 @@ mod tests {
         assert_eq!(s.t5f1(0), 0);
         let after = s;
         assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
-        // A repeated E1 in the same epoch returns the first result and re-arms nothing.
-        assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
+        // A further E1 after the consume is -22 and changes nothing (B c7582455688).
+        assert_eq!(s.signal(AUTH, call(E1, 1), 0), INVALID);
         assert_eq!(s, after);
+        assert_eq!(s.signal(AUTH, call(QUERY, 0), 0), 1);
         assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
         // T5f-2 likewise.
         assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
