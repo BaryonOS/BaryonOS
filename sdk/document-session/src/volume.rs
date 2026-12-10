@@ -1037,6 +1037,19 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         Ok(revision)
     }
 
+    /// Unload a clean document without any request, so a failed mutation
+    /// after `open` leaves nothing loaded. Refuses while saving or dirty.
+    pub fn release(&mut self) -> Result<(), Error> {
+        self.idle()?;
+        if self.is_dirty() {
+            return Err(Error::UnsavedChanges);
+        }
+        self.loaded = None;
+        self.buffers.draft.fill(0);
+        self.buffers.original.fill(0);
+        Ok(())
+    }
+
     /// "Recently deleted" of the own domain, in slot order. Read-only; never
     /// lists present, never-used or purged slots. All-or-nothing: `out` is
     /// unchanged on any error, and a concurrent change reports Conflict.

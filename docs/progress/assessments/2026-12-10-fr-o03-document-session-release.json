@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "ef0f518f2e7a3463d419da333f392286c0c40549",
+  "assessment_basis": "branch_head_before_change",
+  "branch": "s/document-session-release",
+  "task": "FR-O03 follow-up: DocumentSession::release() for a clean idle document (stacked on #1027)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. release() unloads a clean, idle document and clears the draft and original buffers without any request, so Materiaal can leave nothing loaded after a failed delete() that followed open(). It refuses while saving (Busy) or dirty (UnsavedChanges). Host test pins both refusals, idempotence, zero requests and NotLoaded afterwards. FR-O03 stays open until native acceptance."
+}
