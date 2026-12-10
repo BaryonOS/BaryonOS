@@ -76,6 +76,7 @@ def transcript(case, ticks=7000):
               "interrupt": ["NAS:PURGE_INTERRUPTED:PASS"],
               "offline": ["NAS:NAS_OFFLINE:PASS"],
               "revoke_interrupt": ["NAS:REVOKE_INTERRUPTED:PASS"],
+              "revoke_repair": ["NAS:RECOVERY_OFFLINE:PASS"],
               "fault_purge": ["NAS:VOLUME_FAULT:PASS"],
               "fault_commit": ["NAS:VOLUME_FAULT:PASS"],
               **{refusal: ["NAS:ADMIN_REFUSED:PASS"] for refusal in REFUSAL},
@@ -354,6 +355,11 @@ class NasRunnerTests(unittest.TestCase):
                 "NAS:DISK_WRITES:00000000000000000001", "NAS:DISK_WRITES:00000000000000000000")),
             ("revoke_repair", transcript("revoke_repair").replace(
                 "NAS:BROKERS:PASS", marker + "NAS:BROKERS:PASS")),
+            # P02 step 3b (c): the kernel must reap the recovery principal.
+            ("revoke_repair", transcript("revoke_repair").replace(
+                "NAS:RECOVERY_OFFLINE:PASS\n", "")),
+            ("repair", transcript("repair").replace(
+                "NAS:BROKERS:PASS", "NAS:RECOVERY_OFFLINE:PASS\nNAS:BROKERS:PASS")),
             ("interrupt", transcript("interrupt").replace(
                 "NAS:PURGE_INTERRUPTED:PASS\n", marker)),
         ]

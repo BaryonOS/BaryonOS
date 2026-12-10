@@ -110,6 +110,20 @@ const SLOTS: usize = RECOVERY + 1;
 /// The probe roles in expectation order; the volume service is not one.
 const ROLES: [usize; 4] = [ADMIN, NAS, GUEST, SCREEN];
 const ROLE_COUNT: usize = if SCREEN_STAGE { 4 } else { 3 };
+/// Step 3b, guest words 576 (KEY1 replies accepted) and 584..608 (dropped
+/// unknown-sender, wrong-shape, extra-blob and stale messages on the shared
+/// RECV). Only the stages whose guest runs the main flow send one KEY1 STATUS.
+const KEY1_WORDS: [u64; 5] = [576, 584, 592, 600, 608];
+const GUEST_KEY1: bool = NORMAL || RECOVER || REPAIR || REVOKE_REPAIR || SCREEN_STAGE;
+/// Step 3b (b), repair stage: the recovery principal queues blobs on the
+/// guest's shared RECV outside any custody operation before the KEY1 reply;
+/// the guest must still accept that reply and drop at least one blob.
+const KEY1_FLOOD: bool = REPAIR;
+/// Step 3b (c), revoke-repair stage: the kernel reaps the waiting recovery
+/// principal, then writes guest word 568 (`NAS_EXITED` semantics); the guest
+/// must refuse the KEY1 reply as stale.
+const RECOVERY_EXIT: bool = REVOKE_REPAIR;
+const RECOVERY_EXITED: u64 = 568;
 /// Recovery principal word 40 while it waits on its blob channel.
 const RECOVERY_WAITING: u64 = 5;
 /// Key Service evidence words (its own layout): state (1 = Ready) and the
@@ -546,7 +560,13 @@ pub(super) fn manifest(s: &mut State) {
     let (volume_other, guest_volume) = channel(e, volume, guest); // ADR-P02-GUEST-VOLUME
     let (guest_volume_reply, volume_other_reply) = channel(e, guest, volume);
     let ends = [volume_other, volume_ingress];
-    guest_volume_authority(e, [guest, volume], [guest_volume, guest_volume_reply], ends);
+    guest_volume_authority(
+        e,
+        [guest, volume],
+        [guest_volume, guest_volume_reply],
+        ends,
+        volume_other_reply,
+    );
     // ADR-P02-GUEST-VOLUME item 4: the guest is the queue-only Key Service's
     // single `app` PID (domain-0 ingress); its domain-1 ingress has no sender.
     // Only the recovery principal holds the administrative SEND. K/B option
@@ -918,6 +938,22 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
         b"UNEXPECTED_EXIT",
     );
     let words = WORDS.map(|offset| word(s, slot, offset));
+    if slot == GUEST {
+        // K conditions 1-5, B-P02-1..3: exactly one KEY1 reply accepted on
+        // the shared RECV and, with no fault injected, nothing dropped.
+        let key1 = KEY1_WORDS.map(|offset| word(s, GUEST, offset));
+        let [accepted, unknown, shape, blob, stale] = key1;
+        require(
+            if KEY1_FLOOD {
+                accepted == 1 && unknown == 0 && shape == 0 && blob >= 1 && stale == 0
+            } else if RECOVERY_EXIT {
+                key1 == [0, 0, 0, 0, 1] && word(s, GUEST, RECOVERY_EXITED) == 1
+            } else {
+                key1 == [u64::from(GUEST_KEY1), 0, 0, 0, 0]
+            },
+            b"KEY1_DEMUX",
+        );
+    }
     if FAULT && slot == NAS {
         // Only the fixture exit after exactly one injected volume `Io`; a NAS
         // success, retry or missing fault fails here, never below.
@@ -1043,6 +1079,22 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         serial::write(b"NAS:SCREEN_REFUSED:PASS\n");
         screen_done(s);
     }
+    if RECOVERY_EXIT
+        && s.processes[RECOVERY].status != Status::Dead
+        && word(s, RECOVERY, 40) == RECOVERY_WAITING
+    {
+        // Only once it waits, and before the guest has seen any exit word.
+        require(
+            word(s, RECOVERY, 240) == 0
+                && word(s, GUEST, RECOVERY_EXITED) == 0
+                && evidence().roles[GUEST].is_none(),
+            b"RECOVERY_EXIT_ORDER",
+        );
+        s.processes[RECOVERY].status = Status::Dying;
+        s.cleanup(RECOVERY);
+        put(s, GUEST, RECOVERY_EXITED, 1);
+        serial::write(b"NAS:RECOVERY_OFFLINE:PASS\n");
+    }
     if ROLES[..ROLE_COUNT]
         .iter()
         .any(|slot| evidence().roles[*slot].is_none())
@@ -1134,15 +1186,20 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
             && word(s, VOLUME, VOLUME_ATTEMPTS) == u64::from(FAULT),
         b"VOLUME_STATE",
     );
-    // ADR-P02-GUEST-VOLUME item 4, step 3a: both started and wait; no KEY1
-    // request is sent yet, so the Key Service has seen no administrative one.
+    // ADR-P02-GUEST-VOLUME item 4: both started and wait. The guest's step 3b
+    // STATUS is a domain-0 request, so the Key Service has seen no
+    // administrative one.
     require(
         s.processes[KEYS].status != Status::Dead
             && word(s, KEYS, KEY_STATE) == 1
             && word(s, KEYS, KEY_ADMIN_SEEN) == 0
-            && s.processes[RECOVERY].status != Status::Dead
-            && word(s, RECOVERY, 40) == RECOVERY_WAITING
-            && word(s, RECOVERY, 240) == 0,
+            && if RECOVERY_EXIT {
+                s.processes[RECOVERY].status == Status::Dead
+            } else {
+                s.processes[RECOVERY].status != Status::Dead
+                    && word(s, RECOVERY, 40) == RECOVERY_WAITING
+                    && word(s, RECOVERY, 240) == 0
+            },
         b"KEY_SERVICE_STATE",
     );
     let (entropy, _, entropy_idle) = keyring::broker_summary();
@@ -1200,8 +1257,10 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     }
     serial::write(b"NAS:SESSION_TARGET:PASS\n");
     for slot in [VOLUME, KEYS, RECOVERY] {
-        s.processes[slot].status = Status::Dying;
-        s.cleanup(slot);
+        if s.processes[slot].status != Status::Dead {
+            s.processes[slot].status = Status::Dying;
+            s.cleanup(slot);
+        }
     }
     let stats = m4::engine().stats();
     require(
@@ -1325,18 +1384,25 @@ fn refusal(s: &mut State) {
 }
 /// ADR-P02-GUEST-VOLUME-20261209 item 1, guest `CLIENT_AUTHORITY`: the guest's
 /// only new pair reaches the domain-1 volume ingress, never the NAS's domain-0
-/// ingress, and neither handle carries an entropy, block, launch or network right.
+/// ingress, its reply RECV is the volume's domain-1 reply target, and neither
+/// handle carries an entropy, block, launch or network right.
 fn guest_volume_authority(
     e: &capability_core::Engine,
     [guest, volume]: [u64; 2],
     [send, reply]: [u64; 2],
     [domain1, domain0]: [u64; 2],
+    volume_reply: u64,
 ) {
     let target = e.endpoint_object(guest, send).ok();
+    let paired = e.endpoint_object(guest, reply).ok();
     require(
         target.is_some()
             && target == e.endpoint_object(volume, domain1).ok()
             && target != e.endpoint_object(volume, domain0).ok()
+            // B N1 (#1025 c7581593457): the volume's replies reach exactly
+            // the guest's reply RECV.
+            && paired.is_some()
+            && paired == e.endpoint_object(volume, volume_reply).ok()
             && [send, reply].iter().all(|&h| {
                 e.check_entropy(guest, h).is_err()
                     && e.check_block(guest, h, BLOCK_READ).is_err()
