@@ -200,6 +200,7 @@ mod supervisor;
 #[cfg_attr(feature = "test-net-service-dhcp", path = "m3/network_dhcp.rs")]
 mod system;
 #[cfg(feature = "native-window-session")]
+#[cfg_attr(feature = "native-window-session-qsim", path = "m3/window_qsim.rs")]
 mod window_session;
 // The volume manifest owns exactly four process slots (five with the A03 dialog)
 // and the session bindings.
@@ -218,8 +219,7 @@ mod window_session;
 ))]
 compile_error!("native-task-grant-volume is a separate four- or five-process single-CPU profile");
 // B I4 (#536): the KS session-end cases build only on the non-ask volume
-// profile (which already excludes the window session and every probe above),
-// one case per build.
+// profile (which already excludes the window session and every probe above), one case per build.
 #[cfg(all(
     feature = "test-task-grant-volume-ks",
     any(

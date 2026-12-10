@@ -140,6 +140,8 @@ native-hid-input-probe = ["native-window-session"]
 # (statics, no probe exit) and expose raw boot reports through 0x85.
 session-xhci-hid = ["native-window-session", "native-usb-hid-probe"]
 native-window-session-hidpi = ["native-window-session"]
+# FR-L04: the L02 qsim job service and caller as two extra session processes.
+native-window-session-qsim = ["native-window-session"]
 native-window-session-hidpi-probe = ["native-window-session-probe", "native-window-session-hidpi"]
 # Explicit public VM session route, reusing the existing read-only RTC syscall.
 native-session-route = ["native-window-session", "native-system-clock"]
