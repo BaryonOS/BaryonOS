@@ -77,6 +77,7 @@ updates:
       - /sdk/app-management
       - /sdk/display-client
       - /sdk/examples/audio-clip
+      - /sdk/examples/audio-player
       - /sdk/examples/calculator
       - /sdk/examples/compositor
       - /sdk/examples/desktop-init
@@ -117,6 +118,7 @@ updates:
       - /services/nas/native-volume
       - /services/net-broker
       - /services/net-config
+      - /services/net-fetch
       - /services/net-protocol
       - /services/net-stack
       - /services/net-tls
