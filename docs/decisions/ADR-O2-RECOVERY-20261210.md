@@ -258,6 +258,12 @@ the interface says that the update must complete or be abandoned first.
 Without this precondition the old blob's `A_k+1` (or an `A'_k` with bound
 `k+2`) would survive the increment, and the old blob with the old secret
 would still open `U` in `S_k+1`.
+The approval of a next state (step 1) has the same precondition, so a second
+`A_k+1` is never added while one is pending (both would survive the
+increment), and every approval of `S_k+1` names the blob generation that all
+current approvals share; an approval for an older generation is refused,
+because it would survive the increment and open `U` in `S_k+1` from a
+restored image with the older blob (J, [#1105 issuecomment-7593627263](https://github.com/BaryonOS/BaryonOS/pull/1105#issuecomment-7593627263)).
 A secret change uses the same order: a set write that stages the new blob
 generation with approvals bounded `k+1`; once that set is complete, the
 increment, which revokes the old blob's approvals; then the promotion, which
@@ -473,11 +479,17 @@ It needs `RK`, a power cut at the right moment, a saved image and later
 physical access; `RK` alone already opens `U`. Revoking `RK` (rotation of
 `U`) retires that `U`. A one-counter design cannot tell branches apart;
 closing this fully is open item O2-STAGED for J and K.
+The auth service refuses what it can detect: after an unseal, a live
+approval for the booted state with a bound more than two above the counter
+is refused (`Format`). The counter is not raised, no cleanup set write
+follows, and the error is reported to the interface or to recovery; the
+session never continues with an un-raised counter, because `A_k` stays
+live (J N1, [#1105 issuecomment-7593627263](https://github.com/BaryonOS/BaryonOS/pull/1105#issuecomment-7593627263)).
 
 **7. Kernel capability (K).** The kernel-composed O2 capability of the AUTH
 slot gains `APPROVE` (`Sign` with the PAK over a 32-byte digest, using an
-authValue derived from `U`), `EPOCH_READ` and `EPOCH_ADVANCE` (with the EAO
-as the `PolicySecret` authorization). The ENROL right additionally covers
+authValue derived from `U`), `EPOCH_READ`, `EPOCH_ADVANCE` (with the EAO
+as the `PolicySecret` authorization) and `MARK_VERIFY` (item 5). The ENROL right additionally covers
 creating the PAK and the EAO and defining the counter. `UNSEAL` uses the
 `PolicyAuthorize` sequence of item 2. The recovery principal gets the same
 capability with ENROL. No other principal gets any part of it. There is no
@@ -491,12 +503,15 @@ and need K's GO):
 - **C2** Typed requests only: APPROVE → `Sign`; EPOCH_READ → counter read;
   EPOCH_ADVANCE → `PolicySecret` (EAO), `PolicyCommandCode(NV_Increment)`,
   `NV_Increment`; UNSEAL adds `PolicyNV`, `VerifySignature` and
-  `PolicyAuthorize`. The principal never chooses a command code. *(EAO)*
+  `PolicyAuthorize`; MARK_VERIFY → `VerifySignature`, which returns pass or
+  fail only. The principal never chooses a command code. *(EAO)*
 - **C3** `Sign` and `VerifySignature` only on a handle the same principal
   loaded from the PAK template in this boot; a digest of exactly 32 bytes,
   ECDSA with SHA-256 and a NULL `TPM_ST_HASHCHECK` ticket. The EAO handle is
   accepted only as the `PolicySecret` authorization inside EPOCH_ADVANCE;
-  `Sign`, `Unseal` or any other use of it is refused. *(EAO)*
+  `Sign`, `Unseal` or any other use of it is refused. Outside UNSEAL,
+  `VerifySignature` is allowed only for MARK_VERIFY, and the
+  `TPMT_TK_VERIFIED` ticket is never returned to the principal. *(EAO)*
 - **C4** Three fixed `Create` templates under ENROL (the sealed object, the
   PAK and the EAO). The principal supplies only the authValue and the
   sensitive data. *(EAO)*
@@ -527,8 +542,10 @@ and need K's GO):
 - **C9** Kernel-core negatives without TPM traffic: `Sign` on the SRK, the
   sealed object, the EAO or an unloaded handle; `PolicySecret` on the EAO
   outside EPOCH_ADVANCE; a 31- or 33-byte digest or another scheme; any other
-  NV index; every C6 command; any O2 request from a principal other than the
-  boot's holder. All are refused. *(EAO)*
+  NV index; every C6 command; MARK_VERIFY on another handle (the EAO, the
+  SRK or an unloaded handle), with a 31- or 33-byte digest or with another
+  scheme; any O2 request from a principal other than the boot's holder. All
+  are refused. *(EAO)*
 
 **8. TPM 2.0 as the production backend (owner decision 10).** The project
 owner confirmed TPM 2.0 as the intended production backend of the TPM
