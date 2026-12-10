@@ -64,7 +64,7 @@ capability holder, revocation, deadlines and process death.
 `Transport` is not Clone/Copy and does not release its Io during a
 hardware transaction. API: acquire(now,deadline)→Ticket, poll_ready,
 execute(&codec::Command,now,deadline,cancel_ticks)→Ticket, poll,
-poll_raw (CreateSealed and Unseal only), cancel,
+poll_raw (CreateSealed, Unseal, CreatePak and CreateEao only), cancel,
 release(now,deadline)→Ticket, poll_released, detach.
 Tickets are non-0, checked monotonic and must not be swapped between
 operations. Wrong tickets do not change the active transaction and perform
@@ -190,7 +190,11 @@ owner-authorised `NV_Write` of 1–64 B at offset 0 (`authHandle` =
 `TPM_RH_OWNER`, `Request::NvWriteOwner`, for the OWNERWRITE `HAUTH`); and the
 policy-session read of the 64 B `HAUTH` secret (`Request::NvReadSecret`).
 Maximum sizes are 97, 63, 93, 131 and 35 B (a 32 B ownerAuth with 64 B of
-data). `HierarchyChangeAuth`, `NV_UndefineSpace`, the owner
+data). `DictionaryAttackParameters` (`authHandle` = `TPM_RH_LOCKOUT`,
+password session; 71 B with a 32 B lockoutAuth) lets the HAUTH loader pin
+maxTries 32, recoveryTime 600 s and lockoutRecovery 86400 s (B, #564 ADR
+item 7; `docs/verification/o2-loader-da-20261210/`); it carries the lockout
+secret in clear like the commands below. `HierarchyChangeAuth`, `NV_UndefineSpace`, the owner
 `NV_Write` and the `HAUTH` read carry the hierarchy secret in clear in the
 command or response buffer; the caller wipes those buffers and never formats
 them. A policy-session `NV_Read` exists only as that secret read: its
@@ -264,6 +268,39 @@ with TPM_RC_VALUE, not at Unseal. The creation ticket digest is 1..=64 B
 (libtpms uses SHA-512). Host tests in `drivers/tpm-crb/tests/o2.rs`; the
 swtpm round trip `drivers/tpm-crb/examples/o2_swtpm.rs` and its transcript
 are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
+
+### O2 recovery codecs (B, #1060 c7583190128)
+
+The codec also encodes, per #1060: `Sign` of a 32 B digest with the PAK
+(ECDSA-SHA256, NULL hashcheck ticket) decoded to `EcdsaP256` (r and s of
+1..=32 B, left-padded; other schemes, hashes or sizes are `Protocol`);
+`VerifySignature` (ECDSA-SHA256) decoded to an opaque `VerifiedTicket`
+(TPM_ST_VERIFIED, 32..=64 B digest, no digest in `Debug`);
+`PolicyAuthorize` with a 0..=32 B `policyRef`, a SHA-256 `Name` and that
+ticket; `PolicyNvCounterAtMost`, a `PolicyNV` whose authHandle and nvIndex
+are the index (empty AUTHREAD password), comparing the 8 B value at offset 0
+with TPM_EO_UNSIGNED_LE; `PolicySecretObject`, a `PolicySecret` authorized by
+a loaded object; `NvDefineEpoch`, the owner-authorized (empty ownerAuth) 8 B
+counter with `EPOCH_ATTRIBUTES` = 0x0204_0018 (B's NO_DA amendment, K GO
+#1080 c7584774170 on condition that the index authValue stays empty and
+writes stay policy-only; the encoder always sends an empty index auth); `CreatePak` with the fixed K C4 template (ECC P-256, ECDSA-SHA256,
+sign, fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth | noDA),
+whose response decodes only through `Command::decode_pak` into caller-owned
+buffers (`pak_point` gives the public point) and through `Transport::poll_raw`;
+and `LoadPak`, which checks the public area against the template before
+submission. `CreateEao` and `LoadEao` do the same for the epoch authority
+object (#1060 @b9b7b9f4): a keyedHash data object with fixedTPM |
+fixedParent | userWithAuth | noDA (sign, decrypt and sensitiveDataOrigin
+clear), empty authPolicy, NULL scheme and one fixed non-secret data byte
+`0x00`, because swtpm refuses empty data with TPM_RC_ATTRIBUTES; its response
+decodes only through `Command::decode_eao` and `Transport::poll_raw`. The epoch
+write policy is `PolicySecret(EAO)` followed by
+`PolicyCommandCode(NV_Increment)`. `Sign`, `PolicySecretObject`, `CreatePak` and `CreateEao` carry the password
+in clear (TEST/vTPM only, like `Unseal`). Host tests in
+`drivers/tpm-crb/tests/recovery.rs`; the swtpm round trip, including PolicyNV
+during lockout and the PolicyAuthorize chain with a host-hashed aHash (B:
+`approvedPolicy` and `aHash` are computed on the host, no `TPM2_Hash`), is in
+`docs/verification/o2-recovery-codec-20261210/`.
 
 ## Rollback, boot, updates and privacy
 

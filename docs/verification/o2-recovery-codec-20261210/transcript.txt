@@ -1,0 +1,206 @@
+STEP CreatePrimary(SRK) cmd=131B rsp=314B rc=0x000 decode=ok
+STEP NV_DefineSpace cmd=45B rsp=19B rc=0x000 decode=ok
+STEP NV_Write cmd=43B rsp=19B rc=0x000 decode=ok
+STEP NV_DefineSpace cmd=45B rsp=19B rc=0x000 decode=ok
+STEP NV_Write cmd=43B rsp=19B rc=0x000 decode=ok
+STEP StartAuthSession(trial) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyAuthValue cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyGetDigest cmd=14B rsp=44B rc=0x000 decode=ok
+STEP FlushContext(trial) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP StartAuthSession(trial) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyGetDigest cmd=14B rsp=44B rc=0x000 decode=ok
+STEP FlushContext(trial) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK PolicyPassword digest equals PolicyAuthValue digest
+STEP PCR_Extend(13) cmd=65B rsp=19B rc=0x000 decode=ok
+STEP StartAuthSession(trial) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyAuthValue cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyGetDigest cmd=14B rsp=44B rc=0x000 decode=ok
+STEP FlushContext(trial) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP StartAuthSession(trial) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyAuthValue cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyOR cmd=86B rsp=10B rc=0x000 decode=ok
+STEP PolicyGetDigest cmd=14B rsp=44B rc=0x000 decode=ok
+STEP FlushContext(trial) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Create(sealed) cmd=151B rsp=482B rc=0x000 decode=ok
+CHECK Create returned a 158 B private area and the sent template
+STEP Load(sealed) cmd=267B rsp=59B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyOR cmd=86B rsp=10B rc=0x000 decode=ok
+STEP Unseal(closed) cmd=59B rsp=85B rc=0x000 decode=ok
+CHECK Unseal in the closed state returned the sealed data
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Unseal(policy without PolicyOR) cmd=59B rsp=10B rc=0x99D decode=Tpm(2461)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK policy digest differs from authPolicy refused rc=0x99D class=PolicyFail
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyOR cmd=86B rsp=10B rc=0x000 decode=ok
+STEP Unseal(wrong authValue) cmd=59B rsp=10B rc=0x98E decode=Tpm(2446)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK wrong authValue refused rc=0x98E class=AuthFail
+STEP Load(tampered) cmd=267B rsp=10B rc=0x1DF decode=Tpm(479)
+CHECK tampered private area refused rc=0x1DF class=Integrity
+STEP PCR_Extend(13) cmd=65B rsp=19B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyOR cmd=86B rsp=10B rc=0x1C4 decode=Tpm(452)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK neither PCR state refused rc=0x1C4
+STEP Startup(Clear) cmd=12B rsp=10B rc=0x000 decode=ok
+STEP CreatePrimary(SRK) cmd=131B rsp=314B rc=0x000 decode=ok
+CHECK SRK name is stable across a TPM Reset
+STEP Load(after reset) cmd=267B rsp=59B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyOR cmd=86B rsp=10B rc=0x000 decode=ok
+STEP Unseal(open) cmd=59B rsp=85B rc=0x000 decode=ok
+CHECK Unseal in the open state returned the sealed data
+STEP Create(EAO) cmd=88B rsp=419B rc=0x000 decode=ok
+CHECK Create(EAO) with data 0x00 accepted: 127 B private area, template echoed
+STEP Load(EAO) cmd=204B rsp=59B rc=0x000 decode=ok
+STEP StartAuthSession(trial) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicySecret(EAO) cmd=73B rsp=29B rc=0x000 decode=ok
+STEP PolicyCommandCode(NV_Increment) cmd=18B rsp=10B rc=0x000 decode=ok
+STEP PolicyGetDigest cmd=14B rsp=44B rc=0x000 decode=ok
+STEP FlushContext(trial) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP NV_DefineSpace(epoch) cmd=77B rsp=19B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyNV(epoch, unwritten) cmd=49B rsp=10B rc=0x14A decode=Tpm(330)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK PolicyNV on the unwritten epoch refused rc=0x14A
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyCommandCode(NV_Increment) cmd=18B rsp=10B rc=0x000 decode=ok
+STEP NV_Increment(epoch, no PolicySecret) cmd=31B rsp=10B rc=0x99D decode=Tpm(2461)
+CHECK NV_Increment without PolicySecret(EAO) refused rc=0x99D
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicySecret(EAO) cmd=73B rsp=29B rc=0x000 decode=ok
+STEP PolicyCommandCode(NV_Increment) cmd=18B rsp=10B rc=0x000 decode=ok
+STEP NV_Increment(epoch) cmd=31B rsp=51B rc=0x000 decode=ok
+CHECK NV_Increment under PolicySecret(EAO) + PolicyCommandCode accepted
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicySecret(EAO, wrong authValue) cmd=73B rsp=10B rc=0x9A2 decode=Tpm(2466)
+CHECK PolicySecret(EAO) with a wrong authValue refused rc=0x9A2 TPM_RC_BAD_AUTH
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP FlushContext(EAO) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP NV_Read(epoch) cmd=35B rsp=29B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyNV(epoch <= value) cmd=49B rsp=19B rc=0x000 decode=ok
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyNV(epoch <= value - 1) cmd=49B rsp=10B rc=0x126 decode=Tpm(294)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK PolicyNV epoch <= value passes, <= value - 1 refused rc=0x126
+STEP Create(PAK) cmd=97B rsp=460B rc=0x000 decode=ok
+CHECK Create(PAK) returned a 126 B private area and the K C4 public area
+STEP Load(PAK) cmd=245B rsp=59B rc=0x000 decode=ok
+STEP Sign(PAK) cmd=105B rsp=91B rc=0x000 decode=ok
+STEP VerifySignature cmd=120B rsp=82B rc=0x000 decode=ok
+CHECK VerifySignature returned a ticket, hierarchy 0x40000001
+STEP VerifySignature(other digest) cmd=120B rsp=10B rc=0x2DB decode=Tpm(731)
+CHECK signature over another digest refused rc=0x2DB
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyAuthorize(ticket for another digest) cmd=173B rsp=10B rc=0x1C4 decode=Tpm(452)
+CHECK PolicyAuthorize with a mismatched ticket refused rc=0x1C4
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Sign(wrong PAK authValue) cmd=105B rsp=10B rc=0x9A2 decode=Tpm(2466)
+CHECK wrong PAK authValue (noDA) refused rc=0x9A2 TPM_RC_BAD_AUTH
+STEP StartAuthSession(trial) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyNV(epoch <= bound) cmd=49B rsp=19B rc=0x000 decode=ok
+STEP PolicyGetDigest cmd=14B rsp=44B rc=0x000 decode=ok
+STEP FlushContext(trial) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Sign(aHash) cmd=105B rsp=91B rc=0x000 decode=ok
+STEP VerifySignature(aHash) cmd=120B rsp=82B rc=0x000 decode=ok
+STEP StartAuthSession(trial) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyNV(epoch <= bound) cmd=49B rsp=19B rc=0x000 decode=ok
+STEP PolicyAuthorize(PAK approval) cmd=173B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyGetDigest cmd=14B rsp=44B rc=0x000 decode=ok
+STEP FlushContext(trial) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP FlushContext(PAK) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Create(authorized sealed) cmd=151B rsp=482B rc=0x000 decode=ok
+STEP Load(authorized sealed) cmd=267B rsp=59B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyNV(epoch <= bound) cmd=49B rsp=19B rc=0x000 decode=ok
+STEP PolicyAuthorize(PAK approval) cmd=173B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Unseal(authorized) cmd=59B rsp=85B rc=0x000 decode=ok
+CHECK PolicyPCR + PolicyNV + PolicyAuthorize(PAK over host aHash) + PolicyPassword unsealed the data
+STEP FlushContext(authorized sealed) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Load(EAO) cmd=204B rsp=59B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicySecret(EAO) cmd=73B rsp=29B rc=0x000 decode=ok
+STEP PolicyCommandCode(NV_Increment) cmd=18B rsp=10B rc=0x000 decode=ok
+STEP NV_Increment(epoch past the bound) cmd=31B rsp=51B rc=0x000 decode=ok
+STEP FlushContext(EAO) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Load(authorized sealed) cmd=267B rsp=59B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyNV(epoch <= bound) cmd=49B rsp=10B rc=0x126 decode=Tpm(294)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK the same approval after one more epoch increment refused rc=0x126
+STEP FlushContext(authorized sealed) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP Load(PAK) again cmd=245B rsp=59B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyOR cmd=86B rsp=10B rc=0x000 decode=ok
+STEP Unseal(wrong authValue) cmd=59B rsp=10B rc=0x98E decode=Tpm(2446)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyOR cmd=86B rsp=10B rc=0x000 decode=ok
+STEP Unseal(wrong authValue) cmd=59B rsp=10B rc=0x98E decode=Tpm(2446)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyOR cmd=86B rsp=10B rc=0x000 decode=ok
+STEP Unseal(wrong authValue) cmd=59B rsp=10B rc=0x921 decode=Tpm(2337)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK lockout reached after 3 further wrong-authValue attempts
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyPCR{7,13} cmd=26B rsp=10B rc=0x000 decode=ok
+STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
+STEP PolicyOR cmd=86B rsp=10B rc=0x000 decode=ok
+STEP Unseal(right authValue, lockout) cmd=59B rsp=10B rc=0x921 decode=Tpm(2337)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK correct authValue during lockout refused rc=0x921 class=Lockout
+STEP NV_Read cmd=35B rsp=10B rc=0x921 decode=Tpm(2337)
+STEP NV_Read cmd=35B rsp=29B rc=0x000 decode=ok
+CHECK lockout: empty-auth NV_Read, NO_DA clear: rc=0x921
+CHECK lockout: empty-auth NV_Read, NO_DA set: rc=0x000
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyNV(NO_DA clear, lockout) cmd=49B rsp=10B rc=0x921 decode=Tpm(2337)
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyNV(NO_DA set, lockout) cmd=49B rsp=19B rc=0x000 decode=ok
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicyNV(epoch, lockout) cmd=49B rsp=19B rc=0x000 decode=ok
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+CHECK lockout: PolicyNV, NO_DA clear: rc=0x921
+CHECK lockout: PolicyNV, NO_DA set: rc=0x000
+CHECK lockout: PolicyNV, epoch (EPOCH_ATTRIBUTES): rc=0x000
+STEP Sign(PAK, lockout) cmd=105B rsp=91B rc=0x000 decode=ok
+CHECK lockout: Sign with the noDA PAK accepted
+STEP FlushContext(PAK) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP FlushContext(item) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP FlushContext(SRK) cmd=14B rsp=10B rc=0x000 decode=ok
+O2:PASS
