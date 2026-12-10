@@ -615,7 +615,7 @@ fn stale_ticket_performs_no_io_and_does_not_consume_active_command() {
 }
 #[test]
 fn response_lengths_are_bounded_before_second_read() {
-    for size in [0, 9, 513, u32::MAX] {
+    for size in [0, 9, codec::MAX_RESPONSE as u32 + 1, u32::MAX] {
         let (mut t, s) = model();
         ready(&mut t);
         s.borrow_mut().auto_response = Some(header(codec::NO_SESSIONS, size, 0));

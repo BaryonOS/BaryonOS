@@ -1,7 +1,12 @@
 //! TPM2 command codecs, separate from CRB register I/O. Passwords are explicit
 //! caller borrows; the encoder has no default credentials or crypto primitive.
-pub const MAX_COMMAND: usize = 128;
-pub const MAX_RESPONSE: usize = 512;
+/// Largest command this codec encodes. O2 sealing (B #564 c7581921528) needs
+/// `Create` and `Load` with a full sealed-object public and private area,
+/// which do not fit in the earlier 128 B; the QEMU CRB buffer is 3968 B.
+pub const MAX_COMMAND: usize = 512;
+/// Largest response accepted: `CreatePrimary`/`Create` return a public area,
+/// creation data, creation hash and ticket.
+pub const MAX_RESPONSE: usize = 1024;
 pub const MAX_PROPERTIES: usize = 16;
 pub const NO_SESSIONS: u16 = 0x8001;
 pub const SESSIONS: u16 = 0x8002;
