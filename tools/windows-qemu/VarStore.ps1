@@ -41,6 +41,10 @@ function Update-BaryonOSVarStore {
         return [pscustomobject]@{ Reset = $false; Message = "${keep}: the file is shorter than the store it describes. $slow" }
     }
     $first = $start + 28
+    # A store without room for one record would divide by zero below; PowerShell skips only that statement.
+    if ($end -le $first) {
+        return [pscustomobject]@{ Reset = $false; Message = "${keep}: its header describes no room for variables. $slow" }
+    }
     $offset = $first
     $foreign = $null
     while ($offset + 60 -le $end -and [BitConverter]::ToUInt16($bytes, $offset) -eq 0x55AA) {

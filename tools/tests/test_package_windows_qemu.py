@@ -516,8 +516,9 @@ class VarStoreResetTests(unittest.TestCase):
                 paths.append(root / f"{index}.fd")
                 paths[-1].write_bytes(data)
             helper = Path(__file__).resolve().parents[1] / "windows-qemu/VarStore.ps1"
-            command = (f". '{helper}'; foreach ($p in @({', '.join(repr(str(p)) for p in paths)})) "
-                       f"{{ Update-BaryonOSVarStore -Path $p -Template '{template}' | ConvertTo-Json -Compress }}")
+            quote = lambda path: "'" + str(path).replace("'", "''") + "'"  # a PowerShell literal string
+            command = (f". {quote(helper)}; foreach ($p in @({', '.join(map(quote, paths))})) "
+                       f"{{ Update-BaryonOSVarStore -Path $p -Template {quote(template)} | ConvertTo-Json -Compress }}")
             output = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", command],
                                     check=True, capture_output=True, text=True, timeout=120).stdout
             results = [json.loads(line) for line in output.splitlines() if line.strip()]
@@ -562,7 +563,12 @@ class VarStoreResetTests(unittest.TestCase):
         bad_start = bytearray(good)
         last = good.rindex(b"\xaa\x55")  # the final live record, past the threshold
         bad_start[last:last + 2] = b"\x00\x00"
-        stores = [bytes(truncated), bytes(trailing), bytes(odd_state), bytes(bad_start),
+        roomless = []
+        for size in (28, 0):  # 28 once divided by zero and then reset a store holding a floor variable
+            store = bytearray(var_store(self.CHURN + self.LIVE + [(0x3F, FLOOR, "NieuwOsMinVersion", bytes(8))]))
+            store[0x48 + 16:0x48 + 20] = struct.pack("<I", size)
+            roomless.append(bytes(store))
+        stores = [bytes(truncated), bytes(trailing), bytes(odd_state), bytes(bad_start), *roomless,
                   good[:0x30000], good[:0x40], b"\x00" * 4096]
         results = self.decide(stores)
         self.assertEqual([r["Reset"] for r in results], [False] * len(stores))
