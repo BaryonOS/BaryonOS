@@ -82,6 +82,14 @@ END = b"WINDOWNET:CASE:PASS\nM1:PASS\n"
 LINK_EVENTS = [b"NETLINK:EVENT:UP:%020d" % 1, b"NETLINK:EVENT:DOWN:%020d" % 2, b"NETLINK:EVENT:UP:%020d" % 3]
 
 
+def serial_head(path: Path) -> bytes:
+    """At most SERIAL_LIMIT bytes of the serial log, without reading the rest of it."""
+    if not path.exists():
+        return b""
+    with path.open("rb") as stream:
+        return stream.read(SERIAL_LIMIT)
+
+
 def records(serial: bytes) -> list[dict[str, int]]:
     """Every complete NET:STATUS record, in order."""
     found = []
@@ -271,7 +279,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
             while time.monotonic() - start < timeout and process.poll() is None:
                 time.sleep(0.25)
                 path = directory / "serial.txt"
-                serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
+                serial = serial_head(path)
                 if FAILURE.search(serial):
                     break
                 if settled is None and evaluate(serial)[0]:
@@ -289,7 +297,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                     process.kill()
                     process.wait()
     path = directory / "serial.txt"
-    serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
+    serial = serial_head(path)
     passed, error = evaluate(serial)
     if passed and not (alive and settled is not None and time.monotonic() >= settled):
         passed, error = False, f"QEMU exited by itself ({process.returncode}) or the run ended before settling"
@@ -328,7 +336,7 @@ def run_case(case: str, command: list[str], directory: Path, env: dict, timeout:
             while time.monotonic() - start < timeout and process.poll() is None:
                 time.sleep(0.25)
                 path = directory / "serial.txt"
-                serial = path.read_bytes()[:SERIAL_LIMIT] if path.exists() else b""
+                serial = serial_head(path)
                 if FAILURE.search(serial):
                     break
                 if control is not None:
@@ -352,7 +360,7 @@ def run_case(case: str, command: list[str], directory: Path, env: dict, timeout:
     except (ValueError, OSError) as error:
         wire = dict(error=f"{type(error).__name__}: {error}")
     link_control = control.evidence() if control is not None else None
-    serial = (directory / "serial.txt").read_bytes()[:SERIAL_LIMIT] if (directory / "serial.txt").exists() else b""
+    serial = serial_head(directory / "serial.txt")
     passed, error = evaluate_case(case, serial, process.returncode, wire, evidence, link_control)
     if report.get("control_error"):
         passed, error = False, report["control_error"]

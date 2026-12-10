@@ -55,6 +55,14 @@ class Verdict(unittest.TestCase):
             self.assertFalse(passed, later)
             self.assertIn("unexpected lease records", error)
 
+    def test_serial_head_reads_at_most_the_limit(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "serial.txt"
+            self.assertEqual(runner.serial_head(path), b"")
+            path.write_bytes(b"x" * (runner.SERIAL_LIMIT + 10))
+            self.assertEqual(len(runner.serial_head(path)), runner.SERIAL_LIMIT)
+
     def test_truncated_record_is_ignored(self):
         transcript = MANIFESTS + record()[:-len(b"NET:STATUS:END\n")]
         self.assertEqual(runner.records(transcript), [])

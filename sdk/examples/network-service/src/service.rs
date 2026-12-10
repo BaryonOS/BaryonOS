@@ -62,9 +62,11 @@ struct Pending {
 }
 /// DHCP XIDs, retry jitter and DNS IDs/ports come only from the entropy grant
 /// this service already holds; a failed read is an error, never a constant
-/// fallback. One draw waits for at most 100,000 yielding polls or until the
-/// keyring's 64-tick device timeout, whichever ends first. After that timeout
-/// the keyring broker stays offline for every grant for the rest of the boot.
+/// fallback. One draw first retries a busy broker for at most 100,000 yields
+/// (`entropy_request`), then waits for at most 100,000 yielding polls or until
+/// the keyring's 64-tick device timeout, whichever ends first: at most 200,000
+/// yields in all. After that timeout the keyring broker stays offline for every
+/// grant for the rest of the boot.
 struct Entropy {
     source: EntropySource,
     draws: u64,
