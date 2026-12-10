@@ -24,9 +24,22 @@ def device_slots(args):
 class SessionSlotPlan(unittest.TestCase):
     def test_new_devices_take_their_fixed_free_slots(self):
         slots = device_slots(run.session_av_devices("run"))
-        self.assertEqual(slots, {"qemu-xhci": 0x7, "virtio-sound-pci": 0x8})
-        self.assertEqual(run.SESSION_FIXED_SLOTS[0x7], "xHCI")
+        self.assertEqual(slots, {"qemu-xhci": 0x9, "virtio-sound-pci": 0x8})
+        self.assertEqual(run.SESSION_FIXED_SLOTS[0x9], "xHCI")
         self.assertEqual(run.SESSION_FIXED_SLOTS[0x8], "virtio-snd")
+
+    def test_session_devices_never_take_the_nic_slot(self):
+        # The kernel virtio-net driver is fixed at 00:07.0; every NIC line in the
+        # runners must use it, and the session AV devices must stay off it.
+        self.assertEqual(run.SESSION_FIXED_SLOTS[run.SESSION_NET_SLOT], "virtio-net")
+        self.assertNotIn(run.SESSION_NET_SLOT, device_slots(run.session_av_devices("run")).values())
+        nic = re.compile(r"virtio-net-pci,[^\"]*?addr=(?:0x)?([0-9a-f]+)")
+        sites = {}
+        for path in sorted((REPOSITORY / "tools").glob("*.py")):
+            for slot in nic.findall(path.read_text()):
+                sites.setdefault(path.name, set()).add(int(slot, 16))
+        self.assertTrue({"run_system.py", "network_slirp_oracle.py"} <= set(sites), sites)
+        self.assertEqual({slot for found in sites.values() for slot in found}, {run.SESSION_NET_SLOT})
 
     def test_no_collision_with_the_window_session_line(self):
         source = (REPOSITORY / "tools/run_window_session.py").read_text()
