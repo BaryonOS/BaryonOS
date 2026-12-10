@@ -67,7 +67,11 @@ STEP PolicyPassword cmd=14B rsp=10B rc=0x000 decode=ok
 STEP PolicyOR cmd=86B rsp=10B rc=0x000 decode=ok
 STEP Unseal(open) cmd=59B rsp=85B rc=0x000 decode=ok
 CHECK Unseal in the open state returned the sealed data
+STEP Create(EAO) cmd=88B rsp=419B rc=0x000 decode=ok
+CHECK Create(EAO) with data 0x00 accepted: 127 B private area, template echoed
+STEP Load(EAO) cmd=204B rsp=59B rc=0x000 decode=ok
 STEP StartAuthSession(trial) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicySecret(EAO) cmd=73B rsp=29B rc=0x000 decode=ok
 STEP PolicyCommandCode(NV_Increment) cmd=18B rsp=10B rc=0x000 decode=ok
 STEP PolicyGetDigest cmd=14B rsp=44B rc=0x000 decode=ok
 STEP FlushContext(trial) cmd=14B rsp=10B rc=0x000 decode=ok
@@ -78,7 +82,15 @@ STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
 CHECK PolicyNV on the unwritten epoch refused rc=0x14A
 STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
 STEP PolicyCommandCode(NV_Increment) cmd=18B rsp=10B rc=0x000 decode=ok
+STEP NV_Increment(epoch, no PolicySecret) cmd=31B rsp=10B rc=0x99D decode=Tpm(2461)
+CHECK NV_Increment without PolicySecret(EAO) refused rc=0x99D
+STEP FlushContext(policy) cmd=14B rsp=10B rc=0x000 decode=ok
+STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
+STEP PolicySecret(EAO) cmd=73B rsp=29B rc=0x000 decode=ok
+STEP PolicyCommandCode(NV_Increment) cmd=18B rsp=10B rc=0x000 decode=ok
 STEP NV_Increment(epoch) cmd=31B rsp=51B rc=0x000 decode=ok
+CHECK NV_Increment under PolicySecret(EAO) + PolicyCommandCode accepted
+STEP FlushContext(EAO) cmd=14B rsp=10B rc=0x000 decode=ok
 STEP NV_Read(epoch) cmd=35B rsp=29B rc=0x000 decode=ok
 STEP StartAuthSession(policy) cmd=59B rsp=48B rc=0x000 decode=ok
 STEP PolicyNV(epoch <= value) cmd=49B rsp=19B rc=0x000 decode=ok

@@ -64,7 +64,7 @@ capability holder, revocation, deadlines and process death.
 `Transport` is not Clone/Copy and does not release its Io during a
 hardware transaction. API: acquire(now,deadline)→Ticket, poll_ready,
 execute(&codec::Command,now,deadline,cancel_ticks)→Ticket, poll,
-poll_raw (CreateSealed, Unseal and CreatePak only), cancel,
+poll_raw (CreateSealed, Unseal, CreatePak and CreateEao only), cancel,
 release(now,deadline)→Ticket, poll_released, detach.
 Tickets are non-0, checked monotonic and must not be swapped between
 operations. Wrong tickets do not change the active transaction and perform
@@ -284,7 +284,14 @@ sign, fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth | noDA),
 whose response decodes only through `Command::decode_pak` into caller-owned
 buffers (`pak_point` gives the public point) and through `Transport::poll_raw`;
 and `LoadPak`, which checks the public area against the template before
-submission. `Sign`, `PolicySecretObject` and `CreatePak` carry the password
+submission. `CreateEao` and `LoadEao` do the same for the epoch authority
+object (#1060 @b9b7b9f4): a keyedHash data object with fixedTPM |
+fixedParent | userWithAuth | noDA (sign, decrypt and sensitiveDataOrigin
+clear), empty authPolicy, NULL scheme and one fixed non-secret data byte
+`0x00`, because swtpm refuses empty data with TPM_RC_ATTRIBUTES; its response
+decodes only through `Command::decode_eao` and `Transport::poll_raw`. The epoch
+write policy is `PolicySecret(EAO)` followed by
+`PolicyCommandCode(NV_Increment)`. `Sign`, `PolicySecretObject`, `CreatePak` and `CreateEao` carry the password
 in clear (TEST/vTPM only, like `Unseal`). Host tests in
 `drivers/tpm-crb/tests/recovery.rs`; the swtpm round trip, including PolicyNV
 during lockout, is in `docs/verification/o2-recovery-codec-20261210/`.

@@ -4,23 +4,26 @@ Source: branch `h/o2-recovery-codec-20261210`, stacked on
 `h/o2-transport-raw-20261210` (PR #1079) @ `94618b00`. Specification: B on
 #1060 (comment c7583190128), epoch attributes per #1060 @ `afcee9a3`.
 Run: `cargo +1.100.0 run --offline --locked --manifest-path drivers/tpm-crb/Cargo.toml --example o2_swtpm -- /usr/bin/swtpm <empty state dir>`,
-started 2026-12-10T11:38Z, exit 0, 129 STEP lines, `O2:PASS`. Backend:
+started 2026-12-10T13:14Z, exit 0, 138 STEP lines, `O2:PASS`. Backend:
 swtpm 0.10.1 (libtpms defaults, DA maxTries 3), disposable state directory.
-`transcript.txt` is the complete stdout (SHA-256 `4f0903a537e47737f71ce940aa297dae662d425c2f769a1c04e008aabc93beb3`).
+`transcript.txt` is the complete stdout (SHA-256 `3090d81012fbcb3b07f6466152ab8029581786e5ddf377fe3feade432b5bbee1`).
 
 The run repeats the O2 sealing round trip of
 `docs/verification/o2-vtpm-codec-20261210/` and adds the recovery commands.
 Every TPM command is encoded and every response decoded by
 `nieuw_os_tpm_crb::codec`. The PAK authValue and the wrong value are drawn
-from the OS RNG per run and never printed.
+from the OS RNG per run and never printed, as is the EAO authValue.
 
 ## Checked (recovery)
 
 | Step | Result |
 |---|---|
-| `NV_DefineSpace` of the epoch (`EPOCH_ATTRIBUTES` 0x0204_0018, authPolicy = PolicyCommandCode(NV_Increment)) | ok |
+| Create of the epoch authority object (EAO, #1060 @b9b7b9f4) under the SRK, data `0x00` | ok, 127 B private area, template echoed; Load ok |
+| The same Create with empty data (measured before the decision, not in this transcript) | `0x2C2` TPM_RC_ATTRIBUTES (parameter 2) |
+| `NV_DefineSpace` of the epoch (`EPOCH_ATTRIBUTES` 0x0204_0018, authPolicy = PolicySecret(EAO) then PolicyCommandCode(NV_Increment), from a trial session) | ok |
 | PolicyNV (value <= 1) on the unwritten epoch | `0x14A` TPM_RC_NV_UNINITIALIZED |
-| NV_Increment under that policy, then NV_Read | counter > 0 |
+| NV_Increment with only PolicyCommandCode (no PolicySecret(EAO)) | `0x99D` TPM_RC_POLICY_FAIL |
+| NV_Increment under PolicySecret(EAO) + PolicyCommandCode, then NV_Read | counter > 0 |
 | PolicyNV with bound = counter value | ok |
 | PolicyNV with bound = counter value - 1 | `0x126` TPM_RC_POLICY |
 | Create of the PAK (K C4 template) under the SRK | 126 B private area, public area matches the template, non-zero point |

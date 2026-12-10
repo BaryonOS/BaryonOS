@@ -8,8 +8,8 @@
 //! the asserted outcomes, then `O2:PASS`, or `O2:FAIL:` and exit status 1.
 use nieuw_os_tpm_crb::codec::{
     self, pak_point, refusal, Auth, Error, Name, NvDefinition, NvIndex, ObjectHandle, Password,
-    PolicySession, Refusal, Request, Response, Startup, DIGEST, MAX_COMMAND, MAX_PRIVATE,
-    MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
+    PolicySession, Refusal, Request, Response, Startup, DIGEST, EAO_PUBLIC, MAX_COMMAND,
+    MAX_PRIVATE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
 };
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
@@ -390,6 +390,44 @@ fn pak_av() -> &'static [u8; DIGEST] {
 fn pak_pw() -> Password<'static> {
     Password::new(pak_av()).unwrap()
 }
+fn eao_av() -> &'static [u8; DIGEST] {
+    static AV: std::sync::OnceLock<[u8; DIGEST]> = std::sync::OnceLock::new();
+    AV.get_or_init(random)
+}
+/// B #1060 @797ac0c4: the epoch write policy is PolicySecret(EAO) followed
+/// by PolicyCommandCode(NV_Increment).
+fn increment_policy(tpm: &mut Tpm, session: PolicySession, eao: ObjectHandle) -> Step<()> {
+    let secret = Request::PolicySecretObject {
+        session,
+        key: eao,
+        auth: Password::new(eao_av()).unwrap(),
+    };
+    tpm.ok("PolicySecret(EAO)", secret)?;
+    policy_command_code(tpm, session)
+}
+/// Create (empty data) and Load of the epoch authority object.
+fn eao(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
+    let (mut private, mut public) = ([0u8; MAX_PRIVATE], [0u8; EAO_PUBLIC]);
+    let create = Request::CreateEao {
+        parent: srk,
+        auth_value: Password::new(eao_av()).unwrap(),
+    };
+    let len = tpm
+        .run("Create(EAO)", create, |c, r| {
+            c.decode_eao(r, &mut private, &mut public)
+        })?
+        .map_err(|e| format!("Create(EAO): {e:?}"))?;
+    println!("CHECK Create(EAO) with data 0x00 accepted: {len} B private area, template echoed");
+    let load = Request::LoadEao {
+        parent: srk,
+        private: &private[..len],
+        public: &public,
+    };
+    match tpm.ok("Load(EAO)", load)? {
+        Response::Object { handle, .. } => Ok(handle),
+        other => Err(format!("Load(EAO): {other:?}")),
+    }
+}
 /// PolicyNV (8 B value <= `bound`) in a fresh policy session, flushed either
 /// way. Returns 0 or the TPM response code.
 fn policy_nv(tpm: &mut Tpm, name: &str, index: u32, bound: u64) -> Step<u32> {
@@ -418,8 +456,9 @@ fn policy_command_code(tpm: &mut Tpm, session: PolicySession) -> Step<()> {
 /// counter with PolicyNV, the PAK with Sign, VerifySignature, PolicySecret
 /// and a refused PolicyAuthorize. Returns the loaded PAK.
 fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
+    let eao = eao(tpm, srk)?;
     let s = tpm.policy_session("StartAuthSession(trial)", true)?;
-    policy_command_code(tpm, s)?;
+    increment_policy(tpm, s, eao)?;
     let increment = match tpm.ok("PolicyGetDigest", Request::PolicyGetDigest { session: s })? {
         Response::PolicyDigest(d) => d,
         other => return Err(format!("PolicyGetDigest: {other:?}")),
@@ -436,13 +475,31 @@ fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
         return Err(format!("PolicyNV on an unwritten epoch: rc 0x{rc:03X}"));
     }
     println!("CHECK PolicyNV on the unwritten epoch refused rc=0x{rc:03X}");
+    // Without PolicySecret(EAO) the policy digest differs: refused.
     let s = tpm.policy_session("StartAuthSession(policy)", false)?;
     policy_command_code(tpm, s)?;
     let increment = Request::NvIncrement {
         index: epoch,
         auth: Auth::Policy(s),
     };
+    match tpm.run("NV_Increment(epoch, no PolicySecret)", increment, |c, r| {
+        c.decode(r)
+    })? {
+        Err(Error::Tpm(rc)) => {
+            println!("CHECK NV_Increment without PolicySecret(EAO) refused rc=0x{rc:03X}")
+        }
+        other => return Err(format!("NV_Increment without PolicySecret: {other:?}")),
+    }
+    tpm.ok("FlushContext(policy)", Request::FlushContext { session: s })?;
+    let s = tpm.policy_session("StartAuthSession(policy)", false)?;
+    increment_policy(tpm, s, eao)?;
+    let increment = Request::NvIncrement {
+        index: epoch,
+        auth: Auth::Policy(s),
+    };
     tpm.ok("NV_Increment(epoch)", increment)?;
+    println!("CHECK NV_Increment under PolicySecret(EAO) + PolicyCommandCode accepted");
+    tpm.ok("FlushContext(EAO)", Request::FlushObject { handle: eao })?;
     let read = Request::NvReadCounter {
         index: epoch,
         auth: pw(),

@@ -2,7 +2,7 @@
 //! The live round trip is `examples/o2_swtpm.rs`.
 use nieuw_os_tpm_crb::codec::{
     self, pak_point, EcdsaP256, Error, Name, NvIndex, ObjectHandle, Password, PolicySession,
-    Request, Response, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_PRIVATE, PAK_PUBLIC,
+    Request, Response, EAO_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_PRIVATE, PAK_PUBLIC,
 };
 
 const PAK: u32 = 0x8000_0001;
@@ -427,4 +427,74 @@ fn every_new_response_prefix_is_refused() {
             "LoadPak prefix {len}"
         );
     }
+}
+
+const EAO_TEMPLATE: [u8; 12] = [0, 8, 0, 0x0b, 0, 0, 4, 0x52, 0, 0, 0, 0x10];
+fn eao_public(fill: u8) -> Vec<u8> {
+    [&EAO_TEMPLATE[..], &tpm2b(&[fill; 32])].concat()
+}
+fn eao_created(public: &[u8]) -> Vec<u8> {
+    let mut p = tpm2b(&[0x66; 127]);
+    p.extend(tpm2b(public));
+    p.extend(tpm2b(&[0x11; 40]));
+    p.extend(tpm2b(&[0x22; 32]));
+    p.extend([0x80, 0x21, 0x40, 0, 0, 1]);
+    p.extend(tpm2b(&[0x33; 64]));
+    pw_rsp(&p)
+}
+
+#[test]
+fn eao_create_carries_one_fixed_data_byte_and_decodes_only_into_caller_buffers() {
+    let request = || Request::CreateEao {
+        parent: obj(SRK),
+        auth_value: Password::new(&[0x45; 32]).unwrap(),
+    };
+    let c = enc(request());
+    assert_eq!(c.len(), 88);
+    assert_eq!(&c[6..10], &0x153u32.to_be_bytes());
+    assert_eq!(&c[27..29], &[0, 37], "inSensitive: userAuth and 1 B data");
+    assert_eq!(&c[29..63], &tpm2b(&[0x45; 32])[..]);
+    assert_eq!(&c[63..66], &[0, 1, 0x00], "data = [0x00] (#1060 @b9b7b9f4)");
+    assert_eq!(&c[66..68], &[0, 14]);
+    assert_eq!(&c[68..80], &EAO_TEMPLATE);
+    assert_eq!(
+        &c[80..],
+        &[0, 0, 0, 0, 0, 0, 0, 0],
+        "empty unique, outsideInfo, PCRs"
+    );
+    let mut out = [0u8; MAX_COMMAND];
+    let command = codec::encode(request(), &mut out).unwrap();
+    let good = eao_created(&eao_public(0xc3));
+    assert_eq!(command.decode(&good), Err(Error::Input), "never a Response");
+    let (mut private, mut public) = ([0u8; MAX_PRIVATE], [0u8; EAO_PUBLIC]);
+    assert_eq!(
+        command.decode_eao(&good, &mut private, &mut public),
+        Ok(127)
+    );
+    assert_eq!(&public[..], &eao_public(0xc3)[..]);
+    let mut sign = eao_public(0xc3);
+    sign[7] |= 0x20; // sign
+    let mut bad = vec![
+        pak_created(&pak_public(1, 2)),
+        eao_created(&sign),
+        error(0x2c2),
+    ];
+    bad.extend((0..good.len()).map(|len| good[..len].to_vec()));
+    for b in bad {
+        let (mut private, mut public) = ([0xa5u8; MAX_PRIVATE], [0xa5u8; EAO_PUBLIC]);
+        assert!(command.decode_eao(&b, &mut private, &mut public).is_err());
+        assert!(private.iter().chain(public.iter()).all(|&b| b == 0xa5));
+    }
+    let area: &'static [u8; EAO_PUBLIC] = Box::leak(Box::new(eao_public(0xc3).try_into().unwrap()));
+    let load = |private: &'static [u8], public: &'static [u8; EAO_PUBLIC]| Request::LoadEao {
+        parent: obj(SRK),
+        private,
+        public,
+    };
+    let c = enc(load(&[0x66; MAX_PRIVATE], area));
+    assert_eq!(c.len(), 77 + MAX_PRIVATE, "largest LoadEao");
+    assert_eq!(&c[c.len() - 48..], &tpm2b(area)[..]);
+    let wrong: &'static [u8; EAO_PUBLIC] = Box::leak(Box::new(sign.try_into().unwrap()));
+    assert_eq!(enc_err(load(&[0x66; 16], wrong)), Error::Protocol);
+    assert_eq!(enc_err(load(&[], area)), Error::Input);
 }
