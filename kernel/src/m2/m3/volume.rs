@@ -1307,7 +1307,7 @@ fn case() -> u64 {
     } else if cfg!(feature = "test-volume-dest-format-closed") {
         36
     } else if cfg!(feature = "test-volume-search") {
-        // SEARCH (24) content search: A's search app in both app slots
+        // Native case 37 for wire opcode SEARCH (24): A's app in both slots
         // (VOLUME-CONTENT-SEARCH.md); results judged by tools/run_search.py.
         37
     } else if cfg!(feature = "test-volume-dest-format") {

@@ -72,6 +72,17 @@ fn name_and_content_match_ascii_case_insensitively() {
 }
 
 #[test]
+fn matches_do_not_span_the_name_and_content_boundary() {
+    let mut disk = SimDisk::new();
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    let mut c = client(&mut service, &mut disk, 0);
+    save(&mut c, 0, 0, b"nee", b"dle");
+    save(&mut c, 1, 0, b"needle", b"unrelated");
+    save(&mut c, 2, 0, b"nee", b"a needle in the content");
+    assert_eq!(hits(&mut c, 0, b"NEEDLE").unwrap(), [1, 2]);
+}
+
+#[test]
 fn match_spans_a_chunk_boundary_and_pages_cover_the_domain() {
     let mut disk = SimDisk::new();
     let mut service = Service::new(EPOCH, Table::EMPTY, false);

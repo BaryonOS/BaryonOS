@@ -2021,7 +2021,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::NeedsSave => "Bewaar eerst, of bewerk verder.",
         Status::CollectionSavedAssignmentFailed => "Niet verplaatst; heropen en orden.",
         Status::PreviewUnavailable => "Geen preview; niets hersteld.",
-        Status::SearchNamesOnly => "Alleen namen doorzocht.",
+        Status::SearchNamesOnly => "Inhoud zoeken mislukt; herhaal.",
         Status::Cancelled => "Opslaan gestopt. Tekst blijft open.",
         Status::InputLost => "Invoer onderbroken; tekst open.",
         Status::ClipboardTooLong => "Selectie te groot voor klembord.",

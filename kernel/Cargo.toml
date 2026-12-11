@@ -141,6 +141,8 @@ native-hid-input-probe = ["native-window-session"]
 session-xhci-hid = ["native-window-session", "native-usb-hid-probe"]
 native-window-session-hidpi = ["native-window-session"]
 native-window-session-hidpi-probe = ["native-window-session-probe", "native-window-session-hidpi"]
+# B02 K1 (#610): the volume principal as the only KEY1 client of the Key Service.
+native-window-session-keystate = ["native-window-session"]
 # Explicit public VM session route, reusing the existing read-only RTC syscall.
 native-session-route = ["native-window-session", "native-system-clock"]
 native-system-materiaal-probe = ["native-system-materiaal"]

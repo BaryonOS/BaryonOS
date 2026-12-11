@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "00239448a6dbb8415a3d1bc6d83e365f630cbfe8",
+  "assessment_basis": "parent_commit",
+  "branch": "n/net-fetch-headerless-204",
+  "task": "Accept a 204 No Content response without framing headers in net-fetch (#1045).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host-only parser fix with a regression test: a headerless 204 is an empty success, and a response carrying both Content-Length and Transfer-Encoding stays refused. No native evidence; the FR-A05 network side stays open."
+}

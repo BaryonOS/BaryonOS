@@ -58,8 +58,8 @@ pub const INSTALL_COMMIT: u16 = 21;
 pub const INSTALL_COLLECTION: u16 = 22;
 /// Read-only: provenance the own domain installed (object or collection).
 pub const PROVENANCE_STAT: u16 = 23;
-/// Highest operation code this peer serves; higher codes are NoSys. Without
-/// the `l2-install` feature the L2 operations are refused like on an older peer.
+/// End of the contiguous legacy operation range. Without `l2-install`, the
+/// L2 operations are refused. Use `served` for the full set, including SEARCH.
 pub const LAST: u16 = if cfg!(feature = "l2-install") {
     PROVENANCE_STAT
 } else {

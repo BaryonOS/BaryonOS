@@ -81,6 +81,16 @@ class ProbeArtifact(unittest.TestCase):
         # spin, the four IPC sites (send, receive, wait and its clock read),
         # invalid-RSP and exit.
         self.assertEqual(self.code.count(bytes.fromhex('cd 80')), 12)
+        # The four mode-20 sites added by K06 5f (#296) each occur exactly once.
+        for label, opcode in [
+            ('mode 20 IPC send', 'b8 20 00 00 00 cd 80'),
+            ('mode 20 IPC receive', 'b8 21 00 00 00 cd 80'),
+            ('mode 20 clock read, all arguments zero',
+             'b8 03 00 00 00 31 ff 31 f6 31 d2 45 31 d2 45 31 c0 45 31 c9 cd 80'),
+            ('mode 20 IPC wait', 'b8 22 00 00 00 cd 80'),
+        ]:
+            with self.subTest(site=label):
+                self.assertEqual(self.code.count(bytes.fromhex(opcode)), 1)
 
     def test_negative_syscall_and_direction_flag_prelude_is_in_actual_binary(self):
         for label, opcode in [

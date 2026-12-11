@@ -1711,6 +1711,8 @@ impl Service {
             let version = entry.current;
             let mut finder = Finder::new(query);
             let mut found = finder.feed(&version.name[..version.name_length]);
+            // Name and content are separate fields; only content chunks join.
+            finder.state = 0;
             let mut chunk = 0;
             while !found && chunk * CHUNK < version.length {
                 // Fail closed: an unreadable or corrupt chunk is Io, never "no match".
