@@ -1,5 +1,37 @@
 # Current project status
 
+## PR #998 prerequisite — privacy scanner syntax correction — 11 December 2026
+
+The owner's PR #998 integration task exposed two false positives in the trusted
+base scanner's per-commit check. In an older network-runner test commit, Python
+expressions assembling synthetic console bytes are mistaken for device serial
+values. The final tree is clean, but the history check correctly retains old
+commits in its scope. The correction must therefore land on main before #998 can
+pass the existing trusted-base check.
+
+Lead scope: the scanner's interpretation of Python expressions and focused
+counterexamples, with independent review. Historical commits, allowlists,
+workflow gates and privacy criteria stay intact. The exception now requires a
+fixed literal manifest-pass marker buffer and refuses every additional syntactic
+binding of that name, including local shadowing and parameters. Visible namespace,
+dynamic-execution or reflection mechanisms withdraw the exemption for the whole
+blob, including obtaining or passing references and ordinary aliases. This is a
+conservative syntax check, not general runtime dataflow analysis. All 59 scanner tests pass,
+including rejection of literal values, comments/docstrings and a real historical
+finding that was later deleted. The repaired scanner passes the complete #998
+history through `403c97d6306cbc10aef6d74cb40b87144737e949`; the trusted old scanner
+also accepts this correction's added lines. Progress and whitespace checks pass.
+The hosted reviews identified declaration-value, shadowing and dynamic namespace
+gaps; the added counterexamples cover these cases. A regex prefilter avoids Python
+parsing for files with no added serial-field candidate; selected files still use
+the complete historical blob, and other rules and path findings remain active.
+Independent delta review approves the narrow marker grammar, syntactic fallback
+and prefilter. Main `4e336362a6ed377b715b337491858481dbb52628` is the integration
+base for the renewed published head; required hosted checks remain the landing
+condition.
+This fixes a detection error and accepts no OS criterion; the score
+remains 46/100. See [the assessment](progress/assessments/2026-12-11-pr998-privacy-prerequisite.json).
+
 ## Current handoff — progress reassessment — 24 November 2026
 
 **Assessment: 41 → 43/100.** All 30 previously open criteria were reassessed
